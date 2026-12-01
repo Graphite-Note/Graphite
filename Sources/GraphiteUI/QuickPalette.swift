@@ -44,8 +44,9 @@ struct QuickPalette: View {
     let emptyMessage: String
     /// True while the items are still for an earlier query; Return then waits for them.
     var isUpdating = false
-    /// What the other side of the split is called in the menu of a file; the workspace's wording.
-    var otherSideTitle = "Open to the Right"
+    /// What the other side of the split is called in the menu of a file; the workspace's wording. Nil on a phone, which has
+    /// no other side.
+    var otherSideTitle: String? = "Open to the Right"
     let close: () -> Void
     @State private var selectedIndex = 0
     @State private var isSubmitPending = false
@@ -128,7 +129,9 @@ struct QuickPalette: View {
                                     .contextMenu {
                                         if let openElsewhere = item.openElsewhere {
                                             Button("Open in New Tab", systemImage: "plus.rectangle.on.rectangle") { Self.perform({ openElsewhere(.newTab) }, closing: close) }
-                                            Button(otherSideTitle, systemImage: "rectangle.split.2x1") { Self.perform({ openElsewhere(.otherGroup) }, closing: close) }
+                                            if let otherSideTitle {
+                                                Button(otherSideTitle, systemImage: "rectangle.split.2x1") { Self.perform({ openElsewhere(.otherGroup) }, closing: close) }
+                                            }
                                         }
                                     }
                             }
@@ -308,7 +311,7 @@ struct QuickSwitcher: View {
     var body: some View {
         QuickPalette(prompt: phone == nil ? "Find or create a note…" : QuickSwitcherPhone.prompt, query: $query, items: items,
                      emptyMessage: emptyMessage,
-                     isUpdating: !fieldMode.isCommands && matchedQuery != query, otherSideTitle: workspace.openOnOtherSideTitle, close: close)
+                     isUpdating: !fieldMode.isCommands && matchedQuery != query, otherSideTitle: workspace.otherSideTitleIfOffered, close: close)
             .task {
                 // Only the phone's start rows offer New from Template, so only the phone lists the templates folder.
                 guard phone != nil else { return }

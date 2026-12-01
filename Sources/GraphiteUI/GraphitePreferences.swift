@@ -6,8 +6,8 @@
  *              stores it hands out (the library, new notebooks, Export to PDF).
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.32
- * Date: 26/11/2026
+ * Version: 0.33
+ * Date: 01/12/2026
  */
 
 import Foundation
@@ -158,6 +158,8 @@ final class GraphitePreferences {
     let notePDFExport: NotePDFExportDefaults
     /// The language of month and weekday names in dates.
     let dateNames: DateNamePreferences
+    /// The iPhone keyboard bar's buttons, in the order chosen (Settings › Editor › Keyboard Bar).
+    let keyboardBar: KeyboardBarPreferences
 
     /// The name written as the author of the ink, highlights, text boxes and pictures added to a PDF
     /// (Settings › General › You); empty when none is chosen, which writes the Mac owner's name, or none on an
@@ -344,6 +346,7 @@ final class GraphitePreferences {
         notebookCreation = NotebookCreationDefaults(defaults: defaults)
         notePDFExport = NotePDFExportDefaults(defaults: defaults)
         dateNames = DateNamePreferences(defaults: defaults)
+        keyboardBar = KeyboardBarPreferences(defaults: defaults)
         annotationAuthorName = defaults.string(forKey: Key.annotationAuthorName) ?? ""
         drawingFormat = defaults.string(forKey: Key.drawingFormat).flatMap(DrawingFormat.init(rawValue:)) ?? .png
         drawingBackground = defaults.string(forKey: Key.drawingBackground).flatMap(DrawingBackground.init(rawValue:)) ?? .white
@@ -379,7 +382,8 @@ final class GraphitePreferences {
         chosenAccentHex = defaults.string(forKey: Key.accentHex).flatMap(TextColorMarkup.canonicalHex)
         showsInlineTitle = defaults.object(forKey: Key.showsInlineTitle) as? Bool ?? true
         usesVaultTheme = defaults.object(forKey: Key.usesVaultTheme) as? Bool ?? true
-        showsFileExtensions = defaults.object(forKey: Key.showsFileExtensions) as? Bool ?? true
+        // A phone lists notes by name, without `.md`, as Obsidian mobile does; a stored choice is kept on every device.
+        showsFileExtensions = defaults.object(forKey: Key.showsFileExtensions) as? Bool ?? (SettingsDevice.current != .phone)
         showsCoversOnPhone = defaults.object(forKey: Key.showsCoversOnPhone) as? Bool ?? false
         searchSortOrder = defaults.string(forKey: Key.searchSortOrder).flatMap(SearchSortOrder.init(rawValue:)) ?? .fileNameAscending
         recentCommandIdentifiers = defaults.stringArray(forKey: Key.recentCommandIdentifiers) ?? []

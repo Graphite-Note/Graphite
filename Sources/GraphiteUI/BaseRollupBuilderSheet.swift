@@ -41,6 +41,8 @@ struct BaseRollupBuilderSheet: View {
     let rowPropertyNames: [String]
     /// The base's formulas that give notes.
     let noteFormulaNames: [String]
+    /// The sheet's title: the phone names it in plain words, "Rollup" being Notion's and Obsidian's jargon.
+    var title = "Add Rollup"
     /// Saves the draft and returns nil, or returns why the base was not saved.
     let save: (BaseRollupDraft) async -> String?
     @Environment(\.dismiss) private var dismiss
@@ -69,7 +71,7 @@ struct BaseRollupBuilderSheet: View {
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle("Add Rollup")
+            .navigationTitle(title)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: saveDraft).disabled(isSaving || draft == nil) }

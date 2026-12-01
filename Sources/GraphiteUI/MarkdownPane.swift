@@ -5,7 +5,7 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.77
+ * Version: 0.78
  * Date: 01/12/2026
  */
 
@@ -108,6 +108,9 @@ struct MarkdownPane: View {
                     follow(target, isWiki: isWiki)
                 }
                 .offeringNoteAdditions(noteAdditions)
+                #if os(iOS)
+                .modifier(FloatingUndoRedo(availability: session.undoAvailability, isEditing: isEditing, isCompactWidth: isCompactWidth))
+                #endif
                 // The suggestions change at every keystroke; only this overlay reads them.
                 .overlay(alignment: .topLeading) { CompletionPopupOverlay(model: session.completion) }
                 .onAppear { session.completion.suggest(from: workspace, for: session) }
@@ -365,6 +368,9 @@ struct MarkdownPane: View {
     private var editorActionsWithSlashCommands: EditorActions {
         var actions = editorActions
         actions.slashCommands = makeSlashCommands(editorActions: actions)
+        // The phone's keyboard bar: its buttons as chosen in Settings, and Template one tap away.
+        actions.keyboardBar = preferences.keyboardBar
+        actions.insertTemplate = editorContextMenuActions.template
         return actions
     }
 
@@ -512,7 +518,11 @@ struct MarkdownPane: View {
     private var viewImage: (VaultPath) -> Void {
         { [workspace, session] path in
             workspace.viewedImageNote = session.path
-            withAnimation(GraphiteMotion.animation(for: .surface)) { workspace.viewedImage = path }
+            let gallery = PictureGallery.forNote(
+                session, opening: path, root: workspace.folderAccess?.root, calloutFolds: workspace.calloutFolds,
+                resolve: { [weak workspace, notePath = session.path] target, isWiki in await workspace?.resolveLink(target, from: notePath, isWiki: isWiki) },
+                showPicture: { [weak workspace] shownPath in workspace?.viewedPicture?.turn(to: shownPath) })
+            withAnimation(GraphiteMotion.animation(for: .surface)) { workspace.viewedPicture = ViewedPicture(path: path, gallery: gallery) }
         }
     }
 

@@ -218,6 +218,9 @@ struct BaseContainerView: View {
     @State private var noteSheet: BaseNoteSheet?
     /// Rows a base inside a note shows; "Show More" raises it.
     @State private var embeddedRowLimit = Self.embeddedRowLimitStep
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    /// The phone's bar, sheets and in-place editing (`BasePhoneControls`).
+    @State private var phoneControls = BasePhoneControls()
 
     init(source: BaseSource, contextPath: VaultPath, preferredViewName: String?, store: VaultStore, index: VaultIndex, contentVersion: Int,
         contentChange: BaseContentChange? = nil,
@@ -243,6 +246,9 @@ struct BaseContainerView: View {
     }
 
     private var isEmbedded: Bool { presentation != .document }
+    private var usesPhoneControls: Bool { BasePhoneLayout.applies(isPhone: PencilToolbarStyle.isPhone, horizontalSizeClass: horizontalSizeClass) }
+    /// A new base on the phone asks what it shows before it shows every file (`BaseStarterView`).
+    private var asksWhatToShow: Bool { usesPhoneControls && model.isUnconfiguredNewBase && !phoneControls.isStarterDismissed && !isLockedToNamedView }
     /// Rows a base inside a note shows at first, and how many more each "Show More" adds.
     /// Its rows lengthen the note, so they are all laid out; the limit keeps that bounded.
     private static let embeddedRowLimitStep = 100
@@ -309,14 +315,7 @@ struct BaseContainerView: View {
             BaseViewEditorSheet(definition: definition, viewIndex: editedView.viewIndex(in: definition),
                                 availablePropertyKeys: model.availablePropertyKeys, pluginViews: pluginHost?.pluginBasesViews ?? [:]) { draft,
                                     original, viewPosition in
-                // The view the draft was made from; saving is refused if the file no longer
-                // has it there, so the draft never lands on another view.
-                let target = BaseViewTarget(position: viewPosition, name: original.name)
-                let newViewName = draft.name.trimmingCharacters(in: .whitespaces)
-                let isSaved = await model.editDefinition(target: target, selectingViewNamed: newViewName) { editor in
-                    try draft.apply(to: &editor, original: original, viewPosition: viewPosition)
-                } != nil
-                return isSaved ? nil : takeActionErrorMessage(otherwise: "The base was not saved.")
+                await model.saveViewDraft(draft, original: original, viewPosition: viewPosition)
             }
             .tint(accent)
         }
@@ -370,8 +369,7 @@ struct BaseContainerView: View {
 
     @ViewBuilder private var content: some View {
         VStack(spacing: 0) {
-            BaseToolbar(model: model, isEmbedded: isEmbedded, isLockedToNamedView: isLockedToNamedView, noteActions: noteActions, openBase: openBase,
-                        editView: beginEditingSelectedView, deleteView: { viewPendingDeletion = model.selectedView.map(BaseViewTarget.init) })
+            toolbar
             Divider()
             banners
             viewContent
@@ -382,7 +380,28 @@ struct BaseContainerView: View {
             }
         }
         .background(.background)
-        .modifier(BaseNoteSheets(model: model, services: noteServices, sheet: $noteSheet))
+        .modifier(BaseNoteSheets(model: model, services: noteServices, sheet: $noteSheet, phoneChoices: phoneVaultChoices))
+        .modifier(BasePhoneSheets(model: model, controls: phoneControls, vaultChoices: model.vaultChoices(services: noteServices),
+                                  pluginViews: pluginHost?.pluginBasesViews ?? [:]))
+    }
+
+    /// The vault's folders, tags and values for the phone's pickers; nil elsewhere.
+    private var phoneVaultChoices: BaseVaultChoices? { usesPhoneControls ? model.vaultChoices(services: noteServices) : nil }
+
+    @ViewBuilder private var toolbar: some View {
+        let deleteView = { viewPendingDeletion = model.selectedView.map(BaseViewTarget.init) }
+        #if os(iOS)
+        if usesPhoneControls {
+            BasePhoneToolbar(model: model, controls: phoneControls, isEmbedded: isEmbedded, isLockedToNamedView: isLockedToNamedView,
+                             noteActions: noteActions, openBase: openBase, deleteView: deleteView)
+        } else {
+            BaseToolbar(model: model, isEmbedded: isEmbedded, isLockedToNamedView: isLockedToNamedView, noteActions: noteActions, openBase: openBase,
+                        editView: beginEditingSelectedView, deleteView: deleteView)
+        }
+        #else
+        BaseToolbar(model: model, isEmbedded: isEmbedded, isLockedToNamedView: isLockedToNamedView, noteActions: noteActions, openBase: openBase,
+                    editView: beginEditingSelectedView, deleteView: deleteView)
+        #endif
     }
 
     @ViewBuilder private var banners: some View {
@@ -438,6 +457,10 @@ struct BaseContainerView: View {
             } actions: {
                 Button("Try Again") { Task { await model.reload() } }
             }
+        } else if asksWhatToShow {
+            #if os(iOS)
+            BaseStarterView(model: model, controls: phoneControls, vaultChoices: model.vaultChoices(services: noteServices))
+            #endif
         } else if let view = model.selectedView, case .unsupported(let typeName) = view.type {
             pluginTypeContent(view: view, typeName: typeName)
         } else if let result = model.result, result.view.id == model.selectedView?.id {
@@ -557,11 +580,21 @@ struct BaseContainerView: View {
                     editRequest = request
                 }
             },
-            toggleCheckbox: { request, shownValue in Task { await model.toggleCheckbox(request, shownValue: shownValue) } },
+            toggleCheckbox: { [phoneControls, usesPhoneControls] request, shownValue in
+                // On the phone the toggle waits its turn among the base's edits, and its haptic follows the save.
+                guard usesPhoneControls else {
+                    Task { await model.toggleCheckbox(request, shownValue: shownValue) }
+                    return
+                }
+                phoneControls.perform { await model.toggleCheckbox(request, shownValue: shownValue); return true }
+            },
             requestedCheckboxValue: { request in model.requestedCheckboxValues[request.id] },
             thumbnails: thumbnails,
             vaultRoot: model.vaultRoot,
-            contentVersion: contentVersion)
+            contentVersion: contentVersion,
+            // Not inside a note: there a tap on a row opens its note, and a value is edited in the base's own tab.
+            inPlaceEditing: usesPhoneControls && !isEmbedded
+                ? model.inPlaceEditing(controls: phoneControls, vaultChoices: model.vaultChoices(services: noteServices)) : nil)
     }
 
     /// The view the view editor was opened on, with the definition it was read from.

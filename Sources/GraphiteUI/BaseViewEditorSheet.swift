@@ -143,14 +143,18 @@ struct BaseViewEditorSheet: View {
     /// returns nil, or returns why the base was not saved. The sheet stays open with the
     /// draft until the save succeeds.
     let saveEdit: (_ draft: BaseViewDraft, _ original: BaseViewDraft, _ viewPosition: Int) async -> String?
+    /// The phone's View Settings: the name, the layout and the layout's options, while Filter, Sort, Group and Columns
+    /// have sheets of their own (`BasePhoneToolbar`).
+    let showsOnlyLayout: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var editing: BaseViewEditing
     @State private var isSaving = false
     @State private var failureMessage: String?
 
     init(definition: BaseDefinition, viewIndex: Int, availablePropertyKeys: [String], pluginViews: [String: CommunityPluginBasesViewRegistration] = [:],
-         saveEdit: @escaping (_ draft: BaseViewDraft, _ original: BaseViewDraft, _ viewPosition: Int) async -> String?) {
+         saveEdit: @escaping (_ draft: BaseViewDraft, _ original: BaseViewDraft, _ viewPosition: Int) async -> String?, showsOnlyLayout: Bool = false) {
         self.definition = definition
+        self.showsOnlyLayout = showsOnlyLayout
         self.viewIndex = viewIndex
         self.availablePropertyKeys = availablePropertyKeys
         self.pluginViews = pluginViews
@@ -222,8 +226,8 @@ struct BaseViewEditorSheet: View {
                         }
                         if case .unsupported(let name) = original.type, pluginViews[name] == nil { Text(name).tag(original.type) }
                     }
-                    Toggle("Limit Results", isOn: $editing.draft.hasLimit)
-                    if draft.hasLimit {
+                    if !showsOnlyLayout { Toggle("Limit Results", isOn: $editing.draft.hasLimit) }
+                    if draft.hasLimit && !showsOnlyLayout {
                         Stepper {
                             Text("\(draft.limit) files")
                         } onIncrement: {
@@ -233,17 +237,19 @@ struct BaseViewEditorSheet: View {
                         }
                     }
                 }
-                propertiesSection
-                sortSection
-                groupSection
-                filtersSection
+                if !showsOnlyLayout {
+                    propertiesSection
+                    sortSection
+                    groupSection
+                    filtersSection
+                }
                 if draft.type == .cards { cardsSection }
                 if draft.type == .map { mapSection }
                 if draft.type == .calendar { BaseCalendarOptionsSection(draft: $editing.draft, choices: choices, displayName: displayName) }
                 pluginOptionsSection
             }
             .formStyle(.grouped)
-            .navigationTitle("Edit View")
+            .navigationTitle(showsOnlyLayout ? "View Settings" : "Edit View")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

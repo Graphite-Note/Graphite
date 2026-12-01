@@ -173,12 +173,19 @@ extension WorkspaceModel {
         layout.isSplit && layout.groups.last?.id == layout.focusedGroupID ? "Open to the Left" : "Open to the Right"
     }
 
+    /// Whether files offer to open on the other side of a split: not on a phone, which never shows one (the file would
+    /// go to a hidden second side).
+    var offersOtherSide: Bool { SettingsDevice.current != .phone }
+
+    /// `openOnOtherSideTitle` where files offer the other side, nil on a phone.
+    var otherSideTitleIfOffered: String? { offersOtherSide ? openOnOtherSideTitle : nil }
+
     /// Opens a note's pictures in tabs of their own, as a link to the picture's file opens.
     var pictureTabOpening: PictureTabOpening {
         PictureTabOpening(open: { [weak self] path, placement in
             guard let self else { return }
             Task { await self.open(path, placement: placement) }
-        }, otherSideTitle: openOnOtherSideTitle)
+        }, otherSideTitle: otherSideTitleIfOffered)
     }
 
     func document(for tabID: UUID) -> TabDocument {
@@ -378,24 +385,24 @@ extension WorkspaceModel {
 
     // MARK: History
 
-    func goBack() async { await moveInHistory(forward: false) }
-    func goForward() async { await moveInHistory(forward: true) }
+    func goBack() async { await moveInHistory(steps: -1) }
+    func goForward() async { await moveInHistory(steps: 1) }
 
-    /// Moves through the active tab's history. A file already open in another tab is
-    /// shown there rather than opened twice.
-    private func moveInHistory(forward: Bool) async {
+    /// Moves through the active tab's history, `steps` entries at once (back when negative), as the phone's back
+    /// button menu does. A file already open in another tab is shown there rather than opened twice.
+    func moveInHistory(steps: Int) async {
         let tabID = layout.activeTab.id
-        guard let target = layout.historyTarget(ofTab: tabID, forward: forward) else { return }
+        guard let target = layout.historyTarget(ofTab: tabID, steps: steps) else { return }
         if let otherTabID = layout.tabID(showing: target), otherTabID != tabID {
             activateTab(otherTabID)
             return
         }
-        _ = layout.moveInHistory(ofTab: tabID, forward: forward)
+        _ = layout.moveInHistory(ofTab: tabID, steps: steps)
         let didOpen = await load(target, into: tabID, pdfPageIndex: nil, recordsHistory: false)
         if !didOpen, layout.tab(withID: tabID)?.path != target {
             // The tab stays where it was. Only an entry whose file is gone is dropped: a load
             // can also fail for a while, as on a save conflict or a read error.
-            _ = layout.moveInHistory(ofTab: tabID, forward: !forward)
+            _ = layout.moveInHistory(ofTab: tabID, steps: -steps)
             if let root = folderAccess?.root, let location = try? target.url(in: root), !FileManager.default.fileExists(atPath: location.path) {
                 layout.removeFromHistory(inside: target, ofTab: tabID)
             }

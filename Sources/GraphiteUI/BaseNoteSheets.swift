@@ -33,6 +33,8 @@ struct BaseNoteSheets: ViewModifier {
     let model: BaseDocumentModel
     let services: BaseNoteServices?
     @Binding var sheet: BaseNoteSheet?
+    /// The vault's folders on the phone, where New's settings are chosen rather than typed; nil elsewhere.
+    var phoneChoices: BaseVaultChoices?
     @Environment(\.accent) private var accent
 
     func body(content: Content) -> some View {
@@ -45,7 +47,9 @@ struct BaseNoteSheets: ViewModifier {
         let model = model
         switch shownSheet {
         case .newItem(let request):
-            BaseNewItemSheet(request: request, viewName: model.selectedView?.name ?? "Base") { name, groupKey in
+            let preview: (@MainActor () async -> [String])? = phoneChoices != nil && request.groupKey == nil
+                ? services.map { services in { await model.newItemPreview(services: services) } } : nil
+            BaseNewItemSheet(request: request, viewName: model.selectedView?.name ?? "Base", preview: preview) { name, groupKey in
                 guard let services else { return "This base cannot make notes here." }
                 guard await model.createNewItem(named: name, inGroup: groupKey, services: services) != nil else {
                     return model.takeActionErrorMessage(otherwise: "The note was not made.")
@@ -53,12 +57,15 @@ struct BaseNoteSheets: ViewModifier {
                 return nil
             }
         case .newItemSettings:
-            BaseNewItemSettingsSheet(folder: model.definition?.newItemFolder ?? "", template: model.definition?.newItemTemplate ?? "") { folder, template in
+            let choices = phoneChoices.map { choices in BaseNewItemSettingsChoices(folders: choices.folders, notes: services?.searchNotes) }
+            BaseNewItemSettingsSheet(folder: model.definition?.newItemFolder ?? "", template: model.definition?.newItemTemplate ?? "",
+                                     choices: choices) { folder, template in
                 await model.setNewItemSettings(folder: folder, template: template) ? nil : model.takeActionErrorMessage(otherwise: "The base was not saved.")
             }
         case .rollup(let vaultPropertyNames):
             BaseRollupBuilderSheet(vaultPropertyNames: vaultPropertyNames, rowPropertyNames: model.availablePropertyKeys,
-                                   noteFormulaNames: model.noteListFormulaNames) { draft in
+                                   noteFormulaNames: model.noteListFormulaNames,
+                                   title: phoneChoices == nil ? "Add Rollup" : "Column from Linked Notes") { draft in
                 await model.addRollup(draft) ? nil : model.takeActionErrorMessage(otherwise: "The base was not saved.")
             }
         }

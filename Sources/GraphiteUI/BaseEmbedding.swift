@@ -19,6 +19,39 @@ extension VaultIndex: BaseRelationLookup {
     }
 }
 
+extension VaultIndex: BaseVaultLookup {
+    nonisolated func notePaths() async throws -> [VaultPath] {
+        try await fileEntries().map(\.path).filter { path in DocumentKind(path: path) == .markdown }
+    }
+
+    nonisolated func tagChoices(limit: Int) async throws -> [BaseCountedChoice] {
+        try await tags(matching: "", limit: limit).map { count in BaseCountedChoice(text: count.tag, noteCount: count.fileCount) }
+    }
+
+    nonisolated func valueChoices(of propertyName: String, limit: Int) async throws -> [BaseCountedChoice] {
+        try await propertyValues(of: propertyName, matching: "", limit: limit).map { count in
+            BaseCountedChoice(text: count.value, noteCount: count.fileCount)
+        }
+    }
+
+    /// Detached: the record provider's lookups read the index's database synchronously, as a query run's do.
+    nonisolated func records(passing filter: BaseFilter, environment: BaseEvaluationEnvironment, contextPath: VaultPath,
+                             limit: Int) async throws -> [BaseFileRecord] {
+        let definition = BaseDefinition(filters: filter, views: [BaseView(id: 0, type: .table, name: "Table")])
+        let provider = baseRecordProvider
+        return try await Task.detached(priority: .userInitiated) { () throws -> [BaseFileRecord] in
+            let thisRecord = try await self.baseRecord(at: contextPath)
+                ?? BaseFileRecord(path: contextPath, size: 0, createdDate: environment.now, modifiedDate: environment.now)
+            let prefilter = BaseRecordPrefilter.extract(from: [filter], definition: definition, environment: environment, thisRecord: thisRecord,
+                                                        provider: provider)
+            let records = try await self.baseRecords(matching: prefilter, contents: .everything).records
+            let engine = BaseQueryEngine(definition: definition, environment: environment, thisRecord: thisRecord, provider: provider)
+            let matchingPaths = Set(engine.run(viewIndex: 0, records: records, sortOverride: nil).groups.flatMap(\.rows).map(\.path))
+            return Array(records.lazy.filter { record in matchingPaths.contains(record.path) }.prefix(limit))
+        }.value
+    }
+}
+
 /// The vault's files and index as a base reads them, for work that runs a base away from its pane (Calendar Copy, the
 /// course starter): it builds the base's model, so its holder need not know the index (Docs/solid/rewrite-foundations.md
 /// section 3.3 rule 3).

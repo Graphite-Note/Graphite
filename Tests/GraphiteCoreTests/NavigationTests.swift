@@ -36,6 +36,27 @@ final class NavigationTests: XCTestCase {
         XCTAssertEqual(history.entries.map(\.name), ["A.md"], "A.md, then A.md again once B2 is gone, is one step.")
     }
 
+    func testHistoryListsEntriesEachWayAndJumpsSeveralStepsAtOnce() throws {
+        var history = NavigationHistory()
+        XCTAssertTrue(history.backEntries(limit: 5).isEmpty)
+        XCTAssertNil(history.move(steps: -1))
+        for name in ["A.md", "B.md", "C.md", "D.md"] { history.visit(try VaultPath(name)) }
+        XCTAssertEqual(history.backEntries(limit: 5).map(\.steps), [-1, -2, -3])
+        XCTAssertEqual(history.backEntries(limit: 5).map(\.path.name), ["C.md", "B.md", "A.md"], "The nearest first, as Safari's back menu.")
+        XCTAssertEqual(history.backEntries(limit: 2).map(\.path.name), ["C.md", "B.md"])
+        XCTAssertTrue(history.forwardEntries(limit: 5).isEmpty)
+        XCTAssertEqual(history.move(steps: -3)?.name, "A.md")
+        XCTAssertEqual(history.current?.name, "A.md")
+        XCTAssertEqual(history.forwardEntries(limit: 5).map(\.path.name), ["B.md", "C.md", "D.md"])
+        XCTAssertEqual(history.forwardEntries(limit: 5).map(\.steps), [1, 2, 3])
+        XCTAssertNil(history.move(steps: 4), "Past the end does not move.")
+        XCTAssertNil(history.move(steps: 0))
+        XCTAssertEqual(history.current?.name, "A.md")
+        XCTAssertEqual(history.entry(steps: 2)?.name, "C.md")
+        XCTAssertEqual(history.move(steps: 2)?.name, "C.md")
+        XCTAssertTrue(history.canGoBack && history.canGoForward)
+    }
+
     func testRecentFilesKeepNewestFirstWithoutRepeats() throws {
         var recent = RecentFiles()
         for name in ["A.md", "B.md", "A.md"] { recent.record(try VaultPath(name)) }

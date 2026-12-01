@@ -1,0 +1,44 @@
+/**
+ * File: NoteLinksInspectorParts.swift
+ * -----------------------------------
+ * Layer: UI
+ * Description: What the Links and Outline panels read from a note's text: its outline, numbered among headings that
+ *              read the same, and its outgoing links.
+ *
+ * Authors: felixchvl, Bahey Shalash
+ * Version: 0.1
+ * Date: 01/12/2026
+ */
+
+import Foundation
+import GraphiteCore
+
+extension NoteLinksInspector {
+    /// The outline of a note's body, each heading numbered among those that read the same,
+    /// so a jump reaches that heading rather than the first of them.
+    nonisolated static func outlineHeadings(in body: String) -> [OutlineHeading] {
+        var occurrencesByAnchor: [String: Int] = [:]
+        return NotePreviewDocument.outline(of: body).enumerated().map { headingIndex, heading in
+            let occurrence = occurrencesByAnchor[heading.anchor, default: 0]
+            occurrencesByAnchor[heading.anchor] = occurrence + 1
+            return OutlineHeading(id: headingIndex, level: heading.level, text: heading.text, anchor: heading.anchor, occurrence: occurrence)
+        }
+    }
+
+    /// A link this note makes, kept with its syntax: a Markdown link's target is a
+    /// percent-encoded path relative to the note, which Wikilink rules would misread.
+    struct OutgoingLink: Hashable, Sendable {
+        let target: String
+        let isWiki: Bool
+
+        /// Where a web or app address opens; nil for a link to a file of the vault.
+        var externalLocation: URL? { WikiLinkResolver.externalLocation(of: target, isWiki: isWiki) }
+    }
+
+    /// Each distinct link once, in target order.
+    nonisolated static func outgoingLinks(in links: [NoteLink]) -> [OutgoingLink] {
+        Set(links.map { link in OutgoingLink(target: link.target, isWiki: link.isWiki) }).sorted { leftLink, rightLink in
+            leftLink.target != rightLink.target ? leftLink.target < rightLink.target : leftLink.isWiki && !rightLink.isWiki
+        }
+    }
+}

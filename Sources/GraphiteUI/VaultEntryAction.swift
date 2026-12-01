@@ -59,9 +59,10 @@ enum VaultEntryAction: Hashable, Identifiable, CaseIterable {
 
     var isDestructive: Bool { self == .delete }
 
-    /// The actions an item offers, in menu order: files open in tabs, folders do not; bookmarks only while that core plugin is on.
-    static func offered(isDirectory: Bool, bookmarksAreEnabled: Bool, isBookmarked: Bool) -> [VaultEntryAction] {
-        var actions: [VaultEntryAction] = isDirectory ? [] : [.openInNewTab, .openOnOtherSide]
+    /// The actions an item offers, in menu order: files open in tabs, folders do not; bookmarks only while that core plugin is on;
+    /// the other side of a split only where there is one (`offersOtherSide`, false on a phone).
+    static func offered(isDirectory: Bool, bookmarksAreEnabled: Bool, isBookmarked: Bool, offersOtherSide: Bool = true) -> [VaultEntryAction] {
+        var actions: [VaultEntryAction] = isDirectory ? [] : (offersOtherSide ? [.openInNewTab, .openOnOtherSide] : [.openInNewTab])
         actions += [.rename, .moveTo, .makeCopy]
         if bookmarksAreEnabled { actions.append(isBookmarked ? .removeBookmark : .bookmark) }
         actions.append(.delete)
@@ -71,10 +72,13 @@ enum VaultEntryAction: Hashable, Identifiable, CaseIterable {
 
 extension WorkspaceModel {
     func entryActions(for entry: VaultEntry) -> [VaultEntryAction] {
-        VaultEntryAction.offered(isDirectory: entry.isDirectory, bookmarksAreEnabled: preferences.isEnabled(.bookmarks), isBookmarked: isBookmarked(entry.path))
+        VaultEntryAction.offered(isDirectory: entry.isDirectory, bookmarksAreEnabled: preferences.isEnabled(.bookmarks), isBookmarked: isBookmarked(entry.path),
+                                 offersOtherSide: offersOtherSide)
     }
 
-    func perform(_ action: VaultEntryAction, on path: VaultPath) {
+    /// - Parameter fromFileList: True when the file list's own controls ask (its menu, a swipe, VoiceOver's actions on a
+    ///   row), where the Undo bar of a deletion is on screen.
+    func perform(_ action: VaultEntryAction, on path: VaultPath, fromFileList: Bool = false) {
         switch action {
         case .openInNewTab: Task { await open(path, placement: .newTab) }
         case .openOnOtherSide: Task { await open(path, placement: .otherGroup) }
@@ -82,7 +86,7 @@ extension WorkspaceModel {
         case .moveTo: fileSheet = .move(path)
         case .makeCopy: Task { await duplicate(path) }
         case .bookmark, .removeBookmark: Task { await toggleBookmark(path) }
-        case .delete: Task { await requestDeletion(of: path) }
+        case .delete: Task { await requestDeletion(of: path, undoIsVisible: fromFileList) }
         }
     }
 }

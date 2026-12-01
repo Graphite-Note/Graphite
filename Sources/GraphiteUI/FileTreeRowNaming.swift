@@ -12,6 +12,9 @@
 
 import SwiftUI
 import GraphiteCore
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// The name field of the iPad's and the iPhone's file list (`FileTreeRows`): which item it names, where its row is,
 /// and what leaving it does, with the decisions of `FileTreeNameDraft` the Mac's tree takes too. The list registers it
@@ -190,12 +193,19 @@ struct FileTreeRowNamingList: ViewModifier {
     /// The list shows the vault's tree: the Files panel, no search, a vault with files.
     let showsTree: Bool
 
+    /// Where in the visible part of the list the name field is put: in its upper half, clear of the keyboard.
+    private static let fieldAnchor = UnitPoint(x: 0.5, y: 0.25)
+    private static let roomBelowTheLastRow: CGFloat = 120
+
     func body(content: Content) -> some View {
         #if os(macOS)
         content
         #else
         ScrollViewReader { scrollProxy in
             content
+                // While a name is typed the list has room below its last row, so a field in the last rows can be scrolled
+                // up out of the keyboard's way: the list's own scroll range ended where the keyboard begins.
+                .contentMargins(.bottom, naming.field == nil ? 0 : Self.roomBelowTheLastRow, for: .scrollContent)
                 .onGeometryChange(for: CGRect.self) { proxy in proxy.frame(in: .global) } action: { frame in
                     naming.listFrame = frame
                     registerIfOnScreen()
@@ -209,8 +219,16 @@ struct FileTreeRowNamingList: ViewModifier {
                 // item's row comes once its folder has listed its contents, which changes the rows.
                 .task(id: "\(naming.scrollTarget ?? "")|\(vault.contents?.rows.count ?? 0)") {
                     guard let target = naming.scrollTarget else { return }
-                    scrollProxy.scrollTo(target, anchor: .center)
+                    scrollProxy.scrollTo(target, anchor: Self.fieldAnchor)
                 }
+                // The keyboard rises after the field was scrolled to, and covers the lower part of the list: the field is
+                // put above it again, so it stays in sight whatever row it is in.
+                #if canImport(UIKit)
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                    guard let target = naming.scrollTarget else { return }
+                    withAnimation(GraphiteMotion.animation(for: .control)) { scrollProxy.scrollTo(target, anchor: Self.fieldAnchor) }
+                }
+                #endif
         }
         #endif
     }

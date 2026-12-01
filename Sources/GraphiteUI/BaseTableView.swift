@@ -293,6 +293,7 @@ struct BaseTableView: View {
                 .padding(.horizontal, Self.horizontalCellPadding)
                 .frame(width: columnWidths[position], height: rowLayout.height, alignment: .leading)
                 .clipped()
+                .modifier(BaseInPlaceEditingModifier(request: column.property == .file("name") ? nil : editRequest, actions: actions))
                 .overlay(alignment: .trailing) { Divider() }
                 .pinnedToLeadingEdge(position == 0 && pinsFirstColumn, rowBackground: nil)
                 .contextMenu {

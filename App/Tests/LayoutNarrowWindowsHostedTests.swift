@@ -6,8 +6,8 @@
  *              sideways, the smallest zoom, a split PDF turned to landscape and back, and the three-dot menu's icons.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 16/11/2026
+ * Version: 0.8
+ * Date: 01/12/2026
  */
 
 #if os(iOS)
@@ -395,44 +395,8 @@ final class LayoutNarrowWindowsHostedTests: XCTestCase {
         }
     }
 
-    /// HUNT-144: the keyboard's format bar on an iPhone held upright (393 points wide). The links, the tag and the
-    /// lists come right after Bold and Italic, the link on the first screen of the row, Find stays in view, and the
-    /// row's trailing edge fades while buttons wait beyond it; scrolled to its end, the fade goes. The row is laid out for a phone on this iPad
-    /// simulator through the device kind it is given.
-    func testOnAPhoneTheKeyboardBarShowsLinksListsAndTasksFirstAndFadesWhereItScrolls() throws {
-        var actions = EditorActions()
-        actions.attach = {}
-        actions.draw = {}
-        let toolbar = EditorKeyboardToolbar(actions: actions, idiom: .phone, run: { _ in })
-        toolbar.overrideUserInterfaceStyle = .light
-        let window = UIWindow(windowScene: try scene)
-        window.frame = CGRect(x: 0, y: 0, width: 393, height: 200)
-        window.traitOverrides.horizontalSizeClass = .compact
-        window.addSubview(toolbar)
-        window.isHidden = false
-        defer { window.isHidden = true }
-        toolbar.frame = CGRect(x: 0, y: 100, width: 393, height: EditorKeyboardToolbar.height)
-        toolbar.layoutIfNeeded()
-        let scrollView = try XCTUnwrap(descendants(of: toolbar, matching: UIScrollView.self).first)
-        let rowButtons = descendants(of: scrollView, matching: UIButton.self).filter { button in !button.isHidden && !(button.superview?.isHidden ?? false) }
-            .sorted { leftButton, rightButton in leftButton.convert(leftButton.bounds, to: scrollView).minX < rightButton.convert(rightButton.bounds, to: scrollView).minX }
-        let order = rowButtons.compactMap(\.accessibilityLabel)
-        print("KEYBOARD-BAR phone order: \(order)")
-        XCTAssertEqual(Array(order.prefix(10)), ["Undo", "Redo", "Heading", "Bold", "Italic", "Link to note", "Tag", "Bulleted list", "Numbered list", "Task"])
-        let visibleWidth = scrollView.bounds.width
-        let onFirstScreen = rowButtons.filter { button in button.convert(button.bounds, to: scrollView).maxX - scrollView.contentOffset.x <= visibleWidth + 0.5 }.compactMap(\.accessibilityLabel)
-        print("KEYBOARD-BAR phone first screen of \(visibleWidth) points: \(onFirstScreen)")
-        XCTAssertTrue(onFirstScreen.contains("Link to note"), "The link comes before the rarer marks, on the first screen: \(onFirstScreen)")
-        XCTAssertTrue(descendants(of: toolbar, matching: UIButton.self).contains { button in button.accessibilityLabel == "Find in note" && !button.isDescendant(of: scrollView) },
-                      "Find stays in view at the trailing end")
-        XCTAssertGreaterThan(scrollView.contentSize.width, visibleWidth, "The rarer buttons wait beyond the edge")
-        let scrollContainer = try XCTUnwrap(scrollView.superview)
-        XCTAssertNotNil(scrollContainer.layer.mask, "The trailing edge fades while buttons wait beyond it")
-        attachScreenshot(of: window, named: "Keyboard bar on an iPhone held upright")
-        scrollView.setContentOffset(CGPoint(x: scrollView.contentSize.width - visibleWidth, y: 0), animated: false)
-        toolbar.layoutIfNeeded()
-        XCTAssertNil(scrollContainer.layer.mask, "At the row's end nothing waits, and nothing fades")
-    }
+    // HUNT-144, the phone's keyboard bar on an iPhone held upright, is checked by `PhoneKeyboardBarHostedTests` since the
+    // phone has its own floating bar.
 
     /// HUNT-155: while the sidebar's search shows its results, no panel of the picker above them is lit, as on an
     /// iPhone held upright; choosing a panel ends the search and lights that panel.

@@ -1,0 +1,57 @@
+/**
+ * File: ReadableExcerptTests.swift
+ * --------------------------------
+ * Layer: Tests
+ * Description: Search excerpts as text to read, as the phone's backlinks list draws them: links as link text, no
+ *              Markdown markers or table pipes, the matched words still marked.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 01/12/2026
+ */
+
+import XCTest
+@testable import GraphiteCore
+
+final class ReadableExcerptTests: XCTestCase {
+    /// The readable excerpt of `excerpt` with `marked` marked, and the marked text after.
+    private func readable(_ excerpt: String, marking marked: String) -> (text: String, marked: [String]) {
+        let range = (excerpt as NSString).range(of: marked)
+        let match = SearchMatch(excerpt: excerpt, highlightedRanges: [range.location..<(range.location + range.length)], location: 40, length: 3)
+        let result = match.readableExcerpt()
+        XCTAssertEqual(result.location, 40)
+        XCTAssertEqual(result.length, 3)
+        let text = result.excerpt as NSString
+        return (result.excerpt, result.highlightedRanges.map { range in text.substring(with: NSRange(range)) })
+    }
+
+    func testWikiLinksReadAsTheirTextAndAMarkInsideOneMarksItWhole() {
+        XCTAssertEqual(readable("See [[Recipes]] for more", marking: "Recipes").text, "See Recipes for more")
+        XCTAssertEqual(readable("See [[Recipes]] for more", marking: "Recipes").marked, ["Recipes"])
+        XCTAssertEqual(readable("Try [[Cooking/Recipes.md|my recipes]] today", marking: "Recipes").text, "Try my recipes today")
+        XCTAssertEqual(readable("Try [[Cooking/Recipes.md|my recipes]] today", marking: "Recipes").marked, ["my recipes"])
+        XCTAssertEqual(readable("Go to [[Recipes#Pasta]] now", marking: "now").text, "Go to Recipes > Pasta now")
+        XCTAssertEqual(readable("Go to [[Recipes#Pasta]] now", marking: "now").marked, ["now"], "Marks after a link move with the text.")
+        XCTAssertEqual(readable("![[Plate.png]] and more", marking: "more").text, "Plate and more")
+    }
+
+    func testMarkdownLinksTablesAndMarkersAreGone() {
+        XCTAssertEqual(readable("A [good recipe](Recipes.md) here", marking: "here").text, "A good recipe here")
+        XCTAssertEqual(readable("| Pasta | [[Recipes]] | 20 min |", marking: "Recipes").text, "Pasta  ·  Recipes  ·  20 min")
+        XCTAssertEqual(readable("| Pasta | [[Recipes]] | 20 min |", marking: "Recipes").marked, ["Recipes"])
+        XCTAssertEqual(readable("- [ ] Buy **fresh** basil for [[Recipes]]", marking: "basil").text, "Buy fresh basil for Recipes")
+        XCTAssertEqual(readable("- [ ] Buy **fresh** basil for [[Recipes]]", marking: "basil").marked, ["basil"])
+        XCTAssertEqual(readable("## Notes on `pasta` and ==sauce==", marking: "sauce").text, "Notes on pasta and sauce")
+        XCTAssertEqual(readable("> quoted [[Recipes]]", marking: "quoted").text, "quoted Recipes")
+    }
+
+    func testAnExcerptCutInsideALinkLosesTheStrayBrackets() {
+        XCTAssertEqual(readable("…ecipes]] and [[Pasta", marking: "and").text, "…ecipes and Pasta")
+        XCTAssertEqual(readable("…ecipes]] and [[Pasta", marking: "and").marked, ["and"])
+    }
+
+    func testPlainTextIsLeftAsItIs() {
+        let match = SearchMatch(excerpt: "Plain words about pasta", highlightedRanges: [18..<23], location: 0, length: 5)
+        XCTAssertEqual(match.readableExcerpt(), match)
+    }
+}

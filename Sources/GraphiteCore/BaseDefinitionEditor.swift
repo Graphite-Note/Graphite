@@ -355,7 +355,7 @@ public struct BaseDefinitionEditor {
     /// The file's views, or the default table Obsidian shows when there are none.
     /// Throws when `views` holds something else, which an edit would overwrite, or comes
     /// from a merge key, which an explicit `views` would hide.
-    private func ensuredViews() throws -> Node.Sequence {
+    func ensuredViews() throws -> Node.Sequence {
         switch rootMapping["views"] {
         case let viewsNode? where !BaseDefinition.isNullValue(viewsNode):
             guard let views = viewsNode.sequence else { throw Self.unreadableViews }
@@ -381,7 +381,7 @@ public struct BaseDefinitionEditor {
 
     private static let unreadableViews = GraphiteError.invalidFile("This base's “views” is not a list of view settings, so Graphite left the file unchanged. Fix “views” in the file first.")
 
-    private mutating func updateView(at viewIndex: Int, _ change: (inout Node.Mapping) -> Void) throws {
+    mutating func updateView(at viewIndex: Int, _ change: (inout Node.Mapping) -> Void) throws {
         var views = try ensuredViews()
         guard views.indices.contains(viewIndex), var viewMapping = views[viewIndex].mapping else { throw Self.missingView(viewIndex) }
         change(&viewMapping)

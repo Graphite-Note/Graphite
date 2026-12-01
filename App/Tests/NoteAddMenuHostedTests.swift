@@ -6,7 +6,7 @@
  *              of one level in the approved order; the iPad keeps its paperclip menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 01/12/2026
  */
 
@@ -25,7 +25,8 @@ final class NoteAddMenuHostedTests: XCTestCase {
     }
 
     func testThePhonesAddButtonIsFirstTintedAndOneLevelDeep() throws {
-        let toolbar = try showToolbar(idiom: .phone)
+        let toolbar = try show(PhoneKeyboardBar(actions: actions, preferences: nil, feedback: KeyboardBarFeedback(click: {}, playsHaptics: false),
+                                                readNote: { ("", NSRange(location: 0, length: 0)) }, run: { _ in }))
         let addButton = try XCTUnwrap(buttons(in: toolbar).first { button in button.accessibilityLabel == "Add" })
         let otherButtons = buttons(in: toolbar).filter { button in button !== addButton && !button.isHidden }
         let addFrame = addButton.convert(addButton.bounds, to: toolbar)
@@ -46,28 +47,31 @@ final class NoteAddMenuHostedTests: XCTestCase {
     }
 
     func testTheIPadKeepsItsPaperclipMenu() throws {
-        let toolbar = try showToolbar(idiom: .pad)
+        let toolbar = try show(EditorKeyboardToolbar(actions: actions, run: { _ in }))
         XCTAssertNil(buttons(in: toolbar).first { button in button.accessibilityLabel == "Add" })
         XCTAssertNotNil(buttons(in: toolbar).first { button in button.accessibilityLabel == "Attach" })
     }
 
     // MARK: Hosting
 
-    private func showToolbar(idiom: UIUserInterfaceIdiom) throws -> EditorKeyboardToolbar {
+    private var actions: EditorActions {
         var actions = EditorActions()
         actions.choosePhoto = {}
         actions.takePhoto = {}
         actions.scanDocument = {}
         actions.attach = {}
         actions.draw = {}
-        let toolbar = EditorKeyboardToolbar(actions: actions, idiom: idiom) { _ in }
+        return actions
+    }
+
+    private func show(_ toolbar: UIView) throws -> UIView {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 402, height: 200)
         let controller = UIViewController()
         controller.view.backgroundColor = .systemBackground
         window.rootViewController = controller
-        toolbar.frame = CGRect(x: 0, y: 100, width: 402, height: EditorKeyboardToolbar.height)
+        toolbar.frame = CGRect(x: 0, y: 100, width: 402, height: toolbar.intrinsicContentSize.height)
         controller.view.addSubview(toolbar)
         window.makeKeyAndVisible()
         self.window = window

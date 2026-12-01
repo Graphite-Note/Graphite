@@ -7,6 +7,11 @@ final class VaultEntryActionTests: XCTestCase {
         XCTAssertEqual(actions, [.openInNewTab, .openOnOtherSide, .rename, .moveTo, .makeCopy, .bookmark, .delete])
     }
 
+    func testAPhoneOffersNoOtherSide() {
+        let actions = VaultEntryAction.offered(isDirectory: false, bookmarksAreEnabled: true, isBookmarked: false, offersOtherSide: false)
+        XCTAssertEqual(actions, [.openInNewTab, .rename, .moveTo, .makeCopy, .bookmark, .delete])
+    }
+
     func testAFolderOffersNoTabs() {
         let actions = VaultEntryAction.offered(isDirectory: true, bookmarksAreEnabled: true, isBookmarked: false)
         XCTAssertEqual(actions, [.rename, .moveTo, .makeCopy, .bookmark, .delete])

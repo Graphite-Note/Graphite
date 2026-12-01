@@ -38,6 +38,7 @@ final class StaticPatternTests: XCTestCase {
         assertEveryCaseCompiles(MarkdownBlockIdentifierSyntaxPattern.self)
         assertEveryCaseCompiles(MarkdownHeadingSyntaxPattern.self)
         assertEveryCaseCompiles(MarkdownInlineMathPattern.self)
+        assertEveryCaseCompiles(ReadableExcerptPattern.self)
         assertEveryCaseCompiles(MarkdownLinkSourcePattern.self)
         assertEveryCaseCompiles(MarkdownListSyntaxPattern.self)
         assertEveryCaseCompiles(MarkdownQuoteSyntaxPattern.self)

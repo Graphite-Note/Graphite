@@ -2,6 +2,19 @@
 
 ## 1.0.3
 
+### 2026-12-01 20:23
+
+- Added [iPhone]: Tap a picture and swipe left and right through every picture in the note, with "3 of 7" at the top; pull it down to close, and closing on another picture takes the note to where it is.
+- Added [iPhone]: A new base asks what it should show (a folder, a tag, a property or every note) and starts as a table of the details those notes share.
+- Added [iPhone]: Bases have labelled Filter, Sort, Group and Columns buttons; filters are built by picking a property, a condition and a value, changes show at once and can be undone, and a tap on a value changes it right there.
+- Added [iPhone]: Choose, hide and reorder the keyboard bar's buttons in Settings › Editor › Keyboard Bar or by touching and holding the bar; your buttons always stay in the same place, and Undo and Redo stay on screen with the keyboard hidden.
+- Added [iPhone]: Touch and hold the back button to jump to a note seen earlier, touch and hold a link to open it in a new tab, and in the tab overview swipe a tab away, drag tabs to reorder them or touch and hold Done to close them all.
+- Added [iPhone]: Swipe a file to delete, move or bookmark it, with an Undo bar that stays until your next action, and pull the file list down to search or further to make a new note.
+- Changed [iPhone]: The bottom bar is now Links, a Find field and a New Note button, slides away as you scroll down and shows your open tabs as a number in Find once you have two or more.
+- Changed [iPhone]: The keyboard bar floats as rounded glass, lights up Bold, Italic, the heading level or a list where the cursor is, and one extra button gives a list's, a table's or a link's tools; selected text has Format in its menu.
+- Changed [iPhone]: The file list shows icons and hides ".md", its long-press menu fits the screen and copies a link to the note, sort order is one tap beside the filter, and links to a renamed note are updated automatically unless the vault says otherwise.
+- Changed [iPhone]: Links and Outline opens at half height with named tabs, closes itself when you jump, and shows backlinks as plain text; "Open to the Right" is gone from the phone's menus.
+
 ### 2026-12-01 17:22
 
 - Added [iPhone]: An Add button at the start of the keyboard bar opens one menu with Photos, Take Photo, Scan Document, Files, Link to Note, Table and Drawing, and you can pick many photos or files at once.

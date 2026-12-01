@@ -281,17 +281,18 @@ public struct TabLayout: Equatable, Sendable {
     }
 
     /// The file going back (or forward) in the tab's history would show, without moving.
-    public func historyTarget(ofTab tabID: UUID, forward: Bool) -> VaultPath? {
-        guard let history = tab(withID: tabID)?.history else { return nil }
-        if forward { return history.canGoForward ? history.entries[history.currentIndex + 1] : nil }
-        return history.canGoBack ? history.entries[history.currentIndex - 1] : nil
-    }
+    public func historyTarget(ofTab tabID: UUID, forward: Bool) -> VaultPath? { historyTarget(ofTab: tabID, steps: forward ? 1 : -1) }
 
     /// Moves back or forward in the tab's history and returns the file to show there.
-    public mutating func moveInHistory(ofTab tabID: UUID, forward: Bool) -> VaultPath? {
+    public mutating func moveInHistory(ofTab tabID: UUID, forward: Bool) -> VaultPath? { moveInHistory(ofTab: tabID, steps: forward ? 1 : -1) }
+
+    /// The file `steps` entries away in the tab's history (back when negative), without moving.
+    public func historyTarget(ofTab tabID: UUID, steps: Int) -> VaultPath? { tab(withID: tabID)?.history.entry(steps: steps) }
+
+    /// Moves `steps` entries in the tab's history at once and returns the file to show there.
+    public mutating func moveInHistory(ofTab tabID: UUID, steps: Int) -> VaultPath? {
         guard let location = location(of: tabID) else { return nil }
-        return forward ? groups[location.groupIndex].tabs[location.tabIndex].history.goForward()
-                       : groups[location.groupIndex].tabs[location.tabIndex].history.goBack()
+        return groups[location.groupIndex].tabs[location.tabIndex].history.move(steps: steps)
     }
 
     /// Forgets a history entry that could not be opened.

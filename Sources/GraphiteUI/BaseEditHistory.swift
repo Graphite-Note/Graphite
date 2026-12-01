@@ -1,0 +1,57 @@
+/**
+ * File: BaseEditHistory.swift
+ * ---------------------------
+ * Layer: UI
+ * Description: The edits a base made to its own file and to its notes, newest last, so Undo can put each file back as
+ *              it was before the edit.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 01/12/2026
+ */
+
+import Foundation
+import Observation
+import GraphiteCore
+
+/// One edit a base saved: the file's text before it and the revision the edit saved. Undo writes the text back only
+/// while the file is still at that revision, so an edit made in another app since is never undone.
+struct BaseEditStep: Sendable {
+    enum File: Hashable, Sendable {
+        /// The `.base` file's own text: a filter, a column, a sort.
+        case definition
+        /// A note a cell edit, a card move or New's values changed.
+        case note(VaultPath)
+    }
+
+    let file: File
+    let previousText: String
+    let savedRevision: FileRevision
+}
+
+/// The base's undo steps. Kept with the base's model, so it lasts while the base is open, and bounded: a long session
+/// of edits keeps the newest steps and at most `maximumHeldBytes` of earlier text.
+@MainActor @Observable
+final class BaseEditHistory {
+    static let maximumStepCount = 30
+    static let maximumHeldBytes = 4 * 1_048_576
+
+    private(set) var steps: [BaseEditStep] = []
+
+    var canUndo: Bool { !steps.isEmpty }
+
+    func record(_ step: BaseEditStep) {
+        // A note too large to keep would push out every other step; it is simply not undoable.
+        guard step.previousText.utf8.count <= Self.maximumHeldBytes else { return }
+        steps.append(step)
+        var heldBytes = steps.reduce(0) { total, heldStep in total + heldStep.previousText.utf8.count }
+        while steps.count > Self.maximumStepCount || heldBytes > Self.maximumHeldBytes {
+            heldBytes -= steps.removeFirst().previousText.utf8.count
+        }
+    }
+
+    /// Removes and returns the newest step.
+    func takeNewest() -> BaseEditStep? {
+        steps.popLast()
+    }
+}

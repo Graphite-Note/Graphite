@@ -251,8 +251,28 @@ final class ZoomingImageScrollView: UIScrollView, UIScrollViewDelegate {
         addGestureRecognizer(singleTap)
     }
 
+    /// Whether a sideways pan at the picture's edge is left to the view around it, which turns the
+    /// page, as in Photos: a zoomed picture pans to its edge first, and the next swipe turns the page.
+    var leavesEdgePansToPager = false
+
+    /// Whether the picture is fitted, not zoomed in.
+    var isFitted: Bool { zoomScale <= minimumZoomScale + 0.001 }
+
+    /// The picture's frame in `view`'s coordinates, at the present zoom.
+    func shownImageFrame(in view: UIView) -> CGRect { imageView.convert(imageView.bounds, to: view) }
+
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard leavesEdgePansToPager, gestureRecognizer === panGestureRecognizer else { return super.gestureRecognizerShouldBegin(gestureRecognizer) }
+        let velocity = panGestureRecognizer.velocity(in: self)
+        guard abs(velocity.x) > abs(velocity.y) else { return super.gestureRecognizerShouldBegin(gestureRecognizer) }
+        let isAtLeadingEdge = contentOffset.x <= -contentInset.left + 1
+        let isAtTrailingEdge = contentOffset.x >= contentSize.width + contentInset.right - bounds.width - 1
+        if (velocity.x > 0 && isAtLeadingEdge) || (velocity.x < 0 && isAtTrailingEdge) { return false }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    }
+
     @objc private func singleTapped() {
-        guard zoomScale <= minimumZoomScale + 0.001 else { return }
+        guard isFitted else { return }
         singleTapWhileFitted?()
     }
 

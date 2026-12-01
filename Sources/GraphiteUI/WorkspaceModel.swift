@@ -75,6 +75,8 @@ final class WorkspaceModel {
     var pendingMove: PendingMove?
     /// A deletion waiting for confirmation ("Confirm file deletion").
     var pendingDeletion: VaultPath?
+    /// What the file list can take back, until the next action (`FileUndoBar`).
+    let fileUndo = FileUndoModel()
     /// A rename, move, or new folder sheet on screen.
     var fileSheet: FileSheet?
     /// The file chooser of Import… (the Mac's File menu and New menu) on screen; what is chosen is copied into the vault.
@@ -289,8 +291,17 @@ final class WorkspaceModel {
     var drawingEditorRequest: DrawingEditorRequest?
     /// The note the zoomed image came from, so the zoom can offer to draw on it.
     @ObservationIgnored var viewedImageNote: VaultPath?
-    /// An image zoomed in over the window (`ImageZoomOverlay`), with the open note behind it.
-    var viewedImage: VaultPath?
+    /// The picture zoomed in over the window (`ImageZoomOverlay`), with the open note behind it, and the
+    /// pictures of the note it was opened from, which the phone's viewer swipes through. One value, so a
+    /// picture opened from anywhere else never shows another note's pictures.
+    var viewedPicture: ViewedPicture?
+    /// The image zoomed in. Setting it shows that picture alone, without a note's pictures; nil closes the zoom.
+    var viewedImage: VaultPath? {
+        get { viewedPicture?.path }
+        set { viewedPicture = newValue.map { path in ViewedPicture(path: path) } }
+    }
+    /// The pictures of the note the zoomed picture was opened from; nil for a picture opened alone.
+    var viewedImageGallery: PictureGallery? { viewedPicture?.gallery }
     /// A heading to show in the focused tab's note (from `[[Note#Heading]]` or the outline).
     var headingScrollRequest: HeadingScrollRequest? {
         get { activeDocument.headingScrollRequest }
@@ -655,7 +666,7 @@ final class WorkspaceModel {
         embeddedBaseModelCache = EmbeddedBaseModelCache()
         // `expandedFolders` is replaced once the new vault is current: clearing it here would
         // save an empty list for the vault being left.
-        pendingMove = nil; answeredMoveOutcomes = [:]; pendingDeletion = nil; fileSheet = nil
+        pendingMove = nil; answeredMoveOutcomes = [:]; pendingDeletion = nil; fileSheet = nil; fileUndo.clear()
         resetConflictVersions()
         searchQuery = ""; searchResults = []; searchContinuation = nil
     }
@@ -705,7 +716,8 @@ final class WorkspaceModel {
         await reloadBookmarks()
         await reloadVaultAppearance()
         do {
-            let settings = try await store.settings()
+            // On the phone "Automatically update internal links" is on while the vault's file does not say (nothing is written).
+            let settings = try await store.settings(updatesLinksWhenKeyIsAbsent: SettingsDevice.current == .phone)
             // Another vault may have opened while the file was read.
             guard store === self.store else { return }
             let sortOrderChanged = settings.fileSortOrder != vaultSettings.fileSortOrder

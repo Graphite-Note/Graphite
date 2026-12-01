@@ -49,8 +49,10 @@ final class BaseDocumentModel {
     let index: VaultIndex
     /// The relation picker's read port into the index (BaseDocumentModelRelations.swift).
     var relationLookup: any BaseRelationLookup { index }
+    /// The pickers' and the first table's read port into the index (BaseVaultChoices.swift).
+    var vaultLookup: any BaseVaultLookup { index }
     /// Tells the app which vault file the base just saved.
-    private let didSaveFile: (VaultPath) -> Void
+    let didSaveFile: (VaultPath) -> Void
 
     private(set) var definition: BaseDefinition?
     private(set) var loadErrorMessage: String?
@@ -77,10 +79,10 @@ final class BaseDocumentModel {
     private(set) var availablePropertyKeys: [String] = []
     /// The revision `definition` was parsed from. Set together with `definition`, so an
     /// edit whose revision check passes also acts on the views the person saw.
-    private var sourceRevision: FileRevision?
+    private(set) var sourceRevision: FileRevision?
     /// The text `definition` was parsed from, so a reload after an unrelated index change
     /// does not parse an unchanged base again.
-    private var parsedSourceText: String?
+    private(set) var parsedSourceText: String?
     private var preferredViewName: String?
     /// Reloads overlap when index changes arrive quickly; only the newest one publishes.
     private var reloadGeneration = 0
@@ -98,6 +100,8 @@ final class BaseDocumentModel {
     /// The vault content version the last completed reload read, set by the view that owns
     /// this model, so a view appearing again does not reload unchanged content.
     @ObservationIgnored var loadedContentVersion: Int?
+    /// The edits this base saved, newest last, for Undo (`BaseDocumentModelLiveEditing.swift`).
+    let editHistory = BaseEditHistory()
     /// Keeps the property list for the view editor small on vaults with many keys.
     private nonisolated static let maximumAvailablePropertyKeys = 300
 
@@ -461,7 +465,8 @@ final class BaseDocumentModel {
             // `sourceRevision` keeps naming the text `definition` was parsed from until the
             // reload below parses the saved text, so an edit started meanwhile is refused
             // rather than checked against views this edit replaced.
-            _ = try await store.save(fileText.encoded(updatedText), at: path, expecting: .revision(snapshot.revision))
+            let savedRevision = try await store.save(fileText.encoded(updatedText), at: path, expecting: .revision(snapshot.revision))
+            editHistory.record(BaseEditStep(file: .definition, previousText: text, savedRevision: savedRevision))
             didSaveFile(path)
             if let viewNameAfterEdit, !viewNameAfterEdit.isEmpty { preferredViewName = viewNameAfterEdit }
             await reload()
@@ -657,7 +662,8 @@ final class BaseDocumentModel {
                 }
             }.value
             guard updatedText != noteText else { return true }
-            _ = try await store.save(noteFileText.encoded(updatedText), at: path, expecting: .revision(snapshot.revision))
+            let savedRevision = try await store.save(noteFileText.encoded(updatedText), at: path, expecting: .revision(snapshot.revision))
+            editHistory.record(BaseEditStep(file: .note(path), previousText: noteText, savedRevision: savedRevision))
         } catch {
             actionErrorMessage = error.localizedDescription
             return false

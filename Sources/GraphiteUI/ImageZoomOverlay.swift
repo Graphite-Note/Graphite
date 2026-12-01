@@ -5,8 +5,8 @@
  * Description: Shows a picture of a note zoomed in over the window, as Obsidian's image zoom does.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 09/11/2026
+ * Version: 0.9
+ * Date: 01/12/2026
  */
 
 import SwiftUI
@@ -22,19 +22,62 @@ struct ImageZoomOverlay: View {
     let location: URL
     let title: String
     /// Opens the drawing editor over the picture; nil where the picture cannot be drawn on.
-    var drawOnImage: (() -> Void)? = nil
+    var drawOnImage: (() -> Void)?
+    /// The pictures of the note the picture was opened from, which the phone swipes through; nil
+    /// shows the picture alone.
+    var gallery: PictureGallery?
     let close: () -> Void
+    #if canImport(UIKit)
+    /// The picture alone, for the phone's viewer when it was not opened from a note.
+    @State private var singlePictureGallery: PictureGallery
+    #endif
     @State private var image: CGImage?
     @State private var message: String?
     /// The zoom takes the keyboard from the note behind it, so Escape closes it and typing
     /// does not reach the note.
     @FocusState private var hasKeyboardFocus: Bool
 
+    init(location: URL, title: String, drawOnImage: (() -> Void)? = nil, gallery: PictureGallery? = nil, close: @escaping () -> Void) {
+        self.location = location
+        self.title = title
+        self.drawOnImage = drawOnImage
+        self.gallery = gallery
+        self.close = close
+        #if canImport(UIKit)
+        _singlePictureGallery = State(initialValue: PictureGallery(opening: PictureGallery.Picture(path: nil, fileLocation: location, noteLocation: nil)))
+        #endif
+    }
+
     /// The largest side decoded, so a huge photo is sharp when zoomed without holding its
     /// full size in memory.
     static let maximumPixelDimension = 4096
 
+    /// How the zoom comes and goes: the phone's viewer zooms the picture out of the note and back
+    /// itself; elsewhere the zoom fades.
+    static var transition: AnyTransition { PencilToolbarStyle.isPhone ? .identity : .opacity }
+
     var body: some View {
+        #if canImport(UIKit)
+        if PencilToolbarStyle.isPhone {
+            PictureGalleryOverlay(gallery: phoneGallery, drawOnImage: drawOnImage, close: close)
+        } else {
+            zoom
+        }
+        #else
+        zoom
+        #endif
+    }
+
+    #if canImport(UIKit)
+    /// The note's pictures when the picture shown is one of them, otherwise the picture alone.
+    private var phoneGallery: PictureGallery {
+        if let gallery, gallery.shows(location) { return gallery }
+        return singlePictureGallery
+    }
+    #endif
+
+    /// The picture fitted over the window, as the iPad and the Mac show it.
+    private var zoom: some View {
         ZStack {
             Color.black.opacity(0.92)
                 .ignoresSafeArea()

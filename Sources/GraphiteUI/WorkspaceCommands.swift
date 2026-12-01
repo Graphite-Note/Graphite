@@ -324,6 +324,22 @@ enum WorkspaceCommandList {
     }
 }
 
+extension WorkspaceCommandList {
+    /// Commands that do nothing a phone shows: it has no stacked tabs, and its file list is the back button's, not a
+    /// sidebar's. The quick switcher too, as the phone's palette is the quick switcher.
+    static let commandsHiddenOnPhone: Set<String> = ["toggle-stacked-tabs", "toggle-left-sidebar", "switcher"]
+
+    /// The commands as the phone's palette lists them: without `commandsHiddenOnPhone`, and the links panel named as in
+    /// the note's menu, where the phone shows it as a sheet rather than a right sidebar.
+    static func phoneCommands(_ commands: [PaletteCommand]) -> [PaletteCommand] {
+        commands.filter { command in !commandsHiddenOnPhone.contains(command.id) }.map { command in
+            guard command.id == "toggle-right-sidebar" else { return command }
+            return PaletteCommand(id: command.id, shortcutCommandIdentifier: command.shortcutCommandIdentifier, title: "Links and Outline",
+                                  systemImage: command.systemImage, run: command.run)
+        }
+    }
+}
+
 /// The palette's split commands, the workspace being the one they act on.
 fileprivate extension WorkspaceModel {
     /// Obsidian's split commands: going to or closing the other side, splitting right or down,

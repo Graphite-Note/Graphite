@@ -126,9 +126,11 @@ struct BaseCardsView: View {
                     if column.property != .file("name"), column.property != options.imageProperty, !(row.cells[position].value?.isEmptyValue ?? false) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(column.displayName).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                            BaseCellView(cell: row.cells[position], lineLimit: 3, actions: actions, editRequest: actions.editRequest(row.path, column.property, row.cells[position]),
+                            let editRequest = actions.editRequest(row.path, column.property, row.cells[position])
+                            BaseCellView(cell: row.cells[position], lineLimit: 3, actions: actions, editRequest: editRequest,
                                          holdsTags: column.property.holdsTags)
                                 .font(isCompact ? .subheadline : .callout)
+                                .modifier(BaseInPlaceEditingModifier(request: editRequest, actions: actions))
                         }
                     }
                 }
@@ -222,9 +224,10 @@ struct BaseListView: View {
                     ForEach(otherPositions, id: \.self) { position in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text(result.columns[position].displayName + ":").font(.callout).foregroundStyle(.secondary)
-                            BaseCellView(cell: row.cells[position], lineLimit: 2, actions: actions,
-                                         editRequest: actions.editRequest(row.path, result.columns[position].property, row.cells[position]),
+                            let editRequest = actions.editRequest(row.path, result.columns[position].property, row.cells[position])
+                            BaseCellView(cell: row.cells[position], lineLimit: 2, actions: actions, editRequest: editRequest,
                                          holdsTags: result.columns[position].property.holdsTags)
+                                .modifier(BaseInPlaceEditingModifier(request: editRequest, actions: actions))
                         }
                         .padding(.leading, 12)
                     }
@@ -251,10 +254,11 @@ struct BaseListView: View {
             }
             ForEach(otherPositions, id: \.self) { position in
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    BaseCellView(cell: row.cells[position], lineLimit: 1, actions: actions,
-                                 editRequest: actions.editRequest(row.path, result.columns[position].property, row.cells[position]),
+                    let editRequest = actions.editRequest(row.path, result.columns[position].property, row.cells[position])
+                    BaseCellView(cell: row.cells[position], lineLimit: 1, actions: actions, editRequest: editRequest,
                                  holdsTags: result.columns[position].property.holdsTags)
                         .foregroundStyle(.secondary)
+                        .modifier(BaseInPlaceEditingModifier(request: editRequest, actions: actions))
                     if position != otherPositions.last { Text(separator.attachedText).foregroundStyle(.tertiary) }
                 }
             }

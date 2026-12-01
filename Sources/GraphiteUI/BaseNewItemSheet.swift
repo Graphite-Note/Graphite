@@ -27,9 +27,12 @@ struct BaseNewItemRequest: Identifiable {
 struct BaseNewItemSheet: View {
     let request: BaseNewItemRequest
     let viewName: String
+    /// The folder and properties the note will get, in words, shown on the phone; nil shows the sentence instead.
+    let preview: (@MainActor () async -> [String])?
     /// Makes the note and returns nil, or returns why it was not made.
     let create: (_ name: String, _ groupKey: BaseCellValue?) async -> String?
     @Environment(\.dismiss) private var dismiss
+    @State private var previewLines: [String] = []
     @State private var name = BaseNewItemNote.untitledName
     @State private var isCreating = false
     @State private var failureMessage: String?
@@ -39,11 +42,16 @@ struct BaseNewItemSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Name", text: $name)
+                    TextField("Name", text: $name, prompt: Text(BaseNewItemNote.untitledName))
                         .focused($isNameFocused)
                         .onSubmit(createNote)
                 } footer: {
-                    Text(footerText)
+                    if preview == nil { Text(footerText) }
+                }
+                if !previewLines.isEmpty {
+                    Section("The Note Gets") {
+                        ForEach(previewLines, id: \.self) { line in Text(line).font(.callout) }
+                    }
                 }
                 if let failureMessage {
                     Section { Label(failureMessage, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
@@ -60,7 +68,12 @@ struct BaseNewItemSheet: View {
         .frame(minWidth: 340, minHeight: 200)
         #endif
         .interactiveDismissDisabled(isCreating)
-        .onAppear { isNameFocused = true }
+        .onAppear {
+            // On the phone the name starts empty, ready to type; left empty, the note is still called Untitled.
+            if preview != nil { name = "" }
+            isNameFocused = true
+        }
+        .task { previewLines = await preview?() ?? [] }
     }
 
     private var footerText: String {
@@ -87,6 +100,8 @@ struct BaseNewItemSheet: View {
 struct BaseNewItemSettingsSheet: View {
     let folder: String
     let template: String
+    /// The vault's folders and notes to choose from on the phone; nil leaves the fields to be typed.
+    let choices: BaseNewItemSettingsChoices?
     /// Saves the two values and returns nil, or returns why the base was not saved.
     let save: (_ folder: String, _ template: String) async -> String?
     @Environment(\.dismiss) private var dismiss
@@ -98,18 +113,11 @@ struct BaseNewItemSettingsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("Folder", text: $editedFolder, prompt: Text("From the view's filters"))
-                        .literalTextEntry()
-                } header: {
-                    Text("New Item Folder")
-                } footer: {
-                    Text("Where New makes its notes, as a path from the vault's folder. "
-                         + "Empty uses the folder the view's filters name, then the vault's location for new notes.")
-                }
+                folderSection
                 Section {
                     TextField("Template", text: $editedTemplate, prompt: Text("None"))
                         .literalTextEntry()
+                    if let choices { BaseNewItemTemplateChoiceLink(choices: choices, template: $editedTemplate) }
                 } header: {
                     Text("New Item Template File")
                 } footer: {
@@ -120,7 +128,7 @@ struct BaseNewItemSettingsSheet: View {
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle("New Note Settings")
+            .navigationTitle(choices == nil ? "New Note Settings" : "Where New Notes Go")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: saveSettings).disabled(isSaving) }
@@ -133,6 +141,19 @@ struct BaseNewItemSettingsSheet: View {
         .onAppear {
             editedFolder = folder
             editedTemplate = template
+        }
+    }
+
+    private var folderSection: some View {
+        Section {
+            TextField("Folder", text: $editedFolder, prompt: Text("From the view's filters"))
+                .literalTextEntry()
+            if let choices { BaseNewItemFolderChoiceLink(choices: choices, folder: $editedFolder) }
+        } header: {
+            Text("New Item Folder")
+        } footer: {
+            Text("Where New makes its notes, as a path from the vault's folder. "
+                 + "Empty uses the folder the view's filters name, then the vault's location for new notes.")
         }
     }
 

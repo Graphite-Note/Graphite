@@ -223,6 +223,12 @@ public actor VaultStore {
 
     /// Removes a file or folder the way the vault's "Deleted files" setting says.
     public func delete(_ path: VaultPath, method: DeletionMethod) throws -> DeletionOutcome {
+        try deleteKeepingRestorePoint(path, method: method).outcome
+    }
+
+    /// Removes a file or folder as `delete` does and says where the trash put it, so that `restore` can bring it back:
+    /// nil when it was deleted for good.
+    public func deleteKeepingRestorePoint(_ path: VaultPath, method: DeletionMethod) throws -> (outcome: DeletionOutcome, trashedLocation: URL?) {
         guard !path.rawValue.isEmpty else { throw GraphiteError.invalidPath(path.rawValue) }
         let location = try path.url(in: root)
         guard FileManager.default.fileExists(atPath: location.path) else { throw GraphiteError.unavailable("“\(path.name)” is no longer in the vault.") }
@@ -235,18 +241,34 @@ public actor VaultStore {
                 // move itself, and nesting it inside a coordinated write of the same item
                 // deadlocked the vault's file actor.
                 try coordinateDeletion(at: location) { _ in }
-                try FileManager.default.trashItem(at: location, resultingItemURL: nil)
-                return .movedToSystemTrash
+                var trashedItem: NSURL?
+                try FileManager.default.trashItem(at: location, resultingItemURL: &trashedItem)
+                // The system's trash can be outside what this vault's folder grants (iCloud Drive's, a file provider's); a
+                // restore point is offered only where the item can be seen and moved from where it went.
+                let reachable = (trashedItem as URL?).flatMap { url in FileManager.default.isDeletableFile(atPath: url.path) ? url : nil }
+                return (.movedToSystemTrash, reachable)
             } catch {
                 // Some file providers have no trash; the vault's own trash keeps the file safe.
-                return .movedToVaultTrash(try moveToVaultTrash(path))
+                let trashedPath = try moveToVaultTrash(path)
+                return (.movedToVaultTrash(trashedPath), try trashedPath.url(in: root))
             }
         case .vaultTrash:
-            return .movedToVaultTrash(try moveToVaultTrash(path))
+            let trashedPath = try moveToVaultTrash(path)
+            return (.movedToVaultTrash(trashedPath), try trashedPath.url(in: root))
         case .permanent:
             try coordinateDeletion(at: location) { coordinatedLocation in try FileManager.default.removeItem(at: coordinatedLocation) }
-            return .deleted
+            return (.deleted, nil)
         }
+    }
+
+    /// Moves an item back from the trash to `path`, as undoing a deletion does. Never replaces another item.
+    /// - Parameter trashedLocation: Where `deleteKeepingRestorePoint` said the trash put it.
+    public func restore(_ path: VaultPath, fromTrash trashedLocation: URL) throws {
+        guard !path.rawValue.isEmpty else { throw GraphiteError.invalidPath(path.rawValue) }
+        let destination = try path.url(in: root)
+        guard !FileManager.default.fileExists(atPath: destination.path) else { throw GraphiteError.conflict }
+        try createDirectory(path.parent)
+        try Self.coordinateMove(from: trashedLocation, to: destination, writer: writer)
     }
 
     /// Obsidian's `.trash` folder at the vault's root.

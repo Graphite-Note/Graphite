@@ -52,6 +52,8 @@ struct GraphiteRootView: View {
     /// Whether the software keyboard, or the note's keyboard toolbar alone with a hardware
     /// keyboard, is on screen.
     @State private var isKeyboardShown = false
+    /// Whether the document in front needs the bottom of a phone's screen, as a PDF's docked pen palette does.
+    @State private var documentNeedsPhoneBottomEdge = false
     @State private var focusMode = WorkspaceFocusMode()
     /// In automatic mode an iPad shows only the detail column when the window is taller
     /// than wide, so toggling the sidebar has to know the window's shape.
@@ -384,6 +386,9 @@ struct GraphiteRootView: View {
             .toolbar { detailToolbar }
             #if canImport(UIKit)
             .toolbar { compactBottomBar }
+            .safeAreaBar(edge: .bottom, spacing: 0) { phoneBottomBar }
+            .onPreferenceChange(PhoneBottomEdgeNeededPreferenceKey.self) { isNeeded in documentNeedsPhoneBottomEdge = isNeeded }
+            .background { phoneHistoryBackMenu }
             .toolbar(hidesChromeWhileTyping || libraryHomeDrawsNavigationControls ? .hidden : .automatic, for: .navigationBar)
             #endif
             .environment(\.showTemplatePicker, templatePickerAction)
@@ -507,8 +512,34 @@ struct GraphiteRootView: View {
     }
 
     #if canImport(UIKit)
+    /// The iPhone's own bottom bar (`PhoneBottomBar`); an iPad window as narrow as a phone keeps `compactBottomBar`.
+    private var usesPhoneBottomBar: Bool { isCompactWidth && PencilToolbarStyle.isPhone && workspace.store != nil }
+
+    /// A long press on the back button lists the tab's history (`PhoneBackButtonHistoryMenu`).
+    @ViewBuilder private var phoneHistoryBackMenu: some View {
+        if usesPhoneBottomBar {
+            PhoneBackButtonHistoryMenu(content: PhoneHistoryMenuContent(history: workspace.history, title: workspace.preferences.displayName(for:)),
+                                       go: { steps in Task { await workspace.moveInHistory(steps: steps) } })
+        }
+    }
+
+    @ViewBuilder private var phoneBottomBar: some View {
+        if usesPhoneBottomBar {
+            let showsLinks = workspace.markdownSession != nil && workspace.preferences.isEnabled(.backlinks)
+            PhoneBottomBar(tabCount: workspace.openTabCount,
+                           isShown: !isKeyboardShown && workspace.markdownSession?.isTyping != true && !documentNeedsPhoneBottomEdge,
+                           documentIdentity: workspace.selection?.rawValue, accent: workspace.preferences.accentColor,
+                           actions: PhoneBottomBarActions(showLinks: showsLinks ? {
+                                                              NoteLinksInspector.choose(.backlinks, deviceDefaults: workspace.deviceDefaults)
+                                                              showsInspector = true
+                                                          } : nil,
+                                                          find: { activePalette = .quickSwitcher }, showTabs: showTabOverview,
+                                                          newNote: { workspace.beginNewNote(creation: $creation) }))
+        }
+    }
+
     /// Obsidian mobile's navigation bar: back and forward through the files seen, find a
-    /// file, a new note, the open tabs, and the command palette. Only in compact widths;
+    /// file, a new note, the open tabs, and the command palette. Only in an iPad window as narrow as a phone;
     /// a PDF hides it while the palette docks at the bottom of the screen.
     @ToolbarContentBuilder private var compactBottomBar: some ToolbarContent {
         // The keyboard, and the note's keyboard toolbar, take over while typing, as in
@@ -516,7 +547,7 @@ struct GraphiteRootView: View {
         // Groups and spacers of the toolbar rather than spacing inside one group, so the bar
         // keeps its groups where iPhone Duo stands it on the side; finding a file, a new note
         // and the open tabs stay in view longest when it has no room for every button.
-        if workspace.store != nil && isCompactWidth && !isKeyboardShown && workspace.markdownSession?.isTyping != true {
+        if workspace.store != nil && isCompactWidth && !usesPhoneBottomBar && !isKeyboardShown && workspace.markdownSession?.isTyping != true {
             ToolbarItemGroup(placement: .bottomBar) {
                 Button("Back", systemImage: "chevron.backward") { Task { await workspace.goBack() } }
                     .disabled(!workspace.history.canGoBack)
@@ -580,8 +611,9 @@ struct GraphiteRootView: View {
         if isCompactWidth {
             NotePDFPaletteCommands(hasNoteInFront: workspace.markdownSession != nil, shortcuts: workspace.keyboardShortcuts) { noteCommands in
                 // Opening the quick switcher from inside it would only close it.
-                let commands = (WorkspaceCommandList.commands(for: workspace, window: windowActions, offersSplit: false) + noteCommands)
-                    .filter { command in command.id != "switcher" }
+                let allCommands = WorkspaceCommandList.commands(for: workspace, window: windowActions, offersSplit: false) + noteCommands
+                let commands = SettingsDevice.current == .phone ? WorkspaceCommandList.phoneCommands(allCommands)
+                    : allCommands.filter { command in command.id != "switcher" }
                 QuickSwitcher(workspace: workspace, phone: QuickSwitcherPhone(commands: commands, recentCommandIdentifiers: recentCommandIdentifiers,
                                                                              showNewNoteFromTemplate: showNewNoteTemplatePicker)) {
                     self.activePalette = nil
@@ -860,10 +892,10 @@ struct GraphiteRootView: View {
     @ViewBuilder private var imageZoom: some View {
         if let path = workspace.viewedImage, let root = workspace.folderAccess?.root,
            let location = try? path.url(in: root) { // An invalid path zooms into nothing.
-            ImageZoomOverlay(location: location, title: path.name, drawOnImage: drawOnViewedImage(path)) {
+            ImageZoomOverlay(location: location, title: path.name, drawOnImage: drawOnViewedImage(path), gallery: workspace.viewedImageGallery) {
                 withAnimation(GraphiteMotion.animation(for: .surface)) { workspace.viewedImage = nil }
             }
-            .transition(.opacity)
+            .transition(ImageZoomOverlay.transition)
         }
     }
 

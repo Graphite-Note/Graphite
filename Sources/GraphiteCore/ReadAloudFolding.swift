@@ -62,6 +62,23 @@ public enum ReadAloudFolding {
         return hidden + hiddenByCallouts
     }
 
+    /// The keys of the collapsed callouts whose bodies hold `location`, outermost first: the
+    /// callouts to expand so a picture or a line inside them shows. `calloutExpansion` is as in
+    /// `hiddenRanges(in:foldedKeys:calloutExpansion:)`.
+    public static func collapsedCalloutKeys(hiding location: Int, in text: String, calloutExpansion: [String: Bool]) -> [String] {
+        var countsByKey: [String: Int] = [:]
+        var keys: [String] = []
+        for callout in callouts(in: text) {
+            let baseKey = calloutKey(type: callout.header.type, title: callout.header.title)
+            let occurrence = countsByKey[baseKey, default: 0]
+            countsByKey[baseKey] = occurrence + 1
+            guard let bodyRange = callout.bodyRange, NSLocationInRange(location, bodyRange) else { continue }
+            let key = calloutKey(type: callout.header.type, title: callout.header.title, occurrence: occurrence)
+            if !(calloutExpansion[key] ?? (callout.header.folding != .collapsed)) { keys.append(key) }
+        }
+        return keys
+    }
+
     private struct FoundCallout {
         let headerLineStart: Int
         let header: (type: String, title: String, folding: CalloutFolding, metadata: String)

@@ -1,0 +1,210 @@
+/**
+ * File: BaseLiveEditingTests.swift
+ * --------------------------------
+ * Layer: Tests
+ * Description: The phone's base edits that save at once: what a new base shows and its first table, filters from
+ *              pickers, columns, sorts and summaries, and Undo of a base edit and of a note edit.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 01/12/2026
+ */
+
+import XCTest
+import GraphiteCore
+import GraphiteIndex
+@testable import GraphiteUI
+import GraphiteTestSupport
+
+@MainActor
+final class BaseLiveEditingTests: XCTestCase {
+    private var vault: URL!
+    private var index: VaultIndex!
+    private var store: VaultStore!
+
+    override func setUp() async throws {
+        vault = try TemporaryVault.make(prefix: "BaseLiveEditing", for: self).root
+        index = try VaultIndex(databaseURL: vault.appendingPathExtension("cache").appendingPathComponent("index.sqlite"))
+        store = VaultStore(root: vault)
+        try write("---\nauthor: Ann\nrating: 4\nstatus: reading\n---\nText", to: "Books/Dune.md")
+        try write("---\nauthor: Bob\nrating: 5\n---\nText", to: "Books/Emma.md")
+        try write("---\nauthor: Cy\ntags: [book]\n---\nText", to: "Books/Older/Ivanhoe.md")
+        try write("---\ntopic: cooking\n---\nText", to: "Recipes/Soup.md")
+        try write(Data([0x89, 0x50, 0x4E, 0x47]), to: "Books/cover.png")
+        try write("views:\n  - type: table\n    name: Table\n", to: "Library.base")
+    }
+
+    private func write(_ text: String, to relativePath: String) throws {
+        try write(Data(text.utf8), to: relativePath)
+    }
+
+    private func write(_ data: Data, to relativePath: String) throws {
+        let location = vault.appendingPathComponent(relativePath)
+        try FileManager.default.createDirectory(at: location.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: location)
+    }
+
+    private func text(at relativePath: String) throws -> String {
+        try String(contentsOf: vault.appendingPathComponent(relativePath), encoding: .utf8)
+    }
+
+    private func loadedModel() async throws -> BaseDocumentModel {
+        _ = try await index.reconcile(root: vault)
+        let path = try VaultPath("Library.base")
+        let model = BaseDocumentModel(source: .file(path), contextPath: path, store: store, index: index)
+        await model.reload()
+        XCTAssertNil(model.loadErrorMessage)
+        return model
+    }
+
+    private func rowNames(_ model: BaseDocumentModel) -> [String] {
+        (model.result?.rows.map(\.path.name) ?? []).sorted()
+    }
+
+    // MARK: A new base
+
+    func testANewBaseShowsTheNotesOfTheChosenFolderWithTheDetailsTheyShare() async throws {
+        let model = try await loadedModel()
+        XCTAssertTrue(model.isUnconfiguredNewBase)
+        XCTAssertEqual(rowNames(model).count, 6, "A new base shows every file, the picture and itself included.")
+
+        let outcome1 = await model.applyStarterChoice(.folder("Books"))
+        XCTAssertTrue(outcome1)
+        XCTAssertFalse(model.isUnconfiguredNewBase)
+        XCTAssertEqual(rowNames(model), ["Dune.md", "Emma.md", "Ivanhoe.md"])
+        XCTAssertEqual(model.selectedView?.order, [.file("name"), .note("author"), .note("rating")])
+        let written = try text(at: "Library.base")
+        XCTAssertTrue(written.hasPrefix("views:\n  - type: table\n    name: Table\n"), written)
+        XCTAssertEqual(try BaseDefinition.parse(written).filters, .and([.expression(#"file.inFolder("Books")"#), .expression(#"file.ext == "md""#)]))
+    }
+
+    func testEveryNoteLeavesOutPicturesAndUndoGivesBackTheNewBase() async throws {
+        let model = try await loadedModel()
+        let outcome2 = await model.applyStarterChoice(.everyNote)
+        XCTAssertTrue(outcome2)
+        XCTAssertEqual(rowNames(model), ["Dune.md", "Emma.md", "Ivanhoe.md", "Soup.md"])
+        XCTAssertTrue(model.editHistory.canUndo)
+
+        let outcome3 = await model.undoNewestEdit()
+        XCTAssertTrue(outcome3)
+        XCTAssertEqual(try text(at: "Library.base"), "views:\n  - type: table\n    name: Table\n")
+        XCTAssertTrue(model.isUnconfiguredNewBase)
+        XCTAssertFalse(model.editHistory.canUndo)
+    }
+
+    // MARK: Filters, columns, sorts
+
+    func testFiltersFromPickersSaveAtOnceAndAnyGroupsWiden() async throws {
+        let model = try await loadedModel()
+        let reading = BaseFilterCondition(property: .note("status"), filterOperator: .isEqual, value: .text("reading"))
+        let topRated = BaseFilterCondition(property: .note("rating"), filterOperator: .isGreaterOrEqual, value: .number(5))
+        let unfinished = BaseFilterCondition(property: .note("author"), filterOperator: .isEqual)
+        let group = BaseFilterGroup(mode: .any, items: [.condition(reading), .condition(topRated), .condition(unfinished)])
+
+        let outcome4 = await model.setFilters(group, scope: .thisView)
+        XCTAssertTrue(outcome4)
+        XCTAssertEqual(rowNames(model), ["Dune.md", "Emma.md"])
+        XCTAssertEqual(model.filterGroup(scope: .thisView)?.items.count, 2, "A condition without its value is not written.")
+        let reread = try BaseDefinition.parse(text(at: "Library.base"))
+        XCTAssertEqual(reread.views.first?.filters, .or([.expression(#"status == "reading""#), .expression("rating >= 5")]))
+
+        let outcome5 = await model.setFilters(BaseFilterGroup(mode: .none, items: [.condition(reading)]), scope: .everyView)
+        XCTAssertTrue(outcome5)
+        XCTAssertEqual(rowNames(model), ["Emma.md"])
+    }
+
+    func testOpeningTheFiltersOfAFileWithEmptyValuesChangesNothing() async throws {
+        let written = "views:\n  - type: table\n    name: Table\n    filters:\n      and:\n        - status == \"\"\n        - x.contains(\"\")\n"
+            + "        - file.inFolder(\"\")\n"
+        try write(written, to: "Library.base")
+        let model = try await loadedModel()
+        let group = try XCTUnwrap(model.filterGroup(scope: .thisView))
+        XCTAssertEqual(group.conditionCount, 3)
+        XCTAssertFalse(model.filtersDiffer(group, scope: .thisView), "The Filter sheet saves nothing when it opens.")
+        var withNewLine = group
+        _ = withNewLine.append(.condition(.starting(on: .note("author"), kind: .text)), toGroupAt: [])
+        XCTAssertFalse(model.filtersDiffer(withNewLine, scope: .thisView), "A condition still without a value is not saved.")
+        XCTAssertEqual(try text(at: "Library.base"), written)
+        XCTAssertFalse(model.editHistory.canUndo)
+    }
+
+    func testColumnsSortsNamesAndSummariesAreWrittenAsObsidianReadsThem() async throws {
+        let model = try await loadedModel()
+        let outcome6 = await model.changeColumns { columns in columns + [.note("rating")] }
+        XCTAssertTrue(outcome6)
+        let outcome7 = await model.changeSort { _ in [BaseSortKey(property: .note("rating"), direction: .descending)] }
+        XCTAssertTrue(outcome7)
+        let outcome8 = await model.setColumnName("Stars", of: .note("rating"))
+        XCTAssertTrue(outcome8)
+        let outcome9 = await model.setSummary("Average", of: .note("rating"))
+        XCTAssertTrue(outcome9)
+        let outcome10 = await model.setLimit(2)
+        XCTAssertTrue(outcome10)
+        let outcome11 = await model.changeSort { sort in sort }
+        XCTAssertFalse(outcome11, "An unchanged sort saves nothing.")
+
+        let definition = try BaseDefinition.parse(text(at: "Library.base"))
+        let view = try XCTUnwrap(definition.views.first)
+        XCTAssertEqual(view.order, [.file("name"), .note("rating")])
+        XCTAssertEqual(view.sort, [BaseSortKey(property: .note("rating"), direction: .descending)])
+        XCTAssertEqual(view.summaries[.note("rating")], "Average")
+        XCTAssertEqual(view.limit, 2)
+        XCTAssertEqual(definition.displayNames[.note("rating")], "Stars")
+        XCTAssertEqual(model.result?.rows.first?.path.name, "Emma.md")
+        XCTAssertEqual(model.editHistory.steps.count, 5)
+    }
+
+    // MARK: Undo
+
+    func testUndoOfACellEditPutsTheNoteBackAsItWasWritten() async throws {
+        let model = try await loadedModel()
+        let notePath = try VaultPath("Books/Dune.md")
+        let before = try text(at: "Books/Dune.md")
+        let outcome12 = await model.setProperty(.note("status"), of: notePath, to: .text("done"))
+        XCTAssertTrue(outcome12)
+        XCTAssertTrue(try text(at: "Books/Dune.md").contains("status: done"))
+
+        let outcome13 = await model.undoNewestEdit()
+        XCTAssertTrue(outcome13)
+        XCTAssertEqual(try text(at: "Books/Dune.md"), before)
+    }
+
+    func testUndoLeavesAFileChangedInAnotherAppAsItIs() async throws {
+        let model = try await loadedModel()
+        let outcome14 = await model.changeColumns { columns in columns + [.note("author")] }
+        XCTAssertTrue(outcome14)
+        try write("views:\n  - type: cards\n    name: Changed elsewhere\n", to: "Library.base")
+
+        let outcome15 = await model.undoNewestEdit()
+        XCTAssertFalse(outcome15)
+        XCTAssertEqual(try text(at: "Library.base"), "views:\n  - type: cards\n    name: Changed elsewhere\n")
+        XCTAssertNotNil(model.actionErrorMessage)
+    }
+
+    func testTextTypedAsTheWholeBaseIsSavedOnlyWhenItReadsAsABase() async throws {
+        let model = try await loadedModel()
+        let outcome16 = await model.replaceSourceText("views: [unclosed")
+        XCTAssertNotNil(outcome16)
+        XCTAssertEqual(try text(at: "Library.base"), "views:\n  - type: table\n    name: Table\n")
+        let outcome17 = await model.replaceSourceText("views:\n  - type: list\n    name: Shelf\n")
+        XCTAssertNil(outcome17)
+        XCTAssertEqual(model.selectedView?.name, "Shelf")
+    }
+
+    // MARK: The pickers
+
+    func testThePickersListTheVaultsFoldersAndNameEveryPropertyInWords() throws {
+        let folders = BaseVaultChoices.folders(holdingNotesAt: try ["Books/Dune.md", "Books/Older/Ivanhoe.md", "Top.md"].map(VaultPath.init))
+        XCTAssertEqual(folders, [BaseFolderChoice(path: "Books", noteCount: 2), BaseFolderChoice(path: "Books/Older", noteCount: 1)])
+
+        let choices = BasePropertyCatalog.choices(noteNames: ["rating", "due"], declaredTypes: ["rating": .number, "due": .date], definition: nil)
+        XCTAssertEqual(choices.first { choice in choice.property == .note("rating") }?.systemImage, PropertyType.number.systemImage)
+        XCTAssertEqual(choices.first { choice in choice.property == .file("ctime") }?.title, "Created time")
+        XCTAssertFalse(choices.contains { choice in choice.title.contains("note.") || choice.title.contains("file.") })
+
+        let listed = BasePropertyCatalog.listed(choices, searchText: "", recent: [.note("due")], excluding: [.file("name")])
+        XCTAssertEqual(listed.recent.map(\.property), [.note("due")])
+        XCTAssertFalse(listed.sections.flatMap(\.1).contains { choice in choice.property == .file("name") })
+        XCTAssertEqual(BasePropertyCatalog.listed(choices, searchText: "RAT", recent: []).sections.flatMap(\.1).map(\.property), [.note("rating")])
+    }
+}

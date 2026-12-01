@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.82
- * Date: 26/11/2026
+ * Version: 0.83
+ * Date: 01/12/2026
  */
 
 import SwiftUI
@@ -295,6 +295,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         let linkPreviews = EditorLinkPreviews()
         private var linkHoverRecognizer: UIHoverGestureRecognizer?
         private var linkPressRecognizer: UILongPressGestureRecognizer?
+        /// The phone's long-press menu on links (Open, Open in New Tab).
+        private var phoneLinkMenu: PhoneLinkMenu?
         /// Plays the haptic of a ticked task; made with the first tick.
         private var taskHapticPlayer: HapticPlayer?
         /// The handle a finger's long press in the margin lifts (`TouchBlockHandles`).
@@ -812,18 +814,38 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
         /// The keyboard toolbar's optional buttons.
         struct KeyboardToolbarButtons: Equatable {
-            let attach, choosePhoto, takePhoto, scanDocument, newNotebook, draw: Bool
+            let attach, choosePhoto, takePhoto, scanDocument, newNotebook, draw, insertTemplate: Bool
+            let keyboardBar: ObjectIdentifier?
         }
 
         /// Builds the keyboard toolbar again when its optional buttons change, such as when
         /// Drawings is turned on or off while the note is open. Its buttons call the pane's
-        /// current actions, not the ones from when the toolbar was built.
+        /// current actions, not the ones from when the toolbar was built. An iPhone gets its
+        /// floating bar (`PhoneKeyboardBar`), an iPad its row (`EditorKeyboardToolbar`).
         func updateKeyboardToolbar(of textView: MarkdownTextView) {
             let buttons = KeyboardToolbarButtons(attach: actions.attach != nil, choosePhoto: actions.choosePhoto != nil,
                                                  takePhoto: actions.takePhoto != nil, scanDocument: actions.scanDocument != nil,
-                                                 newNotebook: actions.newNotebook != nil, draw: actions.draw != nil)
+                                                 newNotebook: actions.newNotebook != nil, draw: actions.draw != nil,
+                                                 insertTemplate: actions.insertTemplate != nil, keyboardBar: actions.keyboardBar.map(ObjectIdentifier.init))
             guard buttons != keyboardToolbarButtons else { return }
             keyboardToolbarButtons = buttons
+            let toolbarActions = keyboardToolbarActions(for: buttons)
+            textView.makeKeyboardToolbar = { [weak self, weak textView] in
+                let run: (EditorCommand) -> Void = { command in
+                    guard let self, let textView else { return }
+                    self.run(command, in: textView)
+                }
+                guard UIDevice.current.userInterfaceIdiom == .phone else { return EditorKeyboardToolbar(actions: toolbarActions, run: run) }
+                return PhoneKeyboardBar(actions: toolbarActions, preferences: toolbarActions.keyboardBar, readNote: {
+                    guard let self, let textView else { return ("", NSRange(location: 0, length: 0)) }
+                    return (self.currentSource(of: textView), textView.selectedRange)
+                }, run: run)
+            }
+            if textView.isFirstResponder { textView.reloadInputViews() }
+        }
+
+        /// The pane's actions the keyboard toolbar offers, calling the pane's current ones.
+        private func keyboardToolbarActions(for buttons: KeyboardToolbarButtons) -> EditorActions {
             var toolbarActions = EditorActions()
             if buttons.attach { toolbarActions.attach = { [weak self] in self?.actions.attach?() } }
             if buttons.choosePhoto { toolbarActions.choosePhoto = { [weak self] in self?.actions.choosePhoto?() } }
@@ -831,13 +853,9 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             if buttons.scanDocument { toolbarActions.scanDocument = { [weak self] in self?.actions.scanDocument?() } }
             if buttons.newNotebook { toolbarActions.newNotebook = { [weak self] in self?.actions.newNotebook?() } }
             if buttons.draw { toolbarActions.draw = { [weak self] in self?.actions.draw?() } }
-            textView.makeKeyboardToolbar = { [weak self, weak textView] in
-                EditorKeyboardToolbar(actions: toolbarActions) { command in
-                    guard let self, let textView else { return }
-                    self.run(command, in: textView)
-                }
-            }
-            if textView.isFirstResponder { textView.reloadInputViews() }
+            if buttons.insertTemplate { toolbarActions.insertTemplate = { [weak self] in self?.actions.insertTemplate?() } }
+            toolbarActions.keyboardBar = actions.keyboardBar
+            return toolbarActions
         }
 
         /// Replaces characters as one change that can be undone. Through the text view while
@@ -1095,6 +1113,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             // Typing can carry the cursor into code, as a fence's closing line does.
             updateKeyboardForCode(in: textView)
             updateCompletion(in: textView, followsTyping: true)
+            (textView as? MarkdownTextView)?.builtPhoneKeyboardBar?.noteDidChange()
         }
 
         func textViewDidBeginEditing(_ textView: UITextView) {
@@ -1246,6 +1265,16 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 })
             }
             if let pluginItems = actions.pluginEditMenuElement?() { extraItems.append(pluginItems) }
+            // An iPhone formats a selection here, Format right after Cut, Copy and Paste (`PhoneEditMenuFormat`).
+            if UIDevice.current.userInterfaceIdiom == .phone, range.length > 0 {
+                let state = KeyboardBarSelectionState.state(in: currentSource(of: textView), selection: range,
+                                                             tableCache: (textView as? MarkdownTextView)?.builtPhoneKeyboardBar?.tableContextCache)
+                return UIMenu(children: PhoneEditMenuFormat.arranged(suggestedActions: suggestedActions, extraItems: extraItems, state: state) {
+                    [weak self, weak textView] command in
+                    guard let self, let textView else { return }
+                    self.run(command, in: textView)
+                })
+            }
             guard !extraItems.isEmpty else { return nil }
             return UIMenu(children: suggestedActions + extraItems)
         }
@@ -1293,6 +1322,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             if textView.isFirstResponder { session.hasPlacedCursor = true }
             session.selection = textView.selectedRange
             guard !isApplyingInsertion else { return }
+            // While typing, the text that changes after this reports again (`textViewDidChange`).
+            if !textState.cachesDescribeOldText { (textView as? MarkdownTextView)?.builtPhoneKeyboardBar?.noteDidChange() }
             updateRevealedMarkup(in: textView)
             formatCodeBlockLeftBehind(in: textView, editingEnded: false)
             // During an edit the selection is reported before the text; `textViewDidChange`
@@ -1776,6 +1807,15 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             recognizer.delegate = self
             textView.addGestureRecognizer(recognizer)
             connectBlockHandles(of: textView)
+            if SettingsDevice.current == .phone, phoneLinkMenu == nil {
+                phoneLinkMenu = PhoneLinkMenu(textView: textView, link: { [weak self, weak textView] point in
+                    guard let self, let textView, case .note(let target, let isWiki)? = link(at: point, in: textView) else { return nil }
+                    return (target, isWiki)
+                }, open: { [weak self] target, isWiki, placement in
+                    guard let self else { return }
+                    if placement == .currentTab { follow(target, isWiki) } else { actions.followLinkElsewhere?(target, isWiki, placement) }
+                })
+            }
         }
 
         /// While Page Preview is on, the pointer of a trackpad or mouse, or Apple Pencil

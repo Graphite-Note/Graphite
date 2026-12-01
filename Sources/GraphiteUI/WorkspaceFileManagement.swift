@@ -251,6 +251,7 @@ extension WorkspaceModel {
             await checkOpenDocuments(changedByMove: Set(report.updatedNotes + keptEditPaths))
             await refreshDirectory()
             tellAbout(report, problems: editProblems + pdfProblems + relinked.problems, movedItemName: destination.name, updatesLinks: updatesLinks)
+            fileUndo.present(.move(from: path, to: destination))
             return .moved
         } catch {
             errorMessage.report(error)
@@ -459,11 +460,6 @@ extension WorkspaceModel {
         if !failedNames.isEmpty { errorMessage = "Could not make a copy of " + failedNames.joined(separator: ", ") + "." }
     }
 
-    /// Deletes at once, or asks first when "Confirm file deletion" is on.
-    func requestDeletion(of path: VaultPath) async {
-        if vaultSettings.confirmsDeletion { pendingDeletion = path } else { await delete(path) }
-    }
-
     func delete(_ path: VaultPath) async {
         guard let store else { return }
         do {
@@ -475,7 +471,8 @@ extension WorkspaceModel {
             let removedFiles = isDirectory(path) ? (try await index?.paths(inside: path) ?? []) : [path]
             // Copies first, with any unsaved edits: the vault's settings may delete permanently.
             let notesWithoutCopy = await snapshotBeforeDeleting(removedFiles)
-            let outcome = try await store.delete(path, method: vaultSettings.deletionMethod)
+            let (outcome, trashedLocation) = try await store.deleteKeepingRestorePoint(path, method: vaultSettings.deletionMethod)
+            offerUndoOfDeletion(of: path, removedFiles: removedFiles, outcome: outcome, trashedLocation: trashedLocation)
             await forgetDrafts(inside: path)
             expandedFolders = expandedFolders.filter { folder in !folder.isInside(path) }
             forgetInNavigation(path)

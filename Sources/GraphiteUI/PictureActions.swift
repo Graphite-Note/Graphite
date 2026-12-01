@@ -50,8 +50,9 @@ enum PictureCommand: CaseIterable, Hashable {
 struct PictureTabOpening {
     /// Opens the picture's file where `TabPlacement` says, as a link to it opens.
     let open: (VaultPath, TabPlacement) -> Void
-    /// The window's wording for the other side of its split, such as "Open to the Right".
-    let otherSideTitle: String
+    /// The window's wording for the other side of its split, such as "Open to the Right"; nil where there is no other
+    /// side to open in (a phone).
+    let otherSideTitle: String?
 
     /// Where a click on a picture with `modifiers` held opens it, as for a link: ⌘ a new tab,
     /// ⌥⌘ the other side, ⇧⌥⌘ a new window; nil without ⌘, which zooms.
@@ -83,7 +84,10 @@ struct ReadingImageActions: Equatable {
     }
 
     /// The commands a picture offers, in menu order: zooming always, tabs where the window has them.
-    var offeredCommands: [PictureCommand] { tabOpening == nil ? [.zoomIn] : PictureCommand.allCases }
+    var offeredCommands: [PictureCommand] {
+        guard let tabOpening else { return [.zoomIn] }
+        return tabOpening.otherSideTitle == nil ? [.zoomIn, .openInNewTab] : PictureCommand.allCases
+    }
 
     func title(of command: PictureCommand) -> String {
         command.title(otherSideTitle: tabOpening?.otherSideTitle ?? "")
@@ -163,6 +167,7 @@ struct InlinePictureView: View {
 
     var body: some View {
         Image(image, scale: 1, label: Text(description)).resizable().scaledToFit()
+            .pictureAnchor(path: path, shownImage: image)
             // Where it is drawn, for a table's cell editor in Live Preview, whose tap target
             // covers the table and leaves a tap on a picture to its zoom, and for the block's menu.
             .background {

@@ -1,0 +1,156 @@
+/**
+ * File: FileListPhone.swift
+ * -------------------------
+ * Layer: UI
+ * Description: What the phone's file list adds to its rows: swipe actions, the sort menu beside the filter, an icon for
+ *              each kind of file and folder, the mark on the open note, and the one New flow the list and the bottom bar share.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 01/12/2026
+ */
+
+import SwiftUI
+import GraphiteCore
+
+/// Swipe actions of a row, as Mail's rows have them: from the right Delete (a full swipe deletes) and Move, from the left
+/// Bookmark. The system decides a full swipe from where the finger was heading and ticks when it passes the threshold.
+/// They act at once and offer Undo (`FileUndoBar`); only deleting for good asks first. Only a phone's compact list has them.
+struct FileRowSwipeActions: ViewModifier {
+    let isEnabled: Bool
+    /// Whether the row's file is bookmarked, or nil while the Bookmarks core plugin is off; read in this view's own body.
+    let isBookmarked: () -> Bool?
+    let perform: (VaultEntryAction) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                if isEnabled {
+                    // Not a destructive role: that makes the list remove the row itself at once, before the file is gone and
+                    // the listing changes, and the collection view then fails its own consistency check.
+                    Button(VaultEntryAction.delete.title(otherSideTitle: ""), systemImage: VaultEntryAction.delete.systemImage) { perform(.delete) }
+                        .tint(.red)
+                    Button(VaultEntryAction.moveTo.title(otherSideTitle: ""), systemImage: VaultEntryAction.moveTo.systemImage) { perform(.moveTo) }
+                        .tint(.indigo)
+                }
+            }
+            .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                if isEnabled, let isBookmarked = isBookmarked() {
+                    Button(VaultEntryAction.bookmarkTitle(isBookmarked: isBookmarked), systemImage: isBookmarked ? "bookmark.slash" : "bookmark") {
+                        perform(isBookmarked ? .removeBookmark : .bookmark)
+                    }
+                    .tint(.orange)
+                }
+            }
+    }
+}
+
+/// The list's sort order one tap away, beside the filter field: a button whose menu lists the six orders.
+struct FileSortMenuButton: View {
+    @Binding var sortOrder: FileSortOrder
+
+    var body: some View {
+        Menu {
+            Picker("Sort Order", selection: $sortOrder) {
+                ForEach(FileSortOrder.allCases) { order in Text(order.title).tag(order) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label("Sort Order", systemImage: "arrow.up.arrow.down").labelStyle(.iconOnly).font(.system(size: 18)).frame(width: 36, height: 36)
+        }
+        .tint(.primary)
+        .frame(minWidth: 44, minHeight: 44)
+        .accessibilityValue(sortOrder.title)
+    }
+}
+
+extension VaultEntry {
+    /// The symbol a phone's list draws before the name of a file or folder that has no icon of its own.
+    var listSymbol: String {
+        if isDirectory { return "folder" }
+        switch kind {
+        case .markdown: return "doc.text"
+        case .pdf: return "doc.richtext"
+        case .image: return "photo"
+        case .media: return DocumentKind.videoFileExtensions.contains(path.fileExtension) ? "film" : "waveform"
+        case .base: return "tablecells"
+        case .canvas: return "rectangle.3.group"
+        case .other: return "doc"
+        }
+    }
+}
+
+extension WorkspaceModel {
+    var fileSortOrderBinding: Binding<FileSortOrder> {
+        Binding(get: { self.vaultSettings.fileSortOrder }, set: { sortOrder in
+            var settings = self.vaultSettings
+            settings.fileSortOrder = sortOrder
+            Task { await self.updateVaultSettings(settings) }
+        })
+    }
+
+    /// What the New menu's choices do. The one flow for making something new: the file list's New button and a pull down
+    /// of the list use it, and the bottom bar's New button should present `NewItemButton` with these actions, so that
+    /// the same menu opens and a name is typed in the same place (a row of the list when it shows, else the sheet).
+    func newItemActions(directory: VaultPath? = nil, creation: Binding<CreationRequest?>) -> NewItemActions {
+        NewItemActions(directory: directory,
+                       create: { kind, folder in creation.wrappedValue = self.creationSheet(kind, in: folder) },
+                       openDailyNote: { Task { await self.openDailyNote() } },
+                       newFolder: { folder in self.requestNewFolder(in: self.newFileDirectory(folder)) },
+                       importFiles: { sources, folder in Task { await self.importFiles(from: sources, into: self.newFileDirectory(folder)) } },
+                       saveScannedNotebook: scannedNotebookSaver(),
+                       reportProblem: { [weak self] message in self?.errorMessage = message },
+                       savePicture: pictureSaver(), canTakePhoto: WorkspaceModel.canTakePhotos, importFromNotion: chooseNotionExport)
+    }
+
+    /// Starts a new note in the vault's folder for new notes: what the New menu's first choice does.
+    func beginNewNote(creation: Binding<CreationRequest?>) {
+        creation.wrappedValue = creationSheet(.note)
+    }
+
+    /// Opens the folders above the open note, which the list then scrolls to; the list does not change otherwise.
+    func expandFoldersAboveOpenNote() -> VaultPath? {
+        guard let path = selection, searchQuery.isEmpty, !fileTreeContents.filter.isFiltering else { return nil }
+        var folder = path.parent
+        while !folder.rawValue.isEmpty {
+            expandedFolders.insert(folder)
+            folder = folder.parent
+        }
+        return path
+    }
+}
+
+/// The icon a phone's list draws before a name: a folder in the accent color, a file in a quieter one.
+struct FileTreeRowIcon: View {
+    let symbol: String
+    let isFolder: Bool
+    @Environment(\.accent) private var accent
+    /// The icon's slot grows with the text size, as the icon does.
+    @ScaledMetric(relativeTo: .body) private var slotWidth: CGFloat = 22
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.body)
+            .foregroundStyle(isFolder ? AnyShapeStyle(accent) : AnyShapeStyle(.secondary))
+            .frame(width: slotWidth)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Marks the row of the open note on a phone, whose list selects nothing while the list is in front: a tinted pill behind
+/// the row, and the selected trait for VoiceOver. A row asks for the selection in its own body, so opening another note
+/// redraws only the two rows that change.
+struct OpenNoteMark: ViewModifier {
+    let isEnabled: Bool
+    let isOpen: () -> Bool
+    @Environment(\.accent) private var accent
+
+    func body(content: Content) -> some View {
+        let isMarked = isEnabled && isOpen()
+        content
+            .background {
+                if isMarked { RoundedRectangle(cornerRadius: 8).fill(accent.opacity(0.16)).padding(.horizontal, -6) }
+            }
+            .accessibilityAddTraits(isMarked ? .isSelected : [])
+    }
+}

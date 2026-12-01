@@ -18,11 +18,17 @@ extension VaultStore {
     static let applicationConfigurationPath = ".obsidian/app.json"
     private static let maximumConfigurationBytes = 1_048_576
 
-    public func settings() throws -> ObsidianSettings {
+    /// - Parameter updatesLinksWhenKeyIsAbsent: The value of "Automatically update internal links" while the file does not
+    ///   say; see `ObsidianSettings.init(applicationConfigurationData:updatesLinksWhenKeyIsAbsent:)`.
+    public func settings(updatesLinksWhenKeyIsAbsent: Bool = false) throws -> ObsidianSettings {
         let path = try VaultPath(Self.applicationConfigurationPath)
-        let settings = try fileExists(path)
-            ? try ObsidianSettings(applicationConfigurationData: read(path, maximumBytes: Self.maximumConfigurationBytes).data)
-            : ObsidianSettings()
+        var settings = ObsidianSettings()
+        if try fileExists(path) {
+            settings = try ObsidianSettings(applicationConfigurationData: read(path, maximumBytes: Self.maximumConfigurationBytes).data,
+                                            updatesLinksWhenKeyIsAbsent: updatesLinksWhenKeyIsAbsent)
+        } else {
+            settings.updatesLinksAutomatically = updatesLinksWhenKeyIsAbsent
+        }
         settingsBaseline = settings
         return settings
     }

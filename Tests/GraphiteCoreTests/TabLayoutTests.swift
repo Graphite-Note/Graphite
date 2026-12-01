@@ -217,6 +217,22 @@ final class TabLayoutTests: XCTestCase {
         XCTAssertEqual(layout.groups[0].tabs.map(\.id), [first, third])
     }
 
+    func testACardDroppedOnAnotherTakesItsPlaceAndTheActiveTabStays() throws {
+        var layout = TabLayout()
+        let first = try openHere("A.md", in: &layout)
+        let second = layout.addTab(showing: try path("B.md"))
+        let third = layout.addTab(showing: try path("C.md"))
+        let fourth = layout.addTab(showing: try path("D.md"))
+        layout.focus(tabID: second)
+        layout.moveTab(first, toPlaceOf: third)
+        XCTAssertEqual(layout.focusedGroup.tabs.map(\.id), [second, third, first, fourth], "From before: after the card it was dropped on.")
+        layout.moveTab(fourth, toPlaceOf: second)
+        XCTAssertEqual(layout.focusedGroup.tabs.map(\.id), [fourth, second, third, first], "From after: before it.")
+        XCTAssertEqual(layout.activeTab.id, second, "Moving cards does not change the tab in use.")
+        layout.moveTab(third, toPlaceOf: third)
+        XCTAssertEqual(layout.focusedGroup.tabs.map(\.id), [fourth, second, third, first])
+    }
+
     func testNextAndPreviousTabWrapAround() throws {
         var layout = TabLayout()
         let first = try openHere("A.md", in: &layout)

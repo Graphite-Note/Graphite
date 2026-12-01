@@ -5,7 +5,7 @@
  * Description: The iPad's and iPhone's note text view: paste and drop, focus, the readable column and Read Aloud's highlight.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.5
+ * Version: 0.6
  * Date: 01/12/2026
  */
 
@@ -25,6 +25,8 @@ final class MarkdownTextView: UITextView {
         didSet { builtKeyboardToolbar = nil }
     }
     private var builtKeyboardToolbar: UIView?
+    /// The iPhone's keyboard bar once the keyboard asked for it, without building it.
+    var builtPhoneKeyboardBar: PhoneKeyboardBar? { builtKeyboardToolbar as? PhoneKeyboardBar }
 
     override var inputAccessoryView: UIView? {
         get {

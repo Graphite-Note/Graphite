@@ -88,34 +88,6 @@ struct NoteLinksInspector: View {
                          footnotes: Footnotes.listed(in: text), outline: outlineHeadings(in: semantics.body))
     }
 
-    /// The outline of a note's body, each heading numbered among those that read the same,
-    /// so a jump reaches that heading rather than the first of them.
-    nonisolated static func outlineHeadings(in body: String) -> [OutlineHeading] {
-        var occurrencesByAnchor: [String: Int] = [:]
-        return NotePreviewDocument.outline(of: body).enumerated().map { headingIndex, heading in
-            let occurrence = occurrencesByAnchor[heading.anchor, default: 0]
-            occurrencesByAnchor[heading.anchor] = occurrence + 1
-            return OutlineHeading(id: headingIndex, level: heading.level, text: heading.text, anchor: heading.anchor, occurrence: occurrence)
-        }
-    }
-
-    /// A link this note makes, kept with its syntax: a Markdown link's target is a
-    /// percent-encoded path relative to the note, which Wikilink rules would misread.
-    struct OutgoingLink: Hashable, Sendable {
-        let target: String
-        let isWiki: Bool
-
-        /// Where a web or app address opens; nil for a link to a file of the vault.
-        var externalLocation: URL? { WikiLinkResolver.externalLocation(of: target, isWiki: isWiki) }
-    }
-
-    /// Each distinct link once, in target order.
-    nonisolated static func outgoingLinks(in links: [NoteLink]) -> [OutgoingLink] {
-        Set(links.map { link in OutgoingLink(target: link.target, isWiki: link.isWiki) }).sorted { leftLink, rightLink in
-            leftLink.target != rightLink.target ? leftLink.target < rightLink.target : leftLink.isWiki && !rightLink.isWiki
-        }
-    }
-
     enum InspectorPanel: String, CaseIterable, Identifiable {
         case outline, backlinks, outgoingLinks, tags, footnotes, graph, map
         var id: String { rawValue }
@@ -134,10 +106,23 @@ struct NoteLinksInspector: View {
 
     private var availablePanels: [InspectorPanel] { InspectorPanel.allCases.filter { panel in workspace.preferences.isEnabled(panel.plugin) } }
 
+    /// The iPhone's sheet: half height, labelled tabs, snippets drawn as text, and a jump that closes the sheet first.
+    private var isPhone: Bool { SettingsDevice.current == .phone }
+
+    /// Runs a jump into the note, or to another one; on a phone the sheet closes first, so the jump is seen, not hidden
+    /// behind it.
+    private func jump(_ action: @escaping () -> Void) {
+        if isPhone { dismiss() }
+        action()
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if availablePanels.isEmpty {
                 ContentUnavailableView("No Panels", systemImage: "sidebar.right", description: Text("Turn on Outline, Backlinks, Outgoing Links, or Tags View in Settings › Core Plugins."))
+            } else if isPhone {
+                NoteLinksInspectorPhoneTabs(panels: availablePanels, selection: $selectedPanel) { dismiss() }
+                panelBody
             } else {
                 HStack(spacing: 10) {
                     Picker("Panel", selection: $selectedPanel) {
@@ -150,15 +135,10 @@ struct NoteLinksInspector: View {
                     if horizontalSizeClass == .compact { Button("Done") { dismiss() } }
                 }
                 .padding(10)
-                if selectedPanel == .graph {
-                    LocalGraphPanel(session: session, workspace: workspace)
-                } else if selectedPanel == .map {
-                    LocalMapPanel(session: session, workspace: workspace)
-                } else {
-                    List { panelContent }
-                }
+                panelBody
             }
         }
+        .modifier(NoteLinksInspectorPhoneDetents(isEnabled: isPhone))
         .onAppear { selectAvailablePanel() }
         // Settings can turn off the shown panel's plugin while the sidebar stays open.
         .onChange(of: availablePanels) { selectAvailablePanel() }
@@ -178,6 +158,16 @@ struct NoteLinksInspector: View {
         .onChange(of: session.path) {
             outline = []; outgoing = []; tags = []; footnotes = []
             linkedMentions = []; unlinkedMentions = []; unlinkedMentionsAreCut = false
+        }
+    }
+
+    @ViewBuilder private var panelBody: some View {
+        if selectedPanel == .graph {
+            LocalGraphPanel(session: session, workspace: workspace)
+        } else if selectedPanel == .map {
+            LocalMapPanel(session: session, workspace: workspace)
+        } else {
+            List { panelContent }
         }
     }
 
@@ -223,7 +213,7 @@ struct NoteLinksInspector: View {
     /// A note that mentions this one, with its lines; each line opens the note there.
     @ViewBuilder private func mentionGroup(_ group: MentionGroup, linksMentions: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Button { Task { await workspace.open(group.path) } } label: {
+            Button { jump { Task { await workspace.open(group.path) } } } label: {
                 HStack {
                     Text(workspace.preferences.displayName(for: group.path)).lineLimit(1).interfaceFont(.body)
                     Spacer(minLength: 4)
@@ -236,8 +226,8 @@ struct NoteLinksInspector: View {
             .tint(.primary)
             ForEach(group.matches, id: \.self) { match in
                 HStack(alignment: .top, spacing: 6) {
-                    Button { Task { await workspace.open(group.path, at: match) } } label: {
-                        Text(match.highlightedExcerpt(accent: accent))
+                    Button { jump { Task { await workspace.open(group.path, at: match) } } } label: {
+                        Text((isPhone ? match.readableExcerpt() : match).highlightedExcerpt(accent: accent))
                             .interfaceFont(.caption).foregroundStyle(Color.secondary).lineLimit(4)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -282,7 +272,7 @@ struct NoteLinksInspector: View {
                 if outline.isEmpty { Text("No headings").foregroundStyle(.secondary) }
                 ForEach(outline) { heading in
                     // Headings read as text, as in Obsidian's outline, not as tinted links, and a coloured heading without its tags.
-                    Button { workspace.headingScrollRequest = HeadingScrollRequest(anchor: heading.anchor, occurrence: heading.occurrence) } label: {
+                    Button { jump { workspace.headingScrollRequest = HeadingScrollRequest(anchor: heading.anchor, occurrence: heading.occurrence) } } label: {
                         Text(HTMLColorSpans.textWithoutTags(heading.text)).lineLimit(2)
                             .interfaceFont(.callout, weight: heading.level == 1 ? .semibold : nil)
                             .foregroundStyle(heading.level <= 2 ? .primary : .secondary)
@@ -309,7 +299,7 @@ struct NoteLinksInspector: View {
                             .foregroundStyle(.secondary).interfaceFont(.caption)
                     }
                 } label: {
-                    Text("Unlinked mentions")
+                    Text("Unlinked Mentions")
                 }
             } footer: {
                 if showsUnlinkedMentions {
@@ -324,7 +314,7 @@ struct NoteLinksInspector: View {
                         // A web address opens in the browser; it names no file of the vault.
                         Link(link.target, destination: location)
                     } else {
-                        Button(link.target) { Task { await workspace.follow(link.target, from: session.path, isWiki: link.isWiki) } }
+                        Button(link.target) { jump { Task { await workspace.follow(link.target, from: session.path, isWiki: link.isWiki) } } }
                     }
                 }
             }
@@ -334,7 +324,7 @@ struct NoteLinksInspector: View {
                 ForEach(footnotes, id: \.note.number) { entry in
                     Button {
                         // Shows the footnote's reference in the note, marked.
-                        workspace.headingScrollRequest = HeadingScrollRequest(anchor: "", textRange: NSRange(location: entry.location, length: 0))
+                        jump { workspace.headingScrollRequest = HeadingScrollRequest(anchor: "", textRange: NSRange(location: entry.location, length: 0)) }
                     } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text("\(entry.note.number)").font(.caption.monospacedDigit().weight(.semibold)).foregroundStyle(accent)

@@ -80,7 +80,7 @@ extension WorkspaceModel {
                                      guard let self else { return [] }
                                      return entryActions(for: entry).map { action in
                                          LibraryEntryAction(action: action, title: action.title(otherSideTitle: openOnOtherSideTitle),
-                                                            perform: { [weak self] in self?.perform(action, on: entry.path) })
+                                                            perform: { [weak self] in self?.perform(action, on: entry.path, fromFileList: true) })
                                      }
                                  },
                                  fileLocation: { [weak self] path in

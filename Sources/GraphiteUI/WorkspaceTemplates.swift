@@ -5,8 +5,8 @@
  * Description: Obsidian's Templates and Daily notes core plugins, with the vault's own settings files.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 12/11/2026
+ * Version: 0.8
+ * Date: 01/12/2026
  */
 
 import Foundation
@@ -75,6 +75,9 @@ extension WorkspaceModel {
     /// Inserts a template at the cursor of `session`'s note, as Obsidian's "Insert template":
     /// `{{title}}`, `{{date}}` and `{{time}}` are filled in, and the template's properties
     /// are added to the note's.
+    /// From the reading view, where no cursor shows, the template goes at the note's end on a line of its
+    /// own (`TemplateInsertion.endOfNoteEdit`), and the note switches to editing (the default editing mode),
+    /// so the inserted text is where it can be changed at once.
     func insertTemplate(_ template: VaultPath, into session: MarkdownSession) async {
         guard let store else { return }
         guard let settings = templateSettingsReading.settings else {
@@ -89,7 +92,12 @@ extension WorkspaceModel {
                                             language: preferences.dateNames.language),
                 on: dailyNoteDay(of: session.path) ?? CalendarDay(.now, in: personalCalendar), note: session.path)
             let declaredTypes = await store.propertyTypes()
-            session.apply(TemplateInsertion.edit(inserting: rendered, into: session.text, at: session.selection, declaredTypes: declaredTypes))
+            if session.viewMode == .reading {
+                session.apply(TemplateInsertion.endOfNoteEdit(inserting: rendered, into: session.text, declaredTypes: declaredTypes))
+                session.toggleReadingView(editingMode: defaultEditingMode)
+            } else {
+                session.apply(TemplateInsertion.edit(inserting: rendered, into: session.text, at: session.selection, declaredTypes: declaredTypes))
+            }
         } catch { errorMessage.report(error) }
     }
 
@@ -199,5 +207,16 @@ extension WorkspaceModel {
             try await store.saveDailyNoteSettings(settings)
             dailyNoteSettingsReading = .read(settings)
         } catch { errorMessage.report(error) }
+    }
+}
+
+extension TemplateInsertion {
+    /// The template inserted at the note's end, after a line break when the note's last line has text.
+    static func endOfNoteEdit(inserting renderedTemplate: String, into text: String, declaredTypes: [String: PropertyType]) -> MarkdownTextEdit {
+        let end = NSRange(location: (text as NSString).length, length: 0)
+        let edit = edit(inserting: renderedTemplate, into: text, at: end, declaredTypes: declaredTypes)
+        guard !text.isEmpty, !text.hasSuffix("\n"), edit.range.location == end.location else { return edit }
+        return MarkdownTextEdit(range: edit.range, replacement: "\n" + edit.replacement,
+                                selectionAfter: NSRange(location: edit.selectionAfter.location + 1, length: edit.selectionAfter.length))
     }
 }

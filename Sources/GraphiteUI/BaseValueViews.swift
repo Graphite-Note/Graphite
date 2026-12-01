@@ -35,6 +35,8 @@ struct BaseViewActions {
     let vaultRoot: URL
     /// Changes when vault files change, so images check their files again.
     let contentVersion: Int
+    /// Set on the phone: a tap on a value edits it where it is (`BaseCellInPlaceEditor`).
+    var inPlaceEditing: BaseInPlaceEditing?
 }
 
 extension BasePropertyIdentifier {

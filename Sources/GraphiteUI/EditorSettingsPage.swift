@@ -5,8 +5,8 @@
  * Description: Settings > Editor: how notes open and look while they are written, and how typing behaves.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 02/11/2026
+ * Version: 0.6
+ * Date: 01/12/2026
  */
 
 import SwiftUI
@@ -43,6 +43,7 @@ struct EditorSettingsPage: View {
     var body: some View {
         Form {
             behaviorSection
+            keyboardBarSection
             displaySection
             codeSection
             typingSection
@@ -70,6 +71,24 @@ struct EditorSettingsPage: View {
                 + "View is kept on this device.")
                 .formFooterAlignment()
         }
+    }
+
+    /// The iPhone's keyboard bar: which buttons it shows and in which order (`KeyboardBarSettingsPage`).
+    @ViewBuilder private var keyboardBarSection: some View {
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            Section {
+                NavigationLink {
+                    KeyboardBarSettingsPage(preferences: preferences.keyboardBar)
+                } label: {
+                    Label("Keyboard Bar", systemImage: "keyboard")
+                }
+            } footer: {
+                Text("Choose and order the buttons above the keyboard. Touching and holding the bar opens this page too.")
+                    .formFooterAlignment()
+            }
+        }
+        #endif
     }
 
     private var displaySection: some View {

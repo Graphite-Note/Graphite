@@ -1,0 +1,113 @@
+/**
+ * File: BaseFilterItemPath.swift
+ * ------------------------------
+ * Layer: UI
+ * Description: Addresses a line inside the filter builder's nested groups, for the sheet's navigation, and the screens
+ *              the Filter sheet pushes.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 01/12/2026
+ */
+
+import GraphiteCore
+
+/// The positions leading to a line: `[2]` is the third line of the top group, `[2, 0]` the first line of the group on
+/// that line. An empty path is the top group itself.
+typealias BaseFilterItemPath = [Int]
+
+/// The screens the Filter sheet pushes.
+enum BaseFilterRoute: Hashable {
+    /// Choose the property of a new condition, added to the group at the path.
+    case addCondition(group: BaseFilterItemPath)
+    case condition(item: BaseFilterItemPath)
+    case group(item: BaseFilterItemPath)
+    case expression(item: BaseFilterItemPath)
+}
+
+extension BaseFilterGroup {
+    /// The group at `path`, nil when the path leads nowhere (a line removed meanwhile).
+    func group(at path: BaseFilterItemPath) -> BaseFilterGroup? {
+        guard let first = path.first else { return self }
+        guard items.indices.contains(first), case .group(let nested) = items[first] else { return nil }
+        return nested.group(at: Array(path.dropFirst()))
+    }
+
+    /// The line at `path`, nil when the path leads nowhere.
+    func item(at path: BaseFilterItemPath) -> BaseFilterItem? {
+        guard let last = path.last, let parent = group(at: Array(path.dropLast())), parent.items.indices.contains(last) else { return nil }
+        return parent.items[last]
+    }
+
+    /// Changes the group at `path`; nothing when the path leads nowhere.
+    mutating func updateGroup(at path: BaseFilterItemPath, _ change: (inout BaseFilterGroup) -> Void) {
+        guard let first = path.first else { return change(&self) }
+        guard items.indices.contains(first), case .group(var nested) = items[first] else { return }
+        nested.updateGroup(at: Array(path.dropFirst()), change)
+        items[first] = .group(nested)
+    }
+
+    /// Replaces the line at `path`, or removes it with nil.
+    mutating func setItem(_ item: BaseFilterItem?, at path: BaseFilterItemPath) {
+        guard let last = path.last else { return }
+        updateGroup(at: Array(path.dropLast())) { parent in
+            guard parent.items.indices.contains(last) else { return }
+            if let item { parent.items[last] = item } else { parent.items.remove(at: last) }
+        }
+    }
+
+    /// Adds a line at the end of the group at `path` and returns the new line's path.
+    mutating func append(_ item: BaseFilterItem, toGroupAt path: BaseFilterItemPath) -> BaseFilterItemPath {
+        var position = 0
+        updateGroup(at: path) { parent in
+            parent.items.append(item)
+            position = parent.items.count - 1
+        }
+        return path + [position]
+    }
+}
+
+/// The line one editor of the Filter sheet changes, held as the editor last saw or wrote it. A line is found by its
+/// position, and removing it moves the next line into that position, so every write first checks that the line there is
+/// still this one: a write after a removal, or after the lines moved, changes nothing instead of another line.
+struct BaseFilterLineEditing: Equatable {
+    let path: BaseFilterItemPath
+    /// The line as this editor shows it; nil once it was removed or could not be found.
+    private(set) var line: BaseFilterItem?
+
+    init(path: BaseFilterItemPath, in group: BaseFilterGroup?) {
+        self.path = path
+        line = group?.item(at: path)
+    }
+
+    /// Writes `newLine` in place of this line. Nothing changes, and false comes back, when this line is no longer at
+    /// its position.
+    @discardableResult
+    mutating func replace(with newLine: BaseFilterItem, in group: inout BaseFilterGroup) -> Bool {
+        guard let line, group.item(at: path) == line else { return false }
+        group.setItem(newLine, at: path)
+        self.line = newLine
+        return true
+    }
+
+    /// Removes this line, when it is still at its position; afterwards the editor writes nothing.
+    mutating func remove(from group: inout BaseFilterGroup) {
+        if let line, group.item(at: path) == line { group.setItem(nil, at: path) }
+        line = nil
+    }
+}
+
+extension BaseFilterCondition {
+    /// A new condition on a property, with the condition people choose most for its kind.
+    static func starting(on property: BasePropertyIdentifier, kind: BaseFilterValueKind) -> BaseFilterCondition {
+        let filterOperator: BaseFilterOperator
+        switch kind {
+        case .text, .number, .date: filterOperator = .isEqual
+        case .list: filterOperator = .contains
+        case .checkbox: filterOperator = .isChecked
+        case .folder: filterOperator = .isInFolder
+        case .tag: filterOperator = .hasTag
+        }
+        return BaseFilterCondition(property: property, filterOperator: filterOperator)
+    }
+}

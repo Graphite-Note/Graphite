@@ -257,11 +257,15 @@ public struct ObsidianSettings: Equatable, Sendable {
     }
 
     /// Reads `app.json`. An empty file means Obsidian's defaults, as it does in Obsidian.
-    public init(applicationConfigurationData: Data) throws {
-        self.init(configuration: try ApplicationConfigurationObject(data: applicationConfigurationData))
+    /// - Parameter updatesLinksWhenKeyIsAbsent: What "Automatically update internal links" is while `app.json` has no
+    ///   `alwaysUpdateLinks`: Obsidian's default is off, the iPhone passes on. Only the value Graphite uses changes; the
+    ///   key is not written until someone changes the setting.
+    public init(applicationConfigurationData: Data, updatesLinksWhenKeyIsAbsent: Bool = false) throws {
+        self.init(configuration: try ApplicationConfigurationObject(data: applicationConfigurationData),
+                  updatesLinksWhenKeyIsAbsent: updatesLinksWhenKeyIsAbsent)
     }
 
-    private init(configuration: ApplicationConfigurationObject) {
+    private init(configuration: ApplicationConfigurationObject, updatesLinksWhenKeyIsAbsent: Bool = false) {
         self.init(
             attachmentLocation: AttachmentLocation(obsidianValue: configuration.value(named: Self.attachmentFolderPathKey) as? String),
             linkFormat: (configuration.value(named: Self.newLinkFormatKey) as? String).flatMap(LinkFormat.init(rawValue:)) ?? .shortest,
@@ -269,7 +273,7 @@ public struct ObsidianSettings: Equatable, Sendable {
             usesStrictLineBreaks: configuration.value(named: Self.strictLineBreaksKey) as? Bool ?? false
         )
         deletionMethod = (configuration.value(named: Self.trashOptionKey) as? String).flatMap(DeletionMethod.init(rawValue:)) ?? .systemTrash
-        updatesLinksAutomatically = configuration.value(named: Self.alwaysUpdateLinksKey) as? Bool ?? false
+        updatesLinksAutomatically = configuration.value(named: Self.alwaysUpdateLinksKey) as? Bool ?? updatesLinksWhenKeyIsAbsent
         confirmsDeletion = configuration.value(named: Self.promptDeleteKey) as? Bool ?? true
         fileSortOrder = (configuration.value(named: Self.fileSortOrderKey) as? String).flatMap(FileSortOrder.init(rawValue:)) ?? .alphabetical
         newNoteLocation = NewNoteLocation(locationValue: configuration.value(named: Self.newFileLocationKey) as? String,

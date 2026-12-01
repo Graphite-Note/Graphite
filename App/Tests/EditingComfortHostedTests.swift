@@ -6,8 +6,8 @@
  *              fence that closes itself, and the other papercuts of Docs/Editing-comfort-todo.md.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 17/11/2026
+ * Version: 0.3
+ * Date: 01/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -149,14 +149,18 @@ final class EditingComfortHostedTests: XCTestCase {
     func testEveryFormattingButtonOfTheKeyboardBarEditsTheSelectionAndUndoes() async throws {
         let (editor, session) = try await openNote("one word\nnext", viewMode: .livePreview)
         try await startEditing(editor, at: 0)
-        let toolbar = try XCTUnwrap(editor.inputAccessoryView as? EditorKeyboardToolbar, "The keyboard bar is the editor's accessory view.")
+        let toolbar = try XCTUnwrap(editor.inputAccessoryView, "The keyboard bar is the editor's accessory view.")
+        // The iPhone's floating bar names its buttons in Title Case (`KeyboardBarItem`), the iPad's row in its own words.
+        let isPhone = toolbar is PhoneKeyboardBar
+        XCTAssertEqual(isPhone, UIDevice.current.userInterfaceIdiom == .phone)
         let buttons = descendants(of: toolbar, matching: UIButton.self)
         let expectations: [(label: String, text: String)] = [
             ("Bold", "one **word**\nnext"), ("Italic", "one *word*\nnext"), ("Strikethrough", "one ~~word~~\nnext"),
-            ("Highlight", "one ==word==\nnext"), ("Code", "one `word`\nnext"), ("Inline math", "one $word$\nnext"),
-            ("Link to note", "one [[word]]\nnext"), ("Tag", "one #word\nnext"), ("Bulleted list", "- one word\nnext"),
-            ("Numbered list", "1. one word\nnext"), ("Task", "- [ ] one word\nnext"), ("Indent", "\tone word\nnext"),
-            ("Move line down", "next\none word"),
+            ("Highlight", "one ==word==\nnext"), ("Code", "one `word`\nnext"), (isPhone ? "Math" : "Inline math", "one $word$\nnext"),
+            (isPhone ? "Link to Note" : "Link to note", "one [[word]]\nnext"), ("Tag", "one #word\nnext"),
+            (isPhone ? "Bulleted List" : "Bulleted list", "- one word\nnext"), (isPhone ? "Numbered List" : "Numbered list", "1. one word\nnext"),
+            (isPhone ? "Checklist" : "Task", "- [ ] one word\nnext"), ("Indent", "\tone word\nnext"),
+            (isPhone ? "Move Line Down" : "Move line down", "next\none word"),
         ]
         for (label, expectedText) in expectations {
             let button = try XCTUnwrap(buttons.first { button in button.accessibilityLabel == label }, "The bar has \(label).")

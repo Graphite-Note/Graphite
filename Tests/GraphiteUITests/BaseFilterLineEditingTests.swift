@@ -1,0 +1,61 @@
+/**
+ * File: BaseFilterLineEditingTests.swift
+ * --------------------------------------
+ * Layer: Tests
+ * Description: The Filter sheet's line editors: a line removed is never written again, and a write never reaches the
+ *              line that moved into its place.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 01/12/2026
+ */
+import XCTest
+import GraphiteCore
+@testable import GraphiteUI
+
+final class BaseFilterLineEditingTests: XCTestCase {
+    private func condition(_ name: String, is text: String) -> BaseFilterItem {
+        .condition(BaseFilterCondition(property: .note(name), filterOperator: .isEqual, value: .text(text)))
+    }
+
+    func testRemovingAnExpressionLeavesTheConditionAfterItAsItWas() {
+        var group = BaseFilterGroup(items: [.expression("price * 2 > 10"), condition("status", is: "x")])
+        var line = BaseFilterLineEditing(path: [0], in: group)
+        line.remove(from: &group)
+        // The expression editor saves its text when it goes away, after the removal.
+        XCTAssertFalse(line.replace(with: .expression("price * 2 > 10"), in: &group))
+        XCTAssertEqual(group.items, [condition("status", is: "x")])
+    }
+
+    func testRemovingAConditionNeverWritesItsValueIntoTheNextCondition() {
+        var group = BaseFilterGroup(items: [condition("status", is: "done"), condition("priority", is: "high")])
+        var line = BaseFilterLineEditing(path: [0], in: group)
+        line.remove(from: &group)
+        // The condition editor commits its typed value when it goes away, after the removal.
+        XCTAssertFalse(line.replace(with: condition("status", is: "done"), in: &group))
+        XCTAssertFalse(line.replace(with: condition("priority", is: "done"), in: &group))
+        XCTAssertEqual(group.items, [condition("priority", is: "high")])
+        XCTAssertNil(line.line)
+    }
+
+    func testEditsFollowTheLineWhileItIsThere() {
+        var group = BaseFilterGroup(items: [condition("status", is: "done"), .group(BaseFilterGroup(mode: .any, items: [condition("a", is: "1")]))])
+        var nested = BaseFilterLineEditing(path: [1, 0], in: group)
+        XCTAssertTrue(nested.replace(with: condition("a", is: "2"), in: &group))
+        XCTAssertTrue(nested.replace(with: condition("a", is: "3"), in: &group))
+        XCTAssertEqual(group.item(at: [1, 0]), condition("a", is: "3"))
+
+        // Another line changed under the editor: the editor writes nothing over it.
+        group.setItem(condition("b", is: "9"), at: [1, 0])
+        XCTAssertFalse(nested.replace(with: condition("a", is: "4"), in: &group))
+        XCTAssertEqual(group.item(at: [1, 0]), condition("b", is: "9"))
+    }
+
+    func testOnlyANewConditionWithoutAValueIsLeftOut() {
+        let fromFile = BaseFilterGroup(BaseFilter.and([.expression(#"status == """#), .expression(#"x.contains("")"#), .expression(#"file.inFolder("")"#)]))
+        XCTAssertEqual(fromFile.withoutUnfinishedConditions, fromFile, "Conditions read from the file keep their empty values.")
+        var edited = fromFile
+        _ = edited.append(.condition(.starting(on: .note("status"), kind: .text)), toGroupAt: [])
+        XCTAssertEqual(edited.withoutUnfinishedConditions, fromFile)
+    }
+}

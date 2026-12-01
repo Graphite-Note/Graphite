@@ -7,7 +7,7 @@
  *              drawing.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 01/12/2026
  */
 
@@ -62,10 +62,12 @@ enum NoteAddMenuEntry: CaseIterable, Equatable {
 #if canImport(UIKit)
 import UIKit
 
-extension EditorKeyboardToolbar {
+/// The Add button of the iPhone's keyboard bar (`PhoneKeyboardBar`).
+@MainActor
+enum NoteAddMenuButton {
     /// The Add button: tinted with the accent colour as the bar's primary action, a menu of
     /// one level when tapped.
-    func makeAddButton(actions: EditorActions, run: @escaping (EditorCommand) -> Void, inserted: @escaping () -> Void) -> UIButton {
+    static func make(actions: EditorActions, run: @escaping (EditorCommand) -> Void, inserted: @escaping () -> Void) -> UIButton {
         var configuration = UIButton.Configuration.plain()
         configuration.image = UIImage(systemName: "plus.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22, weight: .regular))
         configuration.baseForegroundColor = .tintColor
@@ -81,7 +83,7 @@ extension EditorKeyboardToolbar {
         NSLayoutConstraint.activate([
             button.widthAnchor.constraint(greaterThanOrEqualToConstant: 44), button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
         ])
-        button.menu = Self.addMenu(actions: actions, run: run, inserted: inserted)
+        button.menu = addMenu(actions: actions, run: run, inserted: inserted)
         return button
     }
 

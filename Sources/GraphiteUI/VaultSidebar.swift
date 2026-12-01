@@ -203,6 +203,9 @@ struct VaultSidebar: View {
             fileToReveal = request.path
             workspace.fileRevealRequest = nil
         }
+        // On a phone the open note is marked in the list and the list is scrolled to it, as it opens and when the list returns.
+        .onChange(of: workspace.selection) { revealOpenNoteOnPhone() }
+        .onChange(of: isDocumentColumnInFront) { _, isInFront in if !isInFront { revealOpenNoteOnPhone() } }
         .propertyRenameAlert(overview, workspace: workspace)
         .bookmarkAlerts(overview, workspace: workspace)
         // The Mac's file tree is an outline view, which SwiftUI cannot put its sidebar field
@@ -260,7 +263,14 @@ struct VaultSidebar: View {
         .sidebarBar(edge: .bottom) {
             // A phone switches vaults from the title, and its search field is at the bottom.
             if !isCompactWidth { VaultSwitcherBar(workspace: workspace) { showsVaultManager = true } }
+            // What was just deleted, moved or renamed, with Undo, on a phone.
+            if isCompactWidth { FileUndoBar(model: workspace.fileUndo) { Task { await workspace.undoLastFileAction() } } }
         }
+    }
+
+    private func revealOpenNoteOnPhone() {
+        guard isCompactWidth, panel == .files, !showsLibrary, let path = workspace.expandFoldersAboveOpenNote() else { return }
+        fileToReveal = path
     }
 
     /// The panels' picker, the List/Library switch and on the iPad the graph's button, then the Files panel's filter
@@ -288,8 +298,12 @@ struct VaultSidebar: View {
                     .padding(.horizontal, 16).padding(.vertical, 6)
                 }
                 if showsFileTreeFilter {
-                    FileTreeFilterField(filter: workspace.fileTreeContents.filter)
-                        .padding(.horizontal, 12).padding(.bottom, 6).padding(.top, showsPanelPicker || showsPresentationSwitch ? 0 : 6)
+                    HStack(spacing: 4) {
+                        FileTreeFilterField(filter: workspace.fileTreeContents.filter)
+                        // The sort order one tap away, where the phone's menu had it behind "…" and a submenu.
+                        if isCompactWidth { FileSortMenuButton(sortOrder: workspace.fileSortOrderBinding) }
+                    }
+                    .padding(.horizontal, 12).padding(.bottom, 6).padding(.top, showsPanelPicker || showsPresentationSwitch ? 0 : 6)
                 }
             }
         }
@@ -378,16 +392,7 @@ struct VaultSidebar: View {
         }
     }
 
-    private var newItemActions: NewItemActions {
-        NewItemActions(directory: nil,
-                       create: { kind, directory in creation = workspace.creationSheet(kind, in: directory) },
-                       openDailyNote: { Task { await workspace.openDailyNote() } },
-                       newFolder: { directory in workspace.requestNewFolder(in: workspace.newFileDirectory(directory)) },
-                       importFiles: { sources, directory in Task { await workspace.importFiles(from: sources, into: workspace.newFileDirectory(directory)) } },
-                       saveScannedNotebook: workspace.scannedNotebookSaver(),
-                       reportProblem: { [workspace] message in workspace.errorMessage = message },
-                       savePicture: workspace.pictureSaver(), canTakePhoto: WorkspaceModel.canTakePhotos, importFromNotion: workspace.chooseNotionExport)
-    }
+    private var newItemActions: NewItemActions { workspace.newItemActions(creation: $creation) }
 
     /// The chosen list, or a community plugin's view, which fills the sidebar below the picker
     /// (a search shows its results instead).
@@ -498,6 +503,9 @@ struct VaultSidebar: View {
             }
         })) { listContent }
         .modifier(workspace.fileTreeRowNamingList(showsTree: panel == .files))
+        .modifier(FileListPullDown(isEnabled: isCompactWidth && panel == .files && workspace.searchQuery.isEmpty && workspace.store != nil,
+                                   actions: FileListPullDownActions(search: { workspace.searchFocusRequest += 1 },
+                                                                    newNote: { workspace.beginNewNote(creation: $creation) })))
     }
 
     @ViewBuilder private var listContent: some View {
@@ -534,7 +542,9 @@ struct VaultSidebar: View {
                     .tag(result.path)
                     .contextMenu {
                         Button("Open in New Tab", systemImage: "plus.rectangle.on.rectangle") { Task { await workspace.open(result.path, placement: .newTab) } }
-                        Button(workspace.openOnOtherSideTitle, systemImage: "rectangle.split.2x1") { Task { await workspace.open(result.path, placement: .otherGroup) } }
+                        if let otherSideTitle = workspace.otherSideTitleIfOffered {
+                            Button(otherSideTitle, systemImage: "rectangle.split.2x1") { Task { await workspace.open(result.path, placement: .otherGroup) } }
+                        }
                         OpenInNewWindowButton { Task { await workspace.open(result.path, placement: .newWindow) } }
                     }
                     .onAppear {
@@ -637,11 +647,7 @@ private struct FileExplorerMenuItems: View {
     @Bindable var workspace: WorkspaceModel
 
     var body: some View {
-        Picker("Sort Order", selection: Binding(get: { workspace.vaultSettings.fileSortOrder }, set: { sortOrder in
-            var settings = workspace.vaultSettings
-            settings.fileSortOrder = sortOrder
-            Task { await workspace.updateVaultSettings(settings) }
-        })) {
+        Picker("Sort Order", selection: workspace.fileSortOrderBinding) {
             ForEach(FileSortOrder.allCases) { sortOrder in Text(sortOrder.title).tag(sortOrder) }
         }
         .pickerStyle(.menu)
@@ -722,6 +728,7 @@ private struct FileTreeRows: View, Equatable {
     let workspace: WorkspaceModel
     let requestCreation: (CreationKind, VaultPath) -> Void
     @Environment(\.accent) private var accent
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     /// Owned by the workspace, so tapping a folder redraws only what `rows` changes, and this
     /// view reads nothing but `rows`.
     private var contents: FileTreeContents { workspace.fileTreeContents }
@@ -784,6 +791,11 @@ private struct FileTreeRows: View, Equatable {
                 .selectionDisabled(row.entry.isDirectory)
                 .fileTreeRow()
                 .listRowBackground(rowBackground(of: row.entry.path))
+                .modifier(FileRowSwipeActions(isEnabled: horizontalSizeClass == .compact,
+                                              isBookmarked: { [workspace] in
+                                                  workspace.preferences.isEnabled(.bookmarks) ? workspace.isBookmarked(row.entry.path) : nil
+                                              },
+                                              perform: { [workspace] action in workspace.perform(action, on: row.entry.path, fromFileList: true) }))
                 .draggableVaultEntry(row.entry, inVault: workspace.currentVaultIdentifier,
                                      atRoot: workspace.folderAccess?.root) { VaultItemDragPreview(entry: row.entry, workspace: workspace) }
         }
@@ -832,6 +844,10 @@ private struct VaultEntryRow: View, Equatable {
     let requestCreation: (CreationKind, VaultPath) -> Void
     @Environment(\.accent) private var accent
     @Environment(\.noteIcons) private var noteIcons
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    /// A phone's rows carry an icon before the name, and mark the note that is open (`FileTreeRowIcon`).
+    private var isCompactList: Bool { horizontalSizeClass == .compact }
 
     /// Rows compare by their entry and depth alone, so an update of the list does not rebuild
     /// every row: `requestCreation` is a new closure each time but always sets the same
@@ -877,7 +893,10 @@ private struct VaultEntryRow: View, Equatable {
                     .foregroundStyle(isDropTargeted ? AnyShapeStyle(accent) : AnyShapeStyle(.tertiary))
                     .rotationEffect(.degrees(isExpanded.wrappedValue ? 90 : 0))
             } title: {
-                title(entry.path.name).lineLimit(1)
+                HStack(spacing: 8) {
+                    if isCompactList { FileTreeRowIcon(symbol: entry.listSymbol, isFolder: true) }
+                    title(entry.path.name).lineLimit(1)
+                }
             }
         }
         .buttonStyle(.plain)
@@ -922,14 +941,18 @@ private struct VaultEntryRow: View, Equatable {
                 Color.clear.frame(height: 1)
             }
         } title: {
-            HStack(spacing: 0) {
-                title(entry.path.stem).lineLimit(1)
-                if let extensionSuffix {
-                    title(extensionSuffix).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
+            HStack(spacing: 8) {
+                if isCompactList, noteIcons?.icon(of: entry.path) == nil { FileTreeRowIcon(symbol: entry.listSymbol, isFolder: false) }
+                HStack(spacing: 0) {
+                    title(entry.path.stem).lineLimit(1)
+                    if let extensionSuffix {
+                        title(extensionSuffix).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
+                    }
                 }
             }
             if workspace.conflictedPaths.contains(entry.path) { ConflictVersionsMarker() }
         }
+        .modifier(OpenNoteMark(isEnabled: isCompactList, isOpen: { [workspace, path = entry.path] in workspace.selection == path }))
         .onAppear { workspace.checkConflictVersionsOfRowShown(entry.path) }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(workspace.preferences.displayName(for: entry.path))
@@ -949,91 +972,6 @@ private struct VaultEntryRow: View, Equatable {
         return "." + fileExtension
     }
 
-}
-
-/// The menu of a file or folder of the tree: the iPad's rows show it as their context menu,
-/// the Mac's outline view as an AppKit menu (`NSHostingMenu`).
-struct VaultEntryMenu: View {
-    let entry: VaultEntry
-    @Bindable var workspace: WorkspaceModel
-    let requestCreation: (CreationKind, VaultPath) -> Void
-
-    var body: some View {
-        if entry.isDirectory {
-            folderMenu
-        } else {
-            fileMenu
-        }
-    }
-
-    @ViewBuilder private var fileMenu: some View {
-        if workspace.conflictedPaths.contains(entry.path) {
-            Button("Review Versions…", systemImage: "square.on.square") { workspace.conflictVersionsRequest = ConflictVersionsRequest(path: entry.path) }
-            Divider()
-        }
-        actionButton(.openInNewTab)
-        actionButton(.openOnOtherSide)
-        OpenInNewWindowButton { Task { await workspace.open(entry.path, placement: .newWindow) } }
-        if let navigator = workspace.readAloudNavigator { ReadAloudQueueMenuItems(navigator: navigator, path: entry.path) }
-        Divider()
-        actionButton(.rename)
-        actionButton(.moveTo)
-        actionButton(.makeCopy)
-        if let root = workspace.folderAccess?.root, let location = try? entry.path.url(in: root) {
-            ShareLink(item: location) { Label("Share…", systemImage: "square.and.arrow.up") }
-        }
-        Button("Copy Vault Path", systemImage: "doc.on.doc") { Pasteboard.copy(entry.path.rawValue) }
-        RevealInFinderButton(path: entry.path, vaultRoot: workspace.folderAccess?.root)
-        Button("Copy Graphite URL", systemImage: "link") { Pasteboard.copy(workspace.openingLink(to: entry.path)) }
-        if DocumentKind(path: entry.path) == .markdown {
-            NotePDFFileMenuButton(path: entry.path)
-            NotePresentationButton(path: entry.path)
-        }
-        bookmarkButton
-        CommunityPluginFileActionsButton(host: workspace.communityPlugins, path: entry.path)
-        Divider()
-        actionButton(.delete)
-    }
-
-    @ViewBuilder private var folderMenu: some View {
-        Button("New Note", systemImage: "doc.text") { requestCreation(.note, entry.path) }
-        Button("New Notebook", systemImage: "book.closed") { requestCreation(.notebook, entry.path) }
-        if workspace.preferences.isEnabled(.bases) {
-            Button("New Base", systemImage: "tablecells") { requestCreation(.base, entry.path) }
-            Button("New Course", systemImage: "graduationcap") { requestCreation(.course, entry.path) }
-        }
-        if workspace.preferences.isEnabled(.canvas) { Button("New Canvas", systemImage: "rectangle.3.group") { requestCreation(.canvas, entry.path) } }
-        Button("New Folder", systemImage: "folder.badge.plus") { workspace.requestNewFolder(in: entry.path) }
-        Divider()
-        actionButton(.rename)
-        actionButton(.moveTo)
-        actionButton(.makeCopy)
-        Button("Copy Vault Path", systemImage: "doc.on.doc") { Pasteboard.copy(entry.path.rawValue) }
-        RevealInFinderButton(path: entry.path, vaultRoot: workspace.folderAccess?.root)
-        if workspace.preferences.isEnabled(.graph) {
-            // The folder's files, as the graph's filter reads a quoted path.
-            Button("Show in Graph", systemImage: "point.3.connected.trianglepath.dotted") {
-                workspace.showGraph(filteredBy: "path:\"" + entry.path.rawValue + "/\"")
-            }
-        }
-        bookmarkButton
-        CommunityPluginFileActionsButton(host: workspace.communityPlugins, path: entry.path)
-        Divider()
-        actionButton(.delete)
-    }
-
-    @ViewBuilder private var bookmarkButton: some View {
-        if workspace.preferences.isEnabled(.bookmarks) {
-            actionButton(workspace.isBookmarked(entry.path) ? .removeBookmark : .bookmark)
-        }
-    }
-
-    /// One of the shared actions, which VoiceOver offers as well.
-    private func actionButton(_ action: VaultEntryAction) -> some View {
-        Button(action.title(otherSideTitle: workspace.openOnOtherSideTitle), systemImage: action.systemImage, role: action.isDestructive ? .destructive : nil) {
-            workspace.perform(action, on: entry.path)
-        }
-    }
 }
 
 /// What a file or folder looks like while it is dragged: its icon and name.

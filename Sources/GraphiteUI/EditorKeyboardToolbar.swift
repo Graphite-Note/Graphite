@@ -2,11 +2,11 @@
  * File: EditorKeyboardToolbar.swift
  * ---------------------------------
  * Layer: UI
- * Description: The row of formatting, insert and editing buttons above the keyboard while a note is written, and
- *              the camera used to photograph a page or the board into a note.
+ * Description: The commands the editor runs, the iPad's row of formatting, insert and editing buttons above the
+ *              keyboard while a note is written, and the camera used to photograph a page or the board into a note.
  *
  * Authors: Bahey Shalash
- * Version: 0.19
+ * Version: 0.20
  * Date: 01/12/2026
  */
 
@@ -32,6 +32,10 @@ enum EditorCommand {
     case dismissKeyboard
     /// Follows the link at the cursor: here, in a new tab, or on the other side.
     case followLink(TabPlacement)
+    /// A row or column command for the table cell the cursor is in, as the table's source is written.
+    case tableCell(TableCellCommand)
+    /// Keeps the words of the link at the cursor and drops its markup.
+    case removeLink
 
     static let bold = EditorCommand.wrap(opening: "**", closing: "**")
     static let italic = EditorCommand.wrap(opening: "*", closing: "*")
@@ -54,6 +58,10 @@ struct EditorActions {
     /// Creates a notebook (a PDF) from the note, embedded or linked at the cursor.
     var newNotebook: (() -> Void)?
     var draw: (() -> Void)?
+    /// Opens the template list for this note; nil while Templates is off.
+    var insertTemplate: (() -> Void)?
+    /// The iPhone keyboard bar's buttons as chosen in Settings; nil outside the app, as in tests.
+    var keyboardBar: KeyboardBarPreferences?
     /// Starts a drawing when Apple Pencil is double-tapped; nil where the note's side is not
     /// focused or the setting is off.
     var drawOnPencilDoubleTap: (() -> Void)?
@@ -131,6 +139,8 @@ extension MarkdownEditing {
             return MarkdownTextEdit(range: selection, replacement: link, selectionAfter: NSRange(location: cursor, length: 0))
         case .insertTable:
             return MarkdownSession.menuBlockEdit(EditorContextMenuContent.tableBlock, in: text, after: NSMaxRange(selection))
+        case .tableCell, .removeLink:
+            return contextEdit(for: command, in: text, selection: selection)
         case .undo, .redo, .attach, .draw, .find, .findAndReplace, .dismissKeyboard, .followLink:
             return nil
         }
@@ -140,10 +150,10 @@ extension MarkdownEditing {
 #if canImport(UIKit)
 import UIKit
 
-/// The row of buttons above the keyboard, like Obsidian mobile's editing toolbar. It
-/// scrolls sideways when it is wider than the screen, except for Find and Hide Keyboard,
-/// which stand at its trailing end outside the scrolling row: the buttons a person reaches
-/// for to leave the keyboard are never off the screen.
+/// The iPad's row of buttons above the keyboard, like Obsidian mobile's editing toolbar (the
+/// iPhone has its own floating bar, `PhoneKeyboardBar`). It scrolls sideways when it is wider than
+/// the screen, except for Find and Hide Keyboard, which stand at its trailing end outside the
+/// scrolling row: the buttons a person reaches for to leave the keyboard are never off the screen.
 final class EditorKeyboardToolbar: UIInputView, UIScrollViewDelegate {
     private let run: (EditorCommand) -> Void
     private let scrollView = UIScrollView()
@@ -159,24 +169,10 @@ final class EditorKeyboardToolbar: UIInputView, UIScrollViewDelegate {
     private let stackView = UIStackView()
     /// Find and Hide Keyboard, kept in view beside the scrolling row.
     private let pinnedStackView = UIStackView()
-    /// The phone's Add menu, kept in view before the scrolling row (`NoteAddMenu`); nil on an iPad,
-    /// which keeps its paperclip menu in the row.
-    private var addButton: UIButton?
-    /// The light tap of a table inserted from the Add menu.
-    private lazy var hapticPlayer = HapticPlayer(view: self, currentSeconds: { MarkdownTextView.currentUptime })
     static let height: CGFloat = 48
     /// Which of the pane's actions the buttons were built for.
     private var builtActions: AvailableActions
-    /// Undo, Redo and the separator after them, on a phone; empty on an iPad.
-    private var undoAndRedoViews: [UIView] = []
-    /// The kind of device the row is laid out for, the one it runs on outside tests.
-    private let idiom: UIUserInterfaceIdiom
-    /// A phone's row is set closer, so Undo, Redo, Heading, Bold, Italic and the link fit its first screen beside Find and
-    /// Hide Keyboard (393 points upright): at the iPad's spacing the link was cut off by the edge (HUNT-144). The buttons
-    /// stay 44 points high and at least 42 wide.
-    private var rowSpacing: (betweenButtons: CGFloat, aroundSeparator: CGFloat, buttonInset: CGFloat) {
-        idiom == .phone ? (0, 4, 8) : (2, 8, 10)
-    }
+    private let rowSpacing: (betweenButtons: CGFloat, aroundSeparator: CGFloat, buttonInset: CGFloat) = (2, 8, 10)
 
     /// The pane's optional actions that add buttons; a change rebuilds the row, so no
     /// button stays for a feature that was turned off.
@@ -196,9 +192,8 @@ final class EditorKeyboardToolbar: UIInputView, UIScrollViewDelegate {
         }
     }
 
-    init(actions: EditorActions, idiom: UIUserInterfaceIdiom = UIDevice.current.userInterfaceIdiom, run: @escaping (EditorCommand) -> Void) {
+    init(actions: EditorActions, run: @escaping (EditorCommand) -> Void) {
         self.run = run
-        self.idiom = idiom
         builtActions = AvailableActions(actions)
         super.init(frame: CGRect(x: 0, y: 0, width: 0, height: Self.height), inputViewStyle: .keyboard)
         allowsSelfSizing = true
@@ -219,18 +214,10 @@ final class EditorKeyboardToolbar: UIInputView, UIScrollViewDelegate {
         addSubview(scrollContainer)
         addSubview(pinnedStackView)
         scrollView.addSubview(stackView)
-        if idiom == .phone {
-            let addButton = makeAddButton(actions: actions, run: run) { [weak self] in self?.playInsertionHaptic() }
-            addSubview(addButton)
-            self.addButton = addButton
-        }
         configureTrailingFade()
         activateLayout()
         buildButtons(actions: actions)
         buildPinnedButtons()
-        registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (toolbar: EditorKeyboardToolbar, _) in
-            toolbar.updateUndoAndRedoVisibility()
-        }
     }
 
     required init?(coder: NSCoder) { nil }
@@ -244,16 +231,8 @@ final class EditorKeyboardToolbar: UIInputView, UIScrollViewDelegate {
     }
 
     private func activateLayout() {
-        if let addButton {
-            NSLayoutConstraint.activate([
-                addButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
-                addButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-                scrollContainer.leadingAnchor.constraint(equalTo: addButton.trailingAnchor),
-            ])
-        } else {
-            scrollContainer.leadingAnchor.constraint(equalTo: leadingAnchor).isActive = true
-        }
         NSLayoutConstraint.activate([
+            scrollContainer.leadingAnchor.constraint(equalTo: leadingAnchor),
             scrollContainer.trailingAnchor.constraint(equalTo: pinnedStackView.leadingAnchor, constant: -8),
             pinnedStackView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             pinnedStackView.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -321,7 +300,6 @@ final class EditorKeyboardToolbar: UIInputView, UIScrollViewDelegate {
         let availableActions = AvailableActions(actions)
         guard availableActions != builtActions else { return }
         builtActions = availableActions
-        addButton?.menu = Self.addMenu(actions: actions, run: run) { [weak self] in self?.playInsertionHaptic() }
         for arrangedView in stackView.arrangedSubviews {
             stackView.removeArrangedSubview(arrangedView)
             arrangedView.removeFromSuperview()
@@ -330,46 +308,24 @@ final class EditorKeyboardToolbar: UIInputView, UIScrollViewDelegate {
     }
 
     private func buildButtons(actions: EditorActions) {
-        // The iPad keyboard's shortcut bar and the note's toolbar already offer Undo and
-        // Redo; a third pair would crowd the formatting buttons. The iPhone keyboard has none,
-        // and the note's toolbar shows them only in a regular width, as on iPhone Duo's inner
-        // display (`updateUndoAndRedoVisibility`).
-        undoAndRedoViews = []
-        if idiom != .pad {
-            let firstIndex = stackView.arrangedSubviews.count
-            add("Undo", "arrow.uturn.backward", .undo)
-            add("Redo", "arrow.uturn.forward", .redo)
-            addSeparator()
-            undoAndRedoViews = Array(stackView.arrangedSubviews[firstIndex...])
-            updateUndoAndRedoVisibility()
-        }
+        // The iPad keyboard's shortcut bar and the note's toolbar already offer Undo and Redo;
+        // a third pair would crowd the formatting buttons.
         addHeadingMenu()
         add("Bold", "bold", .bold)
         add("Italic", "italic", .italic)
-        // A phone shows six buttons before the row scrolls, the link the last of them: the links
-        // and lists a note is written with come before the rarer marks.
-        let putsLinksAndListsFirst = idiom == .phone
-        if putsLinksAndListsFirst { addLinksAndLists() }
         add("Strikethrough", "strikethrough", .strikethrough)
         add("Highlight", "highlighter", .highlight)
         add("Code", "chevron.left.forwardslash.chevron.right", .code)
         add("Inline math", "function", .math)
         addSeparator()
-        if !putsLinksAndListsFirst { addLinksAndLists() }
+        addLinksAndLists()
         add("Outdent", "decrease.indent", .outdent)
         add("Indent", "increase.indent", .indent)
         add("Move line up", "arrow.up", .moveLinesUp)
         add("Move line down", "arrow.down", .moveLinesDown)
-        // A phone attaches and draws from its Add menu, at the row's leading end.
-        guard idiom != .phone else { return }
         if actions.attach != nil || actions.draw != nil { addSeparator() }
         if actions.attach != nil { addAttachMenu(actions: actions) }
         if actions.draw != nil { add("Draw", "pencil.tip.crop.circle.badge.plus", .draw) }
-    }
-
-    private func playInsertionHaptic() {
-        guard let addButton else { return }
-        hapticPlayer.play(.commit, at: CGPoint(x: addButton.frame.midX, y: addButton.frame.midY))
     }
 
     /// Links, the tag button and the lists, each group after a separator.
@@ -393,12 +349,6 @@ final class EditorKeyboardToolbar: UIInputView, UIScrollViewDelegate {
         pinnedStackView.setCustomSpacing(rowSpacing.aroundSeparator, after: separator)
         add("Find in note", "magnifyingglass", .find, to: pinnedStackView)
         add("Hide keyboard", "keyboard.chevron.compact.down", .dismissKeyboard, to: pinnedStackView)
-    }
-
-    /// A phone's Undo and Redo show while the note's toolbar has none: in a compact width.
-    private func updateUndoAndRedoVisibility() {
-        let isShown = traitCollection.horizontalSizeClass != .regular
-        for view in undoAndRedoViews { view.isHidden = !isShown }
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) { updateTrailingFade() }

@@ -27,10 +27,13 @@ struct TabOverview: View {
     @Environment(\.accent) private var accent
 
     private var isCompactWidth: Bool { horizontalSizeClass == .compact }
+    /// The iPhone shows one list of tabs (it has no sides), closes a card by a swipe, moves cards by dragging them, and
+    /// offers Close All Tabs.
+    private var isPhone: Bool { SettingsDevice.current == .phone }
 
     var body: some View {
         let layout = actions.layout()
-        let sections = TabOverviewSection.sections(of: layout, matching: searchText, title: actions.title)
+        let sections = TabOverviewSection.sections(of: layout, matching: searchText, title: actions.title, mergesSides: isPhone)
         GeometryReader { proxy in
             let cardAspectRatio = Self.cardAspectRatio(documentArea: model.thumbnails.aspectRatio(ofGroup: layout.focusedGroupID),
                                                        overview: proxy.size)
@@ -108,15 +111,22 @@ struct TabOverview: View {
     private func card(for tab: WorkspaceTab, in section: TabOverviewSection, isActive: Bool, aspectRatio: CGFloat) -> some View {
         TabOverviewCard(tab: tab, title: actions.title(tab), folder: tab.path?.parent.rawValue,
                         thumbnail: model.thumbnails.thumbnail(of: tab.id), filePreview: tab.path.flatMap { path in model.filePreviews[path] },
-                        aspectRatio: aspectRatio, isActive: isActive,
-                        show: { actions.showTab(tab.id) }, close: { actions.closeTab(tab.id) })
+                        aspectRatio: aspectRatio, isActive: isActive, swipesToClose: isPhone,
+                        show: { actions.showTab(tab.id) }, close: { actions.closeTab(tab.id) },
+                        closeBySwipe: { await actions.closeTabAndWait(tab.id) })
             .contextMenu {
                 Button("Close", systemImage: "xmark") { actions.closeTab(tab.id) }
                 Button("Close Other Tabs", systemImage: "xmark.square") { actions.closeOtherTabs(tab.id) }
                     .disabled(section.tabCount == 1)
+                if isPhone { closeAllTabsButton(tabCount: section.tabCount) }
                 Button(tab.isPinned ? "Unpin" : "Pin", systemImage: tab.isPinned ? "pin.slash" : "pin") { actions.togglePin(tab.id) }
                 if let path = tab.path { OpenInNewWindowButton { actions.openInNewWindow(path) } }
             }
+            .modifier(TabCardReordering(tabID: tab.id, isEnabled: isPhone, moveTab: actions.moveTab))
+    }
+
+    private func closeAllTabsButton(tabCount: Int) -> some View {
+        Button(tabCount == 1 ? "Close Tab" : "Close All \(tabCount) Tabs", systemImage: "xmark.square.fill", role: .destructive, action: actions.closeAllTabs)
     }
 
     // MARK: Bar
@@ -135,23 +145,35 @@ struct TabOverview: View {
                 .accessibilityLabel("New Tab")
                 .help("New tab (⌘T)")
                 searchField(tabCount: tabCount)
-                Button(action: model.dismiss) {
-                    Text("Done")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 20)
-                        .frame(height: 44)
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .tabOverviewGlass(in: Capsule(), tint: accent, isInteractive: true)
-                .keyboardShortcut(.cancelAction)
+                doneButton(tabCount: tabCount)
             }
             .frame(maxWidth: 600)
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, 12)
+    }
+
+    /// Done leaves the overview; on the iPhone a long press on it offers Close All Tabs, as Safari's Done does.
+    @ViewBuilder private func doneButton(tabCount: Int) -> some View {
+        let label = Text("Done")
+            .font(.body.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 20)
+            .frame(height: 44)
+            .contentShape(Capsule())
+        if isPhone {
+            Menu { closeAllTabsButton(tabCount: tabCount) } label: { label } primaryAction: { model.dismiss() }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .tabOverviewGlass(in: Capsule(), tint: accent, isInteractive: true)
+                .accessibilityIdentifier("tabOverviewDone")
+        } else {
+            Button(action: model.dismiss) { label }
+                .buttonStyle(.plain)
+                .tabOverviewGlass(in: Capsule(), tint: accent, isInteractive: true)
+                .keyboardShortcut(.cancelAction)
+        }
     }
 
     private func searchField(tabCount: Int) -> some View {
@@ -215,8 +237,14 @@ struct TabOverviewActions {
     let title: (WorkspaceTab) -> String
     let showTab: (UUID) -> Void
     let closeTab: (UUID) -> Void
+    /// Closes a tab and returns once its file is saved and the tab closed, or the close was refused.
+    let closeTabAndWait: (UUID) async -> Void
     let closeOtherTabs: (UUID) -> Void
     let togglePin: (UUID) -> Void
+    /// Moves the first tab to the place of the second, as a card dropped on another.
+    let moveTab: (_ tabID: UUID, _ targetTabID: UUID) -> Void
+    /// Closes every tab that is not pinned.
+    let closeAllTabs: () -> Void
     let openInNewWindow: (VaultPath) -> Void
     let openNewTab: () -> Void
 }
@@ -243,144 +271,58 @@ struct TabOverviewSection: Identifiable {
     /// How many tabs the side has, found or not.
     let tabCount: Int
 
-    static func sections(of layout: TabLayout, matching search: String, title: (WorkspaceTab) -> String) -> [TabOverviewSection] {
+    /// - Parameter mergesSides: Lists every tab in one section with no title, as the iPhone does: it shows no split, and
+    ///   a side left from an iPad's layout is not its own place there.
+    static func sections(of layout: TabLayout, matching search: String, title: (WorkspaceTab) -> String,
+                         mergesSides: Bool = false) -> [TabOverviewSection] {
         let words = search.split(whereSeparator: \.isWhitespace).map(String.init)
+        if mergesSides, let firstGroup = layout.groups.first {
+            let tabs = layout.allTabs.filter { tab in matches(tab, words: words, title: title) }
+            return tabs.isEmpty ? [] : [TabOverviewSection(id: firstGroup.id, title: nil, tabs: tabs, tabCount: layout.allTabs.count)]
+        }
         return layout.groups.enumerated().compactMap { groupIndex, group in
-            let tabs = group.tabs.filter { tab in
-                let searchedText = title(tab) + " " + (tab.path?.parent.rawValue ?? "")
-                return words.allSatisfy { word in searchedText.localizedStandardContains(word) }
-            }
+            let tabs = group.tabs.filter { tab in matches(tab, words: words, title: title) }
             guard !tabs.isEmpty else { return nil }
             return TabOverviewSection(id: group.id, title: layout.isSplit ? (groupIndex == 0 ? "Left" : "Right") : nil, tabs: tabs, tabCount: group.tabs.count)
         }
     }
-}
 
-// MARK: Card
-
-private struct TabOverviewCard: View {
-    let tab: WorkspaceTab
-    let title: String
-    let folder: String?
-    let thumbnail: CGImage?
-    /// What the card shows until the tab has a thumbnail: the preview its file has in the library.
-    let filePreview: LibraryTilePreview?
-    let aspectRatio: CGFloat
-    let isActive: Bool
-    let show: () -> Void
-    let close: () -> Void
-    @Environment(\.accent) private var accent
-    @Environment(\.displayScale) private var displayScale
-    @Environment(\.noteIcons) private var noteIcons
-
-    private static let cornerRadiusPoints: CGFloat = 16
-
-    private var symbol: String {
-        tab.path.map { path in DocumentKind(path: path).systemImage } ?? (title == "New Tab" ? "plus.square" : "rectangle.on.rectangle")
-    }
-
-    var body: some View {
-        // The close button is over the card, not in it: a button inside another's label
-        // would not take its own clicks.
-        ZStack(alignment: .topTrailing) {
-            Button(action: show) {
-                VStack(spacing: 8) {
-                    preview
-                    HStack(spacing: 5) {
-                        if let noteIcon = tab.path.flatMap({ path in noteIcons?.icon(of: path) }) {
-                            NoteIconImage(icon: noteIcon, pointSize: 12)
-                        } else {
-                            Image(systemName: symbol)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Text(title)
-                            .interfaceFont(.subheadline)
-                            .fontWeight(isActive ? .semibold : .regular)
-                            .lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(TabOverviewCardButtonStyle())
-            .accessibilityIdentifier("tabOverviewCard")
-            .accessibilityLabel(title)
-            .accessibilityValue(folder.map { folder in folder.isEmpty ? "" : "In \(folder)" } ?? "")
-            .accessibilityAddTraits(isActive ? .isSelected : [])
-            .accessibilityAction(named: "Close", close)
-            closeButton.padding(8)
-        }
-    }
-
-    private var preview: some View {
-        let shape = RoundedRectangle(cornerRadius: Self.cornerRadiusPoints, style: .continuous)
-        return Color.clear
-            .aspectRatio(aspectRatio, contentMode: .fit)
-            .overlay(alignment: .top) { previewContent }
-            .background(GraphiteChrome.barBackground)
-            .clipShape(shape)
-            .overlay { shape.strokeBorder(isActive ? accent : GraphiteChrome.hairline, lineWidth: isActive ? 3 : 1) }
-            .shadow(color: .black.opacity(0.14), radius: 12, y: 5)
-    }
-
-    @ViewBuilder private var previewContent: some View {
-        if let thumbnail {
-            Image(decorative: thumbnail, scale: 1)
-                .resizable()
-                .scaledToFill()
-        } else {
-            switch filePreview {
-            case .picture(let image)?:
-                Image(decorative: image, scale: displayScale)
-                    .resizable()
-                    .scaledToFill()
-            case .note(let summary, let notePicture)?:
-                LibraryNotePage(summary: summary, picture: notePicture, displayScale: displayScale, pageAspectRatio: aspectRatio)
-            case .notDownloaded?:
-                kindSymbol("icloud.and.arrow.down")
-            case .kindIcon?, nil:
-                kindSymbol(symbol)
-            }
-        }
-    }
-
-    private func kindSymbol(_ systemImage: String) -> some View {
-        Image(systemName: systemImage)
-            .font(.system(size: 34, weight: .light))
-            .foregroundStyle(.tertiary)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    @ViewBuilder private var closeButton: some View {
-        if tab.isPinned {
-            Image(systemName: "pin.fill")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .frame(width: 28, height: 28)
-                .tabOverviewGlass(in: Circle())
-                .accessibilityHidden(true)
-        } else {
-            Button(action: close) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .tabOverviewGlass(in: Circle(), isInteractive: true)
-            .accessibilityHidden(true)
-        }
+    /// Whether the tab's name or folder holds every word searched for.
+    private static func matches(_ tab: WorkspaceTab, words: [String], title: (WorkspaceTab) -> String) -> Bool {
+        let searchedText = title(tab) + " " + (tab.path?.parent.rawValue ?? "")
+        return words.allSatisfy { word in searchedText.localizedStandardContains(word) }
     }
 }
 
-/// A card sinks a little while pressed, as Safari's do.
-private struct TabOverviewCardButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed && !GraphiteMotion.isReduced ? 0.97 : 1)
-            .animation(GraphiteMotion.animation(for: .control), value: configuration.isPressed)
+/// A card dragged onto another takes its place (the iPhone's overview): lifted by a long press, as Safari's cards are.
+private struct TabCardReordering: ViewModifier {
+    let tabID: UUID
+    let isEnabled: Bool
+    let moveTab: (_ tabID: UUID, _ targetTabID: UUID) -> Void
+    @State private var isTargeted = false
+
+    func body(content: Content) -> some View {
+        if isEnabled {
+            content
+                .draggable(TabCardReordering.payloadPrefix + tabID.uuidString)
+                .dropDestination(for: String.self) { payloads, _ in
+                    guard let draggedTabID = payloads.first.flatMap(Self.tabID(inPayload:)), draggedTabID != tabID else { return false }
+                    withAnimation(GraphiteMotion.animation(for: .surface)) { moveTab(draggedTabID, tabID) }
+                    return true
+                } isTargeted: { isTargeted = $0 }
+                .scaleEffect(isTargeted && !GraphiteMotion.isReduced ? 0.94 : 1)
+                .animation(GraphiteMotion.animation(for: .control), value: isTargeted)
+        } else {
+            content
+        }
+    }
+
+    /// Marks the text a card carries, so text dragged in from elsewhere is never read as a tab.
+    static let payloadPrefix = "graphite-tab:"
+
+    static func tabID(inPayload payload: String) -> UUID? {
+        guard payload.hasPrefix(payloadPrefix) else { return nil }
+        return UUID(uuidString: String(payload.dropFirst(payloadPrefix.count)))
     }
 }
 

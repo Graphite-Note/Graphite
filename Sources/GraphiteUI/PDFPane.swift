@@ -306,6 +306,7 @@ private struct PDFPaneContent: View {
         // A phone's palette docks at the bottom of the screen, over the bar that moves
         // between files; the bar comes back when the palette goes.
         .toolbar(isCompactWidth && annotationInput.showsToolPicker ? .hidden : .automatic, for: .bottomBar)
+        .preference(key: PhoneBottomEdgeNeededPreferenceKey.self, value: isCompactWidth && annotationInput.showsToolPicker)
         .modifier(PDFPictureAdding(session: session, source: $pictureSource))
         // Reading is not arranging, and neither is taking up a tool.
         .onChange(of: session.isWriting) { _, isWriting in if !isWriting { session.selectedPicture = nil; session.textBoxActivity = .idle } }

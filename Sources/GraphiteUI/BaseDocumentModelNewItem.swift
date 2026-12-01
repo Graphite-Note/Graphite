@@ -73,14 +73,14 @@ extension BaseDocumentModel {
     }
 
     /// What the note New makes needs before it is named: the plan, the folder, the template and a column's value.
-    private struct NewItemRequest: Sendable {
+    struct NewItemRequest: Sendable {
         let plan: BaseNewItemPlan
         let folder: VaultPath
         let templateText: String?
         let groupProperty: NoteProperty?
     }
 
-    private func newItemRequest(definition: BaseDefinition, view: BaseView, groupKey: BaseCellValue?,
+    func newItemRequest(definition: BaseDefinition, view: BaseView, groupKey: BaseCellValue?,
                                 services: BaseNoteServices) async throws -> NewItemRequest {
         let templatePath = try await newItemTemplatePath(definition)
         var templateText: String?

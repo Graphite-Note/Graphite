@@ -251,6 +251,32 @@ public struct NavigationHistory: Equatable, Sendable {
         return entries[currentIndex]
     }
 
+    /// The document `steps` entries away, back when negative, without moving; nil past either end or for zero steps.
+    public func entry(steps: Int) -> VaultPath? {
+        let index = currentIndex + steps
+        guard steps != 0, currentIndex >= 0, entries.indices.contains(index) else { return nil }
+        return entries[index]
+    }
+
+    /// Moves `steps` entries at once, as a choice in the back button's menu does, and returns the document there.
+    public mutating func move(steps: Int) -> VaultPath? {
+        guard let target = entry(steps: steps) else { return nil }
+        currentIndex += steps
+        return target
+    }
+
+    /// The documents before the current one, the nearest first, each with the steps back to it (-1, -2, …), at most `limit`.
+    public func backEntries(limit: Int) -> [(steps: Int, path: VaultPath)] {
+        guard currentIndex > 0 else { return [] }
+        return (1...currentIndex).prefix(limit).map { distance in (steps: -distance, path: entries[currentIndex - distance]) }
+    }
+
+    /// The documents after the current one, the nearest first, each with the steps forward to it (1, 2, …), at most `limit`.
+    public func forwardEntries(limit: Int) -> [(steps: Int, path: VaultPath)] {
+        guard canGoForward else { return [] }
+        return (1...(entries.count - 1 - currentIndex)).prefix(limit).map { distance in (steps: distance, path: entries[currentIndex + distance]) }
+    }
+
     /// Follows a rename or move of a file or folder.
     public mutating func replacePrefix(_ oldPath: VaultPath, with newPath: VaultPath) {
         entries = entries.map { entry in (try? entry.replacingPrefix(oldPath, with: newPath)) ?? entry }

@@ -140,8 +140,7 @@ struct EmbeddedImageView: View {
     /// so a picture offered only "Edit Source" there (HUNT-330). Nil outside a block.
     private var blockPicture: ZoomablePictureFrame? {
         guard blockMenuContext != nil, let picturePath else { return nil }
-        let shownImage: CGImage? = if case .decoded(let decodedImage) = imageSource { decodedImage } else { nil }
-        return ZoomablePictureFrame(path: picturePath, frame: .zero, isEditableDrawing: edit != nil, shownImage: shownImage)
+        return ZoomablePictureFrame(path: picturePath, frame: .zero, isEditableDrawing: edit != nil, shownImage: shownDecodedImage)
     }
 
     @ViewBuilder private var menuItems: some View {
@@ -160,7 +159,8 @@ struct EmbeddedImageView: View {
         PictureCommand.allCases.filter { command in
             switch command {
             case .zoomIn: view != nil
-            case .openInNewTab, .openOnOtherSide: tabbedPicture != nil
+            case .openInNewTab: tabbedPicture != nil
+            case .openOnOtherSide: tabbedPicture?.opening.otherSideTitle != nil
             }
         }
     }
@@ -192,6 +192,11 @@ struct EmbeddedImageView: View {
         }
     }
     #endif
+
+    /// The pixels shown, when they were given decoded.
+    private var shownDecodedImage: CGImage? {
+        if case .decoded(let decodedImage) = imageSource { decodedImage } else { nil }
+    }
 
     @ViewBuilder private var image: some View {
         switch imageSource {
@@ -229,7 +234,9 @@ struct EmbeddedImageView: View {
         pictureAccessibility(content
             .aspectRatio(aspectRatio, contentMode: .fit)
             .background { if showsDrawingOnWhite { Color.white } }
-            .clipShape(RoundedRectangle(cornerRadius: showsDrawingOnWhite ? 6 : 0)))
+            .clipShape(RoundedRectangle(cornerRadius: showsDrawingOnWhite ? 6 : 0))
+            // Where the phone's picture viewer zooms out of and back into.
+            .pictureAnchor(path: picturePath, shownImage: shownDecodedImage))
             .modifier(EmbeddedImageResizeHandle(commitWidth: resizeWidth, isPointerOver: isHovered, columnWidth: columnWidth, draggedWidth: $draggedWidth))
             .frame(maxWidth: draggedWidth ?? displayWidth ?? .infinity, alignment: .leading)
             // The note now gives the dragged width, or the drag changed nothing.
