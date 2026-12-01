@@ -2,7 +2,7 @@
 
 Created: 2026-12-01.
 
-Status: research done 2026-12-01 (principles, a review of main 47113297 in an iPhone simulator, a survey of the iPhone code, then a second pass on properties, icons, covers, Bases and menus on main 2f494e3f). Nothing built yet. Issues: [#292](https://github.com/Graphite-Note/Graphite/issues/292) to [#305](https://github.com/Graphite-Note/Graphite/issues/305), one per section, linked under each heading.
+Status: research done 2026-12-01 (principles, a review of main 47113297 in an iPhone simulator, a survey of the iPhone code, then a second pass on properties, icons, covers, Bases and menus on main 2f494e3f, and a third on search, writing, files, links, Settings, dark mode and the largest text size on main c6cf45c1). Nothing built yet. Issues: [#292](https://github.com/Graphite-Note/Graphite/issues/292) to [#307](https://github.com/Graphite-Note/Graphite/issues/307), one per section, linked under each heading.
 
 ## Request
 
@@ -10,7 +10,7 @@ Requested 2026-12-01: "we need to start working on the UI and Ux, animation etc.
 
 The same day, two parts of today's iPhone app were singled out as mediocre: the bottom bar (back and forward, quick switcher, new note, tabs, command palette) and the toolbar above the keyboard.
 
-Later the same day: "how difficult it is to add a icon banner, or any property, how difficult it is to add these things delete them modify them … we need to think this properly and rethink it as this is very important. we need to keep hunting for things to improve", "also BASES, it is rn extreamly difficult to do anything with them or to set them up. completly counter intuitif here specially on iphone", and "live preview could be a icon, reading could be a book and source like the code icon … it needs to change not just the blue icon. these menu in menu in menu items that are super hard to find also need to change. adding the property section for example should not be this difficult".
+Later the same day: "how difficult it is to add a icon banner, or any property, how difficult it is to add these things delete them modify them … we need to think this properly and rethink it as this is very important. we need to keep hunting for things to improve", "also BASES, it is rn extreamly difficult to do anything with them or to set them up. completly counter intuitif here specially on iphone", and "live preview could be a icon, reading could be a book and source like the code icon … it needs to change not just the blue icon. these menu in menu in menu items that are super hard to find also need to change. adding the property section for example should not be this difficult", then "keep hunting, and writing down the findings", and about pictures: "clicking on one and giving you the ability to swipe to the next one would be really nice … when you exit … where the last image you closed is at".
 
 ## Decisions
 
@@ -119,6 +119,56 @@ Tap counts read from the code, not measured on a device.
 - Limit Results is a stepper (+1 to 20, then +10, from 50): about 45 taps to reach 500, with no field to type a number. New Note Settings takes a folder and a template as typed paths.
 - Everything after the result count in a base's bar is an unlabelled icon (Reset Sort, +, View Options, Open Base, Reload).
 
+### Third pass, seen on screen
+
+Third pass the same day, on main c6cf45c1, in the same simulator and vault.
+
+What works:
+- Search jumps to the match in the note and highlights it, and results show the folder and a snippet with the match marked.
+- Link suggestions after `[[` close the brackets, and show an icon, the folder and the matched letters for each note.
+- Lists and tasks continue on Return, and tasks draw as checkboxes as soon as the line is left.
+- Rename from the file list's menu edits the name in the row with the name selected, and the list sorts at once.
+- The Links and Outline sheet lists backlinks with a snippet per note and the link marked, and has Unlinked mentions.
+- In dark mode at the largest text size, note text grows and stays readable.
+
+Problems:
+1. The file list has two search fields, "Filter" at the top and "Search" at the bottom, with nothing saying that one filters file names and the other searches inside notes.
+2. A tap on a search result's snippet does nothing. Only the file name above it opens the note.
+3. Going back from a note to the file list brings back the last search with the keyboard up.
+4. With the keyboard up, the first tap on the back button only hides the keyboard. Leaving a note takes two taps.
+5. A swipe across a row of the file list behaves like a tap (it opened a folder). Rows have no swipe actions.
+6. The file's long-press menu has 13 entries and needs a scroll: Open to the Right (the phone has no split), Copy Vault Path and Copy Graphite URL (developer words), Export to PDF and Start Presentation are above the fold, and Delete is below it.
+7. The rename field in the row sits partly under the keyboard.
+8. Insert › Table puts raw `| Column | Column |` lines under a list with the first word selected, and the table is drawn only once the cursor leaves it. The table's controls (+ for a row, + for a column, drag handles) appear only on a tap inside a cell.
+9. The note's ••• menu changes with the mode: in reading mode it shows Narrow and Wide (page width, with no label saying so), Icon… higher up, and no Format or Insert.
+10. Backlinks are three taps away (••• › Links and Outline › the second icon). The sheet's seven tabs are unlabelled icons (outline, ↩ backlinks, ↗ outgoing links, # tags, A¹ footnotes, graph, map), and the sheet covers the whole note with no half height. Snippets show raw Markdown (`[[Recipes]]`, table pipes).
+11. Reading and editing look almost the same: the Properties panel, its × on tags and Add Property are there in both.
+12. Settings on the phone lists Pencil Drawings, has a "Core Plugins" page and a "Core Plugins" section on the same screen, and the Editor page explains itself with paragraphs about `.obsidian/app.json` and three overlapping view settings (Default View for New Notes, Default Editing Mode, Remember View).
+13. At the largest text size the Properties panel takes several screens before the note's text: each tag on its own line, Add Property wrapped, the cover's file name in letters 70 pt tall. The bottom bar's buttons do not grow.
+14. Settings opened again during this pass after two quick taps on the back button, the second landing on the file list's gear once the first had gone back. The earlier "Settings opened by itself" may have the same cause.
+
+### Settings, files, search, tabs and links, found in the code
+
+A survey of the code on main, tap counts read from the code, not measured on a device.
+
+- "Open to the Right" is offered in the long-press menus of files, search results and the quick switcher on the phone, which never shows a split. The file goes to a hidden second side that later shows as "Left" and "Right" in the tab overview (`VaultSidebar.swift:973`, `VaultEntryAction.swift:64`, `WorkspacePanes.swift:106`, `TabOverview.swift:254`).
+- The file list never marks the open note on a phone, and Reveal Current File (Back, the icon-only "…", Reveal) scrolls to it without marking it.
+- Rename, move, duplicate, delete and new folder have no undo. "Automatically update internal links" is off by default, so every rename or move of a linked note asks "Update links?" with four buttons. Delete asks first, then goes to the system's Recently Deleted with no way back inside the app.
+- The same pencil-on-square icon is New Note with a name sheet in the note's bottom bar and the New picker with an inline name in the file list. Today's daily note is only in the list's New picker, the calendar panel or the command palette.
+- There is no "copy link" to a note (a wikilink or a Markdown link). Only Copy Graphite URL (a `graphite://` address) and Copy Vault Path exist.
+- Sort order is Back, "…", Sort Order, a choice: four taps, two menu levels.
+- Settings opens only from the file list's gear or the command palette, never from a note's ••• menu. On a page, Done closes all of Settings instead of going back. From a note: font size is three taps and about two screens of scrolling down Appearance (below the app icon grid), light or dark is five taps, the default view five.
+- Settings text written for developers or for other devices: `.obsidian/app.json` six times, `appearance.json`, Moment.js tokens, "the .trash folder", `~={#hex}text=~`, "disposable cache", "GitHub repository, owner/name". Core Plugin summaries mention Apple Pencil, a pointer, an external display and "the left sidebar". Colors talks about "the Pencil tools". The New picker offers "PDF pages for Apple Pencil".
+- Core Plugins is 28 toggles in no group and no alphabetical order. "Core Plugins" and "Community Plugins" are each both a row and a section heading on the root list. Two settings are called Theme (Base Color Scheme, which is light or dark, and the Obsidian theme). Voice Credits is in two places. The Drawings page repeats Spacing, Line Color and Line Strength.
+- Every folder in Settings is a typed path (templates, daily notes, new notes, attachments, calendar), with no folder picker.
+- General's first row is "Your Name", the author of PDF annotations.
+- Search shows eleven operators (`path:`, `task-todo:`, `[`) before anything is typed, keeps no recent searches, and says only "No matches" when nothing is found.
+- The quick switcher boosts the ten most recent files by a fixed amount (not frecency), lists headings only after `#` is typed, and a long press offers Open to the Right.
+- Tabs: a tap on a link always replaces the current note (a new tab needs ⌘-tap on a hardware keyboard), tabs cannot be reordered or swiped away, a pinned tab's × is replaced by a pin so it needs a long press to close, there is no Close All, and "Toggle stacked tabs" does nothing on a phone.
+- The Links and Outline sheet has no detents. A tap on a heading in the outline or on a backlink acts behind the sheet, which stays open. "Unlinked mentions" and "Linked Mentions" use different capitals. The command palette calls this panel "Toggle right sidebar".
+- Insert Template needs editing mode and ••• › Insert › Template… (four to five taps from reading). The palette's command is out of reach while typing, as the bottom bar hides with the keyboard. The keyboard toolbar has no template button.
+- Switching vaults is the vault name's title menu in the file list, marked only by a small chevron, three taps from a note. A new vault defaults to "On My iPhone", which does not sync, and iCloud Drive is explained only in a footer of the New Vault form.
+
 ### Menus
 
 - The note's view (Reading, Live Preview, Source) is a three-way control with a book, an eye and `</>`, but it sits inside the ••• menu. The bar shows a single blue pencil instead, which flips between two of the three and does not say which one is showing.
@@ -165,6 +215,9 @@ Issue: [#295](https://github.com/Graphite-Note/Graphite/issues/295)
 - [ ] A welcome for the iPhone: a few pages, iPhone screenshots, no Pencil or recording pages, nothing cut off.
 - [ ] Empty states (an empty vault, no results, no recent files) written for the phone.
 - [ ] Find why Settings opened by itself twice after a dashboard was opened by a link, and fix it.
+- [ ] Leaving a note takes one tap on Back even while the keyboard is up, and going back to the file list does not bring back the last search with the keyboard raised.
+- [ ] Two quick taps on Back never land on the file list's gear (check whether this explains Settings opening by itself, then fix the cause).
+- [ ] Switching vaults is visible in the file list (the vault name reads as a button), a new vault explains in one line where it will live and that iCloud Drive syncs it, and the welcome screen says where vaults live.
 
 ## 5. Opening and reading a note
 
@@ -175,6 +228,8 @@ Issue: [#296](https://github.com/Graphite-Note/Graphite/issues/296)
 - [ ] Decide what a note opens in on the phone (reading or editing), and replace the blue pencil with a visible three-way control: a book for Reading, an eye for Live Preview, `</>` for Source, with the current one selected (the control that today sits inside the ••• menu).
 - [ ] Opening a note from the list uses the system push, and back returns to the same scroll place in the list.
 - [ ] Heading folds animate in the reading view as callout folds do, and jumps to a heading scroll there instead of cutting.
+- [ ] The note's ••• menu keeps the same entries in reading and editing (Format and Insert greyed rather than gone), and Narrow and Wide are named "Page Width".
+- [ ] At the largest text sizes the Properties panel stays compact (tags wrap side by side, values are not set in the text's size), so the note's text starts on the first screen.
 
 ## 6. Writing a note
 
@@ -185,6 +240,8 @@ Issue: [#297](https://github.com/Graphite-Note/Graphite/issues/297)
 - [ ] Link and tag suggestions sized for the phone's width, animated in and out, ranked by frecency.
 - [ ] Ticking a task animates the checkbox and gives a haptic, in Live Preview and in the reading view.
 - [ ] The tap areas of checkboxes, fold chevrons and links are larger than their drawing.
+- [ ] Insert › Table puts a blank line before the table when needed and shows the table as a grid at once, with its row and column controls visible while the cursor is in it.
+- [ ] Templates are one tap from the keyboard toolbar, and Insert Template works from reading mode by switching to editing.
 
 ## 7. The file list
 
@@ -195,6 +252,11 @@ Issue: [#298](https://github.com/Graphite-Note/Graphite/issues/298)
 - [ ] Deleting and moving act at once and offer Undo in a banner. Only permanent deletion asks first.
 - [ ] Pull down on the list for search or a new note, with a threshold that cannot fire by accident.
 - [ ] One "New" flow from the bar and from the list.
+- [ ] The open note is marked in the file list, and the list scrolls to it when it opens.
+- [ ] "Automatically update internal links" is on by default on the phone (one Undo instead of a four-button question on every rename or move).
+- [ ] A file's long-press menu fits without scrolling: no Open to the Right on the phone, Copy Link (a wikilink) in place of Copy Graphite URL and Copy Vault Path, Delete reachable without scrolling.
+- [ ] Sort order is one tap from the file list.
+- [ ] The rename field stays above the keyboard.
 
 ## 8. Search, the quick switcher and the command palette
 
@@ -203,6 +265,9 @@ Issue: [#299](https://github.com/Graphite-Note/Graphite/issues/299)
 - [ ] Ranking by frecency (frequency and recency with a half-life) in the quick switcher and the command palette.
 - [ ] Phone wording for commands: no "left sidebar", no "Open quick switcher" prefix.
 - [ ] The palette and the switcher open within reach of the thumb and animate as one surface with the keyboard.
+- [ ] One clear place to find things: the Filter field (file names) and the Search field (inside notes) are merged or labelled so the difference is plain, and a tap on a search result's snippet opens the note at that line.
+- [ ] Search shows recent searches before typing, not eleven operators, and a no-results state that suggests what to try. Operators stay one tap away.
+- [ ] The quick switcher lists matching headings without typing `#`.
 
 ## 9. Pictures
 
@@ -211,6 +276,8 @@ Issue: [#300](https://github.com/Graphite-Note/Graphite/issues/300)
 - [ ] Opening a picture zooms it from where it sits in the note, and closing zooms it back.
 - [ ] Swipe down to close, following the finger with a rubber band, deciding from the projected end, and fading the background with the distance.
 - [ ] Buttons at least 44 pt.
+- [ ] Swipe left and right through every picture of the note in reading order (block pictures, pictures in tables, callouts and inline), with "3 of 7" shown and the neighbours loaded ahead. A zoomed picture pans to its edge first, then the next swipe turns the page, as in Photos.
+- [ ] Closing on a different picture than the one opened brings the note to that picture: the note scrolls only as far as needed to show it, and the picture zooms back into its place, so the jump reads as "this is where it lives". A picture inside a folded section or callout unfolds it first. In editing mode the cursor does not move.
 
 ## 10. Accessibility on the phone
 
@@ -276,3 +343,25 @@ Issue: [#305](https://github.com/Graphite-Note/Graphite/issues/305)
 - [ ] Every action used daily or weekly is on screen or one tap away. Submenus stay at one level, and a submenu is never the only way to something frequent.
 - [ ] The note's ••• menu is rebuilt from that inventory: Format and Insert move to the keyboard toolbar, the view control moves to the bar (section 5), and what remains fits on one screen without scrolling.
 - [ ] Long press on any object (a property, a base cell, a picture, a link, a file) opens a menu for that object, never only the block's Edit Source.
+
+## 15. Settings on the iPhone
+
+Issue: [#306](https://github.com/Graphite-Note/Graphite/issues/306)
+
+- [ ] Settings is reachable from a note's ••• menu, and Done on a page goes back to the list instead of closing Settings.
+- [ ] Phone text only: no Apple Pencil, pointer, external display or sidebar wording on the phone, no file names such as `.obsidian/app.json`, `appearance.json` or `.trash`, no Moment.js tokens or colour syntax in footers. Where a setting is shared with Obsidian, one short plain line says so.
+- [ ] Settings people change often (text size, light or dark, the default view) are near the top, above the app icon grid.
+- [ ] Core Plugins grouped by what they do (writing, organising, viewing, media) with plain summaries, and the root list without rows that repeat its section headings.
+- [ ] One name per setting: Appearance (light, dark, automatic) apart from the Obsidian theme, one default view setting instead of three overlapping ones, Voice Credits in one place, no repeated labels on the Drawings page.
+- [ ] Every folder setting picks a folder from the vault instead of a typed path.
+- [ ] Plain names for toggles that need explaining today (Strict Line Breaks, Auto Pair Markdown Syntax, Smart Indent Lists, Format Code Blocks), and the annotation author's name moves out of the top of General.
+
+## 16. Tabs, links and backlinks
+
+Issue: [#307](https://github.com/Graphite-Note/Graphite/issues/307)
+
+- [ ] No Open to the Right on the phone (files, search results, the quick switcher), and no Left and Right sections in the tab overview.
+- [ ] A link can open in a new tab by touch (long press › Open in New Tab), and the tab overview supports swipe to close, drag to reorder, Close All, and closing a pinned tab from its menu.
+- [ ] Commands that do nothing on a phone (Toggle stacked tabs, the sidebar toggles) are hidden there, and the links panel's command is named as in its menu.
+- [ ] The Links and Outline sheet opens at half height with detents, its tabs carry labels (Outline, Backlinks, Links, Tags, Footnotes), backlinks are one tap from the note, and a tap on a heading or a backlink closes the sheet before jumping.
+- [ ] Backlink snippets are drawn as text (links as link text, no raw `[[ ]]` or table pipes), and "Linked mentions" and "Unlinked mentions" use the same capitals.
