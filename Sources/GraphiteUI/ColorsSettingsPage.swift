@@ -22,14 +22,34 @@ struct ColorsSettingsPage: View {
         var id: Self { self }
         var title: String { self == .notes ? "Replace your palette with the default colors?" : "Replace your highlighter colors with the default ones?" }
         var buttonTitle: String { self == .notes ? "Restore Default Palette" : "Restore Default Highlighter Colors" }
-        var message: String {
+        @MainActor var message: String {
             switch self {
-            case .notes: "The colors you added, renamed or changed are removed from this device, also from the Pencil's Favorite Colors. A note that names one "
-                + "of them, as in ~={name}text=~, then shows the default color of that name, or none. This cannot be undone."
+            case .notes: SettingsDevice.current.text(
+                onPhone: "The colors you added, renamed or changed are removed from this phone. A note colored by one of their names then shows the "
+                    + "default color of that name, or none. This cannot be undone.",
+                elsewhere: "The colors you added, renamed or changed are removed from this device, also from the Pencil's Favorite Colors. A note that "
+                    + "names one of them, as in ~={name}text=~, then shows the default color of that name, or none. This cannot be undone.")
             case .highlighter: "The colors you added, renamed or changed are removed from this device. This cannot be undone."
             }
         }
     }
+
+    private static let paletteFooter = "Format › Color writes the hex color, as the Colors plugin for Obsidian does (`~={#e93147}text=~`), so notes look "
+        + "the same in both apps. A note written with a name, as in `~={red}text=~`, takes the color of that name here, so renaming or removing a color "
+        + "changes it.\n\nThe same colors are the Favorite Colors of the Pencil tools, for drawings and PDFs. A highlighter has its own, "
+        + "below. The palettes are kept on this device, for every vault."
+
+    /// A phone's words: no colour syntax and no Pencil.
+    private static let phonePaletteFooter = "The colors Format › Color offers. Notes keep the color itself, so Obsidian shows them alike; a color "
+        + "renamed or removed here changes the words a note colored by its name.\n\nThe same colors are offered when you draw. The palettes are kept on "
+        + "this phone, for every vault."
+
+    private static let highlighterFooter = "The colors the Pencil tools offer while a highlighter is in use, in place of the palette above. On a PDF "
+        + "page, a highlighter stroke covers the text under it: to keep the text readable, lower the highlighter's opacity in its options, or select "
+        + "the text and choose Highlight. Notes do not use these colors."
+
+    private static let phoneHighlighterFooter = "The colors the drawing tools offer while a highlighter is in use, in place of the palette above. To "
+        + "highlight text of a PDF, select it and choose Highlight. Notes do not use these colors."
 
     private func isDefault(_ palette: [PaletteColor], _ defaultPalette: [PaletteColor]) -> Bool {
         palette.map { color in [color.name, color.hex] } == defaultPalette.map { color in [color.name, color.hex] }
@@ -118,10 +138,7 @@ struct ColorsSettingsPage: View {
         } header: {
             Text("Palette")
         } footer: {
-            Text("Format › Color writes the hex color, as the Colors plugin for Obsidian does (`~={#e93147}text=~`), so notes look the same in both "
-                + "apps. A note written with a name, as in `~={red}text=~`, takes the color of that name here, so renaming or removing a color "
-                + "changes it.\n\nThe same colors are the Favorite Colors of the Pencil tools, for drawings and PDFs. A highlighter has its own, "
-                + "below. The palettes are kept on this device, for every vault.")
+            Text(SettingsDevice.current.text(onPhone: Self.phonePaletteFooter, elsewhere: Self.paletteFooter))
                 .formFooterAlignment()
         }
     }
@@ -154,9 +171,7 @@ struct ColorsSettingsPage: View {
         } header: {
             Text("Highlighter")
         } footer: {
-            Text("The colors the Pencil tools offer while a highlighter is in use, in place of the palette above. On a PDF page, a highlighter "
-                + "stroke covers the text under it: to keep the text readable, lower the highlighter's opacity in its options, or select the text and "
-                + "choose Highlight. Notes do not use these colors.")
+            Text(SettingsDevice.current.text(onPhone: Self.phoneHighlighterFooter, elsewhere: Self.highlighterFooter))
                 .formFooterAlignment()
         }
     }

@@ -233,6 +233,16 @@
 			<key>UTTypeIdentifier</key>
 			<string>com.graphite.study.section-link</string>
 		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Graphite property row</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.graphite.study.property-row</string>
+		</dict>
 	</array>
 	<key>UTImportedTypeDeclarations</key>
 	<array>

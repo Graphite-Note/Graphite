@@ -89,9 +89,13 @@ extension WorkspaceModel {
     /// `propertySuggestions` for the Properties panel and the Bases sheet.
     var propertySuggestionLookup: PropertySuggestionLookup { PropertySuggestionLookup(suggestions: propertySuggestions) }
 
-    /// `propertySuggestionLookup` for a note's Properties panel, whose `[[` links name notes from `notePath`.
+    /// `propertySuggestionLookup` for a note's Properties panel, whose `[[` links name notes from `notePath`, with the
+    /// vault's Select and Status choices and the type menu's writing of `.obsidian/types.json`.
     func propertySuggestionLookup(linkingFrom notePath: VaultPath) -> PropertySuggestionLookup {
-        PropertySuggestionLookup(suggestions: propertySuggestions(linkingFrom: notePath))
+        var lookup = PropertySuggestionLookup(suggestions: propertySuggestions(linkingFrom: notePath))
+        lookup.choices = propertyChoiceAccess
+        lookup.setVaultType = { [weak self] key, type in Task { await self?.setPropertyTypeInEveryNote(type, forKey: key, shownIn: notePath) } }
+        return lookup
     }
 
     /// What the suggestions read once are kept for.
@@ -215,4 +219,28 @@ extension WorkspaceModel {
     }
 
     private static func noteCount(_ count: Int) -> String { count == 1 ? "1 note" : "\(count) notes" }
+}
+
+extension WorkspaceModel {
+    /// The vault's choices for the Properties panel; nil while no vault is open.
+    var propertyChoiceAccess: PropertyChoiceAccess? {
+        guard let store else { return nil }
+        let book = propertyChoiceBook
+        return PropertyChoiceAccess(
+            choices: { key in book.choices(forKey: key, in: store) },
+            save: { [weak self] key, set in
+                do { try await book.save(set, forKey: key, in: store) } catch { self?.errorMessage.report(error) }
+            },
+            copy: { [weak self] oldName, newName in
+                do { try await book.copyChoices(from: oldName, to: newName, in: store) } catch { self?.errorMessage.report(error) }
+            },
+            reload: { await book.reload(from: store) })
+    }
+
+    /// Gives a property's name a type in every note, as Obsidian's type menu does, and reads the types again for the open
+    /// note of `notePath`, whose panel shows the new type at once.
+    func setPropertyTypeInEveryNote(_ type: PropertyType, forKey key: String, shownIn notePath: VaultPath) async {
+        await setPropertyType(type, forKey: key)
+        await openMarkdownSession(at: notePath)?.loadDeclaredPropertyTypes()
+    }
 }

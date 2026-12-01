@@ -17,14 +17,25 @@ import GraphiteCore
 @MainActor @Observable
 final class PropertySuggestionState {
     private(set) var suggestions: [PropertySuggestions.Suggestion] = []
-    private(set) var highlightedIndex = 0
+    /// The row the keyboard has moved to; nil until the arrows move, where the first row is not taken by itself.
+    private(set) var highlightedIndex: Int?
+    /// Whether the first row starts highlighted, so Return takes it (the iPad and the Mac, with the arrows at hand). On
+    /// the phone what was typed wins: Return writes it, and a suggestion is taken only when tapped.
+    private let highlightsFirstSuggestion: Bool
     /// The query the person closed with Escape: nothing is suggested again until the text changes.
     private var dismissedQuery: String?
     /// The query the shown suggestions were found for; an answer for an older one is dropped.
     private var currentQuery: String?
 
     var isShowing: Bool { !suggestions.isEmpty }
-    var highlighted: PropertySuggestions.Suggestion? { suggestions.indices.contains(highlightedIndex) ? suggestions[highlightedIndex] : nil }
+    var highlighted: PropertySuggestions.Suggestion? {
+        guard let highlightedIndex, suggestions.indices.contains(highlightedIndex) else { return nil }
+        return suggestions[highlightedIndex]
+    }
+
+    init(highlightsFirstSuggestion: Bool = SettingsDevice.current != .phone) {
+        self.highlightsFirstSuggestion = highlightsFirstSuggestion
+    }
 
     /// Finds the suggestions for `query` with `find`, or clears them when the field is not focused.
     func update(query: String, isFocused: Bool, find: () async -> [PropertySuggestions.Suggestion]) async {
@@ -34,12 +45,16 @@ final class PropertySuggestionState {
         let found = await find()
         guard currentQuery == query else { return }
         suggestions = Array(found.prefix(Self.maximumShownCount))
-        highlightedIndex = 0
+        highlightedIndex = highlightsFirstSuggestion ? 0 : nil
     }
 
     func moveHighlight(by offset: Int) {
         guard !suggestions.isEmpty else { return }
-        highlightedIndex = (highlightedIndex + offset + suggestions.count) % suggestions.count
+        guard let highlightedIndex else {
+            self.highlightedIndex = offset > 0 ? 0 : suggestions.count - 1
+            return
+        }
+        self.highlightedIndex = (highlightedIndex + offset + suggestions.count) % suggestions.count
     }
 
     func dismiss(query: String) {
@@ -49,7 +64,7 @@ final class PropertySuggestionState {
 
     func clear() {
         suggestions = []
-        highlightedIndex = 0
+        highlightedIndex = highlightsFirstSuggestion ? 0 : nil
     }
 
     /// The rows listed at most under a field.
@@ -117,6 +132,14 @@ enum PropertyLinkTyping {
     static func openLink(in text: String) -> (prefix: String, query: String)? {
         guard let opening = text.range(of: "[[", options: .backwards), !text[opening.upperBound...].contains("]]") else { return nil }
         return (String(text[..<opening.lowerBound]), String(text[opening.upperBound...]))
+    }
+
+    /// The text a Link property's field starts with, so the notes to link to are listed at once.
+    static let startingText = "[["
+
+    /// What a value's field writes: nothing for a link started and never written (`[[` alone), else the text typed.
+    static func writtenText(ofDraft draft: String) -> String {
+        draft.trimmingCharacters(in: .whitespaces) == startingText ? "" : draft
     }
 
     /// The value once a note is chosen: its link closed, as Obsidian writes a link in a property.

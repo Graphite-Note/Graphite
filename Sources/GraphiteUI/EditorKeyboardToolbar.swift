@@ -27,6 +27,8 @@ enum EditorCommand {
     case insertWikilink, insertTag, insertMarkdownLink
     /// A table of two columns on lines of its own below the selection, its first cell selected.
     case insertTable
+    /// A base of every note, as a ```` ```base ```` block on lines of its own below the selection, for the phone's Add menu.
+    case insertBase
     case attach, draw
     case find, findAndReplace
     case dismissKeyboard
@@ -58,6 +60,8 @@ struct EditorActions {
     /// Creates a notebook (a PDF) from the note, embedded or linked at the cursor.
     var newNotebook: (() -> Void)?
     var draw: (() -> Void)?
+    /// Whether a base can be inserted (the Bases core plugin is on): the phone's Add menu then offers Base.
+    var offersBase = false
     /// Opens the template list for this note; nil while Templates is off.
     var insertTemplate: (() -> Void)?
     /// The iPhone keyboard bar's buttons as chosen in Settings; nil outside the app, as in tests.
@@ -139,6 +143,8 @@ extension MarkdownEditing {
             return MarkdownTextEdit(range: selection, replacement: link, selectionAfter: NSRange(location: cursor, length: 0))
         case .insertTable:
             return MarkdownSession.menuBlockEdit(EditorContextMenuContent.tableBlock, in: text, after: NSMaxRange(selection))
+        case .insertBase:
+            return MarkdownSession.menuBlockEdit(EditorContextMenuContent.baseBlock, in: text, after: NSMaxRange(selection))
         case .tableCell, .removeLink:
             return contextEdit(for: command, in: text, selection: selection)
         case .undo, .redo, .attach, .draw, .find, .findAndReplace, .dismissKeyboard, .followLink:

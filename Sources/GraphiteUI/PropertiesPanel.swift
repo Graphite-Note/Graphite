@@ -31,7 +31,7 @@ struct PropertiesPanel: View {
     var hiddenKeys: Set<String> = []
     /// Renames a property where it is written; false when it could not, and the panel renames it in its list instead.
     var rename: ((String, String) -> Bool)? = nil
-    /// Where Add Details asks for a new property's name; nil where nothing outside the panel asks.
+    /// Where Add Property asks for a new property's name; nil where nothing outside the panel asks.
     var entry: PropertyEntryRequest? = nil
     /// The cover's and the icon's Change and Remove, on their rows; nil leaves them as other properties.
     var pageLookActions: NoteAdditionActions? = nil
@@ -41,10 +41,15 @@ struct PropertiesPanel: View {
     @State private var nameSuggestions = PropertySuggestionState()
     /// Nil until the heading is tapped: the panel is then as `startsFolded` says.
     @State private var chosenExpansion: Bool?
-    /// Add Details made the frontmatter for the property being named: it goes again if no name is written.
+    /// Add Property made the frontmatter for the property being named: it goes again if no name is written.
     @State private var removesFrontmatterIfNameIsLeftEmpty = false
     @State private var newPropertyName = ""
     @State private var isAddingProperty = false
+    /// The phone's Add Property sheet, and what was chosen in it, added once the sheet has gone.
+    @State private var showsAddSheet = false
+    @State private var chosenAddition: PropertyAddChoice?
+    /// The phone remembers whether its folded panel was opened, for every note.
+    @AppStorage(PropertiesPanel.expandedOnPhoneKey) private var isExpandedOnPhone = false
     @State private var panelWidth: CGFloat = 0
     @FocusState private var isNewPropertyNameFocused: Bool
 
@@ -58,7 +63,15 @@ struct PropertiesPanel: View {
     }
     private static let narrowPanelWidth: CGFloat = 420
 
-    private var isExpanded: Bool { chosenExpansion ?? !startsFolded }
+    private var isExpanded: Bool { chosenExpansion ?? (startsFolded ? isExpandedOnPhone : true) }
+    static let expandedOnPhoneKey = "GraphitePropertiesPanelExpandedOnPhone"
+
+    /// The text sizes the panel follows. A phone's stops at the largest size before the accessibility sizes, so there tags
+    /// still sit side by side, names beside their values, and the note's own text, which keeps growing, starts on the first
+    /// screen instead of after several screens of properties.
+    static func followedTextSizes(isPhone: Bool) -> ClosedRange<DynamicTypeSize> {
+        isPhone ? DynamicTypeSize.xSmall...DynamicTypeSize.xxxLarge : DynamicTypeSize.xSmall...DynamicTypeSize.accessibility5
+    }
     private var isPhone: Bool { SettingsDevice.current == .phone }
 
     var body: some View {
@@ -73,11 +86,15 @@ struct PropertiesPanel: View {
                     } remove: {
                         commit(editing.removing(property.key, parsedProperties: properties))
                     }
+                    .modifier(PropertyRowReordering(key: property.key, isEnabled: isPhone && update != nil) { movedKey in
+                        move(movedKey, toPositionOf: property.key)
+                    })
                 }
                 if update != nil { addPropertyControl }
             }
         }
         .padding(.bottom, 18)
+        .dynamicTypeSize(Self.followedTextSizes(isPhone: isPhone))
         // Values read as text and dates as a short date, as in Obsidian: the iPad's
         // defaults. The Mac's put a bordered box around every value and steppers beside
         // dates, which its compact style keeps; its field style has none.
@@ -93,7 +110,76 @@ struct PropertiesPanel: View {
             guard nameRequest != nil, update != nil, let request = entry?.takeNameRequest() else { return }
             removesFrontmatterIfNameIsLeftEmpty = request.madeFrontmatter
             chosenExpansion = true
-            isAddingProperty = true
+            beginAddingProperty()
+        }
+        .sheet(isPresented: $showsAddSheet, onDismiss: addChosenProperty) { addSheet }
+        .task { await suggestions?.choices?.reload() }
+    }
+
+    private var addSheet: some View {
+        let written = editing.properties(parsedProperties: properties)
+        // The icon and the cover are kinds like the others where the note draws them (`pageLookActions`).
+        let pageLooks = pageLookActions == nil ? [] : PageLookKind.offered(for: written)
+        return PropertyAddSheet(writtenNames: written.map(\.key), pageLooks: pageLooks, suggestions: suggestions) { choice in
+            chosenAddition = choice
+        }
+    }
+
+    /// The name field under the properties, or on the phone the Add Property sheet, whose list stays above the keyboard.
+    private func beginAddingProperty() {
+        if isPhone { showsAddSheet = true } else { isAddingProperty = true }
+    }
+
+    /// The sheet has gone: the property chosen in it is added, with the keyboard on its value; nothing chosen leaves the
+    /// name unwritten.
+    private func addChosenProperty() {
+        guard let choice = chosenAddition else { return cancelAddingProperty() }
+        chosenAddition = nil
+        let addition: PropertyAddition
+        switch choice {
+        case .property(let chosen): addition = chosen
+        case .icon, .cover:
+            // The picker writes the icon or the cover, with a frontmatter of its own if the note needs one: an empty one
+            // Add Property made goes first, so a picker closed without a choice leaves the note as it was.
+            cancelAddingProperty()
+            return choosePageLook(choice)
+        }
+        guard let kind = addition.kind else { return addPropertyOfTheVaultsType(named: addition.name) }
+        Task {
+            if !PropertyKind.hasBuiltInType(addition.name) { suggestions?.setVaultType?(addition.name, kind.vaultType) }
+            if let style = kind.choiceStyle, let choices = suggestions?.choices {
+                let usedValues = await suggestions?.values(addition.name, "", []).map(\.text) ?? []
+                // Saved before the property is added, so its row is a chip from the start; a set the vault has is kept.
+                if let set = PropertyChoiceSet.becoming(style, existing: choices.choices(addition.name), withValues: usedValues) {
+                    await choices.save(addition.name, set)
+                }
+            }
+            let value = PropertyValueKind.converted(.empty, to: kind.valueKind) ?? .empty
+            addProperty(named: addition.name, value: value, startingText: kind == .link ? PropertyLinkTyping.startingText : "")
+        }
+    }
+
+    /// Opens the icon picker, or the picker of the cover's picture.
+    private func choosePageLook(_ choice: PropertyAddChoice) {
+        guard let pageLookActions else { return }
+        switch choice {
+        case .icon: pageLookActions.addEmoji()
+        case .cover(let source): pageLookActions.addCover(source)
+        case .property: break
+        }
+    }
+
+    /// Moves a dragged property to where `targetKey` is, as one edit of the note: its YAML lines move whole
+    /// (`NoteFrontmatterArrangement`, through `MarkdownSession.replaceProperties`).
+    private func move(_ key: String, toPositionOf targetKey: String) {
+        let current = editing.properties(parsedProperties: properties)
+        guard let position = current.firstIndex(where: { property in property.key == targetKey }) else { return }
+        commit(editing.moving(key, toPosition: position, parsedProperties: properties))
+    }
+
+    private func setExpanded(_ expands: Bool) {
+        withAnimation(GraphiteMotion.animation(for: .control)) {
+            if startsFolded { isExpandedOnPhone = expands; chosenExpansion = nil } else { chosenExpansion = expands }
         }
     }
 
@@ -101,15 +187,24 @@ struct PropertiesPanel: View {
     /// icon's Change and Remove. Nil on the iPad and the Mac, and while the panel only shows the note.
     private func phoneControls(for property: NoteProperty) -> PropertyRowPhoneControls? {
         guard isPhone, update != nil else { return nil }
-        return PropertyRowPhoneControls(entry: entry, pageLookActions: pageLookActions) { newName in
-            if rename?(property.key, newName) == true { return }
+        // The rows shown (the cover's and the icon's are drawn above the title): a property moves to its shown neighbour's place.
+        let neighbours = PropertyListEditing.shownNeighbours(of: property.key, in: shownProperties.map(\.key))
+        return PropertyRowPhoneControls(entry: entry, pageLookActions: pageLookActions, choices: suggestions?.choices,
+                                        setVaultType: suggestions?.setVaultType, vaultValues: suggestions?.values,
+                                        moveUp: neighbours.above.map { above in { move(property.key, toPositionOf: above) } },
+                                        moveDown: neighbours.below.map { below in { move(property.key, toPositionOf: below) } }) { newName in
+            if rename?(property.key, newName) == true {
+                // Renamed in this note only: the old name keeps its choices for the vault's other notes.
+                if let choices = suggestions?.choices { Task { await choices.copy(property.key, newName) } }
+                return
+            }
             commit(editing.renaming(property.key, to: newName, parsedProperties: properties))
         }
     }
 
     /// The heading, which folds the properties as in Obsidian.
     private var heading: some View {
-        Button { withAnimation(GraphiteMotion.animation(for: .control)) { chosenExpansion = !isExpanded } } label: {
+        Button { setExpanded(!isExpanded) } label: {
             HStack(spacing: 8) {
                 Text("Properties").font(.title3.weight(.semibold)).foregroundStyle(.primary)
                 if !isExpanded {
@@ -166,11 +261,12 @@ struct PropertiesPanel: View {
         }
     }
 
-    /// Adds the property, and on the phone puts the keyboard on its value at once.
-    private func addProperty(named name: String, value: PropertyValue) {
+    /// Adds the property, and on the phone puts the keyboard on its value at once, its field starting with
+    /// `startingText`.
+    private func addProperty(named name: String, value: PropertyValue, startingText: String = "") {
         guard let updatedProperties = editing.adding(name, value: value, parsedProperties: properties) else { return }
         removesFrontmatterIfNameIsLeftEmpty = false
-        if isPhone, let addedKey = updatedProperties.last?.key { entry?.requestValue(of: addedKey) }
+        if isPhone, let addedKey = updatedProperties.last?.key { entry?.requestValue(of: addedKey, startingWith: startingText) }
         commit(updatedProperties)
     }
 
@@ -184,7 +280,7 @@ struct PropertiesPanel: View {
         newPropertyName = ""; isAddingProperty = false
     }
 
-    /// Leaves the name unwritten. The empty frontmatter Add Details made for it goes too, and only that one: a
+    /// Leaves the name unwritten. The empty frontmatter Add Property made for it goes too, and only that one: a
     /// frontmatter written empty or with only comments stays as it is.
     private func cancelAddingProperty() {
         newPropertyName = ""; isAddingProperty = false
@@ -192,7 +288,7 @@ struct PropertiesPanel: View {
         if removesFrontmatterIfNameIsLeftEmpty, update != nil, editing.properties(parsedProperties: properties).isEmpty { commit([]) }
     }
 
-    /// The name field of a property Add Details asked for ended with nothing written: its frontmatter goes. A moment
+    /// The name field of a property Add Property asked for ended with nothing written: its frontmatter goes. A moment
     /// later, so a suggestion tapped as the field lets the keyboard go is still taken.
     private func nameFieldFocusChanged(isFocused: Bool) {
         guard !isFocused, removesFrontmatterIfNameIsLeftEmpty else { return }
@@ -230,95 +326,12 @@ struct PropertiesPanel: View {
                 }
             }
         } else {
-            Button { isAddingProperty = true } label: {
+            Button(action: beginAddingProperty) {
                 Label("Add Property", systemImage: "plus")
                     .foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
             .padding(.top, 8)
         }
-    }
-}
-
-/// What a name or value field's suggestions are found for.
-struct PropertyFieldQuery: Equatable {
-    let text: String
-    let isFocused: Bool
-}
-
-extension View {
-    /// The suggestions under a value's field, as a list that takes the panel's width below the value.
-    func suggestingValues(state: PropertySuggestionState, query: String,
-                                      choose: @escaping (PropertySuggestions.Suggestion) -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            self
-            PropertySuggestionList(state: state, query: query, choose: choose)
-        }
-    }
-}
-
-/// The property list the panel's edits build on. Each edit commits the whole list, and
-/// the reading view parses the note again only after a short delay. Until the parsed list
-/// arrives, the panel keeps the list it last committed, so a second quick edit builds on
-/// the first instead of reverting it.
-struct PropertyListEditing: Equatable {
-    private(set) var committedProperties: [NoteProperty]?
-
-    func properties(parsedProperties: [NoteProperty]) -> [NoteProperty] {
-        committedProperties ?? parsedProperties
-    }
-
-    /// The note was parsed again, so its properties include every committed edit, or an
-    /// edit made in another app that must not be overwritten with an older list.
-    mutating func parsedPropertiesChanged() {
-        committedProperties = nil
-    }
-
-    mutating func replacing(_ key: String, with value: PropertyValue, parsedProperties: [NoteProperty]) -> [NoteProperty] {
-        record(properties(parsedProperties: parsedProperties).map { existing in existing.key == key ? NoteProperty(key: key, value: value) : existing })
-    }
-
-    /// Nil when the name is empty, unchanged, or another property's. The renamed property goes last, as a new key is
-    /// written; `MarkdownSession.renameProperty` keeps its place where it can.
-    mutating func renaming(_ key: String, to newName: String, parsedProperties: [NoteProperty]) -> [NoteProperty]? {
-        let trimmedName = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let currentProperties = properties(parsedProperties: parsedProperties)
-        guard !trimmedName.isEmpty, trimmedName != key,
-              let renamed = currentProperties.first(where: { existing in existing.key == key }),
-              !currentProperties.contains(where: { existing in existing.key != key && existing.key.caseInsensitiveCompare(trimmedName) == .orderedSame })
-        else { return nil }
-        return record(currentProperties.filter { existing in existing.key != key } + [NoteProperty(key: trimmedName, value: renamed.value)])
-    }
-
-    mutating func removing(_ key: String, parsedProperties: [NoteProperty]) -> [NoteProperty] {
-        record(properties(parsedProperties: parsedProperties).filter { existing in existing.key != key })
-    }
-
-    /// Nil when the name is empty or already used, which changes nothing.
-    mutating func adding(_ name: String, value: PropertyValue = .empty, parsedProperties: [NoteProperty]) -> [NoteProperty]? {
-        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let currentProperties = properties(parsedProperties: parsedProperties)
-        // Obsidian takes `Tags` and `tags` for one property, so a name differing only in case is taken.
-        guard !trimmedName.isEmpty,
-              !currentProperties.contains(where: { existing in existing.key.caseInsensitiveCompare(trimmedName) == .orderedSame }) else { return nil }
-        return record(currentProperties + [NoteProperty(key: trimmedName, value: value)])
-    }
-
-    private mutating func record(_ updatedProperties: [NoteProperty]) -> [NoteProperty] {
-        committedProperties = updatedProperties
-        return updatedProperties
-    }
-}
-
-extension View {
-    /// Text that is written into a note's Markdown or YAML, or names a file: what is typed
-    /// is kept as typed. Autocorrection on the iPad also turns `--` and `---` into dashes
-    /// and straight quotes into curly ones, which changed property values, YAML and names.
-    func literalTextEntry() -> some View {
-        #if canImport(UIKit)
-        autocorrectionDisabled().textInputAutocapitalization(.never)
-        #else
-        autocorrectionDisabled()
-        #endif
     }
 }

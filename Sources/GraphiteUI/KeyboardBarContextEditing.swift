@@ -89,7 +89,7 @@ extension MarkdownEditing {
         case .removeLink:
             return removingLink(at: selection.location, in: text)
         case .undo, .redo, .heading, .wrap, .bulletList, .numberedList, .task, .indent, .outdent, .moveLinesUp, .moveLinesDown,
-             .lineBreakInItem, .insertWikilink, .insertTag, .insertMarkdownLink, .insertTable, .attach, .draw, .find, .findAndReplace,
+             .lineBreakInItem, .insertWikilink, .insertTag, .insertMarkdownLink, .insertTable, .insertBase, .attach, .draw, .find, .findAndReplace,
              .dismissKeyboard, .followLink:
             return nil
         }

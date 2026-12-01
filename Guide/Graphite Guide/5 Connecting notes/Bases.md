@@ -36,8 +36,8 @@ A base shows notes as a table, cards, a list, a board or a map, built from their
 
 ## Make one
 
-1. Choose **New** › **Base** (on the Mac, the menu of the **New Note** button › **New Base**) and name it. It starts as a table of your notes.
-2. **View Options** › **Edit View…** chooses the **Layout** (Table, Cards, List, Kanban or Map), which properties show, the **Sort**, **Group By** and **Filters for This View**.
+1. Choose **New** › **Base** (on the Mac, the menu of the **New Note** button › **New Base**) and name it. It starts as a table of your notes. On iPhone it first asks **What should this base show?**: the notes in a folder, the notes with a tag, the notes that have a property, or every note.
+2. **View Options** › **Edit View…** chooses the **Layout** (Table, Cards, List, Kanban or Map), which properties show, the **Sort**, **Group By** and **Filters for This View**. On iPhone the base's bar has **Filter**, **Sort**, **Group** and **Columns** buttons for the same choices, each opening a small sheet; a change shows in the base at once, with Undo.
 3. **New View** adds another view of the same notes; the view's name at the top switches between them.
 
 ## A gallery

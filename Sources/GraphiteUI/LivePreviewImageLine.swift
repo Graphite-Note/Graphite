@@ -35,7 +35,10 @@ struct LivePreviewImageLineView: View {
     @State private var draggedWidths: [Int: CGFloat] = [:]
 
     var body: some View {
-        if case .listMarker(let marker)? = pieces.first {
+        if SettingsDevice.current == .phone, let pictures = PictureRows.pictures(in: pieces) {
+            // Several photos on one line are a grid on the phone; a tap on a tile zooms into it.
+            PictureGridView(pictures: pictures.map { embed in gridSource(for: embed) })
+        } else if case .listMarker(let marker)? = pieces.first {
             HStack(alignment: .imageLineFirstRowBottom, spacing: 0) {
                 ImageLineListMarkerView(marker: marker, environment: environment)
                     .alignmentGuide(.imageLineFirstRowBottom) { dimensions in dimensions[.bottom] }
@@ -45,6 +48,15 @@ struct LivePreviewImageLineView: View {
             }
         } else {
             flow(of: pieces)
+        }
+    }
+
+    /// A grid tile that looks its embed up in the vault, as the line's embeds do.
+    private func gridSource(for embed: EmbedReference) -> PictureGridTileSource {
+        .embed(embed, key: "\(embed.target)-\(environment.drawingVersion)") { [environment] in
+            guard let path = await environment.resolve(embed.target, embed.isWiki),
+                  let location = try? path.url(in: environment.root) else { return nil } // Not in the vault: the tile shows a missing picture.
+            return PictureGridPicture(path: path, location: location, version: environment.drawingVersion)
         }
     }
 

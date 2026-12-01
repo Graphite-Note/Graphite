@@ -170,6 +170,13 @@ struct LivePreviewBlockStack: View {
         case .mermaidDiagram(let source):
             AnyView(LivePreviewDiagramView(source: source, environment: environment, revealSource: revealSource))
         case .webFrame(let frame): AnyView(LivePreviewWebFrameView(frame: frame, textSize: CGFloat(environment.textSize), revealSource: revealSource))
+        // Blocks here are split without taking picture rows out, so this does not occur; each picture shown on its own.
+        case .pictureRow(let embeds):
+            AnyView(VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(embeds.enumerated()), id: \.offset) { _, embed in
+                    LivePreviewEmbedView(embed: embed, environment: environment, allowsNoteEmbeds: allowsNoteEmbeds, revealSource: revealSource)
+                }
+            })
         }
     }
 }

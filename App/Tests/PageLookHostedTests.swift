@@ -20,7 +20,7 @@ import GraphiteFixtures
 #endif
 @testable import GraphiteUI
 
-/// The cover is drawn where the plugin is on (on the iPad, and on the iPhone only with Covers on iPhone), and nothing
+/// The cover is drawn where the plugin is on (on the iPad and on the iPhone), and nothing
 /// of it while the plugin is off. The pictures are kept with the result bundle, to look at every surface.
 @MainActor
 final class PageLookHostedTests: XCTestCase {
@@ -128,22 +128,13 @@ final class PageLookHostedTests: XCTestCase {
         workspace.markdownSession?.viewMode = .reading
         try await layOutSideways(false, quietWatch: quietWatch)
 
-        if Self.isPhone {
-            workspace.preferences.showsCoversOnPhone = true
-            _ = try await quietWatch.measure({})
-            let withCover = try picture()
-            attach(withCover, named: "portrait-light-covers-on")
-            XCTAssertGreaterThan(try differingPixels(inTopBandOf: upright, and: withCover), 200, "Covers on iPhone draws the cover.")
-        }
         workspace.setCorePluginEnabled(.pageLook, false)
         _ = try await quietWatch.measure({})
         let off = try picture()
         attach(off, named: "portrait-light-plugin-off")
-        // The phone draws no cover by default; its pictures with the plugin on and off are to be looked at.
-        if !Self.isPhone {
-            XCTAssertGreaterThan(try differingPixels(inTopBandOf: upright, and: off), 200,
-                                 "The cover and the icons are drawn while the plugin is on, and not while it is off.")
-        }
+        // The phone draws the cover too, with no setting.
+        XCTAssertGreaterThan(try differingPixels(inTopBandOf: upright, and: off), 200,
+                             "The cover and the icons are drawn while the plugin is on, and not while it is off.")
     }
 }
 #endif

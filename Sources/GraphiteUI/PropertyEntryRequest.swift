@@ -3,7 +3,7 @@
  * --------------------------------
  * Layer: UI
  * Description: What the Properties panel of a note is asked to do from outside it or across its own rebuilds: open a
- *              new property's name field (Add Details), then put the keyboard on the value of the property just named.
+ *              new property's name field (Add Property), then put the keyboard on the value of the property just named.
  *
  * Authors: Bahey Shalash
  * Version: 0.1
@@ -15,13 +15,13 @@ import Observation
 /// Kept by the note's session, so a request survives the panel being drawn again after the note's text changed.
 @MainActor @Observable
 final class PropertyEntryRequest {
-    /// What Add Details asked the panel for.
+    /// What Add Property asked the panel for.
     struct NameRequest: Equatable {
-        /// Add Details made the frontmatter for this property; it goes again if the name is left unwritten.
+        /// Add Property made the frontmatter for this property; it goes again if the name is left unwritten.
         let madeFrontmatter: Bool
     }
 
-    /// Set by Add Details; the panel takes it, opens and shows the name field with the keyboard on it.
+    /// Set by Add Property; the panel takes it, opens and shows the name field with the keyboard on it.
     private(set) var nameRequest: NameRequest?
     /// The property whose value takes the keyboard next; the row of that name takes it.
     private(set) var valueKey: String?
@@ -37,12 +37,29 @@ final class PropertyEntryRequest {
         return nameRequest
     }
 
-    func requestValue(of key: String) { valueKey = key }
+    /// The text the value's field starts with, such as `[[` for a link, so the notes to link to are listed at once.
+    private(set) var valueStartingText = ""
+    /// The property just added from the panel: left empty, it goes again when its field loses the keyboard.
+    private(set) var newlyAddedKey: String?
+
+    func requestValue(of key: String, startingWith startingText: String = "") {
+        valueKey = key
+        valueStartingText = startingText
+        newlyAddedKey = key
+    }
 
     /// True once, for the row of the property asked for.
     func takeValueRequest(for key: String) -> Bool {
         guard valueKey == key else { return false }
         valueKey = nil
+        return true
+    }
+
+    /// True once, for the property just added, when its field loses the keyboard: the row then removes it if it is
+    /// still empty.
+    func takeNewlyAdded(_ key: String) -> Bool {
+        guard newlyAddedKey == key else { return false }
+        newlyAddedKey = nil
         return true
     }
 }

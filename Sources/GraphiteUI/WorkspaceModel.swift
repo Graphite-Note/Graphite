@@ -216,6 +216,8 @@ final class WorkspaceModel {
     }
     /// The vault's property names read for suggestions, kept until the index changes (`PropertySuggestions`).
     @ObservationIgnored var propertySuggestionCache: PropertySuggestionCache?
+    /// The vault's Select and Status choices (`.obsidian/graphite-property-choices.json`).
+    @ObservationIgnored let propertyChoiceBook = PropertyChoiceBook()
     /// Each property's values read for suggestions, kept until the index changes (`PropertySuggestions`).
     @ObservationIgnored var propertyValueSuggestionCache: PropertyValueSuggestionCache?
     /// The vault's tags read for suggestions, most used first, kept until the index changes (`PropertySuggestions`).
@@ -497,6 +499,7 @@ final class WorkspaceModel {
         }
         processServices.documentPlaceStore.forgetVault(vault.id)
         processServices.recentFilesStore.forgetVault(vault.id)
+        processServices.vaultUsageStore.forgetVault(vault.id)
         processServices.graphColorGroups.forgetVault(vault.id)
     }
 
@@ -1707,6 +1710,7 @@ final class WorkspaceModel {
         followMoveInConflictVersions(from: oldPath, to: newPath)
         changingTabsForFileManagement { layout.replacePrefix(oldPath, with: newPath) }
         recentFiles.replacePrefix(oldPath, with: newPath)
+        followMoveInUsage(from: oldPath, to: newPath)
         // A PDF unlocked before the move opens at its new place without asking again.
         movePDFPasswords(from: oldPath, to: newPath)
         followMoveInFolds(from: oldPath, to: newPath)
@@ -1725,6 +1729,7 @@ final class WorkspaceModel {
         followMoveInConflictVersions(from: removedPath, to: nil)
         changingTabsForFileManagement { removeTabDocuments(layout.removeTabs(inside: removedPath)) }
         recentFiles.remove(inside: removedPath)
+        forgetInUsage(removedPath)
         forgetFolds(inside: removedPath)
         forgetNoteViews(inside: removedPath)
         forgetPlaces(inside: removedPath)

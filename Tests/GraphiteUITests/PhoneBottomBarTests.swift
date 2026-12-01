@@ -136,7 +136,7 @@ final class PhoneBottomBarTests: XCTestCase {
         let phoneCommands = WorkspaceCommandList.phoneCommands(commands)
         XCTAssertEqual(phoneCommands.map(\.id), ["toggle-right-sidebar", "new-note"])
         XCTAssertEqual(phoneCommands.first?.title, "Links and Outline")
-        XCTAssertEqual(phoneCommands.last?.title, "Title of new-note")
+        XCTAssertEqual(phoneCommands.last?.title, "New Note", "The phone names it in plain words (`PhoneCommandWording`).")
     }
 
     func testThePhonesTabOverviewListsBothSidesAsOneWithoutLeftAndRight() throws {

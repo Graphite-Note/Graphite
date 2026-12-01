@@ -1,0 +1,105 @@
+/**
+ * File: PhoneWelcomeAndHomeTests.swift
+ * ------------------------------------
+ * Layer: Tests
+ * Description: The iPhone's own welcome tour, what the phone says about where vaults live, and the words of the phone's
+ *              file list when it lists nothing.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 01/12/2026
+ */
+
+import XCTest
+@testable import GraphiteUI
+
+@MainActor
+final class PhoneWelcomeAndHomeTests: XCTestCase {
+    private var phonePages: [WelcomeTourPage] { WelcomeTourPage.pages(for: .phone) }
+
+    func testThePhoneTourIsAFewPagesFromTheWelcomeToGettingStarted() {
+        XCTAssertEqual(phonePages, [.phoneWelcome, .phoneVault, .phoneWriting, .phoneFinding, .phoneGettingStarted])
+        XCTAssertTrue(phonePages.allSatisfy(\.isPhonePage))
+    }
+
+    func testThePhoneTourHasNoPencilRecordingSidebarOrKeyboardShortcutWords() {
+        for page in phonePages {
+            let content = page.content
+            let words = ([content.title, content.summary] + content.points.flatMap { point in [point.title.text, point.detail] }).joined(separator: " ")
+            for phrase in ["Pencil", "record", "Record", "sidebar", "⌘", "lecture", "handwriting"] {
+                XCTAssertFalse(words.contains(phrase), "\(page) mentions “\(phrase)”: \(words)")
+            }
+            XCTAssertFalse(page.needsApplePencilFeatures, "\(page)")
+        }
+    }
+
+    func testThePhoneTourDrawsItsOwnPicturesAndFetchesNoScreenshots() {
+        XCTAssertTrue(phonePages.allSatisfy { page in page.content.screenshots.isEmpty })
+        XCTAssertFalse(WelcomeTour.showsScreenshots(phonePages))
+        let pictures = phonePages.dropLast().compactMap { page in page.content.phonePage?.picture }
+        XCTAssertEqual(pictures.count, phonePages.count - 1, "Every page but the last has a picture of the phone.")
+        XCTAssertNil(phonePages.last?.content.phonePage?.picture, "The last page ends with its buttons.")
+        for picture in [WelcomeTourPhonePicture.note, .vault, .writing, .finding] {
+            XCTAssertFalse(picture.accessibilityDescription.isEmpty)
+        }
+    }
+
+    func testThePhonePagesAreShortEnoughForOneScreen() {
+        for page in phonePages {
+            XCTAssertLessThanOrEqual(page.content.points.count, 4, "\(page)")
+            XCTAssertLessThanOrEqual(page.content.summary.count, 170, "\(page)")
+            for point in page.content.points { XCTAssertLessThanOrEqual(point.detail.count, 110, "\(page): \(point.title.text)") }
+        }
+    }
+
+    func testTheIPadAndTheMacKeepTheirToursWithoutThePhonesPages() {
+        let iPadPages = WelcomeTourPage.pages(for: .pad)
+        XCTAssertEqual(iPadPages.count, 11)
+        XCTAssertEqual(iPadPages.first, .welcome)
+        XCTAssertEqual(iPadPages.last, .gettingStarted)
+        XCTAssertFalse(iPadPages.contains(where: \.isPhonePage))
+        XCTAssertTrue(WelcomeTour.showsScreenshots(iPadPages))
+        XCTAssertEqual(WelcomeTourPage.pages(for: .mac), iPadPages.filter { page in !page.needsApplePencilFeatures })
+    }
+
+    func testANewVaultSaysInOneLineWhereItLivesAndWhetherItSyncs() {
+        let onThisPhone = VaultLocationWords.newVaultLine(parentFolder: nil, deviceName: "iPhone")
+        XCTAssertTrue(onThisPhone.contains("this iPhone only"))
+        XCTAssertTrue(onThisPhone.contains("iCloud Drive"))
+
+        let iCloudFolder = URL(fileURLWithPath: "/private/var/mobile/Library/Mobile Documents/com~apple~CloudDocs/Notes")
+        XCTAssertEqual(VaultLocationWords.newVaultLine(parentFolder: iCloudFolder, deviceName: "iPhone"),
+                       "In iCloud Drive, which keeps it on your other devices too.")
+        let obsidianFolder = URL(fileURLWithPath: "/private/var/mobile/Library/Mobile Documents/iCloud~md~obsidian/Documents")
+        XCTAssertTrue(VaultLocationWords.isInICloudDrive(obsidianFolder))
+
+        let localFolder = URL(fileURLWithPath: "/private/var/mobile/Containers/Data/Application/Documents/Writing")
+        XCTAssertFalse(VaultLocationWords.isInICloudDrive(localFolder))
+        XCTAssertEqual(VaultLocationWords.newVaultLine(parentFolder: localFolder, deviceName: "iPhone"), "In “Writing”.")
+        for line in [onThisPhone, VaultLocationWords.newVaultLine(parentFolder: iCloudFolder, deviceName: "iPhone")] {
+            XCTAssertFalse(line.contains("\n"))
+            XCTAssertLessThanOrEqual(line.count, 110, "One short line: \(line)")
+        }
+    }
+
+    func testTheWelcomeScreenSaysWhereVaultsLive() {
+        let summary = VaultLocationWords.welcomeSummary(deviceName: "iPhone")
+        XCTAssertTrue(summary.contains("on this iPhone"))
+        XCTAssertTrue(summary.contains("iCloud Drive"))
+        XCTAssertTrue(summary.contains("Obsidian"))
+    }
+
+    func testAFilterThatMatchesNoNameNamesTheWordsAndPointsToSearch() {
+        XCTAssertEqual(FileListEmptyWords.noNameMatchesTitle(filterText: " soup "), "No Names Contain “soup”")
+        XCTAssertTrue(FileListEmptyWords.noNameMatchesDetail.contains("Search looks inside the notes"))
+        XCTAssertFalse(FileListEmptyWords.emptyVaultDetail.contains("Markdown"))
+    }
+
+    func testASecondQuickTapOnBackDoesNotOpenSettingsButALaterTapDoes() {
+        let returned = Duration.seconds(1_000)
+        XCTAssertTrue(BackButtonFollowUpTap.isOwnTap(at: returned, listReturnedAt: nil), "The list was never left: Settings opens.")
+        XCTAssertFalse(BackButtonFollowUpTap.isOwnTap(at: returned + .milliseconds(250), listReturnedAt: returned), "A double tap's second tap.")
+        XCTAssertFalse(BackButtonFollowUpTap.isOwnTap(at: returned + .milliseconds(500), listReturnedAt: returned))
+        XCTAssertTrue(BackButtonFollowUpTap.isOwnTap(at: returned + .milliseconds(800), listReturnedAt: returned))
+    }
+}

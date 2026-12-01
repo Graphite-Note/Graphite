@@ -220,8 +220,12 @@ enum ReadingBlockCheck {
             case .image(_, let path, let location, _, _):
                 if (try? await ReadingImageCache.shared.thumbnail(for: location, kind: .block)) == nil { found.append(.pictureNotLoaded(target: path.rawValue)) }
             case .callout(_, _, _, _, let body), .transclusion(_, _, _, let body): found += await problems(in: body)
+            case .pictureRow(_, let pictures):
+                for picture in pictures where (try? await ReadingImageCache.shared.thumbnail(for: picture.location, kind: .block)) == nil {
+                    found.append(.pictureNotLoaded(target: picture.path.rawValue))
+                }
             case .properties, .markdown, .displayMath, .heading, .video, .audio, .pdf, .base, .baseFile, .footnotes, .pluginCodeBlock, .pluginSection,
-                 .webFrame, .webVideo:
+                 .webFrame, .webVideo, .documentCard:
                 break
             }
         }

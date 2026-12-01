@@ -16,26 +16,45 @@ enum WelcomeTourPage: CaseIterable, Identifiable {
     case everythingElse
     case settings
     case gettingStarted
+    case phoneWelcome
+    case phoneVault
+    case phoneWriting
+    case phoneFinding
+    case phoneGettingStarted
 
     var id: Self { self }
 
-    /// The pages this platform shows. The Mac has no Pencil drawing or PDF ink, so its tour
+    /// The pages of the iPad's and the Mac's tour. The Mac has no Pencil drawing or PDF ink, so its tour
     /// leaves those pages out rather than describe what it cannot do.
     static var pagesOnThisPlatform: [WelcomeTourPage] {
         #if os(macOS)
-        allCases.filter { page in !page.needsApplePencilFeatures }
+        pages(for: .mac)
         #else
-        allCases
+        pages(for: .pad)
         #endif
+    }
+
+    /// The tour a device shows. The iPhone has its own short one, in plain words with pictures of its own screens; the
+    /// iPad's eleven pages and its screenshots are an iPad's.
+    static func pages(for device: SettingsDevice) -> [WelcomeTourPage] {
+        switch device {
+        case .phone: allCases.filter(\.isPhonePage)
+        case .pad: allCases.filter { page in !page.isPhonePage }
+        case .mac: allCases.filter { page in !page.isPhonePage && !page.needsApplePencilFeatures }
+        }
     }
 
     /// Pages about drawing and writing with Apple Pencil, which only iPadOS and iOS have.
     var needsApplePencilFeatures: Bool {
         switch self {
         case .handwriting, .pdfs, .pencilTools: true
-        case .welcome, .vaultIsAFolder, .markdown, .embeds, .bases, .everythingElse, .settings, .gettingStarted: false
+        case .welcome, .vaultIsAFolder, .markdown, .embeds, .bases, .everythingElse, .settings, .gettingStarted,
+             .phoneWelcome, .phoneVault, .phoneWriting, .phoneFinding, .phoneGettingStarted: false
         }
     }
+
+    /// The iPhone's own pages, which only the iPhone shows.
+    var isPhonePage: Bool { content.phonePage != nil }
 
     var content: WelcomeTourPageContent {
         switch self {
@@ -50,6 +69,11 @@ enum WelcomeTourPage: CaseIterable, Identifiable {
         case .everythingElse: WelcomeTourCopy.everythingElse
         case .settings: WelcomeTourCopy.settings
         case .gettingStarted: WelcomeTourCopy.gettingStarted
+        case .phoneWelcome: WelcomeTourCopy.phoneWelcome
+        case .phoneVault: WelcomeTourCopy.phoneVault
+        case .phoneWriting: WelcomeTourCopy.phoneWriting
+        case .phoneFinding: WelcomeTourCopy.phoneFinding
+        case .phoneGettingStarted: WelcomeTourCopy.phoneGettingStarted
         }
     }
 }
@@ -64,6 +88,8 @@ struct WelcomeTourPageContent {
     let pointLayout: WelcomeTourPointLayout
     /// Screenshots of Graphite; with more than one, a segmented control picks one.
     let screenshots: [WelcomeTourScreenshot]
+    /// Set on the iPhone's own pages, which are laid out for a phone with a picture the app draws.
+    var phonePage: WelcomeTourPhonePage?
 }
 
 enum WelcomeTourPointLayout {

@@ -920,17 +920,20 @@ struct PDFAddPageMenu: View {
 
     var body: some View {
         Menu("Add Page", systemImage: "plus.rectangle.on.rectangle") {
-            Section("After This Page") {
-                ForEach(PaperTemplate.allCases) { template in
-                    Button(template.title, systemImage: template.symbolName) { commands.insertPaper(template, at: insertionIndexAfter) }
-                }
-            }
-            Menu("Before This Page", systemImage: "arrow.up.doc") {
-                ForEach(PaperTemplate.allCases) { template in
-                    Button(template.title, systemImage: template.symbolName) { commands.insertPaper(template, at: insertionIndexBefore) }
-                }
+            Section("After This Page") { templateButtons(insertingAt: insertionIndexAfter) }
+            // A section on a phone, as a submenu inside Add Page was a third level there (the iPhone review of 2026-12-01).
+            if PencilToolbarStyle.isPhone {
+                Section("Before This Page") { templateButtons(insertingAt: insertionIndexBefore) }
+            } else {
+                Menu("Before This Page", systemImage: "arrow.up.doc") { templateButtons(insertingAt: insertionIndexBefore) }
             }
             Button("Import Pages from PDF…", systemImage: "square.and.arrow.down") { commands.requestImport(at: insertionIndexAfter) }
+        }
+    }
+
+    private func templateButtons(insertingAt pageIndex: Int) -> some View {
+        ForEach(PaperTemplate.allCases) { template in
+            Button(template.title, systemImage: template.symbolName) { commands.insertPaper(template, at: pageIndex) }
         }
     }
 }

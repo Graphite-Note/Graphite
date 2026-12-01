@@ -38,7 +38,7 @@ struct LinkPreviewContent: Sendable {
         case .image(_, let path, _, _, _):
             self.init(path: path, subpath: nil, blocks: [block])
         case .properties, .markdown, .displayMath, .heading, .callout, .video, .audio, .pdf, .base, .baseFile, .missingEmbed, .footnotes,
-             .pluginCodeBlock, .pluginSection, .diagram, .webFrame, .webVideo:
+             .pluginCodeBlock, .pluginSection, .diagram, .webFrame, .webVideo, .pictureRow, .documentCard:
             return nil
         }
     }

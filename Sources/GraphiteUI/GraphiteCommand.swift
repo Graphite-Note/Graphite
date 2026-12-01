@@ -92,7 +92,7 @@ enum GraphiteCommand: String, CaseIterable {
     case toggleFold = "editor:toggle-fold", foldAll = "editor:fold-all", unfoldAll = "editor:unfold-all"
     case insertTask = "graphite:insert-task", insertTable = "editor:insert-table", insertMathBlock = "editor:insert-mathblock"
     case insertCallout = "editor:insert-callout", insertTemplate = "insert-template", insertNotebook = "graphite:insert-notebook"
-    case insertDrawing = "graphite:insert-drawing"
+    case insertDrawing = "graphite:insert-drawing", insertBase = "bases:insert", addProperty = "markdown:add-metadata-property"
     case insertCalendarEvents = "graphite:calendar-insert-events", sendTaskToReminders = "graphite:reminders-send-task"
     case insertReminders = "graphite:reminders-insert"
     // Tables: the commands of a Live Preview table's cell (`TableCellCommand`), with Obsidian's
@@ -180,7 +180,7 @@ extension GraphiteCommand {
             return Descriptor(title: "Create new note", group: .file, defaultCombinations: command("N"), binding: .menuBar, macMenuTitles: ["New Note"])
         case .newNotebook: return Descriptor(title: "Create new notebook", group: .file, binding: .menuBar, macMenuTitles: ["New Notebook"])
         case .newBase: return Descriptor(title: "Bases: Create new base", group: .file, binding: .menuBar, corePlugin: .bases, macMenuTitles: ["New Base"])
-        case .newCourse: return Descriptor(title: "Bases: Create new course", group: .file, corePlugin: .bases)
+        case .newCourse: return Descriptor(title: "Bases: Create course page with assignment and lecture bases", group: .file, corePlugin: .bases)
         case .newCanvas:
             return Descriptor(title: "Canvas: Create new canvas", group: .file, binding: .menuBar, corePlugin: .canvas, macMenuTitles: ["New Canvas"])
         case .newFolder: return Descriptor(title: "Files: Create new folder", group: .file)
@@ -345,7 +345,9 @@ extension GraphiteCommand {
             return Descriptor(title: "Templates: Insert template", group: .editor,
                               binding: .menuBar, corePlugin: .templates, macMenuTitles: ["Insert Template…"])
         case .insertNotebook: return Descriptor(title: "Notebooks: Insert new notebook", group: .editor)
+        case .insertBase: return Descriptor(title: "Bases: Insert new base", group: .editor, corePlugin: .bases)
         case .insertDrawing: return Descriptor(title: "Pencil drawings: Insert drawing", group: .editor, corePlugin: .drawings)
+        case .addProperty: return Descriptor(title: "Add file property", group: .editor, corePlugin: .properties)
         case .insertCalendarEvents: return Descriptor(title: "Calendar: Insert the day's events", group: .editor, corePlugin: .calendar)
         case .sendTaskToReminders: return Descriptor(title: "Reminders: Send task to Reminders", group: .editor, corePlugin: .calendar)
         case .insertReminders: return Descriptor(title: "Reminders: Insert open reminders", group: .editor, corePlugin: .calendar)

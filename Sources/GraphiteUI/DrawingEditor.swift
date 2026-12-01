@@ -235,23 +235,17 @@ struct DrawingEditor: View {
 
     /// Shown while images are being arranged, where the palette otherwise is.
     private var pictureArrangementBar: some View {
-        HStack(spacing: 16) {
+        ArrangementBar(hint: pictureArrangementHint) {
             if canvasController.isCroppingPicture {
-                Text("Drag a corner to choose the part to keep.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 8)
                 Button("Cancel") { canvasController.cancelCroppingPicture() }
                     .tint(.primary)
+                    .frame(minWidth: 44, minHeight: 44)
                 Button("Crop") { runPictureChange { try await canvasController.applyCrop() } }
                     .fontWeight(.semibold)
                     .tint(.primary)
+                    .frame(minWidth: 44, minHeight: 44)
                     .disabled(canvasController.pictureOperations.isRunning)
             } else {
-                Text(canvasController.selectedPictureIdentifier == nil ? "Tap an image to select it." : "Drag the image to move it, a corner to resize it, or the arrow handle to rotate it.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 8)
                 PictureEditingButtons(isEnabled: canvasController.selectedPictureIdentifier != nil && !canvasController.pictureOperations.isRunning, offeredArrangements: [.bringToFront, .sendToBack],
                                       possibleArrangements: canvasController.pictures.count > 1 ? [.bringToFront, .sendToBack] : [],
                                       rotateRight: { runPictureChange { try await canvasController.rotateSelectedPictureRight() } },
@@ -261,12 +255,15 @@ struct DrawingEditor: View {
                 Button("Done") { canvasController.finishArrangingPictures() }
                     .fontWeight(.semibold)
                     .tint(.primary)
+                    .frame(minWidth: 44, minHeight: 44)
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
+    }
+
+    private var pictureArrangementHint: String {
+        if canvasController.isCroppingPicture { return "Drag a corner to choose the part to keep." }
+        return canvasController.selectedPictureIdentifier == nil ? "Tap an image to select it."
+            : "Drag the image to move it, a corner to resize it, or the arrow handle to rotate it."
     }
 
     @ToolbarContentBuilder
@@ -301,18 +298,8 @@ struct DrawingEditor: View {
                     Picker("Paper", selection: $canvasController.paper.pattern) {
                         ForEach(DrawingPaperPattern.allCases) { pattern in Label(pattern.title, systemImage: pattern.symbolName).tag(pattern) }
                     }
-                    Menu("Lines", systemImage: "line.3.horizontal.decrease") {
-                        Picker("Spacing", selection: $canvasController.paper.spacing) {
-                            ForEach(DrawingPaperSpacing.allCases) { spacing in Text(spacing.title).tag(spacing) }
-                        }
-                        Picker("Color", selection: $canvasController.paper.lineColor) {
-                            ForEach(DrawingPaperLineColor.allCases) { lineColor in Text(lineColor.title).tag(lineColor) }
-                        }
-                        Picker("Strength", selection: $canvasController.paper.lineStrength) {
-                            ForEach(DrawingPaperLineStrength.allCases) { strength in Text(strength.title).tag(strength) }
-                        }
-                    }
-                    .disabled(canvasController.paper.pattern == .plain)
+                    DrawingPaperLineChoices(paper: $canvasController.paper)
+                        .disabled(canvasController.paper.pattern == .plain)
                     Toggle("Show Paper in the Note", isOn: $canvasController.paper.appearsInSavedDrawing)
                         .disabled(canvasController.paper.pattern == .plain)
                     // A picture drawn on has no background of its own to choose.

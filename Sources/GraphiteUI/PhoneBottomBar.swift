@@ -35,7 +35,7 @@ struct PhoneBottomBarActions {
 /// The iPhone's bar below a document, laid out as Apple's own iOS 26 apps lay out theirs (Mail, Notes): a Find field
 /// in the middle and the one primary action, New Note, tinted on its own at the trailing end. Links (backlinks and the
 /// outline) leads while a note is open; the open tabs show as a count in the Find pill only when there are two or
-/// more. History moved to a long press on the navigation bar's back button (`PhoneBackButtonHistoryMenu`) and the
+/// more. History is the navigation bar's Back and its long press (`PhoneBackButton`), and the
 /// command palette behind `>` in Find. While a document scrolls down the bar slides away, and it comes back on a scroll
 /// up (`PhoneBottomBarScrollVisibility`); it leaves with the keyboard and comes back when the keyboard goes.
 struct PhoneBottomBar: View {
@@ -85,6 +85,8 @@ struct PhoneBottomBar: View {
                     .accessibilityLabel("Links")
                     .accessibilityHint("Shows the notes that link here, and the outline")
                     .accessibilityIdentifier("phoneBottomBarLinks")
+                    // The bar keeps its size at the accessibility text sizes; a long press shows the button large, as the system's bars do.
+                    .accessibilityShowsLargeContentViewer { Label("Links", systemImage: "link") }
                 }
                 findPill
                 Button(action: actions.newNote) {
@@ -98,6 +100,7 @@ struct PhoneBottomBar: View {
                 .glassEffect(.regular.tint(accent).interactive(), in: Circle())
                 .accessibilityLabel("New Note")
                 .accessibilityIdentifier("phoneBottomBarNewNote")
+                .accessibilityShowsLargeContentViewer { Label("New Note", systemImage: "square.and.pencil") }
             }
         }
         .tint(.primary)
@@ -128,6 +131,7 @@ struct PhoneBottomBar: View {
             .accessibilityLabel("Find")
             .accessibilityHint("Finds a note. Type > for commands")
             .accessibilityIdentifier("phoneBottomBarFind")
+            .accessibilityShowsLargeContentViewer { Label("Find", systemImage: "magnifyingglass") }
             if tabCount > 1 {
                 Button(action: actions.showTabs) {
                     TabCountLabel(count: tabCount)
@@ -140,6 +144,7 @@ struct PhoneBottomBar: View {
                 .accessibilityLabel("Tabs")
                 .accessibilityValue("\(tabCount) open")
                 .accessibilityIdentifier("phoneBottomBarTabs")
+                .accessibilityShowsLargeContentViewer { Label("\(tabCount) Tabs", systemImage: "square.on.square") }
                 .transition(.opacity.combined(with: .scale(scale: 0.6)))
             }
         }
@@ -198,7 +203,10 @@ private struct PhoneBottomBarScrollWatcher: UIViewRepresentable {
         func setActive(_ newValue: Bool) {
             guard newValue != isActive else { return }
             isActive = newValue
-            if newValue, visibility.barReturned() { reportHidden(false) }
+            if newValue, visibility.barReturned() {
+                reportHidden(false)
+                follower(of: watchedScrollView)?.isPhoneBottomBarHiddenByScroll = false
+            }
         }
 
         /// Another document in front brings the bar back.
@@ -207,6 +215,7 @@ private struct PhoneBottomBarScrollWatcher: UIViewRepresentable {
             documentIdentity = newIdentity
             let wasHidden = visibility.isHidden
             visibility.reset()
+            follower(of: watchedScrollView)?.isPhoneBottomBarHiddenByScroll = false
             watchedScrollView = nil
             stopReadingOffsets()
             if wasHidden { reportHidden(false) }
@@ -228,6 +237,8 @@ private struct PhoneBottomBarScrollWatcher: UIViewRepresentable {
             guard recognizer.state == .began, isActive, let window else { return }
             guard let scrollView = Self.verticalScrollView(under: recognizer.location(in: window), in: window) else { return }
             if scrollView !== watchedScrollView {
+                follower(of: watchedScrollView)?.isPhoneBottomBarHiddenByScroll = false
+                follower(of: scrollView)?.isPhoneBottomBarHiddenByScroll = visibility.isHidden
                 watchedScrollView = scrollView
                 visibility.beginWatchingAnotherScrollView()
             }
@@ -251,7 +262,14 @@ private struct PhoneBottomBarScrollWatcher: UIViewRepresentable {
             let maximumOffset = scrollView.contentSize.height + topInset + scrollView.adjustedContentInset.bottom - scrollView.bounds.height
             let wasHidden = visibility.isHidden
             visibility.scrolled(to: offset, maximumOffset: maximumOffset, at: CACurrentMediaTime())
-            if visibility.isHidden != wasHidden { hiddenChanged?(visibility.isHidden) }
+            guard visibility.isHidden != wasHidden else { return }
+            hiddenChanged?(visibility.isHidden)
+            follower(of: scrollView)?.isPhoneBottomBarHiddenByScroll = visibility.isHidden
+        }
+
+        /// The note's text view, whose scroll indicator follows the bar (`PhoneBottomBarFollowing`).
+        private func follower(of scrollView: UIScrollView?) -> PhoneBottomBarFollowing? {
+            scrollView as? PhoneBottomBarFollowing
         }
 
         /// The innermost scroll view under the point whose content is taller than it, the document's own.

@@ -26,7 +26,35 @@ extension MarkdownSession {
     /// (which turns `---` into a dash on a text view without the keyboard), keeps its scroll place, and on iOS records
     /// the change as one undo step (`NativeMarkdownEditor.Coordinator.replaceText`).
     func replaceProperties(_ properties: [NoteProperty]) {
+        // The same properties in another order (a drag, Move Up) move their lines whole, comments and spellings kept.
+        if let rearranged = NoteFrontmatterArrangement.rearranged(text, toOrderOf: properties, declaredTypes: declaredPropertyTypes) {
+            text = rearranged
+            return
+        }
         text = NoteProperties.replacingFrontmatter(in: text, with: properties, declaredTypes: declaredPropertyTypes)
+    }
+
+    /// Places the cover's picture at `verticalFocus` (0 its top, 1 its bottom), in the position property the cover
+    /// plugins read (`NoteFrontmatterArrangement.coverPosition`), as one edit that can be undone.
+    func setCoverPosition(_ verticalFocus: Double) throws {
+        let frontmatterLength = FrontmatterLocator.length(in: text as NSString)
+        let frontmatter = (text as NSString).substring(to: frontmatterLength)
+        let properties = (try? MarkdownSemantics.parse(frontmatter).frontmatter).flatMap { yaml in NoteProperties.parse(yaml) } ?? [] // None: a new key.
+        let position = NoteFrontmatterArrangement.coverPosition(verticalFocus, in: properties)
+        let editedText = try BasePropertyEditing.settingProperty(position.key, to: position.value, in: text, declaredTypes: declaredPropertyTypes)
+        if editedText != text { text = editedText }
+    }
+
+    /// Adds a property from the note's menu or the command palette: the Properties panel opens a new property's name
+    /// field in Live Preview (the reading view changes to it first), a new YAML line takes the keyboard in Source mode.
+    func beginAddingProperty(editingMode: EditingMode) {
+        if viewMode == .reading { viewMode = editingMode == .source ? .source : .livePreview }
+        guard viewMode == .livePreview else { return beginTypingPropertyInSource() }
+        // The panel is at the note's top: the editor goes just after the YAML, so the panel is drawn (not its YAML) and
+        // takes the request.
+        let frontmatterLength = FrontmatterLocator.length(in: text as NSString)
+        if frontmatterLength > 0, selection.location != frontmatterLength { requestSelection(NSRange(location: frontmatterLength, length: 0)) }
+        beginAddingPropertyInPanel()
     }
 
     /// Writes `icon` into the note's `icon` property, or removes the property, as one edit of the note that can be
@@ -60,7 +88,7 @@ extension MarkdownSession {
         if editedText != text { text = editedText }
     }
 
-    /// Source mode's Add Details: an empty line at the end of the frontmatter, made when the note has none, with the
+    /// Source mode's Add Property: an empty line at the end of the frontmatter, made when the note has none, with the
     /// keyboard on it, where a property is typed as `name: value`.
     func beginTypingPropertyInSource() {
         propertyEntry.cancelNameRequest()
@@ -70,7 +98,7 @@ extension MarkdownSession {
         startsEditingWhenShown = true
     }
 
-    /// Live Preview's Add Details: the Properties panel opens a new property's name field, in an empty frontmatter
+    /// Live Preview's Add Property: the Properties panel opens a new property's name field, in an empty frontmatter
     /// made for it when the note has none, which goes again if the name is left unwritten. While the cursor is in the
     /// YAML, the YAML shows as text and no panel is there to ask, so the property is typed as YAML.
     func beginAddingPropertyInPanel() {

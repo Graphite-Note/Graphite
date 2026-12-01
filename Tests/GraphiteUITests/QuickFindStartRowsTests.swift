@@ -110,20 +110,20 @@ final class QuickFindStartRowsTests: XCTestCase {
         var ran: [String] = []
         let commands = [PaletteCommand(id: "new-note", title: "Create new note", systemImage: "square.and.pencil") { ran.append("new-note") },
                         PaletteCommand(id: "settings", title: "Open settings", systemImage: "gearshape") { ran.append("settings") }]
-        XCTAssertEqual(CommandPaletteItems.items(for: commands, matching: "", recentCommandIdentifiers: recentBinding).map(\.id), ["new-note", "settings"])
-        let filtered = CommandPaletteItems.items(for: commands, matching: "sett", recentCommandIdentifiers: recentBinding)
+        XCTAssertEqual(CommandPaletteItems.items(for: commands, matching: "", recentCommandIdentifiers: recentBinding, now: Date(timeIntervalSince1970: 0)).map(\.id), ["new-note", "settings"])
+        let filtered = CommandPaletteItems.items(for: commands, matching: "sett", recentCommandIdentifiers: recentBinding, now: Date(timeIntervalSince1970: 0))
         XCTAssertEqual(filtered.map(\.id), ["settings"])
         filtered[0].run()
         XCTAssertEqual(ran, ["settings"])
         XCTAssertEqual(recent, ["settings"], "A command that was run is listed first the next time.")
-        XCTAssertEqual(CommandPaletteItems.items(for: commands, matching: "", recentCommandIdentifiers: recentBinding).map(\.id), ["settings", "new-note"])
+        XCTAssertEqual(CommandPaletteItems.items(for: commands, matching: "", recentCommandIdentifiers: recentBinding, now: Date(timeIntervalSince1970: 0)).map(\.id), ["settings", "new-note"])
     }
 
     func testOnlyTheLatestCommandsAreRemembered() {
         var recent: [String] = []
         let recentBinding = Binding(get: { recent }, set: { recent = $0 })
         let commands = (1...12).map { number in PaletteCommand(id: "command-\(number)", title: "Command \(number)", systemImage: "gearshape") {} }
-        for item in CommandPaletteItems.items(for: commands, matching: "", recentCommandIdentifiers: recentBinding) { item.run() }
+        for item in CommandPaletteItems.items(for: commands, matching: "", recentCommandIdentifiers: recentBinding, now: Date(timeIntervalSince1970: 0)) { item.run() }
         XCTAssertEqual(recent.count, CommandPaletteItems.maximumRecentCount)
         XCTAssertEqual(recent.first, "command-12")
     }

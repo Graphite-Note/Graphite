@@ -108,6 +108,7 @@ struct PictureEditingButtons: View {
         }
         .labelStyle(.iconOnly)
         .tint(.primary)
+        .frame(minWidth: 44, minHeight: 44)
         .disabled(!isEnabled)
     }
 }

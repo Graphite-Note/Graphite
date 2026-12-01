@@ -8,7 +8,7 @@ The sidebar shows your files in one of two ways. Switch with the two buttons at 
 
 ## List
 
-Obsidian's file list: folders that open and close, files by name. Touch and hold a file or folder (on the Mac, right-click it) for **Rename…**, **Move to…**, **Make a Copy** and **Delete**; drag a file onto a folder to move it.
+Obsidian's file list: folders that open and close, files by name. Touch and hold a file or folder (on the Mac, right-click it) for **Rename…**, **Move to…**, **Make a Copy** and **Delete**; drag a file onto a folder to move it. On iPhone, swipe a file towards the left for **Delete** and **Move to…**, or towards the right for **Bookmark**; deleting and moving act at once, and the **Undo** bar at the bottom of the list puts the file back. Pull the list down for search, and further for a new note; the **New Note** button sits beside the search field.
 
 ## Library
 

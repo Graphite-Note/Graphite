@@ -6,8 +6,8 @@
  *              nor a keyboard to speak of.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/11/2026
+ * Version: 0.3
+ * Date: 01/12/2026
  */
 
 #if canImport(UIKit)
@@ -30,6 +30,15 @@ enum SettingsDevice {
 
     /// Apple Pencil writes on an iPad only, so the Pencil's own options are the iPad's.
     var writesWithApplePencil: Bool { self == .pad }
+
+    /// Settings' words for this device: a phone's text names no Pencil, pointer, sidebar or file of the vault's settings
+    /// folder (the iPhone review of 2026-12-01); the iPad and the Mac keep theirs.
+    func text(onPhone phoneText: String, elsewhere otherText: String) -> String {
+        self == .phone ? phoneText : otherText
+    }
+
+    /// The one line a phone's Settings says where a setting is kept in the vault, for Obsidian to read too.
+    static let sharedWithObsidian = "Shared with Obsidian."
 
     /// What Settings › Appearance says about changing the note's size quickly: a phone is not told about keys.
     var quickFontSizeAdjustmentSummary: String {

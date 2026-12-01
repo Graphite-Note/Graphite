@@ -8,7 +8,7 @@ tags:
 
 A daily note is one note per day, named by its date: a place for what happened, what to do, and links to everything else. This guide keeps them in *6 Everyday examples/Daily*; open [[2026-11-16]] for one.
 
-- **Today's note**: **New** › **Today's Daily Note** (on the Mac, the menu of the **New Note** button, or Go › **Today's Daily Note**). It opens the note, or makes it first.
+- **Today's note**: **New** › **Today's Daily Note** (on the Mac, the menu of the **New Note** button, or Go › **Today's Daily Note**). It opens the note, or makes it first. On iPhone, tap **Find** in the bottom bar: **Today's Note** is the first row before you type.
 - Settings › Daily Notes sets the folder, the date format, the template and **Open Daily Note on Startup**.
 
 ## The calendar
@@ -29,6 +29,6 @@ Started {{date:YYYY-MM-DD}} at {{time}}
 ```
 
 1. Tell Graphite where your templates are: Settings › Templates › **Template Folder Location**.
-2. In a note, choose **Insert** › **Template…** (on iPad and iPhone in the note's **More** menu) and pick one. It goes in at the cursor.
+2. In a note, choose **Insert** › **Template…** (on iPad in the note's **More** menu, on iPhone with the **Template** button of the bar above the keyboard) and pick one. It goes in at the cursor. On iPhone, **Find** › **New from Template** starts a new note from one.
 
 Next: [[Search]].

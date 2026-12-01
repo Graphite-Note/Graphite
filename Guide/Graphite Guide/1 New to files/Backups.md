@@ -12,8 +12,8 @@ A vault in iCloud Drive is copied to Apple's servers and to your other devices. 
 
 ## Graphite's own safety nets
 
-- **Undo.** **Undo** and **Redo** are at the top of a note on iPad, above the keyboard on iPhone, and in Edit on the Mac (⌘Z, ⇧⌘Z). On iPad, touch and hold **Undo** for **Move Through Changes…**.
-- **File Recovery.** Graphite keeps snapshots of your notes on the device. Open a note's **More** menu › **File Recovery…**, pick a time, and choose **Restore This Version**. Settings › File Recovery sets how often snapshots are taken and how long they are kept.
+- **Undo.** **Undo** and **Redo** are at the top of a note on iPad, above the keyboard on iPhone (a small floating pair when the keyboard is hidden), and in Edit on the Mac (⌘Z, ⇧⌘Z). On iPad, touch and hold **Undo** for **Move Through Changes…**.
+- **File Recovery.** Graphite keeps snapshots of your notes on the device. Open a note's **More** menu › **File Recovery…** (on iPhone, the ••• menu › **File** › **File Recovery…**), pick a time, and choose **Restore This Version**. Settings › File Recovery sets how often snapshots are taken and how long they are kept.
 - **Deleted files** go to the system trash, where you can still bring them back. Settings › Files and Links › **Deleted Files** can use Obsidian's `.trash` folder in the vault instead.
 
 ## A copy somewhere else

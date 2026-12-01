@@ -42,7 +42,7 @@ final class ReadingCoverTests: XCTestCase {
     /// How an emoji icon is written before a link: a square picture whose description is the emoji, then a space.
     private static func emojiIcon(_ emoji: String) -> String {
         let address = NoteIconInlineAddress.url(of: .emoji(emoji), root: URL(fileURLWithPath: "/"))
-        return "![\(emoji)](\(address.map(GraphiteOpenLink.markdownDestination) ?? "")) "
+        return "![\(emoji)](\(address.map(GraphiteOpenLink.markdownDestination) ?? ""))" + NoteIconInlineAddress.separator
     }
 
     private func markdownRuns(_ blocks: [RenderedBlock]) -> [String] {

@@ -37,6 +37,11 @@ final class CanvasBoardViewController: UIViewController, UIGestureRecognizerDele
     private let doubleTap = UITapGestureRecognizer()
     private let longPress = UILongPressGestureRecognizer()
     private var keyboardObserver: NSObjectProtocol?
+    /// Follows a board that coasts after a pan on the phone, a frame at a time.
+    private var glideLink: CADisplayLink?
+    /// Whether the two-finger pan in progress is fingers on the screen, which coast, and not a trackpad's scrolling,
+    /// which brings its own momentum.
+    private var twoFingerPanUsesTouches = false
 
     /// How far a scroll with Command held must travel to double the magnification.
     private static let scrollDistancePerDoubling: CGFloat = 240
@@ -52,15 +57,18 @@ final class CanvasBoardViewController: UIViewController, UIGestureRecognizerDele
 
     isolated deinit {
         if let keyboardObserver { NotificationCenter.default.removeObserver(keyboardObserver) }
+        glideLink?.invalidate()
     }
 
     func show(_ board: AnyView, for session: CanvasSession) {
         self.session = session
+        session.glidesPans = UIDevice.current.userInterfaceIdiom == .phone
         hostingController.rootView = board
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        session.glidesPans = UIDevice.current.userInterfaceIdiom == .phone
         view.backgroundColor = .clear
         addChild(hostingController)
         hostingController.view.backgroundColor = .clear
@@ -99,8 +107,19 @@ final class CanvasBoardViewController: UIViewController, UIGestureRecognizerDele
     // MARK: Gestures
 
     @objc private func handleTwoFingerPan(_ recognizer: UIPanGestureRecognizer) {
+        if recognizer.state == .ended, twoFingerPanUsesTouches {
+            let velocity = recognizer.velocity(in: view)
+            if session.endPanGlide(velocity: CGSize(width: velocity.x, height: velocity.y), isReduceMotionOn: UIAccessibility.isReduceMotionEnabled) {
+                startFollowingGlide()
+            }
+            return
+        }
         guard recognizer.state == .began || recognizer.state == .changed else { return }
-        if recognizer.state == .began { session.stopViewportAnimation() }
+        if recognizer.state == .began {
+            session.stopViewportAnimation()
+            twoFingerPanUsesTouches = recognizer.numberOfTouches > 0
+            if twoFingerPanUsesTouches { session.beginPanGlide() }
+        }
         let translation = recognizer.translation(in: view)
         recognizer.setTranslation(.zero, in: view)
         if recognizer.numberOfTouches == 0, recognizer.modifierFlags.contains(.command) {
@@ -110,14 +129,30 @@ final class CanvasBoardViewController: UIViewController, UIGestureRecognizerDele
             session.viewport = viewport
             return
         }
-        var viewport = session.viewport
-        viewport.pan(byViewTranslation: CGSize(width: translation.x, height: translation.y))
-        session.viewport = viewport
+        session.panBoard(byViewTranslation: CGSize(width: translation.x, height: translation.y))
+    }
+
+    /// Moves a board that coasts on by one frame at a time until it stops.
+    private func startFollowingGlide() {
+        guard glideLink == nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(followGlide(_:)))
+        link.add(to: .main, forMode: .common)
+        glideLink = link
+    }
+
+    @objc private func followGlide(_ link: CADisplayLink) {
+        if !session.advancePanGlide(by: link.targetTimestamp - link.timestamp) {
+            link.invalidate()
+            glideLink = nil
+        }
     }
 
     @objc private func handlePinch(_ recognizer: UIPinchGestureRecognizer) {
         guard recognizer.state == .began || recognizer.state == .changed else { return }
-        if recognizer.state == .began { session.stopViewportAnimation() }
+        if recognizer.state == .began {
+            session.stopViewportAnimation()
+            session.stopPanGlide()
+        }
         var viewport = session.viewport
         viewport.zoom(by: recognizer.scale, around: recognizer.location(in: view))
         session.viewport = viewport
@@ -136,7 +171,9 @@ final class CanvasBoardViewController: UIViewController, UIGestureRecognizerDele
         case .changed:
             session.continueDrag(translation: CGSize(width: translation.x, height: translation.y), atViewPoint: location)
         case .ended:
-            session.endDrag()
+            let velocity = recognizer.velocity(in: view)
+            session.endDrag(velocity: CGSize(width: velocity.x, height: velocity.y))
+            if session.isGlidingPan { startFollowingGlide() }
         case .cancelled, .failed:
             session.endDrag(isCancelled: true)
         default:

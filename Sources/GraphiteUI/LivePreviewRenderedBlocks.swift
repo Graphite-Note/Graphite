@@ -100,7 +100,9 @@ extension RenderedBlockHost {
     /// A host whose frame comes from the text's layout, not from its content.
     /// A block's view takes no part in the window's safe areas, which it moves through on
     /// every frame of a scroll.
-    static func makeRenderedBlockHost(root: RenderedBlockRoot) -> RenderedBlockHost {
+    /// - Parameter installsBlockMenu: False for a view whose parts have menus of their own that the block's menu would
+    ///   take the long press from, as a phone's properties (Change Type, Remove Property) do.
+    static func makeRenderedBlockHost(root: RenderedBlockRoot, installsBlockMenu: Bool = true) -> RenderedBlockHost {
         let menu = RenderedBlockEditSourceMenu(revealSource: root.revealSource)
         let rootView = AnyView(root.view.environment(\.renderedBlockMenuContext, menu.context))
         #if canImport(UIKit)
@@ -113,7 +115,7 @@ extension RenderedBlockHost {
         host.sizingOptions = []
         host.safeAreaRegions = []
         #endif
-        menu.install(on: host.placedView)
+        if installsBlockMenu { menu.install(on: host.placedView) }
         objc_setAssociatedObject(host, &RenderedBlockEditSourceMenu.associationKey, menu, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         return host
     }
@@ -312,7 +314,8 @@ final class LivePreviewRenderedBlocks {
         if let kept, BlockEstimateLearning.isUnchanged(kept.scale, now: scale) { return kept }
         let sourceEstimate = kept?.sourceEstimate
             ?? LivePreviewBlockHeightEstimate.height(of: entry.block, columnWidth: columnWidth,
-                                                     zoomScale: NoteFontSize.zoomScale(forTextSize: configuration.textSize))
+                                                     zoomScale: NoteFontSize.zoomScale(forTextSize: configuration.textSize),
+                                                     drawsPictureGrids: SettingsDevice.current == .phone)
         let estimate = BlockEstimate(columnWidth: columnWidth, textSize: configuration.textSize, height: (sourceEstimate * (scale ?? 1)).rounded(),
                                      sourceEstimate: sourceEstimate, learningKey: learningKey, scale: scale)
         estimatedHeights[entry.key] = estimate
@@ -570,7 +573,9 @@ final class LivePreviewRenderedBlocks {
     /// a new one. The properties keep one view as they are edited.
     private func host(for entry: LivePreviewBlockEntry, makeRootView: (LivePreviewBlockEntry) -> RenderedBlockRoot) -> RenderedBlockHost {
         if entry.block.kind == .frontmatter {
-            let host = propertiesHost ?? RenderedBlockHost.makeRenderedBlockHost(root: makeRootView(entry))
+            // On a phone a long press on a property opens the property's own menu, not only the block's Edit Source (the
+            // iPhone review of 2026-12-01); the navigation bar's Source view shows the YAML there.
+            let host = propertiesHost ?? RenderedBlockHost.makeRenderedBlockHost(root: makeRootView(entry), installsBlockMenu: !PencilToolbarStyle.isPhone)
             if propertiesHost == nil {
                 propertiesHost = host
                 keysOfNewViews.insert(entry.key)
@@ -803,6 +808,8 @@ final class RenderedBlockMenuContext {
     /// The pointer at a point of the block, in its top-down coordinates, or off the block (nil); told by the Mac's
     /// hosting view, for a view that follows the pointer where SwiftUI's hover does not reach (HUNT-389).
     var pointerMoved: ((CGPoint?) -> Void)?
+    /// False where a long press belongs to the block's own content, as the phone's Properties rows, which it drags.
+    var opensMenuOnLongPress = true
 
     /// Everything the view adds to its menu at `point`.
     func items(at point: CGPoint) -> [RenderedBlockMenuItem] {
@@ -896,7 +903,8 @@ private final class RenderedBlockMenuAction: NSObject {
 #if canImport(UIKit)
 extension RenderedBlockEditSourceMenu: UIContextMenuInteractionDelegate {
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
-        UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in self?.makeMenu(at: location) }
+        guard context.opensMenuOnLongPress else { return nil }
+        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in self?.makeMenu(at: location) }
     }
 
     func makeMenu(at point: CGPoint? = nil) -> UIMenu {
@@ -966,7 +974,8 @@ struct LivePreviewWidgetSignature: Equatable {
 /// source says of its size; the view's own height replaces it.
 enum LivePreviewBlockHeightEstimate {
     /// - Parameter zoomScale: How much the note's text is zoomed, which the `|width` of its pictures follows.
-    static func height(of block: LivePreviewBlock, columnWidth: CGFloat, zoomScale: Double = 1) -> CGFloat {
+    /// - Parameter drawsPictureGrids: Whether a line of pictures is a grid (`PictureRows`), as on the phone.
+    static func height(of block: LivePreviewBlock, columnWidth: CGFloat, zoomScale: Double = 1, drawsPictureGrids: Bool = false) -> CGFloat {
         switch block.kind {
         case .frontmatter: return 44 + 34 * CGFloat(block.markdown.components(separatedBy: "\n").count - 2)
         case .table: return 40 * CGFloat(block.markdown.components(separatedBy: "\n").count - 1) + 16
@@ -992,6 +1001,9 @@ enum LivePreviewBlockHeightEstimate {
             if DocumentKind(fileExtension: fileExtension) == .image { return 280 }
             return 60
         case .imageLine(let pieces):
+            if drawsPictureGrids, let pictures = PictureRows.pictures(in: pieces) {
+                return PictureGridLayout.height(count: pictures.count, width: columnWidth) + 8
+            }
             return LivePreviewImageLineView.estimatedHeight(of: pieces, columnWidth: columnWidth, zoomScale: zoomScale)
         }
     }

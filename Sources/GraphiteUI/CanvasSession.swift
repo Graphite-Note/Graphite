@@ -142,6 +142,9 @@ final class CanvasSession {
     /// so the card views are rebuilt only when this list changes, not at every pan.
     private(set) var detailedNodes: [CanvasNode] = []
     @ObservationIgnored private var viewportAnimation: Task<Void, Never>?
+    /// The phone's pans hold the board by a rubber band and carry it on when the finger lets go (`CanvasSessionPanGlide`).
+    @ObservationIgnored var glidesPans = false
+    @ObservationIgnored var panGlide: PanGlide?
     /// Where each group's label is drawn, on the board, for touches on it. Set by the
     /// view that draws the labels.
     @ObservationIgnored var groupLabelFrames: [String: CGRect] = [:]
@@ -477,6 +480,7 @@ final class CanvasSession {
     /// animation moves the viewport itself, so cards, connections and the grid stay together.
     func setViewport(_ newViewport: CanvasViewport, animated: Bool) {
         viewportAnimation?.cancel()
+        panGlide = nil
         guard animated, viewSize.width > 0 else {
             viewport = newViewport
             return

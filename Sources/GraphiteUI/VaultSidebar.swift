@@ -79,10 +79,16 @@ struct VaultSidebar: View {
     @State private var isRootDropTargeted = false
     /// The query the results shown answer; the list says it is searching while the field holds another.
     @State private var searchedQuery = ""
+    /// Whether the phone's search lists its operators, which its suggestions open with one row.
+    @State private var isSearchOperatorListOpen = false
     /// The vault's tags, property names or values for the search term being typed (`SearchTermCompletion`).
     @State private var vaultSearchSuggestions: [PropertySuggestions.Suggestion] = []
     /// The file "Reveal Current File" scrolls to once the folders above it have listed their contents.
     @State private var fileToReveal: VaultPath?
+    /// The phone's reveal of the open note scrolls only when its row is off screen, so the list stays where it was left.
+    @State private var revealsOnlyOffScreenRow = false
+    /// When a phone's list last came back from a note, for the tap on Settings that was meant for Back (`BackButtonFollowUpTap`).
+    @State private var listReturnedFromNoteTime: Duration?
     @FocusState private var isSearchFocused: Bool
     @Environment(\.accent) private var accent
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -172,7 +178,8 @@ struct VaultSidebar: View {
                     // place does not move the list.
                     for _ in 0..<10 {
                         do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
-                        scrollProxy.scrollTo(fileToReveal.rawValue, anchor: .center)
+                        // No anchor scrolls only as far as the row needs to be seen, and not at all when it is.
+                        scrollProxy.scrollTo(fileToReveal.rawValue, anchor: revealsOnlyOffScreenRow ? nil : .center)
                     }
                     self.fileToReveal = nil
                 }
@@ -181,11 +188,8 @@ struct VaultSidebar: View {
         #if canImport(UIKit)
         // On a phone the list fills the screen: a large title would sit under the panel
         // picker, blurred by the bar's edge, so the title is inline and switches vaults, as
-        // the vault bar does beside a document.
+        // the vault bar does beside a document; it is drawn as a button so that it reads as one (`PhoneVaultTitleButton`).
         .navigationBarTitleDisplayMode(isCompactWidth ? .inline : .automatic)
-        .toolbarTitleMenu {
-            if isCompactWidth { VaultSwitcherMenuItems(workspace: workspace) { showsVaultManager = true } }
-        }
         #endif
         .task(id: "\(panel.rawValue)-\(panel.reloadVersion(indexVersion: workspace.indexVersion, structureVersion: workspace.structureVersion))-\(workspace.propertyTypesVersion)-\(showsNestedTags)-\(workspace.currentVaultIdentifier?.uuidString ?? "")") {
             await overview.load(panel, workspace: workspace, showsNestedTags: showsNestedTags)
@@ -200,12 +204,15 @@ struct VaultSidebar: View {
         // that appears later does not jump back to it.
         .task(id: workspace.fileRevealRequest) {
             guard let request = workspace.fileRevealRequest else { return }
+            revealsOnlyOffScreenRow = false
             fileToReveal = request.path
             workspace.fileRevealRequest = nil
         }
         // On a phone the open note is marked in the list and the list is scrolled to it, as it opens and when the list returns.
         .onChange(of: workspace.selection) { revealOpenNoteOnPhone() }
-        .onChange(of: isDocumentColumnInFront) { _, isInFront in if !isInFront { revealOpenNoteOnPhone() } }
+        .onChange(of: isDocumentColumnInFront) { _, isInFront in
+            if !isInFront { revealOpenNoteOnPhone(); listReturnedFromNoteTime = workspace.clock.now }
+        }
         .propertyRenameAlert(overview, workspace: workspace)
         .bookmarkAlerts(overview, workspace: workspace)
         // The Mac's file tree is an outline view, which SwiftUI cannot put its sidebar field
@@ -214,8 +221,15 @@ struct VaultSidebar: View {
         #if os(macOS)
         .searchable(text: $workspace.searchQuery, placement: .toolbar, prompt: "Search")
         #else
-        .searchable(text: $workspace.searchQuery, placement: .sidebar, prompt: "Search")
+        // A phone has two fields, the filter above the list and this one: each says what it looks in.
+        .searchable(text: $workspace.searchQuery, placement: .sidebar, prompt: isCompactWidth ? "Search Inside Notes" : "Search")
         #endif
+        .onSubmit(of: .search) { workspace.recordSearch(workspace.searchQuery) }
+        .onChange(of: workspace.searchQuery) { _, query in
+            guard query == SearchSuggestionPlan.operatorListToggleText else { return }
+            workspace.searchQuery = ""
+            isSearchOperatorListOpen.toggle()
+        }
         .searchFocused($isSearchFocused)
         .modifier(SearchFocusOnceTheListIsInFront(searchFocusRequest: workspace.searchFocusRequest, isWindowCompact: isWindowCompact,
                                                    isDocumentColumnInFront: isDocumentColumnInFront, isSearchFocused: $isSearchFocused))
@@ -234,8 +248,21 @@ struct VaultSidebar: View {
             #if canImport(UIKit)
             // On the Mac, Settings is in the app menu (⌘,), as in every Mac app.
             ToolbarItem(placement: .navigation) {
-                Button("Settings", systemImage: "gearshape") { showsSettings = true }.tint(.primary)
+                Button("Settings", systemImage: "gearshape") {
+                    if BackButtonFollowUpTap.isOwnTap(at: workspace.clock.now, listReturnedAt: listReturnedFromNoteTime) { showsSettings = true }
+                }
+                .tint(.primary)
             }
+            if isCompactWidth {
+                ToolbarItem(placement: .principal) {
+                    PhoneVaultTitleButton(vaultName: workspace.store == nil ? nil : workspace.title) {
+                        VaultSwitcherMenuItems(workspace: workspace) { showsVaultManager = true }
+                    }
+                }
+            }
+            // A phone's search field at the bottom, with New Note beside it as on the note's bar.
+            FileListPhoneBottomBar(isEnabled: isCompactWidth && PencilToolbarStyle.isPhone && workspace.store != nil,
+                                   accent: workspace.preferences.accentColor) { workspace.beginNewNote(creation: $creation) }
             #endif
             if workspace.store != nil, showsToolbarButtons, workspace.preferences.isEnabled(.graph), !showsGraphButtonBesidePanels {
                 // An item of its own, kept in view when the narrow sidebar folds New and the
@@ -270,6 +297,7 @@ struct VaultSidebar: View {
 
     private func revealOpenNoteOnPhone() {
         guard isCompactWidth, panel == .files, !showsLibrary, let path = workspace.expandFoldersAboveOpenNote() else { return }
+        revealsOnlyOffScreenRow = true
         fileToReveal = path
     }
 
@@ -499,6 +527,7 @@ struct VaultSidebar: View {
                 // would later pass to the note and scroll it to its end.
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                 #endif
+                workspace.recordSearch(workspace.searchQuery)
                 Task { await workspace.open(newSelection) }
             }
         })) { listContent }
@@ -527,7 +556,11 @@ struct VaultSidebar: View {
                 // The vault is open and its documents show; its root is being listed.
                 ProgressView().frame(maxWidth: .infinity)
             } else if workspace.rootEntries.isEmpty {
-                Text("This vault is empty. Create a note with the \(Image(systemName: "square.and.pencil")) button.").foregroundStyle(.secondary)
+                if isCompactWidth {
+                    PhoneEmptyVaultRow { workspace.beginNewNote(creation: $creation) }
+                } else {
+                    Text("This vault is empty. Create a note with the \(Image(systemName: "square.and.pencil")) button.").foregroundStyle(.secondary)
+                }
             } else {
                 FileTreeRows(workspace: workspace) { kind, directory in creation = workspace.creationSheet(kind, in: directory) }
             }
@@ -553,8 +586,9 @@ struct VaultSidebar: View {
                     }
             }
             if workspace.searchResults.isEmpty {
-                SidebarSearchEmptyRow(state: .state(queryProblem: workspace.searchQueryProblem, isSearching: searchedQuery != workspace.searchQuery,
-                                                    isIndexUsable: workspace.isIndexUsable))
+                SidebarSearchEmptyContent(state: .state(queryProblem: workspace.searchQueryProblem, isSearching: searchedQuery != workspace.searchQuery,
+                                                        isIndexUsable: workspace.isIndexUsable),
+                                          query: workspace.searchQuery, usesPhoneLayout: isCompactWidth) { widerQuery in workspace.searchQuery = widerQuery }
             }
             if workspace.isLoadingMoreSearchResults {
                 ProgressView().frame(maxWidth: .infinity)
@@ -609,34 +643,11 @@ struct VaultSidebar: View {
     }
 
     /// Obsidian's search operators, offered while the query does not use one yet, and the vault's tags, names and values
-    /// while a `tag:` or `[` term is typed.
+    /// while a `tag:` or `[` term is typed; on a phone the recent searches before anything is typed, and the operators one tap away.
     @ViewBuilder private var searchSuggestions: some View {
-        let query = workspace.searchQuery
-        if let completion = SearchTermCompletion(query: query) {
-            ForEach(vaultSearchSuggestions) { suggestion in
-                Label {
-                    HStack {
-                        Text(suggestion.text)
-                        Spacer(minLength: 8)
-                        Text(suggestion.countText).font(.caption).foregroundStyle(.secondary)
-                    }
-                } icon: {
-                    Image(systemName: suggestion.systemImage)
-                }
-                .searchCompletion(completion.completion(of: query, choosing: suggestion.text))
-            }
-        }
-        ForEach(SearchOperatorSuggestion.offered(after: query)) { suggestion in
-            Label {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(suggestion.syntax).font(.body.monospaced())
-                    Text(suggestion.summary).font(.caption).foregroundStyle(.secondary)
-                }
-            } icon: {
-                Image(systemName: "magnifyingglass")
-            }
-            .searchCompletion(suggestion.completion(after: query))
-        }
+        SidebarSearchSuggestionList(query: workspace.searchQuery, recentSearches: workspace.recentSearches,
+                                    vaultSuggestions: vaultSearchSuggestions, vaultCompletion: SearchTermCompletion(query: workspace.searchQuery),
+                                    usesPhoneLayout: isCompactWidth, isOperatorListOpen: isSearchOperatorListOpen) { workspace.recentSearches = RecentSearches() }
     }
 }
 
@@ -688,7 +699,7 @@ private struct SearchResultRow: View {
                 Text(result.path.parent.rawValue).interfaceFont(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
             ForEach(result.matches, id: \.self) { match in
-                Button { Task { await workspace.open(result.path, at: match) } } label: {
+                Button { workspace.recordSearch(workspace.searchQuery); Task { await workspace.open(result.path, at: match) } } label: {
                     // A plain color: `.secondary` would derive from the button's accent tint.
                     Text(highlightedExcerpt(match))
                         .interfaceFont(.caption).foregroundStyle(Color.secondary).lineLimit(3)
@@ -767,6 +778,7 @@ private struct FileTreeRows: View, Equatable {
     }
 
     var body: some View {
+        let shownItems = shownItems
         ForEach(shownItems) { item in
             switch item {
             case .entry(let row): entryRow(row)
@@ -774,6 +786,14 @@ private struct FileTreeRows: View, Equatable {
                 FileTreeNameFieldRow(naming: naming, field: field, depth: depth)
                     .fileTreeRow()
                     .selectionDisabled()
+            }
+        }
+        // A phone's filter that matched no name: once the names are read, not while they are.
+        if shownItems.isEmpty, horizontalSizeClass == .compact, contents.filter.isFiltering, contents.filter.result != nil {
+            PhoneNoNameMatchesRow(filterText: contents.filter.text) { [workspace] in
+                let words = workspace.fileTreeContents.filter.text.trimmingCharacters(in: .whitespaces)
+                workspace.fileTreeContents.filter.text = ""
+                workspace.searchQuery = words
             }
         }
     }

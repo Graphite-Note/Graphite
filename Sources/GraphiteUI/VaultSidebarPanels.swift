@@ -225,7 +225,7 @@ struct VaultPropertiesList: View {
             Picker(selection: Binding(get: { property.type }, set: { type in Task { await workspace.setPropertyType(type, forKey: property.key) } })) {
                 ForEach(PropertyType.assignable) { type in Label(type.title, systemImage: type.systemImage).tag(type) }
             } label: {
-                Label("Property Type", systemImage: property.type.systemImage)
+                Label("Type in Every Note", systemImage: property.type.systemImage)
             }
             .pickerStyle(.menu)
         }

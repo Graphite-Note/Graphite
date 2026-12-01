@@ -1,0 +1,200 @@
+/**
+ * File: PhoneNoteMoreMenu.swift
+ * -----------------------------
+ * Layer: UI
+ * Description: The phone's note menu (•••), laid out by `PhoneNoteMenuLayout` so it fits one screen without scrolling and
+ *              has no submenu inside a submenu: Share, Copy Link and Bookmark in one row, then writing, the page, the file
+ *              and Settings.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 01/12/2026
+ */
+
+import SwiftUI
+import GraphiteCore
+
+/// What the phone's note menu does, and for which note.
+struct PhoneNoteMenuCommands {
+    let path: VaultPath
+    let vaultRoot: URL?
+    /// What the menu can offer, from the core plugins that are on; Settings is added by the menu (`openSettingsFromNote`).
+    let offer: PhoneNoteMenuOffer
+    let copyLink: () -> Void
+    let toggleBookmark: (() -> Void)?
+    let isBookmarked: Bool
+    let foldAll: () -> Void
+    let unfoldAll: (() -> Void)?
+    let showGraph: (() -> Void)?
+    let rename: () -> Void
+    let move: () -> Void
+    let makeCopy: () -> Void
+    let saveNow: () -> Void
+    let showFileRecovery: (() -> Void)?
+    let delete: () -> Void
+    let lineWidth: @MainActor (VaultSettingsChanges) -> Binding<NoteLineWidth>
+    let pluginHost: CommunityPluginHost
+}
+
+extension WorkspaceModel {
+    /// The phone's note menu's commands for `session`'s note.
+    /// - Parameters:
+    ///   - rename: The window's Rename for the note on screen; nil renames through the file's sheet.
+    ///   - showLinksSheet: Opens the Links and Outline sheet, which Graph sets to its graph first.
+    func phoneNoteMenuCommands(for session: MarkdownSession, rename: DocumentRenameAction?, showLinksSheet: @escaping () -> Void) -> PhoneNoteMenuCommands {
+        let path = session.path
+        return PhoneNoteMenuCommands(
+            path: path, vaultRoot: folderAccess?.root, offer: phoneNoteMenuOffer,
+            copyLink: { Task { Pasteboard.copy(await self.linkToCopy(for: path)) } },
+            toggleBookmark: preferences.isEnabled(.bookmarks) ? { Task { await self.toggleBookmark(path) } } : nil,
+            isBookmarked: bookmarks.fileBookmark(for: path) != nil,
+            foldAll: { session.foldAll() }, unfoldAll: session.foldedKeys.isEmpty ? nil : { session.unfoldAll() },
+            showGraph: preferences.isEnabled(.graph) ? {
+                NoteLinksInspector.choose(.graph, deviceDefaults: self.deviceDefaults)
+                showLinksSheet()
+            } : nil,
+            rename: { if let rename { rename.rename() } else { self.perform(.rename, on: path) } },
+            move: { self.perform(.moveTo, on: path) }, makeCopy: { self.perform(.makeCopy, on: path) },
+            saveNow: { Task { try? await session.save() } }, // A failed save says so through the session and keeps the text.
+            showFileRecovery: preferences.isEnabled(.fileRecovery) ? { self.fileRecoveryRequest = FileRecoveryRequest(path: path) } : nil,
+            delete: { self.perform(.delete, on: path) },
+            lineWidth: { [self] changes in self.lineWidthBinding(changes: changes) }, pluginHost: communityPlugins)
+    }
+}
+
+/// The Format and Insert menus' entries, the keyboard bar's and the selection menu's too (`EditorContextMenuContent`).
+struct PhoneNoteMenuEntries {
+    let format: [EditorContextMenuEntry]
+    let insert: [EditorContextMenuEntry]
+
+    init(format: [EditorContextMenuEntry], insert: [EditorContextMenuEntry]) {
+        self.format = format
+        self.insert = insert
+    }
+
+    @MainActor init(actions: EditorContextMenuActions, editorActions: EditorActions) {
+        self.init(format: EditorContextMenuContent.formatMenuEntries(actions: actions),
+                  insert: EditorContextMenuContent.insertMenuEntries(actions: actions, editorActions: editorActions))
+    }
+}
+
+/// The phone's note menu (•••). The pane draws only Read Aloud, whose commands are its own.
+struct PhoneNoteMoreMenu<ReadAloudItems: View>: View {
+    /// Format and Insert are greyed while the note is read, so the menu keeps its shape between the views.
+    let isEditing: Bool
+    let commands: PhoneNoteMenuCommands
+    /// Starts a new property (the Add Property sheet, where the icon and the cover are kinds of property too); offered while
+    /// the Properties core plugin is on.
+    let addProperty: () -> Void
+    /// Made when the menu is drawn, and only while the note is written.
+    let menuEntries: () -> PhoneNoteMenuEntries
+    @ViewBuilder let readAloud: () -> ReadAloudItems
+    @Environment(\.openSettingsFromNote) private var openSettings
+
+    private var offer: PhoneNoteMenuOffer {
+        var offer = commands.offer
+        offer.offersSettings = openSettings != nil
+        return offer
+    }
+
+    var body: some View {
+        ForEach(Array(PhoneNoteMenuLayout.sections(for: offer).enumerated()), id: \.offset) { _, section in
+            Section {
+                ForEach(section, id: \.self) { entry in row(for: entry) }
+            }
+        }
+    }
+
+    @ViewBuilder private func row(for entry: PhoneNoteMenuEntry) -> some View {
+        switch entry {
+        case .sharing: sharingRow
+        case .writing: writingMenus
+        case .view: viewMenu
+        case .readAloud: readAloud()
+        case .fileActions: fileActionsRow
+        case .fileCommands: fileCommandsMenu
+        case .settings:
+            if let openSettings { Button("Settings", menuSymbol: "gearshape", action: openSettings.open) }
+        }
+    }
+
+    /// Format, Insert and Add Property side by side; Format's Color and Paragraph are sections of Format here, not submenus.
+    /// An empty menu is left out of the menu altogether, so the read note's Format and Insert hold a line saying why.
+    @ViewBuilder private var writingMenus: some View {
+        let entries = isEditing ? menuEntries() : PhoneNoteMenuEntries(format: [], insert: [])
+        ControlGroup {
+            Menu {
+                if isEditing { EditorMenuEntriesView(entries: entries.format, showsSubmenusInline: true) } else { writingOnlyLine }
+            } label: { Label("Format", systemImage: "textformat") }
+            Menu {
+                if isEditing { EditorMenuEntriesView(entries: entries.insert) } else { writingOnlyLine }
+            } label: { Label("Insert", systemImage: "paperclip") }
+            if offer.offersNoteAdditions { Button("Add Property", systemImage: "list.bullet.rectangle", action: addProperty) }
+        }
+    }
+
+    private var writingOnlyLine: some View {
+        Button("Choose Live Preview or Source to Write", systemImage: "eye") {}.disabled(true)
+    }
+
+    private var sharingRow: some View {
+        ControlGroup {
+            if let vaultRoot = commands.vaultRoot, let location = try? commands.path.url(in: vaultRoot) { // Outside the vault: nothing to share.
+                ShareLink(item: location) { Label("Share", systemImage: "square.and.arrow.up") }
+            }
+            Button("Copy Link", systemImage: "link", action: commands.copyLink)
+            if let toggleBookmark = commands.toggleBookmark {
+                Button(commands.isBookmarked ? "Bookmarked" : "Bookmark", systemImage: commands.isBookmarked ? "bookmark.fill" : "bookmark",
+                       action: toggleBookmark)
+            }
+        }
+    }
+
+    /// The page's look, changed rarely on a phone: the width as a section, then folding and the graph.
+    private var viewMenu: some View {
+        Menu("View", menuSymbol: "eye") {
+            NoteLineWidthPicker(lineWidth: commands.lineWidth).pickerStyle(.inline)
+            Section {
+                Button("Fold All", menuSymbol: "rectangle.compress.vertical", action: commands.foldAll)
+                Button("Unfold All", menuSymbol: "rectangle.expand.vertical") { commands.unfoldAll?() }
+                    .disabled(commands.unfoldAll == nil)
+            }
+            if let showGraph = commands.showGraph {
+                Button("Graph", menuSymbol: "point.3.filled.connected.trianglepath.dotted", action: showGraph)
+            }
+        }
+    }
+
+    private var fileActionsRow: some View {
+        ControlGroup {
+            Button("Rename", systemImage: VaultEntryAction.rename.systemImage, action: commands.rename)
+            Button("Move", systemImage: VaultEntryAction.moveTo.systemImage, action: commands.move)
+            Button("Delete", systemImage: VaultEntryAction.delete.systemImage, role: .destructive, action: commands.delete)
+        }
+    }
+
+    private var fileCommandsMenu: some View {
+        Menu("File", menuSymbol: "doc") {
+            Button(VaultEntryAction.makeCopy.title(otherSideTitle: ""), menuSymbol: VaultEntryAction.makeCopy.systemImage, action: commands.makeCopy)
+            NotePDFExportButton()
+            NotePresentationButton()
+            if let showFileRecovery = commands.showFileRecovery {
+                Button("File Recovery…", menuSymbol: "clock.arrow.circlepath", action: showFileRecovery)
+            }
+            Button("Save Now", menuSymbol: "square.and.arrow.down", action: commands.saveNow)
+            CommunityPluginFileActionsButton(host: commands.pluginHost, path: commands.path, source: "more-options")
+        }
+    }
+}
+
+/// Opens Settings from a note's menu on the phone, where the file list's gear is a screen away. Like
+/// `DocumentRenameAction`, any two values are equal, so views that read it do not update needlessly.
+struct SettingsOpeningAction: Equatable {
+    let open: () -> Void
+    static func == (leftAction: SettingsOpeningAction, rightAction: SettingsOpeningAction) -> Bool { true }
+}
+
+extension EnvironmentValues {
+    /// Set by the window on a phone; nil elsewhere, where Settings has its own menu command or the sidebar's gear.
+    @Entry var openSettingsFromNote: SettingsOpeningAction? = nil
+}

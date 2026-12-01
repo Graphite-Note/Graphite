@@ -36,6 +36,9 @@ struct AnnotationAuthorSettingsSection: View {
             } else {
                 LabeledContent(Self.title) { nameField.multilineTextAlignment(.trailing) }
             }
+        } header: {
+            // Last in a phone's General page, where the row needs saying what it is for.
+            if SettingsDevice.current == .phone { Text("PDF Annotations") }
         } footer: {
             Text(Self.footer)
                 .formFooterAlignment()

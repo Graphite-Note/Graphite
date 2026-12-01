@@ -126,7 +126,7 @@ public enum CalloutTables {
                     }
                 case .callout:
                     collect(located.body)
-                case .heading, .embed, .baseDefinition, .displayMath, .pluginCodeBlock, .mermaidDiagram, .webFrame:
+                case .heading, .embed, .baseDefinition, .displayMath, .pluginCodeBlock, .mermaidDiagram, .webFrame, .pictureRow:
                     continue
                 }
             }

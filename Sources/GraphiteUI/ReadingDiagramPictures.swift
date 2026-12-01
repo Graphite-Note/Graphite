@@ -119,7 +119,8 @@ final class ReadingDiagramPictures {
             case .diagram(_, .drawn(let prepared, _)): [prepared]
             case .callout(_, _, _, _, let body), .transclusion(_, _, _, let body): drawnDiagrams(in: body)
             case .properties, .markdown, .displayMath, .heading, .video, .webVideo, .audio, .pdf, .base, .baseFile, .missingEmbed,
-                 .missingSection, .image, .footnotes, .pluginCodeBlock, .pluginSection, .diagram(_, .unreadable), .webFrame: []
+                 .missingSection, .image, .footnotes, .pluginCodeBlock, .pluginSection, .diagram(_, .unreadable), .webFrame,
+                 .pictureRow, .documentCard: []
             }
         }
     }

@@ -751,18 +751,24 @@ enum LivePreviewBlockActivity {
 /// sample, places the cursor instead of changing the note or leaving it.
 enum LivePreviewTapTargets {
     /// The `[ ]` or `[x]` of a drawn checkbox at `characterIndex`, quoted tasks included.
-    /// Every task status is drawn as a checkbox, `[>]` and `[!]` as done ones.
+    /// Every task status is drawn as a checkbox, `[>]` and `[!]` as done ones. The phone's larger area around the box,
+    /// its hidden list marks included, is measured where the box is drawn (`PhoneTapTargets.checkboxArea`).
     static func taskCheckboxRange(at characterIndex: Int, in source: NSString) -> NSRange? {
+        guard let marker = taskMarker(onLineOf: characterIndex, in: source),
+              characterIndex >= marker.location, characterIndex <= NSMaxRange(marker) else { return nil }
+        return marker
+    }
+
+    /// The `[ ]` or `[x]` of the drawn checkbox on the line holding `characterIndex`, wherever on the line it is.
+    static func taskMarker(onLineOf characterIndex: Int, in source: NSString) -> NSRange? {
         guard characterIndex <= source.length else { return nil }
         let lineRange = source.lineRange(for: NSRange(location: characterIndex, length: 0))
         // A quick look first: the style scan starts from the top of the note.
         let line = source.substring(with: lineRange)
         guard line.contains("]") else { return nil }
-        let marker = MarkdownStyleScanner.spans(in: source, range: lineRange).first { span in
+        return MarkdownStyleScanner.spans(in: source, range: lineRange).first { span in
             span.style == .taskMarker && span.range.length == 3
-        }
-        guard let marker, characterIndex >= marker.range.location, characterIndex <= NSMaxRange(marker.range) else { return nil }
-        return marker.range
+        }?.range
     }
 
     /// Whether `characterIndex`, or the character before it, is in code, math, or

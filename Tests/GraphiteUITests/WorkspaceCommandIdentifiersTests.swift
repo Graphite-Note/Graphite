@@ -141,7 +141,7 @@ final class WorkspaceCommandIdentifiersTests: XCTestCase {
         "copy-url", "workspace-focus", "graph-open", "graph-local", "map-open", "map-local", "bookmarks-show", "bookmarks-file",
         "daily-today", "daily-previous", "daily-next", "calendar-show", "calendar-event-note", "rename", "move", "copy", "delete", "reveal",
         "toggle-reading", "toggle-source", "toggle-right-sidebar", "find-in-note", "replace-in-note", "toggle-fold", "fold-all", "unfold-all",
-        "insert-template", "heading-1", "heading-2", "heading-3", "heading-4", "heading-5", "heading-6", "task", "table", "math", "callout",
+        "insert-template", "add-property", "heading-1", "heading-2", "heading-3", "heading-4", "heading-5", "heading-6", "task", "table", "math", "callout", "insert-base",
         "new-notebook-in-note", "calendar-insert-events", "reminders-send-task", "reminders-insert", "record", "record-video",
     ])
 

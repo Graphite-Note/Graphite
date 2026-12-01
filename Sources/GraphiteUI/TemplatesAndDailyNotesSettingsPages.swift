@@ -1,0 +1,170 @@
+/**
+ * File: TemplatesAndDailyNotesSettingsPages.swift
+ * -----------------------------------------------
+ * Layer: UI
+ * Description: Settings › Templates and Settings › Daily Notes, Obsidian's options kept in the vault's
+ *              `.obsidian/templates.json` and `.obsidian/daily-notes.json`. A phone picks their folders from the vault
+ *              and explains the date format in words.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 01/12/2026
+ */
+
+import SwiftUI
+import GraphiteCore
+
+/// How a phone explains a date format: the letters people meet, in words, in place of naming Moment.js.
+enum DateFormatExplanation {
+    static let phoneLine = "In a format, YYYY is the year, MM the month as a number and MMMM its name, DD the day, dddd the weekday, HH the hour "
+        + "and mm the minutes."
+}
+
+/// Obsidian's Templates options, kept in the vault's `.obsidian/templates.json`.
+struct TemplatesSettingsPage: View {
+    @Bindable var workspace: WorkspaceModel
+    @State private var draft = TemplateSettings()
+    /// The settings are read once per opening of the page: coming back from the folder picker must not read them over the
+    /// folder just chosen, which is still being saved.
+    @State private var hasLoaded = false
+
+    private var isPhone: Bool { SettingsDevice.current == .phone }
+
+    var body: some View {
+        Form {
+            if workspace.store == nil { SettingsNeedAVault(what: "template settings") }
+            Section {
+                if isPhone {
+                    SettingsFolderRow(title: "Template Folder", folder: draft.folder, vaultRoot: workspace.folderAccess?.root) { folder in
+                        draft.folder = folder
+                        save()
+                    }
+                } else {
+                    SettingsTextField(title: "Template Folder Location", prompt: "Templates", text: $draft.folder, submit: save)
+                }
+            } footer: {
+                Text(folderFooter)
+                    .formFooterAlignment()
+            }
+            Section {
+                SettingsTextField(title: "Date Format", prompt: MomentDateFormat.defaultDateFormat, text: $draft.dateFormat, submit: save)
+                SettingsTextField(title: "Time Format", prompt: MomentDateFormat.defaultTimeFormat, text: $draft.timeFormat, submit: save)
+            } footer: {
+                Text(formatFooter)
+                    .formFooterAlignment()
+            }
+        }
+        .disabled(workspace.store == nil)
+        .navigationTitle("Templates")
+        .onAppear {
+            if !hasLoaded { draft = workspace.templateSettings }
+            hasLoaded = true
+        }
+        .onDisappear(perform: save)
+    }
+
+    private var formatFooter: String {
+        let dateExample = MomentDateFormat.string(from: .now, format: draft.dateFormat.isEmpty ? MomentDateFormat.defaultDateFormat : draft.dateFormat,
+                                                  language: workspace.preferences.dateNames.language)
+        let timeExample = MomentDateFormat.string(from: .now, format: draft.timeFormat.isEmpty ? MomentDateFormat.defaultTimeFormat : draft.timeFormat)
+        let examples = "{{date}} is written as “\(dateExample)” and {{time}} as “\(timeExample)”."
+        if isPhone { return examples + " " + DateFormatExplanation.phoneLine }
+        return examples + " A variable can take its own format, as in {{date:dddd, MMMM Do}}. Formats use Moment.js tokens, as in Obsidian."
+    }
+
+    private var folderFooter: String {
+        let folder = draft.folder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+        if folder.isEmpty {
+            return SettingsDevice.current.text(
+                onPhone: "Templates are notes in this folder. Insert one with Insert › Template… in a note's menu: its title, date and time are filled in, "
+                    + "and its details are added to the note's.",
+                elsewhere: "Templates are notes in this folder. Insert one with Insert › Template… or “Templates: Insert template” in the command "
+                    + "palette; "
+                    + "{{title}}, {{date}} and {{time}} are filled in, and its properties are added to the note's.")
+        }
+        let isFolder = workspace.isDirectory((try? VaultPath(folder)) ?? .root) // A name that cannot be a path is no folder.
+        return isFolder ? "Templates come from “\(folder)”." : "There is no folder “\(folder)” in this vault yet."
+    }
+
+    private func save() {
+        var settings = draft
+        settings.folder = settings.folder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+        if settings.dateFormat.trimmingCharacters(in: .whitespaces).isEmpty { settings.dateFormat = MomentDateFormat.defaultDateFormat }
+        if settings.timeFormat.trimmingCharacters(in: .whitespaces).isEmpty { settings.timeFormat = MomentDateFormat.defaultTimeFormat }
+        Task { await workspace.updateTemplateSettings(settings) }
+    }
+}
+
+/// Obsidian's Daily notes options, kept in the vault's `.obsidian/daily-notes.json`.
+struct DailyNotesSettingsPage: View {
+    @Bindable var workspace: WorkspaceModel
+    @State private var draft = DailyNoteSettings()
+    @State private var hasLoaded = false
+
+    private var isPhone: Bool { SettingsDevice.current == .phone }
+
+    var body: some View {
+        Form {
+            if workspace.store == nil { SettingsNeedAVault(what: "daily notes settings") }
+            Section {
+                SettingsTextField(title: "Date Format", prompt: MomentDateFormat.defaultDateFormat, text: $draft.format, submit: save)
+                if isPhone {
+                    SettingsFolderRow(title: "New Notes Go To", folder: draft.folder, vaultRoot: workspace.folderAccess?.root) { folder in
+                        draft.folder = folder
+                        save()
+                    }
+                } else {
+                    SettingsTextField(title: "New File Location", prompt: "Vault folder", text: $draft.folder, submit: save)
+                }
+                SettingsTextField(title: "Template File Location", prompt: "Templates/Daily", text: $draft.template, submit: save)
+            } footer: {
+                Text(pathFooter)
+                    .formFooterAlignment()
+            }
+            DateNameLanguageSection(preferences: workspace.preferences.dateNames)
+            Section {
+                Toggle("Open Daily Note on Startup", isOn: Binding(get: { draft.opensOnStartup }, set: { opensOnStartup in
+                    draft.opensOnStartup = opensOnStartup
+                    save()
+                }))
+            } footer: {
+                Text(SettingsDevice.current.text(
+                    onPhone: "Today's note opens when the vault opens. Open it any time from Find, where Today's Note is listed first, or from New in "
+                        + "the file list.",
+                    elsewhere: "Today's note opens when the vault opens. Open it any time from the New menu in the sidebar or “Daily notes: Open today's "
+                        + "daily note” in the command palette, which also moves to the previous and next daily notes."))
+                    .formFooterAlignment()
+            }
+        }
+        .disabled(workspace.store == nil)
+        .navigationTitle("Daily Notes")
+        .onAppear {
+            if !hasLoaded { draft = workspace.dailyNoteSettings }
+            hasLoaded = true
+        }
+        .onDisappear(perform: save)
+    }
+
+    private var pathFooter: String {
+        var settings = draft
+        if settings.format.trimmingCharacters(in: .whitespaces).isEmpty { settings.format = MomentDateFormat.defaultDateFormat }
+        settings.folder = settings.folder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+        let example = (try? settings.notePath(for: .now, language: workspace.preferences.dateNames.language).rawValue) ?? "an invalid path"
+        var footer = "Today's note is “\(example)”. A “/” in the format makes folders, as in YYYY/MM/YYYY-MM-DD."
+        if isPhone { footer += " " + DateFormatExplanation.phoneLine }
+        let vaultRoot = workspace.folderAccess?.root ?? URL(fileURLWithPath: "/")
+        if let templatePath = settings.templatePath, (try? templatePath.url(in: vaultRoot)) // A path outside the vault is no note there.
+            .map({ location in FileManager.default.fileExists(atPath: location.path) }) != true {
+            footer += " There is no note “\(templatePath.rawValue)” in this vault yet."
+        }
+        return footer
+    }
+
+    private func save() {
+        var settings = draft
+        if settings.format.trimmingCharacters(in: .whitespaces).isEmpty { settings.format = MomentDateFormat.defaultDateFormat }
+        settings.folder = settings.folder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+        settings.template = settings.template.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+        Task { await workspace.updateDailyNoteSettings(settings) }
+    }
+}

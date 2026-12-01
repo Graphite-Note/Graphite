@@ -2,8 +2,9 @@
  * File: NoteAdditionsTests.swift
  * ------------------------------
  * Layer: Tests
- * Description: What the phone's row under a note's title offers and when it shows, how a date chip shows and stores a
- *              date, a rename in the Properties panel's own list, and the values the panel shows while read-only.
+ * Description: When the phone's Add Property under a note's title shows, the icon and the cover as kinds of Add
+ *              Property, how a date chip shows and stores a date, a rename in the Properties panel's own list, and the
+ *              values the panel shows while read-only.
  *
  * Authors: Bahey Shalash
  * Version: 0.1
@@ -16,57 +17,59 @@ import XCTest
 
 @MainActor
 final class NoteAdditionsTests: XCTestCase {
-    func testANoteWithoutFrontmatterOffersAllThree() {
-        XCTAssertEqual(NoteAdditionOffer.offered(inNoteText: ""), [.emoji, .cover, .details])
-        XCTAssertEqual(NoteAdditionOffer.offered(inNoteText: "Some text"), [.emoji, .cover, .details])
-    }
-
-    func testOnlyWhatTheNoteLacksIsOffered() {
-        XCTAssertEqual(NoteAdditionOffer.offered(inNoteText: "---\nicon: 🌍\n---\n"), [.cover, .details])
-        XCTAssertEqual(NoteAdditionOffer.offered(inNoteText: "---\nbanner: \"[[beach.jpg]]\"\nbanner_y: 0.3\n---\n"), [.emoji, .details])
-        XCTAssertEqual(NoteAdditionOffer.offered(inNoteText: "---\ntags:\n  - trip\n---\n"), [.emoji, .cover])
-        XCTAssertEqual(NoteAdditionOffer.offered(inNoteText: "---\nicon: 🌍\nbanner: \"[[beach.jpg]]\"\ndue: 2027-03-14\n---\n"), [])
-    }
-
-    func testAnEmptyIconOrCoverIsStillOffered() {
-        XCTAssertEqual(NoteAdditionOffer.offered(inNoteText: "---\nicon:\nbanner: \"\"\n---\n"), [.emoji, .cover, .details])
-    }
-
-    func testFrontmatterThatIsNotYAMLOffersNothing() {
-        XCTAssertEqual(NoteAdditionOffer.offered(inNoteText: "---\n: : [\n---\n"), [])
-    }
-
-    func testANewOrEmptyNoteInvitesAdditions() {
+    func testOnlyANoteWithoutFrontmatterOffersAddPropertyUnderItsTitle() {
         let atStart = NSRange(location: 0, length: 0)
-        XCTAssertTrue(NoteAdditionOffer.invitesAdditions(noteText: "", selection: atStart, isTyping: false))
-        XCTAssertTrue(NoteAdditionOffer.invitesAdditions(noteText: "---\nicon: 🌍\n---\n\n  \n", selection: atStart, isTyping: false))
+        XCTAssertTrue(NoteTitleAddPropertyOffer.isOffered(noteText: "", selection: atStart, isTyping: false))
+        XCTAssertTrue(NoteTitleAddPropertyOffer.isOffered(noteText: "\n  \n", selection: atStart, isTyping: false))
+        XCTAssertFalse(NoteTitleAddPropertyOffer.isOffered(noteText: "---\nicon: 🌍\n---\n", selection: atStart, isTyping: false),
+                       "a note with properties has the panel's own Add Property")
+        XCTAssertFalse(NoteTitleAddPropertyOffer.isOffered(noteText: "---\n---\n", selection: atStart, isTyping: true))
     }
 
-    func testANoteWithTextInvitesOnlyWithTheKeyboardAtItsStart() {
-        let note = "---\ntitle: Trip\n---\nDay one."
-        let bodyStart = ("---\ntitle: Trip\n---\n" as NSString).length
-        XCTAssertFalse(NoteAdditionOffer.invitesAdditions(noteText: note, selection: NSRange(location: 0, length: 0), isTyping: false),
+    func testANoteWithTextOffersAddPropertyOnlyWithTheKeyboardAtItsStart() {
+        let note = "Day one."
+        XCTAssertFalse(NoteTitleAddPropertyOffer.isOffered(noteText: note, selection: NSRange(location: 0, length: 0), isTyping: false),
                        "a note opened with its cursor at the start does not")
-        XCTAssertTrue(NoteAdditionOffer.invitesAdditions(noteText: note, selection: NSRange(location: bodyStart, length: 0), isTyping: true))
-        XCTAssertFalse(NoteAdditionOffer.invitesAdditions(noteText: note, selection: NSRange(location: bodyStart + 3, length: 0), isTyping: true))
-        XCTAssertFalse(NoteAdditionOffer.invitesAdditions(noteText: note, selection: NSRange(location: bodyStart, length: 3), isTyping: true))
+        XCTAssertTrue(NoteTitleAddPropertyOffer.isOffered(noteText: note, selection: NSRange(location: 0, length: 0), isTyping: true))
+        XCTAssertFalse(NoteTitleAddPropertyOffer.isOffered(noteText: note, selection: NSRange(location: 3, length: 0), isTyping: true))
+        XCTAssertFalse(NoteTitleAddPropertyOffer.isOffered(noteText: note, selection: NSRange(location: 0, length: 3), isTyping: true))
     }
 
-    func testTheOfferCacheFollowsTheFrontmatterOnly() {
-        let cache = NoteAdditionOfferCache()
-        XCTAssertEqual(cache.offers(inNoteText: "Text"), [.emoji, .cover, .details])
-        XCTAssertEqual(cache.offers(inNoteText: "---\nicon: 🌍\n---\nText"), [.cover, .details])
-        XCTAssertEqual(cache.offers(inNoteText: "---\nicon: 🌍\n---\nText typed on"), [.cover, .details])
+    func testTheIconAndTheCoverAreOfferedOnlyWhileTheNoteHasNone() {
+        XCTAssertEqual(PageLookKind.offered(for: []), [.icon, .cover])
+        XCTAssertEqual(PageLookKind.offered(for: [NoteProperty(key: "Icon", value: .text("🌍"))]), [.cover])
+        XCTAssertEqual(PageLookKind.offered(for: [NoteProperty(key: "banner", value: .text("[[beach.jpg]]"))]), [.icon])
+        XCTAssertEqual(PageLookKind.offered(for: [NoteProperty(key: "icon", value: .empty), NoteProperty(key: "banner", value: .text(""))]),
+                       [.icon, .cover], "an empty icon or cover can still be given one")
+        XCTAssertEqual(PageLookKind.icon.propertyKey, "icon")
+        XCTAssertEqual(PageLookKind.cover.propertyKey, "banner")
     }
 
-    func testTheRowSettlesOnlyWhenTheNoteHasEverything() {
-        let cache = NoteAdditionOfferCache()
-        _ = cache.offers(inNoteText: "---\nicon: 🌍\n---\n")
-        XCTAssertFalse(cache.hasEverything)
-        _ = cache.offers(inNoteText: "---\nicon: 🌍\nbanner: \"[[beach.jpg]]\"\ndue: 2027-03-14\n---\nText")
-        XCTAssertTrue(cache.hasEverything)
-        _ = cache.offers(inNoteText: "---\n: : [\n---\n")
-        XCTAssertFalse(cache.hasEverything, "YAML that does not parse offers nothing, but the note does not have everything")
+    func testTheIconAndTheCoverAreFoundByTheirNames() {
+        XCTAssertTrue(PageLookKind.icon.isFound(by: ""))
+        XCTAssertTrue(PageLookKind.icon.isFound(by: "Emo"))
+        XCTAssertTrue(PageLookKind.cover.isFound(by: "ban"))
+        XCTAssertFalse(PageLookKind.cover.isFound(by: "due"))
+        XCTAssertTrue(PageLookKind.cover.isNamed(" Cover "))
+        XCTAssertFalse(PageLookKind.cover.isNamed("cov"))
+    }
+
+    func testReturnOnTheIconsOrTheCoversNameChoosesThemAndOtherwiseAddsWhatWasTyped() {
+        let both: [PageLookKind] = [.icon, .cover]
+        XCTAssertEqual(PropertyAddRows.submittedChoice(typed: "icon", writtenNames: [], pageLooks: both), .icon)
+        XCTAssertEqual(PropertyAddRows.submittedChoice(typed: "banner", writtenNames: [], pageLooks: both), .cover(.photos))
+        XCTAssertEqual(PropertyAddRows.submittedChoice(typed: "due", writtenNames: [], pageLooks: both),
+                       .property(PropertyAddition(name: "due", kind: nil)))
+        XCTAssertEqual(PropertyAddRows.submittedChoice(typed: "icon", writtenNames: [], pageLooks: []),
+                       .property(PropertyAddition(name: "icon", kind: nil)), "where the note does not draw an icon it is a text property")
+    }
+
+    func testTheVaultsIconAndCoverNamesAreListedAsTheIconAndTheCover() {
+        let names = ["icon", "banner", "status"].map { name in
+            PropertySuggestions.Suggestion(text: name, fileCount: 2, systemImage: "text.alignleft")
+        }
+        XCTAssertEqual(PropertyAddRows.vaultNames(names, pageLooks: [.icon, .cover]).map(\.text), ["status"])
+        XCTAssertEqual(PropertyAddRows.vaultNames(names, pageLooks: [.cover]).map(\.text), ["icon", "status"])
     }
 
     func testAnAddDetailsRequestIsTakenOnceAndCanBeWithdrawn() {

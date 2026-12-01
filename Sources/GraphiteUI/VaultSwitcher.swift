@@ -154,7 +154,7 @@ struct VaultManagerView: View {
         VStack(spacing: 12) {
             Image(systemName: "pencil.and.scribble").font(.system(size: 52, weight: .light)).foregroundStyle(.tint)
             Text("Welcome to Graphite").font(.largeTitle.weight(.semibold))
-            Text("Notes, handwriting, PDFs, and lectures, kept in ordinary files you own. A vault is a folder, and it can be an existing Obsidian vault.")
+            Text(welcomeSummary)
                 .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
             HStack(spacing: 12) {
                 Button("Take the Tour", systemImage: "sparkles") { showsWelcomeTour = true }
@@ -166,6 +166,12 @@ struct VaultManagerView: View {
         .frame(maxWidth: .infinity)
         .welcomeTour(isPresented: $showsWelcomeTour)
         .guide(isPresented: $showsGuide)
+    }
+
+    /// The phone says where vaults live (`VaultLocationWords`); the iPad and the Mac keep their words.
+    private var welcomeSummary: String {
+        SettingsDevice.current == .phone ? VaultLocationWords.welcomeSummary(deviceName: "iPhone")
+            : "Notes, handwriting, PDFs, and lectures, kept in ordinary files you own. A vault is a folder, and it can be an existing Obsidian vault."
     }
 
     @ViewBuilder private var vaultSections: some View {
@@ -310,9 +316,7 @@ private struct NewVaultForm: View {
                         Button("Use Graphite's Folder", systemImage: "arrow.uturn.backward") { parentFolder = nil }
                     }
                 } footer: {
-                    Text(Self.canUseGraphiteFolder
-                         ? "Graphite's folder appears in the Files app. To sync with your other devices, choose a folder in iCloud Drive. To use the vault in Obsidian on this device too, choose iCloud Drive › Obsidian."
-                         : "To use the vault in Obsidian too, choose the folder where you keep your Obsidian vaults.")
+                    Text(locationFooter)
                 }
             }
             .formStyle(.grouped)
@@ -344,6 +348,14 @@ private struct NewVaultForm: View {
         #else
         true
         #endif
+    }
+
+    /// One line on the phone: where the vault will live and whether it reaches the other devices (`VaultLocationWords`).
+    private var locationFooter: String {
+        if SettingsDevice.current == .phone { return VaultLocationWords.newVaultLine(parentFolder: parentFolder, deviceName: "iPhone") }
+        return Self.canUseGraphiteFolder
+            ? "Graphite's folder appears in the Files app. To sync with your other devices, choose a folder in iCloud Drive. To use the vault in Obsidian on this device too, choose iCloud Drive › Obsidian."
+            : "To use the vault in Obsidian too, choose the folder where you keep your Obsidian vaults."
     }
 
     private var locationDescription: String {

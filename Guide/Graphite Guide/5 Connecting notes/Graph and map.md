@@ -40,7 +40,7 @@ The live map, drawn from the notes as they are now:
 
 ![[Restaurants.base#Map]]
 
-- On iPad and iPhone, run **Map view: Open map view** in the Command Palette; on the Mac, View › **Map View**.
+- On iPad, run **Map view: Open map view** in the Command Palette; on iPhone, tap **Find**, type `>` and run **Map View**; on the Mac, View › **Map View**.
 - The right sidebar's **Map** panel shows the open note's places.
 - The map can centre on where you are, once you allow it.
 

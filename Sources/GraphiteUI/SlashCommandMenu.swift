@@ -49,6 +49,11 @@ final class SlashCommandSource {
         let commandEdit: (EditorCommand, NSString, NSRange) -> MarkdownTextEdit?
         /// The note's text now, which the `/query` is taken out of.
         let noteText: () -> NSString
+        /// Entries listed before the menus' own, as the phone's Add entries are
+        /// (`NoteAddMenuEntry.slashEntries`); none elsewhere.
+        var leadingEntries: () -> [SlashCommandEntry] = { [] }
+        /// Titles of the menus' items the leading entries stand in for, left out of the list.
+        var leftOutMenuTitles: Set<String> = []
     }
 
     private let menus: NoteMenus
@@ -70,7 +75,8 @@ final class SlashCommandSource {
             entries = entriesOfOpenList.entries
         } else {
             let recordingActions = recorder.actions(passingOn: menus.actions, commandEdit: menus.commandEdit)
-            entries = SlashCommandList.entries(menuEntries: menus.entries(recordingActions), paletteCommands: makePaletteCommands())
+            entries = SlashCommandList.entries(menuEntries: menus.entries(recordingActions), paletteCommands: makePaletteCommands(),
+                                               leadingEntries: menus.leadingEntries(), leavingOutMenuTitles: menus.leftOutMenuTitles)
             entriesOfOpenList = (slashLocation, entries)
         }
         return SlashCommandList.items(for: query, entries: entries, recorder: recorder, noteText: menus.noteText)
@@ -106,7 +112,8 @@ final class SlashCommandEditRecorder {
                 guard let self else { return }
                 recordedEdit = MarkdownSession.menuBlockEdit(block, in: noteState.text, after: NSMaxRange(noteState.selection))
             },
-            colors: nil, insertColor: menuActions.insertColor, linkToNote: menuActions.linkToNote, template: menuActions.template)
+            colors: nil, insertColor: menuActions.insertColor, linkToNote: menuActions.linkToNote, template: menuActions.template,
+            offersBase: menuActions.offersBase)
     }
 
     /// Runs a menu item on `text` with the cursor at `cursor`, and returns the edit it asked
@@ -128,10 +135,12 @@ enum SlashCommandList {
 
     /// The menus' entries that can be chosen, in the menus' order, then the palette's
     /// commands, without those that do what a menu entry does
-    /// (`WorkspaceCommandList.commandsTheInsertMenuAlsoOffers`).
-    static func entries(menuEntries: [EditorContextMenuEntry], paletteCommands: [PaletteCommand]) -> [SlashCommandEntry] {
-        var entries: [SlashCommandEntry] = []
-        appendActions(of: menuEntries, to: &entries)
+    /// (`WorkspaceCommandList.commandsTheInsertMenuAlsoOffers`). `leadingEntries` come first, and
+    /// the menus' items titled as in `leavingOutMenuTitles` are left out, as the leading entries do what they do.
+    static func entries(menuEntries: [EditorContextMenuEntry], paletteCommands: [PaletteCommand], leadingEntries: [SlashCommandEntry] = [],
+                        leavingOutMenuTitles: Set<String> = []) -> [SlashCommandEntry] {
+        var entries = leadingEntries
+        appendActions(of: menuEntries, to: &entries, leavingOut: leavingOutMenuTitles)
         for command in paletteCommands where !WorkspaceCommandList.commandsTheInsertMenuAlsoOffers.contains(command.id) {
             entries.append(SlashCommandEntry(identifier: "palette-" + command.id, title: command.title, systemImage: command.systemImage,
                                              shortcut: command.shortcut, action: .command({ command.run() })))
@@ -139,15 +148,15 @@ enum SlashCommandList {
         return entries
     }
 
-    private static func appendActions(of menuEntries: [EditorContextMenuEntry], to entries: inout [SlashCommandEntry]) {
+    private static func appendActions(of menuEntries: [EditorContextMenuEntry], to entries: inout [SlashCommandEntry], leavingOut leftOutTitles: Set<String>) {
         for menuEntry in menuEntries {
             switch menuEntry.content {
             case .action(let isEnabled, let perform):
-                guard isEnabled else { continue }
+                guard isEnabled, !leftOutTitles.contains(menuEntry.title) else { continue }
                 entries.append(SlashCommandEntry(identifier: "menu-\(entries.count)-" + menuEntry.title, title: menuEntry.title,
                                                  systemImage: menuEntry.systemImage ?? headingSymbol, action: .menuItem(perform)))
             case .submenu(let children), .group(let children):
-                appendActions(of: children, to: &entries)
+                appendActions(of: children, to: &entries, leavingOut: leftOutTitles)
             }
         }
     }

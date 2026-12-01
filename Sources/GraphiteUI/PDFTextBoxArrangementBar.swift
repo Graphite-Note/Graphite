@@ -10,13 +10,8 @@ struct PDFTextBoxArrangementBar: View {
     @State private var showsFormat = false
 
     var body: some View {
-        HStack(spacing: 16) {
-            Text(session.textBoxActivity.isEditing ? "Type, or write with Apple Pencil."
-                 : "Drag the box to move it, a corner to change its width, or the arrow handle to rotate it.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-            Spacer(minLength: 8)
+        ArrangementBar(hint: session.textBoxActivity.isEditing ? "Type, or write with Apple Pencil."
+                       : "Drag the box to move it, a corner to change its width, or the arrow handle to rotate it.") {
             Group {
                 Button("Format", systemImage: "textformat") { showsFormat = true }
                     .popover(isPresented: $showsFormat) { formatPopover }
@@ -32,14 +27,12 @@ struct PDFTextBoxArrangementBar: View {
             }
             .labelStyle(.iconOnly)
             .tint(.primary)
+            .frame(minWidth: 44, minHeight: 44)
             Button("Done") { session.textBoxActivity = .idle }
                 .fontWeight(.semibold)
                 .tint(.primary)
+                .frame(minWidth: 44, minHeight: 44)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
     }
 
     @ViewBuilder private var formatPopover: some View {

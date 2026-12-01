@@ -46,6 +46,10 @@ extension WorkspaceModel {
                     await self.open(path, placement: .newTab)
                     await self.showInListings(path)
                 }
+            },
+            makeBaseFile: { [weak self] yaml, note in
+                guard let self else { return "The vault is closed." }
+                return await self.makeBaseFile(fromBlockWithYAML: yaml, in: note)
             })
     }
 }

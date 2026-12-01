@@ -2,8 +2,8 @@
  * File: MarkdownTextViewTitleAccessory.swift
  * ------------------------------------------
  * Layer: UI
- * Description: The row a note's text view can show under its inline title, such as the phone's Add Emoji, Add Cover
- *              and Add Details: placed in the text's column, with the text starting below it.
+ * Description: The row a note's text view can show under its inline title, such as the phone's Add Property under a
+ *              new note's title: placed in the text's column, with the text starting below it.
  *
  * Authors: Bahey Shalash
  * Version: 0.1
@@ -29,8 +29,8 @@ extension MarkdownTextView {
     /// Lays the row out at `top`, across the text's column, and returns where the text starts below it.
     func placeTitleAccessory(at top: CGFloat, horizontalInset: CGFloat) -> CGFloat {
         guard let accessoryView = titleAccessory?.view else { return top }
-        // The row's first label lines up with the title's text, its padding reaching into the margin.
-        let leading = horizontalInset + textContainer.lineFragmentPadding - NoteTitleAddRow.labelInset
+        // The row's label lines up with the title's text, its padding reaching into the margin.
+        let leading = horizontalInset + textContainer.lineFragmentPadding - NoteTitleAddProperty.labelInset
         let width = max(bounds.width - 2 * leading, 1)
         // The row's own height is reported by its content; a little room lets it start measuring.
         let frame = CGRect(x: leading, y: top, width: width, height: max(titleAccessoryHeight, 1))

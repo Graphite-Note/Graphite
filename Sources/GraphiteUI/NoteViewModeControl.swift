@@ -77,6 +77,8 @@ struct NoteViewModeControl: View {
                 .accessibilityLabel(segment.title)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .accessibilityIdentifier("noteViewMode.\(segment.title)")
+                // The navigation bar keeps its size at the accessibility text sizes; a long press shows the choice large.
+                .accessibilityShowsLargeContentViewer { Label(segment.title, systemImage: segment.symbolName) }
             }
         }
         .sensoryFeedback(HapticMoment.selection.sensoryFeedback, trigger: mode)

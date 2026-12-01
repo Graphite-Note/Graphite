@@ -93,10 +93,14 @@ final class PastedContentClassifierTests: XCTestCase {
         actions.attach = {}
         actions.draw = {}
         XCTAssertEqual(NoteAddMenuEntry.sections(for: actions), [[.photos, .takePhoto, .scanDocument, .files], [.linkToNote, .table, .drawing]])
+        // Base joins the written-in entries while the Bases core plugin is on.
+        actions.offersBase = true
+        XCTAssertEqual(NoteAddMenuEntry.sections(for: actions), [[.photos, .takePhoto, .scanDocument, .files], [.linkToNote, .table, .base, .drawing]])
         XCTAssertEqual(NoteAddMenuEntry.allCases.map(\.title),
-                       ["Photos", "Take Photo", "Scan Document", "Files", "Link to Note", "Table", "Drawing"])
+                       ["Photos", "Take Photo", "Scan Document", "Files", "Link to Note", "Table", "Base", "Drawing"])
         XCTAssertEqual(NoteAddMenuEntry.allCases.map(\.systemImage),
-                       ["photo.on.rectangle", "camera", "doc.viewfinder", "folder", "link", "tablecells", "pencil.tip.crop.circle.badge.plus"])
+                       ["photo.on.rectangle", "camera", "doc.viewfinder", "folder", "link", "tablecells", "tablecells.badge.ellipsis",
+                        "pencil.tip.crop.circle.badge.plus"])
     }
 
     /// The simulator has no camera and cannot scan: those entries are not shown, nor Drawing

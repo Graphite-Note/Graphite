@@ -62,7 +62,7 @@ public enum NoteFrontmatterEdit {
 
     /// The length of `key` as written at the start of `line` (plain, or in single or double quotes) when a colon follows
     /// it, so the line is that property's.
-    private static func writtenKeyLength(of key: String, atStartOf line: String) -> Int? {
+    static func writtenKeyLength(of key: String, atStartOf line: String) -> Int? {
         for writtenKey in [key, "\"" + key + "\"", "'" + key + "'"] where line.hasPrefix(writtenKey) {
             let rest = line.dropFirst(writtenKey.count).drop { character in character == " " || character == "\t" }
             if rest.hasPrefix(":") { return (writtenKey as NSString).length }
@@ -70,7 +70,7 @@ public enum NoteFrontmatterEdit {
         return nil
     }
 
-    private static func parsedProperties(inFrontmatter frontmatter: String) -> [NoteProperty]? {
+    static func parsedProperties(inFrontmatter frontmatter: String) -> [NoteProperty]? {
         guard let yaml = try? MarkdownSemantics.parse(frontmatter).frontmatter else { return nil } // Unreadable YAML is not renamed.
         return NoteProperties.parse(yaml)
     }

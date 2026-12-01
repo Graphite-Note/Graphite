@@ -17,6 +17,9 @@ import Observation
 /// submenus as menus, and groups set apart from what comes before them by a divider.
 struct EditorMenuEntriesView: View {
     let entries: [EditorContextMenuEntry]
+    /// Draws each submenu as a titled section of this menu: the phone's note menu (•••) already shows these entries in
+    /// its Format submenu, and a submenu inside a submenu is hard to find on a phone.
+    var showsSubmenusInline = false
 
     var body: some View {
         ForEach(Array(entries.enumerated()), id: \.offset) { entryIndex, entry in
@@ -26,6 +29,8 @@ struct EditorMenuEntriesView: View {
                     if let systemImage = entry.systemImage { MenuItemLabel(title: entry.title, systemImage: systemImage) } else { Text(entry.title) }
                 }
                 .disabled(!isEnabled)
+            case .submenu(let submenuEntries) where showsSubmenusInline:
+                Section(entry.title) { EditorMenuEntriesView(entries: submenuEntries) }
             case .submenu(let submenuEntries):
                 Menu {
                     EditorMenuEntriesView(entries: submenuEntries)
@@ -34,7 +39,7 @@ struct EditorMenuEntriesView: View {
                 }
             case .group(let groupEntries):
                 if entryIndex > 0 { Divider() }
-                EditorMenuEntriesView(entries: groupEntries)
+                EditorMenuEntriesView(entries: groupEntries, showsSubmenusInline: showsSubmenusInline)
             }
         }
     }

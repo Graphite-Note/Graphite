@@ -37,6 +37,12 @@ final class MarkdownEditorContainerView: UIView {
         guard let hostedTextView, hostedTextView.superview === self else { return nil }
         return hostedTextView
     }
+
+    /// The keyboard moves the view's bottom edge, which decides whether the phone's bottom bar covers the text.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if let textView = textViewShownHere, textView.phoneBars.covered != .zero { textView.updatePhoneBarsBottomInset() }
+    }
 }
 #endif
 

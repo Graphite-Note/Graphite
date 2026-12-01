@@ -28,7 +28,7 @@ The second line sets each column's alignment: `---:` to the right, `:---:` in th
 
 ## Make and change one
 
-1. Choose **Format** › **Table** (on iPad and iPhone in the note's **More** menu), or run **Insert table** in the Command Palette.
+1. Choose **Insert** › **Table** (on iPad in the note's **More** menu, on the Mac in the note's toolbar), or on iPhone tap **Add** at the left of the bar above the keyboard › **Table**, or run **Insert table** in the Command Palette (on iPhone, type `>` in **Find** first).
 2. Tap a cell to type in it. With a keyboard, Tab and ⇧Tab move between cells.
 3. Touch and hold a cell (on the Mac, right-click it) for **Row** and **Column**: add, move, align or delete them.
 4. **Edit Source** shows the table's Markdown.

@@ -49,6 +49,10 @@ struct GraphiteRootView: View {
     @State private var preferredCompactColumn = NavigationSplitViewColumn.detail
     /// Counts the requests to bring a phone's file list to the front (`CompactFileListReveal`).
     @State private var compactFileListRequest = 0
+    #if canImport(UIKit)
+    /// The pictures under the phone's swipe back: notes as they were left, and the file list (`PhoneBackSwipe`).
+    @State private var phoneBackPictures = PhoneNotePageSnapshots()
+    #endif
     /// Whether the software keyboard, or the note's keyboard toolbar alone with a hardware
     /// keyboard, is on screen.
     @State private var isKeyboardShown = false
@@ -122,6 +126,13 @@ struct GraphiteRootView: View {
                 // The library is the file browser in Library mode: no button opens a sidebar beside it.
                 .toolbar(removing: isLibraryWindow ? .sidebarToggle : nil)
                 .tint(workspace.preferences.accentColor)
+                #if canImport(UIKit)
+                .background {
+                    if usesPhoneBottomBar {
+                        PhoneFileListPicture(openFile: workspace.selection, isListInFront: preferredCompactColumn == .sidebar, pictures: phoneBackPictures)
+                    }
+                }
+                #endif
         } detail: {
             detailColumn
                 .tint(workspace.preferences.accentColor)
@@ -157,6 +168,11 @@ struct GraphiteRootView: View {
         // The settings the views keep with `@AppStorage` are read from the preferences the
         // workspace writes to: the standard ones in the app, a private suite in a hosted run.
         .defaultAppStorage(workspace.deviceDefaults)
+        #if os(iOS)
+        // A tap on Back records the file list as the compact column without moving the collapsed stack (iOS 27), so the first tap
+        // did nothing and only a second one went back; the stack is taken back as the tap asked (`CompactFileListReveal`).
+        .onChange(of: preferredCompactColumn) { _, column in if column == .sidebar && isCompactWidth { compactFileListRequest += 1 } }
+        #endif
         .onChange(of: columnVisibility) { _, requestedVisibility in
             if focusMode.isActive, requestedVisibility != .detailOnly {
                 focusMode.leave(columnVisibility: &columnVisibility, showsInspector: &showsInspector)
@@ -197,7 +213,8 @@ struct GraphiteRootView: View {
                        appearance: NotePDFAppearance(typography: workspace.noteTypography, codeColorTheme: workspace.preferences.codeColorTheme,
                                                      accent: workspace.preferences.accentColor))
         .overlay { paletteOverlay }
-        .animation(GraphiteMotion.animation(for: .control), value: activePalette)
+        // A phone's palette rises with the keyboard as one surface (`PaletteOverlay`), so it takes the surface spring.
+        .animation(GraphiteMotion.animation(for: isCompactWidth ? .surface : .control), value: activePalette)
         #if canImport(UIKit)
         .sheet(isPresented: $showsSettings, onDismiss: {
             if opensVaultManagerAfterSettings { opensVaultManagerAfterSettings = false; workspace.isVaultManagerPresented = true }
@@ -273,6 +290,7 @@ struct GraphiteRootView: View {
         .task {
             if restoresLastVault { await openVaultOfWindow() }
             isRestoringVault = false
+            showFileListWhenNothingIsOpen()
             // Links that arrived while the last vault reopened, as when one launched Graphite.
             isVaultRestored = true
             let links = pendingLinks
@@ -290,6 +308,8 @@ struct GraphiteRootView: View {
         // A file opened from the list, a link or a search shows on a phone at once.
         // A rename, a move or a deletion that changes the selection leaves the file list in front.
         .onChange(of: workspace.selection) { _, selection in selectionChanged(to: selection) }
+        // A vault opened with nothing to show, as a new one, shows its files on a phone.
+        .onChange(of: workspace.currentVaultIdentifier) { if !isRestoringVault { showFileListWhenNothingIsOpen() } }
         // So does the graph, opened from the file list's button or the palette.
         .onChange(of: workspace.activeCoreView) { _, coreView in if coreView != nil { showDocumentColumn() } }
         #if canImport(UIKit)
@@ -377,7 +397,8 @@ struct GraphiteRootView: View {
                                                openReport: { path in Task { _ = await workspace.open(path) } }, close: workspace.endNotionImport))
             .onChange(of: workspace.selection) { workspace.clearNoticeOnSelectionChange() }
             // Editable, so the title bar's menu offers Rename, as for documents in Files.
-            .modifier(DocumentTitle(title: titleBinding, isCompactWidth: isCompactWidth))
+            .modifier(DocumentTitle(title: titleBinding, isCompactWidth: isCompactWidth,
+                                    noteNamedInItsText: workspace.showsInlineTitle ? workspace.markdownSession?.path : nil, openFile: workspace.selection))
             #if canImport(UIKit)
             // The app switcher names each window after its document, as it does Files' and Preview's.
             .background { WindowSceneTitle(title: titleBinding.wrappedValue) }
@@ -388,12 +409,16 @@ struct GraphiteRootView: View {
             .toolbar { compactBottomBar }
             .safeAreaBar(edge: .bottom, spacing: 0) { phoneBottomBar }
             .onPreferenceChange(PhoneBottomEdgeNeededPreferenceKey.self) { isNeeded in documentNeedsPhoneBottomEdge = isNeeded }
-            .background { phoneHistoryBackMenu }
+            .modifier(phoneBackNavigationBar)
             .toolbar(hidesChromeWhileTyping || libraryHomeDrawsNavigationControls ? .hidden : .automatic, for: .navigationBar)
             #endif
             .environment(\.showTemplatePicker, templatePickerAction)
             .environment(\.showTabOverview, TabOverviewAction(show: showTabOverview))
             .environment(\.workspaceMoreMenuActions, isCompactWidth ? nil : workspaceMoreMenuActions)
+            #if canImport(UIKit)
+            // The phone's note menu ends with Settings: the file list's gear is a screen away there.
+            .environment(\.openSettingsFromNote, PencilToolbarStyle.isPhone ? SettingsOpeningAction { showSettings() } : nil)
+            #endif
             .environment(\.renameDocument, isCompactWidth ? DocumentRenameAction {
                 if let path = workspace.selection { workspace.fileSheet = .rename(path) }
             } : nil)
@@ -515,12 +540,13 @@ struct GraphiteRootView: View {
     /// The iPhone's own bottom bar (`PhoneBottomBar`); an iPad window as narrow as a phone keeps `compactBottomBar`.
     private var usesPhoneBottomBar: Bool { isCompactWidth && PencilToolbarStyle.isPhone && workspace.store != nil }
 
-    /// A long press on the back button lists the tab's history (`PhoneBackButtonHistoryMenu`).
-    @ViewBuilder private var phoneHistoryBackMenu: some View {
-        if usesPhoneBottomBar {
-            PhoneBackButtonHistoryMenu(content: PhoneHistoryMenuContent(history: workspace.history, title: workspace.preferences.displayName(for:)),
-                                       go: { steps in Task { await workspace.moveInHistory(steps: steps) } })
-        }
+    /// The phone's Back, Files and swipe back, which go through the tab's history (`PhoneBackNavigationBar`).
+    private var phoneBackNavigationBar: PhoneBackNavigationBar {
+        PhoneBackNavigationBar(isEnabled: usesPhoneBottomBar, history: workspace.history, currentPath: workspace.selection,
+                               displayName: workspace.preferences.displayName(for:),
+                               actions: PhoneBackActions(moveInHistory: { steps in Task { await workspace.moveInHistory(steps: steps) } },
+                                                         showFileList: showSidebar),
+                               pictures: phoneBackPictures, goBack: { await workspace.moveInHistory(steps: -1) })
     }
 
     @ViewBuilder private var phoneBottomBar: some View {
@@ -593,7 +619,8 @@ struct GraphiteRootView: View {
                 case .commandPalette:
                     NotePDFPaletteCommands(hasNoteInFront: workspace.markdownSession != nil, shortcuts: workspace.keyboardShortcuts) { noteCommands in
                         CommandPalette(commands: WorkspaceCommandList.commands(for: workspace, window: windowActions, offersSplit: !isCompactWidth) + noteCommands,
-                                       recentCommandIdentifiers: recentCommandIdentifiers) {
+                                       recentCommandIdentifiers: recentCommandIdentifiers, frecency: workspace.commandFrecency,
+                                       didRunCommand: workspace.recordCommandUse) {
                             self.activePalette = nil
                         }
                     }
@@ -841,6 +868,7 @@ struct GraphiteRootView: View {
     private func selectionChanged(to selection: VaultPath?) {
         let followsFileManagement = workspace.takeSelectionChangeFromFileManagement()
         if selection != nil, !followsFileManagement { showDocumentColumn() }
+        if selection == nil, !isRestoringVault { showFileListWhenNothingIsOpen() }
         #if os(iOS)
         // A file chosen from the sidebar shown over the documents upright puts the sidebar away, as in Notes and Files.
         if selection != nil, !followsFileManagement, !isCompactWidth, isWindowTallerThanWide,
@@ -870,6 +898,14 @@ struct GraphiteRootView: View {
         }
         focusMode.leave(columnVisibility: &columnVisibility, showsInspector: &showsInspector)
         columnVisibility = Self.sidebarVisibility(revealing: columnVisibility, automaticHidesSidebar: automaticHidesSidebar)
+    }
+
+    /// A phone never shows an empty tab ("No file is open"): with nothing open (a launch with no note to reopen, a new
+    /// vault, the last tab closed) its file list is in front. An iPad window as narrow as a phone keeps its empty tab.
+    private func showFileListWhenNothingIsOpen() {
+        guard isCompactWidth, PencilToolbarStyle.isPhone, workspace.store != nil, workspace.selection == nil,
+              workspace.activeCoreView == nil else { return }
+        showSidebar()
     }
 
     /// On a phone, shows the document rather than the file list; elsewhere both are shown

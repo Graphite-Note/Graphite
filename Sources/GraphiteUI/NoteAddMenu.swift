@@ -4,10 +4,10 @@
  * Layer: UI
  * Description: The iPhone's Add menu, the first button of the bar above the keyboard: one menu of one level that opens
  *              iOS's own pickers (Photos, the camera, the document scanner, Files) and inserts a link, a table or a
- *              drawing.
+ *              drawing. The same entries open a `/` list and the reading view's Add.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 01/12/2026
  */
 
@@ -17,7 +17,7 @@ import Foundation
 /// editor already has; none opens a submenu.
 enum NoteAddMenuEntry: CaseIterable, Equatable {
     case photos, takePhoto, scanDocument, files
-    case linkToNote, table, drawing
+    case linkToNote, table, base, drawing
 
     var title: String {
         switch self {
@@ -27,6 +27,7 @@ enum NoteAddMenuEntry: CaseIterable, Equatable {
         case .files: "Files"
         case .linkToNote: "Link to Note"
         case .table: "Table"
+        case .base: "Base"
         case .drawing: "Drawing"
         }
     }
@@ -39,6 +40,7 @@ enum NoteAddMenuEntry: CaseIterable, Equatable {
         case .files: "folder"
         case .linkToNote: "link"
         case .table: "tablecells"
+        case .base: "tablecells.badge.ellipsis"
         case .drawing: "pencil.tip.crop.circle.badge.plus"
         }
     }
@@ -54,9 +56,51 @@ enum NoteAddMenuEntry: CaseIterable, Equatable {
             actions.scanDocument.map { _ in .scanDocument },
             actions.attach.map { _ in .files },
         ].compactMap { entry in entry }
-        let writtenIn: [NoteAddMenuEntry] = [.linkToNote, .table] + (actions.draw == nil ? [] : [.drawing])
+        let writtenIn: [NoteAddMenuEntry] = [.linkToNote, .table] + (actions.offersBase ? [.base] : [])
+            + (actions.draw == nil ? [] : [.drawing])
         return [fromOutside, writtenIn].filter { section in !section.isEmpty }
     }
+
+    /// The item of the note's Insert menu that does what this entry does: the phone's `/` list
+    /// shows this entry, first, in its place.
+    var insertMenuTitle: String {
+        switch self {
+        case .photos: "Photo Library…"
+        case .takePhoto: "Take Photo…"
+        case .scanDocument: "Scan Document…"
+        case .files: "Attachment…"
+        case .linkToNote: "Link to Note…"
+        case .table: "Table"
+        case .base: "Base"
+        case .drawing: "Draw"
+        }
+    }
+
+    /// Opens the entry's picker from `actions`, or inserts through `insertLink` (`[[`, where the
+    /// link suggestions open), `insertTable` and `insertBase`.
+    @MainActor func perform(actions: EditorActions, insertLink: () -> Void, insertTable: () -> Void, insertBase: () -> Void) {
+        switch self {
+        case .photos: actions.choosePhoto?()
+        case .takePhoto: actions.takePhoto?()
+        case .scanDocument: actions.scanDocument?()
+        case .files: actions.attach?()
+        case .linkToNote: insertLink()
+        case .table: insertTable()
+        case .base: insertBase()
+        case .drawing: actions.draw?()
+        }
+    }
+
+    /// The first entries of a `/` list on the phone: the Add menu's, in its order, each run once
+    /// the `/query` is taken out, so typing `/` offers what the Add button offers.
+    @MainActor static func slashEntries(for actions: EditorActions, perform: @escaping @MainActor (NoteAddMenuEntry) -> Void) -> [SlashCommandEntry] {
+        sections(for: actions).joined().map { entry in
+            SlashCommandEntry(identifier: "add-" + entry.title, title: entry.title, systemImage: entry.systemImage, action: .command({ perform(entry) }))
+        }
+    }
+
+    /// The Insert menu's items the phone's `/` list leaves out, as its Add entries do the same.
+    static var insertMenuTitlesReplacedOnThePhone: Set<String> { Set(allCases.map(\.insertMenuTitle)) }
 }
 
 #if canImport(UIKit)
@@ -74,7 +118,7 @@ enum NoteAddMenuButton {
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8)
         let button = UIButton(configuration: configuration)
         button.accessibilityLabel = "Add"
-        button.accessibilityHint = "Adds photos, files, a scan, a link, a table or a drawing."
+        button.accessibilityHint = "Adds photos, files, a scan, a link, a table, a base or a drawing."
         button.toolTip = "Add"
         button.showsMenuAsPrimaryAction = true
         // Photos stays at the top, as listed, though the menu opens upwards from the keyboard.
@@ -101,18 +145,14 @@ enum NoteAddMenuButton {
     }
 
     private static func perform(_ entry: NoteAddMenuEntry, actions: EditorActions, run: (EditorCommand) -> Void, inserted: () -> Void) {
-        switch entry {
-        case .photos: actions.choosePhoto?()
-        case .takePhoto: actions.takePhoto?()
-        case .scanDocument: actions.scanDocument?()
-        case .files: actions.attach?()
         // `[[` with the cursor inside, where the link suggestions list the vault's notes.
-        case .linkToNote: run(.insertWikilink)
-        case .table:
+        entry.perform(actions: actions, insertLink: { run(.insertWikilink) }, insertTable: {
             run(.insertTable)
             inserted()
-        case .drawing: run(.draw)
-        }
+        }, insertBase: {
+            run(.insertBase)
+            inserted()
+        })
     }
 }
 #endif

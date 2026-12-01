@@ -2,6 +2,27 @@
 
 ## 1.0.3
 
+### 2026-12-01 23:52
+
+- Added [iPhone]: A welcome made for the iPhone: five short pages in plain words, with pictures of the iPhone's own screens.
+- Added [iPhone]: A Files button next to Back opens your file list at any time, and a New Note button sits beside the search field in the file list.
+- Added [iPhone]: Add Property is under a new note's title, in the ••• menu and in the command palette; the icon and the cover are kinds of property, and Select and Status have coloured choices that Obsidian reads as plain text.
+- Added [iPhone]: Your cover and icon show above the title while you edit too; tap them to change or remove them, or drag the cover to move it.
+- Added [iPhone]: The reading view has an Add button, typing / lists the same choices, Insert › Base puts a base in a note, and a base in a note can become a base file.
+- Added [iPhone]: Find lists matching headings without #, search remembers your last searches, and the notes and commands you use most come first.
+- Changed [iPhone]: Back now goes to the note you came from, like a browser; from the first note it goes to your files, a long press lists the notes before and after, and swiping from the left edge does the same.
+- Changed [iPhone]: Graphite opens on your files when no note was open, an empty vault offers New Note, and the vault's name at the top of your files switches vaults.
+- Changed [iPhone]: A note's name shows once, without ".md", and in Live Preview and Source the note runs under the glass bars as the reading view does.
+- Changed [iPhone]: The ••• menu fits on one screen, and Settings starts with Text Size, Appearance and the view notes open in, uses plain words, and picks folders from your vault.
+- Changed [iPhone]: Several photos picked at once sit side by side in a grid, a document shows as a card with Open, and a new table shows as a grid with its first cell ready.
+- Changed [iPhone]: Link suggestions fill the width of the screen, the command palette opens right above the keyboard, and checkboxes, links and fold arrows are easier to tap.
+- Changed [iPhone]: A PDF in a note has a bar that fits the screen, the graph's settings open as a half sheet, and the graph and the canvas keep moving after a flick.
+- Changed: "New Course" is no longer in the New menus; it stays in the command palette.
+- Changed: Folding a heading in the reading view animates, and jumping to a heading scrolls there.
+- Fixed [iPhone]: Back leaves a note with one tap, even with the keyboard up, and Settings no longer opens when Back is tapped twice quickly.
+- Fixed [iPhone]: In Live Preview, the text is no longer cut off where the bottom bar was after it slides away.
+- Fixed: In the reading view, a note's icon before a link no longer stays alone at the end of a line.
+
 ### 2026-12-01 20:23
 
 - Added [iPhone]: Tap a picture and swipe left and right through every picture in the note, with "3 of 7" at the top; pull it down to close, and closing on another picture takes the note to where it is.

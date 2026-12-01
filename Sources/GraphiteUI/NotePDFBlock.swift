@@ -164,7 +164,9 @@ enum NotePDFBlocks {
             return await printedBase(.file(path), viewName: viewName, name: path.name, vault: vault, note: note, layoutWidth: layoutWidth)
         case .base(_, let yaml):
             return await printedBase(.inline(yaml), viewName: nil, name: "Base", vault: vault, note: note, layoutWidth: layoutWidth)
-        case .properties, .displayMath, .heading, .callout, .missingEmbed, .missingSection, .footnotes, .pluginCodeBlock, .diagram, .webFrame:
+        // A PDF is exported without the phone's picture grids and document cards (`ReadingConfiguration.usesPhoneEmbeds`).
+        case .properties, .displayMath, .heading, .callout, .missingEmbed, .missingSection, .footnotes, .pluginCodeBlock, .diagram, .webFrame,
+             .pictureRow, .documentCard:
             return NotePDFBlock(content: .reading(block))
         }
     }
@@ -194,7 +196,7 @@ enum NotePDFBlocks {
             case .transclusion(let id, let path, let heading, let body):
                 .transclusion(id: id, path: path, heading: heading, body: openedForPrinting(body))
             case .properties, .markdown, .displayMath, .heading, .video, .audio, .pdf, .base, .baseFile, .missingEmbed, .missingSection, .image,
-                 .footnotes, .pluginCodeBlock, .pluginSection, .diagram, .webFrame, .webVideo:
+                 .footnotes, .pluginCodeBlock, .pluginSection, .diagram, .webFrame, .webVideo, .pictureRow, .documentCard:
                 block
             }
         }
@@ -211,7 +213,8 @@ enum NotePDFBlocks {
         case .webFrame(_, let frame): ["<" + frame.address.absoluteString + ">"]
         // A video card prints as its title, with the address the finished PDF links to the video.
         case .webVideo(_, let video, _): ["<" + video.address.absoluteString + ">"]
-        case .properties, .video, .audio, .pdf, .base, .baseFile, .missingEmbed, .missingSection, .image, .pluginCodeBlock, .diagram: []
+        case .properties, .video, .audio, .pdf, .base, .baseFile, .missingEmbed, .missingSection, .image, .pluginCodeBlock, .diagram, .pictureRow,
+             .documentCard: []
         }
     }
 }

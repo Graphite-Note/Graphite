@@ -87,6 +87,8 @@ final class MarkdownSession {
     }
     /// Link and tag suggestions at the cursor.
     let completion = CompletionModel()
+    /// The table just inserted on the phone in Live Preview, whose view edits its first cell.
+    @ObservationIgnored let newTableCellEditing = NewTableCellEditing()
     /// Where the Properties panel is asked for a new property's name, or to put the keyboard on a value.
     @ObservationIgnored let propertyEntry = PropertyEntryRequest()
     var errorMessage: String?

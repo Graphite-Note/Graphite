@@ -118,22 +118,6 @@ struct ReadingPageHeader: View {
     }
 }
 
-/// Settings › Appearance › Covers on iPhone, shown on a phone while the Icons, Covers and Columns core plugin is on.
-struct CoversOnPhoneSection: View {
-    @Bindable var preferences: GraphitePreferences
-
-    var body: some View {
-        if SettingsDevice.current == .phone, preferences.isEnabled(.pageLook) {
-            Section {
-                Toggle("Covers on iPhone", isOn: $preferences.showsCoversOnPhone)
-            } footer: {
-                Text("Draws a note's banner property as a cover above its title in reading view. Off, the note starts at its title.")
-                    .formFooterAlignment()
-            }
-        }
-    }
-}
-
 /// The cover above the note's title: the picture cropped to a band across the reading view, with a button that folds
 /// it to a strip and opens it again. A picture that cannot be read leaves no room.
 struct ReadingCoverView: View {
@@ -224,15 +208,19 @@ struct ReadingCoverView: View {
         }
     }
 
+    /// The picture of a cover, or of a picture icon, decoded at most `maximumPixelWidth` wide.
+    static func loadImage(of picture: ReadingCover.Picture, maximumPixelWidth: Int = maximumPixelWidth) async throws -> CGImage {
+        switch picture {
+        case .vaultFile(_, let location):
+            try await ReadingImageCache.shared.thumbnail(for: location, kind: .block, displayPixelWidth: maximumPixelWidth).image
+        case .webAddress(let address):
+            try await BaseThumbnailStore.downloadedThumbnail(at: address, maximumDimension: maximumPixelWidth)
+        }
+    }
+
     private func load() async {
         do {
-            let image: CGImage
-            switch cover.picture {
-            case .vaultFile(_, let location):
-                image = try await ReadingImageCache.shared.thumbnail(for: location, kind: .block, displayPixelWidth: Self.maximumPixelWidth).image
-            case .webAddress(let address):
-                image = try await BaseThumbnailStore.downloadedThumbnail(at: address, maximumDimension: Self.maximumPixelWidth)
-            }
+            let image = try await Self.loadImage(of: cover.picture)
             guard !Task.isCancelled else { return }
             loadedImage = image
             didFail = false

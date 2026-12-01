@@ -4,7 +4,7 @@ tags:
 ---
 # Making it yours
 
-Open Settings: on iPad and iPhone with the **Settings** button (a gear) at the top of the sidebar, on the Mac with Graphite › **Settings…**. With a keyboard, press ⌘,.
+Open Settings: on iPad with the **Settings** button (a gear) at the top of the sidebar, on iPhone with the gear in the file list or **Settings** in a note's ••• menu, on the Mac with Graphite › **Settings…**. With a keyboard, press ⌘,.
 
 | Note | What it shows |
 | --- | --- |

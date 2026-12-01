@@ -19,14 +19,48 @@ struct PropertyRowPhoneControls {
     let entry: PropertyEntryRequest?
     /// The cover's and the icon's Change; nil leaves those rows as other properties.
     let pageLookActions: NoteAdditionActions?
+    /// The vault's Select and Status choices.
+    var choices: PropertyChoiceAccess? = nil
+    /// Gives the property's name a type in every note (`.obsidian/types.json`).
+    var setVaultType: (@MainActor (String, PropertyType) -> Void)? = nil
+    /// The values the vault's notes give a property, which a new Select starts with.
+    var vaultValues: (@MainActor (String, String, [String]) async -> [PropertySuggestions.Suggestion])? = nil
+    /// Move Up and Move Down in the property's menu; nil at the first or last place.
+    var moveUp: (() -> Void)? = nil
+    var moveDown: (() -> Void)? = nil
     /// Renames the row's property.
     let rename: (String) -> Void
+
+    /// Gives the property `kind` in every note of the vault, as Obsidian's type menu does: `.obsidian/types.json` takes
+    /// its type (Obsidian's own, text for a Select or Status), the choices file its choices, and this note's value is
+    /// converted when it can be.
+    @MainActor func change(_ property: NoteProperty, to kind: PropertyKind, commit: @escaping (PropertyValue) -> Void) {
+        if !PropertyKind.hasBuiltInType(property.key) { setVaultType?(property.key, kind.vaultType) }
+        if let choices {
+            if let style = kind.choiceStyle {
+                Task {
+                    let used = await vaultValues?(property.key, "", []).map(\.text) ?? []
+                    let current = property.value.displayText
+                    // A set the vault has keeps its choices and colours; nil when it is already this style.
+                    if let set = PropertyChoiceSet.becoming(style, existing: choices.choices(property.key),
+                                                            withValues: (current.isEmpty ? [] : [current]) + used) {
+                        await choices.save(property.key, set)
+                    }
+                }
+            } else if choices.choices(property.key) != nil {
+                Task { await choices.save(property.key, nil) }
+            }
+        }
+        if let convertedValue = PropertyValueKind.converted(property.value, to: kind.valueKind), convertedValue != property.value { commit(convertedValue) }
+    }
 }
 
-/// The property's type icon and name, which open its menu with one tap: Rename, the types to change to with their
-/// icons in the same menu, and Remove, which acts at once (Undo takes it back).
+/// The property's type icon and name, which open its menu with one tap: Rename, its kind in every note with the kinds'
+/// icons in the same menu, Move Up and Move Down, and Remove, which acts at once (Undo takes it back).
 struct PropertyNameMenu<NameLabel: View>: View {
     let property: NoteProperty
+    let currentKind: PropertyKind?
+    let controls: PropertyRowPhoneControls
     let label: NameLabel
     let commit: (PropertyValue) -> Void
     let remove: () -> Void
@@ -36,22 +70,40 @@ struct PropertyNameMenu<NameLabel: View>: View {
         Menu {
             Button("Rename", systemImage: "pencil", action: beginRenaming)
             // Nested YAML has no type to change to without losing it.
-            if let currentKind = PropertyValueKind(property.value) {
-                Picker("Change Type", selection: Binding(get: { currentKind }, set: { chosenKind in
-                    if let convertedValue = PropertyValueKind.converted(property.value, to: chosenKind) { commit(convertedValue) }
-                })) {
-                    ForEach(PropertyValueKind.allCases.filter { kind in kind == currentKind || PropertyValueKind.converted(property.value, to: kind) != nil },
-                            id: \.self) { kind in
-                        Label(kind.title, systemImage: kind.systemImage).tag(kind)
+            if let currentKind {
+                Section("Type in Every Note") {
+                    Picker("Type in Every Note", selection: Binding(get: { currentKind }, set: { chosenKind in
+                        // The kind it has already: nothing is written, the vault's choices included.
+                        guard chosenKind != currentKind else { return }
+                        controls.change(property, to: chosenKind, commit: commit)
+                    })) {
+                        ForEach(kinds(from: currentKind)) { kind in Label(kind.title, systemImage: kind.systemImage).tag(kind) }
                     }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
                 }
-                .pickerStyle(.inline)
+            }
+            if controls.moveUp != nil || controls.moveDown != nil {
+                ControlGroup {
+                    Button("Move Up", systemImage: "arrow.up") { controls.moveUp?() }.disabled(controls.moveUp == nil)
+                    Button("Move Down", systemImage: "arrow.down") { controls.moveDown?() }.disabled(controls.moveDown == nil)
+                }
             }
             Button("Remove", systemImage: "trash", role: .destructive, action: remove)
         } label: {
             label.frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    /// The kinds the value can take without losing it, the current one included; Select and Status only where the
+    /// vault's choices are kept.
+    private func kinds(from currentKind: PropertyKind) -> [PropertyKind] {
+        PropertyKind.changeable.filter { kind in
+            if kind == currentKind { return true }
+            if kind.choiceStyle != nil, controls.choices == nil { return false }
+            return PropertyValueKind.converted(property.value, to: kind.valueKind) != nil
+        }
     }
 }
 
@@ -179,6 +231,50 @@ struct PropertyPageLookValue: View {
             NoteIconImage(icon: icon, pointSize: 26).frame(width: 30, height: 30).accessibilityLabel("Emoji")
         case .cover(let name):
             Label(name, systemImage: "photo").lineLimit(1).truncationMode(.middle).accessibilityLabel("Cover, \(name)")
+        }
+    }
+}
+
+extension PropertyRow {
+    /// A property just added and left without a value goes again when its field loses the keyboard, as Notion drops an
+    /// empty new property; one written before, even empty, stays.
+    func removeIfLeftEmptyAfterAdding(isEmpty: Bool) {
+        guard let entry = phoneControls?.entry, entry.takeNewlyAdded(property.key), isEmpty else { return }
+        remove()
+    }
+
+    /// The property's Select or Status choices, kept by the vault; nil while it is text.
+    var choiceSet: PropertyChoiceSet? {
+        switch property.value {
+        case .text, .empty: suggestions?.choices?.choices(property.key)
+        case .list, .number, .checkbox, .date, .dateTime, .unsupported: nil
+        }
+    }
+
+    /// The phone's controls for a date and a checkbox: a chip that opens a calendar, which can also clear the date,
+    /// and a switch. A date property without a date gets the chip too, when the vault types it as a date.
+    static func phoneValueEditor(for property: NoteProperty, declaredType: PropertyType?, commit: @escaping (PropertyValue) -> Void) -> AnyView? {
+        switch property.value {
+        // A date the calendar cannot show, such as `2026-02-30`, stays text to fix.
+        case .date(let dateText) where dateText.isEmpty || PropertyDateText.parse(dateText) != nil:
+            AnyView(PropertyDateChip(dateText: dateText, includesTime: false, commit: commit))
+        case .dateTime(let dateText) where dateText.isEmpty || PropertyDateText.parse(dateText) != nil:
+            AnyView(PropertyDateChip(dateText: dateText, includesTime: true, commit: commit))
+        case .empty where declaredType == .date: AnyView(PropertyDateChip(dateText: nil, includesTime: false, commit: commit))
+        case .empty where declaredType == .datetime: AnyView(PropertyDateChip(dateText: nil, includesTime: true, commit: commit))
+        case .checkbox(let isChecked):
+            AnyView(Toggle(property.key, isOn: Binding(get: { isChecked }, set: { isOn in commit(.checkbox(isOn)) })).labelsHidden())
+        case .empty, .text, .list, .number, .date, .dateTime, .unsupported: nil
+        }
+    }
+
+    /// The text a value shows while the panel only shows the note; nil for values drawn the same either way (links,
+    /// lists, dates, checkboxes, nested YAML).
+    static func readOnlyText(of value: PropertyValue) -> String? {
+        switch value {
+        case .text(let text): PropertyItems.linkTarget(in: text) == nil ? text : nil
+        case .empty, .number: value.displayText
+        case .list, .checkbox, .date, .dateTime, .unsupported: nil
         }
     }
 }

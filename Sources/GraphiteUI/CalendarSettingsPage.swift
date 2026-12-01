@@ -29,12 +29,15 @@ struct CalendarSettingsActions {
 /// is asked here only when the person taps Allow.
 struct CalendarSettingsPage: View {
     let actions: CalendarSettingsActions
+    /// The vault's folder, for a phone's folder pickers; nil keeps the typed folders.
+    var vaultRoot: URL? = nil
     @State private var draft = CalendarSettings()
     @State private var savedSettings = CalendarSettings()
     @State private var eventAccess = CalendarAccess.notAsked
     @State private var reminderAccess = CalendarAccess.notAsked
     @State private var calendars: [CalendarList] = []
     @State private var reminderLists: [CalendarList] = []
+    @State private var hasLoaded = false
 
     var body: some View {
         Form {
@@ -49,18 +52,7 @@ struct CalendarSettingsPage: View {
                      + "when you ask.")
                     .formFooterAlignment()
             }
-            Section {
-                SettingsTextField(title: "Default Folder", prompt: "Location for new notes", text: $draft.defaultEventNoteFolder, submit: save)
-                ForEach(calendars) { calendar in
-                    SettingsTextField(title: calendar.title, prompt: "Default folder", text: folderBinding(forCalendarTitled: calendar.title), submit: save)
-                }
-            } header: {
-                Text("Event Notes")
-            } footer: {
-                Text("Choosing an event in the calendar panel opens its note, made the first time with the event's date, times, place "
-                     + "and attendees as properties, and named by its day and title, as “2026-11-12 Lecture”.")
-                    .formFooterAlignment()
-            }
+            eventNotesSection
             Section {
                 Picker("Send Tasks To", selection: $draft.taskListTitle) {
                     Text("Default List").tag("")
@@ -87,6 +79,37 @@ struct CalendarSettingsPage: View {
         .onDisappear(perform: save)
     }
 
+    /// Where an event's note goes: one folder for every calendar, and one for each calendar. A phone picks them from the vault.
+    private var eventNotesSection: some View {
+        Section {
+            if SettingsDevice.current == .phone, let vaultRoot {
+                SettingsFolderRow(title: "Default Folder", folder: draft.defaultEventNoteFolder, vaultRoot: vaultRoot) { folder in
+                    draft.defaultEventNoteFolder = folder
+                    save()
+                }
+                ForEach(calendars) { calendar in
+                    SettingsFolderRow(title: calendar.title, folder: draft.eventNoteFolders[calendar.title] ?? "", vaultRoot: vaultRoot,
+                                      vaultFolderName: "Default Folder") { folder in
+                        draft.eventNoteFolders[calendar.title] = folder
+                        save()
+                    }
+                }
+            } else {
+                SettingsTextField(title: "Default Folder", prompt: "Location for new notes", text: $draft.defaultEventNoteFolder, submit: save)
+                ForEach(calendars) { calendar in
+                    SettingsTextField(title: calendar.title, prompt: "Default folder", text: folderBinding(forCalendarTitled: calendar.title),
+                                      submit: save)
+                }
+            }
+        } header: {
+            Text("Event Notes")
+        } footer: {
+            Text("Choosing an event in the calendar panel opens its note, made the first time with the event's date, times, place "
+                 + "and attendees as properties, and named by its day and title, as “2026-11-12 Lecture”.")
+                .formFooterAlignment()
+        }
+    }
+
     private func accessRow(_ title: String, access: CalendarAccess, entity: CalendarStoreEntity) -> some View {
         LabeledContent(title) {
             switch access {
@@ -110,6 +133,9 @@ struct CalendarSettingsPage: View {
     }
 
     private func load() async {
+        // Once per opening of the page: coming back from a folder picker must not read the settings over a choice still being saved.
+        guard !hasLoaded else { return }
+        hasLoaded = true
         let loaded = await actions.settings()
         draft = loaded
         savedSettings = loaded

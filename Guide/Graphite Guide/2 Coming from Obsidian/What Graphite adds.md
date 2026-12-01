@@ -8,7 +8,7 @@ Graphite is a study app built around an Obsidian vault. What it adds is mostly w
 
 ## Handwriting inside notes
 
-Put the cursor where a sketch belongs and tap **Draw**. The drawing is saved as an ordinary picture (PNG, PDF or SVG) and embedded with a normal `![[embed]]`, so Obsidian shows it as an image. In Graphite it has an **Edit** button and opens again stroke by stroke. See [[Drawings in notes]].
+Put the cursor where a sketch belongs and tap **Draw** (on iPhone, **Add** › **Drawing**). The drawing is saved as an ordinary picture (PNG, PDF or SVG) and embedded with a normal `![[embed]]`, so Obsidian shows it as an image. In Graphite it has an **Edit** button and opens again stroke by stroke. See [[Drawings in notes]].
 
 ![[Every Pencil tool.png|420]]
 

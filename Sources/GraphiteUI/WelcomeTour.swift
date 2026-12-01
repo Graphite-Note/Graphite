@@ -33,7 +33,9 @@ struct FirstLaunchWelcomeTour: ViewModifier {
     func body(content: Content) -> some View {
         content
             .task {
-                guard fetchesPicturesAtLaunch, !hasBeenShown, let pack = WelcomeTourScreenshotPack.forThisPlatform else { return }
+                // The iPhone's tour draws its own pictures and fetches none.
+                guard fetchesPicturesAtLaunch, !hasBeenShown, WelcomeTour.showsScreenshots(WelcomeTourPage.pages(for: .current)),
+                      let pack = WelcomeTourScreenshotPack.forThisPlatform else { return }
                 addOns?.download(pack)
             }
             .welcomeTour(isPresented: Binding(get: { isReadyToShow && !hasBeenShown }, set: { isPresented in
@@ -44,11 +46,11 @@ struct FirstLaunchWelcomeTour: ViewModifier {
 
 extension View {
     /// Presents the welcome tour: over the whole screen on iPad and iPhone, so the
-    /// screenshots are large enough to read, and as a large sheet on the Mac.
+    /// screenshots are large enough to read, and as a large sheet on the Mac. The iPhone shows its own pages.
     func welcomeTour(isPresented: Binding<Bool>) -> some View {
         #if canImport(UIKit)
         fullScreenCover(isPresented: isPresented) {
-            WelcomeTour(pages: WelcomeTourPage.pagesOnThisPlatform)
+            WelcomeTour(pages: WelcomeTourPage.pages(for: .current))
         }
         #else
         sheet(isPresented: isPresented) {
@@ -74,6 +76,11 @@ struct WelcomeTour: View {
     }
     private var isOnLastPage: Bool { currentIndex == pages.count - 1 }
 
+    /// Whether any of the pages shows screenshots, which come from the add-on pack.
+    static func showsScreenshots(_ pages: [WelcomeTourPage]) -> Bool {
+        pages.contains { page in !page.content.screenshots.isEmpty }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             ScrollView(.horizontal) {
@@ -95,6 +102,8 @@ struct WelcomeTour: View {
             if !isOnLastPage {
                 Button("Skip") { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                    // Kept to a size that stays clear of the page under it at the largest text sizes.
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .padding(20)
             }
         }
@@ -102,7 +111,7 @@ struct WelcomeTour: View {
         .onAppear {
             if visiblePage == nil { visiblePage = pages.first }
             // The screenshots are an add-on pack: read from the copy installed with the app, or fetched.
-            if let pack = WelcomeTourScreenshotPack.forThisPlatform { addOns?.download(pack) }
+            if Self.showsScreenshots(pages), let pack = WelcomeTourScreenshotPack.forThisPlatform { addOns?.download(pack) }
         }
     }
 
@@ -147,13 +156,20 @@ private struct WelcomeTourPageDots: View {
     let showPage: (Int) -> Void
 
     var body: some View {
-        HStack(spacing: 6) {
+        // On a phone each dot takes a finger in 44 points of height and as much width as the row leaves it (44 points for up
+        // to eight pages): a 7-point dot with 6 points around it was a 19-point target (the iPhone review of 2026-12-01).
+        let isPhone = PencilToolbarStyle.isPhone
+        HStack(spacing: isPhone ? 0 : 6) {
             ForEach(0..<count, id: \.self) { index in
                 Button { showPage(index) } label: {
-                    Capsule()
+                    let dot = Capsule()
                         .fill(index == currentIndex ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary))
                         .frame(width: index == currentIndex ? 20 : 7, height: 7)
-                        .contentShape(Rectangle().inset(by: -6))
+                    if isPhone {
+                        dot.frame(width: max(index == currentIndex ? 26 : 13, count <= 8 ? 44 : 30), height: 44).contentShape(Rectangle())
+                    } else {
+                        dot.contentShape(Rectangle().inset(by: -6))
+                    }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Page \(index + 1) of \(count)")

@@ -31,7 +31,9 @@ struct WelcomeTourPageView: View {
     var body: some View {
         ScrollView(.vertical) {
             Group {
-                if isWide && !content.screenshots.isEmpty {
+                if let phonePage = content.phonePage {
+                    phoneLayout(phonePage)
+                } else if isWide && !content.screenshots.isEmpty {
                     HStack(alignment: .center, spacing: 40) {
                         words.frame(maxWidth: 400)
                         WelcomeTourScreenshots(screenshots: content.screenshots)
@@ -47,7 +49,8 @@ struct WelcomeTourPageView: View {
                 }
             }
             .padding(.horizontal, isWide ? 48 : 24)
-            .padding(.top, 52)
+            // Clear of Skip, at the top of the screen.
+            .padding(.top, content.phonePage == nil ? 52 : 60)
             .padding(.bottom, 24)
             .frame(maxWidth: .infinity, minHeight: viewportSize.height)
         }
@@ -55,6 +58,38 @@ struct WelcomeTourPageView: View {
         .onGeometryChange(for: CGSize.self) { geometry in geometry.size } action: { size in
             viewportSize = size
         }
+    }
+
+    /// An iPhone page: its picture, a shorter heading and the points, which fit one screen of a current iPhone at the
+    /// standard text size and scroll at larger ones.
+    private func phoneLayout(_ phonePage: WelcomeTourPhonePage) -> some View {
+        VStack(alignment: .leading, spacing: 22) {
+            if let picture = phonePage.picture { WelcomeTourPhonePictureView(picture: picture) } else { headingSymbol }
+            VStack(alignment: .leading, spacing: 8) {
+                Text(content.title)
+                    .font(.title.weight(.bold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                Text(content.summary)
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(content.points) { point in WelcomeTourPointRow(point: point) }
+            }
+            tryButtons
+        }
+        .frame(maxWidth: content.pointLayout.maximumStackedWidth, alignment: .leading)
+    }
+
+    private var headingSymbol: some View {
+        Image(systemName: content.systemImage)
+            .font(.system(size: 26, weight: .medium))
+            .foregroundStyle(.tint)
+            .frame(width: 52, height: 52)
+            .background(.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .accessibilityHidden(true)
     }
 
     private var words: some View {
@@ -71,12 +106,7 @@ struct WelcomeTourPageView: View {
 
     private var heading: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Image(systemName: content.systemImage)
-                .font(.system(size: 26, weight: .medium))
-                .foregroundStyle(.tint)
-                .frame(width: 52, height: 52)
-                .background(.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .accessibilityHidden(true)
+            headingSymbol
             Text(content.title)
                 .font(.largeTitle.weight(.bold))
                 .fixedSize(horizontal: false, vertical: true)

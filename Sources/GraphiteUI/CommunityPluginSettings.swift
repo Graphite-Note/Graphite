@@ -82,7 +82,8 @@ struct CommunityPluginsSettingsPage: View {
         Section {
             Button("Browse Community Plugins…", systemImage: "square.grid.2x2") { isBrowsing = true }
             HStack {
-                TextField("GitHub repository, owner/name", text: $repository)
+                TextField(SettingsDevice.current.text(onPhone: "Address on GitHub, such as author/plugin", elsewhere: "GitHub repository, owner/name"),
+                          text: $repository)
                     .autocorrectionDisabled()
                     #if canImport(UIKit)
                     .textInputAutocapitalization(.never)
@@ -96,7 +97,10 @@ struct CommunityPluginsSettingsPage: View {
         } header: {
             Text("Install")
         } footer: {
-            Text("Plugins come from Obsidian's community directory or a GitHub repository's releases. A plugin copied into .obsidian/plugins by Obsidian or another app appears here too.")
+            Text(SettingsDevice.current.text(
+                onPhone: "Plugins come from Obsidian's community directory or from GitHub. A plugin Obsidian installed in this vault appears here too.",
+                elsewhere: "Plugins come from Obsidian's community directory or a GitHub repository's releases. A plugin copied into "
+                    + ".obsidian/plugins by Obsidian or another app appears here too."))
                 .formFooterAlignment()
         }
     }

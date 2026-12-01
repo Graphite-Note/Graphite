@@ -6,7 +6,7 @@ tags:
 
 Graphite records audio or video while you take notes. The recording keeps going as you write, draw and move between notes and PDFs.
 
-1. Tap the **microphone** button at the top right (**Record Lecture**) and choose **Record Audio** or **Record Video**. On iPhone, run **Audio recorder: Start recording** in the Command Palette.
+1. Tap the **microphone** button at the top right (**Record Lecture**) and choose **Record Audio** or **Record Video**. On iPhone, tap **Find**, type `>` and run **Start Recording**.
 2. Keep working. The timer at the top shows the recording.
 3. Open the timer for **Pause**, **Resume**, **Stop and Save** or **Cancel**.
 4. The recording is saved with the open note's attachments as an ordinary `.m4a` (audio) or `.mp4` (video) file, named after the note and the time.

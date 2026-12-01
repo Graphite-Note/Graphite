@@ -5,8 +5,8 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.83
- * Date: 28/11/2026
+ * Version: 0.84
+ * Date: 01/12/2026
  */
 
 import SwiftUI
@@ -62,6 +62,9 @@ struct ReadingConfiguration: Equatable, Sendable {
     /// Whether runs of Markdown are divided into Obsidian's sections (paragraphs, lists,
     /// tables, code blocks), as a note exported to PDF is, so a page can end between them.
     var dividesMarkdownIntoSections = false
+    /// Whether embeds are drawn the phone's way: a line of two or more pictures and nothing else as a grid
+    /// (`PictureRows`), a document Graphite cannot show inside the note as a card with its name, size and Open.
+    var usesPhoneEmbeds = false
     /// The PostScript name of the note's text font when it is an installed family, which diagrams are measured
     /// and drawn in; nil for the system font (`NoteTypography.diagramFontPostScriptName`).
     var diagramFontPostScriptName: String?
@@ -112,6 +115,10 @@ indirect enum RenderedBlock: Identifiable, Sendable {
     case diagram(id: Int, diagram: ReadingDiagram)
     /// A web page in a frame of its own (`<iframe>`), shown live near the screen (`WebFrameBlock`).
     case webFrame(id: Int, frame: WebFrameEmbed)
+    /// Pictures on one line, drawn as a grid on the phone (`PictureRows`).
+    case pictureRow(id: Int, pictures: [PictureGridPicture])
+    /// A file Graphite cannot show inside a note, drawn on the phone as a card that opens it.
+    case documentCard(id: Int, path: VaultPath, location: URL)
 
     var id: String {
         switch self {
@@ -120,7 +127,7 @@ indirect enum RenderedBlock: Identifiable, Sendable {
              .webVideo(let id, _, _), .audio(let id, _, _),
              .pdf(let id, _, _, _), .transclusion(let id, _, _, _), .base(let id, _), .baseFile(let id, _, _), .missingEmbed(let id, _), .missingSection(let id, _, _), .image(let id, _, _, _, _),
              .footnotes(let id, _), .pluginCodeBlock(let id, _, _, _, _, _), .pluginSection(let id, _, _), .diagram(let id, _),
-             .webFrame(let id, _): "block-\(id)"
+             .webFrame(let id, _), .pictureRow(let id, _), .documentCard(let id, _, _): "block-\(id)"
         }
     }
 }
@@ -387,6 +394,8 @@ actor ReadingViewBuilder {
            let properties = NoteProperties.parse(frontmatter, declaredTypes: configuration.declaredPropertyTypes),
            properties.contains(where: { property in !pageLook.drawnPropertyKeys.contains(property.key.lowercased()) }) {
             rendered.append(.properties(properties, hiddenKeys: pageLook.drawnPropertyKeys))
+        } else if configuration.showsProperties, let message = ReadingUnreadableProperties.block(inFrontmatter: sourceText.substring(to: frontmatterLength)) {
+            rendered.append(message)
         }
         // References become raised numbers that link to the list of footnotes at the end.
         let readableBody = Footnotes.preparedForReadingKeepingOffsets(sourceText.substring(from: frontmatterLength)) { number in
@@ -487,7 +496,9 @@ actor ReadingViewBuilder {
     /// sections, so a plugin's change shows in the section it changed and the rest of the
     /// run stays Graphite's; a note exported to PDF is divided likewise, for its page breaks.
     private static func sectioned(_ blocks: [NotePreviewDocument.LocatedBlock], for configuration: ReadingConfiguration) -> [NotePreviewDocument.LocatedBlock] {
-        configuration.runsPluginPostProcessors || configuration.dividesMarkdownIntoSections ? NotePreviewDocument.dividedIntoSections(blocks) : blocks
+        let pictureRowsTakenOut = configuration.usesPhoneEmbeds ? PictureRows.separatingPictureRows(blocks) : blocks
+        return configuration.runsPluginPostProcessors || configuration.dividesMarkdownIntoSections
+            ? NotePreviewDocument.dividedIntoSections(pictureRowsTakenOut) : pictureRowsTakenOut
     }
 
     /// - Parameter allowsTransclusion: False exactly for the body of an embedded note, which
@@ -542,6 +553,7 @@ actor ReadingViewBuilder {
                 rendered.append(.diagram(id: identifier(), diagram: ReadingDiagram(source: source, typography: typography(for: configuration))))
             case .webFrame(let frame):
                 rendered.append(.webFrame(id: identifier(), frame: frame))
+            case .pictureRow(let embeds): rendered += try await renderPictureRow(embeds, note: note, root: root, index: index, configuration: configuration)
             }
         }
         return rendered
@@ -615,9 +627,25 @@ actor ReadingViewBuilder {
             // A PDF reaches here only when it is a Graphite drawing.
             return .image(id: identifier(), path: path, location: location, displaySize: embed.displaySize, version: configuration.drawingVersion)
         default:
+            if configuration.usesPhoneEmbeds, DocumentKind(path: path) == .other { return .documentCard(id: identifier(), path: path, location: location) }
             let imageMarkdown = embed.isWiki ? "![[\(embed.target)]]" : "![](\(embed.target))"
             return .markdown(id: identifier(), text: try await prepared(imageMarkdown, note: note, root: root, index: index, configuration: configuration))
         }
+    }
+
+    /// A line of pictures: one grid block when every picture is in the vault, else each embed
+    /// drawn on its own, a missing one saying so.
+    private func renderPictureRow(_ embeds: [EmbedReference], note: VaultPath, root: URL, index: VaultIndex,
+                                  configuration: ReadingConfiguration) async throws -> [RenderedBlock] {
+        var blocks: [RenderedBlock] = []
+        for embed in embeds {
+            blocks.append(try await renderEmbed(embed, note: note, root: root, index: index, configuration: configuration, allowsTransclusion: false))
+        }
+        let pictures = blocks.compactMap { block -> PictureGridPicture? in
+            guard case .image(_, let path, let location, _, let version) = block else { return nil }
+            return PictureGridPicture(path: path, location: location, version: version)
+        }
+        return pictures.count == blocks.count ? [.pictureRow(id: identifier(), pictures: pictures)] : blocks
     }
 
     private func embeddedNoteLink(to path: VaultPath, subpath: String?) -> RenderedBlock {
@@ -892,7 +920,7 @@ extension RenderedBlock {
         case .callout(_, _, _, _, let body), .transclusion(_, _, _, let body): body.contains { block in block.holdsReadingScrollTarget(target) }
         case .footnotes(_, let notes): notes.contains { footnote in RenderedFootnote.anchor(for: footnote.number) == target }
         case .properties, .markdown, .displayMath, .video, .audio, .pdf, .base, .baseFile, .missingEmbed, .missingSection, .image,
-             .pluginCodeBlock, .pluginSection, .diagram, .webFrame, .webVideo: false
+             .pluginCodeBlock, .pluginSection, .diagram, .webFrame, .webVideo, .pictureRow, .documentCard: false
         }
     }
 }
@@ -1026,6 +1054,8 @@ struct MarkdownPreview: View {
     var suspendReadingFollow: (() -> Void)? = nil
     /// How long a jump to a heading lets the lazy stack lay out between its scrolls.
     static let headingScrollSettlingDelay = Duration.milliseconds(80)
+    /// How long an animated jump to a heading is left to run before the stack's place is checked.
+    static let headingScrollAnimationDuration = Duration.milliseconds(450)
     /// The clock a jump to a heading waits on; a test moves it by hand.
     var headingScrollClock: any ApplicationClock = LiveApplicationClock()
     @State private var scrollPosition = ScrollPosition(y: 0)
@@ -1100,7 +1130,7 @@ struct MarkdownPreview: View {
                     let _ = blockActions.update(navigate: navigate, scrollToHeading: { anchor in
                         pendingRestorationOffset = nil
                         let target = HeadingScrollRequest.readingScrollTarget(forLinkAnchor: anchor, in: blocks)
-                        Task { await scroll(toTarget: target, scrollProxy: scrollProxy) }
+                        Task { await scroll(toTarget: target, scrollProxy: scrollProxy, isAnimated: true) }
                     }, openPDF: openPDF, updateProperties: updateProperties, toggleFold: folding?.toggle)
                     ReadingNoteBlocks(blocks: blocks, blocksVersion: blocksVersion, root: root, textSize: configuration.textSize,
                                       foldedKeys: folding?.foldedKeys, declaredPropertyTypes: configuration.declaredPropertyTypes,
@@ -1191,6 +1221,8 @@ struct MarkdownPreview: View {
             // asked to scroll before it has built anything to scroll to.
             .task(id: "\(blocks.count)-\(headingScrollRequest?.token.uuidString ?? "")") {
                 guard !blocks.isEmpty else { return }
+                // A jump asked for while the note is already shown scrolls there; one that opens the note starts there.
+                let isNoteShownAlready = hasRestoredPosition
                 // Switched from writing, or opened where it was left: the line that was at the
                 // top. A link or a search match to show wins over it.
                 if !hasRestoredPosition, let startingLocation = takeStartingLocation?() {
@@ -1215,7 +1247,7 @@ struct MarkdownPreview: View {
                 pendingRestorationOffset = nil
                 handledScrollToken = request.token
                 guard !request.anchor.isEmpty else { return }
-                await scroll(toTarget: request.readingScrollTarget(in: blocks), scrollProxy: scrollProxy)
+                await scroll(toTarget: request.readingScrollTarget(in: blocks), scrollProxy: scrollProxy, isAnimated: isNoteShownAlready)
             }
         }
         .task(id: ReadingBuildRequest(source: source, drawingVersion: configuration.drawingVersion, renderingHash: configuration.hashValueForReload,
@@ -1248,9 +1280,9 @@ struct MarkdownPreview: View {
     /// Brings a heading or footnote to the top. The lazy stack finds only its rows before it
     /// has built them, and a heading below the screen is not built yet, so the row holding
     /// the target is shown first (`bringRowToTop`); then the target inside it.
-    private func scroll(toTarget target: String, scrollProxy: ScrollViewProxy) async {
+    private func scroll(toTarget target: String, scrollProxy: ScrollViewProxy, isAnimated: Bool = false) async {
         guard let rowIdentifier = HeadingScrollRequest.readingRowIdentifier(holding: target, in: blocks),
-              await bringRowToTop(rowIdentifier, scrollProxy: scrollProxy) else { return }
+              await bringRowToTop(rowIdentifier, scrollProxy: scrollProxy, isAnimated: isAnimated) else { return }
         scrollProxy.scrollTo(target, anchor: .top)
     }
 
@@ -1273,9 +1305,15 @@ struct MarkdownPreview: View {
     /// which moves the row after each scroll, so the row is shown again until it is built and
     /// stays put, a bounded number of times. False when the view went away or the person
     /// scrolled by hand meanwhile, which wins.
-    private func bringRowToTop(_ rowIdentifier: String, scrollProxy: ScrollViewProxy) async -> Bool {
+    private func bringRowToTop(_ rowIdentifier: String, scrollProxy: ScrollViewProxy, isAnimated: Bool = false) async -> Bool {
         let handScrollCount = readingFollow.handScrollCount
-        scrollProxy.scrollTo(rowIdentifier, anchor: .top)
+        // A jump within the note scrolls there on the surface spring instead of cutting; the stack's corrections after it
+        // do not animate. Reduce Motion gives no animation, and so no wait.
+        let animation = isAnimated ? GraphiteMotion.animation(for: .surface) : nil
+        withAnimation(animation) { scrollProxy.scrollTo(rowIdentifier, anchor: .top) }
+        if animation != nil {
+            do { try await headingScrollClock.sleep(for: Self.headingScrollAnimationDuration) } catch { return false }
+        }
         var previousFrame: CGRect?
         for _ in 0..<Self.rowScrollAttemptLimit {
             do { try await headingScrollClock.sleep(for: Self.headingScrollSettlingDelay) } catch { return false }
@@ -1676,6 +1714,7 @@ extension ReadingConfiguration {
         hasher.combine(marksUnresolvedLinks)
         hasher.combine(runsPluginPostProcessors)
         hasher.combine(dividesMarkdownIntoSections)
+        hasher.combine(usesPhoneEmbeds)
         hasher.combine(diagramFontPostScriptName)
         hasher.combine(drawsCover); hasher.combine(drawsPageLook); hasher.combine(noteIconLinkPrefixes.version)
         return hasher.finalize()
@@ -1780,20 +1819,7 @@ struct ReadingBlocksView: View {
                                                   sourceTokens: readingSourceTokensByBlock[block.id])
                     .overlay(alignment: .leading) {
                         if let folding, let foldKey = entry.foldKey, entry.hasBody {
-                            let isFolded = folding.foldedKeys.contains(foldKey)
-                            Button { folding.toggle(foldKey) } label: {
-                                // 28 points, Apple's smallest comfortable touch target, centered where
-                                // the 22-point chevron was.
-                                Image(systemName: isFolded ? "chevron.right" : "chevron.down")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .frame(width: 28, height: 28)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.borderless)
-                            .tint(.secondary)
-                            .opacity(isFolded ? 1 : 0.45)
-                            .offset(x: -29)
-                            .accessibilityLabel(isFolded ? "Unfold \(text)" : "Fold \(text)")
+                            ReadingHeadingFoldButton(folding: folding, foldKey: foldKey, headingText: text)
                         }
                     }
                 let draggableHeading = heading.sectionDrag(ofBlock: block.id, from: sectionDrags)
@@ -1828,8 +1854,7 @@ struct ReadingBlocksView: View {
                 EmbeddedMediaPlayer(location: location)
             case .webVideo(_, let video, let writtenTitle):
                 WebVideoCard(video: video, writtenTitle: writtenTitle)
-            case .audio(_, let location, let name):
-                EmbeddedAudioPlayer(location: location, name: name)
+            case .audio(_, let location, let name): EmbeddedAudioPlayer(location: location, name: name)
             case .pdf(_, let path, let location, let options):
                 EmbeddedPDFViewer(location: location, startPageNumber: options.startPageNumber, height: options.height.map { height in CGFloat(height) },
                                   openInPane: { pageIndex in openPDF(path, pageIndex) })
@@ -1842,6 +1867,7 @@ struct ReadingBlocksView: View {
                 BaseFileEmbedView(path: path, viewName: viewName, openWithoutContext: { basePath in navigate(basePath.rawValue, true) })
             case .image(_, let path, let location, let displaySize, let version):
                 ReadingImageBlock(path: path, location: location, displaySize: displaySize, version: version)
+            case .pictureRow, .documentCard: PhoneEmbedBlock(block: block, navigate: navigate)
             case .footnotes(_, let notes):
                 VStack(alignment: .leading, spacing: 8) {
                     Divider().padding(.bottom, 4)
@@ -1886,6 +1912,32 @@ struct ReadingBlocksView: View {
 }
 
 /// A callout in the reading view, which opens while the word being read is inside it.
+/// The chevron before a heading of the reading view that folds its section. The section opens and closes on the
+/// control spring, its chevron turning, as a callout's does.
+private struct ReadingHeadingFoldButton: View {
+    let folding: ReadingFolding
+    let foldKey: String
+    let headingText: String
+
+    var body: some View {
+        let isFolded = folding.foldedKeys.contains(foldKey)
+        Button { withAnimation(GraphiteMotion.animation(for: .control)) { folding.toggle(foldKey) } } label: {
+            // Drawn in 28 points, centered where the 22-point chevron was, and taking a finger in 44 on a phone, its
+            // minimum (the iPhone review of 2026-12-01).
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .semibold))
+                .rotationEffect(.degrees(isFolded ? 0 : 90))
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle().inset(by: PencilToolbarStyle.isPhone ? -8 : 0))
+        }
+        .buttonStyle(.borderless)
+        .tint(.secondary)
+        .opacity(isFolded ? 1 : 0.45)
+        .offset(x: -29)
+        .accessibilityLabel(isFolded ? "Unfold \(headingText)" : "Fold \(headingText)")
+    }
+}
+
 private struct ReadingCallout<Content: View>: View {
     let type: String
     let title: String

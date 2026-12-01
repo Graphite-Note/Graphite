@@ -2,7 +2,8 @@
  * File: SearchRankingAndOrderTests.swift
  * --------------------------------------
  * Layer: Tests
- * Description: Notes lead attachments in search and Go to file, and results sorted by name sort numbers by value.
+ * Description: Notes lead attachments in search and Go to file, results sorted by name sort numbers by value, and the quick
+ *              switcher finds headings by their words.
  *
  * Authors: Bahey Shalash
  * Version: 0.1
@@ -58,6 +59,40 @@ final class SearchRankingAndOrderTests: XCTestCase {
         XCTAssertLessThan(VaultIndex.naturalSortKey("Lecture 2"), VaultIndex.naturalSortKey("Lecture 10"))
         XCTAssertEqual(VaultIndex.naturalSortKey("Note 007"), VaultIndex.naturalSortKey("Note 7"))
         XCTAssertLessThan(VaultIndex.naturalSortKey("éa"), VaultIndex.naturalSortKey("eb"))
+    }
+
+    // MARK: Headings in the quick switcher
+
+    func testTheSwitcherFindsHeadingsByTheirWordsWithoutAHash() async throws {
+        try await index.update([
+            try file("Trip.md", "# Trip\n\n## Packing list\n\n## Budget plan\n"), try file("Work.md", "# Work\n\n## Packing the release\n\n### Plan\n"),
+            try file("Other.md", "# Other\n\nPacking is only text here.\n"),
+        ], generation: "test")
+
+        let packing = try await index.quickSwitcherHeadings(for: "packing")
+        let budgetPlan = try await index.quickSwitcherHeadings(for: "plan budget")
+
+        XCTAssertEqual(Set(packing.map(\.id)), ["Trip.md#Packing list", "Work.md#Packing the release"])
+        XCTAssertEqual(packing.first?.heading, "Packing list", "The shorter heading with the word at its start leads.")
+        XCTAssertEqual(budgetPlan.map(\.heading), ["Budget plan"], "Every word must be in the heading, in any order.")
+    }
+
+    func testAHeadingRepeatedInOneNoteIsFoundOnce() async throws {
+        try await index.update([try file("Log.md", "# Log\n\n## Notes\n\ntext\n\n## Notes\n\nmore\n")], generation: "test")
+
+        let found = try await index.quickSwitcherHeadings(for: "notes")
+
+        XCTAssertEqual(found.map(\.id), ["Log.md#Notes"])
+    }
+
+    func testTheSwitcherSearchesNoHeadingsForOneLetterAndEscapesWildcards() async throws {
+        try await index.update([try file("Notes.md", "# Notes\n\n## 100% done\n\n## Plain\n")], generation: "test")
+
+        let oneLetter = try await index.quickSwitcherHeadings(for: "p")
+        let percent = try await index.quickSwitcherHeadings(for: "0%")
+
+        XCTAssertTrue(oneLetter.isEmpty)
+        XCTAssertEqual(percent.map(\.heading), ["100% done"], "A percent sign is a letter, not a wildcard.")
     }
 
     // MARK: Notes before attachments

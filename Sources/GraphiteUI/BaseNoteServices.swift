@@ -29,6 +29,9 @@ public struct BaseNoteServices {
     let vaultPropertyTypes: @MainActor () async -> [String: PropertyType]
     /// Shows a note New made: in a new tab, in the file list, and in the index.
     let showNewNote: @MainActor (VaultPath) -> Void
+    /// Turns a ```base block of a note (its YAML, and the note) into a base file beside the note, and the block into its
+    /// embed; returns what went wrong in words, or nil. Nil where the note cannot be edited from here.
+    var makeBaseFile: (@MainActor (_ yaml: String, _ note: VaultPath) async -> String?)?
 }
 
 extension BaseNoteServices {

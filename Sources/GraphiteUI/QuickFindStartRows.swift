@@ -113,4 +113,15 @@ enum PaletteSections {
     static func title(of current: String?, after previous: String?) -> String? {
         current == previous ? nil : current
     }
+
+    /// The heading to draw above each row of a list, given the rows' section titles in the list's order. Drawn from the first
+    /// row down, a section's heading is above its first row; drawn from the last row up (`isReversed`, the phone's list, whose
+    /// best match is nearest the field at the bottom), above its last, which is the first one drawn.
+    static func headings(for titles: [String?], isReversed: Bool) -> [String?] {
+        titles.indices.map { index in
+            let neighbourIndex = isReversed ? index + 1 : index - 1
+            let neighbourTitle = titles.indices.contains(neighbourIndex) ? titles[neighbourIndex] : nil
+            return title(of: titles[index], after: neighbourTitle)
+        }
+    }
 }

@@ -4,10 +4,10 @@
  * Layer: UI
  * Description: The system pickers a note takes pictures and files from (Photos, Files, the camera and the document
  *              scanner), each saving what was picked in the vault's attachment folder and embedding it at the cursor,
- *              several at a time in the order they were picked.
+ *              several at a time in the order they were picked; several photos on the phone on one line, its grid.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 01/12/2026
  */
 
@@ -30,6 +30,9 @@ struct NoteAttachmentImport: ViewModifier {
     let saveScan: @MainActor (ScannedDocumentPDF, Date) async -> Void
     let reportError: @MainActor (any Error) -> Void
     let reportMessage: @MainActor (String) -> Void
+    /// Saves several pictures as attachments of the note, embedded on one line at the cursor (the phone's grid,
+    /// `PictureRows`); how many were saved. Nil where each picture goes on a line of its own (the iPad and the Mac).
+    var savePictureRow: (@MainActor ([PickedPicture]) async -> Int)? = nil
     @State private var pickedPhotos: [PhotosPickerItem] = []
     /// Counts the pickings that landed in the note, for the haptic.
     @State private var insertionCount = 0
@@ -70,16 +73,33 @@ struct NoteAttachmentImport: ViewModifier {
     }
 
     private func insertPickedPhotos(_ items: [PhotosPickerItem]) async {
+        // Several photos on the phone land on one line, its grid; one photo, or elsewhere, each on a line of its own.
+        if items.count >= PictureRows.minimumPictureCount, let savePictureRow {
+            var pictures: [PickedPicture] = []
+            for item in items {
+                do {
+                    if let picture = try await Self.picture(from: item) { pictures.append(picture) }
+                } catch { reportError(error) }
+            }
+            if await savePictureRow(pictures) > 0 { insertionCount += 1 }
+            return
+        }
         var insertedCount = 0
         for item in items {
             do {
-                guard let data = try await item.loadTransferable(type: Data.self) else { continue }
-                let type = item.supportedContentTypes.first { type in type.conforms(to: .image) }
-                let fileExtension = type.flatMap { type in type == .heic || type == .heif ? "jpg" : type.preferredFilenameExtension } ?? "jpg"
-                if await saveAttachment(data, WorkspaceModel.pastedImageStem(), fileExtension == "jpeg" ? "jpg" : fileExtension) { insertedCount += 1 }
+                guard let picture = try await Self.picture(from: item) else { continue }
+                if await saveAttachment(picture.data, picture.stem, picture.fileExtension) { insertedCount += 1 }
             } catch { reportError(error) }
         }
         if insertedCount > 0 { insertionCount += 1 }
+    }
+
+    /// A picked photo's bytes, named as a pasted image is, with its type's extension.
+    @MainActor private static func picture(from item: PhotosPickerItem) async throws -> PickedPicture? {
+        guard let data = try await item.loadTransferable(type: Data.self) else { return nil }
+        let type = item.supportedContentTypes.first { type in type.conforms(to: .image) }
+        let fileExtension = type.flatMap { type in type == .heic || type == .heif ? "jpg" : type.preferredFilenameExtension } ?? "jpg"
+        return PickedPicture(data: data, stem: WorkspaceModel.pastedImageStem(), fileExtension: fileExtension == "jpeg" ? "jpg" : fileExtension)
     }
 
     /// The scanner that Scan Document asks for; the PDF it makes is saved as the note's

@@ -25,7 +25,7 @@ This is how the lecture note that holds it looks on iPad, with the drawing's **E
 ## Draw one
 
 1. While writing, put the cursor where the drawing should go.
-2. Tap **Draw**, in the toolbar or in the bar above the keyboard. With Apple Pencil you can also double-tap or squeeze it (Settings › Pencil Drawings › **Double-Tap or Squeeze to Draw in Notes**).
+2. Tap **Draw**, in the toolbar or in the bar above the keyboard (on iPhone, **Add** › **Drawing**). With Apple Pencil you can also double-tap or squeeze it (Settings › Pencil Drawings › **Double-Tap or Squeeze to Draw in Notes**).
 3. Draw. The canvas is as wide as the note and grows downward as you write.
 4. Tap **Insert**. Graphite saves the drawing in the attachments folder and embeds it where the cursor was. **Cancel** leaves the note as it was.
 

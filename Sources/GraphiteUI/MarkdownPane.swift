@@ -63,6 +63,32 @@ struct MarkdownPane: View {
     private var noteTextSize: Double { GraphitePreferences.noteTextSize(Double(workspace.noteBaseFontSize), for: dynamicTypeSize) }
     private var isEditing: Bool { viewMode != .reading }
 
+    /// Live Preview or Source: the note's UIKit or AppKit text view and what floats over it.
+    @ViewBuilder private var noteEditor: some View {
+        NativeMarkdownEditor(session: session, configuration: editorConfiguration, environment: livePreviewEnvironment,
+                             headingScrollRequest: document.headingScrollRequest, actions: editorActionsWithSlashCommands,
+                             retention: workspace.markdownEditorRetention, retentionOwner: document,
+                             readAloudRange: workspace.readAloud?.highlight(in: session.path),
+                             followsReading: workspace.readAloud?.shouldFollow(session.path) ?? false,
+                             suspendReadingFollow: { workspace.readAloud?.suspendFollowing(in: session.path.rawValue) },
+                             readAloudHooks: readAloudHooks, contextMenu: editorContextMenuActions,
+                             keyCommandTable: workspace.keyboardShortcuts.editorKeyCommands) { target, isWiki in
+            follow(target, isWiki: isWiki)
+        }
+        .offeringNoteAdditions(noteAdditions)
+        // The suggestions change at every keystroke; only this overlay reads them.
+        .overlay(alignment: .topLeading) { CompletionPopupOverlay(model: session.completion) }
+        #if os(iOS)
+        // Under the phone's glass bars, as the reading view is: a hidden bottom bar leaves no blank band.
+        .runningUnderPhoneBars(isCompactWidth: isCompactWidth)
+        .modifier(FloatingUndoRedo(availability: session.undoAvailability, isEditing: isEditing, isCompactWidth: isCompactWidth))
+        #endif
+        .onAppear { session.completion.suggest(from: workspace, for: session) }
+        // The pane stays when the tab shows another note; its editor does not, so the
+        // editor kept for that note (`MarkdownEditorRetention`) comes back.
+        .id(ObjectIdentifier(session))
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             banner
@@ -97,26 +123,7 @@ struct MarkdownPane: View {
                 // The pane stays when the tab shows another note; its reading view does not.
                 .id(ObjectIdentifier(session))
             } else {
-                NativeMarkdownEditor(session: session, configuration: editorConfiguration, environment: livePreviewEnvironment,
-                                     headingScrollRequest: document.headingScrollRequest, actions: editorActionsWithSlashCommands,
-                                     retention: workspace.markdownEditorRetention, retentionOwner: document,
-                                     readAloudRange: workspace.readAloud?.highlight(in: session.path),
-                                     followsReading: workspace.readAloud?.shouldFollow(session.path) ?? false,
-                                     suspendReadingFollow: { workspace.readAloud?.suspendFollowing(in: session.path.rawValue) },
-                                     readAloudHooks: readAloudHooks, contextMenu: editorContextMenuActions,
-                                     keyCommandTable: workspace.keyboardShortcuts.editorKeyCommands) { target, isWiki in
-                    follow(target, isWiki: isWiki)
-                }
-                .offeringNoteAdditions(noteAdditions)
-                #if os(iOS)
-                .modifier(FloatingUndoRedo(availability: session.undoAvailability, isEditing: isEditing, isCompactWidth: isCompactWidth))
-                #endif
-                // The suggestions change at every keystroke; only this overlay reads them.
-                .overlay(alignment: .topLeading) { CompletionPopupOverlay(model: session.completion) }
-                .onAppear { session.completion.suggest(from: workspace, for: session) }
-                // The pane stays when the tab shows another note; its editor does not, so the
-                // editor kept for that note (`MarkdownEditorRetention`) comes back.
-                .id(ObjectIdentifier(session))
+                noteEditor
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -130,8 +137,11 @@ struct MarkdownPane: View {
         }
         // The theme's page color behind the note, in both views; Graphite's own without a theme.
         .background { pageBackground }
-        // Under the title, as a PDF shows its page there, rather than over the note's text.
-        .modifier(WordCountDisplay(session: session, isShown: preferences.isEnabled(.wordCount) && isFocused,
+        // Under the title, as a PDF shows its page there, rather than over the note's text. Not on a phone in a compact
+        // width: Back, Files, Add, the three views and ••• leave the title no room, and a clipped count read as broken
+        // letters (2026-12-02).
+        .modifier(WordCountDisplay(session: session,
+                                   isShown: preferences.isEnabled(.wordCount) && isFocused && !(isCompactWidth && PencilToolbarStyle.isPhone),
                                    isCompactWidth: isCompactWidth))
         .toolbar { if isFocused { toolbarContent } }
         #if os(macOS)
@@ -194,7 +204,8 @@ struct MarkdownPane: View {
         }
         .modifier(attachmentImport)
         .sheet(isPresented: $noteState.showsLinkPicker) { LinkPicker(workspace: workspace, notePath: session.path) { link in session.insert(link) } }
-        .modifier(NoteIconPickerPresentation(request: $noteState.iconPickerRequest, setIcon: session.setIcon) { error in workspace.errorMessage.report(error) })
+        .modifier(NoteIconPickerPresentation(request: $noteState.iconPickerRequest, setIcon: session.setIcon,
+                                             choosePicture: noteAdditions?.chooseIconPicture) { error in workspace.errorMessage.report(error) })
         .modifier(notebookInsertion)
     }
 
@@ -209,7 +220,9 @@ struct MarkdownPane: View {
                                  await workspace.insertScannedDocument(scan, scannedAt: scannedAt, into: session)
                              },
                              reportError: { [workspace] error in workspace.errorMessage.report(error) },
-                             reportMessage: { [workspace] message in workspace.errorMessage = message })
+                             reportMessage: { [workspace] message in workspace.errorMessage = message },
+                             savePictureRow: SettingsDevice.current != .phone ? nil
+                                 : { [workspace, session] pictures in await workspace.savePictureRow(pictures, into: session) })
     }
 
     /// The New Notebook sheet that Insert › New Notebook asks for.
@@ -249,16 +262,14 @@ struct MarkdownPane: View {
                              } ?? false,
                              pluginCodeBlockLanguages: workspace.communityPlugins.codeBlockLanguages,
                              runsPluginPostProcessors: workspace.communityPlugins.runsMarkdownPostProcessors,
-                             marksUnresolvedLinks: workspace.noteTheme != nil,
+                             marksUnresolvedLinks: workspace.noteTheme != nil, usesPhoneEmbeds: SettingsDevice.current == .phone,
                              diagramFontPostScriptName: workspace.noteTypography.diagramFontPostScriptName,
                              drawsCover: drawsCovers, drawsPageLook: preferences.isEnabled(.pageLook),
                              noteIconLinkPrefixes: noteIcons?.linkPrefixes ?? .none)
     }
 
-    /// Covers are drawn while the core plugin is on, on a phone only when Settings › Appearance › Covers on iPhone is.
-    private var drawsCovers: Bool {
-        preferences.isEnabled(.pageLook) && (SettingsDevice.current != .phone || preferences.showsCoversOnPhone)
-    }
+    /// Covers are drawn while the core plugin is on, on a phone as everywhere else.
+    private var drawsCovers: Bool { preferences.isEnabled(.pageLook) }
 
     /// The note's name above its text, without `.md` as Obsidian and Notion write a page's title, whatever Settings ›
     /// Files and Links › Show File Extensions says for the tab and the file list.
@@ -287,7 +298,7 @@ struct MarkdownPane: View {
     private var pageBackground: some View {
         // The clear view stays when the theme has no page color, so the pickers always have a view to present from.
         ZStack { Color.clear; NoteThemeBackground(theme: workspace.noteTheme) }
-            .modifier(NoteCoverPicking(source: $noteState.coverSource, destination: workspace.coverDestination(for: session)))
+            .modifier(NoteCoverPicking(source: $noteState.coverSource, destination: workspace.coverDestination(for: session, purpose: noteState.picturePurpose)))
     }
 
     /// How the reading view's Properties panel writes a change; nil makes it read-only. On the phone the reading view
@@ -297,19 +308,25 @@ struct MarkdownPane: View {
         return { [session] properties in session.replaceProperties(properties) }
     }
 
-    /// The phone's Add Emoji, Add Cover and Add Details under the title, and Change and Remove on the icon's and the
-    /// cover's rows, in Live Preview and Source mode; nil elsewhere, and while properties or icons are turned off.
+    /// The phone's Add Property under a new note's title, the Add Property sheet's Icon and Cover, and Change and Remove
+    /// on the icon and the cover, in Live Preview and Source mode; nil elsewhere, and while properties or icons are off.
     private var noteAdditions: NoteAdditionActions? {
         guard SettingsDevice.current == .phone, isEditing, preferences.isEnabled(.properties), preferences.isEnabled(.pageLook) else { return nil }
-        return NoteAdditionActions(
+        var actions = NoteAdditionActions(
             addEmoji: { noteState.iconPickerRequest = NoteIconPickerRequest(currentIcon: NoteIconEditing.icon(in: session.text)) },
-            addCover: { source in noteState.coverSource = source },
+            addCover: { source in noteState.picturePurpose = .cover; noteState.coverSource = source },
             removeCover: { [session, workspace] in
                 do { try session.setCover(nil) } catch { workspace.errorMessage.report(error) }
             },
             addDetails: { [session] in
                 if session.viewMode == .livePreview { session.beginAddingPropertyInPanel() } else { session.beginTypingPropertyInSource() }
             })
+        // The cover and the icon drawn above the title in Live Preview (`NotePageHeader`).
+        actions.removeIcon = { [session, workspace] in do { try session.setIcon(nil) } catch { workspace.errorMessage.report(error) } }
+        actions.chooseIconPicture = { source in noteState.picturePurpose = .icon; noteState.coverSource = source }
+        actions.setCoverPosition = { [session, workspace] focus in do { try session.setCoverPosition(focus) } catch { workspace.errorMessage.report(error) } }
+        actions.findPicture = { [workspace, path = session.path] source in await workspace.notePicture(source, from: path) }
+        return actions
     }
 
     /// The editor toolbar's buttons that need this pane.
@@ -317,6 +334,7 @@ struct MarkdownPane: View {
         var actions = EditorActions()
         actions.attach = { noteState.showsAttachmentPicker = true }
         actions.choosePhoto = { noteState.showsPhotoPicker = true }
+        actions.offersBase = preferences.isEnabled(.bases)
         #if canImport(UIKit)
         if Self.canTakePhotos { actions.takePhoto = { noteState.showsCamera = true } }
         if DocumentScanner.isSupported { actions.scanDocument = { noteState.showsDocumentScanner = true } }
@@ -426,12 +444,17 @@ struct MarkdownPane: View {
     }
     #endif
 
+    /// Runs the phone's Add entries from a `/` list or the reading view.
+    private func addEntryRunner(actions paneActions: EditorActions) -> NoteAddEntryRunner {
+        NoteAddEntryRunner(session: session, actions: paneActions, run: { command in run(command) }, editingMode: workspace.defaultEditingMode)
+    }
+
     /// The entries a `/` lists in the note, made from this pane as it is now; nil while Slash
     /// Commands is off. The editor keeps them (`EditorActions.slashCommands`).
     private func makeSlashCommands(editorActions paneActions: EditorActions) -> SlashCommandSource? {
         guard preferences.isEnabled(.slashCommands) else { return nil }
         let windowCommands = windowPaletteCommands
-        let menus = SlashCommandSource.NoteMenus(
+        var menus = SlashCommandSource.NoteMenus(
             actions: editorContextMenuActions,
             entries: { actions in EditorContextMenuContent.slashMenuEntries(actions: actions, editorActions: paneActions) },
             commandEdit: { [workspace] command, text, selection in
@@ -439,6 +462,8 @@ struct MarkdownPane: View {
                                      indentUnit: workspace.vaultSettings.indentUnit, tabSize: workspace.vaultSettings.tabSize)
             },
             noteText: { [session] in session.text as NSString })
+        // On the phone a `/` lists the Add button's entries first, as the Add button shows them.
+        if SettingsDevice.current == .phone { menus.listAddEntriesFirst(addEntryRunner(actions: paneActions)) }
         return SlashCommandSource(menus: menus, paletteCommands: { windowCommands?.commands() ?? [] })
     }
 
@@ -461,7 +486,8 @@ struct MarkdownPane: View {
             colors: preferences.isEnabled(.colors) ? preferences.colorPalette : nil,
             insertColor: { hex, placeholder in insertColor(hex: hex, placeholder: placeholder) },
             linkToNote: { noteState.showsLinkPicker = true },
-            template: openTemplatePicker)
+            template: openTemplatePicker,
+            offersBase: preferences.isEnabled(.bases))
     }
 
     /// What Live Preview's rendered blocks need; nil in Source mode.
@@ -496,7 +522,7 @@ struct MarkdownPane: View {
             // Read when a callout or table is drawn, never in a view's body, so typing does not draw them again.
             noteText: { [session] in session.text },
             toggleTask: { [session] location in session.toggleTask(at: location) },
-            tagSearch: tagSearch, noteSnapshots: noteSnapshots)
+            tagSearch: tagSearch, noteSnapshots: noteSnapshots, newTableCellEditing: session.newTableCellEditing)
     }
 
     /// Shows the notes with a tag in the sidebar's search, which a tag in the note opens.
@@ -582,6 +608,7 @@ struct MarkdownPane: View {
                 }
                 #endif
                 if usesThreeWayViewControl {
+                    if viewMode == .reading { NoteReadingAddMenu(runner: addEntryRunner(actions: editorActions)) }
                     NoteViewModeControl(mode: viewMode) { newMode in viewMode = newMode }
                 } else {
                     DocumentModeToggle(isWriting: isWritingBinding)
@@ -599,7 +626,7 @@ struct MarkdownPane: View {
         // bar has no room for, so there is one such menu, also on iPhone Duo's side bar.
         // Its icons take the tint of the items themselves: the column's accent, faint on the menu's
         // material in the dark, reached them past the bar's own (HUNT-280).
-        ToolbarOverflowMenu { moreMenuItems.tint(.primary) }
+        ToolbarOverflowMenu { noteMenuItems.tint(.primary) }
         #endif
     }
 
@@ -672,11 +699,13 @@ struct MarkdownPane: View {
         if workspace.isRecordingInAnyWindow { Text("Finish recording to read aloud.") }
     }
 
-    /// The note's view, and its line width while it is read, when there is no Format menu.
+    /// The note's view, and its line width while it is read, when there is no Format menu. A phone has the three views
+    /// in its navigation bar (`NoteViewModeControl`) and Page Width beside Format and Insert in every view.
     @ViewBuilder private var viewChoices: some View {
-        // A phone has the three views in its navigation bar (`NoteViewModeControl`), so the menu does not repeat them.
-        if !usesThreeWayViewControl { viewPicker }
-        if !isEditing { lineWidthPicker }
+        if !usesThreeWayViewControl {
+            viewPicker
+            if !isEditing { lineWidthPicker }
+        }
     }
 
     @ViewBuilder private var viewPicker: some View {
@@ -705,11 +734,33 @@ struct MarkdownPane: View {
         Button("Save Now", menuSymbol: "square.and.arrow.down") { Task { try? await session.save() } }
     }
 
+    /// The phone's note menu (`PhoneNoteMoreMenu`: one screen, one level of submenus), else the More menu.
+    @ViewBuilder private var noteMenuItems: some View {
+        if isCompactWidth && PencilToolbarStyle.isPhone {
+            PhoneNoteMoreMenu(isEditing: isEditing,
+                commands: workspace.phoneNoteMenuCommands(for: session, rename: renameDocument) { showsLinksInspector = true },
+                addProperty: { session.beginAddingProperty(editingMode: workspace.defaultEditingMode) },
+                menuEntries: { PhoneNoteMenuEntries(actions: editorContextMenuActions, editorActions: editorActions) }) { readAloudMenu }
+        } else {
+            moreMenuItems
+        }
+    }
+
+    /// The More menu of an iPad, a Mac, and an iPad window as narrow as a phone.
     @ViewBuilder private var moreMenuItems: some View {
         if workspace.readAloud != nil { readAloudMenu }
         viewChoices
+        // The phone's first level: the name field of a new property, with the keyboard (Obsidian's "Add file property").
+        if isCompactWidth, preferences.isEnabled(.properties) {
+            Button("Add Property", menuSymbol: "list.bullet.rectangle") { session.beginAddingProperty(editingMode: workspace.defaultEditingMode) }
+        }
         #if canImport(UIKit)
-        if isEditing {
+        if usesThreeWayViewControl {
+            // A phone's menu keeps the same entries whether the note is written or read.
+            PhoneNoteMenuWritingEntries(isEditing: isEditing, lineWidth: { [workspace] changes in workspace.lineWidthBinding(changes: changes) }) {
+                formatMenuItems
+            } insert: { insertMenuItems } draw: { drawButton }
+        } else if isEditing {
             Section {
                 Menu("Format", systemImage: "textformat") {
                     formatMenuItems
@@ -1027,22 +1078,5 @@ private struct LinkPicker: View {
             }
         }
         .sheetMinimumSize(width: 340, height: 450)
-    }
-}
-
-/// Link suggestions over the note, next to the cursor. A view of its own: read in the pane's
-/// body, the suggestions, which change at every keystroke, rebuilt the whole pane.
-private struct CompletionPopupOverlay: View {
-    let model: CompletionModel
-
-    var body: some View {
-        if model.isVisible {
-            GeometryReader { geometry in
-                let placement = CompletionPopupPlacement(caret: model.caretRect, paneSize: geometry.size, itemCount: model.items.count)
-                CompletionPopup(model: model, height: placement.frame.height)
-                    .offset(x: placement.frame.minX, y: placement.frame.minY)
-            }
-            .transition(.opacity)
-        }
     }
 }

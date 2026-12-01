@@ -172,7 +172,6 @@ final class NotionLookHostedTests: XCTestCase {
         let device = try IsolatedWorkspaceDevice.make(for: self)
         let workspace = device.makeWorkspace()
         workspace.preferences.library.presentation = .list
-        workspace.preferences.showsCoversOnPhone = true
         try await workspace.openFolderAsVault(try makeVault(webIcon: webServer.address("/icons/clock_gray.svg")))
         try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.hasCompletedIndexScan && !workspace.isIndexing }
         _ = await workspace.open(try VaultPath("Course hub.md"), placement: .currentTab)

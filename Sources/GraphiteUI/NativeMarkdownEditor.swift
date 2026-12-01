@@ -39,7 +39,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
     var contextMenu: EditorContextMenuActions?
     /// The vault's editing shortcuts.
     var keyCommandTable: EditorKeyCommandTable
-    /// The phone's Add Emoji, Add Cover and Add Details under the title; nil shows no row (`offeringNoteAdditions`).
+    /// The phone's Add Property under a new note's title, and its cover and icon; nil shows neither (`offeringNoteAdditions`).
     var noteAdditions: NoteAdditionActions?
     @Environment(\.linkPreviews) private var linkPreviews
 
@@ -192,12 +192,18 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
     func updateUIView(_ container: MarkdownEditorContainerView, context: Context) {
         let coordinator = context.coordinator
+        let covered = context.environment.phoneBarsCoveredInsets
+        let coveredByPhoneBars = UIEdgeInsets(top: covered.top, left: 0, bottom: covered.bottom, right: 0)
         guard let textView = container.textViewShownHere else {
             // An earlier view of this note still shows the text view; this view's state
             // reaches the editor when the text view moves here.
-            container.updateWhenTextViewArrives = { [self] arrivedTextView in update(arrivedTextView, coordinator: coordinator) }
+            container.updateWhenTextViewArrives = { [self] arrivedTextView in
+                arrivedTextView.phoneBars.covered = coveredByPhoneBars
+                update(arrivedTextView, coordinator: coordinator)
+            }
             return
         }
+        textView.phoneBars.covered = coveredByPhoneBars
         update(textView, coordinator: coordinator)
     }
 
@@ -798,6 +804,10 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
         /// Hands pastes and drops to the pane's actions, remembering where each asked to go.
         func updateInsertionHandlers(of textView: MarkdownTextView) {
+            session.newTableCellEditing.revealTable = { [weak self, weak textView] in
+                guard let self, let textView else { return }
+                keepSelectionVisible(in: textView)
+            }
             textView.insertAttachment = actions.insertAttachment == nil ? nil : { [weak self] data, stem, fileExtension, request in
                 guard let self, let insertAttachment = self.actions.insertAttachment else { return }
                 self.pendingInsertionRequests.remember(request)
@@ -1044,8 +1054,19 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             default:
                 guard let edit = MarkdownEditing.edit(for: command, in: currentSource(of: textView), selection: textView.selectedRange,
                                                       indentUnit: configuration.editingBehavior.indentUnit, tabSize: configuration.editingBehavior.tabSize) else { return }
-                perform(edit, in: textView)
+                perform(edit, for: command, in: textView)
             }
+        }
+
+        /// Makes a command's edit. The phone's Add › Table in Live Preview shows the table as its grid at once, its first cell
+        /// edited there, and scrolls so the line below the table stays above the keyboard.
+        private func perform(_ edit: MarkdownTextEdit, for command: EditorCommand, in textView: UITextView) {
+            guard case .insertTable = command else { return perform(edit, in: textView) }
+            let gridEdit = session.newTableCellEditing.gridInsertion(edit, in: currentSource(of: textView), mode: isLivePreview ? .livePreview : .source)
+            perform(gridEdit, in: textView)
+            guard gridEdit != edit else { return }
+            textView.layoutIfNeeded()
+            keepSelectionVisible(in: textView)
         }
 
         /// Scrolls only when the cursor is outside the visible part of the note.
@@ -1748,8 +1769,13 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 guard let self, let textView else { return }
                 self.toggleFold(key, in: textView)
             }
-            let chevron = UIButton(type: .system, primaryAction: toggle)
+            let chevron = OutsetHitButton(type: .system, primaryAction: toggle)
             chevron.tintColor = .secondaryLabel
+            // On the phone the chevron takes a tap a little outside its frame, mostly in the margin before it.
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                chevron.hitOutset = UIEdgeInsets(top: PhoneTapTargets.chevronVerticalReach, left: PhoneTapTargets.chevronLeadingReach,
+                                                 bottom: PhoneTapTargets.chevronVerticalReach, right: PhoneTapTargets.chevronTrailingReach)
+            }
             let ellipsis = UIButton(type: .system, primaryAction: toggle)
             ellipsis.setTitle("…", for: .normal)
             ellipsis.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
@@ -1854,7 +1880,9 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             guard let textView = gestureRecognizer.view as? UITextView else { return false }
             let point = gestureRecognizer.location(in: textView)
             if gestureRecognizer === linkPressRecognizer { return link(at: point, in: textView) != nil }
-            return taskCheckboxRange(at: point, in: textView) != nil || link(at: point, in: textView) != nil
+            // On the phone a tap a little outside a checkbox or a link reaches it too (`PhoneTapTargets`).
+            return (taskCheckboxRange(at: point, in: textView) ?? nearbyTaskCheckboxRange(at: point, in: textView)) != nil
+                || (link(at: point, in: textView) ?? nearbyLink(at: point, in: textView)) != nil
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { false }
@@ -1862,10 +1890,13 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
             guard let textView = recognizer.view as? UITextView else { return }
             let point = recognizer.location(in: textView)
-            if let checkboxRange = taskCheckboxRange(at: point, in: textView) {
+            if let checkboxRange = taskCheckboxRange(at: point, in: textView) ?? nearbyTaskCheckboxRange(at: point, in: textView) {
+                // Measured before the edit, which lays the line out again.
+                let drawnCheckbox = drawnRect(of: checkboxRange, in: textView).map(PhoneTapTargets.drawnCheckbox(inMarkup:))
                 toggleTask(checkboxRange, in: textView)
                 taskHaptics(for: textView).play(.commit, at: point)
-            } else if let link = link(at: point, in: textView) {
+                if let drawnCheckbox { TaskTickAnimation.play(in: textView, over: drawnCheckbox) }
+            } else if let link = link(at: point, in: textView) ?? nearbyLink(at: point, in: textView) {
                 switch link {
                 case .note(let target, let isWiki):
                     // ⌘ opens the link in a new tab, ⌥⌘ beside the note and ⇧⌥⌘ in a new window, as in Obsidian.
@@ -1883,6 +1914,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         }
 
         /// The `[ ]` or `[x]` under the finger on a line whose checkbox is drawn.
+        /// On the phone a tap beside the box reaches it through `nearbyTaskCheckboxRange`, the one rule for the larger area.
         private func taskCheckboxRange(at point: CGPoint, in textView: UITextView) -> NSRange? {
             guard isLivePreview, canStyle(textView), let position = textView.closestPosition(to: point) else { return nil }
             let characterIndex = textView.offset(from: textView.beginningOfDocument, to: position)
@@ -1892,6 +1924,44 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             let lineRange = source.lineRange(for: NSRange(location: characterIndex, length: 0))
             if let revealedMarkup, revealedMarkup.showsLineMarker(at: lineRange.location) { return nil }
             return LivePreviewTapTargets.taskCheckboxRange(at: characterIndex, in: source)
+        }
+
+        /// On the phone, a checkbox whose tap area (`PhoneTapTargets.checkboxArea`, 44 points tall) holds a tap that landed
+        /// beside it: on its hidden list mark, in the margin before it, or between two tasks. The area is measured around the
+        /// box, so a tap in a nested task's indentation outside it places the cursor.
+        private func nearbyTaskCheckboxRange(at point: CGPoint, in textView: UITextView) -> NSRange? {
+            guard UIDevice.current.userInterfaceIdiom == .phone, isLivePreview, canStyle(textView) else { return nil }
+            let source = currentSource(of: textView)
+            for probe in [point] + PhoneTapTargets.neighbouringPoints(of: point) {
+                guard let position = textView.closestPosition(to: probe) else { continue }
+                let characterIndex = textView.offset(from: textView.beginningOfDocument, to: position)
+                guard characterIndex <= source.length else { continue }
+                let lineStart = source.lineRange(for: NSRange(location: characterIndex, length: 0)).location
+                if let revealedMarkup, revealedMarkup.showsLineMarker(at: lineStart) { continue }
+                // The box is drawn over its `[ ]`, which may take no width of its own (`drawnCheckbox` then makes it a square).
+                guard let marker = LivePreviewTapTargets.taskMarker(onLineOf: characterIndex, in: source),
+                      let markup = drawnRect(of: marker, in: textView),
+                      PhoneTapTargets.isOnCheckbox(point, drawnInMarkup: markup) else { continue }
+                return marker
+            }
+            return nil
+        }
+
+        /// On the phone, a link that a tap missed by a few points to either side (`PhoneTapTargets.linkSideReach`).
+        private func nearbyLink(at point: CGPoint, in textView: UITextView) -> LinkInText? {
+            guard UIDevice.current.userInterfaceIdiom == .phone, isLivePreview else { return nil }
+            for offset in [-PhoneTapTargets.linkSideReach, PhoneTapTargets.linkSideReach] {
+                if let link = link(at: CGPoint(x: point.x + offset, y: point.y), in: textView) { return link }
+            }
+            return nil
+        }
+
+        /// Where characters of the note are drawn, in the text view's coordinates.
+        private func drawnRect(of range: NSRange, in textView: UITextView) -> CGRect? {
+            guard let start = textView.position(from: textView.beginningOfDocument, offset: range.location),
+                  let end = textView.position(from: start, offset: range.length), let textRange = textView.textRange(from: start, to: end) else { return nil }
+            let rect = textView.firstRect(for: textRange)
+            return rect.isNull || rect.isInfinite || rect.height <= 0 ? nil : rect
         }
 
         /// The haptics of a tap that ticks a task, made for the text view the first time.
@@ -2044,6 +2114,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 fragment = laidOutFragment
             }
             let targetOffset = fragment.layoutFragmentFrame.minY + textView.textContainerInset.top - 12 + pinnedHeading.distanceIntoLine
+                - textView.adjustedContentInset.top
             let clampedOffset = min(max(-textView.adjustedContentInset.top, targetOffset), maximumContentOffset(of: textView, layoutManager: textLayoutManager))
             if abs(textView.contentOffset.y - clampedOffset) > 1 {
                 textView.setContentOffset(CGPoint(x: textView.contentOffset.x, y: clampedOffset), animated: false)
@@ -2084,12 +2155,14 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         /// scrolled. Properties taller than the window are one line of the text with their space in
         /// it, so this is the place within them; going back to the line alone went to their start.
         private func topLine(of textView: UITextView) -> (location: Int, distanceIntoLine: CGFloat)? {
-            let probeY = textView.contentOffset.y + 12 + Self.scrollAlignmentAllowance - textView.textContainerInset.top
+            // The view's top is the line under the navigation bar where the phone's text runs under it.
+            let visibleTop = textView.contentOffset.y + textView.adjustedContentInset.top
+            let probeY = visibleTop + 12 + Self.scrollAlignmentAllowance - textView.textContainerInset.top
             guard textView.window != nil, textView.contentOffset.y > -textView.adjustedContentInset.top + 1, let textLayoutManager = textView.textLayoutManager,
                   let fragment = textLayoutManager.textLayoutFragment(for: CGPoint(x: 0, y: probeY)),
                   let manager = textLayoutManager.textContentManager else { return nil }
             let location = manager.offset(from: manager.documentRange.location, to: fragment.rangeInElement.location)
-            let distance = textView.contentOffset.y - (fragment.layoutFragmentFrame.minY + textView.textContainerInset.top - 12)
+            let distance = visibleTop - (fragment.layoutFragmentFrame.minY + textView.textContainerInset.top - 12)
             return (location, distance > Self.scrollAlignmentAllowance ? distance : 0)
         }
 
@@ -2102,7 +2175,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             // Positions before the heading must be real, not estimated, for the jump to land.
             textLayoutManager.ensureLayout(for: precedingRange)
             guard let fragment = textLayoutManager.textLayoutFragment(for: location) else { return }
-            let targetOffset = fragment.layoutFragmentFrame.minY + textView.textContainerInset.top - 12 + distanceIntoLine
+            let targetOffset = fragment.layoutFragmentFrame.minY + textView.textContainerInset.top - 12 + distanceIntoLine - textView.adjustedContentInset.top
             let maximumOffset = maximumContentOffset(of: textView, layoutManager: textLayoutManager)
             textView.setContentOffset(CGPoint(x: textView.contentOffset.x, y: min(max(-textView.adjustedContentInset.top, targetOffset), maximumOffset)), animated: false)
             textView.setNeedsLayout()

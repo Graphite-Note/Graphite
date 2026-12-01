@@ -140,6 +140,10 @@ struct PropertySuggestionLookup {
     let type: @MainActor (_ name: String) async -> PropertyType?
     /// The notes a `[[` link typed in a value can name.
     var notes: @MainActor (_ query: String) async -> [PropertySuggestions.Suggestion] = { _ in [] }
+    /// The vault's Select and Status choices; nil where none are kept.
+    var choices: PropertyChoiceAccess? = nil
+    /// Gives a property's name a type in every note (`.obsidian/types.json`); nil where types are not written.
+    var setVaultType: (@MainActor (_ name: String, _ type: PropertyType) -> Void)? = nil
 
     /// The vault's suggestions, as the editor takes them.
     @MainActor init(suggestions: PropertySuggestions) {

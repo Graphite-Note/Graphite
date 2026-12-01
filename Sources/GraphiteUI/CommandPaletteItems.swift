@@ -17,19 +17,12 @@ enum CommandPaletteItems {
     /// The most recent commands the palette remembers.
     static let maximumRecentCount = 8
 
-    /// The commands whose names match `query`, best match first; with nothing typed, the recent commands and then the
-    /// others. Running a command makes it the most recent one.
-    static func items(for commands: [PaletteCommand], matching query: String, recentCommandIdentifiers: Binding<[String]>) -> [PaletteItem] {
-        let trimmedQuery = query.trimmingCharacters(in: .whitespaces)
-        let ordered: [(PaletteCommand, FuzzyMatcher.Match?)]
-        if trimmedQuery.isEmpty {
-            let recent = recentCommandIdentifiers.wrappedValue.compactMap { identifier in commands.first { command in command.id == identifier } }
-            let others = commands.filter { command in !recentCommandIdentifiers.wrappedValue.contains(command.id) }
-            ordered = (recent + others).map { command in (command, nil) }
-        } else {
-            ordered = commands.compactMap { command in FuzzyMatcher.match(trimmedQuery, in: command.title).map { match in (command, match) } }
-                .sorted { leftEntry, rightEntry in (leftEntry.1?.score ?? 0) > (rightEntry.1?.score ?? 0) }
-        }
+    /// The commands whose names match `query`, best match first; with nothing typed, the commands used most and lately and then
+    /// the others. Running a command counts one use of it (`didRun`) and makes it the most recent one.
+    static func items(for commands: [PaletteCommand], matching query: String, recentCommandIdentifiers: Binding<[String]>,
+                      frecency: Frecency = Frecency(), now: Date, didRun: ((String) -> Void)? = nil) -> [PaletteItem] {
+        let ordered = PaletteRanking.orderedCommands(commands, matching: query, legacyRecentIdentifiers: recentCommandIdentifiers.wrappedValue,
+                                                     frecency: frecency, at: now)
         return ordered.map { command, match in
             PaletteItem(id: command.id, title: command.title, titleHighlights: match?.matchedRanges ?? [],
                         systemImage: command.systemImage, shortcut: command.shortcut) {
@@ -38,6 +31,7 @@ enum CommandPaletteItems {
                 identifiers.insert(command.id, at: 0)
                 if identifiers.count > maximumRecentCount { identifiers.removeLast(identifiers.count - maximumRecentCount) }
                 recentCommandIdentifiers.wrappedValue = identifiers
+                didRun?(command.id)
                 command.run()
             }
         }

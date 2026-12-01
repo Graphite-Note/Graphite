@@ -61,10 +61,15 @@ final class MarkdownTextView: UITextView {
         }
     }
     private var inlineTitleLabel: UILabel?
-    /// A row under the inline title, the phone's Add Emoji, Add Cover and Add Details (`MarkdownTextViewTitleAccessory`).
+    /// A row under the inline title, the phone's Add Property under a new note's title (`MarkdownTextViewTitleAccessory`).
     var titleAccessory: UIViewController? { didSet { titleAccessoryDidChange(from: oldValue) } }
     var titleAccessoryHeight: CGFloat = 0 { didSet { if titleAccessoryHeight != oldValue { setNeedsLayout() } } }
-    private static let topInset: CGFloat = 32
+    /// The phone's cover and icon above the inline title in Live Preview (`MarkdownTextViewPageHeader`).
+    var pageHeader: UIViewController? { didSet { pageHeaderDidChange(from: oldValue) } }
+    var pageHeaderHeight: CGFloat = 0 { didSet { if pageHeaderHeight != oldValue { setNeedsLayout() } } }
+    /// The phone's glass bars over the text and whether a scroll hid the bottom one (`MarkdownTextViewPhoneBars.swift`).
+    var phoneBars = PhoneBarsOverText() { didSet { if phoneBars != oldValue { applyPhoneBarsInsets(previousTop: oldValue.covered.top) } } }
+    static let topInset: CGFloat = 32
     private static let inlineTitleSpacing: CGFloat = 20
     var didLayout: ((MarkdownTextView) -> Void)?
     /// Runs before the view takes a new width, while the old layout still says what is at its top.
@@ -160,7 +165,7 @@ final class MarkdownTextView: UITextView {
         let horizontalInset = usesReadableLineLength
             ? max(Self.minimumHorizontalInset, (bounds.width - readableColumnWidth) / 2)
             : Self.minimumHorizontalInset
-        var topInset = Self.topInset
+        var topInset = placePageHeader(defaultTop: Self.topInset)
         if let inlineTitleLabel {
             let titleWidth = max(bounds.width - 2 * horizontalInset - 2 * textContainer.lineFragmentPadding, 1)
             // Measured again only when the title, its font or the width changes, not on every
@@ -173,7 +178,7 @@ final class MarkdownTextView: UITextView {
                 titleHeight = ceil(inlineTitleLabel.sizeThatFits(CGSize(width: titleWidth, height: .greatestFiniteMagnitude)).height)
                 measuredInlineTitle = (titleKey, titleHeight)
             }
-            inlineTitleLabel.frame = CGRect(x: horizontalInset + textContainer.lineFragmentPadding, y: Self.topInset, width: titleWidth, height: titleHeight)
+            inlineTitleLabel.frame = CGRect(x: horizontalInset + textContainer.lineFragmentPadding, y: topInset, width: titleWidth, height: titleHeight)
             topInset += titleHeight + Self.inlineTitleSpacing
         }
         topInset = placeTitleAccessory(at: topInset, horizontalInset: horizontalInset)

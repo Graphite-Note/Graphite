@@ -23,6 +23,8 @@ struct BasePhoneToolbar: View {
     let noteActions: BaseToolbarNoteActions?
     let openBase: (VaultPath, String?) -> Void
     let deleteView: () -> Void
+    /// What a base inside a note may ask of the vault, here to turn a block into a file.
+    @Environment(\.baseNoteServices) private var noteServices
 
     private var canEdit: Bool { model.canEditDefinition && !isLockedToNamedView }
 
@@ -169,6 +171,14 @@ struct BasePhoneToolbar: View {
                 }
                 if canEdit { Button("Edit as Text…", systemImage: "curlybraces") { controls.openSheet = .text } }
                 if isEmbedded { Button("Open Base", systemImage: "arrow.up.forward.square") { openBase(basePath, model.selectedView?.name) } }
+            }
+            if case .inline(let yaml) = model.source, isEmbedded, let makeBaseFile = noteServices?.makeBaseFile {
+                // A block has no view controls of its own; as a file it has all of them.
+                Button("Make a Base File", systemImage: "doc.badge.plus") {
+                    Task { [model] in
+                        if let message = await makeBaseFile(yaml, model.contextPath) { model.actionErrorMessage = message }
+                    }
+                }
             }
             Button("Reload", systemImage: "arrow.clockwise") { Task { await model.reload() } }
         } label: {

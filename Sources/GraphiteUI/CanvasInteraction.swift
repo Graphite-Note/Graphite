@@ -84,9 +84,11 @@ extension CanvasSession {
     func beginDrag(atViewPoint viewPoint: CGPoint) {
         stopViewportAnimation()
         guard isWriting else {
+            beginPanGlide()
             activeDrag = .panning(lastTranslation: .zero)
             return
         }
+        stopPanGlide()
         if let node = nodeWithHandles {
             let viewFrame = viewport.viewFrame(forBoardFrame: frame(of: node))
             var nearest: (drag: CanvasDrag, distance: CGFloat, connectionSide: CanvasSide?)?
@@ -135,7 +137,7 @@ extension CanvasSession {
         let snapTolerance = TouchMetrics.snapReach / viewport.scale
         switch activeDrag {
         case .panning(let lastTranslation):
-            viewport.pan(byViewTranslation: CGSize(width: translation.width - lastTranslation.width, height: translation.height - lastTranslation.height))
+            panBoard(byViewTranslation: CGSize(width: translation.width - lastTranslation.width, height: translation.height - lastTranslation.height))
             self.activeDrag = .panning(lastTranslation: translation)
         case .moving(let originalFrames, let grabbedNodeIdentifier):
             guard let grabbedFrame = originalFrames[grabbedNodeIdentifier] else { return }
@@ -166,8 +168,10 @@ extension CanvasSession {
         }
     }
 
-    /// - Parameter isCancelled: True when the system took the touch away; nothing is changed then.
-    func endDrag(isCancelled: Bool = false) {
+    /// - Parameters:
+    ///   - isCancelled: True when the system took the touch away; nothing is changed then.
+    ///   - velocity: How fast the finger was moving when it let go, in view points per second; a panned board coasts on.
+    func endDrag(isCancelled: Bool = false, velocity: CGSize = .zero) {
         defer {
             activeDrag = nil
             previewFrames = [:]
@@ -175,9 +179,14 @@ extension CanvasSession {
             selectionRectangle = nil
             pendingConnection = nil
         }
-        guard let activeDrag, !isCancelled else { return }
+        guard let activeDrag, !isCancelled else {
+            if panGlide != nil { endPanGlide(velocity: .zero, isReduceMotionOn: true) }
+            return
+        }
         switch activeDrag {
-        case .panning, .selecting:
+        case .panning:
+            endPanGlide(velocity: velocity, isReduceMotionOn: GraphiteMotion.isReduced)
+        case .selecting:
             break
         case .moving:
             guard !previewFrames.isEmpty else { return }

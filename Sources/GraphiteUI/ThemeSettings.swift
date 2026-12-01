@@ -54,7 +54,10 @@ struct ThemeSettingsSection: View {
     }
 
     private var snippetsFooter: String {
-        let explanation = "Style files in the vault's .obsidian/snippets folder, each changing how part of your notes looks. The line under a name is the comment at the top of its file. This is Obsidian's list of CSS snippets: turning one on here turns it on in Obsidian too."
+        let explanation = SettingsDevice.current.text(
+            onPhone: "Style files kept with the vault's Obsidian settings, each changing how part of your notes looks. The line under a name says "
+                + "what it does. Turning one on here turns it on in Obsidian too.",
+            elsewhere: "Style files in the vault's .obsidian/snippets folder, each changing how part of your notes looks. The line under a name is the comment at the top of its file. This is Obsidian's list of CSS snippets: turning one on here turns it on in Obsidian too.")
         return workspace.preferences.usesVaultTheme ? explanation : explanation + " Notes show them only while Use the Vault's Obsidian Theme is on."
     }
 

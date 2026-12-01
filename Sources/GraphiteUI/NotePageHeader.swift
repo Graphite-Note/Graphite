@@ -1,0 +1,285 @@
+/**
+ * File: NotePageHeader.swift
+ * --------------------------
+ * Layer: UI
+ * Description: The phone's cover and icon above a note's title in Live Preview, drawn as the reading view draws them
+ *              (the cover across the page, the icon large over its lower edge). A tap on either opens Change and Remove;
+ *              the cover's Reposition moves its picture up and down with a finger, written where the cover plugins read it.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 01/12/2026
+ */
+
+import SwiftUI
+import GraphiteCore
+
+/// The cover and the icon the note's frontmatter names, read again only when the frontmatter changes.
+@MainActor
+final class NotePageLookCache {
+    struct Look: Equatable {
+        var banner: NoteBanner?
+        var icon: NoteIcon?
+
+        init(banner: NoteBanner? = nil, icon: NoteIcon? = nil) {
+            self.banner = banner
+            self.icon = icon
+        }
+
+        init(properties: [NoteProperty]) {
+            self.init(banner: NoteBanner(properties: properties), icon: NoteIconEditing.icon(in: properties))
+        }
+        /// The properties drawn here rather than in the Properties panel, lowercased.
+        var drawnKeys: Set<String> {
+            (banner == nil ? [] : NoteBanner.coverPropertyKeys).union(icon == nil ? [] : [NoteIcon.propertyKey])
+        }
+    }
+
+    private var frontmatter: String?
+    private var cachedLook = Look()
+
+    func look(inNoteText noteText: String) -> Look {
+        let source = noteText as NSString
+        let currentFrontmatter = source.substring(to: FrontmatterLocator.length(in: source))
+        guard currentFrontmatter != frontmatter else { return cachedLook }
+        frontmatter = currentFrontmatter
+        cachedLook = Self.look(inFrontmatter: currentFrontmatter)
+        return cachedLook
+    }
+
+    /// The look a frontmatter names; nothing for none, or for YAML that does not parse.
+    static func look(inFrontmatter frontmatter: String) -> Look {
+        guard !frontmatter.isEmpty, let yaml = try? MarkdownSemantics.parse(frontmatter).frontmatter, // Unreadable: nothing drawn.
+              let properties = NoteProperties.parse(yaml) else { return Look() }
+        return Look(properties: properties)
+    }
+}
+
+/// What the header needs of the text view it sits in: where the note's column starts and how tall the view is.
+struct NotePageHeaderLayout: Equatable {
+    var columnLeading: CGFloat
+    var viewHeight: CGFloat
+}
+
+/// The cover, then the icon, at the top of the note's text view in Live Preview; nothing in Source mode or for a note
+/// with neither.
+struct NotePageHeader: View {
+    let session: MarkdownSession
+    let actions: NoteAdditionActions
+    let layout: NotePageHeaderLayout
+    /// Tells the text view how much room the header takes above the title, zero while it draws nothing.
+    let reportHeight: (CGFloat) -> Void
+    @State private var lookCache = NotePageLookCache()
+
+    /// The icon's size and the part of it over the cover, as the reading view draws it beside 16-point text.
+    static let iconPoints: CGFloat = 16 * ReadingPageHeader.iconSizeInEms
+    /// The room above an icon without a cover.
+    static let iconTopPoints: CGFloat = 20
+
+    var body: some View {
+        let look = session.viewMode == .livePreview ? lookCache.look(inNoteText: session.text) : NotePageLookCache.Look()
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear.frame(height: 0)
+            if let banner = look.banner {
+                NotePageCover(banner: banner, actions: actions, height: ReadingCoverView.expandedHeight(forViewHeight: layout.viewHeight))
+            }
+            if let icon = look.icon {
+                iconMenu(icon)
+                    .padding(.leading, layout.columnLeading)
+                    .padding(.top, look.banner == nil ? Self.iconTopPoints : -Self.iconPoints * ReadingPageHeader.iconOverlapFraction)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.height } action: { height in reportHeight(height) }
+    }
+
+    private func iconMenu(_ icon: NoteIcon) -> some View {
+        Menu {
+            Button("Change Emoji", systemImage: "face.smiling", action: actions.addEmoji)
+            Section("Picture") {
+                ForEach(NoteCoverSource.allCases) { source in
+                    Button(source.title, systemImage: source.systemImage) { actions.chooseIconPicture(source) }
+                }
+            }
+            Button("Remove Icon", systemImage: "trash", role: .destructive, action: actions.removeIcon)
+        } label: {
+            NotePageIcon(icon: icon, findPicture: actions.findPicture)
+                .frame(width: Self.iconPoints, height: Self.iconPoints)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Icon")
+        .accessibilityHint("Shows Change and Remove")
+    }
+}
+
+/// The icon: an emoji or a symbol as the reading view draws it, a picture found from the note's folder.
+private struct NotePageIcon: View {
+    let icon: NoteIcon
+    let findPicture: (NoteBanner.Source) async -> ReadingCover.Picture?
+    @State private var picture: CGImage?
+
+    var body: some View {
+        switch icon {
+        case .emoji, .symbol:
+            NoteIconImage(icon: icon, pointSize: NotePageHeader.iconPoints)
+        case .picture(let source):
+            Group {
+                if let picture {
+                    Image(decorative: picture, scale: 1).resizable().scaledToFill().clipShape(RoundedRectangle(cornerRadius: 8))
+                } else {
+                    RoundedRectangle(cornerRadius: 8).fill(.quaternary)
+                }
+            }
+            .task(id: source) {
+                guard let found = await findPicture(source) else { return }
+                picture = try? await ReadingCoverView.loadImage(of: found, maximumPixelWidth: 400) // Unreadable: the grey square stays.
+            }
+        }
+    }
+}
+
+/// The cover across the text view. A tap opens Change Cover, Reposition and Remove; while repositioning, a vertical drag
+/// moves the picture and Save writes where it stops.
+struct NotePageCover: View {
+    let banner: NoteBanner
+    let actions: NoteAdditionActions
+    let height: CGFloat
+    @State private var image: CGImage?
+    @State private var didFail = false
+    /// The focus shown while repositioning; nil otherwise.
+    @State private var repositionedFocus: Double?
+    @State private var focusAtDragStart: Double?
+    @State private var savedCount = 0
+
+    var body: some View {
+        let focus = repositionedFocus ?? banner.verticalFocus
+        GeometryReader { proxy in
+            picture(focus: focus, size: proxy.size)
+                .gesture(repositionDrag(hiddenHeight: hiddenHeight(for: proxy.size)), isEnabled: repositionedFocus != nil)
+        }
+        .frame(height: height)
+        .clipped()
+        .overlay { if repositionedFocus == nil { coverMenu } else { repositionControls } }
+        .sensoryFeedback(HapticMoment.commit.sensoryFeedback, trigger: savedCount)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Cover")
+        .task(id: banner.source) { await load() }
+    }
+
+    @ViewBuilder private func picture(focus: Double, size: CGSize) -> some View {
+        if let image {
+            let aspectRatio = CGFloat(image.width) / CGFloat(max(image.height, 1))
+            let drawnHeight = max(size.width / aspectRatio, size.height)
+            Image(decorative: image, scale: 1)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size.width, height: drawnHeight)
+                .offset(y: -(drawnHeight - size.height) * focus)
+        } else {
+            Rectangle().fill(.quaternary)
+                .overlay { if didFail { Label("Cover not found", systemImage: "photo").font(.footnote).foregroundStyle(.secondary) } }
+        }
+    }
+
+    private func hiddenHeight(for size: CGSize) -> CGFloat {
+        guard let image else { return 0 }
+        let aspectRatio = CGFloat(image.width) / CGFloat(max(image.height, 1))
+        return max(size.width / aspectRatio, size.height) - size.height
+    }
+
+    /// Dragging down shows more of the picture's top, as the finger pulls the picture.
+    private func repositionDrag(hiddenHeight: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 1)
+            .onChanged { drag in
+                let start = focusAtDragStart ?? repositionedFocus ?? banner.verticalFocus
+                focusAtDragStart = start
+                guard hiddenHeight > 0 else { return }
+                repositionedFocus = min(max(start - drag.translation.height / hiddenHeight, 0), 1)
+            }
+            .onEnded { _ in focusAtDragStart = nil }
+    }
+
+    private var coverMenu: some View {
+        Menu {
+            Section("Change Cover") {
+                ForEach(NoteCoverSource.allCases) { source in
+                    Button(source.title, systemImage: source.systemImage) { actions.addCover(source) }
+                }
+            }
+            Button("Reposition", systemImage: "arrow.up.and.down") {
+                withAnimation(GraphiteMotion.animation(for: .control)) { repositionedFocus = banner.verticalFocus }
+            }
+            .disabled(image == nil)
+            Button("Remove Cover", systemImage: "trash", role: .destructive, action: actions.removeCover)
+        } label: {
+            Color.clear.contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Cover")
+        .accessibilityHint("Shows Change Cover, Reposition and Remove")
+    }
+
+    private var repositionControls: some View {
+        VStack {
+            Text("Drag to Reposition").font(.footnote.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 6)
+                .background(.regularMaterial, in: Capsule())
+                .allowsHitTesting(false)
+            Spacer()
+            HStack(spacing: 8) {
+                Spacer()
+                Button("Cancel") { finishRepositioning(saving: false) }
+                    .padding(.horizontal, 14).frame(minHeight: 44).background(.regularMaterial, in: Capsule())
+                Button("Save Position") { finishRepositioning(saving: true) }
+                    .fontWeight(.semibold).padding(.horizontal, 14).frame(minHeight: 44).background(.regularMaterial, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(10)
+    }
+
+    private func finishRepositioning(saving: Bool) {
+        if saving, let repositionedFocus, abs(repositionedFocus - banner.verticalFocus) > 0.005 {
+            actions.setCoverPosition(repositionedFocus)
+            savedCount += 1
+        }
+        withAnimation(GraphiteMotion.animation(for: .control)) { repositionedFocus = nil }
+    }
+
+    private func load() async {
+        guard let found = await actions.findPicture(banner.source) else { didFail = true; return }
+        do {
+            let loaded = try await ReadingCoverView.loadImage(of: found)
+            guard !Task.isCancelled else { return }
+            image = loaded
+            didFail = false
+        } catch {
+            if !Task.isCancelled { didFail = true } // A cancelled wait for a decoding slot is no failure of the picture.
+        }
+    }
+}
+
+#if canImport(UIKit)
+import UIKit
+
+/// The header's host, a subview of the note's text view laid across its top (`MarkdownTextView.pageHeader`).
+final class NotePageHeaderHost: UIHostingController<NotePageHeader> {
+    static func make(session: MarkdownSession, actions: NoteAdditionActions, textView: MarkdownTextView) -> NotePageHeaderHost {
+        let host = NotePageHeaderHost(rootView: header(session: session, actions: actions, textView: textView))
+        host.view.backgroundColor = .clear
+        host.sizingOptions = []
+        host.safeAreaRegions = []
+        return host
+    }
+
+    func update(session: MarkdownSession, actions: NoteAdditionActions, textView: MarkdownTextView) {
+        rootView = Self.header(session: session, actions: actions, textView: textView)
+    }
+
+    private static func header(session: MarkdownSession, actions: NoteAdditionActions, textView: MarkdownTextView) -> NotePageHeader {
+        NotePageHeader(session: session, actions: actions, layout: textView.pageHeaderLayout) { [weak textView] height in
+            textView?.pageHeaderHeight = height
+        }
+    }
+}
+#endif

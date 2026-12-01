@@ -3,7 +3,8 @@
  * -------------------------
  * Layer: UI
  * Description: What the phone's file list adds to its rows: swipe actions, the sort menu beside the filter, an icon for
- *              each kind of file and folder, the mark on the open note, and the one New flow the list and the bottom bar share.
+ *              each kind of file and folder, the mark on the open note, the one New flow the list and the bottom bar share,
+ *              and the list's bottom bar with its search field and New Note.
  *
  * Authors: Bahey Shalash
  * Version: 0.1
@@ -154,3 +155,44 @@ struct OpenNoteMark: ViewModifier {
             .accessibilityAddTraits(isMarked ? .isSelected : [])
     }
 }
+
+/// The phone's file list has Settings where a note's Back button was, so the second of two quick taps on Back landed on
+/// Settings once the first had brought the list back (iPhone review, 2026-12-01). A tap there that comes this soon after
+/// the list returned from a note was meant for Back, and does nothing.
+enum BackButtonFollowUpTap {
+    /// Longer than the interval of a quick double tap and the pop's own animation, shorter than a deliberate second tap.
+    static let interval = Duration.milliseconds(600)
+
+    /// Whether a tap at `time` on the button in Back's place is its own: the list has been in front long enough. Both times
+    /// are readings of one monotonic clock (`ApplicationClock`).
+    static func isOwnTap(at time: Duration, listReturnedAt: Duration?) -> Bool {
+        guard let listReturnedAt else { return true }
+        return time - listReturnedAt >= interval
+    }
+}
+
+#if canImport(UIKit)
+/// The phone's file list's bottom bar, laid out as Mail's and Notes' lists lay out theirs and as the note's own bar is
+/// (`PhoneBottomBar`): the search field, then New Note, an accent circle. A tap starts a new note in the same flow as the
+/// note's bar (`WorkspaceModel.beginNewNote(creation:)`). The other kinds stay in the list's New menu and its pull down.
+struct FileListPhoneBottomBar: ToolbarContent {
+    let isEnabled: Bool
+    let accent: Color
+    let newNote: () -> Void
+
+    var body: some ToolbarContent {
+        if isEnabled {
+            DefaultToolbarItem(kind: .search, placement: .bottomBar)
+            ToolbarSpacer(.fixed, placement: .bottomBar)
+            ToolbarItem(placement: .bottomBar) {
+                // The bar's own prominent button, tinted with the accent as the note's bar's New Note is: the system gives it
+                // the bar's size and touch area, which a drawn circle does not get there (36 points).
+                Button("New Note", systemImage: "square.and.pencil", action: newNote)
+                    .buttonStyle(.glassProminent)
+                    .tint(accent)
+                    .accessibilityIdentifier("fileListNewNote")
+            }
+        }
+    }
+}
+#endif

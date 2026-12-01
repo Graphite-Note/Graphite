@@ -19,13 +19,15 @@ import GraphiteCore
 struct FileTreeFilterField: View {
     @Bindable var filter: FileTreeFilter
     @FocusState private var isFocused: Bool
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            TextField("Filter", text: $filter.text)
+            // A phone has the search of the notes' text under it: this one says that it looks at names.
+            TextField(horizontalSizeClass == .compact ? "Filter by Name" : "Filter", text: $filter.text)
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()
                 #if canImport(UIKit)
@@ -91,12 +93,14 @@ struct FileTreeFilterLoading: ViewModifier {
 /// What the tree says in place of rows while it filters: that the names are being read, or that none matched.
 private struct FileTreeFilterStatus: View {
     let filter: FileTreeFilter
+    /// A phone's list says it in a row of its own, with a way on to search (`PhoneNoNameMatchesRow`).
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
         if filter.isFiltering {
             if filter.result == nil {
                 ProgressView().controlSize(.small)
-            } else if filter.result?.matchCount == 0 {
+            } else if filter.result?.matchCount == 0, horizontalSizeClass != .compact {
                 Text("No Matching Files or Folders")
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

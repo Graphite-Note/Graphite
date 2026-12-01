@@ -37,6 +37,8 @@ public indirect enum NotePreviewBlock: Equatable, Sendable {
     case mermaidDiagram(String)
     /// An `<iframe>` on lines of its own, or alone in a list item, whose page the reading view shows (`WebFrameSyntax`).
     case webFrame(WebFrameEmbed)
+    /// A line of two or more pictures and nothing else, drawn as a grid on the phone (`PictureRows`).
+    case pictureRow([EmbedReference])
 }
 
 public enum NotePreviewDocument {

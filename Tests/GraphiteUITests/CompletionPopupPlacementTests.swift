@@ -57,4 +57,33 @@ final class CompletionPopupPlacementTests: XCTestCase {
         XCTAssertLessThanOrEqual(placement.frame.maxX, 402)
         XCTAssertGreaterThanOrEqual(placement.frame.minX, 8)
     }
+
+    /// The phone's list is as wide as the note less a margin on each side, wherever the cursor is, and says which way it
+    /// opens, so it grows from the cursor's line.
+    func testOnAPhoneTheListFillsTheWidthAndSaysWhichWayItOpens() {
+        let pane = CGSize(width: 390, height: 330)
+        let below = CompletionPopupPlacement(caret: CGRect(x: 300, y: 40, width: 2, height: 22), paneSize: pane, itemCount: 3, fillsWidth: true)
+        XCTAssertEqual(below.frame.minX, 8)
+        XCTAssertEqual(below.frame.width, 390 - 16)
+        XCTAssertFalse(below.opensAbove)
+        let above = CompletionPopupPlacement(caret: CGRect(x: 20, y: 280, width: 2, height: 22), paneSize: pane, itemCount: 3, fillsWidth: true)
+        XCTAssertTrue(above.opensAbove)
+        XCTAssertEqual(above.frame.width, 390 - 16)
+        let elsewhere = CompletionPopupPlacement(caret: CGRect(x: 20, y: 40, width: 2, height: 22), paneSize: CGSize(width: 834, height: 900), itemCount: 3)
+        XCTAssertEqual(elsewhere.frame.width, CompletionPopup.width, "The iPad and the Mac keep the list beside the cursor.")
+    }
+
+    /// On a phone the note runs under the navigation bar: a list opening above a line near the top never goes under the
+    /// bar, it opens below the line instead.
+    func testTheListNeverOpensUnderThePhonesNavigationBar() {
+        let pane = CGSize(width: 390, height: 460)
+        let line = CGRect(x: 20, y: 300, width: 2, height: 22)
+        let withoutBar = CompletionPopupPlacement(caret: line, paneSize: pane, itemCount: 4, fillsWidth: true)
+        XCTAssertTrue(withoutBar.opensAbove)
+        let underBar = CompletionPopupPlacement(caret: line, paneSize: pane, itemCount: 4, fillsWidth: true, topInset: 101)
+        XCTAssertGreaterThanOrEqual(underBar.frame.minY, 101)
+        let nearTopLine = CGRect(x: 20, y: 150, width: 2, height: 22)
+        let nearTop = CompletionPopupPlacement(caret: nearTopLine, paneSize: pane, itemCount: 4, fillsWidth: true, topInset: 101)
+        XCTAssertFalse(nearTop.opensAbove)
+    }
 }

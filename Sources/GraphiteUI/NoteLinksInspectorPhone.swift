@@ -27,29 +27,43 @@ extension NoteLinksInspector.InspectorPanel {
     }
 }
 
-/// The panels as a row of labelled tabs that scrolls sideways, the chosen one tinted, with Done at its end.
+/// The panels as a row of labelled tabs that scrolls sideways and fades out before Done, the chosen one tinted.
 struct NoteLinksInspectorPhoneTabs: View {
     let panels: [NoteLinksInspector.InspectorPanel]
     @Binding var selection: NoteLinksInspector.InspectorPanel
     let done: () -> Void
     @Environment(\.accent) private var accent
+    /// The width over which the tabs fade out before Done.
+    private static let fadeWidth: CGFloat = 28
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             ScrollViewReader { scrollProxy in
                 ScrollView(.horizontal) {
                     HStack(spacing: 6) {
                         ForEach(panels) { panel in tab(panel).id(panel) }
                     }
-                    .padding(.horizontal, 10)
+                    // Scrolled to its end, the last tab stops clear of the fade.
+                    .padding(.leading, 10)
+                    .padding(.trailing, Self.fadeWidth)
                 }
                 .scrollIndicators(.hidden)
+                // The tabs fade out before Done instead of being cut at its edge, so a tab half shown reads as more to
+                // scroll to, not as a tab under Done.
+                .mask {
+                    HStack(spacing: 0) {
+                        Color.black
+                        LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: Self.fadeWidth)
+                    }
+                }
                 .onAppear { scrollProxy.scrollTo(selection, anchor: .center) }
             }
             Button("Done", action: done)
                 .fontWeight(.semibold)
                 .frame(minHeight: 44)
-                .padding(.trailing, 14)
+                .buttonStyle(.glass)
+                .fixedSize()
+                .padding(.trailing, 12)
         }
         .padding(.top, 10)
         .padding(.bottom, 4)

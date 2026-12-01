@@ -515,6 +515,7 @@ extension WorkspaceModel {
             markdownEditorRetention.discardStaleEditors()
             layout.show(path, inTab: tabID, recordsHistory: recordsHistory)
             recentFiles.record(path)
+            recordFileUse(path)
             if let currentVaultIdentifier { vaultLibrary.setLastOpenedDocument(path, inVault: currentVaultIdentifier) }
             releaseHiddenPDFSessions()
             checkConflictVersions(of: [path])

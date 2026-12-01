@@ -72,7 +72,6 @@ struct VaultEntryMenu: View {
         Button("New Notebook", systemImage: "book.closed") { requestCreation(.notebook, entry.path) }
         if workspace.preferences.isEnabled(.bases) {
             Button("New Base", systemImage: "tablecells") { requestCreation(.base, entry.path) }
-            Button("New Course", systemImage: "graduationcap") { requestCreation(.course, entry.path) }
         }
         if workspace.preferences.isEnabled(.canvas) { Button("New Canvas", systemImage: "rectangle.3.group") { requestCreation(.canvas, entry.path) } }
         Button("New Folder", systemImage: "folder.badge.plus") { workspace.requestNewFolder(in: entry.path) }

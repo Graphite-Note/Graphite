@@ -103,7 +103,7 @@ struct EmbeddedPDFViewer: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            toolbar
+            adaptiveToolbar
             Divider()
             statusBanner
             #if canImport(UIKit)
@@ -187,6 +187,16 @@ struct EmbeddedPDFViewer: View {
     }
 
     // MARK: Toolbar
+
+    /// The bar is the phone's (`EmbeddedPDFPhoneToolbar`) on a phone's compact width, the wide one elsewhere.
+    @ViewBuilder private var adaptiveToolbar: some View {
+        #if canImport(UIKit)
+        if usesPhoneToolbar { phoneToolbar } else { toolbar }
+        #else
+        toolbar
+        #endif
+    }
+
 
     private var toolbar: some View {
         HStack(spacing: 4) {
@@ -827,4 +837,38 @@ private struct PDFPageFieldFollower: View {
             if !isEditing { showPage(pageIndex) }
         }
     }
+}
+
+/// The phone's bar and its Add Image menu (`EmbeddedPDFPhoneToolbar`).
+extension EmbeddedPDFViewer {
+    #if canImport(UIKit)
+    private var usesPhoneToolbar: Bool { BasePhoneLayout.applies(isPhone: PencilToolbarStyle.isPhone, horizontalSizeClass: horizontalSizeClass) }
+
+    private var phoneToolbar: some View {
+        EmbeddedPDFPhoneToolbar(
+            isReady: session != nil, showsThumbnails: showsThumbnails,
+            toggleThumbnails: { withAnimation(GraphiteMotion.animation(for: .control)) { showsThumbnails.toggle() } },
+            pageField: pageField,
+            statusText: session.flatMap { session in session.isSaving ? "Saving…" : (session.hasUnsavedChanges ? "Edited" : nil) },
+            isAnnotating: isAnnotating,
+            canToggleAnnotating: session != nil && !isPreparingToAnnotate && (isAnnotating || canStartAnnotating),
+            toggleAnnotating: {
+                if isAnnotating { stopAnnotating() } else if let session { startAnnotating(session) }
+            },
+            imageMenu: addImageMenu,
+            zoomOut: { zoom(by: 1 / Self.zoomStep) }, zoomIn: { zoom(by: Self.zoomStep) },
+            openInPane: { openFullPane() })
+    }
+
+    @ViewBuilder private var addImageMenu: some View {
+        if let session, isAnnotating, !session.isProtected {
+            Menu {
+                PDFAddImageMenuContent(session: session, source: $pictureSource)
+            } label: {
+                Image(systemName: "photo.badge.plus").frame(minWidth: 44, minHeight: EmbeddedPDFPhoneToolbar<EmptyView, EmptyView>.height)
+            }
+            .accessibilityLabel("Add Image")
+        }
+    }
+    #endif
 }

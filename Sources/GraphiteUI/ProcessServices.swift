@@ -36,6 +36,8 @@ public final class ProcessServices {
     let documentPlaceStore: DocumentPlaceStore
     /// The recently opened files of each vault, one list for every window on the vault.
     let recentFilesStore: RecentFilesStore
+    /// What each vault's files and commands were used for (the quick switcher's and the palette's ranking) and its recent searches.
+    let vaultUsageStore: VaultUsageStore
     /// Each vault's graph groups, for every window. Built the first time a graph or a vault's
     /// removal asks for it, so a launch that shows no graph builds nothing for it.
     private(set) lazy var graphColorGroups = GraphColorGroupStore(defaults: defaults, makeIdentifier: UUID.init)
@@ -89,6 +91,7 @@ public final class ProcessServices {
         vaultLibrary = VaultLibrary(defaults: defaults)
         documentPlaceStore = DocumentPlaceStore(defaults: defaults)
         recentFilesStore = RecentFilesStore(defaults: defaults)
+        vaultUsageStore = VaultUsageStore(defaults: defaults)
         self.applicationFolders = applicationFolders
         addOns = .standard(applicationFolders: applicationFolders, defaults: defaults)
         vaultIndexes = VaultIndexRegistry(cachesFolder: applicationFolders.cachesFolder, minimumSpacingOfSpacedScans: minimumSpacingOfSpacedScans)

@@ -1,0 +1,144 @@
+/**
+ * File: PictureGrid.swift
+ * -----------------------
+ * Layer: UI
+ * Description: The phone's drawing of a line of pictures (`PictureRows`): square tiles in two or three columns, as the
+ *              Photos app shows them, each opening the picture when tapped, in the reading view and in Live Preview.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 01/12/2026
+ */
+
+import SwiftUI
+import GraphiteCore
+
+/// A picture of the vault found for a grid tile.
+struct PictureGridPicture: Equatable, Sendable {
+    let path: VaultPath
+    let location: URL
+    /// The drawing version it was looked up at, so a drawing saved since is decoded again.
+    let version: Int
+}
+
+/// What a tile shows: a picture already found (the reading view looks its embeds up while it
+/// builds), or an embed the tile looks up itself (Live Preview's views are made before that).
+enum PictureGridTileSource {
+    case resolved(PictureGridPicture)
+    case embed(EmbedReference, key: String, find: @MainActor () async -> PictureGridPicture?)
+
+    var identity: String {
+        switch self {
+        case .resolved(let picture): "\(picture.path.rawValue)-\(picture.version)"
+        case .embed(_, let key, _): key
+        }
+    }
+}
+
+/// The pictures of a line as a grid of square tiles: two columns for two or four pictures,
+/// three otherwise, a picture cropped to fill its square. A tap zooms into the picture as a tap on
+/// a picture of its own line does.
+struct PictureGridView: View {
+    let pictures: [PictureGridTileSource]
+
+    var body: some View {
+        PictureGridLayout {
+            ForEach(Array(pictures.enumerated()), id: \.offset) { _, source in
+                PictureGridTile(source: source)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+/// Square tiles in rows, as wide as the column, `spacing` apart.
+struct PictureGridLayout: Layout {
+    nonisolated static let spacing: CGFloat = 4
+
+    /// Two columns for two or four pictures (two by two), three for three and more.
+    nonisolated static func columnCount(forPictureCount count: Int) -> Int {
+        count == 2 || count == 4 ? 2 : min(max(count, 1), 3)
+    }
+
+    /// Each tile's frame for `count` pictures in a column `width` wide.
+    nonisolated static func frames(count: Int, width: CGFloat) -> [CGRect] {
+        let columns = columnCount(forPictureCount: count)
+        let side = max(((width - spacing * CGFloat(columns - 1)) / CGFloat(columns)).rounded(.down), 1)
+        return (0..<count).map { index in
+            CGRect(x: CGFloat(index % columns) * (side + spacing), y: CGFloat(index / columns) * (side + spacing), width: side, height: side)
+        }
+    }
+
+    nonisolated static func height(count: Int, width: CGFloat) -> CGFloat {
+        frames(count: count, width: width).last.map(\.maxY) ?? 0
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width.flatMap { width in width.isFinite ? width : nil } ?? 320
+        return CGSize(width: width, height: Self.height(count: subviews.count, width: width))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (subview, frame) in zip(subviews, Self.frames(count: subviews.count, width: bounds.width)) {
+            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
+        }
+    }
+}
+
+/// One square of the grid: the picture cropped to fill it, decoded for its size off the main
+/// thread through the reading view's shared cache.
+private struct PictureGridTile: View {
+    let source: PictureGridTileSource
+    @Environment(\.readingImageActions) private var imageActions
+    @Environment(\.displayScale) private var displayScale
+    @State private var picture: PictureGridPicture?
+    @State private var thumbnail: ReadingThumbnail?
+    @State private var didFail = false
+    @State private var side: CGFloat = 0
+
+    /// Enough pixels for the square's shorter side whatever the picture's shape.
+    private var displayPixelWidth: Int { Int((max(side, 1) * max(displayScale, 1) * 2).rounded(.up)) }
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 6)
+            .fill(.quaternary.opacity(0.5))
+            .overlay {
+                if let thumbnail {
+                    Image(decorative: thumbnail.image, scale: 1).resizable().scaledToFill()
+                } else if didFail {
+                    Image(systemName: "photo").foregroundStyle(.secondary)
+                } else {
+                    ProgressView()
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+            .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.width } action: { width in side = width }
+            .onTapGesture { if let picture { imageActions?.viewImage(picture.path) } }
+            .accessibilityElement()
+            .accessibilityLabel(picture?.path.stem ?? "Picture")
+            .accessibilityAddTraits([.isImage, .isButton])
+            .accessibilityAction { if let picture { imageActions?.viewImage(picture.path) } }
+            .task(id: "\(source.identity)-\(displayPixelWidth)") { await load() }
+    }
+
+    private func load() async {
+        guard side > 0 else { return }
+        let found: PictureGridPicture?
+        switch source {
+        case .resolved(let resolved): found = resolved
+        case .embed(_, _, let find): found = await find()
+        }
+        guard !Task.isCancelled else { return }
+        picture = found
+        guard let found else { return didFail = true }
+        do {
+            let decoded = try await ReadingImageCache.shared.thumbnail(for: found.location, kind: .block, displayPixelWidth: displayPixelWidth)
+            guard !Task.isCancelled else { return }
+            thumbnail = decoded
+            didFail = false
+        } catch {
+            if !Task.isCancelled { didFail = true }
+        }
+    }
+}

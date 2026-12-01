@@ -36,7 +36,7 @@ tags:
 ---
 ```
 
-Once a note has them, Graphite shows them as a panel at the top of the note, where you can change them without touching the text. **Add Property** adds one; a property's menu has **Change Type** and **Remove Property**. Look at the top of [[Blue Tile Tasca]] to see a panel.
+Once a note has them, Graphite shows them as a panel at the top of the note, where you can change them without touching the text. **Add Property** adds one; a property's menu has **Change Type** and **Remove Property**. On iPhone the panel starts folded (tap its heading to open it), and a new note, which has no panel yet, shows **Add Property** under its title. The sheet it opens lists your vault's property names and also **Icon** and **Cover**, which are kinds of property like the rest; tap a property's name for its menu. Look at the top of [[Blue Tile Tasca]] to see a panel.
 
 A property has a type, which decides how it is shown and edited:
 

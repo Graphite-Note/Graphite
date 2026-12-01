@@ -7,7 +7,8 @@ enum GuideCustomizingCopy {
     }
 
     private static var openSettings: String {
-        forPlatform(touch: "Open Settings with the gear at the top of the sidebar (⌘, with a keyboard).",
+        forPlatform(touch: "Open Settings with the gear at the top of the sidebar, or on iPhone in the file list or a note's ••• menu " +
+                           "(⌘, with a keyboard).",
                     mac: "Open Settings from the Graphite menu, or press ⌘,.")
     }
 

@@ -28,11 +28,13 @@ final class WelcomeTourContentTests: XCTestCase {
     }
 
     func testTheMacLeavesOutOnlyThePencilPages() {
+        // The iPhone's own pages are its tour only (`PhoneWelcomeAndHomeTests`).
+        let largeScreenPages = WelcomeTourPage.allCases.filter { page in !page.isPhonePage }
         #if os(macOS)
-        XCTAssertEqual(WelcomeTourPage.pagesOnThisPlatform, WelcomeTourPage.allCases.filter { page in !page.needsApplePencilFeatures })
+        XCTAssertEqual(WelcomeTourPage.pagesOnThisPlatform, largeScreenPages.filter { page in !page.needsApplePencilFeatures })
         XCTAssertEqual(Set(WelcomeTourPage.allCases.filter(\.needsApplePencilFeatures)), [.handwriting, .pdfs, .pencilTools])
         #else
-        XCTAssertEqual(WelcomeTourPage.pagesOnThisPlatform, WelcomeTourPage.allCases)
+        XCTAssertEqual(WelcomeTourPage.pagesOnThisPlatform, largeScreenPages)
         #endif
     }
 

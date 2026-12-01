@@ -35,6 +35,8 @@ struct PropertyRow: View {
     /// Set by Return in the list's field, so the field takes the keyboard again for the next item.
     @State private var keepsListItemField = false
     @State private var isRenaming = false
+    /// The choices of a Select or Status are open; a property just added opens them at once.
+    @State private var isPickingChoice = false
     @State private var draftName = ""
     @FocusState private var isTextFocused: Bool
     @FocusState private var isListItemFocused: Bool
@@ -58,17 +60,22 @@ struct PropertyRow: View {
         let rowLayout = stacksNameAboveValue
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(alignment: rowAlignment, spacing: 10))
-        rowLayout {
-            nameColumn.frame(width: stacksNameAboveValue ? nil : keyColumnWidth, alignment: .leading)
-            valueEditor.frame(maxWidth: .infinity, alignment: .leading)
+        HStack(alignment: .center, spacing: 0) {
+            rowLayout {
+                nameColumn.frame(width: stacksNameAboveValue ? nil : keyColumnWidth, alignment: .leading)
+                valueEditor.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let phoneControls { PropertyRowReorderGrip(key: property.key, controls: phoneControls) } // After the value: tags wrap first.
         }
         .padding(.vertical, 7)
         .contentShape(Rectangle())
         .contextMenu {
-            if isEditable {
-                // Nested YAML has no type to change to without losing it.
+            // On the phone the name's menu is the row's menu, and the grip drags the row (`PropertyRowReorderGrip`).
+            if isEditable, phoneControls == nil {
+                // Nested YAML has no type to change to without losing it. This note's value only; "Type in Every Note"
+                // (the phone's name menu, the sidebar's Properties) is the vault's type.
                 if let currentKind = PropertyValueKind(property.value) {
-                    Menu("Change Type") {
+                    Menu("Convert Value") {
                         ForEach(PropertyValueKind.allCases.filter { kind in kind != currentKind }, id: \.self) { kind in
                             let convertedValue = PropertyValueKind.converted(property.value, to: kind)
                             Button(kind.title) { if let convertedValue { commit(convertedValue) } }
@@ -86,16 +93,19 @@ struct PropertyRow: View {
         .onChange(of: property.value) { _, newValue in draftText = newValue.displayText }
         // Leaving a field keeps what was typed, as in Obsidian.
         .onChange(of: isTextFocused) { _, isFocused in
-            if !isFocused { commitDraftText(); isEditingLinkText = false }
+            guard !isFocused else { return }
+            commitDraftText(); isEditingLinkText = false
+            removeIfLeftEmptyAfterAdding(isEmpty: PropertyLinkTyping.writtenText(ofDraft: draftText).trimmingCharacters(in: .whitespaces).isEmpty)
         }
         .onChange(of: isListItemFocused) { _, isFocused in
             guard !isFocused else { return }
+            let hadTypedItem = !draftListItem.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             commitDraftListItem()
             if keepsListItemField {
-                keepsListItemField = false
-                isListItemFocused = true
+                keepsListItemField = false; isListItemFocused = true
             } else {
                 isAddingListItem = false
+                if case .list(let items) = property.value { removeIfLeftEmptyAfterAdding(isEmpty: items.isEmpty && !hadTypedItem) }
             }
         }
         .onChange(of: isNameFocused) { _, isFocused in if !isFocused { finishRenaming() } }
@@ -117,8 +127,9 @@ struct PropertyRow: View {
                 Text(property.key).font(.subheadline).foregroundStyle(.secondary).lineLimit(stacksNameAboveValue ? nil : 1)
             }
         }
-        if phoneControls != nil, !isRenaming {
-            PropertyNameMenu(property: property, label: label, commit: commit, remove: remove) {
+        if let phoneControls, !isRenaming {
+            PropertyNameMenu(property: property, currentKind: PropertyKind(value: property.value, declaredType: declaredType, choiceStyle: choiceSet?.style),
+                             controls: phoneControls, label: label, commit: commit, remove: remove) {
                 draftName = property.key
                 isRenaming = true
             }
@@ -137,9 +148,12 @@ struct PropertyRow: View {
     /// Takes the keyboard when the panel asks for this property's value, as just after its name was chosen.
     private func takeKeyboardIfAsked() {
         guard let entry = phoneControls?.entry, entry.takeValueRequest(for: property.key) else { return }
+        if choiceSet != nil { isPickingChoice = true; return }
         switch property.value {
         case .list: isAddingListItem = true; isListItemFocused = true
-        case .text, .empty, .number: isTextFocused = true
+        case .text, .empty, .number:
+            if !entry.valueStartingText.isEmpty { draftText = entry.valueStartingText }
+            isTextFocused = true
         case .checkbox, .date, .dateTime, .unsupported: break // A switch or a calendar takes no keyboard.
         }
     }
@@ -148,30 +162,18 @@ struct PropertyRow: View {
         if let pageLookActions = phoneControls?.pageLookActions, let pageLookValue = PropertyPageLookValue(property: property, actions: pageLookActions,
                                                                                                           remove: remove) {
             pageLookValue
+        } else if let choiceSet {
+            PropertyChoiceValue(value: property.value.displayText, choiceSet: choiceSet, isEditable: isEditable, isPicking: $isPickingChoice,
+                                commit: commit) { updatedSet in
+                Task { await suggestions?.choices?.save(property.key, updatedSet) }
+            }
         } else if !isEditable, let shownText = PropertyRow.readOnlyText(of: property.value) {
             // Only shown, as in the phone's reading view: text rather than a field that cannot be typed in.
             Text(shownText.isEmpty ? "Empty" : shownText).foregroundStyle(shownText.isEmpty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary))
-        } else if phoneControls != nil, let phoneEditor = phoneValueEditor {
+        } else if phoneControls != nil, let phoneEditor = Self.phoneValueEditor(for: property, declaredType: declaredType, commit: commit) {
             phoneEditor
         } else {
             sharedValueEditor
-        }
-    }
-
-    /// The phone's controls for a date and a checkbox: a chip that opens a calendar, which can also clear the date,
-    /// and a switch. A date property without a date gets the chip too, when the vault types it as a date.
-    private var phoneValueEditor: AnyView? {
-        switch property.value {
-        // A date the calendar cannot show, such as `2026-02-30`, stays text to fix.
-        case .date(let dateText) where dateText.isEmpty || PropertyDateText.parse(dateText) != nil:
-            AnyView(PropertyDateChip(dateText: dateText, includesTime: false, commit: commit))
-        case .dateTime(let dateText) where dateText.isEmpty || PropertyDateText.parse(dateText) != nil:
-            AnyView(PropertyDateChip(dateText: dateText, includesTime: true, commit: commit))
-        case .empty where declaredType == .date: AnyView(PropertyDateChip(dateText: nil, includesTime: false, commit: commit))
-        case .empty where declaredType == .datetime: AnyView(PropertyDateChip(dateText: nil, includesTime: true, commit: commit))
-        case .checkbox(let isChecked):
-            AnyView(Toggle(property.key, isOn: Binding(get: { isChecked }, set: { isOn in commit(.checkbox(isOn)) })).labelsHidden())
-        case .empty, .text, .list, .number, .date, .dateTime, .unsupported: nil
         }
     }
 
@@ -210,16 +212,6 @@ struct PropertyRow: View {
             PropertyLink(item: text, follow: follow)
         case .text, .empty:
             textField
-        }
-    }
-
-    /// The text a value shows while the panel only shows the note; nil for values drawn the same either way (links,
-    /// lists, dates, checkboxes, nested YAML).
-    static func readOnlyText(of value: PropertyValue) -> String? {
-        switch value {
-        case .text(let text): PropertyItems.linkTarget(in: text) == nil ? text : nil
-        case .empty, .number: value.displayText
-        case .list, .checkbox, .date, .dateTime, .unsupported: nil
         }
     }
 
@@ -312,7 +304,9 @@ struct PropertyRow: View {
             guard let number = PropertyNumberText.number(from: trimmedText) else { draftText = property.value.displayText; return }
             if .number(number) != property.value { commit(.number(number)) } else { draftText = property.value.displayText }
         case .text, .empty:
-            let newValue: PropertyValue = draftText.isEmpty ? .empty : .text(draftText)
+            // A link started (`[[`) and left without a note writes nothing.
+            let writtenText = PropertyLinkTyping.writtenText(ofDraft: draftText)
+            let newValue: PropertyValue = writtenText.isEmpty ? .empty : .text(writtenText)
             if newValue != property.value { commit(newValue) }
         case .date, .dateTime:
             // Only a date the picker cannot show, such as `2026-02-30`, is edited as text.
@@ -348,9 +342,12 @@ struct PropertyRow: View {
         }
     }
 
-    /// Obsidian's icons for each property type.
+    /// Obsidian's icons for each property type, and Graphite's for a Select or Status.
     private var typeImage: String {
-        switch property.value {
+        if let style = choiceSet?.style, let kind = PropertyKind(value: property.value, declaredType: declaredType, choiceStyle: style) {
+            return kind.systemImage
+        }
+        return switch property.value {
         case .list where declaredType == .tags: "tag"
         case .list where declaredType == .aliases: "arrow.turn.up.right"
         case .text, .empty: "text.alignleft"

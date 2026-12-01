@@ -40,6 +40,8 @@ struct EditorContextMenuActions {
     let linkToNote: () -> Void
     /// Opens the template picker; nil while templates are unavailable.
     let template: (() -> Void)?
+    /// Whether Insert lists Base: while the Bases feature is off a base block would only show its YAML.
+    var offersBase = true
 }
 
 /// One entry of the editor's context menu, described apart from the platform's menu classes
@@ -88,6 +90,8 @@ enum EditorContextMenuContent {
     static let calloutBlock = "> [!note]\n> "
     static let codeBlock = "```\n\n```"
     static let mermaidBlock = "```mermaid\n\n```"
+    /// A base inside the note, as Obsidian's Insert new base writes it: a table of every note, whose YAML is the same as a `.base` file's.
+    nonisolated static let baseBlock = "```base\nviews:\n  - type: table\n    name: Table\n```"
     static let horizontalRule = "---"
     /// An embed on a line of its own, its target to type between the brackets, where the
     /// link suggestions list the vault's files.
@@ -225,6 +229,7 @@ enum EditorContextMenuContent {
             .action("Horizontal Rule", "minus") { actions.insertBlock(horizontalRule) },
             .action("Tag", "number") { actions.run(.insertTag) },
         ]
+        + (actions.offersBase ? [EditorContextMenuEntry.action("Base", "tablecells.badge.ellipsis") { actions.insertBlock(baseBlock) }] : [])
         var attachmentEntries: [EditorContextMenuEntry] = [
             .action("Link to Note…", "link") { actions.linkToNote() },
             .action("Embed", "rectangle.on.rectangle") { actions.insertBlock(embedBlock) },

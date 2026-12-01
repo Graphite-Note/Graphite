@@ -99,7 +99,10 @@ struct FontSettingsSection: View {
         } header: {
             Text("Font")
         } footer: {
-            Text("Shared with Obsidian through this vault's .obsidian/appearance.json. Notes also grow and shrink with the system text size. Buttons, menus, alerts and Settings keep the system font, so controls stay familiar and legible.")
+            Text(SettingsDevice.current.text(onPhone: SettingsDevice.sharedWithObsidian,
+                                             elsewhere: "Shared with Obsidian through this vault's .obsidian/appearance.json.")
+                 + " Notes also grow and shrink with the system text size. Buttons, menus, alerts and Settings keep the system font, so controls stay "
+                 + "familiar and legible.")
                 .formFooterAlignment()
         }
     }

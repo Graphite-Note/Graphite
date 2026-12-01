@@ -127,6 +127,17 @@ final class GraphCanvasModel {
 
     func index(of identifier: String) -> Int? { indexByIdentifier[identifier] }
 
+    /// The corners of the box around the nodes, in layout units; nil without nodes.
+    func contentBounds() -> (lower: SIMD2<Double>, upper: SIMD2<Double>)? {
+        guard var lower = positions.first else { return nil }
+        var upper = lower
+        for position in positions {
+            lower = pointwiseMin(lower, position)
+            upper = pointwiseMax(upper, position)
+        }
+        return (lower, upper)
+    }
+
     /// A node's name size, measured by `measure` the first time it is asked for.
     func nameSize(ofNodeAt index: Int, measuring measure: () -> CGSize) -> CGSize {
         guard measuredNameSizes.indices.contains(index) else { return measure() }

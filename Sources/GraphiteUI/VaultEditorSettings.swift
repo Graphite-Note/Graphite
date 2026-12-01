@@ -6,8 +6,8 @@
  *              and the note's line width switch.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 05/11/2026
+ * Version: 0.3
+ * Date: 01/12/2026
  */
 
 import SwiftUI
@@ -95,6 +95,9 @@ enum NoteLineWidth: Hashable, CaseIterable {
         case .wide: "Wide"
         }
     }
+
+    /// What the phone's note menu calls the switch: the page's width, which says what Narrow and Wide are about.
+    static let pageWidthTitle = "Page Width"
 }
 
 extension WorkspaceModel {
@@ -110,12 +113,14 @@ extension WorkspaceModel {
 /// "Line Width: Narrow / Wide", in the note's Format (Aa) menu while it is written and in its
 /// More menu while it is read: the same switch as Readable Line Length in Settings.
 struct NoteLineWidthPicker: View {
+    /// "Line Width" in the Format menus; the phone's note menu says "Page Width" (`NoteLineWidth.pageWidthTitle`).
+    var title = "Line Width"
     /// The switch over the changes this picker keeps: `WorkspaceModel.lineWidthBinding(changes:)`.
     let lineWidth: @MainActor (VaultSettingsChanges) -> Binding<NoteLineWidth>
     @State private var vaultSettingsChanges = VaultSettingsChanges()
 
     var body: some View {
-        Picker("Line Width", systemImage: "arrow.left.and.right.text.vertical", selection: lineWidth(vaultSettingsChanges)) {
+        Picker(title, systemImage: "arrow.left.and.right.text.vertical", selection: lineWidth(vaultSettingsChanges)) {
             ForEach(NoteLineWidth.allCases, id: \.self) { lineWidth in Text(lineWidth.title).tag(lineWidth) }
         }
     }

@@ -1,0 +1,84 @@
+/**
+ * File: NoteTitleAddProperty.swift
+ * --------------------------------
+ * Layer: UI
+ * Description: The phone's one quiet Add Property under a new note's title in Live Preview and Source mode, shown while
+ *              the note has no Properties panel of its own. The icon and the cover are kinds of the Add Property sheet.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 01/12/2026
+ */
+
+import SwiftUI
+import GraphiteCore
+
+/// One secondary-coloured button under the title (`NoteTitleAddPropertyOffer`). Once shown for a note it stays until the
+/// note has a frontmatter, whose Properties panel then offers Add Property itself, so the text does not move up and down as
+/// the cursor leaves the note's start.
+struct NoteTitleAddProperty: View {
+    let session: MarkdownSession
+    let actions: NoteAdditionActions
+    /// Tells the text view how much room the button takes under the title, zero while it is hidden.
+    let reportHeight: (CGFloat) -> Void
+    @State private var hasInvited = false
+
+    /// The button's touch area, Apple's minimum.
+    static let buttonHeight: CGFloat = 44
+    /// The room on each side of the button's label; the button starts this far before the text, so its icon lines up
+    /// with the title.
+    static let labelInset: CGFloat = 8
+
+    var body: some View {
+        let hasFrontmatter = NoteTitleAddPropertyOffer.hasFrontmatter(session.text)
+        let invites = !hasFrontmatter && (hasInvited
+            || NoteTitleAddPropertyOffer.isOffered(noteText: session.text, selection: session.selection, isTyping: session.isTyping))
+        // A view of no height stays while the button is hidden, so its height is reported as zero.
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear.frame(height: 0)
+            if invites {
+                Button(action: actions.addDetails) {
+                    Label("Add Property", systemImage: "plus")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .padding(.horizontal, Self.labelInset)
+                        .frame(minHeight: Self.buttonHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Adds an icon, a cover or another property")
+                .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(GraphiteMotion.animation(for: .control), value: invites)
+        .onChange(of: invites, initial: true) { _, isInviting in if isInviting { hasInvited = true } }
+        .onChange(of: hasFrontmatter) { _, hasOne in if hasOne { hasInvited = false } }
+        .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.height } action: { height in reportHeight(height) }
+    }
+}
+
+#if canImport(UIKit)
+import UIKit
+
+/// The button's host, a subview of the note's text view placed under the inline title (`MarkdownTextView.titleAccessory`).
+final class NoteTitleAddPropertyHost: UIHostingController<NoteTitleAddProperty> {
+    /// The button for `session`, hosted under the title of `textView`, which makes room for its height.
+    static func make(session: MarkdownSession, actions: NoteAdditionActions, textView: MarkdownTextView) -> NoteTitleAddPropertyHost {
+        let host = NoteTitleAddPropertyHost(rootView: rootView(session: session, actions: actions, textView: textView))
+        host.view.backgroundColor = .clear
+        host.sizingOptions = []
+        host.safeAreaRegions = []
+        return host
+    }
+
+    func update(session: MarkdownSession, actions: NoteAdditionActions, textView: MarkdownTextView) {
+        rootView = Self.rootView(session: session, actions: actions, textView: textView)
+    }
+
+    private static func rootView(session: MarkdownSession, actions: NoteAdditionActions, textView: MarkdownTextView) -> NoteTitleAddProperty {
+        NoteTitleAddProperty(session: session, actions: actions) { [weak textView] height in textView?.titleAccessoryHeight = height }
+    }
+}
+#endif

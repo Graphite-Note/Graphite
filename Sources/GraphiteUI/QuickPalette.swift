@@ -88,64 +88,13 @@ struct QuickPalette: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField(prompt, text: $query)
-                    .textFieldStyle(.plain)
-                    .font(.title3)
-                    .focused($isFieldFocused)
-                    .autocorrectionDisabled()
-                    #if canImport(UIKit)
-                    .textInputAutocapitalization(.never)
-                    #endif
-                    .submitLabel(.go)
-                    .onSubmit { runSelected() }
-                    .onKeyPress(.return, phases: .down) { press in
-                        guard press.modifiers.contains(.command) else { return .ignored }
-                        runSelected(placement: press.modifiers.contains(.option) ? .otherGroup : .newTab)
-                        return .handled
-                    }
-                    .onKeyPress(.downArrow) { moveSelection(by: 1); return .handled }
-                    .onKeyPress(.upArrow) { moveSelection(by: -1); return .handled }
-                    .onKeyPress(.escape) { close(); return .handled }
-            }
-            .padding(.horizontal, 18).padding(.vertical, 14)
-            .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.height } action: { height in searchRowHeight = height }
-            Divider()
+            // On a phone the field sits at the bottom, over the keyboard, and the results above it, best match nearest the
+            // thumb (`PaletteSections`); elsewhere the field is on top.
+            if !isCompactWidth { searchRow; Divider() }
             if items.isEmpty {
                 Text(emptyMessage).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(24)
             } else {
-                ScrollViewReader { scrollProxy in
-                    ScrollView {
-                        LazyVStack(spacing: 2) {
-                            ForEach(Array(items.enumerated()), id: \.element.id) { itemIndex, item in
-                                let titleAbove = itemIndex > 0 ? items[itemIndex - 1].sectionTitle : nil
-                                if let sectionTitle = PaletteSections.title(of: item.sectionTitle, after: titleAbove) {
-                                    sectionHeading(sectionTitle)
-                                }
-                                row(item, isSelected: itemIndex == selectedIndex)
-                                    .id(item.id)
-                                    .onTapGesture { Self.perform(item.run, closing: close) }
-                                    .contextMenu {
-                                        if let openElsewhere = item.openElsewhere {
-                                            Button("Open in New Tab", systemImage: "plus.rectangle.on.rectangle") { Self.perform({ openElsewhere(.newTab) }, closing: close) }
-                                            if let otherSideTitle {
-                                                Button(otherSideTitle, systemImage: "rectangle.split.2x1") { Self.perform({ openElsewhere(.otherGroup) }, closing: close) }
-                                            }
-                                        }
-                                    }
-                            }
-                        }
-                        .padding(6)
-                        .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.height } action: { height in resultsHeight = height }
-                    }
-                    .onChange(of: selectedIndex) { _, newIndex in
-                        guard items.indices.contains(newIndex) else { return }
-                        scrollProxy.scrollTo(items[newIndex].id)
-                    }
-                }
-                // As tall as the results, up to a limit, instead of filling the screen.
-                .frame(height: min(max(resultsHeight, 52), maximumResultsHeight))
+                resultsList
                 // The keyboard shortcuts mean nothing on a phone, where tabs have no sides.
                 if !isCompactWidth && items.contains(where: { item in item.openElsewhere != nil }) {
                     Divider()
@@ -157,6 +106,7 @@ struct QuickPalette: View {
                         .padding(.horizontal, 18).padding(.vertical, 8)
                 }
             }
+            if isCompactWidth { Divider(); searchRow }
         }
         .frame(maxWidth: 620)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
@@ -168,6 +118,84 @@ struct QuickPalette: View {
             if !isStillUpdating && isSubmitPending { isSubmitPending = false; runSelected() }
         }
         .onChange(of: items.count) { _, count in selectedIndex = min(selectedIndex, max(count - 1, 0)) }
+    }
+
+    private var searchRow: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField(prompt, text: $query)
+                .textFieldStyle(.plain)
+                .font(.title3)
+                .focused($isFieldFocused)
+                .autocorrectionDisabled()
+                #if canImport(UIKit)
+                .textInputAutocapitalization(.never)
+                #endif
+                .submitLabel(.go)
+                .onSubmit { runSelected() }
+                .onKeyPress(.return, phases: .down) { press in
+                    guard press.modifiers.contains(.command) else { return .ignored }
+                    runSelected(placement: press.modifiers.contains(.option) ? .otherGroup : .newTab)
+                    return .handled
+                }
+                // Up goes up the list as it is drawn: on a phone the best match is at the bottom.
+                .onKeyPress(.downArrow) { moveSelection(by: isCompactWidth ? -1 : 1); return .handled }
+                .onKeyPress(.upArrow) { moveSelection(by: isCompactWidth ? 1 : -1); return .handled }
+                .onKeyPress(.escape) { close(); return .handled }
+        }
+        .padding(.horizontal, 18).padding(.vertical, 14)
+        .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.height } action: { height in searchRowHeight = height }
+    }
+
+    /// The rows in the order they are drawn, each with its place in `items` and the heading drawn above it: the order of
+    /// `items` with the field on top, reversed on a phone, where the best match is nearest the field.
+    private var drawnRows: [(index: Int, item: PaletteItem, heading: String?)] {
+        let headings = PaletteSections.headings(for: items.map(\.sectionTitle), isReversed: isCompactWidth)
+        let indices = isCompactWidth ? Array(items.indices.reversed()) : Array(items.indices)
+        return indices.map { index in (index, items[index], headings[index]) }
+    }
+
+    private var resultsList: some View {
+        ScrollViewReader { scrollProxy in
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(drawnRows, id: \.item.id) { row in
+                        if let heading = row.heading { sectionHeading(heading) }
+                        self.row(row.item, isSelected: row.index == selectedIndex)
+                            .id(row.item.id)
+                            .onTapGesture { Self.perform(row.item.run, closing: close) }
+                            .contextMenu {
+                                if let openElsewhere = row.item.openElsewhere {
+                                    Button("Open in New Tab", systemImage: "plus.rectangle.on.rectangle") {
+                                        Self.perform({ openElsewhere(.newTab) }, closing: close)
+                                    }
+                                    if let otherSideTitle {
+                                        Button(otherSideTitle, systemImage: "rectangle.split.2x1") {
+                                            Self.perform({ openElsewhere(.otherGroup) }, closing: close)
+                                        }
+                                    }
+                                }
+                            }
+                            // VoiceOver reads the best match first, though it is drawn last on a phone.
+                            .accessibilitySortPriority(Double(items.count - row.index))
+                    }
+                }
+                .padding(6)
+                .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.height } action: { height in resultsHeight = height }
+            }
+            // A phone's list starts at its bottom, at the best match.
+            .defaultScrollAnchor(isCompactWidth ? .bottom : .top)
+            .onChange(of: selectedIndex) { _, newIndex in
+                guard items.indices.contains(newIndex) else { return }
+                scrollProxy.scrollTo(items[newIndex].id)
+            }
+            .onChange(of: items.first?.id) { _, firstIdentifier in
+                guard isCompactWidth, let firstIdentifier else { return }
+                scrollProxy.scrollTo(firstIdentifier)
+            }
+        }
+        // As tall as the results, up to a limit, instead of filling the screen.
+        .frame(height: min(max(resultsHeight, 52), maximumResultsHeight))
     }
 
     private static let minimumTouchHeight: CGFloat = 44
@@ -272,17 +300,22 @@ struct PaletteOverlay<Palette: View>: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var availableHeight: CGFloat?
 
+    private var isCompactWidth: Bool { horizontalSizeClass == .compact }
+
     var body: some View {
-        ZStack(alignment: .top) {
+        ZStack(alignment: isCompactWidth ? .bottom : .top) {
             Color.black.opacity(0.2).ignoresSafeArea().onTapGesture(perform: close)
-            // Just under the navigation bar on a phone, leaving room above the keyboard.
-            palette.padding(.horizontal, horizontalSizeClass == .compact ? 10 : 16).padding(.top, horizontalSizeClass == .compact ? 8 : 70)
-                .placedBesideDisplayFold(alignment: .top)
+            // On a phone, over the keyboard, where the thumb is: the keyboard raises the bottom of the safe area and the
+            // palette rises with it as one surface. On a wider screen, under the navigation bar.
+            palette.padding(.horizontal, isCompactWidth ? 10 : 16)
+                .padding(.top, isCompactWidth ? 8 : 70).padding(.bottom, isCompactWidth ? 8 : 0)
+                .placedBesideDisplayFold(alignment: isCompactWidth ? .bottom : .top)
         }
         // The room above the keyboard, which the safe area is shortened by.
         .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.height } action: { height in availableHeight = height }
         .environment(\.paletteAvailableHeight, availableHeight)
-        .transition(.opacity)
+        // A phone's palette grows from the keyboard's edge, with the keyboard; the spring comes from the window's change of palette.
+        .transition(isCompactWidth ? .opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)) : .opacity)
     }
 }
 
@@ -305,6 +338,8 @@ struct QuickSwitcher: View {
     /// Whether the Templates core plugin is on and its folder has notes, read when the switcher opens.
     @State var hasTemplates = false
     @State private var matches: [QuickSwitcherMatch] = []
+    /// The headings of notes that hold the query's words, listed under the notes on the phone.
+    @State var headingMatches: [QuickSwitcherHeadingMatch] = []
     /// The query `matches` were found for.
     @State private var matchedQuery = ""
 
@@ -323,10 +358,13 @@ struct QuickSwitcher: View {
                 let searchedQuery = query
                 let noteQuery = SwitcherQuery(searchedQuery).noteQuery
                 let foundMatches = try? await workspace.index?.quickSwitcherMatches(for: noteQuery) // A failed lookup lists nothing.
+                // The phone lists the headings that hold the words too, so none needs a "#" typed.
+                let foundHeadings = await headings(matching: SwitcherQuery(searchedQuery))
                 // A lookup cancelled because the query changed found nothing; storing that
                 // would flash "No files match." for the old query.
                 guard !Task.isCancelled else { return }
                 matches = foundMatches ?? []
+                headingMatches = foundHeadings
                 matchedQuery = searchedQuery
             }
     }
@@ -340,7 +378,8 @@ struct QuickSwitcher: View {
 
     private var items: [PaletteItem] {
         if case .commands(let filter) = fieldMode, let phone {
-            return CommandPaletteItems.items(for: phone.commands, matching: filter, recentCommandIdentifiers: phone.recentCommandIdentifiers)
+            return CommandPaletteItems.items(for: phone.commands, matching: filter, recentCommandIdentifiers: phone.recentCommandIdentifiers,
+                                             frecency: workspace.commandFrecency, now: .now, didRun: workspace.recordCommandUse)
         }
         let switcher = SwitcherQuery(query)
         if switcher.noteQuery.isEmpty {
@@ -349,16 +388,14 @@ struct QuickSwitcher: View {
                 fileItem(path, title: workspace.preferences.displayName(for: path), highlights: [], alias: nil, switcher: switcher)
             }
         }
-        // Recent files rank a little higher, as Obsidian ranks them.
+        // Recent files rank a little higher, as Obsidian ranks them, and files opened often and lately higher still.
         let recentPaths = Set(workspace.recentFiles.paths.prefix(10))
-        var ranked = Self.uniqueMatches(matches).sorted { leftMatch, rightMatch in
-            if leftMatch.tier != rightMatch.tier { return leftMatch.tier < rightMatch.tier }
-            let leftScore = leftMatch.score + (recentPaths.contains(leftMatch.path) ? 1.5 : 0)
-            let rightScore = rightMatch.score + (recentPaths.contains(rightMatch.path) ? 1.5 : 0)
-            return leftScore > rightScore
-        }.map { match in
+        let rankedMatches = PaletteRanking.rankedFileMatches(Self.uniqueMatches(matches), path: \.path, tier: \.tier, score: \.score,
+                                                             recentPaths: recentPaths, frecency: workspace.fileFrecency, at: .now)
+        var ranked = rankedMatches.map { match in
             fileItem(match.path, title: Self.title(of: match, foundFor: matchedQuery), highlights: match.matchedRanges, alias: match.alias, switcher: switcher)
         }
+        if phone != nil { ranked += headingItems(switcher: switcher) }
         let typedPath = switcher.noteQuery.hasPrefix("/") ? String(switcher.noteQuery.dropFirst()) : switcher.noteQuery
         let isExistingNote = matches.contains { match in
             guard match.alias == nil else { return false }
@@ -433,7 +470,7 @@ struct PaletteCommand: Identifiable {
     /// The identifier of the command in the shortcut tables (`GraphiteCommand`, or a plugin's
     /// command); nil for a command that has no shortcut.
     let shortcutCommandIdentifier: String?
-    let title: String
+    private(set) var title: String
     let systemImage: String
     /// The shortcut the vault gives the command, shown beside it.
     private(set) var shortcutCombination: KeyCombination?
@@ -458,6 +495,13 @@ struct PaletteCommand: Identifiable {
 
     var shortcut: String? { shortcutCombination?.symbols }
 
+    /// The same command under another name, as the phone's palette names it (`PhoneCommandWording`).
+    func titled(_ newTitle: String) -> PaletteCommand {
+        var command = self
+        command.title = newTitle
+        return command
+    }
+
     /// The command with the first shortcut the table gives it.
     func showingShortcut(from table: KeyboardShortcutTable) -> PaletteCommand {
         var command = self
@@ -471,15 +515,26 @@ struct PaletteCommand: Identifiable {
 struct CommandPalette: View {
     let commands: [PaletteCommand]
     @Binding var recentCommandIdentifiers: [String]
+    /// How the vault's commands were used, which orders the list (`PaletteRanking`).
+    var frecency = Frecency()
+    /// Counts one use of a command run from the list.
+    var didRunCommand: ((String) -> Void)?
     let close: () -> Void
     @State private var query = ""
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
         QuickPalette(prompt: "Type a command…", query: $query, items: items, emptyMessage: "No commands match.", close: close)
     }
 
+    /// The commands as this device lists them: a phone names them in plain words and leaves out what it does not show.
+    private var shownCommands: [PaletteCommand] {
+        horizontalSizeClass == .compact && SettingsDevice.current == .phone ? WorkspaceCommandList.phoneCommands(commands) : commands
+    }
+
     private var items: [PaletteItem] {
-        CommandPaletteItems.items(for: commands, matching: query, recentCommandIdentifiers: $recentCommandIdentifiers)
+        CommandPaletteItems.items(for: shownCommands, matching: query, recentCommandIdentifiers: $recentCommandIdentifiers,
+                                  frecency: frecency, now: .now, didRun: didRunCommand)
     }
 }
 

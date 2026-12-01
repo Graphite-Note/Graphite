@@ -2,12 +2,12 @@
  * File: EditorCompletion.swift
  * ----------------------------
  * Layer: UI
- * Description: Suggestions while typing a link, a tag, a property in the frontmatter or a slash command, and the popup that
- *              lists them.
+ * Description: Suggestions while typing a link, a tag, a property in the frontmatter or a slash command, links and tags
+ *              ranked by how often and how lately each was chosen; the popup that lists them is `CompletionPopup.swift`.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 27/11/2026
+ * Version: 0.7
+ * Date: 01/12/2026
  */
 
 import SwiftUI
@@ -32,6 +32,9 @@ struct CompletionItem: Identifiable {
     var shortcut: String?
     /// Runs once the edits are made, as a slash command runs once its `/query` is taken out.
     var runAfterEdits: (@MainActor () -> Void)?
+    /// What choosing the item counts under for ranking later suggestions (`SuggestionRanking`):
+    /// a note's or a tag's key; nil for suggestions ranked as typed only.
+    var frecencyKey: String?
 }
 
 /// The suggestions shown at the cursor, as Obsidian shows them while typing `[[` or `#`.
@@ -51,6 +54,8 @@ final class CompletionModel {
     @ObservationIgnored var provider: ((CompletionContext) async -> [CompletionItem])?
     /// Set by the pane: tells the person why a chosen suggestion could not be inserted.
     @ObservationIgnored var reportError: ((Error) -> Void)?
+    /// Set by the pane: counts a chosen suggestion's `frecencyKey`, which ranks later ones.
+    @ObservationIgnored var recordChoice: ((String) -> Void)?
     /// Set by the pane: tells community plugins their suggestions were closed unchosen.
     @ObservationIgnored var dismissPluginSuggestions: (() -> Void)?
     /// Set by the pane while Slash Commands is on: the entries a `/` lists (`SlashCommandSource`).
@@ -112,6 +117,7 @@ final class CompletionModel {
         let chosenIndex = index ?? selectedIndex
         guard let currentContext = context, items.indices.contains(chosenIndex) else { return }
         let item = items[chosenIndex]
+        if let frecencyKey = item.frecencyKey { recordChoice?(frecencyKey) }
         context = nil
         items = []
         fetchTask?.cancel()
@@ -135,6 +141,7 @@ final class CompletionModel {
             return await CompletionProvider(workspace: workspace, session: session).items(for: context)
         }
         reportError = { [weak workspace] error in workspace?.errorMessage.report(error) }
+        recordChoice = { [weak workspace] key in workspace?.recordSuggestionChoice(key) }
         dismissPluginSuggestions = { [weak workspace] in workspace?.communityPlugins.closeSuggestions() }
     }
 }
@@ -233,6 +240,10 @@ struct CompletionProvider {
         } else if let matches = try? await index.quickSwitcherMatches(for: notePart, limit: Self.maximumItemCount) {
             entries = matches.map { match in (match.path, match.alias, highlightsTitle ? match.matchedRanges : []) }
         }
+        // Notes linked often and lately come first, after a name typed exactly (`SuggestionRanking`).
+        let typedName = notePart.trimmingCharacters(in: .whitespaces).lowercased()
+        entries = workspace.rankedSuggestions(entries, key: { entry in SuggestionRanking.linkKey(entry.path.rawValue) },
+                                              keepsFirst: { entry in !typedName.isEmpty && (entry.alias ?? entry.path.stem).lowercased() == typedName })
         return entries.map { entry in
             let path = entry.path, alias = entry.alias
             let folder = path.parent.rawValue
@@ -248,7 +259,7 @@ struct CompletionProvider {
                 let choice = LinkChoice(wikilinkTarget: target, markdownPath: DocumentKind(path: path) == .markdown ? target + ".md" : target,
                                         fragment: nil, label: path.stem, alias: alias)
                 return [Self.linkEdit(query: currentQuery, choice: choice, usesWikilinks: workspace.vaultSettings.usesWikilinks)]
-            }
+            }.withFrecencyKey(SuggestionRanking.linkKey(path.rawValue))
         }
     }
 
@@ -356,7 +367,10 @@ struct CompletionProvider {
 
     private func tagItems(query: String, replacementRange: NSRange) async -> [CompletionItem] {
         guard let tags = try? await workspace.index?.tags(matching: query, limit: Self.maximumItemCount) else { return [] }
-        return tags.filter { tagCount in tagCount.tag.caseInsensitiveCompare(query) != .orderedSame }.map { tagCount in
+        let offeredTags = tags.filter { tagCount in tagCount.tag.caseInsensitiveCompare(query) != .orderedSame }
+        // Tags used often and lately come first (`SuggestionRanking`).
+        let rankedTags = workspace.rankedSuggestions(offeredTags) { tagCount in SuggestionRanking.tagKey(tagCount.tag) }
+        return rankedTags.map { tagCount in
             CompletionItem(id: "tag-" + tagCount.tag, title: "#" + tagCount.tag,
                            titleHighlights: FuzzyMatcher.match(query, in: "#" + tagCount.tag)?.matchedRanges ?? [],
                            subtitle: tagCount.fileCount == 1 ? "1 note" : "\(tagCount.fileCount) notes", systemImage: "number") { context in
@@ -364,7 +378,7 @@ struct CompletionProvider {
                 let replacement = tagCount.tag + " "
                 return [MarkdownTextEdit(range: currentReplacementRange, replacement: replacement,
                                          selectionAfter: NSRange(location: currentReplacementRange.location + replacement.utf16.count, length: 0))]
-            }
+            }.withFrecencyKey(SuggestionRanking.tagKey(tagCount.tag))
         }
     }
 }
@@ -381,113 +395,11 @@ extension WorkspaceModel {
     }
 }
 
-/// Where the suggestions go in the pane: below the cursor's line when they fit, else above it,
-/// else on the side with more room, made shorter to fit there (the list scrolls), so the line
-/// being typed always shows. On an iPhone with its keyboard up, neither side holds the whole list.
-struct CompletionPopupPlacement: Equatable {
-    let frame: CGRect
-
-    /// The space kept between the list, the cursor's line and the pane's edges.
-    static let margin: CGFloat = 8
-    static let gapToCaret: CGFloat = 6
-    /// A row's height and the list's padding.
-    static let rowHeight: CGFloat = 48
-    static let padding: CGFloat = 8
-
-    init(caret: CGRect, paneSize: CGSize, itemCount: Int) {
-        let wholeHeight = min(CompletionPopup.maximumHeight, CGFloat(itemCount) * Self.rowHeight + Self.padding)
-        let roomBelow = paneSize.height - Self.margin - (caret.maxY + Self.gapToCaret)
-        let roomAbove = caret.minY - Self.gapToCaret - Self.margin
-        let x = min(max(caret.minX - 12, Self.margin), max(paneSize.width - CompletionPopup.width - Self.margin, Self.margin))
-        let height: CGFloat
-        let y: CGFloat
-        if wholeHeight <= roomBelow || (wholeHeight > roomAbove && roomBelow >= roomAbove) {
-            height = min(wholeHeight, max(roomBelow, Self.rowHeight))
-            y = caret.maxY + Self.gapToCaret
-        } else {
-            height = min(wholeHeight, max(roomAbove, Self.rowHeight))
-            y = caret.minY - Self.gapToCaret - height
-        }
-        frame = CGRect(x: x, y: y, width: CompletionPopup.width, height: height)
-    }
-}
-
-/// The list of suggestions under the cursor.
-struct CompletionPopup: View {
-    @Bindable var model: CompletionModel
-    /// The height the pane leaves it (`CompletionPopupPlacement`).
-    var height: CGFloat
-    @Environment(\.accent) private var accent
-    static let width: CGFloat = 360
-    static let maximumHeight: CGFloat = 280
-    #if canImport(UIKit)
-    private static let secondaryColor = Color(uiColor: .secondaryLabel)
-    #else
-    private static let secondaryColor = Color.secondary
-    #endif
-
-    var body: some View {
-        ScrollViewReader { scrollProxy in
-            ScrollView {
-                LazyVStack(spacing: 1) {
-                    ForEach(Array(model.items.enumerated()), id: \.element.id) { itemIndex, item in
-                        row(item, isSelected: itemIndex == model.selectedIndex)
-                            .id(item.id)
-                            .onTapGesture { model.accept(itemIndex) }
-                            .accessibilityAction { model.accept(itemIndex) }
-                    }
-                }
-                .padding(4)
-            }
-            .onChange(of: model.selectedIndex) { _, newIndex in
-                guard model.items.indices.contains(newIndex) else { return }
-                scrollProxy.scrollTo(model.items[newIndex].id)
-            }
-        }
-        .frame(width: Self.width, height: height)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
-        .shadow(color: .black.opacity(0.2), radius: 16, y: 6)
-    }
-
-    private func row(_ item: CompletionItem, isSelected: Bool) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: item.systemImage).foregroundStyle(Self.secondaryColor).frame(width: 18)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(Self.highlightedTitle(item.title, highlights: item.titleHighlights, accent: accent)).lineLimit(1).foregroundStyle(Color.primary)
-                if let subtitle = item.subtitle {
-                    Text(subtitle).font(.caption).foregroundStyle(Self.secondaryColor).lineLimit(1)
-                }
-            }
-            Spacer(minLength: 0)
-            if let shortcut = item.shortcut {
-                Text(shortcut).font(.callout.monospaced()).foregroundStyle(Self.secondaryColor).lineLimit(1).fixedSize()
-            }
-        }
-        .padding(.horizontal, 10).padding(.vertical, 6)
-        .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
-        .background(isSelected ? accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 8))
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-    }
-
-    /// The title with the characters the query matched in the accent color, as the quick
-    /// switcher shows them. Ranges that do not fit the title are left out.
-    static func highlightedTitle(_ title: String, highlights: [Range<Int>], accent: Color) -> AttributedString {
-        let codeUnits = Array(title.utf16)
-        var highlightedText = AttributedString()
-        var position = 0
-        for range in highlights.sorted(by: { leftRange, rightRange in leftRange.lowerBound < rightRange.lowerBound })
-        where range.lowerBound >= position && range.upperBound <= codeUnits.count {
-            highlightedText += AttributedString(String(decoding: codeUnits[position..<range.lowerBound], as: UTF16.self))
-            var match = AttributedString(String(decoding: codeUnits[range], as: UTF16.self))
-            match.foregroundColor = accent
-            match.font = .body.bold()
-            highlightedText += match
-            position = range.upperBound
-        }
-        highlightedText += AttributedString(String(decoding: codeUnits[position...], as: UTF16.self))
-        return highlightedText
+extension CompletionItem {
+    /// The item, its choices counted under `key`.
+    func withFrecencyKey(_ key: String) -> CompletionItem {
+        var item = self
+        item.frecencyKey = key
+        return item
     }
 }

@@ -13,7 +13,7 @@
 import SwiftUI
 import GraphiteCore
 
-/// The types the Properties view's "Change Type" menu converts between.
+/// The types the Properties view's "Convert Value" menu converts between.
 enum PropertyValueKind: CaseIterable, Hashable {
     case text, list, number, checkbox, date, dateTime
 

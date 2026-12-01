@@ -113,7 +113,9 @@ enum CreatableItem: Hashable, Identifiable {
     static func offered(firstKind: CreationKind, isEnabled: (CorePlugin) -> Bool, canScanDocuments: Bool, canTakePhoto: Bool,
                         isEditable: (CreationKind) -> Bool = { kind in kind.canBeEditedOnThisDevice }) -> (large: [CreatableItem], others: [CreatableItem]) {
         let largeKinds: [CreatableItem] = firstKind == .note ? [.document(.note), .document(.notebook)] : [.document(.notebook), .document(.note)]
-        let others: [CreatableItem] = [.document(.canvas), .document(.base), .document(.course), .dailyNote, .scanDocuments, .pictureFromPhotos,
+        // No course: a course page with its bases is made from the command palette only, as a New menu read it as a
+        // kind of document (2026-12-01).
+        let others: [CreatableItem] = [.document(.canvas), .document(.base), .dailyNote, .scanDocuments, .pictureFromPhotos,
                                        .takePhoto, .importFiles, .importFromNotion, .folder]
         func isOffered(_ item: CreatableItem) -> Bool {
             switch item {

@@ -3,7 +3,8 @@
  * --------------------------
  * Layer: UI
  * Description: The note's Icon… sheet: the symbols that have a Lucide twin for Obsidian, the system's emoji picker
- *              and Remove Icon, laid out as the folder popover is.
+ *              (its search and recent emoji), on the phone a picture from Photos, Files or the vault, and Remove Icon,
+ *              laid out as the folder popover is.
  *
  * Authors: Bahey Shalash
  * Version: 0.1
@@ -24,14 +25,23 @@ struct NoteIconPickerRequest: Identifiable {
 struct NoteIconPickerPresentation: ViewModifier {
     @Binding var request: NoteIconPickerRequest?
     let setIcon: (NoteIcon?) throws -> Void
+    /// Opens the picker of a picture icon's source, once the sheet has gone; nil offers no picture.
+    var choosePicture: ((NoteCoverSource) -> Void)? = nil
     let report: (any Error) -> Void
+    @State private var pictureSource: NoteCoverSource?
 
     func body(content: Content) -> some View {
-        content.sheet(item: $request) { shownRequest in
-            NoteIconPicker(currentIcon: shownRequest.currentIcon) { icon in
+        content.sheet(item: $request, onDismiss: openPicturePicker) { shownRequest in
+            NoteIconPicker(currentIcon: shownRequest.currentIcon, choosePicture: choosePicture.map { _ in { source in pictureSource = source } }) { icon in
                 do { try setIcon(icon) } catch { report(error) }
             }
         }
+    }
+
+    private func openPicturePicker() {
+        guard let pictureSource else { return }
+        self.pictureSource = nil
+        choosePicture?(pictureSource)
     }
 }
 
@@ -39,6 +49,8 @@ struct NoteIconPickerPresentation: ViewModifier {
 /// icon and closes the sheet.
 struct NoteIconPicker: View {
     let currentIcon: NoteIcon?
+    /// Where a picture icon comes from: the sheet closes, then that picker opens. Nil offers no picture.
+    var choosePicture: ((NoteCoverSource) -> Void)? = nil
     let choose: (NoteIcon?) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -61,6 +73,15 @@ struct NoteIconPicker: View {
                 }
                 .disabled(currentIcon == nil)
                 EmojiInputButton(currentEmoji: currentEmoji) { emoji in pick(.emoji(emoji)) }
+                if let choosePicture {
+                    Menu {
+                        ForEach(NoteCoverSource.allCases) { source in
+                            Button(source.title, systemImage: source.systemImage) { choosePicture(source); dismiss() }
+                        }
+                    } label: {
+                        Text("Picture").bottomButtonLabel()
+                    }
+                }
             }
             .buttonStyle(.plain)
         }

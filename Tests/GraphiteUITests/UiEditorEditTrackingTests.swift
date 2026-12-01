@@ -245,6 +245,17 @@ final class UiEditorEditTrackingTests: XCTestCase {
         XCTAssertEqual(LivePreviewTapTargets.taskCheckboxRange(at: 5, in: source), NSRange(location: 4, length: 3))
     }
 
+    /// The characters before the box (list marks, indentation) are not the box: the phone reaches the box from them only
+    /// inside its area, measured where the box is drawn (`PhoneTapTargets.isOnCheckbox`).
+    func testOnlyTheBoxsOwnCharactersAreTheCheckboxAndItsLineFindsIt() {
+        let source = "- [ ] task\n> - [x] quoted\nText - [ ] later\n" as NSString
+        XCTAssertNil(LivePreviewTapTargets.taskCheckboxRange(at: 0, in: source))
+        XCTAssertEqual(LivePreviewTapTargets.taskCheckboxRange(at: 3, in: source), NSRange(location: 2, length: 3))
+        XCTAssertNil(LivePreviewTapTargets.taskCheckboxRange(at: 11, in: source))
+        XCTAssertEqual(LivePreviewTapTargets.taskMarker(onLineOf: 0, in: source), NSRange(location: 2, length: 3))
+        XCTAssertEqual(LivePreviewTapTargets.taskMarker(onLineOf: 11, in: source), NSRange(location: 15, length: 3))
+    }
+
     func testTaskAndLinkInsideCodeAreText() {
         let source = "```\n- [ ] example [[Note]]\n```\nInline `[[Other]]` code\n" as NSString
         XCTAssertNil(LivePreviewTapTargets.taskCheckboxRange(at: 7, in: source))

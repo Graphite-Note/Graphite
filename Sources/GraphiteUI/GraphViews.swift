@@ -236,7 +236,7 @@ struct VaultGraphView: View {
                 .help(showsTags ? "Hide Tags" : "Show Tags")
             Button("Show All", systemImage: "arrow.up.left.and.arrow.down.right") { fitRequest += 1 }
             Button("Graph Settings", systemImage: "slider.horizontal.3") { showsSettings = true }
-                .popover(isPresented: $showsSettings) { settings }
+                .popover(isPresented: $showsSettings) { settings.modifier(GraphSettingsPhoneSheet(isEnabled: SettingsDevice.current == .phone)) }
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)

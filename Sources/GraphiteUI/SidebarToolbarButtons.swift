@@ -71,10 +71,7 @@ struct NewDocumentMenuButton: View {
     @ViewBuilder private var newDocumentMenuItems: some View {
         Button("New Note", systemImage: "doc.text") { actions.create(.note) }
         Button("New Notebook", systemImage: "book.closed") { actions.create(.notebook) }
-        if actions.isEnabled(.bases) {
-            Button("New Base", systemImage: "tablecells") { actions.create(.base) }
-            Button("New Course", systemImage: "graduationcap") { actions.create(.course) }
-        }
+        if actions.isEnabled(.bases) { Button("New Base", systemImage: "tablecells") { actions.create(.base) } }
         if actions.isEnabled(.canvas) { Button("New Canvas", systemImage: "rectangle.3.group") { actions.create(.canvas) } }
         if actions.isEnabled(.dailyNotes) { Button("Today's Daily Note", systemImage: "calendar", action: actions.openDailyNote) }
         Divider()

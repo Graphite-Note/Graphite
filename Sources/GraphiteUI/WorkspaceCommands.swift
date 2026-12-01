@@ -271,6 +271,22 @@ enum WorkspaceCommandList {
     static let commandsTheInsertMenuAlsoOffers: Set<String> = Set((1...6).map { level in "heading-\(level)" })
         .union(["task", "table", "math", "callout", "insert-template", "new-notebook-in-note", "draw"])
 
+    /// The note's commands of core plugins that are on: Templates' "Insert template", and Properties' "Add file property", as
+    /// Obsidian names it, whose new name field opens with the keyboard on it.
+    private static func pluginNoteCommands(session: MarkdownSession, preferences: GraphitePreferences, window: WindowActions,
+                                           editingMode: EditingMode) -> [PaletteCommand] {
+        var commands: [PaletteCommand] = []
+        if preferences.isEnabled(.templates) {
+            commands.append(PaletteCommand(id: "insert-template", command: .insertTemplate, systemImage: "doc.on.doc", run: window.showTemplatePicker))
+        }
+        if preferences.isEnabled(.properties) {
+            commands.append(PaletteCommand(id: "add-property", command: .addProperty, systemImage: "list.bullet.rectangle") {
+                session.beginAddingProperty(editingMode: editingMode)
+            })
+        }
+        return commands
+    }
+
     private static func noteCommands(session: MarkdownSession, workspace: WorkspaceModel, window: WindowActions) -> [PaletteCommand] {
         let editingMode = workspace.defaultEditingMode
         var commands = [
@@ -291,9 +307,7 @@ enum WorkspaceCommandList {
             PaletteCommand(id: "fold-all", command: .foldAll, systemImage: "rectangle.compress.vertical") { session.foldAll() },
             PaletteCommand(id: "unfold-all", command: .unfoldAll, systemImage: "rectangle.expand.vertical") { session.unfoldAll() },
         ]
-        if workspace.preferences.isEnabled(.templates) {
-            commands.append(PaletteCommand(id: "insert-template", command: .insertTemplate, systemImage: "doc.on.doc", run: window.showTemplatePicker))
-        }
+        commands += pluginNoteCommands(session: session, preferences: workspace.preferences, window: window, editingMode: editingMode)
         guard session.viewMode != .reading else { return commands }
         let text = { session.text as NSString }
         commands += (1...6).map { level in
@@ -309,6 +323,7 @@ enum WorkspaceCommandList {
                 session.insertBlockFromMenu(EditorContextMenuContent.calloutBlock)
             },
         ]
+        commands += workspace.preferences.isEnabled(.bases) ? baseCommands(session: session) : []
         let document = workspace.activeDocument
         if document.markdownSession === session {
             commands.append(PaletteCommand(id: "new-notebook-in-note", command: .insertNotebook, systemImage: "book.closed") {
@@ -325,18 +340,22 @@ enum WorkspaceCommandList {
 }
 
 extension WorkspaceCommandList {
+    /// Insert new base, while the Bases feature is on: a table of every note as a block of the note, the same text a `.base` file holds.
+    @MainActor private static func baseCommands(session: MarkdownSession) -> [PaletteCommand] {
+        [PaletteCommand(id: "insert-base", command: .insertBase, systemImage: "tablecells.badge.ellipsis") {
+            session.insertBlockFromMenu(EditorContextMenuContent.baseBlock)
+        }]
+    }
+
     /// Commands that do nothing a phone shows: it has no stacked tabs, and its file list is the back button's, not a
     /// sidebar's. The quick switcher too, as the phone's palette is the quick switcher.
     static let commandsHiddenOnPhone: Set<String> = ["toggle-stacked-tabs", "toggle-left-sidebar", "switcher"]
 
-    /// The commands as the phone's palette lists them: without `commandsHiddenOnPhone`, and the links panel named as in
-    /// the note's menu, where the phone shows it as a sheet rather than a right sidebar.
+    /// The commands as the phone's palette lists them: without `commandsHiddenOnPhone`, under the phone's own names
+    /// (`PhoneCommandWording`), the links panel named as in the note's menu, where the phone shows it as a sheet rather than
+    /// a right sidebar.
     static func phoneCommands(_ commands: [PaletteCommand]) -> [PaletteCommand] {
-        commands.filter { command in !commandsHiddenOnPhone.contains(command.id) }.map { command in
-            guard command.id == "toggle-right-sidebar" else { return command }
-            return PaletteCommand(id: command.id, shortcutCommandIdentifier: command.shortcutCommandIdentifier, title: "Links and Outline",
-                                  systemImage: command.systemImage, run: command.run)
-        }
+        PhoneCommandWording.apply(to: commands.filter { command in !commandsHiddenOnPhone.contains(command.id) })
     }
 }
 

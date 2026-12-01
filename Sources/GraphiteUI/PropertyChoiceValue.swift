@@ -1,0 +1,166 @@
+/**
+ * File: PropertyChoiceValue.swift
+ * -------------------------------
+ * Layer: UI
+ * Description: A Select or Status value in the Properties panel: a coloured chip that opens the property's choices, where
+ *              one is picked, a new one is added, and a choice's colour is changed or the choice removed. The note keeps
+ *              the value as plain text.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 01/12/2026
+ */
+
+import SwiftUI
+import GraphiteCore
+
+/// A value as a chip in its choice's colour; a value that is not one of the choices is grey.
+struct PropertyChoiceChip: View {
+    let text: String
+    let color: PropertyChoiceColor
+
+    var body: some View {
+        Text(text)
+            .lineLimit(1)
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .background(color.shownColor.opacity(0.24), in: Capsule())
+            .overlay(Capsule().strokeBorder(color.shownColor.opacity(0.45), lineWidth: 1))
+    }
+}
+
+/// The value's chip, which opens the choices in a popover.
+struct PropertyChoiceValue: View {
+    let value: String
+    let choiceSet: PropertyChoiceSet
+    let isEditable: Bool
+    @Binding var isPicking: Bool
+    /// Writes the chosen text into the note; `.empty` clears it.
+    let commit: (PropertyValue) -> Void
+    /// Writes the property's choices into the vault's choices file.
+    let saveChoices: (PropertyChoiceSet) -> Void
+
+    var body: some View {
+        Button { isPicking = true } label: {
+            Group {
+                if value.isEmpty {
+                    Text(choiceSet.style == .status ? "Set Status" : "Choose").foregroundStyle(.secondary)
+                } else {
+                    PropertyChoiceChip(text: value, color: choiceSet.choice(for: value)?.color ?? .gray)
+                }
+            }
+            .frame(minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEditable)
+        .accessibilityLabel(value.isEmpty ? "No value" : value)
+        .accessibilityHint("Shows the choices")
+        .popover(isPresented: $isPicking) {
+            PropertyChoicePicker(value: value, choiceSet: choiceSet, saveChoices: saveChoices) { chosen in
+                commit(chosen.map(PropertyValue.text) ?? .empty)
+                isPicking = false
+            }
+            .presentationCompactAdaptation(.popover)
+        }
+    }
+}
+
+/// The choices of one property: a tap picks one, the field below adds one, and the circle beside a choice shows its
+/// colours and Remove.
+struct PropertyChoicePicker: View {
+    let value: String
+    let choiceSet: PropertyChoiceSet
+    let saveChoices: (PropertyChoiceSet) -> Void
+    /// Nil clears the value.
+    let choose: (String?) -> Void
+    @State private var newChoice = ""
+    @State private var editedChoice: String?
+    @FocusState private var isNewChoiceFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(choiceSet.choices, id: \.value) { choice in row(for: choice) }
+                }
+            }
+            .frame(maxHeight: 300)
+            .fixedSize(horizontal: false, vertical: true)
+            Divider()
+            HStack {
+                Image(systemName: "plus").foregroundStyle(.secondary)
+                TextField("New Choice", text: $newChoice).literalTextEntry().focused($isNewChoiceFocused).submitLabel(.done).onSubmit(addNewChoice)
+            }
+            .frame(minHeight: 44)
+            if !value.isEmpty {
+                Button("Clear", role: .destructive) { choose(nil) }.frame(minHeight: 44)
+            }
+        }
+        .padding(12)
+        .frame(width: 340)
+    }
+
+    @ViewBuilder private func row(for choice: PropertyChoice) -> some View {
+        let isChosen = choice.value.caseInsensitiveCompare(value) == .orderedSame
+        HStack(spacing: 8) {
+            Button { choose(choice.value) } label: {
+                HStack {
+                    PropertyChoiceChip(text: choice.value, color: choice.color)
+                    Spacer(minLength: 4)
+                    if isChosen { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isChosen ? .isSelected : [])
+            Button { editedChoice = editedChoice == choice.value ? nil : choice.value } label: {
+                Image(systemName: "ellipsis.circle").foregroundStyle(.secondary).frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Edit \(choice.value)")
+        }
+        if editedChoice == choice.value { colorRow(for: choice) }
+    }
+
+    /// The colours to give the choice, and Remove, which leaves the value in notes that have it as plain text.
+    private func colorRow(for choice: PropertyChoice) -> some View {
+        HStack(spacing: 2) {
+            ForEach(PropertyChoiceColor.offered, id: \.name) { color in
+                Button { recolor(choice, to: color) } label: {
+                    Circle().fill(color.shownColor).frame(width: 22, height: 22)
+                        .overlay { if color == choice.color { Image(systemName: "checkmark").font(.caption2.bold()).foregroundStyle(.white) } }
+                        .frame(width: 26, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(color.title)
+                .accessibilityAddTraits(color == choice.color ? .isSelected : [])
+            }
+            Spacer(minLength: 0)
+            Button(role: .destructive) { remove(choice) } label: { Image(systemName: "trash").frame(width: 44, height: 44) }
+                .buttonStyle(.plain).foregroundStyle(.red).accessibilityLabel("Remove \(choice.value)")
+        }
+    }
+
+    private func addNewChoice() {
+        let trimmed = newChoice.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        newChoice = ""
+        if choiceSet.choice(for: trimmed) == nil { saveChoices(choiceSet.adding(trimmed)) }
+        choose(choiceSet.choice(for: trimmed)?.value ?? trimmed)
+    }
+
+    private func recolor(_ choice: PropertyChoice, to color: PropertyChoiceColor) {
+        var updated = choiceSet
+        guard let position = updated.choices.firstIndex(of: choice) else { return }
+        updated.choices[position].color = color
+        saveChoices(updated)
+    }
+
+    private func remove(_ choice: PropertyChoice) {
+        var updated = choiceSet
+        updated.choices.removeAll { existing in existing == choice }
+        editedChoice = nil
+        saveChoices(updated)
+    }
+}

@@ -2,7 +2,7 @@
  * File: PropertyFrontmatterEditHostedTests.swift
  * ----------------------------------------------
  * Layer: Tests
- * Description: Property changes made outside the note's text (the Properties panel, a cover, Add Details) reach the
+ * Description: Property changes made outside the note's text (the Properties panel, a cover, Add Property) reach the
  *              editor on screen while it does not have the keyboard: `---` stays three hyphens, the change is one undo
  *              step, and the editor stays where it is scrolled.
  *

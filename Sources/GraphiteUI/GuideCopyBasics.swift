@@ -65,12 +65,12 @@ enum GuideBasicsCopy {
             GuideStep("While you write, the note is in **Live Preview**: a heading looks like a heading, and its # marks show only on the line " +
                       "you are editing."),
             GuideStep(forPlatform(
-                touch: "To read without editing, tap the **pencil** button at the top right of the note. Tap it again to write. " +
-                       "With a keyboard, ⌘E does the same.",
+                touch: "To read without editing, tap the **pencil** button at the top right of the note (on iPhone, the **book** at the top; " +
+                       "the **eye** brings Live Preview back). Tap it again to write. With a keyboard, ⌘E does the same.",
                 mac: "To read without editing, click the **pencil** button at the top right of the note, or press ⌘E (View › Read Note). " +
                      "Do it again to write.")),
-            GuideStep("To see the plain Markdown, open the note's **More** menu (…) › **View** › **Source Mode**. " +
-                      "**Live Preview** brings the formatting back."),
+            GuideStep("To see the plain Markdown, open the note's **More** menu (…) › **View** › **Source Mode** (on iPhone, tap **</>** " +
+                      "at the top of the note). **Live Preview** brings the formatting back."),
             GuideStep("To choose how notes open, go to Settings › Editor › **Default View for New Notes** and **Default Editing Mode**. " +
                       "**Remember View** keeps the view you switch to for that note only (Per Note) or for every note in the vault (Per Vault).")
         ])
@@ -123,8 +123,8 @@ enum GuideBasicsCopy {
             GuideStep("Tap (on the Mac, click) a link to open it. ⌘ with the click opens it in a new tab."),
             GuideStep("A link to a note that does not exist yet makes that note when you follow it."),
             GuideStep(forPlatform(
-                touch: "To see which notes link to this one, open the right sidebar (**Sidebar** at the top right on iPad, **More** › **Links and " +
-                       "Outline** on iPhone) and choose **Backlinks**.",
+                touch: "To see which notes link to this one, open the right sidebar (**Sidebar** at the top right on iPad, the **Links** button in " +
+                       "the bottom bar on iPhone) and choose **Backlinks**.",
                 mac: "To see which notes link to this one, open the right sidebar with **Sidebar** at the top right of the note and choose " +
                      "**Backlinks**."))
         ],

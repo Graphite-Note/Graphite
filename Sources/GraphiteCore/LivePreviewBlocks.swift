@@ -343,6 +343,17 @@ public enum LivePreviewBlockScanner {
     private static let lineFeed = UInt16(UInt8(ascii: "\n"))
     private static let carriageReturn = UInt16(UInt8(ascii: "\r"))
 
+    /// Where the first ```` ```base ```` block holding `yaml` is in `text`, from its opening fence to the end of its closing
+    /// fence's line; nil when no block does. Blocks are compared without the lines around their YAML, as the note's
+    /// views hand them over.
+    public static func firstBaseBlock(yaml: String, in text: String) -> NSRange? {
+        let wanted = yaml.trimmingCharacters(in: .whitespacesAndNewlines)
+        return blocks(in: text as NSString).first { block in
+            guard case .baseDefinition(let found) = block.kind else { return false }
+            return found.trimmingCharacters(in: .whitespacesAndNewlines) == wanted
+        }?.range
+    }
+
     /// Where the one fenced block in `language` holding `code` is in `text`: its zero-based
     /// first line (the opening fence) and the lines it spans. Nil when no block or more than
     /// one matches, since a plugin editing "its" lines must not reach another block.

@@ -35,32 +35,49 @@ struct ReadingTaskCheckbox: View {
     @Environment(\.noteTheme) private var theme
     /// What a tap made of the checkbox, shown until the note is drawn again.
     @State private var isCheckedAfterTap: Bool?
+    /// Counts the taps, each of which makes the checkbox grow and settle back.
+    @State private var tapCount = 0
 
     /// How far the tappable area reaches past the drawn checkbox, in points: into the
     /// margin before it, and less far after it, where the task's text starts and a tap
     /// must not tick the task.
     private static let touchTargetOutset = EdgeInsets(top: 7, leading: 20, bottom: 7, trailing: 6)
 
+    /// On a phone the area reaches 44 points high and wide, its minimum, whatever the text size (the iPhone review of
+    /// 2026-12-01); elsewhere it is `touchTargetOutset`.
+    static func touchTargetOutset(checkboxWidth: Double, checkboxHeight: Double, isPhone: Bool) -> EdgeInsets {
+        guard isPhone else { return touchTargetOutset }
+        let vertical = max(touchTargetOutset.top, (44 - checkboxHeight) / 2)
+        let leading = max(touchTargetOutset.leading, 44 - checkboxWidth - touchTargetOutset.trailing)
+        return EdgeInsets(top: vertical, leading: leading, bottom: vertical, trailing: touchTargetOutset.trailing)
+    }
+
     var body: some View {
         let isChecked = isCheckedAfterTap ?? task.isChecked
         let checkbox = ThemedCheckboxShape(isChecked: isChecked, pointSize: pointSize, theme: theme)
             .frame(width: pointSize * 0.95, height: pointSize * 1.05)
+        let outset = Self.touchTargetOutset(checkboxWidth: pointSize * 0.95, checkboxHeight: pointSize * 1.05, isPhone: PencilToolbarStyle.isPhone)
         if let context, let location = task.location {
             Button {
                 withAnimation(GraphiteMotion.animation(for: .control)) { isCheckedAfterTap = !isChecked }
+                tapCount += 1
                 Task {
                     if await !context.toggle(context.note, location) { isCheckedAfterTap = nil }
                 }
             } label: {
                 checkbox
-                    .padding(Self.touchTargetOutset)
+                    // The tick is seen as it is felt: the box grows a little and springs back, none under Reduce Motion.
+                    .phaseAnimator([1.0, 1.25, 1.0], trigger: tapCount) { view, scale in view.scaleEffect(scale) } animation: { _ in
+                        GraphiteMotion.animation(for: .control)
+                    }
+                    .padding(outset)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             // The text selection overlay would otherwise take the tap.
             .textual.excludedFromTextInteraction()
             // The larger area takes touches without moving the text beside the checkbox.
-            .padding(Self.touchTargetOutset.negated)
+            .padding(outset.negated)
             .accessibilityLabel(label.isEmpty ? "Task" : label)
             .accessibilityValue(isChecked ? "Completed" : "Not completed")
             .accessibilityAddTraits(.isToggle)

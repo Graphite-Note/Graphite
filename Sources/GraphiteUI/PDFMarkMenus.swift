@@ -34,7 +34,10 @@ enum PDFMarkMenus {
         }
         var highlightChildren: [UIMenuElement] = colorActions + [otherColor]
         if !removeActions.isEmpty {
-            highlightChildren.append(UIMenu(title: "Remove a Color", image: UIImage(systemName: "minus.circle"), children: removeActions))
+            // A titled section on a phone, where a submenu inside Highlight was a third level (the iPhone review of 2026-12-01).
+            let removeOptions: UIMenu.Options = UIDevice.current.userInterfaceIdiom == .phone ? .displayInline : []
+            highlightChildren.append(UIMenu(title: "Remove a Color", image: UIImage(systemName: "minus.circle"), options: removeOptions,
+                                            children: removeActions))
         }
         let highlight = UIMenu(title: PDFMarkupKind.highlight.title, image: UIImage(systemName: "highlighter"), children: highlightChildren)
         let underline = UIAction(title: PDFMarkupKind.underline.title, image: UIImage(systemName: "underline")) { _ in mark(.underline) }

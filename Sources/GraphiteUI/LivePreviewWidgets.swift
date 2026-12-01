@@ -79,7 +79,7 @@ struct LivePreviewEnvironment {
     var propertySuggestions: PropertySuggestionLookup? = nil
     /// Renames a property where it is written; false when it cannot.
     var renameProperty: ((String, String) -> Bool)? = nil
-    /// Where Add Details asks the Properties panel for a new property's name.
+    /// Where Add Property asks the Properties panel for a new property's name.
     var propertyEntry: PropertyEntryRequest? = nil
     /// The phone's Change and Remove on the icon's and the cover's rows; nil elsewhere.
     var noteAdditions: NoteAdditionActions? = nil
@@ -135,6 +135,8 @@ struct LivePreviewEnvironment {
     var tagSearch: ReadingTagSearch? = nil
     /// Remembers what the note's text says about footnotes and callouts for every block that asks.
     var noteSnapshots: NoteReadingSnapshots? = nil
+    /// The table just inserted on the phone, whose view edits its first cell once it shows.
+    var newTableCellEditing: NewTableCellEditing? = nil
 }
 
 /// A rendered stand-in for concealed Live Preview source.
@@ -297,9 +299,13 @@ struct LivePreviewWidgetView: View {
             if let properties = parsedSource.properties(from: block.markdown, declaredTypes: environment.declaredPropertyTypes) {
                 PropertiesPanel(properties: properties, update: environment.updateProperties, follow: environment.follow,
                                 declaredTypes: environment.declaredPropertyTypes, suggestions: environment.propertySuggestions,
+                                // The phone draws the cover and the icon above the title (`NotePageHeader`), as the reading view does.
+                                hiddenKeys: environment.noteAdditions == nil ? [] : NotePageLookCache.Look(properties: properties).drawnKeys,
                                 rename: environment.renameProperty, entry: environment.propertyEntry, pageLookActions: environment.noteAdditions,
                                 // On the phone the note's text comes first; the panel opens from its heading.
                                 startsFolded: SettingsDevice.current == .phone)
+                // On the phone a long press drags a property (`PropertyRowReordering`) rather than opening Edit Source.
+                .onAppear { if environment.noteAdditions != nil { menuContext?.opensMenuOnLongPress = false } }
             } else {
                 Label("These properties are not valid YAML. Edit the source to fix them.", systemImage: "exclamationmark.triangle")
                     .font(.callout).foregroundStyle(.orange).onTapGesture(perform: revealSource)
@@ -315,6 +321,10 @@ struct LivePreviewWidgetView: View {
                         let editor = tableEditor
                         menuContext?.itemsAtPoint = { [weak editor] point in editor?.menuItems(at: point) ?? [] }
                         menuContext?.pointerMoved = { [weak editor] point in editor?.pointerMoved(toPointInBlock: point) }
+                        // A table just inserted on the phone: its header's first cell, its word selected to type over.
+                        if environment.newTableCellEditing?.takeRequest(forTableStartingAt: currentLocation?() ?? block.range.location) == true {
+                            editor.beginEditing(TableCellPosition(row: 0, column: 0), caret: .all)
+                        }
                     }
             } else {
                 RenderedMarkdownBlock(markdown: block.markdown, environment: environment, sourceTokens: readingSnapshot?.tokens, place: tablePlace)
@@ -685,6 +695,8 @@ struct LivePreviewEmbedView: View {
             case .file(let path) where DocumentKind(path: path) == .base:
                 BaseFileEmbedView(path: path, viewName: embed.target.split(separator: "#", maxSplits: 1).dropFirst().first.map(String.init),
                                   context: environment.baseContext, openWithoutContext: environment.open)
+            case .file(let path) where SettingsDevice.current == .phone && DocumentKind(path: path) == .other:
+                DocumentCard(path: path, location: try? path.url(in: environment.root)) { environment.open(path) } // No location: no size shown.
             case .file(let path):
                 Button { environment.open(path) } label: {
                     Label(path.name, systemImage: "doc.text")

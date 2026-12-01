@@ -6,7 +6,7 @@
  *              and Iconize an icon in Obsidian: an emoji as text, a picture or a symbol as a small picture inside the text.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
+ * Version: 0.8
  * Date: 28/11/2026
  */
 
@@ -33,6 +33,10 @@ enum NoteIconInlineAddress {
     static let sizeInEms = 1.25
     /// How far below the baseline the square starts, as a share of its side: an emoji's own place on the line.
     static let shareBelowBaseline = 0.18
+    /// What joins the icon to its link: a no-break space, so a line that wraps there takes the icon to the next line with
+    /// its link instead of leaving it alone at the end of the line above ("made up for the guide. 🧱" over "Building a
+    /// dashboard").
+    static let separator = "\u{00A0}"
 
     /// The square is given at the default text size, as a picture's `|width` is: the text's attachment scale (the note's
     /// zoom, `NoteFontSize.zoomScale`) grows it with the text, which a note built once is not built again for.
@@ -77,7 +81,7 @@ enum NoteIconInlineAddress {
 }
 
 extension ReadingViewBuilder {
-    /// The linked note's icon and a space, written before the link, or nothing: for an embed, a link inside the note, a
+    /// The linked note's icon and a no-break space, written before the link, or nothing: for an embed, a link inside the note, a
     /// note without an icon, or while icons are off.
     func iconPrefix(ofLinkTo link: NoteLink, note: VaultPath, root: URL, index: some ReadingFileLookup,
                     configuration: ReadingConfiguration) async -> String {
@@ -87,7 +91,7 @@ extension ReadingViewBuilder {
         guard let location = NoteIconInlineAddress.url(of: icon, root: root) else { return "" }
         // An emoji is its picture's description, which reads it aloud and copies it.
         let description = if case .emoji(let emoji) = icon { emoji } else { "" }
-        return "![\(description)](\(GraphiteOpenLink.markdownDestination(location))) "
+        return "![\(description)](\(GraphiteOpenLink.markdownDestination(location)))" + NoteIconInlineAddress.separator
     }
 
     /// A plain page drawn before a link to a note without an icon, as Notion draws a page without one.
@@ -95,7 +99,7 @@ extension ReadingViewBuilder {
 
     func pageGlyphPrefix(configuration: ReadingConfiguration) -> String {
         NoteIconInlineAddress.url(of: Self.pageGlyph, root: configuration.noteIconLinkPrefixes.root ?? URL(fileURLWithPath: "/"))
-            .map { location in "![](\(GraphiteOpenLink.markdownDestination(location))) " } ?? ""
+            .map { location in "![](\(GraphiteOpenLink.markdownDestination(location)))" + NoteIconInlineAddress.separator } ?? ""
     }
 
     /// Where the links that get `pageGlyph` start in `markdown`: those alone on a line of a list of two or more such lines
