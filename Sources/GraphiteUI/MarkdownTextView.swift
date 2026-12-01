@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's note text view: paste and drop, focus, the readable column and Read Aloud's highlight.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.4
- * Date: 18/11/2026
+ * Version: 0.5
+ * Date: 01/12/2026
  */
 
 #if canImport(UIKit)
@@ -59,6 +59,9 @@ final class MarkdownTextView: UITextView {
         }
     }
     private var inlineTitleLabel: UILabel?
+    /// A row under the inline title, the phone's Add Emoji, Add Cover and Add Details (`MarkdownTextViewTitleAccessory`).
+    var titleAccessory: UIViewController? { didSet { titleAccessoryDidChange(from: oldValue) } }
+    var titleAccessoryHeight: CGFloat = 0 { didSet { if titleAccessoryHeight != oldValue { setNeedsLayout() } } }
     private static let topInset: CGFloat = 32
     private static let inlineTitleSpacing: CGFloat = 20
     var didLayout: ((MarkdownTextView) -> Void)?
@@ -98,7 +101,7 @@ final class MarkdownTextView: UITextView {
         // Only a touch on the text itself lets the note start editing. A touch on a rendered
         // block (the properties, a callout) belongs to the block; counting it let SwiftUI's
         // focus system hand the note the keyboard a moment later, its cursor in the YAML.
-        if let hitView, event?.type == .touches, !isOverlay(hitView) { lastTouchUptime = ProcessInfo.processInfo.systemUptime }
+        if let hitView, event?.type == .touches, !isOverlay(hitView) { lastTouchUptime = Self.currentUptime }
         return hitView
     }
 
@@ -133,7 +136,7 @@ final class MarkdownTextView: UITextView {
     }
 
     override var canBecomeFirstResponder: Bool {
-        let wasRecentlyTouched = ProcessInfo.processInfo.systemUptime - lastTouchUptime < 1
+        let wasRecentlyTouched = Self.currentUptime - lastTouchUptime < 1
         return super.canBecomeFirstResponder && (isFirstResponder || (!refusesFocus && (isEditingRequested || wasRecentlyTouched)))
     }
 
@@ -171,6 +174,7 @@ final class MarkdownTextView: UITextView {
             inlineTitleLabel.frame = CGRect(x: horizontalInset + textContainer.lineFragmentPadding, y: Self.topInset, width: titleWidth, height: titleHeight)
             topInset += titleHeight + Self.inlineTitleSpacing
         }
+        topInset = placeTitleAccessory(at: topInset, horizontalInset: horizontalInset)
         // Room below the last line, so the end of a note scrolls up to the middle (EditorRoomBelowText).
         let bottomInset = EditorRoomBelowText.height(forVisibleHeight: bounds.height)
         let insets = UIEdgeInsets(top: topInset, left: horizontalInset, bottom: bottomInset, right: horizontalInset)
@@ -401,11 +405,10 @@ final class MarkdownTextView: UITextView {
     var offerPasteToPlugins: ((_ text: String?, _ html: String?) async -> Bool)?
     var offerDropToPlugins: ((_ files: [(name: String, type: String)], _ text: String?) async -> Bool)?
 
-    /// Image types saved as they are; others are converted to PNG. HEIC is converted to
-    /// JPEG because Obsidian does not show HEIC images.
-    private static let keptImageTypes: [(UTType, String)] = [(.png, "png"), (.jpeg, "jpg"), (.gif, "gif"), (.webP, "webp")]
+    /// The time since the device started, in seconds: the clock of the view's touches and haptics.
+    static var currentUptime: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
-    private func insertionRequest(at range: NSRange) -> InsertionRequest {
+    func insertionRequest(at range: NSRange) -> InsertionRequest {
         InsertionRequest(range: range, revision: textRevision?() ?? 0)
     }
 
@@ -426,6 +429,12 @@ final class MarkdownTextView: UITextView {
         // copies an image with its address, so a URL alongside does not make it text. The
         // item providers load it asynchronously: another app may only have promised the data.
         if pasteboard.hasImages, !pasteboard.hasStrings || pasteboard.hasURLs, let insertAttachment {
+            // Several photos copied together: every one is pasted, in their order, and only the pictures and files.
+            if pasteboard.numberOfItems > 1 {
+                let attachments = pasteboard.itemProviders.filter { provider in PastedContentClassifier.kind(of: provider).isAttachment }
+                paste(itemProviders: attachments.isEmpty ? pasteboard.itemProviders : attachments)
+                return
+            }
             // Read during the paste action itself: iOS allows reading the pasteboard only then.
             switch Self.pastedImage(from: pasteboard) {
             case .encoded(let data, let fileExtension):
@@ -525,7 +534,8 @@ final class MarkdownTextView: UITextView {
     }
 
     private static func pastedImage(from pasteboard: UIPasteboard) -> PastedImage? {
-        for (type, fileExtension) in keptImageTypes {
+        // Image types Obsidian shows are saved as they are; others are converted to PNG.
+        for (type, fileExtension) in PastedContentClassifier.keptPictureTypes {
             if let data = pasteboard.data(forPasteboardType: type.identifier) { return .encoded(data, fileExtension: fileExtension) }
         }
         return pasteboard.image.map(PastedImage.unencoded)
@@ -550,67 +560,76 @@ final class MarkdownTextView: UITextView {
         insertDroppedItems(itemProviders, dropRequest: insertionRequest(at: selectedRange))
     }
 
-    private func insertDroppedItems(_ itemProviders: [NSItemProvider], dropRequest: InsertionRequest) {
-        // What no file can be made of, such as a selection of text or a web link dragged from
-        // Safari, is text: the text view inserts it itself. A text file from Files has a name
-        // and becomes an attachment.
-        let textProviders = itemProviders.filter(Self.isTextOnly)
+    /// Inserts what a paste or drop carries. What no file can be made of, such as a selection of
+    /// text or a web link dragged from Safari, is text: the text view inserts it itself. Pictures
+    /// and files, a photo Messages offers by its file's address included, are saved in the vault
+    /// in the items' order and embedded one after another (`PastedContentClassifier`).
+    func insertDroppedItems(_ itemProviders: [NSItemProvider], dropRequest: InsertionRequest) {
+        let kinds = itemProviders.map(PastedContentClassifier.kind(of:))
+        let textProviders = zip(itemProviders, kinds).filter { _, kind in kind == .text }.map { provider, _ in provider }
         if !textProviders.isEmpty { super.paste(itemProviders: textProviders) }
-        for provider in itemProviders where !Self.isTextOnly(provider) {
-            if provider.hasItemConformingToTypeIdentifier(UTType.graphiteVaultItem.identifier) {
-                // Read here, on the main actor: the item arrives on another thread.
-                let vaultRoot = currentVaultRoot
-                _ = provider.loadTransferable(type: VaultItemTransfer.self) { [weak self] result in
-                    guard case .success(let item) = result, let path = item.path(inVaultAt: vaultRoot) else {
-                        Task { @MainActor in self?.reportUnreadableItem?() }
-                        return
-                    }
-                    Task { @MainActor in self?.insertLinkToVaultFile?(path, dropRequest) }
-                }
-                continue
+        for (provider, kind) in zip(itemProviders, kinds) where kind == .vaultItem { insertLink(toVaultItemOf: provider, request: dropRequest) }
+        let attachmentItems = zip(itemProviders, kinds).filter { _, kind in kind.isAttachment }
+        guard !attachmentItems.isEmpty, insertAttachment != nil else { return }
+        Task { [weak self] in
+            let attachments = await PastedContentImporter.attachments(of: attachmentItems.map(\.0), kinds: attachmentItems.map(\.1))
+            guard let self else { return }
+            for attachment in attachments.compactMap({ attachment in attachment }) {
+                self.insertAttachment?(attachment.data, attachment.stem, attachment.fileExtension, dropRequest)
             }
-            guard insertAttachment != nil else { continue }
-            let suggestedStem = provider.suggestedName.map { name in (name as NSString).deletingPathExtension }
-            if let (type, fileExtension) = Self.keptImageTypes.first(where: { type, _ in provider.hasItemConformingToTypeIdentifier(type.identifier) }) {
-                provider.loadDataRepresentation(forTypeIdentifier: type.identifier) { [weak self] data, _ in
-                    guard let data else {
-                        Task { @MainActor in self?.reportUnreadableItem?() }
-                        return
-                    }
-                    Task { @MainActor in self?.insertAttachment?(data, suggestedStem ?? WorkspaceModel.pastedImageStem(), fileExtension, dropRequest) }
-                }
-            } else if provider.canLoadObject(ofClass: UIImage.self) {
-                _ = provider.loadObject(ofClass: UIImage.self) { [weak self] object, _ in
-                    guard let image = object as? UIImage, let data = image.jpegData(compressionQuality: 0.9) else {
-                        Task { @MainActor in self?.reportUnreadableItem?() }
-                        return
-                    }
-                    Task { @MainActor in self?.insertAttachment?(data, suggestedStem ?? WorkspaceModel.pastedImageStem(), "jpg", dropRequest) }
-                }
-            } else if let typeIdentifier = LibraryDropReader.importableType(of: provider)?.identifier {
-                // Any other file, such as a PDF, a recording or a Word document, keeps its own format.
-                // The name is read here: the provider is not sendable, and the file arrives on another thread.
-                let suggestedName = provider.suggestedName
-                provider.loadFileRepresentation(forTypeIdentifier: typeIdentifier) { [weak self] location, _ in
-                    guard let location, let data = try? Data(contentsOf: location, options: .mappedIfSafe) else {
-                        Task { @MainActor in self?.reportUnreadableItem?() }
-                        return
-                    }
-                    let suggestedExtension = suggestedName.map { name in (name as NSString).pathExtension } ?? ""
-                    let fileExtension = !location.pathExtension.isEmpty ? location.pathExtension
-                        : !suggestedExtension.isEmpty ? suggestedExtension : (UTType(typeIdentifier)?.preferredFilenameExtension ?? "bin")
-                    let stem = suggestedStem ?? location.deletingPathExtension().lastPathComponent
-                    Task { @MainActor in self?.insertAttachment?(data, stem, fileExtension, dropRequest) }
-                }
-            }
+            if attachments.contains(where: { attachment in attachment == nil }) { self.reportUnreadableItem?() }
+            if attachments.contains(where: { attachment in attachment != nil }) { self.playInsertionHaptic() }
         }
     }
 
-    /// Whether a dropped item is only text or a link: no vault item, no image, nothing a file
-    /// can be made of.
-    private static func isTextOnly(_ provider: NSItemProvider) -> Bool {
-        !provider.hasItemConformingToTypeIdentifier(UTType.graphiteVaultItem.identifier) && !provider.canLoadObject(ofClass: UIImage.self)
-            && LibraryDropReader.importableType(of: provider) == nil
+    /// An item UIKit's own paste or drop is about to insert (the paste delegate's `transform`).
+    /// An address goes in as text only when it is a web address: the file at a file's address is
+    /// saved and embedded instead, so the address of a file never lands in the note.
+    func transformPastedItem(_ item: any UITextPasteItem) {
+        let provider = item.itemProvider
+        let request = insertionRequest(at: selectedRange)
+        let kind = PastedContentClassifier.kind(of: provider)
+        if kind == .fileAddress {
+            item.setNoResult()
+            insertDroppedItems([provider], dropRequest: request)
+            return
+        }
+        guard kind == .text, provider.registeredContentTypes.contains(where: { type in type.conforms(to: .url) }) else {
+            item.setDefaultResult()
+            return
+        }
+        Task { [weak self] in
+            guard let location = await PastedContentImporter.address(of: provider), location.isFileURL, let self else {
+                item.setDefaultResult()
+                return
+            }
+            item.setNoResult()
+            guard let attachment = await PastedContentImporter.attachment(atFileAddress: location, suggestedStem: nil) else {
+                self.reportUnreadableItem?()
+                return
+            }
+            self.insertAttachment?(attachment.data, attachment.stem, attachment.fileExtension, request)
+            self.playInsertionHaptic()
+        }
+    }
+
+    /// A file or folder dragged from the sidebar or the library is linked where it was let go.
+    private func insertLink(toVaultItemOf provider: NSItemProvider, request: InsertionRequest) {
+        // Read here, on the main actor: the item arrives on another thread.
+        let vaultRoot = currentVaultRoot
+        _ = provider.loadTransferable(type: VaultItemTransfer.self) { [weak self] result in
+            guard case .success(let item) = result, let path = item.path(inVaultAt: vaultRoot) else {
+                Task { @MainActor in self?.reportUnreadableItem?() }
+                return
+            }
+            Task { @MainActor in self?.insertLinkToVaultFile?(path, request) }
+        }
+    }
+
+    /// The light tap of something added to the note, from where the cursor is.
+    private func playInsertionHaptic() {
+        let caret = selectedTextRange.map { range in caretRect(for: range.end) } ?? .zero
+        HapticPlayer(view: self, currentSeconds: { Self.currentUptime }).play(.commit, at: CGPoint(x: caret.midX, y: caret.midY))
     }
 
     override func toggleBoldface(_ sender: Any?) { runCommand?(.bold) }

@@ -35,7 +35,7 @@ Sources/GraphiteUI/LivePreviewRenderedBlocks.swift  LivePreviewRenderedBlocks.me
 Sources/GraphiteUI/GraphitePreferences.swift        GraphitePreferences.accentColorsByHex # colour memo; moves with preferences (SRP-SHELL-06)
 Sources/GraphiteUI/MarkdownTextStyler.swift         MarkdownTextStyler.inlineMathMetricsByKey # inline-math metrics memo
 Sources/GraphiteUI/NoteTypography.swift             InstalledFontFamilies.familiesByLowercasedName # installed-font lookup memo
-Sources/GraphiteUI/PropertiesPanel.swift            PropertyDateText.cachedFormatters   # DateFormatter memo (main actor)
+Sources/GraphiteUI/PropertyValueText.swift          PropertyDateText.cachedFormatters   # DateFormatter memo (main actor)
 Sources/GraphiteUI/LaserPointerGlyph.swift          LaserPointerGlyph.cachedTemplateImage # template image memo
 Sources/GraphiteUI/ReadAloudPen.swift               ReadAloudPenGlyph.cachedTemplateImage # template image memo
 Sources/GraphiteUI/LivePreviewWidgets.swift         LivePreviewEmbedImageLocations.foundImages # image location memo

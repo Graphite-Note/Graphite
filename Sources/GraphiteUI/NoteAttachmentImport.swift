@@ -1,0 +1,103 @@
+/**
+ * File: NoteAttachmentImport.swift
+ * --------------------------------
+ * Layer: UI
+ * Description: The system pickers a note takes pictures and files from (Photos, Files, the camera and the document
+ *              scanner), each saving what was picked in the vault's attachment folder and embedding it at the cursor,
+ *              several at a time in the order they were picked.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 01/12/2026
+ */
+
+import SwiftUI
+import PhotosUI
+import UniformTypeIdentifiers
+import GraphiteCore
+import GraphiteApple
+
+/// The pickers the note's toolbar, its Add menu and its Insert menu open. Photos picks any
+/// number of pictures and Files any number of files of any type; each lands as its embed, one
+/// after another in the order picked, with a light tap once it is in the note.
+struct NoteAttachmentImport: ViewModifier {
+    @Binding var noteState: MarkdownPaneNoteState
+    /// Saves picked bytes as an attachment of the note, embedded at the cursor; true once saved.
+    let saveAttachment: @MainActor (_ data: Data, _ stem: String, _ fileExtension: String) async -> Bool
+    /// Copies a picked file into the attachment folder and embeds it at the cursor; true once copied.
+    let importFile: @MainActor (URL) async -> Bool
+    /// Saves a scan as a PDF attachment, embedded at the cursor.
+    let saveScan: @MainActor (ScannedDocumentPDF, Date) async -> Void
+    let reportError: @MainActor (any Error) -> Void
+    let reportMessage: @MainActor (String) -> Void
+    @State private var pickedPhotos: [PhotosPickerItem] = []
+    /// Counts the pickings that landed in the note, for the haptic.
+    @State private var insertionCount = 0
+
+    func body(content: Content) -> some View {
+        content
+            .fileImporter(isPresented: $noteState.showsAttachmentPicker, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+                switch result {
+                case .success(let locations): Task { await importFiles(locations) }
+                case .failure(let error): reportError(error)
+                }
+            }
+            // No limit, and the order picked is kept: the pictures land in that order.
+            .photosPicker(isPresented: $noteState.showsPhotoPicker, selection: $pickedPhotos, maxSelectionCount: nil, selectionBehavior: .ordered,
+                          matching: .images, preferredItemEncoding: .compatible)
+            .onChange(of: pickedPhotos) { _, items in
+                guard !items.isEmpty else { return }
+                pickedPhotos = []
+                Task { await insertPickedPhotos(items) }
+            }
+            #if canImport(UIKit)
+            .fullScreenCover(isPresented: $noteState.showsCamera) {
+                CameraCapture { image in Task { await insertCameraPhoto(image) } }
+                    .ignoresSafeArea()
+            }
+            #endif
+            .modifier(documentScanPresentation)
+            .sensoryFeedback(HapticMoment.commit.sensoryFeedback, trigger: insertionCount)
+    }
+
+    /// Files picked in Files, copied into the attachment folder in the order picked.
+    private func importFiles(_ locations: [URL]) async {
+        var importedCount = 0
+        for location in locations {
+            if await importFile(location) { importedCount += 1 }
+        }
+        if importedCount > 0 { insertionCount += 1 }
+    }
+
+    private func insertPickedPhotos(_ items: [PhotosPickerItem]) async {
+        var insertedCount = 0
+        for item in items {
+            do {
+                guard let data = try await item.loadTransferable(type: Data.self) else { continue }
+                let type = item.supportedContentTypes.first { type in type.conforms(to: .image) }
+                let fileExtension = type.flatMap { type in type == .heic || type == .heif ? "jpg" : type.preferredFilenameExtension } ?? "jpg"
+                if await saveAttachment(data, WorkspaceModel.pastedImageStem(), fileExtension == "jpeg" ? "jpg" : fileExtension) { insertedCount += 1 }
+            } catch { reportError(error) }
+        }
+        if insertedCount > 0 { insertionCount += 1 }
+    }
+
+    /// The scanner that Scan Document asks for; the PDF it makes is saved as the note's
+    /// attachment and embedded at the cursor.
+    private var documentScanPresentation: NoteDocumentScanPresentation {
+        NoteDocumentScanPresentation(isPresented: $noteState.showsDocumentScanner, save: saveScan, report: reportMessage)
+    }
+
+    #if canImport(UIKit)
+    /// A full-resolution camera photo takes long enough to encode that it is done off the
+    /// main thread.
+    private func insertCameraPhoto(_ image: UIImage) async {
+        let photoData = await Task.detached(priority: .userInitiated) { image.jpegData(compressionQuality: 0.85) }.value
+        guard let photoData else {
+            reportMessage("The photo could not be saved. Take it again.")
+            return
+        }
+        if await saveAttachment(photoData, CameraCapture.photoStem(), "jpg") { insertionCount += 1 }
+    }
+    #endif
+}

@@ -74,7 +74,7 @@ struct GraphiteRootView: View {
     @Environment(\.controlActiveState) private var controlActiveState
     #endif
 
-    private enum ActivePalette { case quickSwitcher, commandPalette, templatePicker }
+    private enum ActivePalette { case quickSwitcher, commandPalette, templatePicker, newNoteTemplatePicker }
 
     /// A phone, or an iPad window as narrow as one. Tabs then live behind the tab button of
     /// the bottom bar, which also moves between files, and the navigation bar holds only the
@@ -545,10 +545,6 @@ struct GraphiteRootView: View {
                 .tint(.primary)
             }
             .keptInViewWhenNarrow()
-            ToolbarSpacer(.flexible, placement: .bottomBar)
-            ToolbarItem(placement: .bottomBar) {
-                Button("Command Palette", systemImage: "command") { activePalette = .commandPalette }.tint(.primary)
-            }
         }
     }
     #endif
@@ -558,13 +554,13 @@ struct GraphiteRootView: View {
             PaletteOverlay(close: { self.activePalette = nil }) {
                 switch activePalette {
                 case .quickSwitcher:
-                    QuickSwitcher(workspace: workspace) { self.activePalette = nil }
+                    quickSwitcher
                 case .templatePicker:
                     TemplatePicker(workspace: workspace) { self.activePalette = nil }
+                case .newNoteTemplatePicker:
+                    TemplatePicker(workspace: workspace, createsNewNote: true) { self.activePalette = nil }
                 case .commandPalette:
                     NotePDFPaletteCommands(hasNoteInFront: workspace.markdownSession != nil, shortcuts: workspace.keyboardShortcuts) { noteCommands in
-                        let recentCommandIdentifiers = Binding(get: { workspace.preferences.recentCommandIdentifiers },
-                                                               set: { identifiers in workspace.preferences.recentCommandIdentifiers = identifiers })
                         CommandPalette(commands: WorkspaceCommandList.commands(for: workspace, window: windowActions, offersSplit: !isCompactWidth) + noteCommands,
                                        recentCommandIdentifiers: recentCommandIdentifiers) {
                             self.activePalette = nil
@@ -572,6 +568,27 @@ struct GraphiteRootView: View {
                     }
                 }
             }
+        }
+    }
+
+    private var recentCommandIdentifiers: Binding<[String]> {
+        Binding(get: { workspace.preferences.recentCommandIdentifiers }, set: { identifiers in workspace.preferences.recentCommandIdentifiers = identifiers })
+    }
+
+    /// The quick switcher; on a phone also the command palette, behind a first ">" in its field, as the phone has no ⌘ button.
+    @ViewBuilder private var quickSwitcher: some View {
+        if isCompactWidth {
+            NotePDFPaletteCommands(hasNoteInFront: workspace.markdownSession != nil, shortcuts: workspace.keyboardShortcuts) { noteCommands in
+                // Opening the quick switcher from inside it would only close it.
+                let commands = (WorkspaceCommandList.commands(for: workspace, window: windowActions, offersSplit: false) + noteCommands)
+                    .filter { command in command.id != "switcher" }
+                QuickSwitcher(workspace: workspace, phone: QuickSwitcherPhone(commands: commands, recentCommandIdentifiers: recentCommandIdentifiers,
+                                                                             showNewNoteFromTemplate: showNewNoteTemplatePicker)) {
+                    self.activePalette = nil
+                }
+            }
+        } else {
+            QuickSwitcher(workspace: workspace) { self.activePalette = nil }
         }
     }
 
@@ -640,6 +657,9 @@ struct GraphiteRootView: View {
             activePalette = .templatePicker
         }
     }
+
+    /// Opens the template list whose choice makes a new note. The quick switcher closes just before it runs (`QuickPalette.perform`).
+    private func showNewNoteTemplatePicker() { activePalette = .newNoteTemplatePicker }
 
     @ViewBuilder private func creationSheet(for request: CreationRequest) -> some View {
         let directory = workspace.newFileDirectory(request.directory)

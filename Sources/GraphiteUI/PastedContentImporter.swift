@@ -1,0 +1,128 @@
+/**
+ * File: PastedContentImporter.swift
+ * ---------------------------------
+ * Layer: UI
+ * Description: Reads the pictures and files of a paste or drop into a note on the iPad and the iPhone, every item at
+ *              once, and hands them back in the items' order, ready to be saved as the note's attachments.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 01/12/2026
+ */
+
+#if canImport(UIKit)
+import UIKit
+import UniformTypeIdentifiers
+
+/// A picture or file of a paste or drop, read and ready to be saved in the vault.
+struct PastedAttachment: Equatable, Sendable {
+    let data: Data
+    let stem: String
+    let fileExtension: String
+}
+
+/// Reads the pictures and files of a paste or drop (`PastedContentClassifier` says which items
+/// they are). Item providers are not `Sendable`, so they are read on the main actor; the loading
+/// itself runs on the system's queues, and encoding a picture runs there too.
+@MainActor
+enum PastedContentImporter {
+    /// The attachments of `providers`, in their order; nil for an item that could not be read.
+    /// Every item starts loading at once: loaded one after another, the later items of a drop
+    /// can come back empty once the drag has ended.
+    static func attachments(of providers: [NSItemProvider], kinds: [PastedContentKind]) async -> [PastedAttachment?] {
+        let readings = zip(providers, kinds).map { provider, kind in Task { await attachment(of: provider, kind: kind) } }
+        var attachments: [PastedAttachment?] = []
+        for reading in readings { attachments.append(await reading.value) }
+        return attachments
+    }
+
+    private static func attachment(of provider: NSItemProvider, kind: PastedContentKind) async -> PastedAttachment? {
+        let suggestedStem = provider.suggestedName.map { name in (name as NSString).deletingPathExtension }
+        switch kind {
+        case .picture(let type, let fileExtension):
+            guard let data = await dataRepresentation(of: provider, type: type) else { return nil }
+            return PastedAttachment(data: data, stem: suggestedStem ?? WorkspaceModel.pastedImageStem(), fileExtension: fileExtension)
+        case .convertedPicture(let type):
+            guard let data = await dataRepresentation(of: provider, type: type) else { return nil }
+            let converted = await Task.detached(priority: .userInitiated) { jpegData(converting: data) }.value
+            let fileExtension = converted == nil ? (type.preferredFilenameExtension ?? "jpg") : "jpg"
+            return PastedAttachment(data: converted ?? data, stem: suggestedStem ?? WorkspaceModel.pastedImageStem(), fileExtension: fileExtension)
+        case .file(let type):
+            return await file(of: provider, type: type, suggestedStem: suggestedStem)
+        case .fileAddress:
+            return await fileAtAddress(of: provider, suggestedStem: suggestedStem)
+        case .vaultItem, .text:
+            return nil
+        }
+    }
+
+    private static func dataRepresentation(of provider: NSItemProvider, type: UTType) async -> Data? {
+        await withCheckedContinuation { continuation in
+            _ = provider.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in continuation.resume(returning: data) }
+        }
+    }
+
+    /// Any other file, such as a PDF, a recording or a Word document, keeps its own format.
+    private static func file(of provider: NSItemProvider, type: UTType, suggestedStem: String?) async -> PastedAttachment? {
+        let suggestedExtension = provider.suggestedName.map { name in (name as NSString).pathExtension } ?? ""
+        return await withCheckedContinuation { continuation in
+            _ = provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { location, _ in
+                // The system removes its file when this handler returns, so it is read here.
+                guard let location, let data = try? Data(contentsOf: location, options: .mappedIfSafe) else { // Unreadable: reported by the caller.
+                    continuation.resume(returning: nil)
+                    return
+                }
+                let fileExtension = !location.pathExtension.isEmpty ? location.pathExtension
+                    : !suggestedExtension.isEmpty ? suggestedExtension : (type.preferredFilenameExtension ?? "bin")
+                let stem = suggestedStem ?? location.deletingPathExtension().lastPathComponent
+                continuation.resume(returning: PastedAttachment(data: data, stem: stem, fileExtension: fileExtension))
+            }
+        }
+    }
+
+    /// The file at the address an item offers.
+    private static func fileAtAddress(of provider: NSItemProvider, suggestedStem: String?) async -> PastedAttachment? {
+        guard let location = await address(of: provider), location.isFileURL else { return nil }
+        return await attachment(atFileAddress: location, suggestedStem: suggestedStem)
+    }
+
+    /// The file at `location`, read with the access its app granted. A picture Obsidian does not show is saved as JPEG.
+    static func attachment(atFileAddress location: URL, suggestedStem: String?) async -> PastedAttachment? {
+        await Task.detached(priority: .userInitiated) { () -> PastedAttachment? in
+            let hasAccess = location.startAccessingSecurityScopedResource()
+            defer { if hasAccess { location.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: location, options: .mappedIfSafe) else { return nil } // Unreadable: reported by the caller.
+            let stem = suggestedStem ?? location.deletingPathExtension().lastPathComponent
+            let fileExtension = location.pathExtension
+            guard let pictureExtension = PastedContentClassifier.pictureExtension(forFileExtension: fileExtension) else {
+                return PastedAttachment(data: data, stem: stem, fileExtension: fileExtension.isEmpty ? "bin" : fileExtension)
+            }
+            // A picture Obsidian shows keeps its bytes; another, such as a HEIC photo, becomes a JPEG.
+            if pictureExtension != "jpg" || UTType(filenameExtension: fileExtension)?.conforms(to: .jpeg) == true {
+                return PastedAttachment(data: data, stem: stem, fileExtension: pictureExtension)
+            }
+            guard let converted = jpegData(converting: data) else { return PastedAttachment(data: data, stem: stem, fileExtension: fileExtension) }
+            return PastedAttachment(data: converted, stem: stem, fileExtension: "jpg")
+        }.value
+    }
+
+    /// The address an item offers as a link, which can be a file's: nil when it offers none. An
+    /// app that offers a file's address as the plain text of its address is read too.
+    static func address(of provider: NSItemProvider) async -> URL? {
+        if provider.canLoadObject(ofClass: URL.self) {
+            let location = await withCheckedContinuation { continuation in
+                _ = provider.loadObject(ofClass: URL.self) { location, _ in continuation.resume(returning: location) }
+            }
+            if let location { return location }
+        }
+        guard let addressType = provider.registeredContentTypes.first(where: { type in type.conforms(to: .url) }) else { return nil }
+        guard let data = await dataRepresentation(of: provider, type: addressType) else { return nil }
+        return URL(dataRepresentation: data, relativeTo: nil)
+    }
+
+    /// A picture in another format, such as HEIC, as a JPEG; nil when it is no picture UIKit reads.
+    nonisolated private static func jpegData(converting data: Data) -> Data? {
+        UIImage(data: data)?.jpegData(compressionQuality: 0.9)
+    }
+}
+#endif

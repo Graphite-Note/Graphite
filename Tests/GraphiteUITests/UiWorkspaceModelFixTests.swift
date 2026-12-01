@@ -617,7 +617,10 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         let saves = (1...3).map { imageNumber in
             Task { @MainActor in await workspace.saveAttachment(Data("image \(imageNumber)".utf8), stem: stem, fileExtension: "png", into: session) }
         }
-        for save in saves { await save.value }
+        for save in saves {
+            let isSaved = await save.value
+            XCTAssertTrue(isSaved, "Each save reports that it saved.")
+        }
 
         XCTAssertNil(workspace.errorMessage)
         let attachmentNames = try FileManager.default.contentsOfDirectory(atPath: vault.path).filter { name in name.hasPrefix(stem) }.sorted()

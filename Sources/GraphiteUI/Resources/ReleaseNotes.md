@@ -2,6 +2,17 @@
 
 ## 1.0.3
 
+### 2026-12-01 17:22
+
+- Added [iPhone]: An Add button at the start of the keyboard bar opens one menu with Photos, Take Photo, Scan Document, Files, Link to Note, Table and Drawing, and you can pick many photos or files at once.
+- Added [iPhone]: An empty note shows Add Emoji, Add Cover and Add Details under its title, one tap each, and a cover can come from Photos, Files or a picture already in your vault.
+- Added [iPhone]: The find field shows Today's Note, New from Template and your pinned and recent notes before you type, and typing > in it lists the commands, so the ⌘ button has left the bar.
+- Added [Mac]: ⌘F finds text in a PDF, with the number of matches in the field, Return for the next one and Escape to clear it.
+- Changed [iPhone]: A note's view is chosen with three buttons next to •••: a book for Reading, an eye for Live Preview and </> for Source, and switching views no longer brings up the keyboard, only tapping the text does.
+- Changed [iPhone]: Tap a property's name to rename it, change its type or remove it, and Undo brings it back; dates open a calendar that can also clear them, checkboxes are switches, tags have bigger remove buttons and a + to add more, and the reading view shows properties without editing controls.
+- Changed: Animations follow your finger and settle like the system's own, ticking a task animates its box with a light tap, and the Read Aloud player can be flicked to the other edge.
+- Fixed [iPhone]: Photos dragged from Messages, or several photos copied at once, land in the note as pictures, in order, instead of a file path.
+
 ### 2026-11-28 21:32
 
 - Added: The Guide's Everyday examples get a fourth dashboard, a made-up student newspaper's wiki.

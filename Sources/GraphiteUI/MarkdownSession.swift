@@ -62,7 +62,13 @@ final class MarkdownSession {
         set {
             let change = viewModeSwitch.switchMode(to: newValue) { readingPosition.topLocation() }
             if case .leftReading(let topLocation) = change { savedScrollLocation = topLocation }
-            if change != .unchanged { didChangeViewMode?(newValue) }
+            if change != .unchanged {
+                // A note made while it opened in the reading view asked to start editing once shown. The person chose a
+                // view since, so the request is stale: switching to Live Preview or Source never raises the keyboard
+                // by itself, only a tap in the text does.
+                startsEditingWhenShown = false
+                didChangeViewMode?(newValue)
+            }
             withMutation(keyPath: \.viewMode) {}
         }
     }
@@ -81,6 +87,8 @@ final class MarkdownSession {
     }
     /// Link and tag suggestions at the cursor.
     let completion = CompletionModel()
+    /// Where the Properties panel is asked for a new property's name, or to put the keyboard on a value.
+    @ObservationIgnored let propertyEntry = PropertyEntryRequest()
     var errorMessage: String?
     var hasExternalConflict = false
     /// The character at the top of the editor when it last closed, so a tab shows the
@@ -122,7 +130,7 @@ final class MarkdownSession {
     /// then, quotes from a PDF go to the end of the note rather than its top.
     @ObservationIgnored var hasPlacedCursor = false
     /// Whether the editor should start editing as soon as it shows, as for a note just
-    /// created. Observed, so an editor already on screen notices it.
+    /// created. Observed, so an editor already on screen notices it. A switch of the note's view ends the request.
     var startsEditingWhenShown = false
     /// Whether the note's editor is taking typing. On a phone the bar that moves between
     /// files gives way to the keyboard's own toolbar meanwhile, also with a hardware

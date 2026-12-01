@@ -6,8 +6,8 @@
  *              the note's history, to the place it was let go.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 24/11/2026
+ * Version: 0.2
+ * Date: 01/12/2026
  */
 
 #if canImport(UIKit)
@@ -52,10 +52,12 @@ extension NativeMarkdownEditor.Coordinator: UITextDropDelegate, UITextPasteDeleg
     }
 
     /// The note's own text let go over it is moved by the editor, and UIKit inserts no copy of
-    /// it; anything else pasted or dropped is inserted as UIKit does.
+    /// it; a picture or file is saved and embedded, never inserted as its file's address
+    /// (`MarkdownTextView.transformPastedItem`); text is inserted as UIKit does.
     func textPasteConfigurationSupporting(_ textPasteConfigurationSupporting: any UITextPasteConfigurationSupporting, transform item: any UITextPasteItem) {
         guard let location = textDraggedWithinNote?.dropLocation, let textView else {
-            item.setDefaultResult()
+            guard let markdownTextView = textPasteConfigurationSupporting as? MarkdownTextView else { return item.setDefaultResult() }
+            markdownTextView.transformPastedItem(item)
             return
         }
         item.setNoResult()

@@ -25,6 +25,8 @@ struct MarkdownPaneNoteState {
     var showsLinkPicker = false
     /// The Icon… sheet, with the note's icon when it opened.
     var iconPickerRequest: NoteIconPickerRequest?
+    /// The picker a cover is being chosen in: Photos, Files or the vault.
+    var coverSource: NoteCoverSource?
     var showsReloadConfirmation = false
     var readingStartOffset: Int?
     var showsReadingSections = false

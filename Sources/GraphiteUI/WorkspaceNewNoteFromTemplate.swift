@@ -1,0 +1,26 @@
+/**
+ * File: WorkspaceNewNoteFromTemplate.swift
+ * ----------------------------------------
+ * Layer: UI
+ * Description: A new note made from a template: the note is created and opened, and the template is inserted in it as
+ *              Obsidian's Insert template does.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 01/12/2026
+ */
+
+import Foundation
+import GraphiteCore
+
+extension WorkspaceModel {
+    /// Makes a note in the vault's folder for new notes, named as a new note is ("Untitled"), opens it and fills it from `template`.
+    func createNote(fromTemplate template: VaultPath) async {
+        let noteInFront = markdownSession?.path
+        await createNote(named: CreationKind.note.untitledName)
+        // The note could not be made or opened when the same note is still in front; the reason is already shown, and
+        // the template must not go into that note.
+        guard let session = markdownSession, session.path != noteInFront else { return }
+        await insertTemplate(template, into: session)
+    }
+}

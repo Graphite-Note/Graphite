@@ -77,6 +77,12 @@ struct LivePreviewEnvironment {
     var declaredPropertyTypes: [String: PropertyType] = [:]
     /// The vault's names, values and tags the Properties panel suggests while they are typed.
     var propertySuggestions: PropertySuggestionLookup? = nil
+    /// Renames a property where it is written; false when it cannot.
+    var renameProperty: ((String, String) -> Bool)? = nil
+    /// Where Add Details asks the Properties panel for a new property's name.
+    var propertyEntry: PropertyEntryRequest? = nil
+    /// The phone's Change and Remove on the icon's and the cover's rows; nil elsewhere.
+    var noteAdditions: NoteAdditionActions? = nil
     /// Nil when Bases are turned off: base blocks then show their YAML.
     var baseContext: BaseEmbedContext? = nil
     /// Shows an embedded image full screen, where it can be zoomed.
@@ -290,7 +296,10 @@ struct LivePreviewWidgetView: View {
         case .frontmatter:
             if let properties = parsedSource.properties(from: block.markdown, declaredTypes: environment.declaredPropertyTypes) {
                 PropertiesPanel(properties: properties, update: environment.updateProperties, follow: environment.follow,
-                                declaredTypes: environment.declaredPropertyTypes, suggestions: environment.propertySuggestions)
+                                declaredTypes: environment.declaredPropertyTypes, suggestions: environment.propertySuggestions,
+                                rename: environment.renameProperty, entry: environment.propertyEntry, pageLookActions: environment.noteAdditions,
+                                // On the phone the note's text comes first; the panel opens from its heading.
+                                startsFolded: SettingsDevice.current == .phone)
             } else {
                 Label("These properties are not valid YAML. Edit the source to fix them.", systemImage: "exclamationmark.triangle")
                     .font(.callout).foregroundStyle(.orange).onTapGesture(perform: revealSource)

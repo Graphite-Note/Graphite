@@ -83,7 +83,7 @@ struct EditorContextMenuEntry {
 @MainActor
 enum EditorContextMenuContent {
     /// The blocks the toolbar's Format menu and this menu insert.
-    static let tableBlock = "| Column | Column |\n| --- | --- |\n|  |  |"
+    nonisolated static let tableBlock = "| Column | Column |\n| --- | --- |\n|  |  |"
     static let mathBlock = "$$\n\n$$"
     static let calloutBlock = "> [!note]\n> "
     static let codeBlock = "```\n\n```"

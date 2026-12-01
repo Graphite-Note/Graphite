@@ -38,6 +38,11 @@ public struct NoteBanner: Hashable, Sendable {
     /// The middle of the picture shows when no position is written.
     public static let defaultVerticalFocus = 0.5
 
+    /// The `banner` text for a picture of the vault, as Pixel Banner writes it: a wikilink to the picture's path.
+    public static func linkText(to vaultPath: String) -> String {
+        "[[\(vaultPath)]]"
+    }
+
     public init(source: Source, verticalFocus: Double = Self.defaultVerticalFocus) {
         self.source = source
         self.verticalFocus = min(max(verticalFocus, 0), 1)

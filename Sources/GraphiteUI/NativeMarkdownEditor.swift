@@ -39,6 +39,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
     var contextMenu: EditorContextMenuActions?
     /// The vault's editing shortcuts.
     var keyCommandTable: EditorKeyCommandTable
+    /// The phone's Add Emoji, Add Cover and Add Details under the title; nil shows no row (`offeringNoteAdditions`).
+    var noteAdditions: NoteAdditionActions?
     @Environment(\.linkPreviews) private var linkPreviews
 
     init(session: MarkdownSession, configuration: EditorConfiguration, environment: LivePreviewEnvironment? = nil,
@@ -224,6 +226,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             (title, InlineTitleStyle.font(textSize: configuration.textSize, typography: configuration.typography, theme: configuration.theme),
              configuration.theme?.inlineTitleColor ?? .label)
         }
+        coordinator.updateTitleAddRow(of: textView, additions: noteAdditions)
         textView.spellCheckingType = configuration.usesSpellChecking ? .yes : .no
         // Turning the Properties view on or off changes which blocks are rendered, as the
         // configuration can.

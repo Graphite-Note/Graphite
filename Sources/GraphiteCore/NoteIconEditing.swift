@@ -20,16 +20,7 @@ public enum NoteIconEditing {
     public static func edit(setting icon: NoteIcon?, in noteText: String, selection: NSRange,
                             declaredTypes: [String: PropertyType] = [:]) throws -> MarkdownTextEdit? {
         let value = icon.map { chosenIcon in PropertyValue.text(chosenIcon.propertyText) }
-        let editedText = try BasePropertyEditing.settingProperty(NoteIcon.propertyKey, to: value, in: noteText, declaredTypes: declaredTypes)
-        guard editedText != noteText else { return nil }
-        let originalFrontmatterLength = FrontmatterLocator.length(in: noteText as NSString)
-        let editedFrontmatterLength = FrontmatterLocator.length(in: editedText as NSString)
-        let replacement = (editedText as NSString).substring(to: editedFrontmatterLength)
-        let shift = editedFrontmatterLength - originalFrontmatterLength
-        let selectionAfter = selection.location >= originalFrontmatterLength
-            ? NSRange(location: selection.location + shift, length: selection.length)
-            : NSRange(location: editedFrontmatterLength, length: 0)
-        return MarkdownTextEdit(range: NSRange(location: 0, length: originalFrontmatterLength), replacement: replacement, selectionAfter: selectionAfter)
+        return try NoteFrontmatterEdit.settingProperty(NoteIcon.propertyKey, to: value, in: noteText, selection: selection, declaredTypes: declaredTypes)
     }
 
     /// The icon the note's `icon` property names, read from its text as it is now; nil without one Graphite draws.

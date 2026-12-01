@@ -160,7 +160,7 @@ Physical and code lines are the reconnaissance numbers (`read_files` reports one
 | Toolbar, Format/Insert/More menus | `showsLinksInspector` | `toolbarContent`, `formatMenuItems`, `insertMenuItems`, `drawButton`, `moreMenuItems`, `isWritingBinding`, `usesDocumentControlRow`, `isCompactWidth` |
 | Editor commands and actions wiring | — | `editorActions`, `editorContextMenuActions`, `run`, `insertColor`, `selectedText` |
 | Link following | — | `follow`, `openPDF`, `viewImage`, `imageDrawing`, `drawingEditor` |
-| Attachments, photos, camera | `showsAttachmentPicker`, `showsPhotoPicker`, `showsCamera`, `pickedPhotos` | `insertPickedPhotos`, `insertCameraPhoto`, `.fileImporter`, `.photosPicker` |
+| Attachments, photos, camera | `showsAttachmentPicker`, `showsPhotoPicker`, `showsCamera` (the pickers moved to `NoteAttachmentImport` on 2026-12-01) | `NoteAttachmentImport` |
 | Link picker | `showsLinkPicker` | `.sheet` → `LinkPicker` |
 | External change banner | `showsReloadConfirmation` | `banner`, `saveCopy` |
 | Read Aloud commands and folding sync | `readingStartOffset`, `showsReadingSections`, `pendingReadingSection` | `readAloudMenu`, `startReading`, `readAloudHooks`, `foldedRanges`, `.onChange(of: session.foldedKeys)`, `.onChange(of: viewMode)` |

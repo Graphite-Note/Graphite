@@ -6,8 +6,8 @@
  *              the camera used to photograph a page or the board into a note.
  *
  * Authors: Bahey Shalash
- * Version: 0.18
- * Date: 26/11/2026
+ * Version: 0.19
+ * Date: 01/12/2026
  */
 
 import SwiftUI
@@ -25,6 +25,8 @@ enum EditorCommand {
     /// Shift-Return: a line break that starts no new list item (`MarkdownEditing.breakingLineWithinItem`).
     case lineBreakInItem
     case insertWikilink, insertTag, insertMarkdownLink
+    /// A table of two columns on lines of its own below the selection, its first cell selected.
+    case insertTable
     case attach, draw
     case find, findAndReplace
     case dismissKeyboard
@@ -127,6 +129,8 @@ extension MarkdownEditing {
             // The cursor goes where the next thing to type is: the label, or the address.
             let cursor = selected.isEmpty ? selection.location + 1 : selection.location + link.utf16.count - 1
             return MarkdownTextEdit(range: selection, replacement: link, selectionAfter: NSRange(location: cursor, length: 0))
+        case .insertTable:
+            return MarkdownSession.menuBlockEdit(EditorContextMenuContent.tableBlock, in: text, after: NSMaxRange(selection))
         case .undo, .redo, .attach, .draw, .find, .findAndReplace, .dismissKeyboard, .followLink:
             return nil
         }
@@ -155,6 +159,11 @@ final class EditorKeyboardToolbar: UIInputView, UIScrollViewDelegate {
     private let stackView = UIStackView()
     /// Find and Hide Keyboard, kept in view beside the scrolling row.
     private let pinnedStackView = UIStackView()
+    /// The phone's Add menu, kept in view before the scrolling row (`NoteAddMenu`); nil on an iPad,
+    /// which keeps its paperclip menu in the row.
+    private var addButton: UIButton?
+    /// The light tap of a table inserted from the Add menu.
+    private lazy var hapticPlayer = HapticPlayer(view: self, currentSeconds: { MarkdownTextView.currentUptime })
     static let height: CGFloat = 48
     /// Which of the pane's actions the buttons were built for.
     private var builtActions: AvailableActions
@@ -210,6 +219,11 @@ final class EditorKeyboardToolbar: UIInputView, UIScrollViewDelegate {
         addSubview(scrollContainer)
         addSubview(pinnedStackView)
         scrollView.addSubview(stackView)
+        if idiom == .phone {
+            let addButton = makeAddButton(actions: actions, run: run) { [weak self] in self?.playInsertionHaptic() }
+            addSubview(addButton)
+            self.addButton = addButton
+        }
         configureTrailingFade()
         activateLayout()
         buildButtons(actions: actions)
@@ -230,8 +244,16 @@ final class EditorKeyboardToolbar: UIInputView, UIScrollViewDelegate {
     }
 
     private func activateLayout() {
+        if let addButton {
+            NSLayoutConstraint.activate([
+                addButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+                addButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+                scrollContainer.leadingAnchor.constraint(equalTo: addButton.trailingAnchor),
+            ])
+        } else {
+            scrollContainer.leadingAnchor.constraint(equalTo: leadingAnchor).isActive = true
+        }
         NSLayoutConstraint.activate([
-            scrollContainer.leadingAnchor.constraint(equalTo: leadingAnchor),
             scrollContainer.trailingAnchor.constraint(equalTo: pinnedStackView.leadingAnchor, constant: -8),
             pinnedStackView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             pinnedStackView.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -299,6 +321,7 @@ final class EditorKeyboardToolbar: UIInputView, UIScrollViewDelegate {
         let availableActions = AvailableActions(actions)
         guard availableActions != builtActions else { return }
         builtActions = availableActions
+        addButton?.menu = Self.addMenu(actions: actions, run: run) { [weak self] in self?.playInsertionHaptic() }
         for arrangedView in stackView.arrangedSubviews {
             stackView.removeArrangedSubview(arrangedView)
             arrangedView.removeFromSuperview()
@@ -337,9 +360,16 @@ final class EditorKeyboardToolbar: UIInputView, UIScrollViewDelegate {
         add("Indent", "increase.indent", .indent)
         add("Move line up", "arrow.up", .moveLinesUp)
         add("Move line down", "arrow.down", .moveLinesDown)
+        // A phone attaches and draws from its Add menu, at the row's leading end.
+        guard idiom != .phone else { return }
         if actions.attach != nil || actions.draw != nil { addSeparator() }
         if actions.attach != nil { addAttachMenu(actions: actions) }
         if actions.draw != nil { add("Draw", "pencil.tip.crop.circle.badge.plus", .draw) }
+    }
+
+    private func playInsertionHaptic() {
+        guard let addButton else { return }
+        hapticPlayer.play(.commit, at: CGPoint(x: addButton.frame.midX, y: addButton.frame.midY))
     }
 
     /// Links, the tag button and the lists, each group after a separator.

@@ -28,8 +28,9 @@ extension MarkdownSession {
 
     /// The edit that puts a menu's block on lines of its own at `location` of `source`, after
     /// the frontmatter, with the cursor where the block is filled in, else after it. The slash
-    /// commands make it on the note as it is once their `/query` is taken out (`SlashCommandEditRecorder`).
-    static func menuBlockEdit(_ block: String, in source: NSString, after location: Int) -> MarkdownTextEdit {
+    /// commands make it on the note as it is once their `/query` is taken out (`SlashCommandEditRecorder`), and
+    /// the iPhone's Add menu through `EditorCommand.insertTable`.
+    nonisolated static func menuBlockEdit(_ block: String, in source: NSString, after location: Int) -> MarkdownTextEdit {
         let blockLocation = max(min(location, source.length), FrontmatterLocator.length(in: source))
         let range = NSRange(location: blockLocation, length: 0)
         let insertion = MarkdownBlockInsertion.text(inserting: block, into: source, replacing: range)

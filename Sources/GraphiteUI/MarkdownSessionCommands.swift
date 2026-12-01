@@ -20,9 +20,11 @@ extension MarkdownSession {
         selectionRequest = range
     }
 
-    /// Rewrites only the frontmatter, in Obsidian's property format, and saves through
-    /// the normal autosave path. The properties were parsed with `declaredPropertyTypes`,
-    /// so unchanged values keep their exact YAML.
+    /// Rewrites only the frontmatter, in Obsidian's property format, and saves through the normal autosave path. The
+    /// properties were parsed with `declaredPropertyTypes`, so unchanged values keep their exact YAML. The text is set as
+    /// a whole: the editor on screen takes only what differs, in its text storage rather than through UIKit's text input
+    /// (which turns `---` into a dash on a text view without the keyboard), keeps its scroll place, and on iOS records
+    /// the change as one undo step (`NativeMarkdownEditor.Coordinator.replaceText`).
     func replaceProperties(_ properties: [NoteProperty]) {
         text = NoteProperties.replacingFrontmatter(in: text, with: properties, declaredTypes: declaredPropertyTypes)
     }
@@ -32,6 +34,59 @@ extension MarkdownSession {
     func setIcon(_ icon: NoteIcon?) throws {
         guard let edit = try NoteIconEditing.edit(setting: icon, in: text, selection: selection, declaredTypes: declaredPropertyTypes) else { return }
         apply(edit)
+    }
+
+    /// Renames the property `key` where it is written, as `replaceProperties` writes; false when the name is empty or
+    /// taken, or the YAML is written in a way the rename cannot check.
+    @discardableResult
+    func renameProperty(_ key: String, to newName: String) -> Bool {
+        guard let edit = NoteFrontmatterEdit.renamingProperty(key, to: newName, in: text, selection: selection) else { return false }
+        text = Self.applying(edit, to: text)
+        return true
+    }
+
+    /// Writes `picture` into the note's `banner` property as a link (`[[Covers/beach.jpg]]`), the cover Banners and
+    /// Pixel Banner draw, or removes the property and the cover's position, as `replaceProperties` writes.
+    func setCover(_ picture: VaultPath?) throws {
+        var editedText = text
+        if let picture {
+            editedText = try BasePropertyEditing.settingProperty(NoteBanner.propertyKey, to: .text(NoteBanner.linkText(to: picture.rawValue)),
+                                                                 in: editedText, declaredTypes: declaredPropertyTypes)
+        } else {
+            for key in NoteBanner.coverPropertyKeys.sorted() {
+                editedText = try BasePropertyEditing.settingProperty(key, to: nil, in: editedText, declaredTypes: declaredPropertyTypes)
+            }
+        }
+        if editedText != text { text = editedText }
+    }
+
+    /// Source mode's Add Details: an empty line at the end of the frontmatter, made when the note has none, with the
+    /// keyboard on it, where a property is typed as `name: value`.
+    func beginTypingPropertyInSource() {
+        propertyEntry.cancelNameRequest()
+        let edit = NoteFrontmatterEdit.newPropertyLine(in: text)
+        text = Self.applying(edit, to: text)
+        requestSelection(edit.selectionAfter)
+        startsEditingWhenShown = true
+    }
+
+    /// Live Preview's Add Details: the Properties panel opens a new property's name field, in an empty frontmatter
+    /// made for it when the note has none, which goes again if the name is left unwritten. While the cursor is in the
+    /// YAML, the YAML shows as text and no panel is there to ask, so the property is typed as YAML.
+    func beginAddingPropertyInPanel() {
+        let frontmatterLength = FrontmatterLocator.length(in: text as NSString)
+        if frontmatterLength > 0, selection.location < frontmatterLength { return beginTypingPropertyInSource() }
+        guard let edit = NoteFrontmatterEdit.emptyFrontmatter(in: text, selection: selection) else {
+            return propertyEntry.requestName(madeFrontmatter: false)
+        }
+        propertyEntry.requestName(madeFrontmatter: true)
+        text = Self.applying(edit, to: text)
+        // After the new frontmatter, so the panel shows rather than its YAML.
+        requestSelection(edit.selectionAfter)
+    }
+
+    private static func applying(_ edit: MarkdownTextEdit, to text: String) -> String {
+        (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
     }
 
     /// Inserts `content` at `range` of the current text, or at the cursor.

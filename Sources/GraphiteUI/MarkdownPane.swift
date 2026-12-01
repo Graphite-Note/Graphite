@@ -5,12 +5,11 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.76
- * Date: 28/11/2026
+ * Version: 0.77
+ * Date: 01/12/2026
  */
 
 import SwiftUI
-import PhotosUI
 import UniformTypeIdentifiers
 import GraphiteCore
 import GraphiteApple
@@ -29,8 +28,6 @@ struct MarkdownPane: View {
     @State private var noteState = MarkdownPaneNoteState()
     /// What the note's text says about footnotes and callouts, read once for all its rendered blocks.
     @State private var noteSnapshots = NoteReadingSnapshots()
-    /// Photos picked for the note, taken in and emptied as soon as the picker returns them.
-    @State private var pickedPhotos: [PhotosPickerItem] = []
     @Environment(\.showTemplatePicker) private var showTemplatePicker
     @Environment(\.renameDocument) private var renameDocument
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -75,7 +72,7 @@ struct MarkdownPane: View {
                                 handledScrollToken: Binding(get: { session.handledHeadingScrollToken }, set: { token in session.handledHeadingScrollToken = token }),
                                 navigate: { target, isWiki in follow(target, isWiki: isWiki) },
                                 openPDF: openPDF,
-                                updateProperties: preferences.isEnabled(.properties) ? { properties in session.replaceProperties(properties) } : nil,
+                                updateProperties: readingViewPropertyUpdate,
                                 baseContext: workspace.baseEmbedContext(for: session.path),
                                 folding: ReadingFolding(foldedKeys: session.foldedKeys) { [session] key in
                                     if session.foldedKeys.contains(key) { session.foldedKeys.remove(key) } else { session.foldedKeys.insert(key) }
@@ -110,6 +107,7 @@ struct MarkdownPane: View {
                                      keyCommandTable: workspace.keyboardShortcuts.editorKeyCommands) { target, isWiki in
                     follow(target, isWiki: isWiki)
                 }
+                .offeringNoteAdditions(noteAdditions)
                 // The suggestions change at every keystroke; only this overlay reads them.
                 .overlay(alignment: .topLeading) { CompletionPopupOverlay(model: session.completion) }
                 .onAppear { session.completion.suggest(from: workspace, for: session) }
@@ -128,7 +126,7 @@ struct MarkdownPane: View {
             }
         }
         // The theme's page color behind the note, in both views; Graphite's own without a theme.
-        .background { NoteThemeBackground(theme: workspace.noteTheme) }
+        .background { pageBackground }
         // Under the title, as a PDF shows its page there, rather than over the note's text.
         .modifier(WordCountDisplay(session: session, isShown: preferences.isEnabled(.wordCount) && isFocused,
                                    isCompactWidth: isCompactWidth))
@@ -191,29 +189,24 @@ struct MarkdownPane: View {
         .confirmationDialog("Replace your unsaved text with the version saved by the other app?", isPresented: $noteState.showsReloadConfirmation, titleVisibility: .visible) {
             Button("Use Other Version", role: .destructive) { Task { do { try await session.reload() } catch { workspace.errorMessage.report(error) } } }
         }
-        .fileImporter(isPresented: $noteState.showsAttachmentPicker, allowedContentTypes: [.item]) { result in
-            switch result {
-            case .success(let location): Task { await workspace.importAttachment(from: location, into: session) }
-            case .failure(let error): workspace.errorMessage.report(error)
-            }
-        }
-        .photosPicker(isPresented: $noteState.showsPhotoPicker, selection: $pickedPhotos, maxSelectionCount: 10, matching: .images,
-                      preferredItemEncoding: .compatible)
-        .onChange(of: pickedPhotos) { _, items in
-            guard !items.isEmpty else { return }
-            pickedPhotos = []
-            Task { await insertPickedPhotos(items) }
-        }
-        #if canImport(UIKit)
-        .fullScreenCover(isPresented: $noteState.showsCamera) {
-            CameraCapture { image in Task { await insertCameraPhoto(image) } }
-                .ignoresSafeArea()
-        }
-        #endif
-        .modifier(documentScanPresentation(isPresented: $noteState.showsDocumentScanner))
+        .modifier(attachmentImport)
         .sheet(isPresented: $noteState.showsLinkPicker) { LinkPicker(workspace: workspace, notePath: session.path) { link in session.insert(link) } }
         .modifier(NoteIconPickerPresentation(request: $noteState.iconPickerRequest, setIcon: session.setIcon) { error in workspace.errorMessage.report(error) })
         .modifier(notebookInsertion)
+    }
+
+    /// The pickers of Photos, Files, the camera and the scanner, saving into this note.
+    private var attachmentImport: NoteAttachmentImport {
+        NoteAttachmentImport(noteState: $noteState,
+                             saveAttachment: { [workspace, session] data, stem, fileExtension in
+                                 await workspace.saveAttachment(data, stem: stem, fileExtension: fileExtension, into: session)
+                             },
+                             importFile: { [workspace, session] location in await workspace.importAttachment(from: location, into: session) },
+                             saveScan: { [workspace, session] scan, scannedAt in
+                                 await workspace.insertScannedDocument(scan, scannedAt: scannedAt, into: session)
+                             },
+                             reportError: { [workspace] error in workspace.errorMessage.report(error) },
+                             reportMessage: { [workspace] message in workspace.errorMessage = message })
     }
 
     /// The New Notebook sheet that Insert › New Notebook asks for.
@@ -284,6 +277,36 @@ struct MarkdownPane: View {
         guard workspace.adjustsNoteFontSizeQuickly else { return nil }
         return QuickFontSizeAdjustment(currentSize: { [workspace] in workspace.noteBaseFontSize },
                                        setSize: { [workspace] size in workspace.setNoteBaseFontSize(size) })
+    }
+
+    /// The theme's page color behind the note, which also presents the cover pickers: on a view of their own, apart from
+    /// the note's photo picker and file importer.
+    private var pageBackground: some View {
+        // The clear view stays when the theme has no page color, so the pickers always have a view to present from.
+        ZStack { Color.clear; NoteThemeBackground(theme: workspace.noteTheme) }
+            .modifier(NoteCoverPicking(source: $noteState.coverSource, destination: workspace.coverDestination(for: session)))
+    }
+
+    /// How the reading view's Properties panel writes a change; nil makes it read-only. On the phone the reading view
+    /// only shows properties: they are edited in Live Preview and Source mode.
+    private var readingViewPropertyUpdate: (([NoteProperty]) -> Void)? {
+        guard preferences.isEnabled(.properties), SettingsDevice.current != .phone else { return nil }
+        return { [session] properties in session.replaceProperties(properties) }
+    }
+
+    /// The phone's Add Emoji, Add Cover and Add Details under the title, and Change and Remove on the icon's and the
+    /// cover's rows, in Live Preview and Source mode; nil elsewhere, and while properties or icons are turned off.
+    private var noteAdditions: NoteAdditionActions? {
+        guard SettingsDevice.current == .phone, isEditing, preferences.isEnabled(.properties), preferences.isEnabled(.pageLook) else { return nil }
+        return NoteAdditionActions(
+            addEmoji: { noteState.iconPickerRequest = NoteIconPickerRequest(currentIcon: NoteIconEditing.icon(in: session.text)) },
+            addCover: { source in noteState.coverSource = source },
+            removeCover: { [session, workspace] in
+                do { try session.setCover(nil) } catch { workspace.errorMessage.report(error) }
+            },
+            addDetails: { [session] in
+                if session.viewMode == .livePreview { session.beginAddingPropertyInPanel() } else { session.beginTypingPropertyInSource() }
+            })
     }
 
     /// The editor toolbar's buttons that need this pane.
@@ -450,6 +473,8 @@ struct MarkdownPane: View {
             updateProperties: preferences.isEnabled(.properties) ? { [session] properties in session.replaceProperties(properties) } : nil,
             declaredPropertyTypes: session.declaredPropertyTypes,
             propertySuggestions: preferences.isEnabled(.properties) ? workspace.propertySuggestionLookup(linkingFrom: session.path) : nil,
+            renameProperty: { [session] key, newName in session.renameProperty(key, to: newName) }, propertyEntry: session.propertyEntry,
+            noteAdditions: noteAdditions,
             baseContext: workspace.baseEmbedContext(for: notePath),
             viewImage: viewImage, editDrawing: drawingEditor, drawOnImage: imageDrawing, pictureTabOpening: workspace.pictureTabOpening,
             indexVersion: workspace.indexVersion,
@@ -546,7 +571,11 @@ struct MarkdownPane: View {
                     UndoRedoButtons(availability: session.undoAvailability)
                 }
                 #endif
-                DocumentModeToggle(isWriting: isWritingBinding)
+                if usesThreeWayViewControl {
+                    NoteViewModeControl(mode: viewMode) { newMode in viewMode = newMode }
+                } else {
+                    DocumentModeToggle(isWriting: isWritingBinding)
+                }
             }
             #if !os(iOS)
             Menu("More", systemImage: "ellipsis") { moreMenuItems }
@@ -635,6 +664,12 @@ struct MarkdownPane: View {
 
     /// The note's view, and its line width while it is read, when there is no Format menu.
     @ViewBuilder private var viewChoices: some View {
+        // A phone has the three views in its navigation bar (`NoteViewModeControl`), so the menu does not repeat them.
+        if !usesThreeWayViewControl { viewPicker }
+        if !isEditing { lineWidthPicker }
+    }
+
+    @ViewBuilder private var viewPicker: some View {
         let picker = Picker("View", selection: $session.viewMode) {
             MenuItemLabel(title: "Reading View", systemImage: "book").tag(NoteViewMode.reading)
             MenuItemLabel(title: "Live Preview", systemImage: "eye").tag(NoteViewMode.livePreview)
@@ -642,7 +677,6 @@ struct MarkdownPane: View {
         }
         // On a phone the three views are one row of symbols, as the menu has a phone's height to fit in (HUNT-277).
         if isCompactWidth { picker.pickerStyle(.palette) } else { picker.pickerStyle(.inline) }
-        if !isEditing { lineWidthPicker }
     }
 
     @ViewBuilder private var localGraphButton: some View {
@@ -761,6 +795,11 @@ struct MarkdownPane: View {
     /// A phone, or an iPad window as narrow as one: no tab bar, and a lean navigation bar.
     private var isCompactWidth: Bool { horizontalSizeClass == .compact }
 
+    /// Whether the navigation bar holds the three-way view control instead of the Write toggle: on a phone.
+    private var usesThreeWayViewControl: Bool {
+        NoteViewModeControlPlacement.showsThreeWayControl(isPhone: PencilToolbarStyle.isPhone, horizontalSizeClass: horizontalSizeClass)
+    }
+
     private var isWritingBinding: Binding<Bool> {
         Binding(get: { isEditing }, set: { shouldWrite in
             if shouldWrite != isEditing { session.toggleReadingView(editingMode: workspace.defaultEditingMode) }
@@ -777,17 +816,6 @@ struct MarkdownPane: View {
 
     /// Photos arrive as JPEG, PNG, or GIF (the picker's compatible encoding turns HEIC
     /// into JPEG, which Obsidian can show).
-    private func insertPickedPhotos(_ items: [PhotosPickerItem]) async {
-        for item in items {
-            do {
-                guard let data = try await item.loadTransferable(type: Data.self) else { continue }
-                let type = item.supportedContentTypes.first { type in type.conforms(to: .image) }
-                let fileExtension = type.flatMap { type in type == .heic || type == .heif ? "jpg" : type.preferredFilenameExtension } ?? "jpg"
-                await workspace.saveAttachment(data, stem: WorkspaceModel.pastedImageStem(), fileExtension: fileExtension == "jpeg" ? "jpg" : fileExtension, into: session)
-            } catch { workspace.errorMessage.report(error) }
-        }
-    }
-
     private func saveCopy() async {
         do { let path = try await session.saveSeparateCopy(); await workspace.open(path); await workspace.showInListings(path) }
         catch { workspace.errorMessage.report(error) }

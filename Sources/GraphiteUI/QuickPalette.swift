@@ -28,6 +28,8 @@ struct PaletteItem: Identifiable {
     var shortcut: String?
     /// Return does not choose this item; it must be tapped (or reached with the arrow keys).
     var requiresExplicitChoice = false
+    /// The heading of the group this row starts, or belongs to; a row with the same title as the one above joins its group.
+    var sectionTitle: String?
     /// Opens a file in a new tab (⌘Return) or on the other side of the split (⌥⌘Return).
     var openElsewhere: ((TabPlacement) -> Void)?
     let run: () -> Void
@@ -116,6 +118,10 @@ struct QuickPalette: View {
                     ScrollView {
                         LazyVStack(spacing: 2) {
                             ForEach(Array(items.enumerated()), id: \.element.id) { itemIndex, item in
+                                let titleAbove = itemIndex > 0 ? items[itemIndex - 1].sectionTitle : nil
+                                if let sectionTitle = PaletteSections.title(of: item.sectionTitle, after: titleAbove) {
+                                    sectionHeading(sectionTitle)
+                                }
                                 row(item, isSelected: itemIndex == selectedIndex)
                                     .id(item.id)
                                     .onTapGesture { Self.perform(item.run, closing: close) }
@@ -161,6 +167,19 @@ struct QuickPalette: View {
         .onChange(of: items.count) { _, count in selectedIndex = min(selectedIndex, max(count - 1, 0)) }
     }
 
+    private static let minimumTouchHeight: CGFloat = 44
+    /// The column of a row's symbol, growing with the text size so a large symbol is not cut off.
+    @ScaledMetric private var iconWidth: CGFloat = 22
+
+    private func sectionHeading(_ title: String) -> some View {
+        Text(title)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Self.secondaryColor)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 2)
+            .accessibilityAddTraits(.isHeader)
+    }
+
     private func row(_ item: PaletteItem, isSelected: Bool) -> some View {
         HStack(spacing: 12) {
             // Label colors, not hierarchical styles: on the translucent panel those were
@@ -172,7 +191,7 @@ struct QuickPalette: View {
                     Image(systemName: item.systemImage).foregroundStyle(Self.secondaryColor)
                 }
             }
-            .frame(width: 22)
+            .frame(width: iconWidth)
             VStack(alignment: .leading, spacing: 2) {
                 // Two lines on a phone, where "Quick switcher: Open quick switcher" is cut short on one.
                 Text(highlighted(item)).lineLimit(isCompactWidth ? 2 : 1).foregroundStyle(Color.primary)
@@ -187,7 +206,8 @@ struct QuickPalette: View {
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // A finger needs 44 points on a phone.
+        .frame(maxWidth: .infinity, minHeight: isCompactWidth ? Self.minimumTouchHeight : 0, alignment: .leading)
         .background(isSelected ? accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 8))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -274,18 +294,28 @@ extension EnvironmentValues {
 /// Obsidian's quick switcher does. Empty, it lists recent files.
 struct QuickSwitcher: View {
     @Bindable var workspace: WorkspaceModel
+    /// The iPhone's extras (`QuickSwitcherPhone`); nil on the iPad and the Mac.
+    var phone: QuickSwitcherPhone?
     let close: () -> Void
     @Environment(\.noteIcons) private var noteIcons
     @State private var query = ""
+    /// Whether the Templates core plugin is on and its folder has notes, read when the switcher opens.
+    @State var hasTemplates = false
     @State private var matches: [QuickSwitcherMatch] = []
     /// The query `matches` were found for.
     @State private var matchedQuery = ""
 
     var body: some View {
-        QuickPalette(prompt: "Find or create a note…", query: $query, items: items,
-                     emptyMessage: query.isEmpty ? "Files you open appear here." : "No files match.",
-                     isUpdating: matchedQuery != query, otherSideTitle: workspace.openOnOtherSideTitle, close: close)
+        QuickPalette(prompt: phone == nil ? "Find or create a note…" : QuickSwitcherPhone.prompt, query: $query, items: items,
+                     emptyMessage: emptyMessage,
+                     isUpdating: !fieldMode.isCommands && matchedQuery != query, otherSideTitle: workspace.openOnOtherSideTitle, close: close)
+            .task {
+                // Only the phone's start rows offer New from Template, so only the phone lists the templates folder.
+                guard phone != nil else { return }
+                hasTemplates = workspace.preferences.isEnabled(.templates) && !workspace.templateFiles().isEmpty
+            }
             .task(id: query) {
+                guard !fieldMode.isCommands else { return } // Commands are listed at once, with no lookup.
                 do { try await Task.sleep(for: .milliseconds(60)) } catch { return }
                 let searchedQuery = query
                 let noteQuery = SwitcherQuery(searchedQuery).noteQuery
@@ -298,9 +328,20 @@ struct QuickSwitcher: View {
             }
     }
 
+    private var fieldMode: FindFieldMode { FindFieldMode(fieldText: query, acceptsCommands: phone != nil) }
+
+    private var emptyMessage: String {
+        if fieldMode.isCommands { return "No commands match." }
+        return query.isEmpty ? "Files you open appear here." : "No files match."
+    }
+
     private var items: [PaletteItem] {
+        if case .commands(let filter) = fieldMode, let phone {
+            return CommandPaletteItems.items(for: phone.commands, matching: filter, recentCommandIdentifiers: phone.recentCommandIdentifiers)
+        }
         let switcher = SwitcherQuery(query)
         if switcher.noteQuery.isEmpty {
+            if let phone { return phoneStartItems(phone) }
             return workspace.existingRecentFiles(limit: 20, excluding: Set([workspace.selection].compactMap { path in path })).map { path in
                 fileItem(path, title: workspace.preferences.displayName(for: path), highlights: [], alias: nil, switcher: switcher)
             }
@@ -340,11 +381,13 @@ struct QuickSwitcher: View {
         return matches.filter { match in seenIdentifiers.insert(match.id).inserted }
     }
 
-    func fileItem(_ path: VaultPath, title: String, highlights: [Range<Int>], alias: String?, switcher: SwitcherQuery) -> PaletteItem {
+    /// - Parameter systemImage: The symbol drawn in place of the file's own icon, such as a pin for a pinned note.
+    func fileItem(_ path: VaultPath, title: String, highlights: [Range<Int>], alias: String?, switcher: SwitcherQuery,
+                  systemImage: String? = nil) -> PaletteItem {
         let folder = path.parent.rawValue
         let subtitle = alias != nil ? workspace.preferences.displayName(for: path) + (folder.isEmpty ? "" : " — " + folder) : (folder.isEmpty ? nil : folder)
         var item = PaletteItem(id: path.rawValue + "|" + (alias ?? ""), title: title, titleHighlights: highlights, subtitle: subtitle,
-                               systemImage: alias != nil ? "arrow.turn.down.right" : DocumentKind(path: path).systemImage) { [workspace] in
+                               systemImage: systemImage ?? (alias != nil ? "arrow.turn.down.right" : DocumentKind(path: path).systemImage)) { [workspace] in
             // `Note#Heading` goes to the heading, `Note#^block` to the block.
             if let target = switcher.linkTarget(to: path) {
                 Task { await workspace.follow(target, from: path, isWiki: true) }
@@ -352,7 +395,7 @@ struct QuickSwitcher: View {
                 Task { await workspace.open(path) }
             }
         }
-        if alias == nil { item.noteIcon = noteIcons?.icon(of: path) }
+        if alias == nil, systemImage == nil { item.noteIcon = noteIcons?.icon(of: path) }
         item.openElsewhere = { [workspace] placement in
             if let target = switcher.linkTarget(to: path) {
                 Task { await workspace.follow(target, from: path, isWiki: true, placement: placement) }
@@ -433,24 +476,7 @@ struct CommandPalette: View {
     }
 
     private var items: [PaletteItem] {
-        let trimmedQuery = query.trimmingCharacters(in: .whitespaces)
-        let ordered: [(PaletteCommand, FuzzyMatcher.Match?)]
-        if trimmedQuery.isEmpty {
-            let recent = recentCommandIdentifiers.compactMap { identifier in commands.first { command in command.id == identifier } }
-            let others = commands.filter { command in !recentCommandIdentifiers.contains(command.id) }
-            ordered = (recent + others).map { command in (command, nil) }
-        } else {
-            ordered = commands.compactMap { command in FuzzyMatcher.match(trimmedQuery, in: command.title).map { match in (command, match) } }
-                .sorted { leftEntry, rightEntry in (leftEntry.1?.score ?? 0) > (rightEntry.1?.score ?? 0) }
-        }
-        return ordered.map { command, match in
-            PaletteItem(id: command.id, title: command.title, titleHighlights: match?.matchedRanges ?? [], systemImage: command.systemImage, shortcut: command.shortcut) {
-                recentCommandIdentifiers.removeAll { identifier in identifier == command.id }
-                recentCommandIdentifiers.insert(command.id, at: 0)
-                if recentCommandIdentifiers.count > 8 { recentCommandIdentifiers.removeLast(recentCommandIdentifiers.count - 8) }
-                command.run()
-            }
-        }
+        CommandPaletteItems.items(for: commands, matching: query, recentCommandIdentifiers: $recentCommandIdentifiers)
     }
 }
 
@@ -460,6 +486,8 @@ struct CommandPalette: View {
 /// at the cursor of the note being edited.
 struct TemplatePicker: View {
     @Bindable var workspace: WorkspaceModel
+    /// True where the choice makes a new note from the template (New from Template) instead of inserting it at the cursor.
+    var createsNewNote = false
     let close: () -> Void
     @State private var query = ""
     @State private var templates: [VaultPath] = []
@@ -493,7 +521,9 @@ struct TemplatePicker: View {
             return FuzzyMatcher.match(trimmedQuery, in: name).map { match in (path, match.matchedRanges) }
         }
         return matched.map { path, highlights in
-            PaletteItem(id: path.rawValue, title: Self.name(of: path, in: folder), titleHighlights: highlights, systemImage: "doc.on.doc") { [workspace] in
+            PaletteItem(id: path.rawValue, title: Self.name(of: path, in: folder), titleHighlights: highlights,
+                        systemImage: "doc.on.doc") { [workspace, createsNewNote] in
+                if createsNewNote { Task { await workspace.createNote(fromTemplate: path) }; return }
                 guard let session = workspace.markdownSession else { return }
                 Task { await workspace.insertTemplate(path, into: session) }
             }

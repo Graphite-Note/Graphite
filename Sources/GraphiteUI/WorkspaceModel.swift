@@ -1268,8 +1268,9 @@ final class WorkspaceModel {
 
     /// Imports an outside file into the note's attachment folder and embeds it at `range`
     /// (the cursor when nil).
-    func importAttachment(from source: URL, into session: MarkdownSession, at range: NSRange? = nil) async {
-        guard let store, let root = folderAccess?.root else { return }
+    @discardableResult
+    func importAttachment(from source: URL, into session: MarkdownSession, at range: NSRange? = nil) async -> Bool {
+        guard let store, let root = folderAccess?.root else { return false }
         let textWhenChosen = session.text
         let hasAccess = source.startAccessingSecurityScopedResource()
         defer { if hasAccess { source.stopAccessingSecurityScopedResource() } }
@@ -1284,7 +1285,11 @@ final class WorkspaceModel {
             insertEmbed(await embed(for: path, in: session.path, settings: settings), of: path, into: session, at: range, chosenIn: textWhenChosen)
             refreshIndex(for: [path])
             await showInListings(path)
-        } catch { errorMessage.report(error) }
+            return true
+        } catch {
+            errorMessage.report(error)
+            return false
+        }
     }
 
     /// Saves a pasted or dropped file as an attachment of the note and embeds it at `range`, after the
@@ -1308,9 +1313,10 @@ final class WorkspaceModel {
     /// Obsidian's "Pasted image …" files, and embeds it at `range` (the cursor when nil).
     /// - Parameter textWhenChosen: The note's text when `range` was chosen; its text now
     ///   when nil. Text typed while the file is written moves the range along with it.
+    @discardableResult
     func saveAttachment(_ data: Data, stem: String, fileExtension: String, into session: MarkdownSession, at range: NSRange? = nil, textWhenChosen: String? = nil,
-                        placedByTheEditor: Bool = false) async {
-        guard let store else { return }
+                        placedByTheEditor: Bool = false) async -> Bool {
+        guard let store else { return false }
         let textWhenChosen = textWhenChosen ?? session.text
         do {
             let settings = try await store.settings()
@@ -1321,7 +1327,11 @@ final class WorkspaceModel {
                         placedByTheEditor: placedByTheEditor)
             refreshIndex(for: [path])
             await showInListings(path)
-        } catch { errorMessage.report(error) }
+            return true
+        } catch {
+            errorMessage.report(error)
+            return false
+        }
     }
 
     /// Inserts the embed of an attachment just written into its note. Writing a large file

@@ -91,7 +91,7 @@ extension WorkspaceModel {
 
     /// Pictures of the vault whose name matches `query`, from the index; the recent ones for an
     /// empty query. A failed search finds none.
-    private func vaultPictures(matching query: String) async -> [VaultPath] {
+    func vaultPictures(matching query: String) async -> [VaultPath] {
         guard !query.isEmpty else {
             return existingRecentFiles(limit: Self.recentPictureCount).filter(Self.isPicture)
         }

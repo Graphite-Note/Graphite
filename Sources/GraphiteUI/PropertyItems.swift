@@ -1,0 +1,156 @@
+/**
+ * File: PropertyItems.swift
+ * -------------------------
+ * Layer: UI
+ * Description: The items of a list property as chips and links, and the layout that wraps them like words.
+ *
+ * Authors: Bahey Shalash, felixchvl
+ * Version: 0.1
+ * Date: 01/12/2026
+ */
+
+import SwiftUI
+import GraphiteCore
+
+/// The items of a list property: tags as accent chips, links as underlined links, and
+/// other text as neutral chips, each followed by a remove button.
+struct PropertyItems: View {
+    enum Style { case tags, plain }
+
+    let items: [String]
+    let style: Style
+    let isEditable: Bool
+    let follow: ((String, Bool) -> Void)?
+    /// The phone's remove buttons take a 44-point square, Apple's minimum touch target.
+    var hasLargeRemoveTargets = false
+    let commit: ([String]) -> Void
+
+    var body: some View {
+        ForEach(Array(items.enumerated()), id: \.offset) { itemIndex, item in
+            if style == .plain, Self.linkTarget(in: item) != nil {
+                HStack(spacing: 6) {
+                    PropertyLink(item: item, follow: follow)
+                    removeButton(for: itemIndex, item: item).foregroundStyle(.secondary)
+                }
+            } else {
+                HStack(spacing: 5) {
+                    Text(style == .tags && item.hasPrefix("#") ? String(item.dropFirst()) : item).lineLimit(1)
+                    removeButton(for: itemIndex, item: item)
+                }
+                .font(.subheadline)
+                .foregroundStyle(style == .tags ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                .padding(.horizontal, 9).padding(.vertical, 3)
+                .background(style == .tags ? AnyShapeStyle(.tint.opacity(0.16)) : AnyShapeStyle(Color.secondary.opacity(0.16)), in: Capsule())
+            }
+        }
+    }
+
+    @ViewBuilder private func removeButton(for itemIndex: Int, item: String) -> some View {
+        if isEditable {
+            Button {
+                var remainingItems = items
+                remainingItems.remove(at: itemIndex)
+                commit(remainingItems)
+            } label: {
+                // Quiet, so the tag's name reads first; the touch area reaches past the
+                // small glyph to about 30 points, beyond Apple's 28-point minimum, and on the phone to 44.
+                Image(systemName: "xmark").font(.caption2.weight(.semibold)).opacity(0.6)
+                    .contentShape(hasLargeRemoveTargets ? AnyShape(Self.largeRemoveTarget) : AnyShape(Rectangle().inset(by: -10)))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove \(item)")
+        }
+    }
+
+    /// A 44-point square around the remove glyph, reaching right and up and down rather than over the item's name.
+    private static let largeRemoveTarget = Path(CGRect(x: -8, y: -16, width: 44, height: 44))
+
+    /// Obsidian stores links in properties as quoted `[[Note]]` or `[[Note|alias]]`.
+    static func linkTarget(in item: String) -> String? {
+        guard item.hasPrefix("[["), item.hasSuffix("]]"), item.count > 4 else { return nil }
+        return String(item.dropFirst(2).dropLast(2).split(separator: "|", maxSplits: 1).first ?? "")
+    }
+
+    static func linkLabel(in item: String) -> String {
+        let content = item.dropFirst(2).dropLast(2).split(separator: "|", maxSplits: 1).map(String.init)
+        return content.count == 2 ? content[1] : content.first ?? item
+    }
+}
+
+/// A `[[link]]` in a property, underlined in the accent color like links in the note.
+struct PropertyLink: View {
+    let item: String
+    let follow: ((String, Bool) -> Void)?
+
+    var body: some View {
+        let label = PropertyItems.linkLabel(in: item)
+        if let follow, let target = PropertyItems.linkTarget(in: item) {
+            Button { follow(target, true) } label: {
+                Text(label).underline().foregroundStyle(.tint).multilineTextAlignment(.leading)
+            }
+            .buttonStyle(.plain)
+        } else {
+            Text(label).underline().foregroundStyle(.tint)
+        }
+    }
+}
+
+/// Places its views left to right like words, starting a new row when the next one does
+/// not fit. Rows are as tall as their tallest view, which is centered in them.
+struct WrappingRowLayout: Layout {
+    var horizontalSpacing: CGFloat = 8
+    var verticalSpacing: CGFloat = 8
+
+    private struct Row {
+        var indices: [Int] = []
+        var width: CGFloat = 0
+        var height: CGFloat = 0
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maximumWidth = proposal.width ?? .infinity
+        let rows = arrangedRows(of: subviews, maximumWidth: maximumWidth)
+        let width = rows.map(\.width).max() ?? 0
+        let height = rows.map(\.height).reduce(0, +) + verticalSpacing * CGFloat(max(rows.count - 1, 0))
+        return CGSize(width: min(width, maximumWidth), height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var rowTop = bounds.minY
+        for row in arrangedRows(of: subviews, maximumWidth: bounds.width) {
+            var itemLeft = bounds.minX
+            for index in row.indices {
+                let size = fittedSize(of: subviews[index], maximumWidth: bounds.width)
+                subviews[index].place(at: CGPoint(x: itemLeft, y: rowTop + (row.height - size.height) / 2), proposal: ProposedViewSize(size))
+                itemLeft += size.width + horizontalSpacing
+            }
+            rowTop += row.height + verticalSpacing
+        }
+    }
+
+    /// A view's natural size, narrowed to the available width when it is wider.
+    private func fittedSize(of subview: LayoutSubview, maximumWidth: CGFloat) -> CGSize {
+        let naturalSize = subview.sizeThatFits(.unspecified)
+        guard naturalSize.width > maximumWidth else { return naturalSize }
+        return subview.sizeThatFits(ProposedViewSize(width: maximumWidth, height: nil))
+    }
+
+    private func arrangedRows(of subviews: Subviews, maximumWidth: CGFloat) -> [Row] {
+        var rows: [Row] = []
+        var currentRow = Row()
+        for index in subviews.indices {
+            let size = fittedSize(of: subviews[index], maximumWidth: maximumWidth)
+            let widthWithItem = currentRow.indices.isEmpty ? size.width : currentRow.width + horizontalSpacing + size.width
+            if !currentRow.indices.isEmpty && widthWithItem > maximumWidth {
+                rows.append(currentRow)
+                currentRow = Row(indices: [index], width: size.width, height: size.height)
+            } else {
+                currentRow.indices.append(index)
+                currentRow.width = widthWithItem
+                currentRow.height = max(currentRow.height, size.height)
+            }
+        }
+        if !currentRow.indices.isEmpty { rows.append(currentRow) }
+        return rows
+    }
+}
