@@ -2,7 +2,7 @@
 
 Created: 2026-12-01.
 
-Status: research done 2026-12-01 (principles, a review of main 47113297 in an iPhone simulator, a survey of the iPhone code). Nothing built yet. Issues: [#292](https://github.com/Graphite-Note/Graphite/issues/292) to [#302](https://github.com/Graphite-Note/Graphite/issues/302), one per section, linked under each heading.
+Status: research done 2026-12-01 (principles, a review of main 47113297 in an iPhone simulator, a survey of the iPhone code, then a second pass on properties, icons, covers, Bases and menus on main 2f494e3f). Nothing built yet. Issues: [#292](https://github.com/Graphite-Note/Graphite/issues/292) to [#305](https://github.com/Graphite-Note/Graphite/issues/305), one per section, linked under each heading.
 
 ## Request
 
@@ -10,10 +10,14 @@ Requested 2026-12-01: "we need to start working on the UI and Ux, animation etc.
 
 The same day, two parts of today's iPhone app were singled out as mediocre: the bottom bar (back and forward, quick switcher, new note, tabs, command palette) and the toolbar above the keyboard.
 
+Later the same day: "how difficult it is to add a icon banner, or any property, how difficult it is to add these things delete them modify them … we need to think this properly and rethink it as this is very important. we need to keep hunting for things to improve", "also BASES, it is rn extreamly difficult to do anything with them or to set them up. completly counter intuitif here specially on iphone", and "live preview could be a icon, reading could be a book and source like the code icon … it needs to change not just the blue icon. these menu in menu in menu items that are super hard to find also need to change. adding the property section for example should not be this difficult".
+
 ## Decisions
 
 - Decided 2026-12-01: the iPhone first, then the iPad, then the Mac, each with its own TODO file.
 - Decided 2026-12-01: one feature at a time, in the order of the sections below. The bottom bar and the keyboard toolbar come first because they are on screen almost all the time and were the two pieces called mediocre. The motion and haptics rules (section 1) come before them, so that every later section uses the same springs and the same haptics.
+- Decided 2026-12-01: properties (section 12) and Bases (section 13) are among the most important work. They come right after the keyboard toolbar, before section 4, and the menu depth rule (section 14) applies to every section from then on.
+- Decided 2026-12-01: the note's view is chosen with a visible three-way control (a book for Reading, an eye for Live Preview, `</>` for Source), not a single blue pencil toggle (section 5).
 - The iPhone is "Obsidian in Swift": notes, files, search and speed first. Drawing and PDFs come last on the phone.
 - Every section is checked in an iPhone simulator built from the current `origin/main`, with the Graphite Guide vault (`Guide/Graphite Guide`), in light and dark mode and at the largest text size, before its items are ticked.
 
@@ -34,6 +38,9 @@ These come from the reference videos, which describe iOS 27's own code as decomp
 | Acceleration | The space-bar trackpad moves 1:1 when slow and with a square root when fast. | Scrubbing through a long note, the scroll indicator and cursor moves follow the same curve. |
 | Organic, unsynchronised motion | App icons jiggle on three axes with different periods and random phases, so no two move together. | Any looping animation (a selection mode, a waiting state) never runs in lockstep across items. |
 | Jakob's Law | People spend most of their time in other apps and expect yours to work like them. | Behave like Notes, Files, Mail and Obsidian mobile: swipe to delete, pull down to search, edge-swipe back, no ⌘ on a phone. |
+| No syntax for everyday work | Reminders, Shortcuts and Notion build conditions from pickers (property, condition, value), never from typed code. | Adding a property, setting an icon or a cover and filtering a base never require typing YAML, a path or an expression. Typed expressions stay available as an advanced option. |
+| Edit in place, see the result live | Settings toggles act at once, Photos edits preview as the slider moves. | A property, a base cell, a filter or a sort changes where it is shown and the result updates while editing, with Undo instead of Cancel and Save. |
+| One level of menu | Apple's guidelines keep submenus to one level and put frequent actions one tap away. | Frequent actions are on screen or one tap away. A menu inside a menu inside a menu is never the only path to something people do every week. |
 
 ## Review of 2026-12-01
 
@@ -71,6 +78,35 @@ Method: `origin/main` at 47113297, built for an iPhone 17 Pro simulator (iOS 27.
 - Touch targets under 44 pt: the Tab Overview close button (28 pt), the picture viewer's buttons (36 pt), the welcome tour's dots (about 19 pt), the reading view's heading fold (28 pt), the undo history scrubber (26 pt).
 - Two "New" flows: the bottom bar opens a plain name form, the file list's New opens the full picker.
 - The room below the text is a fixed 160 pt on iOS and half the visible height on the Mac.
+
+### Properties, icons and covers, seen on screen
+
+Second pass the same day, on main 2f494e3f, trying each task as a new user would.
+
+1. A new note starts with a name sheet, then a blank white page: no title, no placeholder, and nothing that offers an icon, a cover or a property.
+2. Neither the note's ••• menu nor its Insert submenu offers Add Property, an icon, a cover or a base. In the command palette, "property" finds no command (Obsidian has "Add file property").
+3. Add Property, on a note that already has properties, asks for a name with suggestions ranked by how many notes use each name, which works well. The keyboard hides all but two suggestions. No type is offered. Choosing `icon` adds a text row, the keyboard goes away, a blank gap opens above the new row, and a second tap is needed to type the value.
+4. The icon is a plain text field: an emoji needs the emoji keyboard by hand, and a picture icon needs its path typed. The cover (`banner`, `cover`) is a typed file name. A property left empty stays in the file.
+5. Long press on a property's name offers only Edit Source, the menu of the whole block. Tapping the type icon does nothing. Renaming a property, changing its type or removing it is not in reach where people look (Obsidian opens that menu from the type icon).
+6. The Properties box folds by tapping its title ("Properties 7") with no chevron to say so.
+7. `status` is plain text: no list of choices such as "to read", "reading", "done" with colours, as Notion's Select and Status types have.
+8. In Live Preview, `icon` and `banner` are raw rows (a tiny picture and a file name). The cover is drawn only in the reading view, and on a phone only after Settings › Appearance › Covers on iPhone is turned on.
+
+### Bases, seen on screen
+
+1. A base is created from the command palette ("Bases: Create new base") or the New picker, with a name sheet only. The new base shows every file of the vault (172 results, pictures included) in one "file name" column half the screen wide. Nothing asks what the base should show.
+2. The view's name ("Table") is drawn as a button but does nothing while the base has one view.
+3. The sliders button opens a menu (Edit View…, Add Rollup…, New Note Settings…, Copy Embed Link, New View ›, Duplicate View, Delete View…). Filter, Sort and Columns are not on it by name. "Rollup" is jargon.
+4. Edit View (`BaseViewEditorSheet.swift`) is one long modal form with Cancel and Save, so nothing changes until Save. Its order is name, layout, limit, properties, sort, group, and filters last, although choosing which notes to show is the first thing a new base needs. Columns move with up and down arrow buttons instead of a drag.
+5. Add Filter adds a raw expression field with the placeholder `status == "done"` (`BaseViewEditorSheet.swift:384`): a filter has to be typed as code on a phone keyboard. Its help text mentions "filters that apply to every view", which this sheet does not show.
+6. Show Property opens a long menu of entries such as "aliases (note.aliases)", with words broken across lines ("desti-nation"), no search and no type icons.
+7. On a cards view, tapping a value opens the note. A value cannot be changed in place.
+8. In the command palette, "base" also matches "Bookmark current file", and no command puts a base into the current note.
+
+### Menus
+
+- The note's view (Reading, Live Preview, Source) is a three-way control with a book, an eye and `</>`, but it sits inside the ••• menu. The bar shows a single blue pencil instead, which flips between two of the three and does not say which one is showing.
+- Frequent actions sit two or three levels deep: ••• › Insert › Table, ••• › Format › …, the sliders menu › Edit View › Add Filter, the sliders menu › New View › a layout.
 
 ## 1. Motion and haptics rules
 
@@ -120,7 +156,7 @@ Issue: [#296](https://github.com/Graphite-Note/Graphite/issues/296)
 
 - [ ] The Properties box is folded by default on the phone, and the reading view shows properties read-only (no remove × on tags).
 - [ ] The note's title without `.md`, shown once.
-- [ ] Decide what a note opens in on the phone (reading or editing) and make the switch say its state clearly.
+- [ ] Decide what a note opens in on the phone (reading or editing), and replace the blue pencil with a visible three-way control: a book for Reading, an eye for Live Preview, `</>` for Source, with the current one selected (the control that today sits inside the ••• menu).
 - [ ] Opening a note from the list uses the system push, and back returns to the same scroll place in the list.
 - [ ] Heading folds animate in the reading view as callout folds do, and jumps to a heading scroll there instead of cutting.
 
@@ -176,3 +212,41 @@ Issue: [#302](https://github.com/Graphite-Note/Graphite/issues/302)
 - [ ] The graph's settings as a sheet with detents, the Links and Outline inspector with detents.
 - [ ] Graph and canvas pans with momentum and the shared rubber band.
 - [ ] The drawing editor's arrangement bar fits a 390 pt wide phone.
+
+## 12. Properties, icons and covers
+
+Issue: [#303](https://github.com/Graphite-Note/Graphite/issues/303)
+
+- [ ] An empty note offers its title and, near it, Add Icon, Add Cover and Add Property, as Notion does above a page's title, without any menu.
+- [ ] Add Property is also in the note's menu at the first level and in the command palette ("Add property"), and opens the new row with the keyboard on its name.
+- [ ] The name suggestions stay above the keyboard. Choosing a name sets its type from the vault (`.obsidian/types.json`) and puts the keyboard on the value at once, with no gap and no second tap.
+- [ ] A new property offers its type with icons (text, list, number, checkbox, date, date and time, tags, links), and a type can be changed later.
+- [ ] Tapping a property's name or type icon opens its menu: Rename, Change Type, Remove. Remove acts at once with Undo, and every edit made in the panel is one undo step.
+- [ ] An icon is chosen from an emoji picker with search and recent emoji, or a picture from the vault, Photos or Files. A cover is chosen from the vault, Photos or Files, and can be moved up and down. Remove and Change sit on the icon and the cover themselves.
+- [ ] Choices for a property (a Select or Status type with coloured values), stored so Obsidian still reads the file as ordinary text.
+- [ ] The cover and the icon are drawn the same way in Live Preview and in the reading view, and covers show on the iPhone without a setting.
+- [ ] The Properties box shows a chevron when it can fold, and a property left empty is removed when it loses focus.
+
+## 13. Bases on the iPhone
+
+Issue: [#304](https://github.com/Graphite-Note/Graphite/issues/304)
+
+- [ ] Creating a base asks what it should show first, with plain choices: the notes in a folder, the notes with a tag, the notes that have a property, or every note. It then shows a sensible first table (the name and the properties those notes share), not every file of the vault.
+- [ ] Filter, Sort, Group and Columns are separate buttons in the base's bar, each opening a small sheet with detents, and each change shows in the base at once with Undo, without Cancel and Save.
+- [ ] A filter is built from pickers (property, condition, value, with "all of", "any of" and "none of" groups) in words people use. A typed expression stays as an advanced option, with checking and suggestions.
+- [ ] The property pickers show the property's name and type icon, a search field and recently used properties first, never `note.` identifiers.
+- [ ] Columns are reordered by dragging and resized by dragging their edge.
+- [ ] A value in a table cell or on a card can be changed in place (text, number, checkbox, date, choice), with a haptic on commit.
+- [ ] New (+) creates a note in the base's folder with the base's filter values already set, and opens it with its name ready to type.
+- [ ] The view name is a real menu of views only when there is more than one view, and New View lives next to it.
+- [ ] Inserting a base into the current note is one command and one Insert entry.
+- [ ] Plain words for jargon: "Rollup", "New Note Settings" and "filters that apply to every view" are renamed or explained where they appear.
+
+## 14. Menus no deeper than one level
+
+Issue: [#305](https://github.com/Graphite-Note/Graphite/issues/305)
+
+- [ ] An inventory of every menu, submenu and sheet reachable on the iPhone, with how often each entry is likely used.
+- [ ] Every action used daily or weekly is on screen or one tap away. Submenus stay at one level, and a submenu is never the only way to something frequent.
+- [ ] The note's ••• menu is rebuilt from that inventory: Format and Insert move to the keyboard toolbar, the view control moves to the bar (section 5), and what remains fits on one screen without scrolling.
+- [ ] Long press on any object (a property, a base cell, a picture, a link, a file) opens a menu for that object, never only the block's Edit Source.
