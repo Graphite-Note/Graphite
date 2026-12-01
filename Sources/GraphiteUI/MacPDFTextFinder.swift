@@ -1,0 +1,240 @@
+/**
+ * File: MacPDFTextFinder.swift
+ * ----------------------------
+ * Layer: UI
+ * Description: One PDF pane's search on the Mac: PDFKit's find over the document, every match highlighted on the
+ *              pages, the match shown selected and scrolled to, Find Next and Find Previous, and the toolbar's
+ *              search field it puts the keyboard in.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 29/11/2026
+ */
+
+#if os(macOS)
+import AppKit
+import PDFKit
+import SwiftUI
+import GraphiteCore
+
+/// Where one search of a PDF stands.
+enum PDFFindProgress: Hashable {
+    /// Nothing is searched: the field is empty.
+    case idle
+    /// PDFKit is still finding matches; more can come.
+    case searching
+    /// Every match of the text is found.
+    case finished
+}
+
+/// One PDF pane's search on the Mac, as Preview has it: the toolbar's search field searches as
+/// it is typed in, every match is highlighted, and the match shown is selected, so Tools ›
+/// Annotate can mark it. Finding writes nothing: neither the PDF nor its history changes.
+///
+/// PDFKit's own asynchronous find does the searching (`PDFDocument.beginFindString`). It runs
+/// on the main thread in short slices and posts each match as it is found, and
+/// `cancelFindString` posts the end of the find before it returns, so a cancelled search never
+/// delivers a match later (measured, Docs/Mac-PDF-find-todo.md decision 1). Observers exist only
+/// while there is text to find.
+@MainActor @Observable
+final class MacPDFTextFinder {
+    /// The text searched for, as typed; empty while nothing is.
+    private(set) var query = ""
+    private(set) var progress = PDFFindProgress.idle
+    /// How many matches are found so far.
+    private(set) var matchCount = 0
+    /// The match shown selected, counted from 0 in the order of the pages; nil before one is shown.
+    private(set) var currentMatchIndex: Int?
+
+    /// Case and accents are ignored, as Preview ignores them: "cafe" finds "café".
+    static let compareOptions: NSString.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+
+    @ObservationIgnored private let document: PDFDocument
+    @ObservationIgnored private let view: () -> PDFView?
+    @ObservationIgnored private var matches: [PDFSelection] = []
+    @ObservationIgnored private var matchPageIndexes: [Int] = []
+    /// The page in view when the search began: the first match shown is on it or after it.
+    @ObservationIgnored private var startingPageIndex = 0
+    /// How many matches the pages show highlighted; doubled each time, so a search of many
+    /// thousand matches sets the view's highlights a handful of times, not once a match.
+    @ObservationIgnored private var highlightedMatchCount = 0
+    /// Listens to PDFKit's find while there is text to find.
+    @ObservationIgnored private var findObserver: PDFFindObserver?
+    /// The toolbar's search field, which ⌘F puts the keyboard in.
+    @ObservationIgnored private weak var searchField: NSSearchField?
+
+    /// `view` is the pane's PDF view at the time of asking: the pane builds it again when it
+    /// stops taking input (`PDFSession.viewGeneration`).
+    init(document: PDFDocument, view: @escaping () -> PDFView?) {
+        self.document = document
+        self.view = view
+    }
+
+    /// Text in the status beside the field: which match is shown of how many, or that none was found.
+    var statusText: String? {
+        guard !query.isEmpty else { return nil }
+        if let currentMatchIndex { return "\(currentMatchIndex + 1) of \(matchCount)" }
+        switch progress {
+        case .idle: return nil
+        case .searching: return matchCount == 0 ? nil : "\(matchCount) found"
+        case .finished: return matchCount == 0 ? "Not found" : "\(matchCount) found"
+        }
+    }
+
+    /// The text of the match shown, as the page has it.
+    var currentMatchText: String? { currentMatchIndex.flatMap { index in matches[index].string } }
+
+    /// Searches for `text`, replacing the search before; an empty text ends the search. The
+    /// same text again leaves the search running as it is.
+    func search(for text: String) {
+        guard text != query else { return }
+        query = text
+        restartSearch()
+    }
+
+    /// Searches for the same text again, after the pages' text changed (pages added, removed,
+    /// moved or turned): the matches found before can point at pages that are gone.
+    func documentTextDidChange() {
+        guard !query.isEmpty else { return }
+        restartSearch()
+    }
+
+    /// Ends the search and takes its highlights off the pages: Escape in the field, and the pane closing.
+    func clear() {
+        query = ""
+        restartSearch()
+    }
+
+    /// Shows the next or the previous match, wrapping at both ends.
+    func showMatch(_ direction: PDFFindDirection) {
+        guard let index = PDFFindNavigation.matchIndex(after: currentMatchIndex, moving: direction, matchCount: matches.count) else { return }
+        show(index)
+    }
+
+    // MARK: The search field
+
+    func attach(_ field: NSSearchField) { searchField = field }
+
+    /// Puts the keyboard in the toolbar's search field with its text selected, for Edit › Find
+    /// in PDF. False when the field is not on screen (the toolbar hidden, or the field folded
+    /// into the toolbar's overflow menu).
+    @discardableResult
+    func focusSearchField() -> Bool {
+        guard let searchField, let window = searchField.window, window.makeFirstResponder(searchField) else { return false }
+        searchField.selectText(nil)
+        return true
+    }
+
+    /// Gives the keyboard back to the pages, after Escape in the field.
+    func returnKeyboardToPages() {
+        guard let view = view() else { return }
+        view.window?.makeFirstResponder(view)
+    }
+
+    // MARK: Searching
+
+    private func restartSearch() {
+        // The find ended here posts its end at once, which `searchDidEnd` ignores once the progress is idle.
+        progress = .idle
+        if document.isFinding { document.cancelFindString() }
+        matches = []
+        matchPageIndexes = []
+        matchCount = 0
+        currentMatchIndex = nil
+        highlightedMatchCount = 0
+        view()?.highlightedSelections = nil
+        guard !query.isEmpty else {
+            findObserver = nil
+            return
+        }
+        startingPageIndex = pageIndexInView()
+        observeFind()
+        progress = .searching
+        document.beginFindString(query, withOptions: Self.compareOptions)
+    }
+
+    private func pageIndexInView() -> Int {
+        guard let page = view()?.currentPage else { return 0 }
+        let index = document.index(for: page)
+        return index == NSNotFound ? 0 : index
+    }
+
+    private func observeFind() {
+        guard findObserver == nil else { return }
+        findObserver = PDFFindObserver(document: document, finder: self)
+    }
+
+    fileprivate func didFind(_ match: PDFSelection) {
+        // A find another part of the app ran on the same document, or the end of this one.
+        guard progress == .searching, let page = match.pages.first else { return }
+        let pageIndex = document.index(for: page)
+        guard pageIndex != NSNotFound else { return }
+        match.color = .findHighlightColor
+        matches.append(match)
+        matchPageIndexes.append(pageIndex)
+        matchCount = matches.count
+        if matches.count >= max(1, highlightedMatchCount * 2) { updateHighlights() }
+        if currentMatchIndex == nil, PDFFindNavigation.showsMatchAsFound(onPageIndex: pageIndex, startingPageIndex: startingPageIndex) {
+            show(matches.count - 1)
+        }
+    }
+
+    fileprivate func searchDidEnd() {
+        guard progress == .searching else { return }
+        progress = .finished
+        updateHighlights()
+        if currentMatchIndex == nil,
+           let index = PDFFindNavigation.firstMatchIndex(matchPageIndexes: matchPageIndexes, startingPageIndex: startingPageIndex, isSearchComplete: true) {
+            show(index)
+        }
+    }
+
+    private func updateHighlights() {
+        guard let view = view() else { return }
+        view.highlightedSelections = matches.isEmpty ? nil : matches
+        highlightedMatchCount = matches.count
+    }
+
+    /// Selects the match and scrolls to it, with the Mac's find indicator around it.
+    private func show(_ index: Int) {
+        currentMatchIndex = index
+        guard let view = view() else { return }
+        let match = matches[index]
+        view.go(to: match)
+        view.setCurrentSelection(match, animate: true)
+    }
+}
+
+/// The finder's listener to PDFKit's find of one document. PDFKit posts each match and the end
+/// of the find on the main thread, where the find runs in slices; the methods are main-actor
+/// isolated, which Swift checks when PDFKit calls them. NotificationCenter lets go of the
+/// listener when it is released.
+@MainActor
+private final class PDFFindObserver: NSObject {
+    private weak var finder: MacPDFTextFinder?
+
+    /// The key of the match in a `PDFDocumentDidFindMatch` notification, which PDFKit names in its documentation only.
+    private static let foundSelectionKey = "PDFDocumentFoundSelection"
+
+    init(document: PDFDocument, finder: MacPDFTextFinder) {
+        self.finder = finder
+        super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(documentDidFindMatch(_:)), name: .PDFDocumentDidFindMatch, object: document)
+        NotificationCenter.default.addObserver(self, selector: #selector(documentDidEndFind(_:)), name: .PDFDocumentDidEndFind, object: document)
+    }
+
+    @objc private func documentDidFindMatch(_ notification: Notification) {
+        guard let match = notification.userInfo?[Self.foundSelectionKey] as? PDFSelection else { return }
+        finder?.didFind(match)
+    }
+
+    @objc private func documentDidEndFind(_ notification: Notification) {
+        finder?.searchDidEnd()
+    }
+}
+
+extension FocusedValues {
+    /// The search of the focused window's PDF in front, for Edit › Find in PDF, Find Next and Find Previous.
+    @Entry var pdfTextFinder: MacPDFTextFinder?
+}
+#endif

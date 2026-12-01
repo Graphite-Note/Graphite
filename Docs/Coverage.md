@@ -2,7 +2,15 @@
 
 What Graphite does today, how each part is verified, and what is still missing. `OBJECTIVE.md` describes the complete product; this file tracks progress toward it. Update it with every change that adds, removes, or re-verifies behavior.
 
-Last updated: 2026-11-28.
+Last updated: 2026-12-01.
+
+## Finding text in a PDF on the Mac: 2026-12-01
+
+[Mac-PDF-find-todo.md](Mac-PDF-find-todo.md) (issue #291). ⌘F did nothing in a PDF on the Mac: Edit's Find in Note was dimmed with a PDF in front, the toolbar's Find in PDF button was the iPad's only, and PDFKit's Mac view has no find interface. The Mac PDF's toolbar now ends with a search field, as Preview's does (`PDFFindToolbarControls`, `MacPDFTextFinder`): typing searches with PDFKit's asynchronous find, case and accents ignored, every match is highlighted, the first on or after the page in view is selected and scrolled to, and the field shows which match of how many or "Not found". Return and the next button go forward, Shift-Return and the previous button back, wrapping; Escape clears the search and gives the keyboard back to the pages. Edit › Find in PDF… (⌘F), Find Next (⌘G) and Find Previous (no default: ⇧⌘G stays Open graph view) act on the PDF in front. The search runs again when pages change and ends when the pane closes; finding writes nothing.
+
+- **Automated tests, passing on macOS:** `MacPDFTextFinderTests` (9: every match highlighted and the first on or after the page in view selected, with no change, unsaved edit or undo step in the PDF; Next and Previous wrapping; case and accents ignored; "Not found"; a new text typed before the search before ended keeps none of its matches; clearing; the search run again after a page is removed; the field's Return, Shift-Return and Escape and Find in PDF putting the keyboard in the field; every match of a single letter highlighted), `PDFFindNavigationTests` (5), `GraphiteCommandTests` (one new: Find Next is ⌘G on the Mac only, Find Previous has no default, ⇧⌘G stays the graph's, Find in PDF shares ⌘F).
+- **Checked on the Mac** (a Debug copy under its own bundle ID with a made-up 12-page lecture PDF): the search field shows at the end of the PDF's toolbar, beside the vault's search, which then folds into a button.
+- **Not checked:** typing in the field, the highlights and the Edit menu items in the running app (app control was not granted while the copy ran), a PDF of several hundred pages in the app, the iPad (unchanged).
 
 ## Playing a video embedded in a note on the Mac: 2026-11-28
 

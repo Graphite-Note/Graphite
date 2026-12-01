@@ -5,8 +5,8 @@
  * Description: The menu bar's commands and their shortcuts.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.20
- * Date: 26/11/2026
+ * Version: 0.21
+ * Date: 29/11/2026
  */
 
 import SwiftUI
@@ -42,6 +42,8 @@ public struct GraphiteCommands: Commands {
     @FocusedValue(\.pdfMarkupMenuActions) private var pdfMarkupActions
     /// Arrange for the selected picture, text box or shape of the focused window's PDF (`PDFArrangeMenuActions`).
     @FocusedValue(\.pdfArrangeMenuActions) private var pdfArrangeActions
+    /// The search of the focused window's PDF in front (`MacPDFTextFinder`).
+    @FocusedValue(\.pdfTextFinder) private var pdfTextFinder
     #endif
     /// The shortcuts of the Mac's one workspace, which the menus keep while the Settings
     /// window, which has no workspace actions, is in front.
@@ -149,13 +151,18 @@ public struct GraphiteCommands: Commands {
 
     @ViewBuilder private var findAndSearchItems: some View {
         #if os(macOS)
-        // The text view finds, but only a menu item makes Find part of the Edit menu.
-        Button("Find in Note…") { requestFindInNote(.find) }
-            .keyboardShortcut(shortcut(.findInNote))
-            .disabled(workspace?.markdownSession == nil)
-        Button("Find and Replace in Note…") { requestFindInNote(.findAndReplace) }
-            .keyboardShortcut(shortcut(.findAndReplaceInNote))
-            .disabled(workspace?.markdownSession == nil)
+        if let pdfTextFinder {
+            // A PDF in front finds with its toolbar's search field, on the same ⌘F.
+            PDFFindMenuItems(finder: pdfTextFinder, shortcut: shortcut)
+        } else {
+            // The text view finds, but only a menu item makes Find part of the Edit menu.
+            Button("Find in Note…") { requestFindInNote(.find) }
+                .keyboardShortcut(shortcut(.findInNote))
+                .disabled(workspace?.markdownSession == nil)
+            Button("Find and Replace in Note…") { requestFindInNote(.findAndReplace) }
+                .keyboardShortcut(shortcut(.findAndReplaceInNote))
+                .disabled(workspace?.markdownSession == nil)
+        }
         #endif
         Button("Search in All Files") { workspace?.searchFocusRequest += 1 }
             .keyboardShortcut(shortcut(.searchAllFiles))

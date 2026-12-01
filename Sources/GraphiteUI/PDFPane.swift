@@ -6,8 +6,8 @@
  *              the toolbar with its More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.35
- * Date: 17/11/2026
+ * Version: 0.36
+ * Date: 29/11/2026
  */
 
 import SwiftUI
@@ -121,6 +121,8 @@ private struct PDFPaneContent: View {
     @State private var markupToolbar = PDFMarkupToolbar()
     @AppStorage(PDFAnnotationPreferenceKey.markupInkStyle) private var markupInkStyle = PDFMarkupInkStyle.default
     @AppStorage(PDFAnnotationPreferenceKey.markupShapeStyle) private var markupShapeStyle = PDFMarkupShapeStyle.default
+    /// The toolbar's search; the iPad finds with the system's find bar of PDFKit's view.
+    @State private var textFinder: MacPDFTextFinder
     #endif
 
     init(session: PDFSession, isFocused: Bool, focus: @escaping () -> Void, linkActions: PDFLinkActions?,
@@ -134,6 +136,9 @@ private struct PDFPaneContent: View {
         self.isRecording = isRecording
         self.resolveConflict = resolveConflict
         _commands = State(initialValue: PDFPageCommands(session: session))
+        #if os(macOS)
+        _textFinder = State(initialValue: MacPDFTextFinder(document: session.document, view: { [weak session] in session?.pdfView }))
+        #endif
     }
 
     #if canImport(UIKit)
@@ -245,6 +250,7 @@ private struct PDFPaneContent: View {
         #if os(macOS)
         .modifier(PDFMarkupControls(session: session, toolbar: markupToolbar, style: $markupStyle, inkStyle: $markupInkStyle,
                                      shapeStyle: $markupShapeStyle, isFocused: isFocused))
+        .focusedSceneValue(\.pdfTextFinder, isFocused ? textFinder : nil)
         #endif
         #if canImport(UIKit)
         // The iPad's bars above the page. The Mac has none: an inset with no content takes
@@ -305,7 +311,12 @@ private struct PDFPaneContent: View {
         .onChange(of: session.isWriting) { _, isWriting in if !isWriting { session.selectedPicture = nil; session.textBoxActivity = .idle } }
         .onChange(of: toolbox.selection) { _, _ in session.selectedPicture = nil; session.textBoxActivity = .idle }
         #endif
-        .onChange(of: session.readingTextVersion) { _, _ in readingStart = nil }
+        .onChange(of: session.readingTextVersion) { _, _ in
+            readingStart = nil
+            #if os(macOS)
+            textFinder.documentTextDidChange()
+            #endif
+        }
         .onAppear {
             // Maps the snapshot now, before an autosave can replace it, so thumbnails are
             // drawn from the file rather than from the live document.
@@ -316,6 +327,9 @@ private struct PDFPaneContent: View {
         .onDisappear {
             thumbnailRenderer.removeThumbnails()
             embeddedPDFSessions?.remove(session)
+            #if os(macOS)
+            textFinder.clear()
+            #endif
         }
         .toolbar { if isFocused { toolbarContent } }
         .sheet(isPresented: Binding(get: { showsPages && presentsPagesAsSheet }, set: { isShown in if !isShown { showsPages = false } })) {
@@ -476,8 +490,7 @@ private struct PDFPaneContent: View {
                 #endif
             }
             #if !os(iOS)
-            PDFMarkupToolbarButton(toolbar: markupToolbar, isProtected: session.isProtected)
-            Menu("More", systemImage: "ellipsis") { moreMenuItems }
+            macTrailingToolbarItems
             #endif
         }.tint(.primary) }
         #if os(iOS)
@@ -488,6 +501,15 @@ private struct PDFPaneContent: View {
         ToolbarOverflowMenu { moreMenuItems.tint(.primary) }
         #endif
     }
+
+    #if !os(iOS)
+    /// The Mac's markup button, More, and the search at the end, where Preview's search field is.
+    @ViewBuilder private var macTrailingToolbarItems: some View {
+        PDFMarkupToolbarButton(toolbar: markupToolbar, isProtected: session.isProtected)
+        Menu("More", systemImage: "ellipsis") { moreMenuItems }
+        PDFFindToolbarControls(finder: textFinder)
+    }
+    #endif
 
     @ViewBuilder private var moreMenuItems: some View {
         if let readAloud {

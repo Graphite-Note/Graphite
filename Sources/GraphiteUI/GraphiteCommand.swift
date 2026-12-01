@@ -6,8 +6,8 @@
  *              where its shortcut is listened for.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.12
- * Date: 26/11/2026
+ * Version: 0.13
+ * Date: 29/11/2026
  */
 import Foundation
 import GraphiteCore
@@ -112,6 +112,8 @@ enum GraphiteCommand: String, CaseIterable {
     // PDF, the Mac's markup row and its Annotate commands
     case toggleMarkupToolbar = "graphite:pdf-toggle-markup-toolbar", highlightPDFText = "graphite:pdf-highlight-text"
     case underlinePDFText = "graphite:pdf-underline-text", strikethroughPDFText = "graphite:pdf-strikethrough-text"
+    // PDF, Edit › Find Next and Find Previous through the Mac toolbar's search
+    case findNextInPDF = "graphite:pdf-find-next", findPreviousInPDF = "graphite:pdf-find-previous"
     // PDF, Tools › Arrange for the selected picture, text box or shape
     case bringPDFObjectToFront = "graphite:pdf-bring-to-front", bringPDFObjectForward = "graphite:pdf-bring-forward"
     case sendPDFObjectBackward = "graphite:pdf-send-backward", sendPDFObjectToBack = "graphite:pdf-send-to-back"
@@ -140,9 +142,10 @@ enum GraphiteCommand: String, CaseIterable {
     }
 
     private static let iPadOnlyCommands: Set<GraphiteCommand> = [.openSettings, .followLink, .openLinkInNewTab, .openLinkOnOtherSide, .insertDrawing]
-    /// The iPad marks a PDF's text from its selection menu and has no markup row.
+    /// The iPad marks a PDF's text from its selection menu and has no markup row, and finds in a PDF with the system's find bar.
     private static let macOnlyCommands: Set<GraphiteCommand> = [.toggleMarkupToolbar, .highlightPDFText, .underlinePDFText, .strikethroughPDFText,
-                                                                .bringPDFObjectToFront, .bringPDFObjectForward, .sendPDFObjectBackward, .sendPDFObjectToBack]
+                                                                .bringPDFObjectToFront, .bringPDFObjectForward, .sendPDFObjectBackward, .sendPDFObjectToBack,
+                                                                .findNextInPDF, .findPreviousInPDF]
 
     /// The commands a platform offers.
     static func available(on platform: ShortcutPlatform) -> [GraphiteCommand] {
@@ -366,6 +369,11 @@ extension GraphiteCommand {
                               binding: .menuBar, macMenuTitles: ["Underline Text"])
         case .strikethroughPDFText:
             return Descriptor(title: "PDF: Strike through selected text", group: .pdf, binding: .menuBar, macMenuTitles: ["Strikethrough Text"])
+        // The Mac's Find Next is ⌘G. Its Find Previous, ⇧⌘G, has been Open graph view, so it has no default (Docs/Mac-PDF-find-todo.md).
+        case .findNextInPDF:
+            return Descriptor(title: "PDF: Find next match", group: .pdf, defaultCombinations: command("G"), binding: .menuBar, macMenuTitles: ["Find Next"])
+        case .findPreviousInPDF:
+            return Descriptor(title: "PDF: Find previous match", group: .pdf, binding: .menuBar, macMenuTitles: ["Find Previous"])
         // Preview has no Arrange commands, so no shortcut is given; Keynote's ⇧⌘F is Search in all files here.
         case .bringPDFObjectToFront:
             return Descriptor(title: "PDF: Bring the selected object to front", group: .pdf, binding: .menuBar, macMenuTitles: ["Bring to Front"])

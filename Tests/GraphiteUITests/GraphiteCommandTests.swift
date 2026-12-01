@@ -6,8 +6,8 @@
  *              shortcuts, where each is listened for, and on which platform it exists.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.5
- * Date: 11/11/2026
+ * Version: 0.6
+ * Date: 29/11/2026
  */
 import XCTest
 import SwiftUI
@@ -126,6 +126,22 @@ final class GraphiteCommandTests: XCTestCase {
         XCTAssertEqual(symbols(.underlinePDFText), ["⌃⌘U"])
         XCTAssertEqual(symbols(.strikethroughPDFText), [], "⌃⌘S is the Mac's Show Sidebar.")
         XCTAssertEqual(GraphiteCommand.toggleMarkupToolbar.macMenuTitles, ["Show Markup Toolbar", "Hide Markup Toolbar"])
+    }
+
+    func testFindNextInAPDFIsCommandGOnTheMacAndFindPreviousLeavesShiftCommandGToTheGraph() {
+        for command in [GraphiteCommand.findNextInPDF, .findPreviousInPDF] {
+            XCTAssertTrue(command.isAvailable(on: .macOS), command.identifier)
+            XCTAssertFalse(command.isAvailable(on: .iPadOS), "\(command.identifier): the iPad finds with the system's find bar.")
+            XCTAssertEqual(command.group, .pdf)
+        }
+        let table = KeyboardShortcutTable(commands: GraphiteCommand.available(on: .macOS).map(\.defaults), file: HotkeyFile())
+        func symbols(_ command: GraphiteCommand) -> [String] { table.combinations(for: command.identifier).map(\.symbols) }
+        XCTAssertEqual(symbols(.findNextInPDF), ["⌘G"])
+        XCTAssertEqual(symbols(.findPreviousInPDF), [], "⇧⌘G is Open graph view.")
+        XCTAssertEqual(symbols(.openGraph), ["⇧⌘G"])
+        XCTAssertEqual(symbols(.findInNote), ["⌘F"], "Edit › Find in PDF answers the same key as Find in Note.")
+        XCTAssertEqual(GraphiteCommand.findNextInPDF.macMenuTitles, ["Find Next"])
+        XCTAssertEqual(GraphiteCommand.findPreviousInPDF.macMenuTitles, ["Find Previous"])
     }
 
     func testMenuShortcutsAreSwiftUIsKeyEquivalents() {
