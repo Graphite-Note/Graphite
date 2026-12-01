@@ -4,17 +4,19 @@
  * Layer: Tests
  * Description: Finding text in a PDF on the Mac: every match found and highlighted, the first on or after the page in
  *              view shown selected, Next and Previous wrapping, a new text replacing the search, the toolbar field's
- *              keys, the search run again after the pages change, and nothing written to the PDF.
+ *              keys, the toolbar item keeping its width with the count drawn inside the field, the search run
+ *              again after the pages change, and nothing written to the PDF.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 29/11/2026
+ * Version: 0.2
+ * Date: 01/12/2026
  */
 
 #if os(macOS)
 import XCTest
 import AppKit
 import PDFKit
+import SwiftUI
 import GraphiteCore
 @testable import GraphiteUI
 import GraphiteTestSupport
@@ -157,9 +159,21 @@ final class MacPDFTextFinderTests: XCTestCase {
         XCTAssertEqual(fixture.finder.matchCount, 0)
         XCTAssertNil(fixture.finder.statusText)
         XCTAssertTrue(fixture.view.highlightedSelections?.isEmpty ?? true)
+        XCTAssertNil(fixture.view.currentSelection, "The match shown is no longer selected, so nothing looks found.")
         // A find run elsewhere on the document no longer reaches a cleared search.
         _ = fixture.session.document.findString("bandwidth", withOptions: .caseInsensitive)
         XCTAssertEqual(fixture.finder.matchCount, 0)
+    }
+
+    func testASelectionMadeByHandAfterTheSearchStaysWhenTheSearchIsCleared() async throws {
+        let fixture = try await makeFixture()
+        fixture.finder.search(for: "bandwidth")
+        waitForTheSearch(of: fixture.finder)
+        let page = try XCTUnwrap(fixture.session.document.page(at: 2))
+        let ownSelection = try XCTUnwrap(page.selection(for: NSRange(location: 0, length: 6)))
+        fixture.view.setCurrentSelection(ownSelection, animate: false)
+        fixture.finder.clear()
+        XCTAssertEqual(fixture.view.currentSelection?.string, ownSelection.string)
     }
 
     func testTheSearchRunsAgainWhenThePagesTextChanges() async throws {
@@ -198,6 +212,39 @@ final class MacPDFTextFinderTests: XCTestCase {
         XCTAssertEqual(fixture.finder.progress, .idle)
         XCTAssertTrue(fixture.window.firstResponder === fixture.view, "Escape gives the keyboard back to the pages.")
         XCTAssertFalse(coordinator.perform(#selector(NSResponder.moveUp(_:)), in: field, isShiftHeld: false), "Other keys stay the field's.")
+    }
+
+    /// Found in the Mac app on 2026-12-01: a count and buttons beside the field widened the toolbar
+    /// item as soon as a match was found, and AppKit moved it, field and keyboard, into the overflow menu.
+    func testTheToolbarItemKeepsItsWidthOnceMatchesAreFoundAndTheFieldShowsTheCount() async throws {
+        let fixture = try await makeFixture()
+        let controls = NSHostingView(rootView: PDFFindToolbarControls(finder: fixture.finder))
+        controls.frame = CGRect(origin: .zero, size: controls.fittingSize)
+        fixture.view.addSubview(controls)
+        let widthBeforeSearching = controls.fittingSize.width
+
+        fixture.finder.search(for: "bandwidth")
+        waitForTheSearch(of: fixture.finder)
+        letSwiftUIUpdate()
+        controls.layoutSubtreeIfNeeded()
+
+        XCTAssertEqual(controls.fittingSize.width, widthBeforeSearching, "The item stays the same width, so the toolbar keeps it.")
+        let field = try XCTUnwrap(Self.searchField(in: controls))
+        XCTAssertEqual(field.statusText, "1 of 4", "The count is drawn inside the field.")
+        let cell = try XCTUnwrap(field.cell as? PDFFindSearchFieldCell)
+        let textRectWithCount = cell.searchTextRect(forBounds: field.bounds)
+        cell.statusText = nil
+        XCTAssertLessThan(textRectWithCount.width, cell.searchTextRect(forBounds: field.bounds).width, "The typed text keeps out of the count's room.")
+    }
+
+    /// SwiftUI updates the field after the run loop turns.
+    private func letSwiftUIUpdate() {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    }
+
+    private static func searchField(in view: NSView) -> PDFFindSearchFieldView? {
+        if let field = view as? PDFFindSearchFieldView { return field }
+        return view.subviews.lazy.compactMap { subview in searchField(in: subview) }.first
     }
 
     func testEveryMatchOfASingleLetterIsHighlightedOnceTheSearchEnds() async throws {

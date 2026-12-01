@@ -7,8 +7,8 @@
  *              search field it puts the keyboard in.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 29/11/2026
+ * Version: 0.2
+ * Date: 01/12/2026
  */
 
 #if os(macOS)
@@ -137,6 +137,7 @@ final class MacPDFTextFinder {
         // The find ended here posts its end at once, which `searchDidEnd` ignores once the progress is idle.
         progress = .idle
         if document.isFinding { document.cancelFindString() }
+        deselectShownMatch()
         matches = []
         matchPageIndexes = []
         matchCount = 0
@@ -151,6 +152,17 @@ final class MacPDFTextFinder {
         observeFind()
         progress = .searching
         document.beginFindString(query, withOptions: Self.compareOptions)
+    }
+
+    /// Takes the selection off the match the search showed, which keeps the find's colour and would
+    /// still look found once the search is cleared (seen in the Mac app, 2026-12-01). A selection made
+    /// since by hand stays.
+    private func deselectShownMatch() {
+        guard let currentMatchIndex, let view = view(), let selection = view.currentSelection else { return }
+        let shownMatch = matches[currentMatchIndex]
+        guard let page = shownMatch.pages.first, selection.pages == shownMatch.pages,
+              selection.bounds(for: page) == shownMatch.bounds(for: page) else { return }
+        view.clearSelection()
     }
 
     private func pageIndexInView() -> Int {
