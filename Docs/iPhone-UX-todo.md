@@ -84,10 +84,10 @@ Method: `origin/main` at 47113297, built for an iPhone 17 Pro simulator (iOS 27.
 Second pass the same day, on main 2f494e3f, trying each task as a new user would.
 
 1. A new note starts with a name sheet, then a blank white page: no title, no placeholder, and nothing that offers an icon, a cover or a property.
-2. Neither the note's ••• menu nor its Insert submenu offers Add Property, an icon, a cover or a base. In the command palette, "property" finds no command (Obsidian has "Add file property").
+2. Neither the note's ••• menu nor its Insert submenu offers Add Property, a cover or a base. The ••• menu has "Icon…" (64 symbols, or an emoji through the emoji keyboard), but so low that it needs a scroll and was missed in this pass. In the command palette, "property" finds no command (Obsidian has "Add file property").
 3. Add Property, on a note that already has properties, asks for a name with suggestions ranked by how many notes use each name, which works well. The keyboard hides all but two suggestions. No type is offered. Choosing `icon` adds a text row, the keyboard goes away, a blank gap opens above the new row, and a second tap is needed to type the value.
 4. The icon is a plain text field: an emoji needs the emoji keyboard by hand, and a picture icon needs its path typed. The cover (`banner`, `cover`) is a typed file name. A property left empty stays in the file.
-5. Long press on a property's name offers only Edit Source, the menu of the whole block. Tapping the type icon does nothing. Renaming a property, changing its type or removing it is not in reach where people look (Obsidian opens that menu from the type icon).
+5. In Live Preview, a long press on a property's name offered only Edit Source, the menu of the whole block, although the panel has its own row menu (Change Type, Remove Property, `PropertiesPanel.swift:276-291`). Tapping the type icon does nothing. Renaming a property, changing its type or removing it is not in reach where people look (Obsidian opens that menu from the type icon).
 6. The Properties box folds by tapping its title ("Properties 7") with no chevron to say so.
 7. `status` is plain text: no list of choices such as "to read", "reading", "done" with colours, as Notion's Select and Status types have.
 8. In Live Preview, `icon` and `banner` are raw rows (a tiny picture and a file name). The cover is drawn only in the reading view, and on a phone only after Settings › Appearance › Covers on iPhone is turned on.
@@ -102,6 +102,22 @@ Second pass the same day, on main 2f494e3f, trying each task as a new user would
 6. Show Property opens a long menu of entries such as "aliases (note.aliases)", with words broken across lines ("desti-nation"), no search and no type icons.
 7. On a cards view, tapping a value opens the note. A value cannot be changed in place.
 8. In the command palette, "base" also matches "Bookmark current file", and no command puts a base into the current note.
+
+### Properties and Bases, found in the code
+
+Tap counts read from the code, not measured on a device.
+
+- No Properties panel edit can be undone, removals included: the panel writes through `replaceProperties`, which sets the text directly (`MarkdownSessionCommands.swift:26-28`) instead of the undoable `apply(_:)`. Remove Property has no confirmation either. Base cell edits are written to the note with no undo (`BaseDocumentModel.swift:638-663`).
+- Return always accepts the first suggestion, and suggestions are sorted by use (`PropertySuggestionList.swift:20-37`, `PropertiesPanel.swift:137`). On a phone keyboard a new name that is part of an existing one ("due" beside "due_date") cannot be added, and typing "ml" in tags then Return can add "html".
+- The type is chosen only after the property exists, through a long press. Two different type actions exist: Change Type in a note converts that note's value and leaves `types.json` alone, Property Type in the sidebar's Properties pane writes `types.json` and converts nothing.
+- No rename and no reorder inside one note (Source mode only). Renaming across the vault sits in a long-press menu of the sidebar's Properties pane, behind an icon-only segment.
+- The number keypad has no minus key and no Return. A date cannot be cleared from its picker. The ✕ on a chip is small, the field for a new list item is 60 to 160 pt wide and loses focus after each item, and the panel's folded state is not remembered.
+- Covers have no picker or repositioning: `banner` is a typed link, path or URL, and the crop is a hand-typed `banner_y` (0 to 1) or `banner-y` (0 to 100). A picture icon is a typed `[[file]]`. Frontmatter that is not valid YAML makes the panel disappear silently in the reading view.
+- A new base is `views: [type: table, name: Table]` with no filter (`WorkspaceModel.swift:1209-1221`). Putting a base in a note takes Copy Embed Link, going back and pasting, or `![[]]` with `#View` typed by hand.
+- Filters are AND only. "Any" and "none" groups, filters for every view, formulas (apart from Add Rollup), summaries and column display names can only be edited in the YAML, and a `.base` file's YAML cannot be opened as text on the phone. A ```` ```base ```` block in a note has no View Options at all (`BaseDocumentModel.swift:430-433`).
+- Editing a cell is long press, Edit, a sheet, Save, and only in Table view. Cards and List only open the note. The name column cannot rename the note.
+- Limit Results is a stepper (+1 to 20, then +10, from 50): about 45 taps to reach 500, with no field to type a number. New Note Settings takes a folder and a template as typed paths.
+- Everything after the result count in a base's bar is an unlabelled icon (Reset Sort, +, View Options, Open Base, Reload).
 
 ### Menus
 
@@ -225,7 +241,12 @@ Issue: [#303](https://github.com/Graphite-Note/Graphite/issues/303)
 - [ ] An icon is chosen from an emoji picker with search and recent emoji, or a picture from the vault, Photos or Files. A cover is chosen from the vault, Photos or Files, and can be moved up and down. Remove and Change sit on the icon and the cover themselves.
 - [ ] Choices for a property (a Select or Status type with coloured values), stored so Obsidian still reads the file as ordinary text.
 - [ ] The cover and the icon are drawn the same way in Live Preview and in the reading view, and covers show on the iPhone without a setting.
-- [ ] The Properties box shows a chevron when it can fold, and a property left empty is removed when it loses focus.
+- [ ] The Properties box shows a chevron when it can fold, remembers whether it is folded, and a property left empty is removed when it loses focus.
+- [ ] What was typed wins: Return adds the exact name or value typed, a suggestion is taken only when tapped or highlighted by moving through the list, and the list shows "Add "due"" when the typed text is new.
+- [ ] Properties can be reordered by dragging and renamed inside one note.
+- [ ] One clear meaning for a property's type: the note-level and vault-level type actions are merged or named so the difference is plain.
+- [ ] Better value inputs: a number keypad with a minus key and Done, a date that can be cleared, the field for a list item keeps the keyboard for the next item, and chip remove buttons with a 44 pt touch area.
+- [ ] Frontmatter that is not valid YAML shows a message in the reading view too, instead of the panel disappearing.
 
 ## 13. Bases on the iPhone
 
@@ -241,6 +262,11 @@ Issue: [#304](https://github.com/Graphite-Note/Graphite/issues/304)
 - [ ] The view name is a real menu of views only when there is more than one view, and New View lives next to it.
 - [ ] Inserting a base into the current note is one command and one Insert entry.
 - [ ] Plain words for jargon: "Rollup", "New Note Settings" and "filters that apply to every view" are renamed or explained where they appear.
+- [ ] Fields on Cards and List views can be edited in place as in a table, and a cell edits on a tap rather than long press, Edit, sheet and Save. Base edits are undoable.
+- [ ] The base's bar labels its main controls (Filter, Sort, New) where the width allows, as Notion does, instead of a row of unlabelled icons.
+- [ ] Limit Results takes a typed number. New Note Settings picks the folder and the template from the vault instead of typed paths.
+- [ ] A ```` ```base ```` block in a note gets the same view controls as a `.base` file, or a one-tap "Make a base file", and a `.base` file's YAML can be opened as text on the phone.
+- [ ] Filters for every view, "any" and "none" groups, summaries and column display names can be edited without the YAML.
 
 ## 14. Menus no deeper than one level
 
