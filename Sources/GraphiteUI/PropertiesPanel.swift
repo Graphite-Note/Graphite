@@ -50,7 +50,7 @@ struct PropertiesPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // As in Obsidian, the heading folds the properties.
-            Button { withAnimation(GraphiteMotion.animation(.snappy)) { isExpanded.toggle() } } label: {
+            Button { withAnimation(GraphiteMotion.animation(for: .control)) { isExpanded.toggle() } } label: {
                 HStack(spacing: 8) {
                     Text("Properties").font(.title3.weight(.semibold)).foregroundStyle(.primary)
                     if !isExpanded {

@@ -225,6 +225,6 @@ struct GraphCanvas: View {
     }
 
     private func show(_ newViewport: GraphViewport, animated: Bool) {
-        if animated { withAnimation(GraphiteMotion.animation(.snappy)) { viewport = newViewport } } else { viewport = newViewport }
+        if animated { withAnimation(GraphiteMotion.animation(for: .control)) { viewport = newViewport } } else { viewport = newViewport }
     }
 }

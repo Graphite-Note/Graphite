@@ -3132,7 +3132,7 @@ struct CalloutView<Body: View>: View {
     /// The type's icon, the title and the fold chevron, which fold the callout.
     private func titleRow(_ appearance: CalloutAppearance) -> some View {
         Button {
-            if folding != .notFoldable { withAnimation(GraphiteMotion.animation(.snappy)) { isExpanded.toggle() } }
+            if folding != .notFoldable { withAnimation(GraphiteMotion.animation(for: .control)) { isExpanded.toggle() } }
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: appearance.systemImage).foregroundStyle(appearance.titleColor)

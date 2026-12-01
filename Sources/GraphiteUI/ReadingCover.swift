@@ -176,7 +176,7 @@ struct ReadingCoverView: View {
                 }
                 .clipped()
                 .overlay(alignment: isExpanded ? .bottomTrailing : .trailing) { foldButton }
-                .animation(GraphiteMotion.animation(.snappy(duration: 0.2)), value: isExpanded)
+                .animation(GraphiteMotion.animation(for: .control), value: isExpanded)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Cover")
                 .task(id: cover) { await load() }

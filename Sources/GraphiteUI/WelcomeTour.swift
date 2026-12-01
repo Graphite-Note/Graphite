@@ -135,7 +135,7 @@ struct WelcomeTour: View {
 
     private func show(pageAt index: Int) {
         guard pages.indices.contains(index) else { return }
-        withAnimation(GraphiteMotion.animation(.smooth(duration: 0.35))) { visiblePage = pages[index] }
+        withAnimation(GraphiteMotion.animation(for: .surface)) { visiblePage = pages[index] }
     }
 }
 
@@ -160,6 +160,6 @@ private struct WelcomeTourPageDots: View {
                 .accessibilityAddTraits(index == currentIndex ? .isSelected : [])
             }
         }
-        .animation(GraphiteMotion.animation(.snappy(duration: 0.2)), value: currentIndex)
+        .animation(GraphiteMotion.animation(for: .control), value: currentIndex)
     }
 }

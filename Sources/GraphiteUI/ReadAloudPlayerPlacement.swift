@@ -113,4 +113,33 @@ enum ReadAloudPlayerPlacement {
         let candidates = [saved, saved.flipped] + saved.neighborsAtSameEdge + saved.flipped.neighborsAtSameEdge
         return candidates.first(where: isClear) ?? candidates.first(where: isUncovered) ?? saved.flipped
     }
+
+    /// Where a panel let go of at `offset` from `panelFrame` lands: the place nearest where the
+    /// flick was heading, and the speed toward it the settling spring starts with.
+    static func thrown(from panelFrame: CGRect, offset: CGSize, in container: CGRect,
+                       velocity: CGVector) -> (destination: ReadAloudPlayerPosition, relativeVelocity: Double) {
+        let released = CGPoint(x: panelFrame.midX + offset.width, y: panelFrame.midY + offset.height)
+        let destination = ReadAloudPlayerPosition.nearest(to: GestureMotion.projectedPoint(from: released, velocity: velocity), in: container)
+        let destinationFrame = frame(for: destination, panelSize: panelFrame.size, in: container)
+        let relativeVelocity = GestureMotion.relativeVelocity(velocity: velocity, from: released,
+                                                              to: CGPoint(x: destinationFrame.midX, y: destinationFrame.midY))
+        return (destination, relativeVelocity)
+    }
+
+    /// How far past the window's edge a dragged panel may stretch, in points, however far
+    /// the finger goes.
+    static let dragStretchCeiling: CGFloat = 48
+
+    /// How far a panel at `panelFrame` follows a finger that has moved by `translation`: one
+    /// to one while it stays inside the window, rubber-banded past its edges.
+    static func followedOffset(_ translation: CGSize, panelFrame: CGRect, in container: CGRect) -> CGSize {
+        guard !panelFrame.isEmpty, !container.isEmpty else { return translation }
+        let centerX = GestureMotion.rubberBanded(panelFrame.midX + translation.width,
+                                                 lower: container.minX + panelFrame.width / 2, upper: container.maxX - panelFrame.width / 2,
+                                                 ceiling: dragStretchCeiling)
+        let centerY = GestureMotion.rubberBanded(panelFrame.midY + translation.height,
+                                                 lower: container.minY + panelFrame.height / 2, upper: container.maxY - panelFrame.height / 2,
+                                                 ceiling: dragStretchCeiling)
+        return CGSize(width: centerX - panelFrame.midX, height: centerY - panelFrame.midY)
+    }
 }

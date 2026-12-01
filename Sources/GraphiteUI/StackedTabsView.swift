@@ -128,7 +128,7 @@ struct StackedTabsView<Document: View>: View {
         let target = CGFloat(geometry.scrollOffset(showingPane: group.activeTabIndex, from: Double(scrollOffset)))
         guard abs(target - scrollOffset) > 0.5 else { return }
         if animated {
-            withAnimation(GraphiteMotion.animation(.snappy)) { scrollPosition.scrollTo(x: target) }
+            withAnimation(GraphiteMotion.animation(for: .control)) { scrollPosition.scrollTo(x: target) }
         } else {
             scrollPosition.scrollTo(x: target)
         }

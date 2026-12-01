@@ -176,7 +176,7 @@ private struct WelcomeTourScreenshots: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .animation(GraphiteMotion.animation(.easeInOut(duration: 0.2)), value: shownScreenshot?.assetName)
+        .animation(GraphiteMotion.animation(for: .surface), value: shownScreenshot?.assetName)
     }
 }
 

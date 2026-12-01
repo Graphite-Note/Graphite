@@ -52,13 +52,13 @@ final class TabOverviewModel {
         thumbnails.captureShownTabs(in: layout)
         thumbnails.keepThumbnails(of: layout.allTabs)
         loadFilePreviews(of: layout.allTabs, with: previewLoader)
-        withAnimation(GraphiteMotion.animation(.smooth(duration: 0.3))) { isPresented = true }
+        withAnimation(GraphiteMotion.animation(for: .surface)) { isPresented = true }
     }
 
     func dismiss() {
         filePreviewTask?.cancel()
         filePreviews = [:]
-        withAnimation(GraphiteMotion.animation(.smooth(duration: 0.3))) { isPresented = false }
+        withAnimation(GraphiteMotion.animation(for: .surface)) { isPresented = false }
     }
 
     /// Captures a side's tab once it has been on screen for `settleDelayMilliseconds` and

@@ -144,7 +144,7 @@ struct FlattenedFileTree {
     private func publishRows(animated: Bool) {
         guard tree.rows != rows else { return }
         if animated {
-            withAnimation(GraphiteMotion.animation(.snappy)) { rows = tree.rows }
+            withAnimation(GraphiteMotion.animation(for: .control)) { rows = tree.rows }
         } else {
             rows = tree.rows
         }

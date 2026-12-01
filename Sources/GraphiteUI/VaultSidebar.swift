@@ -647,7 +647,9 @@ private struct FileExplorerMenuItems: View {
         .pickerStyle(.menu)
         Button("Reveal Current File", systemImage: "scope") { workspace.revealCurrentFile() }
             .disabled(workspace.selection == nil)
-        Button("Collapse All", systemImage: "arrow.down.right.and.arrow.up.left") { withAnimation(GraphiteMotion.animation(.snappy)) { workspace.collapseAllFolders() } }
+        Button("Collapse All", systemImage: "arrow.down.right.and.arrow.up.left") {
+            withAnimation(GraphiteMotion.animation(for: .control)) { workspace.collapseAllFolders() }
+        }
             .disabled(workspace.expandedFolders.isEmpty)
         // Plugins' actions on several files at once (`files-menu`).
         if workspace.communityPlugins.isRuntimeRunning && workspace.communityPlugins.hasFileMenuItems {
@@ -868,7 +870,7 @@ private struct VaultEntryRow: View, Equatable {
 
     private var folderRow: some View {
         // A folder is never opened as a document: tapping its name folds it, as in Obsidian.
-        Button { withAnimation(GraphiteMotion.animation(.snappy)) { isExpanded.wrappedValue.toggle() } } label: {
+        Button { withAnimation(GraphiteMotion.animation(for: .control)) { isExpanded.wrappedValue.toggle() } } label: {
             FileTreeRowLabel(depth: depth) {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 10, weight: .semibold))

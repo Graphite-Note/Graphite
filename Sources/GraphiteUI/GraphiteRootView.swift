@@ -195,7 +195,7 @@ struct GraphiteRootView: View {
                        appearance: NotePDFAppearance(typography: workspace.noteTypography, codeColorTheme: workspace.preferences.codeColorTheme,
                                                      accent: workspace.preferences.accentColor))
         .overlay { paletteOverlay }
-        .animation(GraphiteMotion.animation(.snappy(duration: 0.18)), value: activePalette)
+        .animation(GraphiteMotion.animation(for: .control), value: activePalette)
         #if canImport(UIKit)
         .sheet(isPresented: $showsSettings, onDismiss: {
             if opensVaultManagerAfterSettings { opensVaultManagerAfterSettings = false; workspace.isVaultManagerPresented = true }
@@ -827,7 +827,7 @@ struct GraphiteRootView: View {
     }
 
     private func toggleFocusMode() {
-        withAnimation(GraphiteMotion.animation(.snappy)) {
+        withAnimation(GraphiteMotion.animation(for: .control)) {
             if focusMode.isActive {
                 focusMode.leave(columnVisibility: &columnVisibility, showsInspector: &showsInspector)
             } else {
@@ -841,7 +841,7 @@ struct GraphiteRootView: View {
         if let path = workspace.viewedImage, let root = workspace.folderAccess?.root,
            let location = try? path.url(in: root) { // An invalid path zooms into nothing.
             ImageZoomOverlay(location: location, title: path.name, drawOnImage: drawOnViewedImage(path)) {
-                withAnimation(GraphiteMotion.animation(.easeOut(duration: 0.15))) { workspace.viewedImage = nil }
+                withAnimation(GraphiteMotion.animation(for: .surface)) { workspace.viewedImage = nil }
             }
             .transition(.opacity)
         }

@@ -126,7 +126,7 @@ private struct SlideNumberFlash: View {
             .padding(.vertical, 6)
             .background(.regularMaterial, in: Capsule())
             .opacity(isShown ? 1 : 0)
-            .animation(GraphiteMotion.animation(.easeInOut(duration: 0.2)), value: isShown)
+            .animation(GraphiteMotion.animation(for: .surface), value: isShown)
             .accessibilityHidden(!isShown)
             .task(id: presentation.moveCount) {
                 guard presentation.moveCount > 0 else { return }

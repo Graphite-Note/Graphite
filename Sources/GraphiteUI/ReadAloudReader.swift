@@ -114,7 +114,7 @@ struct ReadAloudReader: View {
             }
             .onAppear { scroll.scrollTo(reader.session.passageIndex, anchor: .center) }
             .onChange(of: reader.session.passageIndex) { _, index in
-                if reader.followsReading { withAnimation(GraphiteMotion.animation(.default)) { scroll.scrollTo(index, anchor: .center) } }
+                if reader.followsReading { withAnimation(GraphiteMotion.animation(for: .surface)) { scroll.scrollTo(index, anchor: .center) } }
             }
         }
     }

@@ -54,7 +54,7 @@ struct VaultTagsList: View {
     }
 
     private func toggleExpansion(of row: TagTreeVisibleRow) {
-        withAnimation(GraphiteMotion.animation(.snappy)) {
+        withAnimation(GraphiteMotion.animation(for: .control)) {
             if expandedTags.contains(row.id) { expandedTags.remove(row.id) } else { expandedTags.insert(row.id) }
         }
     }

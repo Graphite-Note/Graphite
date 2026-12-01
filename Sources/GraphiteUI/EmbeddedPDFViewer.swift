@@ -192,7 +192,7 @@ struct EmbeddedPDFViewer: View {
         HStack(spacing: 4) {
             Group {
                 toolbarButton(showsThumbnails ? "Hide Thumbnails" : "Show Thumbnails", systemImage: "sidebar.left", isActive: showsThumbnails) {
-                    withAnimation(GraphiteMotion.animation(.snappy)) { showsThumbnails.toggle() }
+                    withAnimation(GraphiteMotion.animation(for: .control)) { showsThumbnails.toggle() }
                 }
                 toolbarButton("Zoom Out", systemImage: "minus.magnifyingglass") { zoom(by: 1 / Self.zoomStep) }
                 toolbarButton("Zoom In", systemImage: "plus.magnifyingglass") { zoom(by: Self.zoomStep) }

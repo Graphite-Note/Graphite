@@ -292,6 +292,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         let linkPreviews = EditorLinkPreviews()
         private var linkHoverRecognizer: UIHoverGestureRecognizer?
         private var linkPressRecognizer: UILongPressGestureRecognizer?
+        /// Plays the haptic of a ticked task; made with the first tick.
+        private var taskHapticPlayer: HapticPlayer?
         /// The handle a finger's long press in the margin lifts (`TouchBlockHandles`).
         let blockHandles = TouchBlockHandles()
         var configuration: EditorConfiguration {
@@ -1819,6 +1821,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             let point = recognizer.location(in: textView)
             if let checkboxRange = taskCheckboxRange(at: point, in: textView) {
                 toggleTask(checkboxRange, in: textView)
+                taskHaptics(for: textView).play(.commit, at: point)
             } else if let link = link(at: point, in: textView) {
                 switch link {
                 case .note(let target, let isWiki):
@@ -1846,6 +1849,14 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             let lineRange = source.lineRange(for: NSRange(location: characterIndex, length: 0))
             if let revealedMarkup, revealedMarkup.showsLineMarker(at: lineRange.location) { return nil }
             return LivePreviewTapTargets.taskCheckboxRange(at: characterIndex, in: source)
+        }
+
+        /// The haptics of a tap that ticks a task, made for the text view the first time.
+        private func taskHaptics(for textView: UITextView) -> HapticPlayer {
+            if let taskHapticPlayer { return taskHapticPlayer }
+            let player = HapticPlayer(view: textView, currentSeconds: { [weak self] in self?.currentUptime ?? 0 })
+            taskHapticPlayer = player
+            return player
         }
 
         /// Checks or unchecks a task through the text view, so the change can be undone.

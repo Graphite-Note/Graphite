@@ -206,7 +206,7 @@ struct CommunityPluginNoticeStack: View {
         .padding(.top, 12)
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, alignment: .trailing)
-        .animation(GraphiteMotion.animation(.snappy(duration: 0.2)), value: host.notices)
+        .animation(GraphiteMotion.animation(for: .control), value: host.notices)
         .allowsHitTesting(!host.notices.isEmpty)
     }
 }

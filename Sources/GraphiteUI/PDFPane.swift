@@ -467,7 +467,7 @@ private struct PDFPaneContent: View {
             #endif
             if !foldsFindAndPages {
                 Button(showsPages ? "Hide Pages" : "Show Pages", systemImage: "square.grid.2x2") {
-                    withAnimation(GraphiteMotion.animation(.snappy)) { showsPages.toggle() }
+                    withAnimation(GraphiteMotion.animation(for: .control)) { showsPages.toggle() }
                 }
                 #if canImport(UIKit)
                 Button("Find in PDF", systemImage: "magnifyingglass") { presentFindNavigator() }
@@ -549,7 +549,7 @@ private struct PDFPaneContent: View {
             Section {
                 if foldsFindAndPages {
                     Button(showsPages ? "Hide Pages" : "Show Pages", systemImage: "square.grid.2x2") {
-                        withAnimation(GraphiteMotion.animation(.snappy)) { showsPages.toggle() }
+                        withAnimation(GraphiteMotion.animation(for: .control)) { showsPages.toggle() }
                     }
                 }
                 goToPageButton

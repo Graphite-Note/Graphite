@@ -1,0 +1,72 @@
+/**
+ * File: GraphiteMotion.swift
+ * --------------------------
+ * Layer: UI
+ * Description: Graphite's motion: three named springs used by every animation, a spring that
+ *              starts with a gesture's speed, and the fade that replaces a slide under Reduce Motion.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 01/12/2026
+ */
+
+import SwiftUI
+
+/// What is moving, which decides how it moves. Every animation is a spring, so a motion that
+/// is interrupted continues from where it is, with the speed it had, instead of restarting
+/// on a fixed path as a timed curve does.
+enum MotionRole {
+    /// A control answering a tap: a fold, a toggle, a row appearing, a menu or a notice.
+    case control
+    /// A surface coming or going: an overlay, the tab overview, a picture opening, a page.
+    case surface
+    /// Something the finger let go of: a panel dropped in a corner, a sheet flicked away.
+    /// It keeps the finger's speed and settles with a little bounce.
+    case thrown
+}
+
+/// Graphite's motion: slides, folds and animated scrolling, which Apple asks apps to drop
+/// when Reduce Motion is on, or to replace with a fade.
+@MainActor
+enum GraphiteMotion {
+    /// How long each role takes to settle, in seconds, and how much it bounces (0 none, 1 most).
+    private static let controlSettleSeconds = 0.25
+    private static let surfaceSettleSeconds = 0.35
+    private static let thrownSettleSeconds = 0.45
+    private static let thrownBounce = 0.2
+
+    static var isReduced: Bool {
+        #if canImport(UIKit)
+        UIAccessibility.isReduceMotionEnabled
+        #else
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        #endif
+    }
+
+    /// The spring for a role, or none when Reduce Motion is on.
+    static func animation(for role: MotionRole) -> Animation? {
+        isReduced ? nil : spring(for: role)
+    }
+
+    /// A thrown spring that starts at the gesture's speed: `relativeVelocity` is the speed at
+    /// release divided by the distance left to travel (`GestureMotion.relativeVelocity`), so
+    /// the motion continues the finger's instead of starting from rest. None under Reduce Motion.
+    static func thrown(relativeVelocity: Double) -> Animation? {
+        isReduced ? nil : .interpolatingSpring(Spring(duration: thrownSettleSeconds, bounce: thrownBounce),
+                                               initialVelocity: relativeVelocity)
+    }
+
+    /// A slide in from an edge, or a fade when Reduce Motion is on.
+    static func slide(from edge: Edge) -> AnyTransition {
+        isReduced ? .opacity : .move(edge: edge)
+    }
+
+    /// The spring itself, without the Reduce Motion check, for UIKit animations and tests.
+    static func spring(for role: MotionRole) -> Animation {
+        switch role {
+        case .control: .snappy(duration: controlSettleSeconds)
+        case .surface: .smooth(duration: surfaceSettleSeconds)
+        case .thrown: .spring(duration: thrownSettleSeconds, bounce: thrownBounce)
+        }
+    }
+}

@@ -2,7 +2,7 @@
 
 Created: 2026-12-01.
 
-Status: research done 2026-12-01 (principles, a review of main 47113297 in an iPhone simulator, a survey of the iPhone code, then a second pass on properties, icons, covers, Bases and menus on main 2f494e3f, and a third on search, writing, files, links, Settings, dark mode and the largest text size on main c6cf45c1). Nothing built yet. Issues: [#292](https://github.com/Graphite-Note/Graphite/issues/292) to [#307](https://github.com/Graphite-Note/Graphite/issues/307), one per section, linked under each heading.
+Status: section 1 built 2026-12-01; research done 2026-12-01 (principles, a review of main 47113297 in an iPhone simulator, a survey of the iPhone code, then a second pass on properties, icons, covers, Bases and menus on main 2f494e3f, and a third on search, writing, files, links, Settings, dark mode and the largest text size on main c6cf45c1). Nothing built yet. Issues: [#292](https://github.com/Graphite-Note/Graphite/issues/292) to [#307](https://github.com/Graphite-Note/Graphite/issues/307), one per section, linked under each heading.
 
 ## Request
 
@@ -12,12 +12,15 @@ The same day, two parts of today's iPhone app were singled out as mediocre: the 
 
 Later the same day: "how difficult it is to add a icon banner, or any property, how difficult it is to add these things delete them modify them … we need to think this properly and rethink it as this is very important. we need to keep hunting for things to improve", "also BASES, it is rn extreamly difficult to do anything with them or to set them up. completly counter intuitif here specially on iphone", and "live preview could be a icon, reading could be a book and source like the code icon … it needs to change not just the blue icon. these menu in menu in menu items that are super hard to find also need to change. adding the property section for example should not be this difficult", then "keep hunting, and writing down the findings", and about pictures: "clicking on one and giving you the ability to swipe to the next one would be really nice … when you exit … where the last image you closed is at".
 
+Then, on a first sketch of the bar and the keyboard toolbar: "It should be usable by someone like your grandma … your non-tech person that you know, your mom, but also by your tech bros. … a UI simple enough, precise enough, and good enough", "adding an image is difficult, which is something someone might add often enough. Adding a document like from like files on iPhone is difficult", and "I selected a bunch of pictures from messages and dragged and dropped them on my notes, and it was just like a path to something internally on iOS".
+
 ## Decisions
 
 - Decided 2026-12-01: the iPhone first, then the iPad, then the Mac, each with its own TODO file.
 - Decided 2026-12-01: one feature at a time, in the order of the sections below. The bottom bar and the keyboard toolbar come first because they are on screen almost all the time and were the two pieces called mediocre. The motion and haptics rules (section 1) come before them, so that every later section uses the same springs and the same haptics.
 - Decided 2026-12-01: properties (section 12) and Bases (section 13) are among the most important work. They come right after the keyboard toolbar, before section 4, and the menu depth rule (section 14) applies to every section from then on.
 - Decided 2026-12-01: the note's view is chosen with a visible three-way control (a book for Reading, an eye for Live Preview, `</>` for Source), not a single blue pencil toggle (section 5).
+- Decided 2026-12-01: every screen is designed for two people at once, someone who has never heard of Markdown and someone who has used Obsidian for years. What a newcomer needs has a word next to it and is one tap away. What an expert uses (Markdown, `/` commands, YAML, the source) stays, one step further in and never in the way. The first sketch of the bar (a search pill and a compose button) was turned down for only moving buttons around. The direction being reviewed is the clickable draft [Graphite iPhone Note](https://claude.ai/code/artifact/80009fcb-bdbf-40d8-a802-0402a6add999): one labelled Add button for photos, camera, scan, files, checklist, table, link, drawing, icon, cover and property, a keyboard bar of six visible buttons (Add, Aa, Checklist, Camera, Undo, Done), Read, Edit and Source as three visible buttons, Add icon, Add cover and Add property under an empty note's title, and Undo banners instead of confirmations.
 - The iPhone is "Obsidian in Swift": notes, files, search and speed first. Drawing and PDFs come last on the phone.
 - Every section is checked in an iPhone simulator built from the current `origin/main`, with the Graphite Guide vault (`Guide/Graphite Guide`), in light and dark mode and at the largest text size, before its items are ticked.
 
@@ -169,6 +172,11 @@ A survey of the code on main, tap counts read from the code, not measured on a d
 - Insert Template needs editing mode and ••• › Insert › Template… (four to five taps from reading). The palette's command is out of reach while typing, as the bottom bar hides with the keyboard. The keyboard toolbar has no template button.
 - Switching vaults is the vault name's title menu in the file list, marked only by a small chevron, three taps from a note. A new vault defaults to "On My iPhone", which does not sync, and iCloud Drive is explained only in a footer of the New Vault form.
 
+### Pictures and files, found in the code
+
+- Photos dragged from Messages onto a note insert a `file:///private/var/mobile/...` path instead of the pictures. The editor sorts each dropped item into text or file, and an item that offers a file address (`public.file-url`) without an image type UIImage reads counts as text (`MarkdownTextView.swift:611-613`, `LibraryDropReader.swift:128` drops every type conforming to `public.url`). The text items go to UIKit's own paste (`MarkdownTextView.swift:557-558`), and the paste delegate's `setDefaultResult()` (`MarkdownEditorTextMove.swift:58`) inserts their URL string. The library's drop reader already reads file addresses (`LibraryDropReader.fileAddress`); the editor never uses it. The editor's drop from other apps was never tried with a real drag (Docs/Drag-and-drop-todo.md, line 29). Several copied photos paste as one, since the image paste reads only the pasteboard's first item (`MarkdownTextView.swift:527-532`).
+- Adding a file from the Files app takes the keyboard toolbar's paperclip, past a sideways scroll, then Choose File, about four taps and a swipe, and one file at a time. Photos take the same paperclip, then Photo Library (up to ten). Neither is in the reading view.
+
 ### Menus
 
 - The note's view (Reading, Live Preview, Source) is a three-way control with a book, an eye and `</>`, but it sits inside the ••• menu. The bar shows a single blue pencil instead, which flips between two of the three and does not say which one is showing.
@@ -178,11 +186,16 @@ A survey of the code on main, tap counts read from the code, not measured on a d
 
 Issue: [#292](https://github.com/Graphite-Note/Graphite/issues/292)
 
-- [ ] One set of named springs in `GraphiteMotion` (for example a quick one for small controls, a smooth one for sheets and overlays, a bouncier one for things the finger throws), used everywhere instead of ad hoc durations.
-- [ ] A rule and a helper for gestures that end in an animation: hand the gesture's velocity to the spring and decide from the projected end point (`predictedEndTranslation`, or the 0.3 s projection) rather than the release point.
-- [ ] A shared rubber-band function with a ceiling for Graphite's own pans.
-- [ ] A short haptic vocabulary (commit, snap, warning, selection tick), rate-limited, through `.sensoryFeedback` in SwiftUI and the feedback generators in UIKit, and the list of moments that get one.
-- [ ] Everything still respects Reduce Motion, and haptics follow the system's setting.
+- [x] One set of named springs in `GraphiteMotion` (for example a quick one for small controls, a smooth one for sheets and overlays, a bouncier one for things the finger throws), used everywhere instead of ad hoc durations.
+  Done 2026-12-01: `MotionRole` (control, surface, thrown) and `GraphiteMotion.animation(for:)`, `spring(for:)` in GraphiteMotion.swift; every `GraphiteMotion.animation(…)` call and every timed curve of the UI (the picture viewer's 0.15 s ease-out, the palette's 0.18 s, the tab overview's 0.3 s, notices, the welcome tour, pen colours) now names a role, and the untyped `animation(_:)` is gone. Tested: `GestureMotionTests.testEveryRoleIsASpringAndReduceMotionTurnsThemOff`.
+- [x] A rule and a helper for gestures that end in an animation: hand the gesture's velocity to the spring and decide from the projected end point (`predictedEndTranslation`, or the 0.3 s projection) rather than the release point.
+  Done 2026-12-01: `GestureMotion.projectedDistance`, `projectedPoint` (Apple's deceleration projection) and `relativeVelocity`, with `GraphiteMotion.thrown(relativeVelocity:)`. First user: the Read Aloud player, flicked to the place it was heading for and settling with the flick's speed (`ReadAloudPlayerPlacement.thrown`); before, a drop in its own place snapped back with no animation. Tested: `GestureMotionTests` (projection, relative speed, the player's throw).
+- [x] A shared rubber-band function with a ceiling for Graphite's own pans.
+  Done 2026-12-01: `GestureMotion.rubberBand` and `rubberBanded` (`(1 − 1/(x·0.55/d + 1))·d`), used by the Read Aloud player past the window's edges (`ReadAloudPlayerPlacement.followedOffset`, ceiling 48 pt). Tested: `GestureMotionTests` (less with each further point, never the ceiling, both directions, the player inside and past the edges).
+- [x] A short haptic vocabulary (commit, snap, warning, selection tick), rate-limited, through `.sensoryFeedback` in SwiftUI and the feedback generators in UIKit, and the list of moments that get one.
+  Done 2026-12-01: `HapticMoment`, `HapticPacing` (25 a second) and `HapticPlayer` in HapticMoment.swift. The moments: commit when something changes in the note or vault (a task ticked, built now in Live Preview and the reading view; an item removed, moved or added, with the sections that build them), snap when something the finger moved settles (the Read Aloud player, built now; a full swipe's threshold and a sheet's detent, with sections 7 and 9), selection while a finger slides through choices, warning when something did not happen as asked. Navigation gets none. Tested: `GestureMotionTests.testHapticsPlayAtMostTwentyFiveTimesASecond`. Not felt on a device yet: the simulator plays no haptics.
+- [x] Everything still respects Reduce Motion, and haptics follow the system's setting.
+  Done 2026-12-01: every role returns no animation under Reduce Motion, the thrown spring too, and the Read Aloud player keeps its own Reduce Motion check; haptics go through the system's generators and `sensoryFeedback`, which System Haptics turns off. Checked: the Mac package suite (5,549 tests, Read Aloud, speech, dictation, audio, video and voice left out; Core and Index rerun alone after two flaky parallel reports, 1,996 passing), rules, sizes, imports, test registration and the iOS app build. Not checked: Reduce Motion by hand, a device.
 
 ## 2. The bottom bar and getting around
 
@@ -242,6 +255,9 @@ Issue: [#297](https://github.com/Graphite-Note/Graphite/issues/297)
 - [ ] The tap areas of checkboxes, fold chevrons and links are larger than their drawing.
 - [ ] Insert › Table puts a blank line before the table when needed and shows the table as a grid at once, with its row and column controls visible while the cursor is in it.
 - [ ] Templates are one tap from the keyboard toolbar, and Insert Template works from reading mode by switching to editing.
+- [ ] One labelled Add button, in reading and in writing, opens one sheet with Photos, Camera, Scan, File, Checklist, Table, Heading, Link to a note, Drawing, Callout, Quote, Icon, Cover and Property as named tiles, the four most used first, and a search field that filters them. Typing `/` in the note opens the same list.
+- [ ] Photos and files can be added several at a time: several photos land side by side in a grid, a document lands as a card with its name, size and an Open button, all saved in the vault's attachments folder.
+- [ ] Pictures dropped or pasted from another app (Messages, Photos, Safari, Files) become pictures in the note, several at a time, never a path or a URL: file addresses are read as files, image types are loaded before any text form, and the paste delegate sends images and files to the attachment path instead of UIKit's default. Checked with a real drag from Messages on a device.
 
 ## 7. The file list
 

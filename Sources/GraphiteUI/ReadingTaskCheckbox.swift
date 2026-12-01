@@ -47,7 +47,7 @@ struct ReadingTaskCheckbox: View {
             .frame(width: pointSize * 0.95, height: pointSize * 1.05)
         if let context, let location = task.location {
             Button {
-                isCheckedAfterTap = !isChecked
+                withAnimation(GraphiteMotion.animation(for: .control)) { isCheckedAfterTap = !isChecked }
                 Task {
                     if await !context.toggle(context.note, location) { isCheckedAfterTap = nil }
                 }
@@ -65,6 +65,10 @@ struct ReadingTaskCheckbox: View {
             .accessibilityValue(isChecked ? "Completed" : "Not completed")
             .accessibilityAddTraits(.isToggle)
             .onChange(of: task) { isCheckedAfterTap = nil }
+            // A tick is felt as well as seen; a tick undone because the note changed is not.
+            .sensoryFeedback(trigger: isCheckedAfterTap) { _, checkedAfterTap in
+                checkedAfterTap == nil ? nil : HapticMoment.commit.sensoryFeedback
+            }
         } else {
             checkbox.accessibilityLabel(isChecked ? "Completed task" : "Task")
         }
@@ -103,6 +107,7 @@ struct ThemedCheckboxShape: View {
         } else {
             Image(systemName: isChecked ? "checkmark.square.fill" : "square")
                 .font(.system(size: pointSize * 0.95))
+                .contentTransition(.symbolEffect(.replace))
                 .foregroundStyle(isChecked ? (theme?.checkboxColor.map { color in AnyShapeStyle(Color(color)) } ?? AnyShapeStyle(.tint))
                                            : (theme?.checkboxBorderColor.map { color in AnyShapeStyle(Color(color)) } ?? AnyShapeStyle(.secondary)))
         }

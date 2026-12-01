@@ -111,7 +111,7 @@ struct PencilColorSwatchRow: View {
             .scaleEffect(isDragged ? 1.25 : 1)
             .shadow(color: .black.opacity(isDragged ? 0.25 : 0), radius: 4, y: 2)
             .offset(x: isDragged ? draggedOffset : slide)
-            .animation(isDragged ? nil : .snappy(duration: 0.22), value: slide)
+            .animation(isDragged ? nil : GraphiteMotion.animation(for: .control), value: slide)
             .zIndex(isDragged ? 1 : 0)
             .accessibilityElement()
             .accessibilityLabel(color.name)
@@ -119,13 +119,15 @@ struct PencilColorSwatchRow: View {
             .accessibilityAction { tap(color, at: index) }
             .accessibilityAction(named: "Move Left") { if index > 0 { actions.arrange(color.id, index - 1) } }
             .accessibilityAction(named: "Move Right") { if index < colors.count - 1 { actions.arrange(color.id, index + 1) } }
-            .accessibilityAction(named: "Remove") { withAnimation(.snappy(duration: 0.22)) { actions.remove(color) } }
+            .accessibilityAction(named: "Remove") { withAnimation(GraphiteMotion.animation(for: .control)) { actions.remove(color) } }
     }
 
     /// A color's menu (a hold let go where the color lifted): Remove, and Put Back while a removal can be undone.
     private func menu(for color: PaletteColor) -> UIMenu {
         var items: [UIMenuElement] = [UIAction(title: "Remove from Favorite Colors", image: UIImage(systemName: "minus.circle"),
-                                               attributes: .destructive) { _ in withAnimation(.snappy(duration: 0.22)) { actions.remove(color) } }]
+                                               attributes: .destructive) { _ in
+            withAnimation(GraphiteMotion.animation(for: .control)) { actions.remove(color) }
+        }]
         if let removedColorName = actions.removedColorName {
             items.append(UIAction(title: "Put Back \(removedColorName)", image: UIImage(systemName: "arrow.uturn.backward")) { _ in actions.putBack() })
         }
@@ -160,14 +162,14 @@ struct PencilColorSwatchRow: View {
             let endedDrag = PencilColorDrag(colorIdentifier: color.id, originalIndex: index, horizontalTravel: translation.width)
             let landingIndex = destinationIndex(of: endedDrag)
             autoscroller.finish()
-            withAnimation(.snappy(duration: 0.22)) {
+            withAnimation(GraphiteMotion.animation(for: .control)) {
                 drag = nil
                 actions.arrange(color.id, landingIndex)
                 scrolling.settle()
             }
         case .cancelled:
             autoscroller.finish()
-            withAnimation(.snappy(duration: 0.22)) {
+            withAnimation(GraphiteMotion.animation(for: .control)) {
                 drag = nil
                 scrolling.settle()
             }

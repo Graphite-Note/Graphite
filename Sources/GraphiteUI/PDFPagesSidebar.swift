@@ -307,7 +307,7 @@ struct PDFCurrentPageFollower: View {
     private func scrollToCurrentPage(animated: Bool) {
         // A row asks PDFKit for its page only when it shows (`PDFThumbnailListRow`), so a jump does not ask for those on the way.
         guard session.document.pageCount > session.currentPageIndex else { return }
-        withAnimation(animated ? GraphiteMotion.animation() : nil) { scrollProxy.scrollTo(session.currentPageIndex, anchor: .center) }
+        withAnimation(animated ? GraphiteMotion.animation(for: .surface) : nil) { scrollProxy.scrollTo(session.currentPageIndex, anchor: .center) }
     }
 }
 

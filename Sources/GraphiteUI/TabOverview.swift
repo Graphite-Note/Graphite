@@ -380,7 +380,7 @@ private struct TabOverviewCardButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed && !GraphiteMotion.isReduced ? 0.97 : 1)
-            .animation(GraphiteMotion.animation(.snappy(duration: 0.15)), value: configuration.isPressed)
+            .animation(GraphiteMotion.animation(for: .control), value: configuration.isPressed)
     }
 }
 

@@ -230,7 +230,7 @@ extension TabGroupPane {
                                  close: { tabID in Task { await workspace.closeTab(tabID) } },
                                  closeOthers: { tabID in Task { await workspace.closeOtherTabs(keeping: tabID) } },
                                  togglePin: workspace.togglePin(_:),
-                                 unstack: { withAnimation(GraphiteMotion.animation(.snappy)) { workspace.toggleStackedTabs(inGroup: groupID) } })
+                                 unstack: { withAnimation(GraphiteMotion.animation(for: .control)) { workspace.toggleStackedTabs(inGroup: groupID) } })
     }
 
     /// Asks for this side's thumbnail once its tab has settled: its file loaded, nothing
@@ -357,7 +357,7 @@ private struct TabBar: View {
             // Past the last tab, a dropped tab goes to the end.
             .dropDestination(for: TabTransfer.self) { items, _ in moveDroppedTabs(items, to: group.tabs.count) }
             .onChange(of: group.activeTabID) { _, activeTabID in
-                withAnimation(GraphiteMotion.animation(.snappy)) { scrollProxy.scrollTo(activeTabID, anchor: .center) }
+                withAnimation(GraphiteMotion.animation(for: .control)) { scrollProxy.scrollTo(activeTabID, anchor: .center) }
             }
             // A restored side opens with its active tab in view, once the bar has its width.
             .task(id: group.id) {
@@ -428,7 +428,7 @@ private struct TabBar: View {
             }
         }
         Button(group.isStacked ? "Unstack Tabs" : "Stack Tabs", systemImage: group.isStacked ? "rectangle" : "rectangle.stack") {
-            withAnimation(GraphiteMotion.animation(.snappy)) { workspace.toggleStackedTabs(inGroup: group.id) }
+            withAnimation(GraphiteMotion.animation(for: .control)) { workspace.toggleStackedTabs(inGroup: group.id) }
         }
         if showsBothGroups || !layout.isSplit {
             Section { splitButtons }

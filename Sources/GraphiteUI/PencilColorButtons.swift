@@ -165,7 +165,7 @@ struct PencilColorButtons: View {
     /// Brings back the color the last removal took off the bar, at its place.
     private func putBack() {
         guard let removal = removalUndo.take() else { return }
-        withAnimation(.snappy(duration: 0.22)) {
+        withAnimation(GraphiteMotion.animation(for: .control)) {
             store(FavoriteColorEditing.puttingBack(removal.color, at: removal.index, in: palette(removal.palette)), as: removal.palette)
         }
     }
@@ -178,7 +178,7 @@ struct PencilColorButtons: View {
                                                      fixedLeadingHex: fixedLeadingColor?.hex)
         switch step {
         case .saveColorInUse:
-            withAnimation(.snappy(duration: 0.22)) {
+            withAnimation(GraphiteMotion.animation(for: .control)) {
                 store(FavoriteColorEditing.adding(hex: toolbox.presetInUse.colorHex, to: palette(editedPalette)), as: editedPalette)
             }
             savedAdditionCount += 1
@@ -194,7 +194,7 @@ struct PencilColorButtons: View {
                                                                    in: palette(editedPalette))
                 let isNewSwatch = addedColorIdentifier == nil && saved.addedColorIdentifier != nil
                 addedColorIdentifier = saved.addedColorIdentifier
-                withAnimation(.snappy(duration: 0.22)) { store(saved.palette, as: editedPalette) }
+                withAnimation(GraphiteMotion.animation(for: .control)) { store(saved.palette, as: editedPalette) }
                 if isNewSwatch { savedAdditionCount += 1 }
             }
         }
@@ -263,7 +263,7 @@ struct PencilColorStrip<Swatches: View>: View {
         .onChange(of: revealedAdditionCount) { _, _ in
             // After the layout that lengthens the strip, so its end is where the new color stands.
             Task { @MainActor in
-                withAnimation(.snappy(duration: 0.22)) { scrollPosition.scrollTo(edge: .trailing) }
+                withAnimation(GraphiteMotion.animation(for: .control)) { scrollPosition.scrollTo(edge: .trailing) }
             }
         }
         .frame(width: visibleWidth, height: rowHeight)
@@ -319,7 +319,7 @@ final class PencilColorRemovalUndo {
         expiry = Task { [weak self, clock] in
             try? await clock.sleep(for: .seconds(Self.offeredSeconds)) // Cancelled by a later removal or Undo, checked next.
             guard !Task.isCancelled else { return }
-            withAnimation(.snappy(duration: 0.22)) { self?.removal = nil }
+            withAnimation(GraphiteMotion.animation(for: .control)) { self?.removal = nil }
         }
     }
 

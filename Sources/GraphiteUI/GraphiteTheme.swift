@@ -38,29 +38,6 @@ enum GraphiteChrome {
     #endif
 }
 
-/// Graphite's motion: slides, folds and animated scrolling, which Apple asks apps to drop
-/// when Reduce Motion is on, or to replace with a fade.
-@MainActor
-enum GraphiteMotion {
-    static var isReduced: Bool {
-        #if canImport(UIKit)
-        UIAccessibility.isReduceMotionEnabled
-        #else
-        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        #endif
-    }
-
-    /// The animation, or none when Reduce Motion is on.
-    static func animation(_ animation: Animation = .default) -> Animation? {
-        isReduced ? nil : animation
-    }
-
-    /// A slide in from an edge, or a fade when Reduce Motion is on.
-    static func slide(from edge: Edge) -> AnyTransition {
-        isReduced ? .opacity : .move(edge: edge)
-    }
-}
-
 /// A line one pixel thick and lighter than `Divider`, between a bar and the page.
 struct Hairline: View {
     var axis: Axis = .horizontal

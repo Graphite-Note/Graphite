@@ -24,6 +24,9 @@ struct ReadAloudFloatingPlayer: View {
     @AppStorage("GraphiteReadAloudTapHintShown") private var hasShownTapHint = false
     @State private var showsTapHint = false
     @State private var dragOffset: CGSize = .zero
+    /// The spring of a throw while it settles, which carries the finger's speed; nil
+    /// otherwise, when moves to keep the read line clear take the control spring.
+    @State private var placementAnimation: Animation?
     @State private var containerFrame: CGRect = .zero
     @State private var panelSize: CGSize = .zero
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -51,7 +54,8 @@ struct ReadAloudFloatingPlayer: View {
                     .padding(ReadAloudPlayerPlacement.insets(for: position))
                     .offset(dragOffset)
             }
-            .animation(reduceMotion ? nil : .snappy, value: position)
+            .animation(reduceMotion ? nil : placementAnimation ?? GraphiteMotion.spring(for: .control), value: position)
+            .sensoryFeedback(HapticMoment.snap.sensoryFeedback, trigger: savedPositionRawValue)
             .onChange(of: hasScrolledAway) { _, scrolledAway in
                 guard scrolledAway, !hasShownTapHint, reader.readingPDF == nil, navigator.supportsTapToRead else { return }
                 hasShownTapHint = true
@@ -90,7 +94,7 @@ struct ReadAloudFloatingPlayer: View {
             navigator.playerFrameInWindow = frame
         }
         .gesture(dragToPlace)
-        .animation(reduceMotion ? nil : .snappy, value: hasScrolledAway)
+        .animation(reduceMotion ? nil : GraphiteMotion.spring(for: .control), value: hasScrolledAway)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Read Aloud")
     }
@@ -231,7 +235,7 @@ struct ReadAloudFloatingPlayer: View {
                 longPressTitle: reader.readingPDF == nil ? "Next Section" : "Next Page",
                 longPress: { navigator.skipSection(forward: true) })
             Spacer(minLength: 0)
-            pageMenu
+            ReadAloudPageMenu(reader: reader, navigator: navigator, hasScrolledAway: hasScrolledAway, textScale: textScale)
         }
     }
 
@@ -266,69 +270,6 @@ struct ReadAloudFloatingPlayer: View {
         .disabled(reader.session.speedFollowsSystem)
     }
 
-    /// The page button: sections or pages, the transcript and voice, and the queue.
-    private var pageMenu: some View {
-        Menu {
-            if hasScrolledAway {
-                Button("Read from Here", systemImage: "text.line.first.and.arrowtriangle.forward") { navigator.readFromVisiblePosition() }
-            }
-            if reader.readingPDF == nil {
-                Section("Sections") {
-                    ForEach(navigator.sections, id: \.passageIndex) { section in
-                        Button {
-                            navigator.jump(toSection: section.passageIndex)
-                        } label: {
-                            if section.passageIndex == navigator.currentSectionIndex {
-                                Label(section.title, systemImage: "checkmark")
-                            } else {
-                                Text(section.title)
-                            }
-                        }
-                    }
-                }
-            } else {
-                Button("Previous Page", systemImage: "backward.fill") { navigator.skipSection(forward: false) }
-                    .disabled(!navigator.canSkipSection.backward)
-                Button("Next Page", systemImage: "forward.fill") { navigator.skipSection(forward: true) }
-                    .disabled(!navigator.canSkipSection.forward)
-            }
-            Section {
-                Button("Transcript and Voice", systemImage: "text.alignleft") { reader.showsReader = true }
-                Button("Start Over", systemImage: "backward.end.alt") { navigator.startOver() }
-                if reader.readingPDF == nil {
-                    Button("Read from One Point to Another", systemImage: "text.line.first.and.arrowtriangle.forward") {
-                        navigator.beginRangeSelection()
-                    }
-                }
-                Toggle("Repeat", systemImage: "repeat", isOn: $navigator.repeatsPassage)
-            }
-            if !navigator.queue.isEmpty || navigator.canGoToPreviousItem {
-                Section("Up Next") {
-                    ForEach(navigator.queue) { item in
-                        Button(item.title, systemImage: "text.document") {
-                            navigator.removeFromQueue(item)
-                            navigator.playNext(item.path)
-                            navigator.advance()
-                        }
-                    }
-                    if navigator.canGoToPreviousItem {
-                        Button("Previous Item", systemImage: "backward.end") { navigator.goToPreviousItem() }
-                    }
-                }
-            }
-        } label: {
-            Image(systemName: "doc.plaintext")
-                .font(.system(size: min(20 * textScale, 26), weight: .semibold))
-                .foregroundStyle(.primary)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        // Sections in reading order, top to bottom, wherever the player sits.
-        .menuOrder(.fixed)
-        .accessibilityLabel("Sections and Transcript")
-        .accessibilityShowsLargeContentViewer { Label("Sections and Transcript", systemImage: "doc.plaintext") }
-    }
-
     /// The round close button on the panel's corner: stops reading and closes the player.
     private var closeButton: some View {
         Button {
@@ -358,14 +299,25 @@ struct ReadAloudFloatingPlayer: View {
 
     // MARK: Dragging
 
+    /// The panel follows the finger, stretching past the window's edges, and is thrown to the
+    /// place the flick was heading for, keeping the flick's speed as it settles there.
     private var dragToPlace: some Gesture {
         DragGesture(minimumDistance: 12, coordinateSpace: .global)
-            .onChanged { value in dragOffset = value.translation }
+            .onChanged { value in
+                let current = ReadAloudPlayerPlacement.frame(for: position, panelSize: panelSize, in: containerFrame)
+                dragOffset = ReadAloudPlayerPlacement.followedOffset(value.translation, panelFrame: current, in: containerFrame)
+            }
             .onEnded { value in
                 let current = ReadAloudPlayerPlacement.frame(for: position, panelSize: panelSize, in: containerFrame)
-                let dropped = CGPoint(x: current.midX + value.predictedEndTranslation.width, y: current.midY + value.predictedEndTranslation.height)
-                savedPositionRawValue = ReadAloudPlayerPosition.nearest(to: dropped, in: containerFrame).rawValue
-                dragOffset = .zero
+                let thrown = ReadAloudPlayerPlacement.thrown(from: current, offset: dragOffset, in: containerFrame,
+                                                             velocity: CGVector(dx: value.velocity.width, dy: value.velocity.height))
+                placementAnimation = GraphiteMotion.thrown(relativeVelocity: thrown.relativeVelocity)
+                withAnimation(placementAnimation) {
+                    savedPositionRawValue = thrown.destination.rawValue
+                    dragOffset = .zero
+                } completion: {
+                    placementAnimation = nil
+                }
             }
     }
 }

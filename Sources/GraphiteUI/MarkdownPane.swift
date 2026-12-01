@@ -487,7 +487,7 @@ struct MarkdownPane: View {
     private var viewImage: (VaultPath) -> Void {
         { [workspace, session] path in
             workspace.viewedImageNote = session.path
-            withAnimation(GraphiteMotion.animation(.easeOut(duration: 0.15))) { workspace.viewedImage = path }
+            withAnimation(GraphiteMotion.animation(for: .surface)) { workspace.viewedImage = path }
         }
     }
 
