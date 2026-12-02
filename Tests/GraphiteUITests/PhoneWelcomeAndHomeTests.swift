@@ -17,9 +17,25 @@ import XCTest
 final class PhoneWelcomeAndHomeTests: XCTestCase {
     private var phonePages: [WelcomeTourPage] { WelcomeTourPage.pages(for: .phone) }
 
-    func testThePhoneTourIsAFewPagesFromTheWelcomeToGettingStarted() {
-        XCTAssertEqual(phonePages, [.phoneWelcome, .phoneVault, .phoneWriting, .phoneFinding, .phoneGettingStarted])
+    func testThePhoneTourShowsWhatGraphiteCanDoFromTheWelcomeToGettingStarted() {
+        XCTAssertEqual(phonePages, [.phoneWelcome, .phoneWriting, .phoneOrganizing, .phoneBases, .phoneFinding, .phoneSyncAndMore,
+                                    .phoneGettingStarted])
         XCTAssertTrue(phonePages.allSatisfy(\.isPhonePage))
+        // What the iPad's tour shows, in the phone's words (reported 2026-12-02: the tour showed only the new buttons).
+        let words = phonePages.map { page in
+            let content = page.content
+            return ([content.title, content.summary] + content.points.flatMap { point in [point.title.text, point.detail] }).joined(separator: " ")
+        }.joined(separator: " ")
+        for feature in ["Obsidian", "Live Preview", "Add", "tags", "Properties", "backlinks", "graph", "base", "Find", "> ", "Back",
+                        "Files", "iCloud Drive", "plugins", "PDFs", "drawing"] {
+            XCTAssertTrue(words.contains(feature), "The phone's tour names “\(feature)”.")
+        }
+    }
+
+    func testBackIsDescribedAsHistoryWithTheFilesButtonBesideIt() {
+        let back = WelcomeTourPage.phoneFinding.content.points.first { point in point.title.text == "Back and Files" }
+        XCTAssertTrue(back?.detail.contains("note before") ?? false)
+        XCTAssertFalse(back?.detail.contains("returns to your files") ?? true, "Back no longer goes to the file list.")
     }
 
     func testThePhoneTourHasNoPencilRecordingSidebarOrKeyboardShortcutWords() {
@@ -39,7 +55,9 @@ final class PhoneWelcomeAndHomeTests: XCTestCase {
         let pictures = phonePages.dropLast().compactMap { page in page.content.phonePage?.picture }
         XCTAssertEqual(pictures.count, phonePages.count - 1, "Every page but the last has a picture of the phone.")
         XCTAssertNil(phonePages.last?.content.phonePage?.picture, "The last page ends with its buttons.")
-        for picture in [WelcomeTourPhonePicture.note, .vault, .writing, .finding] {
+        XCTAssertEqual(Set(pictures.map(String.init(describing:))).count, pictures.count, "Each page draws a screen of its own.")
+        XCTAssertEqual(pictures.count, WelcomeTourPhonePicture.allCases.count)
+        for picture in WelcomeTourPhonePicture.allCases {
             XCTAssertFalse(picture.accessibilityDescription.isEmpty)
         }
     }

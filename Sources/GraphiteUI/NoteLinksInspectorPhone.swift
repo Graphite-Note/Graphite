@@ -64,9 +64,13 @@ struct NoteLinksInspectorPhoneTabs: View {
                 .buttonStyle(.glass)
                 .fixedSize()
                 .padding(.trailing, 12)
+                .accessibilityShowsLargeContentViewer()
         }
         .padding(.top, 10)
         .padding(.bottom, 4)
+        // A bar, kept to the largest standard text size as the bottom bar is, with the Large Content Viewer on a long press:
+        // at the accessibility sizes Done took half the row and less than one tab showed beside it (checked 2026-12-02).
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .sensoryFeedback(HapticMoment.selection.sensoryFeedback, trigger: selection)
     }
 
@@ -84,6 +88,7 @@ struct NoteLinksInspectorPhoneTabs: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .accessibilityShowsLargeContentViewer { Label(panel.tabTitle, systemImage: panel.plugin.systemImage) }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("linksTab-" + panel.rawValue)
     }

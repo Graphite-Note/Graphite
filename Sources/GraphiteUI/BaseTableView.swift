@@ -74,6 +74,14 @@ struct BaseTableView: View {
     @State private var viewWidth: CGFloat?
     // Worked out once per result rather than in every cell of every row.
     private let rowLayout: (height: CGFloat, lineLimit: Int)
+    /// How much larger the reader's text is than the standard size (1 there).
+    @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
+    /// On a phone the rows, the header and the summaries grow with the text: at the largest sizes the names spilled over
+    /// the rows above and below (checked 2026-12-02). The iPad and the Mac keep Obsidian's fixed heights.
+    private var heightScale: CGFloat { SettingsDevice.current == .phone ? Self.heightScale(textScale: textScale) : 1 }
+
+    /// The factor a row's height grows by at a text size: never below 1, so the standard and smaller sizes keep Obsidian's heights.
+    static func heightScale(textScale: CGFloat) -> CGFloat { textScale.isFinite ? max(1, textScale) : 1 }
 
     init(result: BaseQueryResult, sortKeys: [BaseSortKey], actions: BaseViewActions, sort: @escaping (BasePropertyIdentifier, BaseSortDirection?) -> Void,
          resizeColumn: ((BasePropertyIdentifier, Double?) async -> Bool)? = nil) {
@@ -174,7 +182,7 @@ struct BaseTableView: View {
                 } label: {
                     headerLabel(for: column)
                         .padding(.horizontal, Self.horizontalCellPadding)
-                        .frame(width: columnWidths[position], height: 36, alignment: .leading)
+                        .frame(width: columnWidths[position], height: 36 * heightScale, alignment: .leading)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -291,7 +299,7 @@ struct BaseTableView: View {
                     }
                 }
                 .padding(.horizontal, Self.horizontalCellPadding)
-                .frame(width: columnWidths[position], height: rowLayout.height, alignment: .leading)
+                .frame(width: columnWidths[position], height: rowLayout.height * heightScale, alignment: .leading)
                 .clipped()
                 .modifier(BaseInPlaceEditingModifier(request: column.property == .file("name") ? nil : editRequest, actions: actions))
                 .overlay(alignment: .trailing) { Divider() }
@@ -358,7 +366,7 @@ struct BaseTableView: View {
                     }
                 }
                 .padding(.horizontal, Self.horizontalCellPadding)
-                .frame(width: columnWidths[position], height: 34, alignment: .leading)
+                .frame(width: columnWidths[position], height: 34 * heightScale, alignment: .leading)
                 .pinnedToLeadingEdge(position == 0 && pinsFirstColumn, rowBackground: rowBackground)
             }
         }

@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-02 02:20
+
+- Fixed [iPhone]: The welcome tour fits the screen again on every iPhone and text size, and once more shows what Graphite can do (writing, organizing, bases, finding, sync and more), with pictures of the iPhone's own screens.
+- Fixed [iPhone]: At the largest text sizes, Settings, the New menu, link suggestions, bases, the tab overview, the Links and Outline sheet and the graph no longer cut off or overlap words, and Settings' choices open as a list you can read in full.
+- Fixed [iPhone]: The keyboard bar's Add menu offers Base while Bases is on.
+
 ### 2026-12-01 23:52
 
 - Added [iPhone]: A welcome made for the iPhone: five short pages in plain words, with pictures of the iPhone's own screens.

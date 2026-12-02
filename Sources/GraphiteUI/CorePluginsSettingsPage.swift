@@ -21,6 +21,7 @@ struct CorePluginsSettingsPage: View {
     @State private var offersVoiceDeletion = false
     @State private var downloadedVoiceBytes: Int64 = 0
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var isPhone: Bool { SettingsDevice.current == .phone }
 
@@ -57,6 +58,9 @@ struct CorePluginsSettingsPage: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             } icon: { Image(systemName: plugin.systemImage) }
+            // A phone at the accessibility text sizes drops the icon, as Settings' list does: beside it "Properties" and
+            // "Templates" broke in the middle and the summary started under the icon (checked 2026-12-02).
+            .labelStyle(SettingsRowLabelStyle(showsIcon: !(isPhone && dynamicTypeSize.isAccessibilitySize)))
         }
         .confirmationDialog("Delete Downloaded Voices?", isPresented: voiceDeletionOffer(for: plugin), titleVisibility: .visible) {
             Button("Delete Voices and Prepared Audio", role: .destructive) {

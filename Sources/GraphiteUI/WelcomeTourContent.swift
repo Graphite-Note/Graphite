@@ -17,9 +17,11 @@ enum WelcomeTourPage: CaseIterable, Identifiable {
     case settings
     case gettingStarted
     case phoneWelcome
-    case phoneVault
     case phoneWriting
+    case phoneOrganizing
+    case phoneBases
     case phoneFinding
+    case phoneSyncAndMore
     case phoneGettingStarted
 
     var id: Self { self }
@@ -34,8 +36,8 @@ enum WelcomeTourPage: CaseIterable, Identifiable {
         #endif
     }
 
-    /// The tour a device shows. The iPhone has its own short one, in plain words with pictures of its own screens; the
-    /// iPad's eleven pages and its screenshots are an iPad's.
+    /// The tour a device shows. The iPhone has its own, which shows what Graphite can do in plain words with pictures
+    /// of its own screens; the iPad's eleven pages and its screenshots are an iPad's.
     static func pages(for device: SettingsDevice) -> [WelcomeTourPage] {
         switch device {
         case .phone: allCases.filter(\.isPhonePage)
@@ -49,7 +51,7 @@ enum WelcomeTourPage: CaseIterable, Identifiable {
         switch self {
         case .handwriting, .pdfs, .pencilTools: true
         case .welcome, .vaultIsAFolder, .markdown, .embeds, .bases, .everythingElse, .settings, .gettingStarted,
-             .phoneWelcome, .phoneVault, .phoneWriting, .phoneFinding, .phoneGettingStarted: false
+             .phoneWelcome, .phoneWriting, .phoneOrganizing, .phoneBases, .phoneFinding, .phoneSyncAndMore, .phoneGettingStarted: false
         }
     }
 
@@ -70,9 +72,11 @@ enum WelcomeTourPage: CaseIterable, Identifiable {
         case .settings: WelcomeTourCopy.settings
         case .gettingStarted: WelcomeTourCopy.gettingStarted
         case .phoneWelcome: WelcomeTourCopy.phoneWelcome
-        case .phoneVault: WelcomeTourCopy.phoneVault
         case .phoneWriting: WelcomeTourCopy.phoneWriting
+        case .phoneOrganizing: WelcomeTourCopy.phoneOrganizing
+        case .phoneBases: WelcomeTourCopy.phoneBases
         case .phoneFinding: WelcomeTourCopy.phoneFinding
+        case .phoneSyncAndMore: WelcomeTourCopy.phoneSyncAndMore
         case .phoneGettingStarted: WelcomeTourCopy.phoneGettingStarted
         }
     }

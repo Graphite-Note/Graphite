@@ -143,12 +143,16 @@ struct TabOverview: View {
                 .buttonStyle(.plain)
                 .tabOverviewGlass(in: Circle(), isInteractive: true)
                 .accessibilityLabel("New Tab")
+                .accessibilityShowsLargeContentViewer { Label("New Tab", systemImage: "plus") }
                 .help("New tab (⌘T)")
                 searchField(tabCount: tabCount)
                 doneButton(tabCount: tabCount)
             }
             .frame(maxWidth: 600)
         }
+        // On a phone a bar, kept to the largest standard text size as the note's bottom bar is: at the accessibility sizes
+        // Done read "Do…" and the search field's icon filled it (checked 2026-12-02). A long press on New Tab shows it larger.
+        .dynamicTypeSize(isPhone ? ...DynamicTypeSize.xxxLarge : ...DynamicTypeSize.accessibility5)
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, 12)

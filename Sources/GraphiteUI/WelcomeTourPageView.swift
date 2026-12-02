@@ -5,8 +5,8 @@
  * Description: One page of the welcome tour: its words, its screenshots, and on the last page the buttons to go on.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 17/11/2026
+ * Version: 0.3
+ * Date: 02/12/2026
  */
 
 import SwiftUI
@@ -32,7 +32,7 @@ struct WelcomeTourPageView: View {
         ScrollView(.vertical) {
             Group {
                 if let phonePage = content.phonePage {
-                    phoneLayout(phonePage)
+                    WelcomeTourPhonePageLayout(content: content, picture: phonePage.picture, closeTourForVault: closeTourForVault)
                 } else if isWide && !content.screenshots.isEmpty {
                     HStack(alignment: .center, spacing: 40) {
                         words.frame(maxWidth: 400)
@@ -48,9 +48,9 @@ struct WelcomeTourPageView: View {
                     .frame(maxWidth: content.pointLayout.maximumStackedWidth)
                 }
             }
-            .padding(.horizontal, isWide ? 48 : 24)
-            // Clear of Skip, at the top of the screen.
-            .padding(.top, content.phonePage == nil ? 52 : 60)
+            .padding(.horizontal, content.phonePage != nil ? WelcomeTourPhonePageLayout.sideMargin : isWide ? 48 : 24)
+            // Clear of Skip, at the top of the screen; a phone's Skip has a row of its own above the page.
+            .padding(.top, content.phonePage == nil ? 52 : 12)
             .padding(.bottom, 24)
             .frame(maxWidth: .infinity, minHeight: viewportSize.height)
         }
@@ -58,38 +58,6 @@ struct WelcomeTourPageView: View {
         .onGeometryChange(for: CGSize.self) { geometry in geometry.size } action: { size in
             viewportSize = size
         }
-    }
-
-    /// An iPhone page: its picture, a shorter heading and the points, which fit one screen of a current iPhone at the
-    /// standard text size and scroll at larger ones.
-    private func phoneLayout(_ phonePage: WelcomeTourPhonePage) -> some View {
-        VStack(alignment: .leading, spacing: 22) {
-            if let picture = phonePage.picture { WelcomeTourPhonePictureView(picture: picture) } else { headingSymbol }
-            VStack(alignment: .leading, spacing: 8) {
-                Text(content.title)
-                    .font(.title.weight(.bold))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                Text(content.summary)
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            VStack(alignment: .leading, spacing: 14) {
-                ForEach(content.points) { point in WelcomeTourPointRow(point: point) }
-            }
-            tryButtons
-        }
-        .frame(maxWidth: content.pointLayout.maximumStackedWidth, alignment: .leading)
-    }
-
-    private var headingSymbol: some View {
-        Image(systemName: content.systemImage)
-            .font(.system(size: 26, weight: .medium))
-            .foregroundStyle(.tint)
-            .frame(width: 52, height: 52)
-            .background(.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .accessibilityHidden(true)
     }
 
     private var words: some View {
@@ -106,7 +74,7 @@ struct WelcomeTourPageView: View {
 
     private var heading: some View {
         VStack(alignment: .leading, spacing: 14) {
-            headingSymbol
+            WelcomeTourHeadingSymbol(systemImage: content.systemImage)
             Text(content.title)
                 .font(.largeTitle.weight(.bold))
                 .fixedSize(horizontal: false, vertical: true)
@@ -138,13 +106,17 @@ struct WelcomeTourPageView: View {
 }
 
 /// One point of a page: an icon, a title (or Markdown to type) and where to find it.
-private struct WelcomeTourPointRow: View {
+struct WelcomeTourPointRow: View {
     let point: WelcomeTourPoint
+    /// The largest text size the icon follows. A phone's page stops it at the largest standard size: in its 28-point
+    /// column a symbol of the accessibility sizes ran past the screen's left edge and over the title (2026-12-02).
+    var largestIconSize = DynamicTypeSize.accessibility5
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             Image(systemName: point.systemImage)
                 .font(.title3)
+                .dynamicTypeSize(...largestIconSize)
                 .foregroundStyle(.tint)
                 .frame(width: 28)
                 .accessibilityHidden(true)

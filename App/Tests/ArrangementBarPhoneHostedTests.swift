@@ -28,13 +28,13 @@ final class ArrangementBarPhoneHostedTests: XCTestCase {
     }
 
     /// The bar in a window of `width` points, laid out, with a picture of it written where `ARRANGEMENT_BAR_SHOTS` says.
-    private func lay(outAt width: CGFloat, named name: String) throws -> CGSize {
-        let controller = UIHostingController(rootView: bar().frame(width: width))
+    private func lay(outAt width: CGFloat, named name: String, textSize: DynamicTypeSize = .large) throws -> CGSize {
+        let controller = UIHostingController(rootView: bar().frame(width: width).environment(\.dynamicTypeSize, textSize))
         controller.view.backgroundColor = .systemBackground
-        let size = controller.sizeThatFits(in: CGSize(width: width, height: 400))
+        let size = controller.sizeThatFits(in: CGSize(width: width, height: 1_000))
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        let pictureSize = CGSize(width: width, height: 220)
+        let pictureSize = CGSize(width: width, height: max(220, size.height))
         window.frame = CGRect(origin: .zero, size: pictureSize)
         window.rootViewController = controller
         window.isHidden = false
@@ -54,6 +54,18 @@ final class ArrangementBarPhoneHostedTests: XCTestCase {
         // Two rows of at least 44 points on the phone; one row at an iPad's width.
         XCTAssertGreaterThan(phone.height, pad.height + 20)
         XCTAssertGreaterThanOrEqual(phone.height, 44 + 20 + 24)
+    }
+
+    /// At the largest accessibility text size the bar still fits a phone's width, every button on screen (measured without
+    /// the window's frame, which would hide a bar wider than the screen), and is no taller than at the largest standard
+    /// size: a bar over the drawing, it stops growing there.
+    func testAtTheLargestTextSizeTheBarFitsAPhone() throws {
+        let largest = try lay(outAt: 390, named: "phone-largest-text", textSize: .accessibility5)
+        let standardLargest = try lay(outAt: 390, named: "phone-xxxl-text", textSize: .xxxLarge)
+        XCTAssertEqual(largest.height, standardLargest.height, accuracy: 0.5)
+        let unframed = UIHostingController(rootView: bar().environment(\.dynamicTypeSize, .accessibility5))
+        let fitting = unframed.sizeThatFits(in: CGSize(width: 390, height: 1_000))
+        XCTAssertLessThanOrEqual(fitting.width, 390, "the bar fits the screen at the largest text size")
     }
 }
 #endif

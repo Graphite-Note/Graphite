@@ -26,6 +26,7 @@ struct BaseColumnsSheet: View {
     @State private var typedName = ""
     @State private var typedLimit = ""
     @FocusState private var isLimitFocused: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var isTable: Bool { model.selectedView?.type == .table }
 
@@ -82,14 +83,17 @@ struct BaseColumnsSheet: View {
     private func columnRow(_ property: BasePropertyIdentifier) -> some View {
         let choice = choices.first { choice in choice.property == property }
         let title = model.definition?.displayName(for: property) ?? property.defaultDisplayName
-        return HStack(spacing: 12) {
+        // At the accessibility text sizes the summary goes under the name: beside it, it broke "status" and "Summary" in two.
+        let rowLayout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
+        return rowLayout {
             Button {
                 typedName = model.definition?.displayNames[property] ?? ""
                 renamedColumn = property
             } label: {
                 Label(title, systemImage: choice?.systemImage ?? "text.alignleft").foregroundStyle(Color.primary)
             }
-            Spacer(minLength: 8)
+            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 8) }
             if isTable { summaryMenu(property, kind: choice?.kind ?? .text) }
         }
         .frame(minHeight: 44)

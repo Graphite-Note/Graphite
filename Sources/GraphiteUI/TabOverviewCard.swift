@@ -58,6 +58,7 @@ struct TabOverviewCard: View {
     @Environment(\.accent) private var accent
     @Environment(\.displayScale) private var displayScale
     @Environment(\.noteIcons) private var noteIcons
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var swipeOffset: CGFloat = 0
     @State private var cardWidth: CGFloat = 0
     @State private var closeCount = 0
@@ -86,7 +87,8 @@ struct TabOverviewCard: View {
                         Text(title)
                             .interfaceFont(.subheadline)
                             .fontWeight(isActive ? .semibold : .regular)
-                            .lineLimit(1)
+                            // A phone's card at the accessibility text sizes wraps the name: one line showed "Gar…".
+                            .lineLimit(swipesToClose && dynamicTypeSize.isAccessibilitySize ? 3 : 1)
                     }
                     .frame(maxWidth: .infinity)
                 }

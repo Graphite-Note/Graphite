@@ -83,6 +83,30 @@ private struct SettingsPickerTextSizeStyle: ViewModifier {
     }
 }
 
+/// The same for every picker of a phone's Settings pages that sets no style of its own: at the accessibility sizes Files
+/// and Links showed "Mov…Trash" and "Short…sible" (checked at the largest text size, 2026-12-02). The iPad and the Mac
+/// keep their menus.
+struct PhoneSettingsPagesPickerStyle: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// Whether the pickers open as a list of their own.
+    static func listsChoices(isPhone: Bool, dynamicTypeSize: DynamicTypeSize) -> Bool {
+        isPhone && dynamicTypeSize.isAccessibilitySize
+    }
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        if Self.listsChoices(isPhone: SettingsDevice.current == .phone, dynamicTypeSize: dynamicTypeSize) {
+            content.pickerStyle(.navigationLink)
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+}
+
 extension AppearanceMode {
     /// Apple's words for the three choices, as the system's Settings shows them.
     var phoneTitle: String {

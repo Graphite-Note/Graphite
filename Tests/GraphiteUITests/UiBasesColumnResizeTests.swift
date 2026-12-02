@@ -81,6 +81,14 @@ final class UiBasesColumnResizeTests: XCTestCase {
 
     // MARK: The width under the finger
 
+    /// A phone's rows grow with the text at the larger sizes, and never shrink below Obsidian's heights at the smaller ones.
+    func testRowsGrowWithTheTextButNeverShrink() {
+        XCTAssertEqual(BaseTableView.heightScale(textScale: 3.1), 3.1, accuracy: 0.001)
+        XCTAssertEqual(BaseTableView.heightScale(textScale: 1), 1)
+        XCTAssertEqual(BaseTableView.heightScale(textScale: 0.8), 1, "Smaller text keeps the standard heights.")
+        XCTAssertEqual(BaseTableView.heightScale(textScale: .nan), 1)
+    }
+
     func testDraggingTheEdgeWidensAndNarrowsTheColumnInWholePoints() {
         let author = BasePropertyIdentifier.note("author")
         XCTAssertEqual(BaseColumnResize(property: author, startWidth: 120, translation: 63.4, layoutDirection: .leftToRight).width, 183)

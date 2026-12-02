@@ -2,82 +2,121 @@
  * File: WelcomeTourPhoneCopy.swift
  * --------------------------------
  * Layer: UI
- * Description: The iPhone's own welcome tour, page by page: five short pages in plain words, each with a picture the app
- *              draws of the iPhone's screens, and nothing about Apple Pencil, recordings or a sidebar.
+ * Description: The iPhone's own welcome tour, page by page: what Graphite can do, in seven short pages of plain words,
+ *              each with a picture the app draws of the iPhone's screens, and nothing about Apple Pencil, recordings or a
+ *              sidebar.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 02/12/2026
  */
 
 import Foundation
 
-/// The iPhone's tour is written for someone who has never heard of Markdown or a vault, and each page fits one screen of
-/// a current iPhone at the standard text size. Every place named is named as the phone labels it (Find, New Note, Add,
-/// the three view buttons, Back), so a reader can find it. An expert's way in stays one line further (`>` in Find,
-/// Source).
+/// The iPhone's tour shows what Graphite can do, as the iPad's does, written for someone who has never heard of
+/// Markdown or a vault: plain files, writing, organizing, bases, finding, syncing and the rest, then how to start. Each
+/// page fits one screen of a current iPhone at the standard text size. Every place named is named as the phone labels
+/// it (Find, New Note, Add, Links, Back, Files, the book, the eye and `</>`), so a reader can find it.
 extension WelcomeTourCopy {
     static let phoneWelcome = WelcomeTourPageContent(
         systemImage: "note.text",
         title: "Welcome to Graphite",
-        summary: "Notes on your iPhone, kept as ordinary files that belong to you.",
+        summary: "Notes on your iPhone, kept as plain files in a folder that belongs to you.",
         points: [
-            WelcomeTourPoint(systemImage: "square.and.pencil", title: .words("Just start writing"),
-                             detail: "The round button at the bottom of the screen starts a new note."),
+            WelcomeTourPoint(systemImage: "doc.text", title: .words("Plain files"),
+                             detail: "Each note is a Markdown file in a folder called a vault. The Files app sees them too."),
             WelcomeTourPoint(systemImage: "lock.shield", title: .words("No account"),
-                             detail: "Your notes stay on this iPhone, or in iCloud Drive if you choose. Graphite never uploads them."),
+                             detail: "Notes stay on this iPhone, or in iCloud Drive if you choose. Graphite never uploads them."),
             WelcomeTourPoint(systemImage: "arrow.triangle.2.circlepath", title: .words("Works with Obsidian"),
-                             detail: "Already use Obsidian? Open its vault, and both apps share the same notes.")
+                             detail: "Open an Obsidian vault as it is, and both apps share the same notes.")
         ],
         pointLayout: .list,
         screenshots: [],
         phonePage: WelcomeTourPhonePage(picture: .note))
 
-    static let phoneVault = WelcomeTourPageContent(
-        systemImage: "folder",
-        title: "Your notes live in a folder",
-        summary: "Graphite keeps your notes in a folder called a vault. Each note is a file you can also see in the Files app.",
-        points: [
-            WelcomeTourPoint(systemImage: "icloud", title: .words("On this iPhone or in iCloud Drive"),
-                             detail: "A vault in iCloud Drive shows up on your iPad and Mac too. One on this iPhone stays here."),
-            WelcomeTourPoint(systemImage: "chevron.down.circle", title: .words("Switch vaults"),
-                             detail: "Tap the vault's name at the top of your files.")
-        ],
-        pointLayout: .list,
-        screenshots: [],
-        phonePage: WelcomeTourPhonePage(picture: .vault))
-
     static let phoneWriting = WelcomeTourPageContent(
-        systemImage: "eye",
-        title: "Read and write",
-        summary: "Tap the text to write. The three buttons at the top change how a note looks.",
+        systemImage: "square.and.pencil",
+        title: "Write",
+        summary: "Tap the text to write. The book, the eye and </> at the top change how the note looks.",
         points: [
-            WelcomeTourPoint(systemImage: "book", title: .words("Reading"), detail: "The finished note, with nothing to change by accident."),
-            WelcomeTourPoint(systemImage: "eye", title: .words("Live Preview"), detail: "Write, and see bold, lists and links as you type."),
-            WelcomeTourPoint(systemImage: "chevron.left.forwardslash.chevron.right", title: .words("Source"),
-                             detail: "The plain text of the file, for those who know Markdown."),
+            WelcomeTourPoint(systemImage: "eye", title: .words("Reading, Live Preview or Source"),
+                             detail: "The finished note; bold and lists drawn as you type; or the plain Markdown."),
+            WelcomeTourPoint(systemImage: "keyboard", title: .words("The bar above the keyboard"),
+                             detail: "Headings, bold, lists and links. Touch and hold it to choose its buttons."),
             WelcomeTourPoint(systemImage: "plus.circle.fill", title: .words("Add"),
-                             detail: "Above the keyboard: photos, a scan, a file, a table or a link to another note.")
+                             detail: "First on the bar: photos, a scan, a file, a link to a note, a table or a drawing.")
         ],
         pointLayout: .list,
         screenshots: [],
         phonePage: WelcomeTourPhonePage(picture: .writing))
 
+    static let phoneOrganizing = WelcomeTourPageContent(
+        systemImage: "folder",
+        title: "Organize",
+        summary: "Folders, tags and properties keep notes in order, and links tie them together.",
+        points: [
+            WelcomeTourPoint(systemImage: "number", title: .words("Folders and tags"),
+                             detail: "Put notes in folders, and tag them by typing # anywhere in a note."),
+            WelcomeTourPoint(systemImage: "list.bullet.rectangle", title: .words("Properties"),
+                             detail: "Add Property, under a note's title: a date, a status, an icon or a cover picture."),
+            WelcomeTourPoint(systemImage: "link", title: .words("Links and backlinks"),
+                             detail: "Type [[ to link to a note. Links, at the bottom, lists the notes that link here."),
+            WelcomeTourPoint(systemImage: "point.3.connected.trianglepath.dotted", title: .words("Graph"),
+                             detail: "See how your notes connect: the graph button sits at the top of your files.")
+        ],
+        pointLayout: .list,
+        screenshots: [],
+        phonePage: WelcomeTourPhonePage(picture: .organizing))
+
+    static let phoneBases = WelcomeTourPageContent(
+        systemImage: "tablecells",
+        title: "Bases",
+        summary: "A base is a table of your notes, made from their properties, that keeps itself up to date.",
+        points: [
+            WelcomeTourPoint(systemImage: "hand.tap", title: .words("Built by picking"),
+                             detail: "Filter, Sort and Columns choose which notes show and how. Nothing to type."),
+            WelcomeTourPoint(systemImage: "pencil", title: .words("Edit in the table"),
+                             detail: "Change a status or a date in a cell, and the note changes with it."),
+            WelcomeTourPoint(systemImage: "plus.circle.fill", title: .words("Make one"),
+                             detail: "Type > New Base in Find. It is an Obsidian .base file, so Obsidian shows it too.")
+        ],
+        pointLayout: .list,
+        screenshots: [],
+        phonePage: WelcomeTourPhonePage(picture: .bases))
+
     static let phoneFinding = WelcomeTourPageContent(
         systemImage: "magnifyingglass",
-        title: "Find any note",
-        summary: "Find, at the bottom of the screen, opens a note when you type a few letters of its name.",
+        title: "Find everything",
+        summary: "Find, at the bottom of the screen, opens a note from a few letters of its name.",
         points: [
-            WelcomeTourPoint(systemImage: "clock", title: .words("Recent notes first"),
-                             detail: "Before you type, Find lists today's note and the notes you opened last."),
-            WelcomeTourPoint(systemImage: "chevron.backward", title: .words("Back"),
-                             detail: "Back at the top returns to your files. Touch and hold it to see the notes you came from."),
-            WelcomeTourPoint(systemImage: "bolt", title: .words("Commands"),
-                             detail: "Type > first in Find to run a command instead, such as New Folder.")
+            WelcomeTourPoint(systemImage: "clock", title: .words("Today's note and recents"),
+                             detail: "Before you type, Find offers today's note and the notes you opened last."),
+            WelcomeTourPoint(systemImage: "text.magnifyingglass", title: .words("Search inside notes"),
+                             detail: "The search field under your files finds words in every note."),
+            WelcomeTourPoint(systemImage: "chevron.right", title: .words("Commands"),
+                             detail: "Type > first in Find to run a command, such as New Folder."),
+            WelcomeTourPoint(systemImage: "chevron.backward", title: .words("Back and Files"),
+                             detail: "Back goes to the note before, as in a browser; hold it to list them. The folder opens your files.")
         ],
         pointLayout: .list,
         screenshots: [],
         phonePage: WelcomeTourPhonePage(picture: .finding))
+
+    static let phoneSyncAndMore = WelcomeTourPageContent(
+        systemImage: "icloud",
+        title: "Sync and more",
+        summary: "Keep a vault in iCloud Drive and the same notes are on your iPad and Mac.",
+        points: [
+            WelcomeTourPoint(systemImage: "chevron.down.circle", title: .words("Several vaults"),
+                             detail: "Tap the vault's name at the top of your files to switch, or to open another."),
+            WelcomeTourPoint(systemImage: "puzzlepiece.extension", title: .words("Plugins"),
+                             detail: "Turn features on or off in Settings › Core Plugins, and add Obsidian community plugins."),
+            WelcomeTourPoint(systemImage: "doc.richtext", title: .words("PDFs and drawings"),
+                             detail: "Read and mark up PDFs, and add a drawing to a note when words are not enough.")
+        ],
+        pointLayout: .list,
+        screenshots: [],
+        phonePage: WelcomeTourPhonePage(picture: .vaults))
 
     static let phoneGettingStarted = WelcomeTourPageContent(
         systemImage: "checkmark.seal",

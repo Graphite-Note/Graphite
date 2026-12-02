@@ -27,6 +27,9 @@ struct BaseStarterView: View {
     @State private var tags: [BaseCountedChoice] = []
     @State private var properties: [BasePropertyChoice] = []
     @State private var isApplying = false
+    /// At the accessibility text sizes the rows leave their icons out, as Settings' lists do: a fixed 28-point slot let
+    /// the larger icons run into the names, and a slot as wide as them broke "Property" in two (checked 2026-12-02).
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         List {
@@ -126,7 +129,7 @@ struct BaseStarterView: View {
     private func choiceRow(_ title: String, systemImage: String, detail: String? = nil, choose: @escaping () -> Void) -> some View {
         Button(action: choose) {
             HStack(spacing: 12) {
-                Image(systemName: systemImage).foregroundStyle(.tint).frame(width: 28)
+                if !dynamicTypeSize.isAccessibilitySize { Image(systemName: systemImage).foregroundStyle(.tint).frame(width: 28) }
                 Text(title).foregroundStyle(Color.primary)
                 Spacer()
                 if let detail { Text(detail).font(.footnote).foregroundStyle(.secondary) }
@@ -140,7 +143,7 @@ struct BaseStarterView: View {
     private func countedRow(_ title: String, count: Int, systemImage: String, choose: @escaping () -> Void) -> some View {
         Button(action: choose) {
             HStack(spacing: 12) {
-                Image(systemName: systemImage).foregroundStyle(.secondary).frame(width: 28)
+                if !dynamicTypeSize.isAccessibilitySize { Image(systemName: systemImage).foregroundStyle(.secondary).frame(width: 28) }
                 Text(title).foregroundStyle(Color.primary).lineLimit(2)
                 Spacer()
                 Text(count == 1 ? "1 note" : "\(count.formatted()) notes").font(.footnote).foregroundStyle(.secondary).monospacedDigit()

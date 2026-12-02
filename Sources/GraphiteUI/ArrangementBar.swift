@@ -35,6 +35,9 @@ struct ArrangementBar<Controls: View>: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
+        // On a phone a bar, kept to the largest standard text size as the bottom bar is: at the accessibility sizes the hint
+        // alone took five lines over the drawing (checked in ArrangementBarPhoneHostedTests' picture, 2026-12-02).
+        .dynamicTypeSize(SettingsDevice.current == .phone ? ...DynamicTypeSize.xxxLarge : ...DynamicTypeSize.accessibility5)
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
     }

@@ -60,6 +60,7 @@ struct BaseCellInPlaceEditor: View {
     @State private var isNumberInvalid = false
     @State private var isCommitted = false
     @FocusState private var isFieldFocused: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(request: BaseEditRequest, editing: BaseInPlaceEditing) {
         self.request = request
@@ -70,6 +71,22 @@ struct BaseCellInPlaceEditor: View {
     }
 
     var body: some View {
+        // At the accessibility text sizes the editor scrolls: above the keyboard the popover cut the value choices off at
+        // its bottom edge (checked at the largest text size, 2026-12-02). Decided by the text size alone, not by the room
+        // left, so the keyboard coming up never rebuilds the field it is typing into.
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                ScrollView { editorWithTitle }.scrollBounceBehavior(.basedOnSize)
+            } else {
+                editorWithTitle
+            }
+        }
+        .frame(width: 320)
+        .task { await loadWrittenValue() }
+        .onDisappear(perform: commitOnClose)
+    }
+
+    private var editorWithTitle: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(request.displayName).font(.headline)
@@ -79,9 +96,6 @@ struct BaseCellInPlaceEditor: View {
             editor
         }
         .padding(16)
-        .frame(width: 320)
-        .task { await loadWrittenValue() }
-        .onDisappear(perform: commitOnClose)
     }
 
     @ViewBuilder private var editor: some View {

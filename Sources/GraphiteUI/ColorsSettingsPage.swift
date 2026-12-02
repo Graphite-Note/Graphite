@@ -119,7 +119,7 @@ struct ColorsSettingsPage: View {
                             #if canImport(UIKit)
                             .textInputAutocapitalization(.never)
                             #endif
-                        Text(color.hex).font(.caption.monospaced()).foregroundStyle(.secondary)
+                        PaletteColorHexText(hex: color.hex)
                         removeButton(for: color, from: $preferences.colorPalette)
                     }
                     if let problem = PaletteColorNames.problem(with: color, in: preferences.colorPalette) {
@@ -156,7 +156,7 @@ struct ColorsSettingsPage: View {
                         #if canImport(UIKit)
                         .textInputAutocapitalization(.never)
                         #endif
-                    Text(color.hex).font(.caption.monospaced()).foregroundStyle(.secondary)
+                    PaletteColorHexText(hex: color.hex)
                     removeButton(for: color, from: $preferences.highlighterPalette)
                 }
                 .contextMenu { moveButtons(for: color, in: $preferences.highlighterPalette) }
@@ -195,5 +195,19 @@ enum PaletteColorNames {
         var number = palette.count + 1
         while usedNames.contains("color-\(number)") { number += 1 }
         return "color-\(number)"
+    }
+}
+
+/// A palette color's hex code beside its name. A phone at the accessibility text sizes leaves it out, as the color well
+/// before the name shows the color and opens it: beside the name it cut "orange" to "ora…" and broke "#e93147" over three
+/// lines (checked at the largest text size, 2026-12-02).
+private struct PaletteColorHexText: View {
+    let hex: String
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        if !(dynamicTypeSize.isAccessibilitySize && SettingsDevice.current == .phone) {
+            Text(hex).font(.caption.monospaced()).foregroundStyle(.secondary)
+        }
     }
 }

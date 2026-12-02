@@ -20,6 +20,7 @@ struct EditorSettingsPage: View {
 
     private var vaultSettings: ObsidianSettings { vaultSettingsChanges.settings(of: workspace) }
     private var isPhone: Bool { SettingsDevice.current == .phone }
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// A setting stored in the vault's `.obsidian/app.json`.
     private func vaultSetting<Value>(_ keyPath: WritableKeyPath<ObsidianSettings, Value> & Sendable) -> Binding<Value> {
@@ -108,7 +109,9 @@ struct EditorSettingsPage: View {
                 NavigationLink {
                     KeyboardBarSettingsPage(preferences: preferences.keyboardBar)
                 } label: {
+                    // Without its icon at the accessibility text sizes, as Settings' own rows: beside it "Keyboard" broke in two.
                     Label("Keyboard Bar", systemImage: "keyboard")
+                        .labelStyle(SettingsRowLabelStyle(showsIcon: !dynamicTypeSize.isAccessibilitySize))
                 }
             } footer: {
                 Text("Choose and order the buttons above the keyboard. Touching and holding the bar opens this page too.")

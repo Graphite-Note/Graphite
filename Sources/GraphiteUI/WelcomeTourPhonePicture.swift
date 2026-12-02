@@ -2,216 +2,171 @@
  * File: WelcomeTourPhonePicture.swift
  * -----------------------------------
  * Layer: UI
- * Description: The pictures of the iPhone's welcome tour, drawn by the app as small copies of the phone's own screens
- *              (a note, the file list, the view buttons and the keyboard bar, Find), so they need no download, follow
- *              light and dark, and read sharp at any size.
+ * Description: The pictures of the iPhone's welcome tour, drawn by the app as small copies of the phone's own screens,
+ *              so they need no download, follow light and dark, and read sharp at any size; and the bars those screens
+ *              share (the note's top bar, the bottom bar, the view buttons).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 02/12/2026
  */
 
 import SwiftUI
 
-/// What one picture of the iPhone's tour shows.
-enum WelcomeTourPhonePicture {
+/// What one picture of the iPhone's tour shows: each is a screen of the phone as it is, with made-up notes.
+enum WelcomeTourPhonePicture: CaseIterable {
     case note
-    case vault
     case writing
+    case organizing
+    case bases
     case finding
+    case vaults
 
     /// What the picture shows, read by VoiceOver.
     var accessibilityDescription: String {
         switch self {
-        case .note: "A note with a checklist and a link, and below it Find and the round New Note button."
-        case .vault: "The list of files of a vault, its name at the top as a button."
-        case .writing: "The Reading, Live Preview and Source buttons, and the bar above the keyboard with Add first."
-        case .finding: "Find, with today's note and recent notes listed before anything is typed."
+        case .note: "A note with a checklist and links, Back and Files at the top left, and Find and New Note at the bottom."
+        case .writing: "A note being written, the Add menu open above the bar over the keyboard."
+        case .organizing: "A note with an icon above its title and its properties: tags, a status and a date."
+        case .bases: "A base of notes shown as a table, with Filter, Sort, Group and Columns above it."
+        case .finding: "Find, with recent notes and Today's Note listed before anything is typed."
+        case .vaults: "The vault's name at the top of the files, its menu open with the vaults and Manage Vaults."
         }
     }
 }
 
-/// One picture of the iPhone's tour: a card the size of a small phone screen, its words at a fixed size, as the words of a
-/// screenshot are. VoiceOver reads its description instead of its parts.
+/// One picture of the iPhone's tour: a card the shape of a part of the phone's screen, drawn at one size with its words
+/// at a fixed size, as a screenshot is, and scaled down as a whole where the page is narrower than that (an iPhone with
+/// Display Zoom is 320 points wide). VoiceOver reads its description instead of its parts.
 struct WelcomeTourPhonePictureView: View {
     let picture: WelcomeTourPhonePicture
 
-    static let size = CGSize(width: 300, height: 180)
+    /// The size the picture is drawn at, and its largest size on the page.
+    static let size = CGSize(width: 300, height: 200)
+    /// The room between the card's edge and its drawing.
+    static let inset: CGFloat = 12
 
     var body: some View {
-        content
-            .font(.system(size: 13))
-            .padding(14)
-            .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
-            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(.separator, lineWidth: 1) }
-            .shadow(color: .black.opacity(0.12), radius: 14, y: 6)
+        Color.clear
+            .aspectRatio(Self.size.width / Self.size.height, contentMode: .fit)
+            .frame(maxWidth: Self.size.width)
+            .overlay(alignment: .topLeading) {
+                GeometryReader { geometry in
+                    card.scaleEffect(geometry.size.width / Self.size.width, anchor: .topLeading)
+                }
+            }
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(picture.accessibilityDescription)
             .accessibilityAddTraits(.isImage)
     }
 
-    @ViewBuilder private var content: some View {
-        switch picture {
-        case .note: WelcomeTourPhoneNoteDrawing()
-        case .vault: WelcomeTourPhoneVaultDrawing()
-        case .writing: WelcomeTourPhoneWritingDrawing()
-        case .finding: WelcomeTourPhoneFindingDrawing()
+    private var card: some View {
+        Self.drawing(of: picture)
+            .padding(Self.inset)
+            .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
+            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(.separator, lineWidth: 1) }
+            .shadow(color: .black.opacity(0.12), radius: 14, y: 6)
+            // The words stay at the size the picture was drawn for, whatever the reader's text size.
+            .dynamicTypeSize(.large)
+    }
+
+    /// The drawing of a picture, its words at the size it is drawn for, without its card.
+    @ViewBuilder static func drawing(of picture: WelcomeTourPhonePicture) -> some View {
+        Group {
+            switch picture {
+            case .note: WelcomeTourPhoneNoteDrawing()
+            case .writing: WelcomeTourPhoneWritingDrawing()
+            case .organizing: WelcomeTourPhoneOrganizingDrawing()
+            case .bases: WelcomeTourPhoneBasesDrawing()
+            case .finding: WelcomeTourPhoneFindingDrawing()
+            case .vaults: WelcomeTourPhoneVaultsDrawing()
+            }
         }
+        .font(.system(size: 13))
+        .lineLimit(1)
     }
 }
 
-/// A note in Live Preview: Back, its title and the view buttons, a checklist and a link, and the bottom bar.
-private struct WelcomeTourPhoneNoteDrawing: View {
+/// A rounded bar of glass, as the phone's top and bottom bars draw their groups of buttons.
+struct WelcomeTourGlassGroup<Content: View>: View {
+    @ViewBuilder let content: Content
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 6) {
-                Image(systemName: "chevron.backward").fontWeight(.semibold).foregroundStyle(.tint)
-                Text("Weekend trip").fontWeight(.semibold)
-                Spacer(minLength: 0)
-                WelcomeTourViewButtonsDrawing(symbolSize: 11, buttonSize: CGSize(width: 26, height: 22))
-            }
-            Text("Packing list").font(.system(size: 15, weight: .bold)).padding(.top, 2)
-            checklistRow("Train tickets", isDone: true)
-            checklistRow("Rain jacket", isDone: false)
-            Text("Times are in \(Text("Train times").underline().foregroundStyle(.tint))").foregroundStyle(.secondary)
-            Spacer(minLength: 0)
-            WelcomeTourBottomBarDrawing()
-        }
-    }
-
-    private func checklistRow(_ words: String, isDone: Bool) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: isDone ? "checkmark.square.fill" : "square").foregroundStyle(isDone ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-            Text(words).strikethrough(isDone).foregroundStyle(isDone ? .secondary : .primary)
-        }
+        HStack(spacing: 2) { content }
+            .padding(.horizontal, 4)
+            .frame(height: 26)
+            .background(.fill.tertiary, in: Capsule())
     }
 }
 
-/// The file list: the vault's name as a button at the top, folders and notes under it.
-private struct WelcomeTourPhoneVaultDrawing: View {
+/// The note's top bar: Back and Files on the left, the book, the eye and `</>` with ••• on the right.
+struct WelcomeTourNoteTopBarDrawing: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Spacer(minLength: 0)
-                HStack(spacing: 4) {
-                    Text("My Notes").fontWeight(.semibold)
-                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 12).padding(.vertical, 5)
-                .background(.fill.tertiary, in: Capsule())
-                .overlay { Capsule().strokeBorder(.tint, lineWidth: 1.5) }
-                Spacer(minLength: 0)
+        HStack(spacing: 0) {
+            WelcomeTourGlassGroup {
+                Image(systemName: "chevron.backward").fontWeight(.semibold).frame(width: 22)
+                Image(systemName: "folder").frame(width: 22)
             }
-            row("folder", "Recipes", isFolder: true)
-            row("folder", "Trips", isFolder: true)
-            row("doc.text", "Shopping list", isFolder: false)
-            row("doc.text", "Ideas", isFolder: false)
-            Spacer(minLength: 0)
-            Label("In iCloud Drive", systemImage: "icloud").font(.system(size: 11)).foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            WelcomeTourGlassGroup {
+                WelcomeTourViewButtonsDrawing()
+                Image(systemName: "ellipsis").frame(width: 22)
+            }
         }
-    }
-
-    private func row(_ symbol: String, _ name: String, isFolder: Bool) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: symbol).foregroundStyle(isFolder ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary)).frame(width: 18)
-            Text(name)
-        }
+        .font(.system(size: 12, weight: .medium))
     }
 }
 
-/// The three view buttons with their names, and the bar above the keyboard with Add first.
-private struct WelcomeTourPhoneWritingDrawing: View {
-    var body: some View {
-        VStack(spacing: 10) {
-            WelcomeTourViewButtonsDrawing(symbolSize: 16, buttonSize: CGSize(width: 82, height: 32))
-            HStack(spacing: 0) {
-                ForEach(["Reading", "Live Preview", "Source"], id: \.self) { name in
-                    Text(name).font(.system(size: 11)).foregroundStyle(.secondary).frame(width: 82)
-                }
-            }
-            Spacer(minLength: 0)
-            HStack(spacing: 14) {
-                Label("Add", systemImage: "plus.circle.fill").fontWeight(.semibold).foregroundStyle(.tint)
-                Text("H").fontWeight(.semibold)
-                Image(systemName: "bold")
-                Image(systemName: "italic")
-                Image(systemName: "checklist")
-                Spacer(minLength: 0)
-                Image(systemName: "keyboard.chevron.compact.down").foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 14).frame(height: 38)
-            .background(.background, in: Capsule())
-            .overlay { Capsule().strokeBorder(.separator, lineWidth: 1) }
-            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.fill.tertiary).frame(height: 22)
-        }
-    }
-}
-
-/// Find before anything is typed: today's note and the recent notes, the field at the bottom.
-private struct WelcomeTourPhoneFindingDrawing: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Quick").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-            Label("Today's Note", systemImage: "calendar")
-            Text("Pinned and Recent").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).padding(.top, 2)
-            Label("Shopping list", systemImage: "clock")
-            Label("Weekend trip", systemImage: "clock")
-            Spacer(minLength: 0)
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                Text("Find").foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 14).frame(height: 34)
-            .background(.background, in: Capsule())
-            .overlay { Capsule().strokeBorder(.tint, lineWidth: 1.5) }
-        }
-        .labelStyle(WelcomeTourDrawingLabelStyle())
-    }
-}
-
-/// The book, the eye and `</>` as the note's navigation bar draws them, the eye chosen.
-private struct WelcomeTourViewButtonsDrawing: View {
-    let symbolSize: CGFloat
-    let buttonSize: CGSize
-
+/// The book, the eye and `</>` as the note's top bar draws them, the eye chosen.
+struct WelcomeTourViewButtonsDrawing: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(["book", "eye", "chevron.left.forwardslash.chevron.right"], id: \.self) { symbol in
                 Image(systemName: symbol)
-                    .font(.system(size: symbolSize, weight: .medium))
-                    .foregroundStyle(symbol == "eye" ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-                    .frame(width: buttonSize.width, height: buttonSize.height)
-                    .background { if symbol == "eye" { Capsule().fill(.tint) } }
+                    .foregroundStyle(symbol == "eye" ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    .frame(width: 26, height: 20)
+                    .background { if symbol == "eye" { Capsule().fill(.tint.opacity(0.18)) } }
             }
         }
-        .padding(2)
-        .background(.fill.tertiary, in: Capsule())
     }
 }
 
-/// Find and the round New Note button, as the bottom of the phone's screen draws them.
-private struct WelcomeTourBottomBarDrawing: View {
+/// The bottom of a note's screen: Links, the Find pill and New Note, tinted with the accent.
+struct WelcomeTourBottomBarDrawing: View {
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "link").frame(width: 30, height: 30).background(.background, in: Circle())
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass")
-                Text("Find")
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 12).frame(height: 30)
-            .background(.background, in: Capsule())
-            Image(systemName: "square.and.pencil").foregroundStyle(.white).frame(width: 30, height: 30).background(.tint, in: Circle())
+            Image(systemName: "link").frame(width: 28, height: 28).background(.fill.tertiary, in: Circle())
+            WelcomeTourFindPillDrawing(words: "Find")
+            Image(systemName: "square.and.pencil").foregroundStyle(.white).frame(width: 28, height: 28).background(.tint, in: Circle())
         }
+        .font(.system(size: 12))
     }
 }
 
-/// An icon and its words, the icon in the secondary color, as the lists of the phone draw them.
-private struct WelcomeTourDrawingLabelStyle: LabelStyle {
+/// A search field as a pill: the magnifying glass and its placeholder.
+struct WelcomeTourFindPillDrawing: View {
+    let words: String
+    var isFocused = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+            Text(words)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 10)
+        .frame(height: 28)
+        .background(.fill.tertiary, in: Capsule())
+        .overlay { if isFocused { Capsule().strokeBorder(.tint, lineWidth: 1.5) } }
+    }
+}
+
+/// An icon and its words, the icon in the secondary color, as the lists and menus of the phone draw them.
+struct WelcomeTourDrawingLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 8) {
             configuration.icon.foregroundStyle(.secondary).frame(width: 18)

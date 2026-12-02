@@ -20,13 +20,19 @@ struct CompletionPopupOverlay: View {
     let model: CompletionModel
     /// Over a phone's note that runs under the navigation bar, the height the bar covers (`PhoneDocumentUnderBars`).
     @Environment(\.phoneBarsCoveredInsets) private var phoneBarsCoveredInsets
+    /// The height of a row's line of text at the reader's text size: at the largest sizes a fixed 48-point row cut the
+    /// suggestion's name off at its top and bottom on a phone (checked 2026-12-02). The iPad and the Mac keep the fixed row.
+    @ScaledMetric(relativeTo: .body) private var scaledLineHeight = CompletionPopupPlacement.lineHeight
 
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .topLeading) {
                 if model.isVisible {
+                    let isPhone = SettingsDevice.current == .phone
                     let placement = CompletionPopupPlacement(caret: model.caretRect, paneSize: geometry.size, itemCount: model.items.count,
-                                                             fillsWidth: SettingsDevice.current == .phone, topInset: phoneBarsCoveredInsets.top)
+                                                             fillsWidth: isPhone, topInset: phoneBarsCoveredInsets.top,
+                                                             rowHeight: isPhone ? CompletionPopupPlacement.rowHeight(lineHeight: scaledLineHeight)
+                                                                                : CompletionPopupPlacement.rowHeight)
                     CompletionPopup(model: model, width: placement.frame.width, height: placement.frame.height)
                         .transition(.scale(scale: 0.94, anchor: placement.opensAbove ? .bottom : .top).combined(with: .opacity))
                         .offset(x: placement.frame.minX, y: placement.frame.minY)
@@ -49,28 +55,36 @@ struct CompletionPopupPlacement: Equatable {
     /// The space kept between the list, the cursor's line and the pane's edges.
     static let margin: CGFloat = 8
     static let gapToCaret: CGFloat = 6
-    /// A row's height and the list's padding.
+    /// A row's height at the standard text size, and the list's padding.
     static let rowHeight: CGFloat = 48
+    /// The part of a row the line of text takes at the standard size; the rest is the row's padding.
+    static let lineHeight: CGFloat = 22
+
+    /// A row's height when its line of text is `lineHeight` tall: the padding stays, the line grows with the text.
+    static func rowHeight(lineHeight scaledLineHeight: CGFloat) -> CGFloat { rowHeight - lineHeight + scaledLineHeight }
     static let padding: CGFloat = 8
 
     /// - Parameter fillsWidth: The phone's list, as wide as the pane less a margin on each side,
     ///   rather than a fixed width beside the cursor.
     /// - Parameter topInset: The height the phone's navigation bar covers over a note that runs under it
     ///   (`PhoneDocumentUnderBars`): the list never opens up under the bar.
-    init(caret: CGRect, paneSize: CGSize, itemCount: Int, fillsWidth: Bool = false, topInset: CGFloat = 0) {
+    /// - Parameter rowHeight: A row's height, larger than `rowHeight` at the larger text sizes. The list is never shorter
+    ///   than one row, and may grow past its usual largest height to show two.
+    init(caret: CGRect, paneSize: CGSize, itemCount: Int, fillsWidth: Bool = false, topInset: CGFloat = 0, rowHeight: CGFloat = Self.rowHeight) {
         let width = fillsWidth ? max(paneSize.width - 2 * Self.margin, Self.rowHeight) : CompletionPopup.width
-        let wholeHeight = min(CompletionPopup.maximumHeight, CGFloat(itemCount) * Self.rowHeight + Self.padding)
+        let largestHeight = max(CompletionPopup.maximumHeight, 2 * rowHeight + Self.padding)
+        let wholeHeight = min(largestHeight, CGFloat(itemCount) * rowHeight + Self.padding)
         let roomBelow = paneSize.height - Self.margin - (caret.maxY + Self.gapToCaret)
         let roomAbove = caret.minY - Self.gapToCaret - Self.margin - topInset
         let x = fillsWidth ? Self.margin : min(max(caret.minX - 12, Self.margin), max(paneSize.width - width - Self.margin, Self.margin))
         let height: CGFloat
         let y: CGFloat
         if wholeHeight <= roomBelow || (wholeHeight > roomAbove && roomBelow >= roomAbove) {
-            height = min(wholeHeight, max(roomBelow, Self.rowHeight))
+            height = min(wholeHeight, max(roomBelow, rowHeight))
             y = caret.maxY + Self.gapToCaret
             opensAbove = false
         } else {
-            height = min(wholeHeight, max(roomAbove, Self.rowHeight))
+            height = min(wholeHeight, max(roomAbove, rowHeight))
             y = caret.minY - Self.gapToCaret - height
             opensAbove = true
         }
@@ -87,6 +101,7 @@ struct CompletionPopup: View {
     @Environment(\.accent) private var accent
     static let width: CGFloat = 360
     static let maximumHeight: CGFloat = 280
+    private var isPhone: Bool { SettingsDevice.current == .phone }
     #if canImport(UIKit)
     private static let secondaryColor = Color(uiColor: .secondaryLabel)
     #else
@@ -119,7 +134,11 @@ struct CompletionPopup: View {
 
     private func row(_ item: CompletionItem, isSelected: Bool) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: item.systemImage).foregroundStyle(Self.secondaryColor).frame(width: 18)
+            // On a phone the icon takes its own width, which at the largest text sizes is more than 18 points: a fixed slot
+            // let it run over the name.
+            Image(systemName: item.systemImage).foregroundStyle(Self.secondaryColor)
+                .frame(width: isPhone ? nil : 18)
+                .frame(minWidth: isPhone ? 18 : nil)
             VStack(alignment: .leading, spacing: 1) {
                 Text(Self.highlightedTitle(item.title, highlights: item.titleHighlights, accent: accent)).lineLimit(1).foregroundStyle(Color.primary)
                 if let subtitle = item.subtitle {

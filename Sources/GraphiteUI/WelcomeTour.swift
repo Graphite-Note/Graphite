@@ -5,8 +5,8 @@
  * Description: The welcome tour that shows once on a device, and the pictures it asks for at launch.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 17/11/2026
+ * Version: 0.7
+ * Date: 02/12/2026
  */
 
 import SwiftUI
@@ -65,11 +65,20 @@ extension View {
 /// between them. Skip closes it from any page, and the last page's Get Started does too.
 struct WelcomeTour: View {
     let pages: [WelcomeTourPage]
+    /// Whether the tour is laid out for a phone: dots that share the footer's width, a footer that keeps its text size.
+    let isPhoneLayout: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accent) private var accent
     @Environment(AddOnLibrary.self) private var addOns: AddOnLibrary?
     /// The page in view, which the scroll position and the buttons both move.
     @State private var visiblePage: WelcomeTourPage?
+
+    /// - Parameter firstPage: The page shown first; the first of `pages` when nil.
+    init(pages: [WelcomeTourPage], isPhoneLayout: Bool = PencilToolbarStyle.isPhone, firstPage: WelcomeTourPage? = nil) {
+        self.pages = pages
+        self.isPhoneLayout = isPhoneLayout
+        _visiblePage = State(initialValue: firstPage)
+    }
 
     private var currentIndex: Int {
         visiblePage.flatMap { page in pages.firstIndex(of: page) } ?? 0
@@ -83,6 +92,7 @@ struct WelcomeTour: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if isPhoneLayout { phoneHeader }
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(pages) { page in
@@ -99,12 +109,8 @@ struct WelcomeTour: View {
             footer
         }
         .overlay(alignment: .topTrailing) {
-            if !isOnLastPage {
-                Button("Skip") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    // Kept to a size that stays clear of the page under it at the largest text sizes.
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    .padding(20)
+            if !isPhoneLayout && !isOnLastPage {
+                skipButton.padding(20)
             }
         }
         .tint(accent)
@@ -115,9 +121,35 @@ struct WelcomeTour: View {
         }
     }
 
-    /// Fits an iPhone's width: Back, a dot for each page and Next take about 350 points.
+    private var skipButton: some View {
+        Button("Skip") { dismiss() }
+            .keyboardShortcut(.cancelAction)
+            // Kept to a size that stays clear of the page under it at the largest text sizes.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    /// On a phone Skip has a row of its own above the pages, so a page that scrolls at a large text size passes under the
+    /// row's edge rather than under Skip and the status bar (seen at the largest text size, 2026-12-02). The last page
+    /// keeps the row, empty, so the page does not move up.
+    private var phoneHeader: some View {
+        HStack {
+            Spacer(minLength: 0)
+            skipButton
+                .frame(minWidth: 44, minHeight: 44)
+                .opacity(isOnLastPage ? 0 : 1)
+                .disabled(isOnLastPage)
+                .accessibilityHidden(isOnLastPage)
+        }
+        .padding(.horizontal, WelcomeTourPhonePageLayout.sideMargin)
+    }
+
+    /// Back, a dot for each page and Next, never wider than the screen. On a phone the dots share what Back and Next
+    /// leave them, up to 44 points each and down to the dot itself (seven dots get about 28 points on a 402-point iPhone,
+    /// 44 points tall), and Next's words shrink before they would widen the row. An iPhone on TestFlight showed why
+    /// (2026-12-02): five dots of a fixed 44 points made this row about 470 points wide, wider than any iPhone, so the
+    /// whole tour was laid out wider than the screen and cut off at both sides.
     private var footer: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: isPhoneLayout ? 8 : 12) {
             Button("Back", systemImage: "chevron.backward") { show(pageAt: currentIndex - 1) }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.bordered)
@@ -126,20 +158,28 @@ struct WelcomeTour: View {
                 .keyboardShortcut(.leftArrow, modifiers: [])
                 .opacity(currentIndex == 0 ? 0 : 1)
                 .disabled(currentIndex == 0)
-            Spacer(minLength: 0)
-            WelcomeTourPageDots(count: pages.count, currentIndex: currentIndex) { index in show(pageAt: index) }
-            Spacer(minLength: 0)
+            // The dots take the room between Back and Next, centered, so each dot's target grows to 44 points where there is room.
+            WelcomeTourPageDots(count: pages.count, currentIndex: currentIndex, isPhone: isPhoneLayout) { index in show(pageAt: index) }
+                .frame(maxWidth: .infinity)
             Button {
                 if isOnLastPage { dismiss() } else { show(pageAt: currentIndex + 1) }
             } label: {
-                Text(isOnLastPage ? "Get Started" : "Next").frame(minWidth: 72)
+                Text(isOnLastPage ? "Get Started" : "Next")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(minWidth: isPhoneLayout ? 64 : 72)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
+            // Laid out before the dots, so Get Started keeps its words whole (at 375 points and the largest text size the
+            // dots' share cut it to "Get Start…").
+            .layoutPriority(1)
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, isPhoneLayout ? WelcomeTourPhonePageLayout.sideMargin : 20)
         .padding(.vertical, 16)
+        // On a phone the row keeps the size of the largest standard text size, as Skip does: it has no room to grow.
+        .dynamicTypeSize(isPhoneLayout ? ...DynamicTypeSize.xxxLarge : ...DynamicTypeSize.accessibility5)
     }
 
     private func show(pageAt index: Int) {
@@ -153,12 +193,13 @@ struct WelcomeTour: View {
 private struct WelcomeTourPageDots: View {
     let count: Int
     let currentIndex: Int
+    let isPhone: Bool
     let showPage: (Int) -> Void
 
     var body: some View {
-        // On a phone each dot takes a finger in 44 points of height and as much width as the row leaves it (44 points for up
-        // to eight pages): a 7-point dot with 6 points around it was a 19-point target (the iPhone review of 2026-12-01).
-        let isPhone = PencilToolbarStyle.isPhone
+        // On a phone each dot takes a finger in 44 points of height and as much of the row's width as Back and Next leave
+        // it, at most 44 points: a 7-point dot with 6 points around it was a 19-point target (the iPhone review of
+        // 2026-12-01), and a fixed 44 points made the row wider than the screen (2026-12-02).
         HStack(spacing: isPhone ? 0 : 6) {
             ForEach(0..<count, id: \.self) { index in
                 Button { showPage(index) } label: {
@@ -166,7 +207,7 @@ private struct WelcomeTourPageDots: View {
                         .fill(index == currentIndex ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary))
                         .frame(width: index == currentIndex ? 20 : 7, height: 7)
                     if isPhone {
-                        dot.frame(width: max(index == currentIndex ? 26 : 13, count <= 8 ? 44 : 30), height: 44).contentShape(Rectangle())
+                        dot.frame(minWidth: index == currentIndex ? 22 : 9, maxWidth: 44, minHeight: 44).contentShape(Rectangle())
                     } else {
                         dot.contentShape(Rectangle().inset(by: -6))
                     }

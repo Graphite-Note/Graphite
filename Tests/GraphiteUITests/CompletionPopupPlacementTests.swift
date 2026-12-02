@@ -86,4 +86,19 @@ final class CompletionPopupPlacementTests: XCTestCase {
         let nearTop = CompletionPopupPlacement(caret: nearTopLine, paneSize: pane, itemCount: 4, fillsWidth: true, topInset: 101)
         XCTAssertFalse(nearTop.opensAbove)
     }
+
+    /// At the largest text sizes a phone's rows are taller: one suggestion gets a whole row, and two rows still fit where
+    /// the usual largest height holds fewer (a fixed 48-point row cut the name off, 2026-12-02).
+    func testRowsGrowWithTheTextSize() {
+        XCTAssertEqual(CompletionPopupPlacement.rowHeight(lineHeight: CompletionPopupPlacement.lineHeight), 48, "The standard row is unchanged.")
+        XCTAssertEqual(CompletionPopupPlacement.rowHeight(lineHeight: 68), 94, "The padding stays; the line grows.")
+        let pane = CGSize(width: 402, height: 900)
+        let line = CGRect(x: 20, y: 100, width: 2, height: 60)
+        let one = CompletionPopupPlacement(caret: line, paneSize: pane, itemCount: 1, fillsWidth: true, rowHeight: 94)
+        XCTAssertEqual(one.frame.height, 94 + 8)
+        let many = CompletionPopupPlacement(caret: line, paneSize: pane, itemCount: 9, fillsWidth: true, rowHeight: 150)
+        XCTAssertEqual(many.frame.height, 2 * 150 + 8, "Two rows, past the usual \(CompletionPopup.maximumHeight) points.")
+        let standard = CompletionPopupPlacement(caret: line, paneSize: pane, itemCount: 9, fillsWidth: true)
+        XCTAssertEqual(standard.frame.height, CompletionPopup.maximumHeight, "The standard size keeps its largest height.")
+    }
 }

@@ -138,6 +138,16 @@ struct NewItemPicker: View {
     let canTakePhoto: Bool
     let choose: (CreatableItem) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// A row's icon slot, which on a phone grows with the text: a fixed 24 points let the larger icons run into the names.
+    /// A minimum, so a wide symbol (Canvas) takes its own width.
+    @ScaledMetric(relativeTo: .body) private var scaledRowIconWidth: CGFloat = 24
+    private var rowIconWidth: CGFloat { isPhone ? scaledRowIconWidth : 24 }
+    private var isPhone: Bool { SettingsDevice.current == .phone }
+
+    /// On a phone at the accessibility text sizes the two large choices stack: side by side, half the sheet's width broke
+    /// "Markdown" and "Notebook" in the middle (checked at the largest text size, 2026-12-02).
+    private var stacksLargeChoices: Bool { dynamicTypeSize.isAccessibilitySize && SettingsDevice.current == .phone }
 
     var body: some View {
         let offered = CreatableItem.offered(firstKind: firstKind, isEnabled: isEnabled, canScanDocuments: canScanDocuments, canTakePhoto: canTakePhoto)
@@ -154,12 +164,13 @@ struct NewItemPicker: View {
 
     private func list(of offered: (large: [CreatableItem], others: [CreatableItem])) -> some View {
         VStack(spacing: 14) {
-            HStack(spacing: 12) {
+            let largeChoicesLayout = stacksLargeChoices ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+            largeChoicesLayout {
                 ForEach(offered.large) { item in largeChoice(item) }
             }
             VStack(spacing: 0) {
                 ForEach(Array(offered.others.enumerated()), id: \.element) { position, item in
-                    if position > 0 { Divider().padding(.leading, 52) }
+                    if position > 0 { Divider().padding(.leading, 28 + rowIconWidth) }
                     row(item)
                 }
             }
@@ -196,7 +207,8 @@ struct NewItemPicker: View {
         } label: {
             HStack(spacing: 14) {
                 Image(systemName: item.systemImage)
-                    .frame(width: 24)
+                    .frame(width: isPhone ? nil : 24)
+                    .frame(minWidth: isPhone ? scaledRowIconWidth : nil)
                     .foregroundStyle(.tint)
                 Text(item.title)
                 Spacer(minLength: 0)

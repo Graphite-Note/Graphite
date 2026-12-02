@@ -21,6 +21,7 @@ struct KeyboardBarSettingsPage: View {
     /// True where the page is a sheet of its own, opened by a long press on the bar.
     var showsDoneButton = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         List {
@@ -75,8 +76,11 @@ struct KeyboardBarSettingsPage: View {
         }
     }
 
+    /// At the accessibility text sizes the name stands alone, as in Settings' lists: beside the remove button, the icon and
+    /// the handle it broke "Undo" and "Heading" in the middle (checked at the largest text size, 2026-12-02).
     private func itemLabel(_ item: KeyboardBarItem) -> some View {
         Label(item.title, systemImage: item.systemImage)
+            .labelStyle(SettingsRowLabelStyle(showsIcon: !dynamicTypeSize.isAccessibilitySize))
     }
 }
 #endif

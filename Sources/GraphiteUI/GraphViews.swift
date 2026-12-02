@@ -234,12 +234,18 @@ struct VaultGraphView: View {
             Toggle("Tags", systemImage: "number", isOn: $showsTags)
                 .toggleStyle(.button)
                 .help(showsTags ? "Hide Tags" : "Show Tags")
+                .accessibilityShowsLargeContentViewer()
             Button("Show All", systemImage: "arrow.up.left.and.arrow.down.right") { fitRequest += 1 }
+                .accessibilityShowsLargeContentViewer()
             Button("Graph Settings", systemImage: "slider.horizontal.3") { showsSettings = true }
+                .accessibilityShowsLargeContentViewer()
                 .popover(isPresented: $showsSettings) { settings.modifier(GraphSettingsPhoneSheet(isEnabled: SettingsDevice.current == .phone)) }
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
+        // On a phone a bar, kept to the largest standard text size as the bottom bar is: at the accessibility sizes the
+        // three buttons left the filter field "Fi…" (checked 2026-12-02). A long press on a button shows it larger.
+        .dynamicTypeSize(SettingsDevice.current == .phone ? ...DynamicTypeSize.xxxLarge : ...DynamicTypeSize.accessibility5)
         .padding(12)
     }
 

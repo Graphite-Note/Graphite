@@ -865,6 +865,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             if buttons.draw { toolbarActions.draw = { [weak self] in self?.actions.draw?() } }
             if buttons.insertTemplate { toolbarActions.insertTemplate = { [weak self] in self?.actions.insertTemplate?() } }
             toolbarActions.keyboardBar = actions.keyboardBar
+            // The Add menu offers Base only while the Bases core plugin is on (`NoteAddMenuEntry.sections`).
+            toolbarActions.offersBase = actions.offersBase
             return toolbarActions
         }
 

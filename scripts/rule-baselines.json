@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "comment": "Counts of what the rules forbid; they only go down. Lower them with `python3 scripts/check-rules.py --record`. See Docs/solid/rewrite-foundations.md section 12.2.",
   "recordedOn": "2026-12-02",
-  "recordedAtRevision": "34ef2519 plus the working tree",
+  "recordedAtRevision": "6b4015e9 plus the working tree",
   "gates": {
     "ambient-time-and-randomness": 62,
     "app-storage-literals": 6,

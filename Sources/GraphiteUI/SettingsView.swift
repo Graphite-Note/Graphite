@@ -117,6 +117,7 @@ struct SettingsView: View {
             NavigationStack {
                 page
                     .formStyle(.grouped)
+                    .modifier(PhoneSettingsPagesPickerStyle())
                     #if canImport(UIKit)
                     // On a narrow screen a page goes back to the list with its back button, and Done is the list's: a
                     // Done on each page closed all of Settings when the person meant to go back.

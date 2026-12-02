@@ -136,4 +136,13 @@ final class PhoneMenusAndSettingsTests: XCTestCase {
         XCTAssertEqual(SettingsDevice.phone.text(onPhone: "phone", elsewhere: "other"), "phone")
         XCTAssertEqual(SettingsDevice.pad.text(onPhone: "phone", elsewhere: "other"), "other")
     }
+
+    /// At the accessibility text sizes a phone's Settings pages open a picker's choices as a list of their own, so a value
+    /// is never cut short beside its name ("Mov…Trash"); the iPad, the Mac and the standard sizes keep the menus.
+    func testSettingsPickersListTheirChoicesOnlyOnAPhoneAtTheAccessibilitySizes() {
+        XCTAssertTrue(PhoneSettingsPagesPickerStyle.listsChoices(isPhone: true, dynamicTypeSize: .accessibility5))
+        XCTAssertTrue(PhoneSettingsPagesPickerStyle.listsChoices(isPhone: true, dynamicTypeSize: .accessibility1))
+        XCTAssertFalse(PhoneSettingsPagesPickerStyle.listsChoices(isPhone: true, dynamicTypeSize: .xxxLarge))
+        XCTAssertFalse(PhoneSettingsPagesPickerStyle.listsChoices(isPhone: false, dynamicTypeSize: .accessibility5))
+    }
 }
