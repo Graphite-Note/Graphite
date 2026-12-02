@@ -188,8 +188,8 @@ final class NotePreviewDocumentInlineMarkupTests: XCTestCase {
         let prepared = ObsidianInlineMarkup.preparedForReading("Nerd font glyph \u{E005} here and \u{E000}secret\u{E001} tail", colorsEnabled: true, paletteHexByName: [:])
         // Each is escaped: the escape lead U+E009, then a stand-in the reading view's parser
         // turns back into the character as written.
-        XCTAssertEqual(prepared, "Nerd font glyph \u{E009}\u{E015} here and \u{E009}\u{E010}secret\u{E009}\u{E011} tail")
-        XCTAssertEqual(ReadingMarkers.original(ofStandIn: "\u{E015}"), "\u{E005}")
+        XCTAssertEqual(prepared, "Nerd font glyph \u{E009}\u{E025} here and \u{E009}\u{E020}secret\u{E009}\u{E021} tail")
+        XCTAssertEqual(ReadingMarkers.original(ofStandIn: "\u{E025}"), "\u{E005}")
         let markers: Set<Character> = [ReadingMarkers.colorStartMarker, ReadingMarkers.colorHexEndMarker, ReadingMarkers.colorEndMarker,
                                        ReadingMarkers.highlightStartMarker, ReadingMarkers.highlightEndMarker,
                                        ReadingMarkers.uncheckedTaskMarker, ReadingMarkers.checkedTaskMarker]

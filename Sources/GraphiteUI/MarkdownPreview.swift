@@ -2367,6 +2367,7 @@ struct ObsidianMarkdownParser: MarkupParser {
         var attributed = try AttributedStringMarkdownParser(baseURL: baseURL, syntaxExtensions: [.math]).attributedString(for: markdown)
         ReadingMarkerPunctuation.removingFrames(from: &attributed)
         Self.applyNoteColorMarkers(to: &attributed)
+        Self.applyFontScaleMarkers(to: &attributed)
         // Lines of an icon and a link stay on one line, cut with an ellipsis in a narrow column, as Notion's.
         for range in ReadingIconLinkLines.paragraphRanges(in: attributed) { attributed[range][TruncatedLinesAttribute.self] = true }
         let themeColors = themeColors, textSize = textSize
@@ -3880,6 +3881,16 @@ extension ObsidianMarkdownParser {
                      to: &attributed) { hex, range, text in
             guard let color = PlatformColor.noteBackground(hex: hex) else { return }
             text[range][RoundedRunBackgroundAttribute.self] = RoundedRunBackground(color: Color(color), cornerRadius: 3, horizontalPadding: 1)
+        }
+    }
+
+    /// The reading view's size markers (`<small>`, `<font size>`, a `font-size`): the run's font is scaled where it is
+    /// drawn, from the font of its block (a heading, a table cell; Textual patch 39), and a size in a size multiplies.
+    static func applyFontScaleMarkers(to attributed: inout AttributedString) {
+        applyMarkers(start: ReadingMarkers.fontScaleStartMarker, hexEnd: ReadingMarkers.colorHexEndMarker, end: ReadingMarkers.fontScaleEndMarker,
+                     to: &attributed) { scaleText, range, text in
+            let scale = Double(scaleText) ?? 1, runScales = text[range].runs.map { run in (run.range, run[FontScaleAttribute.self] ?? 1) }
+            for (runRange, runScale) in runScales { text[runRange][FontScaleAttribute.self] = runScale * scale }
         }
     }
 }

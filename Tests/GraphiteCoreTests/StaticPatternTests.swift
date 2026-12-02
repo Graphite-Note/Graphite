@@ -53,6 +53,7 @@ final class StaticPatternTests: XCTestCase {
         assertEveryCaseCompiles(ReadAloudDocumentPattern.self)
         assertEveryCaseCompiles(ReadAloudPronunciationsPattern.self)
         assertEveryCaseCompiles(ReadingInlineHTMLPattern.self)
+        assertEveryCaseCompiles(ReadingInlineHTMLStylePattern.self)
         assertEveryCaseCompiles(HTMLColorSpansPattern.self)
         assertEveryCaseCompiles(ReadingInlineMarkingPattern.self)
         assertEveryCaseCompiles(ReadingMathPreparationPattern.self)

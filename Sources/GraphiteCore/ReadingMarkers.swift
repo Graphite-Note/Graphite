@@ -5,8 +5,8 @@
  * Description: The private-use characters the reading-view rewrite puts into a note's text, and the escape for the note's own.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 28/11/2026
+ * Version: 0.4
+ * Date: 02/12/2026
  */
 
 import Foundation
@@ -34,6 +34,10 @@ package enum ReadingMarkers {
     /// colour's hex and `colorHexEndMarker`, and the end.
     package static let backgroundStartMarker: Character = "\u{E008}"
     package static let backgroundEndMarker: Character = "\u{E00E}"
+    /// Around text of the note in a smaller or larger font (`<small>`, `<font size>`, a `font-size` in a `style`):
+    /// the start, then the factor its font is scaled by and `colorHexEndMarker`, and the end.
+    package static let fontScaleStartMarker: Character = "\u{E00F}"
+    package static let fontScaleEndMarker: Character = "\u{E010}"
     /// Around a display formula that has equation numbers, kept as written with its `\tag`
     /// commands, which the reading view lays out itself.
     package static let numberedEquationStartMarker: Character = "\u{E00A}"
@@ -41,15 +45,14 @@ package enum ReadingMarkers {
     static let numberedEquationStartScalar: Unicode.Scalar = "\u{E00A}"
     static let numberedEquationEndScalar: Unicode.Scalar = "\u{E00B}"
 
-    /// The markers, U+E000 to U+E008 and U+E00A to U+E00E, and the escape lead, U+E009. A note's own character in
-    /// this range, such as an icon-font
-    /// glyph, is escaped, so it is not turned into a checkbox or a color that deletes the
-    /// text after it.
-    private static let escapedScalarValues: ClosedRange<UInt32> = 0xE000...0xE00E
+    /// The markers, U+E000 to U+E008 and U+E00A to U+E010, and the escape lead, U+E009. A note's own character in
+    /// this range, such as an icon-font glyph, is escaped, so it is not turned into a checkbox or a color that
+    /// deletes the text after it.
+    private static let escapedScalarValues: ClosedRange<UInt32> = 0xE000...0xE010
     package static let escapeLead: Unicode.Scalar = "\u{E009}"
     /// A character `escapedScalarValues.lowerBound + n` is written as the lead, then the
-    /// scalar `standInOffset` above it. Stand-ins follow a lead only when written here.
-    private static let standInOffset: UInt32 = 0x10
+    /// scalar `standInOffset` above it, past the last marker. Stand-ins follow a lead only when written here.
+    private static let standInOffset: UInt32 = 0x20
 
     /// `text` with each character in the marker range written as the escape lead followed
     /// by a stand-in; `original(ofStandIn:)` gives the character back.

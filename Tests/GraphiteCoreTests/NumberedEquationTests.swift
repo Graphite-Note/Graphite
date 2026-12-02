@@ -133,6 +133,6 @@ final class NumberedEquationTests: XCTestCase {
     func testMarkerCharactersWrittenInANoteAreNotReadAsAFormula() {
         let prepared = ObsidianInlineMarkup.preparedForReading("\u{E00A}x \\tag{1}\u{E00B}", colorsEnabled: false, paletteHexByName: [:])
         XCTAssertNil(ReadingMathPreparation.numberedEquation(aloneIn: prepared))
-        XCTAssertEqual(prepared, "\u{E009}\u{E01A}x \\tag{1}\u{E009}\u{E01B}")
+        XCTAssertEqual(prepared, "\u{E009}\u{E02A}x \\tag{1}\u{E009}\u{E02B}")
     }
 }

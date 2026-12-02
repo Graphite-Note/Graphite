@@ -64,6 +64,12 @@ struct WithInlineStyle<Content: View>: View {
     for run in attributedString.runs {
       var attributes = AttributeContainer()
 
+      // Graphite patch 39: a scaled run's font first, so the styles below build on it.
+      if let scale = run[FontScaleAttribute.self] {
+        if let font = run.font { attributes.font = font }
+        FontScaleProperty(scale).apply(in: &attributes, environment: environment)
+      }
+
       if let intent = run.inlinePresentationIntent {
         if intent.contains(.code) {
           style.code.apply(in: &attributes, environment: environment)

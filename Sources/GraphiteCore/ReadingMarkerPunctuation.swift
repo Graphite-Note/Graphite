@@ -32,6 +32,7 @@ package enum ReadingMarkerPunctuation {
         ReadingMarkers.highlightStartMarker, ReadingMarkers.highlightEndMarker,
         ReadingMarkers.underlineStartMarker, ReadingMarkers.underlineEndMarker, ReadingMarkers.lineBreakMarker,
         ReadingMarkers.backgroundStartMarker, ReadingMarkers.backgroundEndMarker,
+        ReadingMarkers.fontScaleStartMarker, ReadingMarkers.fontScaleEndMarker,
     ].compactMap { marker in marker.unicodeScalars.first })
 
     /// `markdown` with `frame` before and after each inline marker.

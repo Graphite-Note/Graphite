@@ -256,6 +256,30 @@ final class MarkdownBlockRuleTests: XCTestCase {
         XCTAssertEqual(prepared("```html\n<br><!-- keep -->\n```"), "```html\n<br><!-- keep -->\n```")
     }
 
+    /// HUNT-399: a table made smaller with HTML showed its tags in Graphite.
+    func testHTMLThatSizesOrColorsTextIsMarkedNotPrinted() {
+        func prepared(_ markdown: String) -> String {
+            ObsidianInlineMarkup.preparedForReading(markdown, colorsEnabled: false, paletteHexByName: [:])
+        }
+        let scaleStart = ReadingMarkers.fontScaleStartMarker, scaleValueEnd = ReadingMarkers.colorHexEndMarker, scaleEnd = ReadingMarkers.fontScaleEndMarker
+        let colorStart = ReadingMarkers.colorStartMarker, colorHexEnd = ReadingMarkers.colorHexEndMarker, colorEnd = ReadingMarkers.colorEndMarker
+        XCTAssertEqual(prepared("| <span style=\"font-size:12px\">a</span> | b |\n| - | - |"), "| \(scaleStart)0.75\(scaleValueEnd)a\(scaleEnd) | b |\n| - | - |")
+        XCTAssertEqual(prepared("<font size=\"1\" color=\"#FF0000\">x</font>"), "\(scaleStart)0.625\(scaleValueEnd)\(colorStart)#ff0000\(colorHexEnd)x\(colorEnd)\(scaleEnd)")
+        // A colour span of the Notion importer's keeps a size given beside its colour.
+        XCTAssertEqual(prepared("<span style=\"color:#e03e3e; font-size: 0.8em\">x</span>"),
+                       "\(scaleStart)0.8\(scaleValueEnd)\(colorStart)#e03e3e\(colorHexEnd)x\(colorEnd)\(scaleEnd)")
+        XCTAssertEqual(prepared("<span style=\"color: var(--color-red)\">themed</span> <span class=\"x\">plain</span>"), "themed plain")
+        XCTAssertEqual(prepared("<div style=\"font-size: 80%\">one line</div>"), "\(scaleStart)0.8\(scaleValueEnd)one line\(scaleEnd)")
+        // An unclosed tag is hidden, and a blank line closes every tag.
+        XCTAssertEqual(prepared("<small>open\n\nnext</small>"), "open\n\nnext")
+        // A wrapper alone on its line before a blank line is hidden, as Obsidian draws it as a section of its own.
+        XCTAssertEqual(prepared("<div style=\"font-size: 80%\">\n\n| a | b |\n| - | - |\n\n</div>"), "\n\n| a | b |\n| - | - |\n\n")
+        // A `<div>` opening an HTML block over several lines stays as written: Markdown is not read in it.
+        XCTAssertEqual(prepared("<div>\n**Not bold**\n</div>"), "<div>\n**Not bold**\n</div>")
+        XCTAssertEqual(prepared("`<small>code</small>` <small>text</small>"), "`<small>code</small>` \(scaleStart)0.833\(scaleValueEnd)text\(scaleEnd)")
+        XCTAssertEqual(prepared("<pre>kept</pre> <spanner>kept</spanner>"), "<pre>kept</pre> <spanner>kept</spanner>")
+    }
+
     // MARK: Callout fold keys
 
     func testCalloutsWithTheSameTypeAndTitleAreCountedInOrder() {
