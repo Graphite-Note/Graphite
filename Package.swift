@@ -61,9 +61,8 @@ let package = Package(
                 // The Obsidian plugin runtime's page, scripts and vendored libraries, copied as
                 // one folder so the page's relative script paths keep working.
                 // The theme resolver's default variables and probe script (`ThemeTokenResolver`).
-                // The course starter's bases and template (`CourseStarter`).
                 // The release history the What's New page shows (`ReleaseHistory.bundledForThisDevice`).
-                resources: [.copy("Resources/CommunityPluginRuntime"), .copy("Resources/ThemeResolver"), .copy("Resources/CourseStarter"), .copy("Resources/ReleaseNotes.md")],
+                resources: [.copy("Resources/CommunityPluginRuntime"), .copy("Resources/ThemeResolver"), .copy("Resources/ReleaseNotes.md")],
                 // SwiftUI's VideoPlayer (`EmbeddedMediaPlayer`) subclasses AVKit's AVPlayerView. `import AVKit` only
                 // hints AVKit to the linker, which drops it as no symbol of it is named, and `_AVKit_SwiftUI` does not
                 // load it on macOS 27.2: without this link the Swift runtime aborts as it builds the player (HUNT-398).

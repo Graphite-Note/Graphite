@@ -19,7 +19,7 @@ enum PhoneCommandWording {
     private static let titles: [String: String] = [
         "search": "Search Inside Notes", "new-note": "New Note", "new-notebook": "New Notebook", "new-folder": "New Folder",
         "settings": "Settings", "vaults": "Switch Vault", "collapse-folders": "Collapse All Folders", "filter-files": "Filter Files by Name",
-        "new-base": "New Base", "insert-base": "Insert Base", "new-course": "New Course Page with Bases", "new-canvas": "New Canvas",
+        "new-base": "New Base", "insert-base": "Insert Base", "new-canvas": "New Canvas",
         "back": "Back", "forward": "Forward",
         "new-tab": "New Tab", "close-tab": "Close Tab", "close-other-tabs": "Close Other Tabs", "next-tab": "Next Tab",
         "previous-tab": "Previous Tab", "show-tab-overview": "Show All Tabs", "reopen-tab": "Reopen Closed Tab",

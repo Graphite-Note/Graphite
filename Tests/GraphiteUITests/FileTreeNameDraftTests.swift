@@ -102,10 +102,9 @@ final class FileTreeNameDraftTests: XCTestCase {
         XCTAssertNotNil(draft.problem(typed: "other"))
     }
 
-    /// A notebook keeps its sheet, which chooses its paper, and a course its sheet, which makes its page.
-    func testANotebookAndACourseAreNotNamedInARow() {
+    /// A notebook keeps its sheet, which chooses its paper.
+    func testANotebookIsNotNamedInARow() {
         XCTAssertNil(FileTreeCreatableKind(.notebook))
-        XCTAssertNil(FileTreeCreatableKind(.course))
         XCTAssertEqual(FileTreeCreatableKind(.base), .base)
     }
 }

@@ -52,8 +52,8 @@ extension VaultIndex: BaseVaultLookup {
     }
 }
 
-/// The vault's files and index as a base reads them, for work that runs a base away from its pane (Calendar Copy, the
-/// course starter): it builds the base's model, so its holder need not know the index (Docs/solid/rewrite-foundations.md
+/// The vault's files and index as a base reads them, for work that runs a base away from its pane (Calendar Copy): it
+/// builds the base's model, so its holder need not know the index (Docs/solid/rewrite-foundations.md
 /// section 3.3 rule 3).
 struct BaseVaultAccess: Sendable {
     let store: VaultStore

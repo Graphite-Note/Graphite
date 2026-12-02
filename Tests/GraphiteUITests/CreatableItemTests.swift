@@ -53,12 +53,6 @@ final class CreatableItemTests: XCTestCase {
         XCTAssertEqual(withCamera.others, [.document(.canvas), .document(.base), .dailyNote, .pictureFromPhotos, .takePhoto, .importFiles, .importFromNotion, .folder])
     }
 
-    /// 2026-12-01: a New menu offering Course read as a kind of document; a course page is made from the palette only.
-    func testNoNewMenuOffersACourse() {
-        let offered = CreatableItem.offered(firstKind: .note, isEnabled: { _ in true }, canScanDocuments: true, canTakePhoto: true, isEditable: { _ in true })
-        XCTAssertFalse((offered.large + offered.others).contains(.document(.course)))
-    }
-
     func testImageFromPhotosNeedsNoPluginAndNoCamera() {
         let offered = CreatableItem.offered(firstKind: .notebook, isEnabled: { _ in false }, canScanDocuments: false, canTakePhoto: false, isEditable: { _ in true })
         XCTAssertTrue(offered.others.contains(.pictureFromPhotos))

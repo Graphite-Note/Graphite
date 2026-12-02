@@ -14,7 +14,7 @@ import Foundation
 import GraphiteCore
 
 /// What the file tree can name in a row of its own: a new note, base, canvas or folder. A notebook keeps its sheet,
-/// where its paper is chosen, and a course its sheet, which makes the course's page from its starter.
+/// where its paper is chosen.
 enum FileTreeCreatableKind: Equatable {
     case note, base, canvas, folder
 
@@ -23,7 +23,7 @@ enum FileTreeCreatableKind: Equatable {
         case .note: self = .note
         case .base: self = .base
         case .canvas: self = .canvas
-        case .notebook, .course: return nil
+        case .notebook: return nil
         }
     }
 

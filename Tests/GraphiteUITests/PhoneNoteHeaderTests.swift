@@ -37,7 +37,7 @@ final class PhoneNoteHeaderTests: XCTestCase {
 
     func testOnlyThePhonesPlainNewNoteIsMadeAtOnceAndNamedInItsTitle() {
         XCTAssertTrue(NewNoteNaming.namesInTitle(.note, device: .phone))
-        for kind in [CreationKind.notebook, .base, .canvas, .course] {
+        for kind in [CreationKind.notebook, .base, .canvas] {
             XCTAssertFalse(NewNoteNaming.namesInTitle(kind, device: .phone), "\(kind) keeps its own sheet")
         }
         XCTAssertFalse(NewNoteNaming.namesInTitle(.note, device: .pad))

@@ -28,8 +28,6 @@ struct CreationRequest: Identifiable {
 
 enum CreationKind: String, Identifiable {
     case note, notebook, base, canvas
-    /// A course page made from Graphite's course starter (`Docs/Bases-relations-todo.md`, section 4).
-    case course
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -37,7 +35,6 @@ enum CreationKind: String, Identifiable {
         case .notebook: "New Notebook"
         case .base: "New Base"
         case .canvas: "New Canvas"
-        case .course: "New Course"
         }
     }
     /// What the new file is called when no name is typed; the file name is then made different
@@ -45,7 +42,6 @@ enum CreationKind: String, Identifiable {
     var untitledName: String {
         switch self {
         case .notebook: "Untitled Notebook"
-        case .course: "Untitled Course"
         case .note, .base, .canvas: "Untitled"
         }
     }
