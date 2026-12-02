@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-02 18:57
+
+- Fixed [iPhone]: Going Back to the file list closes the note or picture you leave, so it no longer opens at every launch or comes back when you go Back from the next note.
+- Fixed: Text and tables made smaller with HTML, as in Obsidian, show without their tags in Live Preview and Reading, and a table written in HTML is drawn as a table.
+- Changed: "New Course" is gone from the command palette too.
+
 ### 2026-12-02 11:59
 
 - Added [iPhone]: A note's name shows above its properties in every view; tap it in Live Preview to rename the note, and links follow.
