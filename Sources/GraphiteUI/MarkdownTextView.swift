@@ -53,14 +53,22 @@ final class MarkdownTextView: UITextView {
     var usesReadableLineLength = true { didSet { setNeedsLayout() } }
     /// The readable column's width: Graphite's, or the vault theme's line width.
     var readableColumnWidth: CGFloat = MarkdownTextView.readableColumnWidth { didSet { if readableColumnWidth != oldValue { setNeedsLayout() } } }
-    /// The note's name above the text, drawn by a label the text is inset below.
+    /// The note's name above the text, drawn by a label the text is inset below, or by the phone's editable title
+    /// (`MarkdownTextViewInlineTitle`).
     var inlineTitle: (text: String, font: UIFont, color: UIColor)? {
         didSet {
             guard inlineTitle?.text != oldValue?.text || inlineTitle?.font != oldValue?.font || inlineTitle?.color != oldValue?.color else { return }
-            updateInlineTitleLabel()
+            updateInlineTitleView()
         }
     }
-    private var inlineTitleLabel: UILabel?
+    /// Makes the inline title a field that renames the note (the phone's Live Preview and Source mode); nil keeps a label.
+    var inlineTitleRenaming: InlineTitleRenaming? { didSet { inlineTitleRenamingDidChange(hadRenaming: oldValue != nil) } }
+    /// Return in the editable title: the cursor goes to the start of the note's text.
+    var moveToTextFromTitle: (() -> Void)?
+    /// The label or the editable title (`InlineTitleEditor`) showing `inlineTitle`.
+    var inlineTitleView: UIView?
+    /// A touch reached the note's text, not a rendered block: the phone's open property row goes calm.
+    var didTouchText: (() -> Void)?
     /// A row under the inline title, the phone's Add Property under a new note's title (`MarkdownTextViewTitleAccessory`).
     var titleAccessory: UIViewController? { didSet { titleAccessoryDidChange(from: oldValue) } }
     var titleAccessoryHeight: CGFloat = 0 { didSet { if titleAccessoryHeight != oldValue { setNeedsLayout() } } }
@@ -70,7 +78,7 @@ final class MarkdownTextView: UITextView {
     /// The phone's glass bars over the text and whether a scroll hid the bottom one (`MarkdownTextViewPhoneBars.swift`).
     var phoneBars = PhoneBarsOverText() { didSet { if phoneBars != oldValue { applyPhoneBarsInsets(previousTop: oldValue.covered.top) } } }
     static let topInset: CGFloat = 32
-    private static let inlineTitleSpacing: CGFloat = 20
+    static let inlineTitleSpacing: CGFloat = 20
     var didLayout: ((MarkdownTextView) -> Void)?
     /// Runs before the view takes a new width, while the old layout still says what is at its top.
     var willChangeWidth: (() -> Void)?
@@ -108,7 +116,10 @@ final class MarkdownTextView: UITextView {
         // Only a touch on the text itself lets the note start editing. A touch on a rendered
         // block (the properties, a callout) belongs to the block; counting it let SwiftUI's
         // focus system hand the note the keyboard a moment later, its cursor in the YAML.
-        if let hitView, event?.type == .touches, !isOverlay(hitView) { lastTouchUptime = Self.currentUptime }
+        if let hitView, event?.type == .touches, !isOverlay(hitView) {
+            lastTouchUptime = Self.currentUptime
+            didTouchText?()
+        }
         return hitView
     }
 
@@ -131,7 +142,7 @@ final class MarkdownTextView: UITextView {
         var placedView = view
         while let superview = placedView.superview, superview !== self { placedView = superview }
         guard placedView.superview === self else { return false }
-        if placedView is UIControl { return true }
+        if placedView is UIControl || placedView is InlineTitleEditor { return true }
         // A hosting controller's view: SwiftUI puts responders of its own between the view
         // and its controller, and the chain reaches a view again after the controller.
         var responder = placedView.next
@@ -154,11 +165,12 @@ final class MarkdownTextView: UITextView {
         isEditingRequested = false
     }
 
-    private struct InlineTitleMeasure: Equatable {
+    struct InlineTitleMeasure: Equatable {
         let text: NSAttributedString
         let width: CGFloat
     }
-    private var measuredInlineTitle: (key: InlineTitleMeasure, height: CGFloat)?
+    /// The label's height at the last width, so a scroll does not measure it again on every frame.
+    var measuredInlineTitle: (key: InlineTitleMeasure, height: CGFloat)?
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -166,21 +178,7 @@ final class MarkdownTextView: UITextView {
             ? max(Self.minimumHorizontalInset, (bounds.width - readableColumnWidth) / 2)
             : Self.minimumHorizontalInset
         var topInset = placePageHeader(defaultTop: Self.topInset)
-        if let inlineTitleLabel {
-            let titleWidth = max(bounds.width - 2 * horizontalInset - 2 * textContainer.lineFragmentPadding, 1)
-            // Measured again only when the title, its font or the width changes, not on every
-            // frame of a scroll.
-            let titleKey = InlineTitleMeasure(text: inlineTitleLabel.attributedText ?? NSAttributedString(string: inlineTitleLabel.text ?? ""), width: titleWidth)
-            let titleHeight: CGFloat
-            if let measuredInlineTitle, measuredInlineTitle.key == titleKey {
-                titleHeight = measuredInlineTitle.height
-            } else {
-                titleHeight = ceil(inlineTitleLabel.sizeThatFits(CGSize(width: titleWidth, height: .greatestFiniteMagnitude)).height)
-                measuredInlineTitle = (titleKey, titleHeight)
-            }
-            inlineTitleLabel.frame = CGRect(x: horizontalInset + textContainer.lineFragmentPadding, y: topInset, width: titleWidth, height: titleHeight)
-            topInset += titleHeight + Self.inlineTitleSpacing
-        }
+        topInset = placeInlineTitle(at: topInset, horizontalInset: horizontalInset)
         topInset = placeTitleAccessory(at: topInset, horizontalInset: horizontalInset)
         // Room below the last line, so the end of a note scrolls up to the middle (EditorRoomBelowText).
         let bottomInset = EditorRoomBelowText.height(forVisibleHeight: bounds.height)
@@ -298,24 +296,6 @@ final class MarkdownTextView: UITextView {
         setNeedsLayout()
     }
 
-    private func updateInlineTitleLabel() {
-        guard let inlineTitle else {
-            inlineTitleLabel?.removeFromSuperview()
-            inlineTitleLabel = nil
-            setNeedsLayout()
-            return
-        }
-        let label = inlineTitleLabel ?? UILabel()
-        label.text = inlineTitle.text
-        label.font = inlineTitle.font
-        label.textColor = inlineTitle.color
-        label.numberOfLines = 0
-        label.accessibilityTraits = .header
-        if label.superview == nil { addSubview(label) }
-        inlineTitleLabel = label
-        setNeedsLayout()
-    }
-
     /// The width available to a rendered block inside the text column.
     var contentColumnWidth: CGFloat {
         bounds.width - textContainerInset.left - textContainerInset.right - 2 * textContainer.lineFragmentPadding
@@ -357,6 +337,9 @@ final class MarkdownTextView: UITextView {
     }
 
     override var keyCommands: [UIKeyCommand]? {
+        // While the inline title (a subview) has the keyboard this view is only on its responder chain: its commands
+        // would edit the note's text at its saved selection.
+        guard isFirstResponder else { return super.keyCommands }
         var keyCommands = (super.keyCommands ?? []) + editorKeyCommands
         if completion?.isVisible != true, markedTextRange == nil {
             // Shift-Return breaks the line without a new list item, as Obsidian's Shift-Enter does.
@@ -426,6 +409,8 @@ final class MarkdownTextView: UITextView {
         where action == selector {
             guard let combination = Self.systemFormatShortcuts[command], keyCommandTable.isBound(command, to: combination) else { return false }
         }
+        // Only for this view's own paste: the inline title's Paste of an image would otherwise land in the note.
+        if action == #selector(paste(_:)) && !isFirstResponder { return false }
         if action == #selector(paste(_:)) && UIPasteboard.general.hasImages && insertAttachment != nil { return true }
         return super.canPerformAction(action, withSender: sender)
     }

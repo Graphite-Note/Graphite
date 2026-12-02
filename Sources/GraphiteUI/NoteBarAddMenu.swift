@@ -1,24 +1,25 @@
 /**
- * File: NoteReadingAddMenu.swift
- * ------------------------------
+ * File: NoteBarAddMenu.swift
+ * --------------------------
  * Layer: UI
- * Description: The phone's Add button in the reading view's navigation bar: the keyboard bar's Add menu, whose entries
- *              switch the note to editing and add at its end; and what runs an Add entry from there or from a `/` list.
+ * Description: The phone's Add button in the note's navigation bar, in every view: the keyboard bar's Add menu, whose
+ *              entries add at the cursor, or at the note's end, switching a read note to editing; and what runs an Add
+ *              entry from there or from a `/` list.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 02/12/2026
  */
 
 import SwiftUI
 import Observation
 import GraphiteCore
 
-/// Add while reading on a phone: the same one-level menu as the keyboard bar's Add button
-/// (`NoteAddMenuEntry.sections`), so photos, files, a scan, a link, a table or a drawing are one
-/// tap away without first switching to editing. Choosing an entry switches the note to editing,
-/// with what it adds at the note's end.
-struct NoteReadingAddMenu: View {
+/// Add in the note's navigation bar on a phone: the same one-level menu as the keyboard bar's Add button
+/// (`NoteAddMenuEntry.sections`), so photos, files, a scan, a link, a table or a drawing are one tap away in every view.
+/// It shows in Reading, Live Preview and Source alike, so the view control beside it never moves when the view changes
+/// (it came and went with the reading view before the iPhone review of 2026-12-02).
+struct NoteBarAddMenu: View {
     let runner: NoteAddEntryRunner
 
     var body: some View {
@@ -26,7 +27,7 @@ struct NoteReadingAddMenu: View {
             ForEach(Array(NoteAddMenuEntry.sections(for: runner.actions).enumerated()), id: \.offset) { _, entries in
                 Section {
                     ForEach(entries, id: \.title) { entry in
-                        Button(entry.title, systemImage: entry.systemImage) { runner.performFromReadingView(entry) }
+                        Button(entry.title, systemImage: entry.systemImage) { runner.performFromNoteBar(entry) }
                     }
                 }
             }
@@ -34,11 +35,26 @@ struct NoteReadingAddMenu: View {
             Label("Add", systemImage: "plus")
         }
         .menuOrder(.fixed)
-        .accessibilityHint("Adds photos, files, a scan, a link, a table, a base or a drawing at the end of the note.")
+        .accessibilityHint("Adds photos, files, a scan, a link, a table, a base or a drawing at the cursor, or at the end of the note.")
     }
 }
 
-/// Runs an entry of the phone's Add menu for one note, from a `/` list or the reading view: a
+/// Where an entry of the navigation bar's Add menu adds.
+enum NoteBarAddPlace: Equatable {
+    /// At the cursor, as the keyboard bar's Add does: the note is being typed in, or the cursor was put in it.
+    case cursor
+    /// At the note's end, in the view it is in: written, but no cursor was put in it yet.
+    case end
+    /// At the note's end, after a switch from the reading view to editing.
+    case endAfterSwitchingToEditing
+
+    static func place(viewMode: NoteViewMode, isTyping: Bool, hasPlacedCursor: Bool) -> NoteBarAddPlace {
+        guard viewMode != .reading else { return .endAfterSwitchingToEditing }
+        return isTyping || hasPlacedCursor ? .cursor : .end
+    }
+}
+
+/// Runs an entry of the phone's Add menu for one note, from a `/` list or the navigation bar: a
 /// picker of the pane, or a link or a table inserted as the keyboard bar's Add inserts them.
 @MainActor
 struct NoteAddEntryRunner {
@@ -58,11 +74,28 @@ struct NoteAddEntryRunner {
         })
     }
 
+    /// From the navigation bar's Add, in any view (`NoteBarAddPlace`).
+    func performFromNoteBar(_ entry: NoteAddMenuEntry) {
+        switch NoteBarAddPlace.place(viewMode: session.viewMode, isTyping: session.isTyping, hasPlacedCursor: session.hasPlacedCursor) {
+        case .endAfterSwitchingToEditing: performFromReadingView(entry)
+        case .end: addAtTheEnd(entry)
+        case .cursor:
+            perform(entry)
+            // The link's suggestions list the vault's notes under the keyboard's cursor.
+            if entry == .linkToNote { session.startsEditingWhenShown = true }
+        }
+    }
+
     /// From the reading view, where no cursor shows: the note switches to editing with the cursor
     /// at its end, so what the entry adds lands there, where it can be changed at once, as an
-    /// inserted template does. A link starts on a line of its own, the keyboard up.
+    /// inserted template does.
     func performFromReadingView(_ entry: NoteAddMenuEntry) {
         session.viewMode = editingMode == .source ? .source : .livePreview
+        addAtTheEnd(entry)
+    }
+
+    /// Adds at the note's end, the cursor there. A link starts on a line of its own, the keyboard up.
+    private func addAtTheEnd(_ entry: NoteAddMenuEntry) {
         session.requestSelection(NSRange(location: (session.text as NSString).length, length: 0))
         guard entry == .linkToNote else { return perform(entry) }
         let linkEdit = Self.linkAtTheEndEdit(in: session.text as NSString)
@@ -84,7 +117,7 @@ struct NoteAddEntryRunner {
     }
 }
 
-/// Takes back the empty `[[]]` the reading view's Link to Note wrote at the note's end once its link suggestions close
+/// Takes back the empty `[[]]` the navigation bar's Link to Note wrote at the note's end once its link suggestions close
 /// with no note chosen (Escape, a tap elsewhere): the brackets were written before the editor showed, and a person who
 /// changed their mind would find them saved. It waits for the suggestions to open first, and removes the brackets only
 /// while the note still ends with them as written.

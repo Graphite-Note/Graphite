@@ -30,6 +30,24 @@ final class WorkspaceDeepLinksTests: XCTestCase {
         return vault.resolvingSymlinksInPath()
     }
 
+    /// iPhone review, 2026-12-02: a link to the note already selected changed no selection, so the phone, with its file
+    /// list in front, never showed the note. Each link that opens a file now asks for it to be shown.
+    func testAnOpenLinkToTheNoteAlreadySelectedStillAsksForTheNoteToBeShown() async throws {
+        let vault = try makeVault(files: ["Start here.md": "The first note.", "Other.md": "Another note."])
+        let workspace = device.makeWorkspace()
+        try await workspace.openFolderAsVault(vault)
+        await workspace.open(try VaultPath("Start here.md"))
+        let selection = workspace.selection
+        let requests = workspace.linkedFileShowRequest
+
+        await workspace.handle(try XCTUnwrap(URL(string: "graphite://open?file=Start%20here")))
+
+        XCTAssertEqual(workspace.selection, selection, "The note was already selected: the selection does not change.")
+        XCTAssertEqual(workspace.linkedFileShowRequest, requests + 1)
+        await workspace.handle(try XCTUnwrap(URL(string: "graphite://open?file=Missing")))
+        XCTAssertEqual(workspace.linkedFileShowRequest, requests + 1, "A link that opens nothing asks for nothing to be shown.")
+    }
+
     func testReadLinkToAMissingFileDoesNotReadTheNoteThatIsOpen() async throws {
         let vault = try makeVault(files: ["Open.md": "The note that is already open."])
         let workspace = device.makeWorkspace()

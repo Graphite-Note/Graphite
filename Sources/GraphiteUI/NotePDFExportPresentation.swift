@@ -73,7 +73,11 @@ struct NotePDFPaletteCommands<Content: View>: View {
         content(commands + NotePresentationPaletteCommand.commands(hasNoteInFront: hasNoteInFront, action: notePresentation, shortcuts: shortcuts))
     }
 
-    private var commands: [PaletteCommand] {
+    private var commands: [PaletteCommand] { Self.commands(hasNoteInFront: hasNoteInFront, export: notePDFExport, shortcuts: shortcuts) }
+
+    /// Export as PDF and Print while a note is in front and the window can export (`export` is nil outside the window's
+    /// `.notePDFExport(...)` scope, where the palette would list neither).
+    static func commands(hasNoteInFront: Bool, export notePDFExport: NotePDFExportAction?, shortcuts: VaultKeyboardShortcuts) -> [PaletteCommand] {
         guard hasNoteInFront, let notePDFExport else { return [] }
         return [PaletteCommand(id: "export-pdf", command: .exportToPDF, systemImage: "doc.richtext") { notePDFExport.start(nil, .save) },
                 PaletteCommand(id: "print-file", command: .printNote, systemImage: "printer") { notePDFExport.start(nil, .print) }]

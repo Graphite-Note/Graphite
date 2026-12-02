@@ -4,7 +4,7 @@ tags:
 ---
 # Library and list
 
-The sidebar shows your files in one of two ways. Switch with the two buttons at the top of the sidebar, **Show Files As** List or Library, or in Settings › Appearance › **Show Files As**.
+The sidebar shows your files in one of two ways. Switch with the two buttons at the top of the sidebar, **Show Files As** List or Library, or in Settings › Appearance › **Show Files As** (on iPhone, Settings › Theme and Fonts).
 
 ## List
 

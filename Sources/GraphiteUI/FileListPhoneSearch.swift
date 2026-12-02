@@ -1,0 +1,152 @@
+/**
+ * File: FileListPhoneSearch.swift
+ * -------------------------------
+ * Layer: UI
+ * Description: The phone's file list has one search field, at its bottom: as the words are typed it lists the files and
+ *              folders whose names match ("Names"), then the notes whose text does ("In Notes"). The name filter that
+ *              stood above the list reads the field's words.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 02/12/2026
+ */
+
+import SwiftUI
+import GraphiteCore
+
+/// What the phone's search field asks of names (iPhone review, 2026-12-02: two fields, Filter by Name above the list and
+/// Search Inside Notes below it, became one).
+enum PhoneSearchNames {
+    /// Names listed before "Show All".
+    static let shownCount = 5
+    /// Names listed at most, once all are asked for.
+    static let maximumCount = 200
+
+    /// The words names are matched against: the query as typed, or nothing when it uses an operator (`tag:`, `path:`,
+    /// `[status:draft]`, a `-` before a word), which asks the text search alone.
+    static func nameText(for query: String) -> String {
+        let trimmed = query.trimmingCharacters(in: .whitespaces)
+        let terms = trimmed.split(separator: " ").map(String.init)
+        let usesOperator = terms.contains { term in term.hasPrefix("-") || SearchNoResultsAdvice.isOperatorTerm(term) || term == "OR" }
+        return usesOperator ? "" : trimmed
+    }
+}
+
+/// Gives the file tree's name filter the search field's words on a phone, whose list has no filter field of its own.
+/// Elsewhere the filter keeps its own field and nothing changes.
+struct PhoneSearchNamesFollowing: ViewModifier {
+    let isEnabled: Bool
+    let query: String
+    let filter: FileTreeFilter
+
+    func body(content: Content) -> some View {
+        content.onChange(of: query, initial: true) { _, query in
+            guard isEnabled else { return }
+            let nameText = PhoneSearchNames.nameText(for: query)
+            if filter.text != nameText { filter.text = nameText }
+        }
+    }
+}
+
+/// The files and folders whose names match the search's words, above the notes whose text does. A file opens as a result
+/// does (the list's selection); a folder shows in the file tree.
+struct PhoneNameMatchesSection: View {
+    let filter: FileTreeFilter
+    /// A file's name as the list shows it (a note without `.md`).
+    let displayName: @MainActor (VaultPath) -> String
+    let revealFolder: @MainActor (VaultPath) -> Void
+    @State private var showsAll = false
+    @Environment(\.accent) private var accent
+
+    var body: some View {
+        if let result = filter.result, result.matchCount > 0 {
+            let entries = result.matchedEntries(limit: showsAll ? PhoneSearchNames.maximumCount : PhoneSearchNames.shownCount)
+            Section {
+                ForEach(entries, id: \.path) { entry in row(entry, matching: result.text) }
+                if !showsAll && result.matchCount > PhoneSearchNames.shownCount {
+                    Button("Show All \(min(result.matchCount, PhoneSearchNames.maximumCount)) Names") {
+                        withAnimation(GraphiteMotion.animation(for: .control)) { showsAll = true }
+                    }
+                    .frame(minHeight: 44)
+                    .selectionDisabled()
+                }
+            } header: {
+                Text("Names")
+            }
+            .onChange(of: result.text) { showsAll = false }
+        }
+    }
+
+    @ViewBuilder private func row(_ entry: VaultEntry, matching text: String) -> some View {
+        if entry.isDirectory {
+            FolderSearchResultRow(folder: entry.path) { revealFolder(entry.path) } menu: { EmptyView() }
+        } else {
+            HStack(spacing: 8) {
+                FileTreeRowIcon(symbol: entry.listSymbol, isFolder: false)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(FileTreeFilterHighlight.highlighted(displayName(entry.path), matching: text, accent: accent))
+                        .lineLimit(1).interfaceFont(.body)
+                    if !entry.path.parent.rawValue.isEmpty {
+                        Text(entry.path.parent.rawValue).interfaceFont(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+            }
+            .tag(entry.path)
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
+/// Tells a tap on the search field's × from the person emptying the field: UIKit's field takes the keyboard when its ×
+/// is tapped while it rests, so clearing a search left on screen raised the keyboard and the operators (iPhone review,
+/// 2026-12-02). A query emptied while the field rests, or within `interval` of the field taking the keyboard, is the ×:
+/// the keyboard goes down again.
+struct SearchClearButtonTap {
+    /// Longer than UIKit takes between the × and the keyboard, shorter than any typing that empties the field.
+    static let interval = Duration.milliseconds(400)
+    private(set) var isFocused = false
+    private var focusGainedTime: Duration?
+    private var clearedWhileRestingTime: Duration?
+
+    /// The field took or let go of the keyboard at `time`. True when the keyboard should go down: the field took it
+    /// just after its × emptied it.
+    mutating func focusChanged(to isFocused: Bool, at time: Duration) -> Bool {
+        self.isFocused = isFocused
+        defer { clearedWhileRestingTime = nil }
+        guard isFocused else { return false }
+        focusGainedTime = time
+        return clearedWhileRestingTime.map { clearedTime in time - clearedTime <= Self.interval } ?? false
+    }
+
+    /// The query changed at `time`. True when the keyboard should go down: the × emptied it just as the field took it.
+    mutating func queryChanged(from oldQuery: String, to newQuery: String, at time: Duration) -> Bool {
+        guard !oldQuery.isEmpty, newQuery.isEmpty else { return false }
+        guard isFocused else {
+            clearedWhileRestingTime = time
+            return false
+        }
+        return focusGainedTime.map { gainedTime in time - gainedTime <= Self.interval } ?? false
+    }
+}
+
+/// On a phone, × empties the search without raising the keyboard, and the search operators are folded each time the field
+/// lets go of the keyboard, so the next search starts with them behind their "Search Operators…" row.
+struct PhoneSearchClearing: ViewModifier {
+    let isEnabled: Bool
+    let query: String
+    let isSearchFocused: FocusState<Bool>.Binding
+    @Binding var isOperatorListOpen: Bool
+    let clock: any ApplicationClock
+    @State private var clearTap = SearchClearButtonTap()
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: isSearchFocused.wrappedValue) { _, isFocused in
+                if !isFocused { isOperatorListOpen = false }
+                if clearTap.focusChanged(to: isFocused, at: clock.now), isEnabled { isSearchFocused.wrappedValue = false }
+            }
+            .onChange(of: query) { oldQuery, newQuery in
+                if clearTap.queryChanged(from: oldQuery, to: newQuery, at: clock.now), isEnabled { isSearchFocused.wrappedValue = false }
+            }
+    }
+}

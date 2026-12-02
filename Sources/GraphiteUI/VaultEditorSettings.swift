@@ -20,7 +20,10 @@ import GraphiteCore
 extension WorkspaceModel {
     var usesReadableLineLength: Bool { vaultSettings.usesReadableLineLength ?? preferences.usesReadableLineLength }
 
-    var showsInlineTitle: Bool { vaultSettings.showsInlineTitle ?? preferences.showsInlineTitle }
+    /// Always on the phone, where the inline title is the note's name and where it is renamed (`InlineTitleVisibility`).
+    var showsInlineTitle: Bool {
+        InlineTitleVisibility.isShown(settingShowsIt: vaultSettings.showsInlineTitle ?? preferences.showsInlineTitle, device: .current)
+    }
 
     var usesSpellChecking: Bool { vaultSettings.usesSpellChecking ?? preferences.usesSpellChecking }
 

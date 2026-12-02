@@ -41,8 +41,10 @@ struct PhoneVaultTitleButton<MenuItems: View>: View {
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
-        // The title keeps its size, as the system's titles do, past the largest standard text size.
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        // The title keeps its size, as the system's titles and the other bars' buttons do, past the largest standard text
+        // size: grown to the first accessibility size it ran under Settings, which covered the start of the vault's name
+        // (iPhone review, 2026-12-02).
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityLabel(vaultName.map { name in "Vault, \(name)" } ?? "Choose a vault")
         .accessibilityHint("Switches to another vault")
         .accessibilityIdentifier("phoneVaultTitleButton")

@@ -84,7 +84,7 @@ struct SettingsView: View {
                     Label("General", systemImage: "gearshape").tag(SettingsPage.general)
                     Label("Editor", systemImage: "pencil.line").tag(SettingsPage.editor)
                     Label("Files and Links", systemImage: "folder").tag(SettingsPage.filesAndLinks)
-                    Label("Appearance", systemImage: "paintbrush").tag(SettingsPage.appearance)
+                    Label(SettingsPage.appearancePageTitle(on: .current), systemImage: "paintbrush").tag(SettingsPage.appearance)
                     if Self.offersKeyboardShortcuts {
                         Label("Keyboard Shortcuts", systemImage: "keyboard").tag(SettingsPage.keyboardShortcuts)
                     }
@@ -375,15 +375,17 @@ private struct AppearanceSettingsPage: View {
                 Text("Used for links, checkboxes, selections, and buttons. Until you choose one here, Graphite uses the accent color set for this vault in Obsidian. An accent too light to read on white is darkened in light appearance, and one too dark to read on black is lightened in dark appearance. Purple matches Obsidian's default.")
                     .formFooterAlignment()
             }
-            Section {
-                Toggle("Show Inline Title", isOn: workspace.binding(vaultOption: \.showsInlineTitle, deviceOption: \.showsInlineTitle, changes: vaultSettingsChanges))
-            } header: {
-                Text("Interface")
-            } footer: {
-                Text(SettingsDevice.current.text(
-                    onPhone: "Shows the note's name as a large title above its text. " + SettingsDevice.sharedWithObsidian,
-                    elsewhere: "Shows the note's file name as a large title above its content, with its extension when Files and Links › Show File Extensions is on. Stored in the vault's .obsidian/app.json, as Obsidian does; before a vault sets it, and while no vault is open, the choice made on this device applies."))
-                    .formFooterAlignment()
+            // The phone always shows the note's name above its text, where it is renamed (`InlineTitleVisibility`).
+            if SettingsDevice.current != .phone {
+                Section {
+                    Toggle("Show Inline Title", isOn: workspace.binding(vaultOption: \.showsInlineTitle, deviceOption: \.showsInlineTitle,
+                                                                       changes: vaultSettingsChanges))
+                } header: {
+                    Text("Interface")
+                } footer: {
+                    Text("Shows the note's file name as a large title above its content, with its extension when Files and Links › Show File Extensions is on. Stored in the vault's .obsidian/app.json, as Obsidian does; before a vault sets it, and while no vault is open, the choice made on this device applies.")
+                        .formFooterAlignment()
+                }
             }
             if workspace.store != nil {
                 FontSettingsSection(workspace: workspace)
@@ -393,7 +395,7 @@ private struct AppearanceSettingsPage: View {
             }
             if isPhone { AppIconAndFilesSections(library: preferences.library) }
         }
-        .navigationTitle("Appearance")
+        .navigationTitle(SettingsPage.appearancePageTitle(on: .current))
     }
 }
 

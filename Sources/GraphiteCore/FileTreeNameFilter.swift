@@ -236,6 +236,24 @@ public struct FileTreeNameFilterResult: Sendable, Equatable {
         index.positionsByPath[path].map { position in isMatched[position] } ?? false
     }
 
+    /// The folders and files that matched, at most `limit`: those whose name starts with the text first, then the others,
+    /// each group in the tree's order. A list of names, as the phone's search lists them above the text of notes.
+    public func matchedEntries(limit: Int) -> [VaultEntry] {
+        guard limit > 0 else { return [] }
+        let foldedText = VaultNameMatching.folded(text)
+        var leading: [VaultEntry] = [], others: [VaultEntry] = []
+        for position in index.entries.indices where isMatched[position] {
+            let entry = index.entries[position]
+            if VaultNameMatching.folded(VaultNameMatching.filteredName(of: entry)).hasPrefix(foldedText) {
+                leading.append(entry)
+                if leading.count == limit { break }
+            } else if leading.count + others.count < limit {
+                others.append(entry)
+            }
+        }
+        return Array((leading + others).prefix(limit))
+    }
+
     /// The folders a match is inside, which the tree shows expanded.
     public var foldersAboveMatches: Set<VaultPath> {
         Set(folderPositionsAboveMatches.map { position in index.entries[position].path })

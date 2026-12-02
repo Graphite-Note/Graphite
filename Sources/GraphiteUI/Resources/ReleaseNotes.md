@@ -2,6 +2,20 @@
 
 ## 1.0.3
 
+### 2026-12-02 11:59
+
+- Added [iPhone]: A note's name shows above its properties in every view; tap it in Live Preview to rename the note, and links follow.
+- Changed [iPhone]: New Note opens a note called "Untitled" at once, with its name selected so you can type over it.
+- Changed [iPhone]: Properties look calm until you tap a row, and Edit Order in a property's menu lets you rearrange them.
+- Changed [iPhone]: Add sits in the note's top bar in every view, the keyboard bar's buttons stay where they are with Checklist on its first page (hold Undo for Redo), and the bottom bar comes back at the end of a note.
+- Changed [iPhone]: The file list has one search field that lists matching names and then matching notes, its tabs show the chosen tab's name, and tapping a property lists its values.
+- Changed [iPhone]: Find has a Cancel button and closes with a swipe down, a search ends with "Search inside notes", and the commands of the note in front come first.
+- Changed [iPhone]: Headings no longer fill the screen at the largest text sizes, and a base opened as a file is named without ".base".
+- Fixed: Switching from Live Preview or Source to Reading keeps your place in the note.
+- Fixed: Export as PDF and Print are listed in the command palette when a note is open.
+- Fixed [iPhone]: The Undo bar leaves after a few seconds, clearing a search no longer raises the keyboard, a link to the note already selected opens it, and the Files button scrolls the list to the open note.
+- Fixed [iPhone]: At large text sizes the Settings button no longer covers the vault's name, the ••• menu no longer breaks words, and Find's first heading and the Outline tab are no longer cut off.
+
 ### 2026-12-02 02:20
 
 - Fixed [iPhone]: The welcome tour fits the screen again on every iPhone and text size, and once more shows what Graphite can do (writing, organizing, bases, finding, sync and more), with pictures of the iPhone's own screens.

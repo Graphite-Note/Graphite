@@ -34,15 +34,18 @@ enum PaletteRanking {
 
     /// The commands whose names match `query` with the match, best first; with nothing typed, every command: the ones used
     /// most and lately first, then the ones the older list of recent commands holds, then the rest in their own order.
+    /// With a `context` (the phone's `>`), nothing typed lists first the commands for what is in front, as `PaletteCommandContext`
+    /// groups them, and each group by use. A typed query ranks as before.
     static func orderedCommands(_ commands: [PaletteCommand], matching query: String, legacyRecentIdentifiers: [String], frecency: Frecency,
-                                at date: Date) -> [(command: PaletteCommand, match: FuzzyMatcher.Match?)] {
+                                at date: Date, context: PaletteCommandContext? = nil) -> [(command: PaletteCommand, match: FuzzyMatcher.Match?)] {
         let trimmedQuery = query.trimmingCharacters(in: .whitespaces)
         if trimmedQuery.isEmpty {
             let legacyRecent = legacyRecentIdentifiers.compactMap { identifier in commands.first { command in command.id == identifier } }
             let others = commands.filter { command in !legacyRecentIdentifiers.contains(command.id) }
             let baseOrder = legacyRecent + others
             let byIdentifier = Dictionary(baseOrder.map { command in (command.id, command) }, uniquingKeysWith: { first, _ in first })
-            return frecency.ordered(baseOrder.map(\.id), at: date).compactMap { identifier in byIdentifier[identifier] }
+            let groups = context?.groups(of: baseOrder.map(\.id)) ?? [baseOrder.map(\.id)]
+            return groups.flatMap { identifiers in frecency.ordered(identifiers, at: date) }.compactMap { identifier in byIdentifier[identifier] }
                 .map { command -> (command: PaletteCommand, match: FuzzyMatcher.Match?) in (command, nil) }
         }
         let matched = commands.enumerated().compactMap { position, command in

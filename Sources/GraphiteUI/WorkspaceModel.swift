@@ -75,8 +75,8 @@ final class WorkspaceModel {
     var pendingMove: PendingMove?
     /// A deletion waiting for confirmation ("Confirm file deletion").
     var pendingDeletion: VaultPath?
-    /// What the file list can take back, until the next action (`FileUndoBar`).
-    let fileUndo = FileUndoModel()
+    /// What the file list can take back, for a few seconds (`FileUndoBar`).
+    let fileUndo: FileUndoModel
     /// A rename, move, or new folder sheet on screen.
     var fileSheet: FileSheet?
     /// The file chooser of Import… (the Mac's File menu and New menu) on screen; what is chosen is copied into the vault.
@@ -189,6 +189,9 @@ final class WorkspaceModel {
     /// A file "Reveal current file" asked the sidebar to show; the root view shows the sidebar,
     /// and the sidebar scrolls to the file and clears the request.
     var fileRevealRequest: FileRevealRequest?
+    /// Increases when a `graphite://` link opened a file: the root view shows it on a phone even when it was the file
+    /// already selected, whose selection does not change.
+    var linkedFileShowRequest = 0
     var searchResults: [SearchResult] = []
     /// Where more results start; nil when every result is shown.
     private(set) var searchContinuation: SearchContinuation?
@@ -382,6 +385,7 @@ final class WorkspaceModel {
     /// app builds the services once per process and a workspace for each window.
     init(processServices: ProcessServices, clock: any ApplicationClock) {
         self.clock = clock
+        fileUndo = FileUndoModel(clock: clock)
         postgreSQLMirror = PostgreSQLMirrorController(clock: clock)
         calendarCopy = CalendarCopyController(clock: clock, store: processServices.calendarCopyStore, defaults: processServices.defaults)
         self.processServices = processServices
@@ -1150,8 +1154,9 @@ final class WorkspaceModel {
     // MARK: Creation
 
     /// `opens` false makes the note and shows it in the lists without opening it: a name field left by a click on
-    /// another row, whose item is the one that opens.
-    func createNote(named name: String, in directory: VaultPath? = nil, opens: Bool = true) async {
+    /// another row, whose item is the one that opens. `namesInTitle` opens it with the cursor in its inline title instead
+    /// of its text (the phone's New Note, `createUntitledNote`).
+    func createNote(named name: String, in directory: VaultPath? = nil, opens: Bool = true, namesInTitle: Bool = false) async {
         guard let store else { return }
         do {
             if let problem = FileNameRules.problem(with: name, isNote: true) { throw GraphiteError.unavailable(problem) }
@@ -1163,8 +1168,10 @@ final class WorkspaceModel {
             refreshIndex(for: [path])
             if opens {
                 await open(path)
-                // Ready to type, as in Obsidian.
-                openMarkdownSession(at: path)?.startsEditingWhenShown = true
+                // Ready to type, as in Obsidian: the text, or the name.
+                if let session = openMarkdownSession(at: path) {
+                    if namesInTitle { session.beginNamingInTitle() } else { session.startsEditingWhenShown = true }
+                }
             }
             await showInListings(path)
         } catch { errorMessage.report(error) }

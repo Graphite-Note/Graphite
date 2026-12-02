@@ -75,6 +75,6 @@ enum SearchNoResultsAdvice {
     static func tips(for query: String) -> [String] {
         let hasOperator = query.split(separator: " ").contains { term in isOperatorTerm(String(term)) }
         return [hasOperator ? "An operator such as tag: or path: narrows a search. Take one away to widen it." : "Check the spelling, or try fewer words.",
-                "Looking for a note by its name? Clear the search and use Filter by Name."]
+                "Names and the text of every note were searched."]
     }
 }

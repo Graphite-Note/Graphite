@@ -39,7 +39,23 @@ extension PhoneKeyboardBar {
         guard item != .heading else { return makeHeadingButton() }
         let button = makeButton(title: item.title, systemImage: item.systemImage)
         button.addAction(UIAction { [weak self] _ in self?.tapped(item) }, for: .touchUpInside)
+        if item == .undo { offerRedo(onLongPressOf: button) }
         return button
+    }
+
+    /// Undo stays one tap; held, it shows a menu with Redo, as Safari's Back button shows its history.
+    private func offerRedo(onLongPressOf button: UIButton) {
+        button.showsMenuAsPrimaryAction = false
+        button.accessibilityHint = "Hold for Redo."
+        button.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] completion in
+            guard let self else { return completion([]) }
+            completion([self.redoAction()])
+        }])
+    }
+
+    func redoAction() -> UIAction {
+        UIAction(title: KeyboardBarItem.redo.title, image: UIImage(systemName: KeyboardBarItem.redo.systemImage),
+                 attributes: canRedo() ? [] : .disabled) { [weak self] _ in self?.perform(.redo, changesText: true) }
     }
 
     private func tapped(_ item: KeyboardBarItem) {
@@ -130,8 +146,9 @@ extension PhoneKeyboardBar {
         button.configuration?.background.backgroundColor = isApplied ? .tertiarySystemFill : .clear
     }
 
+    /// The context button's place stays in the bar while no context shows: it only fades, so nothing beside it moves.
     private func showContext(_ context: KeyboardBarContext?) {
-        let wasShown = !contextButton.isHidden
+        let wasShown = contextButton.isEnabled
         if let context {
             let presentation = Self.contextPresentation(context)
             contextButton.configuration?.image = UIImage(systemName: presentation.systemImage,
@@ -140,11 +157,9 @@ extension PhoneKeyboardBar {
             contextButton.menu = contextMenu(for: context)
         }
         guard wasShown != (context != nil) else { return }
-        let change = { [contextButton] in
-            contextButton.isHidden = context == nil
-            contextButton.alpha = context == nil ? 0 : 1
-            self.glass.contentView.layoutIfNeeded()
-        }
+        contextButton.isEnabled = context != nil
+        contextButton.isAccessibilityElement = context != nil
+        let change = { [contextButton] in contextButton.alpha = context == nil ? 0 : 1 }
         if let animation = GraphiteMotion.animation(for: .control), window != nil { UIView.animate(animation, changes: change) } else { change() }
     }
 
@@ -155,7 +170,8 @@ extension PhoneKeyboardBar {
         contextButton.configuration = configuration
         contextButton.showsMenuAsPrimaryAction = true
         contextButton.preferredMenuElementOrder = .fixed
-        contextButton.isHidden = true
+        contextButton.isEnabled = false
+        contextButton.isAccessibilityElement = false
         contextButton.alpha = 0
         contextButton.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([contextButton.widthAnchor.constraint(equalToConstant: 44), contextButton.heightAnchor.constraint(equalToConstant: 44)])

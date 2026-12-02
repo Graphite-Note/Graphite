@@ -18,11 +18,13 @@ enum CommandPaletteItems {
     static let maximumRecentCount = 8
 
     /// The commands whose names match `query`, best match first; with nothing typed, the commands used most and lately and then
-    /// the others. Running a command counts one use of it (`didRun`) and makes it the most recent one.
+    /// the others; with a `context` (the phone), the commands for what is in front first. Running a command counts one use of it
+    /// (`didRun`) and makes it the most recent one.
     static func items(for commands: [PaletteCommand], matching query: String, recentCommandIdentifiers: Binding<[String]>,
-                      frecency: Frecency = Frecency(), now: Date, didRun: ((String) -> Void)? = nil) -> [PaletteItem] {
+                      frecency: Frecency = Frecency(), now: Date, context: PaletteCommandContext? = nil,
+                      didRun: ((String) -> Void)? = nil) -> [PaletteItem] {
         let ordered = PaletteRanking.orderedCommands(commands, matching: query, legacyRecentIdentifiers: recentCommandIdentifiers.wrappedValue,
-                                                     frecency: frecency, at: now)
+                                                     frecency: frecency, at: now, context: context)
         return ordered.map { command, match in
             PaletteItem(id: command.id, title: command.title, titleHighlights: match?.matchedRanges ?? [],
                         systemImage: command.systemImage, shortcut: command.shortcut) {

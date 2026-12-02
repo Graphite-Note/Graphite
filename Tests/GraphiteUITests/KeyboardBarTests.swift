@@ -25,17 +25,20 @@ final class KeyboardBarTests: XCTestCase {
 
     // MARK: The chosen buttons
 
-    func testTheStandardBarShowsEveryButtonUndoFirstAndTheLinkInTheFirstSix() {
+    /// The iPhone review of 2026-12-02: a checklist, among the things most often added, was on the second page while Redo
+    /// was on the first. Redo is a long press on Undo now, and on the second page; Link to Note is in Add too.
+    func testTheStandardBarShowsEveryButtonWithUndoAndChecklistInTheFirstFive() {
         let layout = KeyboardBarLayout.standard
         XCTAssertEqual(layout.shownItems, KeyboardBarItem.allCases)
-        XCTAssertEqual(Array(layout.shownItems.prefix(6)), [.undo, .redo, .heading, .bold, .italic, .linkToNote])
+        XCTAssertEqual(Array(layout.shownItems.prefix(5)), [.undo, .heading, .bold, .italic, .task])
+        XCTAssertEqual(Array(layout.shownItems.dropFirst(5).prefix(4)), [.linkToNote, .bulletedList, .numberedList, .redo])
         XCTAssertTrue(layout.hiddenItems.isEmpty)
     }
 
     func testMovingHidingAndShowingKeepsEveryOtherButtonInItsOrder() {
         var layout = KeyboardBarLayout.standard
-        layout.move(fromOffsets: IndexSet(integer: 6), toOffset: 0)
-        XCTAssertEqual(Array(layout.shownItems.prefix(3)), [.task, .undo, .redo])
+        layout.move(fromOffsets: IndexSet(integer: 4), toOffset: 0)
+        XCTAssertEqual(Array(layout.shownItems.prefix(3)), [.task, .undo, .heading])
         layout.hide(.undo)
         layout.hide(.redo)
         XCTAssertEqual(Array(layout.shownItems.prefix(3)), [.task, .heading, .bold])

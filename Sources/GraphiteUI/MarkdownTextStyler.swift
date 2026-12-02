@@ -45,6 +45,8 @@ struct EditorConfiguration: Equatable {
     var accentHex = GraphiteTheme.defaultAccentHex
     /// The note's name shown as a large title above the text, or nil.
     var inlineTitle: String?
+    /// How far headings and the inline title grow past the text (held back on a phone at the accessibility sizes).
+    var headingGrowth = HeadingGrowth.full
 
     /// The editor's readable column at this text size: the reading view's text column (the
     /// theme's line width, else Graphite's, both grown and shrunk with the text, so pictures
@@ -69,15 +71,15 @@ enum InlineTitleStyle {
     /// The theme's inline title font where `appearance.json` names no text font, else the
     /// text font; the theme's weight, else semibold.
     @MainActor
-    static func font(textSize: Double, typography: NoteTypography, theme: NoteThemeStyle?) -> PlatformFont {
-        let size = CGFloat(textSize * fontScale(theme: theme))
+    static func font(textSize: Double, typography: NoteTypography, theme: NoteThemeStyle?, growth: HeadingGrowth = .full) -> PlatformFont {
+        let size = CGFloat(textSize) * growth.scale(CGFloat(fontScale(theme: theme)))
         let weight = theme?.inlineTitleWeight ?? .semibold
         if !typography.usesAppearanceTextFont, let family = theme?.inlineTitleFamily { return NoteTypography.font(family, size: size, weight: weight) }
         return typography.textFont(ofSize: size, weight: weight)
     }
 
-    static func swiftUIFont(textSize: Double, typography: NoteTypography, theme: NoteThemeStyle?) -> Font {
-        let size = textSize * fontScale(theme: theme)
+    static func swiftUIFont(textSize: Double, typography: NoteTypography, theme: NoteThemeStyle?, growth: HeadingGrowth = .full) -> Font {
+        let size = textSize * Double(growth.scale(CGFloat(fontScale(theme: theme))))
         let weight = ObsidianHeadingStyle.swiftUIWeight(theme?.inlineTitleWeight ?? .semibold)
         if !typography.usesAppearanceTextFont, let family = theme?.inlineTitleFamily { return NoteTypography.swiftUIFont(family, size: size).weight(weight) }
         return typography.textSwiftUIFont(size: size).weight(weight)
@@ -108,9 +110,9 @@ enum HeadingTypography {
     /// The heading's font: the theme's heading font unless `appearance.json` names a text
     /// font (which wins, as in Obsidian), else the text font; the theme's size and weight.
     @MainActor
-    static func font(level: Int, textSize: CGFloat, typography: NoteTypography, theme: NoteThemeStyle?) -> PlatformFont {
+    static func font(level: Int, textSize: CGFloat, typography: NoteTypography, theme: NoteThemeStyle?, growth: HeadingGrowth = .full) -> PlatformFont {
         let index = min(max(level, 1), 6) - 1
-        let size = textSize * fontScale(level: level, theme: theme)
+        let size = textSize * growth.scale(fontScale(level: level, theme: theme))
         let weight = weight(level: level, theme: theme)
         var font: PlatformFont
         if !typography.usesAppearanceTextFont, let family = theme?.headingFamilies[index] {
@@ -370,7 +372,8 @@ struct MarkdownTextStyler {
         let spans = blockContextCheckpoints?.spans(in: textStorage, source: source, range: targetRange)
             ?? MarkdownStyleScanner.spans(in: source, range: targetRange)
         let styledRange = spans.reduce(targetRange) { unionRange, span in NSUnionRange(unionRange, span.range) }
-        let fonts = MarkdownStyleFonts(baseFont: baseFont, typography: configuration.typography, theme: configuration.theme)
+        let fonts = MarkdownStyleFonts(baseFont: baseFont, typography: configuration.typography, theme: configuration.theme,
+                                       headingGrowth: configuration.headingGrowth)
         textStorage.beginEditing()
         textStorage.setAttributes(baseAttributes(font: fonts.baseFont), range: styledRange)
         apply(spans, within: [styledRange], to: textStorage, source: source, revealedMarkup: revealedMarkup, fonts: fonts)
@@ -452,7 +455,8 @@ struct MarkdownTextStyler {
         let otherMarkerLines = changingRanges.filter { changingRange in !scans.contains { scan in NSLocationInRange(changingRange.location, scan.lines) } }
             .map { markerRange in source.lineRange(for: markerRange) }
         scans.append(contentsOf: RevealedMarkupChange.merged(otherMarkerLines).map(scannedLines))
-        let fonts = MarkdownStyleFonts(baseFont: baseFont, typography: configuration.typography, theme: configuration.theme)
+        let fonts = MarkdownStyleFonts(baseFont: baseFont, typography: configuration.typography, theme: configuration.theme,
+                                       headingGrowth: configuration.headingGrowth)
         var restyledRanges: [NSRange] = []
         textStorage.beginEditing()
         for scan in scans {
@@ -1104,6 +1108,7 @@ final class MarkdownStyleFonts {
     let baseFont: PlatformFont
     let typography: NoteTypography
     let theme: NoteThemeStyle?
+    let headingGrowth: HeadingGrowth
     private(set) lazy var codeFont = typography.monospaceFont(ofSize: baseFont.pointSize * 0.9)
     private(set) lazy var frontmatterFont = typography.monospaceFont(ofSize: baseFont.pointSize * 0.85)
     private(set) lazy var calloutTitleFont = typography.textFont(ofSize: baseFont.pointSize, weight: .semibold)
@@ -1116,16 +1121,18 @@ final class MarkdownStyleFonts {
         let isBold: Bool
     }
 
-    init(baseFont: PlatformFont, typography: NoteTypography, theme: NoteThemeStyle?) {
+    init(baseFont: PlatformFont, typography: NoteTypography, theme: NoteThemeStyle?, headingGrowth: HeadingGrowth = .full) {
         self.baseFont = baseFont
         self.typography = typography
         self.theme = theme
+        self.headingGrowth = headingGrowth
     }
 
     func headingFont(level: Int) -> PlatformFont {
         let clampedLevel = min(max(level, 1), 6)
         if let font = headingFontsByLevel[clampedLevel] { return font }
-        let font = HeadingTypography.font(level: clampedLevel, textSize: baseFont.pointSize, typography: typography, theme: theme)
+        let font = HeadingTypography.font(level: clampedLevel, textSize: baseFont.pointSize, typography: typography, theme: theme,
+                                          growth: headingGrowth)
         headingFontsByLevel[clampedLevel] = font
         return font
     }

@@ -3,7 +3,7 @@
  * ------------------------------------------
  * Layer: UI
  * Description: Whether the phone's bottom bar hides while a document scrolls: down hides it, up brings it back,
- *              decided from the scroll's speed and distance with hysteresis.
+ *              decided from the scroll's speed and distance with hysteresis; the document's end brings it back too.
  *
  * Authors: Bahey Shalash
  * Version: 0.1
@@ -16,7 +16,8 @@ import Foundation
 /// Reads the intent of a scroll from its motion, as Safari's bar does: a scroll down that is both deliberate (fast
 /// enough) and long enough hides the bar; a scroll up brings it back sooner, so the way back is always easy. The two
 /// directions use different thresholds and a direction change starts the distance again, so a slow wobble never makes
-/// the bar flicker. Near the top the bar always shows. Offsets past either end (the rubber band) are ignored, so the
+/// the bar flicker. Near the top the bar always shows, and at the end it comes back, as Safari's does at the end of a
+/// page: there is nothing more to read under it. Offsets past either end (the rubber band) are ignored, so the
 /// bounce back from the end does not count as a scroll up.
 struct PhoneBottomBarScrollVisibility: Equatable {
     /// Whether the scroll hid the bar.
@@ -30,6 +31,8 @@ struct PhoneBottomBarScrollVisibility: Equatable {
 
     /// Above this offset the bar always shows.
     static let topRevealOffset: CGFloat = 24
+    /// Within this distance of the furthest offset the end is reached, and the bar shows.
+    static let endRevealDistance: CGFloat = 4
     /// A scroll down hides the bar once it went this far at this speed.
     static let hideTravel: CGFloat = 36
     static let hideVelocity: CGFloat = 140
@@ -47,6 +50,12 @@ struct PhoneBottomBarScrollVisibility: Equatable {
             isHidden = false
             travel = 0
             velocity = 0
+            return
+        }
+        // The end, or the rubber band past it, which a fling to the end passes through before it rests there.
+        if offset >= maximumOffset - Self.endRevealDistance {
+            isHidden = false
+            travel = 0
             return
         }
         guard let lastOffset, let lastTime, offset <= max(maximumOffset, 0), lastOffset <= max(maximumOffset, 0) else { return }

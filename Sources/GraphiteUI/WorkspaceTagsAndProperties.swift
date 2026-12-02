@@ -159,6 +159,19 @@ extension WorkspaceModel {
         searchQuery = "[" + (needsQuotes ? "\"\(key)\"" : key) + "]"
     }
 
+    /// Shows the notes whose property `key` holds `value` in the sidebar's search: `[key:value]`, quoted where needed.
+    func searchForPropertyValue(_ key: String, value: String) {
+        searchQuery = "[" + SearchTermCompletion.quotedIfNeeded(key) + ":" + SearchTermCompletion.quotedIfNeeded(value) + "]"
+    }
+
+    /// The values a property takes in the vault with how many notes give each, most used first, for the phone's
+    /// Properties tab (`VaultPropertyValuesList`).
+    func propertyValueTallies(of key: String) async -> [PropertyValueTally] {
+        await propertySuggestions.vaultValues(key, "", VaultIndex.maximumPropertyValuesKeptForSuggestions).map { value in
+            PropertyValueTally(value: value.value, fileCount: value.fileCount)
+        }
+    }
+
     /// Assigns a type in `.obsidian/types.json`, as Obsidian's Properties view does.
     func setPropertyType(_ type: PropertyType, forKey key: String) async {
         guard let store else { return }

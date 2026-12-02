@@ -137,7 +137,7 @@ A diagram wider than the column it is in is laid out again to fit it, as Obsidia
 
 A vault's Obsidian theme, or a CSS snippet, colours diagrams the way it does in Obsidian. Obsidian draws diagrams with its own colour variables, `--mermaid-color-1` to `--mermaid-color-8` for the series and `--mermaid-accent`, `--mermaid-line-color` and others for the rest, made from the theme's colours (`--color-blue` for the first series, `--interactive-accent` for the accent). Graphite reads the same variables, so a theme that changes them changes the diagrams in both apps. A diagram's own colours, above, still win.
 
-This guide has a snippet to try, *Diagram colours*, switched off. Turn on **Use the Vault's Obsidian Theme** in Settings › Appearance, then, under **CSS Snippets**, **Diagram colours**: the timeline and the first pie chart in this note take its colours. The snippet is a few lines in `.obsidian/snippets`:
+This guide has a snippet to try, *Diagram colours*, switched off. Turn on **Use the Vault's Obsidian Theme** in Settings › Appearance (on iPhone, Theme and Fonts), then, under **CSS Snippets**, **Diagram colours**: the timeline and the first pie chart in this note take its colours. The snippet is a few lines in `.obsidian/snippets`:
 
 ```css
 body {

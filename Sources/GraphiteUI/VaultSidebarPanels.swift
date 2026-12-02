@@ -126,6 +126,8 @@ final class VaultOverviewModel {
     var hasLoadedTags = false
     var properties: [PropertySummary] = []
     var hasLoadedProperties = false
+    /// The property the phone's Properties tab shows the values of (`VaultPropertyValuesList`).
+    var openedProperty: PropertySummary?
     /// The property whose Rename alert is shown.
     var renamedProperty: PropertySummary?
     var newPropertyName = ""
@@ -151,7 +153,7 @@ final class VaultOverviewModel {
         if loadedVaultIdentifier != workspace.currentVaultIdentifier {
             loadedVaultIdentifier = workspace.currentVaultIdentifier
             tagCounts = []; hasLoadedTags = false
-            properties = []; hasLoadedProperties = false
+            properties = []; hasLoadedProperties = false; openedProperty = nil
         }
         do {
             switch panel {
@@ -195,17 +197,19 @@ extension View {
 // MARK: Properties
 
 /// Obsidian's Properties view: every property in the vault with its type and the notes
-/// using it. Tapping one searches for it; its menu changes its type or renames it in
+/// using it. Tapping one searches for it, or on a phone lists its values; its menu changes its type or renames it in
 /// every note.
 struct VaultPropertiesList: View {
     @Bindable var workspace: WorkspaceModel
     let overview: VaultOverviewModel
+    /// Whether a tap lists the property's values (`VaultPropertyValuesList`) rather than searching for it.
+    var opensValues = false
     @AppStorage(SidebarPanelSettingKey.propertySortOrder) private var sortOrder = VaultListSortOrder.frequencyDescending
 
     var body: some View {
         Section {
             ForEach(sortOrder.sorted(overview.properties, name: \.key, count: \.fileCount)) { property in
-                VaultPropertyRow(property: property) { workspace.searchForProperty(property.key) }
+                VaultPropertyRow(property: property, opensValues: opensValues) { choose(property) }
                     .contextMenu { menu(for: property) }
             }
             if !overview.hasLoadedProperties {
@@ -216,6 +220,11 @@ struct VaultPropertiesList: View {
         } footer: {
             if !workspace.isIndexUsable { Text("Still reading the vault; more properties may appear.") }
         }
+    }
+
+    private func choose(_ property: PropertySummary) {
+        guard opensValues else { return workspace.searchForProperty(property.key) }
+        withAnimation(GraphiteMotion.animation(for: .control)) { overview.openedProperty = property }
     }
 
     @ViewBuilder private func menu(for property: PropertySummary) -> some View {
@@ -238,6 +247,7 @@ struct VaultPropertiesList: View {
 
 private struct VaultPropertyRow: View {
     let property: PropertySummary
+    let opensValues: Bool
     let search: () -> Void
 
     var body: some View {
@@ -250,7 +260,7 @@ private struct VaultPropertyRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint("\(property.type.title). Searches for notes with this property")
+        .accessibilityHint("\(property.type.title). " + (opensValues ? "Lists its values" : "Searches for notes with this property"))
     }
 }
 

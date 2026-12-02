@@ -11,14 +11,15 @@
  */
 
 import Foundation
+import SwiftUI
 
 /// One row of the phone's note menu. A row of buttons (`sharing`, `fileActions`) is one row, taller than a plain one.
 enum PhoneNoteMenuEntry: Hashable, CaseIterable {
     /// Share, Copy Link and Bookmark, side by side.
     case sharing
-    /// Format, Insert and Emoji side by side: the keyboard bar's menus again for a note being written, and the note's emoji.
+    /// Format, Insert and Add Property (shown as "Property") side by side: the keyboard bar's menus again for a note being written.
     case writing
-    /// View ›: Page Width (Narrow or Wide), Fold All, Unfold All and Graph, which a phone changes rarely.
+    /// View ›: Fold All, Unfold All and Graph, which a phone changes rarely.
     case view
     case readAloud
     /// Rename, Move and Delete, side by side.
@@ -35,6 +36,27 @@ enum PhoneNoteMenuEntry: Hashable, CaseIterable {
         case .view, .readAloud, .fileCommands, .settings: 1
         }
     }
+}
+
+/// A button of the menu's rows of three: the word under its symbol and the name VoiceOver reads. A third of the menu's
+/// width holds one word of about eight letters: "Add Property" broke over two lines there as "Add Proper-ty" (the
+/// iPhone review of 2026-12-02). From XXL up, where "Bookmark" broke as "Book-mark", the menu lists the three as rows
+/// of their own (`fitsRowOfThree`), where the whole name fits and a lone "Property" would not say what it does.
+struct PhoneNoteMenuRowTitle: Equatable {
+    let shown: String
+    let spoken: String
+
+    static let addProperty = PhoneNoteMenuRowTitle(shown: "Property", spoken: "Add Property")
+    static let bookmark = PhoneNoteMenuRowTitle(shown: "Bookmark", spoken: "Bookmark")
+    /// For a bookmarked note, whose symbol is filled.
+    static let removeBookmark = PhoneNoteMenuRowTitle(shown: "Bookmark", spoken: "Remove Bookmark")
+
+    func title(isInRowOfThree: Bool) -> String { isInRowOfThree ? shown : spoken }
+
+    /// Whether every title of the rows of three (Share, Copy Link, Bookmark, Format, Insert, Property, Rename,
+    /// Move, Delete) fits a third of the menu without breaking a word, at this text size: up to XL, checked on an
+    /// iPhone 17 Pro.
+    static func fitsRowOfThree(at size: DynamicTypeSize) -> Bool { size < .xxLarge }
 }
 
 /// What the phone's note menu can offer, from the core plugins that are on.

@@ -2,12 +2,13 @@
  * File: PropertyRowPhoneControls.swift
  * ------------------------------------
  * Layer: UI
- * Description: The phone's controls of a property row: one menu on its name (Rename, Change Type, Remove), a date
- *              chip that opens a calendar and can clear the date, and Change and Remove on the icon and the cover.
+ * Description: The phone's controls of a property row: one menu on its name (Rename, Change Type, Move, Edit Order,
+ *              Remove), a date chip that opens a calendar and can clear the date, and Change and Remove on the icon and
+ *              the cover; whether the row is calm, open for editing or showing its grip.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 02/12/2026
  */
 
 import SwiftUI
@@ -28,6 +29,12 @@ struct PropertyRowPhoneControls {
     /// Move Up and Move Down in the property's menu; nil at the first or last place.
     var moveUp: (() -> Void)? = nil
     var moveDown: (() -> Void)? = nil
+    /// Calm as in Reading, open for editing, or showing its reorder grip (`PropertyRowsMode`).
+    var presentation = PropertyRowPresentation.editing
+    /// Opens this row for editing; the panel's other rows go calm.
+    var activate: () -> Void = {}
+    /// Shows every row's reorder grip (Edit Order); nil when there is nothing to reorder.
+    var beginRearranging: (() -> Void)? = nil
     /// Renames the row's property.
     let rename: (String) -> Void
 
@@ -87,6 +94,10 @@ struct PropertyNameMenu<NameLabel: View>: View {
                 ControlGroup {
                     Button("Move Up", systemImage: "arrow.up") { controls.moveUp?() }.disabled(controls.moveUp == nil)
                     Button("Move Down", systemImage: "arrow.down") { controls.moveDown?() }.disabled(controls.moveDown == nil)
+                }
+                // Every row's grip, to drag several into place, until Done in the panel's heading.
+                if let beginRearranging = controls.beginRearranging {
+                    Button("Edit Order", systemImage: "arrow.up.arrow.down", action: beginRearranging)
                 }
             }
             Button("Remove", systemImage: "trash", role: .destructive, action: remove)
@@ -236,6 +247,27 @@ struct PropertyPageLookValue: View {
 }
 
 extension PropertyRow {
+    /// Obsidian's icons for each property type, and Graphite's for a Select or Status.
+    var typeImage: String {
+        if let style = choiceSet?.style, let kind = PropertyKind(value: property.value, declaredType: declaredType, choiceStyle: style) {
+            return kind.systemImage
+        }
+        return switch property.value {
+        case .list where declaredType == .tags: "tag"
+        case .list where declaredType == .aliases: "arrow.turn.up.right"
+        case .text, .empty: "text.alignleft"
+        case .list: "list.bullet"
+        case .number: "number"
+        case .checkbox: "checkmark.square"
+        case .date: "calendar"
+        case .dateTime: "clock"
+        case .unsupported: "curlybraces"
+        }
+    }
+
+    /// The × buttons and the +: always on the iPad and the Mac, on the phone once the row is opened.
+    var showsEditingControls: Bool { phoneControls?.presentation.showsEditingControls ?? true }
+
     /// A property just added and left without a value goes again when its field loses the keyboard, as Notion drops an
     /// empty new property; one written before, even empty, stays.
     func removeIfLeftEmptyAfterAdding(isEmpty: Bool) {

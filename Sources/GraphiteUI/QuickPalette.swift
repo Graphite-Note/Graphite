@@ -12,7 +12,6 @@
 
 import SwiftUI
 import GraphiteCore
-import GraphiteIndex
 
 /// A row in the quick switcher or the command palette.
 struct PaletteItem: Identifiable {
@@ -47,14 +46,29 @@ struct QuickPalette: View {
     /// What the other side of the split is called in the menu of a file; the workspace's wording. Nil on a phone, which has
     /// no other side.
     var otherSideTitle: String? = "Open to the Right"
+    /// True where the list opens with its first heading in view: on a phone, the farthest rows that do not fit are left out
+    /// until it does (`PalettePhoneLayout.rowsToDrop`), instead of the heading being cut at the panel's top edge. At the
+    /// accessibility text sizes nothing is left out: the list scrolls, from the row nearest the field, with the first heading
+    /// whole when scrolled to its top, so every recent note stays reachable without typing.
+    var fitsItsRows = false
     let close: () -> Void
     @State private var selectedIndex = 0
     @State private var isSubmitPending = false
     /// Set when the arrow keys moved the selection, so Return chooses exactly that item.
     @State private var hasMovedSelection = false
     @State private var resultsHeight: CGFloat = 0
+    /// The height of the list with none of its rows left out, as last measured.
+    @State private var fullResultsHeight: CGFloat = 0
+    /// How many of the last rows `fitsItsRows` has left out so far.
+    @State private var droppedRowCount = 0
+    /// Whether the results are scrolled to their top, where a swipe down closes the panel.
+    @State private var isResultsAtTop = true
+    @State private var hasResultsAbove = false
+    /// How far a swipe down has taken the panel.
+    @State private var swipeOffset: CGFloat = 0
     @FocusState private var isFieldFocused: Bool
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// The height the palette's overlay has above the keyboard (`PaletteOverlay`), nil outside one.
     @Environment(\.paletteAvailableHeight) private var paletteAvailableHeight
     private static let maximumResultsHeight: CGFloat = 420
@@ -67,8 +81,14 @@ struct QuickPalette: View {
     private static let compactMarginsAboveAndBelow: CGFloat = 8 + 8
     private var maximumResultsHeight: CGFloat {
         guard isCompactWidth else { return Self.maximumResultsHeight }
-        return max(Self.maximumCompactResultsHeight, (paletteAvailableHeight ?? 0) - searchRowHeight - Self.compactMarginsAboveAndBelow)
+        let roomAbove = Self.compactMarginsAboveAndBelow + PalettePhoneLayout.tapOutsideStrip
+        return max(Self.maximumCompactResultsHeight, (paletteAvailableHeight ?? 0) - searchRowHeight - roomAbove)
     }
+    private var isLeavingOutRowsThatDoNotFit: Bool { fitsItsRows && isCompactWidth && !dynamicTypeSize.isAccessibilitySize }
+    /// Whether a phone's results all fit: they do not scroll then, and a swipe down on them closes the panel.
+    private var resultsFitTheirRoom: Bool { isCompactWidth && resultsHeight > 0 && resultsHeight <= maximumResultsHeight }
+    /// The rows listed: all of `items`, less the farthest ones a phone's opening list has no room for.
+    private var rows: [PaletteItem] { droppedRowCount > 0 ? Array(items.dropLast(droppedRowCount)) : items }
     private var isCompactWidth: Bool { horizontalSizeClass == .compact }
     #if canImport(UIKit)
     private static let secondaryColor = Color(uiColor: .secondaryLabel)
@@ -112,12 +132,23 @@ struct QuickPalette: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.separator))
         .shadow(color: .black.opacity(0.25), radius: 30, y: 12)
+        .offset(y: swipeOffset)
+        .opacity(1 - min(swipeOffset / (PaletteSwipeToClose.closingDistance * 3), 0.3))
         .onAppear { isFieldFocused = true }
-        .onChange(of: query) { selectedIndex = 0; hasMovedSelection = false }
+        .onChange(of: query) { selectedIndex = 0; hasMovedSelection = false; droppedRowCount = 0 }
+        .onChange(of: items.map(\.id)) { droppedRowCount = 0 }
+        .onChange(of: dynamicTypeSize) { droppedRowCount = 0 }
+        .onChange(of: maximumResultsHeight) {
+            // The room changed (the keyboard came up): count again from the height of the whole list, which a list already cut
+            // down does not show.
+            guard isLeavingOutRowsThatDoNotFit, paletteAvailableHeight != nil else { return }
+            droppedRowCount = PalettePhoneLayout.rowsToDrop(contentHeight: fullResultsHeight, maximumHeight: maximumResultsHeight,
+                                                            rowCount: items.count)
+        }
         .onChange(of: isUpdating) { _, isStillUpdating in
             if !isStillUpdating && isSubmitPending { isSubmitPending = false; runSelected() }
         }
-        .onChange(of: items.count) { _, count in selectedIndex = min(selectedIndex, max(count - 1, 0)) }
+        .onChange(of: rows.count) { _, count in selectedIndex = min(selectedIndex, max(count - 1, 0)) }
     }
 
     private var searchRow: some View {
@@ -142,60 +173,97 @@ struct QuickPalette: View {
                 .onKeyPress(.downArrow) { moveSelection(by: isCompactWidth ? -1 : 1); return .handled }
                 .onKeyPress(.upArrow) { moveSelection(by: isCompactWidth ? 1 : -1); return .handled }
                 .onKeyPress(.escape) { close(); return .handled }
+            // A phone's panel has no escape key: the way out is drawn beside the field.
+            if isCompactWidth { PaletteCancelButton(close: close) }
         }
-        .padding(.horizontal, 18).padding(.vertical, 14)
+        .padding(.horizontal, 18).padding(.vertical, isCompactWidth ? 4 : 14)
+        // The field row is a bar: kept to the largest standard text size on a phone, as the bottom bar is, so Cancel and the field
+        // keep their room; the rows above it follow the text size.
+        .dynamicTypeSize(...(isCompactWidth ? DynamicTypeSize.xxxLarge : DynamicTypeSize.accessibility5))
+        .modifier(PaletteSwipeHandle(isEnabled: isCompactWidth, offset: $swipeOffset, close: close))
         .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.height } action: { height in searchRowHeight = height }
     }
 
-    /// The rows in the order they are drawn, each with its place in `items` and the heading drawn above it: the order of
-    /// `items` with the field on top, reversed on a phone, where the best match is nearest the field.
+    /// The rows in the order they are drawn, each with its place in `rows` and the heading drawn above it: the order of
+    /// `rows` with the field on top, reversed on a phone, where the best match is nearest the field.
     private var drawnRows: [(index: Int, item: PaletteItem, heading: String?)] {
-        let headings = PaletteSections.headings(for: items.map(\.sectionTitle), isReversed: isCompactWidth)
-        let indices = isCompactWidth ? Array(items.indices.reversed()) : Array(items.indices)
-        return indices.map { index in (index, items[index], headings[index]) }
+        let headings = PaletteSections.headings(for: rows.map(\.sectionTitle), isReversed: isCompactWidth)
+        let indices = isCompactWidth ? Array(rows.indices.reversed()) : Array(rows.indices)
+        return indices.map { index in (index, rows[index], headings[index]) }
     }
 
     private var resultsList: some View {
         ScrollViewReader { scrollProxy in
             ScrollView {
-                LazyVStack(spacing: 2) {
+                resultsStack {
                     ForEach(drawnRows, id: \.item.id) { row in
                         if let heading = row.heading { sectionHeading(heading) }
                         self.row(row.item, isSelected: row.index == selectedIndex)
                             .id(row.item.id)
                             .onTapGesture { Self.perform(row.item.run, closing: close) }
-                            .contextMenu {
-                                if let openElsewhere = row.item.openElsewhere {
-                                    Button("Open in New Tab", systemImage: "plus.rectangle.on.rectangle") {
-                                        Self.perform({ openElsewhere(.newTab) }, closing: close)
-                                    }
-                                    if let otherSideTitle {
-                                        Button(otherSideTitle, systemImage: "rectangle.split.2x1") {
-                                            Self.perform({ openElsewhere(.otherGroup) }, closing: close)
-                                        }
-                                    }
-                                }
-                            }
+                            .contextMenu { openElsewhereMenu(for: row.item) }
                             // VoiceOver reads the best match first, though it is drawn last on a phone.
-                            .accessibilitySortPriority(Double(items.count - row.index))
+                            .accessibilitySortPriority(Double(rows.count - row.index))
                     }
                 }
                 .padding(6)
-                .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.height } action: { height in resultsHeight = height }
+                .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.height } action: { height in
+                    resultsHeight = height
+                    if droppedRowCount == 0 { fullResultsHeight = height }
+                    dropRowsThatDoNotFit()
+                }
             }
             // A phone's list starts at its bottom, at the best match.
             .defaultScrollAnchor(isCompactWidth ? .bottom : .top)
-            .onChange(of: selectedIndex) { _, newIndex in
-                guard items.indices.contains(newIndex) else { return }
-                scrollProxy.scrollTo(items[newIndex].id)
+            // A list that fits does not scroll, so a swipe down on it reaches the panel's swipe to close.
+            .scrollDisabled(resultsFitTheirRoom)
+            .onScrollGeometryChange(for: Bool.self) { scroll in scroll.contentOffset.y + scroll.contentInsets.top > 1 } action: { _, hasAbove in
+                hasResultsAbove = hasAbove
+                isResultsAtTop = !hasAbove
             }
-            .onChange(of: items.first?.id) { _, firstIdentifier in
+            .modifier(PaletteTopEdgeFade(hasRowsAbove: isCompactWidth && hasResultsAbove))
+            .modifier(PaletteSwipeHandle(isEnabled: resultsFitTheirRoom || (isCompactWidth && isResultsAtTop), winsOverRows: resultsFitTheirRoom,
+                                         offset: $swipeOffset, close: close))
+            .onChange(of: selectedIndex) { _, newIndex in
+                guard rows.indices.contains(newIndex) else { return }
+                scrollProxy.scrollTo(rows[newIndex].id)
+            }
+            .onChange(of: rows.first?.id) { _, firstIdentifier in
                 guard isCompactWidth, let firstIdentifier else { return }
                 scrollProxy.scrollTo(firstIdentifier)
             }
         }
         // As tall as the results, up to a limit, instead of filling the screen.
         .frame(height: min(max(resultsHeight, 52), maximumResultsHeight))
+    }
+
+    @ViewBuilder private func openElsewhereMenu(for item: PaletteItem) -> some View {
+        if let openElsewhere = item.openElsewhere {
+            Button("Open in New Tab", systemImage: "plus.rectangle.on.rectangle") {
+                Self.perform({ openElsewhere(.newTab) }, closing: close)
+            }
+            if let otherSideTitle {
+                Button(otherSideTitle, systemImage: "rectangle.split.2x1") {
+                    Self.perform({ openElsewhere(.otherGroup) }, closing: close)
+                }
+            }
+        }
+    }
+
+    /// The rows in a column: all of them at once where the list fits its rows (their height is then exact), else made as scrolled to.
+    @ViewBuilder private func resultsStack<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        if isLeavingOutRowsThatDoNotFit {
+            VStack(spacing: 2, content: content)
+        } else {
+            LazyVStack(spacing: 2, content: content)
+        }
+    }
+
+    /// Leaves out the farthest rows of an opening list that is taller than its panel, so the first heading is not cut.
+    private func dropRowsThatDoNotFit() {
+        guard isLeavingOutRowsThatDoNotFit, paletteAvailableHeight != nil else { return }
+        let toDrop = PalettePhoneLayout.rowsToDrop(contentHeight: resultsHeight, maximumHeight: maximumResultsHeight, rowCount: rows.count)
+        if toDrop > 0 { droppedRowCount += toDrop }
     }
 
     private static let minimumTouchHeight: CGFloat = 44
@@ -265,8 +333,8 @@ struct QuickPalette: View {
     }
 
     private func moveSelection(by offset: Int) {
-        guard !items.isEmpty else { return }
-        selectedIndex = (selectedIndex + offset + items.count) % items.count
+        guard !rows.isEmpty else { return }
+        selectedIndex = (selectedIndex + offset + rows.count) % rows.count
         hasMovedSelection = true
     }
 
@@ -274,7 +342,7 @@ struct QuickPalette: View {
     private func runSelected(placement: TabPlacement? = nil) {
         // Return pressed right after typing picks from the results for what was typed.
         if isUpdating { isSubmitPending = placement == nil; return }
-        guard items.indices.contains(selectedIndex) else { return }
+        guard rows.indices.contains(selectedIndex) else { return }
         let item = items[selectedIndex]
         if item.requiresExplicitChoice && !hasMovedSelection { return }
         if let placement {
@@ -322,143 +390,6 @@ struct PaletteOverlay<Palette: View>: View {
 extension EnvironmentValues {
     /// The height a palette's overlay has above the keyboard, nil outside an overlay or before it is measured.
     @Entry var paletteAvailableHeight: CGFloat? = nil
-}
-
-// MARK: Quick switcher
-
-/// Opens any file by a few letters of its name, alias or path, or creates a note, as
-/// Obsidian's quick switcher does. Empty, it lists recent files.
-struct QuickSwitcher: View {
-    @Bindable var workspace: WorkspaceModel
-    /// The iPhone's extras (`QuickSwitcherPhone`); nil on the iPad and the Mac.
-    var phone: QuickSwitcherPhone?
-    let close: () -> Void
-    @Environment(\.noteIcons) private var noteIcons
-    @State private var query = ""
-    /// Whether the Templates core plugin is on and its folder has notes, read when the switcher opens.
-    @State var hasTemplates = false
-    @State private var matches: [QuickSwitcherMatch] = []
-    /// The headings of notes that hold the query's words, listed under the notes on the phone.
-    @State var headingMatches: [QuickSwitcherHeadingMatch] = []
-    /// The query `matches` were found for.
-    @State private var matchedQuery = ""
-
-    var body: some View {
-        QuickPalette(prompt: phone == nil ? "Find or create a note…" : QuickSwitcherPhone.prompt, query: $query, items: items,
-                     emptyMessage: emptyMessage,
-                     isUpdating: !fieldMode.isCommands && matchedQuery != query, otherSideTitle: workspace.otherSideTitleIfOffered, close: close)
-            .task {
-                // Only the phone's start rows offer New from Template, so only the phone lists the templates folder.
-                guard phone != nil else { return }
-                hasTemplates = workspace.preferences.isEnabled(.templates) && !workspace.templateFiles().isEmpty
-            }
-            .task(id: query) {
-                guard !fieldMode.isCommands else { return } // Commands are listed at once, with no lookup.
-                do { try await Task.sleep(for: .milliseconds(60)) } catch { return }
-                let searchedQuery = query
-                let noteQuery = SwitcherQuery(searchedQuery).noteQuery
-                let foundMatches = try? await workspace.index?.quickSwitcherMatches(for: noteQuery) // A failed lookup lists nothing.
-                // The phone lists the headings that hold the words too, so none needs a "#" typed.
-                let foundHeadings = await headings(matching: SwitcherQuery(searchedQuery))
-                // A lookup cancelled because the query changed found nothing; storing that
-                // would flash "No files match." for the old query.
-                guard !Task.isCancelled else { return }
-                matches = foundMatches ?? []
-                headingMatches = foundHeadings
-                matchedQuery = searchedQuery
-            }
-    }
-
-    private var fieldMode: FindFieldMode { FindFieldMode(fieldText: query, acceptsCommands: phone != nil) }
-
-    private var emptyMessage: String {
-        if fieldMode.isCommands { return "No commands match." }
-        return query.isEmpty ? "Files you open appear here." : "No files match."
-    }
-
-    private var items: [PaletteItem] {
-        if case .commands(let filter) = fieldMode, let phone {
-            return CommandPaletteItems.items(for: phone.commands, matching: filter, recentCommandIdentifiers: phone.recentCommandIdentifiers,
-                                             frecency: workspace.commandFrecency, now: .now, didRun: workspace.recordCommandUse)
-        }
-        let switcher = SwitcherQuery(query)
-        if switcher.noteQuery.isEmpty {
-            if let phone { return phoneStartItems(phone) }
-            return workspace.existingRecentFiles(limit: 20, excluding: Set([workspace.selection].compactMap { path in path })).map { path in
-                fileItem(path, title: workspace.preferences.displayName(for: path), highlights: [], alias: nil, switcher: switcher)
-            }
-        }
-        // Recent files rank a little higher, as Obsidian ranks them, and files opened often and lately higher still.
-        let recentPaths = Set(workspace.recentFiles.paths.prefix(10))
-        let rankedMatches = PaletteRanking.rankedFileMatches(Self.uniqueMatches(matches), path: \.path, tier: \.tier, score: \.score,
-                                                             recentPaths: recentPaths, frecency: workspace.fileFrecency, at: .now)
-        var ranked = rankedMatches.map { match in
-            fileItem(match.path, title: Self.title(of: match, foundFor: matchedQuery), highlights: match.matchedRanges, alias: match.alias, switcher: switcher)
-        }
-        if phone != nil { ranked += headingItems(switcher: switcher) }
-        let typedPath = switcher.noteQuery.hasPrefix("/") ? String(switcher.noteQuery.dropFirst()) : switcher.noteQuery
-        let isExistingNote = matches.contains { match in
-            guard match.alias == nil else { return false }
-            let isNameOnly = switcher.folder == nil && !typedPath.contains("/")
-            let existingText = isNameOnly ? VaultIndex.switcherName(match.path) : VaultIndex.switcherPathText(match.path.rawValue)
-            return existingText.caseInsensitiveCompare(typedPath) == .orderedSame
-        }
-        if !isExistingNote { ranked.append(creationItem(for: switcher)) }
-        return ranked
-    }
-
-    /// The text a match is listed under. It follows the query the match was found for, not
-    /// the one being typed, since the match's highlighted ranges are offsets into that text.
-    static func title(of match: QuickSwitcherMatch, foundFor matchedQuery: String) -> String {
-        if let alias = match.alias { return alias }
-        return SwitcherQuery(matchedQuery).noteQuery.contains("/") ? match.path.rawValue : VaultIndex.switcherName(match.path)
-    }
-
-    /// The matches without repeats, since each row's identifier must be unique. A note can
-    /// list the same alias twice in its properties.
-    static func uniqueMatches(_ matches: [QuickSwitcherMatch]) -> [QuickSwitcherMatch] {
-        var seenIdentifiers: Set<String> = []
-        return matches.filter { match in seenIdentifiers.insert(match.id).inserted }
-    }
-
-    /// - Parameter systemImage: The symbol drawn in place of the file's own icon, such as a pin for a pinned note.
-    func fileItem(_ path: VaultPath, title: String, highlights: [Range<Int>], alias: String?, switcher: SwitcherQuery,
-                  systemImage: String? = nil) -> PaletteItem {
-        let folder = path.parent.rawValue
-        let subtitle = alias != nil ? workspace.preferences.displayName(for: path) + (folder.isEmpty ? "" : " — " + folder) : (folder.isEmpty ? nil : folder)
-        var item = PaletteItem(id: path.rawValue + "|" + (alias ?? ""), title: title, titleHighlights: highlights, subtitle: subtitle,
-                               systemImage: systemImage ?? (alias != nil ? "arrow.turn.down.right" : DocumentKind(path: path).systemImage)) { [workspace] in
-            // `Note#Heading` goes to the heading, `Note#^block` to the block.
-            if let target = switcher.linkTarget(to: path) {
-                Task { await workspace.follow(target, from: path, isWiki: true) }
-            } else {
-                Task { await workspace.open(path) }
-            }
-        }
-        if alias == nil, systemImage == nil { item.noteIcon = noteIcons?.icon(of: path) }
-        item.openElsewhere = { [workspace] placement in
-            if let target = switcher.linkTarget(to: path) {
-                Task { await workspace.follow(target, from: path, isWiki: true, placement: placement) }
-            } else {
-                Task { await workspace.open(path, placement: placement) }
-            }
-        }
-        return item
-    }
-}
-
-extension DocumentKind {
-    var systemImage: String {
-        switch self {
-        case .markdown: "doc.text"
-        case .pdf: "doc.richtext"
-        case .image: "photo"
-        case .media: "play.rectangle"
-        case .base: "tablecells"
-        case .canvas: "rectangle.3.group"
-        case .other: "doc"
-        }
-    }
 }
 
 // MARK: Command palette

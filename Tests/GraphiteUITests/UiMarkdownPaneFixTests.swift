@@ -424,4 +424,29 @@ final class UiMarkdownPaneFixTests: XCTestCase {
         session.viewMode = .reading
         XCTAssertEqual(session.takeReadingStartLocation(), source.range(of: "More").location)
     }
+
+    /// The iPhone review of 2026-12-02: Live Preview scrolled down, then Reading, opened at the note's top. SwiftUI took
+    /// the editor off screen only after the reading view had asked where to start, and out of its window, where it had no
+    /// line at its top. The switch now asks the editor on screen for its place first, from Live Preview and from Source.
+    func testSwitchingToReadingAsksTheEditorOnScreenForItsPlaceFirst() async throws {
+        let (session, _) = try await makeSession(contents: Data("# Title\n\nOne\nTwo\n\n## Next\nMore\n".utf8))
+        let source = session.text as NSString
+        var editorTop = source.range(of: "## Next").location
+        session.savedScrollLocation = 2 // Where the note opened, long before the switch.
+        session.recordEditorPlace = { [session] in session.savedScrollLocation = editorTop }
+        session.viewMode = .reading
+        XCTAssertEqual(session.takeReadingStartLocation(), editorTop, "The line at the editor's top at the switch, not where the note opened")
+
+        session.viewMode = .source
+        editorTop = source.range(of: "More").location
+        session.viewMode = .reading
+        XCTAssertEqual(session.takeReadingStartLocation(), editorTop, "From Source too")
+
+        var placeReadings = 0
+        session.recordEditorPlace = { placeReadings += 1 }
+        session.viewMode = .reading
+        session.viewMode = .livePreview
+        session.viewMode = .source
+        XCTAssertEqual(placeReadings, 0, "Staying in reading, or switching between Live Preview and Source, asks nothing")
+    }
 }

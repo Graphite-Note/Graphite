@@ -24,7 +24,7 @@ extension WorkspaceModel {
         // The guide is a vault of its own, opened with or without a vault open.
         if case .guide(let file, let freshCopy) = link.action { return await openGuideVault(at: file, freshCopy: freshCopy) }
         if case .open(_, let path?) = link.action {
-            if let vaultPath = await vaultPathShowingFileSystemPath(path) { await open(vaultPath) }
+            if let vaultPath = await vaultPathShowingFileSystemPath(path), await open(vaultPath) != nil { linkedFileShowRequest += 1 }
             return
         }
         // `new?path=`: the note's full path decides the vault and the note, as for `open`.
@@ -41,7 +41,8 @@ extension WorkspaceModel {
         }
         switch link.action {
         case .open(let file, _):
-            if let file { await openLinkedFile(file) }
+            // Shown on a phone even when it is the file already selected in the list, whose selection does not change.
+            if let file, await openLinkedFile(file) != nil { linkedFileShowRequest += 1 }
         case .search(let query):
             searchQuery = query
             searchFocusRequest += 1

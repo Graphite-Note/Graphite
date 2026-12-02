@@ -20,8 +20,11 @@ struct QuickSwitcherPhone {
     let recentCommandIdentifiers: Binding<[String]>
     /// Opens the list of templates, whose choice makes a new note.
     let showNewNoteFromTemplate: () -> Void
+    /// What is in front, which orders the commands behind ">" before anything follows it.
+    var commandContext: PaletteCommandContext = .document
 
     static let prompt = "Find or type > for commands"
+    static let searchInsideNotesIdentifier = "search-inside-notes"
 }
 
 extension QuickSwitcher {
@@ -65,5 +68,18 @@ extension QuickSwitcher {
 
     private func noteStartItem(_ path: VaultPath, systemImage: String) -> PaletteItem {
         fileItem(path, title: workspace.preferences.displayName(for: path), highlights: [], alias: nil, switcher: SwitcherQuery(""), systemImage: systemImage)
+    }
+}
+
+extension QuickSwitcher {
+    /// The last row of a typed list: searches the text of the notes for the field's words, which the list above does not (it
+    /// matches names). It opens the file list's search with them, as Search Inside Notes does.
+    func searchInsideNotesItem(for fieldText: String) -> PaletteItem {
+        let words = fieldText.trimmingCharacters(in: .whitespaces)
+        return PaletteItem(id: QuickSwitcherPhone.searchInsideNotesIdentifier, title: "Search inside notes for “\(words)”",
+                           systemImage: "text.magnifyingglass") { [workspace] in
+            workspace.searchQuery = words
+            workspace.searchFocusRequest += 1
+        }
     }
 }

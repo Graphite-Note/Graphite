@@ -89,6 +89,8 @@ struct VaultSidebar: View {
     @State private var revealsOnlyOffScreenRow = false
     /// When a phone's list last came back from a note, for the tap on Settings that was meant for Back (`BackButtonFollowUpTap`).
     @State private var listReturnedFromNoteTime: Duration?
+    /// Counts the phone's requests for the New picker from the list's ••• menu (`FileListNewItemPickerHost`).
+    @State private var newItemPickerRequest = 0
     @FocusState private var isSearchFocused: Bool
     @Environment(\.accent) private var accent
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -103,9 +105,7 @@ struct VaultSidebar: View {
     @Environment(LibraryModel.self) private var library: LibraryModel?
     /// Read rather than the library's presentation, which changes one update before the column folds (`SidebarFilesPlace`).
     @Environment(\.sidebarFilesPlace) private var filesPlace
-    @AppStorage(SidebarPanelSettingKey.tagSortOrder) private var tagSortOrder = VaultListSortOrder.frequencyDescending
     @AppStorage(SidebarPanelSettingKey.showsNestedTags) private var showsNestedTags = true
-    @AppStorage(SidebarPanelSettingKey.propertySortOrder) private var propertySortOrder = VaultListSortOrder.frequencyDescending
 
     /// In Library mode on a wide window the library is the file browser, so the sidebar
     /// keeps search, bookmarks, tags and properties but not a second file tree.
@@ -190,6 +190,7 @@ struct VaultSidebar: View {
         // picker, blurred by the bar's edge, so the title is inline and switches vaults, as
         // the vault bar does beside a document; it is drawn as a button so that it reads as one (`PhoneVaultTitleButton`).
         .navigationBarTitleDisplayMode(isCompactWidth ? .inline : .automatic)
+        .background { if isPhoneList { phoneNewItemPicker } }
         #endif
         .task(id: "\(panel.rawValue)-\(panel.reloadVersion(indexVersion: workspace.indexVersion, structureVersion: workspace.structureVersion))-\(workspace.propertyTypesVersion)-\(showsNestedTags)-\(workspace.currentVaultIdentifier?.uuidString ?? "")") {
             await overview.load(panel, workspace: workspace, showsNestedTags: showsNestedTags)
@@ -221,8 +222,10 @@ struct VaultSidebar: View {
         #if os(macOS)
         .searchable(text: $workspace.searchQuery, placement: .toolbar, prompt: "Search")
         #else
-        // A phone has two fields, the filter above the list and this one: each says what it looks in.
-        .searchable(text: $workspace.searchQuery, placement: .sidebar, prompt: isCompactWidth ? "Search Inside Notes" : "Search")
+        // A narrow iPad window has two fields, the filter above the list and this one: each says what it looks in. A phone has
+        // this one alone, which lists matching names before the notes' text (`PhoneNameMatchesSection`).
+        .searchable(text: $workspace.searchQuery, placement: .sidebar, prompt: isCompactWidth && !isPhoneList ? "Search Inside Notes" : "Search")
+        .modifier(PhoneSearchNamesFollowing(isEnabled: isPhoneList, query: workspace.searchQuery, filter: workspace.fileTreeContents.filter))
         #endif
         .onSubmit(of: .search) { workspace.recordSearch(workspace.searchQuery) }
         .onChange(of: workspace.searchQuery) { _, query in
@@ -231,6 +234,8 @@ struct VaultSidebar: View {
             isSearchOperatorListOpen.toggle()
         }
         .searchFocused($isSearchFocused)
+        .modifier(PhoneSearchClearing(isEnabled: isPhoneList, query: workspace.searchQuery, isSearchFocused: $isSearchFocused,
+                                      isOperatorListOpen: $isSearchOperatorListOpen, clock: workspace.clock))
         .modifier(SearchFocusOnceTheListIsInFront(searchFocusRequest: workspace.searchFocusRequest, isWindowCompact: isWindowCompact,
                                                    isDocumentColumnInFront: isDocumentColumnInFront, isSearchFocused: $isSearchFocused))
         .searchSuggestions { searchSuggestions }
@@ -246,8 +251,9 @@ struct VaultSidebar: View {
         }
         .toolbar {
             #if canImport(UIKit)
-            // On the Mac, Settings is in the app menu (⌘,), as in every Mac app.
-            ToolbarItem(placement: .navigation) {
+            // On the Mac, Settings is in the app menu (⌘,), as in every Mac app. A phone places it before the vault's name
+            // itself: as `.navigation` the bar moved it beside •••, with the name where Back stands on a note.
+            ToolbarItem(placement: isPhoneList ? .topBarLeading : .navigation) {
                 Button("Settings", systemImage: "gearshape") {
                     if BackButtonFollowUpTap.isOwnTap(at: workspace.clock.now, listReturnedAt: listReturnedFromNoteTime) { showsSettings = true }
                 }
@@ -261,7 +267,7 @@ struct VaultSidebar: View {
                 }
             }
             // A phone's search field at the bottom, with New Note beside it as on the note's bar.
-            FileListPhoneBottomBar(isEnabled: isCompactWidth && PencilToolbarStyle.isPhone && workspace.store != nil,
+            FileListPhoneBottomBar(isEnabled: isPhoneList && workspace.store != nil,
                                    accent: workspace.preferences.accentColor) { workspace.beginNewNote(creation: $creation) }
             #endif
             if workspace.store != nil, showsToolbarButtons, workspace.preferences.isEnabled(.graph), !showsGraphButtonBesidePanels {
@@ -275,13 +281,17 @@ struct VaultSidebar: View {
                     #if os(macOS)
                     NewDocumentMenuButton(actions: workspace.newDocumentMenuActions(creation: $creation))
                     #else
-                    NewItemButton(firstKind: workspace.preferences.library.firstCreatedKind, isEnabled: workspace.preferences.isEnabled,
-                                  actions: newItemActions) {
-                        Label("New", systemImage: "square.and.pencil")
+                    // A phone has one New, the New Note at the list's bottom; the other kinds are under ••• › New….
+                    if !isPhoneList {
+                        NewItemButton(firstKind: workspace.preferences.library.firstCreatedKind, isEnabled: workspace.preferences.isEnabled,
+                                      actions: newItemActions) { Label("New", systemImage: "square.and.pencil") }
+                        .tint(.primary)
                     }
-                    .tint(.primary)
                     #endif
-                    Menu("\(panel.title) Options", systemImage: "ellipsis") { panelMenu }
+                    Menu("\(panel.title) Options", systemImage: "ellipsis") {
+                        SidebarPanelMenu(panel: panel, overview: overview, showNewItemPicker: isPhoneList ? { newItemPickerRequest += 1 } : nil,
+                                         showToday: showCalendarToday) { FileExplorerMenuItems(workspace: workspace, listsSortOrdersInPlace: isPhoneList) }
+                    }
                     .tint(.primary)
                 }
             }
@@ -295,10 +305,17 @@ struct VaultSidebar: View {
         }
     }
 
+    private func showCalendarToday() {
+        Task { await calendarPanel.showToday(CalendarDay(.now, in: .autoupdatingCurrent), actions: workspace.calendarPanelActions()) }
+    }
+
     private func revealOpenNoteOnPhone() {
         guard isCompactWidth, panel == .files, !showsLibrary, let path = workspace.expandFoldersAboveOpenNote() else { return }
         revealsOnlyOffScreenRow = true
-        fileToReveal = path
+        // A new value each time, so a reveal left unfinished for the same note (its wait cancelled while the note was in
+        // front) starts again rather than being taken as already asked for.
+        fileToReveal = nil
+        Task { @MainActor in fileToReveal = path }
     }
 
     /// The panels' picker, the List/Library switch and on the iPad the graph's button, then the Files panel's filter
@@ -341,7 +358,7 @@ struct VaultSidebar: View {
     /// not where the library takes the tree's place.
     private var showsFileTreeFilter: Bool {
         workspace.store != nil && panel == .files && workspace.searchQuery.isEmpty && shownPluginView == nil
-            && workspace.pickedSidebarFiles == nil && !showsLibrary
+            && workspace.pickedSidebarFiles == nil && !showsLibrary && !isPhoneList
     }
 
     private var showsPanelPicker: Bool {
@@ -351,7 +368,23 @@ struct VaultSidebar: View {
     /// A phone shows its files as the library itself, with the switch in its top row.
     private var showsPresentationSwitch: Bool { workspace.store != nil && !isWindowCompact }
 
-    private var panelPicker: some View {
+    @ViewBuilder private var panelPicker: some View {
+        if isPhoneList {
+            // Labelled tabs: the chosen one names itself (iPhone review, 2026-12-02).
+            FileListPhoneTabs(tabs: phoneTabs, selection: pickerChoice)
+        } else {
+            segmentedPanelPicker
+        }
+    }
+
+    private var phoneTabs: [FileListPhoneTab<SidebarChoice>] {
+        availablePanels.map { panel in FileListPhoneTab(choice: .panel(panel), title: panel.phoneTabTitle, systemImage: panel.phoneTabSystemImage) }
+            + pickerPluginViews.map { view in
+                FileListPhoneTab(choice: .pluginView(view.id), title: view.title, systemImage: CommunityPluginViewSymbol.systemImage(forIcon: view.icon))
+            }
+    }
+
+    private var segmentedPanelPicker: some View {
         Picker("Sidebar", selection: pickerChoice) {
             ForEach(availablePanels) { panel in Label(panel.title, systemImage: panel.systemImage).tag(SidebarChoice.panel(panel)) }
             ForEach(pickerPluginViews) { view in
@@ -367,6 +400,9 @@ struct VaultSidebar: View {
     }
 
     private var isCompactWidth: Bool { horizontalSizeClass == .compact }
+    /// An iPhone's list, with its search field and New Note at the bottom (`FileListPhoneBottomBar`); not an iPad window
+    /// as narrow as a phone.
+    private var isPhoneList: Bool { isCompactWidth && PencilToolbarStyle.isPhone }
 
     /// Whether the graph's button is in the row of the panels rather than in the sidebar's bar: on the iPad, whose
     /// narrow sidebar's bar has room for one control on its right and folded the graph into its "…" menu with New,
@@ -392,35 +428,19 @@ struct VaultSidebar: View {
         #endif
     }
 
-    /// The options of the list shown, as each Obsidian sidebar view has its own.
-    @ViewBuilder private var panelMenu: some View {
-        switch panel {
-        case .tags:
-            Picker("Sort Order", selection: $tagSortOrder) {
-                ForEach(VaultListSortOrder.allCases) { sortOrder in Text(sortOrder.title(naming: "Tag")).tag(sortOrder) }
-            }
-            .pickerStyle(.menu)
-            Toggle("Show Nested Tags", systemImage: "list.bullet.indent", isOn: $showsNestedTags)
-        case .properties:
-            Picker("Sort Order", selection: $propertySortOrder) {
-                ForEach(VaultListSortOrder.allCases) { sortOrder in Text(sortOrder.title(naming: "Property")).tag(sortOrder) }
-            }
-            .pickerStyle(.menu)
-        case .bookmarks:
-            Button("New Group…", systemImage: "rectangle.stack.badge.plus") {
-                overview.newBookmarkTitle = ""
-                overview.isCreatingBookmarkGroup = true
-            }
-        case .files:
-            FileExplorerMenuItems(workspace: workspace)
-        case .calendar:
-            Button("Today", systemImage: "calendar.circle") {
-                Task { await calendarPanel.showToday(CalendarDay(.now, in: .autoupdatingCurrent), actions: workspace.calendarPanelActions()) }
-            }
-        }
-    }
-
     private var newItemActions: NewItemActions { workspace.newItemActions(creation: $creation) }
+
+    #if canImport(UIKit)
+    /// The New picker of the phone's list, opened from ••• › New…: its button left the top bar, where it was a second New
+    /// beside the New Note at the bottom (iPhone review, 2026-12-02). The button is not drawn; it holds the picker and the
+    /// choosers its entries open.
+    private var phoneNewItemPicker: some View {
+        NewItemButton(firstKind: workspace.preferences.library.firstCreatedKind, isEnabled: workspace.preferences.isEnabled,
+                      actions: newItemActions, pickerRequest: newItemPickerRequest) { Color.clear.frame(width: 1, height: 1) }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+    #endif
 
     /// The chosen list, or a community plugin's view, which fills the sidebar below the picker
     /// (a search shows its results instead).
@@ -445,7 +465,7 @@ struct VaultSidebar: View {
             }
             #else
             if let library, showsLibrary {
-                let requestCreation = { (kind: CreationKind, directory: VaultPath?) in creation = CreationRequest(kind: kind, directory: directory) }
+                let requestCreation = { (kind: CreationKind, directory: VaultPath?) in creation = workspace.creationSheet(kind, in: directory) }
                 LibraryView(library: library, vault: workspace.libraryVault,
                             actions: workspace.libraryActions(openFile: { path in Task { await workspace.open(path) }; showDocument() },
                                                               requestCreation: requestCreation),
@@ -535,18 +555,28 @@ struct VaultSidebar: View {
         .modifier(FileListPullDown(isEnabled: isCompactWidth && panel == .files && workspace.searchQuery.isEmpty && workspace.store != nil,
                                    actions: FileListPullDownActions(search: { workspace.searchFocusRequest += 1 },
                                                                     newNote: { workspace.beginNewNote(creation: $creation) })))
+        .modifier(FileUndoBarLeavesOnScroll(isEnabled: isCompactWidth, model: workspace.fileUndo))
     }
 
     @ViewBuilder private var listContent: some View {
             if workspace.store == nil {
                 Text("Open a vault to see its files here.").foregroundStyle(.secondary)
             } else if !workspace.searchQuery.isEmpty {
+                if isPhoneList {
+                    PhoneNameMatchesSection(filter: workspace.fileTreeContents.filter, displayName: workspace.preferences.displayName(for:),
+                                            revealFolder: workspace.revealFolder)
+                }
                 searchResults
 
             } else if panel == .tags {
                 VaultTagsList(workspace: workspace, overview: overview)
             } else if panel == .properties {
-                VaultPropertiesList(workspace: workspace, overview: overview)
+                switch PropertiesTabContent(openedProperty: overview.openedProperty, isPhone: isPhoneList) {
+                case .properties: VaultPropertiesList(workspace: workspace, overview: overview, opensValues: isPhoneList)
+                case .values(let property):
+                    VaultPropertyValuesList(overview: overview, property: property, valuesVersion: "\(workspace.structureVersion)|\(workspace.indexVersion)",
+                                            loadValues: workspace.propertyValueTallies, showNotes: workspace.searchForPropertyValue)
+                }
             } else if panel == .bookmarks {
                 VaultBookmarksList(workspace: workspace, overview: overview)
             } else if panel == .calendar {
@@ -588,14 +618,15 @@ struct VaultSidebar: View {
             if workspace.searchResults.isEmpty {
                 SidebarSearchEmptyContent(state: .state(queryProblem: workspace.searchQueryProblem, isSearching: searchedQuery != workspace.searchQuery,
                                                         isIndexUsable: workspace.isIndexUsable),
-                                          query: workspace.searchQuery, usesPhoneLayout: isCompactWidth) { widerQuery in workspace.searchQuery = widerQuery }
+                                          query: workspace.searchQuery, usesPhoneLayout: isCompactWidth,
+                                          phoneNameFilter: isPhoneList ? workspace.fileTreeContents.filter : nil) { workspace.searchQuery = $0 }
             }
             if workspace.isLoadingMoreSearchResults {
                 ProgressView().frame(maxWidth: .infinity)
             }
         } header: {
             HStack {
-                Text("Results")
+                Text(isPhoneList ? "In Notes" : "Results")
                 Spacer()
                 Menu {
                     Picker("Sort", selection: Binding(get: { workspace.preferences.searchSortOrder }, set: { sortOrder in
@@ -648,33 +679,6 @@ struct VaultSidebar: View {
         SidebarSearchSuggestionList(query: workspace.searchQuery, recentSearches: workspace.recentSearches,
                                     vaultSuggestions: vaultSearchSuggestions, vaultCompletion: SearchTermCompletion(query: workspace.searchQuery),
                                     usesPhoneLayout: isCompactWidth, isOperatorListOpen: isSearchOperatorListOpen) { workspace.recentSearches = RecentSearches() }
-    }
-}
-
-/// The file list's sort order and folder commands, shown in the sidebar's options menu. A
-/// view of its own, so opening a note or folding a folder updates these items and not the
-/// whole file list.
-private struct FileExplorerMenuItems: View {
-    @Bindable var workspace: WorkspaceModel
-
-    var body: some View {
-        Picker("Sort Order", selection: workspace.fileSortOrderBinding) {
-            ForEach(FileSortOrder.allCases) { sortOrder in Text(sortOrder.title).tag(sortOrder) }
-        }
-        .pickerStyle(.menu)
-        Button("Reveal Current File", systemImage: "scope") { workspace.revealCurrentFile() }
-            .disabled(workspace.selection == nil)
-        Button("Collapse All", systemImage: "arrow.down.right.and.arrow.up.left") {
-            withAnimation(GraphiteMotion.animation(for: .control)) { workspace.collapseAllFolders() }
-        }
-            .disabled(workspace.expandedFolders.isEmpty)
-        // Plugins' actions on several files at once (`files-menu`).
-        if workspace.communityPlugins.isRuntimeRunning && workspace.communityPlugins.hasFileMenuItems {
-            Button("Pick Files for Plugins…", systemImage: "checkmark.circle") {
-                workspace.searchQuery = ""
-                workspace.pickedSidebarFiles = []
-            }
-        }
     }
 }
 

@@ -170,4 +170,14 @@ final class FileTreeNameFilterTests: XCTestCase {
         XCTAssertTrue(caseMatcher.matches(try note("Batikha/Note.md")))
         XCTAssertFalse(caseMatcher.matches(try note("batikha/Note.md")))
     }
+
+    /// The phone's one search field lists the matching names above the text of notes (iPhone review, 2026-12-02).
+    func testMatchedEntriesListNamesThatStartWithTheTextFirstAndStopAtTheLimit() throws {
+        let index = makeIndex([try folder("Recipes"), try file("Recipes/Sourdough bread.md"), try file("Recipes/Bread rolls.md"),
+                               try file("Breadcrumbs.md"), try file("Garden.md")])
+        let result = try XCTUnwrap(index.filter("bread"))
+        XCTAssertEqual(result.matchedEntries(limit: 10).map(\.path.rawValue), ["Recipes/Bread rolls.md", "Breadcrumbs.md", "Recipes/Sourdough bread.md"])
+        XCTAssertEqual(result.matchedEntries(limit: 2).map(\.path.rawValue), ["Recipes/Bread rolls.md", "Breadcrumbs.md"])
+        XCTAssertEqual(result.matchedEntries(limit: 0), [])
+    }
 }

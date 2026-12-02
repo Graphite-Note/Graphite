@@ -113,7 +113,7 @@ final class FileListPhoneTests: XCTestCase {
         XCTAssertEqual(FileUndoAction.move(from: try VaultPath("Notes/Old.md"), to: try VaultPath("Old.md")).message, "Moved “Old” to the vault")
     }
 
-    func testANewOfferReplacesTheOldOneAndNothingElseRemovesIt() throws {
+    func testANewOfferReplacesTheOldOne() throws {
         let model = FileUndoModel()
         model.present(.move(from: try VaultPath("A.md"), to: try VaultPath("B.md")))
         let first = model.offer?.id

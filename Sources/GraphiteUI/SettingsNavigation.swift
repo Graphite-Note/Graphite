@@ -20,6 +20,14 @@ enum SettingsPage: Hashable {
     case communityPlugin(String)
 }
 
+extension SettingsPage {
+    /// The Appearance page's name. A phone's Settings has an Appearance row of its own (light, dark or automatic) above
+    /// the pages, so there the page is named by what else it holds, the theme, fonts and colours (iPhone review, 2026-12-02).
+    static func appearancePageTitle(on device: SettingsDevice) -> String {
+        device == .phone ? "Theme and Fonts" : "Appearance"
+    }
+}
+
 /// The page Settings was last left on, for as long as the app runs. Every window and every
 /// opening of Settings shares one, so Settings comes back to the page the person used.
 @MainActor

@@ -88,11 +88,15 @@ struct SidebarSearchEmptyContent: View {
     let state: SidebarSearchEmptyState
     let query: String
     let usesPhoneLayout: Bool
+    /// The names the phone's one field matched above the text's results; when some did, a line says no text did.
+    var phoneNameFilter: FileTreeFilter?
     /// Runs another search, as when a suggested wider one is tapped.
     let search: (String) -> Void
 
     var body: some View {
-        if usesPhoneLayout && state == .noMatches {
+        if usesPhoneLayout && state == .noMatches && (phoneNameFilter?.result?.matchCount ?? 0) > 0 {
+            Text("No Note's Text Contains “\(query.trimmingCharacters(in: .whitespaces))”").font(.subheadline).foregroundStyle(.secondary)
+        } else if usesPhoneLayout && state == .noMatches {
             SidebarSearchNoResultsRows(query: query, search: search)
         } else {
             SidebarSearchEmptyRow(state: state)

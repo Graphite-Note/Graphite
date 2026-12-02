@@ -18,7 +18,7 @@ enum GuideCustomizingCopy {
             title: "Appearance",
             summary: "Light or dark, your accent color, your fonts, and your vault's Obsidian theme.",
             steps: [
-                GuideStep(openSettings + " Choose **Appearance**."),
+                GuideStep(openSettings + forPlatform(touch: " Choose **Appearance** (on iPhone, **Theme and Fonts**).", mac: " Choose **Appearance**.")),
                 GuideStep("**Base Color Scheme**: **Adapt to System**, **Light** or **Dark**."),
                 GuideStep("**Accent Color**: pick a color, a **Custom Color**, or **Use the Vault's Obsidian Accent**."),
                 GuideStep(forPlatform(

@@ -43,10 +43,15 @@ extension WorkspaceModel {
         return fileTreeNaming.beginNaming(.create(creatableKind, in: newFileDirectory(directory)))
     }
 
-    /// The creation a sheet still has to ask for: nil when the file tree names the new note, base, canvas or folder in
-    /// a row, as VSCodium's explorer does; the request itself from the library (which opens it in a tab of its own), for
+    /// The creation a sheet still has to ask for: nil when the phone makes a new note at once, or when the file tree
+    /// names the new note, base, canvas or folder in a row, as VSCodium's explorer does; the request itself from the library (which opens it in a tab of its own), for
     /// a notebook or a course, or while no tree is on screen.
     func creationSheet(for request: CreationRequest) -> CreationRequest? {
+        // The phone makes a note at once, named in its inline title (`NewNoteNaming`).
+        if NewNoteNaming.namesInTitle(request.kind, device: .current) {
+            Task { await createUntitledNote(in: request.directory) }
+            return nil
+        }
         if !request.opensInNewTab, beginNamingInFileTree(request.kind, in: request.directory) { return nil }
         return request
     }

@@ -36,10 +36,10 @@ struct DocumentTitle: ViewModifier {
 
     /// The bar's title in a compact width. On a phone a note's name shows once: in the note, above its text, while
     /// Settings › Appearance › Show Inline Title is on, so the bar names nothing; in the bar otherwise, without `.md`,
-    /// as the inline title, Notes and Obsidian name a note. Other files, and an iPad window as narrow as a phone, keep
-    /// the name as the file list writes it.
+    /// as the inline title, Notes and Obsidian name a note. A base (a `.base` file opened on its own) is named without its
+    /// extension too. Other files, and an iPad window as narrow as a phone, keep the name as the file list writes it.
     static func compactTitle(_ title: String, openFile: VaultPath?, noteNamedInItsText: VaultPath?, isPhone: Bool) -> String {
-        guard isPhone, !title.isEmpty, let openFile, DocumentKind(path: openFile) == .markdown else { return title }
+        guard isPhone, !title.isEmpty, let openFile, [.markdown, .base].contains(DocumentKind(path: openFile)) else { return title }
         return noteNamedInItsText == openFile ? "" : openFile.stem
     }
 }

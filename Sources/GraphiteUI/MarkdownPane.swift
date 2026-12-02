@@ -61,6 +61,8 @@ struct MarkdownPane: View {
     #endif
     /// The chosen note text size, grown with the system text size.
     private var noteTextSize: Double { GraphitePreferences.noteTextSize(Double(workspace.noteBaseFontSize), for: dynamicTypeSize) }
+    /// Headings held back on a phone at the accessibility text sizes, while the text keeps growing.
+    private var headingGrowth: HeadingGrowth { HeadingGrowth.shown(isPhone: SettingsDevice.current == .phone, dynamicTypeSize: dynamicTypeSize) }
     private var isEditing: Bool { viewMode != .reading }
 
     /// Live Preview or Source: the note's UIKit or AppKit text view and what floats over it.
@@ -76,6 +78,7 @@ struct MarkdownPane: View {
             follow(target, isWiki: isWiki)
         }
         .offeringNoteAdditions(noteAdditions)
+        .renamingInTitle(inlineTitleRenaming)
         // The suggestions change at every keystroke; only this overlay reads them.
         .overlay(alignment: .topLeading) { CompletionPopupOverlay(model: session.completion) }
         #if os(iOS)
@@ -168,6 +171,7 @@ struct MarkdownPane: View {
             workspace.readAloud?.foldsDidChange(in: session.path, hiddenRanges: foldedRanges)
         }
         .environment(\.calloutFoldNote, (workspace.calloutFolds, session.path.rawValue))
+        .environment(\.headingGrowth, headingGrowth)
         // In the reading view, "Read from Here" after scrolling starts at the top block shown;
         // also when Read Aloud is turned on while the reading view is shown, and when the
         // pane shows another note.
@@ -274,7 +278,9 @@ struct MarkdownPane: View {
     /// The note's name above its text, without `.md` as Obsidian and Notion write a page's title, whatever Settings ›
     /// Files and Links › Show File Extensions says for the tab and the file list.
     private var inlineTitle: String? {
-        workspace.showsInlineTitle ? session.path.stem : nil
+        guard workspace.showsInlineTitle else { return nil }
+        let isNameOnlyHeading = SettingsDevice.current == .phone && InlineTitleVisibility.openingHeadingRepeats(session.path.stem, in: session.text)
+        return isNameOnlyHeading ? nil : session.path.stem
     }
 
     private var editorConfiguration: EditorConfiguration {
@@ -282,7 +288,7 @@ struct MarkdownPane: View {
                             textSize: noteTextSize, typography: workspace.noteTypography, theme: workspace.noteTheme, usesSpellChecking: workspace.usesSpellChecking,
                             formatsCodeBlocks: preferences.formatsCodeBlocks, codeColorTheme: preferences.codeColorTheme, colorsEnabled: preferences.isEnabled(.colors), paletteHexByName: paletteHexByName,
                             editingBehavior: EditingBehavior(settings: workspace.vaultSettings), accentHex: preferences.accentHex,
-                            inlineTitle: inlineTitle)
+                            inlineTitle: inlineTitle, headingGrowth: headingGrowth)
     }
 
     /// Pinching the note changes the vault's font size, when Settings › Appearance › Font ›
@@ -306,6 +312,13 @@ struct MarkdownPane: View {
     private var readingViewPropertyUpdate: (([NoteProperty]) -> Void)? {
         guard preferences.isEnabled(.properties), SettingsDevice.current != .phone else { return nil }
         return { [session] properties in session.replaceProperties(properties) }
+    }
+
+    /// The phone's inline title renames the note in Live Preview and Source mode, as Obsidian's mobile app does; the
+    /// reading view and the other devices show it as text.
+    private var inlineTitleRenaming: InlineTitleRenaming? {
+        guard SettingsDevice.current == .phone, isEditing, inlineTitle != nil else { return nil }
+        return workspace.inlineTitleRenaming(of: session)
     }
 
     /// The phone's Add Property under a new note's title, the Add Property sheet's Icon and Cover, and Change and Remove
@@ -608,7 +621,8 @@ struct MarkdownPane: View {
                 }
                 #endif
                 if usesThreeWayViewControl {
-                    if viewMode == .reading { NoteReadingAddMenu(runner: addEntryRunner(actions: editorActions)) }
+                    // In every view, so the view control beside it never moves (the iPhone review of 2026-12-02).
+                    NoteBarAddMenu(runner: addEntryRunner(actions: editorActions))
                     NoteViewModeControl(mode: viewMode) { newMode in viewMode = newMode }
                 } else {
                     DocumentModeToggle(isWriting: isWritingBinding)

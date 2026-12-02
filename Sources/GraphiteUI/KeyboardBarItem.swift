@@ -14,10 +14,11 @@ import SwiftUI
 import Observation
 
 /// One button the iPhone's keyboard bar can show after its Add button. The cases are listed in
-/// the bar's standard order: Undo and Redo, then the marks and blocks a note is written with,
-/// then the rarer ones. The raw value is what is stored on the device, so a case keeps it.
+/// the bar's standard order: the five of the first page held upright (Undo, Heading, Bold, Italic and Checklist, among
+/// the things most often added), then Link to Note (also in Add), the lists and Redo (also a long press on Undo), then
+/// the rarer ones. The raw value is what is stored on the device, so a case keeps it.
 enum KeyboardBarItem: String, CaseIterable, Identifiable {
-    case undo, redo, heading, bold, italic, linkToNote, task, bulletedList, numberedList, template, tag, find
+    case undo, heading, bold, italic, task, linkToNote, bulletedList, numberedList, redo, template, tag, find
     case strikethrough, highlight, code, inlineMath, externalLink, outdent, indent, moveLineUp, moveLineDown
 
     var id: String { rawValue }

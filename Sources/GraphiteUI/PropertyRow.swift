@@ -5,8 +5,8 @@
  * Description: One property of the Properties panel: its type icon, its name and the editor of its value.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 02/12/2026
  */
 
 import SwiftUI
@@ -65,10 +65,15 @@ struct PropertyRow: View {
                 nameColumn.frame(width: stacksNameAboveValue ? nil : keyColumnWidth, alignment: .leading)
                 valueEditor.frame(maxWidth: .infinity, alignment: .leading)
             }
-            if let phoneControls { PropertyRowReorderGrip(key: property.key, controls: phoneControls) } // After the value: tags wrap first.
+            if let phoneControls, phoneControls.presentation.showsReorderGrip { // After the value: tags wrap first.
+                PropertyRowReorderGrip(key: property.key, controls: phoneControls)
+            }
         }
         .padding(.vertical, 7)
         .contentShape(Rectangle())
+        // On the phone a tap anywhere on a calm row opens it, alongside whatever the tap does there.
+        // Elsewhere only the tap is off: `.none` would also switch off the gestures of the row's own controls.
+        .simultaneousGesture(TapGesture().onEnded { phoneControls?.activate() }, including: phoneControls == nil ? .subviews : .all)
         .contextMenu {
             // On the phone the name's menu is the row's menu, and the grip drags the row (`PropertyRowReorderGrip`).
             if isEditable, phoneControls == nil {
@@ -93,12 +98,12 @@ struct PropertyRow: View {
         .onChange(of: property.value) { _, newValue in draftText = newValue.displayText }
         // Leaving a field keeps what was typed, as in Obsidian.
         .onChange(of: isTextFocused) { _, isFocused in
-            guard !isFocused else { return }
+            guard !isFocused else { phoneControls?.activate(); return }
             commitDraftText(); isEditingLinkText = false
             removeIfLeftEmptyAfterAdding(isEmpty: PropertyLinkTyping.writtenText(ofDraft: draftText).trimmingCharacters(in: .whitespaces).isEmpty)
         }
         .onChange(of: isListItemFocused) { _, isFocused in
-            guard !isFocused else { return }
+            guard !isFocused else { phoneControls?.activate(); return }
             let hadTypedItem = !draftListItem.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             commitDraftListItem()
             if keepsListItemField {
@@ -148,6 +153,7 @@ struct PropertyRow: View {
     /// Takes the keyboard when the panel asks for this property's value, as just after its name was chosen.
     private func takeKeyboardIfAsked() {
         guard let entry = phoneControls?.entry, entry.takeValueRequest(for: property.key) else { return }
+        phoneControls?.activate()
         if choiceSet != nil { isPickingChoice = true; return }
         switch property.value {
         case .list: isAddingListItem = true; isListItemFocused = true
@@ -219,18 +225,21 @@ struct PropertyRow: View {
     @ViewBuilder private func listEditor(_ items: [String]) -> some View {
         // Items wrap like text, and the field for a new item follows the last one.
         WrappingRowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
-            PropertyItems(items: items, style: declaredType == .tags ? .tags : .plain, isEditable: isEditable, follow: follow,
-                          hasLargeRemoveTargets: phoneControls != nil) { remainingItems in
+            // On the phone the × of each item shows once the row is opened (`PropertyRowsMode`).
+            PropertyItems(items: items, style: declaredType == .tags ? .tags : .plain, isEditable: isEditable && showsEditingControls,
+                          follow: follow, hasLargeRemoveTargets: phoneControls != nil) { remainingItems in
                 commit(.list(remainingItems))
             }
             if isEditable, phoneControls != nil, !isAddingListItem {
                 // On the phone a + adds an item, and the field shows only while one is typed.
-                Button { isAddingListItem = true; isListItemFocused = true } label: {
-                    Image(systemName: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(.tint)
-                        .frame(width: 44, height: 30).contentShape(Rectangle().inset(by: -7))
+                if showsEditingControls {
+                    Button { isAddingListItem = true; isListItemFocused = true } label: {
+                        Image(systemName: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(.tint)
+                            .frame(width: 44, height: 30).contentShape(Rectangle().inset(by: -7))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(declaredType == .tags ? "Add Tag" : "Add Item")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(declaredType == .tags ? "Add Tag" : "Add Item")
             } else if isEditable {
                 TextField(items.isEmpty ? "Empty" : "", text: $draftListItem)
                     .focused($isListItemFocused)
@@ -339,24 +348,6 @@ struct PropertyRow: View {
             .labelsHidden().disabled(!isEditable)
         } else {
             textField
-        }
-    }
-
-    /// Obsidian's icons for each property type, and Graphite's for a Select or Status.
-    private var typeImage: String {
-        if let style = choiceSet?.style, let kind = PropertyKind(value: property.value, declaredType: declaredType, choiceStyle: style) {
-            return kind.systemImage
-        }
-        return switch property.value {
-        case .list where declaredType == .tags: "tag"
-        case .list where declaredType == .aliases: "arrow.turn.up.right"
-        case .text, .empty: "text.alignleft"
-        case .list: "list.bullet"
-        case .number: "number"
-        case .checkbox: "checkmark.square"
-        case .date: "calendar"
-        case .dateTime: "clock"
-        case .unsupported: "curlybraces"
         }
     }
 }

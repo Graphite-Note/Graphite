@@ -388,7 +388,7 @@ extension WorkspaceModel {
 
     /// Whether another file or folder already has `destination`'s name. A change of
     /// capitals alone names the same item on a case-insensitive volume, and is allowed.
-    private func isTakenByAnotherItem(_ destination: VaultPath, movingFrom path: VaultPath) -> Bool {
+    func isTakenByAnotherItem(_ destination: VaultPath, movingFrom path: VaultPath) -> Bool {
         guard let root = folderAccess?.root, let destinationLocation = try? destination.url(in: root),
               FileManager.default.fileExists(atPath: destinationLocation.path) else { return false }
         guard let sourceLocation = try? path.url(in: root),

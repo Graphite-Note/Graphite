@@ -64,15 +64,16 @@ final class PhoneKeyboardBarHostedTests: XCTestCase {
         XCTAssertFalse(bold.isSelected)
     }
 
-    /// HUNT-144 on the new bar: Undo, Redo, Heading, Bold, Italic and Link to Note fit the first screen of an iPhone held upright,
-    /// whole and undimmed; a chevron, not a fade, says more buttons wait, and goes at the row's end.
-    func testTheRowShowsSixWholeButtonsAndAChevronWhileItContinues() throws {
+    /// HUNT-144 on the new bar: Undo, Heading, Bold, Italic and Checklist fit the first screen of an iPhone held upright,
+    /// whole and undimmed, beside the context button's place; a chevron, not a fade, says more buttons wait, and goes at
+    /// the row's end.
+    func testTheRowShowsFiveWholeButtonsAndAChevronWhileItContinues() throws {
         let bar = try showBar(width: 402)
         let scrollView = try XCTUnwrap(descendants(of: bar, matching: UIScrollView.self).first)
         let rowButtons = descendants(of: scrollView, matching: UIButton.self).filter { button in !button.isHidden }
             .sorted { leftButton, rightButton in leftButton.convert(leftButton.bounds, to: scrollView).minX < rightButton.convert(rightButton.bounds, to: scrollView).minX }
         let wholeOnFirstScreen = rowButtons.filter { button in button.convert(button.bounds, to: scrollView).maxX <= scrollView.bounds.width + 0.5 }
-        XCTAssertEqual(wholeOnFirstScreen.compactMap(\.accessibilityLabel), ["Undo", "Redo", "Heading", "Bold", "Italic", "Link to Note"])
+        XCTAssertEqual(wholeOnFirstScreen.compactMap(\.accessibilityLabel), ["Undo", "Heading", "Bold", "Italic", "Checklist"])
         XCTAssertNil(scrollView.layer.mask, "No fade dims a button.")
         XCTAssertNil(scrollView.superview?.layer.mask, "No fade dims a button.")
         let more = try button("More Buttons", in: bar)
@@ -99,15 +100,21 @@ final class PhoneKeyboardBarHostedTests: XCTestCase {
         try await waitUntil("the bar laid out in the new order", timeoutSeconds: 3) { self.rowLabels(in: bar) == ["Bold", "Checklist", "Italic"] }
     }
 
-    /// The context button has its own place before Hide Keyboard: a list, a table or a link at the cursor shows it, and no
-    /// chosen button moves.
+    /// The context button has its own place before Hide Keyboard, kept while it is away: a list, a table or a link at the
+    /// cursor shows it, and no chosen button moves, nor the row's end, nor the chevron (the iPhone review of 2026-12-02: in
+    /// a list Link went past the row's end and the chevron moved).
     func testTheContextButtonAppearsInItsOwnPlaceForAListATableAndALink() throws {
         noteText = "Plain line"
         let bar = try showBar(width: 402)
         bar.noteDidChange()
         let context = try XCTUnwrap(descendants(of: bar, matching: UIButton.self).first { button in button === bar.contextButton })
-        XCTAssertTrue(context.isHidden)
+        XCTAssertEqual(context.alpha, 0)
+        XCTAssertFalse(context.isEnabled)
+        XCTAssertFalse(context.isAccessibilityElement, "VoiceOver does not stop on the empty place.")
         let framesBefore = rowFrames(in: bar)
+        let visibleRowBefore = bar.scrollView.convert(bar.scrollView.bounds, to: bar)
+        let chevronBefore = bar.moreButton.convert(bar.moreButton.bounds, to: bar)
+        let contextPlace = context.convert(context.bounds, to: bar)
         let cases = [("- [ ] milk", "mil", "List Options"), ("| A | B |\n| --- | --- |\n| 1 | 2 |", "| 2", "Table Options"),
                      ("See [[Recipes]] now", "Recip", "Link Options")]
         for (text, cursorAt, label) in cases {
@@ -115,8 +122,12 @@ final class PhoneKeyboardBarHostedTests: XCTestCase {
             noteSelection = NSRange(location: noteText.range(of: cursorAt).location + 1, length: 0)
             bar.noteDidChange()
             bar.layoutIfNeeded()
-            XCTAssertFalse(context.isHidden, label)
+            XCTAssertEqual(context.alpha, 1, label)
+            XCTAssertTrue(context.isEnabled, label)
             XCTAssertEqual(context.accessibilityLabel, label)
+            XCTAssertEqual(context.convert(context.bounds, to: bar), contextPlace, "\(label): in the place kept for it.")
+            XCTAssertEqual(bar.scrollView.convert(bar.scrollView.bounds, to: bar), visibleRowBefore, "\(label): the row shows as much as before.")
+            XCTAssertEqual(bar.moreButton.convert(bar.moreButton.bounds, to: bar), chevronBefore, "\(label): the chevron stays.")
             XCTAssertNotNil(context.menu, label)
             for (frame, frameBefore) in zip(rowFrames(in: bar), framesBefore) {
                 XCTAssertEqual(frame.minX, frameBefore.minX, accuracy: 0.5, "\(label): no chosen button moved.")
@@ -124,6 +135,24 @@ final class PhoneKeyboardBarHostedTests: XCTestCase {
             }
             attachPicture(of: window ?? bar, named: label)
         }
+    }
+
+    /// Undo is one tap, and its long press offers Redo, which the second page has too; the bar's own long press leaves Undo
+    /// to its menu.
+    func testUndoIsOneTapAndItsLongPressOffersRedo() throws {
+        var canRedo = false
+        let bar = try showBar(width: 402, canRedo: { canRedo })
+        let undo = try button("Undo", in: bar)
+        XCTAssertFalse(undo.showsMenuAsPrimaryAction, "A tap undoes.")
+        XCTAssertNotNil(undo.menu, "A long press shows a menu.")
+        undo.sendActions(for: .touchUpInside)
+        XCTAssertEqual(ranCommands.count, 1)
+        guard case .undo = ranCommands[0] else { return XCTFail("Ran \(ranCommands)") }
+        XCTAssertEqual(bar.redoAction().title, "Redo")
+        XCTAssertTrue(bar.redoAction().attributes.contains(.disabled), "Nothing to redo.")
+        canRedo = true
+        XCTAssertFalse(bar.redoAction().attributes.contains(.disabled))
+        XCTAssertTrue(rowLabels(in: bar).contains("Redo"), "Redo is in the row too, past the first page.")
     }
 
     func testEveryTapClicksAsAKeyAndRunsItsCommand() throws {
@@ -153,11 +182,12 @@ final class PhoneKeyboardBarHostedTests: XCTestCase {
     // MARK: Hosting
 
     private func showBar(width: CGFloat, style: UIUserInterfaceStyle = .light, actions: EditorActions = EditorActions(),
-                         preferences: KeyboardBarPreferences? = nil) throws -> PhoneKeyboardBar {
+                         preferences: KeyboardBarPreferences? = nil, canRedo: @escaping () -> Bool = { true }) throws -> PhoneKeyboardBar {
         window?.isHidden = true
         let feedback = KeyboardBarFeedback(click: { [weak self] in self?.clickCount += 1 }, playsHaptics: false)
         let bar = PhoneKeyboardBar(actions: actions, preferences: preferences, feedback: feedback,
-                                   readNote: { [unowned self] in (self.noteText, self.noteSelection) }) { [weak self] command in self?.ranCommands.append(command) }
+                                   readNote: { [unowned self] in (self.noteText, self.noteSelection) },
+                                   canRedo: canRedo) { [weak self] command in self?.ranCommands.append(command) }
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: width, height: 200)

@@ -82,13 +82,26 @@ final class PhoneBottomBarTests: XCTestCase {
         XCTAssertFalse(visibility.isHidden)
     }
 
-    func testTheBounceBackFromTheEndDoesNotBringTheBarBack() {
+    /// The iPhone review of 2026-12-02: at the end of a note the bar stayed away. Safari brings its bar back at the end of
+    /// a page, where nothing more is under it.
+    func testReachingTheEndBringsTheBarBackAndTheBounceChangesNothing() {
         var visibility = PhoneBottomBarScrollVisibility()
-        _ = scroll(&visibility, from: 400, by: 10, count: 20, maximumOffset: 600)
-        XCTAssertTrue(visibility.isHidden)
-        // Past the end by up to 80 points, then back to the end.
-        _ = scroll(&visibility, from: 680, by: -10, count: 8, startingAt: 3, maximumOffset: 600)
-        XCTAssertTrue(visibility.isHidden, "Only offsets inside the content count.")
+        let down = scroll(&visibility, from: 400, by: 10, count: 20, maximumOffset: 600)
+        XCTAssertTrue(down[10], "Hidden on the way down.")
+        XCTAssertTrue(down[19], "Still hidden 10 points before the end.")
+        XCTAssertFalse(down[20], "Back at the end.")
+        // Past the end by up to 80 points, then back to the end: only offsets inside the content count.
+        let bounce = scroll(&visibility, from: 680, by: -10, count: 8, startingAt: 3, maximumOffset: 600)
+        XCTAssertFalse(bounce.contains(true))
+        // Within a few points of the end counts as the end, as a fling rests there.
+        var nearTheEnd = PhoneBottomBarScrollVisibility()
+        _ = scroll(&nearTheEnd, from: 400, by: 10, count: 15, maximumOffset: 600)
+        XCTAssertTrue(nearTheEnd.isHidden)
+        nearTheEnd.scrolled(to: 597, maximumOffset: 600, at: 1)
+        XCTAssertFalse(nearTheEnd.isHidden)
+        // A scroll down from the end again, once the content grew, hides it as anywhere else.
+        let again = scroll(&nearTheEnd, from: 597, by: 10, count: 8, startingAt: 2, maximumOffset: 2_000)
+        XCTAssertTrue(again.last ?? false)
     }
 
     func testAnotherScrollViewStartsFromItsOwnFirstOffset() {

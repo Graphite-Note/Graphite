@@ -32,7 +32,6 @@ struct PhoneNoteMenuCommands {
     let saveNow: () -> Void
     let showFileRecovery: (() -> Void)?
     let delete: () -> Void
-    let lineWidth: @MainActor (VaultSettingsChanges) -> Binding<NoteLineWidth>
     let pluginHost: CommunityPluginHost
 }
 
@@ -57,8 +56,7 @@ extension WorkspaceModel {
             move: { self.perform(.moveTo, on: path) }, makeCopy: { self.perform(.makeCopy, on: path) },
             saveNow: { Task { try? await session.save() } }, // A failed save says so through the session and keeps the text.
             showFileRecovery: preferences.isEnabled(.fileRecovery) ? { self.fileRecoveryRequest = FileRecoveryRequest(path: path) } : nil,
-            delete: { self.perform(.delete, on: path) },
-            lineWidth: { [self] changes in self.lineWidthBinding(changes: changes) }, pluginHost: communityPlugins)
+            delete: { self.perform(.delete, on: path) }, pluginHost: communityPlugins)
     }
 }
 
@@ -90,6 +88,7 @@ struct PhoneNoteMoreMenu<ReadAloudItems: View>: View {
     let menuEntries: () -> PhoneNoteMenuEntries
     @ViewBuilder let readAloud: () -> ReadAloudItems
     @Environment(\.openSettingsFromNote) private var openSettings
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var offer: PhoneNoteMenuOffer {
         var offer = commands.offer
@@ -122,14 +121,21 @@ struct PhoneNoteMoreMenu<ReadAloudItems: View>: View {
     /// An empty menu is left out of the menu altogether, so the read note's Format and Insert hold a line saying why.
     @ViewBuilder private var writingMenus: some View {
         let entries = isEditing ? menuEntries() : PhoneNoteMenuEntries(format: [], insert: [])
-        ControlGroup {
+        PhoneNoteMenuRowOfThree {
             Menu {
                 if isEditing { EditorMenuEntriesView(entries: entries.format, showsSubmenusInline: true) } else { writingOnlyLine }
             } label: { Label("Format", systemImage: "textformat") }
             Menu {
                 if isEditing { EditorMenuEntriesView(entries: entries.insert) } else { writingOnlyLine }
             } label: { Label("Insert", systemImage: "paperclip") }
-            if offer.offersNoteAdditions { Button("Add Property", systemImage: "list.bullet.rectangle", action: addProperty) }
+            if offer.offersNoteAdditions {
+                Button(action: addProperty) {
+                    Label {
+                        Text(PhoneNoteMenuRowTitle.addProperty.title(isInRowOfThree: PhoneNoteMenuRowTitle.fitsRowOfThree(at: dynamicTypeSize)))
+                            .accessibilityLabel(PhoneNoteMenuRowTitle.addProperty.spoken)
+                    } icon: { Image(systemName: "list.bullet.rectangle") }
+                }
+            }
         }
     }
 
@@ -138,22 +144,27 @@ struct PhoneNoteMoreMenu<ReadAloudItems: View>: View {
     }
 
     private var sharingRow: some View {
-        ControlGroup {
+        PhoneNoteMenuRowOfThree {
             if let vaultRoot = commands.vaultRoot, let location = try? commands.path.url(in: vaultRoot) { // Outside the vault: nothing to share.
                 ShareLink(item: location) { Label("Share", systemImage: "square.and.arrow.up") }
             }
             Button("Copy Link", systemImage: "link", action: commands.copyLink)
             if let toggleBookmark = commands.toggleBookmark {
-                Button(commands.isBookmarked ? "Bookmarked" : "Bookmark", systemImage: commands.isBookmarked ? "bookmark.fill" : "bookmark",
-                       action: toggleBookmark)
+                // The filled symbol says the note is bookmarked; "Bookmarked" broke as "Book-marked" under it at XL.
+                let title = commands.isBookmarked ? PhoneNoteMenuRowTitle.removeBookmark : PhoneNoteMenuRowTitle.bookmark
+                Button(action: toggleBookmark) {
+                    Label {
+                        Text(title.title(isInRowOfThree: PhoneNoteMenuRowTitle.fitsRowOfThree(at: dynamicTypeSize))).accessibilityLabel(title.spoken)
+                    } icon: { Image(systemName: commands.isBookmarked ? "bookmark.fill" : "bookmark") }
+                }
             }
         }
     }
 
-    /// The page's look, changed rarely on a phone: the width as a section, then folding and the graph.
+    /// Folding and the graph, changed rarely on a phone. Narrow and Wide are left out: a phone's screen is narrower than
+    /// the narrow page, so they changed nothing there (the iPhone review of 2026-12-02 compared the two pixel by pixel).
     private var viewMenu: some View {
         Menu("View", menuSymbol: "eye") {
-            NoteLineWidthPicker(lineWidth: commands.lineWidth).pickerStyle(.inline)
             Section {
                 Button("Fold All", menuSymbol: "rectangle.compress.vertical", action: commands.foldAll)
                 Button("Unfold All", menuSymbol: "rectangle.expand.vertical") { commands.unfoldAll?() }
@@ -166,7 +177,7 @@ struct PhoneNoteMoreMenu<ReadAloudItems: View>: View {
     }
 
     private var fileActionsRow: some View {
-        ControlGroup {
+        PhoneNoteMenuRowOfThree {
             Button("Rename", systemImage: VaultEntryAction.rename.systemImage, action: commands.rename)
             Button("Move", systemImage: VaultEntryAction.moveTo.systemImage, action: commands.move)
             Button("Delete", systemImage: VaultEntryAction.delete.systemImage, role: .destructive, action: commands.delete)
@@ -184,6 +195,18 @@ struct PhoneNoteMoreMenu<ReadAloudItems: View>: View {
             Button("Save Now", menuSymbol: "square.and.arrow.down", action: commands.saveNow)
             CommunityPluginFileActionsButton(host: commands.pluginHost, path: commands.path, source: "more-options")
         }
+    }
+}
+
+/// Three buttons side by side, their titles under their symbols, at the text sizes where each title's words fit a third of
+/// the menu; at larger sizes the same buttons as rows of their own, so no word breaks in its middle ("Book-mark" at XXL in
+/// the iPhone review of 2026-12-02). The accessibility sizes list them as rows either way.
+private struct PhoneNoteMenuRowOfThree<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        if PhoneNoteMenuRowTitle.fitsRowOfThree(at: dynamicTypeSize) { ControlGroup(content: content) } else { content() }
     }
 }
 

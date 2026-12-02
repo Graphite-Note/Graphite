@@ -60,6 +60,11 @@ final class MarkdownSession {
             return viewModeSwitch.mode
         }
         set {
+            // The editor's place is read now, while the editor is still in its window: SwiftUI takes it off screen only
+            // after the reading view asked where to start (on the phone about half a second later, once the switch's
+            // animation ended, and out of its window, where no line is at its top), so the reading view opened at a
+            // stale place or at the note's top (the iPhone review of 2026-12-02).
+            if newValue == .reading, viewModeSwitch.mode != .reading { recordEditorPlace?() }
             let change = viewModeSwitch.switchMode(to: newValue) { readingPosition.topLocation() }
             if case .leftReading(let topLocation) = change { savedScrollLocation = topLocation }
             if change != .unchanged {
@@ -134,6 +139,9 @@ final class MarkdownSession {
     /// Whether the editor should start editing as soon as it shows, as for a note just
     /// created. Observed, so an editor already on screen notices it. A switch of the note's view ends the request.
     var startsEditingWhenShown = false
+    /// Whether the editor puts the cursor in the phone's inline title with the name selected once it shows, as for a
+    /// note New Note just made as "Untitled" (`WorkspaceModel.createUntitledNote`).
+    var namesTitleWhenShown = false
     /// Whether the note's editor is taking typing. On a phone the bar that moves between
     /// files gives way to the keyboard's own toolbar meanwhile, also with a hardware
     /// keyboard, where the toolbar shows alone and no keyboard notification says so.

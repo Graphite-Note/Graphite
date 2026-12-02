@@ -6,8 +6,8 @@
  *              the note has no Properties panel of its own. The icon and the cover are kinds of the Add Property sheet.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 01/12/2026
+ * Version: 0.3
+ * Date: 02/12/2026
  */
 
 import SwiftUI
@@ -52,6 +52,8 @@ struct NoteTitleAddProperty: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // As large as the Properties panel's own Add Property, which stops growing before the accessibility sizes.
+        .dynamicTypeSize(PropertiesPanel.followedTextSizes(isPhone: true))
         .animation(GraphiteMotion.animation(for: .control), value: invites)
         .onChange(of: invites, initial: true) { _, isInviting in if isInviting { hasInvited = true } }
         .onChange(of: hasFrontmatter) { _, hasOne in if hasOne { hasInvited = false } }

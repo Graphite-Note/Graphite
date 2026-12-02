@@ -3,8 +3,8 @@
  * ----------------------------
  * Layer: UI
  * Description: The iPhone's bar above the keyboard: a rounded glass bar floating like the keyboard, Add first, the
- *              buttons a person chose in fixed places in a row that scrolls sideways, one context button for a list,
- *              a table or a link, and Hide Keyboard at its end.
+ *              buttons a person chose in fixed places in a row that scrolls sideways, a place of its own for the context
+ *              button of a list, a table or a link, and Hide Keyboard at its end.
  *
  * Authors: Bahey Shalash
  * Version: 0.1
@@ -21,8 +21,10 @@ import GraphiteCore
 /// buttons keep their places in the order chosen in Settings › Editor › Keyboard Bar, the row
 /// scrolls sideways when they do not fit, and a chevron at its end says that it continues. The one
 /// button that comes and goes, for a list, a table or a link at the cursor, has its own place
-/// before Hide Keyboard, so it never pushes a chosen button aside.
-final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback, UIScrollViewDelegate {
+/// before Hide Keyboard, kept empty while it is away, so the row's width, the chevron and every chosen
+/// button stay where they are in every context (the iPhone review of 2026-12-02: inside a list, Link
+/// went past the row's end and the chevron moved). A long press on Undo offers Redo.
+final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback, UIScrollViewDelegate, UIGestureRecognizerDelegate {
     /// The glass bar's height, and the room around it.
     static let barHeight: CGFloat = 48
     static let height: CGFloat = barHeight + 8
@@ -33,6 +35,8 @@ final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback, UIScrollVie
     let actions: EditorActions
     /// What the note holds and where its selection is, read when the cursor moves.
     let readNote: () -> (text: NSString, selection: NSRange)
+    /// Whether the note has an undone change to redo, read when Undo's long press opens its menu.
+    let canRedo: () -> Bool
     let feedback: KeyboardBarFeedback
     private let preferences: KeyboardBarPreferences?
     let glass = UIVisualEffectView(effect: UIGlassEffect())
@@ -52,8 +56,10 @@ final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback, UIScrollVie
     var enableInputClicksWhenVisible: Bool { true }
 
     init(actions: EditorActions, preferences: KeyboardBarPreferences?, feedback: KeyboardBarFeedback? = nil,
-         readNote: @escaping () -> (text: NSString, selection: NSRange), run: @escaping (EditorCommand) -> Void) {
+         readNote: @escaping () -> (text: NSString, selection: NSRange), canRedo: @escaping () -> Bool = { true },
+         run: @escaping (EditorCommand) -> Void) {
         self.actions = actions
+        self.canRedo = canRedo
         self.preferences = preferences
         self.feedback = feedback ?? .system
         self.readNote = readNote
@@ -74,6 +80,7 @@ final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback, UIScrollVie
         followLayoutChanges()
         let longPress = UILongPressGestureRecognizer(target: self, action: #selector(openCustomization(_:)))
         longPress.minimumPressDuration = 0.6
+        longPress.delegate = self
         glass.addGestureRecognizer(longPress)
         registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (bar: PhoneKeyboardBar, _) in bar.updateUndoAndRedoVisibility() }
     }
@@ -209,6 +216,12 @@ final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback, UIScrollVie
         let newState = KeyboardBarSelectionState.state(in: note.text, selection: note.selection, tableCache: tableContextCache)
         guard newState != state else { return }
         showState(newState)
+    }
+
+    /// A long press on Undo is its own, for Redo; on any other place of the bar it opens the bar's settings.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard let undoButton = itemButtons[.undo], let touchedView = touch.view else { return true }
+        return !touchedView.isDescendant(of: undoButton)
     }
 
     @objc private func openCustomization(_ recognizer: UILongPressGestureRecognizer) {

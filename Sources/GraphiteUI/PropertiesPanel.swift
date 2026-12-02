@@ -5,8 +5,8 @@
  * Description: The properties of a note, shown above its text.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.10
- * Date: 28/11/2026
+ * Version: 0.11
+ * Date: 02/12/2026
  */
 
 import SwiftUI
@@ -73,23 +73,22 @@ struct PropertiesPanel: View {
         isPhone ? DynamicTypeSize.xSmall...DynamicTypeSize.xxxLarge : DynamicTypeSize.xSmall...DynamicTypeSize.accessibility5
     }
     private var isPhone: Bool { SettingsDevice.current == .phone }
+    /// The phone shows no heading over an empty list.
+    private var showsOnlyAddProperty: Bool { isPhone && shownProperties.isEmpty }
+    /// The phone's rows: calm until tapped, or showing their grips (`PropertyRowsMode`); without a request, always open.
+    private var rowsMode: PropertyRowsMode { entry?.rowsMode ?? .calm }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            heading
-            if isExpanded {
-                ForEach(shownProperties) { property in
-                    PropertyRow(property: property, declaredType: declaredType(forKey: property.key), isEditable: update != nil,
-                                keyColumnWidth: keyColumnWidth, follow: follow, suggestions: suggestions,
-                                phoneControls: phoneControls(for: property)) { newValue in
-                        commit(editing.replacing(property.key, with: newValue, parsedProperties: properties))
-                    } remove: {
-                        commit(editing.removing(property.key, parsedProperties: properties))
-                    }
-                    .modifier(PropertyRowReordering(key: property.key, isEnabled: isPhone && update != nil) { movedKey in
-                        move(movedKey, toPositionOf: property.key)
-                    })
-                }
+            if showsOnlyAddProperty {
+                // Nothing to list (a note whose only properties are its cover and icon, drawn above the title): just Add
+                // Property, as under a new note's title, without a heading over nothing.
+                if update != nil { addPropertyControl }
+            } else {
+                heading
+            }
+            if isExpanded, !showsOnlyAddProperty {
+                propertyRows
                 if update != nil { addPropertyControl }
             }
         }
@@ -114,6 +113,21 @@ struct PropertiesPanel: View {
         }
         .sheet(isPresented: $showsAddSheet, onDismiss: addChosenProperty) { addSheet }
         .task { await suggestions?.choices?.reload() }
+    }
+
+    private var propertyRows: some View {
+        ForEach(shownProperties) { property in
+            PropertyRow(property: property, declaredType: declaredType(forKey: property.key), isEditable: update != nil,
+                        keyColumnWidth: keyColumnWidth, follow: follow, suggestions: suggestions,
+                        phoneControls: phoneControls(for: property)) { newValue in
+                commit(editing.replacing(property.key, with: newValue, parsedProperties: properties))
+            } remove: {
+                commit(editing.removing(property.key, parsedProperties: properties))
+            }
+            .modifier(PropertyRowReordering(key: property.key, isEnabled: isPhone && update != nil) { movedKey in
+                move(movedKey, toPositionOf: property.key)
+            })
+        }
     }
 
     private var addSheet: some View {
@@ -189,10 +203,14 @@ struct PropertiesPanel: View {
         guard isPhone, update != nil else { return nil }
         // The rows shown (the cover's and the icon's are drawn above the title): a property moves to its shown neighbour's place.
         let neighbours = PropertyListEditing.shownNeighbours(of: property.key, in: shownProperties.map(\.key))
+        let canReorder = neighbours.above != nil || neighbours.below != nil
         return PropertyRowPhoneControls(entry: entry, pageLookActions: pageLookActions, choices: suggestions?.choices,
                                         setVaultType: suggestions?.setVaultType, vaultValues: suggestions?.values,
                                         moveUp: neighbours.above.map { above in { move(property.key, toPositionOf: above) } },
-                                        moveDown: neighbours.below.map { below in { move(property.key, toPositionOf: below) } }) { newName in
+                                        moveDown: neighbours.below.map { below in { move(property.key, toPositionOf: below) } },
+                                        presentation: entry == nil ? .editing : rowsMode.presentation(of: property.key),
+                                        activate: { [entry] in entry?.activateRow(property.key) },
+                                        beginRearranging: canReorder ? { [entry] in entry?.beginRearranging() } : nil) { newName in
             if rename?(property.key, newName) == true {
                 // Renamed in this note only: the old name keeps its choices for the vault's other notes.
                 if let choices = suggestions?.choices { Task { await choices.copy(property.key, newName) } }
@@ -202,9 +220,25 @@ struct PropertiesPanel: View {
         }
     }
 
-    /// The heading, which folds the properties as in Obsidian.
+    /// The heading, which folds the properties as in Obsidian; on the phone with Done beside it while the rows show their
+    /// grips.
     private var heading: some View {
-        Button { setExpanded(!isExpanded) } label: {
+        HStack(spacing: 8) {
+            foldingHeading
+            if rowsMode == .rearranging, isExpanded {
+                Button("Done") { withAnimation(GraphiteMotion.animation(for: .control)) { entry?.endRearranging() } }
+                    .fontWeight(.semibold)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+        }
+        .padding(.bottom, isExpanded ? 10 : 0)
+    }
+
+    private var foldingHeading: some View {
+        Button {
+            entry?.calmRows()
+            setExpanded(!isExpanded)
+        } label: {
             HStack(spacing: 8) {
                 Text("Properties").font(.title3.weight(.semibold)).foregroundStyle(.primary)
                 if !isExpanded {
@@ -222,7 +256,6 @@ struct PropertiesPanel: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint(isExpanded ? "Hides the properties" : "Shows the properties")
-        .padding(.bottom, isExpanded ? 10 : 0)
     }
 
     /// The note's properties, or the list this panel last committed while the note has not

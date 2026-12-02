@@ -41,6 +41,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
     var keyCommandTable: EditorKeyCommandTable
     /// The phone's Add Property under a new note's title, and its cover and icon; nil shows neither (`offeringNoteAdditions`).
     var noteAdditions: NoteAdditionActions?
+    /// The phone's editable inline title, which renames the note; nil keeps the title a label (`renamingInTitle`).
+    var inlineTitleRenaming: InlineTitleRenaming?
     @Environment(\.linkPreviews) private var linkPreviews
 
     init(session: MarkdownSession, configuration: EditorConfiguration, environment: LivePreviewEnvironment? = nil,
@@ -131,11 +133,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         textView.usesReadableLineLength = configuration.usesReadableLineLength
         // The reading view's column at this text size, plus the text container's padding on each side.
         textView.readableColumnWidth = configuration.readableColumnWidth
-        // The theme's inline title (Phase 3), else the text font at 1.75 times, semibold.
-        textView.inlineTitle = configuration.inlineTitle.map { title in
-            (title, InlineTitleStyle.font(textSize: configuration.textSize, typography: configuration.typography, theme: configuration.theme),
-             configuration.theme?.inlineTitleColor ?? .label)
-        }
+        textView.inlineTitle = configuration.shownInlineTitle
         // The text and the saved cursor go in before the delegate: setting the text places
         // the cursor at its end, which the delegate would otherwise record as the note's.
         textView.text = session.text
@@ -171,6 +169,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         }
         textView.didMoveIntoWindow = { [weak coordinator] windowedView in
             coordinator?.startEditingIfRequested(in: windowedView)
+            coordinator?.startNamingIfRequested(in: windowedView)
             coordinator?.presentFindIfRequested(in: windowedView)
             coordinator?.selectIfRequested(in: windowedView)
             coordinator?.goToReadingPlaceIfSwitched(in: windowedView)
@@ -227,12 +226,9 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         textView.usesReadableLineLength = configuration.usesReadableLineLength
         // The reading view's column at this text size, plus the text container's padding on each side.
         textView.readableColumnWidth = configuration.readableColumnWidth
-        // The theme's inline title (Phase 3), else the text font at 1.75 times, semibold.
-        textView.inlineTitle = configuration.inlineTitle.map { title in
-            (title, InlineTitleStyle.font(textSize: configuration.textSize, typography: configuration.typography, theme: configuration.theme),
-             configuration.theme?.inlineTitleColor ?? .label)
-        }
+        textView.inlineTitle = configuration.shownInlineTitle
         coordinator.updateTitleAddRow(of: textView, additions: noteAdditions)
+        coordinator.updateInlineTitleEditing(of: textView, renaming: inlineTitleRenaming)
         textView.spellCheckingType = configuration.usesSpellChecking ? .yes : .no
         // Turning the Properties view on or off changes which blocks are rendered, as the
         // configuration can.
@@ -849,7 +845,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 return PhoneKeyboardBar(actions: toolbarActions, preferences: toolbarActions.keyboardBar, readNote: {
                     guard let self, let textView else { return ("", NSRange(location: 0, length: 0)) }
                     return (self.currentSource(of: textView), textView.selectedRange)
-                }, run: run)
+                }, canRedo: { [weak textView] in textView?.undoManager?.canRedo ?? false }, run: run)
             }
             if textView.isFirstResponder { textView.reloadInputViews() }
         }
@@ -2115,8 +2111,9 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 guard let laidOutFragment = textLayoutManager.textLayoutFragment(for: location), laidOutFragment.state == .layoutAvailable else { return }
                 fragment = laidOutFragment
             }
-            let targetOffset = fragment.layoutFragmentFrame.minY + textView.textContainerInset.top - 12 + pinnedHeading.distanceIntoLine
-                - textView.adjustedContentInset.top
+            let targetOffset = EditorTopLineOffset.offset(showingLineAt: fragment.layoutFragmentFrame.minY, characterLocation: pinnedHeading.location,
+                                                          distanceIntoLine: pinnedHeading.distanceIntoLine, textTopInset: textView.textContainerInset.top,
+                                                          coveredTop: textView.adjustedContentInset.top)
             let clampedOffset = min(max(-textView.adjustedContentInset.top, targetOffset), maximumContentOffset(of: textView, layoutManager: textLayoutManager))
             if abs(textView.contentOffset.y - clampedOffset) > 1 {
                 textView.setContentOffset(CGPoint(x: textView.contentOffset.x, y: clampedOffset), animated: false)
@@ -2177,7 +2174,9 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             // Positions before the heading must be real, not estimated, for the jump to land.
             textLayoutManager.ensureLayout(for: precedingRange)
             guard let fragment = textLayoutManager.textLayoutFragment(for: location) else { return }
-            let targetOffset = fragment.layoutFragmentFrame.minY + textView.textContainerInset.top - 12 + distanceIntoLine - textView.adjustedContentInset.top
+            let targetOffset = EditorTopLineOffset.offset(showingLineAt: fragment.layoutFragmentFrame.minY, characterLocation: characterLocation,
+                                                          distanceIntoLine: distanceIntoLine, textTopInset: textView.textContainerInset.top,
+                                                          coveredTop: textView.adjustedContentInset.top)
             let maximumOffset = maximumContentOffset(of: textView, layoutManager: textLayoutManager)
             textView.setContentOffset(CGPoint(x: textView.contentOffset.x, y: min(max(-textView.adjustedContentInset.top, targetOffset), maximumOffset)), animated: false)
             textView.setNeedsLayout()

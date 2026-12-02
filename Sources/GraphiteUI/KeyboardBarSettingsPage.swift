@@ -52,7 +52,8 @@ struct KeyboardBarSettingsPage: View {
             Text("In the Bar")
         } footer: {
             Text("Drag a button by its handle to move it. Add is always first and Hide Keyboard always last; a button for a list, a "
-                + "table or a link appears before Hide Keyboard when the cursor is in one. Kept on this device.")
+                + "table or a link appears in its own place before Hide Keyboard when the cursor is in one. Hold Undo for Redo. "
+                + "Kept on this device.")
         }
     }
 

@@ -13,7 +13,7 @@ Depth counts the menu itself as level 1: "2" is one submenu inside it. A titled 
 | Keyboard bar | Add (+), Aa (headings), checklist, the person's own buttons, context button, Undo, Redo, Hide Keyboard | D |
 | Floating Undo and Redo | while editing with the keyboard down | D |
 | Under the title | Add Emoji, Add Cover, Add Details | W |
-| File list | swipe: Delete, Move, Bookmark; pull down: search, then New Note | D |
+| File list | tabs Files, Tags, Properties, Bookmarks, Daily Notes (the chosen one named); one search field at the bottom (Names, then In Notes) and New Note; swipe: Delete, Move, Bookmark; pull down: search, then New Note | D |
 
 ## The note's ••• menu (rebuilt in round three)
 
@@ -52,9 +52,8 @@ Links and Outline left the menu: the bottom bar's Links opens it in one tap.
 | Back button, long press | earlier notes, Forward section | 1 | W |
 | Tab overview | card: Close, Close Other Tabs, Close All, Pin; Done: Close All Tabs | 1 | W |
 | File list title | the vaults, Manage Vaults… | 1 | M |
-| File list ••• | Reveal Current File, Collapse All, Sort Order ›, Show Nested Tags, Today | 2 | M |
-| File list sort button | sort orders (inline) | 1 | M |
-| New (file list) | Notebook, Note, Canvas, Base, Course, Today's Daily Note, Scan, Photos, Camera, Import, Import from Notion, Folder | 1 | W |
+| File list ••• | Files tab: New…, the sort orders (inline), Reveal Current File, Collapse All; Tags: Sort Order ›, Show Nested Tags; Properties: Sort Order ›; Bookmarks: New Group…; Daily Notes: Today (since 2026-12-02 the sort button beside the name filter left with the filter, and the top bar's New moved here) | 2 | M |
+| File list ••• › New… | Notebook, Note, Canvas, Base, Today's Daily Note, Scan, Photos, Camera, Import, Import from Notion, Folder | 1 | W |
 | Search results | header: Sort, Bookmark This Search; row: Open in New Tab | 1 | W |
 | Base, view title | the base's views | 1 | W |
 | Base, New View | Table, Cards, List, Kanban, Map, Calendar | 1 | M |
@@ -72,7 +71,7 @@ Links and Outline left the menu: the bottom bar's Links opens it in one tap.
 | Settings (list, then a page) | file list gear, ••• › Settings, `>` Settings | W |
 | Links and Outline (half height) | bottom bar Links, ••• › View › Graph | D |
 | Quick switcher and command palette | bottom bar Find | D |
-| New note name, New picker | bottom bar New Note, file list New | D |
+| New note name, New picker | bottom bar New Note, file list New Note, file list ••• › New… | D |
 | Rename, Move, New Folder, Update Links?, Delete? | file and note menus | W |
 | Picture gallery (full screen) | a tap on a picture | D |
 | Link to Note picker, template list, emoji picker, cover picker | Insert, Add, under the title | W |

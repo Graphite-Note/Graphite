@@ -67,6 +67,6 @@ final class SearchSuggestionPlanTests: XCTestCase {
     func testTheTipsPointToTheOperatorsOrToTheSpellingAndToFilteringByName() {
         XCTAssertTrue(SearchNoResultsAdvice.tips(for: "budget tag:#x").first?.contains("operator") == true)
         XCTAssertTrue(SearchNoResultsAdvice.tips(for: "budget").first?.contains("spelling") == true)
-        XCTAssertTrue(SearchNoResultsAdvice.tips(for: "budget").last?.contains("Filter by Name") == true)
+        XCTAssertTrue(SearchNoResultsAdvice.tips(for: "budget").last?.contains("Names and the text") == true)
     }
 }

@@ -196,7 +196,7 @@ struct WelcomeTourPhoneFindingDrawing: View {
 }
 
 /// The file list's top: the vault's name as a button, its menu open with the vaults and Manage Vaults, and the search
-/// field for words inside notes at the bottom beside New Note.
+/// field for names and words inside notes at the bottom beside New Note.
 struct WelcomeTourPhoneVaultsDrawing: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -214,7 +214,7 @@ struct WelcomeTourPhoneVaultsDrawing: View {
             vaultMenu
             Spacer(minLength: 0)
             HStack(spacing: 8) {
-                WelcomeTourFindPillDrawing(words: "Search Inside Notes")
+                WelcomeTourFindPillDrawing(words: "Search")
                 Image(systemName: "square.and.pencil").font(.system(size: 12)).foregroundStyle(.white)
                     .frame(width: 28, height: 28).background(.tint, in: Circle())
             }

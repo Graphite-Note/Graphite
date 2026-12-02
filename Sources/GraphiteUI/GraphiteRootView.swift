@@ -206,13 +206,14 @@ struct GraphiteRootView: View {
                                                                           showCommandPalette: { activePalette = .commandPalette },
                                                                           save: { Task { await save() } }))
         .overlay { TabOverviewOverlay(model: tabOverview, workspace: workspace) }
+        // Inside the export's scope, so the palette lists Export as PDF and Print (`NotePDFPaletteCommands` reads its action).
+        .overlay { paletteOverlay }
         // Export to PDF and Print for the note in front or a note in the file list.
         .notePDFExport(note: workspace.markdownSession, vault: ReadingVault(workspace.folderAccess?.root, workspace.index, store: workspace.store),
                        preferences: workspace.preferences,
                        usesStrictLineBreaks: workspace.vaultSettings.usesStrictLineBreaks,
                        appearance: NotePDFAppearance(typography: workspace.noteTypography, codeColorTheme: workspace.preferences.codeColorTheme,
                                                      accent: workspace.preferences.accentColor))
-        .overlay { paletteOverlay }
         // A phone's palette rises with the keyboard as one surface (`PaletteOverlay`), so it takes the surface spring.
         .animation(GraphiteMotion.animation(for: isCompactWidth ? .surface : .control), value: activePalette)
         #if canImport(UIKit)
@@ -308,6 +309,8 @@ struct GraphiteRootView: View {
         // A file opened from the list, a link or a search shows on a phone at once.
         // A rename, a move or a deletion that changes the selection leaves the file list in front.
         .onChange(of: workspace.selection) { _, selection in selectionChanged(to: selection) }
+        // So does a file a link opened that was already the selection, as with the list in front (iPhone review, 2026-12-02).
+        .onChange(of: workspace.linkedFileShowRequest) { showDocumentColumn() }
         // A vault opened with nothing to show, as a new one, shows its files on a phone.
         .onChange(of: workspace.currentVaultIdentifier) { if !isRestoringVault { showFileListWhenNothingIsOpen() } }
         // So does the graph, opened from the file list's button or the palette.
@@ -629,6 +632,11 @@ struct GraphiteRootView: View {
         }
     }
 
+    /// What the phone's `>` ranks its commands for: the document in front, or the file list when that is in front or nothing is open.
+    private var paletteCommandContext: PaletteCommandContext {
+        preferredCompactColumn == .detail && workspace.selection != nil ? .document : .fileList
+    }
+
     private var recentCommandIdentifiers: Binding<[String]> {
         Binding(get: { workspace.preferences.recentCommandIdentifiers }, set: { identifiers in workspace.preferences.recentCommandIdentifiers = identifiers })
     }
@@ -642,7 +650,8 @@ struct GraphiteRootView: View {
                 let commands = SettingsDevice.current == .phone ? WorkspaceCommandList.phoneCommands(allCommands)
                     : allCommands.filter { command in command.id != "switcher" }
                 QuickSwitcher(workspace: workspace, phone: QuickSwitcherPhone(commands: commands, recentCommandIdentifiers: recentCommandIdentifiers,
-                                                                             showNewNoteFromTemplate: showNewNoteTemplatePicker)) {
+                                                                             showNewNoteFromTemplate: showNewNoteTemplatePicker,
+                                                                             commandContext: paletteCommandContext)) {
                     self.activePalette = nil
                 }
             }

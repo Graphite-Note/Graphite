@@ -31,9 +31,10 @@ extension WorkspaceModel {
 
     /// Puts the cursor in the Files panel's filter field: the panel shows in place of a search or a plugin's view, and
     /// the root view shows the sidebar (`FileTreeFilter.focusRequest`).
+    /// A phone has no filter field: its one search field, which lists matching names first, takes the cursor.
     func requestFileTreeFilter() {
         showFileTree()
-        fileTreeContents.filter.requestFocus()
+        if SettingsDevice.current == .phone { searchFocusRequest += 1 } else { fileTreeContents.filter.requestFocus() }
     }
 
     /// The Files panel in front in the sidebar, in place of search results and a plugin's view.

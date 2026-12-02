@@ -254,6 +254,8 @@ struct NewItemButton<Label: View>: View {
     let isEnabled: (CorePlugin) -> Bool
     let actions: NewItemActions
     @ViewBuilder let label: () -> Label
+    /// Opens the picker each time it increases, for a New… asked for from elsewhere (the phone's file list menu).
+    let pickerRequest: Int
     @State private var showsPicker = false
     /// What was chosen in the menu, carried out once the menu has closed.
     @State private var chosenItem: CreatableItem?
@@ -266,9 +268,10 @@ struct NewItemButton<Label: View>: View {
     @State private var scanProcessing: DocumentScanProcessing
 
     /// - Parameter scanProcessing: What prepares a finished scan's PDF; a test gives one it holds while preparing.
-    init(firstKind: CreationKind, isEnabled: @escaping (CorePlugin) -> Bool, actions: NewItemActions,
+    init(firstKind: CreationKind, isEnabled: @escaping (CorePlugin) -> Bool, actions: NewItemActions, pickerRequest: Int = 0,
          scanProcessing: DocumentScanProcessing = DocumentScanProcessing(wordRecognizer: .onDevice), @ViewBuilder label: @escaping () -> Label) {
         self.firstKind = firstKind
+        self.pickerRequest = pickerRequest
         self.isEnabled = isEnabled
         self.actions = actions
         self.label = label
@@ -281,6 +284,7 @@ struct NewItemButton<Label: View>: View {
             if scanProcessing.isProcessing { ProgressView().frame(width: 44, height: 44) } else { label() }
         }
             .accessibilityHint(scanProcessing.isProcessing ? "Preparing a scan. Asks whether to stop it." : "")
+            .onChange(of: pickerRequest) { openPickerOrAskAboutScan() }
             .confirmationDialog("Stop preparing the scan?", isPresented: $showsScanCancellation, titleVisibility: .visible) {
                 Button("Stop and Discard the Scan", role: .destructive) { scanProcessing.cancel() }
                 Button("Keep Preparing", role: .cancel) {}
