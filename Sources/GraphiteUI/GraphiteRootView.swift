@@ -6,8 +6,8 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.74
- * Date: 28/11/2026
+ * Version: 0.75
+ * Date: 02/12/2026
  */
 
 import SwiftUI
@@ -139,7 +139,7 @@ struct GraphiteRootView: View {
                 #if os(iOS)
                 // Upright the sidebar shows over the documents, which keep the window's width (HUNT-317).
                 .background { SidebarOverDocumentUpright(isWindowTallerThanWide: isWindowTallerThanWide && !isCompactWidth) }
-                .background { CompactFileListReveal(request: compactFileListRequest) }
+                .background { compactFileListReveal }
                 #endif
                 .overlay {
                     // Both exist only while the Read Aloud core plugin is on.
@@ -548,7 +548,8 @@ struct GraphiteRootView: View {
         PhoneBackNavigationBar(isEnabled: usesPhoneBottomBar, history: workspace.history, currentPath: workspace.selection,
                                displayName: workspace.preferences.displayName(for:),
                                actions: PhoneBackActions(moveInHistory: { steps in Task { await workspace.moveInHistory(steps: steps) } },
-                                                         showFileList: showSidebar),
+                                                         showFileList: showSidebar,
+                                                         leaveForFileList: { workspace.leaveDocumentForFileList(); showSidebar() }),
                                pictures: phoneBackPictures, goBack: { await workspace.moveInHistory(steps: -1) })
     }
 
@@ -916,9 +917,19 @@ struct GraphiteRootView: View {
         showSidebar()
     }
 
+    #if os(iOS)
+    /// Takes a phone's stack back to the file list when asked; once the list is in front, the file Back left there
+    /// closes (HUNT-401).
+    private var compactFileListReveal: CompactFileListReveal {
+        CompactFileListReveal(request: compactFileListRequest, fileListInFront: { Task { await workspace.closeDocumentLeftForFileList() } })
+    }
+    #endif
+
     /// On a phone, shows the document rather than the file list; elsewhere both are shown
     /// as they are.
     private func showDocumentColumn() {
+        // A file Back was taking to the list, shown again before it closed, stays open (HUNT-401).
+        workspace.keepDocumentLeftForFileList()
         if isCompactWidth { preferredCompactColumn = .detail }
     }
 

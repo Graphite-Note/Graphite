@@ -7,8 +7,8 @@
  *              the history; Files opens the file list at any time.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 01/12/2026
+ * Version: 0.3
+ * Date: 02/12/2026
  */
 
 import Foundation
@@ -89,6 +89,9 @@ struct PhoneBackActions {
     let moveInHistory: (Int) -> Void
     /// Brings the file list to the front, keeping the history.
     let showFileList: () -> Void
+    /// Back from the tab's first file: brings the file list to the front and closes the file once it is there
+    /// (`WorkspaceModel.leaveDocumentForFileList`, HUNT-401).
+    let leaveForFileList: () -> Void
 }
 
 /// The phone's Back: a tap goes to `target`, a long press lists the history, as Safari's back button does. Where the
@@ -168,7 +171,7 @@ struct PhoneBackButton: View {
     private func goBack() {
         switch target {
         case .previousNote: actions.moveInHistory(-1)
-        case .fileList: actions.showFileList()
+        case .fileList: actions.leaveForFileList()
         }
     }
 
@@ -216,7 +219,7 @@ struct PhoneBackNavigationBar: ViewModifier {
             .background {
                 if isEnabled {
                     PhoneBackSwipe(currentPath: currentPath, target: target, pictures: pictures,
-                                   actions: PhoneBackSwipeActions(goBack: goBack, showFileList: actions.showFileList))
+                                   actions: PhoneBackSwipeActions(goBack: goBack, showFileList: actions.leaveForFileList))
                 }
             }
     }

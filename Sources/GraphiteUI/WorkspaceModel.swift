@@ -5,8 +5,8 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.93
- * Date: 27/11/2026
+ * Version: 0.94
+ * Date: 02/12/2026
  */
 
 import Foundation
@@ -132,6 +132,9 @@ final class WorkspaceModel {
     /// takes it (`takeSelectionChangeFromFileManagement`): on a phone the file list stays
     /// in front while the person manages files, and only opening a file shows the document.
     @ObservationIgnored var selectionChangeIsFromFileManagement = false
+    /// The tab whose file a phone's Back left for the file list, until it is closed there
+    /// (`closeDocumentLeftForFileList`) or shown again (HUNT-401).
+    @ObservationIgnored var tabLeftForFileList: UUID?
     /// The vault `layout` is saved for; nil while a vault is being opened, so the layout
     /// being replaced is not saved over the new vault's.
     var layoutVaultIdentifier: UUID?
@@ -774,6 +777,8 @@ final class WorkspaceModel {
     @discardableResult
     func open(_ requestedPath: VaultPath, placement: TabPlacement = .currentTab, pdfPageIndex: Int? = nil, takesFocus: Bool = true) async -> UUID? {
         guard store != nil else { return nil }
+        // A file opened as the phone's Back leaves another for the file list goes after it is closed (HUNT-401).
+        await closeDocumentLeftForFileList()
         let path = storedPath(for: requestedPath)
         if placement == .newWindow {
             newWindowRequest = .showing(path, inVault: currentVaultIdentifier)

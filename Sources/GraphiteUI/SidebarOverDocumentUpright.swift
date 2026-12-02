@@ -7,8 +7,8 @@
  *              file list is brought back to the front when asked for.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 05/11/2026
+ * Version: 0.5
+ * Date: 02/12/2026
  */
 
 #if os(iOS)
@@ -103,6 +103,9 @@ struct SidebarOverDocumentUpright: UIViewControllerRepresentable {
 /// so the stack is taken back to its first screen, as the back button takes it.
 struct CompactFileListReveal: UIViewControllerRepresentable {
     let request: Int
+    /// Called once the stack is back at the file list after a request: after the pop's animation, or at once when the
+    /// list was already in front.
+    var fileListInFront: () -> Void = {}
 
     func makeUIViewController(context: Context) -> RevealController {
         let controller = RevealController()
@@ -113,7 +116,7 @@ struct CompactFileListReveal: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: RevealController, context: Context) {
         guard request != controller.handledRequest else { return }
         controller.handledRequest = request
-        controller.showFileList()
+        controller.showFileList(then: fileListInFront)
     }
 
     /// An empty controller inside the documents' column, which reaches the stack around it.
@@ -127,13 +130,20 @@ struct CompactFileListReveal: UIViewControllerRepresentable {
         }
 
         /// The navigation stack that a collapsed split view holds, around this controller, goes back to its first
-        /// screen, on the next turn of the main queue, after SwiftUI's update that asked for it.
-        func showFileList() {
+        /// screen, on the next turn of the main queue, after SwiftUI's update that asked for it. `fileListInFront` runs
+        /// once the stack is there: after the pop's animation (not when a swipe cancels it), at once when it already
+        /// was. A controller no longer in a stack (its column popped by an earlier request) leaves it to that one.
+        func showFileList(then fileListInFront: @escaping () -> Void = {}) {
             DispatchQueue.main.async { [weak self] in
                 var ancestor = self?.parent
                 while let controller = ancestor {
                     if let stack = controller as? UINavigationController, let split = stack.parent as? UISplitViewController, split.isCollapsed {
                         if stack.viewControllers.count > 1 { stack.popToRootViewController(animated: true) }
+                        if let transition = stack.transitionCoordinator {
+                            transition.animate(alongsideTransition: nil) { context in if !context.isCancelled { fileListInFront() } }
+                        } else if stack.viewControllers.count == 1 {
+                            fileListInFront()
+                        }
                         return
                     }
                     ancestor = controller.parent

@@ -5,8 +5,8 @@
  * Description: What the workspace does when the scene's phase changes: places are remembered as the
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 12/11/2026
+ * Version: 0.5
+ * Date: 02/12/2026
  */
 
 import SwiftUI
@@ -29,6 +29,8 @@ extension WorkspaceModel {
             windowCameToFront()
             Task { await refreshAfterComingToFront() }
         } else {
+            // A file a phone's Back left for the file list, not closed yet, is not opened again at the next launch (HUNT-401).
+            Task { await closeDocumentLeftForFileList() }
             // Reading goes on in the background and on the lock screen, like an audiobook.
             saveBeforeLeaving()
         }
