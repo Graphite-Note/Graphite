@@ -535,6 +535,47 @@ Issue: [#307](https://github.com/Graphite-Note/Graphite/issues/307)
 - [x] The Links and Outline sheet's tabs stop before Done: "Tags" was cut under Done (a test of the TestFlight build, 2026-12-01).
   Done 2026-12-01: the row of tabs fades out over 28 points before Done instead of being cut at its edge, scrolled to its end the last tab stops clear of the fade, and Done is a glass button of its own beside the row (`NoteLinksInspectorPhoneTabs`). Checked in an iPhone 17 Pro simulator with the Graphite Guide vault: at Backlinks the row shows Outline, Backlinks and Links fading out before Done; dragged to its end, Footnotes, Graph and Map, Map whole before Done. Not checked: the largest text size.
 
+## 17. Review of the finished build (2026-12-02)
+
+Issue: [#309](https://github.com/Graphite-Note/Graphite/issues/309)
+
+Sections 1 to 16 were built in four rounds on 2026-12-01 and 2026-12-02. This section is a fresh pass over the result: main at 2abd20ad (the code of TestFlight build 20261202.0231), an iPhone 17 Pro simulator, the Graphite Guide vault, light and dark, standard and largest text. Each item below was seen in that run; the bugs come first, then what is rough, then polish.
+
+Bugs:
+
+- [ ] Switching from Live Preview to Reading sends the note back to its top. Seen in Balcony Garden scrolled to "From seed to harvest": Reading opened at the cover. Reading to Live Preview keeps the place. The view a note is read in should keep the same words at the top, both ways.
+- [ ] The Undo bar after deleting a file stays until something else replaces it: "Deleted "Review scratch"" was still under the file list more than four minutes later, after opening and closing several notes. At the largest text size it takes about 100 points of the list. It should leave after about eight seconds, or when the list scrolls, as Mail's does.
+- [ ] After a note was opened by a `graphite://open` link, its Files button did nothing (tapped twice, largest text size); Back still worked. A link to the note already selected in the file list did not show the note at all. Seen once each; not yet reproduced or explained.
+- [ ] At the largest text size the Settings button covers the start of the vault's name in the file list ("raphite Guide").
+- [ ] Find's "Pinned and Recent" heading is cut by the top edge of its panel.
+- [ ] In the Links and Outline sheet, opened on Backlinks, the Outline tab is cut at the left edge of the screen: the row fades before Done on the right but not on the left.
+- [ ] In the ••• menu "Add Property" breaks over two lines as "Add Proper-ty". The three buttons of that row need labels that fit (for example "Property").
+- [ ] View › Narrow and Wide in the ••• menu change nothing on a phone (the two screens compared pixel by pixel were the same). Leave them out on the phone.
+
+What is rough:
+
+- [ ] The note's name shows nowhere on the phone. A note without a heading, such as a new one, gives no sign of which note it is: not in the bar, not above the text. Obsidian's mobile app shows the name as an inline title above the properties, and renaming happens there. Show the name above the properties in Live Preview and Reading (without .md), editable in Live Preview to rename.
+- [ ] New Note asks for a name in a full-screen sheet before anything can be written. Notes and Obsidian create the note at once. Create it at once ("Untitled", in the folder of the note in front or the vault's new-note folder) with the cursor in the inline title from the previous item, so a name is typed only when wanted.
+- [ ] Find has no visible way out. It has no Cancel, its panel reaches the status bar, and tapping above it does nothing; only a strip about 10 points high between the panel and the keyboard closes it. Give it a Cancel (or close button) beside the field, and close it with a downward swipe on the panel.
+- [ ] Find matches only names. "bread" offered a picture and one note, not the recipes that mention bread, and no row to search the text of notes. End the list with "Search inside notes for "bread"" (one tap to the full-text search), as Obsidian's switcher hands over to search.
+- [ ] With a note open, `>` lists file-list commands first: Filter Files by Name, Collapse All Folders, Switch Vault. Before anything is typed, rank commands for what is on screen (the note's own: Find in Note, Export as PDF, Move, Rename) above those for the hidden file list, then by frecency.
+- [ ] In Live Preview a note opens with every property in edit form: a × on every chip, a grip on every row and a + after every list, before any of them is touched. Show a property as plain chips until its row is tapped, then show its × buttons and +; show the grips only while rearranging (a long press or an Edit Properties command).
+- [ ] The Properties tab of the file list runs a search for `[icon]` when a property is tapped: it shows search syntax, none of the property's values, and the tab loses its highlight. Open the property instead as a list of its values with their note counts (as Tags does), each value leading to its notes.
+- [ ] The file list has two search fields (Filter by Name at the top, Search Inside Notes at the bottom) and two New buttons (in the top bar and at the bottom right) on one screen. Keep one of each: one field at the bottom whose results offer names first and the text of notes after, and the bottom New button.
+- [ ] The file list's five tabs (Files, Tags, Properties, Bookmarks, Daily notes) are icons only, and the third one's icon reads as a document, not as properties. Label them, or show the chosen one's name next to the icons.
+- [ ] Clearing the file list's search with × opens the keyboard and a list of search operators (`path:`, `file:`, `folder:`, `tag:`, `line:` and more) above it. × should only clear; the operators belong behind a collapsed "Search Operators" row for people who look for them.
+- [ ] The keyboard bar changes under the thumb: inside a list, Link is replaced by a list button and the arrow to the next page moves. A checklist, among the things most often added, is on the second page while Redo is on the first. Keep the first page's buttons where they are in every context, put Checklist on it, and leave Redo to a long press on Undo or the second page.
+- [ ] Add is in the bar only in Reading. In Live Preview with the keyboard down there is no Add, and the view buttons move sideways when switching between Reading and Live Preview because Add comes and goes. Keep Add in the bar in every view, so the view buttons stay put.
+- [ ] Reaching the end of a note leaves the bottom bar hidden. Safari brings its bar back at the end of a page; bring Links, Find and New back when the end of the note is reached.
+
+Polish:
+
+- [ ] A base opened as a file is titled "Reading list.base". Show "Reading list" with a base icon, as notes are shown without .md.
+- [ ] A note whose only properties are its cover and icon shows a "Properties" heading over nothing but Add Property in Live Preview (Balcony Garden). Show just Add Property there, as in a new note.
+- [ ] Coming back to the file list with Files highlights the open note but does not scroll to it when it is below the fold (Review scratch at the bottom of the vault).
+- [ ] Settings has an Appearance row (light, dark, automatic) and an Appearance page. Rename one (for example "Theme and Fonts" for the page).
+- [ ] At the largest text size a note's top-level heading takes most of the screen (four lines for "Welcome to the Graphite Guide") while the property names beside it stay small. Cap the headings' growth at the largest sizes, as the bars are capped.
+
 ## Later
 
 Issue: [#308](https://github.com/Graphite-Note/Graphite/issues/308)
