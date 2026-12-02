@@ -5,7 +5,7 @@
  * Description: The text size and color an HTML tag of a note gives its text: <small>, <big>, <font size color>, style="font-size; color".
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 02/12/2026
  */
 
@@ -67,7 +67,7 @@ struct ReadingInlineHTMLStyle: Equatable {
     }
 
     /// A tag's attributes by lowercased name, values unquoted.
-    private static func attributeValuesByName(in attributes: String) -> [String: String] {
+    static func attributeValuesByName(in attributes: String) -> [String: String] {
         guard !attributes.isEmpty else { return [:] }
         let source = attributes as NSString
         var valuesByName: [String: String] = [:]

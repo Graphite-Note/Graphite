@@ -6,8 +6,8 @@
  *              lines of images.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.53
- * Date: 28/11/2026
+ * Version: 0.54
+ * Date: 02/12/2026
  */
 
 import SwiftUI
@@ -364,6 +364,8 @@ struct LivePreviewWidgetView: View {
             }
         case .mermaidDiagram: LivePreviewDiagramView(source: block.markdown, environment: environment, revealSource: revealSource, isTheBlock: true)
         case .webFrame(let frame): LivePreviewWebFrameView(frame: frame, textSize: CGFloat(environment.textSize), revealSource: revealSource)
+        // Drawn as the reading view draws it (`HTMLTableSyntax`); its cells are edited as source.
+        case .htmlTable: RenderedMarkdownBlock(markdown: block.markdown, environment: environment).contentShape(Rectangle()).onTapGesture(perform: revealSource)
         case .callout:
             calloutContent
         }

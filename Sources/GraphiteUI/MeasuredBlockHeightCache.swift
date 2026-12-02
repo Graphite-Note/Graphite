@@ -7,8 +7,8 @@
  *              of block measured from the estimate its source gave.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 02/12/2026
  */
 
 import CoreGraphics
@@ -107,7 +107,7 @@ struct BlockEstimateLearning {
 
         init?(_ kind: LivePreviewBlock.Kind) {
             switch kind {
-            case .table: self = .table
+            case .table, .htmlTable: self = .table
             case .mathBlock: self = .formula
             case .callout: self = .callout
             case .frontmatter, .embed, .imageLine, .baseDefinition, .horizontalRule, .pluginCodeBlock, .mermaidDiagram, .webFrame: return nil

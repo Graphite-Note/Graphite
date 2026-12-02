@@ -3,10 +3,10 @@
  * -----------------------------
  * Layer: Core
  * Description: The HTML Obsidian draws in a note: comments hidden, line breaks, highlights, underline, raised and lowered text,
- *              spans that colour their text or its background, and tags that make text smaller or larger.
+ *              spans that colour their text or its background, tags that make text smaller or larger, and tables.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 02/12/2026
  */
 
@@ -21,30 +21,44 @@ import Foundation
 /// `<center>` opened and closed on one line; their tags are never shown. Such a tag alone on a
 /// line before a blank line, a wrapper around the blocks that follow, is hidden, as Obsidian's
 /// reading view draws it, a section of its own. A `<div>` that opens an HTML block over
-/// several lines stays as written, as Markdown is not read inside it. Code, fenced or in a
-/// span, is left as written. The reading view and Live Preview's rendered blocks both read the
-/// result through `ReadingMarkers`.
+/// several lines stays as written, as Markdown is not read inside it (`InlineHTMLStyleTags`).
+/// A `<table>` on lines of its own becomes a Markdown table (`HTMLTableSyntax`). Code, fenced
+/// or in a span, is left as written. The reading view and Live Preview's rendered blocks both
+/// read the result through `ReadingMarkers`.
 enum ReadingInlineHTML {
     private static let tagPattern = ReadingInlineHTMLPattern.tagPattern.compiled()
-    /// The tags that open a block of HTML: their size and color count only on one line.
-    private static let blockTagNames: Set<String> = ["div", "p", "center"]
 
     static func prepared(_ writtenMarkdown: String) -> String {
         guard writtenMarkdown.contains("<") else { return writtenMarkdown }
-        let markdown = markingColorSpans(in: writtenMarkdown)
+        let markdown = markingColorSpans(in: HTMLTableSyntax.markdownTables(in: writtenMarkdown))
         let source = markdown as NSString
         let matches = tagPattern.matches(in: markdown, range: NSRange(location: 0, length: source.length))
-        guard !matches.isEmpty else { return markdown }
-        let codeRanges = MarkdownCodeRanges.rangeSet(in: source)
-        var replacements: [String?] = matches.map { match in
-            codeRanges.intersects(match.range) ? nil : replacement(for: match, in: source)
+        let styleTags = InlineHTMLStyleTags.found(in: source)
+        var replacements = styledTagReplacements(styleTags)
+        if !matches.isEmpty {
+            let codeRanges = MarkdownCodeRanges.rangeSet(in: source)
+            for match in matches where !codeRanges.intersects(match.range) {
+                replacements.append((match.range, replacement(for: match, in: source)))
+            }
         }
-        pairStyledTags(matches, in: source, replacements: &replacements)
+        guard !replacements.isEmpty else { return markdown }
         let output = NSMutableString(string: markdown)
-        for (match, replacement) in zip(matches, replacements).reversed() {
-            if let replacement { output.replaceCharacters(in: match.range, with: replacement) }
+        for replacement in replacements.sorted(by: { first, second in first.range.location > second.range.location }) {
+            output.replaceCharacters(in: replacement.range, with: replacement.text)
         }
         return output as String
+    }
+
+    /// Each pair of styled tags made the markers of the look it gives (a pair of no look is
+    /// hidden), and a wrapper or a tag with no partner hidden; a block tag that opens an HTML
+    /// block is not among them and stays as written.
+    private static func styledTagReplacements(_ styleTags: InlineHTMLStyleTags) -> [(range: NSRange, text: String)] {
+        var replacements = (styleTags.wrapperTagRanges + styleTags.unpairedTagRanges).map { tagRange in (range: tagRange, text: "") }
+        for element in styleTags.elements {
+            replacements.append((element.openingTagRange, openingMarkers(of: element.style)))
+            replacements.append((element.closingTagRange, closingMarkers(of: element.style)))
+        }
+        return replacements
     }
 
     /// Each colour or background span's tags made the reading view's markers (`HTMLColorSpans`): its size opens first,
@@ -76,54 +90,6 @@ enum ReadingInlineHTML {
         return output as String
     }
 
-    /// An opening `<span>`, `<font>`, `<small>`, `<big>`, `<div>`, `<p>` or `<center>` still open.
-    private struct OpenTag {
-        let name: String
-        let matchIndex: Int
-        let style: ReadingInlineHTMLStyle
-    }
-
-    /// The replacements of the styled tags (groups 5 to 7): each opening and its closing become
-    /// the markers of the look it gives, a tag of no look or with no partner is hidden. A blank
-    /// line closes every tag, as each paragraph is drawn on its own. A block tag is replaced
-    /// only within its line or alone on a line before a blank line; otherwise it opens an HTML
-    /// block, and it and its closing stay as written.
-    private static func pairStyledTags(_ matches: [NSTextCheckingResult], in source: NSString, replacements: inout [String?]) {
-        var openTags: [OpenTag] = []
-        var previousEnd = 0
-        // A tag in code has no replacement; it is neither paired nor changed.
-        for (matchIndex, match) in matches.enumerated() where replacements[matchIndex] != nil {
-            let openingName = match.range(at: 5).location == NSNotFound ? nil : source.substring(with: match.range(at: 5)).lowercased()
-            let closingName = match.range(at: 7).location == NSNotFound ? nil : source.substring(with: match.range(at: 7)).lowercased()
-            guard openingName != nil || closingName != nil else { continue }
-            if containsBlankLine(in: source, from: previousEnd, to: match.range.location) { openTags.removeAll() }
-            previousEnd = NSMaxRange(match.range)
-            if let openingName {
-                let isBlockTag = blockTagNames.contains(openingName)
-                if isBlockTag, isAloneBeforeBlankLine(match.range, in: source) { continue }
-                if isBlockTag { replacements[matchIndex] = nil }
-                let attributes = match.range(at: 6).location == NSNotFound ? "" : source.substring(with: match.range(at: 6))
-                openTags.append(OpenTag(name: openingName, matchIndex: matchIndex, style: .style(ofTag: openingName, attributes: attributes)))
-                continue
-            }
-            guard let closingName else { continue }
-            guard let openIndex = openTags.lastIndex(where: { openTag in openTag.name == closingName }) else {
-                if blockTagNames.contains(closingName), !isAloneBeforeBlankLine(match.range, in: source) { replacements[matchIndex] = nil }
-                continue
-            }
-            let openTag = openTags[openIndex]
-            openTags.removeSubrange(openIndex...)
-            if blockTagNames.contains(closingName) {
-                let openingEnd = NSMaxRange(matches[openTag.matchIndex].range)
-                let between = NSRange(location: openingEnd, length: match.range.location - openingEnd)
-                let isOnOneLine = source.range(of: "\n", options: [], range: between).location == NSNotFound
-                guard isOnOneLine else { replacements[matchIndex] = nil; continue }
-            }
-            replacements[openTag.matchIndex] = openingMarkers(of: openTag.style)
-            replacements[matchIndex] = closingMarkers(of: openTag.style)
-        }
-    }
-
     private static func openingMarkers(of style: ReadingInlineHTMLStyle) -> String {
         var markers = style.fontScale.map(fontScaleOpeningMarkers) ?? ""
         if let colorHex = style.colorHex { markers += "\(ReadingMarkers.colorStartMarker)\(colorHex)\(ReadingMarkers.colorHexEndMarker)" }
@@ -139,34 +105,7 @@ enum ReadingInlineHTML {
         (style.colorHex == nil ? "" : String(ReadingMarkers.colorEndMarker)) + (style.fontScale == nil ? "" : String(ReadingMarkers.fontScaleEndMarker))
     }
 
-    /// Whether a line with only spaces and tabs lies between `start` and `end`.
-    private static func containsBlankLine(in source: NSString, from start: Int, to end: Int) -> Bool {
-        var lineHasText = true
-        for offset in start..<max(start, end) {
-            switch source.character(at: offset) {
-            case 0x0A:
-                if !lineHasText { return true }
-                lineHasText = false
-            case 0x20, 0x09, 0x0D: continue
-            default: lineHasText = true
-            }
-        }
-        return false
-    }
-
-    /// Whether the tag at `range` is all its line holds, and the next line is blank or there is none.
-    private static func isAloneBeforeBlankLine(_ range: NSRange, in source: NSString) -> Bool {
-        let lineRange = source.lineRange(for: range)
-        let line = source.substring(with: lineRange).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard line == source.substring(with: range) else { return false }
-        let nextLineStart = NSMaxRange(lineRange)
-        guard nextLineStart < source.length else { return true }
-        let nextLine = source.substring(with: source.lineRange(for: NSRange(location: nextLineStart, length: 0)))
-        return nextLine.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    /// The replacement of a tag on its own: "" for a styled tag (groups 5 to 7), which
-    /// `pairStyledTags` gives its markers.
+    /// The replacement of a tag on its own: "" for a comment.
     private static func replacement(for match: NSTextCheckingResult, in source: NSString) -> String {
         let tag = source.substring(with: match.range).lowercased()
         if tag.hasPrefix("<!--") { return "" }
@@ -214,13 +153,9 @@ enum ReadingInlineHTML {
 
 /// The constant patterns of `ReadingInlineHTML`; `StaticPatternTests` compiles every case.
 enum ReadingInlineHTMLPattern: String, StaticPatternSet {
-    /// A comment, a `<sub>` or `<sup>` pair (groups 1 and 2), `<br>` (group 3), one tag of the
-    /// simple others (group 4), a styled tag opening with its attributes (groups 5 and 6), or its closing (group 7).
-    case tagPattern = #"""
-        <!--[\s\S]*?-->|<(sub|sup)>([^<\n]*)</\1>|(<br\h*/?>)|</?(mark|u|kbd|b|strong|i|em|s|del)>
-        |<(span|font|small|big|div|p|center)(?:\h+([^<>\n]*))?>|</(span|font|small|big|div|p|center)\h*>
-        """#
+    /// A comment, a `<sub>` or `<sup>` pair (groups 1 and 2), `<br>` (group 3), or one tag of the
+    /// simple others (group 4). The tags that size or colour text are `InlineHTMLStyleTags`'.
+    case tagPattern = #"<!--[\s\S]*?-->|<(sub|sup)>([^<\n]*)</\1>|(<br\h*/?>)|</?(mark|u|kbd|b|strong|i|em|s|del)>"#
 
-    /// Written over two lines: the whitespace between them is not part of the pattern.
-    var options: NSRegularExpression.Options { [.caseInsensitive, .allowCommentsAndWhitespace] }
+    var options: NSRegularExpression.Options { [.caseInsensitive] }
 }

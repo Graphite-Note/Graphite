@@ -5,8 +5,8 @@
  * Description: Compiles every constant regular expression of GraphiteCore, so a malformed pattern fails here.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 28/11/2026
+ * Version: 0.10
+ * Date: 02/12/2026
  */
 
 import Foundation
@@ -54,6 +54,8 @@ final class StaticPatternTests: XCTestCase {
         assertEveryCaseCompiles(ReadAloudPronunciationsPattern.self)
         assertEveryCaseCompiles(ReadingInlineHTMLPattern.self)
         assertEveryCaseCompiles(ReadingInlineHTMLStylePattern.self)
+        assertEveryCaseCompiles(InlineHTMLStyleTagsPattern.self)
+        assertEveryCaseCompiles(HTMLTableSyntaxPattern.self)
         assertEveryCaseCompiles(HTMLColorSpansPattern.self)
         assertEveryCaseCompiles(ReadingInlineMarkingPattern.self)
         assertEveryCaseCompiles(ReadingMathPreparationPattern.self)

@@ -5,8 +5,8 @@
  * Description: Live Preview's rendered blocks: their hosted views, heights and the environment they are given.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.29
- * Date: 28/11/2026
+ * Version: 0.30
+ * Date: 02/12/2026
  */
 
 #if canImport(UIKit)
@@ -964,7 +964,7 @@ struct LivePreviewWidgetSignature: Equatable {
         case .callout: block.markdown.contains("![") || block.markdown.contains("base")
         // A picture in a cell that the index has not read yet is looked up again once it has:
         // a table of photos opened while the vault was indexing kept them as text.
-        case .table: block.markdown.contains("![")
+        case .table, .htmlTable: block.markdown.contains("![")
         case .frontmatter, .mathBlock, .horizontalRule, .pluginCodeBlock, .mermaidDiagram, .webFrame: false
         }
     }
@@ -990,6 +990,8 @@ enum LivePreviewBlockHeightEstimate {
         // The tag gives the height, so the lines below are where they will stay before the page loads; the view's
         // vertical padding is the rest.
         case .webFrame(let frame): return CGFloat(frame.shownHeight) + 8
+        // A row a `<tr>`, the header's included.
+        case .htmlTable: return 40 * CGFloat(max(1, block.markdown.components(separatedBy: "<tr").count - 1)) + 16
         case .embed(let embed):
             // The picture at 16:9 and a line of title under it.
             if WebVideo(embed: embed) != nil { return min(columnWidth, WebVideoCard.maximumWidth) * 9 / 16 + 44 }
@@ -1017,7 +1019,7 @@ private extension LivePreviewBlock {
         guard !isCutByComment else { return false }
         switch kind {
         case .embed, .imageLine: return true
-        case .table, .callout, .frontmatter, .mathBlock, .baseDefinition, .horizontalRule, .pluginCodeBlock, .mermaidDiagram, .webFrame:
+        case .table, .callout, .frontmatter, .mathBlock, .baseDefinition, .horizontalRule, .pluginCodeBlock, .mermaidDiagram, .webFrame, .htmlTable:
             return kind.editsTablesInItsView
         }
     }

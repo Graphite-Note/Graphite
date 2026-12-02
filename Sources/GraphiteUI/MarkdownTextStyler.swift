@@ -5,8 +5,8 @@
  * Description: Styles Markdown source in place, with attributes only, for the editor.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.23
- * Date: 28/11/2026
+ * Version: 0.24
+ * Date: 02/12/2026
  */
 
 import Foundation
@@ -607,6 +607,8 @@ struct MarkdownTextStyler {
         let color: PlatformColor?
         /// A span's background colour.
         var background: PlatformColor?
+        /// The factor HTML scales the text's font by, with the factors of the sections it is in (`InlineHTMLStyleTags`).
+        var fontScale: Double?
 
         var markerRanges: [NSRange] { [openingMarkerRange, closingMarkerRange].compactMap { markerRange in markerRange } }
 
@@ -630,7 +632,11 @@ struct MarkdownTextStyler {
         let runRange = NSRange(location: runStart, length: runEnd - runStart)
         let hasColorsMarker = configuration.colorsEnabled && source.range(of: "~={", range: runRange).location != NSNotFound
         let hasSpan = source.range(of: "<span", options: .caseInsensitive, range: runRange).location != NSNotFound
-        guard hasColorsMarker || hasSpan else { return [] }
+        // Tags that size text are drawn in Live Preview only: source mode shows its HTML as written.
+        let hasStyleTag = configuration.mode == .livePreview && InlineHTMLStyleTags.tagStarts.contains { tagStart in
+            source.range(of: tagStart, options: .caseInsensitive, range: runRange).location != NSNotFound
+        }
+        guard hasColorsMarker || hasSpan || hasStyleTag else { return [] }
         let contextStart = colorContextStart(from: runStart, source: source, textStorage: textStorage, blockContextCheckpoints: blockContextCheckpoints)
         let contextText = source.substring(with: NSRange(location: contextStart, length: runEnd - contextStart)) as NSString
         let colorsSections = hasColorsMarker ? TextColorMarkup.sections(in: contextText, paletteHexByName: configuration.paletteHexByName)
@@ -640,12 +646,52 @@ struct MarkdownTextStyler {
                                       closingMarkerRange: section.closingMarkerRange?.shifted(by: contextStart),
                                       contentRange: section.contentRange.shifted(by: contextStart), color: color)
             } : []
-        let spanSections = hasSpan ? HTMLColorSpans.spans(in: contextText).sorted { first, second in first.depth < second.depth }.map { span in
+        let colorSpans = hasSpan ? HTMLColorSpans.spans(in: contextText).sorted { first, second in first.depth < second.depth } : []
+        let styleTags = hasStyleTag ? InlineHTMLStyleTags.found(in: contextText) : nil
+        // A colour span's size (`<span style="color:…; font-size:…">`) is its pair's in `styleTags`.
+        let spanFontScales = Dictionary(styleTags?.elements.map { element in (element.openingTagRange.location, element.fontScale) } ?? [],
+                                        uniquingKeysWith: { first, _ in first })
+        let spanSections = colorSpans.map { span in
             ColoredSection(openingMarkerRange: span.openingTagRange.shifted(by: contextStart), closingMarkerRange: span.closingTagRange.shifted(by: contextStart),
                            contentRange: span.contentRange.shifted(by: contextStart), color: span.textHex.flatMap(PlatformColor.legibleNoteText(hex:)),
-                           background: span.backgroundHex.flatMap(PlatformColor.noteBackground(hex:)))
-        } : []
-        return (colorsSections + spanSections).filter { section in NSIntersectionRange(section.elementRange, range).length > 0 }
+                           background: span.backgroundHex.flatMap(PlatformColor.noteBackground(hex:)),
+                           fontScale: spanFontScales[span.openingTagRange.location] ?? nil)
+        }
+        let colorSpanOpenings = Set(colorSpans.map(\.openingTagRange.location))
+        let styleSections = styleTags.map { tags in Self.sections(of: tags, besides: colorSpanOpenings, shiftedBy: contextStart) } ?? []
+        return Self.nestingFontScales(of: colorsSections + spanSections + styleSections)
+            .filter { section in NSIntersectionRange(section.elementRange, range).length > 0 }
+    }
+
+    /// The sections of HTML tags that size or colour text, other than the colour spans that open
+    /// at `colorSpanOpenings`, and of wrapper tags alone on their lines, whose only look is that
+    /// they are hidden while the cursor is away, as Obsidian draws such a tag as an empty block.
+    private static func sections(of styleTags: InlineHTMLStyleTags, besides colorSpanOpenings: Set<Int>, shiftedBy offset: Int) -> [ColoredSection] {
+        let elementSections = styleTags.elements.filter { element in !colorSpanOpenings.contains(element.openingTagRange.location) }.map { element in
+            ColoredSection(openingMarkerRange: element.openingTagRange.shifted(by: offset), closingMarkerRange: element.closingTagRange.shifted(by: offset),
+                           contentRange: element.contentRange.shifted(by: offset), color: element.colorHex.flatMap(PlatformColor.legibleNoteText(hex:)),
+                           fontScale: element.fontScale)
+        }
+        let wrapperSections = styleTags.wrapperTagRanges.map { tagRange in
+            ColoredSection(openingMarkerRange: tagRange.shifted(by: offset), closingMarkerRange: nil,
+                           contentRange: NSRange(location: NSMaxRange(tagRange) + offset, length: 0), color: nil)
+        }
+        return elementSections + wrapperSections
+    }
+
+    /// `sections` with each font scale multiplied by those of the sections it is inside, as a
+    /// browser draws `<small>` inside `<small>`, so a scale is applied once to the unscaled font.
+    private static func nestingFontScales(of sections: [ColoredSection]) -> [ColoredSection] {
+        let scaled = sections.enumerated().filter { _, section in section.fontScale != nil }
+        guard scaled.count > 1 else { return sections }
+        var nested = sections
+        for (index, section) in scaled {
+            for (outerIndex, outer) in scaled where outerIndex != index && outer.contentRange.location <= section.elementRange.location
+                && NSMaxRange(section.elementRange) <= NSMaxRange(outer.contentRange) {
+                nested[index].fontScale = (nested[index].fontScale ?? 1) * (outer.fontScale ?? 1)
+            }
+        }
+        return nested
     }
 
     /// Colors the sections' text and hides or tints their markers. Given `restyledRanges`
@@ -673,6 +719,38 @@ struct MarkdownTextStyler {
                 }
             }
         }
+        // Outer sections first, so a nested section's scale, which includes theirs, is the one its text keeps.
+        let scaledSections = sections.filter { section in section.fontScale != nil }
+            .sorted { first, second in first.openingMarkerRange.location < second.openingMarkerRange.location }
+        for section in scaledSections {
+            for piece in pieces(of: section.contentRange) { scaleFonts(in: piece, by: section.fontScale ?? 1, in: textStorage) }
+        }
+    }
+
+    /// The font a run had before HTML scaled it, kept on the run so that scaling it again, as a
+    /// section is coloured whole beyond the restyled lines, starts from it and not from the
+    /// scaled font. Restyling a range sets its attributes anew and drops it.
+    static let unscaledFontKey = NSAttributedString.Key("GraphiteUnscaledFont")
+
+    /// Scales the fonts of `range` by `scale` from their unscaled sizes; hidden markup, drawn
+    /// formulas and pictures keep theirs.
+    private func scaleFonts(in range: NSRange, by scale: Double, in textStorage: NSTextStorage) {
+        textStorage.enumerateAttributes(in: range) { attributes, runRange, _ in
+            guard let font = attributes[.font] as? PlatformFont, font.pointSize > Self.concealedFont.pointSize,
+                  attributes[ConcealedReplacement.mathAttributeKey] == nil, attributes[ConcealedReplacement.pictureAttributeKey] == nil else { return }
+            let unscaledFont = attributes[Self.unscaledFontKey] as? PlatformFont ?? font
+            textStorage.addAttribute(.font, value: Self.font(unscaledFont, scaledBy: scale), range: runRange)
+            textStorage.addAttribute(Self.unscaledFontKey, value: unscaledFont, range: runRange)
+        }
+    }
+
+    private static func font(_ font: PlatformFont, scaledBy scale: Double) -> PlatformFont {
+        let size = font.pointSize * CGFloat(scale)
+        #if canImport(UIKit)
+        return UIFont(descriptor: font.fontDescriptor, size: size)
+        #else
+        return NSFont(descriptor: font.fontDescriptor, size: size) ?? font
+        #endif
     }
 
     /// Blank lines tried, going back, for one outside fenced code and `$$` math before the

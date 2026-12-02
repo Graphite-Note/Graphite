@@ -6,7 +6,7 @@
  *              printed, in the reading view and Live Preview's tables (HUNT-399, Textual patch 39).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 02/12/2026
  */
 
@@ -66,6 +66,18 @@ final class ReadingHTMLTextSizeTests: XCTestCase {
         // Each of the four rows loses about two points of its line (17-point text at 14 points); the cells' padding,
         // which follows the table's font, stays. Without the scale, the two tables are as tall.
         XCTAssertLessThan(small, plain - 6, "plain \(plain), small \(small)")
+    }
+
+    /// A table written in HTML is drawn as a table, its cells in the size its `style` gives (HUNT-400): it showed as text.
+    func testATableWrittenInHTMLIsDrawnAsATableInItsSize() throws {
+        let drawn = try parsed("<table style=\"font-size:12px\">\n<tr><th>Name</th><th>Value</th></tr>\n<tr><td>alpha</td><td>1</td></tr>\n</table>")
+        XCTAssertFalse(String(drawn.characters).contains("<"), String(drawn.characters))
+        let alpha = try XCTUnwrap(drawn.runs.first { run in String(drawn[run.range].characters) == "alpha" })
+        XCTAssertEqual(try XCTUnwrap(alpha[FontScaleAttribute.self]), 0.75, accuracy: 0.001)
+        let intent = try XCTUnwrap(alpha.presentationIntent)
+        XCTAssertTrue(intent.components.contains { component in
+            if case .tableCell = component.kind { true } else { false }
+        }, "alpha is in a table cell")
     }
 
     // MARK: Helpers

@@ -5,8 +5,8 @@
  * Description: Finds the regions of note source that Live Preview draws as rendered blocks.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.20
- * Date: 18/11/2026
+ * Version: 0.21
+ * Date: 02/12/2026
  */
 
 import Foundation
@@ -35,13 +35,16 @@ public struct LivePreviewBlock: Equatable, Sendable {
         /// An `<iframe>` on lines of its own, or alone in a list item, as reading view finds it (`NotePreviewBlock.webFrame`):
         /// the page shown over its lines, its tag in `markdown`.
         case webFrame(WebFrameEmbed)
+        /// A table written in HTML on lines of its own (`HTMLTableSyntax`), drawn as the reading view draws it, its
+        /// lines in `markdown`. Its cells are edited as source.
+        case htmlTable
 
         /// Whether the block's view edits table cells in place, a table's own or those of a
         /// callout's body, and so is kept across the new keys its edits give the block.
         public var editsTablesInItsView: Bool {
             switch self {
             case .table, .callout: true
-            case .frontmatter, .mathBlock, .embed, .imageLine, .baseDefinition, .horizontalRule, .pluginCodeBlock, .mermaidDiagram, .webFrame: false
+            case .frontmatter, .mathBlock, .embed, .imageLine, .baseDefinition, .horizontalRule, .pluginCodeBlock, .mermaidDiagram, .webFrame, .htmlTable: false
             }
         }
     }
@@ -76,7 +79,7 @@ public struct LivePreviewBlock: Equatable, Sendable {
             return markdown.split(separator: "\n", omittingEmptySubsequences: true).contains { line in
                 MarkdownTableSyntax.isDelimiterRow(String(line.drop { character in character == ">" || character == " " }))
             }
-        case .frontmatter, .mathBlock, .embed, .imageLine, .baseDefinition, .horizontalRule, .pluginCodeBlock, .mermaidDiagram, .webFrame:
+        case .frontmatter, .mathBlock, .embed, .imageLine, .baseDefinition, .horizontalRule, .pluginCodeBlock, .mermaidDiagram, .webFrame, .htmlTable:
             return false
         }
     }
@@ -227,8 +230,8 @@ public enum LivePreviewBlockScanner {
         return blocks
     }
 
-    /// A display math block or a web frame that starts at `lineIndex`, and the last line it takes: blocks of whole lines,
-    /// found as reading view finds them.
+    /// A display math block, a web frame or a table written in HTML that starts at `lineIndex`, and the last line it
+    /// takes: blocks of whole lines, found as reading view finds them.
     private static func wholeLinesBlock(startingAt lineIndex: Int, of lines: [(range: NSRange, content: String)],
                                         mathLines: DisplayMathLines) -> (kind: LivePreviewBlock.Kind, lastIndex: Int)? {
         let trimmedContent = lines[lineIndex].content.trimmingCharacters(in: .whitespaces)
@@ -240,6 +243,9 @@ public enum LivePreviewBlockScanner {
             // A closed `$$…$$` alone on its line is display math too. With text after
             // it (`$$E=mc^2$$ where…`) it is inline math in a paragraph.
             if opening == nil, trimmedContent.hasSuffix("$$") { return (.mathBlock, lineIndex) }
+        }
+        if let lastIndex = HTMLTableSyntax.lastLineIndex(ofTableStartingAt: lineIndex, lineCount: lines.count, line: { index in lines[index].content }) {
+            return (.htmlTable, lastIndex)
         }
         // An `<iframe>` on lines of its own is HTML, never a callout's or a table's text.
         return WebFrameSyntax.frame(startingAt: lineIndex, lineCount: lines.count, line: { index in lines[index].content })

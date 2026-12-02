@@ -6,8 +6,8 @@
  *              not loaded, a freeze), and how it looks: Live Preview's views over its blocks, the reading view's blocks.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 27/11/2026
+ * Version: 0.4
+ * Date: 02/12/2026
  */
 
 import Foundation
@@ -174,7 +174,7 @@ enum LivePreviewBlockCheck {
                 case .listMarker, .text: nil
                 }
             }
-        case .frontmatter, .table, .mathBlock, .baseDefinition, .horizontalRule, .callout, .pluginCodeBlock, .mermaidDiagram, .webFrame: []
+        case .frontmatter, .table, .mathBlock, .baseDefinition, .horizontalRule, .callout, .pluginCodeBlock, .mermaidDiagram, .webFrame, .htmlTable: []
         }
     }
 
@@ -197,6 +197,7 @@ enum LivePreviewBlockCheck {
         case .pluginCodeBlock(let language): "\(language) block"
         case .mermaidDiagram: "diagram"
         case .webFrame: "web page"
+        case .htmlTable: "HTML table"
         }
     }
 

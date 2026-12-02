@@ -5,8 +5,8 @@
  * Description: What Live Preview must restyle and scan again after an edit, and moving blocks past it.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.17
- * Date: 12/11/2026
+ * Version: 0.18
+ * Date: 02/12/2026
  */
 
 import Foundation
@@ -241,6 +241,7 @@ struct LivePreviewBlockKey: Hashable {
         case .pluginCodeBlock(let language): "plugin-" + language
         case .mermaidDiagram: "mermaid"
         case .webFrame: "web-frame"
+        case .htmlTable: "html-table"
         }
     }
 }

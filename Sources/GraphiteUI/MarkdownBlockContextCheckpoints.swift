@@ -3,11 +3,11 @@
  * -------------------------------------------
  * Layer: UI
  * Description: The Markdown scanner's block state at line starts, kept between edits so restyling a line does not rescan
- *              the note, and whether the note may hold a colour (`~={` or `<span`), so a note without one never looks for it.
+ *              the note, and whether the note may hold a colour or a size (`~={`, `<span`, `<small`…), so a note without one never looks for it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/11/2026
+ * Version: 0.2
+ * Date: 02/12/2026
  */
 
 import Foundation
@@ -39,8 +39,8 @@ final class MarkdownBlockContextCheckpoints: NSObject {
     /// Whether the text may hold a color's opening marker; nil until looked for. Once
     /// true it stays true: a note whose last marker is deleted is searched as before.
     private var mayContainColorMarker: Bool?
-    /// The Colors syntax's opening marker and an HTML span's opening tag, either of which can colour text.
-    private static let colorOpeningMarkerStarts = ["~={", "<span"]
+    /// The Colors syntax's opening marker and the HTML tags that can colour or size text (`InlineHTMLStyleTags`).
+    private static let colorOpeningMarkerStarts = ["~={"] + InlineHTMLStyleTags.tagStarts
     /// The spans returned last, newest first, by the range asked for. Two are kept: a
     /// cursor jumping between two lines asks for both.
     private var recentSpans: [(range: NSRange, spans: [MarkdownStyleSpan])] = []

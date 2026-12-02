@@ -5,8 +5,8 @@
  * Description: Live Preview's rendered-block views kept off screen, bounded by their estimated memory, oldest out first.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 02/12/2026
  */
 
 import Foundation
@@ -56,6 +56,10 @@ struct DetachedWidgetPool<Host> {
         case .frontmatter: return 4
         // A frame's view holds a live page, which is never kept off screen; nor is a callout's that holds one.
         case .webFrame: return nil
+        // Estimated as a Markdown table of as many cells, each a `<td>` or a `<th>` (not a `<thead>`).
+        case .htmlTable:
+            func count(_ tag: String) -> Int { block.markdown.lowercased().components(separatedBy: tag).count - 1 }
+            return 0.15 + 0.12 * Double(max(1, count("<td") + count("<th") - count("<thead")))
         case .callout where WebFrameSyntax.mayHoldFrame(block.markdown): return nil
         case .mathBlock, .callout:
             return 0.15 + 0.05 * Double(block.markdown.split(separator: "\n", omittingEmptySubsequences: false).count)
