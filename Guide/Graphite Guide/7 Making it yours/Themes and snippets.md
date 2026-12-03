@@ -8,7 +8,7 @@ tags:
 
 Settings › **Appearance** (on iPhone, **Theme and Fonts**):
 
-- **Base Color Scheme**: **Adapt to System**, **Light** or **Dark**. On iPhone it is the **Appearance** row at the top of Settings: **Automatic**, **Light** or **Dark**.
+- **Base Color Scheme**: **Adapt to System**, **Light** or **Dark**. On iPhone, Graphite follows the light or dark look set in the iPhone's Settings › **Display & Brightness**.
 - **Accent Color**: a colour of your choice, a **Custom Color**, or **Use the Vault's Obsidian Accent**.
 - **Font**: the interface, text and monospace fonts. **Quick Font Size Adjustment** changes the text size with a pinch over the note (on the Mac, Control-scrolling), or ⌘+ and ⌘-.
 - **App Icon** (iPad and iPhone): Graphite's icon on the Home Screen.

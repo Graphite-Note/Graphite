@@ -84,6 +84,6 @@ Some of Notion has no Markdown form. The import keeps the content and tells you 
 At the end the sheet says how many notes, bases and attachments were written, and **Open the Import Report** opens a note in the import's folder, **Notion import report**. It lists every note and base written, with a link to each, then everything that was simplified or left out and why. Read it once: it is the list of things to check by hand.
 
 > [!info] Turn it off
-> Import from Notion is a feature you can switch off in Settings › Core Plugins › **Notion Import**.
+> Import from Notion is a feature you can switch off in Settings › Core Plugins (on iPhone, Features) › **Notion Import**.
 
 Next: [[Backups]].

@@ -26,6 +26,6 @@ Everything Obsidian writes is read the Obsidian way: `[[wikilinks]]` with aliase
 
 ## Core plugins as switches
 
-As in Obsidian, every feature is a core plugin: Settings › **Core Plugins** has a switch for each. Turning one off hides it in Graphite and never changes your notes.
+As in Obsidian, every feature is a core plugin: Settings › **Core Plugins** (on iPhone, **Features**) has a switch for each. Turning one off hides it in Graphite and never changes your notes.
 
 Next: [[What Graphite adds]].

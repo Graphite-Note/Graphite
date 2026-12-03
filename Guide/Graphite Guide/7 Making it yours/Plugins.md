@@ -6,7 +6,7 @@ tags:
 
 ## Core plugins: features you can turn off
 
-As in Obsidian, every feature is a core plugin with a switch. Settings › **Core Plugins** lists them: Backlinks, Outline, Tags View, Word Count, Colors, Pencil Drawings, Audio Recorder, Read Aloud, Bases, Templates, Daily Notes, Calendar, Graph View, Map View, Canvas, Goodnotes and Notability Import, and more.
+As in Obsidian, every feature is a core plugin with a switch. Settings › **Core Plugins** (on iPhone, **Features**) lists them: Backlinks, Outline, Tags View, Word Count, Colors, Pencil Drawings, Audio Recorder, Read Aloud, Bases, Templates, Daily Notes, Calendar, Graph View, Map View, Canvas, Goodnotes and Notability Import, and more.
 
 Turning a feature off hides it in Graphite and never changes your notes. A feature that is off costs nothing: it is not loaded until you turn it on. Features with options get their own page under **Core Plugins** in the Settings sidebar.
 
