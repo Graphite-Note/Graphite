@@ -50,7 +50,7 @@ final class UiEditorMacContextMenuTests: XCTestCase {
         XCTAssertFalse(menu.items.contains { item in item.submenu?.items.contains { subitem in subitem.action == NSSelectorFromString("orderFrontFontPanel:") } ?? false },
                        "The system's Font submenu is gone")
         let colorTitles = try XCTUnwrap(menu.items.first { item in item.title == "Color" }?.submenu).items.map(\.title)
-        XCTAssertEqual(colorTitles.filter { title in !title.isEmpty }, PaletteColor.defaultPalette.map(\.name) + ["Remove"])
+        XCTAssertEqual(colorTitles.filter { title in !title.isEmpty }, PaletteColor.defaultPalette.map(\.displayName) + ["Remove"])
     }
 
     func testWithoutTheColorsFeatureThereIsNoColorSubmenu() throws {
@@ -68,7 +68,7 @@ final class UiEditorMacContextMenuTests: XCTestCase {
         let colorMenu = try XCTUnwrap(try rightClickMenu(on: textView).items.first { item in item.title == "Color" }?.submenu)
         // The right click put the cursor where it was made; put it back in the colored word.
         textView.setSelectedRange(NSRange(location: (text as NSString).range(of: "red=~").location + 1, length: 0))
-        let blue = try XCTUnwrap(colorMenu.items.first { item in item.title == "blue" })
+        let blue = try XCTUnwrap(colorMenu.items.first { item in item.title == "Blue" })
         _ = blue.target?.perform(blue.action)
         XCTAssertEqual(insertedHex, PaletteColor.defaultPalette.first { color in color.name == "blue" }?.hex)
         let remove = try XCTUnwrap(colorMenu.items.first { item in item.title == "Remove" })
