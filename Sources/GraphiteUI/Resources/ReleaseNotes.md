@@ -28,6 +28,7 @@
 - Fixed [iPhone]: A long vault name in the file list's header stays within its room.
 - Fixed [iPhone]: Embedded recordings and videos play with sound when the phone is in silent mode, and scrolling past a video no longer reloads it.
 - Fixed [iPhone]: Recordings and videos that are only in iCloud show "In iCloud" and download when you press Play.
+- Changed [iPhone]: Opening and closing a note does less work, so the switch between the list and a note is a little smoother.
 
 ### 2026-12-03 14:54
 
