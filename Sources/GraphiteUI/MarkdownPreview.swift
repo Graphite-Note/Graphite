@@ -5,8 +5,8 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.84
- * Date: 01/12/2026
+ * Version: 0.85
+ * Date: 03/12/2026
  */
 
 import SwiftUI
@@ -286,6 +286,8 @@ struct ReadingViewBuild: Sendable {
     var foldKeys = ReadingFoldKeys()
     /// The note's cover and icon, found from its `banner` and `icon` properties while they are drawn.
     var pageLook = ReadingPageLook()
+    /// The audio files played inside the note's text rather than as blocks.
+    var inlineAudioLocations: Set<URL> = []
 }
 
 /// The keys the reading view folds by, taken from the note as it is written. A heading's
@@ -356,6 +358,8 @@ actor ReadingViewBuilder {
     /// The note being built; blocks of a note it embeds are built with that note's path.
     private var hostNote: VaultPath?
     private var hasUnresolvedEmbeds = false
+    /// The audio files played inside text, whose players the note keeps as it does a block's.
+    private var inlineAudioLocations: Set<URL> = []
     /// Heading anchors given to a heading already, so only the first heading with an anchor
     /// is the scroll target of links to it.
     private var registeredHeadingAnchors: Set<String> = []
@@ -450,7 +454,8 @@ actor ReadingViewBuilder {
             catch { /* Preview remains available when narration cannot map this note. */ }
         }
         return ReadingViewBuild(blocks: rendered, hasUnresolvedEmbeds: hasUnresolvedEmbeds, blockLocations: blockLocations,
-                                readingSourceTokensByBlock: readingSourceTokensByBlock, foldKeys: foldKeys, pageLook: pageLook)
+                                readingSourceTokensByBlock: readingSourceTokensByBlock, foldKeys: foldKeys, pageLook: pageLook,
+                                inlineAudioLocations: inlineAudioLocations)
     }
 
     private func sourceTokens(_ tokens: [ReadAloudSourceToken], for locatedBlocks: [NotePreviewDocument.LocatedBlock],
@@ -751,6 +756,10 @@ actor ReadingViewBuilder {
                     let displaySize = link.label.flatMap(EmbedDisplaySize.parse(label:))
                     let imageLocation = PreviewImageFragment.url(for: location, displaySize: displaySize, version: configuration.drawingVersion)
                     replacement = "![\(Self.escapedLabel(path.stem))](\(GraphiteOpenLink.markdownDestination(imageLocation)))"
+                } else if let player = InlineAudioAttachment.markdown(name: path.name, location: location) {
+                    // A player in the line, as Obsidian has inside text and table cells.
+                    inlineAudioLocations.insert(location)
+                    replacement = player
                 } else {
                     // The path found from this note, which may be an embedded one and is where a
                     // Markdown embed's relative path starts.
@@ -1271,7 +1280,8 @@ struct MarkdownPreview: View {
                 let key = ReadingBuildKey(source: source, path: path, root: root, configuration: configuration, dependsOnIndex: hasMissingEmbeds)
                 let cachedBuild = ReadingBlocksCache.Build(key: key, blocks: build.blocks, hasMissingEmbeds: hasMissingEmbeds,
                                                           blockLocations: build.blockLocations, readingSourceTokensByBlock: build.readingSourceTokensByBlock,
-                                                          foldKeys: build.foldKeys, pageLook: build.pageLook)
+                                                          foldKeys: build.foldKeys, pageLook: build.pageLook,
+                                                          inlineAudioLocations: build.inlineAudioLocations)
                 show(cachedBuild)
                 blocksCache?.lastBuild = cachedBuild
             } catch is CancellationError {
@@ -1413,7 +1423,7 @@ struct MarkdownPreview: View {
         blocksVersion += 1
         hasMissingEmbeds = build.hasMissingEmbeds
         shownBuildKey = build.key
-        mediaPlayers.keepPlaybacks(for: Self.mediaLocations(in: build.blocks))
+        mediaPlayers.keepPlaybacks(for: Self.mediaLocations(in: build.blocks).union(build.inlineAudioLocations))
         #if canImport(UIKit)
         diagramPictures.showNote(build.blocks)
         #endif
@@ -1674,6 +1684,7 @@ final class ReadingBlocksCache {
         var readingSourceTokensByBlock: [String: [ReadAloudSourceToken]] = [:]
         var foldKeys = ReadingFoldKeys()
         var pageLook = ReadingPageLook()
+        var inlineAudioLocations: Set<URL> = []
     }
 
     var lastBuild: Build?
@@ -2411,8 +2422,8 @@ struct ObsidianMarkdownParser: MarkupParser {
         return attributed
     }
 
-    /// Gives each image of the vault inside text that is not already a link's text a link that
-    /// zooms into it (`GraphiteOpenLink.zoomedImageLink(path:)`). Textual draws such an image
+    /// Gives each image of the vault inside text that is not already a link's text, and is not
+    /// an audio file's player, a link that zooms into it (`GraphiteOpenLink.zoomedImageLink(path:)`). Textual draws such an image
     /// in the text, which takes every tap and follows only links. The Markdown cannot say it:
     /// an image written inside a link (`[![a](b.png)](c)`) loses its image when parsed.
     static func linkImagesToTheirZoom(in text: inout AttributedString, root: URL) {
@@ -2421,7 +2432,8 @@ struct ObsidianMarkdownParser: MarkupParser {
         let rootPaths = Set([root.standardizedFileURL.path, root.standardizedFileURL.resolvingSymlinksInPath().path]).map { path in path + "/" }
         var zoomLinks: [(Range<AttributedString.Index>, URL)] = []
         for run in text.runs where run.link == nil {
-            guard let imageURL = run.imageURL, imageURL.isFileURL else { continue }
+            // An audio file's player takes its own clicks.
+            guard let imageURL = run.imageURL, imageURL.isFileURL, !InlineAudioAttachment.isAudio(imageURL) else { continue }
             let imagePath = imageURL.standardizedFileURL.path
             guard let rootPath = rootPaths.first(where: { rootPath in imagePath.hasPrefix(rootPath) }),
                   let path = try? VaultPath(String(imagePath.dropFirst(rootPath.count))), // Not a vault path: no zoom.
@@ -3266,7 +3278,7 @@ struct CalloutAppearance {
 
 // MARK: Attachments and media
 
-/// Draws a vault image inside text. One given a width (`![[photo.jpg|250]]`) is decoded for that
+/// Draws a vault image inside text, or an audio file's player (`InlineAudioAttachment`). One given a width (`![[photo.jpg|250]]`) is decoded for that
 /// width at the screen's scale, not for the inline limit: a row of ten 250-point camera photos
 /// held ten 1,800-pixel pictures, about 10 MB each, where 750 pixels show them as sharply.
 struct VaultImageLoader: AttachmentLoader {
@@ -3295,20 +3307,26 @@ struct VaultImageLoader: AttachmentLoader {
         }
     }
 
-    func attachment(for location: URL, text: String, environment: ColorEnvironmentValues) async throws -> VaultImageAttachment {
+    func attachment(for location: URL, text: String, environment: ColorEnvironmentValues) async throws -> AnyAttachment {
         if let named = NoteIconInlineAddress.named(by: location) {
             let displaySize = PreviewImageFragment.displaySize(in: location)
-            return VaultImageAttachment(image: try await iconImage(named), description: text, displaySize: displaySize, path: nil,
-                                        iconSide: displaySize.map { size in Double(size.width) })
+            return AnyAttachment(VaultImageAttachment(image: try await iconImage(named), description: text, displaySize: displaySize, path: nil,
+                                                      iconSide: displaySize.map { size in Double(size.width) }) as any Textual.Attachment)
         }
         let fileLocation = URL(fileURLWithPath: location.path)
-        let normalizedRoot = root.resolvingSymlinksInPath().path + "/"
-        guard location.isFileURL, fileLocation.resolvingSymlinksInPath().path.hasPrefix(normalizedRoot) else {
+        guard location.isFileURL, isInsideVault(fileLocation) else {
             throw GraphiteError.outsideVault
         }
+        if InlineAudioAttachment.isAudio(fileLocation) {
+            return AnyAttachment(InlineAudioAttachment(location: fileLocation, name: text) as any Textual.Attachment)
+        }
         let thumbnail = try await ReadingImageCache.shared.thumbnail(for: fileLocation, kind: .inline, displayPixelWidth: displayPixelWidth(for: location))
-        return VaultImageAttachment(image: thumbnail.image, description: text, displaySize: PreviewImageFragment.displaySize(in: location),
-                                    path: vaultPath(of: fileLocation))
+        return AnyAttachment(VaultImageAttachment(image: thumbnail.image, description: text, displaySize: PreviewImageFragment.displaySize(in: location),
+                                                  path: vaultPath(of: fileLocation)) as any Textual.Attachment)
+    }
+
+    private func isInsideVault(_ fileLocation: URL) -> Bool {
+        fileLocation.resolvingSymlinksInPath().path.hasPrefix(root.resolvingSymlinksInPath().path + "/")
     }
 
     /// The widest the image is shown, in pixels, when the embed gives it a width; nil otherwise,
@@ -3329,13 +3347,17 @@ struct VaultImageLoader: AttachmentLoader {
     /// The image the cache made last, drawn at once while `attachment(for:text:environment:)`
     /// checks it is current; a note exported to PDF loads its images into the cache first, for
     /// no width, which is used when none was made for the image's width.
-    func readyAttachment(for location: URL, text: String, environment: ColorEnvironmentValues) -> VaultImageAttachment? {
+    /// An audio file's player needs nothing loaded, so it is always at hand.
+    func readyAttachment(for location: URL, text: String, environment: ColorEnvironmentValues) -> AnyAttachment? {
         let fileLocation = URL(fileURLWithPath: location.path)
-        guard location.isFileURL,
-              let thumbnail = ReadingImageCache.shared.lastThumbnail(for: fileLocation, kind: .inline, displayPixelWidth: displayPixelWidth(for: location))
+        guard location.isFileURL else { return nil }
+        if InlineAudioAttachment.isAudio(fileLocation), isInsideVault(fileLocation) {
+            return AnyAttachment(InlineAudioAttachment(location: fileLocation, name: text) as any Textual.Attachment)
+        }
+        guard let thumbnail = ReadingImageCache.shared.lastThumbnail(for: fileLocation, kind: .inline, displayPixelWidth: displayPixelWidth(for: location))
                 ?? ReadingImageCache.shared.lastThumbnail(for: fileLocation, kind: .inline) else { return nil }
-        return VaultImageAttachment(image: thumbnail.image, description: text, displaySize: PreviewImageFragment.displaySize(in: location),
-                                    path: vaultPath(of: fileLocation))
+        return AnyAttachment(VaultImageAttachment(image: thumbnail.image, description: text, displaySize: PreviewImageFragment.displaySize(in: location),
+                                                  path: vaultPath(of: fileLocation)) as any Textual.Attachment)
     }
 }
 
@@ -3375,6 +3397,63 @@ struct VaultImageAttachment: Attachment {
     private static let narrowestFittedWidth: Double = 48
     /// Encoded only when the text is copied or exported: showing the image never needs it.
     func pngData() -> Data? { try? ImageEncoding.pngData(from: image) }
+}
+
+/// `![[recording.mp3]]` inside text, as in a table cell, drawn as Obsidian draws it: a
+/// player in the line rather than a link to the file. An embed on a line of its own is a
+/// block (`RenderedBlock.audio`) instead.
+struct InlineAudioAttachment: Attachment {
+    let location: URL
+    /// The file's name, which the player gives as its help and accessibility label.
+    let name: String
+
+    /// Whether the text's attachment at this URL is an audio file, which is played rather
+    /// than drawn as a picture.
+    static func isAudio(_ location: URL) -> Bool {
+        location.isFileURL && DocumentKind.audioFileExtensions.contains(location.pathExtension.lowercased())
+    }
+
+    /// The Markdown that draws the audio file at `location` as a player inside text, or nil
+    /// when the file is not audio.
+    static func markdown(name: String, location: URL) -> String? {
+        guard isAudio(location) else { return nil }
+        return "![\(ReadingViewBuilder.escapedLabel(name))](\(GraphiteOpenLink.markdownDestination(location)))"
+    }
+
+    var description: String { name }
+
+    /// Its play button and position bar take the clicks and taps, not the text's links.
+    var takesItsOwnTouches: Bool { true }
+
+    @MainActor var body: some View {
+        EmbeddedAudioPlayer(location: location, name: name, layout: .inline)
+            // Text selection's overlay covers the text and would take the player's clicks.
+            .textual.excludedFromTextInteraction()
+            // A Live Preview table's tap target covers its cells and leaves the player's
+            // clicks to the player.
+            .background {
+                GeometryReader { geometry in
+                    Color.clear.preference(key: TableCellControlFrame.Key.self,
+                                           value: [geometry.frame(in: .named(LivePreviewTableEditor.blockCoordinateSpaceName))])
+                }
+            }
+    }
+
+    /// As wide as Obsidian's player, narrower where the column offers less, down to a width
+    /// that still holds the button, a bar and the times.
+    func sizeThatFits(_ proposal: ProposedViewSize, in environment: TextEnvironmentValues) -> CGSize {
+        let width = min(max(proposal.width ?? Self.naturalWidth, Self.narrowestWidth), Self.naturalWidth)
+        return CGSize(width: width, height: Self.height)
+    }
+
+    static let naturalWidth: CGFloat = 300
+    static let narrowestWidth: CGFloat = 170
+    /// The row's fixed height: a touch target on iOS and iPadOS, a small control on the Mac.
+    #if os(macOS)
+    static let height: CGFloat = 28
+    #else
+    static let height: CGFloat = 40
+    #endif
 }
 
 /// What reading view and Live Preview show an image or drawing file with.
@@ -3685,8 +3764,18 @@ struct EmbeddedMediaPlayer: View {
 
 /// A compact player for audio embeds such as lecture recordings.
 struct EmbeddedAudioPlayer: View {
+    /// How the player is laid out: on a line of its own, or inside a line of text.
+    enum Layout {
+        /// The file's name over a slider and its times, as wide as the note.
+        case block
+        /// One row of fixed height, as Obsidian draws audio inside text and table cells:
+        /// the button, the slider and the times; the name is the help and accessibility label.
+        case inline
+    }
+
     let location: URL
     let name: String
+    var layout: Layout = .block
     @Environment(\.readingMediaPlayers) private var mediaPlayers
     @State private var playback: EmbeddedMediaPlayback?
     @State private var isPlaying = false
@@ -3700,26 +3789,100 @@ struct EmbeddedAudioPlayer: View {
 
     private var player: AVPlayer? { playback?.player }
 
-    var body: some View {
-        HStack(spacing: 12) {
-            Button(isPlaying ? "Pause" : "Play", systemImage: isPlaying ? "pause.fill" : "play.fill") { togglePlayback() }
-                .labelStyle(.iconOnly).font(.title3)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(name).font(.subheadline.weight(.medium)).lineLimit(1)
-                Slider(value: Binding(get: { elapsedSeconds }, set: { newValue in
-                    elapsedSeconds = newValue
-                    player?.seek(to: CMTime(seconds: newValue, preferredTimescale: 600))
-                }), in: 0...max(durationSeconds, 1))
-                HStack {
-                    Text(Duration.seconds(elapsedSeconds).formatted(.time(pattern: .minuteSecond)))
-                    Spacer()
-                    Text(Duration.seconds(durationSeconds).formatted(.time(pattern: .minuteSecond)))
-                }
-                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+    private var playButton: some View {
+        Button(isPlaying ? "Pause" : "Play", systemImage: isPlaying ? "pause.fill" : "play.fill") { togglePlayback() }
+            .labelStyle(.iconOnly)
+    }
+
+    private var positionSlider: some View {
+        Slider(value: Binding(get: { elapsedSeconds }, set: { newValue in
+            elapsedSeconds = newValue
+            player?.seek(to: CMTime(seconds: newValue, preferredTimescale: 600))
+        }), in: 0...max(durationSeconds, 1))
+    }
+
+    /// The inline row's position: a bar drawn by SwiftUI, dragged or clicked to seek.
+    private var inlinePositionBar: some View {
+        GeometryReader { geometry in
+            let playedFraction = durationSeconds > 0 ? min(max(elapsedSeconds / durationSeconds, 0), 1) : 0
+            ZStack(alignment: .leading) {
+                Capsule().fill(.secondary.opacity(0.3))
+                Capsule().fill(.tint).frame(width: geometry.size.width * playedFraction)
             }
+            .frame(height: 4)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                guard geometry.size.width > 0 else { return }
+                seek(to: drag.location.x / geometry.size.width * durationSeconds)
+            })
         }
-        .padding(12)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityElement()
+        .accessibilityLabel("Position")
+        .accessibilityValue("\(Self.formatted(elapsedSeconds)) of \(Self.formatted(durationSeconds))")
+        .accessibilityAdjustableAction { direction in
+            let stepSeconds = direction == .increment ? 5.0 : -5.0
+            seek(to: elapsedSeconds + stepSeconds)
+        }
+    }
+
+    private func seek(to seconds: Double) {
+        guard durationSeconds > 0 else { return }
+        elapsedSeconds = min(max(seconds, 0), durationSeconds)
+        player?.seek(to: CMTime(seconds: elapsedSeconds, preferredTimescale: 600))
+    }
+
+    private static func formatted(_ seconds: Double) -> String {
+        Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond))
+    }
+
+    @ViewBuilder private var controls: some View {
+        switch layout {
+        case .block:
+            HStack(spacing: 12) {
+                playButton.font(.title3)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(name).font(.subheadline.weight(.medium)).lineLimit(1)
+                    positionSlider
+                    HStack {
+                        Text(Self.formatted(elapsedSeconds))
+                        Spacer()
+                        Text(Self.formatted(durationSeconds))
+                    }
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+            }
+            .padding(12)
+            .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
+        case .inline:
+            // Fixed sizes, not the reader's text size: the text lays the row out at the
+            // height `InlineAudioAttachment` gives it before the row is drawn. SwiftUI draws
+            // both controls itself: on the Mac, a bordered button and a Slider are AppKit
+            // views, which SwiftUI's hit test never reaches under the text's selection
+            // overlay, even where that overlay leaves the player out.
+            HStack(spacing: 8) {
+                Button { togglePlayback() } label: {
+                    Image(systemName: isPlaying ? "pause.fill" : "play.fill").font(.system(size: 15))
+                        .frame(width: 22).frame(maxHeight: .infinity).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isPlaying ? "Pause" : "Play")
+                inlinePositionBar
+                Text("\(Self.formatted(elapsedSeconds)) / \(Self.formatted(durationSeconds))")
+                    .font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
+                    .lineLimit(1).fixedSize()
+            }
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.quaternary.opacity(0.4), in: Capsule())
+            .help(name)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(name)
+        }
+    }
+
+    var body: some View {
+        controls
         .task(id: location) {
             // A row shown again, after it was scrolled out of view, finds its player where it was.
             // The note keeps a player once it plays, so rows never played hold none.

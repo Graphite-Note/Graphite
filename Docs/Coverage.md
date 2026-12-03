@@ -2,7 +2,16 @@
 
 What Graphite does today, how each part is verified, and what is still missing. `OBJECTIVE.md` describes the complete product; this file tracks progress toward it. Update it with every change that adds, removes, or re-verifies behavior.
 
-Last updated: 2026-12-01.
+Last updated: 2026-12-03.
+
+## Audio embedded inside text and table cells plays in place: 2026-12-03
+
+An audio file embedded inside a line of text, as `![[recording.mp3]]` in a table cell, is a player in the line, as Obsidian draws it, in reading view and in Live Preview's rendered blocks such as tables: a play button, a position bar and the times, the file's name as its help and accessibility label (`InlineAudioAttachment`, `EmbeddedAudioPlayer`'s inline layout). It was a link to the file. An embed on a line of its own stays the block player. A player that plays is kept by the note across rebuilds, as a block's is (`ReadingViewBuild.inlineAudioLocations`). Clicks reach it through two layers over the text: Textual's link taps, which now leave out an attachment that takes its own touches (Textual patch 40, where the text has a link), and text selection, which leaves out the frame the player reports; in Live Preview, the table's cell editing tap target leaves out the player (`TableCellControlFrame`), and a click beside it still edits the cell. The inline controls are drawn by SwiftUI: on the Mac a bordered button and a `Slider` are AppKit views, which SwiftUI's hit test does not reach under the selection overlay.
+
+- **Automated tests, passing on macOS:** `UiReadingViewTests.testAudioEmbeddedInATableCellIsAPlayerInTheCell` (an attachment, not a link, no zoom link, the cell as wide as the player, the block player kept for a line of its own), `testAClickOnThePlayButtonOfAnAudioPlayerInATableCellReachesIt`, `testAClickOnThePlayButtonOfAnAudioPlayerBesideALinkReachesIt` (fails without patch 40), `testInLivePreviewAClickOnThePlayerPlaysAndAClickBesideItEditsTheCell` (fails without the tap target's hole), `testLivePreviewMakesAPlayerOfAnAudioEmbedInATableCell`, `testInlineAudioPlayerFitsItsColumn`; 457 tests of the reading view, Live Preview, tables, attachments and Textual's patches pass (Read Aloud and speech left out); the full Mac package suite ran 5,932 tests, all passing apart from two timing tests that missed their limits under the parallel run's load and passed run alone.
+- **Checked by hand:** in the iPad simulator (iOS 27.2), a note with audio in table cells, in a sentence and on a line of its own: players in the cells in Live Preview and reading view, in the sentence in reading view, and a tap on a cell's play button turned it into pause.
+- **Not covered:** in Live Preview, audio inside a paragraph the editor draws itself stays a link (the editor's text, not a rendered block).
+- **Not checked:** video embedded inside text, which stays a link; playback with sound (the checks used empty files, as nothing may play sound on the test Mac).
 
 ## Writing a note on the iPhone: 2026-12-01
 

@@ -6,8 +6,8 @@
  *              cells' outline, the "+" strips and the grips, from the table's cells as laid out (`TableCellGrid`).
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 28/11/2026
+ * Version: 0.8
+ * Date: 03/12/2026
  */
 
 import SwiftUI
@@ -31,16 +31,7 @@ struct LivePreviewTableEditingLayer: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture(coordinateSpace: .local) { location in tapped(at: location) }
-                .modifier(TableCellSelectionGesture(layout: layout, editor: editor))
-                #if os(macOS)
-                // ⌘-click on a picture opens it in a new tab, as for a link; the gesture waits for ⌘.
-                // SwiftUI gives the iPad no modifier keys on a tap; the table's menu has the command.
-                .highPriorityGesture(SpatialTapGesture(coordinateSpace: .local).modifiers(.command).onEnded { tap in commandClicked(at: tap.location) },
-                                     including: imageActions?.tabOpening == nil ? .none : .all)
-                #endif
+            tapTarget
             if let cell = editor.editingCell, let frame = editor.frame(of: cell, in: layout) {
                 cellField(for: cell, frame: frame)
             }
@@ -116,6 +107,26 @@ struct LivePreviewTableEditingLayer: View {
         tapped(at: location)
     }
     #endif
+
+    /// Taps and drags on the table's cells; a control in a cell, such as an audio player, is
+    /// a hole in it and takes its own clicks.
+    private var tapTarget: some View {
+        GeometryReader { geometry in
+            // Each control's frame is measured in the block, so from where this layer is now.
+            let origin = geometry.frame(in: .named(LivePreviewTableEditor.blockCoordinateSpaceName)).origin
+            Color.clear
+                .contentShape(TableTapArea(holes: editor.controlFrames.map { frame in frame.offsetBy(dx: -origin.x, dy: -origin.y) }),
+                              eoFill: true)
+                .onTapGesture(coordinateSpace: .local) { location in tapped(at: location) }
+                .modifier(TableCellSelectionGesture(layout: layout, editor: editor))
+                #if os(macOS)
+                // ⌘-click on a picture opens it in a new tab, as for a link; the gesture waits for ⌘.
+                // SwiftUI gives the iPad no modifier keys on a tap; the table's menu has the command.
+                .highPriorityGesture(SpatialTapGesture(coordinateSpace: .local).modifiers(.command).onEnded { tap in commandClicked(at: tap.location) },
+                                     including: imageActions?.tabOpening == nil ? .none : .all)
+                #endif
+        }
+    }
 
     /// A tap on a picture zooms into it and one on a link follows it, as in Obsidian's Live
     /// Preview; anywhere else in a cell edits the cell, the caret where the tap was. On the Mac
@@ -210,5 +221,16 @@ private struct TableCellEditorGround: View {
                 Rectangle().fill(Color(stripe))
             }
         }
+    }
+}
+
+/// The table, less the controls in its cells: filled even-odd, each control's frame is a hole.
+private struct TableTapArea: Shape {
+    let holes: [CGRect]
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path(rect)
+        for hole in holes { path.addRect(hole) }
+        return path
     }
 }

@@ -171,6 +171,10 @@ Remove this vendored copy and return to the upstream package once an upstream re
 
 `Sources/Textual/FontScaleAttribute.swift` (new), `Internal/InlineText/WithInlineStyle.swift`: a run carrying the public `FontScaleAttribute` (a factor) is drawn in its own font, or the environment's, scaled by that factor before the inline style is applied, so code or bold text in it builds on the scaled font. Graphite's parser marks text in `<small>`, `<big>`, `<font size>` or a `font-size` style with it (HUNT-399): a parser does not know the font the block is drawn in (a heading, a table cell, the theme's text font), so it cannot set an absolute size, and an absolute system font would drop the vault's text font. The table width probe goes through `WithInlineStyle` too, so a column of small text is measured small. Upstream has no way to scale one run. Tests: `ReadingHTMLTextSizeTests.testSmallCellsDrawATableShorterThanPlainCells`.
 
+## 40. Attachments with controls take their own clicks
+
+`Sources/Textual/Attachment/Attachment.swift`, `Internal/TextInteraction/Shared/TextLinkInteraction.swift`: `Attachment` gains `takesItsOwnTouches` (false by default, as upstream), which `AnyAttachment` forwards. Where a text has a link, link tapping covers its fragment with a clear shape and a tap gesture, above the attachments' views, so no view in an attachment of that fragment received a tap or a click. The shape now leaves out the frame of each attachment that takes its own touches (`LinkTapArea`, filled even-odd); a tap on any other attachment, such as an image with its zoom link, still follows its link. The text selection overlays leave such a view out through `textual.excludedFromTextInteraction()`, as for a task's checkbox. Graphite draws an audio file embedded inside text (`![[recording.mp3]]` in a table cell) as a player with this, as Obsidian does. Tests: `UiReadingViewTests.testAClickOnThePlayButtonOfAnAudioPlayerBesideALinkReachesIt`, which fails without the patch.
+
 Remove this vendored copy and return to the upstream package once an upstream release contains equivalents of these changes.
 
 ## 12. Links tell a host when the pointer rests on them

@@ -6,8 +6,8 @@
  *              puts its layer over the table.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 28/11/2026
+ * Version: 0.13
+ * Date: 03/12/2026
  */
 
 import SwiftUI
@@ -120,6 +120,9 @@ final class LivePreviewTableEditor {
     /// Where the vault's pictures in the table's cells are, in the block's coordinates: a tap
     /// on one zooms into it rather than editing its cell.
     @ObservationIgnored var pictureFrames: [ZoomablePictureFrame] = []
+    /// Where controls in the table's cells, such as an audio player, are, in the block's
+    /// coordinates: the tap target leaves them out, so their clicks reach them.
+    var controlFrames: [CGRect] = []
     /// Where the edited cell was last drawn, for a cell the table has not laid out yet (a
     /// row just added), so the editor and its keyboard stay.
     @ObservationIgnored var lastEditingFrame: CGRect?
@@ -475,6 +478,9 @@ struct LivePreviewTableEditingOverlay: ViewModifier {
         if let editor, editor.canEdit {
             content
                 .onPreferenceChange(ZoomablePictureFrame.Key.self) { frames in editor.pictureFrames = frames }
+                .onPreferenceChange(TableCellControlFrame.Key.self) { frames in
+                    if editor.controlFrames != frames { editor.controlFrames = frames }
+                }
                 .textual.interactiveTableOverlay { layout, links in
                     LivePreviewTableEditingLayer(layout: TableCellGrid(layout), linkAt: links.url(at:), editor: editor)
                 }
@@ -496,6 +502,16 @@ extension TableCellGrid {
     /// The cells as Textual laid them out.
     init(_ layout: StructuredText.TableLayout) {
         self.init(rowBounds: layout.rowIndices.map(layout.rowBounds), columnBounds: layout.columnIndices.map(layout.columnBounds), bounds: layout.bounds)
+    }
+}
+
+/// Where a control inside a table cell, such as an audio player, is drawn in its rendered
+/// block (`LivePreviewTableEditor.blockCoordinateSpaceName`), which the table's tap target
+/// leaves to the control.
+enum TableCellControlFrame {
+    struct Key: PreferenceKey {
+        static let defaultValue: [CGRect] = []
+        static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) { value += nextValue() }
     }
 }
 

@@ -38,6 +38,13 @@ public protocol Attachment: Sendable, Hashable, CustomStringConvertible {
   /// Returns the attachment size for the given proposal.
   func sizeThatFits(_ proposal: ProposedViewSize, in environment: TextEnvironmentValues) -> CGSize
 
+  /// Graphite patch: whether the attachment's view takes its own taps and clicks, as a
+  /// player's buttons do. Link tapping then leaves the attachment's frame to it; text
+  /// selection does too where the view reports it with `textual.excludedFromTextInteraction()`.
+  ///
+  /// The default implementation returns `false`: a tap on the attachment follows its link.
+  var takesItsOwnTouches: Bool { get }
+
   /// Returns a PNG representation of the attachment, if available.
   ///
   /// Implement this to provide PNG-encoded data for serialization, copy/paste,
@@ -56,6 +63,10 @@ extension Attachment {
 
   public func pngData() -> Data? {
     nil
+  }
+
+  public var takesItsOwnTouches: Bool {
+    false
   }
 }
 
@@ -85,6 +96,10 @@ public struct AnyAttachment: Attachment {
 
   public var selectionStyle: AttachmentSelectionStyle {
     base.selectionStyle
+  }
+
+  public var takesItsOwnTouches: Bool {
+    base.takesItsOwnTouches
   }
 
   public var body: AnyView {

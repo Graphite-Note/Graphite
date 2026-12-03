@@ -20,11 +20,17 @@ struct TextLinkInteraction: ViewModifier {
         .overlayPreferenceValue(Text.LayoutKey.self) { value in
           if isNeeded, let anchoredLayout = value.first {
             GeometryReader { geometry in
+              let origin = geometry[anchoredLayout.origin]
               Color.clear
-                .contentShape(.rect)
+                // Graphite patch: attachments that take their own touches are holes in
+                // the tap area, so their views, drawn under it, receive them.
+                .contentShape(
+                  LinkTapArea(holes: Self.framesOfAttachmentsTakingTheirOwnTouches(in: anchoredLayout.layout, origin: origin)),
+                  eoFill: true
+                )
                 .gesture(
                   tap(
-                    origin: geometry[anchoredLayout.origin],
+                    origin: origin,
                     layout: anchoredLayout.layout
                   )
                 )
@@ -37,6 +43,15 @@ struct TextLinkInteraction: ViewModifier {
   }
 
   #if TEXTUAL_ENABLE_LINKS
+    /// Graphite patch: where the attachments that take their own touches are drawn, in the
+    /// fragment's coordinates.
+    static func framesOfAttachmentsTakingTheirOwnTouches(in layout: Text.Layout, origin: CGPoint) -> [CGRect] {
+      layout.flatMap(\.self).compactMap { run in
+        guard let attachment = run.attachment, attachment.takesItsOwnTouches else { return nil }
+        return run.contentBounds.offsetBy(dx: origin.x, dy: origin.y)
+      }
+    }
+
     private func tap(origin: CGPoint, layout: Text.Layout) -> some Gesture {
       SpatialTapGesture()
         .onEnded { value in
@@ -56,3 +71,18 @@ struct TextLinkInteraction: ViewModifier {
     }
   #endif
 }
+
+#if TEXTUAL_ENABLE_LINKS
+  /// Graphite patch: the fragment less its holes; filled even-odd, each hole is left out.
+  struct LinkTapArea: Shape {
+    let holes: [CGRect]
+
+    func path(in rect: CGRect) -> Path {
+      var path = Path(rect)
+      for hole in holes {
+        path.addRect(hole)
+      }
+      return path
+    }
+  }
+#endif

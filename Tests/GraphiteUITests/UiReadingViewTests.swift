@@ -5,8 +5,8 @@
  * Description: The reading view's build and drawing of a note: properties, links, embeds, tasks, math and the rest.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/11/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
 import XCTest
@@ -502,6 +502,124 @@ final class UiReadingViewTests: XCTestCase {
         }
     }
 
+    // MARK: Audio inside text
+
+    /// `![[recording.mp3]]` in a table cell is a player in the cell, as in Obsidian, not a
+    /// link to the file; the note keeps its player as it keeps a block's. On a line of its
+    /// own it stays the block player.
+    func testAudioEmbeddedInATableCellIsAPlayerInTheCell() async throws {
+        try write("", to: "a1l1-hd-pron-ich.mp3")
+        try write("", to: "Lecture.m4a")
+        let source = "| Word | Swiss |\n| --- | --- |\n| ich | ![[a1l1-hd-pron-ich.mp3]] |\n\n![[Lecture.m4a]]\n"
+        let readingBuild = try await build(source, note: "Pronunciation.md")
+        XCTAssertEqual(readingBuild.inlineAudioLocations.map(\.lastPathComponent), ["a1l1-hd-pron-ich.mp3"])
+        XCTAssertTrue(readingBuild.blocks.contains { block in
+            if case .audio(_, let location, _) = block { location.lastPathComponent == "Lecture.m4a" } else { false }
+        }, "an embed on a line of its own is the block player")
+        let tableText = try XCTUnwrap(markdownTexts(readingBuild.blocks).first { text in text.contains("| Word |") })
+        let attributed = try ObsidianMarkdownParser(baseURL: vault, textSize: 17).attributedString(for: tableText)
+        XCTAssertEqual(attributed.runs.compactMap(\.imageURL).map(\.lastPathComponent), ["a1l1-hd-pron-ich.mp3"], "an attachment, not a link")
+        XCTAssertTrue(attributed.runs.allSatisfy { run in run.link == nil }, "no link, not even a picture's zoom")
+
+        // Laid out, the cell holds the player, as wide as Obsidian's; a link to the file was
+        // about 140 points wide.
+        let cellFrames = try await tableCellFrames(ofMarkdown: tableText, noteWidth: 700) { cellFrames in
+            (cellFrames[.init(row: 1, column: 1)]?.width ?? 0) >= InlineAudioAttachment.naturalWidth
+        }
+        let playerCell = try XCTUnwrap(cellFrames[.init(row: 1, column: 1)])
+        XCTAssertGreaterThanOrEqual(playerCell.width, InlineAudioAttachment.naturalWidth)
+        XCTAssertGreaterThanOrEqual(playerCell.height, InlineAudioAttachment.height)
+    }
+
+    /// A click on the player's button in a table cell reaches the button through the text
+    /// selection that covers the text: the note then keeps the player, as
+    /// it keeps one that plays. The file is empty and tests mute players, so nothing is heard.
+    func testAClickOnThePlayButtonOfAnAudioPlayerInATableCellReachesIt() async throws {
+        let table = try hostedAudioTable(tableEditor: nil)
+        defer { table.close() }
+        try await table.click(at: table.playButtonPoint, until: { table.players.existingPlayback(for: table.recording) != nil })
+        let playback = try XCTUnwrap(table.players.existingPlayback(for: table.recording), "the click reached the Play button")
+        playback.player.pause()
+    }
+
+    /// With a link in the same cell, the link's tap target covers the cell's text, and leaves
+    /// the player to its own clicks (Textual patch 40); the link still follows a click.
+    func testAClickOnThePlayButtonOfAnAudioPlayerBesideALinkReachesIt() async throws {
+        let table = try hostedAudioTable(tableEditor: nil, besideTheRecording: "[web](https://example.com/page)")
+        defer { table.close() }
+        try await table.click(at: table.playButtonPoint, until: { table.players.existingPlayback(for: table.recording) != nil })
+        let playback = try XCTUnwrap(table.players.existingPlayback(for: table.recording), "the click reached the Play button")
+        playback.player.pause()
+    }
+
+    /// In Live Preview a click on a table opens its cell for editing, except on the player,
+    /// which the tap target leaves to the player.
+    func testInLivePreviewAClickOnThePlayerPlaysAndAClickBesideItEditsTheCell() async throws {
+        let editor = LivePreviewTableEditor()
+        let table = try hostedAudioTable(tableEditor: editor)
+        defer { table.close() }
+        try await table.click(at: table.playButtonPoint, until: { table.players.existingPlayback(for: table.recording) != nil })
+        XCTAssertNotNil(table.players.existingPlayback(for: table.recording), "the click reached the Play button")
+        XCTAssertNil(editor.editingCell, "the click on the player edits no cell")
+        table.players.existingPlayback(for: table.recording)?.player.pause()
+
+        // Below the player, still in its cell.
+        let besidePlayer = CGPoint(x: table.playButtonPoint.x, y: table.playerFrame.maxY + 4)
+        try await table.click(at: besidePlayer, until: { editor.editingCell != nil })
+        XCTAssertEqual(editor.editingCell, TableCellPosition(row: 1, column: 1))
+    }
+
+    /// A table whose cell holds the player of `du.mp3`, hosted in a window that takes clicks.
+    private func hostedAudioTable(tableEditor: LivePreviewTableEditor?, besideTheRecording text: String = "") throws -> HostedAudioTable {
+        try write("", to: "du.mp3")
+        let recording = vault.appendingPathComponent("du.mp3")
+        let markdown = "| Word | Swiss |\n| --- | --- |\n| du | ![du.mp3](\(GraphiteOpenLink.markdownDestination(recording))) \(text) |\n"
+        tableEditor?.update(source: markdown, textSize: 17,
+                            sourceEditing: RenderedBlockSourceEditing(replaceSource: { _, _ in }, setIsEditingInView: { _, _ in }))
+        let players = ReadingMediaPlayers()
+        let recorder = InlinePlayerFrameRecorder()
+        let note = ObsidianMarkdownText(markdown: markdown, root: vault, textSize: 17, navigate: { _, _ in }, scrollToHeading: { _ in })
+            .environment(\.readingMediaPlayers, players)
+            .environment(\.livePreviewTableEditor, tableEditor)
+            .overlayPreferenceValue(TableCellControlFrame.Key.self) { frames in
+                let _ = MainActor.assumeIsolated { recorder.frames = frames }
+                Color.clear.allowsHitTesting(false)
+            }
+            .frame(width: 700, height: 300, alignment: .topLeading)
+            .coordinateSpace(.named(LivePreviewTableEditor.blockCoordinateSpaceName))
+        let hostingView = NSHostingView(rootView: note)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 300), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = hostingView
+        // SwiftUI hit-tests clicks only in a window that is ordered in.
+        window.showInvisibly()
+        return HostedAudioTable(window: window, hostingView: hostingView, recording: recording, players: players, recorder: recorder)
+    }
+
+    /// Live Preview's tables make the same player of an audio embed in a cell.    /// Live Preview's tables make the same player of an audio embed in a cell.
+    func testLivePreviewMakesAPlayerOfAnAudioEmbedInATableCell() async throws {
+        let environment = LivePreviewEnvironment(root: vault, textSize: 17, colorsEnabled: true, paletteHexByName: [:], drawingVersion: 0,
+                                                 resolve: { _, _ in try? VaultPath("Audio/a1l1-ch-pron-du.mp3") }, open: { _ in }, follow: { _, _ in },
+                                                 updateProperties: nil)
+        let preparation = await LivePreviewText.preparedResolvingEmbeds("| du |\n| - |\n| ![[a1l1-ch-pron-du.mp3]] |\n", environment: environment)
+        XCTAssertFalse(preparation.hasUnresolvedEmbeds)
+        let attributed = try ObsidianMarkdownParser(baseURL: vault, textSize: 17).attributedString(for: preparation.markdown)
+        XCTAssertEqual(attributed.runs.compactMap(\.imageURL), [vault.appendingPathComponent("Audio/a1l1-ch-pron-du.mp3")])
+    }
+
+    /// A player squeezed into a narrow column keeps room for its button, slider and times,
+    /// and is never wider than Obsidian's.
+    func testInlineAudioPlayerFitsItsColumn() {
+        let attachment = InlineAudioAttachment(location: vault.appendingPathComponent("a.mp3"), name: "a.mp3")
+        let environment = TextEnvironmentValues()
+        XCTAssertEqual(attachment.sizeThatFits(.unspecified, in: environment).width, InlineAudioAttachment.naturalWidth)
+        XCTAssertEqual(attachment.sizeThatFits(ProposedViewSize(width: 220, height: nil), in: environment).width, 220)
+        XCTAssertEqual(attachment.sizeThatFits(ProposedViewSize(width: 40, height: nil), in: environment).width, InlineAudioAttachment.narrowestWidth)
+        XCTAssertEqual(attachment.sizeThatFits(ProposedViewSize(width: 900, height: nil), in: environment), CGSize(width: 300, height: InlineAudioAttachment.height))
+        XCTAssertTrue(InlineAudioAttachment.isAudio(vault.appendingPathComponent("A.MP3")))
+        XCTAssertFalse(InlineAudioAttachment.isAudio(vault.appendingPathComponent("a.png")))
+        XCTAssertFalse(InlineAudioAttachment.isAudio(URL(string: "https://example.com/a.mp3")!))
+    }
+
     /// An image narrower than its share of the note keeps its own size, and the table does
     /// not stretch to the note's width.
     func testSmallImagesInATableKeepTheirSize() async throws {
@@ -603,4 +721,50 @@ final class UiReadingViewTests: XCTestCase {
 @MainActor
 private final class TableCellFrameRecorder {
     var cellFrames: [StructuredText.TableCell.Identifier: CGRect] = [:]
+}
+
+private final class InlinePlayerFrameRecorder {
+    var frames: [CGRect] = []
+}
+
+/// A table holding an audio player, in a window that takes clicks.
+@MainActor
+private struct HostedAudioTable {
+    let window: NSWindow
+    let hostingView: NSView
+    let recording: URL
+    let players: ReadingMediaPlayers
+    let recorder: InlinePlayerFrameRecorder
+
+    /// Where the player is drawn, in the hosting view, once the table is laid out.
+    var playerFrame: CGRect { recorder.frames.first ?? .null }
+    /// The middle of the play button: the row's first control, 22 points wide after 10 of padding.
+    var playButtonPoint: CGPoint { CGPoint(x: playerFrame.minX + 21, y: playerFrame.midY) }
+
+    /// Clicks at `point` until `isDone`, waiting first for the player to be laid out: the
+    /// text loads its attachments, and the player its file, after the first layout.
+    /// A click that does not reach its target yet (the player loads its file after it is
+    /// drawn) is sent again.
+    func click(at point: @autoclosure () -> CGPoint, until isDone: () -> Bool) async throws {
+        try await waitUntil("the player is laid out in the cell", timeoutSeconds: 5, pollingIntervalSeconds: 0.05) {
+            hostingView.layoutSubtreeIfNeeded()
+            return !recorder.frames.isEmpty
+        }
+        XCTAssertEqual(playerFrame.height, InlineAudioAttachment.height, accuracy: 1, "the player is drawn in the cell")
+        try await waitUntil("the click is taken", timeoutSeconds: 3, pollingIntervalSeconds: 0.05) {
+            if isDone() { return true }
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: hostingView.convert(point(), to: nil), modifierFlags: [],
+                                                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                             context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+                window.sendEvent(event)
+            }
+            return isDone()
+        }
+    }
+
+    func close() {
+        window.orderOut(nil)
+        window.contentView = nil
+    }
 }

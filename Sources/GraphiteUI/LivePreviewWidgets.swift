@@ -6,8 +6,8 @@
  *              lines of images.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.54
- * Date: 02/12/2026
+ * Version: 0.55
+ * Date: 03/12/2026
  */
 
 import SwiftUI
@@ -519,8 +519,8 @@ enum LivePreviewText {
 
     /// Also turns `![[image.png|300]]` and `![300](Photos/image.png)` into an image the renderer
     /// can show, as the reading view does: a Markdown image's path was otherwise read as a web
-    /// address, and nothing was drawn. `hasUnresolvedEmbeds` tells whether an embed was not
-    /// found in the vault.
+    /// address, and nothing was drawn. `![[recording.mp3]]` becomes a player in the line.
+    /// `hasUnresolvedEmbeds` tells whether an embed was not found in the vault.
     @MainActor
     static func preparedResolvingEmbeds(_ markdown: String, environment: LivePreviewEnvironment,
         place: RenderedBlockPlace? = nil) async -> (markdown: String, hasUnresolvedEmbeds: Bool) {
@@ -542,9 +542,10 @@ enum LivePreviewText {
             if DocumentKind(path: path) == .pdf { isPicture = await ImageFileService().isEditableDrawingPDF(at: location) }
             guard isPicture else {
                 // Any other file, as a PDF in a table cell, is a link to it named by its file, as the reading
-                // view writes it: left alone, its source showed with its `!` (HUNT-352).
+                // view writes it: left alone, its source showed with its `!` (HUNT-352). An audio file is a player.
                 let destination = GraphiteOpenLink.markdownDestination(target: embed.target, isWiki: embed.isWiki)
-                output.replaceCharacters(in: embed.range, with: "[\(ReadingViewBuilder.escapedLabel(path.name))](\(destination))")
+                let link = "[\(ReadingViewBuilder.escapedLabel(path.name))](\(destination))"
+                output.replaceCharacters(in: embed.range, with: InlineAudioAttachment.markdown(name: path.name, location: location) ?? link)
                 continue
             }
             let imageLocation = PreviewImageFragment.url(for: location, displaySize: embed.displaySize, version: environment.drawingVersion)
