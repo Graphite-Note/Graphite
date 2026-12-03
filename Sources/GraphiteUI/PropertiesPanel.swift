@@ -5,8 +5,8 @@
  * Description: The properties of a note, shown above its text.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.11
- * Date: 02/12/2026
+ * Version: 0.12
+ * Date: 03/12/2026
  */
 
 import SwiftUI
@@ -66,12 +66,6 @@ struct PropertiesPanel: View {
     private var isExpanded: Bool { chosenExpansion ?? (startsFolded ? isExpandedOnPhone : true) }
     static let expandedOnPhoneKey = "GraphitePropertiesPanelExpandedOnPhone"
 
-    /// The text sizes the panel follows. A phone's stops at the largest size before the accessibility sizes, so there tags
-    /// still sit side by side, names beside their values, and the note's own text, which keeps growing, starts on the first
-    /// screen instead of after several screens of properties.
-    static func followedTextSizes(isPhone: Bool) -> ClosedRange<DynamicTypeSize> {
-        isPhone ? DynamicTypeSize.xSmall...DynamicTypeSize.xxxLarge : DynamicTypeSize.xSmall...DynamicTypeSize.accessibility5
-    }
     private var isPhone: Bool { SettingsDevice.current == .phone }
     /// The phone shows no heading over an empty list.
     private var showsOnlyAddProperty: Bool { isPhone && shownProperties.isEmpty }
@@ -93,7 +87,10 @@ struct PropertiesPanel: View {
             }
         }
         .padding(.bottom, 18)
-        .dynamicTypeSize(Self.followedTextSizes(isPhone: isPhone))
+        // Every text size, the accessibility sizes included, on the phone too: stopped at Extra Extra Extra Large so
+        // names stayed beside their values, the phone's panel cut them ("minut…", "servi…") where the system's largest
+        // sizes are asked for (the review of 2026-12-03). At those sizes each name goes above its value
+        // (`PropertyRow.stacksNameAboveValue`), and the phone's panel folds from its heading when the note should come first.
         // Values read as text and dates as a short date, as in Obsidian: the iPad's
         // defaults. The Mac's put a bordered box around every value and steppers beside
         // dates, which its compact style keeps; its field style has none.

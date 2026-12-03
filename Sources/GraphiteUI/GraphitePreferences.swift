@@ -61,6 +61,11 @@ enum AppearanceMode: String, CaseIterable, Identifiable, Codable {
         case .dark: .dark
         }
     }
+
+    /// The scheme a window asks for: none on an iPhone, which follows the system's light and dark and offers no choice
+    /// of its own (decided 2026-12-03, as Apple's guidelines ask), so a choice stored before, or made on this device's
+    /// iPad build, never keeps a phone in one look; the choice elsewhere.
+    func windowColorScheme(isPhone: Bool) -> ColorScheme? { isPhone ? nil : colorScheme }
 }
 
 /// A named color for menus. Notes only ever store the hex.

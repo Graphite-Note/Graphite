@@ -466,8 +466,10 @@ struct VaultSidebar: View {
             #else
             if let library, showsLibrary {
                 let requestCreation = { (kind: CreationKind, directory: VaultPath?) in creation = workspace.creationSheet(kind, in: directory) }
+                // The document shows once the file is open, as from the list: shown before, the phone's Back from the
+                // file went to the note shown before the library instead of to the library (`PhoneBackTarget`).
                 LibraryView(library: library, vault: workspace.libraryVault,
-                            actions: workspace.libraryActions(openFile: { path in Task { await workspace.open(path) }; showDocument() },
+                            actions: workspace.libraryActions(openFile: { path in Task { await workspace.open(path); showDocument() } },
                                                               requestCreation: requestCreation),
                             entries: workspace.libraryEntryPresentation { kind, directory in requestCreation(kind, directory) })
             } else {

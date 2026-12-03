@@ -13,12 +13,12 @@
 import Foundation
 import GraphiteCore
 
-/// On a phone, Back from the first file of a tab goes to the file list (`PhoneBackTarget.fileList`). Until HUNT-401 the
+/// On a phone, Back from the file opened from the file list goes to the list (`PhoneBackTarget.fileList`). Until HUNT-401 the
 /// file stayed in the tab behind the list: the next file opened from the list was added after it in the tab's history,
 /// so Back from that file went to it again, and a launch with the list in front opened it again (reported on #220: a
 /// picture opened once came back at every launch). The file is now closed once the list is in front, with an empty
-/// tab in its place: the other tabs stay, and Reopen Closed Tab brings it back. The Files button and the Back menu's
-/// Files keep the file and its history, as before.
+/// tab in its place: the other tabs stay, and Reopen Closed Tab brings it back. The Back menu's Files does the same
+/// since the Files button beside Back went (2026-12-03), as going back to a list leaves the pages opened from it.
 extension WorkspaceModel {
     /// Back is taking the active tab's file to the file list: it closes once the list is in front.
     func leaveDocumentForFileList() {

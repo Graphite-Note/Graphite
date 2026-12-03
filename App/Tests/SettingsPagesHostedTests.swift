@@ -200,7 +200,7 @@ final class SettingsPagesHostedTests: SettingsHostedTestCase {
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(try makeVault())
         let controller = try settings(of: workspace)
-        try await open("Appearance", in: controller)
+        try await open(SettingsPage.appearancePageTitle(on: .current), in: controller)
 
         let interfaceFont = try await elementOnScreen(in: controller, "the Interface Font row") {
             ($0.accessibilityLabel ?? "").hasPrefix("Interface Font") && $0.accessibilityTraits.contains(.button)
@@ -224,7 +224,7 @@ final class SettingsPagesHostedTests: SettingsHostedTestCase {
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(try makeVault())
         let controller = try settings(of: workspace)
-        try await open("Appearance", in: controller)
+        try await open(SettingsPage.appearancePageTitle(on: .current), in: controller)
 
         let slider = try await elementScrolling(in: controller, "the Font Size slider") {
             $0.accessibilityLabel == "Font Size" && $0.accessibilityTraits.contains(.adjustable)
@@ -360,7 +360,7 @@ final class SettingsPagesHostedTests: SettingsHostedTestCase {
         workspace.processServices.themeDirectoryCache.entries = [ObsidianThemeDirectoryEntry(name: "Minimal", author: "kepano", repo: "kepano/obsidian-minimal")]
         try await workspace.openFolderAsVault(vault)
         let controller = try settings(of: workspace)
-        try await open("Appearance", in: controller)
+        try await open(SettingsPage.appearancePageTitle(on: .current), in: controller)
 
         let themeLink = try await elementOnScreen(in: controller, "the Theme row") {
             ($0.accessibilityLabel ?? "").hasPrefix("Theme") && $0.accessibilityTraits.contains(.button)

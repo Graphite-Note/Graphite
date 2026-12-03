@@ -6,8 +6,8 @@
  *              swipe from the left edge goes back.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
 import XCTest
@@ -39,7 +39,7 @@ final class PhoneBackButtonTests: XCTestCase {
     }
 
     func testOpeningAgainTheNoteShownKeepsTheHistoryAndOpeningAnotherDropsWhatWasAhead() throws {
-        // C, then the file list (not part of the history), then C again through Find: Back still goes to B.
+        // C, then C again through Find from the note: Back still goes to B.
         var history = try history(["A.md", "B.md", "C.md"])
         history.visit(try VaultPath("C.md"))
         XCTAssertEqual(PhoneBackTarget(history: history), .previousNote(try VaultPath("B.md")))
@@ -61,6 +61,17 @@ final class PhoneBackButtonTests: XCTestCase {
         XCTAssertEqual(menu.forwardEntries.map(\.title), ["D"])
         XCTAssertEqual(PhoneHistoryMenuContent(history: try self.history(["A.md"]), title: displayName).backItems, [.files],
                        "The first note's menu still offers Files.")
+    }
+
+    func testBackFromTheNoteOpenedFromTheFileListGoesToTheListNotToTheNoteShownBefore() throws {
+        // List → A → link B, then the list again (a tag's search) → C, then a link to D.
+        var history = try history(["A.md", "B.md", "C.md"])
+        history.markCurrentAsOpenedFromFileList()
+        XCTAssertEqual(PhoneBackTarget(history: history), .fileList, "C was opened from the list: Back goes there, as the system's does.")
+        XCTAssertEqual(PhoneHistoryMenuContent(history: history, title: displayName).backItems, [.files], "The menu lists no note from before the list.")
+        history.visit(try VaultPath("D.md"))
+        XCTAssertEqual(PhoneBackTarget(history: history), .previousNote(try VaultPath("C.md")))
+        XCTAssertEqual(PhoneHistoryMenuContent(history: history, title: displayName).backItems.map(\.id), [-1, 0])
     }
 
     func testTheSwipeGoesBackFromWhereTheFingerWasHeading() {

@@ -24,7 +24,11 @@ final class SettingsOpeningHostedTests: SettingsHostedTestCase {
         var controller = try host(SettingsView(workspace: workspace) {})
 
         // The list is on screen in both; so is the way out of it on a phone.
-        _ = try await element(in: controller, "Appearance") { $0.accessibilityLabel == "Appearance" }
+        // The Appearance page is named Theme and Fonts on a phone, which has no Appearance of its own.
+        let appearanceTitle = SettingsPage.appearancePageTitle(on: .current)
+        // A phone's page follows the system's light and dark: it has no Base Color Scheme, and starts with the accents.
+        let appearancePageMarker = isPhone ? GraphiteTheme.accentPresets[0].name : "Base Color Scheme"
+        _ = try await element(in: controller, "Appearance") { $0.accessibilityLabel == appearanceTitle }
         if isPhone {
             _ = try await element(in: controller, "Done on the list") { $0.accessibilityLabel == "Done" && $0.accessibilityTraits.contains(.button) }
             XCTAssertNil(find(in: controller) { $0.accessibilityLabel == "Manage Vaults…" }, "The General page is not open under the list on a phone.")
@@ -33,8 +37,8 @@ final class SettingsOpeningHostedTests: SettingsHostedTestCase {
         }
 
         // Picking a page shows it; on a phone it replaces the list, and Back returns to it.
-        await tap(try await element(in: controller, "Appearance row") { $0.accessibilityLabel == "Appearance" })
-        _ = try await element(in: controller, "Appearance page") { ($0.accessibilityLabel ?? "").hasPrefix("Base Color Scheme") }
+        await tap(try await element(in: controller, "Appearance row") { $0.accessibilityLabel == appearanceTitle })
+        _ = try await element(in: controller, "Appearance page") { ($0.accessibilityLabel ?? "").hasPrefix(appearancePageMarker) }
         if isPhone {
             _ = try await element(in: controller, "Done on the page") { $0.accessibilityLabel == "Done" && $0.accessibilityTraits.contains(.button) }
             await tap(try await element(in: controller, "Back to the list") { $0.accessibilityTraits.contains(.button) && $0.accessibilityLabel == "Settings" })
@@ -46,7 +50,7 @@ final class SettingsOpeningHostedTests: SettingsHostedTestCase {
         controller = try host(SettingsView(workspace: workspace) {})
         if isPhone {
             _ = try await element(in: controller, "the list on the second opening") { $0.accessibilityLabel == "Editor" }
-            XCTAssertNil(find(in: controller) { ($0.accessibilityLabel ?? "").hasPrefix("Base Color Scheme") })
+            XCTAssertNil(find(in: controller) { ($0.accessibilityLabel ?? "").hasPrefix(appearancePageMarker) })
         } else {
             _ = try await element(in: controller, "Appearance page remembered") { ($0.accessibilityLabel ?? "").hasPrefix("Base Color Scheme") }
             XCTAssertNil(find(in: controller) { $0.accessibilityLabel == "Manage Vaults…" }, "General is only the first opening.")

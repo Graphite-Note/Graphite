@@ -55,12 +55,11 @@ final class NoteReadingPhoneTests: XCTestCase {
         XCTAssertEqual(NoteLineWidthPicker { _ in .constant(.narrow) }.title, "Line Width")
     }
 
-    func testThePhonePropertiesStopGrowingBeforeTheAccessibilitySizes() {
-        let phoneSizes = PropertiesPanel.followedTextSizes(isPhone: true)
-        XCTAssertEqual(phoneSizes.upperBound, .xxxLarge)
-        XCTAssertFalse(phoneSizes.upperBound.isAccessibilitySize, "names stay beside their values and tags side by side")
-        XCTAssertTrue(phoneSizes.contains(.large))
-        XCTAssertEqual(PropertiesPanel.followedTextSizes(isPhone: false).upperBound, .accessibility5)
+    func testPropertyNamesGoAboveTheirValuesAtTheAccessibilitySizes() {
+        XCTAssertFalse(PropertyRow.stacksNameAboveValue(at: .large))
+        XCTAssertFalse(PropertyRow.stacksNameAboveValue(at: .xxxLarge), "Up to the largest standard size, names stay beside their values.")
+        XCTAssertTrue(PropertyRow.stacksNameAboveValue(at: .accessibility1))
+        XCTAssertTrue(PropertyRow.stacksNameAboveValue(at: .accessibility5), "At the largest size the name wraps above its value, never cut.")
     }
 
     func testAnAnimatedJumpToAHeadingWaitsForTheSurfaceSpringToSettle() {

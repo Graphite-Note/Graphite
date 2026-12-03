@@ -212,8 +212,8 @@ final class BugHuntLooksHostedTests: SettingsHostedTestCase {
         try await workspace.openFolderAsVault(try makeVault(files: ["Note.md": "x"]))
         let controller = try hostAsOnAPhone(SettingsView(workspace: workspace) {}.dynamicTypeSize(.accessibility5))
         controller.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
-        let appearance = try await element(in: controller, "the Appearance row") { object in object.accessibilityLabel == "Appearance" }
-        _ = appearance
+        // The first row: the phone's text size, a step from the system's (its Appearance follows the system).
+        _ = try await element(in: controller, "the Text Size row") { object in (object.accessibilityLabel ?? "").hasPrefix("Text Size") }
         try await requestLook(named: "Phone Settings list at the largest text")
         await tap(try await element(in: controller, "the General row") { object in object.accessibilityLabel == "General" })
         _ = try await element(in: controller, "the General page") { object in object.accessibilityLabel == "Your Name" }

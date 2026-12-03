@@ -5,8 +5,8 @@
  * Description: One property of the Properties panel: its type icon, its name and the editor of its value.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.2
- * Date: 02/12/2026
+ * Version: 0.3
+ * Date: 03/12/2026
  */
 
 import SwiftUI
@@ -54,7 +54,10 @@ struct PropertyRow: View {
     }
 
     /// At the accessibility text sizes a name goes above its value, so neither is cut short.
-    private var stacksNameAboveValue: Bool { dynamicTypeSize.isAccessibilitySize }
+    private var stacksNameAboveValue: Bool { Self.stacksNameAboveValue(at: dynamicTypeSize) }
+
+    /// Whether a row at `size` puts its name above its value, where the name wraps over as many lines as it needs.
+    static func stacksNameAboveValue(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
 
     var body: some View {
         let rowLayout = stacksNameAboveValue
@@ -129,7 +132,10 @@ struct PropertyRow: View {
                 TextField("Name", text: $draftName).font(.subheadline).focused($isNameFocused).literalTextEntry().onSubmit(finishRenaming)
                     .onAppear { isNameFocused = true }
             } else {
+                // Above its value the name wraps; beside it, it shrinks a little before it is shortened.
                 Text(property.key).font(.subheadline).foregroundStyle(.secondary).lineLimit(stacksNameAboveValue ? nil : 1)
+                    .minimumScaleFactor(stacksNameAboveValue ? 1 : 0.8)
+                    .fixedSize(horizontal: false, vertical: stacksNameAboveValue)
             }
         }
         if let phoneControls, !isRenaming {

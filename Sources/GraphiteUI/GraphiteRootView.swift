@@ -351,7 +351,7 @@ struct GraphiteRootView: View {
         .onChange(of: workspace.recording.lastCompletedURL) { _, completedLocation in
             if let completedLocation { Task { await workspace.recordingDidFinish(at: completedLocation) } }
         }
-        .preferredColorScheme(workspace.preferences.appearanceMode.colorScheme)
+        .preferredColorScheme(workspace.preferences.appearanceMode.windowColorScheme(isPhone: PencilToolbarStyle.isPhone))
         .modifier(PageLookLayer(isEnabled: workspace.preferences.isEnabled(.pageLook)) { [workspace] in workspace.noteIconSource })
         // Outermost, so the window's sheets (the welcome tour, Settings) read the add-on
         // packs too. Every window shares one library (`ProcessServices`).
@@ -544,12 +544,11 @@ struct GraphiteRootView: View {
     /// The iPhone's own bottom bar (`PhoneBottomBar`); an iPad window as narrow as a phone keeps `compactBottomBar`.
     private var usesPhoneBottomBar: Bool { isCompactWidth && PencilToolbarStyle.isPhone && workspace.store != nil }
 
-    /// The phone's Back, Files and swipe back, which go through the tab's history (`PhoneBackNavigationBar`).
+    /// The phone's Back and swipe back, which go back where the person came from (`PhoneBackNavigationBar`).
     private var phoneBackNavigationBar: PhoneBackNavigationBar {
         PhoneBackNavigationBar(isEnabled: usesPhoneBottomBar, history: workspace.history, currentPath: workspace.selection,
                                displayName: workspace.preferences.displayName(for:),
                                actions: PhoneBackActions(moveInHistory: { steps in Task { await workspace.moveInHistory(steps: steps) } },
-                                                         showFileList: showSidebar,
                                                          leaveForFileList: { workspace.leaveDocumentForFileList(); showSidebar() }),
                                pictures: phoneBackPictures, goBack: { await workspace.moveInHistory(steps: -1) })
     }
@@ -931,6 +930,11 @@ struct GraphiteRootView: View {
     private func showDocumentColumn() {
         // A file Back was taking to the list, shown again before it closed, stays open (HUNT-401).
         workspace.keepDocumentLeftForFileList()
+        #if canImport(UIKit)
+        // Shown from the file list (its row, its search, Find or a link with the list in front): the phone's Back goes
+        // from it to the list, where the person came from, not to the note shown before the list (`PhoneBackTarget`).
+        if usesPhoneBottomBar, preferredCompactColumn == .sidebar { workspace.markHistoryOpenedFromFileList() }
+        #endif
         if isCompactWidth { preferredCompactColumn = .detail }
     }
 

@@ -295,6 +295,11 @@ public struct TabLayout: Equatable, Sendable {
         return groups[location.groupIndex].tabs[location.tabIndex].history.move(steps: steps)
     }
 
+    /// Records that the tab's file was opened from a phone's file list, where its Back then goes (`NavigationHistory`).
+    public mutating func markOpenedFromFileList(inTab tabID: UUID) {
+        if let place = location(of: tabID) { groups[place.groupIndex].tabs[place.tabIndex].history.markCurrentAsOpenedFromFileList() }
+    }
+
     /// Forgets a history entry that could not be opened.
     public mutating func removeFromHistory(inside path: VaultPath, ofTab tabID: UUID) {
         guard let location = location(of: tabID) else { return }

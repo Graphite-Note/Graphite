@@ -2,28 +2,33 @@
  * File: PhoneBackButton.swift
  * ---------------------------
  * Layer: UI
- * Description: The iPhone's Back and Files buttons in a document's navigation bar: Back goes to the note before in the
- *              tab's history, as a browser's does, or to the file list when there is none, and its long press lists
- *              the history; Files opens the file list at any time.
+ * Description: The iPhone's Back in a document's navigation bar: it goes back where the person came from, as the
+ *              system's Back does: to the note a link was followed from, or to the file list from the note opened
+ *              there, and its long press lists the way back.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 02/12/2026
+ * Version: 0.4
+ * Date: 03/12/2026
  */
 
 import Foundation
 import GraphiteCore
 import SwiftUI
 
-/// Where the phone's Back goes (chosen 2026-12-01 after trying a prototype of three models): the note before the one
-/// shown in the tab's history, or the file list when the note shown was the first one opened. The file list is not
-/// part of the history.
+/// Where the phone's Back goes: back where the person came from, as the system's Back does (decided 2026-12-03, in
+/// place of the browser's Back with a Files button beside it chosen 2026-12-01). From a note opened by a link or Find
+/// it is the note before; from the note opened while the file list was in front, the file list, even when the tab's
+/// history holds notes from before (`NavigationHistory.stepsBackToFileListOpening`).
 enum PhoneBackTarget: Equatable {
     case previousNote(VaultPath)
     case fileList
 
     init(history: NavigationHistory) {
-        if let previous = history.entry(steps: -1) { self = .previousNote(previous) } else { self = .fileList }
+        if history.stepsBackToFileListOpening > 0, let previous = history.entry(steps: -1) {
+            self = .previousNote(previous)
+        } else {
+            self = .fileList
+        }
     }
 
     /// The name Back shows: the previous note's, or "Files".
@@ -60,8 +65,9 @@ enum PhoneBackMenuItem: Equatable, Identifiable {
     }
 }
 
-/// The back button's menu: the documents before the one shown, the nearest first, then the file list, then those ahead
-/// of it under "Forward". At most `limit` each way, as a menu longer than a phone's screen would scroll.
+/// The back button's menu, as the system's Back lists the way back on a long press: the documents Back goes back
+/// through, the nearest first, then the file list, then those ahead of the one shown under "Forward". At most `limit`
+/// each way, as a menu longer than a phone's screen would scroll.
 struct PhoneHistoryMenuContent: Equatable {
     let backEntries: [PhoneHistoryMenuEntry]
     let forwardEntries: [PhoneHistoryMenuEntry]
@@ -72,7 +78,7 @@ struct PhoneHistoryMenuContent: Equatable {
         func entry(_ step: (steps: Int, path: VaultPath)) -> PhoneHistoryMenuEntry {
             PhoneHistoryMenuEntry(steps: step.steps, title: title(step.path), systemImage: DocumentKind(path: step.path).systemImage)
         }
-        backEntries = history.backEntries(limit: Self.limit).map(entry)
+        backEntries = history.backEntries(limit: min(Self.limit, history.stepsBackToFileListOpening)).map(entry)
         forwardEntries = history.forwardEntries(limit: Self.limit).map(entry)
     }
 
@@ -83,21 +89,20 @@ struct PhoneHistoryMenuContent: Equatable {
 }
 
 #if canImport(UIKit)
-/// What the phone's Back and Files buttons ask of the window.
+/// What the phone's Back asks of the window.
 struct PhoneBackActions {
     /// Moves that many steps in the tab's history (back when negative).
     let moveInHistory: (Int) -> Void
-    /// Brings the file list to the front, keeping the history.
-    let showFileList: () -> Void
-    /// Back from the tab's first file: brings the file list to the front and closes the file once it is there
-    /// (`WorkspaceModel.leaveDocumentForFileList`, HUNT-401).
+    /// Back to the file list, from the note opened there or from the menu's Files: brings the list to the front and
+    /// closes the file once it is there (`WorkspaceModel.leaveDocumentForFileList`, HUNT-401), as going back to a list
+    /// leaves the page that was on it.
     let leaveForFileList: () -> Void
 }
 
-/// The phone's Back: a tap goes to `target`, a long press lists the history, as Safari's back button does. Where the
-/// bar has room it names the previous note ("‹ Restaurants"); going to the file list it is the chevron alone, as the
-/// system's Back was, since Files stands beside it. Upright and at accessibility text sizes the bar has no room for
-/// the name beside Files, the title and the view buttons, so Back is the chevron alone (`showsName`).
+/// The phone's Back: a tap goes to `target`, a long press lists the way back, as the system's Back does. Where the bar
+/// has room it names the previous note ("‹ Restaurants"); going to the file list it is the chevron alone. Upright and at
+/// accessibility text sizes the bar has no room for the name beside the title and the view buttons, so Back is the
+/// chevron alone (`showsName`).
 struct PhoneBackButton: View {
     let target: PhoneBackTarget
     let menu: PhoneHistoryMenuContent
@@ -128,7 +133,7 @@ struct PhoneBackButton: View {
             ForEach(menu.backItems) { item in
                 switch item {
                 case .note(let entry): Button(entry.title, systemImage: entry.systemImage) { PhoneBackButton.act { actions.moveInHistory(entry.steps) } }
-                case .files: Button("Files", systemImage: "folder") { PhoneBackButton.act(actions.showFileList) }
+                case .files: Button("Files", systemImage: "folder") { PhoneBackButton.act(actions.leaveForFileList) }
                 }
             }
             if !menu.forwardEntries.isEmpty {
@@ -146,7 +151,7 @@ struct PhoneBackButton: View {
         .frame(minWidth: PhoneBackButton.side, minHeight: PhoneBackButton.side)
         .contentShape(Rectangle())
         // Its own width, the name capped at `longestNameWidth`: proposed the icon's width by the bar, the name ran
-        // over Files.
+        // over the button beside it.
         .fixedSize()
         .menuOrder(.fixed)
         .tint(.primary)
@@ -183,9 +188,12 @@ struct PhoneBackButton: View {
     }
 }
 
-/// The phone's navigation bar leads with its own Back and Files in place of the system's back button, which could only
-/// go to the file list, and the column swipes back as Back goes (`PhoneBackSwipe`). Applied in every width, with
-/// `isEnabled` false outside the iPhone, so the document's views are never built again when it changes.
+/// The phone's navigation bar leads with its own Back in place of the system's back button, which could only go to the
+/// file list, and the column swipes back as Back goes (`PhoneBackSwipe`). The note's column is the one detail column
+/// of the collapsed split view, with one editor per tab, so a followed link shows in the same column rather than
+/// being pushed as a page of its own: Back walks the tab's history down to the note opened from the list, then goes
+/// to the list, as the system's Back would through pushed pages. Applied in every width, with `isEnabled` false
+/// outside the iPhone, so the document's views are never built again when it changes.
 struct PhoneBackNavigationBar: ViewModifier {
     let isEnabled: Bool
     let history: NavigationHistory
@@ -205,14 +213,9 @@ struct PhoneBackNavigationBar: ViewModifier {
             .navigationBarBackButtonHidden(isEnabled)
             .toolbar {
                 if isEnabled {
-                    // One item, the two buttons side by side at 44 points: as two items the bar spread them over
-                    // 104 points and the title's word count lost its room.
                     ToolbarItem(placement: .topBarLeading) {
-                        HStack(spacing: 0) {
-                            PhoneBackButton(target: target, menu: PhoneHistoryMenuContent(history: history, title: displayName),
-                                            displayName: displayName, actions: actions, columnWidth: columnWidth)
-                            PhoneFilesButton(showFileList: actions.showFileList)
-                        }
+                        PhoneBackButton(target: target, menu: PhoneHistoryMenuContent(history: history, title: displayName),
+                                        displayName: displayName, actions: actions, columnWidth: columnWidth)
                     }
                 }
             }
@@ -222,20 +225,6 @@ struct PhoneBackNavigationBar: ViewModifier {
                                    actions: PhoneBackSwipeActions(goBack: goBack, showFileList: actions.leaveForFileList))
                 }
             }
-    }
-}
-
-/// The phone's Files button, beside Back: the file list at any time, the history kept.
-struct PhoneFilesButton: View {
-    let showFileList: () -> Void
-
-    var body: some View {
-        Button("Files", systemImage: "folder") { PhoneBackButton.act(showFileList) }
-            .labelStyle(.iconOnly)
-            .frame(width: PhoneBackButton.side, height: PhoneBackButton.side)
-            .contentShape(Rectangle())
-            .tint(.primary)
-            .accessibilityIdentifier("phoneFilesButton")
     }
 }
 #endif
