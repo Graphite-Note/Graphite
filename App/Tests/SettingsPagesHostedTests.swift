@@ -38,7 +38,8 @@ final class SettingsPagesHostedTests: SettingsHostedTestCase {
 
     /// Picks the page of the list as a finger does.
     private func open(_ page: String, in controller: UIViewController) async throws {
-        await tap(try await element(in: controller, "the \(page) row") { $0.accessibilityLabel == page })
+        // The list builds the rows near the screen only, so a row further down is scrolled to first.
+        await tap(try await elementOnScreen(in: controller, "the \(page) row") { $0.accessibilityLabel == page })
     }
 
     private func texts(of object: NSObject) -> [String] {
@@ -56,10 +57,12 @@ final class SettingsPagesHostedTests: SettingsHostedTestCase {
 
         var field: UITextField?
         try await waitUntil("the folder field", timeoutSeconds: 10) {
-            field = self.textFields(in: controller.view).first { textField in textField.placeholder == "Templates" }
+            field = self.textFields(in: controller.view).first { textField in textField.placeholder == MomentDateFormat.defaultDateFormat }
+            if field == nil { _ = self.scrollDown(in: controller) }  // the second section's rows are built when the list reaches them
             return field != nil
         }
-        let title = "Template Folder Location"
+        // A phone picks the template folder from the vault in a row of its own; the Date Format field has the label above it.
+        let title = "Date Format"
         let folderField = try XCTUnwrap(field)
         if isPhone {
             let label = try await element(in: controller, "the label of the folder field") { object in
@@ -68,7 +71,7 @@ final class SettingsPagesHostedTests: SettingsHostedTestCase {
             let fieldFrame = folderField.accessibilityFrame
             let labelFrame = label.accessibilityFrame
             XCTAssertLessThanOrEqual(labelFrame.maxY, fieldFrame.minY + 2, "On a phone the label is above the field, so it is not cut to “Template folder loc…”.")
-            XCTAssertGreaterThan(labelFrame.width, fieldFrame.width * 0.6, "The label has the width of the row.")
+            XCTAssertGreaterThan(labelFrame.width, (title as NSString).size(withAttributes: [.font: UIFont.preferredFont(forTextStyle: .body)]).width - 2, "The whole label shows.")
         } else {
             // LabeledContent makes its label the field's name for VoiceOver, so on a wide row the
             // label has no element of its own to measure. The field leaves the room for it instead:
@@ -90,17 +93,18 @@ final class SettingsPagesHostedTests: SettingsHostedTestCase {
 
         var field: UITextField?
         try await waitUntil("the folder field", timeoutSeconds: 10) {
-            field = self.textFields(in: controller.view).first { textField in textField.placeholder == "Templates" }
+            field = self.textFields(in: controller.view).first { textField in textField.placeholder == MomentDateFormat.defaultDateFormat }
+            if field == nil { _ = self.scrollDown(in: controller) }  // the second section's rows are built when the list reaches them
             return field != nil
         }
         let folderField = try XCTUnwrap(field)
         let label = try await element(in: controller, "the label of the folder field, an element of its own above it") { object in
-            object.accessibilityLabel == "Template Folder Location" && !(object is UITextField)
+            object.accessibilityLabel == "Date Format" && !(object is UITextField)
         }
         let fieldFrame = folderField.accessibilityFrame
         let labelFrame = label.accessibilityFrame
         XCTAssertLessThanOrEqual(labelFrame.maxY, fieldFrame.minY + 2, "At a compact width the label is above the field, so it is not cut to “Template folder loc…”.")
-        XCTAssertGreaterThan(labelFrame.width, (("Template Folder Location" as NSString).size(withAttributes: [.font: UIFont.preferredFont(forTextStyle: .body)]).width) - 2,
+        XCTAssertGreaterThan(labelFrame.width, (("Date Format" as NSString).size(withAttributes: [.font: UIFont.preferredFont(forTextStyle: .body)]).width) - 2,
                              "The whole label shows.")
         XCTAssertGreaterThan(fieldFrame.width, 250, "The field has the row's width under it.")
     }
@@ -111,9 +115,10 @@ final class SettingsPagesHostedTests: SettingsHostedTestCase {
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(try makeVault())
         let corePlugins = try phoneWidthSettings(of: workspace)
-        try await open(SettingsDevice.current.corePluginsName, in: corePlugins)
+        // A phone lists the core plugins under Features, its page there is Turn On or Off.
+        try await open(isPhone ? "Turn On or Off" : SettingsDevice.current.corePluginsName, in: corePlugins)
         _ = try await elementScrolling(in: corePlugins, "a summary naming the Links and Outline sheet") { object in
-            self.texts(of: object).contains { text in text.contains("in the Links and Outline sheet") }
+            self.texts(of: object).contains { text in text.contains(self.isPhone ? "under Links" : "in the Links and Outline sheet") }
         }
         try await scrollToEnd(in: corePlugins)
         XCTAssertNil(find(in: corePlugins) { object in self.texts(of: object).contains { text in text.contains("right sidebar") } },
@@ -265,7 +270,7 @@ final class SettingsPagesHostedTests: SettingsHostedTestCase {
         let workspace = device.makeWorkspace()
         workspace.setCorePluginEnabled(.drawings, true)
         let controller = try settings(of: workspace)
-        try await open("Pencil Drawings", in: controller)
+        try await open(isPhone ? "Drawings" : "Pencil Drawings", in: controller)
 
         if isPhone {
             _ = try await element(in: controller, "the Paper section") { $0.accessibilityLabel == "Paper" }
@@ -296,10 +301,10 @@ final class SettingsPagesHostedTests: SettingsHostedTestCase {
         try await workspace.openFolderAsVault(try makeVault(files: [".obsidian/app.json": "{\"useTab\": false}", "Note.md": "x"]))
         let controller = try settings(of: workspace)
         try await open("Editor", in: controller)
-        for label in ["Indent Using Tabs", "Auto Convert HTML on Paste"] {
+        for label in ["Indent Using Tabs", isPhone ? "Paste Web Pages as Markdown" : "Auto Convert HTML on Paste"] {
             _ = try await elementScrolling(in: controller, label) { object in self.texts(of: object).contains(label) }
         }
-        _ = try await elementScrolling(in: controller, "Tab Indent Size") { object in self.texts(of: object).contains { text in text.hasPrefix("Tab Indent Size") } }
+        _ = try await elementScrolling(in: controller, "Tab Indent Size") { object in self.texts(of: object).contains { text in text.hasPrefix(self.isPhone ? "Indent Size" : "Tab Indent Size") } }
     }
 
     // MARK: HUNT-258: pages that need a vault say so
@@ -309,9 +314,9 @@ final class SettingsPagesHostedTests: SettingsHostedTestCase {
             (.templates, "Templates", "Open a vault to change its template settings."),
             (.dailyNotes, "Daily Notes", "Open a vault to change its daily notes settings."),
             (nil, "Editor", "Open a vault to change its typing settings."),
-            (nil, "Community Plugins", "Open a vault to change its community plugins."),
+            (nil, isPhone ? "Browse and Manage" : "Community Plugins", "Open a vault to change its community plugins."),
             (nil, "Keyboard Shortcuts", "Open a vault to change its keyboard shortcuts."),
-        ]
+        ].filter { page in !(isPhone && page.row == "Keyboard Shortcuts") }  // a phone has no keyboard shortcuts page
         for page in pages {
             let workspace = device.makeWorkspace()
             if let plugin = page.plugin { workspace.setCorePluginEnabled(plugin, true) }

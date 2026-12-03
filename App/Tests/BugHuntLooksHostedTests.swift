@@ -113,10 +113,10 @@ final class BugHuntLooksHostedTests: SettingsHostedTestCase {
         let workspace = try await openNote("Lecture.md", in: ["Lecture.md": "# Lecture\n\nText.\n", "Other.md": "Other.\n"])
         let controller = try hostAsOnAPhone(GraphiteRootView(workspace: workspace))
         try await requestLook(named: "Phone bottom bar with a note open")
-        let button = try await element(in: controller, "the Quick Switcher button") { object in object.accessibilityLabel == "Quick Switcher" }
+        let button = try await element(in: controller, "the Quick Switcher button") { object in object.accessibilityLabel == "Find Note" }
         if !button.accessibilityActivate() { await tap(button) }
-        _ = try await element(in: controller, "Find or create a note") { object in
-            [object.accessibilityLabel, object.accessibilityValue, (object as? UITextField)?.placeholder].contains("Find or create a note…")
+        _ = try await element(in: controller, "Find, which also takes > for commands") { object in
+            [object.accessibilityLabel, object.accessibilityValue, (object as? UITextField)?.placeholder].contains(QuickSwitcherPhone.prompt)
         }
         try await requestLook(named: "Phone quick switcher from the bottom bar")
     }
@@ -126,13 +126,16 @@ final class BugHuntLooksHostedTests: SettingsHostedTestCase {
     func testOnAPhoneTheCommandPaletteShowsNoKeyShortcutsAndReachesTheKeyboard() async throws {
         let workspace = try await openNote("Lecture.md", in: ["Lecture.md": "# Lecture\n\nText.\n"])
         let controller = try hostAsOnAPhone(GraphiteRootView(workspace: workspace))
-        let button = try await element(in: controller, "the Command Palette button") { object in object.accessibilityLabel == "Command Palette" }
+        // A phone's bottom bar has no palette button: Find's field turns into the palette on a first ">".
+        let button = try await element(in: controller, "the Find button") { object in object.accessibilityLabel == "Find Note" }
         if !button.accessibilityActivate() { await tap(button) }
         var paletteField: UITextField?
-        try await waitUntil("the palette's field takes the typing", timeoutSeconds: 10) {
+        try await waitUntil("Find's field takes the typing", timeoutSeconds: 10) {
             paletteField = self.textFields(in: controller.view).first { field in field.isFirstResponder }
             return paletteField != nil
         }
+        paletteField?.text = ">"
+        paletteField?.sendActions(for: .editingChanged)
         // The software keyboard comes up unless the simulator has a hardware keyboard connected.
         let keyboardDeadline = ContinuousClock.now + .seconds(5)
         try await waitUntil("the keyboard is up or five seconds have passed") {
@@ -148,10 +151,14 @@ final class BugHuntLooksHostedTests: SettingsHostedTestCase {
 
     // MARK: HUNT-277: a note's More menu on a phone
 
-    func testOnAPhoneANotesMoreMenuHoldsMoveAndDeleteInItsFileMenu() async throws {
+    func testOnAPhoneANotesMoreMenuHoldsMoveAndDeleteInARowAndTheRestInItsFileMenu() async throws {
         let workspace = try await openNote("Lecture.md", in: ["Lecture.md": "# Lecture\n\nText.\n"])
         let controller = try hostAsOnAPhone(GraphiteRootView(workspace: workspace))
         try await openMoreMenu(in: controller)
+        // Rename, Move and Delete are a row of three at the top of the menu; the rarer file commands are in File.
+        for entry in ["Rename", "Move", "Delete"] {
+            _ = try await elementInAnyWindow("\(entry) in the More menu's row of file actions") { object in object.accessibilityLabel == entry }
+        }
         let file = try await elementInAnyWindow("the File menu in the note's More menu") { object in object.accessibilityLabel == "File" }
         // The menu settles before its picture is taken: whether every entry fits is seen in that picture, as UIKit draws
         // the menu's list in a view of its own that the test does not reach.
@@ -159,9 +166,7 @@ final class BugHuntLooksHostedTests: SettingsHostedTestCase {
         try await waitUntil("the menu has opened") { ContinuousClock.now >= settledUntil }
         try await requestLook(named: "Phone note's More menu")
         if !file.element.accessibilityActivate() { await tapAsAFinger(on: file.element, in: file.window) }
-        _ = try await elementInAnyWindow("Move to… in the File menu") { object in object.accessibilityLabel == "Move to…" }
-        _ = try await elementInAnyWindow("Delete in the File menu") { object in object.accessibilityLabel == "Delete" }
-        _ = try await elementInAnyWindow("Rename… in the File menu") { object in object.accessibilityLabel == "Rename…" }
+        _ = try await elementInAnyWindow("Save Now in the File menu") { object in object.accessibilityLabel == "Save Now" }
         try await requestLook(named: "Phone note's File menu")
     }
 
@@ -215,8 +220,10 @@ final class BugHuntLooksHostedTests: SettingsHostedTestCase {
         // The first row: the phone's text size, a step from the system's (its Appearance follows the system).
         _ = try await element(in: controller, "the Text Size row") { object in (object.accessibilityLabel ?? "").hasPrefix("Text Size") }
         try await requestLook(named: "Phone Settings list at the largest text")
-        await tap(try await element(in: controller, "the General row") { object in object.accessibilityLabel == "General" })
-        _ = try await element(in: controller, "the General page") { object in object.accessibilityLabel == "Your Name" }
+        // At the largest text the first two rows fill the screen, so the General row is scrolled to.
+        let generalRow = try await elementOnScreen(in: controller, "the General row") { object in object.accessibilityLabel == "General" }
+        if !generalRow.accessibilityActivate() { await tap(generalRow) }
+        _ = try await elementScrolling(in: controller, "the General page") { object in object.accessibilityLabel == "Your Name" }
         try await requestLook(named: "Phone Settings General at the largest text")
     }
 

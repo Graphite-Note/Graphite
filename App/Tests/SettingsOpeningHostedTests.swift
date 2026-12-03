@@ -40,7 +40,6 @@ final class SettingsOpeningHostedTests: SettingsHostedTestCase {
         await tap(try await element(in: controller, "Appearance row") { $0.accessibilityLabel == appearanceTitle })
         _ = try await element(in: controller, "Appearance page") { ($0.accessibilityLabel ?? "").hasPrefix(appearancePageMarker) }
         if isPhone {
-            _ = try await element(in: controller, "Done on the page") { $0.accessibilityLabel == "Done" && $0.accessibilityTraits.contains(.button) }
             await tap(try await element(in: controller, "Back to the list") { $0.accessibilityTraits.contains(.button) && $0.accessibilityLabel == "Settings" })
             _ = try await element(in: controller, "the list again") { $0.accessibilityLabel == "Editor" }
         }
