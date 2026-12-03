@@ -6,8 +6,8 @@
  *              view being rebuilt, and never mixes two PDFs.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 04/11/2026
+ * Version: 0.7
+ * Date: 03/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -215,6 +215,61 @@ final class PDFInkHistoryTests: XCTestCase {
         XCTAssertEqual(inkCount(on: firstPage), 0)
     }
 
+    /// The pixel eraser cuts strokes with masks, which PencilKit stores to a hundredth of a point.
+    /// On the physical iPad (2026-12-03), erasing on a PDF page and then switching tabs made Undo say
+    /// "The ink on this page changed in a way this step does not know": the canvas made when the
+    /// PDF came back read the cut strokes from the page's stored drawing, with masks a hundredth
+    /// of a point off the ones the step recorded.
+    func testPixelErasingIsUndoneAfterThePageInkIsReadBackFromTheFile() async throws {
+        let session = try await openNotebook(pageCount: 20)
+        let controller = try host(AnyView(NavigationStack { PDFPane(session: session, resolveConflict: { _ in }) }))
+        let firstPage = try XCTUnwrap(session.document.page(at: 0))
+        let canvas = try await editingCanvas(for: firstPage, in: session)
+        canvas.drawing = PKDrawing(strokes: [coloredStroke(atHeight: 100.37), coloredStroke(atHeight: 140.61)])
+        try await waitUntil { self.inkCount(on: firstPage) == 2 }
+        endEvent(of: session)
+        // What Graphite's pixel eraser gives the canvas when the Pencil lifts (`PixelEraserController`).
+        canvas.setDrawingMadeByCanvas(PixelEraserPass.erasing(canvas.drawing, along: sweep(atX: 80.37), width: 3.3))
+        try await waitUntil { self.inkCount(on: firstPage) == 4 }
+        endEvent(of: session)
+        canvas.setDrawingMadeByCanvas(PixelEraserPass.erasing(canvas.drawing, along: sweep(atX: 120.91), width: 3.3))
+        try await waitUntil { self.inkCount(on: firstPage) == 6 }
+        endEvent(of: session)
+        XCTAssertTrue(canvas.drawing.strokes.allSatisfy { stroke in stroke.mask != nil })
+
+        // Another tab replaces the PDF on screen, and the canvas made when it comes back reads the cut strokes from the page.
+        controller.rootView = AnyView(Text("Another tab"))
+        try await waitUntil { self.descendants(of: controller.view, matching: PDFPageCanvasView.self).isEmpty }
+        controller.rootView = AnyView(NavigationStack { PDFPane(session: session, resolveConflict: { _ in }) })
+        let newCanvas = try await editingCanvas(for: firstPage, in: session)
+        XCTAssertEqual(newCanvas.drawing.strokes.count, 6)
+        session.undoAvailability.undo()
+        XCTAssertNil(session.errorMessage, "The second cut is undone after the view was rebuilt.")
+        try await waitUntil { self.inkCount(on: firstPage) == 4 }
+        session.undoAvailability.undo()
+        XCTAssertNil(session.errorMessage, "The first cut is undone after the second one was.")
+        try await waitUntil { self.inkCount(on: firstPage) == 2 }
+        XCTAssertTrue(newCanvas.drawing.strokes.allSatisfy { stroke in stroke.mask == nil }, "The strokes are whole again.")
+        session.undoAvailability.redo()
+        session.undoAvailability.redo()
+        XCTAssertNil(session.errorMessage)
+        try await waitUntil { self.inkCount(on: firstPage) == 6 }
+
+        // Scrolling far enough releases the canvas, and undo changes the page's stored ink itself.
+        for pageIndex in 1..<session.pageCount {
+            session.go(to: pageIndex)
+            try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 60)
+        }
+        let coordinator = try XCTUnwrap((session.pdfView as? GraphitePDFDisplayView)?.annotationCoordinator)
+        try await waitUntil { coordinator.editingCanvas(for: firstPage) == nil }
+        session.undoAvailability.undo()
+        XCTAssertNil(session.errorMessage, "A cut is undone after its page's canvas was released.")
+        XCTAssertEqual(inkCount(on: firstPage), 4)
+        session.undoAvailability.undo()
+        XCTAssertNil(session.errorMessage)
+        XCTAssertEqual(inkCount(on: firstPage), 2)
+    }
+
     func testTwoPDFsKeepSeparateHistories() async throws {
         let lectureSession = try await openNotebook(pageCount: 1)
         let slidesSession = try await openNotebook(pageCount: 1)
@@ -356,6 +411,50 @@ final class PDFInkHistoryTests: XCTestCase {
         XCTAssertEqual(PencilDrawingChange(from: drawn, to: recolored)?.changedStrokeCount, 2, "A recolored stroke is still a change.")
     }
 
+    /// A cut stroke, stored and read back, is still the stroke a step recorded, and so is one built again by Undo
+    /// and stored again. Two pieces of one stroke stay apart.
+    func testCutStrokesKeepTheirPlaceInTheHistoryThroughTheStoredDrawing() throws {
+        let whole = PKDrawing(strokes: [coloredStroke(atHeight: 100.37), coloredStroke(atHeight: 140.61)])
+        let cutOnce = PixelEraserPass.erasing(whole, along: sweep(atX: 80.37), width: 3.3)
+        let firstCut = try XCTUnwrap(PencilDrawingChange(from: whole, to: cutOnce))
+        let cutOnceReadBack = try PKDrawing(data: cutOnce.dataRepresentation())
+        XCTAssertEqual(firstCut.reverting(cutOnceReadBack)?.strokes.count, 2, "Undo finds the cut strokes in the stored drawing.")
+
+        let cutTwice = PixelEraserPass.erasing(cutOnceReadBack, along: sweep(atX: 120.91), width: 3.3)
+        let secondCut = try XCTUnwrap(PencilDrawingChange(from: cutOnceReadBack, to: cutTwice))
+        XCTAssertEqual(secondCut.changedStrokeCount, 6, "Each piece cut again is removed and its two pieces added.")
+        let cutTwiceReadBack = try PKDrawing(data: cutTwice.dataRepresentation())
+        let secondCutUndone = try XCTUnwrap(secondCut.reverting(cutTwiceReadBack))
+        let secondCutUndoneReadBack = try PKDrawing(data: secondCutUndone.dataRepresentation())
+        XCTAssertEqual(firstCut.reverting(secondCutUndoneReadBack)?.strokes.count, 2, "Pieces Undo built again are the pieces the first step made.")
+        let redoneReadBack = try PKDrawing(data: XCTUnwrap(secondCut.reapplying(to: secondCutUndoneReadBack)).dataRepresentation())
+        XCTAssertNotNil(secondCut.reverting(redoneReadBack), "Undo and redo go on finding their strokes.")
+        let piecesOfFirstStroke = Array(cutOnceReadBack.strokes.prefix(2))
+        XCTAssertNotNil(PencilDrawingChange(from: PKDrawing(strokes: [piecesOfFirstStroke[0]]), to: PKDrawing(strokes: [piecesOfFirstStroke[1]])),
+                        "Two pieces of one stroke differ by their masks alone.")
+    }
+
+    /// PencilKit can give a cut stroke back with its outline begun at another corner and its points
+    /// rounded to a hundredth: Undo still finds the stroke it recorded, but not another piece of it.
+    func testUndoFindsACutStrokeWhoseMaskPencilKitChangedButNotAnotherPiece() throws {
+        let corners = [CGPoint(x: 10.37, y: 20.11), CGPoint(x: 90.52, y: 20.11), CGPoint(x: 90.52, y: 60.83), CGPoint(x: 10.37, y: 60.83)]
+        func strokeMasked(by outline: [CGPoint]) -> PKDrawing {
+            let mask = UIBezierPath()
+            mask.move(to: outline[0])
+            for corner in outline.dropFirst() { mask.addLine(to: corner) }
+            mask.close()
+            strokeCount = 0
+            let stroke = coloredStroke(atHeight: 40)
+            return PKDrawing(strokes: [PKStroke(ink: stroke.ink, path: stroke.path, transform: stroke.transform, mask: mask, randomSeed: 3)])
+        }
+        let adding = try XCTUnwrap(PencilDrawingChange(from: PKDrawing(), to: strokeMasked(by: corners)))
+        let begunElsewhereAndRounded = strokeMasked(by: Array(corners[2...] + corners[..<2]).map { corner in CGPoint(x: corner.x - 0.01, y: corner.y + 0.01) })
+        XCTAssertEqual(adding.reverting(begunElsewhereAndRounded)?.strokes.count, 0, "The same outline begun at its third corner, a hundredth off.")
+        let anotherPiece = strokeMasked(by: corners.map { corner in CGPoint(x: corner.x + 100, y: corner.y) })
+        XCTAssertNil(adding.reverting(anotherPiece), "Another piece of the stroke lies in other bounds.")
+        XCTAssertNil(adding.reverting(strokeMasked(by: corners.map { corner in CGPoint(x: corner.x, y: corner.y * 1.1) })))
+    }
+
     // MARK: Helpers
 
     private func openNotebook(pageCount: Int) async throws -> PDFSession {
@@ -414,6 +513,11 @@ final class PDFInkHistoryTests: XCTestCase {
         let stroke = coloredStroke(atHeight: height)
         let transform = CGAffineTransform(a: 1.1234567891, b: 0, c: 0, d: 1.1234567891, tx: 12.3456789012, ty: -7.6543210987)
         return PKStroke(ink: stroke.ink, path: stroke.path, transform: transform, mask: nil)
+    }
+
+    /// A pixel eraser's path straight down across the strokes at a height of 100 to 141.
+    private func sweep(atX positionX: CGFloat) -> [CGPoint] {
+        (0...20).map { stepIndex in CGPoint(x: positionX + CGFloat(stepIndex) * 0.173, y: 70.29 + CGFloat(stepIndex) * 5.31) }
     }
 
     /// Each stroke arrives in its own touch event, whose end closes its undo group. Strokes

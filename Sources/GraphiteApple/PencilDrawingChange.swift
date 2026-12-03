@@ -7,8 +7,8 @@
  *              drawings.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 13/11/2026
+ * Version: 0.6
+ * Date: 03/12/2026
  */
 import Foundation
 import PencilKit
@@ -113,7 +113,10 @@ public struct PencilDrawingChange {
         var strokes = drawing.strokes
         guard strokes.count == expectedStrokeCount else { return nil }
         for placed in outgoingStrokes {
-            guard placed.index < strokes.count, PDFStrokeFingerprint(stroke: strokes[placed.index]) == placed.fingerprint else { return nil }
+            // PencilKit gives a cut stroke back with its mask a little changed (`PDFStrokeFingerprint.isSameStroke(asRecorded:)`).
+            guard placed.index < strokes.count, PDFStrokeFingerprint(stroke: strokes[placed.index]).isSameStroke(asRecorded: placed.fingerprint) else {
+                return nil
+            }
         }
         for placed in outgoingStrokes.reversed() { strokes.remove(at: placed.index) }
         // Ascending: each stroke's position counts the strokes before it once those are back.

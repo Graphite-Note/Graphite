@@ -5,8 +5,8 @@
  * Description: Identifies a PencilKit stroke's visible state without comparing its points.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 02/11/2026
+ * Version: 0.7
+ * Date: 03/12/2026
  */
 import Foundation
 import PencilKit
@@ -81,6 +81,38 @@ struct PDFStrokeFingerprint: Hashable {
             && leftFingerprint.maskPath == rightFingerprint.maskPath && leftFingerprint.inkType == rightFingerprint.inkType
             && leftFingerprint.red == rightFingerprint.red && leftFingerprint.green == rightFingerprint.green
             && leftFingerprint.blue == rightFingerprint.blue && leftFingerprint.alpha == rightFingerprint.alpha
+    }
+
+    /// How far the bounds of a stroke's mask may move and still be the mask a step of the undo history recorded,
+    /// in the drawing's points (`isSameStroke(asRecorded:)`).
+    static let maskBoundsTolerance: CGFloat = 0.035
+
+    /// Whether this is the stroke a step of the undo history recorded, as PencilKit gives it back: equal in all
+    /// but its mask, and with a mask whose bounds are within `maskBoundsTolerance` of the recorded one's.
+    ///
+    /// The pixel eraser cuts a stroke by giving it a mask, and PencilKit does not give a mask back as it was
+    /// given. Measured on iPadOS 27.2 (2026-12-03), it keeps a mask's points to a hundredth of a point and
+    /// rounds them down again when a stroke is built from its parts (as Undo and Redo put strokes back) and when
+    /// the drawing is stored, which moves a point 0.02 at most. Building a stroke can also begin an outline at
+    /// another of its corners, drop a corner that the rounding puts on its neighbour, and split or join the
+    /// outlines of a stroke cut into many small pieces. A stroke cut on a PDF page then no longer matched its
+    /// step once the page's ink was read back from the file (a tab switch, a page scrolled far away) or put back
+    /// by Undo or Redo, and Undo said "The ink on this page changed in a way this step does not know". The
+    /// bounds of the mask stay within a hundredth or two, and the pieces of one cut lie in different bounds.
+    func isSameStroke(asRecorded recordedFingerprint: Self) -> Bool {
+        guard creationDate == recordedFingerprint.creationDate, randomSeed == recordedFingerprint.randomSeed,
+              pointCount == recordedFingerprint.pointCount, firstLocation == recordedFingerprint.firstLocation,
+              lastLocation == recordedFingerprint.lastLocation, transform == recordedFingerprint.transform,
+              inkType == recordedFingerprint.inkType, red == recordedFingerprint.red, green == recordedFingerprint.green,
+              blue == recordedFingerprint.blue, alpha == recordedFingerprint.alpha else { return false }
+        guard let maskPath, let recordedMaskPath = recordedFingerprint.maskPath else {
+            return maskPath == nil && recordedFingerprint.maskPath == nil
+        }
+        if maskPath == recordedMaskPath { return true }
+        let maskBounds = maskPath.boundingBoxOfPath, recordedMaskBounds = recordedMaskPath.boundingBoxOfPath
+        let tolerance = Self.maskBoundsTolerance
+        return abs(maskBounds.minX - recordedMaskBounds.minX) <= tolerance && abs(maskBounds.minY - recordedMaskBounds.minY) <= tolerance
+            && abs(maskBounds.maxX - recordedMaskBounds.maxX) <= tolerance && abs(maskBounds.maxY - recordedMaskBounds.maxY) <= tolerance
     }
 
     func hash(into hasher: inout Hasher) {
