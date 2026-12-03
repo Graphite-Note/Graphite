@@ -85,6 +85,8 @@ struct VaultSidebar: View {
     @State private var revealsOnlyOffScreenRow = false
     /// When a phone's list last came back from a note, for the tap on Settings that was meant for Back (`BackButtonFollowUpTap`).
     @State private var listReturnedFromNoteTime: Duration?
+    /// The width of a phone's list and of its bar, which the vault's name shares with the bar's buttons.
+    @State private var phoneBarWidth: CGFloat = 402
     /// Counts the phone's requests for the New picker from the list's ••• menu (`FileListNewItemPickerHost`).
     @State private var newItemPickerRequest = 0
     @FocusState private var isSearchFocused: Bool
@@ -182,9 +184,10 @@ struct VaultSidebar: View {
         }
         .navigationTitle(workspace.title)
         #if canImport(UIKit)
+        .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.width } action: { width in phoneBarWidth = width }
         // On a phone the list fills the screen: a large title would sit under the panel
-        // picker, blurred by the bar's edge, so the title is inline and switches vaults, as
-        // the vault bar does beside a document; it is drawn as a button so that it reads as one (`PhoneVaultTitleButton`).
+        // picker, blurred by the bar's edge, so the title is inline, and the vault's name after Settings switches vaults,
+        // as the vault bar does beside a document; it is drawn as a button so that it reads as one (`PhoneVaultTitleButton`).
         .navigationBarTitleDisplayMode(isCompactWidth ? .inline : .automatic)
         .background { if isPhoneList { phoneNewItemPicker } }
         #endif
@@ -255,12 +258,9 @@ struct VaultSidebar: View {
                 }
                 .tint(.primary)
             }
-            if isCompactWidth {
-                ToolbarItem(placement: .principal) {
-                    PhoneVaultTitleButton(vaultName: workspace.store == nil ? nil : workspace.title) {
-                        VaultSwitcherMenuItems(workspace: workspace) { showsVaultManager = true }
-                    }
-                }
+            PhoneVaultTitleToolbarItems(isEnabled: isCompactWidth, vaultName: workspace.store == nil ? nil : workspace.title, barWidth: phoneBarWidth,
+                                        trailingButtonCount: phoneBarTrailingButtonCount) {
+                VaultSwitcherMenuItems(workspace: workspace) { showsVaultManager = true }
             }
             // A phone's search field at the bottom, with New Note beside it as on the note's bar.
             FileListPhoneBottomBar(isEnabled: isPhoneList && workspace.store != nil,
@@ -396,6 +396,10 @@ struct VaultSidebar: View {
     }
 
     private var isCompactWidth: Bool { horizontalSizeClass == .compact }
+    /// The bar's trailing buttons beside the vault's name: Graph View when it is in the bar, New on a narrow iPad, and •••.
+    private var phoneBarTrailingButtonCount: Int {
+        workspace.store == nil ? 0 : 1 + (isPhoneList ? 0 : 1) + (workspace.preferences.isEnabled(.graph) && !showsGraphButtonBesidePanels ? 1 : 0)
+    }
     /// An iPhone's list, with its search field and New Note at the bottom (`FileListPhoneBottomBar`); not an iPad window
     /// as narrow as a phone.
     private var isPhoneList: Bool { isCompactWidth && PencilToolbarStyle.isPhone }

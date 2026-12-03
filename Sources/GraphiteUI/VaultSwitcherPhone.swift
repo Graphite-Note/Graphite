@@ -14,11 +14,16 @@
 import Foundation
 import SwiftUI
 
-/// The vault's name at the top of the phone's file list, drawn as a button with a chevron so it reads as one: its menu
-/// lists every known vault for a one-tap switch and leads to the vault manager, as the vault bar beside a document does.
+/// The vault's name at the top of the phone's file list, a glass capsule with a chevron right after Settings, so it reads
+/// as a button: its menu lists every known vault for a one-tap switch and leads to the vault manager, as the vault bar
+/// beside a document does. A name too long for the room between Settings and the bar's trailing buttons is shortened in
+/// its middle, keeping how it starts and how it ends; centred as the bar's title, a long name was laid out at its full
+/// width and ran under Settings and the graph's and •••'s capsule, cut at both ends (iPhone review, 2026-12-03).
 struct PhoneVaultTitleButton<MenuItems: View>: View {
     /// The open vault's name; nil while no vault is open.
     let vaultName: String?
+    /// The widest the name may be drawn (`maximumNameWidth`).
+    let maximumNameWidth: CGFloat
     @ViewBuilder let menuItems: () -> MenuItems
 
     var body: some View {
@@ -26,18 +31,18 @@ struct PhoneVaultTitleButton<MenuItems: View>: View {
             menuItems()
         } label: {
             HStack(spacing: 5) {
-                Text(vaultName ?? "Choose a Vault")
-                    .font(.headline)
-                    .foregroundStyle(Color.primary)
-                    .lineLimit(1)
+                WidthCappedLayout(maximumWidth: maximumNameWidth) {
+                    Text(vaultName ?? "Choose a Vault")
+                        .font(.headline)
+                        .foregroundStyle(Color.primary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
                 Image(systemName: "chevron.down")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(Color.secondary)
             }
-            .padding(.horizontal, 14)
-            .frame(minHeight: 36)
-            // A filled capsule, so the name reads as a button rather than a title.
-            .background(.fill.tertiary, in: Capsule())
+            .padding(.horizontal, 6)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
@@ -48,6 +53,66 @@ struct PhoneVaultTitleButton<MenuItems: View>: View {
         .accessibilityLabel(vaultName.map { name in "Vault, \(name)" } ?? "Choose a vault")
         .accessibilityHint("Switches to another vault")
         .accessibilityIdentifier("phoneVaultTitleButton")
+    }
+
+    /// The widest the name may be drawn in a bar `barWidth` points wide with `trailingButtonCount` buttons in the capsule
+    /// at its trailing edge: what is left after the bar's margins, Settings' circle, the gaps between the capsules, the
+    /// trailing buttons, and the name's capsule's own padding and chevron, less a margin. iOS takes Graph View out of the
+    /// bar rather than squeeze it: the name 6 points short of the trailing capsule did so (iPhone 17 Pro simulator,
+    /// 2026-12-03). Never less than a few letters.
+    static func maximumNameWidth(barWidth: CGFloat, trailingButtonCount: Int) -> CGFloat {
+        let barMargins: CGFloat = 2 * 16
+        let settingsCircle: CGFloat = 44
+        let gapsBetweenCapsules: CGFloat = 2 * 12
+        let trailingButtons = CGFloat(max(trailingButtonCount, 0)) * 44 + (trailingButtonCount > 0 ? 18 : 0)
+        let nameCapsuleAroundTheName: CGFloat = 2 * 6 + 2 * 12 + 5 + 14
+        let margin: CGFloat = 12
+        let room = barWidth - barMargins - settingsCircle - gapsBetweenCapsules - trailingButtons - nameCapsuleAroundTheName - margin
+        return max(room, minimumNameWidth)
+    }
+
+    /// The narrowest the name is drawn: a few letters with the ellipsis.
+    static var minimumNameWidth: CGFloat { 60 }
+}
+
+#if canImport(UIKit)
+/// The phone's bar's items for the vault's name: the name after Settings in a capsule of its own, as wide as the room the
+/// bar's buttons leave, and an empty title, so the bar does not centre the name a second time. `trailingButtonCount` is the
+/// buttons in the capsule at the bar's trailing end: Graph View when the graph is on, and •••.
+struct PhoneVaultTitleToolbarItems<MenuItems: View>: ToolbarContent {
+    let isEnabled: Bool
+    let vaultName: String?
+    let barWidth: CGFloat
+    let trailingButtonCount: Int
+    @ViewBuilder let menuItems: () -> MenuItems
+
+    var body: some ToolbarContent {
+        if isEnabled {
+            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
+            ToolbarSpacer(.fixed, placement: .topBarLeading)
+            ToolbarItem(placement: .topBarLeading) {
+                PhoneVaultTitleButton(vaultName: vaultName,
+                                      maximumNameWidth: PhoneVaultTitleButton<MenuItems>.maximumNameWidth(barWidth: barWidth,
+                                                                                                         trailingButtonCount: trailingButtonCount),
+                                      menuItems: menuItems)
+            }
+        }
+    }
+}
+#endif
+
+/// Offers its one view no more than `maximumWidth` points, so a one-line text is shortened rather than laid out at its full
+/// width where the offer is unbounded, as in a bar's item.
+struct WidthCappedLayout: Layout {
+    let maximumWidth: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = min(proposal.width ?? .infinity, maximumWidth)
+        return subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: proposal.height)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
     }
 }
 

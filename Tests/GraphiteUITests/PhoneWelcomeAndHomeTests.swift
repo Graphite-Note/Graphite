@@ -3,13 +3,14 @@
  * ------------------------------------
  * Layer: Tests
  * Description: The iPhone's own welcome tour, what the phone says about where vaults live, and the words of the phone's
- *              file list when it lists nothing.
+ *              file list when it lists nothing, and the room the vault's name takes in the file list's bar.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
+import SwiftUI
 import XCTest
 @testable import GraphiteUI
 
@@ -121,5 +122,34 @@ final class PhoneWelcomeAndHomeTests: XCTestCase {
         XCTAssertFalse(BackButtonFollowUpTap.isOwnTap(at: returned + .milliseconds(250), listReturnedAt: returned), "A double tap's second tap.")
         XCTAssertFalse(BackButtonFollowUpTap.isOwnTap(at: returned + .milliseconds(500), listReturnedAt: returned))
         XCTAssertTrue(BackButtonFollowUpTap.isOwnTap(at: returned + .milliseconds(800), listReturnedAt: returned))
+    }
+
+    // Reported 2026-12-03 from an iPhone: a long vault name, centred in the list's bar, ran under Settings and the graph's
+    // and •••'s capsule, cut at both ends.
+    func testTheVaultNameKeepsToTheRoomBetweenSettingsAndTheBarsTrailingButtons() {
+        typealias TitleButton = PhoneVaultTitleButton<EmptyView>
+        let iPhone17Pro = TitleButton.maximumNameWidth(barWidth: 402, trailingButtonCount: 2)
+        XCTAssertGreaterThan(iPhone17Pro, 120, "A name of about fifteen letters fits on a 402-point iPhone.")
+        // Measured in the simulator: Settings 44, the name's capsule 50 around the name, Graph View and ••• 106, margins 16.
+        XCTAssertGreaterThanOrEqual(402 - (16 + 44 + 11 + iPhone17Pro + 50 + 106 + 16), 18,
+                                    "At least 18 points are left between the name's capsule and the trailing one, where 6 lost Graph View.")
+        XCTAssertEqual(TitleButton.maximumNameWidth(barWidth: 402, trailingButtonCount: 1) - iPhone17Pro, 44,
+                       "Without Graph View the name takes its room.")
+        XCTAssertEqual(TitleButton.maximumNameWidth(barWidth: 200, trailingButtonCount: 2), TitleButton.minimumNameWidth,
+                       "However narrow the bar, a few letters show.")
+    }
+
+    func testALongNameIsShortenedToTheRoomItIsGivenAndAShortOneKeepsItsWidth() {
+        func renderedWidth(_ name: String, maximumWidth: CGFloat) -> CGFloat {
+            let renderer = ImageRenderer(content: WidthCappedLayout(maximumWidth: maximumWidth) {
+                Text(name).font(.headline).lineLimit(1).truncationMode(.middle)
+            })
+            renderer.proposedSize = .unspecified
+            return renderer.cgImage.map { image in CGFloat(image.width) / renderer.scale } ?? 0
+        }
+        let longName = "Fall_2026_Digital_Systems_Laboratory_Notes"
+        XCTAssertLessThanOrEqual(renderedWidth(longName, maximumWidth: 150), 150, "Unbounded, as in a bar's item, the name keeps to 150 points.")
+        XCTAssertGreaterThan(renderedWidth(longName, maximumWidth: 150), 120)
+        XCTAssertLessThan(renderedWidth("Notes", maximumWidth: 150), 80, "A short name is not stretched.")
     }
 }
