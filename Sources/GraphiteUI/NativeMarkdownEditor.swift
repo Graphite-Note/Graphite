@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.83
- * Date: 01/12/2026
+ * Version: 0.84
+ * Date: 03/12/2026
  */
 
 import SwiftUI
@@ -1759,8 +1759,9 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                     let fragmentOrigin = CGPoint(x: textView.textContainerInset.left + fragment.layoutFragmentFrame.minX,
                                                  y: textView.textContainerInset.top + fragment.layoutFragmentFrame.minY)
                     let textStartX = firstLine.locationForCharacter(at: min(indentLength, max(0, firstLine.characterRange.length - 1))).x
-                    // Apple's smallest comfortable touch target; the chevron is drawn at 11 points inside it.
-                    let size: CGFloat = 28
+                    // The chevron is drawn at 11 points inside its button; with its reach on a phone the area is 44 points
+                    // (`PhoneTapTargets.chevronAreaSize`).
+                    let size = PhoneTapTargets.chevronButtonSide
                     let firstLineBounds = firstLine.typographicBounds
                     buttons.chevron.frame = CGRect(x: max(2, fragmentOrigin.x + textStartX - size - 4),
                                                    y: fragmentOrigin.y + firstLineBounds.minY + (firstLineBounds.height - size) / 2, width: size, height: size)

@@ -7,8 +7,8 @@
  *              where rows are scrolled out of sight, and the rows of the opening list dropped until its first heading fits.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 02/12/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
 import SwiftUI
@@ -109,5 +109,6 @@ struct PaletteCancelButton: View {
             .fixedSize()
             .accessibilityLabel("Cancel")
             .accessibilityIdentifier("findCancel")
+            .accessibilityShowsLargeContentViewer { Label("Cancel", systemImage: "xmark") }
     }
 }

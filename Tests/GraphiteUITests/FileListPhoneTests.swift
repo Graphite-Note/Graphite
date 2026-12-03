@@ -5,8 +5,8 @@
  * Description: The iPhone's file list: names without .md, the delete policy and Undo bar, the pull-down's stages and the shared New flow.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
 import XCTest
@@ -84,6 +84,33 @@ final class FileListPhoneTests: XCTestCase {
         }
         XCTAssertTrue(FileDeletionPolicy.asksFirst(method: .permanent, confirmsDeletion: true, device: .phone, undoIsVisible: true))
         XCTAssertFalse(FileDeletionPolicy.asksFirst(method: .permanent, confirmsDeletion: false, device: .phone, undoIsVisible: true))
+    }
+
+    /// Found in the review of 2026-12-03: on iCloud Drive or a file provider the system's trash is out of Graphite's reach, so
+    /// a swipe deleted the item with only a notice and no Undo.
+    func testAPhoneAsksFirstBeforeDeletingIntoATrashItCannotUndoFrom() {
+        XCTAssertTrue(FileDeletionPolicy.asksFirst(method: .systemTrash, confirmsDeletion: true, device: .phone, undoIsVisible: true, trashIsUndoable: false))
+        XCTAssertFalse(FileDeletionPolicy.asksFirst(method: .systemTrash, confirmsDeletion: true, device: .phone, undoIsVisible: true, trashIsUndoable: true))
+        XCTAssertFalse(FileDeletionPolicy.asksFirst(method: .systemTrash, confirmsDeletion: false, device: .phone, undoIsVisible: true, trashIsUndoable: false),
+                       "Confirm file deletion, switched off, is kept.")
+        XCTAssertFalse(FileDeletionPolicy.asksFirst(method: .vaultTrash, confirmsDeletion: true, device: .phone, undoIsVisible: true, trashIsUndoable: false),
+                       "The vault's own trash is the vault's folder: Undo reaches it wherever the vault lives.")
+    }
+
+    func testTheSystemTrashIsUndoneOnlyForAVaultInTheAppsOwnFolder() {
+        let home = URL(fileURLWithPath: "/private/var/mobile/Containers/Data/Application/1234")
+        func canUndo(_ vault: String) -> Bool {
+            VaultTrashReach.systemTrashCanBeUndone(vaultFolder: URL(fileURLWithPath: vault), applicationHome: home)
+        }
+        XCTAssertTrue(canUndo("/private/var/mobile/Containers/Data/Application/1234/Documents/Recipes"))
+        XCTAssertFalse(canUndo("/private/var/mobile/Containers/Data/Application/12345/Documents/Recipes"), "Another folder that starts with the same letters.")
+        XCTAssertFalse(canUndo("/private/var/mobile/Library/Mobile Documents/com~apple~CloudDocs/Recipes"), "iCloud Drive.")
+        XCTAssertFalse(canUndo("/private/var/mobile/Containers/Data/Application/1234/Library/Mobile Documents/iCloud~app/Documents/Recipes"),
+                       "iCloud Drive's folder even where it sits in the app's own.")
+        XCTAssertFalse(canUndo("/private/var/mobile/Library/CloudStorage/Dropbox/Recipes"), "A file provider.")
+        XCTAssertFalse(canUndo("/private/var/mobile/Library/LiveFiles/com.apple.filesystems.smbclientd/share/Recipes"), "A network share.")
+        XCTAssertFalse(canUndo("/private/var/mobile/Containers/Shared/AppGroup/ABCD/File Provider Storage/Recipes"), "A file provider's own storage.")
+        XCTAssertFalse(canUndo("/private/var/mobile/Containers/Data/Application/9999/Documents/Recipes"), "Another app's folder.")
     }
 
     func testAPhoneKeepsTheConfirmationWhereTheUndoBarIsNotOnScreen() {

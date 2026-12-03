@@ -6,8 +6,8 @@
  *              and New Note as its one primary button, in Liquid Glass; it hides on scroll down and with the keyboard.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
 import SwiftUI
@@ -117,9 +117,11 @@ struct PhoneBottomBar: View {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.primary)
+                    // The label colour, not a placeholder grey: on the glass over a note's text or a picture the grey came to
+                    // about 2:1 (iPhone review, 2026-12-03).
                     Text("Find")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.primary)
                         .lineLimit(1)
                     Spacer(minLength: 0)
                 }

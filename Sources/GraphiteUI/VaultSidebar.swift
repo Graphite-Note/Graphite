@@ -6,8 +6,8 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.55
- * Date: 28/11/2026
+ * Version: 0.56
+ * Date: 03/12/2026
  */
 
 import SwiftUI
@@ -292,7 +292,7 @@ struct VaultSidebar: View {
                 }
             }
         }
-        .sidebarBar(edge: .top) { topBar }
+        .sidebarBar(edge: .top, fadesRowsUnderTheBar: isPhoneList) { topBar }
         .sidebarBar(edge: .bottom) {
             // A phone switches vaults from the title, and its search field is at the bottom.
             if !isCompactWidth { VaultSwitcherBar(workspace: workspace) { showsVaultManager = true } }
@@ -366,7 +366,7 @@ struct VaultSidebar: View {
 
     @ViewBuilder private var panelPicker: some View {
         if isPhoneList {
-            // Labelled tabs: the chosen one names itself (iPhone review, 2026-12-02).
+            // Labelled tabs: each names itself under its icon (iPhone reviews, 2026-12-02 and 2026-12-03).
             FileListPhoneTabs(tabs: phoneTabs, selection: pickerChoice)
         } else {
             segmentedPanelPicker
@@ -374,7 +374,7 @@ struct VaultSidebar: View {
     }
 
     private var phoneTabs: [FileListPhoneTab<SidebarChoice>] {
-        availablePanels.map { panel in FileListPhoneTab(choice: .panel(panel), title: panel.phoneTabTitle, systemImage: panel.phoneTabSystemImage) }
+        availablePanels.map { panel in FileListPhoneTab(choice: .panel(panel), panel: panel) }
             + pickerPluginViews.map { view in
                 FileListPhoneTab(choice: .pluginView(view.id), title: view.title, systemImage: CommunityPluginViewSymbol.systemImage(forIcon: view.icon))
             }
@@ -924,9 +924,9 @@ private struct VaultEntryRow: View, Equatable {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(entry.path.name)
-        .accessibilityValue(isExpanded.wrappedValue ? "Expanded" : "Collapsed")
-        .accessibilityHint("Folder")
+        .modifier(FolderRowAccessibility(name: entry.path.name, isExpanded: isExpanded.wrappedValue) {
+            withAnimation(GraphiteMotion.animation(for: .control)) { isExpanded.wrappedValue.toggle() }
+        })
         .contextMenu { VaultEntryMenu(entry: entry, workspace: workspace, requestCreation: requestCreation) }
         // Items of the tree move into the folder; files from other apps are copied into it.
         .modifier(LibraryDropDestination(folder: entry.path, actions: LibraryDropActions(receive: workspace.receiveDrop), isTargeted: Binding {
@@ -1035,7 +1035,9 @@ struct FileTreeRowLabel<Marker: View, Title: View>: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            marker.frame(width: Self.markerWidth)
+            // Decoration: a folder's chevron, left alone, was read by its symbol's default name, "Forward"; the folder's row
+            // says whether it is open (`FolderRowAccessibility`).
+            marker.frame(width: Self.markerWidth).accessibilityHidden(true)
             // File and folder names are content, so they take the vault's interface font.
             title.interfaceFont(.body)
             Spacer(minLength: 0)

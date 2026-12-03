@@ -205,11 +205,22 @@ extension View {
     /// it, as Finder's and Mail's sidebars do: the bars' material is opaque there, and drew
     /// a white box behind the sidebar's picker, up under the toolbar, and a white band
     /// under the vault switcher.
-    func sidebarBar<Bar: View>(edge: VerticalEdge, spacing: CGFloat? = 0, @ViewBuilder content: () -> Bar) -> some View {
+    ///
+    /// - Parameter fadesRowsUnderTheBar: On the iPhone's file list the bar's controls are glass capsules on the page, and
+    ///   the system's soft scroll edge effect fades the rows under them, as in Notes and Mail; the bars' material drew a grey
+    ///   band behind the capsules (iPhone review, 2026-12-03).
+    @ViewBuilder
+    func sidebarBar<Bar: View>(edge: VerticalEdge, spacing: CGFloat? = 0, fadesRowsUnderTheBar: Bool = false,
+                               @ViewBuilder content: () -> Bar) -> some View {
         #if os(macOS)
         safeAreaBar(edge: edge, spacing: spacing, content: content)
         #else
-        safeAreaInset(edge: edge, spacing: spacing) { content().background(.bar) }
+        if fadesRowsUnderTheBar {
+            safeAreaBar(edge: edge, spacing: spacing, content: content)
+                .scrollEdgeEffectStyle(.soft, for: edge == .top ? .top : .bottom)
+        } else {
+            safeAreaInset(edge: edge, spacing: spacing) { content().background(.bar) }
+        }
         #endif
     }
 

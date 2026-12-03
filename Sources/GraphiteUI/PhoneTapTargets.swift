@@ -6,8 +6,8 @@
  *              fold chevron take a tap a little outside their drawing, and a ticked checkbox sends out a ring.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
 import CoreGraphics
@@ -23,11 +23,20 @@ enum PhoneTapTargets {
     static let checkboxTrailingReach: CGFloat = 4
     /// How far a tap beside a link may land and still follow it, on either side.
     static let linkSideReach: CGFloat = 6
+    /// The side of a fold chevron's button, which draws the chevron at 11 points inside it.
+    static let chevronButtonSide: CGFloat = 28
     /// How far a fold chevron's area reaches: into the margin before it, above and below, and
-    /// only two points towards the heading's text.
-    static let chevronLeadingReach: CGFloat = 12
+    /// only two points towards the heading's text. With the button's own side they add up to `minimumSide` both ways: with
+    /// 12 before it the area was 42 points wide.
+    static let chevronLeadingReach: CGFloat = 14
     static let chevronVerticalReach: CGFloat = 8
     static let chevronTrailingReach: CGFloat = 2
+
+    /// The size of the area that takes a tap for a fold chevron, button and reaches together.
+    static var chevronAreaSize: CGSize {
+        CGSize(width: chevronButtonSide + chevronLeadingReach + chevronTrailingReach,
+               height: chevronButtonSide + 2 * chevronVerticalReach)
+    }
 
     /// The area that takes a tap for a checkbox drawn in `drawn`: at least `minimumSide` tall,
     /// reaching into the margin before it.
