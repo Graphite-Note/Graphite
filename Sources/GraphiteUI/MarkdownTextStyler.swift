@@ -549,9 +549,10 @@ struct MarkdownTextStyler {
     private func apply(_ spans: [MarkdownStyleSpan], within restyledRanges: [NSRange], to textStorage: NSTextStorage, source: NSString,
                        revealedMarkup: RevealedMarkup?, fonts: MarkdownStyleFonts) {
         let isLivePreview = configuration.mode == .livePreview
-        // A task's checkbox replaces its list bullet, as in Obsidian.
-        let taskLineStarts = drawsConcealedReplacements
-            ? Set(spans.filter { span in span.style == .taskMarker && Self.replacement(for: span, in: source) != nil }.map { span in source.lineRange(for: span.range).location })
+        // A task's checkbox replaces its list bullet, as in Obsidian: the bullet right before it,
+        // not one of a list the task is nested in on the same line (`- - [ ] x`).
+        let checkboxStarts = drawsConcealedReplacements
+            ? Set(spans.filter { span in span.style == .taskMarker && Self.replacement(for: span, in: source) != nil }.map(\.range.location))
             : []
         for span in spans where span.range.length > 0 && NSMaxRange(span.range) <= source.length {
             let isSpanShown = shows(span, revealedMarkup: revealedMarkup)
@@ -567,7 +568,7 @@ struct MarkdownTextStyler {
                 }
                 apply(span.style, to: textStorage, range: piece, fonts: fonts)
                 guard drawsConcealedReplacements, !isSpanShown, isWholeSpan, let replacement = Self.replacement(for: span, in: source) else { continue }
-                if replacement == .bullet && taskLineStarts.contains(source.lineRange(for: span.range).location) {
+                if replacement == .bullet && !checkboxStarts.isEmpty && checkboxStarts.contains(Self.locationAfterSpacing(span.range, in: source)) {
                     conceal(span.range, in: textStorage)
                 } else {
                     replace(span.range, with: replacement, in: textStorage, baseFont: fonts.baseFont)
@@ -803,6 +804,13 @@ struct MarkdownTextStyler {
         return source.length
     }
 
+    /// Where the text after `range` starts again past its spaces and tabs.
+    private static func locationAfterSpacing(_ range: NSRange, in source: NSString) -> Int {
+        var location = NSMaxRange(range)
+        while location < source.length, [0x20, 0x09].contains(source.character(at: location)) { location += 1 }
+        return location
+    }
+
     private static func isBlank(_ lineRange: NSRange, in source: NSString) -> Bool {
         for location in lineRange.location..<NSMaxRange(lineRange) {
             guard let scalar = Unicode.Scalar(source.character(at: location)), CharacterSet.whitespacesAndNewlines.contains(scalar) else { return false }
@@ -1013,6 +1021,10 @@ struct MarkdownTextStyler {
             textStorage.addAttribute(.font, value: fonts.headingFont(level: level), range: range)
             if let headingColor = theme?.headingColors[min(max(level, 1), 6) - 1] { textStorage.addAttribute(.foregroundColor, value: headingColor, range: range) }
             if let ornament = headingOrnament(level: level) { textStorage.addAttribute(ConcealedReplacement.headingOrnamentKey, value: ornament, range: range) }
+            #if canImport(UIKit)
+            // VoiceOver's Headings rotor moves between the text view's heading runs by this level.
+            textStorage.addAttribute(.accessibilityTextHeadingLevel, value: level, range: range)
+            #endif
         case .syntaxMarker, .concealableMarker, .horizontalRule:
             textStorage.addAttribute(.foregroundColor, value: markerColor, range: range)
         case .strong:
@@ -1063,7 +1075,9 @@ struct MarkdownTextStyler {
         case .listMarker, .taskMarker:
             textStorage.addAttribute(.foregroundColor, value: mutedColor, range: range)
         case .quote:
-            textStorage.addAttribute(.foregroundColor, value: mutedColor, range: range)
+            // In the text's own color, as Obsidian draws quotes: the bar beside them marks them, and
+            // the muted grey read at about 3.4:1 on white, under the 4.5:1 body text needs.
+            textStorage.addAttribute(.foregroundColor, value: theme?.blockquoteColor ?? textColor, range: range)
             if let quoteBackground = theme?.blockquoteBackground { textStorage.addAttribute(ConcealedReplacement.quoteBackgroundKey, value: quoteBackground, range: range) }
         case .calloutTitle:
             textStorage.addAttribute(.foregroundColor, value: theme?.accent ?? accentColor, range: range)

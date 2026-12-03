@@ -3025,7 +3025,7 @@ struct ObsidianTableCellStyle: StructuredText.TableCellStyle {
 }
 
 struct ObsidianBlockQuoteStyle: StructuredText.BlockQuoteStyle {
-    /// The vault's theme: the bar's color and thickness, and the quote's muted text.
+    /// The vault's theme: the bar's color and thickness, and the quote's text.
     var theme: NoteThemeStyle? = nil
 
     func makeBody(configuration: Configuration) -> some View {
@@ -3034,7 +3034,8 @@ struct ObsidianBlockQuoteStyle: StructuredText.BlockQuoteStyle {
         HStack(spacing: 0) {
             RoundedRectangle(cornerRadius: barWidth / 2).fill(barStyle).frame(width: barWidth)
             configuration.label
-                .foregroundStyle(theme?.textMuted.map { color in AnyShapeStyle(Color(color)) } ?? AnyShapeStyle(.secondary))
+                // The text's own color, as in Obsidian and Live Preview; the bar marks the quote.
+                .foregroundStyle((theme?.blockquoteColor ?? theme?.textNormal).map { color in AnyShapeStyle(Color(color)) } ?? AnyShapeStyle(.primary))
                 .textual.padding(.horizontal, .fontScaled(0.9))
                 .textual.padding(.vertical, .fontScaled(theme?.blockquoteBackground == nil ? 0 : 0.5))
         }
