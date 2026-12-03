@@ -5,7 +5,7 @@
  * Description: The reading view's build and drawing of a note: properties, links, embeds, tasks, math and the rest.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 03/12/2026
  */
 
@@ -626,6 +626,21 @@ final class UiReadingViewTests: XCTestCase {
         // On "to", before the player.
         try await hosted.click(at: CGPoint(x: hosted.playerFrame.minX - 12, y: hosted.playerFrame.midY), until: { reveals.count > 0 })
         XCTAssertEqual(reveals.count, 1, "a click on the words shows the source")
+    }
+
+    /// A recording on this Mac needs no download, and a test run's player is muted and leaves the audio session
+    /// alone (`AudioOutputRoute`), while Play still starts it.
+    func testARecordingOnThisDeviceIsPlayedWithoutADownloadAndATestRunsPlayerIsMuted() async throws {
+        try write("", to: "du.mp3")
+        let recording = vault.appendingPathComponent("du.mp3")
+        XCTAssertFalse(EmbeddedMediaDownload.isNotDownloaded(recording))
+        XCTAssertFalse(EmbeddedMediaDownload.isNotDownloaded(vault.appendingPathComponent("missing.mp3")), "a file iCloud does not hold is not downloaded")
+        await EmbeddedMediaDownload.makeLocal(recording)
+        let playback = EmbeddedMediaPlayback(location: recording)
+        XCTAssertTrue(playback.player.isMuted)
+        playback.play()
+        XCTAssertNotEqual(playback.player.rate, 0, "Play starts the player")
+        playback.player.pause()
     }
 
     /// Live Preview's tables make the same player of an audio embed in a cell.

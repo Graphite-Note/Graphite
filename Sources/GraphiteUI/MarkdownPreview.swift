@@ -5,7 +5,7 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.85
+ * Version: 0.86
  * Date: 03/12/2026
  */
 
@@ -3640,26 +3640,30 @@ struct EmbeddedMediaPlayer: View {
     let location: URL
     @Environment(\.readingMediaPlayers) private var mediaPlayers
     @State private var playback: EmbeddedMediaPlayback?
-    @State private var posterImage: CGImage?
-    @State private var aspectRatio: CGFloat = 16 / 9
-    @State private var durationSeconds: Double?
-    /// False for a video the system cannot play, such as WebM.
-    @State private var isPlayable = true
-    /// The video the poster, length and shape above are of.
-    @State private var shownPosterLocation: URL?
+    /// The poster read for `loadedPosterLocation`.
+    @State private var loadedPoster: EmbeddedVideoPoster?
+    @State private var loadedPosterLocation: URL?
+    /// Play was pressed on a video only iCloud had, which is downloading.
+    @State private var isDownloading = false
+
+    /// The poster of this video: the one this view read, or until it has, the one read last for the file, so a view made
+    /// again has its picture and size in its first frame.
+    private var poster: EmbeddedVideoPoster? {
+        loadedPosterLocation == location ? loadedPoster : EmbeddedVideoPosters.shared.lastPoster(for: location)
+    }
 
     var body: some View {
         Group {
-            if isPlayable {
+            if poster?.availability != .unplayable {
                 ZStack {
                     Color.black
                     if let playback, playback.location == location {
                         VideoPlayer(player: playback.player)
                     } else {
-                        poster
+                        posterButton
                     }
                 }
-                .aspectRatio(aspectRatio, contentMode: .fit)
+                .aspectRatio(poster?.aspectRatio ?? EmbeddedVideoPoster.defaultAspectRatio, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.secondary.opacity(0.3)))
             } else {
@@ -3668,7 +3672,12 @@ struct EmbeddedMediaPlayer: View {
         }
         .task(id: location) {
             if playback?.location != location { playback = mediaPlayers?.existingPlayback(for: location) }
-            await loadPoster()
+            if loadedPosterLocation != location { isDownloading = false }
+            let readPoster = await EmbeddedVideoPosters.shared.poster(for: location)
+            // A run replaced by a newer one (another video, or the row shown again) leaves the newer run's values alone.
+            guard !Task.isCancelled else { return }
+            loadedPoster = readPoster
+            loadedPosterLocation = location
         }
         .onDisappear {
             // Outside reading view nothing keeps the player, so the video stops out of view.
@@ -3678,38 +3687,71 @@ struct EmbeddedMediaPlayer: View {
         }
     }
 
-    private var poster: some View {
+    private var posterButton: some View {
         Button {
-            let newPlayback = mediaPlayers?.playback(for: location) ?? EmbeddedMediaPlayback(location: location)
-            playback = newPlayback
-            newPlayback.player.play()
+            Task { await play() }
         } label: {
             ZStack {
-                if let posterImage {
-                    Image(decorative: posterImage, scale: 1).resizable().aspectRatio(contentMode: .fit)
+                if let image = poster?.image {
+                    Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: .fit)
                 }
-                Image(systemName: "play.fill")
-                    .font(.system(size: 26, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 64, height: 64).background(.black.opacity(0.55), in: Circle())
+                Group {
+                    if isDownloading {
+                        ProgressView().controlSize(.large).tint(.white)
+                    } else {
+                        Image(systemName: poster?.availability == .inICloud ? "icloud.and.arrow.down" : "play.fill")
+                            .font(.system(size: 26, weight: .semibold)).foregroundStyle(.white)
+                    }
+                }
+                .frame(width: 64, height: 64).background(.black.opacity(0.55), in: Circle())
                 VStack {
                     Spacer()
-                    HStack(spacing: 8) {
-                        Text(location.lastPathComponent).lineLimit(1)
-                        Spacer()
-                        if let durationSeconds {
-                            Text(Duration.seconds(durationSeconds).formatted(.time(pattern: durationSeconds >= 3600 ? .hourMinuteSecond : .minuteSecond)))
-                                .monospacedDigit()
-                        }
-                    }
-                    .font(.caption.weight(.medium)).foregroundStyle(.white)
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom))
+                    posterCaption
                 }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Play \(location.lastPathComponent)")
+        .disabled(isDownloading)
+        .accessibilityLabel(poster?.availability == .inICloud ? "Download and play \(location.lastPathComponent)" : "Play \(location.lastPathComponent)")
+    }
+
+    /// The file's name and its length, or where the file is while it is not on this device.
+    private var posterCaption: some View {
+        HStack(spacing: 8) {
+            Text(location.lastPathComponent).lineLimit(1)
+            Spacer()
+            if isDownloading {
+                Text("Downloading from iCloud…")
+            } else if poster?.availability == .inICloud {
+                Text("In iCloud")
+            } else if let durationSeconds = poster?.durationSeconds {
+                Text(Duration.seconds(durationSeconds).formatted(.time(pattern: durationSeconds >= 3600 ? .hourMinuteSecond : .minuteSecond)))
+                    .monospacedDigit()
+            }
+        }
+        .font(.caption.weight(.medium)).foregroundStyle(.white)
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom))
+    }
+
+    /// Plays the video, downloading it from iCloud first when only iCloud has it.
+    private func play() async {
+        let playedLocation = location
+        if EmbeddedMediaDownload.isNotDownloaded(playedLocation) {
+            isDownloading = true
+            await EmbeddedMediaDownload.makeLocal(playedLocation)
+            let readPoster = await EmbeddedVideoPosters.shared.poster(for: playedLocation)
+            // The row may show another video by now.
+            guard playedLocation == location else { return }
+            isDownloading = false
+            loadedPoster = readPoster
+            loadedPosterLocation = playedLocation
+            guard readPoster.availability == .playable else { return }
+        }
+        let newPlayback = mediaPlayers?.playback(for: playedLocation) ?? EmbeddedMediaPlayback(location: playedLocation)
+        playback = newPlayback
+        newPlayback.play()
     }
 
     /// Shown instead of a play button that could not play; the file can still be opened
@@ -3723,42 +3765,6 @@ struct EmbeddedMediaPlayer: View {
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
-    }
-
-    private func loadPoster() async {
-        // The row may now show another video: nothing of the one before stays on it while this one loads.
-        if shownPosterLocation != location {
-            posterImage = nil; durationSeconds = nil; aspectRatio = 16 / 9; isPlayable = true
-        }
-        let asset = AVURLAsset(url: location)
-        if let isPlayable = try? await asset.load(.isPlayable), !isPlayable {
-            guard !Task.isCancelled else { return }
-            self.isPlayable = false
-            shownPosterLocation = location
-            return
-        }
-        var loadedDuration: Double?
-        if let duration = try? await asset.load(.duration), duration.seconds.isFinite { loadedDuration = duration.seconds }
-        var loadedAspectRatio: CGFloat = 16 / 9
-        if let track = try? await asset.loadTracks(withMediaType: .video).first,
-           let (naturalSize, transform) = try? await track.load(.naturalSize, .preferredTransform) {
-            let displayedSize = naturalSize.applying(transform)
-            if abs(displayedSize.height) > 0 { loadedAspectRatio = abs(displayedSize.width) / abs(displayedSize.height) }
-        }
-        let generator = AVAssetImageGenerator(asset: asset)
-        generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: 1600, height: 1600)
-        // A frame a little way in avoids the black or title frames recordings often start with.
-        let length = loadedDuration ?? 0
-        let posterTime = CMTime(seconds: min(length / 2, max(1, min(length * 0.05, 20))), preferredTimescale: 600)
-        let loadedPoster = try? await generator.image(at: posterTime).image
-        // A run replaced by a newer one (another video, or the row shown again) leaves the newer run's values alone.
-        guard !Task.isCancelled else { return }
-        isPlayable = true
-        durationSeconds = loadedDuration
-        aspectRatio = loadedAspectRatio
-        posterImage = loadedPoster
-        shownPosterLocation = location
     }
 }
 
@@ -3889,6 +3895,11 @@ struct EmbeddedAudioPlayer: View {
             let audioPlayback = playback?.location == location ? playback : nil
             // The row may now show another recording: the length and the end belong to the one before.
             if audioPlayback == nil { durationSeconds = 0; hasFinished = false }
+            // A recording iCloud has not brought to this device yet is downloaded before its player opens it.
+            if audioPlayback == nil, mediaPlayers?.existingPlayback(for: location) == nil {
+                await EmbeddedMediaDownload.makeLocal(location)
+                guard !Task.isCancelled else { return }
+            }
             let currentPlayback = audioPlayback ?? mediaPlayers?.existingPlayback(for: location) ?? EmbeddedMediaPlayback(location: location)
             playback = currentPlayback
             let audioPlayer = currentPlayback.player
@@ -3933,8 +3944,7 @@ struct EmbeddedAudioPlayer: View {
             if hasFinished || (durationSeconds > 0 && player.currentTime().seconds >= durationSeconds - Self.endToleranceSeconds) {
                 player.seek(to: .zero); elapsedSeconds = 0
             }
-            if let playback { mediaPlayers?.keep(playback) }
-            player.play()
+            if let playback { mediaPlayers?.keep(playback); playback.play() }
         }
         hasFinished = false
         isPlaying.toggle()
