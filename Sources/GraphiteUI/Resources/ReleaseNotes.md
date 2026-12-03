@@ -2,6 +2,15 @@
 
 ## 1.0.3
 
+### 2026-12-03 14:54
+
+- Changed [iPhone]: Writing tools like Obsidian 1.16's: the bar above the keyboard holds Attach, Commands, Link to Note, Undo, Redo, Aa and a button that shows the block you're in, and it never scrolls; × hides the keyboard.
+- Added [iPhone]: Aa swaps the keyboard for a formatting panel: headings H1 to H5 and Body, bold, italic, strikethrough, code, highlight, text colour, lists, indent, links, math and footnotes, with Delete and Return at hand.
+- Added [iPhone]: The block button opens a pad to move and indent lines, add lists, code, quotes, callouts, drawings, math, files and tables, and move the cursor; its A button selects text by moving each end. In a table it offers the table's rows and columns.
+- Changed [iPhone]: Settings › Editor › Keyboard Bar is gone, since the bar no longer changes.
+- Fixed: Audio embedded in table cells and sentences shows a play button and plays in place, as in Obsidian.
+- Fixed: A list item whose text wraps keeps its bullet on the first line in Live Preview.
+
 ### 2026-12-02 18:57
 
 - Fixed [iPhone]: Going Back to the file list closes the note or picture you leave, so it no longer opens at every launch or comes back when you go Back from the next note.
