@@ -8,8 +8,8 @@
  *              under the first (issue #102).
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 12/11/2026
+ * Version: 0.4
+ * Date: 03/12/2026
  */
 
 import XCTest
@@ -557,6 +557,17 @@ final class UiLivePreviewImageLineTests: XCTestCase {
         XCTAssertLessThanOrEqual(bulletRows.max() ?? 0, 4 + 100)
     }
 
+    /// A list item whose words wrap, an audio player among them, has its bullet on its first line, not its last.
+    func testABulletBesideWrappedWordsStandsOnTheirFirstLine() throws {
+        let line = "- Listen to ![[du.mp3]] and then say the whole sentence again, slowly and clearly, twice over."
+        let markerWidth = bulletMarkerWidth()
+        let rendered = try firstFrame(of: line, width: 320)
+        XCTAssertGreaterThan(rendered.height, 90, "The words wrap onto several lines.")
+        let bulletRows = try drawnRows(of: rendered, leftOf: markerWidth - 1)
+        XCTAssertFalse(bulletRows.isEmpty, "The bullet is drawn.")
+        XCTAssertLessThan(bulletRows.max() ?? .max, 50, "The bullet is on the first line: \(bulletRows) in \(rendered.height)")
+    }
+
     func testANumberedItemsPicturesWrapUnderTheFirstPictureNotUnderTheNumber() async throws {
         try writeRedImage(named: "First.png")
         try writeRedImage(named: "Second.png")
@@ -624,5 +635,22 @@ final class UiLivePreviewImageLineTests: XCTestCase {
         }
         // A single image alone on its line is still an embed block of its own.
         guard case .embed = LivePreviewBlockScanner.blocks(in: "![[a.png|200]]" as NSString).first?.kind else { return XCTFail("A lone image is an embed block.") }
+    }
+
+    /// Audio among a line's words is a player, as Obsidian draws it: the line is drawn, the embed kept inside its
+    /// text, which the renderer draws as a player among the words. Audio alone on its line stays the block player.
+    func testALineWithAudioAmongItsWordsIsDrawnWithTheAudioInItsText() throws {
+        XCTAssertEqual(try imageLinePieces("Listen to ![[du.mp3]] and repeat it."), [.text("Listen to ![[du.mp3]] and repeat it.")])
+        XCTAssertEqual(try imageLinePieces("Say ![](Audio/ich%20hd.MP3) twice"), [.text("Say ![](Audio/ich%20hd.MP3) twice")])
+        let mixed = try imageLinePieces("![[a.png|100]] then ![[b.m4a]] and ![[c.png|100]]")
+        XCTAssertEqual(images(in: mixed).map(\.target), ["a.png", "c.png"])
+        XCTAssertEqual(mixed.compactMap { piece in if case .text(let text) = piece { text } else { nil } }, ["then ![[b.m4a]] and"])
+        XCTAssertEqual(try imageLinePieces("- Listen to ![[du.mp3]]").first, .listMarker(ImageLineListMarker(indentation: "", marker: "-", spacing: " ")))
+        for line in ["> Listen to ![[du.mp3]]", "## Listen ![[du.mp3]]", "Code `![[du.mp3]]` only", "Web ![](https://example.com/du.mp3) audio",
+                     "A video ![[clip.mp4]] here", "| ![[du.mp3]] |"] {
+            let blocks = LivePreviewBlockScanner.blocks(in: line as NSString)
+            XCTAssertFalse(blocks.contains { block in if case .imageLine = block.kind { true } else { false } }, line)
+        }
+        guard case .embed = LivePreviewBlockScanner.blocks(in: "![[du.mp3]]" as NSString).first?.kind else { return XCTFail("Audio alone is an embed block.") }
     }
 }

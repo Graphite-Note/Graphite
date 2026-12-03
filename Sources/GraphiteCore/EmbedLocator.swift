@@ -6,8 +6,8 @@
  *              the pictures of a line or list item that shows images among its text.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 16/11/2026
+ * Version: 0.9
+ * Date: 03/12/2026
  */
 
 import Foundation
@@ -45,8 +45,10 @@ public enum EmbedLocator {
     /// `![[a.jpg|200]] ![[b.jpg|200]]` or `See ![alt|120](a.png) here`. Obsidian draws such
     /// a line as its text with the pictures side by side at their sizes, and a PDF as its
     /// viewer: two PDFs on one line were left as link text (HUNT-351). A web image, a note or
-    /// any other file embedded in the line stays text, and so does an embed in code. Nil when
-    /// the line embeds no image or PDF.
+    /// any other file embedded in the line stays text, and so does an embed in code. An audio
+    /// file stays in the text too, which draws it as a player among the words, as Obsidian
+    /// does: a line embedding one is drawn as well. Nil when the line embeds no image, PDF or
+    /// audio file.
     static func imageLinePieces(onLine line: String) -> [ImageLinePiece]? {
         guard line.contains("![") else { return nil }
         let source = line as NSString
@@ -56,18 +58,21 @@ public enum EmbedLocator {
             .map(\.range).filter { range in !codeRanges.intersects(range) }.sorted { leftRange, rightRange in leftRange.location < rightRange.location }
         var pieces: [ImageLinePiece] = []
         var textStart = 0
+        var embedsAudio = false
         func appendText(upTo end: Int) {
             let text = source.substring(with: NSRange(location: textStart, length: end - textStart)).trimmingCharacters(in: .whitespaces)
             if !text.isEmpty { pieces.append(.text(text)) }
         }
         for embedRange in embedRanges where embedRange.location >= textStart {
-            guard let embed = embed(at: embedRange.location + 1, in: source), embed.range == embedRange, !embed.isRemoteImage,
-                  [.image, .pdf].contains(DocumentKind(fileExtension: (WikiLinkResolver.pathPart(embed.target) as NSString).pathExtension)) else { continue }
+            guard let embed = embed(at: embedRange.location + 1, in: source), embed.range == embedRange, !embed.isRemoteImage else { continue }
+            let fileExtension = (WikiLinkResolver.pathPart(embed.target) as NSString).pathExtension.lowercased()
+            embedsAudio = embedsAudio || DocumentKind.audioFileExtensions.contains(fileExtension)
+            guard [.image, .pdf].contains(DocumentKind(fileExtension: fileExtension)) else { continue }
             appendText(upTo: embedRange.location)
             pieces.append(.image(embed))
             textStart = NSMaxRange(embedRange)
         }
-        guard textStart > 0 else { return nil }
+        guard textStart > 0 || embedsAudio else { return nil }
         appendText(upTo: source.length)
         return pieces
     }
@@ -134,7 +139,7 @@ public enum ImageLinePiece: Equatable, Sendable {
     /// The bullet or number of a list item whose text shows images; when there is one, it is
     /// the first piece.
     case listMarker(ImageLineListMarker)
-    /// Text between pictures, drawn as Markdown.
+    /// Text between pictures, drawn as Markdown; an audio file embedded in it is a player.
     case text(String)
     /// An image of the vault, or a PDF, which is shown as its viewer; its range counted in the line.
     case image(EmbedReference)

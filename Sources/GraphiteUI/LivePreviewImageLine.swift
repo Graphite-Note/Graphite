@@ -7,8 +7,8 @@
  *              item's bullet or number before them.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 16/11/2026
+ * Version: 0.4
+ * Date: 03/12/2026
  */
 
 import SwiftUI
@@ -41,7 +41,10 @@ struct LivePreviewImageLineView: View {
         } else if case .listMarker(let marker)? = pieces.first {
             HStack(alignment: .imageLineFirstRowBottom, spacing: 0) {
                 ImageLineListMarkerView(marker: marker, environment: environment)
-                    .alignmentGuide(.imageLineFirstRowBottom) { dimensions in dimensions[.bottom] }
+                    // Beside text, as a wrapped sentence with an audio player, the marker stands on its first line.
+                    .alignmentGuide(.imageLineFirstRowBottom) { dimensions in
+                        startsWithText(pieces.dropFirst()) ? dimensions[.firstTextBaseline] : dimensions[.bottom]
+                    }
                     .contentShape(Rectangle())
                     .onTapGesture(perform: revealSource)
                 flow(of: Array(pieces.dropFirst()))
@@ -49,6 +52,10 @@ struct LivePreviewImageLineView: View {
         } else {
             flow(of: pieces)
         }
+    }
+
+    private func startsWithText(_ pieces: ArraySlice<ImageLinePiece>) -> Bool {
+        if case .text? = pieces.first { true } else { false }
     }
 
     /// A grid tile that looks its embed up in the vault, as the line's embeds do.
@@ -207,6 +214,10 @@ struct ImageLineFlowLayout: Layout {
     /// layout's own edges.
     func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
         guard guide == .imageLineFirstRowBottom, let firstFrame = rows(of: subviews, availableWidth: bounds.width).frames.first else { return nil }
+        // Text first, the guide is its first line's baseline, which a list marker beside it stands on.
+        if let firstSubview = subviews.first, case .text = firstSubview[ImageLinePieceSizing.self] {
+            return bounds.minY + firstFrame.minY + firstSubview.dimensions(in: ProposedViewSize(firstFrame.size))[.firstTextBaseline]
+        }
         return bounds.minY + firstFrame.maxY
     }
 

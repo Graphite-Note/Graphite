@@ -5,8 +5,8 @@
  * Description: Finds the regions of note source that Live Preview draws as rendered blocks.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.21
- * Date: 02/12/2026
+ * Version: 0.22
+ * Date: 03/12/2026
  */
 
 import Foundation
@@ -19,8 +19,8 @@ public struct LivePreviewBlock: Equatable, Sendable {
         case table
         case mathBlock
         case embed(EmbedReference)
-        /// A paragraph line that shows images among its text, or several images side by side,
-        /// as `![[a.jpg|200]] ![[b.jpg|200]]`: its pieces in order.
+        /// A paragraph line that shows images or audio players among its text, or several images
+        /// side by side, as `![[a.jpg|200]] ![[b.jpg|200]]`: its pieces in order.
         case imageLine([ImageLinePiece])
         case baseDefinition(String)
         case horizontalRule

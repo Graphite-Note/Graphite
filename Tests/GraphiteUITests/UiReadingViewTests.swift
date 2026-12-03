@@ -5,7 +5,7 @@
  * Description: The reading view's build and drawing of a note: properties, links, embeds, tasks, math and the rest.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 03/12/2026
  */
 
@@ -576,11 +576,18 @@ final class UiReadingViewTests: XCTestCase {
         let markdown = "| Word | Swiss |\n| --- | --- |\n| du | ![du.mp3](\(GraphiteOpenLink.markdownDestination(recording))) \(text) |\n"
         tableEditor?.update(source: markdown, textSize: 17,
                             sourceEditing: RenderedBlockSourceEditing(replaceSource: { _, _ in }, setIsEditingInView: { _, _ in }))
+        let note = ObsidianMarkdownText(markdown: markdown, root: vault, textSize: 17, navigate: { _, _ in }, scrollToHeading: { _ in })
+            .environment(\.livePreviewTableEditor, tableEditor)
+        return hostedAudio(note, recording: recording)
+    }
+
+    /// `content` with the media players and the block's coordinate space, hosted in a window
+    /// that takes clicks, recording where its audio player is drawn.
+    private func hostedAudio(_ content: some View, recording: URL) -> HostedAudioTable {
         let players = ReadingMediaPlayers()
         let recorder = InlinePlayerFrameRecorder()
-        let note = ObsidianMarkdownText(markdown: markdown, root: vault, textSize: 17, navigate: { _, _ in }, scrollToHeading: { _ in })
+        let note = content
             .environment(\.readingMediaPlayers, players)
-            .environment(\.livePreviewTableEditor, tableEditor)
             .overlayPreferenceValue(TableCellControlFrame.Key.self) { frames in
                 let _ = MainActor.assumeIsolated { recorder.frames = frames }
                 Color.clear.allowsHitTesting(false)
@@ -595,7 +602,33 @@ final class UiReadingViewTests: XCTestCase {
         return HostedAudioTable(window: window, hostingView: hostingView, recording: recording, players: players, recorder: recorder)
     }
 
-    /// Live Preview's tables make the same player of an audio embed in a cell.    /// Live Preview's tables make the same player of an audio embed in a cell.
+    /// In Live Preview a line with an audio file among its words is drawn as reading view draws it, the player
+    /// among the words, while the cursor is elsewhere: a click on the player plays it, and one on the words shows
+    /// the line's source.
+    func testInLivePreviewALineWithAudioAmongItsWordsPlaysInPlaceAndAClickOnTheWordsShowsItsSource() async throws {
+        try write("", to: "du.mp3")
+        let recording = vault.appendingPathComponent("du.mp3")
+        let line = "Listen to ![[du.mp3]] and repeat it."
+        let block = try XCTUnwrap(LivePreviewBlockScanner.blocks(in: line as NSString).first)
+        XCTAssertEqual(block.kind, .imageLine([.text(line)]), "the line is drawn, its audio inside its text")
+        let environment = LivePreviewEnvironment(root: vault, textSize: 17, colorsEnabled: true, paletteHexByName: [:], drawingVersion: 0,
+                                                 resolve: { target, _ in try? VaultPath(target) }, open: { _ in }, follow: { _, _ in },
+                                                 updateProperties: nil)
+        let reveals = RevealCounter()
+        let view = LivePreviewWidgetView(block: block, environment: environment, revealSource: { reveals.count += 1 }, reportHeight: { _ in })
+        let hosted = hostedAudio(view, recording: recording)
+        defer { hosted.close() }
+        try await hosted.click(at: hosted.playButtonPoint, until: { hosted.players.existingPlayback(for: recording) != nil })
+        XCTAssertNotNil(hosted.players.existingPlayback(for: recording), "the click reached the Play button")
+        XCTAssertEqual(reveals.count, 0, "the click on the player leaves the line drawn")
+        hosted.players.existingPlayback(for: recording)?.player.pause()
+
+        // On "to", before the player.
+        try await hosted.click(at: CGPoint(x: hosted.playerFrame.minX - 12, y: hosted.playerFrame.midY), until: { reveals.count > 0 })
+        XCTAssertEqual(reveals.count, 1, "a click on the words shows the source")
+    }
+
+    /// Live Preview's tables make the same player of an audio embed in a cell.
     func testLivePreviewMakesAPlayerOfAnAudioEmbedInATableCell() async throws {
         let environment = LivePreviewEnvironment(root: vault, textSize: 17, colorsEnabled: true, paletteHexByName: [:], drawingVersion: 0,
                                                  resolve: { _, _ in try? VaultPath("Audio/a1l1-ch-pron-du.mp3") }, open: { _ in }, follow: { _, _ in },
@@ -725,6 +758,12 @@ private final class TableCellFrameRecorder {
 
 private final class InlinePlayerFrameRecorder {
     var frames: [CGRect] = []
+}
+
+/// How many times a rendered line asked to show its source.
+@MainActor
+private final class RevealCounter {
+    var count = 0
 }
 
 /// A table holding an audio player, in a window that takes clicks.
