@@ -5,8 +5,8 @@
  * Description: Linked and unlinked mentions of a note, and turning a mention into a link.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 21/11/2026
+ * Version: 0.6
+ * Date: 03/12/2026
  */
 
 import Foundation
@@ -26,8 +26,15 @@ extension WorkspaceModel {
     /// At most this many notes are read for either list, so a much-linked note stays quick.
     private static var maximumMentioningNotes: Int { 200 }
 
-    /// The note's name and aliases, the words that can name it.
-    func mentionNames(of note: VaultPath, text: String) -> [String] {
+    /// The note's name and aliases, the words that can name it, read away from the main thread: the aliases come
+    /// from parsing the whole note, which took 14 ms of the main thread in the simulator each time a long note opened
+    /// while Backlinks was the panel chosen, shown or not (2026-12-03).
+    nonisolated static func mentionNames(of note: VaultPath, text: String) async -> [String] {
+        await Task.detached { names(of: note, inText: text) }.value
+    }
+
+    /// The note's name and aliases, read where this is called.
+    nonisolated static func names(of note: VaultPath, inText text: String) -> [String] {
         let aliases = (try? MarkdownSemantics.parse(text).aliases) ?? []
         return [note.stem] + aliases.filter { alias in !alias.trimmingCharacters(in: .whitespaces).isEmpty }
     }

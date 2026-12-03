@@ -2,16 +2,17 @@
  * File: NoteLinksInspectorPartsTests.swift
  * ----------------------------------------
  * Layer: Tests
- * Description: The right sidebar reads a note's outline, links, tags and footnotes away from the main thread, as it
- *              does at every switch to another note.
+ * Description: The right sidebar reads a note's outline, links, tags, footnotes and mention names away from the main
+ *              thread, as it does at every switch to another note.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
 import XCTest
 import Foundation
+import GraphiteCore
 import Synchronization
 @testable import GraphiteUI
 
@@ -46,5 +47,20 @@ final class NoteLinksInspectorPartsTests: XCTestCase {
         XCTAssertEqual(parts.tags, ["course/vlsi"])
         XCTAssertEqual(parts.footnotes.count, 1)
         XCTAssertEqual(parts.outline.map(\.level), [1, 2])
+    }
+
+    /// Backlinks' lists of mentions look for the note's name and its aliases, which since 2026-12-03 are read in a
+    /// detached task too: parsing a long note for them took 14 ms of the main thread at each opening.
+    @MainActor
+    func testTheMentionNamesAreTheNotesNameAndItsAliasesWithoutBlankOnes() async throws {
+        let text = """
+            ---
+            aliases: [Lecture one, "  ", VLSI]
+            ---
+            # Lecture
+            """
+        let names = await WorkspaceModel.mentionNames(of: try VaultPath("Courses/Lecture 1.md"), text: text)
+        XCTAssertEqual(names, ["Lecture 1", "Lecture one", "VLSI"])
+        XCTAssertEqual(WorkspaceModel.names(of: try VaultPath("Plain.md"), inText: "No properties."), ["Plain"])
     }
 }
