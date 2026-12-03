@@ -2,7 +2,8 @@
  * File: KeyboardFormatPanel.swift
  * -------------------------------
  * Layer: UI
- * Description: The iPhone's Aa panel, the first page of the writing panels: headings H1 to H5 and Body, the inline
+ * Description: The iPhone's Aa panel, the first page of the writing panels: headings H1 to H5 and Body (in a maths span the
+ *              maths symbols), the inline
  *              marks, Highlight and the text's colour, the lists with Outdent and Indent, Link, Embed, Math and
  *              Footnote, Delete and Return, each filled where it applies at the cursor.
  *
@@ -17,7 +18,8 @@ import GraphiteCore
 
 /// The Aa panel, laid out as Obsidian 1.16's: four rows of 40-point keys centred in the panel. Row one names the line's
 /// level (H6 is still typed as `######`); row two the marks, then Highlight with the text's colour and the colour it
-/// writes; row three the lists, their indentation and Delete; row four links, embeds, math, footnotes and Return.
+/// writes; row three the lists, their indentation and Delete; row four links, embeds, math, footnotes and Return. In a
+/// maths span row one holds the maths symbols instead (`KeyboardMathSymbolRow`).
 final class KeyboardFormatPanel: UIView {
     private weak var owner: PhoneKeyboardBar?
     /// Body is level 0.
@@ -30,6 +32,9 @@ final class KeyboardFormatPanel: UIView {
     private var textColorKey: KeyboardPanelKey!
     private var colorDotKey: KeyboardPanelKey!
     private let textColorBar = UIView()
+    /// Row one's two faces: the headings, and in a maths span the maths symbols (`KeyboardMathSymbolRow`).
+    private var headingsRow: UIStackView?
+    private var mathSymbolRow: KeyboardMathSymbolRow?
     private var shownState: KeyboardPanelState?
 
     static let headingLevels = 1...5
@@ -38,7 +43,7 @@ final class KeyboardFormatPanel: UIView {
         self.owner = owner
         super.init(frame: .zero)
         configureTextColorKeys()
-        let rows = KeyboardPanelRowStack(arrangedSubviews: [headingsRow(), marksRow(), listsRow(), insertionsRow()])
+        let rows = KeyboardPanelRowStack(arrangedSubviews: [headingsOrMathSymbolsRow(), marksRow(), listsRow(), insertionsRow()])
         rows.axis = .vertical
         rows.distribution = .fillEqually
         rows.spacing = KeyboardPanelMetrics.rowGap
@@ -70,12 +75,35 @@ final class KeyboardFormatPanel: UIView {
         indentKey?.isEnabled = selection.lineMoves.contains(.right)
         linkKey?.isApplied = selection.link != nil
         textColorKey.isApplied = selection.textColorHex != nil
-        textColorKey.accessibilityValue = selection.textColorHex == nil ? nil : "Coloured"
+        textColorKey.accessibilityValue = selection.textColorHex == nil ? nil : "Colored"
+        // Inside maths the headings give way to the maths symbols, which mean nothing anywhere else.
+        let isInMath = selection.marks.contains(.inlineMath)
+        mathSymbolRow?.isHidden = !isInMath
+        headingsRow?.isHidden = isInMath
     }
 
     // MARK: Rows
 
-    private func headingsRow() -> UIStackView {
+    /// Row one: the headings, with the maths symbols on top of them, shown instead while the cursor is in a maths span.
+    private func headingsOrMathSymbolsRow() -> UIView {
+        let container = UIView()
+        let headings = makeHeadingsRow()
+        let symbols = KeyboardMathSymbolRow { [weak self] symbol in self?.owner?.perform(.insertMath(symbol), changesText: true) }
+        symbols.isHidden = true
+        headingsRow = headings
+        mathSymbolRow = symbols
+        for row in [headings, symbols] as [UIView] {
+            row.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(row)
+            NSLayoutConstraint.activate([
+                row.leadingAnchor.constraint(equalTo: container.leadingAnchor), row.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+                row.topAnchor.constraint(equalTo: container.topAnchor), row.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            ])
+        }
+        return container
+    }
+
+    private func makeHeadingsRow() -> UIStackView {
         // Each level a little smaller than the one above, as the headings are in the note.
         let sizes: [Int: (size: CGFloat, weight: UIFont.Weight)] = [1: (19, .bold), 2: (18, .bold), 3: (16, .semibold), 4: (15, .semibold), 5: (13, .semibold)]
         var parts: [KeyboardPanelRow.Part] = Self.headingLevels.map { level in
@@ -161,8 +189,8 @@ final class KeyboardFormatPanel: UIView {
     /// feature is off.
     private func configureTextColorKeys() {
         let hasColors = !(owner?.textColors ?? []).isEmpty
-        textColorKey = KeyboardPanelKey(.symbol("character"), label: "Text Colour", shape: .inGroup) { [weak self] in self?.owner?.toggleTextColor() }
-        textColorKey.accessibilityHint = hasColors ? "Colours the selection or the word, or takes its colour away." : "Turn on Colors in Settings to use it."
+        textColorKey = KeyboardPanelKey(.symbol("character"), label: "Text Color", shape: .inGroup) { [weak self] in self?.owner?.toggleTextColor() }
+        textColorKey.accessibilityHint = hasColors ? "Colors the selection or the word, or takes its color away." : "Turn on Colors in Settings to use it."
         textColorBar.isUserInteractionEnabled = false
         textColorBar.layer.cornerRadius = 1.5
         textColorBar.translatesAutoresizingMaskIntoConstraints = false
@@ -172,11 +200,11 @@ final class KeyboardFormatPanel: UIView {
             textColorBar.centerYAnchor.constraint(equalTo: textColorKey.centerYAnchor, constant: KeyboardPanelMetrics.scaled(10)),
             textColorBar.widthAnchor.constraint(equalToConstant: KeyboardPanelMetrics.scaled(13)), textColorBar.heightAnchor.constraint(equalToConstant: 3),
         ])
-        colorDotKey = KeyboardPanelKey(.symbol("circle.fill"), label: "Text Colour Choice", shape: .inGroup) {}
+        colorDotKey = KeyboardPanelKey(.symbol("circle.fill"), label: "Text Color Choice", shape: .inGroup) {}
         colorDotKey.accessibilityHint = textColorKey.accessibilityHint
         colorDotKey.showsMenuAsPrimaryAction = true
         colorDotKey.preferredMenuElementOrder = .fixed
-        colorDotKey.menu = UIMenu(title: "Text Colour", children: [UIDeferredMenuElement.uncached { [weak self] completion in
+        colorDotKey.menu = UIMenu(title: "Text Color", children: [UIDeferredMenuElement.uncached { [weak self] completion in
             completion(self?.textColorMenuItems() ?? [])
         }])
         textColorKey.isEnabled = hasColors
@@ -190,7 +218,7 @@ final class KeyboardFormatPanel: UIView {
         textColorBar.backgroundColor = swatch
         colorDotKey.tint = swatch
         colorDotKey.configuration?.image = UIImage(systemName: "circle.fill", withConfiguration: KeyboardPanelMetrics.symbolConfiguration(size: 17))
-        colorDotKey.accessibilityValue = color?.name.capitalized
+        colorDotKey.accessibilityValue = color?.displayName
     }
 
     /// The colour dot's menu (`TextColorMenu`): the colour the key writes ticked, Other Color…, Add to Favorites and Remove Color.

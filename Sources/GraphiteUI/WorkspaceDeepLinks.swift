@@ -53,7 +53,7 @@ extension WorkspaceModel {
         case .read(let file):
             let openedPath = await openLinkedFile(file)
             guard preferences.isEnabled(.readAloud) else {
-                errorMessage = "Read Aloud is turned off. Turn it on in Settings › Core Plugins."
+                errorMessage = "Read Aloud is turned off. Turn it on in \(SettingsDevice.corePluginsPath)."
                 return
             }
             // Only the file the link named is read, never the note that happened to be open.

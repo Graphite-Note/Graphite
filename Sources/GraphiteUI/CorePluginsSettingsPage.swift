@@ -38,7 +38,7 @@ struct CorePluginsSettingsPage: View {
                 } footer: { footer }
             }
         }
-        .navigationTitle("Core Plugins")
+        .navigationTitle(SettingsDevice.current.corePluginsName)
     }
 
     private var footer: some View {

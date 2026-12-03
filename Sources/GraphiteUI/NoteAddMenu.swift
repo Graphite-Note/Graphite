@@ -61,9 +61,17 @@ enum NoteAddMenuEntry: CaseIterable, Equatable {
         return [fromOutside, writtenIn].filter { section in !section.isEmpty }
     }
 
-    /// The item of the note's Insert menu that does what this entry does: the phone's `/` list
-    /// shows this entry, first, in its place.
-    var insertMenuTitle: String {
+    /// The item of the note's Insert menu that does what this entry does: the phone's `/` list shows this entry, first, in its
+    /// place. On a phone the item is named as the Add menu names it, so one action has one name wherever the person meets it
+    /// (the Add menu said Photos, Files and Drawing where Insert said Photo Library…, Attachment… and Draw: the iPhone review
+    /// of 2026-12-03); the iPad and the Mac keep the Insert menu's own names, with the ellipses their menus use.
+    @MainActor var insertMenuTitle: String { insertMenuTitle(on: .current) }
+
+    func insertMenuTitle(on device: SettingsDevice) -> String {
+        device == .phone ? title : desktopInsertMenuTitle
+    }
+
+    private var desktopInsertMenuTitle: String {
         switch self {
         case .photos: "Photo Library…"
         case .takePhoto: "Take Photo…"
@@ -100,7 +108,7 @@ enum NoteAddMenuEntry: CaseIterable, Equatable {
     }
 
     /// The Insert menu's items the phone's `/` list leaves out, as its Add entries do the same.
-    static var insertMenuTitlesReplacedOnThePhone: Set<String> { Set(allCases.map(\.insertMenuTitle)) }
+    static var insertMenuTitlesReplacedOnThePhone: Set<String> { Set(allCases.flatMap { entry in [entry.title, entry.desktopInsertMenuTitle] }) }
 }
 
 #if canImport(UIKit)

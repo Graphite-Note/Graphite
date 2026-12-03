@@ -29,9 +29,13 @@ struct PhoneFrequentSettingsSection: View {
             if let textSize { NoteTextSizePicker(fontSize: textSize, setFontSize: setTextSize) }
             NoteOpeningViewPicker(selection: $noteOpeningView)
         } footer: {
-            if textSize != nil {
-                Text("Notes follow the text size set in the iPhone's Settings › Display & Brightness › Text Size. Choose Smaller or Larger to "
-                     + "make them a step smaller or larger than that.")
+            VStack(alignment: .leading, spacing: 6) {
+                if textSize != nil {
+                    Text("Notes follow the text size set in the iPhone's Settings › Display & Brightness › Text Size. Choose Smaller or Larger to "
+                         + "make them a step smaller or larger than that.")
+                }
+                // Live Preview and Source are Obsidian's words, which a first-time reader of this row has not met.
+                Text(NoteOpeningViewPicker.explanation)
             }
         }
     }
@@ -93,6 +97,10 @@ enum NoteTextSizeStep: CaseIterable, Identifiable {
 /// view's memory as three settings. A note switched to another view still opens in the view it was left in.
 struct NoteOpeningViewPicker: View {
     @Binding var selection: NoteViewMode
+
+    /// What the three views are, in plain words, for the footer under the picker.
+    static let explanation = "Reading shows the finished note. Live Preview shows it as you write, with bold text and lists drawn. "
+        + "Source shows the plain text with every Markdown character."
 
     var body: some View {
         Picker("Notes Open In", selection: $selection) {

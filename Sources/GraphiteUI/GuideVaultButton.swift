@@ -21,6 +21,8 @@ struct GuideVaultButton: View {
     let title: String
     let note: String?
     var freshCopy = false
+    /// The button spans the width it is offered (the tour's last page lists it with two other choices of that width).
+    var fillsWidth = false
     var didOpen: () -> Void = {}
     @Environment(AddOnLibrary.self) private var addOns: AddOnLibrary?
     @Environment(\.openURL) private var openURL
@@ -38,6 +40,7 @@ struct GuideVaultButton: View {
                 } icon: {
                     if showsDownload { ProgressView().controlSize(.small) } else { Image(systemName: "books.vertical") }
                 }
+                .frame(maxWidth: fillsWidth ? .infinity : nil)
             }
             .disabled(isFetching || pack == nil || addOns == nil)
             if let footnote {

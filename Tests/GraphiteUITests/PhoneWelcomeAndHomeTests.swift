@@ -6,7 +6,7 @@
  *              file list when it lists nothing, and the room the vault's name takes in the file list's bar.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 03/12/2026
  */
 
@@ -18,25 +18,39 @@ import XCTest
 final class PhoneWelcomeAndHomeTests: XCTestCase {
     private var phonePages: [WelcomeTourPage] { WelcomeTourPage.pages(for: .phone) }
 
-    func testThePhoneTourShowsWhatGraphiteCanDoFromTheWelcomeToGettingStarted() {
-        XCTAssertEqual(phonePages, [.phoneWelcome, .phoneWriting, .phoneOrganizing, .phoneBases, .phoneFinding, .phoneSyncAndMore,
-                                    .phoneGettingStarted])
+    func testThePhoneTourIsFourShortPagesForABeginnerEndingInTheChoiceOfAVault() {
+        XCTAssertEqual(phonePages, [.phoneWelcome, .phoneWriting, .phoneFinding, .phoneGettingStarted])
         XCTAssertTrue(phonePages.allSatisfy(\.isPhonePage))
         // What the iPad's tour shows, in the phone's words (reported 2026-12-02: the tour showed only the new buttons).
         let words = phonePages.map { page in
             let content = page.content
             return ([content.title, content.summary] + content.points.flatMap { point in [point.title.text, point.detail] }).joined(separator: " ")
         }.joined(separator: " ")
-        for feature in ["Obsidian", "Live Preview", "Add", "tags", "Properties", "backlinks", "graph", "base", "Find", "> ", "Back",
-                        "Files", "iCloud Drive", "plugins", "PDFs", "drawing"] {
+        for feature in ["Obsidian", "Live Preview", "Attach", "Aa", "Find Note", "> ", "Search", "folders", "tags", "[[", "iCloud Drive", "Guide Vault"] {
             XCTAssertTrue(words.contains(feature), "The phone's tour names “\(feature)”.")
+        }
+        // Bases and Plugins are the Guide's now, and a beginner meets no Properties or Graph before the first note.
+        for feature in ["Bases", "base", "Plugins", "plugins", "Properties", "graph", "Markdown"] {
+            XCTAssertFalse(words.contains(feature), "The phone's tour no longer names “\(feature)”.")
         }
     }
 
-    func testBackIsDescribedAsHistoryWithTheFilesButtonBesideIt() {
-        let back = WelcomeTourPage.phoneFinding.content.points.first { point in point.title.text == "Back and Files" }
-        XCTAssertTrue(back?.detail.contains("note before") ?? false)
-        XCTAssertFalse(back?.detail.contains("returns to your files") ?? true, "Back no longer goes to the file list.")
+    /// The beta notice said "Things will break" (the iPhone review of 2026-12-03); it now says calmly what a test version is.
+    func testTheTestVersionNoticeIsCalmAndSaysTheNotesArePlainFiles() {
+        let notice = WelcomeTourCopy.phoneGettingStarted.points.first { point in point.title.text == "A test version" }
+        XCTAssertNotNil(notice?.destination, "It still links to where problems are reported.")
+        XCTAssertTrue(notice?.detail.contains("plain files") ?? false)
+        XCTAssertFalse(notice?.detail.contains("break") ?? true)
+    }
+
+    /// The tour's last page is the one place to choose how to start, and the welcome screen of a later launch does not repeat
+    /// the tour's words about plain files and Obsidian.
+    func testTheWelcomeScreenOfALaterLaunchDoesNotRepeatTheToursWords() {
+        let tourWords = WelcomeTourCopy.phoneWelcome.points.map(\.detail).joined(separator: " ")
+        let summary = VaultLocationWords.welcomeSummary(deviceName: "iPhone")
+        XCTAssertFalse(summary.contains("Obsidian"))
+        XCTAssertFalse(summary.contains("ordinary files"))
+        XCTAssertTrue(tourWords.contains("ordinary file"))
     }
 
     func testThePhoneTourHasNoPencilRecordingSidebarOrKeyboardShortcutWords() {
@@ -65,7 +79,7 @@ final class PhoneWelcomeAndHomeTests: XCTestCase {
 
     func testThePhonePagesAreShortEnoughForOneScreen() {
         for page in phonePages {
-            XCTAssertLessThanOrEqual(page.content.points.count, 4, "\(page)")
+            XCTAssertLessThanOrEqual(page.content.points.count, 3, "\(page): few facts to a page")
             XCTAssertLessThanOrEqual(page.content.summary.count, 170, "\(page)")
             for point in page.content.points { XCTAssertLessThanOrEqual(point.detail.count, 110, "\(page): \(point.title.text)") }
         }
@@ -107,7 +121,6 @@ final class PhoneWelcomeAndHomeTests: XCTestCase {
         let summary = VaultLocationWords.welcomeSummary(deviceName: "iPhone")
         XCTAssertTrue(summary.contains("on this iPhone"))
         XCTAssertTrue(summary.contains("iCloud Drive"))
-        XCTAssertTrue(summary.contains("Obsidian"))
     }
 
     func testAFilterThatMatchesNoNameNamesTheWordsAndPointsToSearch() {

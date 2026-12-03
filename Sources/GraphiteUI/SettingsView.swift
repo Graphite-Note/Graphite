@@ -159,7 +159,7 @@ struct SettingsView: View {
     @ViewBuilder private var pluginSections: some View {
         let enabledConfigurablePlugins = Self.pluginPages(isEnabled: workspace.preferences.isEnabled)
         if !enabledConfigurablePlugins.isEmpty || isPhoneList {
-            Section("Core Plugins") {
+            Section(SettingsDevice.current.corePluginsName) {
                 if isPhoneList { Label("Turn On or Off", systemImage: "puzzlepiece.extension").tag(SettingsPage.corePlugins) }
                 ForEach(enabledConfigurablePlugins) { plugin in
                     Label(isPhoneList ? plugin.phoneTitle : plugin.title, systemImage: plugin.systemImage).tag(SettingsPage.plugin(plugin))
@@ -306,7 +306,7 @@ private struct GeneralSettingsPage: View {
             if isPhone { AnnotationAuthorSettingsSection(preferences: workspace.preferences) }
         }
         .navigationTitle("General")
-        .welcomeTour(isPresented: $showsWelcomeTour)
+        .welcomeTour(isPresented: $showsWelcomeTour, vaultActions: workspace.welcomeTourVaultActions)
         .whatsNew(isPresented: $showsWhatsNew)
         .guide(isPresented: $showsGuide)
     }

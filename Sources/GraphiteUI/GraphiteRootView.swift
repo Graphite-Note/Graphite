@@ -162,7 +162,7 @@ struct GraphiteRootView: View {
         // Links' preview cards, while the core plugin Page Preview is on.
         .modifier(LinkPreviewLayer(isEnabled: workspace.preferences.isEnabled(.pagePreview), vault: workspace.linkPreviewVault))
         // Once per device, over the reopened vault or the welcome screen.
-        .modifier(FirstLaunchWelcomeTour(isReadyToShow: presentsWelcomeTour && !isRestoringVault, fetchesPicturesAtLaunch: presentsWelcomeTour))
+        .modifier(firstLaunchWelcomeTour)
         // Once after an update, in the same launches as the welcome tour (never one that hosts tests).
         .modifier(AfterUpdateWhatsNew(isReadyToShow: presentsWelcomeTour && !isRestoringVault))
         // The settings the views keep with `@AppStorage` are read from the preferences the
@@ -624,13 +624,19 @@ struct GraphiteRootView: View {
                     NotePDFPaletteCommands(hasNoteInFront: workspace.markdownSession != nil, shortcuts: workspace.keyboardShortcuts) { noteCommands in
                         CommandPalette(commands: WorkspaceCommandList.commands(for: workspace, window: windowActions, offersSplit: !isCompactWidth) + noteCommands,
                                        recentCommandIdentifiers: recentCommandIdentifiers, frecency: workspace.commandFrecency,
-                                       didRunCommand: workspace.recordCommandUse) {
+                                       didRunCommand: workspace.recordCommandUse,
+                                       context: isCompactWidth ? paletteCommandContext : nil) {
                             self.activePalette = nil
                         }
                     }
                 }
             }
         }
+    }
+
+    private var firstLaunchWelcomeTour: FirstLaunchWelcomeTour {
+        FirstLaunchWelcomeTour(isReadyToShow: presentsWelcomeTour && !isRestoringVault, fetchesPicturesAtLaunch: presentsWelcomeTour,
+                               vaultActions: workspace.welcomeTourVaultActions)
     }
 
     /// What the phone's `>` ranks its commands for: the document in front, or the file list when that is in front or nothing is open.

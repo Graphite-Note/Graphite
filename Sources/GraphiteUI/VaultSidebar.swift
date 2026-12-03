@@ -223,7 +223,7 @@ struct VaultSidebar: View {
         #else
         // A narrow iPad window has two fields, the filter above the list and this one: each says what it looks in. A phone has
         // this one alone, which lists matching names before the notes' text (`PhoneNameMatchesSection`).
-        .searchable(text: $workspace.searchQuery, placement: .sidebar, prompt: isCompactWidth && !isPhoneList ? "Search Inside Notes" : "Search")
+        .searchable(text: $workspace.searchQuery, placement: .sidebar, prompt: isPhoneList ? "Search Notes" : isCompactWidth ? "Search Inside Notes" : "Search")
         .modifier(PhoneSearchNamesFollowing(isEnabled: isPhoneList, query: workspace.searchQuery, filter: workspace.fileTreeContents.filter))
         #endif
         .onSubmit(of: .search) { workspace.recordSearch(workspace.searchQuery) }

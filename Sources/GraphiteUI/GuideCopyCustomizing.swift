@@ -38,10 +38,10 @@ enum GuideCustomizingCopy {
             title: "Turn Features On and Off",
             summary: "As in Obsidian, every feature is a core plugin with a switch. Turn off what you do not use.",
             steps: [
-                GuideStep(openSettings + " Choose **Core Plugins**."),
+                GuideStep(openSettings + " Choose **Core Plugins**, called **Features** on iPhone."),
                 GuideStep("Turn a feature on or off with its switch: Backlinks, Outline, Tags View, Word Count, Colors, Pencil Drawings, Audio " +
                           "Recorder, Read Aloud, Bases, Templates, Daily Notes, Graph View, Map View, Canvas and more."),
-                GuideStep("Features that have options get their own page under **Core Plugins** in the Settings sidebar.")
+                GuideStep("Features that have options get their own page under **Core Plugins** (**Features** on iPhone) in Settings.")
             ],
             tips: ["Turning a feature off hides it in Graphite. It never changes your notes."])
     }

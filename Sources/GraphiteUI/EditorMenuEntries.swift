@@ -26,7 +26,13 @@ struct EditorMenuEntriesView: View {
             switch entry.content {
             case .action(let isEnabled, let perform):
                 Button(action: perform) {
-                    if let systemImage = entry.systemImage { MenuItemLabel(title: entry.title, systemImage: systemImage) } else { Text(entry.title) }
+                    if let swatchHex = entry.swatchHex {
+                        Label { Text(entry.title) } icon: { ColorSwatch.image(hex: swatchHex) }
+                    } else if let systemImage = entry.systemImage {
+                        MenuItemLabel(title: entry.title, systemImage: systemImage)
+                    } else {
+                        Text(entry.title)
+                    }
                 }
                 .disabled(!isEnabled)
             case .submenu(let submenuEntries) where showsSubmenusInline:

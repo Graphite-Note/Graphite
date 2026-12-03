@@ -17,20 +17,14 @@ import SwiftUI
 enum WelcomeTourPhonePicture: CaseIterable {
     case note
     case writing
-    case organizing
-    case bases
     case finding
-    case vaults
 
     /// What the picture shows, read by VoiceOver.
     var accessibilityDescription: String {
         switch self {
-        case .note: "A note with a checklist and links, Back and Files at the top left, and Find and New Note at the bottom."
-        case .writing: "A note being written, the Add menu open above the bar over the keyboard."
-        case .organizing: "A note with an icon above its title and its properties: tags, a status and a date."
-        case .bases: "A base of notes shown as a table, with Filter, Sort, Group and Columns above it."
-        case .finding: "Find, with recent notes and Today's Note listed before anything is typed."
-        case .vaults: "The vault's name at the top of the files, its menu open with the vaults and Manage Vaults."
+        case .note: "A note with a checklist and a link, Back and Files at the top left, and Links, Find Note and New Note at the bottom."
+        case .writing: "A note being written, the menu of Attach open above the bar over the keyboard."
+        case .finding: "Find Note, with Today's Note and recent notes listed before anything is typed."
         }
     }
 }
@@ -79,10 +73,7 @@ struct WelcomeTourPhonePictureView: View {
             switch picture {
             case .note: WelcomeTourPhoneNoteDrawing()
             case .writing: WelcomeTourPhoneWritingDrawing()
-            case .organizing: WelcomeTourPhoneOrganizingDrawing()
-            case .bases: WelcomeTourPhoneBasesDrawing()
             case .finding: WelcomeTourPhoneFindingDrawing()
-            case .vaults: WelcomeTourPhoneVaultsDrawing()
             }
         }
         .font(.system(size: 13))
@@ -102,7 +93,7 @@ struct WelcomeTourGlassGroup<Content: View>: View {
     }
 }
 
-/// The note's top bar: Back and Files on the left, the book, the eye and `</>` with ••• on the right.
+/// The note's top bar: Back and Files on the left, Add, the book, the eye and `</>` with ••• on the right.
 struct WelcomeTourNoteTopBarDrawing: View {
     var body: some View {
         HStack(spacing: 0) {
@@ -112,6 +103,7 @@ struct WelcomeTourNoteTopBarDrawing: View {
             }
             Spacer(minLength: 8)
             WelcomeTourGlassGroup {
+                Image(systemName: "plus").frame(width: 22)
                 WelcomeTourViewButtonsDrawing()
                 Image(systemName: "ellipsis").frame(width: 22)
             }
@@ -134,12 +126,12 @@ struct WelcomeTourViewButtonsDrawing: View {
     }
 }
 
-/// The bottom of a note's screen: Links, the Find pill and New Note, tinted with the accent.
+/// The bottom of a note's screen: Links, the Find Note pill and New Note, tinted with the accent.
 struct WelcomeTourBottomBarDrawing: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "link").frame(width: 28, height: 28).background(.fill.tertiary, in: Circle())
-            WelcomeTourFindPillDrawing(words: "Find")
+            WelcomeTourFindPillDrawing(words: "Find Note")
             Image(systemName: "square.and.pencil").foregroundStyle(.white).frame(width: 28, height: 28).background(.tint, in: Circle())
         }
         .font(.system(size: 12))

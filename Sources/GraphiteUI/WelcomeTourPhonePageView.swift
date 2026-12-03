@@ -19,6 +19,8 @@ import SwiftUI
 struct WelcomeTourPhonePageLayout: View {
     let content: WelcomeTourPageContent
     let picture: WelcomeTourPhonePicture?
+    /// What the last page's buttons create a vault or open a folder with.
+    var vaultActions: WelcomeTourVaultActions?
     /// Set on the last page: what its buttons call once a vault opens.
     var closeTourForVault: (() -> Void)?
 
@@ -43,7 +45,7 @@ struct WelcomeTourPhonePageLayout: View {
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(content.points) { point in WelcomeTourPointRow(point: point, largestIconSize: .xLarge) }
             }
-            if let closeTourForVault { WelcomeTourTryButtons(closeTour: closeTourForVault) }
+            if let closeTourForVault { WelcomeTourStartChoices(vaultActions: vaultActions, closeTour: closeTourForVault) }
         }
         // A phone held sideways keeps a column that reads as one, centered by the page.
         .frame(maxWidth: Self.maximumWidth, alignment: .leading)

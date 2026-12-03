@@ -119,8 +119,8 @@ struct PhoneBottomBar: View {
                         .font(.system(size: 17, weight: .medium))
                         .foregroundStyle(Color.primary)
                     // The label colour, not a placeholder grey: on the glass over a note's text or a picture the grey came to
-                    // about 2:1 (iPhone review, 2026-12-03).
-                    Text("Find")
+                    // about 2:1 (iPhone review, 2026-12-03). It says what it finds: a note by its name, or a command after ">".
+                    Text("Find Note")
                         .foregroundStyle(Color.primary)
                         .lineLimit(1)
                     Spacer(minLength: 0)
@@ -130,10 +130,10 @@ struct PhoneBottomBar: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Find")
-            .accessibilityHint("Finds a note. Type > for commands")
+            .accessibilityLabel("Find Note")
+            .accessibilityHint("Finds a note by its name. Type > for commands")
             .accessibilityIdentifier("phoneBottomBarFind")
-            .accessibilityShowsLargeContentViewer { Label("Find", systemImage: "magnifyingglass") }
+            .accessibilityShowsLargeContentViewer { Label("Find Note", systemImage: "magnifyingglass") }
             if tabCount > 1 {
                 Button(action: actions.showTabs) {
                     TabCountLabel(count: tabCount)

@@ -202,7 +202,7 @@ final class PhoneKeyboardBarHostedTests: XCTestCase {
         XCTAssertFalse(try key("Body", in: panel).isSelected)
         XCTAssertTrue(try key("Bold", in: panel).isSelected)
         XCTAssertFalse(try key("Italic", in: panel).isSelected)
-        for label in ["Heading 1", "Heading 5", "Strikethrough", "Code", "Highlight", "Text Colour", "Text Colour Choice", "Bulleted List", "Numbered List",
+        for label in ["Heading 1", "Heading 5", "Strikethrough", "Code", "Highlight", "Text Color", "Text Color Choice", "Bulleted List", "Numbered List",
                       "Checklist", "Outdent", "Indent", "Delete", "Link", "Embed", "Math", "Footnote", "Return"] {
             XCTAssertNoThrow(try key(label, in: panel), label)
         }
@@ -212,7 +212,7 @@ final class PhoneKeyboardBarHostedTests: XCTestCase {
         guard case .heading(2) = ranCommands.last else { return XCTFail("Body takes the line's own level off: ran \(ranCommands)") }
         try key("Italic", in: panel).sendActions(for: .primaryActionTriggered)
         guard case .wrap("*", "*") = ranCommands.last else { return XCTFail("Ran \(ranCommands)") }
-        XCTAssertFalse(try key("Text Colour Choice", in: panel).isEnabled, "Without Colors there is no colour to choose.")
+        XCTAssertFalse(try key("Text Color Choice", in: panel).isEnabled, "Without Colors there is no colour to choose.")
     }
 
     func testOutdentAndIndentAreFadedWhereTheyCannotApply() throws {

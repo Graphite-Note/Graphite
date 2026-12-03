@@ -71,8 +71,8 @@ struct EditorSettingsPage: View {
         Section {
             NoteOpeningViewPicker(selection: workspace.initialNoteViewBinding(changes: vaultSettingsChanges))
         } footer: {
-            Text("Reading shows the note as it reads; Live Preview hides the Markdown except where you type; Source shows every character. A note "
-                + "you switched to another view opens in that view next time. " + SettingsDevice.sharedWithObsidian)
+            Text(NoteOpeningViewPicker.explanation + " A note you switched to another view opens in that view next time. "
+                + SettingsDevice.sharedWithObsidian)
                 .formFooterAlignment()
         }
     }

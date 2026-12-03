@@ -101,7 +101,8 @@ final class PhoneWritingTests: XCTestCase {
         let titles = entries.map(\.title)
         XCTAssertEqual(Array(titles.prefix(5)), ["Photos", "Files", "Link to Note", "Table", "Drawing"])
         for replaced in NoteAddMenuEntry.insertMenuTitlesReplacedOnThePhone {
-            XCTAssertLessThanOrEqual(titles.filter { title in title == replaced }.count, replaced == "Table" ? 1 : 0,
+            let ownTitleOfAnAddEntry = NoteAddMenuEntry.allCases.contains { entry in entry.title == replaced }
+            XCTAssertLessThanOrEqual(titles.filter { title in title == replaced }.count, ownTitleOfAnAddEntry ? 1 : 0,
                                      "\(replaced) is listed once, as its Add entry.")
         }
         XCTAssertTrue(titles.contains("Callout"), "The rest of the Insert menu stays.")

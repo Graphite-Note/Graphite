@@ -136,10 +136,10 @@ enum VaultLocationWords {
         }
     }
 
-    /// The welcome screen's words on what a vault is and where it lives.
+    /// The welcome screen's words on what a vault is and where it lives, which a person who skipped the tour has not read:
+    /// not the tour's words again (its first page says the notes are plain files and that Obsidian vaults open as they are).
     static func welcomeSummary(deviceName: String) -> String {
-        "Your notes are ordinary files in a folder called a vault: on this \(deviceName), or in iCloud Drive to have them on " +
-        "your other devices too. An Obsidian vault opens as it is."
+        "A vault is a folder of your notes: on this \(deviceName), or in iCloud Drive to have them on your other devices too."
     }
 
     /// Whether a folder is in iCloud Drive, whose folders live under "Mobile Documents" on iOS, iPadOS and macOS.

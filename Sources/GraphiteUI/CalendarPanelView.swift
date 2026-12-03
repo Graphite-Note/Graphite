@@ -39,7 +39,7 @@ struct CalendarPanel: View {
             }
             .listRowSeparator(.hidden)
             if !actions.opensDailyNotes {
-                Text("Turn on Daily Notes in Settings › Core Plugins to open a note for each day.")
+                Text("Turn on Daily Notes in \(SettingsDevice.corePluginsPath) to open a note for each day.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }

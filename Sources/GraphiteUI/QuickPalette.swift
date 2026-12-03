@@ -452,6 +452,10 @@ struct CommandPalette: View {
     var frecency = Frecency()
     /// Counts one use of a command run from the list.
     var didRunCommand: ((String) -> Void)?
+    /// What is in front, which lists its commands first while nothing is typed (`PaletteCommandContext`): the phone's keyboard
+    /// bar opens this palette from a note, which must start with the note's commands, not the file list's. Nil lists them in
+    /// one order, as the iPad and the Mac do.
+    var context: PaletteCommandContext?
     let close: () -> Void
     @State private var query = ""
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -465,9 +469,10 @@ struct CommandPalette: View {
         horizontalSizeClass == .compact && SettingsDevice.current == .phone ? WorkspaceCommandList.phoneCommands(commands) : commands
     }
 
-    private var items: [PaletteItem] {
+    /// The rows as listed, for the tests of their order.
+    var items: [PaletteItem] {
         CommandPaletteItems.items(for: shownCommands, matching: query, recentCommandIdentifiers: $recentCommandIdentifiers,
-                                  frecency: frecency, now: .now, didRun: didRunCommand)
+                                  frecency: frecency, now: .now, context: context, didRun: didRunCommand)
     }
 }
 

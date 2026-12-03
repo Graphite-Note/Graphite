@@ -17,8 +17,10 @@ import GraphiteCore
 /// scrolls when Dynamic Type makes it taller than the window.
 struct WelcomeTourPageView: View {
     let content: WelcomeTourPageContent
-    /// Set on the last page: its buttons to try the Guide vault and open the Guide, and how the vault's button
-    /// closes the tour once the vault opens.
+    /// For the iPhone's last page to create a vault or open a folder with.
+    var vaultActions: WelcomeTourVaultActions?
+    /// Set on the last page: its buttons to try the Guide vault and open the Guide (on the iPhone, to choose a vault), and
+    /// how a vault's button closes the tour once the vault opens.
     var closeTourForVault: (() -> Void)?
     /// The size of the page's window, which picks the layout and centers a short page.
     @State private var viewportSize = CGSize.zero
@@ -32,7 +34,7 @@ struct WelcomeTourPageView: View {
         ScrollView(.vertical) {
             Group {
                 if let phonePage = content.phonePage {
-                    WelcomeTourPhonePageLayout(content: content, picture: phonePage.picture, closeTourForVault: closeTourForVault)
+                    WelcomeTourPhonePageLayout(content: content, picture: phonePage.picture, vaultActions: vaultActions, closeTourForVault: closeTourForVault)
                 } else if isWide && !content.screenshots.isEmpty {
                     HStack(alignment: .center, spacing: 40) {
                         words.frame(maxWidth: 400)
