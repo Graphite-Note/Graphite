@@ -38,6 +38,8 @@ struct NoteThemeStyle: Equatable {
     /// Obsidian's code palette with this theme's values, made once here because it depends on nothing else.
     let obsidianCodePalette: CodePalette
     let blockquoteBorderColor: PlatformColor?
+    /// The quote's text: the theme's `--blockquote-color`, or its text color, which Obsidian's quotes inherit.
+    let blockquoteColor: PlatformColor?
     let highlightBackground: PlatformColor?
     let horizontalRuleColor: PlatformColor?
     let tableBorderColor: PlatformColor?
@@ -172,6 +174,7 @@ struct NoteThemeStyle: Equatable {
         }
         self.codeTokenColors = codeTokenColors
         blockquoteBorderColor = color(\.blockquoteBorderColor, .decoration, fallback: graphiteAccent)
+        blockquoteColor = color(\.blockquoteColor, .text, fallback: Self.systemLabel)
         // A highlight that could be taken for Read Aloud's blue word highlight is not used.
         let lightHighlight = light.highlightBackground.flatMap { highlight in ThemeContrastGuard.resemblesReadAloudHighlight(highlight) ? nil : highlight }
         let darkHighlight = dark.highlightBackground.flatMap { highlight in ThemeContrastGuard.resemblesReadAloudHighlight(highlight) ? nil : highlight }

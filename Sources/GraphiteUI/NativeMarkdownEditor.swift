@@ -407,6 +407,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         private var pendingInsertionRequests = PendingInsertionRequests()
         /// The suggestions at the cursor: what they were found for and what plugins heard.
         private var completionTracking = EditorCompletionTracking()
+        /// The marker Return last put on a list item, so a marker typed right after it confirms it.
+        private var continuedListMarker = ContinuedListMarkerTracking()
         /// Block views kept off screen, by their estimated memory. At 24 MB the iPad kept about a
         /// third of a 40-section note's 120 block views and built 84 again scrolling back up
         /// (23 to 24 frames of 97 over 16 ms); at 64 MB it builds about 28 (9 to 10 over 16 ms)
@@ -943,9 +945,25 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             if textState.cachesDescribeOldText || session.text != textView.text { textViewDidChange(textView) }
         }
 
+        /// Confirms the marker Return put on a list item when `replacement` completes one typed
+        /// right after it (`ContinuedListMarkerTracking`); false when it does not.
+        private func confirmContinuedListMarker(replacing range: NSRange, with replacement: String, in textView: UITextView) -> Bool {
+            guard let confirmation = continuedListMarker.confirmation(with: configuration.editingBehavior, replacing: range, with: replacement,
+                                                                      in: currentSource(of: textView), selection: textView.selectedRange) else { return false }
+            // UIKit's typing Undo would take the typed marker back with the item Return started;
+            // closing the event's Undo group makes the confirmation one step of its own.
+            if let undoManager = textView.undoManager, undoManager.groupingLevel > 0 {
+                undoManager.endUndoGrouping()
+                undoManager.beginUndoGrouping()
+            }
+            perform(confirmation, in: textView)
+            return true
+        }
+
         /// Obsidian's typing helpers, the same on the Mac.
         private func smartEdit(replacing range: NSRange, with replacement: String, in textView: UITextView) -> MarkdownTextEdit? {
-            configuration.editingBehavior.typingEdit(replacing: range, with: replacement, in: currentSource(of: textView), selection: textView.selectedRange)
+            continuedListMarker.typingEdit(with: configuration.editingBehavior, replacing: range, with: replacement,
+                                           in: currentSource(of: textView), selection: textView.selectedRange)
         }
 
         /// Where the frontmatter ends while it is rendered as properties.
@@ -1113,6 +1131,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             // Undo and redo also arrive here, restoring earlier text; they must apply exactly
             // as recorded, not as typing that continues a list or pairs a bracket.
             let isHistoryChange = textView.undoManager?.isUndoing == true || textView.undoManager?.isRedoing == true
+            if !isPerformingEdit, isHistoryChange || textView.markedTextRange != nil { continuedListMarker.forget() }
             if !isPerformingEdit, !isHistoryChange, session.completion.isVisible, replacement == "\n" || replacement == "\t" {
                 session.completion.accept()
                 return false
@@ -1127,6 +1146,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                     return false
                 }
             }
+            if !isPerformingEdit, !isHistoryChange, textView.markedTextRange == nil,
+               confirmContinuedListMarker(replacing: range, with: replacement, in: textView) { return false }
             if !isPerformingEdit, !isHistoryChange, textView.markedTextRange == nil, let smartEdit = smartEdit(replacing: range, with: replacement, in: textView) {
                 perform(smartEdit, in: textView)
                 return false

@@ -495,17 +495,37 @@ public enum MarkdownStyleScanner {
                   let listLine = MarkdownListSyntax.listLineRanges(in: line, range: remainder), listLine.isListItem, listLine.spacing.length > 0 {
             // The hand-written marker test turns most lines away before the full pattern runs.
             // A marker is styled once a space follows it, as Return continues the item only then.
-            spans.append(span(listLine.marker, .listMarker))
-            cursor = NSMaxRange(listLine.marker) + 1
-            if let checkbox = listLine.checkbox, let taskStatus = listLine.taskStatus {
-                spans.append(span(NSRange(location: checkbox.location, length: NSMaxRange(taskStatus) + 1 - checkbox.location), .taskMarker))
-                cursor = NSMaxRange(checkbox)
-            }
+            let markers = listMarkerSpans(of: listLine, in: line, contentLength: contentLength)
+            spans.append(contentsOf: markers.spans.map { markerSpan in span(markerSpan.range, markerSpan.style) })
+            cursor = markers.textStart
         }
         spans.append(contentsOf: inlineSpans(line: line, range: NSRange(location: cursor, length: contentLength - cursor)).map { inlineSpan in
             span(inlineSpan.range, inlineSpan.style, inlineElementRange: inlineSpan.inlineElementRange)
         })
         return spans
+    }
+
+    /// The list item's marker and checkbox, in the line's own positions, and where its text
+    /// starts. An item that starts with another marker holds a list of its own on the same
+    /// line, as CommonMark reads `- - x`: each marker is styled as one, as Reading view draws
+    /// the nested item, and a checkbox belongs to the innermost item.
+    private static func listMarkerSpans(of listLine: MarkdownListSyntax.ListLineRanges, in line: NSString,
+                                        contentLength: Int) -> (spans: [MarkdownStyleSpan], textStart: Int) {
+        var spans: [MarkdownStyleSpan] = []
+        var item = listLine
+        while true {
+            spans.append(MarkdownStyleSpan(range: item.marker, style: .listMarker))
+            if let checkbox = item.checkbox, let taskStatus = item.taskStatus {
+                spans.append(MarkdownStyleSpan(range: NSRange(location: checkbox.location, length: NSMaxRange(taskStatus) + 1 - checkbox.location), style: .taskMarker))
+                return (spans, NSMaxRange(checkbox))
+            }
+            let afterSpacing = NSMaxRange(item.spacing)
+            guard let nested = MarkdownListSyntax.listLineRanges(in: line, range: NSRange(location: afterSpacing, length: contentLength - afterSpacing)),
+                  nested.isListItem, nested.quotePrefix.length == 0, nested.indentation.length == 0, nested.spacing.length > 0 else {
+                return (spans, NSMaxRange(item.marker) + 1)
+            }
+            item = nested
+        }
     }
 
     /// Stands in for a code span, formula, footnote or link while emphasis is looked for:

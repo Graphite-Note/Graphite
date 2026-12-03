@@ -114,7 +114,13 @@ extension NativeMarkdownEditor.Coordinator {
         }
         if belowProperties, let edit = MarkdownEditing.typingBelowClosingProperties(typed: replacement, in: source, selection: range) { return edit }
         guard range == textView.selectedRange() || replacement.isEmpty else { return nil }
-        return configuration.editingBehavior.typingEdit(replacing: range, with: replacement, in: source, selection: textView.selectedRange())
+        // `perform` makes it an Undo step of its own, so one Undo gives the typed marker back.
+        if let confirmation = continuedListMarker.confirmation(with: configuration.editingBehavior, replacing: range, with: replacement,
+                                                               in: source, selection: textView.selectedRange()) {
+            return confirmation
+        }
+        return continuedListMarker.typingEdit(with: configuration.editingBehavior, replacing: range, with: replacement,
+                                              in: source, selection: textView.selectedRange())
     }
 
     /// Makes an edit of a command or a typing helper as one change Undo takes back.

@@ -45,9 +45,9 @@ final class ThemeProbeVocabularyTests: XCTestCase {
         return try XCTUnwrap(mode["themed"] as? [String: String])
     }
 
-    func testTheProbeMeasuresOneHundredSeventySevenKeysOfWhichTwentySevenAreCalloutsTwelvePrismTokensAndSeventeenPeleColors() async throws {
+    func testTheProbeMeasuresOneHundredSeventyEightKeysOfWhichTwentySevenAreCalloutsTwelvePrismTokensAndSeventeenPeleColors() async throws {
         let keys = Set(try await measuredValues(isDark: false).keys)
-        XCTAssertEqual(keys.count, 177)
+        XCTAssertEqual(keys.count, 178)
         XCTAssertEqual(Set(keys.filter { key in key.hasPrefix("pele.") }.map { key in String(key.dropFirst("pele.".count)) }),
                        Set(ThemeModeTokens.diagramColorVariableNames))
         XCTAssertEqual(keys.filter { key in key.hasPrefix("callout.") }.count - 3, 27, "Besides the 27 types: callout.borderRadius, borderWidth and background.")

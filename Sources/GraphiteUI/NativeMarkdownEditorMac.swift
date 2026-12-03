@@ -292,6 +292,8 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         var lastSelectionLocation = 0
         /// The suggestions at the cursor: what they were found for and what plugins heard.
         private var completionTracking = EditorCompletionTracking()
+        /// The marker Return last put on a list item, so a marker typed right after it confirms it.
+        var continuedListMarker = ContinuedListMarkerTracking()
 
         init(session: MarkdownSession, configuration: EditorConfiguration) {
             self.session = session
@@ -603,6 +605,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         /// Tab, Backspace and typed characters here.
         func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
             guard !isApplyingOwnEdit, !noteUndoManager.isUndoing, !noteUndoManager.isRedoing else {
+                if !isApplyingOwnEdit { continuedListMarker.forget() }
                 recordEditAboutToBeMade(replacing: affectedCharRange, in: textView)
                 return true
             }

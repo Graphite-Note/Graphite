@@ -141,6 +141,7 @@
         const quote = style('probe-blockquote');
         values['blockquote.borderColor'] = quote.borderLeftColor;
         values['blockquote.borderWidth'] = quote.borderLeftWidth;
+        values['blockquote.color'] = quote.color;
         values['mark.background'] = style('probe-mark').backgroundColor;
         const rule = style('probe-hr');
         values['hr.borderColor'] = rule.borderTopColor;

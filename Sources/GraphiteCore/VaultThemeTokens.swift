@@ -155,6 +155,8 @@ public struct ThemeModeTokens: Codable, Hashable, Sendable {
     public var codeFontFamilies: [String]?
     public var textFontFamilies: [String]?
     public var blockquoteBorderColor: ThemeColor?
+    /// The quote's text (`--blockquote-color`), which Obsidian inherits from the text around it.
+    public var blockquoteColor: ThemeColor?
     public var blockquoteBorderThickness: Double?
     public var highlightBackground: ThemeColor?
     public var horizontalRuleColor: ThemeColor?
@@ -359,6 +361,7 @@ public enum ThemeProbeReading {
         tokens.textFontFamilies = changed("body.fontFamily").map(fontFamilies)
         tokens.blockquoteBorderColor = color("blockquote.borderColor")
         tokens.blockquoteBorderThickness = number("blockquote.borderWidth")
+        tokens.blockquoteColor = color("blockquote.color")
         tokens.highlightBackground = color("mark.background")
         tokens.horizontalRuleColor = color("hr.borderColor")
         tokens.horizontalRuleThickness = number("hr.borderWidth")
