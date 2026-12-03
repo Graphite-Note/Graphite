@@ -28,6 +28,8 @@ Sources/GraphiteUI/BaseTiledMapView.swift              TileResultHandler        
 Sources/GraphiteUI/CanvasCardViews.swift               CanvasPDFPageImage       # holds an immutable CGImage
 Sources/GraphiteUI/MarkdownPreview.swift               ReadingThumbnail         # holds an immutable CGImage
 Sources/GraphiteUI/MarkdownPreview.swift               ReadingImageCache        # NSCache is thread-safe
+Sources/GraphiteUI/EmbeddedVideoPoster.swift           EmbeddedVideoPoster      # holds an immutable CGImage
+Sources/GraphiteUI/EmbeddedVideoPoster.swift           EmbeddedVideoPosters     # NSCache is thread-safe
 Sources/GraphiteUI/PDFSession.swift                    LoadedPDF                # sole consumer takes it once
 Sources/GraphiteUI/PDFThumbnailRenderer.swift          PDFPageContentSource     # immutable data
 Sources/GraphiteUI/PDFThumbnailRenderer.swift          PDFPageContent           # immutable CGPDFPage
