@@ -628,6 +628,61 @@ Decisions:
 - [x] The edit menu's Format has Color, as the Aa panel has. Reported 2026-12-03 from an iPhone: Format listed Bold to Math and no colour. Done 2026-12-03: Format › Color comes right after Highlight while Colors is on (`PhoneEditMenuFormat.colorMenu`), with the same entries as the Aa panel's colour dot (`TextColorMenu`): the favourite colours with the text's own ticked, Other Color…, Add to Favorites and Remove Color (faded on text without a colour); the system's own Color entry at the menu's end is dropped so Color shows once. Tests: `TextColorMenuHostedTests` (Color after Highlight, shown once, none while Colors is off). Checked in the "Graphite UX Review iPhone" simulator with the Graphite Guide vault.
 - [x] Any colour once, and a colour worth keeping joins the favourites. Asked 2026-12-03: "we only save the hex, so we can … add new colors to our fav list … or just color a new random color once", with a list that scrolls instead of reaching the top of the screen. Done 2026-12-03: Other Color… opens the system colour picker at full height (at half height its last row was cut off), starting at the text's colour; the colour picked last is applied once when it closes, as one undo step, and the keyboard and panel come back (`TextColorPicker`). Text in a colour the favourites lack offers Add to Favorites with its swatch, which adds it to Settings › Colors (named color-N, shared with the Pencil bar, `FavoriteColorEditing.adding`); the open bar reads the favourites live, so the new colour is listed at once. The menu is the system's, which scrolls when it is longer than the screen. Tests: `TextColorMenuHostedTests` (the entries, the picker starts at the text's colour, Add to Favorites only for a colour the list lacks, a custom hex found at the selection), `PhoneKeyboardPanelLookHostedTests.testAColourPickedOnceCanJoinTheFavoritesAndShowsInTheOpenBarsMenuAtOnce`. Checked in the simulator in dark mode: a teal picked once coloured a word, Add to Favorites saved it as color-9, which the dot's menu then listed ticked; the picker opened full height and closing it gave the keyboard and the Aa panel back.
 
+## 19. UX review by people and principles (2026-12-03)
+
+Issue: [#320](https://github.com/Graphite-Note/Graphite/issues/320)
+
+Asked 2026-12-03: "run a bunch of UX experts and principle verifying agents to judge our UX so we can see if it is good for non tech people tech people your arch linux guy to your grandma that wants to store her recepies … college student … STEM student … PHD student", then "I dont care about the order as long as all is done". Six persona reviews and three principle checks (Apple HIG, usability heuristics, WCAG 2.2 AA) judged main 9143a3e6 from 45 simulator screenshots, the code and OBJECTIVE.md, each alone. Scores: grandma 4, everyday writer 4, college 5, STEM 6, Arch Linux 6, PhD 7; HIG 6, heuristics 5, accessibility 6. The combined verdict: [Graphite iPhone UX Verdict](https://claude.ai/code/artifact/08445440-e589-4d30-8523-bbf197ed6dc1).
+
+Decisions:
+
+- Decided 2026-12-03: a list marker typed right after one the editor inserted confirms it instead of adding a second; one Undo gives back the literal text. The file stays plain Markdown, and a file that already holds `- - x` is drawn the same in Live Preview, Reading and Search.
+- Decided 2026-12-03: the phone follows the system where it has its own control: no Appearance picker of Graphite's own on the iPhone (the system's light and dark), and the note's text size is relative to the system's text size.
+
+Bugs:
+
+- [ ] A typed "- " (or "1. ", "- [ ] ") on a line the editor continued as a list item does not double the marker; Undo gives back the typed text. The capital of a sentence typed after a list is kept.
+- [ ] VoiceOver reads no decorative icon as its own element ("Move" for the folder icon, "Forward" for the chevron, "Go Down" for the vault menu's chevron), and the folders read Expand or Collapse with their name.
+- [ ] Live Preview headings carry their heading level for VoiceOver, so the Headings rotor moves between them.
+- [ ] A swipe-delete from the file list asks first when the item goes to a trash Graphite cannot undo from (iCloud Drive's, a file provider's).
+
+What is rough:
+
+- [ ] Every file-list tab is named, not only the chosen one, and Properties has a list symbol instead of an archive box; the capped bars (tabs, vault title, the palette's field) offer the Large Content Viewer.
+- [ ] One welcome screen after a shorter tour: the tour's last page is the only place to choose the Guide, a new vault or a folder; no second "Welcome to Graphite" after it, the beta notice worded calmly, the tour's drawings matching the app.
+- [ ] Plain words on a beginner's path: Core Plugins, Search Operators, Live Preview and Source explained or renamed where a beginner meets them first; New Vault's field has a visible label.
+- [ ] Properties at the accessibility text sizes: names wrap or stack above their values instead of being cut ("minut…").
+- [ ] The ⌘ palette opened from a note starts with the note's commands.
+- [ ] One name for one thing across the Aa panel, ••• › Format, the + menu and the edit menu: Color (US spelling), colours named in title case with their swatch everywhere, an unnamed favourite colour named by its hue, Photo Library, Draw, Attachment; the ••• menu keeps the same vault items on every tab.
+- [ ] Contrast of 4.5:1 or more for quotes, explanatory text, "Search Operators…", inactive Base chips and the bottom bar's placeholder.
+- [ ] Touch targets of 44 points: the calendar's month arrows and day rows, Sort Order, the heading fold chevron; the Delete Block bin away from Selection Mode.
+- [ ] Fewer controls on a note: no floating Undo and Redo where the keyboard bar has them, Hide Keyboard drawn as the keyboard-down symbol.
+- [ ] Back as the system's: the note's Back and edge swipe go back to where the person came from, the file list included, with no second folder button beside Back.
+- [ ] Settings › Appearance and the absolute Text Size follow the system on the iPhone (decision above).
+- [ ] The list's grey band behind the glass capsules gives way to the scroll edge effect.
+- [ ] Checked in an iPhone simulator: light and dark, the default and the largest text size, VoiceOver's tree.
+
+## 20. Smoothness
+
+Issue: [#321](https://github.com/Graphite-Note/Graphite/issues/321)
+
+Asked 2026-12-03: "make sure the app is smooth, when swiping switching between menus, opening files, closing files srolling, opening settings etc".
+
+- [ ] A Release build profiled in an iPhone simulator with Time Profiler and Hangs while a script switches the five tabs, expands folders, scrolls the list, opens and closes notes (Back and the edge swipe), scrolls a long note, opens Settings and its pages, and opens the list's menus, in a vault of about 1,500 notes; every main-thread stall over 100 ms named with its cause.
+- [ ] The stalls found are fixed, measured before and after.
+
+## 21. Asked for by experienced users (2026-12-03)
+
+Issue: [#322](https://github.com/Graphite-Note/Graphite/issues/322)
+
+From the same review: the PhD student, the STEM student and the Arch Linux user.
+
+- [ ] Capture into today's daily note in one step without opening it (a timestamped line appended), from the Daily Notes tab and as an App Shortcut for the Action Button and the Lock Screen.
+- [ ] While the search index is built, the file list says how far it is ("Indexing 3,412 of 8,000") and search works meanwhile.
+- [ ] A row of maths symbols in the Aa panel's maths, inserting LaTeX.
+- [ ] Settings says where the vault's files are (the folder, in Files) with a button that shows them.
+- [ ] Settings › Community Plugins says which plugins run on the iPhone.
+
 ## Later
 
 Issue: [#308](https://github.com/Graphite-Note/Graphite/issues/308)
