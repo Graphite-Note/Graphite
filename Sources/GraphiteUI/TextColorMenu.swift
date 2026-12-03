@@ -74,15 +74,20 @@ enum TextColorMenu {
 /// sheet took it, and nothing gave it back.
 @MainActor
 final class TextColorPicker: NSObject, UIColorPickerViewControllerDelegate, UIAdaptivePresentationControllerDelegate {
-    static let shared = TextColorPicker()
-
     private var choose: ((String) -> Void)?
+    /// The picker holds its delegate weakly, so one picker's delegate keeps itself until the picker closes; no process-wide
+    /// object holds it (FR-48).
+    private var keptWhilePresented: TextColorPicker?
     private var pickedHex: String?
     /// The view that had the keyboard when the picker opened, given it back when the picker closes.
     private weak var keyboardOwner: UIResponder?
 
     /// Presents the picker from `view`'s window, starting at `startingHex`, and calls `choose` once with the hex picked.
-    func present(from view: UIView, startingHex: String?, choose: @escaping (String) -> Void) {
+    static func present(from view: UIView, startingHex: String?, choose: @escaping (String) -> Void) {
+        TextColorPicker().present(from: view, startingHex: startingHex, choose: choose)
+    }
+
+    private func present(from view: UIView, startingHex: String?, choose: @escaping (String) -> Void) {
         guard var presenter = view.window?.rootViewController else { return }
         while let presented = presenter.presentedViewController { presenter = presented }
         let picker = UIColorPickerViewController()
@@ -94,6 +99,7 @@ final class TextColorPicker: NSObject, UIColorPickerViewControllerDelegate, UIAd
         self.choose = choose
         pickedHex = nil
         keyboardOwner = view.isFirstResponder ? view : view.window.flatMap(Self.firstResponder(in:))
+        keptWhilePresented = self
         presenter.present(picker, animated: true)
     }
 
@@ -118,6 +124,7 @@ final class TextColorPicker: NSObject, UIColorPickerViewControllerDelegate, UIAd
         pickedHex = nil
         choose = nil
         keyboardOwner = nil
+        keptWhilePresented = nil
         if let chosenHex, let chooseColor { chooseColor(chosenHex) }
         owner?.becomeFirstResponder()
     }

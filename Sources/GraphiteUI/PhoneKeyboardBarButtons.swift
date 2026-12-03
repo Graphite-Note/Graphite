@@ -174,7 +174,7 @@ extension PhoneKeyboardBar {
                               remove: { [weak self] in self?.removeTextColor() },
                               pickOtherColor: { [weak self, weak view] startingHex in
             guard let view else { return }
-            TextColorPicker.shared.present(from: view, startingHex: startingHex) { hex in self?.applyTextColor(hex: hex) }
+            TextColorPicker.present(from: view, startingHex: startingHex) { hex in self?.applyTextColor(hex: hex) }
         }, addToFavorites: actions.addTextColor)
     }
 

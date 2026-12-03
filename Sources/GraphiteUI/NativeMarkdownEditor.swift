@@ -1338,7 +1338,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                                                          remove: { runCommand(.textColor(hex: nil, paletteHexByName: paletteHexByName)) },
                                                          pickOtherColor: { [weak textView] startingHex in
                     guard let textView else { return }
-                    TextColorPicker.shared.present(from: textView, startingHex: startingHex) { hex in
+                    TextColorPicker.present(from: textView, startingHex: startingHex) { hex in
                         runCommand(.textColor(hex: hex, paletteHexByName: paletteHexByName))
                     }
                 }, addToFavorites: actions.addTextColor)
