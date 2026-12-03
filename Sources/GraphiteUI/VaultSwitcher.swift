@@ -6,8 +6,8 @@
  *              Reveal Vault in Finder on the Mac) and the vault manager.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.13
- * Date: 01/11/2026
+ * Version: 0.14
+ * Date: 03/12/2026
  */
 
 import SwiftUI
@@ -289,8 +289,10 @@ private struct NewVaultForm: View {
     let didCreate: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
-    /// The folder that will contain the vault; nil means Graphite's own folder in Files.
-    @State private var parentFolder: URL?
+    /// Where the vault's folder goes; nil on a Mac until a folder is picked.
+    @State private var place = NewVaultPlace.defaultPlace(isApplicationICloudFolderAvailable: false)
+    /// Found when the form appears, off the main thread.
+    @State private var isApplicationICloudFolderAvailable = false
     @State private var showsParentFolderPicker = false
     @State private var isCreating = false
     @State private var errorMessage: String?
@@ -308,13 +310,8 @@ private struct NewVaultForm: View {
                     Text("A vault is an ordinary folder. Graphite creates an empty folder with this name.")
                 }
                 Section {
-                    LabeledContent("Location") {
-                        Text(locationDescription).foregroundStyle(parentFolder == nil && !Self.canUseGraphiteFolder ? .secondary : .primary)
-                    }
+                    locationRow
                     Button("Choose Folder…", systemImage: "folder") { showsParentFolderPicker = true }
-                    if Self.canUseGraphiteFolder && parentFolder != nil {
-                        Button("Use Graphite's Folder", systemImage: "arrow.uturn.backward") { parentFolder = nil }
-                    }
                 } footer: {
                     Text(locationFooter)
                 }
@@ -332,52 +329,75 @@ private struct NewVaultForm: View {
             }
             .fileImporter(isPresented: $showsParentFolderPicker, allowedContentTypes: [.folder]) { pickedFolder in
                 switch pickedFolder {
-                case .success(let folder): parentFolder = folder
+                case .success(let folder): place = .pickedFolder(folder)
                 case .failure(let error): errorMessage.report(error)
                 }
             }
             .errorAlert($errorMessage)
+            .task { await findApplicationICloudFolder() }
         }
         .sheetMinimumSize(width: 360, height: 320)
     }
 
-    /// Only iOS shows an app's own Documents folder in Files; on the Mac it is hidden.
-    private static var canUseGraphiteFolder: Bool {
-        #if os(macOS)
-        false
+    /// The places to choose from, or a prompt to choose a folder when there is none (a Mac
+    /// without iCloud).
+    @ViewBuilder private var locationRow: some View {
+        let choices = NewVaultPlace.choices(isApplicationICloudFolderAvailable: isApplicationICloudFolderAvailable, selection: place)
+        if choices.isEmpty {
+            LabeledContent("Location") { Text("Choose a folder").foregroundStyle(.secondary) }
+        } else {
+            Picker("Location", selection: $place) {
+                ForEach(choices, id: \.self) { choice in
+                    Text(choice.title(deviceName: deviceName)).tag(Optional(choice))
+                }
+            }
+        }
+    }
+
+    /// Offers Graphite's iCloud Drive folder once it is known to be reachable, and starts
+    /// there unless a place was already chosen.
+    private func findApplicationICloudFolder() async {
+        isApplicationICloudFolderAvailable = await workspace.isApplicationICloudFolderAvailable()
+        if place == NewVaultPlace.defaultPlace(isApplicationICloudFolderAvailable: false) {
+            place = NewVaultPlace.defaultPlace(isApplicationICloudFolderAvailable: isApplicationICloudFolderAvailable)
+        }
+    }
+
+    private var deviceName: String {
+        #if canImport(UIKit)
+        UIDevice.current.model
         #else
-        true
+        "Mac"
         #endif
     }
 
     /// One line on the phone: where the vault will live and whether it reaches the other devices (`VaultLocationWords`).
     private var locationFooter: String {
-        if SettingsDevice.current == .phone { return VaultLocationWords.newVaultLine(parentFolder: parentFolder, deviceName: "iPhone") }
-        return Self.canUseGraphiteFolder
-            ? "Graphite's folder appears in the Files app. To sync with your other devices, choose a folder in iCloud Drive. To use the vault in Obsidian on this device too, choose iCloud Drive › Obsidian."
+        if SettingsDevice.current == .phone {
+            return place.map { place in VaultLocationWords.newVaultLine(place: place, deviceName: "iPhone") } ?? ""
+        }
+        let obsidianAdvice = NewVaultPlace.offersApplicationDocuments
+            ? "To use the vault in Obsidian on this device too, choose iCloud Drive › Obsidian."
             : "To use the vault in Obsidian too, choose the folder where you keep your Obsidian vaults."
-    }
-
-    private var locationDescription: String {
-        if let parentFolder { return parentFolder.lastPathComponent }
-        #if canImport(UIKit)
-        return "On My \(UIDevice.current.model) › Graphite"
-        #else
-        return "Choose a folder"
-        #endif
+        guard isApplicationICloudFolderAvailable else {
+            return NewVaultPlace.offersApplicationDocuments
+                ? "Graphite's folder appears in the Files app. To sync with your other devices, choose a folder in iCloud Drive. " + obsidianAdvice
+                : obsidianAdvice
+        }
+        return "Graphite's folder in iCloud Drive keeps the vault on your other devices too. " + obsidianAdvice
     }
 
     private var canCreate: Bool {
-        !isCreating && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (parentFolder != nil || Self.canUseGraphiteFolder)
+        !isCreating && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && place != nil
     }
 
     private func create() {
-        guard canCreate else { return }
+        guard canCreate, let place else { return }
         isCreating = true
         Task {
             defer { isCreating = false }
             do {
-                try await workspace.createVault(named: name, in: parentFolder)
+                try await workspace.createVault(named: name, in: place)
                 dismiss(); didCreate()
             } catch { errorMessage.report(error) }
         }

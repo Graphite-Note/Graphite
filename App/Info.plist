@@ -134,6 +134,18 @@
 	<string>Graphite sends the tasks you choose to Reminders, ticks them on both sides when either is done, and brings your reminders into notes when you ask. Your reminders are never sent anywhere.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Record lectures as ordinary audio and video files in your selected vault.</string>
+	<key>NSUbiquitousContainers</key>
+	<dict>
+		<key>iCloud.com.graphite.study</key>
+		<dict>
+			<key>NSUbiquitousContainerIsDocumentScopePublic</key>
+			<true/>
+			<key>NSUbiquitousContainerName</key>
+			<string>Graphite</string>
+			<key>NSUbiquitousContainerSupportedFolderLevels</key>
+			<string>Any</string>
+		</dict>
+	</dict>
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>com.graphite.study.open-window</string>

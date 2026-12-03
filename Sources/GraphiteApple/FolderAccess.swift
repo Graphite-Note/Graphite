@@ -6,8 +6,8 @@
  *              Graphite's own writes apart when macOS reports them too.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 18/11/2026
+ * Version: 0.6
+ * Date: 03/12/2026
  */
 
 import Foundation
@@ -41,12 +41,25 @@ public enum VaultLocator {
     public static func location(forPickedFolder folder: URL, applicationDocumentsFolder: URL? = nil) throws -> VaultLocation {
         let isScoped = folder.startAccessingSecurityScopedResource()
         defer { if isScoped { folder.stopAccessingSecurityScopedResource() } }
+        if let location = try locationInsideApplicationFolders(of: folder, applicationDocumentsFolder: applicationDocumentsFolder, applicationICloudDocumentsFolder: nil) {
+            return location
+        }
+        return VaultLocation(anchor: .bookmark(try bookmarkData(for: folder)))
+    }
+
+    /// `folder`'s place by path inside one of Graphite's own folders, or nil outside them.
+    private static func locationInsideApplicationFolders(
+        of folder: URL, applicationDocumentsFolder: URL?, applicationICloudDocumentsFolder: URL?
+    ) throws -> VaultLocation? {
         #if !os(macOS)
         if let relativePath = relativePath(of: folder, inside: try applicationDocumentsFolder ?? Self.applicationDocumentsFolder()) {
             return VaultLocation(anchor: .applicationDocuments, relativePath: relativePath)
         }
         #endif
-        return VaultLocation(anchor: .bookmark(try bookmarkData(for: folder)))
+        if let applicationICloudDocumentsFolder, let relativePath = relativePath(of: folder, inside: applicationICloudDocumentsFolder) {
+            return VaultLocation(anchor: .applicationICloudDocuments, relativePath: relativePath)
+        }
+        return nil
     }
 
     /// `folder`'s path inside `enclosingFolder`: empty for `enclosingFolder` itself, and nil
@@ -66,13 +79,19 @@ public enum VaultLocator {
     }
 
     /// Access to the vault's folder, and a replacement location when the saved bookmark
-    /// has gone stale (the folder moved), so the next launch still finds it.
-    public static func access(_ location: VaultLocation) throws -> (access: FolderAccess, refreshedLocation: VaultLocation?) {
+    /// has gone stale (the folder moved), so the next launch still finds it. Blocks while
+    /// iCloud or a file provider answers, so it runs off the main thread.
+    /// `applicationICloudDocumentsFolder`, when given, stands for Graphite's iCloud Drive folder.
+    public static func access(
+        _ location: VaultLocation, applicationICloudDocumentsFolder: URL? = nil
+    ) throws -> (access: FolderAccess, refreshedLocation: VaultLocation?) {
         let anchorFolder: URL
         var isStale = false
         switch location.anchor {
         case .applicationDocuments:
             anchorFolder = try applicationDocumentsFolder()
+        case .applicationICloudDocuments:
+            anchorFolder = try ApplicationICloudFolder.requiredFolder(applicationICloudDocumentsFolder ?? ApplicationICloudFolder.documentsFolder())
         case .bookmark(let bookmark):
             #if os(macOS)
             anchorFolder = try URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &isStale)
@@ -96,8 +115,12 @@ public enum VaultLocator {
     /// Creates an empty folder for a new vault inside `parentFolder`, or inside Graphite's
     /// own Documents folder when it is nil. Nothing else is written; like Obsidian, any
     /// settings folder appears only once a setting is changed. `applicationDocumentsFolder`,
-    /// when given, stands for Graphite's Documents folder.
-    public static func createVaultFolder(named proposedName: String, in parentFolder: URL?, applicationDocumentsFolder: URL? = nil) throws -> VaultLocation {
+    /// when given, stands for Graphite's Documents folder; `applicationICloudDocumentsFolder`
+    /// is Graphite's iCloud Drive folder, found beforehand off the main thread, so a vault
+    /// made in it is remembered by its path there.
+    public static func createVaultFolder(
+        named proposedName: String, in parentFolder: URL?, applicationDocumentsFolder: URL? = nil, applicationICloudDocumentsFolder: URL? = nil
+    ) throws -> VaultLocation {
         let name = try VaultList.validatedFolderName(proposedName)
         let isScoped = parentFolder?.startAccessingSecurityScopedResource() ?? false
         defer { if isScoped { parentFolder?.stopAccessingSecurityScopedResource() } }
@@ -108,19 +131,25 @@ public enum VaultLocator {
         }
         // Decided before the folder exists, so a failure here leaves no empty folder behind
         // that would make a second attempt with the same name fail.
-        let vaultLocation = try location(forVaultNamed: name, in: parentFolder, applicationDocumentsFolder: applicationDocumentsFolder)
+        let vaultLocation = try location(
+            forVaultNamed: name, in: parentFolder,
+            applicationDocumentsFolder: applicationDocumentsFolder, applicationICloudDocumentsFolder: applicationICloudDocumentsFolder
+        )
         try AtomicFileWriter().createDirectory(at: vaultFolder)
         return vaultLocation
     }
 
-    private static func location(forVaultNamed name: String, in parentFolder: URL?, applicationDocumentsFolder: URL?) throws -> VaultLocation {
+    private static func location(
+        forVaultNamed name: String, in parentFolder: URL?, applicationDocumentsFolder: URL?, applicationICloudDocumentsFolder: URL?
+    ) throws -> VaultLocation {
         guard let parentFolder else { return VaultLocation(anchor: .applicationDocuments, relativePath: name) }
-        #if !os(macOS)
-        // Remembered by path for the same reason as a picked folder inside Graphite's folder.
-        if let parentPath = relativePath(of: parentFolder, inside: try applicationDocumentsFolder ?? Self.applicationDocumentsFolder()) {
-            return VaultLocation(anchor: .applicationDocuments, relativePath: parentPath.isEmpty ? name : parentPath + "/" + name)
+        // Remembered by path for the same reason as a picked folder inside Graphite's folders.
+        if let parentLocation = try locationInsideApplicationFolders(
+            of: parentFolder, applicationDocumentsFolder: applicationDocumentsFolder, applicationICloudDocumentsFolder: applicationICloudDocumentsFolder
+        ) {
+            let parentPath = parentLocation.relativePath
+            return VaultLocation(anchor: parentLocation.anchor, relativePath: parentPath.isEmpty ? name : parentPath + "/" + name)
         }
-        #endif
         // The bookmark is for the folder the user granted, which reliably carries its
         // permission across launches; the vault is found inside it by name.
         return VaultLocation(anchor: .bookmark(try bookmarkData(for: parentFolder)), relativePath: name)

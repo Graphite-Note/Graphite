@@ -74,5 +74,10 @@ final class VaultListTests: XCTestCase {
         XCTAssertEqual(VaultList.readableLocation(of: vault(at: "/private/var/mobile/Containers/Shared/AppGroup/1234/File Provider Storage/Repositories/Physics"), deviceName: "iPad"), "Files › Repositories")
         XCTAssertEqual(VaultList.readableLocation(of: vault(at: "/var/mobile/Containers/Data/Application/5678/Documents/Physics", location: VaultLocation(anchor: .applicationDocuments, relativePath: "Physics")), deviceName: "iPhone"), "On My iPhone › Graphite")
         XCTAssertEqual(VaultList.readableLocation(of: vault(at: "/Volumes/Studies/Physics"), deviceName: "Mac"), "/Volumes/Studies")
+        let iCloudPath = "/private/var/mobile/Library/Mobile Documents/iCloud~com~graphite~study/Documents/Courses/Physics"
+        XCTAssertEqual(VaultList.readableLocation(of: vault(at: iCloudPath, location: VaultLocation(anchor: .applicationICloudDocuments, relativePath: "Courses/Physics")), deviceName: "iPad"), "iCloud Drive › Graphite › Courses")
+        XCTAssertEqual(VaultList.readableLocation(of: vault(at: "/x/Physics", location: VaultLocation(anchor: .applicationICloudDocuments, relativePath: "Physics")), deviceName: "Mac"), "iCloud Drive › Graphite")
+        // A folder picked inside Graphite's iCloud folder is bookmarked, and named as Files names it.
+        XCTAssertEqual(VaultList.readableLocation(of: vault(at: iCloudPath), deviceName: "iPad"), "iCloud Drive › Graphite › Courses")
     }
 }

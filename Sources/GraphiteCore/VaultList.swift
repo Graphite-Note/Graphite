@@ -7,6 +7,10 @@ public struct VaultLocation: Codable, Hashable, Sendable {
         case bookmark(Data)
         /// The app's own Documents folder, which Files shows as "On My iPad › Graphite".
         case applicationDocuments
+        /// The Documents folder of the app's iCloud container, which Files and Finder show as
+        /// "iCloud Drive › Graphite". Kept by path rather than by bookmark, so each device finds
+        /// the vault in its own copy of the container.
+        case applicationICloudDocuments
     }
 
     public var anchor: Anchor
@@ -104,11 +108,22 @@ public struct VaultList: Codable, Equatable, Sendable {
     /// Where a vault's folder is, in words: the enclosing folder rather than a system path.
     /// `deviceName` is "iPad", "iPhone", or "Mac"; `applicationName` names Graphite's own folder.
     public static func readableLocation(of vault: KnownVault, deviceName: String, applicationName: String = "Graphite") -> String {
-        if vault.location.anchor == .applicationDocuments {
-            let enclosingFolders = vault.location.relativePath.split(separator: "/").dropLast().map(String.init)
+        let enclosingFolders = vault.location.relativePath.split(separator: "/").dropLast().map(String.init)
+        switch vault.location.anchor {
+        case .applicationDocuments:
             return (["On My \(deviceName)", applicationName] + enclosingFolders).joined(separator: " › ")
+        case .applicationICloudDocuments:
+            return (["iCloud Drive", applicationName] + enclosingFolders).joined(separator: " › ")
+        case .bookmark:
+            return readableLocation(ofBookmarkedFolderAt: vault.lastKnownPath, deviceName: deviceName, applicationName: applicationName)
         }
-        let enclosingPath = (vault.lastKnownPath as NSString).deletingLastPathComponent
+    }
+
+    /// The names iCloud Drive shows for app folders whose identifier says something else.
+    private static let iCloudFolderNames = ["iCloud~md~obsidian": "Obsidian", "iCloud~com~graphite~study": "Graphite"]
+
+    private static func readableLocation(ofBookmarkedFolderAt lastKnownPath: String, deviceName: String, applicationName: String) -> String {
+        let enclosingPath = (lastKnownPath as NSString).deletingLastPathComponent
         let components = enclosingPath.split(separator: "/").map(String.init)
         if let mobileDocumentsIndex = components.firstIndex(of: "Mobile Documents"), mobileDocumentsIndex + 1 < components.count {
             // iCloud Drive keeps each app's folder as "iCloud~identifier/Documents".
@@ -116,7 +131,7 @@ public struct VaultList: Codable, Equatable, Sendable {
             var names = ["iCloud Drive"]
             var remainder = Array(components[(mobileDocumentsIndex + 2)...])
             if container != "com~apple~CloudDocs" {
-                names.append(container == "iCloud~md~obsidian" ? "Obsidian" : String(container.split(separator: "~").last ?? Substring(container)))
+                names.append(Self.iCloudFolderNames[container] ?? String(container.split(separator: "~").last ?? Substring(container)))
                 if remainder.first == "Documents" { remainder.removeFirst() }
             }
             return (names + remainder).joined(separator: " › ")

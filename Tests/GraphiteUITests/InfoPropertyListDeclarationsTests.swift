@@ -78,6 +78,8 @@ final class InfoPropertyListDeclarationsTests: XCTestCase {
             "NSLocationWhenInUseUsageDescription", "NSLocationUsageDescription",
             // The Calendar core plugin's events and reminders (Docs/Calendar-and-reminders-todo.md).
             "NSCalendarsFullAccessUsageDescription", "NSRemindersFullAccessUsageDescription",
+            // Graphite's own folder in iCloud Drive (Docs/iCloud-Drive-folder-todo.md; GraphiteEntitlementsTests).
+            "NSUbiquitousContainers",
             "NSUserActivityTypes",
             "UIApplicationSceneManifest", "UIApplicationSceneManifest~ipad", "UIBackgroundModes", "UIFileSharingEnabled", "UILaunchScreen",
             "UISupportedInterfaceOrientations", "UISupportsDocumentBrowser", "UTExportedTypeDeclarations",

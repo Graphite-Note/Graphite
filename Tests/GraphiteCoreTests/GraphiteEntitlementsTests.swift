@@ -12,7 +12,7 @@ final class GraphiteEntitlementsTests: XCTestCase {
         return try XCTUnwrap(PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any])
     }
 
-    func testTheMacAppIsSandboxedWithExactlyTheNineEntitlements() throws {
+    func testTheMacAppIsSandboxedWithExactlyTheseEntitlements() throws {
         let entitlements = try propertyList(named: "Graphite.entitlements")
         let expectedEntitlements: [String: Bool] = [
             "com.apple.security.app-sandbox": true,
@@ -29,10 +29,39 @@ final class GraphiteEntitlementsTests: XCTestCase {
             // File › Print… (d896ecd).
             "com.apple.security.print": true,
         ]
-        XCTAssertEqual(Set(entitlements.keys), Set(expectedEntitlements.keys), "No entitlement is added or dropped without a decision.")
+        XCTAssertEqual(Set(entitlements.keys), Set(expectedEntitlements.keys).union(Self.iCloudDriveEntitlements.keys),
+                       "No entitlement is added or dropped without a decision.")
         for (key, expectedValue) in expectedEntitlements {
             XCTAssertEqual(entitlements[key] as? Bool, expectedValue, key)
         }
+        for (key, expectedValue) in Self.iCloudDriveEntitlements {
+            XCTAssertEqual(entitlements[key] as? [String], expectedValue, key)
+        }
+    }
+
+    /// Graphite's own folder in iCloud Drive, the container `iCloud.com.graphite.study`
+    /// (Docs/iCloud-Drive-folder-todo.md, 2026-12-03): iCloud Documents only, no CloudKit.
+    private static let iCloudDriveEntitlements: [String: [String]] = [
+        "com.apple.developer.icloud-container-identifiers": ["iCloud.com.graphite.study"],
+        "com.apple.developer.icloud-services": ["CloudDocuments"],
+        "com.apple.developer.ubiquity-container-identifiers": ["iCloud.com.graphite.study"],
+    ]
+
+    func testTheIOSAppHasOnlyTheICloudDriveEntitlements() throws {
+        let entitlements = try propertyList(named: "Graphite-iOS.entitlements")
+        XCTAssertEqual(Set(entitlements.keys), Set(Self.iCloudDriveEntitlements.keys), "No entitlement is added or dropped without a decision.")
+        for (key, expectedValue) in Self.iCloudDriveEntitlements {
+            XCTAssertEqual(entitlements[key] as? [String], expectedValue, key)
+        }
+    }
+
+    func testInfoPropertyListDeclaresGraphitesICloudDriveFolder() throws {
+        let containers = try XCTUnwrap(propertyList(named: "Info.plist")["NSUbiquitousContainers"] as? [String: [String: Any]])
+        let container = try XCTUnwrap(containers["iCloud.com.graphite.study"])
+        XCTAssertEqual(Set(containers.keys), ["iCloud.com.graphite.study"])
+        XCTAssertEqual(container["NSUbiquitousContainerIsDocumentScopePublic"] as? Bool, true, "Without it iCloud Drive shows no Graphite folder.")
+        XCTAssertEqual(container["NSUbiquitousContainerName"] as? String, "Graphite")
+        XCTAssertEqual(container["NSUbiquitousContainerSupportedFolderLevels"] as? String, "Any")
     }
 
     func testTheMacAppAsksForNoOtherFileOrNetworkServerAccess() throws {

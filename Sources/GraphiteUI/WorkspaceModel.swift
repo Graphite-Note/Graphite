@@ -5,8 +5,8 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.94
- * Date: 02/12/2026
+ * Version: 0.95
+ * Date: 03/12/2026
  */
 
 import Foundation
@@ -462,9 +462,16 @@ final class WorkspaceModel {
     // Opening a vault throws instead of setting `errorMessage`, so a vault sheet can show
     // the error itself; the root view's alert cannot appear over a sheet.
 
-    /// Opens a folder the user picked, adding it to the vault list.
+    /// Opens a folder the user picked, adding it to the vault list. Nothing is awaited before the
+    /// pick joins `vaultSwitches`, so picks made in a row open in that order.
     func openFolderAsVault(_ folder: URL) async throws {
         try await openVault(identifier: nil, location: VaultLocator.location(forPickedFolder: folder))
+    }
+
+    /// Whether Graphite's folder in iCloud Drive can hold a new vault now: an iCloud account is
+    /// signed in and iCloud Drive is on for Graphite. Found off the main thread.
+    func isApplicationICloudFolderAvailable() async -> Bool {
+        (try? await ApplicationICloudFolder.documentsFolderInBackground()) != nil // a failure means it is not available
     }
 
     /// Returns without opening it when a newer choice replaced this one while it waited its turn
@@ -475,12 +482,29 @@ final class WorkspaceModel {
         try await openVault(identifier: vault.id, location: vault.location)
     }
 
-    /// Creates an empty vault folder in `parentFolder`, or in Graphite's own folder in Files, and opens it.
-    func createVault(named name: String, in parentFolder: URL?) async throws {
+    /// Creates an empty vault folder in `place` and opens it.
+    func createVault(named name: String, in place: NewVaultPlace) async throws {
+        // Only Graphite's iCloud folder is kept by its path there; a folder picked inside it is
+        // bookmarked as any other, which serves this device's vault list as well.
+        let applicationICloudDocumentsFolder: URL?
+        let parentFolder: URL?
+        switch place {
+        case .applicationICloudDocuments:
+            let folder = try ApplicationICloudFolder.requiredFolder(await ApplicationICloudFolder.documentsFolderInBackground())
+            applicationICloudDocumentsFolder = folder
+            parentFolder = folder
+        case .applicationDocuments:
+            applicationICloudDocumentsFolder = nil
+            parentFolder = nil
+        case .pickedFolder(let folder):
+            applicationICloudDocumentsFolder = nil
+            parentFolder = folder
+        }
         // Checked before the folder exists: a refused switch would otherwise leave an empty
         // folder behind, and trying the same name again would find it taken.
         try await prepareToLeaveCurrentVault(isReopeningCurrentVault: false)
-        try await openVault(identifier: nil, location: VaultLocator.createVaultFolder(named: name, in: parentFolder))
+        let location = try VaultLocator.createVaultFolder(named: name, in: parentFolder, applicationICloudDocumentsFolder: applicationICloudDocumentsFolder)
+        try await openVault(identifier: nil, location: location)
     }
 
     /// Forgets a vault other than the open one, with the folds, recent files, and tabs

@@ -81,20 +81,22 @@ final class PhoneWelcomeAndHomeTests: XCTestCase {
     }
 
     func testANewVaultSaysInOneLineWhereItLivesAndWhetherItSyncs() {
-        let onThisPhone = VaultLocationWords.newVaultLine(parentFolder: nil, deviceName: "iPhone")
+        let onThisPhone = VaultLocationWords.newVaultLine(place: .applicationDocuments, deviceName: "iPhone")
         XCTAssertTrue(onThisPhone.contains("this iPhone only"))
         XCTAssertTrue(onThisPhone.contains("iCloud Drive"))
 
         let iCloudFolder = URL(fileURLWithPath: "/private/var/mobile/Library/Mobile Documents/com~apple~CloudDocs/Notes")
-        XCTAssertEqual(VaultLocationWords.newVaultLine(parentFolder: iCloudFolder, deviceName: "iPhone"),
+        XCTAssertEqual(VaultLocationWords.newVaultLine(place: .pickedFolder(iCloudFolder), deviceName: "iPhone"),
+                       "In iCloud Drive, which keeps it on your other devices too.")
+        XCTAssertEqual(VaultLocationWords.newVaultLine(place: .applicationICloudDocuments, deviceName: "iPhone"),
                        "In iCloud Drive, which keeps it on your other devices too.")
         let obsidianFolder = URL(fileURLWithPath: "/private/var/mobile/Library/Mobile Documents/iCloud~md~obsidian/Documents")
         XCTAssertTrue(VaultLocationWords.isInICloudDrive(obsidianFolder))
 
         let localFolder = URL(fileURLWithPath: "/private/var/mobile/Containers/Data/Application/Documents/Writing")
         XCTAssertFalse(VaultLocationWords.isInICloudDrive(localFolder))
-        XCTAssertEqual(VaultLocationWords.newVaultLine(parentFolder: localFolder, deviceName: "iPhone"), "In “Writing”.")
-        for line in [onThisPhone, VaultLocationWords.newVaultLine(parentFolder: iCloudFolder, deviceName: "iPhone")] {
+        XCTAssertEqual(VaultLocationWords.newVaultLine(place: .pickedFolder(localFolder), deviceName: "iPhone"), "In “Writing”.")
+        for line in [onThisPhone, VaultLocationWords.newVaultLine(place: .pickedFolder(iCloudFolder), deviceName: "iPhone")] {
             XCTAssertFalse(line.contains("\n"))
             XCTAssertLessThanOrEqual(line.count, 110, "One short line: \(line)")
         }

@@ -7,8 +7,8 @@
  *              welcome screen's words on where vaults live.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
 import Foundation
@@ -55,13 +55,16 @@ struct PhoneVaultTitleButton<MenuItems: View>: View {
 /// description of vaults.
 enum VaultLocationWords {
     /// The one line under a new vault's location: where it will live, and whether it reaches the person's other devices.
-    /// `parentFolder` is the folder chosen to hold the vault, nil for Graphite's own folder on the device.
-    static func newVaultLine(parentFolder: URL?, deviceName: String) -> String {
-        guard let parentFolder else {
+    static func newVaultLine(place: NewVaultPlace, deviceName: String) -> String {
+        switch place {
+        case .applicationICloudDocuments:
+            return "In iCloud Drive, which keeps it on your other devices too."
+        case .applicationDocuments:
             return "Kept on this \(deviceName) only. To have it on your other devices, choose a folder in iCloud Drive."
+        case .pickedFolder(let parentFolder):
+            if isInICloudDrive(parentFolder) { return "In iCloud Drive, which keeps it on your other devices too." }
+            return "In “\(parentFolder.lastPathComponent)”."
         }
-        if isInICloudDrive(parentFolder) { return "In iCloud Drive, which keeps it on your other devices too." }
-        return "In “\(parentFolder.lastPathComponent)”."
     }
 
     /// The welcome screen's words on what a vault is and where it lives.

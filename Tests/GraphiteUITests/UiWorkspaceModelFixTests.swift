@@ -138,7 +138,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         session.hasExternalConflict = true
 
         do {
-            try await workspace.createVault(named: "Fresh", in: parentFolder)
+            try await workspace.createVault(named: "Fresh", in: .pickedFolder(parentFolder))
             XCTFail("A note in conflict cannot be saved, so the vault switch is refused.")
         } catch {
             XCTAssertEqual(error as? GraphiteError, .conflict)

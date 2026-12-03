@@ -78,7 +78,7 @@ final class NotionImportWorkspaceTests: XCTestCase {
         XCTAssertEqual(workspace.errorMessage, "A Notion export is already being imported. Import this one when that import has finished.")
         let otherVaults = try TemporaryVault.make(prefix: "NotionImportOtherVaults", for: self).root
         do {
-            try await workspace.createVault(named: "Second", in: otherVaults)
+            try await workspace.createVault(named: "Second", in: .pickedFolder(otherVaults))
             XCTFail("A Notion import runs, so the vault is kept.")
         } catch {
             XCTAssertEqual(error as? VaultSwitchRefusal, .notionImportIsRunning)

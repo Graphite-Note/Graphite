@@ -47,6 +47,17 @@ final class VaultListPersistedFormatTests: XCTestCase {
         XCTAssertEqual(list.mostRecentlyOpened?.id, bookmarkedIdentifier)
     }
 
+    /// A vault in Graphite's iCloud Drive folder (2026-12-03) is stored as its own anchor with
+    /// its path; an earlier build cannot decode the entry and keeps it aside (`VaultLibrary`).
+    func testVaultInGraphitesICloudFolderIsStoredByItsAnchorAndPath() throws {
+        let location = VaultLocation(anchor: .applicationICloudDocuments, relativePath: "Courses/Physics")
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let stored = #"{"anchor":{"applicationICloudDocuments":{}},"relativePath":"Courses\/Physics"}"#
+        XCTAssertEqual(String(decoding: try encoder.encode(location), as: UTF8.self), stored)
+        XCTAssertEqual(try JSONDecoder().decode(VaultLocation.self, from: Data(stored.utf8)), location)
+    }
+
     func testADateWrittenAsSecondsSince1970WouldReadAsAnotherInstant() throws {
         let list = try JSONDecoder().decode(VaultList.self, from: Data(goldenList.utf8))
         let reading = try XCTUnwrap(list.vault(withIdentifier: studyIdentifier)).lastOpenedDate.timeIntervalSince1970

@@ -46,6 +46,46 @@ final class VaultLocatorTests: XCTestCase {
         XCTAssertThrowsError(try VaultLocator.access(location))
     }
 
+    /// Graphite's iCloud Drive folder: a vault made there is saved by its path, so another
+    /// device finds it in its own copy of the container. A temporary folder stands for the
+    /// container's Documents folder.
+    func testVaultInGraphitesICloudFolderIsRememberedByItsPathAndFoundAgainThere() throws {
+        let iCloudFolder = parentFolder.appendingPathComponent("iCloud~com~graphite~study/Documents", isDirectory: true)
+        try FileManager.default.createDirectory(at: iCloudFolder.appendingPathComponent("Courses"), withIntermediateDirectories: true)
+
+        let topLevel = try VaultLocator.createVaultFolder(named: "Physics", in: iCloudFolder, applicationICloudDocumentsFolder: iCloudFolder)
+        XCTAssertEqual(topLevel, VaultLocation(anchor: .applicationICloudDocuments, relativePath: "Physics"))
+        let nested = try VaultLocator.createVaultFolder(named: "Optics", in: iCloudFolder.appendingPathComponent("Courses"), applicationICloudDocumentsFolder: iCloudFolder)
+        XCTAssertEqual(nested, VaultLocation(anchor: .applicationICloudDocuments, relativePath: "Courses/Optics"))
+
+        // Another device: the same relative path inside that device's container.
+        let otherDeviceFolder = parentFolder.appendingPathComponent("Other device/Documents", isDirectory: true)
+        try FileManager.default.createDirectory(at: otherDeviceFolder.appendingPathComponent("Courses/Optics"), withIntermediateDirectories: true)
+        let reopened = try VaultLocator.access(nested, applicationICloudDocumentsFolder: otherDeviceFolder)
+        XCTAssertEqual(reopened.access.root.standardizedFileURL.resolvingSymlinksInPath(),
+                       otherDeviceFolder.appendingPathComponent("Courses/Optics").standardizedFileURL.resolvingSymlinksInPath())
+        XCTAssertNil(reopened.refreshedLocation)
+    }
+
+    /// Without the iCloud folder (no account, or iCloud Drive off for Graphite), a vault kept
+    /// there says why it can't open.
+    func testVaultInGraphitesICloudFolderSaysWhyWhenICloudIsUnavailable() throws {
+        XCTAssertThrowsError(try ApplicationICloudFolder.requiredFolder(nil)) { error in
+            XCTAssertEqual(error as? GraphiteError, .applicationICloudFolderUnavailable)
+        }
+        XCTAssertEqual(try ApplicationICloudFolder.requiredFolder(parentFolder), parentFolder)
+    }
+
+    func testVaultMadeBesideGraphitesICloudFolderIsBookmarked() throws {
+        let iCloudFolder = parentFolder.appendingPathComponent("Container/Documents", isDirectory: true)
+        let elsewhere = parentFolder.appendingPathComponent("Container/Documents Elsewhere", isDirectory: true)
+        try FileManager.default.createDirectory(at: iCloudFolder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        let location = try VaultLocator.createVaultFolder(named: "Physics", in: elsewhere, applicationICloudDocumentsFolder: iCloudFolder)
+        guard case .bookmark = location.anchor else { return XCTFail("A folder beside Graphite's iCloud folder is not inside it: \(location)") }
+        XCTAssertEqual(location.relativePath, "Physics")
+    }
+
     #if !os(macOS)
     func testFolderPickedInsideGraphitesFolderIsRememberedByItsPathThere() throws {
         let vaultFolder = parentFolder.appendingPathComponent("Courses/Physics", isDirectory: true)
