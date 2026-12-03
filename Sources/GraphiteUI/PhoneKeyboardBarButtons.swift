@@ -152,15 +152,35 @@ extension PhoneKeyboardBar {
         button.setNeedsUpdateConfiguration()
     }
 
-    /// The palette's colour the Aa panel's text colour key writes: the one chosen last, else the palette's first.
+    /// The vault's palette as it is now; empty while Colors is off.
+    var textColors: [PaletteColor] { actions.readTextColors?() ?? actions.textColors ?? [] }
+
+    /// The colour the Aa panel's text colour key writes: the one chosen last, a palette's colour or one picked with Other
+    /// Color…, else the palette's first.
     var textColor: PaletteColor? {
-        let palette = actions.textColors ?? []
-        return palette.first { color in color.hex == chosenTextColorHex } ?? palette.first
+        let palette = textColors
+        guard !palette.isEmpty else { return nil }
+        if let chosenTextColorHex {
+            return palette.first { color in TextColorMenu.sameColor(color.hex, chosenTextColorHex) } ?? PaletteColor(name: "Custom", hex: chosenTextColorHex)
+        }
+        return palette.first
+    }
+
+    /// What the text colour menu's items do: a colour is remembered for the key and given to the selection or the word;
+    /// Other Color… opens the system colour picker from `view` and colours the text once with what is picked; Add to
+    /// Favorites saves the text's colour in Settings › Colors.
+    func textColorMenuActions(presentingFrom view: UIView) -> TextColorMenu.Actions {
+        TextColorMenu.Actions(apply: { [weak self] hex in self?.applyTextColor(hex: hex) },
+                              remove: { [weak self] in self?.removeTextColor() },
+                              pickOtherColor: { [weak self, weak view] startingHex in
+            guard let view else { return }
+            TextColorPicker.shared.present(from: view, startingHex: startingHex) { hex in self?.applyTextColor(hex: hex) }
+        }, addToFavorites: actions.addTextColor)
     }
 
     /// The palette's colours by name, so a colour written by name (`~={red}…=~`) is found as Obsidian's plugin finds it.
     var paletteHexByName: [String: String] {
-        Dictionary((actions.textColors ?? []).map { color in (color.name, color.hex) }, uniquingKeysWith: { firstHex, _ in firstHex })
+        Dictionary(textColors.map { color in (color.name, color.hex) }, uniquingKeysWith: { firstHex, _ in firstHex })
     }
 
     /// The text colour key: the selection or the word at the cursor in the colour, or, on coloured text, its colour
@@ -172,9 +192,9 @@ extension PhoneKeyboardBar {
     }
 
     /// A colour chosen from the text colour's menu: remembered for the key, and given to the selection or the word.
-    func applyTextColor(_ color: PaletteColor) {
-        chosenTextColorHex = color.hex
-        perform(.textColor(hex: color.hex, paletteHexByName: paletteHexByName), changesText: true)
+    func applyTextColor(hex: String) {
+        chosenTextColorHex = hex
+        perform(.textColor(hex: hex, paletteHexByName: paletteHexByName), changesText: true)
     }
 
     /// The text colour menu's Remove Color.

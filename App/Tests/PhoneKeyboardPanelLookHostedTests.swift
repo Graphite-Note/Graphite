@@ -4,10 +4,11 @@
  * Layer: Tests
  * Description: The iPhone's writing panels as they look, after Obsidian 1.16's: 40-point keys centred in the panel, a
  *              soft cross for the cursor, faded keys that cannot apply, Aa and the block button lit in the accent,
- *              pictures of each panel in light and dark; and the Aa panel's text colour applied, shown and removed.
+ *              pictures of each panel in light and dark; and the Aa panel's text colour applied, shown and removed, and a
+ *              colour picked once kept with the favorites.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 03/12/2026
  */
 
@@ -43,9 +44,13 @@ final class PhoneKeyboardPanelLookHostedTests: XCTestCase {
         XCTAssertEqual(host.noteText, "Some ~={#e93147}words=~ here", "The word at the cursor, in the Colors syntax.")
         XCTAssertTrue(textColour.isSelected, "On coloured text the key is filled.")
 
-        bar.applyTextColor(blue)
+        bar.applyTextColor(hex: blue.hex)
         XCTAssertEqual(host.noteText, "Some ~={#086ddd}words=~ here", "Another colour from the menu recolours the word without nesting.")
         XCTAssertEqual(try host.key("Text Colour Choice", in: panel).accessibilityValue, "Blue")
+        bar.applyTextColor(hex: "#3a7bd5")
+        XCTAssertEqual(host.noteText, "Some ~={#3a7bd5}words=~ here", "A colour picked with Other Color…, kept as its hex.")
+        XCTAssertEqual(try host.key("Text Colour Choice", in: panel).accessibilityValue, "Custom", "The key writes the colour picked.")
+        bar.applyTextColor(hex: blue.hex)
 
         textColour.sendActions(for: .primaryActionTriggered)
         XCTAssertEqual(host.noteText, "Some words here", "The filled key takes the colour away.")
@@ -58,6 +63,27 @@ final class PhoneKeyboardPanelLookHostedTests: XCTestCase {
         XCTAssertEqual(host.noteText, "Some ~={#086ddd}words here=~", "A selection in the colour chosen last.")
         bar.removeTextColor()
         XCTAssertEqual(host.noteText, "Some words here", "The menu's Remove Color.")
+    }
+
+    private final class PaletteBox { var colors: [PaletteColor] = [] }
+
+    // Asked 2026-12-03 from an iPhone: any colour once, or kept with the favorites, as the Pencil bar keeps them.
+    func testAColourPickedOnceCanJoinTheFavoritesAndShowsInTheOpenBarsMenuAtOnce() throws {
+        let palette = PaletteBox()
+        palette.colors = [PaletteColor(name: "red", hex: "#e93147")]
+        var actions = EditorActions()
+        actions.textColors = palette.colors
+        actions.readTextColors = { palette.colors }
+        actions.addTextColor = { hex in palette.colors = FavoriteColorEditing.adding(hex: hex, to: palette.colors) }
+        let bar = try host.showBar(actions: actions)
+        host.setNote("Some words here", cursorAfter: "Some wo")
+        bar.togglePanel(.format)
+        bar.applyTextColor(hex: "#3a7bd5")
+        XCTAssertEqual(host.noteText, "Some ~={#3a7bd5}words=~ here", "Coloured once, as its hex; the favorites unchanged.")
+        XCTAssertEqual(bar.textColors.count, 1)
+        try XCTUnwrap(bar.textColorMenuActions(presentingFrom: bar).addToFavorites)("#3a7bd5")
+        XCTAssertEqual(bar.textColors.map(\.hex), ["#e93147", "#3a7bd5"], "The bar reads the favorites as they are now.")
+        XCTAssertEqual(bar.shownPanel, .format)
     }
 
     func testWithoutColorsTheTextColourKeysAreFaded() throws {

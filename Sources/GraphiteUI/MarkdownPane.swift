@@ -403,7 +403,10 @@ struct MarkdownPane: View {
         // The phone's keyboard bar: Commands opens the palette, and the Aa panel's text colour offers the vault's colours.
         actions.insertTemplate = editorContextMenuActions.template
         actions.openCommandPalette = showCommandPalette.map { showCommandPalette in { showCommandPalette.show() } }
-        if preferences.isEnabled(.colors) { actions.textColors = preferences.colorPalette }
+        if preferences.isEnabled(.colors) {
+            actions.textColors = preferences.colorPalette
+            actions.addTextColor = { [preferences] hex in preferences.colorPalette = FavoriteColorEditing.adding(hex: hex, to: preferences.colorPalette) }
+        }
         return actions
     }
 

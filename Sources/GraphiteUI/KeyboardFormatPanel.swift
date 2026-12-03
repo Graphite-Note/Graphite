@@ -160,7 +160,7 @@ final class KeyboardFormatPanel: UIView {
     /// colours (Settings › Colors) and Remove Color, as the editor's Color menu does. Both are faded while the Colors
     /// feature is off.
     private func configureTextColorKeys() {
-        let hasColors = !(owner?.actions.textColors ?? []).isEmpty
+        let hasColors = !(owner?.textColors ?? []).isEmpty
         textColorKey = KeyboardPanelKey(.symbol("character"), label: "Text Colour", shape: .inGroup) { [weak self] in self?.owner?.toggleTextColor() }
         textColorKey.accessibilityHint = hasColors ? "Colours the selection or the word, or takes its colour away." : "Turn on Colors in Settings to use it."
         textColorBar.isUserInteractionEnabled = false
@@ -193,20 +193,13 @@ final class KeyboardFormatPanel: UIView {
         colorDotKey.accessibilityValue = color?.name.capitalized
     }
 
+    /// The colour dot's menu (`TextColorMenu`): the colour the key writes ticked, Other Color…, Add to Favorites and Remove Color.
     private func textColorMenuItems() -> [UIMenuElement] {
-        let colors = owner?.actions.textColors ?? []
-        let colorItems = colors.map { color -> UIMenuElement in
-            let swatch = ThemeColor(hex: color.hex).map(NoteThemeStyle.platformColor) ?? .label
-            return UIAction(title: color.name.capitalized, image: UIImage(systemName: "circle.fill")?.withTintColor(swatch, renderingMode: .alwaysOriginal),
-                            state: color.hex == owner?.textColor?.hex ? .on : .off) { [weak self] _ in
-                self?.owner?.applyTextColor(color)
-            }
-        }
-        let remove = UIAction(title: "Remove Color", image: UIImage(systemName: "xmark.circle"),
-                              attributes: shownState?.selection.textColorHex == nil ? .disabled : []) { [weak self] _ in
-            self?.owner?.removeTextColor()
-        }
-        return colorItems + [UIMenu(options: .displayInline, children: [remove])]
+        guard let owner else { return [] }
+        // The text's own colour ticked, else the one the key writes.
+        let appliedHex = shownState?.selection.textColorHex
+        return TextColorMenu.elements(colors: owner.textColors, checkedHex: appliedHex ?? owner.textColor?.hex,
+                                      appliedHex: appliedHex, actions: owner.textColorMenuActions(presentingFrom: colorDotKey))
     }
 }
 #endif

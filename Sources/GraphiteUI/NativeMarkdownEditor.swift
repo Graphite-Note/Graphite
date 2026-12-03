@@ -821,7 +821,9 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         /// The keyboard toolbar's optional buttons.
         struct KeyboardToolbarButtons: Equatable {
             let attach, choosePhoto, takePhoto, scanDocument, newNotebook, draw, insertTemplate, openCommandPalette: Bool
-            let textColors: [PaletteColor]?
+            /// Whether Colors is on; the palette itself the bar reads when it needs it (`EditorActions.readTextColors`), so a
+            /// colour added or changed does not build the bar, and the panel shown with it, again.
+            let offersTextColors: Bool
             /// The accent the bar lights Aa and the block button in.
             let accentHex: String
         }
@@ -835,7 +837,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                                                  takePhoto: actions.takePhoto != nil, scanDocument: actions.scanDocument != nil,
                                                  newNotebook: actions.newNotebook != nil, draw: actions.draw != nil,
                                                  insertTemplate: actions.insertTemplate != nil, openCommandPalette: actions.openCommandPalette != nil,
-                                                 textColors: actions.textColors, accentHex: configuration.accentHex)
+                                                 offersTextColors: actions.textColors != nil, accentHex: configuration.accentHex)
             guard buttons != keyboardToolbarButtons else { return }
             keyboardToolbarButtons = buttons
             let toolbarActions = keyboardToolbarActions(for: buttons)
@@ -869,7 +871,11 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             if buttons.draw { toolbarActions.draw = { [weak self] in self?.actions.draw?() } }
             if buttons.insertTemplate { toolbarActions.insertTemplate = { [weak self] in self?.actions.insertTemplate?() } }
             if buttons.openCommandPalette { toolbarActions.openCommandPalette = { [weak self] in self?.actions.openCommandPalette?() } }
-            toolbarActions.textColors = buttons.textColors
+            if buttons.offersTextColors {
+                toolbarActions.textColors = actions.textColors
+                toolbarActions.readTextColors = { [weak self] in self?.actions.textColors }
+                toolbarActions.addTextColor = { [weak self] hex in self?.actions.addTextColor?(hex) }
+            }
             // The Add menu offers Base only while the Bases core plugin is on (`NoteAddMenuEntry.sections`).
             toolbarActions.offersBase = actions.offersBase
             return toolbarActions
@@ -1298,13 +1304,26 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             if let pluginItems = actions.pluginEditMenuElement?() { extraItems.append(pluginItems) }
             // An iPhone formats a selection here, Format right after Cut, Copy and Paste (`PhoneEditMenuFormat`).
             if UIDevice.current.userInterfaceIdiom == .phone, range.length > 0 {
+                let colors = actions.textColors ?? []
+                let paletteHexByName = Dictionary(colors.map { color in (color.name, color.hex) }, uniquingKeysWith: { firstHex, _ in firstHex })
                 let state = KeyboardBarSelectionState.state(in: currentSource(of: textView), selection: range,
-                                                             tableCache: (textView as? MarkdownTextView)?.builtPhoneKeyboardBar?.tableContextCache)
-                return UIMenu(children: PhoneEditMenuFormat.arranged(suggestedActions: suggestedActions, extraItems: extraItems, state: state) {
-                    [weak self, weak textView] command in
+                                                             tableCache: (textView as? MarkdownTextView)?.builtPhoneKeyboardBar?.tableContextCache,
+                                                             paletteHexByName: paletteHexByName)
+                let runCommand: @MainActor (EditorCommand) -> Void = { [weak self, weak textView] command in
                     guard let self, let textView else { return }
                     self.run(command, in: textView)
-                })
+                }
+                let colorActions = TextColorMenu.Actions(apply: { hex in runCommand(.textColor(hex: hex, paletteHexByName: paletteHexByName)) },
+                                                         remove: { runCommand(.textColor(hex: nil, paletteHexByName: paletteHexByName)) },
+                                                         pickOtherColor: { [weak textView] startingHex in
+                    guard let textView else { return }
+                    TextColorPicker.shared.present(from: textView, startingHex: startingHex) { hex in
+                        runCommand(.textColor(hex: hex, paletteHexByName: paletteHexByName))
+                    }
+                }, addToFavorites: actions.addTextColor)
+                let textColor = PhoneEditMenuFormat.colorMenu(colors: colors, appliedHex: state.textColorHex, actions: colorActions)
+                return UIMenu(children: PhoneEditMenuFormat.arranged(suggestedActions: suggestedActions, extraItems: extraItems, state: state,
+                                                                     textColor: textColor, run: runCommand))
             }
             guard !extraItems.isEmpty else { return nil }
             return UIMenu(children: suggestedActions + extraItems)

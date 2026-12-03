@@ -98,6 +98,12 @@ struct EditorActions {
     /// The vault's palette for the iPhone's Aa panel's text colour, as the editor's Color menu offers it; nil while the
     /// Colors feature is off.
     var textColors: [PaletteColor]?
+    /// Adds a colour, as its hex, to the favorite colors of Settings › Colors, from the iPhone's text colour menus
+    /// (`TextColorMenu`); nil while the Colors feature is off.
+    var addTextColor: ((_ hex: String) -> Void)?
+    /// Reads the vault's palette as it is now, for the iPhone's keyboard bar, which lives across changes to the palette:
+    /// a colour added from its menu shows in the menu at once. Nil reads `textColors`.
+    var readTextColors: (() -> [PaletteColor]?)?
     /// Starts a drawing when Apple Pencil is double-tapped; nil where the note's side is not
     /// focused or the setting is off.
     var drawOnPencilDoubleTap: (() -> Void)?
