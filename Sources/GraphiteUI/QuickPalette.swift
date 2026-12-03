@@ -6,8 +6,8 @@
  *              matches, drawn over the document and beside a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.14
- * Date: 16/11/2026
+ * Version: 0.15
+ * Date: 03/12/2026
  */
 
 import SwiftUI
@@ -180,6 +180,8 @@ struct QuickPalette: View {
         // The field row is a bar: kept to the largest standard text size on a phone, as the bottom bar is, so Cancel and the field
         // keep their room; the rows above it follow the text size.
         .dynamicTypeSize(...(isCompactWidth ? DynamicTypeSize.xxxLarge : DynamicTypeSize.accessibility5))
+        // Kept at one size past that, so a long press on the row shows what it is large, as the bottom bar's buttons do.
+        .accessibilityShowsLargeContentViewer { Label(prompt, systemImage: "magnifyingglass") }
         .modifier(PaletteSwipeHandle(isEnabled: isCompactWidth, offset: $swipeOffset, close: close))
         .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.height } action: { height in searchRowHeight = height }
     }

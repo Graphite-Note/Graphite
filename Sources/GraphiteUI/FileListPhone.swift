@@ -7,8 +7,8 @@
  *              and the list's bottom bar with its search field and New Note.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
 import SwiftUI
@@ -57,11 +57,28 @@ struct FileSortMenuButton: View {
             }
             .pickerStyle(.inline)
         } label: {
-            Label("Sort Order", systemImage: "arrow.up.arrow.down").labelStyle(.iconOnly).font(.system(size: 18)).frame(width: 36, height: 36)
+            // The label is the touch area: a 36-point label inside a 44-point frame took taps only on the 36 (iPhone review, 2026-12-03).
+            Label("Sort Order", systemImage: "arrow.up.arrow.down").labelStyle(.iconOnly).font(.system(size: 18))
+                .frame(width: PhoneTapTargets.minimumSide, height: PhoneTapTargets.minimumSide)
+                .contentShape(Rectangle())
         }
         .tint(.primary)
-        .frame(minWidth: 44, minHeight: 44)
         .accessibilityValue(sortOrder.title)
+    }
+}
+
+/// What VoiceOver reads of a folder's row: its name, whether it is open, and an action to open or close it, named as the
+/// rotor's actions list it. The row's decorations (its folder icon, its disclosure chevron) are hidden where they are drawn.
+struct FolderRowAccessibility: ViewModifier {
+    let name: String
+    let isExpanded: Bool
+    let toggle: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityLabel(name)
+            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+            .accessibilityAction(named: isExpanded ? "Collapse" : "Expand", toggle)
     }
 }
 

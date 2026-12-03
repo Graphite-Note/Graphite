@@ -6,8 +6,8 @@
  *              away, the vault's tags and property names) and what the results say when nothing matched.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
 import SwiftUI
@@ -43,7 +43,8 @@ struct SidebarSearchSuggestionList: View {
             // choice to open or close the operators (`SearchSuggestionPlan.operatorListToggleText`).
             Label(isOperatorListOpen ? "Hide Search Operators" : "Search Operators…",
                   systemImage: isOperatorListOpen ? "chevron.up" : "slider.horizontal.3")
-                .foregroundStyle(.secondary)
+                // The label colour: `.secondary` over the suggestions' tint came to about 2.3:1 (iPhone review, 2026-12-03).
+                .foregroundStyle(Color.primary)
                 .searchCompletion(SearchSuggestionPlan.operatorListToggleText)
         }
         operatorRows(currentPlan.operators)

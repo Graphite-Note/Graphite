@@ -6,8 +6,8 @@
  *              larger than what is drawn, a `/` listing the Add menu's entries first, and Add from the reading view.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
 import XCTest
@@ -65,6 +65,14 @@ final class PhoneWritingTests: XCTestCase {
         XCTAssertTrue(PhoneTapTargets.isOnCheckbox(CGPoint(x: 72, y: 225), drawnInMarkup: drawnBox), "Just below the box, inside 44 points.")
         XCTAssertTrue(PhoneTapTargets.isOnCheckbox(CGPoint(x: 64, y: 210), drawnInMarkup: CGRect(x: 64, y: 200, width: 0, height: 20)),
                       "A box whose characters take no width is a square of the line's height.")
+    }
+
+    /// Found in the accessibility review of 2026-12-03: the chevron's button is 28 points square, and its area, with the
+    /// reach the phone gives it, was 42 points wide.
+    func testAFoldChevronsAreaIsAtLeast44PointsEachWay() {
+        XCTAssertGreaterThanOrEqual(PhoneTapTargets.chevronAreaSize.width, PhoneTapTargets.minimumSide)
+        XCTAssertGreaterThanOrEqual(PhoneTapTargets.chevronAreaSize.height, PhoneTapTargets.minimumSide)
+        XCTAssertLessThanOrEqual(PhoneTapTargets.chevronTrailingReach, 2, "Towards the heading's text only a little, as a tap there is the text's.")
     }
 
     #if canImport(UIKit)

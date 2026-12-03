@@ -6,11 +6,12 @@
  *              the property values of the Properties tab, the labelled tabs and the search field's clear button.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 02/12/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
 import XCTest
+import SwiftUI
 import GraphiteCore
 import GraphiteTestSupport
 @testable import GraphiteUI
@@ -138,11 +139,23 @@ final class FileListReviewTests: XCTestCase {
 
     // MARK: Tabs and Settings
 
-    func testThePhoneNamesItsTabsAndGivesPropertiesABox() {
+    func testThePhoneNamesItsTabsAndGivesPropertiesAListSymbol() {
         XCTAssertEqual(SidebarPanel.calendar.phoneTabTitle, "Daily Notes")
+        XCTAssertEqual(SidebarPanel.calendar.phoneTabShortTitle, "Daily")
         XCTAssertEqual(SidebarPanel.properties.phoneTabTitle, "Properties")
-        XCTAssertEqual(SidebarPanel.properties.phoneTabSystemImage, "archivebox")
+        XCTAssertEqual(SidebarPanel.properties.phoneTabShortTitle, "Properties")
+        XCTAssertEqual(SidebarPanel.properties.phoneTabSystemImage, "list.bullet")
         XCTAssertEqual(SidebarPanel.files.phoneTabSystemImage, SidebarPanel.files.systemImage)
+    }
+
+    /// Found in the review of 2026-12-03: Daily Notes' ••• menu had only Today, Tags' and Properties' only a sort order, so
+    /// what the menu offered changed from tab to tab. On a phone every tab's menu ends with New…, which the Files tab's starts with.
+    func testEveryPhoneTabsOptionsMenuOffersTheNewPickerAfterItsOwnItems() {
+        for panel in SidebarPanel.allCases {
+            XCTAssertEqual(SidebarPanelMenu<EmptyView>.endsWithNewItemPicker(panel: panel, hasNewItemPicker: true), panel != .files,
+                           "\(panel): the Files menu starts with New… and does not end with it again.")
+            XCTAssertFalse(SidebarPanelMenu<EmptyView>.endsWithNewItemPicker(panel: panel, hasNewItemPicker: false), "\(panel): no picker beyond a phone.")
+        }
     }
 
     func testThePhonesAppearancePageIsNamedApartFromItsAppearanceRow() {

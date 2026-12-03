@@ -6,8 +6,8 @@
  *              daily notes and are marked when they have one, and under it the chosen day's events from Calendar.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
 import SwiftUI
@@ -49,18 +49,26 @@ struct CalendarPanel: View {
     }
 
     private var monthHeader: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 0) {
             Text(model.shownMonth.title(in: calendar))
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
+            // Each takes a finger's 44 points, drawn small: two icons side by side, about 22 points each, were hard to hit one
+            // by one (iPhone review, 2026-12-03). A list row's buttons act on the whole row unless they are borderless.
             Button("Today") { Task { await model.showToday(today, actions: actions) } }
                 .buttonStyle(.borderless)
+                .frame(minWidth: CalendarMonthGrid.touchTargetSide, minHeight: CalendarMonthGrid.touchTargetSide)
+                .contentShape(Rectangle())
                 .disabled(model.shownMonth == CalendarMonth(containing: today) && model.selectedDay == today)
             Button("Previous Month", systemImage: "chevron.backward") { model.showMonth(offsetBy: -1) }
                 .labelStyle(.iconOnly).buttonStyle(.borderless)
+                .frame(width: CalendarMonthGrid.touchTargetSide, height: CalendarMonthGrid.touchTargetSide)
+                .contentShape(Rectangle())
             Button("Next Month", systemImage: "chevron.forward") { model.showMonth(offsetBy: 1) }
                 .labelStyle(.iconOnly).buttonStyle(.borderless)
+                .frame(width: CalendarMonthGrid.touchTargetSide, height: CalendarMonthGrid.touchTargetSide)
+                .contentShape(Rectangle())
         }
         .tint(accent)
         .listRowSeparator(.hidden)
@@ -109,7 +117,7 @@ struct CalendarMonthGrid: View {
     let choose: (CalendarDay) -> Void
 
     var body: some View {
-        Grid(horizontalSpacing: 0, verticalSpacing: 2) {
+        Grid(horizontalSpacing: 0, verticalSpacing: 0) {
             GridRow {
                 ForEach(Array(month.weekdaySymbols(in: calendar).enumerated()), id: \.offset) { _, symbol in
                     Text(symbol).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity)
@@ -153,7 +161,9 @@ struct CalendarMonthGrid: View {
 
     /// A finger's width for each day, which keeps seven columns within a phone's or a narrow sidebar's width.
     static let dayDiameter: CGFloat = 28
-    static let dayRowHeight: CGFloat = 36
+    /// Apple's smallest comfortable touch target: a day's row and the month's buttons are this tall.
+    static let touchTargetSide: CGFloat = 44
+    static let dayRowHeight: CGFloat = touchTargetSide
 }
 
 /// One event of the chosen day: its time, title and place. Choosing it opens its note, made the first time.

@@ -6,8 +6,8 @@
  *              beside it, the count, a labelled New and one menu; under them Filter, Sort, Group, Columns and Undo.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
 #if os(iOS)
@@ -137,8 +137,11 @@ struct BasePhoneToolbar: View {
 
     private func controlButton(_ title: String, systemImage: String, count: Int, sheet: BaseControlSheet) -> some View {
         Button { controls.openSheet = sheet } label: {
+            // The text is the label colour either way, as grey text on the grey fill was about 2.8:1; a chip with something set
+            // shows it by an accent fill and the count in its name.
             Label(count > 0 ? "\(title) \(count)" : title, systemImage: systemImage)
                 .labelStyle(.titleOnly)
+                .foregroundStyle(Color.primary)
         }
         .font(.subheadline)
         .buttonStyle(.bordered)

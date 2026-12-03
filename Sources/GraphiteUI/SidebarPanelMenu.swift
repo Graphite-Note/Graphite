@@ -4,11 +4,12 @@
  * Layer: UI
  * Description: The options menu (•••) of the list the sidebar shows: the sort order and nested tags of Tags, the sort
  *              order of Properties, New Group of Bookmarks, Today of the calendar, and the file list's commands; on a
- *              phone the file list's menu also starts something new and lists the sort orders in place.
+ *              phone every list's menu also starts something new, after the list's own items, and the file list's lists
+ *              the sort orders in place.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.1
- * Date: 02/12/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
 import SwiftUI
@@ -53,6 +54,17 @@ struct SidebarPanelMenu<FileItems: View>: View {
         case .calendar:
             Button("Today", systemImage: "calendar.circle", action: showToday)
         }
+        if Self.endsWithNewItemPicker(panel: panel, hasNewItemPicker: showNewItemPicker != nil), let showNewItemPicker {
+            Divider()
+            Button("New…", systemImage: "plus", action: showNewItemPicker)
+        }
+    }
+
+    /// Whether the menu ends with New…, the vault's own item that the Files tab's menu starts with: on a phone, where the
+    /// list has no New button of its own, every tab's menu offers it, the tab's own items first. Daily Notes showed only Today
+    /// and Tags and Properties only a sort order, so what ••• offered changed from tab to tab (iPhone review, 2026-12-03).
+    static func endsWithNewItemPicker(panel: SidebarPanel, hasNewItemPicker: Bool) -> Bool {
+        hasNewItemPicker && panel != .files
     }
 }
 

@@ -5,8 +5,8 @@
  * Description: Taking back the last deletion, move or rename of the file list, and the link a file's menu copies.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
 import Foundation
@@ -17,8 +17,12 @@ extension WorkspaceModel {
     /// - Parameter undoIsVisible: True from the file list (a swipe, its menu), where the Undo bar shows; a phone then asks
     ///   only before deleting for good. False from everywhere else, which keeps the vault's confirmation.
     func requestDeletion(of path: VaultPath, undoIsVisible: Bool = false) async {
+        // Told from where the vault lives, before the item goes: where the system's trash is out of reach there is no Undo.
+        let trashIsUndoable = store.map { store in
+            VaultTrashReach.systemTrashCanBeUndone(vaultFolder: store.root, applicationHome: URL(fileURLWithPath: NSHomeDirectory()))
+        } ?? true
         let asksFirst = FileDeletionPolicy.asksFirst(method: vaultSettings.deletionMethod, confirmsDeletion: vaultSettings.confirmsDeletion,
-                                                     device: SettingsDevice.current, undoIsVisible: undoIsVisible)
+                                                     device: SettingsDevice.current, undoIsVisible: undoIsVisible, trashIsUndoable: trashIsUndoable)
         if asksFirst { pendingDeletion = path } else { await delete(path) }
     }
 

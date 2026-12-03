@@ -7,8 +7,8 @@
  *              the list scrolls, as Mail's does.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
 import Foundation
@@ -108,12 +108,38 @@ struct FileUndoOffer: Equatable, Identifiable {
 }
 
 /// Whether deleting asks first. A phone acts at once only when the request comes from the file list, where the Undo bar
-/// is on screen, and the item can be taken back (the trash and the vault's own trash); it asks before deleting for good.
-/// Every other entry point (the command palette, a note's menu) and the iPad and the Mac keep "Confirm file deletion"
-/// as Obsidian has it, since the bar would not be seen there.
+/// is on screen, and the item can be taken back (the vault's own trash, and the system's trash where Graphite can reach it);
+/// it asks before deleting for good, and before deleting into a trash it cannot undo from (iCloud Drive's, a file provider's),
+/// where the item is gone with only a notice (`WorkspaceModel.offerUndoOfDeletion`). Every other entry point (the command
+/// palette, a note's menu) and the iPad and the Mac keep "Confirm file deletion" as Obsidian has it, since the bar would not
+/// be seen there.
 enum FileDeletionPolicy {
-    static func asksFirst(method: DeletionMethod, confirmsDeletion: Bool, device: SettingsDevice, undoIsVisible: Bool) -> Bool {
+    /// - Parameter trashIsUndoable: Whether an item the system's trash takes can be moved back from where it goes
+    ///   (`VaultTrashReach`); it matters only for the system's trash.
+    static func asksFirst(method: DeletionMethod, confirmsDeletion: Bool, device: SettingsDevice, undoIsVisible: Bool,
+                          trashIsUndoable: Bool = true) -> Bool {
         guard confirmsDeletion else { return false }
+        if device == .phone, undoIsVisible, method == .systemTrash, !trashIsUndoable { return true }
         return device != .phone || !undoIsVisible || method == .permanent
+    }
+}
+
+/// Whether the system's trash is a place Graphite can move an item back from, told from where the vault lives. A deletion
+/// offers Undo only where the trash's location can be seen and moved from (`VaultStore.deleteKeepingRestorePoint`); the
+/// answer is needed before the item goes, to ask first where Undo will not come. That is so for a vault in the app's own
+/// folder; not for iCloud Drive's folders (under "Mobile Documents"), a file provider's (under "CloudStorage", "File Provider
+/// Storage" or "LiveFiles"), or a folder of another app, whose trash Graphite is not granted.
+enum VaultTrashReach {
+    /// Folder names that mark a vault as living with iCloud Drive or a file provider.
+    static let cloudFolderNames: Set<String> = ["Mobile Documents", "CloudStorage", "File Provider Storage", "LiveFiles"]
+
+    /// - Parameters:
+    ///   - vaultFolder: The vault's folder.
+    ///   - applicationHome: The app's own folder (`NSHomeDirectory()`), which holds the vaults it keeps itself.
+    static func systemTrashCanBeUndone(vaultFolder: URL, applicationHome: URL) -> Bool {
+        let vaultComponents = vaultFolder.standardizedFileURL.pathComponents
+        guard !vaultComponents.contains(where: cloudFolderNames.contains) else { return false }
+        let homeComponents = applicationHome.standardizedFileURL.pathComponents
+        return vaultComponents.count >= homeComponents.count && Array(vaultComponents.prefix(homeComponents.count)) == homeComponents
     }
 }

@@ -7,7 +7,7 @@
  *              welcome screen's words on where vaults live.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 03/12/2026
  */
 
@@ -41,6 +41,8 @@ struct PhoneVaultTitleButton<MenuItems: View>: View {
                 Image(systemName: "chevron.down")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(Color.secondary)
+                    // Decoration: the menu's label below names the button; the chevron was read "Go Down".
+                    .accessibilityHidden(true)
             }
             .padding(.horizontal, 6)
             .frame(minHeight: 44)
@@ -53,6 +55,8 @@ struct PhoneVaultTitleButton<MenuItems: View>: View {
         .accessibilityLabel(vaultName.map { name in "Vault, \(name)" } ?? "Choose a vault")
         .accessibilityHint("Switches to another vault")
         .accessibilityIdentifier("phoneVaultTitleButton")
+        // The title keeps its size, so a long press shows it large, as the bottom bar's buttons do.
+        .accessibilityShowsLargeContentViewer { Label(vaultName ?? "Choose a Vault", systemImage: "folder") }
     }
 
     /// The widest the name may be drawn in a bar `barWidth` points wide with `trailingButtonCount` buttons in the capsule
