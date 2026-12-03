@@ -113,20 +113,7 @@ extension WorkspaceModel {
             let existingPath = try await existingDailyNote(for: date, settings: settings, store: store)
             let path = try existingPath ?? settings.notePath(for: date, language: preferences.dateNames.language)
             if try await !store.fileExists(path) {
-                var content = ""
-                if let templatePath = settings.templatePath {
-                    guard try await store.fileExists(templatePath) else {
-                        throw GraphiteError.unavailable("The daily note template “\(templatePath.rawValue)” is not in this vault. Choose another in Settings › Daily Notes.")
-                    }
-                    let snapshot = try await store.read(templatePath, maximumBytes: MarkdownSession.maximumEditableBytes)
-                    let templateText = String(data: snapshot.data, encoding: .utf8) ?? ""
-                    // The note's own date, not today's, so earlier and later notes are right.
-                    content = TemplateRenderer.render(templateText, title: path.stem, date: date,
-                                                      dateFormat: settings.format, timeFormat: templateSettings.timeFormat,
-                                                      language: preferences.dateNames.language)
-                    // `{{events}}`: the Calendar core plugin's list of the note's own day.
-                    content = await fillingCalendarEvents(in: content, on: CalendarDay(date, in: personalCalendar), note: path)
-                }
+                let content = try await newDailyNoteContent(at: path, date: date, settings: settings, store: store)
                 try await store.createDirectory(path.parent)
                 _ = try await store.save(Data(content.utf8), at: path, expecting: .absent)
                 refreshIndex(for: [path])
@@ -136,6 +123,46 @@ extension WorkspaceModel {
             }
             await open(path, placement: placement)
         } catch { errorMessage.report(error) }
+    }
+
+    /// What a new daily note for `date` starts with: its template rendered, with `{{events}}` filled in while the Calendar
+    /// core plugin is on.
+    private func newDailyNoteContent(at path: VaultPath, date: Date, settings: DailyNoteSettings, store: VaultStore) async throws -> String {
+        let day = CalendarDay(date, in: personalCalendar)
+        return try await DailyNoteCapture.newNoteContent(at: path, date: date, dailyNotes: settings, templates: templateSettings,
+                                                         language: preferences.dateNames.language, store: store) { [weak self] rendered, path in
+            await self?.fillingCalendarEvents(in: rendered, on: day, note: path) ?? rendered
+        }
+    }
+
+    /// Adds `text` as a line to today's daily note without opening it, made from the daily note template when today has
+    /// none (the Capture field of the Daily Notes tab), the note of the day `date`. True when the line was written;
+    /// otherwise the person is told why.
+    @discardableResult
+    func captureIntoTodaysNote(_ text: String, on date: Date) async -> Bool {
+        guard let store else { return false }
+        guard preferences.isEnabled(.dailyNotes) else {
+            errorMessage = "Turn on Daily Notes in Settings › Core Plugins to add to today's note."
+            return false
+        }
+        guard let settings = dailyNoteSettingsReading.settings else {
+            errorMessage = unreadableSettingsMessage
+            return false
+        }
+        let day = CalendarDay(date, in: personalCalendar)
+        do {
+            let existingPath = try await existingDailyNote(for: date, settings: settings, store: store)
+            let path = try await DailyNoteCapture.append(text, to: store, date: date, dailyNotes: settings, templates: templateSettings,
+                                                         language: preferences.dateNames.language, path: existingPath) { [weak self] rendered, path in
+                await self?.fillingCalendarEvents(in: rendered, on: day, note: path) ?? rendered
+            }
+            refreshIndex(for: [path])
+            await showInListings(path)
+            return true
+        } catch {
+            errorMessage.report(error)
+            return false
+        }
     }
 
     func dailyNotesFolder(of settings: DailyNoteSettings) -> VaultPath {

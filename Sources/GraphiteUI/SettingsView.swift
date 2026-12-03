@@ -272,8 +272,15 @@ private struct GeneralSettingsPage: View {
             Section {
                 if let identifier = workspace.currentVaultIdentifier, let vault = workspace.vaultLibrary.vault(withIdentifier: identifier) {
                     LabeledContent("Vault", value: vault.name)
-                    LabeledContent("Location", value: workspace.vaultLibrary.readableLocation(of: vault))
+                    LabeledContent("Location", value: FilesAppLink.readablePlace(of: vault, readableLocation: workspace.vaultLibrary.readableLocation(of: vault)))
+                        .accessibilityIdentifier("vaultLocation")
                 }
+                #if canImport(UIKit)
+                if let folder = workspace.folderAccess?.root, let filesAddress = FilesAppLink.url(forFolderAt: folder) {
+                    Button("Open in Files", systemImage: "folder") { UIApplication.shared.open(filesAddress) }
+                        .accessibilityIdentifier("openVaultInFiles")
+                }
+                #endif
                 Button("Manage Vaults…", systemImage: "folder.badge.gearshape") { manageVaults() }
             } header: {
                 Text("Vault")

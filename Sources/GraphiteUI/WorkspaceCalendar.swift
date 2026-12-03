@@ -212,7 +212,8 @@ extension WorkspaceModel {
             events: { [weak self] day in try await self?.calendarEvents(on: day) ?? [] },
             openDailyNote: { [weak self] day in await self?.openDailyNote(on: day) },
             openEventNote: { [weak self] event in await self?.openNote(for: event) },
-            opensDailyNotes: preferences.isEnabled(.dailyNotes))
+            opensDailyNotes: preferences.isEnabled(.dailyNotes),
+            captureIntoTodaysNote: { [weak self] text in await self?.captureIntoTodaysNote(text, on: .now) ?? false })
     }
 
     // MARK: Commands

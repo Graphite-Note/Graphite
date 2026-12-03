@@ -108,7 +108,7 @@ MODULE_ROWS = {
         "folders": ["App"],
         "exclude_folders": ["App/Tests"],
         "modules": {"GraphiteCore", "GraphiteIndex", "GraphiteApple", "GraphiteVoices", "GraphiteUI"},
-        "frameworks": {"SwiftUI", "UIKit", "AppKit"},
+        "frameworks": {"SwiftUI", "UIKit", "AppKit", "AppIntents"},  # AppIntents: the Add to Today's Note shortcut (App/TodaysNoteIntent.swift).
         "allows_runtime": True,
     },
 }

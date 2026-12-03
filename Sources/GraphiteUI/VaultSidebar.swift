@@ -296,8 +296,8 @@ struct VaultSidebar: View {
         .sidebarBar(edge: .bottom) {
             // A phone switches vaults from the title, and its search field is at the bottom.
             if !isCompactWidth { VaultSwitcherBar(workspace: workspace) { showsVaultManager = true } }
-            // What was just deleted, moved or renamed, with Undo, on a phone.
-            if isCompactWidth { FileUndoBar(model: workspace.fileUndo) { Task { await workspace.undoLastFileAction() } } }
+            // On a phone, what was just deleted, moved or renamed (with Undo), and how far the search index has come.
+            if isCompactWidth { phoneStatusBars }
         }
     }
 

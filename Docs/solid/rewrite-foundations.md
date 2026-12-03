@@ -524,7 +524,7 @@ Direction runs one way: a module imports only modules listed in its row. Every r
 | `GraphiteReadAloud` | Read Aloud controller parts, navigator, player, settings, pronunciation editor | Core, Apple, Voices, Design | AVFoundation, MediaPlayer, PencilKit, PDFKit |
 | `GraphitePlugins` | Plugin session, runtime channel, resource scripts, theme resolver, plugin settings and install flows | Core, Apple, Design | WebKit |
 | `GraphiteShell` | `WorkspaceModel` as router, `OpenVault`, `TabWorkspace`, sidebar, command catalogue, `PresentationRouter`, root view, document-kind composition | every module above | SwiftUI |
-| App target | Composition root: `LaunchMode`, the live, hosted-test and voice-benchmark compositions, the feature registration list, scenes | every module above | SwiftUI |
+| App target | Composition root: `LaunchMode`, the live, hosted-test and voice-benchmark compositions, the feature registration list, scenes, the App Shortcut that adds to today's note | every module above | SwiftUI, AppIntents |
 | `GraphiteBenchmarks` (executable) | Index and voice measuring tools; no code from the app imports it | Core, Index, Voices | none |
 | `GraphiteFixtures` (test-only) | In-memory and failing fakes, builders, `ManualClock`, value fixtures; no XCTest, so previews may import it under `#if DEBUG` | Core, Storage, Index, Apple | Foundation |
 | `GraphiteTestSupport` (test-only) | `TemporaryVault`, `IsolatedDeviceState`, `awaitCondition`, hosted windows and touch synthesis, contract suites | Fixtures, every module under test | XCTest |
