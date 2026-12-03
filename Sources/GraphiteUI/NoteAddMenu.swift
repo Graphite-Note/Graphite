@@ -2,13 +2,13 @@
  * File: NoteAddMenu.swift
  * -----------------------
  * Layer: UI
- * Description: The iPhone's Add menu, the first button of the bar above the keyboard: one menu of one level that opens
- *              iOS's own pickers (Photos, the camera, the document scanner, Files) and inserts a link, a table or a
- *              drawing. The same entries open a `/` list and the reading view's Add.
+ * Description: The iPhone's Add menu, behind Attach, the first button of the bar above the keyboard: one menu of one
+ *              level that opens iOS's own pickers (Photos, the camera, the document scanner, Files) and inserts a link,
+ *              a table or a drawing. The same entries open a `/` list and the reading view's Add.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 01/12/2026
+ * Version: 0.4
+ * Date: 03/12/2026
  */
 
 import Foundation
@@ -106,31 +106,9 @@ enum NoteAddMenuEntry: CaseIterable, Equatable {
 #if canImport(UIKit)
 import UIKit
 
-/// The Add button of the iPhone's keyboard bar (`PhoneKeyboardBar`).
+/// The menu of the iPhone's keyboard bar's Attach button (`PhoneKeyboardBar`).
 @MainActor
 enum NoteAddMenuButton {
-    /// The Add button: tinted with the accent colour as the bar's primary action, a menu of
-    /// one level when tapped.
-    static func make(actions: EditorActions, run: @escaping (EditorCommand) -> Void, inserted: @escaping () -> Void) -> UIButton {
-        var configuration = UIButton.Configuration.plain()
-        configuration.image = UIImage(systemName: "plus.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22, weight: .regular))
-        configuration.baseForegroundColor = .tintColor
-        configuration.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8)
-        let button = UIButton(configuration: configuration)
-        button.accessibilityLabel = "Add"
-        button.accessibilityHint = "Adds photos, files, a scan, a link, a table, a base or a drawing."
-        button.toolTip = "Add"
-        button.showsMenuAsPrimaryAction = true
-        // Photos stays at the top, as listed, though the menu opens upwards from the keyboard.
-        button.preferredMenuElementOrder = .fixed
-        button.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 44), button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
-        ])
-        button.menu = addMenu(actions: actions, run: run, inserted: inserted)
-        return button
-    }
-
     /// The Add menu for the pane's current actions: its sections one after another, divided by
     /// a line, never nested.
     static func addMenu(actions: EditorActions, run: @escaping (EditorCommand) -> Void, inserted: @escaping () -> Void) -> UIMenu {

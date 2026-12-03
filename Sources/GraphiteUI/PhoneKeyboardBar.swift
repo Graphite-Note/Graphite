@@ -2,197 +2,162 @@
  * File: PhoneKeyboardBar.swift
  * ----------------------------
  * Layer: UI
- * Description: The iPhone's bar above the keyboard: a rounded glass bar floating like the keyboard, Add first, the
- *              buttons a person chose in fixed places in a row that scrolls sideways, a place of its own for the context
- *              button of a list, a table or a link, and Hide Keyboard at its end.
+ * Description: The iPhone's bar above the keyboard: one glass capsule of seven fixed buttons (Attach, Commands, Link
+ *              to Note, Undo, Redo, Aa and the block button) and Hide Keyboard in a round glass button of its own; Aa
+ *              and the block button put the writing panels in the keyboard's place.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
 #if canImport(UIKit)
-import SwiftUI
 import UIKit
-import Observation
 import GraphiteCore
 
-/// The iPhone's bar above the keyboard. Its buttons never move: Add stays first, the chosen
-/// buttons keep their places in the order chosen in Settings › Editor › Keyboard Bar, the row
-/// scrolls sideways when they do not fit, and a chevron at its end says that it continues. The one
-/// button that comes and goes, for a list, a table or a link at the cursor, has its own place
-/// before Hide Keyboard, kept empty while it is away, so the row's width, the chevron and every chosen
-/// button stay where they are in every context (the iPhone review of 2026-12-02: inside a list, Link
-/// went past the row's end and the chevron moved). A long press on Undo offers Redo.
-final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback, UIScrollViewDelegate, UIGestureRecognizerDelegate {
+/// The iPhone's bar above the keyboard. Its seven buttons never move and the bar never scrolls: Attach, Commands, Link
+/// to Note, Undo, Redo, Aa and the block button, whose symbol names the block at the cursor (¶, H2, a list, a quote, a
+/// table). Aa and the block button show the writing panels where the keyboard is, at its height, and light while their
+/// page shows; tapping the lit button again, or the note's text, brings the keyboard back. Hide Keyboard stands apart,
+/// in a round glass button to the right, and hides the keyboard or a panel alike.
+final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback {
     /// The glass bar's height, and the room around it.
     static let barHeight: CGFloat = 48
     static let height: CGFloat = barHeight + 8
     /// The keyboard's own side margins on an iPhone with iOS 26 and later.
     static let sideMargin: CGFloat = 6
+    static let gapBeforeHideKeyboard: CGFloat = 8
 
     let run: (EditorCommand) -> Void
     let actions: EditorActions
+    /// The app's accent: a lit Aa or block button, and the block pad's drawing key.
+    let accent: UIColor
     /// What the note holds and where its selection is, read when the cursor moves.
     let readNote: () -> (text: NSString, selection: NSRange)
-    /// Whether the note has an undone change to redo, read when Undo's long press opens its menu.
+    /// Whether the note has an undone change to redo.
     let canRedo: () -> Bool
+    /// Shows a panel in the keyboard's place, or the keyboard again for nil (`MarkdownTextView.showKeyboardPanel`).
+    let presentPanel: (UIView?) -> Void
+    /// The Live Preview table whose cell editor has the keyboard, nil while the note's own text has it: the block
+    /// button then names the table and the block pad's table commands act on that cell.
+    let editedTableCell: () -> TableCellCommandTarget?
     let feedback: KeyboardBarFeedback
-    private let preferences: KeyboardBarPreferences?
     let glass = UIVisualEffectView(effect: UIGlassEffect())
-    let scrollView = UIScrollView()
-    let rowStack = UIStackView()
-    let moreButton = KeyboardBarHintButton()
-    let contextButton = UIButton(configuration: .plain())
-    let trailingStack = UIStackView()
-    private(set) var addButton: UIButton!
-    var itemButtons: [KeyboardBarItem: UIButton] = [:]
-    var state = KeyboardBarSelectionState.empty
-    /// The table the cursor was last in, shared with the table menu and the edit menu's Format.
+    let hideKeyboardGlass = UIVisualEffectView(effect: UIGlassEffect())
+    let buttonRow = UIStackView()
+    var buttons: [PhoneKeyboardBarButton: UIButton] = [:]
+    private(set) var state = KeyboardBarSelectionState.empty
+    private(set) var panelState = KeyboardPanelState()
+    /// The table the cursor was last in, shared with the panels and the edit menu's Format.
     let tableContextCache = KeyboardBarTableContextCache()
-    private(set) var builtLayout: KeyboardBarLayout
+    /// The panels, built the first time Aa or the block button is tapped.
+    private(set) var panels: KeyboardPanelsView?
+    /// The page in the keyboard's place, nil while the keyboard shows.
+    private(set) var shownPanel: KeyboardPanelPage?
+    private(set) var isSelectionMode = false
+    /// The text colour chosen last from the Aa panel's menu, for this bar's note.
+    var chosenTextColorHex: String? {
+        didSet { panels?.formatPanel.showTextColor(textColor) }
+    }
+    /// The range Select Block selected last: while the selection is still that range, the next tap selects all.
+    private var lastSelectedBlock: NSRange?
+    /// The height of the last keyboard frame seen without a panel, bar included.
+    private(set) var keyboardFrameHeight: CGFloat?
     private lazy var hapticPlayer = HapticPlayer(view: self, currentSeconds: { MarkdownTextView.currentUptime })
 
     var enableInputClicksWhenVisible: Bool { true }
 
-    init(actions: EditorActions, preferences: KeyboardBarPreferences?, feedback: KeyboardBarFeedback? = nil,
-         readNote: @escaping () -> (text: NSString, selection: NSRange), canRedo: @escaping () -> Bool = { true },
-         run: @escaping (EditorCommand) -> Void) {
+    init(actions: EditorActions, accent: UIColor = .tintColor, feedback: KeyboardBarFeedback? = nil,
+         readNote: @escaping () -> (text: NSString, selection: NSRange),
+         canRedo: @escaping () -> Bool = { true }, presentPanel: @escaping (UIView?) -> Void = { _ in },
+         editedTableCell: @escaping () -> TableCellCommandTarget? = { nil }, run: @escaping (EditorCommand) -> Void) {
         self.actions = actions
+        self.accent = accent
+        self.editedTableCell = editedTableCell
         self.canRedo = canRedo
-        self.preferences = preferences
+        self.presentPanel = presentPanel
         self.feedback = feedback ?? .system
         self.readNote = readNote
         self.run = run
-        builtLayout = preferences?.layout ?? .standard
         super.init(frame: CGRect(x: 0, y: 0, width: 0, height: Self.height), inputViewStyle: .keyboard)
         allowsSelfSizing = true
         autoresizingMask = .flexibleWidth
         backgroundColor = .clear
-        addButton = NoteAddMenuButton.make(actions: actions, run: { [weak self] command in self?.perform(command, changesText: true) }) { [weak self] in
-            self?.playHaptic()
-        }
-        buildGlass()
-        buildRow()
-        buildTrailingGroup()
+        buildBar()
+        buildHideKeyboardButton()
         activateLayout()
-        rebuildItems()
-        followLayoutChanges()
-        let longPress = UILongPressGestureRecognizer(target: self, action: #selector(openCustomization(_:)))
-        longPress.minimumPressDuration = 0.6
-        longPress.delegate = self
-        glass.addGestureRecognizer(longPress)
+        addInteraction(UILargeContentViewerInteraction())
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardFrameWillChange(_:)),
+                                               name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (bar: PhoneKeyboardBar, _) in bar.updateUndoAndRedoVisibility() }
+        // The panels' keys take their size when built: a new text size builds them again the next time one shows.
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (bar: PhoneKeyboardBar, _) in
+            if bar.shownPanel == nil { bar.panels = nil }
+        }
+        updateUndoAndRedoVisibility()
+        showState()
     }
 
     required init?(coder: NSCoder) { nil }
 
     override var intrinsicContentSize: CGSize { CGSize(width: UIView.noIntrinsicMetric, height: Self.height) }
 
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        scrollView.layoutIfNeeded()
-        updateMoreHint()
-    }
-
     // MARK: Building
 
-    private func buildGlass() {
+    private func buildBar() {
         glass.translatesAutoresizingMaskIntoConstraints = false
         glass.cornerConfiguration = .capsule()
         glass.clipsToBounds = true
         addSubview(glass)
+        buttonRow.axis = .horizontal
+        buttonRow.distribution = .fillEqually
+        buttonRow.alignment = .center
+        buttonRow.translatesAutoresizingMaskIntoConstraints = false
+        glass.contentView.addSubview(buttonRow)
+        for button in PhoneKeyboardBarButton.allCases {
+            let view = makeButton(button)
+            buttons[button] = view
+            buttonRow.addArrangedSubview(view)
+        }
     }
 
-    private func buildRow() {
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
-        scrollView.showsHorizontalScrollIndicator = false
-        scrollView.delegate = self
-        scrollView.decelerationRate = .fast
-        rowStack.axis = .horizontal
-        rowStack.alignment = .center
-        rowStack.translatesAutoresizingMaskIntoConstraints = false
-        scrollView.addSubview(rowStack)
-        glass.contentView.addSubview(addButton)
-        glass.contentView.addSubview(scrollView)
-    }
-
-    private func buildTrailingGroup() {
-        trailingStack.axis = .horizontal
-        trailingStack.alignment = .center
-        trailingStack.translatesAutoresizingMaskIntoConstraints = false
-        moreButton.addAction(UIAction { [weak self] _ in self?.scrollToNextButtons() }, for: .touchUpInside)
-        configureContextButton()
-        let hideKeyboard = makeButton(title: "Hide Keyboard", systemImage: "keyboard.chevron.compact.down")
-        hideKeyboard.addAction(UIAction { [weak self] _ in self?.perform(.dismissKeyboard, changesText: false) }, for: .touchUpInside)
-        for view in [moreButton, contextButton, Self.makeSeparator(), hideKeyboard] { trailingStack.addArrangedSubview(view) }
-        glass.contentView.addSubview(trailingStack)
+    private func buildHideKeyboardButton() {
+        hideKeyboardGlass.translatesAutoresizingMaskIntoConstraints = false
+        hideKeyboardGlass.cornerConfiguration = .capsule()
+        hideKeyboardGlass.clipsToBounds = true
+        addSubview(hideKeyboardGlass)
+        let hideKeyboard = Self.makeBarButton(title: "Hide Keyboard", systemImage: "xmark", accent: accent)
+        hideKeyboard.addAction(UIAction { [weak self] _ in self?.perform(.dismissKeyboard, changesText: false) }, for: .primaryActionTriggered)
+        hideKeyboardGlass.contentView.addSubview(hideKeyboard)
+        NSLayoutConstraint.activate([
+            hideKeyboard.centerXAnchor.constraint(equalTo: hideKeyboardGlass.contentView.centerXAnchor),
+            hideKeyboard.centerYAnchor.constraint(equalTo: hideKeyboardGlass.contentView.centerYAnchor),
+        ])
     }
 
     private func activateLayout() {
         NSLayoutConstraint.activate([
             glass.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.sideMargin),
-            glass.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.sideMargin),
+            glass.trailingAnchor.constraint(equalTo: hideKeyboardGlass.leadingAnchor, constant: -Self.gapBeforeHideKeyboard),
             glass.topAnchor.constraint(equalTo: topAnchor, constant: 4),
             glass.heightAnchor.constraint(equalToConstant: Self.barHeight),
-            addButton.leadingAnchor.constraint(equalTo: glass.contentView.leadingAnchor, constant: 2),
-            // 44 points like every other button, so six chosen buttons fit beside it on an iPhone held upright.
-            addButton.widthAnchor.constraint(equalToConstant: 44),
-            addButton.centerYAnchor.constraint(equalTo: glass.contentView.centerYAnchor),
-            scrollView.leadingAnchor.constraint(equalTo: addButton.trailingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: trailingStack.leadingAnchor),
-            scrollView.topAnchor.constraint(equalTo: glass.contentView.topAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: glass.contentView.bottomAnchor),
-            rowStack.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor),
-            rowStack.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor),
-            rowStack.centerYAnchor.constraint(equalTo: scrollView.frameLayoutGuide.centerYAnchor),
-            trailingStack.trailingAnchor.constraint(equalTo: glass.contentView.trailingAnchor, constant: -2),
-            trailingStack.centerYAnchor.constraint(equalTo: glass.contentView.centerYAnchor),
+            buttonRow.leadingAnchor.constraint(equalTo: glass.contentView.leadingAnchor, constant: 4),
+            buttonRow.trailingAnchor.constraint(equalTo: glass.contentView.trailingAnchor, constant: -4),
+            buttonRow.topAnchor.constraint(equalTo: glass.contentView.topAnchor),
+            buttonRow.bottomAnchor.constraint(equalTo: glass.contentView.bottomAnchor),
+            hideKeyboardGlass.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.sideMargin),
+            hideKeyboardGlass.centerYAnchor.constraint(equalTo: glass.centerYAnchor),
+            hideKeyboardGlass.widthAnchor.constraint(equalToConstant: Self.barHeight),
+            hideKeyboardGlass.heightAnchor.constraint(equalToConstant: Self.barHeight),
             heightAnchor.constraint(equalToConstant: Self.height),
         ])
-    }
-
-    /// Lays out the chosen buttons again, after Settings changed them.
-    func rebuildItems() {
-        for view in rowStack.arrangedSubviews {
-            rowStack.removeArrangedSubview(view)
-            view.removeFromSuperview()
-        }
-        itemButtons = [:]
-        for item in builtLayout.shownItems where isOffered(item) {
-            let button = makeItemButton(item)
-            itemButtons[item] = button
-            rowStack.addArrangedSubview(button)
-        }
-        updateUndoAndRedoVisibility()
-        showState(state)
-    }
-
-    /// Template needs the Templates feature; every other button is always offered.
-    private func isOffered(_ item: KeyboardBarItem) -> Bool {
-        item != .template || actions.insertTemplate != nil
-    }
-
-    /// Follows the choice made in Settings while the bar is shown.
-    private func followLayoutChanges() {
-        guard let preferences else { return }
-        withObservationTracking { _ = preferences.layout } onChange: { [weak self] in
-            Task { @MainActor [weak self] in
-                guard let self, let preferences = self.preferences else { return }
-                if preferences.layout != self.builtLayout {
-                    self.builtLayout = preferences.layout
-                    self.rebuildItems()
-                }
-                self.followLayoutChanges()
-            }
-        }
     }
 
     /// Undo and Redo show while the note's toolbar has none: in a compact width, not on iPhone Duo's open screen.
     private func updateUndoAndRedoVisibility() {
         let isShown = traitCollection.horizontalSizeClass != .regular
-        itemButtons[.undo]?.isHidden = !isShown
-        itemButtons[.redo]?.isHidden = !isShown
+        buttons[.undo]?.isHidden = !isShown
+        buttons[.redo]?.isHidden = !isShown
     }
 
     // MARK: Taps
@@ -201,7 +166,12 @@ final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback, UIScrollVie
     func perform(_ command: EditorCommand, changesText: Bool) {
         feedback.click()
         if changesText { playHaptic() }
-        run(command)
+        if case .tableCell(let tableCommand) = command, let target = editedTableCell() {
+            // The table's own editor makes the change, as its cell menu does, so the edited cell's draft is kept.
+            target.perform(tableCommand)
+        } else {
+            run(command)
+        }
         noteDidChange()
     }
 
@@ -210,63 +180,126 @@ final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback, UIScrollVie
         hapticPlayer.play(.commit, at: CGPoint(x: bounds.midX, y: bounds.midY))
     }
 
-    /// Reads the cursor's marks and context again, after the selection or the text changed.
+    /// Reads the cursor's marks, block and context again, after the selection or the text changed.
     func noteDidChange() {
         let note = readNote()
-        let newState = KeyboardBarSelectionState.state(in: note.text, selection: note.selection, tableCache: tableContextCache)
-        guard newState != state else { return }
-        showState(newState)
+        var newPanelState: KeyboardPanelState
+        if let target = editedTableCell(), let cell = target.cell {
+            newPanelState = KeyboardPanelState(selection: KeyboardBarSelectionState(block: .table, tableCell: cell.position))
+            newPanelState.isSelectionMode = isSelectionMode
+            newPanelState.availableTableCommands = Set(TableCellCommand.allCases.filter(target.isAvailable))
+            newPanelState.chosenTableCommands = Set(TableCellCommand.allCases.filter { command in command.isChosen(at: cell.position, in: cell.table) })
+        } else {
+            newPanelState = notePanelState(note)
+        }
+        let selection = newPanelState.selection
+        let selectionChanged = selection != state
+        state = selection
+        panelState = newPanelState
+        if selectionChanged { showState() }
+        updateRedo()
+        panels?.update(newPanelState)
     }
 
-    /// A long press on Undo is its own, for Redo; on any other place of the bar it opens the bar's settings.
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        guard let undoButton = itemButtons[.undo], let touchedView = touch.view else { return true }
-        return !touchedView.isDescendant(of: undoButton)
+    /// What the panels show for the note's own cursor, with the table commands of a table's source line it is on.
+    private func notePanelState(_ note: (text: NSString, selection: NSRange)) -> KeyboardPanelState {
+        let selection = KeyboardBarSelectionState.state(in: note.text, selection: note.selection, tableCache: tableContextCache,
+                                                        paletteHexByName: paletteHexByName)
+        var state = KeyboardPanelState(selection: selection, isSelectionMode: isSelectionMode,
+                                       selectsAllNext: lastSelectedBlock == note.selection && note.selection.length > 0)
+        if selection.tableCell != nil, let cell = KeyboardBarTableContext.cell(at: note.selection.location, in: note.text, cache: tableContextCache) {
+            state.availableTableCommands = Set(TableCellCommand.allCases.filter { command in command.isAvailable(at: cell.position, in: cell.table) })
+            state.chosenTableCommands = Set(TableCellCommand.allCases.filter { command in command.isChosen(at: cell.position, in: cell.table) })
+        }
+        return state
     }
 
-    @objc private func openCustomization(_ recognizer: UILongPressGestureRecognizer) {
-        // The bar lives in the keyboard's own window; the sheet is presented over the app's.
-        guard recognizer.state == .began, let preferences, var presenter = window?.windowScene?.keyWindow?.rootViewController else { return }
-        while let presented = presenter.presentedViewController { presenter = presented }
-        let page = UIHostingController(rootView: NavigationStack { KeyboardBarSettingsPage(preferences: preferences, showsDoneButton: true) })
-        page.sheetPresentationController?.detents = [.medium(), .large()]
-        // The keyboard would stand over the sheet; a tap in the note brings it back.
-        presenter.view.window?.endEditing(true)
-        presenter.present(page, animated: true)
-    }
+    // MARK: Panels
 
-    // MARK: The hint that the row continues
-
-    func scrollViewDidScroll(_ scrollView: UIScrollView) { updateMoreHint() }
-
-    /// Leaves the row at rest with a whole button at its leading edge.
-    func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>) {
-        targetContentOffset.pointee.x = KeyboardBarRowSnapping.restingOffset(for: targetContentOffset.pointee.x, buttonEdges: buttonLeadingEdges,
-                                                                            maximumOffset: maximumOffset)
-    }
-
-    private var buttonLeadingEdges: [CGFloat] {
-        rowStack.arrangedSubviews.filter { view in !view.isHidden }.map { view in view.frame.minX }
-    }
-
-    private var maximumOffset: CGFloat { max(scrollView.contentSize.width - scrollView.bounds.width, 0) }
-
-    /// The chevron shows while buttons wait past the row's end, and fades at the end; it keeps its
-    /// place either way, so the row's width never changes with it.
-    private func updateMoreHint() {
-        let hasMore = maximumOffset - scrollView.contentOffset.x > 1
-        moreButton.alpha = hasMore ? 1 : 0
-        moreButton.isEnabled = hasMore
-        moreButton.accessibilityElementsHidden = !hasMore
-    }
-
-    /// The chevron's tap: the next buttons, a row's width further, a whole button at the leading edge.
-    private func scrollToNextButtons() {
+    /// Aa and the block button: their page in the keyboard's place, or the keyboard again when it already shows.
+    func togglePanel(_ page: KeyboardPanelPage) {
         feedback.click()
-        let target = KeyboardBarRowSnapping.restingOffset(for: scrollView.contentOffset.x + scrollView.bounds.width * 0.8,
-                                                          buttonEdges: buttonLeadingEdges, maximumOffset: maximumOffset)
-        scrollView.setContentOffset(CGPoint(x: target, y: 0), animated: !GraphiteMotion.isReduced)
+        guard shownPanel != page else { return showKeyboard() }
+        let panels = self.panels ?? KeyboardPanelsView(owner: self, height: panelHeight)
+        self.panels = panels
+        panels.setHeight(panelHeight)
+        panels.update(panelState)
+        panels.show(page, animated: shownPanel != nil)
+        shownPanel = page
+        presentPanel(panels)
+        lightPanelButtons()
     }
+
+    /// The keyboard again in the panel's place; selection mode ends with the panel.
+    func showKeyboard() {
+        guard shownPanel != nil else { return }
+        endSelectionMode()
+        shownPanel = nil
+        presentPanel(nil)
+        lightPanelButtons()
+    }
+
+    /// The text gave up the keyboard while a panel showed; the next edit starts with the keyboard.
+    func panelDidClose() {
+        endSelectionMode()
+        shownPanel = nil
+        lightPanelButtons()
+    }
+
+    /// A swipe or a dot turned the panels: the matching button lights.
+    func panelsDidTurn(to page: KeyboardPanelPage) {
+        guard shownPanel != nil else { return }
+        shownPanel = page
+        lightPanelButtons()
+    }
+
+    var panelHeight: CGFloat {
+        KeyboardPanelHeight.height(keyboardFrameHeight: keyboardFrameHeight, barHeight: Self.height)
+    }
+
+    /// Remembers the keyboard's height while no panel stands in its place, counting only the part on the screen (a
+    /// hardware keyboard leaves the bar alone there).
+    @objc private func keyboardFrameWillChange(_ notification: Notification) {
+        guard shownPanel == nil, let frame = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue,
+              let screen = (notification.object as? UIScreen) ?? window?.windowScene?.screen else { return }
+        let visibleHeight = min(frame.height, max(0, screen.bounds.maxY - frame.minY))
+        guard visibleHeight > Self.height else { return }
+        keyboardFrameHeight = visibleHeight
+    }
+
+    // MARK: Selection mode
+
+    /// The block pad's A: its pads move the selection's start and end. Turned off, the selection collapses to its end.
+    func toggleSelectionMode() {
+        feedback.click()
+        if isSelectionMode {
+            endSelectionMode()
+        } else {
+            isSelectionMode = true
+        }
+        noteDidChange()
+    }
+
+    private func endSelectionMode() {
+        guard isSelectionMode else { return }
+        isSelectionMode = false
+        lastSelectedBlock = nil
+        if readNote().selection.length > 0 { run(.key(.moveCursor(.right))) }
+        noteDidChange()
+    }
+
+    /// Selects the block at the cursor; tapped again while that block is still selected, the whole note.
+    func selectBlockOrAll() {
+        if let lastSelectedBlock, lastSelectedBlock == readNote().selection {
+            self.lastSelectedBlock = nil
+            perform(.key(.selectAll), changesText: false)
+        } else {
+            perform(.key(.selectBlock), changesText: false)
+            lastSelectedBlock = readNote().selection
+            noteDidChange()
+        }
+    }
+
 }
 
 /// The keyboard's own feedback for the bar's taps: its click, which follows the person's keyboard
@@ -282,27 +315,6 @@ struct KeyboardBarFeedback {
             guard AudioOutputRoute.thisProcess == .speakers else { return }
             UIDevice.current.playInputClick()
         }, playsHaptics: true)
-    }
-}
-
-/// The chevron at the row's end: narrow to look at, 44 points to touch.
-final class KeyboardBarHintButton: UIButton {
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        var configuration = UIButton.Configuration.plain()
-        configuration.image = UIImage(systemName: "chevron.compact.right", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
-        configuration.baseForegroundColor = .secondaryLabel
-        configuration.contentInsets = .zero
-        self.configuration = configuration
-        accessibilityLabel = "More Buttons"
-        translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([widthAnchor.constraint(equalToConstant: 22), heightAnchor.constraint(equalToConstant: 44)])
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        bounds.insetBy(dx: -11, dy: 0).contains(point)
     }
 }
 #endif

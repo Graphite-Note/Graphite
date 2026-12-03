@@ -30,7 +30,7 @@ typealias PlatformCellField = TableCellMacTextField
 /// quotes are Markdown.
 struct TableCellTextField {
     /// The cell editor that has the keyboard, in any table.
-    @MainActor private static weak var focusedField: PlatformCellField?
+    @MainActor private(set) static weak var focusedField: PlatformCellField?
 
     /// Takes the keyboard from another table's cell editor at once, as a tap opens this one:
     /// keys typed before this table's field takes the keyboard went into that cell's text.
@@ -86,11 +86,14 @@ extension TableCellTextField: UIViewRepresentable {
         func textViewDidBeginEditing(_ textView: UITextView) {
             TableCellTextField.focusedField = textView as? TableCellTextView
             field.focusDidChange(true)
+            // The iPhone's keyboard bar shows the table's block and commands for this cell.
+            MarkdownTextView.enclosing(textView)?.keyboardPanelTargetDidBeginEditing()
         }
 
         func textViewDidEndEditing(_ textView: UITextView) {
             if TableCellTextField.focusedField === textView { TableCellTextField.focusedField = nil }
             field.focusDidChange(false)
+            MarkdownTextView.enclosing(textView)?.keyboardPanelHostDidEndEditing(textView)
         }
     }
 

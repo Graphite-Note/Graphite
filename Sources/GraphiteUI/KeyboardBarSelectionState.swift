@@ -2,33 +2,35 @@
  * File: KeyboardBarSelectionState.swift
  * -------------------------------------
  * Layer: UI
- * Description: What the iPhone's keyboard bar shows about the cursor: the marks and the block the selection is in
- *              (bold, italic, a heading level, a list) and the context it offers tools for (a list, a table, a link).
+ * Description: What the iPhone's keyboard bar and its panels show about the cursor: the marks and the block the
+ *              selection is in (bold, italic, a heading level, a list, a quote, a table), a link at the cursor, and
+ *              which of the block pad's line moves apply.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
 import Foundation
 import GraphiteCore
 
-/// Where the cursor is, for the bar's one context button: a list item, a table's cell, or a link.
-enum KeyboardBarContext: Equatable {
-    case list
-    case table(TableCellPosition)
-    case link(LinkInText)
-}
-
-/// What the bar marks as applied at the selection, and the context it offers tools for. Read
-/// from the cursor's line only (a table from its block of lines), so it stays cheap at every move.
+/// What the keyboard bar and its panels show about the cursor: the marks applied, the block of the cursor's line, a link
+/// or a table cell at the cursor, and which line moves apply. Read from the cursor's line and the one above it (a table
+/// from its block of lines), so it stays cheap at every move.
 struct KeyboardBarSelectionState: Equatable {
-    /// The buttons whose mark or block applies at the selection: Bold, Italic, Strikethrough,
-    /// Highlight, Code, Math, and one of the three lists.
-    var appliedItems: Set<KeyboardBarItem> = []
-    /// The heading level of the cursor's line, 1 to 6; nil for body text.
-    var headingLevel: Int?
-    var context: KeyboardBarContext?
+    /// The marks applied at the cursor, or over the whole selection.
+    var marks: Set<KeyboardBarMark> = []
+    var block: KeyboardBarBlockKind = .paragraph
+    /// The link at the cursor, outside code: Link to Note then offers to open or remove it.
+    var link: LinkInText?
+    /// The cell of the table the cursor is in: the block pad then offers the table's row and column commands.
+    var tableCell: TableCellPosition?
+    /// The block pad's line moves that apply: up and down move the selected lines, left outdents and right indents.
+    var lineMoves: Set<TextMoveDirection> = []
+    var hasSelection = false
+    /// The colour of the text the cursor or the whole selection is in (`TextColorEditing.colorHex`), nil for text
+    /// without one: the Aa panel's text colour key is then filled.
+    var textColorHex: String?
 
     static let empty = KeyboardBarSelectionState()
 
@@ -36,29 +38,37 @@ struct KeyboardBarSelectionState: Equatable {
     /// rule of `=`) is read only this close to the cursor, so a move inside it stays cheap.
     static let scannedDistance = 4_000
 
+    var headingLevel: Int? { block.headingLevel }
+
     /// - Parameter tableCache: Keeps the table the cursor was last in, so a move inside it does not parse it again.
-    static func state(in text: NSString, selection unclampedSelection: NSRange,
-                      tableCache: KeyboardBarTableContextCache? = nil) -> KeyboardBarSelectionState {
+    /// - Parameter paletteHexByName: The palette's colours by name, for text coloured by a colour's name.
+    static func state(in text: NSString, selection unclampedSelection: NSRange, tableCache: KeyboardBarTableContextCache? = nil,
+                      paletteHexByName: [String: String] = [:]) -> KeyboardBarSelectionState {
         guard text.length > 0 else { return .empty }
         let location = min(max(unclampedSelection.location, 0), text.length)
         let selection = NSRange(location: location, length: min(max(unclampedSelection.length, 0), text.length - location))
         let lineRange = text.lineRange(for: NSRange(location: location, length: 0))
         var state = KeyboardBarSelectionState()
+        state.hasSelection = selection.length > 0
         // A heading's or a list's marker is at the line's start.
-        let lineStart = NSRange(location: lineRange.location, length: min(lineRange.length, 1_000))
-        let block = MarkdownLineBlock(text.substring(with: lineStart) as NSString)
-        state.headingLevel = block.headingLevel
-        if let listItem = block.listItem { state.appliedItems.insert(listItem) }
+        let lineBlock = MarkdownLineBlock(text.substring(with: NSRange(location: lineRange.location, length: min(lineRange.length, 1_000))) as NSString)
         let scanned = scannedRange(of: lineRange, around: location)
         let scannedText = text.substring(with: scanned) as NSString
         let selectionEnd = NSMaxRange(selection)
         if NSMaxRange(scanned) >= selectionEnd || selectionEnd == text.length {
             let marks = InlineMarkScanner.appliedMarks(in: scannedText, at: location - scanned.location)
             let endMarks = selection.length == 0 ? marks : InlineMarkScanner.appliedMarks(in: scannedText, at: selectionEnd - scanned.location)
-            state.appliedItems.formUnion(marks.intersection(endMarks))
+            state.marks = marks.intersection(endMarks)
+            let scannedSelection = NSRange(location: location - scanned.location, length: min(selection.length, NSMaxRange(scanned) - location))
+            state.textColorHex = TextColorEditing.colorHex(around: scannedSelection, in: scannedText, paletteHexByName: paletteHexByName)
         }
-        state.context = context(in: text, location: location, scanned: scanned, scannedText: scannedText,
-                                isListItem: block.listItem != nil, tableCache: tableCache)
+        if let link = LinkLocator.link(in: scannedText as String, at: location - scanned.location, includesEnd: true),
+           !LivePreviewTapTargets.isInsideCode(location, in: text) {
+            state.link = link
+        }
+        state.tableCell = KeyboardBarTableContext.cell(at: location, in: text, cache: tableCache)?.position
+        state.block = state.tableCell == nil ? lineBlock.kind : .table
+        state.lineMoves = lineMoves(of: lineBlock, lineRange: lineRange, selection: selection, in: text)
         return state
     }
 
@@ -69,31 +79,47 @@ struct KeyboardBarSelectionState: Equatable {
         return NSRange(location: start, length: max(end - start, 0))
     }
 
-    private static func context(in text: NSString, location: Int, scanned: NSRange, scannedText: NSString, isListItem: Bool,
-                                tableCache: KeyboardBarTableContextCache?) -> KeyboardBarContext? {
-        if let link = LinkLocator.link(in: scannedText as String, at: location - scanned.location, includesEnd: true),
-           !LivePreviewTapTargets.isInsideCode(location, in: text) {
-            return .link(link)
+    /// The selected lines move up below the note's first line and down above its last; a line with indentation can
+    /// outdent; a list item can indent while the line above is an item at its level or deeper, its parent-to-be.
+    private static func lineMoves(of lineBlock: MarkdownLineBlock, lineRange: NSRange, selection: NSRange, in text: NSString) -> Set<TextMoveDirection> {
+        var moves: Set<TextMoveDirection> = []
+        if lineRange.location > 0 { moves.insert(.up) }
+        if NSMaxRange(text.lineRange(for: selection)) < text.length { moves.insert(.down) }
+        if lineBlock.indentationWidth > 0 { moves.insert(.left) }
+        if lineBlock.isListItem, lineRange.location > 0 {
+            let previousLine = text.lineRange(for: NSRange(location: lineRange.location - 1, length: 0))
+            let previousLineStart = NSRange(location: previousLine.location, length: min(previousLine.length, 1_000))
+            let previousBlock = MarkdownLineBlock(text.substring(with: previousLineStart) as NSString)
+            if previousBlock.isListItem, previousBlock.indentationWidth >= lineBlock.indentationWidth { moves.insert(.right) }
         }
-        if let cell = KeyboardBarTableContext.cell(at: location, in: text, cache: tableCache) { return .table(cell.position) }
-        return isListItem ? .list : nil
+        return moves
     }
 }
 
-/// The block a line starts: a heading level, or the list button that matches its list marker, read
-/// with the editor's own heading and list syntax (a quoted list item counts as a list).
+/// The block a line starts, read with the editor's own heading, list and quote syntax (a quoted list item counts as a
+/// list), and how far it is indented after its quote markers (a tab counts as four spaces).
 struct MarkdownLineBlock {
-    var headingLevel: Int?
-    var listItem: KeyboardBarItem?
+    private(set) var kind: KeyboardBarBlockKind = .paragraph
+    private(set) var isListItem = false
+    private(set) var indentationWidth = 0
 
     init(_ line: NSString) {
         let lineText = (line as String).trimmingCharacters(in: .newlines)
-        headingLevel = MarkdownHeadingSyntax.level(of: lineText)
-        guard let listLine = MarkdownListSyntax.listLine(lineText), listLine.isListItem else { return }
-        if listLine.taskStatus != nil {
-            listItem = .task
-        } else {
-            listItem = listLine.orderedNumber == nil ? .bulletedList : .numberedList
+        let listLine = MarkdownListSyntax.listLine(lineText)
+        let afterQuote = String(lineText.dropFirst(listLine?.quotePrefix.count ?? 0))
+        indentationWidth = afterQuote.prefix { character in character == " " || character == "\t" }
+            .reduce(0) { width, character in width + (character == "\t" ? 4 : 1) }
+        if let level = MarkdownHeadingSyntax.level(of: lineText) {
+            kind = .heading(level: level)
+        } else if let listLine, listLine.isListItem {
+            isListItem = true
+            if listLine.taskStatus != nil {
+                kind = .task
+            } else {
+                kind = listLine.orderedNumber == nil ? .bulletedList : .numberedList
+            }
+        } else if let listLine, !listLine.quotePrefix.isEmpty {
+            kind = .quote
         }
     }
 }
@@ -107,7 +133,7 @@ enum InlineMarkScanner {
 
     /// One pass over the line: a run of identical characters is measured only where it is a marker, and
     /// a whole run is one token, so a long run of `=` or `A` costs its length once.
-    static func appliedMarks(in line: NSString, at offset: Int) -> Set<KeyboardBarItem> {
+    static func appliedMarks(in line: NSString, at offset: Int) -> Set<KeyboardBarMark> {
         let characters = Array((line as String).utf16)
         var openedAt: [Mark: Int] = [:]
         var closedOpenings: [Mark: Set<Int>] = [:]
@@ -158,7 +184,7 @@ enum InlineMarkScanner {
         return CharacterSet.alphanumerics.contains(scalar)
     }
 
-    private static func item(for mark: Mark) -> KeyboardBarItem {
+    private static func item(for mark: Mark) -> KeyboardBarMark {
         switch mark {
         case .bold: .bold
         case .italic: .italic

@@ -2,12 +2,13 @@
  * File: KeyboardBarTests.swift
  * ----------------------------
  * Layer: Tests
- * Description: The iPhone keyboard bar's logic: the buttons a person chooses and orders, what it marks as applied at
- *              the selection, its context (a list, a table's cell, a link) and the context's edits.
+ * Description: The iPhone keyboard bar's logic: its seven fixed buttons, what it and its panels mark as applied at the
+ *              selection, the block at the cursor, the line moves that apply, a link or a table cell at the cursor and
+ *              their edits, and the panels' height.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
 import XCTest
@@ -23,45 +24,49 @@ final class KeyboardBarTests: XCTestCase {
         testBed.tearDown()
     }
 
-    // MARK: The chosen buttons
+    // MARK: The bar
 
-    /// The iPhone review of 2026-12-02: a checklist, among the things most often added, was on the second page while Redo
-    /// was on the first. Redo is a long press on Undo now, and on the second page; Link to Note is in Add too.
-    func testTheStandardBarShowsEveryButtonWithUndoAndChecklistInTheFirstFive() {
-        let layout = KeyboardBarLayout.standard
-        XCTAssertEqual(layout.shownItems, KeyboardBarItem.allCases)
-        XCTAssertEqual(Array(layout.shownItems.prefix(5)), [.undo, .heading, .bold, .italic, .task])
-        XCTAssertEqual(Array(layout.shownItems.dropFirst(5).prefix(4)), [.linkToNote, .bulletedList, .numberedList, .redo])
-        XCTAssertTrue(layout.hiddenItems.isEmpty)
+    /// Seven buttons in a fixed order, the same in every context: the bar never scrolls and nothing in it moves.
+    func testTheBarHasSevenButtonsInTheirFixedOrder() {
+        XCTAssertEqual(PhoneKeyboardBarButton.allCases.map(\.title), ["Attach", "Commands", "Link to Note", "Undo", "Redo", "Format", "Blocks"])
+        XCTAssertEqual(PhoneKeyboardBarButton.allCases.map(\.systemImage),
+                       ["paperclip", "command", "link.badge.plus", "arrow.uturn.backward", "arrow.uturn.forward", "textformat", "paragraphsign"])
+        XCTAssertEqual(PhoneKeyboardBarButton.allCases.compactMap(\.panelPage), [.format, .blocks], "Aa and the block button open the panels.")
     }
 
-    func testMovingHidingAndShowingKeepsEveryOtherButtonInItsOrder() {
-        var layout = KeyboardBarLayout.standard
-        layout.move(fromOffsets: IndexSet(integer: 4), toOffset: 0)
-        XCTAssertEqual(Array(layout.shownItems.prefix(3)), [.task, .undo, .heading])
-        layout.hide(.undo)
-        layout.hide(.redo)
-        XCTAssertEqual(Array(layout.shownItems.prefix(3)), [.task, .heading, .bold])
-        XCTAssertEqual(layout.hiddenItems, [.undo, .redo])
-        layout.show(.redo)
-        XCTAssertEqual(layout.shownItems.last, .redo, "A button shown again goes at the end, where it moves no other.")
-        layout.show(.redo)
-        XCTAssertEqual(layout.shownItems.filter { item in item == .redo }.count, 1)
+    /// The block button names the block at the cursor: ¶ for body text, the level on a heading, the list, the quote or table.
+    func testTheBlockButtonFollowsTheBlockAtTheCursor() {
+        XCTAssertEqual(state("Just text", cursorAfter: "Just").block, .paragraph)
+        XCTAssertEqual(state("### Title", cursorAfter: "Ti").block, .heading(level: 3))
+        XCTAssertEqual(state("- item", cursorAfter: "it").block, .bulletedList)
+        XCTAssertEqual(state("3. third", cursorAfter: "th").block, .numberedList)
+        XCTAssertEqual(state("- [x] done", cursorAfter: "do").block, .task)
+        XCTAssertEqual(state("> quoted words", cursorAfter: "quo").block, .quote)
+        XCTAssertEqual(state("> - quoted item", cursorAfter: "quo").block, .bulletedList, "A quoted list item is a list.")
+        XCTAssertEqual(state("| A | B |\n| --- | --- |\n| 1 | 2 |", cursorAfter: "| 1").block, .table)
+        let kinds: [KeyboardBarBlockKind] = [.paragraph, .heading(level: 2), .bulletedList, .numberedList, .task, .quote, .table]
+        XCTAssertEqual(kinds.map(\.systemImage), ["paragraphsign", nil, "list.bullet", "list.number", "checklist", "text.quote", "tablecells"])
+        XCTAssertEqual(KeyboardBarBlockKind.heading(level: 2).title, "Heading 2")
     }
 
-    func testTheStoredChoiceComesBackAndButtonsAddedLaterAreShownAtTheEnd() throws {
-        let suiteName = "KeyboardBarTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let preferences = KeyboardBarPreferences(defaults: defaults)
-        XCTAssertEqual(preferences.layout, .standard, "Nothing stored: the standard bar.")
-        preferences.layout = KeyboardBarLayout(shownItems: [.bold, .italic, .task])
-        XCTAssertEqual(KeyboardBarPreferences(defaults: defaults).layout.shownItems, [.bold, .italic, .task])
+    /// Up and down move lines inside the note; left outdents an indented line; right indents a list item under the item above.
+    func testTheLineMovesThatApplyAtTheCursor() {
+        let text = "- one\n- two\n    - nested\nplain" as NSString
+        func moves(at word: String) -> Set<TextMoveDirection> {
+            KeyboardBarSelectionState.state(in: text, selection: NSRange(location: text.range(of: word).location, length: 0)).lineMoves
+        }
+        XCTAssertEqual(moves(at: "one"), [.down], "The first line moves only down and has no item above to go under.")
+        XCTAssertEqual(moves(at: "two"), [.up, .down, .right])
+        XCTAssertEqual(moves(at: "nested"), [.up, .down, .left], "Nested under two already: it outdents but goes no deeper.")
+        XCTAssertEqual(moves(at: "plain"), [.up], "The last line, not a list item.")
+    }
 
-        let restored = KeyboardBarLayout(storedShownItems: ["italic", "noLongerKnown", "bold"], storedHiddenItems: ["undo"])
-        XCTAssertEqual(Array(restored.shownItems.prefix(2)), [.italic, .bold])
-        XCTAssertFalse(restored.shownItems.contains(.undo), "Hidden stays hidden.")
-        XCTAssertTrue(restored.shownItems.contains(.redo), "A button neither shown nor hidden is new, and shown.")
+    func testThePanelsTakeTheKeyboardsHeightOrTheUprightKeyboardsWithoutOne() {
+        XCTAssertEqual(KeyboardPanelHeight.height(keyboardFrameHeight: 392, barHeight: 56), 336)
+        XCTAssertEqual(KeyboardPanelHeight.height(keyboardFrameHeight: 266, barHeight: 56), 210, "A phone turned sideways.")
+        XCTAssertEqual(KeyboardPanelHeight.height(keyboardFrameHeight: 56, barHeight: 56), KeyboardPanelHeight.fallback,
+                       "A hardware keyboard shows only the bar.")
+        XCTAssertEqual(KeyboardPanelHeight.height(keyboardFrameHeight: nil, barHeight: 56), KeyboardPanelHeight.fallback)
     }
 
     // MARK: What the selection has
@@ -83,18 +88,31 @@ final class KeyboardBarTests: XCTestCase {
     func testASelectionIsMarkedOnlyWhereTheWholeOfItIs() {
         let text = "plain **bold** plain" as NSString
         let inside = KeyboardBarSelectionState.state(in: text, selection: text.range(of: "bold"))
-        XCTAssertEqual(inside.appliedItems, [.bold])
+        XCTAssertEqual(inside.marks, [.bold])
+        XCTAssertTrue(inside.hasSelection)
         let across = KeyboardBarSelectionState.state(in: text, selection: text.range(of: "plain **bold"))
-        XCTAssertEqual(across.appliedItems, [])
+        XCTAssertEqual(across.marks, [])
+    }
+
+    func testTheTextsColourAtTheCursorIsFoundOnItsLine() {
+        let text = "Plain\nSome ~={#e93147}red=~ and ~={blue}named=~ words" as NSString
+        func colour(after prefix: String, palette: [String: String] = [:]) -> String? {
+            let location = text.range(of: prefix).location + (prefix as NSString).length
+            return KeyboardBarSelectionState.state(in: text, selection: NSRange(location: location, length: 0), paletteHexByName: palette).textColorHex
+        }
+        XCTAssertEqual(colour(after: "}r"), "#e93147")
+        XCTAssertNil(colour(after: "Pla"))
+        XCTAssertNil(colour(after: "and "))
+        XCTAssertNil(colour(after: "}na"), "An unknown name colours nothing.")
+        XCTAssertEqual(colour(after: "}na", palette: ["blue": "#086ddd"]), "#086ddd")
     }
 
     func testTheLineGivesTheHeadingLevelAndTheList() {
         XCTAssertEqual(state("## Title", cursorAfter: "## T").headingLevel, 2)
         XCTAssertNil(state("#hashtag", cursorAfter: "#h").headingLevel, "A tag is not a heading.")
-        XCTAssertEqual(state("- [ ] buy milk", cursorAfter: "buy").appliedItems, [.task])
-        XCTAssertEqual(state("12. twelfth", cursorAfter: "twe").appliedItems, [.numberedList])
-        XCTAssertEqual(state("  * nested", cursorAfter: "nes").appliedItems, [.bulletedList])
-        XCTAssertEqual(state("- [ ] buy milk", cursorAfter: "buy").context, .list)
+        XCTAssertEqual(state("- [ ] buy milk", cursorAfter: "buy").block, .task)
+        XCTAssertEqual(state("12. twelfth", cursorAfter: "twe").block, .numberedList)
+        XCTAssertEqual(state("  * nested", cursorAfter: "nes").block, .bulletedList)
     }
 
     /// A pasted data address or a long rule of `=` is one line of hundreds of thousands of characters:
@@ -116,7 +134,7 @@ final class KeyboardBarTests: XCTestCase {
         }
         let marked = ("x " + String(repeating: "A", count: 200_000) + " **bold** end") as NSString
         let insideBold = marked.range(of: "bold").location + 1
-        XCTAssertEqual(KeyboardBarSelectionState.state(in: marked, selection: NSRange(location: insideBold, length: 0)).appliedItems, [.bold],
+        XCTAssertEqual(KeyboardBarSelectionState.state(in: marked, selection: NSRange(location: insideBold, length: 0)).marks, [.bold],
                        "Near the cursor the marks are still read.")
     }
 
@@ -133,11 +151,11 @@ final class KeyboardBarTests: XCTestCase {
 
     // MARK: Context
 
-    func testALinkAtTheCursorIsTheContextAndRemoveLinkKeepsItsWords() {
+    func testALinkAtTheCursorIsFoundAndRemoveLinkKeepsItsWords() {
         let text = "See [[Recipes|my recipes]] and [the site](https://example.com) or https://example.com/a." as NSString
         let wikiLocation = text.range(of: "my rec").location
-        XCTAssertEqual(KeyboardBarSelectionState.state(in: text, selection: NSRange(location: wikiLocation, length: 0)).context,
-                       .link(.note(target: "Recipes", isWiki: true)))
+        XCTAssertEqual(KeyboardBarSelectionState.state(in: text, selection: NSRange(location: wikiLocation, length: 0)).link,
+                       .note(target: "Recipes", isWiki: true))
         let removedWiki = MarkdownEditing.removingLink(at: wikiLocation, in: text)
         XCTAssertEqual(removedWiki.map { edit in applying(edit, to: text) }, "See my recipes and [the site](https://example.com) or https://example.com/a.")
         let markdownLocation = text.range(of: "the si").location
@@ -145,15 +163,15 @@ final class KeyboardBarTests: XCTestCase {
         XCTAssertEqual(removedMarkdown.map { edit in applying(edit, to: text) }, "See [[Recipes|my recipes]] and the site or https://example.com/a.")
         XCTAssertNil(MarkdownEditing.removingLink(at: text.range(of: "example.com/a").location, in: text), "A bare address has no markup to drop.")
         let inCode = "`[[Not a link]]`" as NSString
-        XCTAssertNil(KeyboardBarSelectionState.state(in: inCode, selection: NSRange(location: 4, length: 0)).context)
+        XCTAssertNil(KeyboardBarSelectionState.state(in: inCode, selection: NSRange(location: 4, length: 0)).link)
     }
 
-    func testATableCellIsTheContextAndItsCommandsEditTheTable() throws {
+    func testATableCellIsFoundAndItsCommandsEditTheTable() throws {
         let text = "Intro\n\n| Name | Size |\n| --- | --- |\n| Ant | 1 |\n| Bee | 2 |\n\nAfter" as NSString
         let cursor = NSRange(location: text.range(of: "Bee").location + 1, length: 0)
-        XCTAssertEqual(KeyboardBarSelectionState.state(in: text, selection: cursor).context, .table(TableCellPosition(row: 2, column: 0)))
+        XCTAssertEqual(KeyboardBarSelectionState.state(in: text, selection: cursor).tableCell, TableCellPosition(row: 2, column: 0))
         let size = NSRange(location: text.range(of: "| 2").location + 2, length: 0)
-        XCTAssertEqual(KeyboardBarSelectionState.state(in: text, selection: size).context, .table(TableCellPosition(row: 2, column: 1)))
+        XCTAssertEqual(KeyboardBarSelectionState.state(in: text, selection: size).tableCell, TableCellPosition(row: 2, column: 1))
 
         let addedRow = try XCTUnwrap(MarkdownEditing.edit(for: .tableCell(.addRowBelow), in: text, selection: cursor, indentUnit: "\t"))
         let afterAdding = applying(addedRow, to: text)
@@ -163,15 +181,7 @@ final class KeyboardBarTests: XCTestCase {
 
         let deletedColumn = try XCTUnwrap(MarkdownEditing.edit(for: .tableCell(.deleteColumn), in: text, selection: size, indentUnit: "\t"))
         XCTAssertFalse(applying(deletedColumn, to: text).contains("Size"))
-        XCTAssertNil(KeyboardBarSelectionState.state(in: text, selection: NSRange(location: 2, length: 0)).context, "Outside the table: nothing.")
-    }
-
-    func testRowSnappingRestsOnAButtonEdgeAndReachesTheEnd() {
-        let edges: [CGFloat] = [0, 44, 88, 132, 176]
-        XCTAssertEqual(KeyboardBarRowSnapping.restingOffset(for: 50, buttonEdges: edges, maximumOffset: 120), 44)
-        XCTAssertEqual(KeyboardBarRowSnapping.restingOffset(for: 70, buttonEdges: edges, maximumOffset: 120), 88)
-        XCTAssertEqual(KeyboardBarRowSnapping.restingOffset(for: 119.5, buttonEdges: edges, maximumOffset: 120), 120, "The end is a resting place.")
-        XCTAssertEqual(KeyboardBarRowSnapping.restingOffset(for: -20, buttonEdges: edges, maximumOffset: 120), 0)
+        XCTAssertNil(KeyboardBarSelectionState.state(in: text, selection: NSRange(location: 2, length: 0)).tableCell, "Outside the table: nothing.")
     }
 
     func testFloatingUndoAndRedoShowOnlyWhileEditingWithTheKeyboardHiddenOnAPhone() {
@@ -213,8 +223,8 @@ final class KeyboardBarTests: XCTestCase {
         return KeyboardBarSelectionState.state(in: text, selection: NSRange(location: location, length: 0))
     }
 
-    private func applied(_ line: String, cursorAfter prefix: String) -> Set<KeyboardBarItem> {
-        state(line, cursorAfter: prefix).appliedItems
+    private func applied(_ line: String, cursorAfter prefix: String) -> Set<KeyboardBarMark> {
+        state(line, cursorAfter: prefix).marks
     }
 
     private func applying(_ edit: MarkdownTextEdit, to text: NSString) -> String {

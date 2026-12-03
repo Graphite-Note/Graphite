@@ -820,8 +820,10 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
         /// The keyboard toolbar's optional buttons.
         struct KeyboardToolbarButtons: Equatable {
-            let attach, choosePhoto, takePhoto, scanDocument, newNotebook, draw, insertTemplate: Bool
-            let keyboardBar: ObjectIdentifier?
+            let attach, choosePhoto, takePhoto, scanDocument, newNotebook, draw, insertTemplate, openCommandPalette: Bool
+            let textColors: [PaletteColor]?
+            /// The accent the bar lights Aa and the block button in.
+            let accentHex: String
         }
 
         /// Builds the keyboard toolbar again when its optional buttons change, such as when
@@ -832,7 +834,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             let buttons = KeyboardToolbarButtons(attach: actions.attach != nil, choosePhoto: actions.choosePhoto != nil,
                                                  takePhoto: actions.takePhoto != nil, scanDocument: actions.scanDocument != nil,
                                                  newNotebook: actions.newNotebook != nil, draw: actions.draw != nil,
-                                                 insertTemplate: actions.insertTemplate != nil, keyboardBar: actions.keyboardBar.map(ObjectIdentifier.init))
+                                                 insertTemplate: actions.insertTemplate != nil, openCommandPalette: actions.openCommandPalette != nil,
+                                                 textColors: actions.textColors, accentHex: configuration.accentHex)
             guard buttons != keyboardToolbarButtons else { return }
             keyboardToolbarButtons = buttons
             let toolbarActions = keyboardToolbarActions(for: buttons)
@@ -842,10 +845,15 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                     self.run(command, in: textView)
                 }
                 guard UIDevice.current.userInterfaceIdiom == .phone else { return EditorKeyboardToolbar(actions: toolbarActions, run: run) }
-                return PhoneKeyboardBar(actions: toolbarActions, preferences: toolbarActions.keyboardBar, readNote: {
+                return PhoneKeyboardBar(actions: toolbarActions, accent: UIColor.graphiteAccent(hex: buttons.accentHex) ?? .tintColor, readNote: {
                     guard let self, let textView else { return ("", NSRange(location: 0, length: 0)) }
                     return (self.currentSource(of: textView), textView.selectedRange)
-                }, canRedo: { [weak textView] in textView?.undoManager?.canRedo ?? false }, run: run)
+                }, canRedo: { [weak textView] in textView?.undoManager?.canRedo ?? false },
+                presentPanel: { [weak textView] panel in textView?.showKeyboardPanel(panel) }, editedTableCell: {
+                    // A table cell's editor inside the note has the keyboard: its table's commands.
+                    guard let self, let textView, textView.keyboardPanelTarget !== textView else { return nil }
+                    return self.session.blockViews.tableCellCommandTarget
+                }, run: run)
             }
             if textView.isFirstResponder { textView.reloadInputViews() }
         }
@@ -860,7 +868,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             if buttons.newNotebook { toolbarActions.newNotebook = { [weak self] in self?.actions.newNotebook?() } }
             if buttons.draw { toolbarActions.draw = { [weak self] in self?.actions.draw?() } }
             if buttons.insertTemplate { toolbarActions.insertTemplate = { [weak self] in self?.actions.insertTemplate?() } }
-            toolbarActions.keyboardBar = actions.keyboardBar
+            if buttons.openCommandPalette { toolbarActions.openCommandPalette = { [weak self] in self?.actions.openCommandPalette?() } }
+            toolbarActions.textColors = buttons.textColors
             // The Add menu offers Base only while the Bases core plugin is on (`NoteAddMenuEntry.sections`).
             toolbarActions.offersBase = actions.offersBase
             return toolbarActions
@@ -1029,7 +1038,10 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 case .web(let location)?: UIApplication.shared.open(location)
                 case nil: break
                 }
-            case .dismissKeyboard: textView.resignFirstResponder()
+            // A table cell's editor inside the note gives up the keyboard too.
+            case .dismissKeyboard: _ = textView.endEditing(true)
+            case .key(let keyAction): run(keyAction, in: textView)
+            case .toggleFold: if session.toggleFold(atLine: textView.selectedRange.location) { applyFolds(in: textView) }
             case .moveLinesUp, .moveLinesDown:
                 // A folded section moves and is moved past as one unit, its fold with it.
                 let foldedSections = NoteFolding.foldedSections(foldedRegions)
@@ -1068,7 +1080,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         }
 
         /// Scrolls only when the cursor is outside the visible part of the note.
-        private func keepSelectionVisible(in textView: UITextView) {
+        func keepSelectionVisible(in textView: UITextView) {
             guard let end = textView.selectedTextRange?.end else { return }
             let caret = textView.caretRect(for: end)
             guard !caret.isNull, !caret.isInfinite else { return }

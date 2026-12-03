@@ -91,6 +91,8 @@ struct PaletteColor: Codable, Equatable, Identifiable {
 @MainActor @Observable
 final class GraphitePreferences {
     private enum Key {
+        /// Stored by earlier builds and never read again; removed when the preferences are read.
+        static let abandonedKeys = ["GraphiteKeyboardBarShownItems", "GraphiteKeyboardBarHiddenItems"]
         static let drawingFormat = "GraphiteDrawingFormat"
         static let drawingBackground = "GraphiteDrawingBackground"
         static let usesReadableLineLength = "GraphiteUsesReadableLineLength"
@@ -157,8 +159,6 @@ final class GraphitePreferences {
     let notePDFExport: NotePDFExportDefaults
     /// The language of month and weekday names in dates.
     let dateNames: DateNamePreferences
-    /// The iPhone keyboard bar's buttons, in the order chosen (Settings › Editor › Keyboard Bar).
-    let keyboardBar: KeyboardBarPreferences
 
     /// The name written as the author of the ink, highlights, text boxes and pictures added to a PDF
     /// (Settings › General › You); empty when none is chosen, which writes the Mac owner's name, or none on an
@@ -342,7 +342,8 @@ final class GraphitePreferences {
         notebookCreation = NotebookCreationDefaults(defaults: defaults)
         notePDFExport = NotePDFExportDefaults(defaults: defaults)
         dateNames = DateNamePreferences(defaults: defaults)
-        keyboardBar = KeyboardBarPreferences(defaults: defaults)
+        // Settings › Editor › Keyboard Bar is gone: the iPhone's bar has seven fixed buttons since 2026-12-03.
+        for key in Key.abandonedKeys { defaults.removeObject(forKey: key) }
         annotationAuthorName = defaults.string(forKey: Key.annotationAuthorName) ?? ""
         drawingFormat = defaults.string(forKey: Key.drawingFormat).flatMap(DrawingFormat.init(rawValue:)) ?? .png
         drawingBackground = defaults.string(forKey: Key.drawingBackground).flatMap(DrawingBackground.init(rawValue:)) ?? .white

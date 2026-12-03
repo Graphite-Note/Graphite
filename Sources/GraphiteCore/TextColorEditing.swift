@@ -1,0 +1,74 @@
+/**
+ * File: TextColorEditing.swift
+ * ----------------------------
+ * Layer: Core
+ * Description: Colouring a note's text in a palette colour from the iPhone's Aa panel: the selection or the word at
+ *              the cursor wrapped in Obsidian's Colors syntax, a coloured section given another colour, the colour
+ *              found around the cursor, and the colour taken away.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 03/12/2026
+ */
+
+import Foundation
+
+/// Text colour as the Aa panel writes it: `~={#e93147}text=~`, the Colors plugin's syntax the editor's Color menu
+/// writes too, and Notion's colour spans (`HTMLColorSpans`) recoloured and removed where a note already has them.
+public enum TextColorEditing {
+    /// The edit that colours the selection, or the word at the cursor, in `hex`. A selection inside text already
+    /// coloured gives that colour's marker or span the new colour instead of nesting another. With no word at the
+    /// cursor, an empty coloured section is written with the cursor inside it, ready for typing.
+    public static func coloring(in text: NSString, selection unclampedSelection: NSRange, hex: String,
+                                paletteHexByName: [String: String] = [:]) -> MarkdownTextEdit? {
+        guard let canonicalHex = TextColorMarkup.canonicalHex(hex) else { return nil }
+        let selection = clamped(unclampedSelection, in: text)
+        if let section = innermostSection(around: selection, in: text, paletteHexByName: paletteHexByName) {
+            let opening = "~={\(canonicalHex)}"
+            let shift = opening.utf16.count - section.openingMarkerRange.length
+            return MarkdownTextEdit(range: section.openingMarkerRange, replacement: opening,
+                                    selectionAfter: NSRange(location: selection.location + shift, length: selection.length))
+        }
+        if let recolored = HTMLColorSpans.recoloring(in: text, selection: selection, hex: canonicalHex) { return recolored }
+        let coloredRange = selection.length > 0 ? selection : (MarkdownEditing.wordRange(at: selection.location, in: text) ?? selection)
+        let opening = "~={\(canonicalHex)}"
+        let replacement = opening + text.substring(with: coloredRange) + "=~"
+        return MarkdownTextEdit(range: coloredRange, replacement: replacement,
+                                selectionAfter: NSRange(location: selection.location + opening.utf16.count, length: selection.length))
+    }
+
+    /// The edit that takes the colour away from the selection or the cursor: the Colors syntax's markers first, else a
+    /// colour span's. Nil when the text there has no colour.
+    public static func removing(in text: NSString, selection: NSRange, paletteHexByName: [String: String] = [:]) -> MarkdownTextEdit? {
+        TextColorMarkup.removingColor(in: text, selection: selection, paletteHexByName: paletteHexByName)
+            ?? HTMLColorSpans.removingColor(in: text, selection: clamped(selection, in: text))
+    }
+
+    /// The colour of the text the whole selection, or the cursor, is in: the innermost Colors section's, else the
+    /// innermost span's that colours its text. Nil for uncoloured text. Reads `text` alone, so callers pass the line.
+    public static func colorHex(around unclampedSelection: NSRange, in text: NSString, paletteHexByName: [String: String] = [:]) -> String? {
+        let selection = clamped(unclampedSelection, in: text)
+        if text.range(of: "~={").location != NSNotFound,
+           let section = innermostSection(around: selection, in: text, paletteHexByName: paletteHexByName) {
+            return section.hexColor
+        }
+        guard text.range(of: "<span", options: .caseInsensitive).location != NSNotFound else { return nil }
+        return HTMLColorSpans.spans(in: text).filter { span in span.textHex != nil && contains(span.contentRange, selection) }
+            .max { firstSpan, secondSpan in firstSpan.depth < secondSpan.depth }?.textHex
+    }
+
+    private static func innermostSection(around selection: NSRange, in text: NSString, paletteHexByName: [String: String]) -> TextColorSection? {
+        TextColorMarkup.sections(in: text, paletteHexByName: paletteHexByName).filter { section in contains(section.contentRange, selection) }
+            .max { firstSection, secondSection in firstSection.depth < secondSection.depth }
+    }
+
+    /// Whether `selection` lies within `content`, a cursor at either end of it included.
+    private static func contains(_ content: NSRange, _ selection: NSRange) -> Bool {
+        content.location <= selection.location && NSMaxRange(selection) <= NSMaxRange(content)
+    }
+
+    private static func clamped(_ selection: NSRange, in text: NSString) -> NSRange {
+        let location = min(max(selection.location, 0), text.length)
+        return NSRange(location: location, length: min(max(selection.length, 0), text.length - location))
+    }
+}

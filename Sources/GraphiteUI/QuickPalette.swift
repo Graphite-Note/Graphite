@@ -533,9 +533,18 @@ struct TemplatePickerAction: Equatable {
     static func == (leftAction: TemplatePickerAction, rightAction: TemplatePickerAction) -> Bool { true }
 }
 
+/// Opens the window's command palette, for the iPhone keyboard bar's Commands button. Like `TemplatePickerAction`, any two
+/// values are equal, so views that read it do not update needlessly.
+struct CommandPaletteAction: Equatable {
+    let show: () -> Void
+    static func == (leftAction: CommandPaletteAction, rightAction: CommandPaletteAction) -> Bool { true }
+}
+
 extension EnvironmentValues {
     /// Nil where Templates is off.
     @Entry var showTemplatePicker: TemplatePickerAction? = nil
+    /// Nil outside a window with a command palette.
+    @Entry var showCommandPalette: CommandPaletteAction? = nil
     /// Renames the document on screen, for its More menu where the navigation bar's title
     /// has no Rename menu (a compact width); nil elsewhere.
     @Entry var renameDocument: DocumentRenameAction? = nil

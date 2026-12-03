@@ -29,6 +29,6 @@ Started {{date:YYYY-MM-DD}} at {{time}}
 ```
 
 1. Tell Graphite where your templates are: Settings › Templates › **Template Folder Location**.
-2. In a note, choose **Insert** › **Template…** (on iPad in the note's **More** menu, on iPhone with the **Template** button of the bar above the keyboard) and pick one. It goes in at the cursor. On iPhone, **Find** › **New from Template** starts a new note from one.
+2. In a note, choose **Insert** › **Template…** (on iPad in the note's **More** menu, on iPhone with **Commands** in the bar above the keyboard › **Templates: Insert template**) and pick one. It goes in at the cursor. On iPhone, **Find** › **New from Template** starts a new note from one.
 
 Next: [[Search]].

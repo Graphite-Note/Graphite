@@ -27,6 +27,10 @@ final class MarkdownTextView: UITextView {
     private var builtKeyboardToolbar: UIView?
     /// The iPhone's keyboard bar once the keyboard asked for it, without building it.
     var builtPhoneKeyboardBar: PhoneKeyboardBar? { builtKeyboardToolbar as? PhoneKeyboardBar }
+    /// The tap on the text that brings the keyboard back from a writing panel (`MarkdownTextViewKeyboardPanels.swift`).
+    private let keyboardPanelReturnTap = KeyboardPanelReturnTap()
+    /// The text view showing a writing panel in its keyboard's place: this one, or a table cell's editor inside it.
+    weak var keyboardPanelHost: UITextView?
 
     override var inputAccessoryView: UIView? {
         get {
@@ -107,6 +111,7 @@ final class MarkdownTextView: UITextView {
     /// initial values, all zero, and crashed the first layout once one was an array.
     init() {
         super.init(frame: .zero, textContainer: nil)
+        keyboardPanelReturnTap.install(on: self)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -156,6 +161,13 @@ final class MarkdownTextView: UITextView {
     override var canBecomeFirstResponder: Bool {
         let wasRecentlyTouched = Self.currentUptime - lastTouchUptime < 1
         return super.canBecomeFirstResponder && (isFirstResponder || (!refusesFocus && (isEditingRequested || wasRecentlyTouched)))
+    }
+
+    @discardableResult
+    override func resignFirstResponder() -> Bool {
+        let didResign = super.resignFirstResponder()
+        if didResign, keyboardPanelHost === self { keyboardPanelDidClose() }
+        return didResign
     }
 
     /// Starts editing on Graphite's behalf, for example to show a rendered block's source.

@@ -17,8 +17,8 @@ import UIKit
 /// make room for selection tools.
 @MainActor
 enum PhoneEditMenuFormat {
-    /// The marks Format offers, in the keyboard bar's words and symbols.
-    static let items: [KeyboardBarItem] = [.bold, .italic, .strikethrough, .highlight, .code, .inlineMath]
+    /// The marks Format offers, in the Aa panel's words and symbols.
+    static let marks: [KeyboardBarMark] = [.bold, .italic, .strikethrough, .highlight, .code, .inlineMath]
 
     /// The menu's elements: the system's own up to and with Cut, Copy and Paste, then Format, then the
     /// rest of the system's and Graphite's, without a second Format.
@@ -33,16 +33,15 @@ enum PhoneEditMenuFormat {
     }
 
     static func formatMenu(state: KeyboardBarSelectionState, run: @escaping @MainActor (EditorCommand) -> Void) -> UIMenu {
-        let marks: [UIMenuElement] = items.compactMap { item in
-            item.command.map { command in
-                UIAction(title: item.title, image: UIImage(systemName: item.systemImage), state: state.appliedItems.contains(item) ? .on : .off) { _ in
-                    run(command)
-                }
+        let markActions: [UIMenuElement] = marks.map { mark in
+            UIAction(title: mark.title, image: UIImage(systemName: mark.systemImage), state: state.marks.contains(mark) ? .on : .off) { _ in
+                run(mark.command)
             }
         }
         let link = UIAction(title: "Link to Note", image: UIImage(systemName: "link")) { _ in run(.insertWikilink) }
         let comment = UIAction(title: "Comment", image: UIImage(systemName: "eye.slash")) { _ in run(.comment) }
-        return UIMenu(title: "Format", image: UIImage(systemName: "textformat"), children: marks + [UIMenu(options: .displayInline, children: [link, comment])])
+        let insertions = UIMenu(options: .displayInline, children: [link, comment])
+        return UIMenu(title: "Format", image: UIImage(systemName: "textformat"), children: markActions + [insertions])
     }
 
     /// The element without Graphite's later Format submenu, which the menu above replaces.

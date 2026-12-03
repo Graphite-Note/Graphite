@@ -29,6 +29,7 @@ struct MarkdownPane: View {
     /// What the note's text says about footnotes and callouts, read once for all its rendered blocks.
     @State private var noteSnapshots = NoteReadingSnapshots()
     @Environment(\.showTemplatePicker) private var showTemplatePicker
+    @Environment(\.showCommandPalette) private var showCommandPalette
     @Environment(\.renameDocument) private var renameDocument
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -399,9 +400,10 @@ struct MarkdownPane: View {
     private var editorActionsWithSlashCommands: EditorActions {
         var actions = editorActions
         actions.slashCommands = makeSlashCommands(editorActions: actions)
-        // The phone's keyboard bar: its buttons as chosen in Settings, and Template one tap away.
-        actions.keyboardBar = preferences.keyboardBar
+        // The phone's keyboard bar: Commands opens the palette, and the Aa panel's text colour offers the vault's colours.
         actions.insertTemplate = editorContextMenuActions.template
+        actions.openCommandPalette = showCommandPalette.map { showCommandPalette in { showCommandPalette.show() } }
+        if preferences.isEnabled(.colors) { actions.textColors = preferences.colorPalette }
         return actions
     }
 

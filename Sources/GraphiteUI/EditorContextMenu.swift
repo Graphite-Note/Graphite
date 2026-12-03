@@ -86,16 +86,16 @@ struct EditorContextMenuEntry {
 enum EditorContextMenuContent {
     /// The blocks the toolbar's Format menu and this menu insert.
     nonisolated static let tableBlock = "| Column | Column |\n| --- | --- |\n|  |  |"
-    static let mathBlock = "$$\n\n$$"
-    static let calloutBlock = "> [!note]\n> "
-    static let codeBlock = "```\n\n```"
+    nonisolated static let mathBlock = "$$\n\n$$"
+    nonisolated static let calloutBlock = "> [!note]\n> "
+    nonisolated static let codeBlock = "```\n\n```"
     static let mermaidBlock = "```mermaid\n\n```"
     /// A base inside the note, as Obsidian's Insert new base writes it: a table of every note, whose YAML is the same as a `.base` file's.
     nonisolated static let baseBlock = "```base\nviews:\n  - type: table\n    name: Table\n```"
     static let horizontalRule = "---"
     /// An embed on a line of its own, its target to type between the brackets, where the
     /// link suggestions list the vault's files.
-    static let embedBlock = "![[]]"
+    nonisolated static let embedBlock = "![[]]"
 
     /// Where the cursor goes in a block just inserted, as a range of `block`: the part to
     /// fill in. Nil for a block with nothing to fill in, such as a rule.

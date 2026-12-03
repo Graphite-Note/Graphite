@@ -1097,12 +1097,14 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                 sender.tag = finderAction.rawValue
                 textView.performTextFinderAction(sender)
                 return true
-            case .undo, .redo, .attach, .draw, .dismissKeyboard, .followLink, .tableCell, .removeLink:
+            case .undo, .redo, .attach, .draw, .dismissKeyboard, .followLink, .tableCell, .removeLink, .toggleFold, .key:
                 return false
             case .moveLinesUp: return moveLines(up: true, in: textView)
             case .moveLinesDown: return moveLines(up: false, in: textView)
             case .heading, .wrap, .bulletList, .numberedList, .task, .indent, .outdent,
-                 .insertWikilink, .insertTag, .insertMarkdownLink, .insertTable, .insertBase, .lineBreakInItem:
+                 .insertWikilink, .insertTag, .insertMarkdownLink, .insertTable, .insertBase, .lineBreakInItem,
+                 .quote, .insertCodeBlock, .insertCallout, .insertMathBlock, .insertEmbedBlock, .insertEmbed, .insertFootnote, .deleteBlock, .deleteSelection,
+                 .textColor:
                 guard let edit = MarkdownEditing.edit(for: command, in: currentSource(of: textView), selection: textView.selectedRange(),
                                                       indentUnit: configuration.editingBehavior.indentUnit, tabSize: configuration.editingBehavior.tabSize) else { return false }
                 perform(edit, in: textView)

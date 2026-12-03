@@ -1,0 +1,212 @@
+/**
+ * File: KeyboardFormatPanel.swift
+ * -------------------------------
+ * Layer: UI
+ * Description: The iPhone's Aa panel, the first page of the writing panels: headings H1 to H5 and Body, the inline
+ *              marks, Highlight and the text's colour, the lists with Outdent and Indent, Link, Embed, Math and
+ *              Footnote, Delete and Return, each filled where it applies at the cursor.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 03/12/2026
+ */
+
+#if canImport(UIKit)
+import UIKit
+import GraphiteCore
+
+/// The Aa panel, laid out as Obsidian 1.16's: four rows of 40-point keys centred in the panel. Row one names the line's
+/// level (H6 is still typed as `######`); row two the marks, then Highlight with the text's colour and the colour it
+/// writes; row three the lists, their indentation and Delete; row four links, embeds, math, footnotes and Return.
+final class KeyboardFormatPanel: UIView {
+    private weak var owner: PhoneKeyboardBar?
+    /// Body is level 0.
+    private var headingKeys: [Int: KeyboardPanelKey] = [:]
+    private var markKeys: [KeyboardBarMark: KeyboardPanelKey] = [:]
+    private var listKeys: [KeyboardBarBlockKind: KeyboardPanelKey] = [:]
+    private var outdentKey: KeyboardPanelKey?
+    private var indentKey: KeyboardPanelKey?
+    private var linkKey: KeyboardPanelKey?
+    private var textColorKey: KeyboardPanelKey!
+    private var colorDotKey: KeyboardPanelKey!
+    private let textColorBar = UIView()
+    private var shownState: KeyboardPanelState?
+
+    static let headingLevels = 1...5
+
+    init(owner: PhoneKeyboardBar) {
+        self.owner = owner
+        super.init(frame: .zero)
+        configureTextColorKeys()
+        let rows = KeyboardPanelRowStack(arrangedSubviews: [headingsRow(), marksRow(), listsRow(), insertionsRow()])
+        rows.axis = .vertical
+        rows.distribution = .fillEqually
+        rows.spacing = KeyboardPanelMetrics.rowGap
+        rows.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(rows)
+        // Four rows of keys at their height, centred; a short panel (a phone turned sideways) makes them shorter.
+        let naturalHeight = rows.heightAnchor.constraint(equalToConstant: 4 * KeyboardPanelMetrics.keyHeight + 3 * KeyboardPanelMetrics.rowGap)
+        naturalHeight.priority = .defaultHigh
+        NSLayoutConstraint.activate([
+            rows.leadingAnchor.constraint(equalTo: leadingAnchor, constant: KeyboardPanelMetrics.sideInset),
+            rows.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -KeyboardPanelMetrics.sideInset),
+            rows.centerYAnchor.constraint(equalTo: centerYAnchor), naturalHeight,
+            rows.heightAnchor.constraint(lessThanOrEqualTo: heightAnchor, constant: -4),
+        ])
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    /// Fills what applies and fades what cannot, from the cursor's state.
+    func show(_ state: KeyboardPanelState) {
+        guard state != shownState else { return }
+        shownState = state
+        let selection = state.selection
+        let level = selection.headingLevel ?? 0
+        for (keyLevel, key) in headingKeys { key.isApplied = keyLevel == level }
+        for (mark, key) in markKeys { key.isApplied = selection.marks.contains(mark) }
+        for (kind, key) in listKeys { key.isApplied = selection.block == kind }
+        outdentKey?.isEnabled = selection.lineMoves.contains(.left)
+        indentKey?.isEnabled = selection.lineMoves.contains(.right)
+        linkKey?.isApplied = selection.link != nil
+        textColorKey.isApplied = selection.textColorHex != nil
+        textColorKey.accessibilityValue = selection.textColorHex == nil ? nil : "Coloured"
+    }
+
+    // MARK: Rows
+
+    private func headingsRow() -> UIStackView {
+        // Each level a little smaller than the one above, as the headings are in the note.
+        let sizes: [Int: (size: CGFloat, weight: UIFont.Weight)] = [1: (19, .bold), 2: (18, .bold), 3: (16, .semibold), 4: (15, .semibold), 5: (13, .semibold)]
+        var parts: [KeyboardPanelRow.Part] = Self.headingLevels.map { level in
+            let face = sizes[level] ?? (15, .semibold)
+            let key = KeyboardPanelKey(.words("H\(level)", size: face.size, weight: face.weight), label: "Heading \(level)", shape: .plain) { [weak self] in
+                self?.chooseHeading(level)
+            }
+            headingKeys[level] = key
+            return KeyboardPanelRow.Part.weighted(key, weight: 1)
+        }
+        let body = KeyboardPanelKey(.words("Body", size: 16, weight: .regular), label: "Body", shape: .plain) { [weak self] in self?.chooseHeading(0) }
+        body.accessibilityHint = "Makes the line body text."
+        headingKeys[0] = body
+        parts.append(.weighted(body, weight: 1.3))
+        return KeyboardPanelRow.make(parts, spacing: 4)
+    }
+
+    private func marksRow() -> UIStackView {
+        let marks = KeyboardPanelGroup([KeyboardBarMark.bold, .italic, .strikethrough, .code].map(markKey))
+        let highlightAndColor = KeyboardPanelGroup([markKey(.highlight), textColorKey, colorDotKey])
+        return KeyboardPanelRow.make([.weighted(marks, weight: 4), .weighted(highlightAndColor, weight: 3)])
+    }
+
+    private func listsRow() -> UIStackView {
+        let lists: [(KeyboardBarBlockKind, EditorCommand)] = [(.bulletedList, .bulletList), (.numberedList, .numberedList), (.task, .task)]
+        let listGroup = KeyboardPanelGroup(lists.map { kind, command in
+            let key = KeyboardPanelKey(.symbol(kind.systemImage ?? ""), label: kind.title, shape: .inGroup) { [weak self] in
+                self?.owner?.perform(command, changesText: true)
+            }
+            listKeys[kind] = key
+            return key
+        })
+        let outdent = groupKey("decrease.indent", "Outdent", .outdent)
+        let indent = groupKey("increase.indent", "Indent", .indent)
+        outdentKey = outdent
+        indentKey = indent
+        let delete = KeyboardPanelKey(.symbol("delete.left"), label: "Delete", shape: .round, repeatsWhileHeld: true) { [weak self] in
+            self?.owner?.perform(.key(.deleteBackward), changesText: true)
+        }
+        return KeyboardPanelRow.make([.weighted(listGroup, weight: 3), .weighted(KeyboardPanelGroup([outdent, indent]), weight: 2), .square(delete)])
+    }
+
+    private func insertionsRow() -> UIStackView {
+        let link = groupKey("link", "Link", .insertMarkdownLink)
+        link.accessibilityHint = "Makes a link to a web address."
+        linkKey = link
+        let embed = groupKey("rectangle.and.paperclip", "Embed", .insertEmbed)
+        let math = groupKey("sum", "Math", .math)
+        let footnote = groupKey("textformat.superscript", "Footnote", .insertFootnote)
+        let returnKey = KeyboardPanelKey(.symbol("return"), label: "Return", shape: .round) { [weak self] in
+            self?.owner?.perform(.key(.newLine), changesText: true)
+        }
+        return KeyboardPanelRow.make([.weighted(KeyboardPanelGroup([link, embed]), weight: 2), .weighted(KeyboardPanelGroup([math, footnote]), weight: 2),
+                                      .weighted(returnKey, weight: 1.6)])
+    }
+
+    private func markKey(_ mark: KeyboardBarMark) -> KeyboardPanelKey {
+        let key = groupKey(mark.systemImage, mark.title, mark.command)
+        markKeys[mark] = key
+        return key
+    }
+
+    private func groupKey(_ systemImage: String, _ label: String, _ command: EditorCommand) -> KeyboardPanelKey {
+        KeyboardPanelKey(.symbol(systemImage), label: label, shape: .inGroup) { [weak self] in self?.owner?.perform(command, changesText: true) }
+    }
+
+    /// A level other than the line's makes it that heading; Body takes a heading away (the heading command toggles the
+    /// line's own level off); the line's own level again changes nothing.
+    private func chooseHeading(_ level: Int) {
+        let current = shownState?.selection.headingLevel
+        if level == 0 {
+            guard let current else { return }
+            owner?.perform(.heading(current), changesText: true)
+        } else if current != level {
+            owner?.perform(.heading(level), changesText: true)
+        }
+    }
+
+    // MARK: Text colour
+
+    /// The text colour key, an A over a bar in the colour it writes, and the dot beside it, whose menu lists Graphite's
+    /// colours (Settings › Colors) and Remove Color, as the editor's Color menu does. Both are faded while the Colors
+    /// feature is off.
+    private func configureTextColorKeys() {
+        let hasColors = !(owner?.actions.textColors ?? []).isEmpty
+        textColorKey = KeyboardPanelKey(.symbol("character"), label: "Text Colour", shape: .inGroup) { [weak self] in self?.owner?.toggleTextColor() }
+        textColorKey.accessibilityHint = hasColors ? "Colours the selection or the word, or takes its colour away." : "Turn on Colors in Settings to use it."
+        textColorBar.isUserInteractionEnabled = false
+        textColorBar.layer.cornerRadius = 1.5
+        textColorBar.translatesAutoresizingMaskIntoConstraints = false
+        textColorKey.addSubview(textColorBar)
+        NSLayoutConstraint.activate([
+            textColorBar.centerXAnchor.constraint(equalTo: textColorKey.centerXAnchor),
+            textColorBar.centerYAnchor.constraint(equalTo: textColorKey.centerYAnchor, constant: KeyboardPanelMetrics.scaled(10)),
+            textColorBar.widthAnchor.constraint(equalToConstant: KeyboardPanelMetrics.scaled(13)), textColorBar.heightAnchor.constraint(equalToConstant: 3),
+        ])
+        colorDotKey = KeyboardPanelKey(.symbol("circle.fill"), label: "Text Colour Choice", shape: .inGroup) {}
+        colorDotKey.accessibilityHint = textColorKey.accessibilityHint
+        colorDotKey.showsMenuAsPrimaryAction = true
+        colorDotKey.preferredMenuElementOrder = .fixed
+        colorDotKey.menu = UIMenu(title: "Text Colour", children: [UIDeferredMenuElement.uncached { [weak self] completion in
+            completion(self?.textColorMenuItems() ?? [])
+        }])
+        textColorKey.isEnabled = hasColors
+        colorDotKey.isEnabled = hasColors
+        showTextColor(owner?.textColor)
+    }
+
+    /// The colour the text colour key writes, on its bar and its dot.
+    func showTextColor(_ color: PaletteColor?) {
+        let swatch = color.flatMap { color in ThemeColor(hex: color.hex) }.map(NoteThemeStyle.platformColor) ?? .tertiaryLabel
+        textColorBar.backgroundColor = swatch
+        colorDotKey.tint = swatch
+        colorDotKey.configuration?.image = UIImage(systemName: "circle.fill", withConfiguration: KeyboardPanelMetrics.symbolConfiguration(size: 17))
+        colorDotKey.accessibilityValue = color?.name.capitalized
+    }
+
+    private func textColorMenuItems() -> [UIMenuElement] {
+        let colors = owner?.actions.textColors ?? []
+        let colorItems = colors.map { color -> UIMenuElement in
+            let swatch = ThemeColor(hex: color.hex).map(NoteThemeStyle.platformColor) ?? .label
+            return UIAction(title: color.name.capitalized, image: UIImage(systemName: "circle.fill")?.withTintColor(swatch, renderingMode: .alwaysOriginal),
+                            state: color.hex == owner?.textColor?.hex ? .on : .off) { [weak self] _ in
+                self?.owner?.applyTextColor(color)
+            }
+        }
+        let remove = UIAction(title: "Remove Color", image: UIImage(systemName: "xmark.circle"),
+                              attributes: shownState?.selection.textColorHex == nil ? .disabled : []) { [weak self] _ in
+            self?.owner?.removeTextColor()
+        }
+        return colorItems + [UIMenu(options: .displayInline, children: [remove])]
+    }
+}
+#endif

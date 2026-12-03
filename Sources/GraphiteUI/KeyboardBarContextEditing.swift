@@ -90,7 +90,8 @@ extension MarkdownEditing {
             return removingLink(at: selection.location, in: text)
         case .undo, .redo, .heading, .wrap, .bulletList, .numberedList, .task, .indent, .outdent, .moveLinesUp, .moveLinesDown,
              .lineBreakInItem, .insertWikilink, .insertTag, .insertMarkdownLink, .insertTable, .insertBase, .attach, .draw, .find, .findAndReplace,
-             .dismissKeyboard, .followLink:
+             .dismissKeyboard, .followLink, .quote, .insertCodeBlock, .insertCallout, .insertMathBlock, .insertEmbedBlock, .insertEmbed,
+             .insertFootnote, .toggleFold, .deleteBlock, .deleteSelection, .key, .textColor:
             return nil
         }
     }

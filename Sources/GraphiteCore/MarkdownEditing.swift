@@ -335,7 +335,7 @@ public enum MarkdownEditing {
     /// same quote, up to the first blank or less indented line. The selection's own lines'
     /// end when that line is no list item or has nothing under it, and, with
     /// `onlyWhenIndented`, when the item has no indentation to give up.
-    private static func endOfNestedLines(under selection: NSRange, in text: NSString, tabSize: Int, onlyWhenIndented: Bool = false) -> Int {
+    static func endOfNestedLines(under selection: NSRange, in text: NSString, tabSize: Int, onlyWhenIndented: Bool = false) -> Int {
         let linesRange = lineRange(covering: selection, in: text)
         let lastLineRange = text.lineRange(for: NSRange(location: max(NSMaxRange(linesRange) - 1, linesRange.location), length: 0))
         guard let lastLine = lineContents(in: text, range: lastLineRange).first,

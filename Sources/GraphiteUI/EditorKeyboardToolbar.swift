@@ -6,8 +6,8 @@
  *              keyboard while a note is written, and the camera used to photograph a page or the board into a note.
  *
  * Authors: Bahey Shalash
- * Version: 0.20
- * Date: 01/12/2026
+ * Version: 0.21
+ * Date: 03/12/2026
  */
 
 import SwiftUI
@@ -38,6 +38,26 @@ enum EditorCommand {
     case tableCell(TableCellCommand)
     /// Keeps the words of the link at the cursor and drops its markup.
     case removeLink
+    /// Puts the selected lines in a quote, or takes them out of it.
+    case quote
+    /// A code block, a callout, a math block or an embed on lines of their own below the selection, the cursor where they
+    /// are filled in (the iPhone's block pad).
+    case insertCodeBlock, insertCallout, insertMathBlock, insertEmbedBlock
+    /// `![[]]` at the cursor, around the selected words, where the link suggestions list the vault's files.
+    case insertEmbed
+    /// `[^n]` after the selection and its definition at the note's end (`MarkdownEditing.insertingFootnote`).
+    case insertFootnote
+    /// Folds or unfolds the heading or list item on the cursor's line.
+    case toggleFold
+    /// The block pad's bin: the block at the cursor with its whole lines (`MarkdownEditing.deletingBlock`).
+    case deleteBlock
+    /// Selection mode's bin: the selection, with its line break when it holds whole lines.
+    case deleteSelection
+    /// What a key of the writing panels does that the keyboard's own keys and gestures do.
+    case key(EditorKeyAction)
+    /// Colours the selection or the word at the cursor in a palette colour (Obsidian's Colors syntax), or takes its
+    /// colour away for nil (`TextColorEditing`); the palette's names find colours written by name.
+    case textColor(hex: String?, paletteHexByName: [String: String])
 
     static let bold = EditorCommand.wrap(opening: "**", closing: "**")
     static let italic = EditorCommand.wrap(opening: "*", closing: "*")
@@ -47,6 +67,15 @@ enum EditorCommand {
     static let math = EditorCommand.wrap(opening: "$", closing: "$")
     /// Obsidian's comment, hidden in reading view.
     static let comment = EditorCommand.wrap(opening: "%%", closing: "%%")
+}
+
+/// A key of the iPhone's writing panels that does what the keyboard's own keys and the text's gestures do: Delete,
+/// Return, the cursor pad, the edges of a selection, Select Block, Select All and Copy.
+enum EditorKeyAction: Equatable {
+    case deleteBackward, newLine
+    case moveCursor(TextMoveDirection)
+    case moveSelectionEdge(SelectionEdge, TextMoveDirection)
+    case selectBlock, selectAll, copySelection
 }
 
 /// Actions only the surrounding pane can take for the editor.
@@ -64,8 +93,11 @@ struct EditorActions {
     var offersBase = false
     /// Opens the template list for this note; nil while Templates is off.
     var insertTemplate: (() -> Void)?
-    /// The iPhone keyboard bar's buttons as chosen in Settings; nil outside the app, as in tests.
-    var keyboardBar: KeyboardBarPreferences?
+    /// Opens the window's command palette, for the iPhone keyboard bar's Commands button; nil where no palette is offered.
+    var openCommandPalette: (() -> Void)?
+    /// The vault's palette for the iPhone's Aa panel's text colour, as the editor's Color menu offers it; nil while the
+    /// Colors feature is off.
+    var textColors: [PaletteColor]?
     /// Starts a drawing when Apple Pencil is double-tapped; nil where the note's side is not
     /// focused or the setting is off.
     var drawOnPencilDoubleTap: (() -> Void)?
@@ -141,13 +173,14 @@ extension MarkdownEditing {
             // The cursor goes where the next thing to type is: the label, or the address.
             let cursor = selected.isEmpty ? selection.location + 1 : selection.location + link.utf16.count - 1
             return MarkdownTextEdit(range: selection, replacement: link, selectionAfter: NSRange(location: cursor, length: 0))
-        case .insertTable:
-            return MarkdownSession.menuBlockEdit(EditorContextMenuContent.tableBlock, in: text, after: NSMaxRange(selection))
-        case .insertBase:
-            return MarkdownSession.menuBlockEdit(EditorContextMenuContent.baseBlock, in: text, after: NSMaxRange(selection))
+        case .insertTable: return MarkdownSession.menuBlockEdit(EditorContextMenuContent.tableBlock, in: text, after: NSMaxRange(selection))
+        case .insertBase: return MarkdownSession.menuBlockEdit(EditorContextMenuContent.baseBlock, in: text, after: NSMaxRange(selection))
         case .tableCell, .removeLink:
             return contextEdit(for: command, in: text, selection: selection)
-        case .undo, .redo, .attach, .draw, .find, .findAndReplace, .dismissKeyboard, .followLink:
+        case .quote, .insertCodeBlock, .insertCallout, .insertMathBlock, .insertEmbedBlock, .insertEmbed, .insertFootnote, .deleteBlock, .deleteSelection,
+             .textColor:
+            return panelEdit(for: command, in: text, selection: selection)
+        case .undo, .redo, .attach, .draw, .find, .findAndReplace, .dismissKeyboard, .followLink, .toggleFold, .key:
             return nil
         }
     }

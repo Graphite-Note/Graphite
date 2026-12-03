@@ -2,239 +2,197 @@
  * File: PhoneKeyboardBarButtons.swift
  * -----------------------------------
  * Layer: UI
- * Description: The buttons of the iPhone's keyboard bar: drawn in the label colour, marked when their mark or block
- *              applies at the selection, the Heading button that names the level, and the context button's menus
- *              for a list, a table and a link.
+ * Description: The seven buttons of the iPhone's keyboard bar: what each shows and does, the block button that names
+ *              the block at the cursor, Redo faded while there is nothing to redo, Aa and the block button lit while
+ *              their panel shows, and Link to Note's menu on a link.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
+import Foundation
+
+/// The bar's buttons, in their fixed order.
+enum PhoneKeyboardBarButton: CaseIterable {
+    case attach, commands, linkToNote, undo, redo, format, blocks
+
+    var title: String {
+        switch self {
+        case .attach: "Attach"
+        case .commands: "Commands"
+        case .linkToNote: "Link to Note"
+        case .undo: "Undo"
+        case .redo: "Redo"
+        case .format: "Format"
+        case .blocks: "Blocks"
+        }
+    }
+
+    /// The symbol; the block button's follows the block at the cursor (`KeyboardBarBlockKind`).
+    var systemImage: String {
+        switch self {
+        case .attach: "paperclip"
+        case .commands: "command"
+        case .linkToNote: "link.badge.plus"
+        case .undo: "arrow.uturn.backward"
+        case .redo: "arrow.uturn.forward"
+        case .format: "textformat"
+        case .blocks: "paragraphsign"
+        }
+    }
+
+    /// The panel page the button shows, for Aa and the block button.
+    var panelPage: KeyboardPanelPage? {
+        switch self {
+        case .format: .format
+        case .blocks: .blocks
+        case .attach, .commands, .linkToNote, .undo, .redo: nil
+        }
+    }
+}
+
 #if canImport(UIKit)
-import SwiftUI
 import UIKit
 import GraphiteCore
 
 extension PhoneKeyboardBar {
-    /// A 44-point button in the label colour; selected, it sits on a soft fill, as the keyboard's own
-    /// format controls show an applied mark.
-    func makeButton(title: String, systemImage: String?) -> UIButton {
+    /// A button of the bar's height in the label colour; lit while its panel shows, its symbol takes the accent on a pale
+    /// capsule of the accent, as Obsidian lights the panel's button.
+    static func makeBarButton(title: String, systemImage: String, accent: UIColor) -> UIButton {
         var configuration = UIButton.Configuration.plain()
-        if let systemImage {
-            configuration.image = UIImage(systemName: systemImage, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .regular))
-        }
+        configuration.image = UIImage(systemName: systemImage, withConfiguration: barSymbol)
         configuration.baseForegroundColor = .label
         configuration.contentInsets = .zero
-        configuration.background.cornerRadius = 12
+        configuration.cornerStyle = .capsule
         let button = UIButton(configuration: configuration)
         button.accessibilityLabel = title
+        button.largeContentTitle = title
+        button.showsLargeContentViewer = true
         button.toolTip = title
         button.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([button.widthAnchor.constraint(equalToConstant: 44), button.heightAnchor.constraint(equalToConstant: 44)])
-        return button
-    }
-
-    func makeItemButton(_ item: KeyboardBarItem) -> UIButton {
-        guard item != .heading else { return makeHeadingButton() }
-        let button = makeButton(title: item.title, systemImage: item.systemImage)
-        button.addAction(UIAction { [weak self] _ in self?.tapped(item) }, for: .touchUpInside)
-        if item == .undo { offerRedo(onLongPressOf: button) }
-        return button
-    }
-
-    /// Undo stays one tap; held, it shows a menu with Redo, as Safari's Back button shows its history.
-    private func offerRedo(onLongPressOf button: UIButton) {
-        button.showsMenuAsPrimaryAction = false
-        button.accessibilityHint = "Hold for Redo."
-        button.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] completion in
-            guard let self else { return completion([]) }
-            completion([self.redoAction()])
-        }])
-    }
-
-    func redoAction() -> UIAction {
-        UIAction(title: KeyboardBarItem.redo.title, image: UIImage(systemName: KeyboardBarItem.redo.systemImage),
-                 attributes: canRedo() ? [] : .disabled) { [weak self] _ in self?.perform(.redo, changesText: true) }
-    }
-
-    private func tapped(_ item: KeyboardBarItem) {
-        if item == .template {
-            feedback.click()
-            actions.insertTemplate?()
-            return
+        button.configurationUpdateHandler = { button in
+            guard var configuration = button.configuration else { return }
+            let foreground: UIColor = !button.isEnabled ? .tertiaryLabel : (button.isSelected ? accent : .label)
+            KeyboardPanelColors.paint(&configuration, foreground: foreground)
+            configuration.background.backgroundColor = button.isSelected ? accent.withAlphaComponent(0.16) : .clear
+            button.configuration = configuration
         }
-        guard let command = item.command else { return }
-        perform(command, changesText: item.changesText)
-    }
-
-    /// Says what it does: "H" with a small chevron for body text, the level (H2) on a heading, whose
-    /// menu lists Body and the six levels with the current one checked.
-    private func makeHeadingButton() -> UIButton {
-        let button = makeButton(title: KeyboardBarItem.heading.title, systemImage: nil)
-        button.accessibilityHint = "Makes the line a heading or body text."
-        button.showsMenuAsPrimaryAction = true
-        button.preferredMenuElementOrder = .fixed
-        button.menu = UIMenu(title: "Heading", children: [UIDeferredMenuElement.uncached { [weak self] completion in
-            completion(self?.headingMenuItems() ?? [])
-        }])
+        NSLayoutConstraint.activate([button.widthAnchor.constraint(greaterThanOrEqualToConstant: 40), button.heightAnchor.constraint(equalToConstant: 40)])
         return button
     }
 
-    private func headingMenuItems() -> [UIMenuElement] {
-        let current = state.headingLevel ?? 0
-        let body = UIAction(title: "Body", state: current == 0 ? .on : .off) { [weak self] _ in
-            guard let level = self?.state.headingLevel else { return }
-            // Choosing the line's own level again takes the heading away.
-            self?.perform(.heading(level), changesText: true)
-        }
-        let levels = (1...6).map { level in
-            UIAction(title: "Heading \(level)", state: current == level ? .on : .off) { [weak self] _ in
-                guard current != level else { return }
-                self?.perform(.heading(level), changesText: true)
+    /// The bar's symbols: regular weight at a small size, as Obsidian's bar draws them.
+    static let barSymbol = UIImage.SymbolConfiguration(pointSize: 16, weight: .regular)
+
+    func makeButton(_ button: PhoneKeyboardBarButton) -> UIButton {
+        let view = Self.makeBarButton(title: button.title, systemImage: button.systemImage, accent: accent)
+        switch button {
+        case .attach:
+            view.accessibilityHint = "Adds photos, files, a scan, a link, a table, a base or a drawing."
+            view.showsMenuAsPrimaryAction = true
+            // Photos stays at the top, as listed, though the menu opens upwards from the keyboard.
+            view.preferredMenuElementOrder = .fixed
+            view.menu = NoteAddMenuButton.addMenu(actions: actions, run: { [weak self] command in self?.perform(command, changesText: true) }) { [weak self] in
+                self?.playHaptic()
             }
+        case .commands:
+            view.isEnabled = actions.openCommandPalette != nil
+            view.addAction(UIAction { [weak self] _ in
+                self?.feedback.click()
+                self?.actions.openCommandPalette?()
+            }, for: .primaryActionTriggered)
+        case .linkToNote:
+            view.preferredMenuElementOrder = .fixed
+            view.addAction(UIAction { [weak self] _ in self?.perform(.insertWikilink, changesText: true) }, for: .primaryActionTriggered)
+        case .undo:
+            view.addAction(UIAction { [weak self] _ in self?.perform(.undo, changesText: true) }, for: .primaryActionTriggered)
+        case .redo:
+            view.addAction(UIAction { [weak self] _ in self?.perform(.redo, changesText: true) }, for: .primaryActionTriggered)
+        case .format, .blocks:
+            guard let page = button.panelPage else { break }
+            view.addAction(UIAction { [weak self] _ in self?.togglePanel(page) }, for: .primaryActionTriggered)
         }
-        return [body, UIMenu(options: .displayInline, children: levels)]
+        return view
     }
 
-    /// The Heading button's words: "H" with a chevron for body text, "H1" to "H6" on a heading.
-    static func headingTitle(for level: Int?) -> AttributedString {
-        var title = AttributedString(level.map { level in "H\(level)" } ?? "H")
-        title.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
-        return title
+    /// The block button's symbol and Link to Note's menu, for the block and the link at the cursor.
+    func showState() {
+        showBlock(state.block)
+        showLink(state.link)
+        updateRedo()
+        lightPanelButtons()
     }
 
-    static func makeSeparator() -> UIView {
-        let separator = UIView()
-        separator.backgroundColor = .separator
-        separator.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([separator.widthAnchor.constraint(equalToConstant: 1), separator.heightAnchor.constraint(equalToConstant: 22)])
-        let holder = UIView()
-        holder.translatesAutoresizingMaskIntoConstraints = false
-        holder.addSubview(separator)
-        NSLayoutConstraint.activate([
-            holder.widthAnchor.constraint(equalToConstant: 9), holder.heightAnchor.constraint(equalToConstant: 22),
-            separator.centerXAnchor.constraint(equalTo: holder.centerXAnchor), separator.centerYAnchor.constraint(equalTo: holder.centerYAnchor),
-        ])
-        return holder
-    }
-
-    // MARK: State
-
-    /// Marks the buttons whose mark or block applies, names the heading level and shows the context
-    /// button for a list, a table or a link; no chosen button moves.
-    func showState(_ newState: KeyboardBarSelectionState) {
-        state = newState
-        for (item, button) in itemButtons where item != .heading {
-            Self.mark(button, isApplied: newState.appliedItems.contains(item))
+    /// The block button names the block at the cursor: ¶, H1 to H6 in words, a list, a quote or a table.
+    private func showBlock(_ block: KeyboardBarBlockKind) {
+        guard let button = buttons[.blocks] else { return }
+        if let level = block.headingLevel {
+            var title = AttributedString("H\(level)")
+            title.font = UIFont.systemFont(ofSize: 17, weight: .medium)
+            button.configuration?.attributedTitle = title
+            button.configuration?.image = nil
+        } else {
+            button.configuration?.attributedTitle = nil
+            button.configuration?.image = UIImage(systemName: block.systemImage ?? PhoneKeyboardBarButton.blocks.systemImage,
+                                                  withConfiguration: Self.barSymbol)
         }
-        if let headingButton = itemButtons[.heading] {
-            Self.mark(headingButton, isApplied: newState.headingLevel != nil)
-            headingButton.configuration?.attributedTitle = Self.headingTitle(for: newState.headingLevel)
-            headingButton.configuration?.image = newState.headingLevel == nil
-                ? UIImage(systemName: "chevron.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 8, weight: .bold)) : nil
-            headingButton.configuration?.imagePlacement = .trailing
-            headingButton.configuration?.imagePadding = 2
-            headingButton.accessibilityValue = newState.headingLevel.map { level in "Heading \(level)" } ?? "Body"
+        button.accessibilityValue = block.title
+        button.setNeedsUpdateConfiguration()
+    }
+
+    /// On a link, Link to Note offers the link's own commands instead: Open Link, Open in New Tab for a note, Remove Link.
+    private func showLink(_ link: LinkInText?) {
+        guard let button = buttons[.linkToNote] else { return }
+        button.showsMenuAsPrimaryAction = link != nil
+        button.menu = link.map { link in UIMenu(title: "Link", children: linkMenuItems(for: link)) }
+        button.accessibilityLabel = link == nil ? PhoneKeyboardBarButton.linkToNote.title : "Link Options"
+        button.configuration?.image = UIImage(systemName: link == nil ? PhoneKeyboardBarButton.linkToNote.systemImage : "link",
+                                              withConfiguration: Self.barSymbol)
+        button.setNeedsUpdateConfiguration()
+    }
+
+    /// The palette's colour the Aa panel's text colour key writes: the one chosen last, else the palette's first.
+    var textColor: PaletteColor? {
+        let palette = actions.textColors ?? []
+        return palette.first { color in color.hex == chosenTextColorHex } ?? palette.first
+    }
+
+    /// The palette's colours by name, so a colour written by name (`~={red}…=~`) is found as Obsidian's plugin finds it.
+    var paletteHexByName: [String: String] {
+        Dictionary((actions.textColors ?? []).map { color in (color.name, color.hex) }, uniquingKeysWith: { firstHex, _ in firstHex })
+    }
+
+    /// The text colour key: the selection or the word at the cursor in the colour, or, on coloured text, its colour
+    /// taken away.
+    func toggleTextColor() {
+        if state.textColorHex != nil { return perform(.textColor(hex: nil, paletteHexByName: paletteHexByName), changesText: true) }
+        guard let textColor else { return }
+        perform(.textColor(hex: textColor.hex, paletteHexByName: paletteHexByName), changesText: true)
+    }
+
+    /// A colour chosen from the text colour's menu: remembered for the key, and given to the selection or the word.
+    func applyTextColor(_ color: PaletteColor) {
+        chosenTextColorHex = color.hex
+        perform(.textColor(hex: color.hex, paletteHexByName: paletteHexByName), changesText: true)
+    }
+
+    /// The text colour menu's Remove Color.
+    func removeTextColor() {
+        perform(.textColor(hex: nil, paletteHexByName: paletteHexByName), changesText: true)
+    }
+
+    func updateRedo() {
+        let hasRedo = self.canRedo()
+        if buttons[.redo]?.isEnabled != hasRedo { buttons[.redo]?.isEnabled = hasRedo }
+    }
+
+    /// Aa or the block button lights while its page stands in the keyboard's place.
+    func lightPanelButtons() {
+        for button in [PhoneKeyboardBarButton.format, .blocks] {
+            let isLit = shownPanel != nil && shownPanel == button.panelPage
+            buttons[button]?.isSelected = isLit
         }
-        showContext(newState.context)
-    }
-
-    /// An applied mark: selected for VoiceOver, on a soft fill to see.
-    private static func mark(_ button: UIButton, isApplied: Bool) {
-        button.isSelected = isApplied
-        button.configuration?.background.backgroundColor = isApplied ? .tertiarySystemFill : .clear
-    }
-
-    /// The context button's place stays in the bar while no context shows: it only fades, so nothing beside it moves.
-    private func showContext(_ context: KeyboardBarContext?) {
-        let wasShown = contextButton.isEnabled
-        if let context {
-            let presentation = Self.contextPresentation(context)
-            contextButton.configuration?.image = UIImage(systemName: presentation.systemImage,
-                                                         withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .regular))
-            contextButton.accessibilityLabel = presentation.title
-            contextButton.menu = contextMenu(for: context)
-        }
-        guard wasShown != (context != nil) else { return }
-        contextButton.isEnabled = context != nil
-        contextButton.isAccessibilityElement = context != nil
-        let change = { [contextButton] in contextButton.alpha = context == nil ? 0 : 1 }
-        if let animation = GraphiteMotion.animation(for: .control), window != nil { UIView.animate(animation, changes: change) } else { change() }
-    }
-
-    func configureContextButton() {
-        var configuration = UIButton.Configuration.plain()
-        configuration.baseForegroundColor = .tintColor
-        configuration.contentInsets = .zero
-        contextButton.configuration = configuration
-        contextButton.showsMenuAsPrimaryAction = true
-        contextButton.preferredMenuElementOrder = .fixed
-        contextButton.isEnabled = false
-        contextButton.isAccessibilityElement = false
-        contextButton.alpha = 0
-        contextButton.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([contextButton.widthAnchor.constraint(equalToConstant: 44), contextButton.heightAnchor.constraint(equalToConstant: 44)])
-    }
-
-    static func contextPresentation(_ context: KeyboardBarContext) -> (title: String, systemImage: String) {
-        switch context {
-        case .list: ("List Options", "list.bullet.indent")
-        case .table: ("Table Options", "tablecells")
-        case .link: ("Link Options", "link.circle")
-        }
-    }
-
-    // MARK: Context menus
-
-    private func contextMenu(for context: KeyboardBarContext) -> UIMenu {
-        switch context {
-        case .list: return UIMenu(title: "List", children: listMenuItems())
-        case .table: return UIMenu(title: "Table", children: [UIDeferredMenuElement.uncached { [weak self] completion in
-            completion(self?.tableMenuItems() ?? [])
-        }])
-        case .link(let link): return UIMenu(title: "Link", children: linkMenuItems(for: link))
-        }
-    }
-
-    private func action(_ title: String, _ systemImage: String, _ command: EditorCommand, attributes: UIMenuElement.Attributes = []) -> UIAction {
-        UIAction(title: title, image: UIImage(systemName: systemImage), attributes: attributes) { [weak self] _ in
-            self?.perform(command, changesText: true)
-        }
-    }
-
-    private func listMenuItems() -> [UIMenuElement] {
-        [
-            UIMenu(options: .displayInline, children: [
-                action("Indent", "increase.indent", .indent), action("Outdent", "decrease.indent", .outdent),
-            ]),
-            UIMenu(options: .displayInline, children: [
-                action("Move Line Up", "arrow.up", .moveLinesUp), action("Move Line Down", "arrow.down", .moveLinesDown),
-            ]),
-            UIMenu(options: .displayInline, children: [
-                action("Bulleted List", "list.bullet", .bulletList), action("Numbered List", "list.number", .numberedList),
-                action("Checklist", "checklist", .task),
-            ]),
-        ]
-    }
-
-    /// The row and column commands of the cell at the cursor, in inline sections, as the table's own cell menu lists them.
-    private func tableMenuItems() -> [UIMenuElement] {
-        let note = readNote()
-        guard let table = KeyboardBarTableContext.cell(at: note.selection.location, in: note.text, cache: tableContextCache) else { return [] }
-        func items(_ placement: TableCellCommand.Placement) -> [UIMenuElement] {
-            TableCellCommand.allCases.filter { command in command.placement == placement }.map { command in
-                let isAvailable = command.isAvailable(at: table.position, in: table.table)
-                let item = action(command.title, command.symbolName, .tableCell(command), attributes: isAvailable ? [] : .disabled)
-                item.state = command.isChosen(at: table.position, in: table.table) ? .on : .off
-                return item
-            }
-        }
-        return [
-            UIMenu(title: "Row", options: .displayInline, children: items(.rowMenu)),
-            UIMenu(title: "Column", options: .displayInline, children: items(.columnMenu)),
-            UIMenu(options: .displayInline, children: items(.topLevel)),
-        ]
     }
 
     private func linkMenuItems(for link: LinkInText) -> [UIMenuElement] {
@@ -250,7 +208,11 @@ extension PhoneKeyboardBar {
         }
         let note = readNote()
         if MarkdownEditing.removingLink(at: note.selection.location, in: note.text) != nil {
-            items.append(UIMenu(options: .displayInline, children: [action("Remove Link", "xmark.circle", .removeLink)]))
+            items.append(UIMenu(options: .displayInline, children: [
+                UIAction(title: "Remove Link", image: UIImage(systemName: "xmark.circle")) { [weak self] _ in
+                    self?.perform(.removeLink, changesText: true)
+                },
+            ]))
         }
         return items
     }

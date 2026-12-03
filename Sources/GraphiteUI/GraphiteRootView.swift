@@ -416,6 +416,7 @@ struct GraphiteRootView: View {
             .toolbar(hidesChromeWhileTyping || libraryHomeDrawsNavigationControls ? .hidden : .automatic, for: .navigationBar)
             #endif
             .environment(\.showTemplatePicker, templatePickerAction)
+            .environment(\.showCommandPalette, CommandPaletteAction { activePalette = .commandPalette })
             .environment(\.showTabOverview, TabOverviewAction(show: showTabOverview))
             .environment(\.workspaceMoreMenuActions, isCompactWidth ? nil : workspaceMoreMenuActions)
             #if canImport(UIKit)

@@ -6,8 +6,8 @@
  *              note, a note being written with Add open, a note's properties, a base, Find and the vault menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 02/12/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
 import SwiftUI
@@ -42,8 +42,8 @@ struct WelcomeTourChecklistRowDrawing: View {
     }
 }
 
-/// A note being written: the top bar, a line with the cursor, and the Add menu open above the bar over the keyboard (Add,
-/// Undo, Redo, the heading, Bold, Italic, Link to Note and Hide Keyboard).
+/// A note being written: the top bar, a line with the cursor, and the Add menu open above the bar over the keyboard
+/// (Attach, Commands, Link to Note, Undo, Redo, Aa and the block button, with Hide Keyboard apart).
 struct WelcomeTourPhoneWritingDrawing: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -73,24 +73,27 @@ struct WelcomeTourPhoneWritingDrawing: View {
     }
 
     private var keyboardBar: some View {
-        HStack(spacing: 0) {
-            Image(systemName: "plus").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
-                .frame(width: 20, height: 20).background(.tint, in: Circle())
-            Group {
-                Image(systemName: "arrow.uturn.backward")
-                Image(systemName: "arrow.uturn.forward")
-                Text("H").fontWeight(.semibold)
-                Image(systemName: "bold")
-                Image(systemName: "italic")
-                Image(systemName: "link")
+        HStack(spacing: 6) {
+            HStack(spacing: 0) {
+                Group {
+                    Image(systemName: "paperclip")
+                    Image(systemName: "command")
+                    Image(systemName: "link.badge.plus")
+                    Image(systemName: "arrow.uturn.backward")
+                    Image(systemName: "arrow.uturn.forward")
+                    Image(systemName: "textformat")
+                    Image(systemName: "paragraphsign")
+                }
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 4)
+            .frame(height: 30)
+            .background(.fill.tertiary, in: Capsule())
             Image(systemName: "keyboard.chevron.compact.down").foregroundStyle(.secondary)
+                .frame(width: 30, height: 30)
+                .background(.fill.tertiary, in: Circle())
         }
         .font(.system(size: 13))
-        .padding(.horizontal, 8)
-        .frame(height: 30)
-        .background(.fill.tertiary, in: Capsule())
     }
 }
 

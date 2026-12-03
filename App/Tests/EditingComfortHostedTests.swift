@@ -145,28 +145,40 @@ final class EditingComfortHostedTests: XCTestCase {
     // MARK: Hand checks of #200, done by the editor's own controls
 
     /// Each formatting button of the keyboard bar, pressed through its own action over a
-    /// selected word, makes its edit, and Undo takes it back.
+    /// selected word, makes its edit, and Undo takes it back. On the iPhone the marks, lists and line
+    /// moves are keys of the writing panels (Aa and the block pad), Link to Note is in the bar.
     func testEveryFormattingButtonOfTheKeyboardBarEditsTheSelectionAndUndoes() async throws {
         let (editor, session) = try await openNote("one word\nnext", viewMode: .livePreview)
         try await startEditing(editor, at: 0)
         let toolbar = try XCTUnwrap(editor.inputAccessoryView, "The keyboard bar is the editor's accessory view.")
-        // The iPhone's floating bar names its buttons in Title Case (`KeyboardBarItem`), the iPad's row in its own words.
-        let isPhone = toolbar is PhoneKeyboardBar
+        // The iPhone's floating bar and panels name their keys in Title Case, the iPad's row in its own words.
+        let phoneBar = toolbar as? PhoneKeyboardBar
+        let isPhone = phoneBar != nil
         XCTAssertEqual(isPhone, UIDevice.current.userInterfaceIdiom == .phone)
-        let buttons = descendants(of: toolbar, matching: UIButton.self)
+        phoneBar?.togglePanel(.format)
+        let panels: [UIView] = [phoneBar?.panels].compactMap { panels in panels }
+        let buttons = ([toolbar] + panels).flatMap { view in descendants(of: view, matching: UIButton.self) }
         let expectations: [(label: String, text: String)] = [
             ("Bold", "one **word**\nnext"), ("Italic", "one *word*\nnext"), ("Strikethrough", "one ~~word~~\nnext"),
             ("Highlight", "one ==word==\nnext"), ("Code", "one `word`\nnext"), (isPhone ? "Math" : "Inline math", "one $word$\nnext"),
-            (isPhone ? "Link to Note" : "Link to note", "one [[word]]\nnext"), ("Tag", "one #word\nnext"),
+            (isPhone ? "Link to Note" : "Link to note", "one [[word]]\nnext"),
             (isPhone ? "Bulleted List" : "Bulleted list", "- one word\nnext"), (isPhone ? "Numbered List" : "Numbered list", "1. one word\nnext"),
-            (isPhone ? "Checklist" : "Task", "- [ ] one word\nnext"), ("Indent", "\tone word\nnext"),
+            (isPhone ? "Checklist" : "Task", "- [ ] one word\nnext"),
             (isPhone ? "Move Line Down" : "Move line down", "next\none word"),
-        ]
+        ] + (isPhone ? [] : [("Tag", "one #word\nnext"), ("Indent", "\tone word\nnext")])
         for (label, expectedText) in expectations {
             let button = try XCTUnwrap(buttons.first { button in button.accessibilityLabel == label }, "The bar has \(label).")
             editor.selectedRange = (editor.text as NSString).range(of: "word")
             editor.delegate?.textViewDidChangeSelection?(editor)
-            button.sendActions(for: .touchUpInside)
+            if isPhone {
+                // A panel's key acts on its primary action, an arrow of the block pad at the touch (a cancel ends it without
+                // a second press: Touch Up Inside would also send the primary action).
+                button.sendActions(for: .primaryActionTriggered)
+                button.sendActions(for: .touchDown)
+                button.sendActions(for: .touchCancel)
+            } else {
+                button.sendActions(for: .touchUpInside)
+            }
             try await waitUntil("\(label) edits the note") { session.text == expectedText }
             editor.undoManager?.undo()
             try await waitUntil("Undo takes \(label) back") { session.text == "one word\nnext" }

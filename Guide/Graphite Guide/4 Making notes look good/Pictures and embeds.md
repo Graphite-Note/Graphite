@@ -43,7 +43,7 @@ Tap a picture to zoom into it; its menu has **Open in New Tab**. On iPhone, swip
 ## Adding a picture
 
 - **On iPad**, the **Attach** menu above the keyboard has **Take Photo**, **Photo Library**, **Choose File**, **Scan Document** and **New Notebook**.
-- **On iPhone**, the **Add** button at the left of the bar above the keyboard (or typing `/`) has **Photos**, **Take Photo**, **Scan Document** and **Files**. Several pictures can be picked at once and land side by side.
+- **On iPhone**, **Attach**, the paperclip at the left of the bar above the keyboard, (or typing `/`) has **Photos**, **Take Photo**, **Scan Document** and **Files**. Several pictures can be picked at once and land side by side.
 - **On the Mac**, **Insert** › **Attachment…** in the note's toolbar.
 - Everywhere, paste a picture or drop a file onto the note.
 
