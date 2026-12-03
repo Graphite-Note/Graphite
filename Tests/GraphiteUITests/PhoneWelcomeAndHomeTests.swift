@@ -53,6 +53,16 @@ final class PhoneWelcomeAndHomeTests: XCTestCase {
         XCTAssertTrue(tourWords.contains("ordinary file"))
     }
 
+    /// The first page leads with Graphite's own strengths, as the iPad's does: plain files, no account, open source. Obsidian
+    /// is named once, among the apps that open the files, and never as a point's title.
+    func testThePhoneTourFirstPageNamesObsidianOnlyAmongTheAppsThatOpenTheFiles() {
+        let points = WelcomeTourCopy.phoneWelcome.points
+        XCTAssertEqual(points.map(\.title.text), ["Plain files", "No account", "Open source"])
+        XCTAssertFalse(points.contains { point in point.title.text.contains("Obsidian") })
+        XCTAssertEqual(points.filter { point in point.detail.contains("Obsidian") }.count, 1)
+        XCTAssertNotNil(points.last?.destination, "Open source links to the code.")
+    }
+
     func testThePhoneTourHasNoPencilRecordingSidebarOrKeyboardShortcutWords() {
         for page in phonePages {
             let content = page.content

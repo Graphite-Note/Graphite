@@ -8,8 +8,8 @@
  *              Apple Pencil, recordings or a sidebar.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 03/12/2026
+ * Version: 0.4
+ * Date: 04/12/2026
  */
 
 import Foundation
@@ -27,11 +27,12 @@ extension WelcomeTourCopy {
         summary: "Notes on your iPhone, kept as plain files in a folder that belongs to you.",
         points: [
             WelcomeTourPoint(systemImage: "doc.text", title: .words("Plain files"),
-                             detail: "Each note is an ordinary file in a folder, called a vault. The Files app sees them too."),
+                             detail: "Each note is an ordinary file in a folder, called a vault. Files, Obsidian and Preview open them too."),
             WelcomeTourPoint(systemImage: "lock.shield", title: .words("No account"),
                              detail: "Notes stay on this iPhone, or in iCloud Drive if you choose. Graphite never uploads them."),
-            WelcomeTourPoint(systemImage: "arrow.triangle.2.circlepath", title: .words("Works with Obsidian"),
-                             detail: "Open an Obsidian vault as it is.")
+            // Graphite's own strengths, as the iPad's first page puts them: Obsidian is named once, among the apps that open
+            // the files, and not as a headline (2026-12-04: "Works with Obsidian" led with a competitor's name).
+            openSourcePoint
         ],
         pointLayout: .list,
         screenshots: [],
