@@ -2,6 +2,33 @@
 
 ## 1.0.3
 
+### 2026-12-03 21:30
+
+- Added [iPhone]: A Capture button on the Daily Notes tab adds a line to today's note without opening it, and an Add to Today's Note shortcut (Action Button, Lock Screen, Siri) does the same.
+- Added [iPhone]: While the search index is built, the file list says how many files it has gone through, and search works meanwhile.
+- Added [iPhone]: Settings shows where your vault's files are and opens that folder in Files.
+- Added [iPhone]: While you write inside a formula, the Aa panel shows common maths symbols: fractions, roots, sums, Greek letters and scripts.
+- Added [iPhone]: Format › Color is in the edit menu, any colour can be used once, and Add to Favorites keeps a colour you picked.
+- Added: New vaults can live in Graphite's own iCloud Drive folder, which appears in Settings › iCloud › Apps Syncing to iCloud Drive.
+- Changed [iPhone]: The welcome tour is four short pages and ends where you choose the Guide, a new vault or a folder, with no second welcome screen after it.
+- Changed [iPhone]: Back and the swipe from the left edge go back to where you came from: the note you followed a link from, or the file list for a note you opened there. The folder button beside Back is gone.
+- Changed [iPhone]: No floating Undo and Redo over a note; they are in the bar above the keyboard while you type. Hide Keyboard shows the keyboard-down symbol.
+- Changed [iPhone]: Light and dark follow the system, and Settings › Text Size is Smaller, Default or Larger than the system's text size.
+- Changed [iPhone]: Settings calls the feature switches "Features", search says "Search Options", Insert and Add use the same names, colours are named in Title Case with a swatch, and a colour without a name is named by its hue.
+- Changed [iPhone]: The file list's tabs show their names under the icons, Properties has a list symbol, the grey band behind the top buttons is gone, and ••• offers New… on every tab.
+- Changed: Quoted text is as dark as the rest of the note instead of light grey; the coloured bar beside it still marks the quote.
+- Changed [iPhone]: Settings › Community Plugins says which plugins run on this device and which are desktop only.
+- Fixed: Typing "- ", "1. " or "- [ ] " at the start of a list item the app just continued no longer doubles the bullet, and one Undo gives back what was typed.
+- Fixed: A line written as "- - text" shows two bullets in Live Preview, as the reading view does.
+- Fixed [iPhone]: VoiceOver no longer reads the file list's folder icons and chevrons as separate items, folders say whether they are open, and Live Preview headings can be found with the Headings rotor.
+- Fixed [iPhone]: Swiping to delete a note in an iCloud Drive vault asks first, as Undo is not available there.
+- Fixed [iPhone]: Bigger touch areas for the calendar's month arrows and days, the sort button and the heading fold arrow, clearer text for Search Options, Base chips and Find, and the Delete Block key sits apart from Selection Mode.
+- Fixed [iPhone]: At the largest text sizes, property names are no longer cut short; they sit above their values in full.
+- Fixed [iPhone]: The command palette opened from a note's keyboard bar lists the note's commands first.
+- Fixed [iPhone]: A long vault name in the file list's header stays within its room.
+- Fixed [iPhone]: Embedded recordings and videos play with sound when the phone is in silent mode, and scrolling past a video no longer reloads it.
+- Fixed [iPhone]: Recordings and videos that are only in iCloud show "In iCloud" and download when you press Play.
+
 ### 2026-12-03 14:54
 
 - Changed [iPhone]: Writing tools like Obsidian 1.16's: the bar above the keyboard holds Attach, Commands, Link to Note, Undo, Redo, Aa and a button that shows the block you're in, and it never scrolls; × hides the keyboard.

@@ -9,11 +9,10 @@ Depth counts the menu itself as level 1: "2" is one submenu inside it. A titled 
 | Where | What | Use |
 |---|---|---|
 | Bottom bar | Links (opens Links and Outline at Backlinks), Find (quick switcher; `>` for commands), tab count, New Note | D |
-| Navigation bar of a note | Back (long press: history), Reading / Live Preview / Source, ••• | D |
+| Navigation bar of a note | Back (to where the person came from, the file list included; long press: history), Reading / Live Preview / Source, ••• | D |
 | Keyboard bar | Add (+), Aa (headings), checklist, the person's own buttons, context button, Undo, Redo, Hide Keyboard | D |
-| Floating Undo and Redo | while editing with the keyboard down | D |
 | Under the title | Add Emoji, Add Cover, Add Details | W |
-| File list | tabs Files, Tags, Properties, Bookmarks, Daily Notes (the chosen one named); one search field at the bottom (Names, then In Notes) and New Note; swipe: Delete, Move, Bookmark; pull down: search, then New Note | D |
+| File list | tabs Files, Tags, Properties, Bookmarks, Daily Notes (each named under its icon); one search field at the bottom (Names, then In Notes) and New Note; swipe: Delete, Move, Bookmark; pull down: search, then New Note | D |
 
 ## The note's ••• menu (rebuilt in round three)
 
