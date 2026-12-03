@@ -5,8 +5,8 @@
  * Description: Live Preview's rendered blocks: their hosted views, heights and the environment they are given.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.30
- * Date: 02/12/2026
+ * Version: 0.31
+ * Date: 03/12/2026
  */
 
 #if canImport(UIKit)
@@ -928,7 +928,27 @@ extension RenderedBlockEditSourceMenu: UIContextMenuInteractionDelegate {
 /// read. A save changes the index state, so after each pause in typing only the blocks
 /// that read it are given the new state; the others keep their views untouched.
 struct LivePreviewWidgetSignature: Equatable {
-    let appearance: String
+    /// The appearance and settings every block shows, compared as values: the editor makes a
+    /// signature at each of its updates, several in every push and pop of a phone's note, and
+    /// the description of the vault's fonts this once was a string of took 8 to 14 ms of the
+    /// main thread each time (simulator, 2026-12-03), with the palette and property types
+    /// sorted and joined as well.
+    struct Appearance: Equatable {
+        let textSize: Double
+        let typography: NoteTypography
+        let themeFingerprint: String
+        let colorsEnabled: Bool
+        let paletteHexByName: [String: String]
+        let accentHex: String
+        let updatesProperties: Bool
+        let declaredPropertyTypes: [String: PropertyType]
+        let notePath: String
+        /// Plugins turned on or off: a base shown meanwhile draws a plugin's view, or offers to turn them on.
+        let drawsPluginCodeBlocks: Bool
+    }
+
+    /// Nil without an environment.
+    let appearance: Appearance?
     let index: String
     /// Changes when a file the vault shows changes, such as a drawing saved; every block
     /// that shows a file looks it up again.
@@ -937,21 +957,18 @@ struct LivePreviewWidgetSignature: Equatable {
     /// `notePath` is where the blocks' links are followed from; the note can be renamed.
     init(environment: LivePreviewEnvironment?, accentHex: String, notePath: String) {
         guard let environment else {
-            appearance = ""
+            appearance = nil
             index = ""
             drawingVersion = 0
             return
         }
         drawingVersion = environment.drawingVersion
-        let palette = environment.paletteHexByName.sorted { leftEntry, rightEntry in leftEntry.key < rightEntry.key }
-            .map { entry in "\(entry.key)=\(entry.value)" }.joined(separator: ",")
-        let declaredPropertyTypes = environment.declaredPropertyTypes.sorted { leftEntry, rightEntry in leftEntry.key < rightEntry.key }
-            .map { entry in "\(entry.key)=\(entry.value.rawValue)" }.joined(separator: ",")
-        appearance = [String(environment.textSize), String(describing: environment.typography), environment.theme?.tokens.fingerprint ?? "", String(environment.colorsEnabled), palette, accentHex,
-                      String(environment.updateProperties != nil), declaredPropertyTypes, notePath,
-                      // Plugins turned on or off: a base shown meanwhile draws a plugin's view, or offers to turn them on.
-                      String(environment.pluginCodeBlocks != nil)].joined(separator: "|")
-        index = [String(environment.indexVersion), String(environment.baseContext?.isIndexComplete ?? false)].joined(separator: "|")
+        appearance = Appearance(textSize: environment.textSize, typography: environment.typography,
+                                themeFingerprint: environment.theme?.tokens.fingerprint ?? "", colorsEnabled: environment.colorsEnabled,
+                                paletteHexByName: environment.paletteHexByName, accentHex: accentHex,
+                                updatesProperties: environment.updateProperties != nil, declaredPropertyTypes: environment.declaredPropertyTypes,
+                                notePath: notePath, drawsPluginCodeBlocks: environment.pluginCodeBlocks != nil)
+        index = "\(environment.indexVersion)|\(environment.baseContext?.isIndexComplete ?? false)"
     }
 
     /// Whether a block's view reads the index: a base runs its query again, an embed not

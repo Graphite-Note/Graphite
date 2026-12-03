@@ -6,8 +6,8 @@
  *              and map.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.7
- * Date: 28/11/2026
+ * Version: 0.8
+ * Date: 03/12/2026
  */
 
 import SwiftUI
@@ -181,7 +181,8 @@ struct NoteLinksInspector: View {
     /// lines wrote a link to the wrong note.
     private func loadLinkedMentions() async {
         let path = session.path
-        let names = workspace.mentionNames(of: path, text: session.text)
+        let names = await WorkspaceModel.mentionNames(of: path, text: session.text)
+        guard !Task.isCancelled else { return }
         let groups = await workspace.linkedMentions(of: path, names: names)
         guard !Task.isCancelled, session.path == path else { return }
         linkedMentions = groups
@@ -191,7 +192,7 @@ struct NoteLinksInspector: View {
         isLoadingUnlinkedMentions = true
         defer { isLoadingUnlinkedMentions = false }
         let path = session.path
-        let names = workspace.mentionNames(of: path, text: session.text)
+        let names = await WorkspaceModel.mentionNames(of: path, text: session.text)
         let result = await workspace.unlinkedMentions(of: path, names: names)
         guard !Task.isCancelled, session.path == path else { return }
         unlinkedMentions = result.groups

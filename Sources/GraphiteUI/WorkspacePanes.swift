@@ -6,8 +6,8 @@
  *              that can be dragged or held on a display's fold, each side's tab bar, and the document of its active tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.54
- * Date: 28/11/2026
+ * Version: 0.55
+ * Date: 03/12/2026
  */
 
 import SwiftUI
@@ -841,8 +841,13 @@ private struct EmptyTabView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     private static let recentFileCount = 6
 
+    /// None on a phone at compact width, which never shows an empty tab: with nothing open its file list is in front
+    /// (`GraphiteRootView.showFileListWhenNothingIsOpen`). Each recent file is looked for on disk at every update, and
+    /// Back from a note, which leaves this tab behind the list, spent 6 to 9 ms of the main thread on it in the
+    /// simulator (2026-12-03).
     private var recentFiles: [VaultPath] {
-        workspace.existingRecentFiles(limit: Self.recentFileCount, excluding: Set(workspace.layout.allTabs.compactMap(\.path)))
+        guard !(horizontalSizeClass == .compact && PencilToolbarStyle.isPhone) else { return [] }
+        return workspace.existingRecentFiles(limit: Self.recentFileCount, excluding: Set(workspace.layout.allTabs.compactMap(\.path)))
     }
 
     private var canClose: Bool { workspace.layout.isSplit || workspace.layout.focusedGroup.tabs.count > 1 }

@@ -6,8 +6,8 @@
  *              and heights shared between editors.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.4
- * Date: 16/11/2026
+ * Version: 0.5
+ * Date: 03/12/2026
  */
 
 import XCTest
@@ -96,6 +96,26 @@ final class UiEditorRenderedBlockReuseTests: XCTestCase {
 
     /// Bases and embeds read the index, and so does a callout that contains either or a table with
     /// pictures; tables of text, math, properties, rules, and callouts of text do not, so a save leaves them alone.
+    /// The signature compares the fonts, palette and property types as values instead of a joined
+    /// description of them; each of them still changes the appearance, and nothing else does.
+    func testFontsPaletteAndPropertyTypesChangeTheAppearanceAndEqualSettingsDoNot() throws {
+        let signature = LivePreviewWidgetSignature(environment: try environment(), accentHex: "#7c3aed", notePath: "Note.md")
+        XCTAssertEqual(signature, LivePreviewWidgetSignature(environment: try environment(), accentHex: "#7c3aed", notePath: "Note.md"))
+
+        var otherFont = try environment()
+        otherFont.typography.textFamily = .installed("Georgia")
+        XCTAssertNotEqual(signature.appearance, LivePreviewWidgetSignature(environment: otherFont, accentHex: "#7c3aed", notePath: "Note.md").appearance)
+
+        var typedProperty = try environment()
+        typedProperty.declaredPropertyTypes = ["due": .date]
+        XCTAssertNotEqual(signature.appearance, LivePreviewWidgetSignature(environment: typedProperty, accentHex: "#7c3aed", notePath: "Note.md").appearance)
+
+        let otherPalette = LivePreviewEnvironment(root: try environment().root, textSize: 17, colorsEnabled: true, paletteHexByName: ["red": "#ee0000"], drawingVersion: 0,
+                                                  resolve: { _, _ in nil }, open: { _ in }, follow: { _, _ in }, updateProperties: { _ in },
+                                                  baseContext: nil, indexVersion: 0)
+        XCTAssertNotEqual(signature.appearance, LivePreviewWidgetSignature(environment: otherPalette, accentHex: "#7c3aed", notePath: "Note.md").appearance)
+    }
+
     func testOnlyBasesEmbedsAndCalloutsHoldingThemReadTheIndex() {
         let readingKinds = blocks.map { block in LivePreviewWidgetSignature.readsIndex(block) }
         XCTAssertEqual(blocks.count, 8)
