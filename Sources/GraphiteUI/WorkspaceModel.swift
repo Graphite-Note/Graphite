@@ -207,6 +207,8 @@ final class WorkspaceModel {
     var noticeComesWithSelection: VaultPath?
     var indexingMessage = ""
     var isIndexing = false
+    /// How far the running scan of the vault has come, once it has run long enough to say; nil otherwise.
+    private(set) var indexingProgress: IndexingProgress?
     var directoryVersion = 0
     /// Moves when a theme or snippet file is added, changed or removed, which no listing shows.
     var styleFilesVersion = 0
@@ -905,7 +907,12 @@ final class WorkspaceModel {
     private func indexDidChange(_ event: VaultIndexEvent) async {
         switch event {
         case .scanStarted:
-            isIndexing = true; indexingMessage = "Indexing…"
+            isIndexing = true; indexingMessage = "Indexing…"; indexingProgress = nil
+        case .scanProgress(let progress):
+            // A late word of a scan that has ended is not taken.
+            guard isIndexing, progress.examinedFiles > (indexingProgress?.examinedFiles ?? 0) else { break }
+            indexingProgress = progress
+            indexingMessage = IndexingProgressWording.message(for: progress)
         case .scanFinished(let report, let isAnotherScanQueued):
             hasCompletedIndexScan = true
             // A vault opened unchanged since the last copy is still compared with its calendar once.
@@ -916,6 +923,7 @@ final class WorkspaceModel {
             // vault as the index has it changes nothing shown.
             if report.changedAnything { await indexScanFoundChanges() }
             isIndexing = isAnotherScanQueued
+            indexingProgress = nil
         case .scanCancelled:
             indexingMessage = "Indexing paused"; isIndexing = false
         case .scanFailed(let error):
@@ -925,7 +933,7 @@ final class WorkspaceModel {
             hasCompletedIndexScan = false
             indexFinishedAnEarlierScan = false
         }
-        if !isIndexing { endRunningScanWaits() }
+        if !isIndexing { indexingProgress = nil; endRunningScanWaits() }
     }
 
     private func endRunningScanWaits() {

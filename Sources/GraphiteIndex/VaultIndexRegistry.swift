@@ -17,6 +17,9 @@ import GraphiteCore
 public enum VaultIndexEvent: Sendable {
     /// A scan of the whole vault started, asked for by this window or another.
     case scanStarted
+    /// A scan of the whole vault has come this far: told every half second or so while it runs, and not for a scan that ends
+    /// sooner.
+    case scanProgress(IndexingProgress)
     /// A scan ended; `isAnotherScanQueued` when a scan asked for meanwhile runs next.
     case scanFinished(IndexingReport, isAnotherScanQueued: Bool)
     /// A scan stopped before its end, as when the index is emptied for a rebuild.
@@ -66,6 +69,9 @@ public final class VaultIndexRegistry {
         var lastWholeScanEnd: Duration?
         /// The last finished scan's report; nil before one finished or once the index is emptied.
         var lastReport: IndexingReport?
+        /// How many files the last finished scan of the whole vault found; kept when the index is emptied for a rebuild, so
+        /// that scan can say how far it has to go.
+        var lastKnownFileCount: Int?
 
         init(vaultIdentifier: UUID, root: URL, opening: Task<VaultIndex, any Error>) {
             self.vaultIdentifier = vaultIdentifier
@@ -185,10 +191,16 @@ public final class VaultIndexRegistry {
         }
         broadcast(.scanStarted, to: shared)
         let root = shared.root
+        let expectedFileCount = shared.lastKnownFileCount
+        let identifier = shared.vaultIdentifier
+        // Progress passes through the main actor once each half second at most, never once per file.
+        let progress = ScanProgressRequest(expectedFileCount: expectedFileCount) { [weak self] progress in
+            Task { @MainActor in self?.broadcastProgress(progress, ofVaultWithIdentifier: identifier) }
+        }
         // Below the editor's priority, so a scan does not compete with typing and scrolling.
         shared.runningScan = Task(priority: .utility) { [weak self, weak shared] in
             let outcome: Result<IndexingReport, any Error>
-            do { outcome = .success(try await index.reconcile(root: root, inside: folder)) } catch { outcome = .failure(error) }
+            do { outcome = .success(try await index.reconcile(root: root, inside: folder, progress: progress)) } catch { outcome = .failure(error) }
             guard let self, let shared else { return }
             self.scanDidEnd(of: shared, index: index, inside: folder, with: outcome)
         }
@@ -206,6 +218,7 @@ public final class VaultIndexRegistry {
         switch outcome {
         case .success(let report):
             shared.lastReport = report
+            if folder == nil { shared.lastKnownFileCount = report.discoveredFiles }
             broadcast(.scanFinished(report, isAnotherScanQueued: isAnotherScanQueued), to: shared)
         case .failure(let error) where error is CancellationError:
             broadcast(.scanCancelled, to: shared)
@@ -267,6 +280,12 @@ public final class VaultIndexRegistry {
             return
         }
         sharedIndexes[lease.vaultIdentifier] = nil
+    }
+
+    /// Tells the windows on a vault how far its scan has come, unless it ended while the news was on its way.
+    private func broadcastProgress(_ progress: IndexingProgress, ofVaultWithIdentifier identifier: UUID) {
+        guard let shared = sharedIndexes[identifier], shared.runningScan != nil else { return }
+        broadcast(.scanProgress(progress), to: shared)
     }
 
     private func broadcast(_ event: VaultIndexEvent, to shared: SharedIndex) {

@@ -18,11 +18,12 @@ import GraphiteApple
 /// day opens its daily note; a dot marks the days that have one. The chosen day's events follow once the person lets
 /// Graphite read their calendars, which is asked only when they choose to show events.
 struct CalendarPanel: View {
-    let model: CalendarPanelModel
+    @Bindable var model: CalendarPanelModel
     let actions: CalendarPanelActions
     /// Changes when files of the vault are added, moved or removed, so the marks are read again.
     let filesVersion: String
     @Environment(\.accent) private var accent
+    @FocusState private var captureFieldIsFocused: Bool
 
     private var calendar: Calendar { .autoupdatingCurrent }
     private var today: CalendarDay { CalendarDay(.now, in: calendar) }
@@ -33,6 +34,7 @@ struct CalendarPanel: View {
             monthHeader
                 .task(id: filesVersion) { await model.loadDaysWithNotes(actions: actions) }
                 .task { await model.loadEvents(actions: actions) }
+            if model.isCapturing { captureRow }
             CalendarMonthGrid(month: model.shownMonth, calendar: calendar, today: today, selectedDay: model.selectedDay,
                               daysWithNotes: model.daysWithNotes, accent: accent) { day in
                 Task { await model.choose(day, actions: actions) }
@@ -52,8 +54,14 @@ struct CalendarPanel: View {
         HStack(spacing: 4) {
             Text(model.shownMonth.title(in: calendar))
                 .font(.headline)
+                .lineLimit(1).minimumScaleFactor(0.7)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
+            if actions.opensDailyNotes {
+                Button(model.isCapturing ? "Done" : "Capture") { toggleCapture() }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("calendarCapture")
+            }
             Button("Today") { Task { await model.showToday(today, actions: actions) } }
                 .buttonStyle(.borderless)
                 .disabled(model.shownMonth == CalendarMonth(containing: today) && model.selectedDay == today)
@@ -64,6 +72,39 @@ struct CalendarPanel: View {
         }
         .tint(accent)
         .listRowSeparator(.hidden)
+    }
+
+    /// The field that adds a line to today's daily note without opening it, and the line it last added.
+    private var captureRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                TextField("Add to today's note", text: $model.captureText)
+                    .focused($captureFieldIsFocused)
+                    .submitLabel(.done)
+                    .onSubmit(addCapture)
+                    .accessibilityIdentifier("calendarCaptureField")
+                Button("Add to Today's Note", systemImage: "arrow.up.circle.fill", action: addCapture)
+                    .labelStyle(.iconOnly).font(.title2).buttonStyle(.borderless)
+                    .disabled(model.captureText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("calendarCaptureAdd")
+            }
+            if let captureConfirmation = model.captureConfirmation {
+                Text(captureConfirmation).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .tint(accent)
+    }
+
+    private func toggleCapture() {
+        model.toggleCapture()
+        captureFieldIsFocused = model.isCapturing
+    }
+
+    /// Writes the typed text as a line of today's note and keeps the field for the next line.
+    private func addCapture() {
+        Task {
+            if await model.addCapture(actions: actions) { captureFieldIsFocused = true }
+        }
     }
 
     /// "Thursday, 12 November", in the person's language.

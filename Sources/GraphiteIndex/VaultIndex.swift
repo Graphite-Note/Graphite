@@ -704,8 +704,9 @@ public actor VaultIndex {
     /// Enumerated files are checked against the index this many at a time, in one read.
     private static let unchangedCheckChunkSize = 256
 
-    /// Brings the index up to date with the whole vault, or with what is inside `folder`.
-    public func reconcile(root: URL, inside folder: VaultPath? = nil) async throws -> IndexingReport {
+    /// Brings the index up to date with the whole vault, or with what is inside `folder`; a scan of the whole vault tells
+    /// `progress` how far it has come.
+    public func reconcile(root: URL, inside folder: VaultPath? = nil, progress: ScanProgressRequest? = nil) async throws -> IndexingReport {
         guard !isScanning else { throw GraphiteError.unavailable("An index scan is already running.") }
         isScanning = true
         let generation = UUID().uuidString
@@ -739,6 +740,7 @@ public actor VaultIndex {
         }
         let folderPrefix = folder.map { folder in folder.rawValue + "/" } ?? ""
         var state = ScanState()
+        var progressReporter = try folder == nil ? scanProgressReporter(for: progress) : nil
         while let location = enumerator.nextObject() as? URL {
             try Task.checkCancellation()
             let relative = folderPrefix + location.relativePath
@@ -770,7 +772,10 @@ public actor VaultIndex {
             state.scannedFiles.append(ScannedFile(path: path, location: location, size: values.fileSize ?? 0, modified: values.contentModificationDate ?? .distantPast,
                                                   created: values.creationDate, isMarkdown: DocumentKind(path: path) == .markdown,
                                                   isCanvas: DocumentKind(path: path) == .canvas, isPDF: DocumentKind(path: path) == .pdf))
-            if state.scannedFiles.count >= Self.unchangedCheckChunkSize { try await checkScannedFiles(&state, generation: generation) }
+            if state.scannedFiles.count >= Self.unchangedCheckChunkSize {
+                try await checkScannedFiles(&state, generation: generation)
+                progressReporter?.examined(state.discoveredFiles)
+            }
         }
         try await checkScannedFiles(&state, generation: generation)
         try await writeBatch(&state, generation: generation)

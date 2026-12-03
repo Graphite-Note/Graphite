@@ -212,6 +212,7 @@ final class SharedVaultIndexTests: XCTestCase {
             for await event in watchingLease.events {
                 switch event {
                 case .scanStarted: heardEvents.append("started")
+                case .scanProgress: break // Told only by a scan that runs long enough to say how far it is.
                 case .scanFinished: heardEvents.append("finished")
                 case .scanCancelled: heardEvents.append("cancelled")
                 case .scanFailed: heardEvents.append("failed")

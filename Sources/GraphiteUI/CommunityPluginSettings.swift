@@ -122,7 +122,8 @@ struct CommunityPluginsSettingsPage: View {
         } header: {
             Text("Installed Plugins")
         } footer: {
-            Text("These switches choose the plugins Graphite runs. Obsidian keeps its own choice, so a plugin can be on in one app and off in the other.")
+            Text("These switches choose the plugins Graphite runs. Obsidian keeps its own choice, so a plugin can be on in one app and off in the other. "
+                + CommunityPluginPlatformWording.footer(deviceName: CommunityPluginPlatformWording.currentDeviceName))
         }
     }
 
@@ -162,6 +163,7 @@ private struct InstalledCommunityPluginRow: View {
             if !plugin.manifest.summary.isEmpty {
                 Text(plugin.manifest.summary).font(.callout).foregroundStyle(.secondary)
             }
+            platformLine
             if let status = statusText {
                 Label(status, systemImage: statusSymbol).font(.caption).foregroundStyle(statusColor)
             }
@@ -180,6 +182,14 @@ private struct InstalledCommunityPluginRow: View {
             .font(.callout)
         }
         .padding(.vertical, 4)
+    }
+
+    /// Whether the plugin runs on this device: desktop-only plugins do not.
+    private var platformLine: some View {
+        let line = CommunityPluginPlatformWording.line(for: plugin.compatibility, deviceName: CommunityPluginPlatformWording.currentDeviceName)
+        return Label(line.text, systemImage: line.systemImage)
+            .font(.caption).foregroundStyle(line.runsHere ? Color.secondary : Color.orange)
+            .accessibilityIdentifier("pluginPlatform-\(plugin.id)")
     }
 
     /// What Graphite does itself instead, and what of the plugin cannot work in Graphite.
@@ -205,7 +215,7 @@ private struct InstalledCommunityPluginRow: View {
         case .notStarted: host.enabledList.isEnabled(plugin.id) ? "Starts when community plugins run." : nil
         case .loading: "Starting…"
         case .loaded: "Running"
-        case .notLoadable(let reason): reason
+        case .notLoadable(let reason): plugin.compatibility.blockers.contains(.desktopOnly) ? nil : reason
         case .failed(let reason): "Did not start: " + reason
         }
     }

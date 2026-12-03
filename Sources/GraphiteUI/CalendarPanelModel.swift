@@ -25,6 +25,8 @@ struct CalendarPanelActions {
     let openEventNote: @MainActor (CalendarEvent) async -> Void
     /// Whether choosing a day opens its daily note: the Daily notes core plugin is on.
     let opensDailyNotes: Bool
+    /// Adds text as a line to today's daily note without opening it; true when the line was written.
+    var captureIntoTodaysNote: @MainActor (String) async -> Bool = { _ in false }
 }
 
 /// The chosen day's events, as far as Graphite may read them.
@@ -46,6 +48,12 @@ final class CalendarPanelModel {
     private(set) var selectedDay: CalendarDay
     private(set) var daysWithNotes: Set<CalendarDay> = []
     private(set) var events = CalendarPanelEvents.notAsked
+    /// Whether the Capture field is shown under the month's header. Kept here, not in the view, with what is typed in it:
+    /// the panel's view is built again whenever the list changes, and the person's words must stay.
+    var isCapturing = false
+    var captureText = ""
+    /// Said under the field once a line is added; a later line replaces it.
+    private(set) var captureConfirmation: String?
 
     init(today: CalendarDay) {
         shownMonth = CalendarMonth(containing: today)
@@ -70,6 +78,21 @@ final class CalendarPanelModel {
         if !shownMonth.contains(day) { shownMonth = CalendarMonth(containing: day) }
         if actions.opensDailyNotes { await actions.openDailyNote(day) }
         await loadEvents(actions: actions)
+    }
+
+    func toggleCapture() {
+        isCapturing.toggle()
+        captureConfirmation = nil
+    }
+
+    /// Writes the typed text as a line of today's note, then empties the field for the next line. True when it was written.
+    func addCapture(actions: CalendarPanelActions) async -> Bool {
+        let text = captureText
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        guard await actions.captureIntoTodaysNote(text) else { return false } // The workspace says why.
+        if captureText == text { captureText = "" }
+        captureConfirmation = "Added to today's note."
+        return true
     }
 
     func loadDaysWithNotes(actions: CalendarPanelActions) async {
