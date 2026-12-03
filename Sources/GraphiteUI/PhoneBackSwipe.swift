@@ -3,12 +3,12 @@
  * --------------------------
  * Layer: UI
  * Description: The iPhone's swipe from the left edge of a document does what Back does: it slides the note away,
- *              following the finger, to the previous note of the tab's history, or to the file list when there is
- *              no previous note.
+ *              following the finger, to the note a link was followed from, or to the file list from the note opened
+ *              there (`PhoneBackTarget`).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
 import CoreGraphics

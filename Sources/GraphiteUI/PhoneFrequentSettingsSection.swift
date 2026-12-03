@@ -2,57 +2,90 @@
  * File: PhoneFrequentSettingsSection.swift
  * ----------------------------------------
  * Layer: UI
- * Description: The settings a phone's owner changes most, at the top of Settings: text size, light or dark, and the
- *              view notes open in, which on a phone is one setting in place of three.
+ * Description: The settings a phone's owner changes most, at the top of Settings: the notes' text size, a step
+ *              from the system's text size, and the view notes open in, which on a phone is one setting in place of
+ *              three. Light and dark follow the system.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
 import SwiftUI
 import GraphiteCore
 
-/// Text size, light or dark, and the view notes open in, first in a phone's Settings: they were three to five taps and
-/// two screens of scrolling away, below the app icons (the iPhone review of 2026-12-01).
+/// Text size and the view notes open in, first in a phone's Settings: they were three to five taps and two screens of
+/// scrolling away, below the app icons (the iPhone review of 2026-12-01). The phone has no Appearance of its own: its
+/// light and dark are the system's (decided 2026-12-03, as Apple's guidelines ask, `AppearanceMode.windowColorScheme`).
 struct PhoneFrequentSettingsSection: View {
-    /// The note text's size in points; nil while no vault is open, as the size is the vault's.
+    /// The vault's note text size in points; nil while no vault is open, as the size is the vault's.
     let textSize: Int?
-    /// Makes the text a step larger (1) or smaller (-1), as Settings › Appearance › Font Size and a pinch do.
-    let adjustTextSize: (Int) -> Void
-    @Binding var appearanceMode: AppearanceMode
+    /// Stores a size in points, as Settings › Appearance › Font Size does.
+    let setTextSize: (Int) -> Void
     @Binding var noteOpeningView: NoteViewMode
 
     var body: some View {
         Section {
-            if let textSize { textSizeRow(textSize) }
-            AppearanceModePicker(selection: $appearanceMode)
+            if let textSize { NoteTextSizePicker(fontSize: textSize, setFontSize: setTextSize) }
             NoteOpeningViewPicker(selection: $noteOpeningView)
+        } footer: {
+            if textSize != nil {
+                Text("Notes follow the text size set in the iPhone's Settings › Display & Brightness › Text Size. Choose Smaller or Larger to "
+                     + "make them a step smaller or larger than that.")
+            }
         }
-    }
-
-    private func textSizeRow(_ textSize: Int) -> some View {
-        Stepper {
-            LabeledContent("Text Size", value: "\(textSize)")
-        } onIncrement: {
-            adjustTextSize(1)
-        } onDecrement: {
-            adjustTextSize(-1)
-        }
-        .accessibilityValue("\(textSize) points")
     }
 }
 
-/// Light, dark, or following the system: called Appearance, as in the system's own Settings, and apart from the
-/// vault's Obsidian theme, which was also called Theme.
-struct AppearanceModePicker: View {
-    @Binding var selection: AppearanceMode
+/// The notes' text size on a phone, as a step from the system's text size, which notes already follow
+/// (`GraphitePreferences.noteTextSize`): the size in points the row showed ("Text Size 16") said nothing of the system's
+/// own setting, which Apple's guidelines ask apps to respect (the review of 2026-12-03). The step is stored as the
+/// vault's font size, which Obsidian shares, so a size chosen elsewhere shows as the nearest step and is rewritten only
+/// when a step is chosen here.
+struct NoteTextSizePicker: View {
+    let fontSize: Int
+    let setFontSize: (Int) -> Void
 
     var body: some View {
-        Picker("Appearance", selection: $selection) {
-            ForEach(AppearanceMode.allCases) { mode in Text(mode.phoneTitle).tag(mode) }
+        Picker("Text Size", selection: Binding(get: { NoteTextSizeStep(nearestTo: fontSize) }, set: { step in setFontSize(step.fontSize) })) {
+            ForEach(NoteTextSizeStep.allCases) { step in Text(step.title).tag(step) }
         }
         .modifier(SettingsPickerTextSizeStyle())
+    }
+}
+
+/// The steps of a phone's note text size, around Obsidian's default of 16 points, which is the size at the system's
+/// default text size; each is scaled with the system's size as body text is.
+enum NoteTextSizeStep: CaseIterable, Identifiable {
+    case smaller, standard, larger
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .smaller: "Smaller"
+        case .standard: "Default"
+        case .larger: "Larger"
+        }
+    }
+
+    /// The vault's font size the step stores.
+    var fontSize: Int {
+        switch self {
+        case .smaller: NoteFontSize.defaultSize - 2
+        case .standard: NoteFontSize.defaultSize
+        case .larger: NoteFontSize.defaultSize + 2
+        }
+    }
+
+    /// The step nearest a size stored before, or chosen in Obsidian or on another device; halfway between two, the one
+    /// nearer the default.
+    init(nearestTo fontSize: Int) {
+        self = Self.allCases.min { first, second in
+            let firstDistance = abs(first.fontSize - fontSize), secondDistance = abs(second.fontSize - fontSize)
+            if firstDistance != secondDistance { return firstDistance < secondDistance }
+            return abs(first.fontSize - NoteFontSize.defaultSize) < abs(second.fontSize - NoteFontSize.defaultSize)
+        } ?? .standard
     }
 }
 
@@ -104,17 +137,6 @@ struct PhoneSettingsPagesPickerStyle: ViewModifier {
         #else
         content
         #endif
-    }
-}
-
-extension AppearanceMode {
-    /// Apple's words for the three choices, as the system's Settings shows them.
-    var phoneTitle: String {
-        switch self {
-        case .system: "Automatic"
-        case .light: "Light"
-        case .dark: "Dark"
-        }
     }
 }
 

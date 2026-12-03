@@ -6,8 +6,8 @@
  *              starts a history of its own, a launch shows the list, and a file shown again before it closed stays.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 02/12/2026
+ * Version: 0.2
+ * Date: 03/12/2026
  */
 
 import XCTest
@@ -56,6 +56,21 @@ final class PhoneBackLeavesDocumentTests: XCTestCase {
         await workspace.open(try VaultPath("Welcome.md"))
         XCTAssertEqual(workspace.history.entries.map(\.name), ["Welcome.md"], "Back from Welcome goes to the list, not to the file left.")
         XCTAssertEqual(PhoneBackTarget(history: workspace.history), .fileList)
+    }
+
+    func testANoteOpenedWithTheListInFrontGoesBackToTheListAndALinkFromItBackToIt() async throws {
+        let workspace = device.makeWorkspace()
+        try await workspace.openFolderAsVault(try makeVault())
+        let welcome = try VaultPath("Welcome.md")
+        await workspace.open(welcome)
+        // The list in front again without leaving Welcome (a tag's search), then a note chosen there.
+        await workspace.open(try VaultPath("assets/Diagram notes.md"))
+        workspace.markHistoryOpenedFromFileList()
+        XCTAssertEqual(PhoneBackTarget(history: workspace.history), .fileList, "Back goes where the note was opened from.")
+        XCTAssertTrue(workspace.history.canGoBack, "The palette's Go Back still reaches Welcome.")
+        await workspace.open(welcome)
+        XCTAssertEqual(PhoneBackTarget(history: workspace.history), .previousNote(try VaultPath("assets/Diagram notes.md")),
+                       "Welcome, opened from that note, goes back to it.")
     }
 
     func testTheEmptyTabTakesTheClosedFilesPlaceInFrontAndTheOtherTabsStay() async throws {

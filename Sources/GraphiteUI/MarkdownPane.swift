@@ -85,7 +85,6 @@ struct MarkdownPane: View {
         #if os(iOS)
         // Under the phone's glass bars, as the reading view is: a hidden bottom bar leaves no blank band.
         .runningUnderPhoneBars(isCompactWidth: isCompactWidth)
-        .modifier(FloatingUndoRedo(availability: session.undoAvailability, isEditing: isEditing, isCompactWidth: isCompactWidth))
         #endif
         .onAppear { session.completion.suggest(from: workspace, for: session) }
         // The pane stays when the tab shows another note; its editor does not, so the
@@ -142,7 +141,7 @@ struct MarkdownPane: View {
         // The theme's page color behind the note, in both views; Graphite's own without a theme.
         .background { pageBackground }
         // Under the title, as a PDF shows its page there, rather than over the note's text. Not on a phone in a compact
-        // width: Back, Files, Add, the three views and ••• leave the title no room, and a clipped count read as broken
+        // width: Back, Add, the three views and ••• leave the title no room, and a clipped count read as broken
         // letters (2026-12-02).
         .modifier(WordCountDisplay(session: session,
                                    isShown: preferences.isEnabled(.wordCount) && isFocused && !(isCompactWidth && PencilToolbarStyle.isPhone),

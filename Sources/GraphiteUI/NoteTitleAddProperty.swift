@@ -52,8 +52,7 @@ struct NoteTitleAddProperty: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        // As large as the Properties panel's own Add Property, which stops growing before the accessibility sizes.
-        .dynamicTypeSize(PropertiesPanel.followedTextSizes(isPhone: true))
+        // As large as the Properties panel's own Add Property: both follow every text size, the accessibility ones too.
         .animation(GraphiteMotion.animation(for: .control), value: invites)
         .onChange(of: invites, initial: true) { _, isInviting in if isInviting { hasInvited = true } }
         .onChange(of: hasFrontmatter) { _, hasOne in if hasOne { hasInvited = false } }

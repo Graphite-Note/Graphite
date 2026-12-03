@@ -76,8 +76,7 @@ struct SettingsView: View {
             List(selection: listSelection) {
                 if isPhoneList {
                     PhoneFrequentSettingsSection(textSize: workspace.store == nil ? nil : workspace.noteBaseFontSize,
-                                                 adjustTextSize: { steps in workspace.adjustNoteBaseFontSize(bySteps: steps) },
-                                                 appearanceMode: Bindable(workspace.preferences).appearanceMode,
+                                                 setTextSize: { size in workspace.setNoteBaseFontSize(size) },
                                                  noteOpeningView: workspace.initialNoteViewBinding(changes: vaultSettingsChanges))
                 }
                 Section {
@@ -348,10 +347,9 @@ private struct AppearanceSettingsPage: View {
 
     var body: some View {
         Form {
-            // A phone puts light or dark first and the app icons last: the grid of icons took the first screen.
-            if isPhone {
-                Section { AppearanceModePicker(selection: $preferences.appearanceMode) }
-            } else {
+            // A phone follows the system's light and dark (`AppearanceMode.windowColorScheme`) and puts the app icons
+            // last: the grid of icons took the first screen.
+            if !isPhone {
                 AppIconAndFilesSections(library: preferences.library)
                 Section("Theme") {
                     Picker("Base Color Scheme", selection: $preferences.appearanceMode) {

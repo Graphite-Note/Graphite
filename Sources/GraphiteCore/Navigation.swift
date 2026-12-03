@@ -225,8 +225,24 @@ public struct NavigationHistory: Equatable, Sendable {
 
     public init() {}
 
+    /// The index of the document last opened while a phone's file list was in front (0 until one is marked). A phone's
+    /// Back goes back from the documents opened after it by links, and from it to the file list, as the system's Back
+    /// goes back through the pages pushed after a list and then to the list; the history itself keeps every entry, for
+    /// the iPad's and the Mac's Back and Forward.
+    public private(set) var fileListOpeningIndex = 0
+
     public var current: VaultPath? { entries.indices.contains(currentIndex) ? entries[currentIndex] : nil }
     public var canGoBack: Bool { currentIndex > 0 }
+
+    /// How many documents a phone's Back goes back through before it goes to the file list: those opened, by links or
+    /// Find, after the one opened from the list.
+    public var stepsBackToFileListOpening: Int { max(currentIndex - fileListOpeningIndex, 0) }
+
+    /// Records that the document shown was opened while the phone's file list was in front, so Back goes from it to the
+    /// list rather than to the note shown before the list.
+    public mutating func markCurrentAsOpenedFromFileList() {
+        fileListOpeningIndex = max(currentIndex, 0)
+    }
     public var canGoForward: Bool { currentIndex >= 0 && currentIndex < entries.count - 1 }
 
     /// Records that `path` was opened by following a link, the sidebar, or search. Anything
@@ -235,13 +251,18 @@ public struct NavigationHistory: Equatable, Sendable {
         guard path != current else { return }
         if currentIndex < entries.count - 1 { entries.removeSubrange((currentIndex + 1)...) }
         entries.append(path)
-        if entries.count > Self.maximumEntryCount { entries.removeFirst(entries.count - Self.maximumEntryCount) }
+        if entries.count > Self.maximumEntryCount {
+            let droppedCount = entries.count - Self.maximumEntryCount
+            entries.removeFirst(droppedCount)
+            fileListOpeningIndex = max(fileListOpeningIndex - droppedCount, 0)
+        }
         currentIndex = entries.count - 1
     }
 
     public mutating func goBack() -> VaultPath? {
         guard canGoBack else { return nil }
         currentIndex -= 1
+        fileListOpeningIndex = min(fileListOpeningIndex, currentIndex)
         return entries[currentIndex]
     }
 
@@ -262,6 +283,9 @@ public struct NavigationHistory: Equatable, Sendable {
     public mutating func move(steps: Int) -> VaultPath? {
         guard let target = entry(steps: steps) else { return nil }
         currentIndex += steps
+        // Gone back past the document opened from the list (the iPad's Back, the palette's Go Back): Back goes from
+        // here to the list.
+        fileListOpeningIndex = min(fileListOpeningIndex, currentIndex)
         return target
     }
 
@@ -287,13 +311,17 @@ public struct NavigationHistory: Equatable, Sendable {
     public mutating func remove(inside removedPath: VaultPath) {
         var keptEntries: [VaultPath] = []
         var newIndex = -1
+        // The document opened from the list, or when it goes, the first one kept after it.
+        var newFileListOpeningIndex: Int?
         for (index, entry) in entries.enumerated() where !entry.isInside(removedPath) {
             // Entries left side by side by the removal would be the same step twice.
             if keptEntries.last != entry { keptEntries.append(entry) }
             if index <= currentIndex { newIndex = keptEntries.count - 1 }
+            if index >= fileListOpeningIndex, newFileListOpeningIndex == nil { newFileListOpeningIndex = keptEntries.count - 1 }
         }
         entries = keptEntries
         currentIndex = entries.isEmpty ? -1 : max(newIndex, 0)
+        fileListOpeningIndex = max(min(newFileListOpeningIndex ?? currentIndex, currentIndex), 0)
     }
 }
 

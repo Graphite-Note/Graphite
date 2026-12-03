@@ -19,7 +19,8 @@ import GraphiteCore
 /// to Note, Undo, Redo, Aa and the block button, whose symbol names the block at the cursor (¶, H2, a list, a quote, a
 /// table). Aa and the block button show the writing panels where the keyboard is, at its height, and light while their
 /// page shows; tapping the lit button again, or the note's text, brings the keyboard back. Hide Keyboard stands apart,
-/// in a round glass button to the right, and hides the keyboard or a panel alike.
+/// in a round glass button to the right, drawn as the system's keyboard-down symbol rather than an × that reads as
+/// closing the note (the review of 2026-12-03), and hides the keyboard or a panel alike.
 final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback {
     /// The glass bar's height, and the room around it.
     static let barHeight: CGFloat = 48
@@ -126,7 +127,7 @@ final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback {
         hideKeyboardGlass.cornerConfiguration = .capsule()
         hideKeyboardGlass.clipsToBounds = true
         addSubview(hideKeyboardGlass)
-        let hideKeyboard = Self.makeBarButton(title: "Hide Keyboard", systemImage: "xmark", accent: accent)
+        let hideKeyboard = Self.makeBarButton(title: "Hide Keyboard", systemImage: "keyboard.chevron.compact.down", accent: accent)
         hideKeyboard.addAction(UIAction { [weak self] _ in self?.perform(.dismissKeyboard, changesText: false) }, for: .primaryActionTriggered)
         hideKeyboardGlass.contentView.addSubview(hideKeyboard)
         NSLayoutConstraint.activate([

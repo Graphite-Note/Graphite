@@ -409,6 +409,12 @@ extension WorkspaceModel {
         }
     }
 
+    /// Records that the file shown was opened while a phone's file list was in front: the phone's Back goes from it to
+    /// the list, as the system's Back goes to the screen a page was opened from, and not to the note shown before.
+    func markHistoryOpenedFromFileList() {
+        layout.markOpenedFromFileList(inTab: layout.activeTab.id)
+    }
+
     // MARK: Loading
 
     /// Loads the tab's file when it is shown for the first time, or again after it moved.

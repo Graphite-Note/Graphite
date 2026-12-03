@@ -116,6 +116,27 @@ final class PhoneMenusAndSettingsTests: XCTestCase {
         XCTAssertNil(SettingsFolderPath.attachmentLocation(choosingFolder: "../Outside"))
     }
 
+    func testAPhoneFollowsTheSystemsLightAndDarkWhateverWasStored() {
+        for mode in AppearanceMode.allCases {
+            XCTAssertNil(mode.windowColorScheme(isPhone: true), "A phone stored as \(mode) still follows the system.")
+        }
+        XCTAssertEqual(AppearanceMode.dark.windowColorScheme(isPhone: false), .dark, "The iPad and the Mac keep their choice.")
+        XCTAssertNil(AppearanceMode.system.windowColorScheme(isPhone: false))
+    }
+
+    func testThePhonesTextSizeIsAStepFromTheSystemsAndAStoredSizeShowsAsTheNearestStep() {
+        XCTAssertEqual(NoteTextSizeStep.allCases.map(\.title), ["Smaller", "Default", "Larger"])
+        XCTAssertEqual(NoteTextSizeStep.standard.fontSize, NoteFontSize.defaultSize, "Default is Obsidian's 16, the size at the system's default.")
+        XCTAssertEqual(NoteTextSizeStep(nearestTo: 16), .standard)
+        XCTAssertEqual(NoteTextSizeStep(nearestTo: 11), .smaller)
+        XCTAssertEqual(NoteTextSizeStep(nearestTo: 14), .smaller)
+        XCTAssertEqual(NoteTextSizeStep(nearestTo: 15), .standard, "Halfway, the step nearer the default.")
+        XCTAssertEqual(NoteTextSizeStep(nearestTo: 17), .standard)
+        XCTAssertEqual(NoteTextSizeStep(nearestTo: 18), .larger)
+        XCTAssertEqual(NoteTextSizeStep(nearestTo: 30), .larger)
+        for step in NoteTextSizeStep.allCases { XCTAssertEqual(NoteTextSizeStep(nearestTo: step.fontSize), step) }
+    }
+
     func testEveryCorePluginIsInExactlyOneGroup() {
         let grouped = CorePluginGroup.allCases.flatMap(\.plugins)
         XCTAssertEqual(grouped.count, Set(grouped).count)
@@ -127,7 +148,7 @@ final class PhoneMenusAndSettingsTests: XCTestCase {
         var phoneTexts = CorePlugin.allCases.flatMap { plugin in [plugin.phoneTitle, plugin.phoneSummary] }
         phoneTexts += DeletionMethod.allCases.map { method in method.title(on: .phone) }
         phoneTexts += [DateFormatExplanation.phoneLine, SettingsDevice.sharedWithObsidian]
-        phoneTexts += AppearanceMode.allCases.map(\.phoneTitle)
+        phoneTexts += NoteTextSizeStep.allCases.map(\.title)
         for text in phoneTexts {
             for word in forbidden {
                 XCTAssertFalse(text.localizedCaseInsensitiveContains(word), "“\(text)” says “\(word)”")

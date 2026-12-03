@@ -184,19 +184,6 @@ final class KeyboardBarTests: XCTestCase {
         XCTAssertNil(KeyboardBarSelectionState.state(in: text, selection: NSRange(location: 2, length: 0)).tableCell, "Outside the table: nothing.")
     }
 
-    func testFloatingUndoAndRedoShowOnlyWhileEditingWithTheKeyboardHiddenOnAPhone() {
-        XCTAssertTrue(FloatingUndoRedoVisibility.isShown(isPhone: true, isCompactWidth: true, isEditing: true, isKeyboardShown: false,
-                                                         canUndo: true, canRedo: false))
-        XCTAssertFalse(FloatingUndoRedoVisibility.isShown(isPhone: true, isCompactWidth: true, isEditing: true, isKeyboardShown: true,
-                                                          canUndo: true, canRedo: true), "With the keyboard up they are in its bar.")
-        XCTAssertFalse(FloatingUndoRedoVisibility.isShown(isPhone: true, isCompactWidth: true, isEditing: false, isKeyboardShown: false,
-                                                          canUndo: true, canRedo: true), "Reading edits nothing.")
-        XCTAssertFalse(FloatingUndoRedoVisibility.isShown(isPhone: true, isCompactWidth: true, isEditing: true, isKeyboardShown: false,
-                                                          canUndo: false, canRedo: false), "Nothing to undo: nothing shown.")
-        XCTAssertFalse(FloatingUndoRedoVisibility.isShown(isPhone: false, isCompactWidth: true, isEditing: true, isKeyboardShown: false,
-                                                          canUndo: true, canRedo: true), "The iPad keeps them in its toolbar.")
-    }
-
     // MARK: Templates
 
     func testInsertingATemplateWhileReadingSwitchesTheNoteToEditing() async throws {

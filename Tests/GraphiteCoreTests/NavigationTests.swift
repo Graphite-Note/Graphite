@@ -57,6 +57,42 @@ final class NavigationTests: XCTestCase {
         XCTAssertTrue(history.canGoBack && history.canGoForward)
     }
 
+    func testThePhonesBackStopsAtTheDocumentOpenedFromTheFileList() throws {
+        var history = NavigationHistory()
+        for name in ["A.md", "B.md"] { history.visit(try VaultPath(name)) }
+        XCTAssertEqual(history.stepsBackToFileListOpening, 1, "Unmarked, the whole history is the way back.")
+        // The list in front again (a tag's search), then C chosen there, then a link to D.
+        history.visit(try VaultPath("C.md"))
+        history.markCurrentAsOpenedFromFileList()
+        XCTAssertEqual(history.stepsBackToFileListOpening, 0, "Back from C goes to the list, not to B.")
+        XCTAssertTrue(history.canGoBack, "The iPad's and the Mac's Back keep the whole history.")
+        history.visit(try VaultPath("D.md"))
+        XCTAssertEqual(history.stepsBackToFileListOpening, 1)
+        XCTAssertEqual(history.fileListOpeningIndex, 2)
+        // Back past C (the palette's Go Back): Back goes from there to the list.
+        _ = history.move(steps: -2)
+        XCTAssertEqual(history.current?.name, "B.md")
+        XCTAssertEqual(history.stepsBackToFileListOpening, 0)
+        _ = history.goForward()
+        XCTAssertEqual(history.stepsBackToFileListOpening, 1, "Forward again, C is one step back.")
+    }
+
+    func testTheDocumentOpenedFromTheFileListFollowsRemovalsAndTrimming() throws {
+        var history = NavigationHistory()
+        for name in ["A.md", "B.md", "C.md", "D.md"] { history.visit(try VaultPath(name)) }
+        _ = history.move(steps: -2)
+        history.markCurrentAsOpenedFromFileList() // B
+        _ = history.move(steps: 2) // D
+        history.remove(inside: try VaultPath("A.md"))
+        XCTAssertEqual(history.entries[history.fileListOpeningIndex].name, "B.md", "An entry before it goes: the index follows B.")
+        history.remove(inside: try VaultPath("B.md"))
+        XCTAssertEqual(history.entries[history.fileListOpeningIndex].name, "C.md", "B goes: the first note kept after it takes its place.")
+        XCTAssertEqual(history.stepsBackToFileListOpening, 1)
+        for index in 0..<NavigationHistory.maximumEntryCount { history.visit(try VaultPath("Note \(index).md")) }
+        XCTAssertEqual(history.entries.count, NavigationHistory.maximumEntryCount)
+        XCTAssertEqual(history.fileListOpeningIndex, 0, "Dropped from the front, it stops at the oldest entry kept.")
+    }
+
     func testRecentFilesKeepNewestFirstWithoutRepeats() throws {
         var recent = RecentFiles()
         for name in ["A.md", "B.md", "A.md"] { recent.record(try VaultPath(name)) }

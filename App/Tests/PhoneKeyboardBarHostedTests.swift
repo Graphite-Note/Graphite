@@ -49,6 +49,9 @@ final class PhoneKeyboardBarHostedTests: XCTestCase {
             XCTAssertGreaterThan(hideFrame.minX, barFrame.maxX, "Hide Keyboard stands apart from the capsule.")
             let hideKeyboard = try button("Hide Keyboard", in: bar)
             XCTAssertTrue(hideKeyboard.isDescendant(of: bar.hideKeyboardGlass))
+            XCTAssertEqual(hideKeyboard.configuration?.image?.isSymbolImage, true)
+            XCTAssertEqual(hideKeyboard.configuration?.image?.description.contains("keyboard.chevron.compact.down"), true,
+                           "Hide Keyboard is the system's keyboard-down symbol, not an ×.")
             for view in bar.buttonRow.arrangedSubviews {
                 let frame = view.convert(view.bounds, to: bar)
                 XCTAssertGreaterThanOrEqual(frame.width, 40, "\(view.accessibilityLabel ?? ""): a whole button.")
