@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-04 00:38
+
+- Fixed [iPad]: Undo after erasing part of the ink on a PDF page with the pixel eraser no longer says "The ink on this page changed in a way this step does not know", also after switching tabs or scrolling away.
+
 ### 2026-12-03 21:30
 
 - Added [iPhone]: A Capture button on the Daily Notes tab adds a line to today's note without opening it, and an Add to Today's Note shortcut (Action Button, Lock Screen, Siri) does the same.
