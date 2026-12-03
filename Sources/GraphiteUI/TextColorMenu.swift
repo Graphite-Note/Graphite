@@ -38,7 +38,7 @@ enum TextColorMenu {
     /// none of the colours, Add to Favorites with that colour's swatch; then Remove Color, faded while the text has none.
     static func elements(colors: [PaletteColor], checkedHex: String?, appliedHex: String?, actions: Actions) -> [UIMenuElement] {
         let colorActions: [UIMenuElement] = colors.map { color in
-            UIAction(title: color.name.capitalized, image: swatch(hex: color.hex), state: sameColor(color.hex, checkedHex) ? .on : .off) { _ in
+            UIAction(title: color.displayName, image: swatch(hex: color.hex), state: sameColor(color.hex, checkedHex) ? .on : .off) { _ in
                 actions.apply(color.hex)
             }
         }
@@ -65,10 +65,7 @@ enum TextColorMenu {
         return canonical == TextColorMarkup.canonicalHex(otherHex)
     }
 
-    static func swatch(hex: String) -> UIImage? {
-        let color = ThemeColor(hex: hex).map(NoteThemeStyle.platformColor) ?? .label
-        return UIImage(systemName: "circle.fill")?.withTintColor(color, renderingMode: .alwaysOriginal)
-    }
+    static func swatch(hex: String) -> UIImage? { ColorSwatch.uiImage(hex: hex) }
 }
 
 /// The system colour picker for a text colour, as a sheet over the note at full height (at half height its last row was cut
@@ -89,7 +86,7 @@ final class TextColorPicker: NSObject, UIColorPickerViewControllerDelegate, UIAd
         guard var presenter = view.window?.rootViewController else { return }
         while let presented = presenter.presentedViewController { presenter = presented }
         let picker = UIColorPickerViewController()
-        picker.title = "Text Colour"
+        picker.title = "Text Color"
         picker.supportsAlpha = false
         if let startingHex, let color = UIColor(graphiteHex: startingHex) { picker.selectedColor = color }
         picker.delegate = self

@@ -164,7 +164,7 @@ struct VaultManagerView: View {
             .padding(.top, 4)
         }
         .frame(maxWidth: .infinity)
-        .welcomeTour(isPresented: $showsWelcomeTour)
+        .welcomeTour(isPresented: $showsWelcomeTour, vaultActions: workspace.welcomeTourVaultActions)
         .guide(isPresented: $showsGuide)
     }
 
@@ -190,6 +190,7 @@ struct VaultManagerView: View {
             }
         }
         Section {
+            GuideVaultButton(title: "Try the Guide Vault", note: nil, fillsWidth: true) { if isPresentedAsSheet { dismiss() } }
             Button { showsNewVaultForm = true } label: {
                 VaultActionLabel(title: "Create New Vault", detail: "Start a vault in a new, empty folder.", systemImage: "plus.rectangle.on.folder")
             }
@@ -284,7 +285,7 @@ private struct VaultActionLabel: View {
 }
 
 /// Names a new vault and chooses where its folder goes.
-private struct NewVaultForm: View {
+struct NewVaultForm: View {
     @Bindable var workspace: WorkspaceModel
     let didCreate: () -> Void
     @Environment(\.dismiss) private var dismiss
@@ -301,11 +302,15 @@ private struct NewVaultForm: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Vault name", text: $name)
+                    TextField("Vault name", text: $name, prompt: Text("My Notes"))
+                        .accessibilityLabel("Vault name")
                         #if canImport(UIKit)
                         .textInputAutocapitalization(.words)
                         #endif
                         .onSubmit(create)
+                } header: {
+                    // A visible label: the placeholder alone went away as soon as a letter was typed.
+                    Text("Name")
                 } footer: {
                     Text("A vault is an ordinary folder. Graphite creates an empty folder with this name.")
                 }

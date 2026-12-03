@@ -35,10 +35,10 @@ final class PhoneKeyboardPanelLookHostedTests: XCTestCase {
         host.setNote("Some words here", cursorAfter: "Some wo")
         bar.togglePanel(.format)
         let panel = try XCTUnwrap(bar.panels?.formatPanel)
-        let textColour = try host.key("Text Colour", in: panel)
+        let textColour = try host.key("Text Color", in: panel)
         XCTAssertTrue(textColour.isEnabled)
         XCTAssertFalse(textColour.isSelected)
-        XCTAssertEqual(try host.key("Text Colour Choice", in: panel).accessibilityValue, "Red", "The palette's first colour until another is chosen.")
+        XCTAssertEqual(try host.key("Text Color Choice", in: panel).accessibilityValue, "Red", "The palette's first colour until another is chosen.")
 
         textColour.sendActions(for: .primaryActionTriggered)
         XCTAssertEqual(host.noteText, "Some ~={#e93147}words=~ here", "The word at the cursor, in the Colors syntax.")
@@ -46,10 +46,10 @@ final class PhoneKeyboardPanelLookHostedTests: XCTestCase {
 
         bar.applyTextColor(hex: blue.hex)
         XCTAssertEqual(host.noteText, "Some ~={#086ddd}words=~ here", "Another colour from the menu recolours the word without nesting.")
-        XCTAssertEqual(try host.key("Text Colour Choice", in: panel).accessibilityValue, "Blue")
+        XCTAssertEqual(try host.key("Text Color Choice", in: panel).accessibilityValue, "Blue")
         bar.applyTextColor(hex: "#3a7bd5")
         XCTAssertEqual(host.noteText, "Some ~={#3a7bd5}words=~ here", "A colour picked with Other Color…, kept as its hex.")
-        XCTAssertEqual(try host.key("Text Colour Choice", in: panel).accessibilityValue, "Custom", "The key writes the colour picked.")
+        XCTAssertEqual(try host.key("Text Color Choice", in: panel).accessibilityValue, "Blue", "The key writes the colour picked, named by its hue.")
         bar.applyTextColor(hex: blue.hex)
 
         textColour.sendActions(for: .primaryActionTriggered)
@@ -90,8 +90,8 @@ final class PhoneKeyboardPanelLookHostedTests: XCTestCase {
         let bar = try host.showBar()
         bar.togglePanel(.format)
         let panel = try XCTUnwrap(bar.panels?.formatPanel)
-        XCTAssertFalse(try host.key("Text Colour", in: panel).isEnabled)
-        XCTAssertFalse(try host.key("Text Colour Choice", in: panel).isEnabled)
+        XCTAssertFalse(try host.key("Text Color", in: panel).isEnabled)
+        XCTAssertFalse(try host.key("Text Color Choice", in: panel).isEnabled)
         XCTAssertTrue(try host.key("Highlight", in: panel).isEnabled, "Highlight needs no colour.")
     }
 

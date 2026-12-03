@@ -1104,7 +1104,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             case .heading, .wrap, .bulletList, .numberedList, .task, .indent, .outdent,
                  .insertWikilink, .insertTag, .insertMarkdownLink, .insertTable, .insertBase, .lineBreakInItem,
                  .quote, .insertCodeBlock, .insertCallout, .insertMathBlock, .insertEmbedBlock, .insertEmbed, .insertFootnote, .deleteBlock, .deleteSelection,
-                 .textColor:
+                 .textColor, .insertMath:
                 guard let edit = MarkdownEditing.edit(for: command, in: currentSource(of: textView), selection: textView.selectedRange(),
                                                       indentUnit: configuration.editingBehavior.indentUnit, tabSize: configuration.editingBehavior.tabSize) else { return false }
                 perform(edit, in: textView)

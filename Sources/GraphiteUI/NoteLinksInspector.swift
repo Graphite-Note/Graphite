@@ -119,7 +119,8 @@ struct NoteLinksInspector: View {
     var body: some View {
         VStack(spacing: 0) {
             if availablePanels.isEmpty {
-                ContentUnavailableView("No Panels", systemImage: "sidebar.right", description: Text("Turn on Outline, Backlinks, Outgoing Links, or Tags View in Settings › Core Plugins."))
+                ContentUnavailableView("No Panels", systemImage: "sidebar.right",
+                                       description: Text("Turn on Outline, Backlinks, Outgoing Links, or Tags View in \(SettingsDevice.corePluginsPath)."))
             } else if isPhone {
                 NoteLinksInspectorPhoneTabs(panels: availablePanels, selection: $selectedPanel) { dismiss() }
                 panelBody

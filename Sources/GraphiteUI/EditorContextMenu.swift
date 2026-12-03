@@ -58,10 +58,17 @@ struct EditorContextMenuEntry {
     let title: String
     let systemImage: String?
     let content: Content
+    /// The hex of a color entry, drawn as a swatch before its name, as the Aa panel's color menu draws it (`TextColorMenu`).
+    var swatchHex: String?
 
     static func action(_ title: String, _ systemImage: String? = nil, isEnabled: Bool = true,
                        perform: @escaping @MainActor () -> Void) -> EditorContextMenuEntry {
         EditorContextMenuEntry(title: title, systemImage: systemImage, content: .action(isEnabled: isEnabled, perform: perform))
+    }
+
+    /// A color of the palette: its name in title case with its swatch, which `insertColor` colors the text with.
+    static func color(_ color: PaletteColor, perform: @escaping @MainActor () -> Void) -> EditorContextMenuEntry {
+        EditorContextMenuEntry(title: color.displayName, systemImage: nil, content: .action(isEnabled: true, perform: perform), swatchHex: color.hex)
     }
 
     static func submenu(_ title: String, _ systemImage: String, _ entries: [EditorContextMenuEntry]) -> EditorContextMenuEntry {
@@ -173,7 +180,7 @@ enum EditorContextMenuContent {
     private static func colorMenu(colors: [PaletteColor], actions: EditorContextMenuActions, checksColorRemoval: Bool) -> EditorContextMenuEntry {
         let paletteHexByName = Dictionary(colors.map { color in (color.name, color.hex) }, uniquingKeysWith: { firstHex, _ in firstHex })
         let colorEntries: [EditorContextMenuEntry] = colors.map { color in
-            .action(color.name) { actions.insertColor(color.hex, color.name) }
+            .color(color) { actions.insertColor(color.hex, color.name) }
         }
         guard checksColorRemoval else { return .submenu("Color", "paintpalette", colorEntries) }
         let noteState = actions.noteState()
@@ -221,7 +228,7 @@ enum EditorContextMenuContent {
 
     private static func insertEntries(actions: EditorContextMenuActions, editorActions: EditorActions) -> [EditorContextMenuEntry] {
         let blockEntries: [EditorContextMenuEntry] = [
-            .action("Table", "tablecells") { actions.insertBlock(tableBlock) },
+            .action(NoteAddMenuEntry.table.insertMenuTitle, "tablecells") { actions.insertBlock(tableBlock) },
             .action("Callout", "text.bubble") { actions.insertBlock(calloutBlock) },
             .action("Code Block", "curlybraces") { actions.insertBlock(codeBlock) },
             .action("Math Block", "function") { actions.insertBlock(mathBlock) },
@@ -229,17 +236,28 @@ enum EditorContextMenuContent {
             .action("Horizontal Rule", "minus") { actions.insertBlock(horizontalRule) },
             .action("Tag", "number") { actions.run(.insertTag) },
         ]
-        + (actions.offersBase ? [EditorContextMenuEntry.action("Base", "tablecells.badge.ellipsis") { actions.insertBlock(baseBlock) }] : [])
+        + (actions.offersBase
+           ? [EditorContextMenuEntry.action(NoteAddMenuEntry.base.insertMenuTitle, "tablecells.badge.ellipsis") { actions.insertBlock(baseBlock) }] : [])
         var attachmentEntries: [EditorContextMenuEntry] = [
-            .action("Link to Note…", "link") { actions.linkToNote() },
+            .action(NoteAddMenuEntry.linkToNote.insertMenuTitle, "link") { actions.linkToNote() },
             .action("Embed", "rectangle.on.rectangle") { actions.insertBlock(embedBlock) },
         ]
-        if let choosePhoto = editorActions.choosePhoto { attachmentEntries.append(.action("Photo Library…", "photo.on.rectangle") { choosePhoto() }) }
-        if let takePhoto = editorActions.takePhoto { attachmentEntries.append(.action("Take Photo…", "camera") { takePhoto() }) }
-        if let scanDocument = editorActions.scanDocument { attachmentEntries.append(.action("Scan Document…", "doc.viewfinder") { scanDocument() }) }
-        if let attach = editorActions.attach { attachmentEntries.append(.action("Attachment…", "doc.badge.plus") { attach() }) }
+        if let choosePhoto = editorActions.choosePhoto {
+            attachmentEntries.append(.action(NoteAddMenuEntry.photos.insertMenuTitle, "photo.on.rectangle") { choosePhoto() })
+        }
+        if let takePhoto = editorActions.takePhoto {
+            attachmentEntries.append(.action(NoteAddMenuEntry.takePhoto.insertMenuTitle, "camera") { takePhoto() })
+        }
+        if let scanDocument = editorActions.scanDocument {
+            attachmentEntries.append(.action(NoteAddMenuEntry.scanDocument.insertMenuTitle, "doc.viewfinder") { scanDocument() })
+        }
+        if let attach = editorActions.attach {
+            attachmentEntries.append(.action(NoteAddMenuEntry.files.insertMenuTitle, "doc.badge.plus") { attach() })
+        }
         if let newNotebook = editorActions.newNotebook { attachmentEntries.append(.action("New Notebook…", "book.closed") { newNotebook() }) }
-        if let draw = editorActions.draw { attachmentEntries.append(.action("Draw", "pencil.tip.crop.circle.badge.plus") { draw() }) }
+        if let draw = editorActions.draw {
+            attachmentEntries.append(.action(NoteAddMenuEntry.drawing.insertMenuTitle, "pencil.tip.crop.circle.badge.plus") { draw() })
+        }
         if let template = actions.template { attachmentEntries.append(.action("Template…", "doc.on.doc") { template() }) }
         return [.group(blockEntries), .group(attachmentEntries)]
     }
@@ -482,6 +500,7 @@ extension NSMenu {
             item = NSMenuItem()
         }
         if let systemImage = entry.systemImage { item.image = NSImage(systemSymbolName: systemImage, accessibilityDescription: entry.title) }
+        if let swatchHex = entry.swatchHex { item.image = ColorSwatch.nsImage(hex: swatchHex) }
         return item
     }
 }

@@ -161,7 +161,7 @@ extension PhoneKeyboardBar {
         let palette = textColors
         guard !palette.isEmpty else { return nil }
         if let chosenTextColorHex {
-            return palette.first { color in TextColorMenu.sameColor(color.hex, chosenTextColorHex) } ?? PaletteColor(name: "Custom", hex: chosenTextColorHex)
+            return palette.first { color in TextColorMenu.sameColor(color.hex, chosenTextColorHex) } ?? PaletteColor(name: "", hex: chosenTextColorHex)
         }
         return palette.first
     }

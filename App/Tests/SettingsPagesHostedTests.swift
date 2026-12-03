@@ -111,7 +111,7 @@ final class SettingsPagesHostedTests: SettingsHostedTestCase {
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(try makeVault())
         let corePlugins = try phoneWidthSettings(of: workspace)
-        try await open("Core Plugins", in: corePlugins)
+        try await open(SettingsDevice.current.corePluginsName, in: corePlugins)
         _ = try await elementScrolling(in: corePlugins, "a summary naming the Links and Outline sheet") { object in
             self.texts(of: object).contains { text in text.contains("in the Links and Outline sheet") }
         }

@@ -118,7 +118,8 @@ struct PhoneBottomBar: View {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 17, weight: .medium))
                         .foregroundStyle(.secondary)
-                    Text("Find")
+                    // What it finds: a note by its name, or a command after ">", as the field of the file list says it searches notes.
+                    Text("Find Note")
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                     Spacer(minLength: 0)
@@ -128,10 +129,10 @@ struct PhoneBottomBar: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Find")
-            .accessibilityHint("Finds a note. Type > for commands")
+            .accessibilityLabel("Find Note")
+            .accessibilityHint("Finds a note by its name. Type > for commands")
             .accessibilityIdentifier("phoneBottomBarFind")
-            .accessibilityShowsLargeContentViewer { Label("Find", systemImage: "magnifyingglass") }
+            .accessibilityShowsLargeContentViewer { Label("Find Note", systemImage: "magnifyingglass") }
             if tabCount > 1 {
                 Button(action: actions.showTabs) {
                     TabCountLabel(count: tabCount)

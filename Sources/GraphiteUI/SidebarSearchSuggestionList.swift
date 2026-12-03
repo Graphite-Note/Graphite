@@ -41,7 +41,7 @@ struct SidebarSearchSuggestionList: View {
         if currentPlan.offersOperatorList {
             // A plain button would close the suggestions; a completion keeps them open, and the sidebar reads its text as the
             // choice to open or close the operators (`SearchSuggestionPlan.operatorListToggleText`).
-            Label(isOperatorListOpen ? "Hide Search Operators" : "Search Operators…",
+            Label(isOperatorListOpen ? "Hide Search Options" : "Search Options…",
                   systemImage: isOperatorListOpen ? "chevron.up" : "slider.horizontal.3")
                 .foregroundStyle(.secondary)
                 .searchCompletion(SearchSuggestionPlan.operatorListToggleText)

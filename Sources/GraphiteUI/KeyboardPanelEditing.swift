@@ -29,6 +29,7 @@ extension MarkdownEditing {
             return MarkdownTextEdit(range: selection, replacement: "![[" + selected + "]]",
                                     selectionAfter: NSRange(location: selection.location + 3 + selected.utf16.count, length: 0))
         case .insertFootnote: return insertingFootnote(in: text, selection: selection)
+        case .insertMath(let symbol): return symbol.edit(in: text, selection: selection)
         case .deleteBlock: return deletingBlock(at: selection, in: text)
         case .deleteSelection: return deletingSelection(selection, in: text)
         case .textColor(let hex, let paletteHexByName):

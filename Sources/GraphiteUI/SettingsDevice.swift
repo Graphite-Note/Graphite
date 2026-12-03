@@ -37,6 +37,13 @@ enum SettingsDevice {
         self == .phone ? phoneText : otherText
     }
 
+    /// What Settings calls the switches for Graphite's features: Obsidian's term on the iPad and the Mac, and on a phone the plain
+    /// word for what they are, a person who never used Obsidian not knowing what a plugin is (the iPhone review of 2026-12-03).
+    var corePluginsName: String { self == .phone ? "Features" : "Core Plugins" }
+
+    /// "Settings › Features" or "Settings › Core Plugins": how a message sends a person to the switches.
+    @MainActor static var corePluginsPath: String { "Settings › " + current.corePluginsName }
+
     /// The one line a phone's Settings says where a setting is kept in the vault, for Obsidian to read too.
     static let sharedWithObsidian = "Shared with Obsidian."
 

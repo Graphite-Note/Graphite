@@ -28,6 +28,9 @@ struct PhoneFrequentSettingsSection: View {
             if let textSize { textSizeRow(textSize) }
             AppearanceModePicker(selection: $appearanceMode)
             NoteOpeningViewPicker(selection: $noteOpeningView)
+        } footer: {
+            // Live Preview and Source are Obsidian's words, which a first-time reader of this row has not met.
+            Text(NoteOpeningViewPicker.explanation)
         }
     }
 
@@ -60,6 +63,10 @@ struct AppearanceModePicker: View {
 /// view's memory as three settings. A note switched to another view still opens in the view it was left in.
 struct NoteOpeningViewPicker: View {
     @Binding var selection: NoteViewMode
+
+    /// What the three views are, in plain words, for the footer under the picker.
+    static let explanation = "Reading shows the finished note. Live Preview shows it as you write, with bold text and lists drawn. "
+        + "Source shows the plain text with every Markdown character."
 
     var body: some View {
         Picker("Notes Open In", selection: $selection) {

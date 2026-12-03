@@ -100,7 +100,7 @@ enum GuidePencilCopy {
         title: "Read Aloud",
         summary: "Have notes and PDFs read to you with a natural voice, each word highlighted as it is read, entirely on this device.",
         steps: [
-            GuideStep("Turn it on: Settings › Core Plugins › **Read Aloud**."),
+            GuideStep("Turn it on: Settings › Core Plugins (Features on iPhone) › **Read Aloud**."),
             GuideStep("In a note's **More** menu › **Read Aloud**: **Read Document**, **Choose Section…**, **Read Selection** or **Read From " +
                       "Here**."),
             GuideStep("In a PDF, the same menu has **Read This Page**, **Choose Page Range…** and more."),

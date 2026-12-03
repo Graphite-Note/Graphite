@@ -16,7 +16,7 @@ import UIKit
 import GraphiteCore
 
 /// The block pad, laid out as Obsidian 1.16's Markdown Gamepad on a grid of key-sized cells: the line pad on the left
-/// above the bin and selection mode, four rows of blocks in the middle, the cursor pad on the right with Delete in its
+/// above selection mode and, a key apart, the bin, four rows of blocks in the middle, the cursor pad on the right with Delete in its
 /// free corner, above Return. The left pad moves the selected lines (in a table, its row and column), the right pad the
 /// cursor; in selection mode both are soft crosses that move the selection's start and its end, and the middle offers
 /// Select Block, then Select All, and Copy.
@@ -30,7 +30,6 @@ final class KeyboardBlockPad: UIView {
     private var copyKey: KeyboardPanelKey!
     private var deleteKey: KeyboardPanelKey!
     private var returnKey: KeyboardPanelKey!
-    private var binGroup: KeyboardPanelGroup!
     private var blockKeys: [KeyboardBarBlockKind: KeyboardPanelKey] = [:]
     private var tableKeys: [TableCellCommand: UIButton] = [:]
     /// The middle's rows: the blocks, or a table's commands, one group a row.
@@ -45,8 +44,8 @@ final class KeyboardBlockPad: UIView {
             [weak self] direction in self?.leftPadMoved(direction)
         }
         cursorPad = KeyboardDirectionPad(style: .softCross, labels: Self.cursorLabels) { [weak self] direction in self?.rightPadMoved(direction) }
-        binKey = KeyboardPanelKey(.symbol("trash"), label: "Delete Block", shape: .inGroup) { [weak self] in self?.binTapped() }
-        selectionModeKey = KeyboardPanelKey(.symbol("character.textbox"), label: "Selection Mode", shape: .inGroup) { [weak self] in
+        binKey = KeyboardPanelKey(.symbol("trash"), label: "Delete Block", shape: .round) { [weak self] in self?.binTapped() }
+        selectionModeKey = KeyboardPanelKey(.symbol("character.textbox"), label: "Selection Mode", shape: .round) { [weak self] in
             self?.owner?.toggleSelectionMode()
         }
         deleteKey = KeyboardPanelKey(.symbol("delete.left"), label: "Delete", shape: .round, repeatsWhileHeld: true) { [weak self] in
@@ -55,15 +54,14 @@ final class KeyboardBlockPad: UIView {
         returnKey = KeyboardPanelKey(.symbol("return"), label: "Return", shape: .round) { [weak self] in
             self?.owner?.perform(.key(.newLine), changesText: true)
         }
-        binGroup = KeyboardPanelGroup([binKey, selectionModeKey])
         buildBlocksGrid()
         buildTableGrid()
         buildSelectionKeys()
-        for view in [linePad, cursorPad, binGroup, deleteKey, returnKey, selectBlockKey, copyKey] as [UIView] + blockGroups + tableGroups {
+        for view in [linePad, cursorPad, selectionModeKey, binKey, deleteKey, returnKey, selectBlockKey, copyKey] as [UIView] + blockGroups + tableGroups {
             view.translatesAutoresizingMaskIntoConstraints = true
             addSubview(view)
         }
-        let leading: [UIView] = [linePad, binGroup], trailing: [UIView] = [selectBlockKey, copyKey, cursorPad, deleteKey, returnKey]
+        let leading: [UIView] = [linePad, selectionModeKey, binKey], trailing: [UIView] = [selectBlockKey, copyKey, cursorPad, deleteKey, returnKey]
         accessibilityElements = leading + blockGroups + tableGroups + trailing
     }
 
@@ -238,7 +236,10 @@ final class KeyboardBlockPad: UIView {
         let padTop = (rowY(0) + rowY(2) + cell) / 2 - 1.5 * cell
         linePad.frame = CGRect(x: area.minX, y: padTop, width: 3 * cell, height: 3 * cell)
         cursorPad.frame = CGRect(x: area.maxX - 3 * cell, y: padTop, width: 3 * cell, height: 3 * cell)
-        binGroup.frame = CGRect(x: area.minX, y: rowY(3), width: 2 * cell, height: cell)
+        // Selection Mode at the line pad's first column and the bin at its last, a cell apart: the two sat side by side in
+        // one capsule, and a tap meant for Selection Mode could delete a block (the iPhone review of 2026-12-03).
+        selectionModeKey.frame = CGRect(x: area.minX, y: rowY(3), width: cell, height: cell)
+        binKey.frame = CGRect(x: area.minX + 2 * cell, y: rowY(3), width: cell, height: cell)
         deleteKey.frame = CGRect(x: area.maxX - cell, y: rowY(2), width: cell, height: cell)
         returnKey.frame = CGRect(x: area.maxX - 2.2 * cell, y: rowY(3), width: 2.2 * cell, height: cell)
         let middleX = area.midX - 1.5 * cell

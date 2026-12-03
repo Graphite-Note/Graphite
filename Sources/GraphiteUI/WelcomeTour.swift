@@ -5,8 +5,8 @@
  * Description: The welcome tour that shows once on a device, and the pictures it asks for at launch.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 02/12/2026
+ * Version: 0.8
+ * Date: 03/12/2026
  */
 
 import SwiftUI
@@ -27,6 +27,8 @@ struct FirstLaunchWelcomeTour: ViewModifier {
     /// reopens, the copy installed with the app is found (or, without it, downloaded) rather than when the tour opens
     /// and the first page waits (HUNT-270). False for a launch that hosts tests, which fetch nothing.
     var fetchesPicturesAtLaunch = false
+    /// What the iPhone's last page needs to create a vault or open a folder.
+    var vaultActions: WelcomeTourVaultActions?
     @AppStorage(WelcomeTourPreference.shownKey) private var hasBeenShown = false
     @Environment(AddOnLibrary.self) private var addOns: AddOnLibrary?
 
@@ -40,17 +42,18 @@ struct FirstLaunchWelcomeTour: ViewModifier {
             }
             .welcomeTour(isPresented: Binding(get: { isReadyToShow && !hasBeenShown }, set: { isPresented in
                 if !isPresented { hasBeenShown = true }
-            }))
+            }), vaultActions: vaultActions)
     }
 }
 
 extension View {
     /// Presents the welcome tour: over the whole screen on iPad and iPhone, so the
-    /// screenshots are large enough to read, and as a large sheet on the Mac. The iPhone shows its own pages.
-    func welcomeTour(isPresented: Binding<Bool>) -> some View {
+    /// screenshots are large enough to read, and as a large sheet on the Mac. The iPhone shows its own pages, the last of which
+    /// chooses a vault through `vaultActions`.
+    func welcomeTour(isPresented: Binding<Bool>, vaultActions: WelcomeTourVaultActions? = nil) -> some View {
         #if canImport(UIKit)
         fullScreenCover(isPresented: isPresented) {
-            WelcomeTour(pages: WelcomeTourPage.pages(for: .current))
+            WelcomeTour(pages: WelcomeTourPage.pages(for: .current), vaultActions: vaultActions)
         }
         #else
         sheet(isPresented: isPresented) {
@@ -62,11 +65,15 @@ extension View {
 }
 
 /// The welcome tour: pages that swipe sideways, with Back and Next below and page dots
-/// between them. Skip closes it from any page, and the last page's Get Started does too.
+/// between them. Skip closes it from any page, and the last page's Get Started does too. The iPhone's last page is where a
+/// vault is chosen, so while no vault is open it has no Get Started: its own buttons are the way on, and no second welcome
+/// screen follows the tour.
 struct WelcomeTour: View {
     let pages: [WelcomeTourPage]
     /// Whether the tour is laid out for a phone: dots that share the footer's width, a footer that keeps its text size.
     let isPhoneLayout: Bool
+    /// Needed by the iPhone's last page, whose buttons create a vault or open a folder; nil lays the page out without them.
+    let vaultActions: WelcomeTourVaultActions?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accent) private var accent
     @Environment(AddOnLibrary.self) private var addOns: AddOnLibrary?
@@ -74,9 +81,11 @@ struct WelcomeTour: View {
     @State private var visiblePage: WelcomeTourPage?
 
     /// - Parameter firstPage: The page shown first; the first of `pages` when nil.
-    init(pages: [WelcomeTourPage], isPhoneLayout: Bool = PencilToolbarStyle.isPhone, firstPage: WelcomeTourPage? = nil) {
+    init(pages: [WelcomeTourPage], isPhoneLayout: Bool = PencilToolbarStyle.isPhone, firstPage: WelcomeTourPage? = nil,
+         vaultActions: WelcomeTourVaultActions? = nil) {
         self.pages = pages
         self.isPhoneLayout = isPhoneLayout
+        self.vaultActions = vaultActions
         _visiblePage = State(initialValue: firstPage)
     }
 
@@ -84,6 +93,9 @@ struct WelcomeTour: View {
         visiblePage.flatMap { page in pages.firstIndex(of: page) } ?? 0
     }
     private var isOnLastPage: Bool { currentIndex == pages.count - 1 }
+    /// Whether the last page is where a vault must be chosen: a phone's tour while no vault is open, which it ends in the
+    /// page's own buttons rather than in Get Started (that would leave the tour for a welcome screen offering the same).
+    private var lastPageChoosesVault: Bool { isPhoneLayout && vaultActions.map { actions in !actions.hasOpenVault() } == true }
 
     /// Whether any of the pages shows screenshots, which come from the add-on pack.
     static func showsScreenshots(_ pages: [WelcomeTourPage]) -> Bool {
@@ -96,7 +108,7 @@ struct WelcomeTour: View {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(pages) { page in
-                        WelcomeTourPageView(content: page.content, closeTourForVault: page == pages.last ? { dismiss() } : nil)
+                        WelcomeTourPageView(content: page.content, vaultActions: vaultActions, closeTourForVault: page == pages.last ? { dismiss() } : nil)
                             .containerRelativeFrame(.horizontal)
                     }
                 }
@@ -164,7 +176,7 @@ struct WelcomeTour: View {
             Button {
                 if isOnLastPage { dismiss() } else { show(pageAt: currentIndex + 1) }
             } label: {
-                Text(isOnLastPage ? "Get Started" : "Next")
+                Text(isOnLastPage ? (isPhoneLayout ? "Done" : "Get Started") : "Next")
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .frame(minWidth: isPhoneLayout ? 64 : 72)
@@ -172,6 +184,9 @@ struct WelcomeTour: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
+            .opacity(isOnLastPage && lastPageChoosesVault ? 0 : 1)
+            .disabled(isOnLastPage && lastPageChoosesVault)
+            .accessibilityHidden(isOnLastPage && lastPageChoosesVault)
             // Laid out before the dots, so Get Started keeps its words whole (at 375 points and the largest text size the
             // dots' share cut it to "Get Start…").
             .layoutPriority(1)

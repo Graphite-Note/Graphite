@@ -58,6 +58,8 @@ enum EditorCommand {
     /// Colours the selection or the word at the cursor in a palette colour (Obsidian's Colors syntax), or takes its
     /// colour away for nil (`TextColorEditing`); the palette's names find colours written by name.
     case textColor(hex: String?, paletteHexByName: [String: String])
+    /// A maths symbol or template written as LaTeX at the cursor (the Aa panel's maths row, `MathSymbol`).
+    case insertMath(MathSymbol)
 
     static let bold = EditorCommand.wrap(opening: "**", closing: "**")
     static let italic = EditorCommand.wrap(opening: "*", closing: "*")
@@ -184,7 +186,7 @@ extension MarkdownEditing {
         case .tableCell, .removeLink:
             return contextEdit(for: command, in: text, selection: selection)
         case .quote, .insertCodeBlock, .insertCallout, .insertMathBlock, .insertEmbedBlock, .insertEmbed, .insertFootnote, .deleteBlock, .deleteSelection,
-             .textColor:
+             .textColor, .insertMath:
             return panelEdit(for: command, in: text, selection: selection)
         case .undo, .redo, .attach, .draw, .find, .findAndReplace, .dismissKeyboard, .followLink, .toggleFold, .key:
             return nil

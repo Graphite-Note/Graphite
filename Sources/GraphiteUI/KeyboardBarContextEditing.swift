@@ -91,7 +91,7 @@ extension MarkdownEditing {
         case .undo, .redo, .heading, .wrap, .bulletList, .numberedList, .task, .indent, .outdent, .moveLinesUp, .moveLinesDown,
              .lineBreakInItem, .insertWikilink, .insertTag, .insertMarkdownLink, .insertTable, .insertBase, .attach, .draw, .find, .findAndReplace,
              .dismissKeyboard, .followLink, .quote, .insertCodeBlock, .insertCallout, .insertMathBlock, .insertEmbedBlock, .insertEmbed,
-             .insertFootnote, .toggleFold, .deleteBlock, .deleteSelection, .key, .textColor:
+             .insertFootnote, .toggleFold, .deleteBlock, .deleteSelection, .key, .textColor, .insertMath:
             return nil
         }
     }
