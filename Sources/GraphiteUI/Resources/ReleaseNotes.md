@@ -8,6 +8,18 @@
 - Changed [iPhone]: Back goes to the previous note, and is hidden when there is none. Holding it lists the earlier notes and a Forward section.
 - Changed [iPhone]: The welcome tour's first page says what Graphite is: plain files, no account, open source.
 - Fixed: Opening and leaving notes no longer stalls while iCloud syncs many files.
+- Changed [iPad]: The note's view is chosen with Reading, Live Preview and Source buttons in the window bar, as on the iPhone; the pencil now means ink only.
+- Changed [iPad]: Taps on task boxes, links and fold arrows reach as far as a fingertip; the Pencil and the pointer stay exact.
+- Changed [iPad]: Deleting from the sidebar no longer asks first when Undo can bring the file back; an Undo bar shows at the bottom of the sidebar.
+- Added [iPad]: Select in the sidebar's menu moves or deletes several files with one Undo, and sidebar rows swipe like the iPhone's.
+- Added [iPad]: A long press on a file, a tab or a link shows the note above its menu.
+- Added [iPad]: Tap with two fingers to undo and three to redo on PDFs, notebooks and drawings (Settings › Drawings).
+- Added [iPad]: Snaps are felt in the Apple Pencil Pro.
+- Added [iPad]: The divider between two panes lands on a third, a half or two thirds, or closes a side when flung.
+- Added [iPad]: One-time hints for the Pencil, PDFs, links under a pointer and keyboard shortcuts (Settings › About › Show Hints Again).
+- Changed [iPad]: Pictures open in the iPhone's gallery.
+- Fixed [iPad]: Tabs are buttons for VoiceOver and the pointer, and notes offer Headings and Links rotors.
+- Fixed: The Undo button of the file Undo bar is easier to hit.
 
 ### 2026-12-04 00:38
 
