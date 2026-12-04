@@ -7,6 +7,9 @@
 - Fixed [iPad]: ⌘Z and ⇧⌘Z on a keyboard undo and redo moving, renaming and deleting files.
 - Fixed [iPad]: Moving or deleting several files in the library is one Undo.
 - Changed [iPad]: A canvas's edit button shows a hand on a board, so the pencil means ink only.
+- Changed: List or Library is chosen in Settings › Appearance › Show Files As; the switch is gone from the sidebar and the library's top row.
+- Changed [iPad]: New and Graph View sit beside the sidebar's tabs, one tap away instead of behind •••.
+- Changed [iPad]: The file's name sits at the start of the window bar in Reading, Live Preview and Source alike.
 
 ### 2026-12-04 01:34
 
