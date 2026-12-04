@@ -3,11 +3,12 @@
  * --------------------------
  * Layer: UI
  * Description: The documents area: one group of tabs or two, side by side or one above the other, with a divider
- *              that can be dragged or held on a display's fold, each side's tab bar, and the document of its active tab.
+ *              that can be dragged, flicked to a third, a half or two thirds, or held on a display's fold, each side's
+ *              tab bar, and the document of its active tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.55
- * Date: 03/12/2026
+ * Version: 0.56
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -94,9 +95,10 @@ struct WorkspacePanes: View {
                             .frame(width: direction == .sideBySide ? firstSideLength : nil,
                                    height: direction == .aboveAndBelow ? firstSideLength : nil)
                         SplitDivider(direction: direction, fraction: fraction, isHeldByFold: foldFraction != nil) { translation in
-                            _ = dividerDrag.change(translation: translation, availableLength: availableLength, layoutFraction: workspace.layout.splitFraction)
-                        } endDrag: {
-                            if let draggedFraction = dividerDrag.end() { workspace.layout.splitFraction = draggedFraction }
+                            _ = dividerDrag.change(translation: translation, availableLength: availableLength, layoutFraction: workspace.layout.splitFraction,
+                                                   overshoot: .current)
+                        } endDrag: { velocity in
+                            releaseDivider(velocity: velocity, availableLength: availableLength, groups: groups)
                         } setFraction: { fraction in
                             workspace.layout.splitFraction = fraction
                         }
@@ -110,6 +112,39 @@ struct WorkspacePanes: View {
         } else {
             pane(for: workspace.layout.focusedGroup)
         }
+    }
+
+    /// Lets go of the divider. On the iPad and the iPhone it lands, with the finger's speed, on the nearest of a third, a
+    /// half and two thirds of where the finger was taking it, or closes the side it was pulled over and flicked past
+    /// (`SplitDividerRelease`); the Mac keeps it where the pointer let go.
+    private func releaseDivider(velocity: CGFloat, availableLength: CGFloat, groups: [TabGroup]) {
+        #if canImport(UIKit)
+        guard let releasedFraction = dividerDrag.fraction, groups.count > 1 else {
+            _ = dividerDrag.end()
+            return
+        }
+        let length = Double(availableLength), speed = Double(velocity)
+        switch SplitDividerRelease.decide(releasedAt: releasedFraction, velocityPointsPerSecond: speed, availableLength: length,
+                                          allowedRange: TabLayout.splitFractionRange) {
+        case .settle(let restingFraction):
+            let springVelocity = SplitDividerRelease.springVelocity(from: releasedFraction, to: restingFraction,
+                                                                    velocityPointsPerSecond: speed, availableLength: length)
+            withAnimation(GraphiteMotion.thrown(relativeVelocity: springVelocity)) {
+                _ = dividerDrag.end()
+                workspace.layout.splitFraction = restingFraction
+            }
+        case .close(let side):
+            // The divider stays where it was let go while the side saves its tabs; a side whose tabs cannot be saved
+            // stays open, and the divider goes back.
+            let closingGroupID = side == .first ? groups[0].id : groups[1].id
+            Task {
+                await workspace.closeGroup(closingGroupID)
+                withAnimation(GraphiteMotion.animation(for: .thrown)) { _ = dividerDrag.end() }
+            }
+        }
+        #else
+        if let draggedFraction = dividerDrag.end() { workspace.layout.splitFraction = draggedFraction }
+        #endif
     }
 
     private func pane(for group: TabGroup) -> some View {
@@ -260,6 +295,7 @@ private struct TabBar: View {
 
     @State private var isDropTargeted = false
     @Environment(\.accent) private var accent
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.showTabOverview) private var showTabOverview
     @Environment(LibraryModel.self) private var library: LibraryModel?
     private var layout: TabLayout { workspace.layout }
@@ -336,11 +372,14 @@ private struct TabBar: View {
                 HStack(spacing: 2) {
                     ForEach(Array(group.tabs.enumerated()), id: \.element.id) { position, tab in
                         TabItem(tab: tab, title: workspace.title(ofTab: tab), isActive: tab.id == group.activeTabID && !isLibraryHomeShown,
-                                marksFocus: isFocused && showsBothGroups,
+                                marksFocus: isFocused && showsBothGroups, position: position, count: group.tabs.count,
                                 activate: { library?.leaveHome(); workspace.activateTab(tab.id) },
                                 close: { Task { await workspace.closeTab(tab.id) } },
                                 maximumWidth: 220)
-                            .contextMenu { tabMenu(for: tab) }
+                            .tabContextMenu { tabMenu(for: tab) } preview: {
+                                TabFilePreview(title: workspace.title(ofTab: tab), path: tab.path,
+                                               reading: { [workspace, dynamicTypeSize] in workspace.linkPreviewReading(at: dynamicTypeSize) })
+                            }
                             .draggable(TabTransfer(tab: tab, vaultIdentifier: workspace.currentVaultIdentifier), contentType: .graphiteTab,
                                        opening: tab.path.map { path in .showing(path, inVault: workspace.currentVaultIdentifier) }) {
                                 Label(workspace.title(ofTab: tab), systemImage: tab.path.map { path in DocumentKind(path: path).systemImage } ?? "doc")
@@ -469,100 +508,6 @@ private struct TabBar: View {
     }
 }
 
-/// A tab as Minimal draws one: the name alone, muted until it is the tab in use, which
-/// takes full strength text and a faint fill. Notes, which most tabs show, go without an
-/// icon; other files keep a small one. The close button shows on the tab in use and under
-/// the pointer, and keeps its room on the others so a tab does not change width when it
-/// is chosen; by touch every tab shows it. Every tab can be closed from its menu and by VoiceOver.
-private struct TabItem: View {
-    let tab: WorkspaceTab
-    let title: String
-    let isActive: Bool
-    /// Marks the active tab of the focused side when both sides are shown.
-    let marksFocus: Bool
-    let activate: () -> Void
-    let close: () -> Void
-    /// The widest the tab grows; beside the Pencil tools, what their tab area shows, so a
-    /// long name ends with an ellipsis and keeps its close button instead of being cut off.
-    var maximumWidth: CGFloat = 220
-    @Environment(\.accent) private var accent
-    @Environment(\.noteIcons) private var noteIcons
-    @State private var isPointerOver = false
-
-    private var kindSymbol: String? {
-        guard let path = tab.path else { return nil }
-        let kind = DocumentKind(path: path)
-        return kind == .markdown ? nil : kind.systemImage
-    }
-
-    /// By touch there is no pointer to hover, so every tab shows its close button, quieter on the ones not in use;
-    /// a long press for the menu collides with the drag that lifts the tab (HUNT-288). On the Mac, the tab in use
-    /// and the one under the pointer show it.
-    private var showsCloseButton: Bool {
-        #if os(iOS)
-        true
-        #else
-        isActive || isPointerOver
-        #endif
-    }
-    private var closeButtonOpacity: Double { isActive || isPointerOver ? 1 : 0.55 }
-
-    var body: some View {
-        HStack(spacing: 6) {
-            if let noteIcon = tab.path.flatMap({ path in noteIcons?.icon(of: path) }) {
-                NoteIconImage(icon: noteIcon, pointSize: 12)
-            } else if let kindSymbol {
-                Image(systemName: kindSymbol)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
-            }
-            Text(title)
-                .interfaceFont(.subheadline)
-                .fontWeight(isActive ? .medium : .regular)
-                .foregroundStyle(isActive ? .primary : .secondary)
-                .lineLimit(1)
-            if tab.isPinned {
-                Image(systemName: "pin.fill")
-                    .font(.system(size: 9))
-                    .foregroundStyle(.tertiary)
-                    .accessibilityLabel("Pinned")
-            } else {
-                Button(action: close) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 9, weight: .semibold))
-                        .frame(width: 28, height: 28)
-                        // 44 points to touch, as the bar's other buttons.
-                        .contentShape(Rectangle().inset(by: -8))
-                }
-                .buttonStyle(.borderless)
-                .tint(.secondary)
-                .opacity(showsCloseButton ? closeButtonOpacity : 0)
-                .allowsHitTesting(showsCloseButton)
-                .accessibilityHidden(!showsCloseButton)
-                .accessibilityLabel("Close \(title)")
-            }
-        }
-        .padding(.leading, 12).padding(.trailing, tab.isPinned ? 12 : 2)
-        .frame(minWidth: min(88, maximumWidth), maxWidth: maximumWidth, minHeight: 32)
-        .background(isActive ? GraphiteChrome.selectedFill : Color.clear,
-                    in: RoundedRectangle(cornerRadius: GraphiteChrome.cornerRadius, style: .continuous))
-        .overlay(alignment: .bottom) {
-            if isActive && marksFocus {
-                Capsule().fill(accent).frame(height: 2).padding(.horizontal, 12)
-            }
-        }
-        .contentShape(RoundedRectangle(cornerRadius: GraphiteChrome.cornerRadius, style: .continuous))
-        .onTapGesture(perform: activate)
-        .onHover { isOver in isPointerOver = isOver }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
-        // The tap gesture gives the combined element no action of its own: without this, VoiceOver's press on the Mac
-        // (AXPress) left the tab unchosen (HUNT-393).
-        .accessibilityAction { activate() }
-        .accessibilityAction(named: "Close", close)
-    }
-}
-
 /// A muted icon button with a faint fill while pressed, for the small buttons of bars
 /// outside the window's toolbar. It is drawn 36 points square and takes touches over the
 /// bar's whole 44-point height.
@@ -575,61 +520,8 @@ struct QuietIconButtonStyle: ButtonStyle {
             .background(configuration.isPressed ? GraphiteChrome.selectedFill : Color.clear,
                         in: RoundedRectangle(cornerRadius: GraphiteChrome.cornerRadius, style: .continuous))
             .contentShape(Rectangle().inset(by: -4))
-    }
-}
-
-// MARK: Divider
-
-/// The line between the two sides; dragging it resizes them, and a double tap evens them.
-/// It runs down between sides side by side and across between sides one above the other.
-/// Held on a display's fold, it does neither: the fold decides the sides' sizes until the
-/// display opens flat, when the sides take back the sizes they had.
-private struct SplitDivider: View {
-    /// Across the line: its width between sides side by side, its height between sides one
-    /// above the other.
-    static let thickness: CGFloat = 11
-    static let coordinateSpaceName = "WorkspacePanes"
-    private static let handleThickness: CGFloat = 5
-    private static let handleLength: CGFloat = 40
-    let direction: SplitDirection
-    let fraction: Double
-    let isHeldByFold: Bool
-    let drag: (CGFloat) -> Void
-    let endDrag: () -> Void
-    let setFraction: (Double) -> Void
-
-    private var isSideBySide: Bool { direction == .sideBySide }
-
-    var body: some View {
-        ZStack {
-            Rectangle().fill(.separator)
-                .frame(width: isSideBySide ? 1 : nil, height: isSideBySide ? nil : 1)
-            Capsule().fill(.tertiary)
-                .frame(width: isSideBySide ? Self.handleThickness : Self.handleLength, height: isSideBySide ? Self.handleLength : Self.handleThickness)
-                .opacity(isHeldByFold ? 0 : 1)
-        }
-        .frame(width: isSideBySide ? Self.thickness : nil, height: isSideBySide ? nil : Self.thickness)
-        .frame(maxWidth: isSideBySide ? nil : .infinity, maxHeight: isSideBySide ? .infinity : nil)
-        // Drawn thin and touched over 27 points, so a finger finds it without taking the
-        // text beside it.
-        .contentShape(Rectangle().inset(by: -8))
-        .allowsHitTesting(!isHeldByFold)
-        // Measured in the panes' space: the divider itself moves while it is dragged.
-        .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named(Self.coordinateSpaceName))
-            .onChanged { value in drag(isSideBySide ? value.translation.width : value.translation.height) }
-            .onEnded { _ in endDrag() })
-        .onTapGesture(count: 2) { setFraction(0.5) }
-        .accessibilityElement()
-        .accessibilityLabel("Divider between the two sides")
-        .accessibilityValue(isHeldByFold ? "At the fold" : "\(Int((fraction * 100).rounded())) percent for the \(isSideBySide ? "left" : "top") side")
-        .accessibilityAdjustableAction { direction in
-            guard !isHeldByFold else { return }
-            switch direction {
-            case .increment: setFraction(fraction + 0.05)
-            case .decrement: setFraction(fraction - 0.05)
-            @unknown default: break
-            }
-        }
+            // The iPad's pointer lights the drawn square, as it does the toolbar's buttons.
+            .pointerHoverHighlight(in: RoundedRectangle(cornerRadius: GraphiteChrome.cornerRadius, style: .continuous))
     }
 }
 

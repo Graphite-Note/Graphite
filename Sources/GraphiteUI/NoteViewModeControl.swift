@@ -2,13 +2,14 @@
  * File: NoteViewModeControl.swift
  * -------------------------------
  * Layer: UI
- * Description: The phone's three-way view control for a note: a book for Reading, an eye for Live Preview and
- *              `</>` for Source, always visible in the navigation bar with the current view marked, in place of one
- *              pencil that flipped between two of the three.
+ * Description: The three-way view control for a note on the iPhone and the iPad: a book for Reading, an eye for Live
+ *              Preview and `</>` for Source, always visible in the window's bar with the current view marked, in place
+ *              of one pencil that flipped between two of the three. The pill moves to the segment under the finger at
+ *              touch-down; the note's view follows when the finger lifts.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -35,12 +36,54 @@ struct NoteViewModeSegment: Identifiable, Equatable {
     }
 }
 
-/// Where the note's view is chosen. On a phone it is this control in the navigation bar; the iPad and the Mac keep the
-/// Write toggle, and the view picker in the More menu.
+/// Where the note's view is chosen. On a phone in a compact width and on every iPad window it is this control in the
+/// window's bar; the Mac, and a phone held sideways at a regular width, keep the Write toggle and the view picker in the
+/// More menu.
 enum NoteViewModeControlPlacement {
-    /// Whether a note shows the three-way control: a phone, in a compact width.
-    static func showsThreeWayControl(isPhone: Bool, horizontalSizeClass: UserInterfaceSizeClass?) -> Bool {
-        isPhone && horizontalSizeClass == .compact
+    /// Whether a note shows the three-way control: on a phone in a compact width, on an iPad at every width, never on
+    /// the Mac.
+    /// - Parameter toolbar: The window toolbar the note's controls are in, this platform's unless asked.
+    static func showsThreeWayControl(isPhone: Bool, horizontalSizeClass: UserInterfaceSizeClass?,
+                                     toolbar: DocumentToolbarLayout.Toolbar = .current) -> Bool {
+        switch toolbar {
+        case .mac: false
+        case .iPad: isPhone ? horizontalSizeClass == .compact : true
+        }
+    }
+}
+
+/// What the control shows while a finger is on it. A segmented choice answers at touch-down, as the system's own does:
+/// the pill moves to the segment under the finger at once, before the note's view, which takes 100 to 280 ms to build,
+/// changes when the finger lifts. A finger that slides off a segment takes the pill back.
+struct NoteViewModeControlTouch: Equatable {
+    /// The segment a finger is on, from touch-down until it lifts or slides off.
+    private(set) var pressedMode: NoteViewMode?
+    /// The segment chosen when the finger lifted, shown until the note's view is that one.
+    private(set) var chosenMode: NoteViewMode?
+
+    /// The segment the pill marks while the note shows `currentMode`.
+    func displayedMode(currentMode: NoteViewMode) -> NoteViewMode {
+        chosenMode ?? pressedMode ?? currentMode
+    }
+
+    /// A finger came onto `mode`'s segment, or left it.
+    mutating func pressChanged(on mode: NoteViewMode, isPressed: Bool) {
+        if isPressed {
+            pressedMode = mode
+        } else if pressedMode == mode {
+            pressedMode = nil
+        }
+    }
+
+    /// The finger lifted on `mode`'s segment, or VoiceOver or the keyboard chose it: the pill stays there while the note
+    /// switches.
+    mutating func choose(_ mode: NoteViewMode) {
+        chosenMode = mode
+    }
+
+    /// The note's view changed, by this control or another way: the pill follows the note again.
+    mutating func noteViewModeChanged() {
+        chosenMode = nil
     }
 }
 
@@ -50,30 +93,28 @@ struct NoteViewModeControl: View {
     let mode: NoteViewMode
     let choose: (NoteViewMode) -> Void
     @Environment(\.accent) private var accent
-    @Namespace private var selectionNamespace
+    @State private var touch = NoteViewModeControlTouch()
 
     /// The width and height of each button: Apple's smallest comfortable touch target.
     static let segmentSize: CGFloat = 44
 
     var body: some View {
+        let displayedMode = touch.displayedMode(currentMode: mode)
         HStack(spacing: 0) {
             ForEach(NoteViewModeSegment.all) { segment in
                 let isSelected = segment.mode == mode
+                let isMarked = segment.mode == displayedMode
                 Button { select(segment.mode) } label: {
                     Image(systemName: segment.symbolName)
-                        .font(.system(size: 16, weight: isSelected ? .semibold : .regular))
-                        .foregroundStyle(isSelected ? accent : Color.secondary)
+                        .font(.system(size: 16, weight: isMarked ? .semibold : .regular))
+                        .foregroundStyle(isMarked ? accent : Color.secondary)
                         .frame(width: Self.segmentSize, height: Self.segmentSize)
-                        .background {
-                            if isSelected {
-                                Capsule().fill(accent.opacity(0.16))
-                                    .padding(.vertical, 6)
-                                    .matchedGeometryEffect(id: "selection", in: selectionNamespace)
-                            }
-                        }
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NoteViewModeSegmentStyle(mode: segment.mode) { pressedMode, isPressed in
+                    withAnimation(GraphiteMotion.animation(for: .control)) { touch.pressChanged(on: pressedMode, isPressed: isPressed) }
+                })
+                .pointerHoverHighlight(in: Capsule())
                 .accessibilityLabel(segment.title)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .accessibilityIdentifier("noteViewMode.\(segment.title)")
@@ -81,7 +122,17 @@ struct NoteViewModeControl: View {
                 .accessibilityShowsLargeContentViewer { Label(segment.title, systemImage: segment.symbolName) }
             }
         }
+        // One pill behind the three, moved to the marked segment. A matched geometry effect in the window's bar made
+        // SwiftUI draw again inside its own update when a note gave up the keyboard as its pane changed, which stopped
+        // the app (a tab switched or the window split while typing, EditingContinuityTests).
+        .background(alignment: .leading) {
+            Capsule().fill(accent.opacity(0.16))
+                .padding(.vertical, 6)
+                .frame(width: Self.segmentSize, height: Self.segmentSize)
+                .offset(x: Self.segmentSize * CGFloat(NoteViewModeSegment.all.firstIndex { segment in segment.mode == displayedMode } ?? 0))
+        }
         .sensoryFeedback(HapticMoment.selection.sensoryFeedback, trigger: mode)
+        .onChange(of: mode) { touch.noteViewModeChanged() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("View")
         .accessibilityIdentifier("noteViewModeControl")
@@ -89,6 +140,19 @@ struct NoteViewModeControl: View {
 
     private func select(_ newMode: NoteViewMode) {
         guard newMode != mode else { return }
+        touch.choose(newMode)
         withAnimation(GraphiteMotion.animation(for: .control)) { choose(newMode) }
+    }
+}
+
+/// A segment's button: drawn by its label alone, and telling the control when a finger lands on it or leaves it, which
+/// the control shows before the button's action runs at the lift.
+private struct NoteViewModeSegmentStyle: ButtonStyle {
+    let mode: NoteViewMode
+    let reportPress: (NoteViewMode, Bool) -> Void
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .onChange(of: configuration.isPressed) { _, isPressed in reportPress(mode, isPressed) }
     }
 }

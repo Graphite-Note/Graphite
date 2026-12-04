@@ -5,8 +5,8 @@
  * Description: A PencilKit canvas whose undo history belongs to its document rather than to the canvas.
  *
  * Authors: Bahey Shalash
- * Version: 0.31
- * Date: 16/11/2026
+ * Version: 0.32
+ * Date: 04/12/2026
  */
 #if canImport(UIKit)
 import UIKit
@@ -518,12 +518,13 @@ class HistoryCanvasView: PKCanvasView {
         showReplacingStrokeJustDrawn(shapedDrawing)
         // Apple Pencil Pro taps when a stroke snaps to a shape; after a hold it already has.
         if !strokeWasHeld, let shapeBounds = shapedDrawing.strokes.last?.renderBounds {
-            shapeFeedback.pathCompleted(at: CGPoint(x: shapeBounds.midX * zoomScale, y: shapeBounds.midY * zoomScale))
+            shapeHaptics.play(.shapeRecognized, at: CGPoint(x: shapeBounds.midX * zoomScale, y: shapeBounds.midY * zoomScale))
         }
         return shapedDrawing
     }
 
-    private lazy var shapeFeedback = UICanvasFeedbackGenerator(view: self)
+    /// Plays a stroke becoming its shape where it is, through `HapticMoment`'s pace.
+    private lazy var shapeHaptics = HapticPlayer(view: self, currentSeconds: { CACurrentMediaTime() })
 
     /// The drawing with the marker stroke just drawn at one width, the tool's, when the
     /// highlighter ignores tilt; nil when there is no such stroke or the preference is off.
@@ -646,7 +647,7 @@ class HistoryCanvasView: PKCanvasView {
         removeEvenStrokeLayer()
         showShapePreview(shape, color: shownColor(of: inkingTool.ink), width: Self.drawnWidth(of: inkingTool))
         // Apple Pencil Pro taps when the stroke snaps to its shape.
-        shapeFeedback.pathCompleted(at: heldPoint)
+        shapeHaptics.play(.shapeRecognized, at: heldPoint)
     }
 
     /// The touch drawing a stroke moved to a point in the canvas's own coordinates.

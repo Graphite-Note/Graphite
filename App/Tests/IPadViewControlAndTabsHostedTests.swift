@@ -1,0 +1,170 @@
+/**
+ * File: IPadViewControlAndTabsHostedTests.swift
+ * ---------------------------------------------
+ * Layer: Tests
+ * Description: The iPad's window bar and tab bar in a real window: a note's three views in the bar and no Write toggle,
+ *              in landscape, in portrait and at the largest text size; Live Preview chosen without the keyboard; tabs
+ *              read as buttons with their place and chosen by their button; and a tab's preview showing its note.
+ *              Synthesized touches do not reach SwiftUI buttons, so the lift itself is not driven here.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 04/12/2026
+ */
+
+#if os(iOS)
+import XCTest
+import SwiftUI
+import GraphiteCore
+@testable import GraphiteUI
+
+/// The whole window at an iPad's sizes, read through the accessibility tree as VoiceOver reads it. Needs an iPad
+/// simulator: a phone shows its own bar. Nothing plays sound or shows anything on a screen a person looks at.
+@MainActor
+final class IPadViewControlAndTabsHostedTests: SettingsHostedTestCase {
+    private static let landscape = CGSize(width: 1194, height: 834)
+    private static let portrait = CGSize(width: 834, height: 1194)
+
+    /// The notes open in tabs, the last one in use. On a phone the tests return at once: it shows its own bar.
+    private func openNotes(_ names: [String]) async throws -> WorkspaceModel {
+        var files: [String: String] = [:]
+        for name in names { files["\(name).md"] = "# \(name)\n\nText of \(name).\n" }
+        let vault = try TemporaryVault.make(prefix: "IPadViewControl", files: files, for: self).root
+        let workspace = device.makeWorkspace()
+        try await workspace.openFolderAsVault(vault)
+        for (position, name) in names.enumerated() {
+            await workspace.open(try VaultPath("\(name).md"), placement: position == 0 ? .currentTab : .newTab)
+        }
+        return workspace
+    }
+
+    private func identifier(of object: NSObject) -> String? {
+        (object as? UIAccessibilityIdentification)?.accessibilityIdentifier
+    }
+
+    /// The bar's segment, a button named after its view: the bar's bridge keeps SwiftUI's labels and traits but not
+    /// its identifiers. The window bar's trailing group is read view by view, as it hides from the plain walk.
+    private func segment(_ title: String, marked: Bool = false, in controller: UIViewController) async throws -> NSObject {
+        let isSegment: (NSObject) -> Bool = { object in
+            object.accessibilityLabel == title && object.accessibilityTraits.contains(.button)
+                && (!marked || object.accessibilityTraits.contains(.selected))
+        }
+        var found: NSObject?
+        try await waitUntil("the \(title) segment", timeoutSeconds: 10) {
+            found = self.find(in: controller, matching: isSegment)
+                ?? self.navigationBarViews(in: controller.view).lazy.flatMap(self.accessibilityElements).first(where: isSegment)
+            return found != nil
+        }
+        if found == nil { attachWhatIsOnScreen(in: controller, named: "the \(title) segment") }
+        return try XCTUnwrap(found)
+    }
+
+    /// Every view inside the window's navigation bars.
+    private func navigationBarViews(in view: UIView) -> [UIView] {
+        if view is UINavigationBar { return allViews(in: view) }
+        return view.subviews.flatMap(navigationBarViews)
+    }
+
+    private func allViews(in view: UIView) -> [UIView] {
+        [view] + view.subviews.flatMap(allViews)
+    }
+
+    private func attachScreenshot(named name: String) {
+        guard let window else { return }
+        let picture = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+        let attachment = XCTAttachment(image: picture)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func requireThreeViewsAndNoWriteToggle(in controller: UIViewController, _ situation: String) async throws {
+        for title in ["Reading", "Live Preview", "Source"] {
+            let shown = try await segment(title, in: controller)
+            XCTAssertTrue(window?.bounds.intersects(shown.accessibilityFrame) ?? false, "\(title) is on the screen \(situation).")
+        }
+        let writeToggle = find(in: controller) { object in self.identifier(of: object) == "documentModePicker" || object.accessibilityLabel == "Write" }
+        XCTAssertNil(writeToggle, "No Write toggle \(situation).")
+    }
+
+    // MARK: The view control
+
+    func testANoteShowsItsThreeViewsAndNoWriteToggleInLandscapeAndPortrait() async throws {
+        guard !isPhone else { return }
+        let workspace = try await openNotes(["Week 1"])
+        for (size, situation) in [(Self.landscape, "in landscape"), (Self.portrait, "in portrait")] {
+            let controller = try host(GraphiteRootView(workspace: workspace), size: size, horizontalSizeClass: .regular)
+            try await requireThreeViewsAndNoWriteToggle(in: controller, situation)
+            attachScreenshot(named: "Window bar \(situation)")
+        }
+    }
+
+    func testAtTheLargestTextSizeTheThreeViewsStayInTheBar() async throws {
+        guard !isPhone else { return }
+        let workspace = try await openNotes(["Week 1"])
+        let controller = try host(GraphiteRootView(workspace: workspace), size: Self.portrait, horizontalSizeClass: .regular)
+        controller.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        try await requireThreeViewsAndNoWriteToggle(in: controller, "at the largest text size")
+        attachScreenshot(named: "Window bar in portrait at the largest text size")
+    }
+
+    func testChoosingLivePreviewFromReadingRaisesNoKeyboard() async throws {
+        guard !isPhone else { return }
+        let workspace = try await openNotes(["Week 1"])
+        let session = try XCTUnwrap(workspace.markdownSession)
+        session.viewMode = .reading
+        // The window opens on the note being read, so the bar's control is drawn marking Reading.
+        let controller = try host(GraphiteRootView(workspace: workspace), size: Self.landscape, horizontalSizeClass: .regular)
+        _ = try await segment("Reading", marked: true, in: controller)
+        await follow(try await segment("Live Preview", in: controller))
+        try await waitUntil("the note shows Live Preview") { session.viewMode == .livePreview }
+        let window = try XCTUnwrap(self.window)
+        try await waitUntil("the note's editor is on screen") { self.textViews(in: window).contains { textView in textView.window != nil } }
+        // The editor takes the keyboard, when asked, on the main queue's next turn after it is shown.
+        await withCheckedContinuation { continuation in DispatchQueue.main.async { DispatchQueue.main.async { continuation.resume() } } }
+        XCTAssertFalse(textViews(in: window).contains { textView in textView.isFirstResponder }, "Choosing a view brings up no keyboard.")
+    }
+
+    // MARK: Tabs
+
+    private func tabs(in controller: UIViewController) -> [NSObject] {
+        accessibilityElements(in: controller.view).filter { object in (object.accessibilityLabel ?? "").contains(", tab, ") }
+    }
+
+    func testEveryTabIsAButtonReadWithItsPlaceAndTheTabInUseIsSelected() async throws {
+        guard !isPhone else { return }
+        let workspace = try await openNotes(["Week 1", "Week 2"])
+        let controller = try host(GraphiteRootView(workspace: workspace), size: Self.landscape, horizontalSizeClass: .regular)
+        let titles = workspace.layout.focusedGroup.tabs.map(workspace.title(ofTab:))
+        XCTAssertEqual(titles.count, 2)
+        let first = try await element(in: controller, "the first tab") { object in object.accessibilityLabel == "\(titles[0]), tab, 1 of 2" }
+        let second = try await element(in: controller, "the second tab") { object in object.accessibilityLabel == "\(titles[1]), tab, 2 of 2" }
+        XCTAssertTrue(first.accessibilityTraits.contains(.button))
+        XCTAssertTrue(second.accessibilityTraits.contains(.button))
+        XCTAssertTrue(second.accessibilityTraits.contains(.selected), "The tab opened last is in use.")
+        XCTAssertFalse(first.accessibilityTraits.contains(.selected))
+        XCTAssertTrue((first.accessibilityCustomActions ?? []).map(\.name).contains("Close"), "Each tab can be closed by VoiceOver.")
+        XCTAssertEqual(tabs(in: controller).count, 2, "One element a tab, its close button not one of its own.")
+
+        XCTAssertTrue(first.accessibilityActivate(), "VoiceOver's and Full Keyboard Access's press choose the tab.")
+        try await waitUntil("the first tab is in use") { workspace.layout.focusedGroup.activeTab.path?.rawValue == "Week 1.md" }
+    }
+
+    func testATabsPreviewShowsItsNote() async throws {
+        guard !isPhone else { return }
+        let workspace = try await openNotes(["Week 1"])
+        let path = try VaultPath("Week 1.md")
+        let controller = try host(TabFilePreview(title: "Week 1", path: path) { workspace.linkPreviewReading(at: .large) },
+                                  size: TabFilePreview.contentSize)
+        _ = try await element(in: controller, "the preview's title") { object in object.accessibilityLabel == "Week 1" }
+        _ = try await element(in: controller, "the note's text in the preview") { object in
+            (object.accessibilityLabel ?? "").contains("Text of Week 1.")
+        }
+        attachScreenshot(named: "A tab's preview")
+    }
+
+    private func textViews(in view: UIView) -> [UITextView] {
+        (view as? UITextView).map { textView in [textView] } ?? view.subviews.flatMap(textViews)
+    }
+}
+#endif

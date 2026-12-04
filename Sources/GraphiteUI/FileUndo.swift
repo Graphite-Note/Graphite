@@ -2,13 +2,15 @@
  * File: FileUndo.swift
  * --------------------
  * Layer: UI
- * Description: What the file list can take back: a deletion (the item comes back from the trash) and a move or rename
- *              (the item goes back), the sentence that says it, and the offer, which leaves after a few seconds or when
- *              the list scrolls, as Mail's does.
+ * Description: What the file list can take back: a deletion (the item comes back from the trash), a move or rename
+ *              (the item goes back) and several of these together, the sentence that says it, and the offer, which leaves
+ *              after a few seconds or when the list scrolls, as Mail's does. On the iPad the last action is also the
+ *              window's Undo, so Edit > Undo, Command-Z and the three-finger swipe take it back while no note, PDF or
+ *              drawing has the keyboard. Deleting asks first only where no Undo is on screen to take it back.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 03/12/2026
+ * Version: 0.3
+ * Date: 04/12/2026
  */
 
 import Foundation
@@ -21,6 +23,9 @@ enum FileUndoAction: Equatable {
     case deletion(path: VaultPath, removedFiles: [VaultPath], trashedLocation: URL)
     /// An item was moved to another folder or renamed.
     case move(from: VaultPath, to: VaultPath)
+    /// Several items were deleted or moved together, as picked in the list; one Undo takes all of them back, the last
+    /// first. Oldest first here.
+    case batch([FileUndoAction])
 
     /// What the bar says, plainly, as Mail's bar says what was done. A note is named without `.md`, as the list names it.
     var message: String {
@@ -29,9 +34,59 @@ enum FileUndoAction: Equatable {
             return "Deleted “\(Self.shownName(of: path))”"
         case .move(let source, let destination):
             if source.parent == destination.parent { return "Renamed “\(Self.shownName(of: source))” to “\(Self.shownName(of: destination))”" }
-            let folderName = destination.parent.rawValue.isEmpty ? "the vault" : destination.parent.name
-            return "Moved “\(Self.shownName(of: destination))” to \(folderName)"
+            return "Moved “\(Self.shownName(of: destination))” to \(Self.folderName(of: destination.parent))"
+        case .batch(let actions):
+            return Self.message(ofBatch: actions)
         }
+    }
+
+    /// What the window's Undo item says after "Undo", as the Edit menu names the step: "Delete “Note”", "Move “Note”".
+    var historyName: String {
+        switch self {
+        case .deletion(let path, _, _):
+            return "Delete “\(Self.shownName(of: path))”"
+        case .move(let source, let destination):
+            return source.parent == destination.parent ? "Rename “\(Self.shownName(of: source))”" : "Move “\(Self.shownName(of: destination))”"
+        case .batch(let actions):
+            let count = actions.count.formatted()
+            if actions.allSatisfy(\.isDeletion) { return "Delete \(count) Items" }
+            if actions.allSatisfy(\.isMove) { return "Move \(count) Items" }
+            return "Change \(count) Items"
+        }
+    }
+
+    private var isDeletion: Bool {
+        if case .deletion = self { return true }
+        return false
+    }
+
+    private var isMove: Bool {
+        if case .move = self { return true }
+        return false
+    }
+
+    /// This action followed by `later`, as one action: a batch of both, or of the batch and the later one.
+    func merged(with later: FileUndoAction) -> FileUndoAction {
+        var actions: [FileUndoAction]
+        if case .batch(let own) = self { actions = own } else { actions = [self] }
+        if case .batch(let following) = later { actions += following } else { actions.append(later) }
+        return .batch(actions)
+    }
+
+    private static func folderName(of folder: VaultPath) -> String {
+        folder.rawValue.isEmpty ? "the vault" : folder.name
+    }
+
+    /// "Deleted 3 items", "Moved 3 items to Archive"; a batch has at least two actions.
+    private static func message(ofBatch actions: [FileUndoAction]) -> String {
+        let count = actions.count.formatted()
+        if actions.allSatisfy(\.isDeletion) { return "Deleted \(count) items" }
+        let destinations = actions.compactMap { action -> VaultPath? in
+            if case .move(_, let destination) = action { return destination.parent }
+            return nil
+        }
+        guard destinations.count == actions.count else { return "Changed \(count) items" }
+        return Set(destinations).count == 1 ? "Moved \(count) items to \(folderName(of: destinations[0]))" : "Moved \(count) items"
     }
 
     private static func shownName(of path: VaultPath) -> String {
@@ -58,7 +113,21 @@ struct FileUndoOffer: Equatable, Identifiable {
     var isUndoing = false
     /// Whether VoiceOver's focus is on the bar, which keeps it.
     private(set) var isHeldByAccessibilityFocus = false
+    /// The last action, which the window's Undo takes back after the bar has gone, until another action replaces it, it is
+    /// taken back, or the vault changes.
+    @ObservationIgnored private(set) var lastAction: FileUndoAction?
     @ObservationIgnored private let clock: any ApplicationClock
+    /// The window's undo history, where the last action is registered so that Edit > Undo, Command-Z and the three-finger
+    /// swipe reach it when no note, PDF or drawing has the keyboard (those keep their own histories and answer first);
+    /// nil where the window has none, on the Mac and before the sidebar is shown.
+    @ObservationIgnored private weak var windowHistory: UndoManager?
+    @ObservationIgnored private var takeBackLastAction: (@MainActor () async -> Void)?
+    /// The actions of a batch that is still running, held back until one offer for all of them is made.
+    @ObservationIgnored private var heldActions: [FileUndoAction]?
+    /// Moves of a finished batch that still wait for the answer to "Update links?": each joins the batch's offer when it is done.
+    @ObservationIgnored private var movesWaitingForAnswer: Set<VaultPath> = []
+    /// Whether `lastAction` is the batch that `movesWaitingForAnswer` will still add to.
+    @ObservationIgnored private var isLastActionAnOpenBatch = false
 
     /// How long an offer stays, as Mail's Undo bar stays.
     static let shownDuration = Duration.seconds(8)
@@ -67,12 +136,80 @@ struct FileUndoOffer: Equatable, Identifiable {
         self.clock = clock
     }
 
-    func present(_ action: FileUndoAction) {
-        guard !isUndoing else { return }
-        offer = FileUndoOffer(action: action, deadline: clock.now + Self.shownDuration)
+    /// Registers the last action in `windowHistory` from now on; `takeBack` takes it back, as the bar's Undo does.
+    func useWindowHistory(_ windowHistory: UndoManager?, takeBack: @escaping @MainActor () async -> Void) {
+        guard windowHistory !== self.windowHistory else { takeBackLastAction = takeBack; return }
+        self.windowHistory?.removeAllActions(withTarget: self)
+        self.windowHistory = windowHistory
+        takeBackLastAction = takeBack
+        if let lastAction { register(lastAction) }
     }
 
-    func clear() { offer = nil }
+    func present(_ action: FileUndoAction) {
+        guard !isUndoing else { return }
+        if heldActions != nil {
+            heldActions?.append(action)
+            return
+        }
+        if case .move(let source, _) = action, movesWaitingForAnswer.remove(source) != nil {
+            // A move of a batch the person had to be asked about: it joins that batch's offer.
+            if isLastActionAnOpenBatch, let batch = lastAction { show(batch.merged(with: action)) } else { show(action) }
+            isLastActionAnOpenBatch = !movesWaitingForAnswer.isEmpty
+            return
+        }
+        movesWaitingForAnswer = []
+        isLastActionAnOpenBatch = false
+        show(action)
+    }
+
+    /// Runs `work`, which deletes or moves several items, and makes one offer for what it did: the action itself when it
+    /// did one, a batch when it did more. `work` answers the moves it started that wait for the answer to "Update links?",
+    /// which join the offer once they are done.
+    func offerOneUndo(for work: () async -> Set<VaultPath>) async {
+        guard heldActions == nil else {
+            _ = await work()
+            return
+        }
+        heldActions = []
+        let waitingMoves = await work()
+        let done = heldActions ?? []
+        heldActions = nil
+        movesWaitingForAnswer = waitingMoves
+        isLastActionAnOpenBatch = false
+        guard !done.isEmpty else { return }
+        show(done.count == 1 ? done[0] : .batch(done))
+        isLastActionAnOpenBatch = !waitingMoves.isEmpty
+    }
+
+    private func show(_ action: FileUndoAction) {
+        offer = FileUndoOffer(action: action, deadline: clock.now + Self.shownDuration)
+        lastAction = action
+        register(action)
+    }
+
+    private func register(_ action: FileUndoAction) {
+        guard let windowHistory else { return }
+        windowHistory.removeAllActions(withTarget: self)
+        windowHistory.registerUndo(withTarget: self) { model in
+            Task { @MainActor in model.takeBackFromWindowHistory() }
+        }
+        windowHistory.setActionName(action.historyName)
+    }
+
+    /// The window's Undo ran. The step is taken back after it, as the history closes its group before the files change.
+    private func takeBackFromWindowHistory() {
+        guard let takeBackLastAction else { return }
+        Task { await takeBackLastAction() }
+    }
+
+    /// Takes the offer away and forgets the action: it was taken back, or the vault changed.
+    func clear() {
+        offer = nil
+        lastAction = nil
+        movesWaitingForAnswer = []
+        isLastActionAnOpenBatch = false
+        windowHistory?.removeAllActions(withTarget: self)
+    }
 
     /// How long the offer still stays; nil without an offer or while VoiceOver's focus holds it.
     var remainingTime: Duration? {
@@ -107,21 +244,28 @@ struct FileUndoOffer: Equatable, Identifiable {
     }
 }
 
-/// Whether deleting asks first. A phone acts at once only when the request comes from the file list, where the Undo bar
-/// is on screen, and the item can be taken back (the vault's own trash, and the system's trash where Graphite can reach it);
-/// it asks before deleting for good, and before deleting into a trash it cannot undo from (iCloud Drive's, a file provider's),
-/// where the item is gone with only a notice (`WorkspaceModel.offerUndoOfDeletion`). Every other entry point (the command
-/// palette, a note's menu) and the iPad and the Mac keep "Confirm file deletion" as Obsidian has it, since the bar would not
-/// be seen there.
+/// Whether deleting asks first. The iPhone and the iPad act at once only when the request comes from the file list, where
+/// the Undo bar is on screen (at the bottom of the iPhone's list and of the iPad's sidebar), and the item can be taken back
+/// (the vault's own trash, and the system's trash where Graphite can reach it); they ask before deleting for good, and before
+/// deleting into a trash they cannot undo from (iCloud Drive's, a file provider's), where the item is gone with only a notice
+/// (`WorkspaceModel.offerUndoOfDeletion`). The Mac and every other entry point (the command palette, a note's menu, a request
+/// made while the sidebar is hidden) keep "Confirm file deletion" as Obsidian has it, since no Undo bar would be seen there.
 enum FileDeletionPolicy {
     /// - Parameter trashIsUndoable: Whether an item the system's trash takes can be moved back from where it goes
     ///   (`VaultTrashReach`); it matters only for the system's trash.
     static func asksFirst(method: DeletionMethod, confirmsDeletion: Bool, device: SettingsDevice, undoIsVisible: Bool,
                           trashIsUndoable: Bool = true) -> Bool {
         guard confirmsDeletion else { return false }
-        if device == .phone, undoIsVisible, method == .systemTrash, !trashIsUndoable { return true }
-        return device != .phone || !undoIsVisible || method == .permanent
+        guard device.showsFileUndoBar, undoIsVisible else { return true }
+        if method == .permanent { return true }
+        return method == .systemTrash && !trashIsUndoable
     }
+}
+
+extension SettingsDevice {
+    /// Whether the device's file list has the Undo bar (`FileUndoBar`): the iPhone's list and the iPad's sidebar; the Mac's
+    /// file tree has none.
+    var showsFileUndoBar: Bool { self != .mac }
 }
 
 /// Whether the system's trash is a place Graphite can move an item back from, told from where the vault lives. A deletion

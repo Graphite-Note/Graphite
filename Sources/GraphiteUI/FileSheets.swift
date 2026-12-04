@@ -5,8 +5,8 @@
  * Description: The Rename, New Folder and Move sheets of the file tree, and the file chooser of Import….
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.6
- * Date: 12/11/2026
+ * Version: 0.7
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -242,7 +242,11 @@ private struct MoveSheet: View {
             List(listedFolders, id: \.rawValue) { folder in
                 Button {
                     dismiss()
-                    Task { for path in paths { await workspace.move(path, into: folder) } }
+                    // One Undo for all of them, and the sidebar's Select, if it picked them, is over.
+                    Task {
+                        await workspace.move(paths, into: folder)
+                        if workspace.pickedSidebarFiles != nil { workspace.pickedSidebarFiles = nil }
+                    }
                 } label: {
                     Label {
                         Text(folder.rawValue.isEmpty ? workspace.title : folder.rawValue).foregroundStyle(Color.primary)

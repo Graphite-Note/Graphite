@@ -2,11 +2,12 @@
  * File: SplitDividerDrag.swift
  * ----------------------------
  * Layer: UI
- * Description: A drag of the divider between the two sides, kept apart from the saved layout until it ends.
+ * Description: A drag of the divider between the two sides, kept apart from the saved layout until it ends; on the
+ *              iPad and the iPhone it follows the finger a little past the range a split may have.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/11/2026
+ * Version: 0.3
+ * Date: 04/12/2026
  */
 
 import CoreGraphics
@@ -25,13 +26,39 @@ struct SplitDividerDrag: Equatable {
     /// that was split at `layoutFraction` then, within the range a split may have.
     /// `translation` and `availableLength` run along the split: across for sides side by side,
     /// down for sides one above the other.
-    mutating func change(translation: CGFloat, availableLength: CGFloat, layoutFraction: Double) -> Double {
+    /// - Parameter overshoot: Whether the divider stops at the range's ends or follows the finger past them, giving less
+    ///   the further it pulls (`SplitDividerRelease.overshootCeilingPoints`), where pulling on closes a side.
+    mutating func change(translation: CGFloat, availableLength: CGFloat, layoutFraction: Double,
+                         overshoot: Overshoot = .stopsAtRange) -> Double {
         let start = startFraction ?? layoutFraction
         startFraction = start
         let range = TabLayout.splitFractionRange
-        let moved = min(max(start + Double(translation / max(availableLength, 1)), range.lowerBound), range.upperBound)
+        let length = Double(max(availableLength, 1))
+        let unbounded = start + Double(translation) / length
+        let moved: Double
+        switch overshoot {
+        case .stopsAtRange:
+            moved = min(max(unbounded, range.lowerBound), range.upperBound)
+        case .rubberBands:
+            moved = GestureMotion.rubberBanded(unbounded * length, lower: range.lowerBound * length, upper: range.upperBound * length,
+                                               ceiling: SplitDividerRelease.overshootCeilingPoints) / length
+        }
         fraction = moved
         return moved
+    }
+
+    /// How the divider follows a finger past the range a split may have.
+    enum Overshoot {
+        /// It stops at the range's ends: the Mac's.
+        case stopsAtRange
+        /// It follows a little, giving less the further the finger pulls: the iPad's and the iPhone's.
+        case rubberBands
+
+        #if canImport(UIKit)
+        static let current = Overshoot.rubberBands
+        #else
+        static let current = Overshoot.stopsAtRange
+        #endif
     }
 
     /// Ends the drag, returning the split to give the layout; nil when the divider did not move.

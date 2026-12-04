@@ -6,8 +6,8 @@
  *              its Settings: the one view setting, the folder picker's choices, the grouped core plugins and plain words.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 import XCTest
@@ -50,12 +50,12 @@ final class PhoneMenusAndSettingsTests: XCTestCase {
     func testAReadingCheckboxTakesAFingerIn44PointsOnAPhoneAtEveryTextSize() {
         for pointSize in [12.0, 17.0, 28.0, 53.0] {
             let width = pointSize * 0.95, height = pointSize * 1.05
-            let outset = ReadingTaskCheckbox.touchTargetOutset(checkboxWidth: width, checkboxHeight: height, isPhone: true)
+            let outset = ReadingTaskCheckbox.touchTargetOutset(checkboxWidth: width, checkboxHeight: height, usesFingertipArea: true)
             XCTAssertGreaterThanOrEqual(outset.leading + width + outset.trailing, 44)
             XCTAssertGreaterThanOrEqual(outset.top + height + outset.bottom, 44)
             XCTAssertEqual(outset.trailing, 6, "the task's text after the checkbox stays text")
         }
-        let elsewhere = ReadingTaskCheckbox.touchTargetOutset(checkboxWidth: 16, checkboxHeight: 18, isPhone: false)
+        let elsewhere = ReadingTaskCheckbox.touchTargetOutset(checkboxWidth: 16, checkboxHeight: 18, usesFingertipArea: false)
         XCTAssertEqual(elsewhere.top, 7)
         XCTAssertEqual(elsewhere.leading, 20)
     }

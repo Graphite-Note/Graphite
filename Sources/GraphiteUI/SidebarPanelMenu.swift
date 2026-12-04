@@ -8,8 +8,8 @@
  *              the sort orders in place.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.2
- * Date: 03/12/2026
+ * Version: 0.3
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -75,8 +75,16 @@ struct FileExplorerMenuItems: View {
     /// On a phone the orders are listed in the menu itself, one tap away, as the Files app lists them: the sort button
     /// beside the name filter left with the filter.
     let listsSortOrdersInPlace: Bool
+    /// Whether the menu starts Select, which picks several files to move or delete together: the iPad's.
+    var offersSelect = false
 
     var body: some View {
+        if offersSelect {
+            Button("Select", systemImage: "checkmark.circle") {
+                workspace.searchQuery = ""
+                workspace.pickedSidebarFiles = []
+            }
+        }
         if listsSortOrdersInPlace {
             sortOrderPicker.pickerStyle(.inline)
         } else {

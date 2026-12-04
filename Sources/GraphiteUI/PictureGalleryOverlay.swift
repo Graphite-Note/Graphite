@@ -2,12 +2,12 @@
  * File: PictureGalleryOverlay.swift
  * ---------------------------------
  * Layer: UI
- * Description: The phone's picture viewer over the window: the pages of pictures, with Close, the picture's name,
+ * Description: The picture viewer of the phone and the iPad over the window: the pages of pictures, with Close, the picture's name,
  *              "3 of 7" and Draw on Image above them, and the decoding of the pictures around the one shown.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 #if canImport(UIKit)
@@ -16,7 +16,7 @@ import UIKit
 import GraphiteCore
 import GraphiteApple
 
-/// The pictures of a note over the whole window on the phone (`PictureGalleryView`), with its
+/// The pictures of a note over the whole window on the phone and the iPad (`PictureGalleryView`), with its
 /// buttons at the top, 44 points each. Escape and the close button zoom the picture back into
 /// the note; the arrow keys turn the pages.
 struct PictureGalleryOverlay: View {

@@ -2,12 +2,12 @@
  * File: PictureGallery.swift
  * --------------------------
  * Layer: UI
- * Description: The pictures of a note the phone's picture viewer swipes through, which one shows, and opening and
+ * Description: The pictures of a note the picture gallery (phone and iPad) swipes through, which one shows, and opening and
  *              closing the folds of the note that hide one.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 import Foundation
@@ -122,13 +122,14 @@ struct PictureNoteFolds {
 }
 
 extension PictureGallery {
-    /// The viewer's pictures for a picture tapped in the note open in `session`, on the phone; nil
-    /// elsewhere, where the zoom shows the picture alone. The note's other pictures are found after
+    /// The viewer's pictures for a picture tapped in the note open in `session`, on the phone and the iPad; nil
+    /// on the Mac, where the zoom shows the picture alone. The note's other pictures are found after
     /// the viewer opens, each embed resolved by `resolve` (a target and whether it is a wikilink),
     /// and `showPicture` tells the window which one is shown as the pages turn.
     static func forNote(_ session: MarkdownSession, opening path: VaultPath, root: URL?, calloutFolds: CalloutFoldStore,
                         resolve: @escaping (String, Bool) async -> VaultPath?, showPicture: @escaping (VaultPath) -> Void) -> PictureGallery? {
-        guard PencilToolbarStyle.isPhone, let root, let fileLocation = try? path.url(in: root) else { return nil } // No file: no viewer.
+        guard PictureViewerKind.shown(on: SettingsDevice.current) == .gallery, let root,
+              let fileLocation = try? path.url(in: root) else { return nil } // No file: no viewer.
         let gallery = PictureGallery(opening: Picture(path: path, fileLocation: fileLocation, noteLocation: nil),
                                      folds: .note(session, calloutFolds: calloutFolds))
         gallery.currentPictureDidChange = showPicture

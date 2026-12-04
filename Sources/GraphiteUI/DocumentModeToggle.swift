@@ -3,11 +3,12 @@
  * ------------------------------
  * Layer: UI
  * Description: The Write toggle, the control row, and where a document puts Write, Undo and Redo and the Pencil
- *              tools.
+ *              tools. A note on the iPhone and the iPad chooses its view with the three-way control instead
+ *              (`NoteViewModeControl`), and a PDF's toggle shows a pencil tip on both, so the pencil there means ink.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 1.0
- * Date: 28/11/2026
+ * Version: 1.1
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -19,17 +20,38 @@ import GraphiteCore
 /// alone, and VoiceOver reads the state. A toolbar too narrow for it moves it into its
 /// overflow menu as a checked item, where a segmented control was not offered at all.
 struct DocumentModeToggle: View {
+    /// What writing means in the document the toggle switches.
+    enum Meaning {
+        /// Editing a note or a canvas: the pencil.
+        case editing
+        /// Writing with the Pencil on a PDF and showing its tools: a pencil tip on the iPhone and the iPad, where the
+        /// plain pencil no longer switches views (a note's view has the three-way control); the Mac keeps the pencil.
+        case ink
+
+        var symbolName: String {
+            #if os(iOS)
+            switch self {
+            case .editing: "pencil"
+            case .ink: "pencil.tip.crop.circle"
+            }
+            #else
+            "pencil"
+            #endif
+        }
+    }
+
     @Binding var isWriting: Bool
     /// Drawn by Graphite, for rows outside the window's toolbar such as the tab bar; the
     /// toolbar draws its own toggles.
     var drawsOwnBackground = false
+    var meaning = Meaning.editing
     @Environment(\.accent) private var accent
 
     var body: some View {
         Group {
             if drawsOwnBackground {
                 Button { isWriting.toggle() } label: {
-                    Image(systemName: "pencil")
+                    Image(systemName: meaning.symbolName)
                         .font(.system(size: 16, weight: isWriting ? .semibold : .regular))
                         .foregroundStyle(isWriting ? accent : Color.secondary)
                         .frame(width: 36, height: 36)
@@ -38,12 +60,13 @@ struct DocumentModeToggle: View {
                         .contentShape(Rectangle().inset(by: -4))
                 }
                 .buttonStyle(.plain)
+                .pointerHoverHighlight(in: RoundedRectangle(cornerRadius: GraphiteChrome.cornerRadius, style: .continuous))
                 .accessibilityLabel("Write")
                 .accessibilityValue(isWriting ? "On" : "Off")
                 .accessibilityAddTraits(isWriting ? .isSelected : [])
             } else {
                 Toggle(isOn: $isWriting) {
-                    Label("Write", systemImage: "pencil")
+                    Label("Write", systemImage: meaning.symbolName)
                 }
                 .toggleStyle(.button)
                 // The toolbar's buttons are neutral; the toggle in use takes the accent.
@@ -59,7 +82,9 @@ struct DocumentModeToggle: View {
 /// tab bar has room for them (`DocumentToolbarLayout`): quiet, in the page's color, with
 /// the controls at its trailing end in the toolbar's order.
 struct DocumentControlRow<TrailingControls: View>: View {
-    @Binding var isWriting: Bool
+    /// The document's Write toggle; nil for a note, whose three-way view control stays in the window's bar.
+    var isWriting: Binding<Bool>?
+    var meaning = DocumentModeToggle.Meaning.editing
     @ViewBuilder var trailingControls: TrailingControls
 
     var body: some View {
@@ -70,7 +95,9 @@ struct DocumentControlRow<TrailingControls: View>: View {
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
                 .tint(.secondary)
-            DocumentModeToggle(isWriting: $isWriting, drawsOwnBackground: true)
+            if let isWriting {
+                DocumentModeToggle(isWriting: isWriting, drawsOwnBackground: true, meaning: meaning)
+            }
         }
         .padding(.horizontal, 12)
         .frame(height: GraphiteChrome.barHeight)
@@ -234,7 +261,8 @@ struct TabBarDocumentControls: View {
         if tab.path != nil, document.loadedPath == tab.path {
             if let session = document.markdownSession {
                 let isEditing = session.viewMode != .reading
-                controls(isWriting: Binding(get: { session.viewMode != .reading }, set: { shouldWrite in
+                // A note with the three-way view control keeps it in the window's bar; only Undo and Redo come here.
+                controls(isWriting: showsNoteViewModeControl ? nil : Binding(get: { session.viewMode != .reading }, set: { shouldWrite in
                     if shouldWrite != (session.viewMode != .reading) { session.toggleReadingView(editingMode: defaultEditingMode) }
                 })) {
                     #if canImport(UIKit)
@@ -249,7 +277,7 @@ struct TabBarDocumentControls: View {
                     }
                 }
                 if let session = document.pdfSession, !session.isProtected {
-                    controls(isWriting: Binding(get: { session.isWriting }, set: { isWriting in session.isWriting = isWriting })) {
+                    controls(isWriting: Binding(get: { session.isWriting }, set: { isWriting in session.isWriting = isWriting }), meaning: .ink) {
                         // The floating palette has Undo and Redo of its own.
                         if !session.showsFloatingPencilPalette(style: chosenPencilToolbarStyle.inEffect(sharesWindowWithOtherSide: sharesWindowWithOtherSide),
                                                                 showsTools: showsPencilTools,
@@ -263,14 +291,26 @@ struct TabBarDocumentControls: View {
         }
     }
 
-    /// The same order as in the window's toolbar: the document's buttons, then Write.
-    private func controls<Buttons: View>(isWriting: Binding<Bool>, @ViewBuilder buttons: () -> Buttons) -> some View {
+    /// Whether a note's view is chosen with the three-way control in the window's bar rather than the Write toggle.
+    private var showsNoteViewModeControl: Bool {
+        #if canImport(UIKit)
+        NoteViewModeControlPlacement.showsThreeWayControl(isPhone: PencilToolbarStyle.isPhone, horizontalSizeClass: horizontalSizeClass)
+        #else
+        false
+        #endif
+    }
+
+    /// The same order as in the window's toolbar: the document's buttons, then Write when the document has one here.
+    private func controls<Buttons: View>(isWriting: Binding<Bool>?, meaning: DocumentModeToggle.Meaning = .editing,
+                                         @ViewBuilder buttons: () -> Buttons) -> some View {
         HStack(spacing: 12) {
             buttons()
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
                 .tint(.secondary)
-            DocumentModeToggle(isWriting: isWriting, drawsOwnBackground: true)
+            if let isWriting {
+                DocumentModeToggle(isWriting: isWriting, drawsOwnBackground: true, meaning: meaning)
+            }
         }
     }
 }

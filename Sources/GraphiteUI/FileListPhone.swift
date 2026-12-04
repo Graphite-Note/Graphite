@@ -2,21 +2,46 @@
  * File: FileListPhone.swift
  * -------------------------
  * Layer: UI
- * Description: What the phone's file list adds to its rows: swipe actions, the sort menu beside the filter, an icon for
- *              each kind of file and folder, the mark on the open note, the one New flow the list and the bottom bar share,
- *              and the list's bottom bar with its search field and New Note.
+ * Description: What the phone's file list adds to its rows: swipe actions (the iPad's sidebar rows have the same ones), the
+ *              sort menu beside the filter, an icon for each kind of file and folder, the mark on the open note, the one New
+ *              flow the list and the bottom bar share, and the list's bottom bar with its search field and New Note.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 03/12/2026
+ * Version: 0.3
+ * Date: 04/12/2026
  */
 
 import SwiftUI
 import GraphiteCore
 
-/// Swipe actions of a row, as Mail's rows have them: from the right Delete (a full swipe deletes) and Move, from the left
-/// Bookmark. The system decides a full swipe from where the finger was heading and ticks when it passes the threshold.
-/// They act at once and offer Undo (`FileUndoBar`); only deleting for good asks first. Only a phone's compact list has them.
+/// What the swipes of a file row offer, one description for the iPhone's list and the iPad's sidebar.
+enum FileRowSwipePlan {
+    /// From the right, the first of them a full swipe's: Delete, then Move.
+    static let trailing: [VaultEntryAction] = [.delete, .moveTo]
+
+    /// From the left: Bookmark or Remove Bookmark; nil while the Bookmarks core plugin is off (`isBookmarked` is nil then).
+    static func leading(isBookmarked: Bool?) -> VaultEntryAction? {
+        isBookmarked.map { isBookmarked in isBookmarked ? .removeBookmark : .bookmark }
+    }
+
+    /// The colour of an action's button, as Mail's are: Delete red, Move indigo, Bookmark orange.
+    static func tint(of action: VaultEntryAction) -> Color {
+        switch action {
+        case .delete: .red
+        case .moveTo: .indigo
+        case .bookmark, .removeBookmark: .orange
+        case .openInNewTab, .openOnOtherSide, .rename, .makeCopy: .accentColor
+        }
+    }
+
+    /// Whether the device's file list has swipes: the iPhone's list and the iPad's sidebar do, the Mac's file tree is clicked.
+    static func isOffered(on device: SettingsDevice) -> Bool { device != .mac }
+}
+
+/// Swipe actions of a row, as Mail's rows have them (`FileRowSwipePlan`): from the right Delete (a full swipe deletes) and
+/// Move, from the left Bookmark. The system decides a full swipe from where the finger was heading and ticks when it passes
+/// the threshold. They act at once and offer Undo (`FileUndoBar`); only deleting for good, or into a trash Undo cannot reach,
+/// asks first. The iPhone's list and the iPad's sidebar have them, at any width.
 struct FileRowSwipeActions: ViewModifier {
     let isEnabled: Bool
     /// Whether the row's file is bookmarked, or nil while the Bookmarks core plugin is off; read in this view's own body.
@@ -29,20 +54,17 @@ struct FileRowSwipeActions: ViewModifier {
                 if isEnabled {
                     // Not a destructive role: that makes the list remove the row itself at once, before the file is gone and
                     // the listing changes, and the collection view then fails its own consistency check.
-                    Button(VaultEntryAction.delete.title(otherSideTitle: ""), systemImage: VaultEntryAction.delete.systemImage) { perform(.delete) }
-                        .tint(.red)
-                    Button(VaultEntryAction.moveTo.title(otherSideTitle: ""), systemImage: VaultEntryAction.moveTo.systemImage) { perform(.moveTo) }
-                        .tint(.indigo)
+                    ForEach(FileRowSwipePlan.trailing) { action in swipeButton(for: action) }
                 }
             }
             .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                if isEnabled, let isBookmarked = isBookmarked() {
-                    Button(VaultEntryAction.bookmarkTitle(isBookmarked: isBookmarked), systemImage: isBookmarked ? "bookmark.slash" : "bookmark") {
-                        perform(isBookmarked ? .removeBookmark : .bookmark)
-                    }
-                    .tint(.orange)
-                }
+                if isEnabled, let action = FileRowSwipePlan.leading(isBookmarked: isBookmarked()) { swipeButton(for: action) }
             }
+    }
+
+    private func swipeButton(for action: VaultEntryAction) -> some View {
+        Button(action.title(otherSideTitle: ""), systemImage: action.systemImage) { perform(action) }
+            .tint(FileRowSwipePlan.tint(of: action))
     }
 }
 

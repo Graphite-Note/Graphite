@@ -1,0 +1,396 @@
+/**
+ * File: FileUndoOnPadTests.swift
+ * ------------------------------
+ * Layer: Tests
+ * Description: Undo instead of asking on the iPad: when deleting asks first on each device, the sentences of a batch's offer,
+ *              one offer for several deleted or moved files, the window's undo history, the swipe actions of a row, the
+ *              Select bar's wording and the preview of a file row.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 04/12/2026
+ */
+
+import XCTest
+import GraphiteCore
+import GraphiteIndex
+import GraphiteApple
+@testable import GraphiteUI
+import GraphiteTestSupport
+
+/// What deleting asks on each device, and the offers of the file list.
+@MainActor
+final class FileUndoOnPadTests: XCTestCase {
+    // MARK: Deleting on the iPad
+
+    func testTheIPadDeletesFromTheSidebarAtOnceWhenTheUndoBarIsVisible() {
+        for method in [DeletionMethod.systemTrash, .vaultTrash] {
+            XCTAssertFalse(FileDeletionPolicy.asksFirst(method: method, confirmsDeletion: true, device: .pad, undoIsVisible: true), "\(method)")
+        }
+    }
+
+    func testTheIPadStillAsksBeforeDeletingForGood() {
+        XCTAssertTrue(FileDeletionPolicy.asksFirst(method: .permanent, confirmsDeletion: true, device: .pad, undoIsVisible: true))
+        XCTAssertFalse(FileDeletionPolicy.asksFirst(method: .permanent, confirmsDeletion: false, device: .pad, undoIsVisible: true),
+                       "Confirm file deletion, switched off, is kept.")
+    }
+
+    /// Like the iPhone: iCloud Drive's trash and a file provider's are out of Graphite's reach, so no Undo would come.
+    func testTheIPadAsksBeforeDeletingIntoATrashItCannotUndoFrom() {
+        XCTAssertTrue(FileDeletionPolicy.asksFirst(method: .systemTrash, confirmsDeletion: true, device: .pad, undoIsVisible: true, trashIsUndoable: false))
+        XCTAssertFalse(FileDeletionPolicy.asksFirst(method: .systemTrash, confirmsDeletion: true, device: .pad, undoIsVisible: true, trashIsUndoable: true))
+        XCTAssertFalse(FileDeletionPolicy.asksFirst(method: .vaultTrash, confirmsDeletion: true, device: .pad, undoIsVisible: true, trashIsUndoable: false),
+                       "The vault's own trash is the vault's folder: Undo reaches it wherever the vault lives.")
+    }
+
+    func testTheIPadAsksWhereNoUndoBarIsOnScreen() {
+        for method in DeletionMethod.allCases {
+            XCTAssertTrue(FileDeletionPolicy.asksFirst(method: method, confirmsDeletion: true, device: .pad, undoIsVisible: false), "\(method)")
+            XCTAssertFalse(FileDeletionPolicy.asksFirst(method: method, confirmsDeletion: false, device: .pad, undoIsVisible: false), "\(method)")
+        }
+    }
+
+    func testTheMacKeepsConfirmFileDeletionWhateverUndoIsVisible() {
+        for method in DeletionMethod.allCases {
+            for undoIsVisible in [true, false] {
+                XCTAssertTrue(FileDeletionPolicy.asksFirst(method: method, confirmsDeletion: true, device: .mac, undoIsVisible: undoIsVisible, trashIsUndoable: true))
+                XCTAssertFalse(FileDeletionPolicy.asksFirst(method: method, confirmsDeletion: false, device: .mac, undoIsVisible: undoIsVisible))
+            }
+        }
+    }
+
+    func testThePhonesAnswersAreTheSameAsBefore() {
+        for method in DeletionMethod.allCases {
+            for trashIsUndoable in [true, false] {
+                XCTAssertEqual(FileDeletionPolicy.asksFirst(method: method, confirmsDeletion: true, device: .phone, undoIsVisible: true, trashIsUndoable: trashIsUndoable),
+                               method == .permanent || (method == .systemTrash && !trashIsUndoable), "\(method) \(trashIsUndoable)")
+                XCTAssertTrue(FileDeletionPolicy.asksFirst(method: method, confirmsDeletion: true, device: .phone, undoIsVisible: false, trashIsUndoable: trashIsUndoable))
+            }
+        }
+    }
+
+    func testOnlyTheMacHasNoUndoBar() {
+        XCTAssertTrue(SettingsDevice.phone.showsFileUndoBar)
+        XCTAssertTrue(SettingsDevice.pad.showsFileUndoBar)
+        XCTAssertFalse(SettingsDevice.mac.showsFileUndoBar)
+    }
+
+    // MARK: Sentences
+
+    func testABatchSaysHowManyItemsAndWhere() throws {
+        let location = URL(fileURLWithPath: "/tmp/trash/A.md")
+        func deletion(_ name: String) throws -> FileUndoAction { .deletion(path: try VaultPath(name), removedFiles: [], trashedLocation: location) }
+        XCTAssertEqual(FileUndoAction.batch([try deletion("A.md"), try deletion("B.md"), try deletion("C.md")]).message, "Deleted 3 items")
+        XCTAssertEqual(FileUndoAction.batch([try deletion("A.md"), try deletion("B.md")]).historyName, "Delete 2 Items")
+        let toArchive = FileUndoAction.batch([.move(from: try VaultPath("A.md"), to: try VaultPath("Archive/A.md")),
+                                              .move(from: try VaultPath("B.md"), to: try VaultPath("Archive/B.md"))])
+        XCTAssertEqual(toArchive.message, "Moved 2 items to Archive")
+        XCTAssertEqual(toArchive.historyName, "Move 2 Items")
+        let toTwoPlaces = FileUndoAction.batch([.move(from: try VaultPath("A.md"), to: try VaultPath("One/A.md")),
+                                                .move(from: try VaultPath("B.md"), to: try VaultPath("Two/B.md"))])
+        XCTAssertEqual(toTwoPlaces.message, "Moved 2 items")
+    }
+
+    func testTheWindowsUndoItemNamesTheStep() throws {
+        let location = URL(fileURLWithPath: "/tmp/trash/Note.md")
+        XCTAssertEqual(FileUndoAction.deletion(path: try VaultPath("Notes/Note.md"), removedFiles: [], trashedLocation: location).historyName, "Delete “Note”")
+        XCTAssertEqual(FileUndoAction.move(from: try VaultPath("Old.md"), to: try VaultPath("Archive/Old.md")).historyName, "Move “Old”")
+        XCTAssertEqual(FileUndoAction.move(from: try VaultPath("Old.md"), to: try VaultPath("New.md")).historyName, "Rename “Old”")
+    }
+
+    func testMergingKeepsTheOrderOfTheActions() throws {
+        let first = FileUndoAction.move(from: try VaultPath("A.md"), to: try VaultPath("F/A.md"))
+        let second = FileUndoAction.move(from: try VaultPath("B.md"), to: try VaultPath("F/B.md"))
+        let third = FileUndoAction.move(from: try VaultPath("C.md"), to: try VaultPath("F/C.md"))
+        XCTAssertEqual(first.merged(with: second), .batch([first, second]))
+        XCTAssertEqual(first.merged(with: second).merged(with: third), .batch([first, second, third]))
+    }
+
+    // MARK: One offer for several items
+
+    func testSeveralActionsOfOneBatchMakeOneOffer() async throws {
+        let model = FileUndoModel()
+        await model.offerOneUndo {
+            model.present(.move(from: try! VaultPath("A.md"), to: try! VaultPath("F/A.md")))
+            XCTAssertNil(model.offer, "Nothing is offered until the batch is done.")
+            model.present(.move(from: try! VaultPath("B.md"), to: try! VaultPath("F/B.md")))
+            return []
+        }
+        XCTAssertEqual(model.offer?.message, "Moved 2 items to F")
+    }
+
+    func testOneActionOfABatchIsOfferedAsItself() async throws {
+        let model = FileUndoModel()
+        await model.offerOneUndo {
+            model.present(.move(from: try! VaultPath("A.md"), to: try! VaultPath("F/A.md")))
+            return []
+        }
+        XCTAssertEqual(model.offer?.message, "Moved “A” to F")
+    }
+
+    func testABatchThatDidNothingLeavesTheLastOfferAlone() async throws {
+        let model = FileUndoModel()
+        model.present(.move(from: try VaultPath("A.md"), to: try VaultPath("B.md")))
+        let offer = model.offer?.id
+        await model.offerOneUndo { [] }
+        XCTAssertEqual(model.offer?.id, offer)
+    }
+
+    func testAMoveThatWaitedForTheAnswerJoinsTheOfferOfItsBatch() async throws {
+        let model = FileUndoModel()
+        let late = try VaultPath("B.md")
+        await model.offerOneUndo {
+            model.present(.move(from: try! VaultPath("A.md"), to: try! VaultPath("F/A.md")))
+            return [late]
+        }
+        XCTAssertEqual(model.offer?.message, "Moved “A” to F")
+        model.present(.move(from: late, to: try VaultPath("F/B.md")))
+        XCTAssertEqual(model.offer?.message, "Moved 2 items to F")
+        // Another action ends the batch.
+        model.present(.move(from: try VaultPath("C.md"), to: try VaultPath("G/C.md")))
+        XCTAssertEqual(model.offer?.message, "Moved “C” to G")
+    }
+
+    func testTheLastActionStaysTakeableAfterTheBarHasLeft() throws {
+        let model = FileUndoModel()
+        model.present(.move(from: try VaultPath("A.md"), to: try VaultPath("B.md")))
+        model.leaveBecauseTheListScrolled()
+        XCTAssertNil(model.offer)
+        XCTAssertNotNil(model.lastAction, "The window's Undo still takes it back.")
+        model.clear()
+        XCTAssertNil(model.lastAction)
+    }
+
+    // MARK: The window's undo history
+
+    private func settle() { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05)) }
+
+    func testTheLastActionIsTheWindowsUndoAndRunsTheBarsUndo() async throws {
+        let model = FileUndoModel()
+        let history = UndoManager()
+        var takeBackCount = 0
+        model.useWindowHistory(history) { takeBackCount += 1 }
+        model.present(.move(from: try VaultPath("Old.md"), to: try VaultPath("Archive/Old.md")))
+        settle()
+        XCTAssertTrue(history.canUndo)
+        XCTAssertEqual(history.undoActionName, "Move “Old”")
+        history.undo()
+        try await waitUntil("the bar's Undo ran") { takeBackCount == 1 }
+        XCTAssertEqual(takeBackCount, 1)
+        XCTAssertFalse(history.canRedo, "A file action has no redo.")
+    }
+
+    func testANewActionReplacesTheWindowsUndoAndClearingTakesItAway() throws {
+        let model = FileUndoModel()
+        let history = UndoManager()
+        model.useWindowHistory(history) {}
+        model.present(.move(from: try VaultPath("A.md"), to: try VaultPath("B.md")))
+        settle()
+        model.present(.move(from: try VaultPath("B.md"), to: try VaultPath("C.md")))
+        settle()
+        XCTAssertEqual(history.undoActionName, "Rename “B”")
+        model.clear()
+        settle()
+        XCTAssertFalse(history.canUndo)
+    }
+
+    func testAnActionTakenBackByTheUndoItselfIsNotRegisteredAgain() throws {
+        let model = FileUndoModel()
+        let history = UndoManager()
+        model.useWindowHistory(history) {}
+        model.isUndoing = true
+        model.present(.move(from: try VaultPath("A.md"), to: try VaultPath("B.md")))
+        settle()
+        XCTAssertFalse(history.canUndo)
+    }
+
+    func testWithoutAWindowHistoryNothingIsRegistered() throws {
+        let model = FileUndoModel()
+        model.present(.move(from: try VaultPath("A.md"), to: try VaultPath("B.md")))
+        XCTAssertNotNil(model.offer)
+    }
+
+    // MARK: Swipe actions
+
+    func testARowSwipesAsThePhonesDoes() {
+        XCTAssertEqual(FileRowSwipePlan.trailing, [.delete, .moveTo], "Delete, which a full swipe performs, then Move.")
+        XCTAssertEqual(FileRowSwipePlan.leading(isBookmarked: false), .bookmark)
+        XCTAssertEqual(FileRowSwipePlan.leading(isBookmarked: true), .removeBookmark)
+        XCTAssertNil(FileRowSwipePlan.leading(isBookmarked: nil), "No Bookmark while the core plugin is off.")
+        XCTAssertEqual(FileRowSwipePlan.tint(of: .delete), .red)
+        XCTAssertEqual(FileRowSwipePlan.tint(of: .moveTo), .indigo)
+        XCTAssertEqual(FileRowSwipePlan.tint(of: .bookmark), .orange)
+    }
+
+    func testTheIPadAndThePhoneHaveSwipesAndTheMacDoesNot() {
+        XCTAssertTrue(FileRowSwipePlan.isOffered(on: .phone))
+        XCTAssertTrue(FileRowSwipePlan.isOffered(on: .pad))
+        XCTAssertFalse(FileRowSwipePlan.isOffered(on: .mac))
+    }
+
+    // MARK: Select
+
+    func testTheSelectBarCountsTheFilesPicked() {
+        XCTAssertEqual(SidebarPickingBar.countText(0), "Pick Files")
+        XCTAssertEqual(SidebarPickingBar.countText(1), "1 File")
+        XCTAssertEqual(SidebarPickingBar.countText(3), "3 Files")
+        XCTAssertEqual(SidebarPickingBar.deletionTitle(3), "Delete 3 Items?")
+    }
+}
+
+/// Moving and deleting several files at once, against a real vault folder, with one Undo.
+@MainActor
+final class WorkspaceFileBatchTests: XCTestCase {
+    private var folders: [URL] = []
+
+    override func tearDown() async throws {
+        for folder in folders { try? FileManager.default.removeItem(at: folder) }
+        folders = []
+    }
+
+    private func makeWorkspace(files: [String: String]) async throws -> (WorkspaceModel, URL) {
+        let vault = try TemporaryVault.make(prefix: "FileBatchVault", for: self).root
+        folders.append(vault)
+        for (relativePath, contents) in files {
+            let location = vault.appendingPathComponent(relativePath)
+            try FileManager.default.createDirectory(at: location.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(contents.utf8).write(to: location)
+        }
+        let indexFolder = try TemporaryVault.make(prefix: "FileBatchIndex", for: self).root
+        folders.append(indexFolder)
+        let index = try VaultIndex(databaseURL: indexFolder.appendingPathComponent("index.sqlite"))
+        _ = try await index.reconcile(root: vault)
+        let workspace = try IsolatedWorkspaceDevice.make(for: self).makeWorkspace()
+        workspace.folderAccess = FolderAccess(root: vault)
+        workspace.store = VaultStore(root: vault)
+        workspace.index = index
+        workspace.hasCompletedIndexScan = true
+        workspace.vaultSettings.deletionMethod = .vaultTrash
+        return (workspace, vault)
+    }
+
+    private func exists(_ relativePath: String, in vault: URL) -> Bool {
+        FileManager.default.fileExists(atPath: vault.appendingPathComponent(relativePath).path)
+    }
+
+    func testDeletingSeveralFilesOffersOneUndoThatPutsAllOfThemBack() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: ["A.md": "a", "B.md": "b", "C.md": "c"])
+        await workspace.delete([try VaultPath("A.md"), try VaultPath("B.md")])
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertFalse(exists("A.md", in: vault))
+        XCTAssertFalse(exists("B.md", in: vault))
+        XCTAssertTrue(exists("C.md", in: vault))
+        XCTAssertEqual(workspace.fileUndo.offer?.message, "Deleted 2 items")
+
+        await workspace.undoLastFileAction()
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertTrue(exists("A.md", in: vault))
+        XCTAssertTrue(exists("B.md", in: vault))
+        XCTAssertNil(workspace.fileUndo.offer)
+        XCTAssertNil(workspace.fileUndo.lastAction)
+    }
+
+    func testMovingSeveralFilesOffersOneUndoThatMovesAllOfThemBack() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: ["A.md": "a", "B.md": "b", "Archive/Old.md": "o"])
+        await workspace.move([try VaultPath("A.md"), try VaultPath("B.md")], into: try VaultPath("Archive"))
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertTrue(exists("Archive/A.md", in: vault))
+        XCTAssertTrue(exists("Archive/B.md", in: vault))
+        XCTAssertEqual(workspace.fileUndo.offer?.message, "Moved 2 items to Archive")
+
+        await workspace.undoLastFileAction()
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertTrue(exists("A.md", in: vault))
+        XCTAssertTrue(exists("B.md", in: vault))
+        XCTAssertFalse(exists("Archive/A.md", in: vault))
+    }
+
+    /// The library's "Move" sheet hands a folder and a note chosen together to the same batch as the sidebar's Select does.
+    func testALibraryMoveOfAFolderAndANoteIsOneOfferThatRestoresBoth() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: ["Course/Slides.md": "s", "Note.md": "n", "Archive/Old.md": "o"])
+        await workspace.move([try VaultPath("Course"), try VaultPath("Note.md")], into: try VaultPath("Archive"))
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertTrue(exists("Archive/Course/Slides.md", in: vault))
+        XCTAssertTrue(exists("Archive/Note.md", in: vault))
+        XCTAssertEqual(workspace.fileUndo.offer?.message, "Moved 2 items to Archive")
+
+        await workspace.undoLastFileAction()
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertTrue(exists("Course/Slides.md", in: vault))
+        XCTAssertTrue(exists("Note.md", in: vault))
+        XCTAssertFalse(exists("Archive/Course", in: vault))
+        XCTAssertNil(workspace.fileUndo.offer)
+    }
+
+    func testAFileThatCannotMoveIsReportedAndTheOthersStillMoveWithOneOffer() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: ["A.md": "a", "B.md": "b", "Archive/B.md": "taken"])
+        await workspace.move([try VaultPath("A.md"), try VaultPath("B.md")], into: try VaultPath("Archive"))
+        XCTAssertEqual(workspace.errorMessage, "“Archive/B.md” already exists.")
+        XCTAssertTrue(exists("Archive/A.md", in: vault))
+        XCTAssertTrue(exists("B.md", in: vault))
+        XCTAssertEqual(workspace.fileUndo.offer?.message, "Moved “A” to Archive")
+    }
+
+    func testMovesThatAskAboutLinksJoinOneOfferOnceAnswered() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: ["A.md": "a", "B.md": "b", "Linker.md": "[a](A.md) [b](B.md)", "Sub/Existing.md": ""])
+        await workspace.move([try VaultPath("A.md"), try VaultPath("B.md")], into: try VaultPath("Sub"))
+        let first = try XCTUnwrap(workspace.pendingMove)
+        await workspace.resolve(first, updatesLinks: true)
+        let second = try XCTUnwrap(workspace.pendingMove)
+        await workspace.resolve(second, updatesLinks: true)
+        XCTAssertTrue(exists("Sub/A.md", in: vault))
+        XCTAssertTrue(exists("Sub/B.md", in: vault))
+        XCTAssertEqual(workspace.fileUndo.offer?.message, "Moved 2 items to Sub")
+
+        // Moving back asks "Update links?" again, as the links now name the new places; each question is answered in turn.
+        await workspace.undoLastFileAction()
+        while let question = workspace.pendingMove { await workspace.resolve(question, updatesLinks: true) }
+        XCTAssertTrue(exists("A.md", in: vault))
+        XCTAssertTrue(exists("B.md", in: vault))
+    }
+
+    func testDeletingOneFileFromTheListStaysASingleOffer() async throws {
+        let (workspace, _) = try await makeWorkspace(files: ["A.md": "a"])
+        await workspace.delete([try VaultPath("A.md")])
+        XCTAssertEqual(workspace.fileUndo.offer?.message, "Deleted “A”")
+    }
+
+    func testTheOffersLastActionIsTakenBackEvenAfterTheBarLeft() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: ["A.md": "a"])
+        await workspace.delete(try VaultPath("A.md"))
+        workspace.fileUndo.leaveBecauseTheListScrolled()
+        XCTAssertNil(workspace.fileUndo.offer)
+        await workspace.undoLastFileAction()
+        XCTAssertTrue(exists("A.md", in: vault))
+    }
+}
+
+/// The preview a file row's menu shows.
+@MainActor
+final class FileRowPreviewContentTests: XCTestCase {
+    func testANoteInAFolderShowsItsText() async throws {
+        let reading = try await LinkPreviewTestVault.reading(for: self)
+        let content = await FileRowPreviewContent.load(path: try VaultPath("Other.md"), reading: reading)
+        guard case .page(let page, _, _) = content else { return XCTFail("A page: \(content)") }
+        XCTAssertTrue(LinkPreviewTestVault.text(of: page.blocks).contains("Intro."))
+    }
+
+    func testAPictureInAFolderShowsItself() async throws {
+        let reading = try await LinkPreviewTestVault.reading(for: self)
+        let content = await FileRowPreviewContent.load(path: try VaultPath("Pictures/Photo.png"), reading: reading)
+        guard case .page(let page, _, _) = content, case .image = try XCTUnwrap(page.blocks.first) else { return XCTFail("A picture: \(content)") }
+    }
+
+    func testAPDFAndANoteTooLargeToEmbedShowTheirNameOnly() async throws {
+        let reading = try await LinkPreviewTestVault.reading(for: self)
+        for name in ["Lecture.pdf", "Big.md"] {
+            let content = await FileRowPreviewContent.load(path: try VaultPath(name), reading: reading)
+            guard case .nameOnly = content else { return XCTFail("\(name): \(content)") }
+        }
+    }
+
+    func testWithoutAVaultThereIsNothingToDraw() async throws {
+        let content = await FileRowPreviewContent.load(path: try VaultPath("Other.md"), reading: nil)
+        guard case .nameOnly = content else { return XCTFail("\(content)") }
+    }
+}

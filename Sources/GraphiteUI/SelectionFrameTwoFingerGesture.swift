@@ -3,11 +3,12 @@
  * ------------------------------------------
  * Layer: UI
  * Description: Two fingers on a selected picture's frame turn it (twist), resize it (pinch) and move it with them,
- *              reported to the frame's owner once, when the fingers lift, as one change.
+ *              reported to the frame's owner once, when the fingers lift, as one change; a turn reaching a
+ *              quarter is felt through the frame's player at the point between the fingers.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/11/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 #if canImport(UIKit)
@@ -30,8 +31,8 @@ final class SelectionFrameTwoFingerGesture: NSObject, UIGestureRecognizerDelegat
     /// The largest the frame's longer side can become, in the superview's points.
     var maximumSideLength: CGFloat = .greatestFiniteMagnitude
     private var start: (transform: PictureTwoFingerTransform, fingersMiddle: CGPoint)?
-    private var isHeldAtQuarterTurn = false
-    private lazy var snapFeedback = UISelectionFeedbackGenerator()
+    /// Whether the turn is held at a quarter turn, so the snap is felt once as it happens.
+    private var quarterTurnFeel = AlignmentSnapFeel<Bool>()
 
     /// Whether two fingers are changing the frame now.
     var isChanging: Bool { start != nil }
@@ -65,8 +66,8 @@ final class SelectionFrameTwoFingerGesture: NSObject, UIGestureRecognizerDelegat
             recognizer.isEnabled = false
             recognizer.isEnabled = true
         }
-        isHeldAtQuarterTurn = PictureRotation.isNearQuarterTurn(rotation)
-        snapFeedback.prepare()
+        quarterTurnFeel = AlignmentSnapFeel(startingAt: PictureRotation.isNearQuarterTurn(rotation) ? true : nil)
+        frameView.snapHaptics.prepare(for: .alignment)
         changeDidBegin?()
         frameView.showsDragPreview(true)
     }
@@ -76,9 +77,9 @@ final class SelectionFrameTwoFingerGesture: NSObject, UIGestureRecognizerDelegat
     func change(fingersMiddle: CGPoint, scale: CGFloat, turn: CGFloat) {
         guard let frameView, let start else { return }
         let freeAngle = start.transform.rotationRadians + Double(turn)
-        let isAtQuarterTurn = PictureRotation.isNearQuarterTurn(freeAngle)
-        if isAtQuarterTurn, !isHeldAtQuarterTurn { snapFeedback.selectionChanged() }
-        isHeldAtQuarterTurn = isAtQuarterTurn
+        if quarterTurnFeel.reach(PictureRotation.isNearQuarterTurn(freeAngle) ? true : nil) {
+            frameView.snapHaptics.play(.alignment, at: frameView.convert(fingersMiddle, from: frameView.superview))
+        }
         let transform = PictureTwoFingerTransform.transformed(start.transform, fingersMiddleAtStart: start.fingersMiddle, fingersMiddle: fingersMiddle,
                                                               scale: scale, turn: Double(turn), minimumSideLength: frameView.minimumSideLength,
                                                               maximumSideLength: maximumSideLength, centerLimits: frameView.centerLimits)

@@ -6,7 +6,7 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.76
+ * Version: 0.77
  * Date: 04/12/2026
  */
 
@@ -373,6 +373,9 @@ struct GraphiteRootView: View {
             await workspace.restoreVault()
         }
         windowContent = GraphiteWindowContent(vaultIdentifier: workspace.currentVaultIdentifier)
+        #if canImport(UIKit)
+        InteractionHints.shared.watchHardwareKeyboard()
+        #endif
     }
 
     private func recoveryMessage(for unfinished: RecoverableRecording) -> String {

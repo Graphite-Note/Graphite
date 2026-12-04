@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.84
- * Date: 03/12/2026
+ * Version: 0.85
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -103,6 +103,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         // The system's find and replace bar, opened with ⌘F or the toolbar.
         textView.isFindInteractionEnabled = true
         textView.addInteraction(UIPencilInteraction(delegate: coordinator))
+        coordinator.pencilHintWatcher = .watchingNote(textView) { [weak coordinator] in coordinator?.actions.drawOnPencilDoubleTap != nil }
         coordinator.actions = actions
         textView.runCommand = { [weak coordinator, weak textView] command in
             guard let coordinator, let textView else { return }
@@ -296,11 +297,18 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         /// as the Mac's editor shows them.
         let linkPreviews = EditorLinkPreviews()
         private var linkHoverRecognizer: UIHoverGestureRecognizer?
+        /// The iPad's hints about the Pencil over this note and the pointer passing its links (`InteractionHints`).
+        var pencilHintWatcher: InteractionHintPencilWatcher?
+        private let linkHintWatcher = InteractionHintLinkWatcher()
         private var linkPressRecognizer: UILongPressGestureRecognizer?
         /// The phone's long-press menu on links (Open, Open in New Tab).
         private var phoneLinkMenu: PhoneLinkMenu?
+        /// The iPad's long-press menu on links, with the note's preview above it (`LinkContextMenu`).
+        private var linkContextMenu: LinkContextMenu?
         /// Plays the haptic of a ticked task; made with the first tick.
         private var taskHapticPlayer: HapticPlayer?
+        /// What touched the note last: a finger gets the larger tap areas on an iPad as on a phone, a Pencil or pointer does not.
+        let tapInput = TapInputTracker(isPhone: UIDevice.current.userInterfaceIdiom == .phone)
         /// The handle a finger's long press in the margin lifts (`TouchBlockHandles`).
         let blockHandles = TouchBlockHandles()
         var configuration: EditorConfiguration {
@@ -1780,7 +1788,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                     let fragmentOrigin = CGPoint(x: textView.textContainerInset.left + fragment.layoutFragmentFrame.minX,
                                                  y: textView.textContainerInset.top + fragment.layoutFragmentFrame.minY)
                     let textStartX = firstLine.locationForCharacter(at: min(indentLength, max(0, firstLine.characterRange.length - 1))).x
-                    // The chevron is drawn at 11 points inside its button; with its reach on a phone the area is 44 points
+                    // The chevron is drawn at 11 points inside its button; with a finger's reach the area is 44 points
                     // (`PhoneTapTargets.chevronAreaSize`).
                     let size = PhoneTapTargets.chevronButtonSide
                     let firstLineBounds = firstLine.typographicBounds
@@ -1822,11 +1830,11 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             }
             let chevron = OutsetHitButton(type: .system, primaryAction: toggle)
             chevron.tintColor = .secondaryLabel
-            // On the phone the chevron takes a tap a little outside its frame, mostly in the margin before it.
-            if UIDevice.current.userInterfaceIdiom == .phone {
-                chevron.hitOutset = UIEdgeInsets(top: PhoneTapTargets.chevronVerticalReach, left: PhoneTapTargets.chevronLeadingReach,
-                                                 bottom: PhoneTapTargets.chevronVerticalReach, right: PhoneTapTargets.chevronTrailingReach)
-            }
+            // The chevron takes a finger's tap a little outside its frame, mostly in the margin before it; on an iPad a Pencil or
+            // pointer is held to the frame.
+            chevron.hitOutset = UIEdgeInsets(top: PhoneTapTargets.chevronVerticalReach, left: PhoneTapTargets.chevronLeadingReach,
+                                             bottom: PhoneTapTargets.chevronVerticalReach, right: PhoneTapTargets.chevronTrailingReach)
+            chevron.keepsExactFrameForPrecisionInputs = UIDevice.current.userInterfaceIdiom != .phone
             let ellipsis = UIButton(type: .system, primaryAction: toggle)
             ellipsis.setTitle("…", for: .normal)
             ellipsis.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
@@ -1884,15 +1892,46 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             recognizer.delegate = self
             textView.addGestureRecognizer(recognizer)
             connectBlockHandles(of: textView)
+            textView.accessibilityCustomRotors = NoteAccessibilityRotors.rotors(for: textView)
             if SettingsDevice.current == .phone, phoneLinkMenu == nil {
                 phoneLinkMenu = PhoneLinkMenu(textView: textView, link: { [weak self, weak textView] point in
                     guard let self, let textView, case .note(let target, let isWiki)? = link(at: point, in: textView) else { return nil }
                     return (target, isWiki)
-                }, open: { [weak self] target, isWiki, placement in
-                    guard let self else { return }
-                    if placement == .currentTab { follow(target, isWiki) } else { actions.followLinkElsewhere?(target, isWiki, placement) }
-                })
+                }, open: { [weak self] target, isWiki, placement in self?.followLink(target, isWiki, placement: placement) })
             }
+            if SettingsDevice.current == .pad, linkContextMenu == nil {
+                linkContextMenu = LinkContextMenu(textView: textView, link: { [weak self, weak textView] point in
+                    guard let self, let textView else { return nil }
+                    return noteLinkPressed(at: point, in: textView)
+                }, open: { [weak self] target, isWiki, placement in self?.followLink(target, isWiki, placement: placement) },
+                   preview: { [weak self] pressed in self?.linkMenuPreview(for: pressed) })
+            }
+        }
+
+        /// Follows a link of the note in the current tab, or where `placement` says.
+        private func followLink(_ target: String, _ isWiki: Bool, placement: TabPlacement) {
+            if placement == .currentTab { follow(target, isWiki) } else { actions.followLinkElsewhere?(target, isWiki, placement) }
+        }
+
+        /// The link to a note that a tap at `point` follows, with where it is written, for its long-press menu.
+        private func noteLinkPressed(at point: CGPoint, in textView: UITextView) -> PressedNoteLink? {
+            guard case .note? = link(at: point, in: textView), let position = textView.closestPosition(to: point) else { return nil }
+            let characterIndex = textView.offset(from: textView.beginningOfDocument, to: position)
+            let source = currentSource(of: textView)
+            for candidate in [characterIndex, characterIndex - 1] {
+                if let found = EditorLinkUnderPointer.link(at: candidate, in: source) {
+                    return PressedNoteLink(target: found.target, isWiki: found.isWiki, range: found.range)
+                }
+            }
+            return nil
+        }
+
+        /// The note's preview above a link's menu, read as Page Preview's cards read; none while Page Preview is off.
+        private func linkMenuPreview(for pressed: PressedNoteLink) -> UIViewController? {
+            guard let reading = linkPreviews.model?.currentReading else { return nil }
+            let request = LinkPreviewRequest(target: pressed.target, isWiki: pressed.isWiki, sourceNote: session.path, anchor: .zero,
+                                             trigger: .press, source: .editor)
+            return LinkMenuPreview.controller(for: request, reading: reading)
         }
 
         /// While Page Preview is on, the pointer of a trackpad or mouse, or Apple Pencil
@@ -1903,10 +1942,13 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 let hoverRecognizer = UIHoverGestureRecognizer(target: self, action: #selector(handleLinkHover(_:)))
                 textView.addGestureRecognizer(hoverRecognizer)
                 linkHoverRecognizer = hoverRecognizer
-                let pressRecognizer = UILongPressGestureRecognizer(target: self, action: #selector(handleLinkPress(_:)))
-                pressRecognizer.delegate = self
-                textView.addGestureRecognizer(pressRecognizer)
-                linkPressRecognizer = pressRecognizer
+                // The iPad's long press on a link shows the preview above a menu instead (`LinkContextMenu`).
+                if SettingsDevice.current != .pad {
+                    let pressRecognizer = UILongPressGestureRecognizer(target: self, action: #selector(handleLinkPress(_:)))
+                    pressRecognizer.delegate = self
+                    textView.addGestureRecognizer(pressRecognizer)
+                    linkPressRecognizer = pressRecognizer
+                }
             }
             linkHoverRecognizer?.isEnabled = linkPreviews.isWatchingPointer
             linkPressRecognizer?.isEnabled = linkPreviews.isWatchingPointer
@@ -1920,6 +1962,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             case .possible, .recognized: break
             @unknown default: break
             }
+            linkHintWatcher.hoverMoved(recognizer, overLinkAt: linkPreviews.hoveredLinkAnchor, isCardShown: linkPreviews.isCardShown, in: textView.window)
         }
 
         @objc private func handleLinkPress(_ recognizer: UILongPressGestureRecognizer) {
@@ -1931,12 +1974,18 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             guard let textView = gestureRecognizer.view as? UITextView else { return false }
             let point = gestureRecognizer.location(in: textView)
             if gestureRecognizer === linkPressRecognizer { return link(at: point, in: textView) != nil }
-            // On the phone a tap a little outside a checkbox or a link reaches it too (`PhoneTapTargets`).
+            // A finger's tap a little outside a checkbox or a link reaches it too (`PhoneTapTargets`, `TapReach`).
             return (taskCheckboxRange(at: point, in: textView) ?? nearbyTaskCheckboxRange(at: point, in: textView)) != nil
                 || (link(at: point, in: textView) ?? nearbyLink(at: point, in: textView)) != nil
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+
+        /// The touch arrives before the recognizer decides to begin, which judges the tap by what touched.
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            tapInput.record(touch)
+            return true
+        }
 
         @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
             guard let textView = recognizer.view as? UITextView else { return }
@@ -1965,7 +2014,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         }
 
         /// The `[ ]` or `[x]` under the finger on a line whose checkbox is drawn.
-        /// On the phone a tap beside the box reaches it through `nearbyTaskCheckboxRange`, the one rule for the larger area.
+        /// A finger's tap beside the box reaches it through `nearbyTaskCheckboxRange`, the one rule for the larger area.
         private func taskCheckboxRange(at point: CGPoint, in textView: UITextView) -> NSRange? {
             guard isLivePreview, canStyle(textView), let position = textView.closestPosition(to: point) else { return nil }
             let characterIndex = textView.offset(from: textView.beginningOfDocument, to: position)
@@ -1977,11 +2026,11 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             return LivePreviewTapTargets.taskCheckboxRange(at: characterIndex, in: source)
         }
 
-        /// On the phone, a checkbox whose tap area (`PhoneTapTargets.checkboxArea`, 44 points tall) holds a tap that landed
+        /// For a finger, a checkbox whose tap area (`PhoneTapTargets.checkboxArea`, 44 points tall) holds a tap that landed
         /// beside it: on its hidden list mark, in the margin before it, or between two tasks. The area is measured around the
         /// box, so a tap in a nested task's indentation outside it places the cursor.
         private func nearbyTaskCheckboxRange(at point: CGPoint, in textView: UITextView) -> NSRange? {
-            guard UIDevice.current.userInterfaceIdiom == .phone, isLivePreview, canStyle(textView) else { return nil }
+            guard tapInput.usesFingertipAreas, isLivePreview, canStyle(textView) else { return nil }
             let source = currentSource(of: textView)
             for probe in [point] + PhoneTapTargets.neighbouringPoints(of: point) {
                 guard let position = textView.closestPosition(to: probe) else { continue }
@@ -1998,9 +2047,9 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             return nil
         }
 
-        /// On the phone, a link that a tap missed by a few points to either side (`PhoneTapTargets.linkSideReach`).
+        /// For a finger, a link that a tap missed by a few points to either side (`PhoneTapTargets.linkSideReach`).
         private func nearbyLink(at point: CGPoint, in textView: UITextView) -> LinkInText? {
-            guard UIDevice.current.userInterfaceIdiom == .phone, isLivePreview else { return nil }
+            guard tapInput.usesFingertipAreas, isLivePreview else { return nil }
             for offset in [-PhoneTapTargets.linkSideReach, PhoneTapTargets.linkSideReach] {
                 if let link = link(at: CGPoint(x: point.x + offset, y: point.y), in: textView) { return link }
             }

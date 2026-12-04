@@ -2,11 +2,12 @@
  * File: DrawingEditor.swift
  * -------------------------
  * Layer: UI
- * Description: The full-screen drawing editor and its canvas controller.
+ * Description: The full-screen drawing editor and its canvas controller; on an iPad a two-finger tap undoes and a
+ *              three-finger tap redoes in the drawing's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.25
- * Date: 16/11/2026
+ * Version: 0.26
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -1304,6 +1305,9 @@ private struct DrawingCanvas: UIViewRepresentable {
         coordinator.presentedScreenObserver.isObserving = true
         coordinator.showToolPicker(showsToolPicker)
         coordinator.apply(fixedTool, to: canvasView)
+        coordinator.touchUndoTaps = TouchUndoTaps.install(in: canvasView, history: { [controller] in controller.undoAvailability },
+                                                          isPageMoving: { [weak canvasView] in canvasView.map(TouchUndoTaps.isMoving) ?? false },
+                                                          secondFingerDidLand: { [weak canvasView] in canvasView?.takeBackFingerStroke() })
         DispatchQueue.main.async {
             coordinator.toolPickerHost.becomeFirstResponder()
             controller.refreshState()
@@ -1325,6 +1329,7 @@ private struct DrawingCanvas: UIViewRepresentable {
         coordinator.toolPickerHost.takesFirstResponderBackFromSelections = false
         canvasView.stopFollowing(coordinator.toolPicker)
         coordinator.stopObservingToolbox()
+        coordinator.touchUndoTaps?.stop()
         // SwiftUI is updating its views as it dismantles this one.
         coordinator.toolPickerHost.resignFirstResponderOnNextTurn()
         coordinator.controller.history.removeAllActions()
@@ -1336,6 +1341,8 @@ private struct DrawingCanvas: UIViewRepresentable {
         let toolPicker = PencilToolPalette.makeToolPicker()
         lazy var paletteAccessoryItem = PencilToolPalette.makeAccessoryItem(for: toolPicker)
         let toolPickerHost = PencilToolPickerHostView()
+        /// A two-finger tap undoes and a three-finger tap redoes in the drawing's history; nil on a phone.
+        var touchUndoTaps: TouchUndoTaps?
         var drawsShapes = false
         private var usesFixedTool = false
         private var toolboxObserver: NSObjectProtocol?
@@ -1410,6 +1417,10 @@ private struct DrawingCanvas: UIViewRepresentable {
 
         func scrollViewDidZoom(_ scrollView: UIScrollView) {
             (scrollView as? InfiniteCanvasView)?.updateContentSize()
+        }
+
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            touchUndoTaps?.pageDidScroll()
         }
     }
 }

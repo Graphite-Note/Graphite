@@ -5,8 +5,8 @@
  * Description: Settings laid out like Obsidian's: a list of options and one page per area or plugin.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.43
- * Date: 28/11/2026
+ * Version: 0.44
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -324,6 +324,9 @@ private struct GeneralSettingsPage: View {
             Button("What’s New", systemImage: "gift") { showsWhatsNew = true }
             Button("Welcome Tour", systemImage: "sparkles") { showsWelcomeTour = true }
             Button("Guide", systemImage: "book") { showsGuide = true }
+            #if canImport(UIKit)
+            if SettingsDevice.current == .pad { ShowHintsAgainButton() }
+            #endif
             if let sourceCode = ProjectAddresses.sourceCode {
                 Link(destination: sourceCode) { Label("Source Code", systemImage: "chevron.left.forwardslash.chevron.right") }
             }
@@ -538,6 +541,7 @@ private struct DrawingsSettingsPage: View {
                     Text("While Apple Pencil writes on a page, a hand resting on it does not scroll, zoom, tap or select.")
                         .formFooterAlignment()
                 }
+                TouchUndoSettingsSection()
             }
             #endif
         }

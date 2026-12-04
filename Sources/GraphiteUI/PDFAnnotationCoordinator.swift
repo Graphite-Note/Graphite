@@ -2,11 +2,12 @@
  * File: PDFAnnotationCoordinator.swift
  * ------------------------------------
  * Layer: UI
- * Description: Puts a PencilKit canvas on each PDF page and connects it to the tools, the palette, touches and saving.
+ * Description: Puts a PencilKit canvas on each PDF page and connects it to the tools, the palette, touches and saving;
+ *              a two-finger tap undoes and a three-finger tap redoes in the PDF's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 28/11/2026
+ * Version: 0.7
+ * Date: 04/12/2026
  */
 
 #if canImport(UIKit)
@@ -56,6 +57,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     /// See `GraphitePDFView.beginWritingWithPencil`.
     var beginWritingWithPencil: (() -> Void)?
     private var pencilWhileReadingRecognizer: PencilTouchDownRecognizer?
+    /// The iPad's hint that the Pencil writes on the page at once (`InteractionHints`).
+    private var pencilHintWatcher: InteractionHintPDFWatcher?
     private weak var pdfView: GraphitePDFDisplayView?
     /// Canvases whose drawing recognizer is left finished with no touch down (`CanvasLeftDrawingWatch`).
     private var leftDrawingWatch = CanvasLeftDrawingWatch()
@@ -80,6 +83,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     /// Takes a resting hand's touches on the pages, which the page's scrolling, zooming,
     /// tapping and selecting wait for (`PalmRejectionRecognizer`).
     private var palmRejection: PalmRejectionInstallation?
+    /// A two-finger tap undoes and a three-finger tap redoes in the PDF's history; nil on a phone.
+    private(set) var touchUndoTaps: TouchUndoTaps?
     private var editMenuInteraction: UIEditMenuInteraction?
     private var tappedMarkup: (annotation: PDFAnnotation, page: PDFPage)?
     /// Opens a note's text when its icon is tapped (`PDFNoteReading`).
@@ -218,10 +223,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         installPencilWhileReadingRecognizer(in: view)
         noteReading = PDFNoteReading(view: view, session: session)
 
-        // A hand resting on a page while the Pencil writes does not tap, select, scroll or zoom.
-        palmRejection = PencilActivity.installRecognizers(in: view, isWriting: { [weak self] in self?.input.isEnabled ?? false },
-                                                          handTouchesDidChange: { [weak self] handTouches in self?.handTouchesDidChange(handTouches) })
-        makeWaitForPalmRejection([tapRecognizer, selectionRecognizer])
+        installHandAndFingerRecognizers(in: view, waiting: [tapRecognizer, selectionRecognizer])
 
         let menuInteraction = UIEditMenuInteraction(delegate: self)
         view.addInteraction(menuInteraction)
@@ -247,9 +249,26 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         }
         pagesScrollObservation = view.pagesScrollView?.observe(\.contentOffset) { [weak self] _, _ in
             // Reported on the main thread that scrolls; the canvases move on the main actor.
-            Task { @MainActor [weak self] in self?.followVisibleAreaOfCanvases() }
+            Task { @MainActor [weak self] in self?.pagesDidScroll() }
         }
         observeMemoryWarnings()
+    }
+
+    /// A hand resting on a page while the Pencil writes does not tap, select, scroll or zoom, and the
+    /// recognizers given wait for it. A two-finger tap undoes and a three-finger tap redoes (`TouchUndoTaps`).
+    private func installHandAndFingerRecognizers(in view: GraphitePDFDisplayView, waiting recognizers: [UIGestureRecognizer]) {
+        palmRejection = PencilActivity.installRecognizers(in: view, isWriting: { [weak self] in self?.input.isEnabled ?? false },
+                                                          handTouchesDidChange: { [weak self] handTouches in self?.handTouchesDidChange(handTouches) })
+        makeWaitForPalmRejection(recognizers)
+        touchUndoTaps = TouchUndoTaps.install(in: view, history: { [weak self] in self?.session.undoAvailability },
+                                              isPageMoving: { [weak view] in view?.pagesScrollView.map(TouchUndoTaps.isMoving) ?? false },
+                                              secondFingerDidLand: { [weak self] in self?.takeBackFingerStrokes() })
+    }
+
+    /// The pages scrolled or zoomed: the canvases follow, and fingers landing now stop the page rather than tap.
+    private func pagesDidScroll() {
+        touchUndoTaps?.pageDidScroll()
+        followVisibleAreaOfCanvases()
     }
 
     /// A Pencil on a page while reading switches to writing, and draws (`handlePencilTouchWhileReading`).
@@ -266,6 +285,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         pencilRecognizer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
         view.addGestureRecognizer(pencilRecognizer)
         pencilWhileReadingRecognizer = pencilRecognizer
+        // The iPad tells a person with a Pencil, once, that it writes on a PDF being read (`InteractionHints`).
+        pencilHintWatcher = .watching(view, isEmbedded: isEmbedded) { [weak self] in self?.input.isEnabled == false }
     }
 
     private func observeMemoryWarnings() {
@@ -398,6 +419,9 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         memoryWarningObserver = nil
         renderingScaleUpdate?.cancel()
         pagesScrollObservation = nil
+        touchUndoTaps?.stop()
+        touchUndoTaps = nil
+        pencilHintWatcher?.stop()
     }
 
     func highlightReading(_ highlights: [PDFReadAloudHighlight], followsReading: Bool, suspendFollowing: (() -> Void)?,
@@ -639,6 +663,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
 
     /// For tests, which cannot send a Pencil's touches.
     var pencilTouchWhileReadingRecognizer: PencilTouchDownRecognizer? { pencilWhileReadingRecognizer }
+    /// The wait and check of the iPad's hint about the Pencil, for a test to await (`InteractionHintPDFWatcher`).
+    var pencilHintArrivalCheck: Task<Void, Never>? { pencilHintWatcher?.arrivalCheck }
 
     /// For tests, which cannot send touches: whether a recognizer waits for palm rejection.
     func waitsForPalmRejection(_ recognizer: UIGestureRecognizer) -> Bool {
@@ -673,6 +699,12 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
             canvas.drawingGestureRecognizer.isEnabled = false
             canvas.drawingGestureRecognizer.isEnabled = true
         }
+    }
+
+    /// With finger drawing, a second finger landing takes back the stroke the first began on any page.
+    private func takeBackFingerStrokes() {
+        guard input.isEnabled, input.drawsWithFinger else { return }
+        for canvas in canvasesByPage.values { canvas.takeBackFingerStroke() }
     }
 
     /// The note around an embed scrolls by the same rule while annotating: otherwise its pan

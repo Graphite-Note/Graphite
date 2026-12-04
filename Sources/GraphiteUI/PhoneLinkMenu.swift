@@ -6,38 +6,12 @@
  *              ⌘-tap does with a keyboard.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 #if canImport(UIKit)
 import UIKit
-
-/// The entries of a link's long-press menu on the phone, in order.
-enum PhoneLinkMenuEntry: CaseIterable {
-    case open, openInNewTab
-
-    var title: String {
-        switch self {
-        case .open: "Open"
-        case .openInNewTab: "Open in New Tab"
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .open: "arrow.up.forward.square"
-        case .openInNewTab: VaultEntryAction.openInNewTab.systemImage
-        }
-    }
-
-    var placement: TabPlacement {
-        switch self {
-        case .open: .currentTab
-        case .openInNewTab: .newTab
-        }
-    }
-}
 
 /// A long press on a link to a note shows the link's menu at the finger. The press starts only on a link a tap would
 /// follow (`link`), and sooner than the text view's own long press (which selects a word), so elsewhere the text
@@ -84,7 +58,7 @@ final class PhoneLinkMenu: NSObject, UIGestureRecognizerDelegate, @preconcurrenc
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
                              suggestedActions: [UIMenuElement]) -> UIMenu? {
         guard let pressedLink else { return nil }
-        return UIMenu(children: PhoneLinkMenuEntry.allCases.map { entry in
+        return UIMenu(children: LinkMenuEntry.entries(offersOtherSide: false).map { entry in
             UIAction(title: entry.title, image: UIImage(systemName: entry.systemImage)) { [open] _ in
                 open(pressedLink.target, pressedLink.isWiki, entry.placement)
             }

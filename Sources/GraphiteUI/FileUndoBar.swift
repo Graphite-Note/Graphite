@@ -2,13 +2,13 @@
  * File: FileUndoBar.swift
  * -----------------------
  * Layer: UI
- * Description: The bar at the bottom of the phone's file list that says what was just deleted, moved or renamed and
+ * Description: The bar at the bottom of the phone's file list and of the iPad's sidebar that says what was just deleted, moved or renamed and
  *              offers Undo. It leaves after a few seconds or when the list is scrolled, as Mail's Undo does, and stays
  *              while VoiceOver's focus is on it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 02/12/2026
+ * Version: 0.3
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -27,10 +27,14 @@ struct FileUndoBar: View {
                         .font(.subheadline)
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Button("Undo", action: undo)
-                        .fontWeight(.semibold)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .accessibilityHint("Takes the last change back")
+                    // The fingertip-sized area is the button's own, so a finger anywhere in it takes the change back.
+                    Button(action: undo) {
+                        Text("Undo")
+                            .fontWeight(.semibold)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityHint("Takes the last change back")
                 }
                 .padding(.horizontal, 16)
                 .accessibilityElement(children: .contain)

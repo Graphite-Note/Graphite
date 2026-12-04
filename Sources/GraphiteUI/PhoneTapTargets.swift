@@ -2,17 +2,18 @@
  * File: PhoneTapTargets.swift
  * ---------------------------
  * Layer: UI
- * Description: The phone's tap areas in a note, larger than what is drawn: a task's checkbox, a link and a heading's
- *              fold chevron take a tap a little outside their drawing, and a ticked checkbox sends out a ring.
+ * Description: The tap areas of a fingertip in a note, larger than what is drawn: a task's checkbox, a link and a heading's
+ *              fold chevron take a tap a little outside their drawing, and a ticked checkbox sends out a ring. The
+ *              phone's, and the iPad's for a finger (`TapReach`).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 03/12/2026
+ * Version: 0.4
+ * Date: 04/12/2026
  */
 
 import CoreGraphics
 
-/// How far a tap may land outside what is drawn and still reach it, as the keyboard grows the
+/// How far a fingertip's tap may land outside what is drawn and still reach it, as the keyboard grows the
 /// tap area of the key it expects. A checkbox reaches into the margin before it, where nothing
 /// else is, and only a little towards the task's text, which a tap must still reach.
 enum PhoneTapTargets {
@@ -68,12 +69,29 @@ enum PhoneTapTargets {
 import UIKit
 
 /// A button whose tap area reaches past its frame by `hitOutset`, for a small control drawn
-/// where a larger target would cover the text beside it.
+/// where a larger target would cover the text beside it. On an iPad only a finger gets the reach: a Pencil or a pointer
+/// (`keepsExactFrameForPrecisionInputs`) takes the frame itself.
 final class OutsetHitButton: UIButton {
     var hitOutset = UIEdgeInsets.zero
+    /// Whether a Pencil or pointer touch is held to the button's frame (the iPad); the phone gives every touch the reach.
+    var keepsExactFrameForPrecisionInputs = false
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        bounds.inset(by: UIEdgeInsets(top: -hitOutset.top, left: -hitOutset.left, bottom: -hitOutset.bottom, right: -hitOutset.right)).contains(point)
+        contains(point, touchedBy: event?.allTouches?.first.map { touch in TapInput(touch.type) })
+    }
+
+    /// Hit-testing may run before UIKit adds the touch to its event, so the reach above can go to a Pencil or a pointer; the touch's
+    /// type is known here, and such a touch outside the frame does not begin.
+    override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        guard contains(touch.location(in: self), touchedBy: TapInput(touch.type)) else { return false }
+        return super.beginTracking(touch, with: event)
+    }
+
+    /// Whether `point` is in the button's frame, or in its reach when a finger, or an unknown touch, made it.
+    func contains(_ point: CGPoint, touchedBy input: TapInput?) -> Bool {
+        let holdsToFrame = keepsExactFrameForPrecisionInputs && input != nil && input != .finger
+        let outset = holdsToFrame ? UIEdgeInsets.zero : hitOutset
+        return bounds.inset(by: UIEdgeInsets(top: -outset.top, left: -outset.left, bottom: -outset.bottom, right: -outset.right)).contains(point)
     }
 }
 

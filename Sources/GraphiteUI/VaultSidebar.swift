@@ -6,7 +6,7 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.57
+ * Version: 0.58
  * Date: 04/12/2026
  */
 
@@ -287,19 +287,16 @@ struct VaultSidebar: View {
                     #endif
                     Menu("\(panel.title) Options", systemImage: "ellipsis") {
                         SidebarPanelMenu(panel: panel, overview: overview, showNewItemPicker: isPhoneList ? { newItemPickerRequest += 1 } : nil,
-                                         showToday: showCalendarToday) { FileExplorerMenuItems(workspace: workspace, listsSortOrdersInPlace: isPhoneList) }
+                                         showToday: showCalendarToday) { FileExplorerMenuItems(workspace: workspace,
+                                                    listsSortOrdersInPlace: isPhoneList, offersSelect: offersSelect) }
                     }
                     .tint(.primary)
                 }
             }
         }
         .sidebarBar(edge: .top, fadesRowsUnderTheBar: isPhoneList) { topBar }
-        .sidebarBar(edge: .bottom) {
-            // A phone switches vaults from the title, and its search field is at the bottom.
-            if !isCompactWidth { VaultSwitcherBar(workspace: workspace) { showsVaultManager = true } }
-            // On a phone, what was just deleted, moved or renamed (with Undo), and how far the search index has come.
-            if isCompactWidth { phoneStatusBars }
-        }
+        .sidebarBar(edge: .bottom) { bottomBar(showsStatusBars: showsFileStatusBars, showsVaultSwitcher: !isCompactWidth) { showsVaultManager = true } }
+        .modifier(FileUndoWindowHistory(model: workspace.fileUndo) { [weak workspace] in await workspace?.undoLastFileAction() })
     }
 
     private func showCalendarToday() {
@@ -397,6 +394,9 @@ struct VaultSidebar: View {
     }
 
     private var isCompactWidth: Bool { horizontalSizeClass == .compact }
+    /// The Undo bar and the index's progress line at the bottom (the iPhone's and the iPad's), and Select with one Undo (the iPad's).
+    private var showsFileStatusBars: Bool { SettingsDevice.current.showsFileUndoBar }
+    private var offersSelect: Bool { showsFileStatusBars && !isPhoneList }
     /// The bar's trailing buttons beside the vault's name: Graph View when it is in the bar, New on a narrow iPad, and •••.
     private var phoneBarTrailingButtonCount: Int {
         workspace.store == nil ? 0 : 1 + (isPhoneList ? 0 : 1) + (workspace.preferences.isEnabled(.graph) && !showsGraphButtonBesidePanels ? 1 : 0)
@@ -513,8 +513,7 @@ struct VaultSidebar: View {
                     .environment(\.editMode, .constant(.active))
                     #endif
                     .sidebarBar(edge: .bottom, spacing: nil) {
-                        SidebarPickingBar(pickedFiles: pickedFiles, done: { workspace.pickedSidebarFiles = nil },
-                                          showActions: { paths in Task { await workspace.communityPlugins.showFileActions(for: paths) } })
+                        pickingBar(pickedFiles: pickedFiles, offersFileActions: offersSelect)
                     }
             } else {
                 openingList
@@ -558,7 +557,7 @@ struct VaultSidebar: View {
         .modifier(FileListPullDown(isEnabled: isCompactWidth && panel == .files && workspace.searchQuery.isEmpty && workspace.store != nil,
                                    actions: FileListPullDownActions(search: { workspace.searchFocusRequest += 1 },
                                                                     newNote: { workspace.beginNewNote(creation: $creation) })))
-        .modifier(FileUndoBarLeavesOnScroll(isEnabled: isCompactWidth, model: workspace.fileUndo))
+        .modifier(FileUndoBarLeavesOnScroll(isEnabled: showsFileStatusBars, model: workspace.fileUndo))
     }
 
     @ViewBuilder private var listContent: some View {
@@ -818,7 +817,7 @@ private struct FileTreeRows: View, Equatable {
                 .selectionDisabled(row.entry.isDirectory)
                 .fileTreeRow()
                 .listRowBackground(rowBackground(of: row.entry.path))
-                .modifier(FileRowSwipeActions(isEnabled: horizontalSizeClass == .compact,
+                .modifier(FileRowSwipeActions(isEnabled: FileRowSwipePlan.isOffered(on: SettingsDevice.current),
                                               isBookmarked: { [workspace] in
                                                   workspace.preferences.isEnabled(.bookmarks) ? workspace.isBookmarked(row.entry.path) : nil
                                               },
@@ -832,29 +831,6 @@ private struct FileTreeRows: View, Equatable {
     private func rowBackground(of path: VaultPath) -> (some View)? {
         let isMarked = contents.dropTargetFolder == path || contents.revealedFolder == path
         return isMarked ? RoundedRectangle(cornerRadius: GraphiteChrome.cornerRadius).fill(accent.opacity(0.18)) : nil
-    }
-}
-
-/// How many files are picked for plugins' actions, the actions for them, and Done.
-private struct SidebarPickingBar: View {
-    let pickedFiles: Set<VaultPath>
-    let done: () -> Void
-    let showActions: ([VaultPath]) -> Void
-
-    var body: some View {
-        HStack {
-            Button("Done", action: done)
-            Spacer()
-            Text(pickedFiles.isEmpty ? "Pick Files" : pickedFiles.count == 1 ? "1 File" : "\(pickedFiles.count) Files")
-                .font(.callout).foregroundStyle(.secondary)
-            Spacer()
-            Button("Plugin Actions…", systemImage: "puzzlepiece.extension") {
-                showActions(pickedFiles.sorted { leftPath, rightPath in leftPath.rawValue < rightPath.rawValue })
-            }
-            .labelStyle(.titleOnly)
-            .disabled(pickedFiles.isEmpty)
-        }
-        .padding(.horizontal, 16).padding(.vertical, 10)
     }
 }
 
@@ -983,7 +959,9 @@ private struct VaultEntryRow: View, Equatable {
         .onAppear { workspace.checkConflictVersionsOfRowShown(entry.path) }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(workspace.preferences.displayName(for: entry.path))
-        .contextMenu { VaultEntryMenu(entry: entry, workspace: workspace, requestCreation: requestCreation) }
+        .modifier(FileRowContextMenu(entry: entry, displayName: workspace.preferences.displayName(for: entry.path),
+                                     menu: VaultEntryMenu(entry: entry, workspace: workspace, requestCreation: requestCreation),
+                                     reading: { [workspace] dynamicTypeSize in workspace.linkPreviewReading(at: dynamicTypeSize) }))
         // A drop on a file lands in the file's folder, as in Obsidian. Without this the
         // list's own destination would take it and move the item to the vault's root.
         .modifier(LibraryDropDestination(folder: entry.path.parent, actions: LibraryDropActions(receive: workspace.receiveDrop), isTargeted: .constant(false)))

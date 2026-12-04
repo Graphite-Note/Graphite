@@ -8,8 +8,8 @@
  *              phone's layout in a compact width and the name written as the author of what is added to a PDF.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 04/11/2026
+ * Version: 0.7
+ * Date: 04/12/2026
  */
 
 #if os(iOS)
@@ -275,7 +275,7 @@ final class SettingsPagesHostedTests: SettingsHostedTestCase {
         if isPhone {
             _ = try await element(in: controller, "the Paper section") { $0.accessibilityLabel == "Paper" }
             try await scrollToEnd(in: controller)
-            for pencilOnly in ["Palm Rejection", "Hold to Make a Shape", "Pencil Tools", "Highlighter Ignores Tilt"] {
+            for pencilOnly in ["Palm Rejection", "Hold to Make a Shape", "Pencil Tools", "Highlighter Ignores Tilt", "Tap with Two Fingers to Undo"] {
                 XCTAssertNil(find(in: controller) { object in self.texts(of: object).contains(pencilOnly) }, "\(pencilOnly) has no effect on a phone.")
             }
         } else {

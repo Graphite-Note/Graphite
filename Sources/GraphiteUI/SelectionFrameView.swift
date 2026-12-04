@@ -1,3 +1,15 @@
+/**
+ * File: SelectionFrameView.swift
+ * ------------------------------
+ * Layer: UI
+ * Description: The frame around a picture or selected ink being arranged: moved, resized in proportion and turned,
+ *              with a turn reaching a quarter felt as it snaps, in the Apple Pencil Pro on an iPad.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 04/12/2026
+ */
+
 #if canImport(UIKit)
 import UIKit
 import GraphiteCore
@@ -165,8 +177,10 @@ final class SelectionFrameView: UIView, UIGestureRecognizerDelegate {
     /// Where the finger pointed from the frame's middle when the turn began, in radians.
     private var pointerAngleWhenDragBegan: CGFloat = 0
     /// Whether the turn is held at a quarter turn, so the snap is felt once as it happens.
-    private var isHeldAtQuarterTurn = false
-    private lazy var snapFeedback = UISelectionFeedbackGenerator()
+    private var quarterTurnFeel = AlignmentSnapFeel<Bool>()
+    /// Plays the snap to a quarter turn, by the handle or by two fingers (`SelectionFrameTwoFingerGesture`),
+    /// at the point of the turn; a test gives a player that records.
+    lazy var snapHaptics = HapticPlayer(view: self, currentSeconds: { CACurrentMediaTime() })
     /// Whether the rotate handle stands below the frame: above it, it would be outside the
     /// view the frame is in or under its bars, where a touch cannot reach it, as for a
     /// picture at the top of a PDF's first page. Kept while the handle is dragged.
@@ -547,13 +561,13 @@ final class SelectionFrameView: UIView, UIGestureRecognizerDelegate {
             frameWhenDragBegan = unrotatedFrame
             rotationWhenDragBegan = rotation
             pointerAngleWhenDragBegan = pointerAngle
-            isHeldAtQuarterTurn = PictureRotation.isNearQuarterTurn(Double(rotation))
-            snapFeedback.prepare()
+            quarterTurnFeel = AlignmentSnapFeel(startingAt: PictureRotation.isNearQuarterTurn(Double(rotation)) ? true : nil)
+            snapHaptics.prepare(for: .alignment)
         }
         let freeAngle = PictureRotation.normalized(Double(rotationWhenDragBegan + pointerAngle - pointerAngleWhenDragBegan))
-        let isAtQuarterTurn = PictureRotation.isNearQuarterTurn(freeAngle)
-        if isAtQuarterTurn, !isHeldAtQuarterTurn { snapFeedback.selectionChanged() }
-        isHeldAtQuarterTurn = isAtQuarterTurn
+        if quarterTurnFeel.reach(PictureRotation.isNearQuarterTurn(freeAngle) ? true : nil) {
+            snapHaptics.play(.alignment, at: recognizer.location(in: self))
+        }
         rotation = CGFloat(PictureRotation.snapped(freeAngle))
         switch recognizer.state {
         case .began:

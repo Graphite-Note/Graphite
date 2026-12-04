@@ -6,8 +6,8 @@
  *              Reveal Vault in Finder on the Mac) and the vault manager.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.14
- * Date: 03/12/2026
+ * Version: 0.15
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -21,6 +21,9 @@ import UIKit
 /// every known vault for a one-tap switch and leads to the vault manager.
 struct VaultSwitcherBar: View {
     @Bindable var workspace: WorkspaceModel
+    /// Whether the sidebar shows how far the index has come in a line of its own above this bar (the iPad's, with a thin
+    /// progress bar), so that this bar does not say it twice while the scan runs.
+    var showsIndexingProgressAbove = false
     let manageVaults: () -> Void
 
     var body: some View {
@@ -39,7 +42,8 @@ struct VaultSwitcherBar: View {
             }
             .accessibilityLabel(workspace.store == nil ? "Choose a vault" : "Vault \(workspace.title)")
             .accessibilityHint("Switches to another vault")
-            if workspace.store != nil && (workspace.isIndexing || !workspace.indexingMessage.isEmpty) {
+            if workspace.store != nil && (workspace.isIndexing || !workspace.indexingMessage.isEmpty)
+                && !(showsIndexingProgressAbove && workspace.indexingProgress != nil) {
                 HStack(spacing: 6) {
                     if workspace.isIndexing { ProgressView().controlSize(.mini) }
                     Text(workspace.indexingMessage).font(.caption).foregroundStyle(.secondary).lineLimit(1)

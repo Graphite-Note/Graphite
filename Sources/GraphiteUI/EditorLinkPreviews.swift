@@ -1,3 +1,15 @@
+/**
+ * File: EditorLinkPreviews.swift
+ * ------------------------------
+ * Layer: UI
+ * Description: The preview cards of a note's links in the iPad's and the Mac's editor: which link the pointer rests on,
+ *              when its card is asked for and when it closes.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 04/12/2026
+ */
+
 import CoreGraphics
 import Foundation
 import GraphiteCore
@@ -22,6 +34,8 @@ final class EditorLinkPreviews {
     private struct HoveredLink {
         /// Where the link is drawn, one frame per line, in window coordinates.
         let frames: [CGRect]
+        /// The line of the link the pointer is on, in window coordinates.
+        let anchor: CGRect
         let request: LinkPreviewRequest
     }
 
@@ -34,6 +48,15 @@ final class EditorLinkPreviews {
     private var characterIndexWithoutLink: Int?
 
     var isWatchingPointer: Bool { model != nil }
+
+    /// The line of the link the pointer is on, in window coordinates; nil away from links.
+    var hoveredLinkAnchor: CGRect? { hoveredLink?.anchor }
+
+    /// Whether a card is on the screen, not only waiting: the pointer has rested long enough to see one.
+    var isCardShown: Bool {
+        if case .shown? = model?.phase { return true }
+        return false
+    }
 
     /// Shows the cards of `model` for the links of `sourceNote`; answers whether the pointer is
     /// watched from now on when it was not, or the reverse.
@@ -58,7 +81,7 @@ final class EditorLinkPreviews {
             return
         }
         let request = previewRequest(for: found.link, anchoredAt: found.anchor, trigger: .hover)
-        hoveredLink = HoveredLink(frames: found.frames, request: request)
+        hoveredLink = HoveredLink(frames: found.frames, anchor: found.anchor, request: request)
         model.pointerEntered(request)
     }
 

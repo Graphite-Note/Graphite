@@ -3,11 +3,12 @@
  * -----------------------------------
  * Layer: UI
  * Description: What the file list and the vault menu say while the vault's search index is being built: how many files
- *              the scan has looked at, of how many it expects, in a small line under the list.
+ *              the scan has looked at, of how many it expects, in a small line under the list, and the status lines at the
+ *              bottom of the iPhone's file list and of the iPad's sidebar.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 03/12/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -33,7 +34,7 @@ enum IndexingProgressWording {
     }
 }
 
-/// The small line at the bottom of a phone's file list while the vault is indexed: the words and a thin bar. Search works
+/// The small line at the bottom of a phone's file list and of the iPad's sidebar while the vault is indexed: the words and a thin bar. Search works
 /// meanwhile with what is indexed, which the line says.
 struct IndexingProgressLine: View {
     let progress: IndexingProgress?
@@ -58,11 +59,21 @@ struct IndexingProgressLine: View {
 }
 
 extension VaultSidebar {
-    /// The lines a phone shows above its search field: the last file action with Undo, and the index's progress while it is built.
-    var phoneStatusBars: some View {
+    /// The lines at the bottom of the file list: the last file action with Undo, and the index's progress while it is built.
+    /// A phone shows them above its search field, the iPad at the bottom of the sidebar, above the vault switcher.
+    var fileStatusBars: some View {
         VStack(spacing: 0) {
             FileUndoBar(model: workspace.fileUndo) { Task { await workspace.undoLastFileAction() } }
             IndexingProgressLine(progress: workspace.indexingProgress)
+        }
+    }
+
+    /// The sidebar's bottom bar: the status lines where the device has them, above the vault switcher where there is one (a
+    /// phone switches vaults from the title).
+    func bottomBar(showsStatusBars: Bool, showsVaultSwitcher: Bool, manageVaults: @escaping () -> Void) -> some View {
+        VStack(spacing: 0) {
+            if showsStatusBars { fileStatusBars }
+            if showsVaultSwitcher { VaultSwitcherBar(workspace: workspace, showsIndexingProgressAbove: showsStatusBars, manageVaults: manageVaults) }
         }
     }
 }

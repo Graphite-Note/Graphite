@@ -1,3 +1,16 @@
+/**
+ * File: CanvasBoardHost.swift
+ * ---------------------------
+ * Layer: UI
+ * Description: The canvas board with its touch handling: panning, zooming, dragging, tapping and pressing cards; a
+ *              card lining up with another felt in the Apple Pencil Pro; the board's history reached by iPadOS's
+ *              undo gestures.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 04/12/2026
+ */
+
 import SwiftUI
 import GraphiteCore
 #if canImport(UIKit)
@@ -45,6 +58,12 @@ final class CanvasBoardViewController: UIViewController, UIGestureRecognizerDele
 
     /// How far a scroll with Command held must travel to double the magnification.
     private static let scrollDistancePerDoubling: CGFloat = 240
+    /// Plays the board's moments where the finger or the Pencil is; a test gives a player that records.
+    lazy var haptics = HapticPlayer(view: view, currentSeconds: { CACurrentMediaTime() })
+    /// Whether the dragged card lines up with another, so the snap is felt once as it happens.
+    private var snapFeel = AlignmentSnapFeel<CanvasSnapGuides>()
+    /// Holds first responder for the board while it is written on, so iPadOS's undo gestures reach its history.
+    let historyResponder = HistoryResponderView(frame: .zero)
 
     init(session: CanvasSession, board: AnyView) {
         self.session = session
@@ -79,6 +98,11 @@ final class CanvasBoardViewController: UIViewController, UIGestureRecognizerDele
         hostingController.safeAreaRegions = []
         view.addSubview(hostingController.view)
         hostingController.didMove(toParent: self)
+        historyResponder.history = { [weak self] in
+            guard let session = self?.session, session.isWriting else { return nil }
+            return session.undoManager
+        }
+        view.addSubview(historyResponder)
 
         twoFingerPan.minimumNumberOfTouches = 2
         twoFingerPan.maximumNumberOfTouches = 2
@@ -167,9 +191,14 @@ final class CanvasBoardViewController: UIViewController, UIGestureRecognizerDele
             // A pan is recognized only once the finger has moved; what it meant to grab is
             // where it first touched.
             session.beginDrag(atViewPoint: CGPoint(x: location.x - translation.x, y: location.y - translation.y))
+            snapFeel = AlignmentSnapFeel()
+            haptics.prepare(for: .alignment)
             session.continueDrag(translation: CGSize(width: translation.x, height: translation.y), atViewPoint: location)
+            playSnap(at: location)
+            claimHistoryResponder()
         case .changed:
             session.continueDrag(translation: CGSize(width: translation.x, height: translation.y), atViewPoint: location)
+            playSnap(at: location)
         case .ended:
             let velocity = recognizer.velocity(in: view)
             session.endDrag(velocity: CGSize(width: velocity.x, height: velocity.y))
@@ -184,6 +213,22 @@ final class CanvasBoardViewController: UIViewController, UIGestureRecognizerDele
     @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
         guard recognizer.state == .ended else { return }
         session.tap(atViewPoint: recognizer.location(in: view), extendsSelection: recognizer.modifierFlags.contains(.shift))
+        claimHistoryResponder()
+    }
+
+    /// A moved or resized card that has just lined up with another card's edge or middle is felt,
+    /// in the Apple Pencil Pro on an iPad. The phone's board had no snap haptic and keeps none.
+    private func playSnap(at location: CGPoint) {
+        let guides = session.snapGuides
+        guard snapFeel.reach(guides == CanvasSnapGuides() ? nil : guides), traitCollection.userInterfaceIdiom != .phone else { return }
+        haptics.play(.alignment, at: location)
+    }
+
+    /// A touch on the board written on gives it first responder, unless a card's text is being
+    /// typed, which keeps its own. The phone's board is left as it was.
+    private func claimHistoryResponder() {
+        guard traitCollection.userInterfaceIdiom == .pad, session.isWriting, session.textEdit == nil else { return }
+        historyResponder.becomeFirstResponderOnNextTurn()
     }
 
     @objc private func handleDoubleTap(_ recognizer: UITapGestureRecognizer) {
@@ -194,7 +239,7 @@ final class CanvasBoardViewController: UIViewController, UIGestureRecognizerDele
     @objc private func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {
         guard recognizer.state == .began, session.isWriting else { return }
         session.longPress(atViewPoint: recognizer.location(in: view))
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        haptics.play(.commit, at: recognizer.location(in: view))
     }
 
     // MARK: UIGestureRecognizerDelegate

@@ -5,8 +5,8 @@
  * Description: The iPhone's file list: names without .md, the delete policy and Undo bar, the pull-down's stages and the shared New flow.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 03/12/2026
+ * Version: 0.3
+ * Date: 04/12/2026
  */
 
 import XCTest
@@ -120,13 +120,17 @@ final class FileListPhoneTests: XCTestCase {
         }
     }
 
-    func testTheIPadAndTheMacKeepConfirmFileDeletion() {
-        for device in [SettingsDevice.pad, .mac] {
-            for undoIsVisible in [true, false] {
-                XCTAssertTrue(FileDeletionPolicy.asksFirst(method: .systemTrash, confirmsDeletion: true, device: device, undoIsVisible: undoIsVisible))
-                XCTAssertFalse(FileDeletionPolicy.asksFirst(method: .systemTrash, confirmsDeletion: false, device: device, undoIsVisible: undoIsVisible))
-            }
+    func testTheMacKeepsConfirmFileDeletion() {
+        for undoIsVisible in [true, false] {
+            XCTAssertTrue(FileDeletionPolicy.asksFirst(method: .systemTrash, confirmsDeletion: true, device: .mac, undoIsVisible: undoIsVisible))
+            XCTAssertFalse(FileDeletionPolicy.asksFirst(method: .systemTrash, confirmsDeletion: false, device: .mac, undoIsVisible: undoIsVisible))
         }
+    }
+
+    /// The iPad's sidebar has the Undo bar too: its cases are in `FileUndoOnPadTests`.
+    func testTheIPadKeepsConfirmFileDeletionWhereNoUndoBarIsVisible() {
+        XCTAssertTrue(FileDeletionPolicy.asksFirst(method: .systemTrash, confirmsDeletion: true, device: .pad, undoIsVisible: false))
+        XCTAssertFalse(FileDeletionPolicy.asksFirst(method: .systemTrash, confirmsDeletion: false, device: .pad, undoIsVisible: false))
     }
 
     // MARK: Undo

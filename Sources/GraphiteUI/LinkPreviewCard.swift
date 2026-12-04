@@ -5,8 +5,8 @@
  * Description: A link's preview card: the note's name, which opens the link, and what an embed of the link shows, scrolling inside.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.2
- * Date: 12/11/2026
+ * Version: 0.3
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -29,8 +29,6 @@ struct LinkPreviewCard: View {
 
     private static let cornerRadiusPoints: CGFloat = 12
     private static let bodyPaddingPoints: CGFloat = 16
-    /// The room between blocks, the reading view's own.
-    private static let blockSpacingPoints: CGFloat = 14
     private static let dividerThicknessPoints: CGFloat = 1
 
     var body: some View {
@@ -42,20 +40,14 @@ struct LinkPreviewCard: View {
                 }
             Divider()
             ScrollView {
-                // The blocks are stacked as the reading view stacks them.
-                VStack(alignment: .leading, spacing: Self.blockSpacingPoints) {
-                    ReadingBlocksView(blocks: content.blocks, root: root, textSize: textSize,
-                                      navigate: { target, isWiki in follow(target, isWiki: isWiki, from: content.path) },
-                                      // The card shows part of the note; its own headings are found in the note itself.
-                                      scrollToHeading: { _ in follow(request.target, isWiki: request.isWiki, from: request.sourceNote) },
-                                      openPDF: { path, pageIndex in
-                                          model.close()
-                                          actions.openPDF(path, pageIndex)
-                                      },
-                                      updateProperties: nil)
-                }
-                // A card is a glance at the note: its frames show their boxes, never a live page.
-                .environment(\.webFramePresentation, .placeholder)
+                LinkPreviewBlocks(content: content, root: root, textSize: textSize,
+                                  navigate: { target, isWiki in follow(target, isWiki: isWiki, from: content.path) },
+                                  // The card shows part of the note; its own headings are found in the note itself.
+                                  scrollToHeading: { _ in follow(request.target, isWiki: request.isWiki, from: request.sourceNote) },
+                                  openPDF: { path, pageIndex in
+                                      model.close()
+                                      actions.openPDF(path, pageIndex)
+                                  })
                 .padding(Self.bodyPaddingPoints)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.height } action: { height in

@@ -2,28 +2,34 @@
  * File: WorkspaceFileUndo.swift
  * -----------------------------
  * Layer: UI
- * Description: Taking back the last deletion, move or rename of the file list, and the link a file's menu copies.
+ * Description: Taking back the last deletion, move, rename or batch of them in the file list, deleting at once or asking
+ *              first by `FileDeletionPolicy`, and the link a file's menu copies.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 03/12/2026
+ * Version: 0.3
+ * Date: 04/12/2026
  */
 
 import Foundation
 import GraphiteCore
 
 extension WorkspaceModel {
-    /// Deletes at once, or asks first (`FileDeletionPolicy`).
-    /// - Parameter undoIsVisible: True from the file list (a swipe, its menu), where the Undo bar shows; a phone then asks
-    ///   only before deleting for good. False from everywhere else, which keeps the vault's confirmation.
-    func requestDeletion(of path: VaultPath, undoIsVisible: Bool = false) async {
-        // Told from where the vault lives, before the item goes: where the system's trash is out of reach there is no Undo.
+    /// Whether deleting from the file list asks first (`FileDeletionPolicy`): told from where the vault lives, before the
+    /// item goes, as where the system's trash is out of reach there is no Undo.
+    /// - Parameter undoIsVisible: True from the file list (a swipe, its menu, its Select bar), where the Undo bar shows: the
+    ///   iPhone's list and the iPad's sidebar then ask only before deleting for good. False from everywhere else, which
+    ///   keeps the vault's confirmation.
+    func deletionAsksFirst(undoIsVisible: Bool) -> Bool {
         let trashIsUndoable = store.map { store in
             VaultTrashReach.systemTrashCanBeUndone(vaultFolder: store.root, applicationHome: URL(fileURLWithPath: NSHomeDirectory()))
         } ?? true
-        let asksFirst = FileDeletionPolicy.asksFirst(method: vaultSettings.deletionMethod, confirmsDeletion: vaultSettings.confirmsDeletion,
-                                                     device: SettingsDevice.current, undoIsVisible: undoIsVisible, trashIsUndoable: trashIsUndoable)
-        if asksFirst { pendingDeletion = path } else { await delete(path) }
+        return FileDeletionPolicy.asksFirst(method: vaultSettings.deletionMethod, confirmsDeletion: vaultSettings.confirmsDeletion,
+                                            device: SettingsDevice.current, undoIsVisible: undoIsVisible, trashIsUndoable: trashIsUndoable)
+    }
+
+    /// Deletes at once, or asks first (`deletionAsksFirst(undoIsVisible:)`).
+    func requestDeletion(of path: VaultPath, undoIsVisible: Bool = false) async {
+        if deletionAsksFirst(undoIsVisible: undoIsVisible) { pendingDeletion = path } else { await delete(path) }
     }
 
     /// Offers Undo for a deletion that went to a trash Graphite can move the item back from. Where the system's trash is out
@@ -36,14 +42,19 @@ extension WorkspaceModel {
         }
     }
 
-    /// Takes the last deletion, move or rename back. The bar goes once it is done; a failure is reported as any file
-    /// action's is.
+    /// Takes the last deletion, move, rename or batch back, from the bar's Undo or the window's. The bar goes once it is
+    /// done; a failure is reported as any file action's is.
     func undoLastFileAction() async {
-        guard let offer = fileUndo.offer else { return }
+        guard let action = fileUndo.lastAction else { return }
         fileUndo.clear()
         fileUndo.isUndoing = true
         defer { fileUndo.isUndoing = false }
-        switch offer.action {
+        await reverse(action)
+    }
+
+    /// Takes one action back; a batch's actions, the last first.
+    private func reverse(_ action: FileUndoAction) async {
+        switch action {
         case .deletion(let path, let removedFiles, let trashedLocation):
             guard let store else { return }
             do {
@@ -56,6 +67,8 @@ extension WorkspaceModel {
             }
         case .move(let source, let destination):
             await move(destination, to: source)
+        case .batch(let actions):
+            for member in actions.reversed() { await reverse(member) }
         }
     }
 

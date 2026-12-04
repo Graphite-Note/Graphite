@@ -1,3 +1,14 @@
+/**
+ * File: ReadingTaskCheckbox.swift
+ * -------------------------------
+ * Layer: UI
+ * Description: A task's checkbox in reading view, a control where a tap can change the note, with the tap area of a fingertip.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 04/12/2026
+ */
+
 import SwiftUI
 import Textual
 import GraphiteCore
@@ -43,10 +54,11 @@ struct ReadingTaskCheckbox: View {
     /// must not tick the task.
     private static let touchTargetOutset = EdgeInsets(top: 7, leading: 20, bottom: 7, trailing: 6)
 
-    /// On a phone the area reaches 44 points high and wide, its minimum, whatever the text size (the iPhone review of
-    /// 2026-12-01); elsewhere it is `touchTargetOutset`.
-    static func touchTargetOutset(checkboxWidth: Double, checkboxHeight: Double, isPhone: Bool) -> EdgeInsets {
-        guard isPhone else { return touchTargetOutset }
+    /// With a fingertip's area, which every touch screen gets here (`TapReach.readingViewUsesFingertipAreas`: SwiftUI's button
+    /// does not say whether a finger or the Pencil touched it), the area reaches 44 points high and wide, its minimum,
+    /// whatever the text size (the iPhone review of 2026-12-01); elsewhere it is `touchTargetOutset`.
+    static func touchTargetOutset(checkboxWidth: Double, checkboxHeight: Double, usesFingertipArea: Bool) -> EdgeInsets {
+        guard usesFingertipArea else { return touchTargetOutset }
         let vertical = max(touchTargetOutset.top, (44 - checkboxHeight) / 2)
         let leading = max(touchTargetOutset.leading, 44 - checkboxWidth - touchTargetOutset.trailing)
         return EdgeInsets(top: vertical, leading: leading, bottom: vertical, trailing: touchTargetOutset.trailing)
@@ -56,7 +68,8 @@ struct ReadingTaskCheckbox: View {
         let isChecked = isCheckedAfterTap ?? task.isChecked
         let checkbox = ThemedCheckboxShape(isChecked: isChecked, pointSize: pointSize, theme: theme)
             .frame(width: pointSize * 0.95, height: pointSize * 1.05)
-        let outset = Self.touchTargetOutset(checkboxWidth: pointSize * 0.95, checkboxHeight: pointSize * 1.05, isPhone: PencilToolbarStyle.isPhone)
+        let usesFingertipArea = TapReach.readingViewUsesFingertipAreas(hasTouchScreen: TapReach.deviceHasTouchScreen)
+        let outset = Self.touchTargetOutset(checkboxWidth: pointSize * 0.95, checkboxHeight: pointSize * 1.05, usesFingertipArea: usesFingertipArea)
         if let context, let location = task.location {
             Button {
                 withAnimation(GraphiteMotion.animation(for: .control)) { isCheckedAfterTap = !isChecked }

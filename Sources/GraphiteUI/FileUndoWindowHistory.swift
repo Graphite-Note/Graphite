@@ -1,0 +1,28 @@
+/**
+ * File: FileUndoWindowHistory.swift
+ * ---------------------------------
+ * Layer: UI
+ * Description: Connects the file list's Undo to the window's undo history on the iPad, so that Edit > Undo, Command-Z and the
+ *              three-finger swipe take back the last deletion, move or rename while no note, PDF or drawing has the keyboard.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 04/12/2026
+ */
+
+import SwiftUI
+
+/// Gives the file list's `FileUndoModel` the window's undo manager. A note's text view, a PDF and a drawing keep their own
+/// histories and answer first while they have the keyboard; the window's history, which nothing else of Graphite writes to,
+/// answers when none does. The Mac keeps its menus as they are (it asks before deleting and has no Undo bar).
+struct FileUndoWindowHistory: ViewModifier {
+    let model: FileUndoModel
+    let takeBack: @MainActor () async -> Void
+    @Environment(\.undoManager) private var undoManager
+
+    func body(content: Content) -> some View {
+        content.onChange(of: undoManager.map(ObjectIdentifier.init), initial: true) {
+            if SettingsDevice.current == .pad { model.useWindowHistory(undoManager, takeBack: takeBack) }
+        }
+    }
+}

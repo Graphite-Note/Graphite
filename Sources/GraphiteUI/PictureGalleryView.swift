@@ -2,12 +2,12 @@
  * File: PictureGalleryView.swift
  * ------------------------------
  * Layer: UI
- * Description: The phone's picture viewer: pages of pictures swiped sideways, each zoomed with a pinch or a double
+ * Description: The picture viewer of the phone and the iPad: pages of pictures swiped sideways, each zoomed with a pinch or a double
  *              tap, opened from the picture's place in the note and closed back into it, or pulled down to close.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 #if canImport(UIKit)

@@ -7,8 +7,8 @@
  *              in tabs of their own; the note keeps its place and its tab, and a web picture opens no tab.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/11/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 #if os(iOS)
@@ -100,6 +100,30 @@ final class PictureZoomAndTabHostedTests: XCTestCase {
         await touches.hold(seconds: 0.05)
         touches.end()
         try await waitUntil("the tapped picture is zoomed into", timeoutSeconds: 5) { workspace.viewedImage?.rawValue == Self.inlinePicture }
+    }
+
+    /// Docs/iPad-interaction-todo.md, section 8: the zoom on an iPad is the phone's gallery, which swipes through the
+    /// note's pictures (here by its page turn, which a swipe and VoiceOver's scroll also make) and tells the window which
+    /// picture shows, with buttons of 44 points.
+    func testTheZoomOnAnIPadIsTheGalleryThatTurnsThroughTheNotesPictures() async throws {
+        let workspace = try await makeWorkspace()
+        let controller = try host(workspace)
+        _ = try await scrollToThePictures(in: controller)
+        try perform("Zoom In", on: try await pictureElement(labelled: "Inline", in: controller))
+        var gallery: PictureGalleryView?
+        try await waitUntil("the gallery is shown") {
+            gallery = self.descendants(of: controller.view, matching: PictureGalleryView.self).first
+            return gallery != nil
+        }
+        try await waitUntil("the note's other pictures are found") { (workspace.viewedImageGallery?.pictures.count ?? 0) >= 2 }
+        let shown = try XCTUnwrap(gallery)
+        XCTAssertEqual(workspace.viewedImage?.rawValue, Self.inlinePicture)
+        shown.turnPage(by: 1)
+        try await waitUntil("the next picture is the one shown") { workspace.viewedImage?.rawValue != Self.inlinePicture }
+        XCTAssertGreaterThanOrEqual(PictureGalleryOverlay.buttonSide, 44, "Fingertip-sized buttons.")
+        attachScreenshot(named: "The gallery on the iPad, turned to the next picture")
+        shown.closeToNote()
+        try await waitUntil("the gallery closes") { workspace.viewedImage == nil }
     }
 
     // MARK: Tabs

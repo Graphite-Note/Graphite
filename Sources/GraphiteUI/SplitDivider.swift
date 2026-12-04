@@ -1,0 +1,68 @@
+/**
+ * File: SplitDivider.swift
+ * ------------------------
+ * Layer: UI
+ * Description: The line between the two sides of the documents area: dragged to resize them, with the finger's speed
+ *              when it lets go, double-tapped to even them, adjusted by VoiceOver, and held still on a display's fold.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 04/12/2026
+ */
+
+import SwiftUI
+import GraphiteCore
+
+/// The line between the two sides; dragging it resizes them, and a double tap evens them.
+/// It runs down between sides side by side and across between sides one above the other.
+/// Held on a display's fold, it does neither: the fold decides the sides' sizes until the
+/// display opens flat, when the sides take back the sizes they had.
+struct SplitDivider: View {
+    /// Across the line: its width between sides side by side, its height between sides one
+    /// above the other.
+    static let thickness: CGFloat = 11
+    static let coordinateSpaceName = "WorkspacePanes"
+    private static let handleThickness: CGFloat = 5
+    private static let handleLength: CGFloat = 40
+    let direction: SplitDirection
+    let fraction: Double
+    let isHeldByFold: Bool
+    let drag: (CGFloat) -> Void
+    /// The finger let go, moving at this speed along the split in points a second, toward the second side when positive.
+    let endDrag: (CGFloat) -> Void
+    let setFraction: (Double) -> Void
+
+    private var isSideBySide: Bool { direction == .sideBySide }
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(.separator)
+                .frame(width: isSideBySide ? 1 : nil, height: isSideBySide ? nil : 1)
+            Capsule().fill(.tertiary)
+                .frame(width: isSideBySide ? Self.handleThickness : Self.handleLength, height: isSideBySide ? Self.handleLength : Self.handleThickness)
+                .opacity(isHeldByFold ? 0 : 1)
+        }
+        .frame(width: isSideBySide ? Self.thickness : nil, height: isSideBySide ? nil : Self.thickness)
+        .frame(maxWidth: isSideBySide ? nil : .infinity, maxHeight: isSideBySide ? .infinity : nil)
+        // Drawn thin and touched over 27 points, so a finger finds it without taking the
+        // text beside it.
+        .contentShape(Rectangle().inset(by: -8))
+        .allowsHitTesting(!isHeldByFold)
+        // Measured in the panes' space: the divider itself moves while it is dragged.
+        .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named(Self.coordinateSpaceName))
+            .onChanged { value in drag(isSideBySide ? value.translation.width : value.translation.height) }
+            .onEnded { value in endDrag(isSideBySide ? value.velocity.width : value.velocity.height) })
+        .onTapGesture(count: 2) { setFraction(0.5) }
+        .accessibilityElement()
+        .accessibilityLabel("Divider between the two sides")
+        .accessibilityValue(isHeldByFold ? "At the fold" : "\(Int((fraction * 100).rounded())) percent for the \(isSideBySide ? "left" : "top") side")
+        .accessibilityAdjustableAction { direction in
+            guard !isHeldByFold else { return }
+            switch direction {
+            case .increment: setFraction(fraction + 0.05)
+            case .decrement: setFraction(fraction - 0.05)
+            @unknown default: break
+            }
+        }
+    }
+}

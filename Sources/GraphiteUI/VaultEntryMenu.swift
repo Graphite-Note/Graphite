@@ -6,8 +6,8 @@
  *              delete. A phone's file menu is short enough to show without scrolling and copies a link, not a path.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -19,6 +19,8 @@ struct VaultEntryMenu: View {
     let entry: VaultEntry
     @Bindable var workspace: WorkspaceModel
     let requestCreation: (CreationKind, VaultPath) -> Void
+    /// Whether the Undo bar is on screen where the menu is shown (`FileDeletionPolicy`): the file list's, not the iPad's library.
+    var undoIsVisible = true
 
     private var isPhone: Bool { SettingsDevice.current == .phone }
 
@@ -102,7 +104,7 @@ struct VaultEntryMenu: View {
     /// One of the shared actions, which VoiceOver offers as well.
     private func actionButton(_ action: VaultEntryAction) -> some View {
         Button(action.title(otherSideTitle: workspace.openOnOtherSideTitle), systemImage: action.systemImage, role: action.isDestructive ? .destructive : nil) {
-            workspace.perform(action, on: entry.path, fromFileList: true)
+            workspace.perform(action, on: entry.path, fromFileList: undoIsVisible)
         }
     }
 }

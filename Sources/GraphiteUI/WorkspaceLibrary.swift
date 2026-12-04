@@ -5,8 +5,8 @@
  * Description: What the library view reads from and asks of a window.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.14
- * Date: 28/11/2026
+ * Version: 0.15
+ * Date: 04/12/2026
  */
 
 import Foundation
@@ -70,23 +70,28 @@ extension WorkspaceModel {
     }
 
     func libraryEntryPresentation(requestCreation: @escaping (CreationKind, VaultPath) -> Void) -> LibraryEntryPresentation {
-        LibraryEntryPresentation(displayName: preferences.displayName(for:),
-                                 isBookmarked: { [weak self] path in
-                                     guard let self else { return false }
-                                     return preferences.isEnabled(.bookmarks) && isBookmarked(path)
-                                 },
-                                 menu: { [unowned self] entry in VaultEntryMenu(entry: entry, workspace: self, requestCreation: requestCreation) },
-                                 accessibilityActions: { [weak self] entry in
-                                     guard let self else { return [] }
-                                     return entryActions(for: entry).map { action in
-                                         LibraryEntryAction(action: action, title: action.title(otherSideTitle: openOnOtherSideTitle),
-                                                            perform: { [weak self] in self?.perform(action, on: entry.path, fromFileList: true) })
-                                     }
-                                 },
-                                 fileLocation: { [weak self] path in
-                                     guard let root = self?.folderAccess?.root else { return nil }
-                                     return try? path.url(in: root) // A path outside the vault has no location to share.
-                                 })
+        // The iPad's library is a pane's home, away from the sidebar's Undo bar, so deleting from it asks first.
+        let libraryShowsUndo = SettingsDevice.current != .pad
+        return LibraryEntryPresentation(displayName: preferences.displayName(for:),
+                                        isBookmarked: { [weak self] path in
+                                            guard let self else { return false }
+                                            return preferences.isEnabled(.bookmarks) && isBookmarked(path)
+                                        },
+                                        menu: { [unowned self] entry in VaultEntryMenu(entry: entry, workspace: self, requestCreation: requestCreation,
+                                                                                      undoIsVisible: libraryShowsUndo) },
+                                        accessibilityActions: { [weak self] entry in
+                                            guard let self else { return [] }
+                                            return entryActions(for: entry).map { action in
+                                                LibraryEntryAction(action: action, title: action.title(otherSideTitle: openOnOtherSideTitle),
+                                                                   perform: { [weak self] in
+                                                                       self?.perform(action, on: entry.path, fromFileList: libraryShowsUndo)
+                                                                   })
+                                            }
+                                        },
+                                        fileLocation: { [weak self] path in
+                                            guard let root = self?.folderAccess?.root else { return nil }
+                                            return try? path.url(in: root) // A path outside the vault has no location to share.
+                                        })
     }
 
     /// Pictures of the vault whose name matches `query`, from the index; the recent ones for an

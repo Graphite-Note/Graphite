@@ -1,3 +1,15 @@
+/**
+ * File: LinkPreviewModel.swift
+ * ----------------------------
+ * Layer: UI
+ * Description: The preview cards of one window: which link's card is asked for, when it shows and when it closes, and what it
+ *              reads notes with.
+ *
+ * Authors: Félix Chevalier, Bahey Shalash
+ * Version: 0.1
+ * Date: 04/12/2026
+ */
+
 import CoreGraphics
 import Foundation
 import Observation
@@ -91,6 +103,10 @@ final class LinkPreviewModel {
         self.clock = clock
         self.announceHover = announceHover
     }
+
+    /// What cards read notes with now: nil while no vault is open. A long press on a link reads from it for the preview above
+    /// its menu (`LinkMenuPreview`).
+    var currentReading: LinkPreviewReading? { reading }
 
     /// Notes are read from `reading` from now on; without one no card shows.
     func useReading(_ reading: LinkPreviewReading?) {

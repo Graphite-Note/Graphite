@@ -6,8 +6,8 @@
  *              the toolbar with its More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.36
- * Date: 29/11/2026
+ * Version: 0.37
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -276,11 +276,11 @@ private struct PDFPaneContent: View {
                             UndoRedoButtons(availability: session.undoAvailability)
                                 .buttonStyle(.borderless)
                                 .tint(.secondary)
-                            DocumentModeToggle(isWriting: $session.isWriting, drawsOwnBackground: true)
+                            DocumentModeToggle(isWriting: $session.isWriting, drawsOwnBackground: true, meaning: .ink)
                         }
                     }
                 } else if showsControlRow {
-                    DocumentControlRow(isWriting: $session.isWriting) {
+                    DocumentControlRow(isWriting: $session.isWriting, meaning: .ink) {
                         UndoRedoButtons(availability: session.undoAvailability)
                     }
                 } else if showsFixedToolbar {
@@ -484,7 +484,7 @@ private struct PDFPaneContent: View {
                     if !annotationInput.showsToolPicker && (!isCompactWidth || session.isWriting) {
                         UndoRedoButtons(availability: session.undoAvailability)
                     }
-                    DocumentModeToggle(isWriting: $session.isWriting)
+                    DocumentModeToggle(isWriting: $session.isWriting, meaning: .ink)
                 }
                 #else
                 UndoRedoButtons(availability: session.undoAvailability)
