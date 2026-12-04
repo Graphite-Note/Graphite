@@ -5,13 +5,14 @@
  * Description: The iPad's and iPhone's note text view: paste and drop, focus, the readable column and Read Aloud's highlight.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.6
- * Date: 01/12/2026
+ * Version: 0.7
+ * Date: 04/12/2026
  */
 
 #if canImport(UIKit)
 import SwiftUI
 import UniformTypeIdentifiers
+import GameController
 import GraphiteCore
 import UIKit
 
@@ -25,6 +26,9 @@ final class MarkdownTextView: UITextView {
         didSet { builtKeyboardToolbar = nil }
     }
     private var builtKeyboardToolbar: UIView?
+    /// Whether a hardware keyboard is attached, which leaves out the iPad's strip (`MarkdownTextViewHardwareKeyboard`).
+    /// Hosted tests replace it: a simulator counts the Mac's keyboard as attached.
+    var isHardwareKeyboardAttached: () -> Bool = { GCKeyboard.coalesced != nil }
     /// The iPhone's keyboard bar once the keyboard asked for it, without building it.
     var builtPhoneKeyboardBar: PhoneKeyboardBar? { builtKeyboardToolbar as? PhoneKeyboardBar }
     /// The tap on the text that brings the keyboard back from a writing panel (`MarkdownTextViewKeyboardPanels.swift`).
@@ -34,6 +38,8 @@ final class MarkdownTextView: UITextView {
 
     override var inputAccessoryView: UIView? {
         get {
+            // No strip of Graphite's at the screen's bottom with a hardware keyboard (`MarkdownTextViewHardwareKeyboard`).
+            if leavesOutKeyboardToolbar { return super.inputAccessoryView }
             if builtKeyboardToolbar == nil { builtKeyboardToolbar = makeKeyboardToolbar?() }
             return builtKeyboardToolbar ?? super.inputAccessoryView
         }
@@ -112,6 +118,7 @@ final class MarkdownTextView: UITextView {
     init() {
         super.init(frame: .zero, textContainer: nil)
         keyboardPanelReturnTap.install(on: self)
+        watchHardwareKeyboard()
     }
 
     required init?(coder: NSCoder) { nil }

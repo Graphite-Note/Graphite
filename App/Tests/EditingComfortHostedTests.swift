@@ -6,8 +6,8 @@
  *              fence that closes itself, and the other papercuts of Docs/Editing-comfort-todo.md.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 01/12/2026
+ * Version: 0.4
+ * Date: 04/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -149,6 +149,8 @@ final class EditingComfortHostedTests: XCTestCase {
     /// moves are keys of the writing panels (Aa and the block pad), Link to Note is in the bar.
     func testEveryFormattingButtonOfTheKeyboardBarEditsTheSelectionAndUndoes() async throws {
         let (editor, session) = try await openNote("one word\nnext", viewMode: .livePreview)
+        // The iPad shows its strip with the software keyboard only; the simulator's keyboard counts as a hardware one.
+        editor.isHardwareKeyboardAttached = { false }
         try await startEditing(editor, at: 0)
         let toolbar = try XCTUnwrap(editor.inputAccessoryView, "The keyboard bar is the editor's accessory view.")
         // The iPhone's floating bar and panels name their keys in Title Case, the iPad's row in its own words.

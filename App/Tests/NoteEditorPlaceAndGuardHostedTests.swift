@@ -5,8 +5,8 @@
  * Description: The iPad's note editor keeps its place through mode, width, fold and appearance changes, and its edits leave properties and folds whole.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 04/11/2026
+ * Version: 0.8
+ * Date: 04/12/2026
  */
 
 #if os(iOS)
@@ -317,6 +317,8 @@ final class NoteEditorPlaceAndGuardHostedTests: XCTestCase {
 
     func testTheAttachMenuOffersNewNotebook() async throws {
         let (editor, _) = try await openNote("Text\n")
+        // The iPad shows its strip with the software keyboard only; the simulator's keyboard counts as a hardware one.
+        editor.isHardwareKeyboardAttached = { false }
         let toolbar = try XCTUnwrap(editor.inputAccessoryView)
         let attach = try XCTUnwrap(descendants(of: toolbar, matching: UIButton.self).first { button in button.menu?.title == "Attach" })
         XCTAssertTrue(attach.menu?.children.contains { element in element.title == "New Notebook" } == true)

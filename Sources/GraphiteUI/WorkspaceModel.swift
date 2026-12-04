@@ -5,7 +5,7 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.97
+ * Version: 0.98
  * Date: 04/12/2026
  */
 
@@ -897,6 +897,11 @@ final class WorkspaceModel {
     private func useIndex(_ lease: VaultIndexLease) {
         indexLease = lease
         index = lease.index
+        // The documents show before the index is there (`fillInVaultBehindDocuments`): an embed or link looked up
+        // meanwhile found nothing, and looks again only when the index changes. A scan that finds the vault as the
+        // index kept it changes nothing, so the index's arrival counts as a change. Seen 2026-12-04 on a cold launch
+        // by a link: "Circuit drawing.png is not in this vault yet" stayed until the next change in the vault.
+        recordIndexChange(paths: nil)
         // The stream alone, not the lease: a workspace let go of ends its lease, and the
         // stream with it.
         let events = lease.events
