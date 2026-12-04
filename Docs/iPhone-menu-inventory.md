@@ -49,6 +49,7 @@ Links and Outline left the menu: the bottom bar's Links opens it in one tap.
 | Long press, base cell (a base file) | Open, Edit "column"… (table); Open (cards, list); Open, Move To › (kanban) | 2 | W |
 | Long press, file or folder row | file: Open in New Tab, Rename…, Move to…, Make a Copy, Share…, Copy Link, Export to PDF…, Start Presentation, Bookmark, Plugin Actions…, Delete; folder: New Note, Notebook, Base, Course, Canvas, Folder, Rename…, Move to…, Make a Copy, Copy Vault Path, Show in Graph, Bookmark, Delete | 1 | W |
 | Back button, long press | earlier notes, Forward section | 1 | W |
+| Home button (house, beside Back) | no menu: the file list at the vault's root, Files tab, scrolled to the top | 0 | W |
 | Tab overview | card: Close, Close Other Tabs, Close All, Pin; Done: Close All Tabs | 1 | W |
 | File list title | the vaults, Manage Vaults… | 1 | M |
 | File list ••• | Files tab: New…, the sort orders (inline), Reveal Current File, Collapse All; Tags: Sort Order ›, Show Nested Tags; Properties: Sort Order ›; Bookmarks: New Group…; Daily Notes: Today (since 2026-12-02 the sort button beside the name filter left with the filter, and the top bar's New moved here) | 2 | M |
