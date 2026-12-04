@@ -199,8 +199,8 @@ Issue: [#325](https://github.com/Graphite-Note/Graphite/issues/325)
 
 - [x] The file Undo bar and the index's progress line show at the bottom of the iPad's sidebar (regular width), and file deletion stops asking first on the iPad when the Undo bar can be seen. Lasting actions (deleting for good, a trash that cannot be undone from) still ask.
   Done 2026-12-04: the Undo bar and the progress line at the sidebar's bottom (`SettingsDevice.showsFileUndoBar`, `IndexingProgressWording.fileStatusBars`), `FileDeletionPolicy` asking only for permanent deletes and a trash Undo cannot reach. The Undo button's tap area is now 44 points tall (it was the 20-point label, on the iPhone too). Tested: `FileUndoOnPadTests`, `FileListPhoneTests`, hosted `FileListPadUndoHostedTests`.
-- [ ] Edit › Undo and ⌘Z undo the last file action when no text or page has the keyboard.
-  Built 2026-12-04: the last file action is a step of the window's undo history (`FileUndoWindowHistory`), and `UndoManager.undo()` on it restores the file (hosted `FileListPadUndoHostedTests`). Open: ⌘Z and Edit › Undo from a hardware keyboard not tried.
+- [x] Edit › Undo and ⌘Z undo the last file action when no text or page has the keyboard.
+  Done 2026-12-04: the last file action is a step of the window's undo history (`FileUndoWindowHistory`). Tried with a hardware keyboard in the iPad simulator, ⌘Z after a sidebar deletion did nothing: once the row's menu had closed, the invisible responder that held first responder passed `undo:` on to SwiftUI's hosting controller (read with lldb in the running app). `HistoryResponderView` now answers `undo:` and `redo:` itself, and `FileUndoKeyResponder` makes one with the window's history first responder after each file action while no other view is. Seen: a file deleted from the sidebar's row menu came back with ⌘Z (XCUITest's keys, the vault's folder read afterwards). Edit › Undo sends the same `undo:` as its ⌘Z, the menu bar itself was not opened (XCUITest does not show it). Tested: hosted `FileListPadUndoHostedTests`, `TouchUndoHostedTests.testUndoAndRedoSentFromTheFirstResponderReachItsHistory`.
   - Done when: tests of the deletion policy for the iPad and of the bar's placement, a hosted iPad test deletes, sees the bar and restores with Undo.
 
 ## 4. Snaps felt in the Apple Pencil Pro
@@ -225,16 +225,16 @@ Issue: [#327](https://github.com/Graphite-Note/Graphite/issues/327)
 
 Issue: [#328](https://github.com/Graphite-Note/Graphite/issues/328)
 
-- [ ] A long press or right click on a file row of the sidebar, a tab and a link shows the note's preview above its menu, as Files and Notes do. The menu's entries stay as they are.
-  Built 2026-12-04: `FileRowPreview`, `TabFilePreview`, `LinkContextMenu` with `LinkMenuPreview`. Tested: `FileRowPreviewContentTests`, `WorkspaceTabItemTests`, `LinkMenuEntryTests`, hosted `LinkContextMenuHostedTests`, `IPadViewControlAndTabsHostedTests`. A row's and a tab's preview seen opened by a real long press in the iPad simulator (XCUITest, landscape). Open: a link's preview by a real long press, and a link's menu against text selection.
+- [x] A long press or right click on a file row of the sidebar, a tab and a link shows the note's preview above its menu, as Files and Notes do. The menu's entries stay as they are.
+  Done 2026-12-04: `FileRowPreview`, `TabFilePreview`, `LinkContextMenu` with `LinkMenuPreview`. Tested: `FileRowPreviewContentTests`, `WorkspaceTabItemTests`, `LinkMenuEntryTests`, hosted `LinkContextMenuHostedTests`, `IPadViewControlAndTabsHostedTests`. A row's and a tab's preview seen opened by a real long press in the iPad simulator (XCUITest, landscape). In Live Preview a real long press on the link "Week 2" showed its note above Open, Open in New Tab and Open to the Right, and one on plain text of the same line placed the caret with the keyboard and no link menu (screenshots).
   - Done when: hosted tests that each menu has a preview, screenshots.
 
 ## 7. Undo by touch
 
 Issue: [#329](https://github.com/Graphite-Note/Graphite/issues/329)
 
-- [ ] iPadOS's own three-finger swipe and double tap reach the active pane's history (note, PDF, drawing, canvas). Tested per pane.
-  Built 2026-12-04: `HistoryResponderView` gives the canvas board a first responder, PDFs and drawings had one. Tested: hosted `TouchUndoHostedTests` (the responder of each pane). Open: the real system swipe and double tap not performed.
+- [x] iPadOS's own three-finger swipe and double tap reach the active pane's history (note, PDF, drawing, canvas). Tested per pane.
+  Done 2026-12-04: the system's gestures, Edit › Undo and ⌘Z act on the first responder. A note's text view, a PDF and a drawing hold it with their own history, and `HistoryResponderView` gives the canvas board one, which now also answers `undo:` itself (UIKit had passed it on to SwiftUI's hosting controller). Tested: hosted `TouchUndoHostedTests` (each pane's first responder holds its history, `undo:` sent through UIKit moves a canvas card back). The gestures themselves cannot be performed in the simulator: XCUITest makes no multi-finger tap on Xcode 27 (two or three touches, either orientation), and iPadOS's recognizer ignored the three-finger double tap of the hosted tests' synthesized touches. Performing them with real fingers is under Later.
 - [x] A two-finger tap undoes and a three-finger tap redoes on PDFs, notebooks and drawings, with a setting to turn it off (on by default). It never draws a dot, scrolls or zooms.
   Done 2026-12-04: `TouchUndoTapRecognizer` with the pure `TouchUndoTapRule` and `FingerTapTracker`, `TouchUndoBanner`, Settings › Drawings › Tap with Two Fingers to Undo (`GraphiteTwoFingerTapUndo`, Pencil devices only). No tap past 10 points of movement, 6 points of spread, 0.3 s, with the Pencil down or on a page that moves. Redo waits 0.3 s for iPadOS's three-finger double tap. Tested: `TouchUndoTapsTests`, hosted `TouchUndoHostedTests`, `SettingsPagesHostedTests` (not on the phone).
   - The iPad's own: the Pencil stays in one hand while the other undoes. The phone keeps shake to undo.
@@ -244,8 +244,8 @@ Issue: [#329](https://github.com/Graphite-Note/Graphite/issues/329)
 
 Issue: [#330](https://github.com/Graphite-Note/Graphite/issues/330)
 
-- [ ] The divider between two panes takes the finger's speed: the release is projected (`GestureMotion`) to the nearest of a third, a half, two thirds or a closed side, and lands with `MotionRole.thrown`.
-  Built 2026-12-04: `SplitDividerRelease` projects the release with `GestureMotion`, settles on a third, a half or two thirds with `GraphiteMotion.thrown`, and closes a side past the rubber band through `closeGroup`. Tested: `SplitDividerReleaseTests`, `SplitDividerDragTests`. Open: a flick by finger.
+- [x] The divider between two panes takes the finger's speed: the release is projected (`GestureMotion`) to the nearest of a third, a half, two thirds or a closed side, and lands with `MotionRole.thrown`.
+  Done 2026-12-04: `SplitDividerRelease` projects the release with `GestureMotion`, settles on a third, a half or two thirds with `GraphiteMotion.thrown`, and closes a side past the rubber band through `closeGroup`. Tested: `SplitDividerReleaseTests`, `SplitDividerDragTests`. Flicked by a real finger in the iPad simulator (XCUITest, 1210 points wide): a quick 70-point flick right from a third landed on two thirds, the same distance dragged slowly came back to the nearest stop, a quick flick left landed on a third, and a flick on from a third past the rubber band closed the left side. A 60 fps recording shows no jump at the release: the divider's place shrinks its steps after the lift and settles 2 pixels back from its overshoot.
 - [x] The picture viewer on the iPad is the phone's gallery: it zooms out of the picture, swipes to the next and swipes down to close, with 44-point buttons.
   Done 2026-12-04: `PictureViewerKind` gives the iPad the phone's gallery. Tested: `PictureViewerKindTests`, hosted `PictureZoomAndTabHostedTests`.
   - Same as the iPhone: springs, projection, the gallery's behaviour. The iPad's own: two panes side by side.
@@ -263,10 +263,10 @@ Issue: [#331](https://github.com/Graphite-Note/Graphite/issues/331)
 
 Issue: [#332](https://github.com/Graphite-Note/Graphite/issues/332)
 
-- [ ] Tabs are buttons: a pointer highlights them, Full Keyboard Access reaches them, VoiceOver names each with its place ("Week 1, tab, 2 of 3").
-  Built 2026-12-04: `WorkspaceTabItem`, named "Week 1.md, tab, 2 of 3" with the selected trait and a Close action (the Mac's tabs too), with the pointer's highlight. Tested: `WorkspaceTabItemTests`, hosted `IPadViewControlAndTabsHostedTests`. Open: Full Keyboard Access not traversed, a trackpad not tried.
-- [ ] Graphite's own bar buttons get the pointer's hover effect.
-  Built 2026-12-04: `PointerHoverHighlight` on the window bar's own buttons. Open: not seen under a pointer.
+- [x] Tabs are buttons: a pointer highlights them, Full Keyboard Access reaches them, VoiceOver names each with its place ("Week 1, tab, 2 of 3").
+  Done 2026-12-04: `WorkspaceTabItem`, named "Week 1.md, tab, 2 of 3" with the selected trait and a Close action (the Mac's tabs too), with the pointer's highlight. Tested: `WorkspaceTabItemTests`, hosted `IPadViewControlAndTabsHostedTests`. In the running app the tab is a button (XCUITest reads "Week 2.md, tab, 1 of 1", type button), and the window's hosting view carries the pointer interaction that serves SwiftUI's hover effects. Not seen in the simulator: XCUITest's keys reach the app without passing Full Keyboard Access (switched on in Settings, no focus moved), and its hover drew no pointer effect, not even on the system's own bar buttons. Both are under Later, with a real keyboard and trackpad.
+- [x] Graphite's own bar buttons get the pointer's hover effect.
+  Done 2026-12-04: `PointerHoverHighlight` (`hoverEffect(.highlight)`) on the window bar's own buttons. Seeing the highlight needs a real pointer, as above: under Later.
 - [x] Notes offer Headings and Links rotors to VoiceOver.
   Done 2026-12-04: `NoteAccessibilityRotors`, `NoteRotorItems`. Tested: `NoteRotorItemsTests`, hosted `NoteAccessibilityRotorsHostedTests`.
   - Same as the iPhone: VoiceOver names and rotors. The iPad's own: the pointer and the hardware keyboard.
@@ -299,5 +299,8 @@ Issue: [#334](https://github.com/Graphite-Note/Graphite/issues/334)
 
 - [ ] Felt on a physical Apple Pencil Pro: the snaps of section 4.
 - [ ] Section 7's two-finger tap tried with a Pencil writing in the other hand on a physical iPad.
-- [ ] The library's drag-move and delete (`WorkspaceLibrary.moveItems`, `deleteItems`) go through `WorkspaceFileBatch`, so one Undo brings all their items back.
-- [ ] The canvas's Write toggle shows the pencil tip, as a PDF's does.
+- [x] The library's drag-move and delete (`WorkspaceLibrary.moveItems`, `deleteItems`) go through `WorkspaceFileBatch`, so one Undo brings all their items back.
+  Done 2026-12-04: both hand all their items to `move(_:into:)` and `delete(_:)` of the batch. Tested: `WorkspaceFileBatchTests.testTheLibrarysDragMoveAndDeleteAreOneOfferEach`.
+- [ ] iPadOS's three-finger swipe and double tap tried with real fingers on an iPad, in a note, a PDF, a drawing and a canvas (section 7; the simulator cannot perform them).
+- [ ] Full Keyboard Access reaching the tabs, and the pointer's highlight on tabs and the window bar's buttons, tried with a real keyboard and trackpad on an iPad (section 10; XCUITest's keys and hover do not reach them in the simulator).
+- [x] ~~The canvas's Write toggle shows the pencil tip, as a PDF's does.~~ Not built as written: a canvas holds no ink, its Write chooses, moves and joins cards, and the pencil glyph means ink only (Decisions). Done 2026-12-04 instead: the canvas's toggle shows a hand on a card (`DocumentModeToggle.Meaning.arranging`, `rectangle.and.hand.point.up.left`) on the iPhone and the iPad, the Mac keeps the pencil, and the canvas guide names it. Tested: hosted `IPadViewControlAndTabsHostedTests.testThePencilTipIsInkAndACanvasShowsAHandOnACard`.

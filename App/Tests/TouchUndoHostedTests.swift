@@ -5,10 +5,11 @@
  * Description: Undo by touch on the iPad, in the running app: a two-finger tap undoes and a three-finger tap redoes the
  *              last stroke of a PDF and of a drawing, while a short scroll, a quick pinch, a tap with the Pencil down
  *              and a tap with the setting off do nothing; and iPadOS's own undo gestures, which act on the first
- *              responder's undo manager, reach the PDF's, the drawing's and the canvas board's history.
+ *              responder's undo manager, reach the PDF's, the drawing's and the canvas board's history, and `undo:` sent
+ *              from the first responder reaches its history.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 04/12/2026
  */
 #if os(iOS)
@@ -185,11 +186,32 @@ final class TouchUndoHostedTests: XCTestCase {
         try await waitUntil("the board's history holds first responder") { self.firstResponder()?.undoManager === session.undoManager }
         let responder = try XCTUnwrap(firstResponder())
         XCTAssertEqual(responder.editingInteractionConfiguration, .default)
-        responder.undoManager?.undo()
+        // Edit > Undo and Command-Z send undo: from the first responder, which must take it rather than pass it on.
+        XCTAssertTrue(UIApplication.shared.sendAction(#selector(HistoryResponderView.undo(_:)), to: nil, from: nil, for: nil))
         XCTAssertEqual(session.file.node(withIdentifier: firstCard.id)?.frame, firstCard.frame, "The system's undo moved the card back.")
 
         session.isWriting = false
         XCTAssertFalse(responder.undoManager === session.undoManager, "While reading, the board's history is not offered.")
+    }
+
+    /// The file list's responder after a deletion: Edit > Undo and Command-Z send `undo:` and `redo:` from the first
+    /// responder, and UIKit had passed them on to SwiftUI's hosting controller, which took nothing back.
+    func testUndoAndRedoSentFromTheFirstResponderReachItsHistory() async throws {
+        let history = UndoManager()
+        let steps = UndoneSteps()
+        history.registerUndo(withTarget: steps) { steps in steps.count += 1 }
+        history.setActionName("Delete “Reading list”")
+        let controller = try host(AnyView(Color.clear))
+        let responder = HistoryResponderView(frame: .zero)
+        responder.history = { history }
+        controller.view.addSubview(responder)
+        XCTAssertTrue(responder.becomeFirstResponder())
+        XCTAssertTrue(responder.canPerformAction(#selector(HistoryResponderView.undo(_:)), withSender: nil))
+        XCTAssertFalse(responder.canPerformAction(#selector(HistoryResponderView.redo(_:)), withSender: nil), "Nothing to redo yet.")
+        XCTAssertTrue(UIApplication.shared.sendAction(#selector(HistoryResponderView.undo(_:)), to: nil, from: nil, for: nil))
+        XCTAssertEqual(steps.count, 1)
+        XCTAssertFalse(responder.canPerformAction(#selector(HistoryResponderView.undo(_:)), withSender: nil), "The one step was taken back.")
+        responder.resignFirstResponder()
     }
 
     // MARK: Helpers
@@ -321,6 +343,9 @@ final class TouchUndoHostedTests: XCTestCase {
         XCTAssertEqual(inkCount(on: page), 1, message, line: line)
         XCTAssertTrue(session.undoAvailability.canUndo, message, line: line)
     }
+
+    /// Counts the steps an undo manager took back.
+    private final class UndoneSteps { var count = 0 }
 
     private func firstResponder() -> UIResponder? {
         FirstResponderProbe.found = nil

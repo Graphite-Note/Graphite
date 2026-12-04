@@ -6,8 +6,8 @@
  *              More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.17
- * Date: 05/11/2026
+ * Version: 0.18
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -60,7 +60,7 @@ struct CanvasPane: View {
         #if canImport(UIKit)
         .safeAreaInset(edge: .top, spacing: 0) {
             if usesDocumentControlRow, !showsDocumentControlsInTabBar, isActiveInItsSide {
-                DocumentControlRow(isWriting: $session.isWriting) {
+                DocumentControlRow(isWriting: $session.isWriting, meaning: .arranging) {
                     if session.isWriting { UndoRedoButtons(availability: session.undoAvailability) }
                 }
             }
@@ -169,7 +169,7 @@ struct CanvasPane: View {
             #if canImport(UIKit)
             if !usesDocumentControlRow {
                 if session.isWriting { UndoRedoButtons(availability: session.undoAvailability) }
-                DocumentModeToggle(isWriting: $session.isWriting)
+                DocumentModeToggle(isWriting: $session.isWriting, meaning: .arranging)
             }
             #endif
             #if !os(iOS)

@@ -6,7 +6,7 @@
  *              swipe and double tap, Edit › Undo and ⌘Z reach that document while it is worked in.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 04/12/2026
  */
 
@@ -35,6 +35,20 @@ final class HistoryResponderView: UIView {
     override var undoManager: UndoManager? { history() ?? super.undoManager }
     /// The view never types; without this it would show the input view of a view around it.
     override var inputView: UIView? { nil }
+
+    /// Edit > Undo and Command-Z send `undo:` from the first responder. A UIView does not answer it itself, so UIKit passed
+    /// it on to SwiftUI's hosting controller, which took nothing back although this history could (seen with lldb in the
+    /// iPad simulator, 2026-12-04, after a file was deleted from the sidebar).
+    @objc func undo(_ sender: Any?) { history()?.undo() }
+    @objc func redo(_ sender: Any?) { history()?.redo() }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        switch action {
+        case #selector(undo(_:)): history()?.canUndo ?? false
+        case #selector(redo(_:)): history()?.canRedo ?? false
+        default: super.canPerformAction(action, withSender: sender)
+        }
+    }
 
     /// Becomes first responder on the next turn of the main queue, for a touch on the document:
     /// a change in the middle of SwiftUI's update makes SwiftUI ask its views about focus

@@ -4,10 +4,11 @@
  * Layer: UI
  * Description: The Write toggle, the control row, and where a document puts Write, Undo and Redo and the Pencil
  *              tools. A note on the iPhone and the iPad chooses its view with the three-way control instead
- *              (`NoteViewModeControl`), and a PDF's toggle shows a pencil tip on both, so the pencil there means ink.
+ *              (`NoteViewModeControl`), a PDF's toggle shows a pencil tip on both, so the pencil there means ink, and a
+ *              canvas's shows a hand on a card.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 1.1
+ * Version: 1.2
  * Date: 04/12/2026
  */
 
@@ -22,17 +23,21 @@ import GraphiteCore
 struct DocumentModeToggle: View {
     /// What writing means in the document the toggle switches.
     enum Meaning {
-        /// Editing a note or a canvas: the pencil.
+        /// Editing a note: the pencil.
         case editing
         /// Writing with the Pencil on a PDF and showing its tools: a pencil tip on the iPhone and the iPad, where the
         /// plain pencil no longer switches views (a note's view has the three-way control); the Mac keeps the pencil.
         case ink
+        /// Choosing, moving and joining a canvas's cards: a hand on a card on the iPhone and the iPad, as a canvas
+        /// holds no ink and the pencil there means ink only; the Mac keeps the pencil.
+        case arranging
 
         var symbolName: String {
             #if os(iOS)
             switch self {
             case .editing: "pencil"
             case .ink: "pencil.tip.crop.circle"
+            case .arranging: "rectangle.and.hand.point.up.left"
             }
             #else
             "pencil"
@@ -272,7 +277,7 @@ struct TabBarDocumentControls: View {
             } else {
                 #if canImport(UIKit)
                 if let session = document.canvasSession {
-                    controls(isWriting: Binding(get: { session.isWriting }, set: { isWriting in session.isWriting = isWriting })) {
+                    controls(isWriting: Binding(get: { session.isWriting }, set: { isWriting in session.isWriting = isWriting }), meaning: .arranging) {
                         if session.isWriting { UndoRedoButtons(availability: session.undoAvailability) }
                     }
                 }

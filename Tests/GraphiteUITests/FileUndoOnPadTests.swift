@@ -7,7 +7,7 @@
  *              Select bar's wording and the preview of a file row.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 04/12/2026
  */
 
@@ -347,6 +347,22 @@ final class WorkspaceFileBatchTests: XCTestCase {
         while let question = workspace.pendingMove { await workspace.resolve(question, updatesLinks: true) }
         XCTAssertTrue(exists("A.md", in: vault))
         XCTAssertTrue(exists("B.md", in: vault))
+    }
+
+    /// The library's drag onto a folder and its Delete hand all their items to one batch, so one Undo brings all of them back.
+    func testTheLibrarysDragMoveAndDeleteAreOneOfferEach() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: ["A.md": "a", "B.md": "b", "C.md": "c", "Archive/Old.md": "o"])
+        let actions = workspace.libraryActions(openFile: { _ in }, requestCreation: { _, _ in })
+        actions.moveItems([try VaultPath("A.md"), try VaultPath("B.md")], try VaultPath("Archive"))
+        try await waitUntil("the drag-move's one offer") { workspace.fileUndo.offer?.message == "Moved 2 items to Archive" }
+        XCTAssertTrue(exists("Archive/A.md", in: vault))
+        XCTAssertTrue(exists("Archive/B.md", in: vault))
+
+        actions.deleteItems([try VaultPath("Archive/A.md"), try VaultPath("C.md")])
+        try await waitUntil("the delete's one offer") { workspace.fileUndo.offer?.message == "Deleted 2 items" }
+        await workspace.undoLastFileAction()
+        XCTAssertTrue(exists("Archive/A.md", in: vault))
+        XCTAssertTrue(exists("C.md", in: vault))
     }
 
     func testDeletingOneFileFromTheListStaysASingleOffer() async throws {

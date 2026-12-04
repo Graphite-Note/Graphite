@@ -5,8 +5,8 @@
  * Description: The Guide's words for organizing a vault: folders, links, search, the command palette and bookmarks.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 21/11/2026
+ * Version: 0.10
+ * Date: 04/12/2026
  */
 
 import Foundation
@@ -109,7 +109,7 @@ enum GuideOrganizingCopy {
                       "To connect two cards, select one and drag from the dot on its side to the other."),
             GuideStep("With cards selected, the bar above them colors, duplicates, deletes and arranges them. " +
                       "**Zoom to Fit** shows the whole board."),
-            GuideStep("The **pencil** button switches between arranging the board and only looking at it.")
+            GuideStep("The **Write** button, a hand on a card, switches between arranging the board and only looking at it.")
         ], mac: [
             GuideStep("Open a .canvas file from the sidebar to see it. " +
                       "Drag to move around and pinch to zoom; **Zoom to Fit** shows the whole board."),

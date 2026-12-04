@@ -4,11 +4,12 @@
  * Layer: Tests
  * Description: The iPad's window bar and tab bar in a real window: a note's three views in the bar and no Write toggle,
  *              in landscape, in portrait and at the largest text size; Live Preview chosen without the keyboard; tabs
- *              read as buttons with their place and chosen by their button; and a tab's preview showing its note.
+ *              read as buttons with their place and chosen by their button; a tab's preview showing its note; and the Write
+ *              toggle's glyph of a PDF and of a canvas.
  *              Synthesized touches do not reach SwiftUI buttons, so the lift itself is not driven here.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 04/12/2026
  */
 
@@ -161,6 +162,15 @@ final class IPadViewControlAndTabsHostedTests: SettingsHostedTestCase {
             (object.accessibilityLabel ?? "").contains("Text of Week 1.")
         }
         attachScreenshot(named: "A tab's preview")
+    }
+
+    /// The pencil means ink only: a PDF's Write toggle shows a pencil tip and a canvas's, which holds no ink, a hand on a card.
+    func testThePencilTipIsInkAndACanvasShowsAHandOnACard() {
+        XCTAssertEqual(DocumentModeToggle.Meaning.ink.symbolName, "pencil.tip.crop.circle")
+        XCTAssertEqual(DocumentModeToggle.Meaning.arranging.symbolName, "rectangle.and.hand.point.up.left")
+        for meaning in [DocumentModeToggle.Meaning.editing, .ink, .arranging] {
+            XCTAssertNotNil(UIImage(systemName: meaning.symbolName), meaning.symbolName)
+        }
     }
 
     private func textViews(in view: UIView) -> [UITextView] {

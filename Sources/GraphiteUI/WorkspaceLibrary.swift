@@ -5,7 +5,7 @@
  * Description: What the library view reads from and asks of a window.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.15
+ * Version: 0.16
  * Date: 04/12/2026
  */
 
@@ -60,11 +60,11 @@ extension WorkspaceModel {
                        saveScannedNotebook: scannedNotebookSaver(),
                        reportProblem: { [weak self] message in self?.errorMessage = message },
                        savePicture: pictureSaver(), canTakePhoto: Self.canTakePhotos,
-                       moveItems: { [weak self] paths, folder in Task { for path in paths { await self?.move(path, into: folder) } } },
+                       moveItems: { [weak self] paths, folder in Task { await self?.move(paths, into: folder) } },
                        setSortOrder: { [weak self] sortOrder in self?.setFileSortOrder(sortOrder) },
                        setPresentation: { [weak self] presentation in self?.preferences.library.presentation = presentation },
                        findPictures: { [weak self] query in await self?.vaultPictures(matching: query) ?? [] },
-                       deleteItems: { [weak self] paths in Task { for path in paths { await self?.delete(path) } } },
+                       deleteItems: { [weak self] paths in Task { await self?.delete(paths) } },
                        duplicateItems: { [weak self] paths in Task { await self?.duplicate(paths) } },
                        requestMove: { [weak self] paths in self?.fileSheet = .moveItems(paths) })
     }

@@ -6,7 +6,7 @@
  *              three-finger swipe take back the last deletion, move or rename while no note, PDF or drawing has the keyboard.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 04/12/2026
  */
 
@@ -24,5 +24,13 @@ struct FileUndoWindowHistory: ViewModifier {
         content.onChange(of: undoManager.map(ObjectIdentifier.init), initial: true) {
             if SettingsDevice.current == .pad { model.useWindowHistory(undoManager, takeBack: takeBack) }
         }
+        #if canImport(UIKit)
+        .background {
+            // Command-Z needs a first responder to start from (`FileUndoKeyResponder`).
+            if SettingsDevice.current == .pad {
+                FileUndoKeyResponder(history: undoManager, offerDeadline: model.offer?.deadline).frame(width: 0, height: 0)
+            }
+        }
+        #endif
     }
 }
