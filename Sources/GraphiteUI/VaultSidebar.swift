@@ -6,8 +6,8 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.56
- * Date: 03/12/2026
+ * Version: 0.57
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -181,6 +181,9 @@ struct VaultSidebar: View {
                     }
                     self.fileToReveal = nil
                 }
+                // On a phone the list comes back from a note scrolled to the open note, or at the vault's root after Home.
+                .modifier(FileListReturnFromNote(state: workspace.fileListReturnState, isListInFront: !isDocumentColumnInFront, scrollProxy: scrollProxy,
+                    libraryShown: showsLibrary ? library : nil, fileToReveal: $fileToReveal, revealOpenNote: revealOpenNoteOnPhone))
         }
         .navigationTitle(workspace.title)
         #if canImport(UIKit)
@@ -210,9 +213,7 @@ struct VaultSidebar: View {
         }
         // On a phone the open note is marked in the list and the list is scrolled to it, as it opens and when the list returns.
         .onChange(of: workspace.selection) { revealOpenNoteOnPhone() }
-        .onChange(of: isDocumentColumnInFront) { _, isInFront in
-            if !isInFront { revealOpenNoteOnPhone(); listReturnedFromNoteTime = workspace.clock.now }
-        }
+        .onChange(of: isDocumentColumnInFront) { _, isInFront in if !isInFront { listReturnedFromNoteTime = workspace.clock.now } }
         .propertyRenameAlert(overview, workspace: workspace)
         .bookmarkAlerts(overview, workspace: workspace)
         // The Mac's file tree is an outline view, which SwiftUI cannot put its sidebar field
@@ -466,8 +467,8 @@ struct VaultSidebar: View {
             #else
             if let library, showsLibrary {
                 let requestCreation = { (kind: CreationKind, directory: VaultPath?) in creation = workspace.creationSheet(kind, in: directory) }
-                // The document shows once the file is open, as from the list: shown before, the phone's Back from the
-                // file went to the note shown before the library instead of to the library (`PhoneBackTarget`).
+                // The document shows once the file is open, as from the list, so a phone does not slide in the note it
+                // had before and swap it for the new one after the slide.
                 LibraryView(library: library, vault: workspace.libraryVault,
                             actions: workspace.libraryActions(openFile: { path in Task { await workspace.open(path); showDocument() } },
                                                               requestCreation: requestCreation),

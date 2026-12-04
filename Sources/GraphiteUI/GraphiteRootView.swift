@@ -6,8 +6,8 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.75
- * Date: 02/12/2026
+ * Version: 0.76
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -50,8 +50,8 @@ struct GraphiteRootView: View {
     /// Counts the requests to bring a phone's file list to the front (`CompactFileListReveal`).
     @State private var compactFileListRequest = 0
     #if canImport(UIKit)
-    /// The pictures under the phone's swipe back: notes as they were left, and the file list (`PhoneBackSwipe`).
-    @State private var phoneBackPictures = PhoneNotePageSnapshots()
+    /// The file list's picture under the phone's swipe Home (`PhoneBackSwipe`).
+    @State private var phoneFileListSnapshot = PhoneFileListSnapshot()
     #endif
     /// Whether the software keyboard, or the note's keyboard toolbar alone with a hardware
     /// keyboard, is on screen.
@@ -129,7 +129,7 @@ struct GraphiteRootView: View {
                 #if canImport(UIKit)
                 .background {
                     if usesPhoneBottomBar {
-                        PhoneFileListPicture(openFile: workspace.selection, isListInFront: preferredCompactColumn == .sidebar, pictures: phoneBackPictures)
+                        PhoneFileListPicture(openFile: workspace.selection, isListInFront: preferredCompactColumn == .sidebar, snapshot: phoneFileListSnapshot)
                     }
                 }
                 #endif
@@ -544,13 +544,13 @@ struct GraphiteRootView: View {
     /// The iPhone's own bottom bar (`PhoneBottomBar`); an iPad window as narrow as a phone keeps `compactBottomBar`.
     private var usesPhoneBottomBar: Bool { isCompactWidth && PencilToolbarStyle.isPhone && workspace.store != nil }
 
-    /// The phone's Back and swipe back, which go back where the person came from (`PhoneBackNavigationBar`).
+    /// The phone's Back, to the previous note, and Home, its button and the swipe from the left edge, to the file list at
+    /// the vault's root (`PhoneBackNavigationBar`).
     private var phoneBackNavigationBar: PhoneBackNavigationBar {
-        PhoneBackNavigationBar(isEnabled: usesPhoneBottomBar, history: workspace.history, currentPath: workspace.selection,
-                               displayName: workspace.preferences.displayName(for:),
+        PhoneBackNavigationBar(isEnabled: usesPhoneBottomBar, history: workspace.history, displayName: workspace.preferences.displayName(for:),
                                actions: PhoneBackActions(moveInHistory: { steps in Task { await workspace.moveInHistory(steps: steps) } },
-                                                         leaveForFileList: { workspace.leaveDocumentForFileList(); showSidebar() }),
-                               pictures: phoneBackPictures, goBack: { await workspace.moveInHistory(steps: -1) })
+                                                         goHome: { workspace.showVaultRootForPhoneHome(); showSidebar() }),
+                               fileListSnapshot: phoneFileListSnapshot)
     }
 
     @ViewBuilder private var phoneBottomBar: some View {
@@ -924,7 +924,7 @@ struct GraphiteRootView: View {
     }
 
     #if os(iOS)
-    /// Takes a phone's stack back to the file list when asked; once the list is in front, the file Back left there
+    /// Takes a phone's stack back to the file list when asked; once the list is in front, the file Home left there
     /// closes (HUNT-401).
     private var compactFileListReveal: CompactFileListReveal {
         CompactFileListReveal(request: compactFileListRequest, fileListInFront: { Task { await workspace.closeDocumentLeftForFileList() } })
@@ -934,13 +934,8 @@ struct GraphiteRootView: View {
     /// On a phone, shows the document rather than the file list; elsewhere both are shown
     /// as they are.
     private func showDocumentColumn() {
-        // A file Back was taking to the list, shown again before it closed, stays open (HUNT-401).
+        // A file Home was taking to the list, shown again before it closed, stays open (HUNT-401).
         workspace.keepDocumentLeftForFileList()
-        #if canImport(UIKit)
-        // Shown from the file list (its row, its search, Find or a link with the list in front): the phone's Back goes
-        // from it to the list, where the person came from, not to the note shown before the list (`PhoneBackTarget`).
-        if usesPhoneBottomBar, preferredCompactColumn == .sidebar { workspace.markHistoryOpenedFromFileList() }
-        #endif
         if isCompactWidth { preferredCompactColumn = .detail }
     }
 

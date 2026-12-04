@@ -2,12 +2,13 @@
  * File: PhoneBackLeavesDocumentTests.swift
  * ----------------------------------------
  * Layer: Tests
- * Description: A phone's Back from a tab's first file to the file list closes the file (HUNT-401): the next file opened
- *              starts a history of its own, a launch shows the list, and a file shown again before it closed stays.
+ * Description: The phone's Home closes the file it leaves for the file list (HUNT-401) and shows the vault's root: the
+ *              empty tab in its place goes on with its history, a launch shows the list, and a file shown again before
+ *              it closed stays.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 03/12/2026
+ * Version: 0.3
+ * Date: 04/12/2026
  */
 
 import XCTest
@@ -15,8 +16,8 @@ import GraphiteCore
 @testable import GraphiteUI
 import GraphiteTestSupport
 
-/// Reported on #220 (2026-12-02): on an iPhone a picture opened once came back at every launch, and Back from the note
-/// opened after it went to the picture, then to the file list at the picture's folder.
+/// Reported on #220 (2026-12-02): on an iPhone a picture opened once came back at every launch. Since 2026-12-04 Back goes
+/// to the previous note wherever the note in front came from, so the note opened after the picture goes back to it.
 @MainActor
 final class PhoneBackLeavesDocumentTests: XCTestCase {
     private var temporaryDirectories: [URL] = []
@@ -38,39 +39,63 @@ final class PhoneBackLeavesDocumentTests: XCTestCase {
         try FileManager.default.createDirectory(at: vault.appendingPathComponent("assets"), withIntermediateDirectories: true)
         try Data("Shown first, then left for the file list.".utf8).write(to: vault.appendingPathComponent("assets/Diagram notes.md"))
         try Data("A small demo vault.".utf8).write(to: vault.appendingPathComponent("Welcome.md"))
+        try Data("Opened from the list after Home.".utf8).write(to: vault.appendingPathComponent("Later.md"))
         return vault.resolvingSymlinksInPath()
     }
 
-    func testBackToTheFileListClosesTheFileSoTheNextOneStartsItsOwnHistory() async throws {
+    func testHomeClosesTheFileAndTheNextFileOpenedGoesOnWithItsHistory() async throws {
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(try makeVault())
         let leftFile = try VaultPath("assets/Diagram notes.md")
         await workspace.open(leftFile)
 
-        workspace.leaveDocumentForFileList()
+        workspace.showVaultRootForPhoneHome()
         await workspace.closeDocumentLeftForFileList()
 
         XCTAssertNil(workspace.selection, "Nothing is open behind the list.")
         XCTAssertEqual(workspace.openTabCount, 1)
         XCTAssertEqual(workspace.layout.closedPaths, [leftFile], "Reopen Closed Tab brings the file back.")
+        XCTAssertEqual(workspace.history.entries, [leftFile], "The empty tab goes on with the closed tab's history.")
         await workspace.open(try VaultPath("Welcome.md"))
-        XCTAssertEqual(workspace.history.entries.map(\.name), ["Welcome.md"], "Back from Welcome goes to the list, not to the file left.")
-        XCTAssertEqual(PhoneBackTarget(history: workspace.history), .fileList)
+        XCTAssertEqual(workspace.history.entries.map(\.name), ["Diagram notes.md", "Welcome.md"])
+        XCTAssertEqual(PhoneBackTarget(history: workspace.history)?.previousNote, leftFile, "Back from Welcome goes to the file left.")
     }
 
-    func testANoteOpenedWithTheListInFrontGoesBackToTheListAndALinkFromItBackToIt() async throws {
+    func testBackGoesToThePreviousNoteAcrossANoteOpenedFromTheListAfterHome() async throws {
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(try makeVault())
         let welcome = try VaultPath("Welcome.md")
+        let diagramNotes = try VaultPath("assets/Diagram notes.md")
         await workspace.open(welcome)
-        // The list in front again without leaving Welcome (a tag's search), then a note chosen there.
-        await workspace.open(try VaultPath("assets/Diagram notes.md"))
-        workspace.markHistoryOpenedFromFileList()
-        XCTAssertEqual(PhoneBackTarget(history: workspace.history), .fileList, "Back goes where the note was opened from.")
-        XCTAssertTrue(workspace.history.canGoBack, "The palette's Go Back still reaches Welcome.")
-        await workspace.open(welcome)
-        XCTAssertEqual(PhoneBackTarget(history: workspace.history), .previousNote(try VaultPath("assets/Diagram notes.md")),
-                       "Welcome, opened from that note, goes back to it.")
+        await workspace.open(diagramNotes)
+        workspace.showVaultRootForPhoneHome()
+        await workspace.closeDocumentLeftForFileList()
+        await workspace.open(try VaultPath("Later.md"))
+
+        await workspace.moveInHistory(steps: -1)
+        XCTAssertEqual(workspace.selection, diagramNotes, "Back from the note opened from the list goes to the note before Home.")
+        await workspace.moveInHistory(steps: -1)
+        XCTAssertEqual(workspace.selection, welcome)
+        XCTAssertNil(PhoneBackTarget(history: workspace.history), "The tab's first note has no Back.")
+        XCTAssertEqual(workspace.history.forwardEntries(limit: 5).map(\.path.name), ["Diagram notes.md", "Later.md"])
+    }
+
+    func testHomeShowsTheFilesTabWithNoSearchAndNoPluginView() async throws {
+        let workspace = device.makeWorkspace()
+        try await workspace.openFolderAsVault(try makeVault())
+        await workspace.open(try VaultPath("Welcome.md"))
+        workspace.deviceDefaults.set(SidebarPanel.tags.rawValue, forKey: SidebarPanelSettingKey.panel)
+        workspace.searchQuery = "diagram"
+        workspace.communityPlugins.shownSidebarViewIdentifier = "some-plugin-view"
+        let requestBefore = workspace.fileListHomeRequest
+
+        workspace.showVaultRootForPhoneHome()
+
+        XCTAssertEqual(workspace.deviceDefaults.string(forKey: SidebarPanelSettingKey.panel), SidebarPanel.files.rawValue, "The Files tab.")
+        XCTAssertEqual(workspace.searchQuery, "")
+        XCTAssertNil(workspace.communityPlugins.shownSidebarViewIdentifier)
+        XCTAssertEqual(workspace.fileListHomeRequest, requestBefore + 1, "The list is asked to scroll to its top.")
+        XCTAssertEqual(workspace.tabLeftForFileList, workspace.layout.activeTab.id, "The note closes once the list is in front.")
     }
 
     func testTheEmptyTabTakesTheClosedFilesPlaceInFrontAndTheOtherTabsStay() async throws {
@@ -92,7 +117,7 @@ final class PhoneBackLeavesDocumentTests: XCTestCase {
         XCTAssertNil(workspace.selection, "The list stays in front, not the tab beside it.")
     }
 
-    func testAFileOpenedBeforeTheListIsInFrontStillReplacesTheFileLeft() async throws {
+    func testAFileOpenedBeforeTheListIsInFrontStillReplacesTheFileLeftAndComesAfterIt() async throws {
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(try makeVault())
         await workspace.open(try VaultPath("assets/Diagram notes.md"))
@@ -100,7 +125,8 @@ final class PhoneBackLeavesDocumentTests: XCTestCase {
         workspace.leaveDocumentForFileList()
         await workspace.open(try VaultPath("Welcome.md"))
 
-        XCTAssertEqual(workspace.history.entries.map(\.name), ["Welcome.md"])
+        XCTAssertEqual(workspace.openTabCount, 1)
+        XCTAssertEqual(workspace.history.entries.map(\.name), ["Diagram notes.md", "Welcome.md"])
         XCTAssertNil(workspace.tabLeftForFileList)
     }
 
@@ -119,12 +145,13 @@ final class PhoneBackLeavesDocumentTests: XCTestCase {
         XCTAssertEqual(workspace.history.entries.map(\.name), ["Welcome.md", "Diagram notes.md"])
     }
 
-    func testALaunchAfterBackToTheFileListOpensNothing() async throws {
+    func testALaunchAfterHomeOpensNothing() async throws {
         let vault = try makeVault()
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(vault)
+        await workspace.open(try VaultPath("Welcome.md"))
         await workspace.open(try VaultPath("assets/Diagram notes.md"))
-        workspace.leaveDocumentForFileList()
+        workspace.showVaultRootForPhoneHome()
         await workspace.closeDocumentLeftForFileList()
 
         let relaunched = device.makeWorkspace()
@@ -132,5 +159,6 @@ final class PhoneBackLeavesDocumentTests: XCTestCase {
 
         XCTAssertNotNil(relaunched.store)
         XCTAssertNil(relaunched.selection, "The list comes to the front, not the file left (it was a picture on #220).")
+        XCTAssertNil(relaunched.layout.allTabs.first { tab in tab.path != nil }, "Nor any file of the history the empty tab went on with.")
     }
 }

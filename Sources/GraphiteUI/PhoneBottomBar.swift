@@ -6,8 +6,8 @@
  *              and New Note as its one primary button, in Liquid Glass; it hides on scroll down and with the keyboard.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 03/12/2026
+ * Version: 0.3
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -35,8 +35,8 @@ struct PhoneBottomBarActions {
 /// The iPhone's bar below a document, laid out as Apple's own iOS 26 apps lay out theirs (Mail, Notes): a Find field
 /// in the middle and the one primary action, New Note, tinted on its own at the trailing end. Links (backlinks and the
 /// outline) leads while a note is open; the open tabs show as a count in the Find pill only when there are two or
-/// more. History is the navigation bar's Back and its long press (`PhoneBackButton`), and the
-/// command palette behind `>` in Find. While a document scrolls down the bar slides away, and it comes back on a scroll
+/// more. History is the navigation bar's Back and its long press (`PhoneBackButton`), the file list its Home
+/// (`PhoneHomeButton`), and the command palette behind `>` in Find. While a document scrolls down the bar slides away, and it comes back on a scroll
 /// up (`PhoneBottomBarScrollVisibility`); it leaves with the keyboard and comes back when the keyboard goes.
 struct PhoneBottomBar: View {
     let tabCount: Int

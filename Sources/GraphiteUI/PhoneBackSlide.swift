@@ -2,12 +2,12 @@
  * File: PhoneBackSlide.swift
  * --------------------------
  * Layer: UI
- * Description: The pictures the iPhone's swipe back to the previous note slides: the note on top following the finger
- *              over a picture of the previous note taken when it was left, and the few such pictures kept.
+ * Description: The pictures the iPhone's swipe from the left edge slides as it goes Home: the note on top following
+ *              the finger over a picture of the file list taken when a note was opened from it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 #if canImport(UIKit)
@@ -15,54 +15,32 @@ import GraphiteCore
 import SwiftUI
 import UIKit
 
-/// Pictures of the notes last left on the phone, each taken as the note left the screen, and of the file list as a note
-/// was opened from it, for the page under the swipe back. A picture is a snapshot view, which the system draws from
-/// what was on screen without a copy in the app's memory; at most `capacity` notes are kept, the oldest dropped
-/// first, and every picture on a memory warning.
-final class PhoneNotePageSnapshots {
-    static let capacity = 4
-    private var pictures: [(path: VaultPath, picture: UIView)] = []
+/// The picture of the file list as a note was last opened from it, for the page under the swipe from the left edge,
+/// which goes Home. It is a snapshot view, which the system draws from what was on screen without a copy in the app's
+/// memory, dropped on a memory warning. Notes' own pictures are no longer kept: the swipe never goes to the previous
+/// note since Back became the previous note and the swipe Home (2026-12-04).
+final class PhoneFileListSnapshot {
     /// The file list as it was last left. Taken by a swipe, and put back when the swipe stays.
-    var fileListPicture: UIView?
-
-    func store(_ picture: UIView, for path: VaultPath) {
-        pictures.removeAll { entry in entry.path == path }
-        pictures.append((path, picture))
-        if pictures.count > Self.capacity { pictures.removeFirst(pictures.count - Self.capacity) }
-    }
-
-    /// The picture of `path`, which leaves the store: a view has one place at a time.
-    func take(for path: VaultPath) -> UIView? {
-        guard let index = pictures.firstIndex(where: { entry in entry.path == path }) else { return nil }
-        return pictures.remove(at: index).picture
-    }
-
-    func removeAll() {
-        pictures.removeAll()
-        fileListPicture = nil
-    }
+    var picture: UIView?
 }
 
-/// The slide of one swipe back, laid over the navigation stack below its bar: the page under (the picture of the
-/// previous note or of the file list, or a plain page without one), its dimming, and a picture of the note on top,
-/// which follows the finger. The column itself does not move; the slide stays over the stack while the column changes
-/// under it, and is taken away once what Back goes to shows, or once the note settles back.
+/// The slide of one swipe, laid over the navigation stack below its bar: the page under (the picture of the file list,
+/// or a plain page without one), its dimming, and a picture of the note on top, which follows the finger. The column
+/// itself does not move; the slide stays over the stack while the column changes under it, and is taken away once the
+/// list shows, or once the note settles back.
 @MainActor
 final class PhoneBackSlide {
-    /// The previous note, or nil when the swipe goes to the file list.
-    let previous: VaultPath?
-    /// The previous note's picture, given back to the store when the swipe stays, or the file list's view.
+    /// The file list's picture, given back to the snapshot when the swipe stays.
     private(set) var underContent: UIView?
     private let container = UIView()
     private let under = UIView()
     private let dimming = UIView()
     private let top: UIView
-    /// The stack's bar, whose items fade out as the note slides away and back in with what Back goes to, as the
-    /// system's swipe cross-fades them.
+    /// The stack's bar, whose items fade out as the note slides away and back in with the file list's, as the system's
+    /// swipe cross-fades them.
     private weak var navigationBar: UINavigationBar?
 
-    init(over column: UIView, in navigation: UINavigationController, previous: VaultPath?, under underContent: UIView?) {
-        self.previous = previous
+    init(over column: UIView, in navigation: UINavigationController, under underContent: UIView?) {
         self.underContent = underContent
         top = column.snapshotView(afterScreenUpdates: false) ?? UIView()
         container.frame = column.convert(column.bounds, to: navigation.view)
@@ -120,7 +98,7 @@ final class PhoneBackSlide {
         UIView.animate(animation, changes: { self.place(topOffset: end) }, completion: completion)
     }
 
-    /// Fades the slide into the previous note, now drawn under it, and takes it away.
+    /// Fades the slide into the file list, now drawn under it, and takes it away.
     func fadeAway(completion: @escaping () -> Void) {
         guard let animation = GraphiteMotion.animation(for: .control) else {
             remove()
@@ -143,11 +121,11 @@ final class PhoneBackSlide {
     }
 }
 /// Placed (invisibly) behind a phone's file list: takes a picture of the list as it is left for a note, while it is
-/// still on screen, for the page under a swipe back from the first note (`PhoneBackSwipe`).
+/// still on screen, for the page under the swipe Home from a note (`PhoneBackSwipe`).
 struct PhoneFileListPicture: UIViewRepresentable {
     let openFile: VaultPath?
     let isListInFront: Bool
-    let pictures: PhoneNotePageSnapshots
+    let snapshot: PhoneFileListSnapshot
 
     func makeUIView(context: Context) -> PictureTakerView {
         let view = PictureTakerView()
@@ -157,7 +135,7 @@ struct PhoneFileListPicture: UIViewRepresentable {
     }
 
     func updateUIView(_ view: PictureTakerView, context: Context) {
-        view.update(openFile: openFile, isListInFront: isListInFront, pictures: pictures)
+        view.update(openFile: openFile, isListInFront: isListInFront, snapshot: snapshot)
     }
 
     final class PictureTakerView: UIView {
@@ -166,11 +144,11 @@ struct PhoneFileListPicture: UIViewRepresentable {
 
         /// A note opened from the list, or the list giving way to the note: SwiftUI has not drawn the change yet, so
         /// the list on screen is the one the note was opened from.
-        func update(openFile: VaultPath?, isListInFront: Bool, pictures: PhoneNotePageSnapshots) {
+        func update(openFile: VaultPath?, isListInFront: Bool, snapshot: PhoneFileListSnapshot) {
             defer { lastOpenFile = openFile; wasListInFront = isListInFront }
             let isLeaving = (isListInFront && openFile != lastOpenFile && openFile != nil) || (wasListInFront && !isListInFront)
             guard isLeaving, let list = listView(), list.window != nil, let picture = list.snapshotView(afterScreenUpdates: false) else { return }
-            pictures.fileListPicture = picture
+            snapshot.picture = picture
         }
 
         /// The view of the controller at the bottom of the collapsed split view's stack: the file list's column.

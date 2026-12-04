@@ -6,8 +6,8 @@
  *              one above the other.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.9
- * Date: 21/11/2026
+ * Version: 0.10
+ * Date: 04/12/2026
  */
 
 import XCTest
@@ -83,6 +83,26 @@ final class TabLayoutTests: XCTestCase {
         XCTAssertEqual(layout.focusedGroup.tabs.count, 1, "The last group keeps one empty tab.")
         XCTAssertNil(layout.activeTab.path)
         XCTAssertEqual(layout.closedPaths.map(\.name), ["B.md", "C.md", "A.md"])
+    }
+
+    func testAnEmptyTabContinuingAClosedTabsHistoryAddsTheNextFileAfterIt() throws {
+        var layout = TabLayout()
+        let leftTab = try openHere("A.md", in: &layout)
+        layout.show(try path("B.md"), inTab: leftTab, recordsHistory: true)
+        let groupID = try XCTUnwrap(layout.group(containing: leftTab)?.id)
+
+        // The phone's Home: an empty tab in front, then the file's tab closed.
+        let emptyTab = layout.addTab(inGroup: groupID, continuedHistory: layout.tab(withID: leftTab)?.history)
+        layout.closeTab(leftTab)
+
+        XCTAssertEqual(layout.activeTab.id, emptyTab)
+        XCTAssertNil(layout.activeTab.path, "The tab is empty: nothing opens from its history.")
+        XCTAssertEqual(layout.activeTab.history.entries.map(\.name), ["A.md", "B.md"])
+        XCTAssertEqual(layout.closedPaths.map(\.name), ["B.md"])
+        XCTAssertEqual(layout.saved.groups.first?.tabs.map(\.path), [nil], "The history is not saved with the tab.")
+        layout.show(try path("C.md"), inTab: emptyTab, recordsHistory: true)
+        XCTAssertEqual(layout.activeTab.history.entries.map(\.name), ["A.md", "B.md", "C.md"])
+        XCTAssertEqual(layout.historyTarget(ofTab: emptyTab, steps: -1)?.name, "B.md", "Back from C goes to the closed file.")
     }
 
     func testClosingTheLastTabOfASplitGroupClosesTheSplit() throws {

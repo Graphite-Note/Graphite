@@ -5,8 +5,8 @@
  * Description: Each tab's documents and opening a file in a tab.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.34
- * Date: 21/11/2026
+ * Version: 0.35
+ * Date: 04/12/2026
  */
 
 import Foundation
@@ -407,12 +407,6 @@ extension WorkspaceModel {
                 layout.removeFromHistory(inside: target, ofTab: tabID)
             }
         }
-    }
-
-    /// Records that the file shown was opened while a phone's file list was in front: the phone's Back goes from it to
-    /// the list, as the system's Back goes to the screen a page was opened from, and not to the note shown before.
-    func markHistoryOpenedFromFileList() {
-        layout.markOpenedFromFileList(inTab: layout.activeTab.id)
     }
 
     // MARK: Loading

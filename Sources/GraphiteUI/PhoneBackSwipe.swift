@@ -2,22 +2,20 @@
  * File: PhoneBackSwipe.swift
  * --------------------------
  * Layer: UI
- * Description: The iPhone's swipe from the left edge of a document does what Back does: it slides the note away,
- *              following the finger, to the note a link was followed from, or to the file list from the note opened
- *              there (`PhoneBackTarget`).
+ * Description: The iPhone's swipe from the left edge of a document goes Home: it slides the note away, following the
+ *              finger, over a picture of the file list, which then comes to the front at the vault's root.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 03/12/2026
+ * Version: 0.3
+ * Date: 04/12/2026
  */
 
 import CoreGraphics
-import GraphiteCore
 import SwiftUI
 
-/// The motion of the swipe back to the previous note, which follows the system's back swipe: the note moves with the
-/// finger, the page under it comes in from a third of the width to the left, and the swipe goes back when the finger
-/// was heading past the middle (its projected end, `GestureMotion`), however far it actually moved.
+/// The motion of the swipe from the left edge, which follows the system's back swipe: the note moves with the finger,
+/// the file list under it comes in from a third of the width to the left, and the swipe goes when the finger was
+/// heading past the middle (its projected end, `GestureMotion`), however far it actually moved.
 enum PhoneBackSwipeMotion {
     /// How far left of its place the page under starts, as a share of the width.
     static let underParallax: CGFloat = 0.3
@@ -66,79 +64,60 @@ enum PhoneBackSwipeMotion {
 #if canImport(UIKit)
 import UIKit
 
-/// What the phone's swipe back asks of the window.
-struct PhoneBackSwipeActions {
-    /// Moves one step back in the tab's history; the swipe waits until the previous note is loaded.
-    let goBack: @MainActor () async -> Void
-    /// Records that the file list is in front, once the swipe has taken the stack back to it.
-    let showFileList: () -> Void
-}
-
 /// Placed (invisibly) behind a phone's document column. It finds the navigation stack the column was pushed on and
-/// gives the column a swipe from the left edge that goes where Back goes. With the bar's own back button hidden the
-/// system's swipe no longer begins (checked in the simulator, 2026-12-01), so this swipe does both: to the previous
-/// note over a picture of it taken as it was left, and to the file list over a picture of the list taken as a note
-/// was opened from it (`PhoneNotePageSnapshots`, `PhoneFileListPicture`). The list's own view cannot be borrowed:
-/// UIKit refuses a controller's view inside another controller's views.
+/// gives the column a swipe from the left edge that goes Home, always over the file list's picture, never to the
+/// previous note, which is Back's (decided 2026-12-04: "swipe should be home"). With the bar's own back button hidden the
+/// system's swipe no longer begins (checked in the simulator, 2026-12-01), so this swipe takes its place, with the
+/// system's motion: the note slides away over a picture of the list taken as a note was opened from it
+/// (`PhoneFileListSnapshot`, `PhoneFileListPicture`). The list's own view cannot be borrowed: UIKit refuses a
+/// controller's view inside another controller's views.
 struct PhoneBackSwipe: UIViewRepresentable {
-    let currentPath: VaultPath?
-    let target: PhoneBackTarget
-    let pictures: PhoneNotePageSnapshots
-    let actions: PhoneBackSwipeActions
+    let fileListSnapshot: PhoneFileListSnapshot
+    /// Home, once the swipe has slid the note away: the window brings the file list to the front at the vault's root.
+    let goHome: () -> Void
 
     func makeUIView(context: Context) -> PhoneBackSwipeAnchorView {
-        let view = PhoneBackSwipeAnchorView(pictures: pictures)
+        let view = PhoneBackSwipeAnchorView(fileListSnapshot: fileListSnapshot)
         view.isUserInteractionEnabled = false
         view.isAccessibilityElement = false
         return view
     }
 
     func updateUIView(_ view: PhoneBackSwipeAnchorView, context: Context) {
-        view.update(currentPath: currentPath, target: target, actions: actions)
+        view.update(goHome: goHome)
     }
 
     static func dismantleUIView(_ view: PhoneBackSwipeAnchorView, coordinator: ()) { view.detach() }
 }
 
 final class PhoneBackSwipeAnchorView: UIView, UIGestureRecognizerDelegate {
-    private var target = PhoneBackTarget.fileList
-    private var actions: PhoneBackSwipeActions?
-    private var shownPath: VaultPath?
+    private var goHome: (() -> Void)?
     private let edgePan = UIScreenEdgePanGestureRecognizer()
-    private let snapshots: PhoneNotePageSnapshots
+    private let fileListSnapshot: PhoneFileListSnapshot
     private weak var column: UIViewController?
     private weak var navigation: UINavigationController?
-    /// The slide on screen, from the swipe's start until what Back goes to shows, or the note settles back.
+    /// The slide on screen, from the swipe's start until the file list shows, or the note settles back.
     private var slide: PhoneBackSlide?
     /// Whether the touch the swipe follows came down in the edge region (`PhoneBackSwipeMotion.beginsInEdgeRegion`).
     private var touchBeganInEdgeRegion = false
 
-    init(pictures: PhoneNotePageSnapshots) {
-        snapshots = pictures
+    init(fileListSnapshot: PhoneFileListSnapshot) {
+        self.fileListSnapshot = fileListSnapshot
         super.init(frame: .zero)
         edgePan.edges = .left
         edgePan.delegate = self
         edgePan.addTarget(self, action: #selector(edgePanned(_:)))
-        NotificationCenter.default.addObserver(self, selector: #selector(dropPictures), name: UIApplication.didReceiveMemoryWarningNotification,
+        NotificationCenter.default.addObserver(self, selector: #selector(dropPicture), name: UIApplication.didReceiveMemoryWarningNotification,
                                                object: nil)
     }
 
-    @objc private func dropPictures() { snapshots.removeAll() }
+    @objc private func dropPicture() { fileListSnapshot.picture = nil }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func update(currentPath: VaultPath?, target: PhoneBackTarget, actions: PhoneBackSwipeActions) {
-        if currentPath != shownPath {
-            // The note being left is still on screen: SwiftUI has not drawn the new one yet.
-            if let shownPath, slide == nil, let columnView = column?.view, columnView.window != nil,
-               let picture = columnView.snapshotView(afterScreenUpdates: false) {
-                snapshots.store(picture, for: shownPath)
-            }
-            shownPath = currentPath
-        }
-        self.target = target
-        self.actions = actions
+    func update(goHome: @escaping () -> Void) {
+        self.goHome = goHome
         attach()
     }
 
@@ -161,12 +140,12 @@ final class PhoneBackSwipeAnchorView: UIView, UIGestureRecognizerDelegate {
         self.navigation = navigation
     }
 
-    /// Takes the swipe away, as when the window no longer uses the phone's Back.
+    /// Takes the swipe away, as when the window no longer uses the phone's Back and Home.
     func detach() {
         edgePan.view?.removeGestureRecognizer(edgePan)
         slide?.remove()
         slide = nil
-        snapshots.removeAll()
+        fileListSnapshot.picture = nil
     }
 
     // MARK: The swipe
@@ -196,8 +175,15 @@ final class PhoneBackSwipeAnchorView: UIView, UIGestureRecognizerDelegate {
 
     @objc private func edgePanned(_ pan: UIScreenEdgePanGestureRecognizer) {
         guard let columnView = column?.view else { return }
-        let translation = pan.translation(in: columnView).x
-        switch pan.state {
+        follow(state: pan.state, translation: pan.translation(in: columnView).x, velocity: pan.velocity(in: columnView).x)
+    }
+
+    /// Follows the swipe from its state and the finger's horizontal travel and speed in the column, in points and points
+    /// a second: the slide starts, follows the finger, and goes Home or settles back when the finger lifts. Apart from
+    /// the recognizer, so a hosted test can swipe: a screen-edge pan takes no synthesized touch.
+    func follow(state: UIGestureRecognizer.State, translation: CGFloat, velocity: CGFloat) {
+        guard let columnView = column?.view else { return }
+        switch state {
         case .began:
             columnView.window?.endEditing(true)
             slide = beginSlide(over: columnView)
@@ -205,61 +191,44 @@ final class PhoneBackSwipeAnchorView: UIView, UIGestureRecognizerDelegate {
         case .changed:
             slide?.follow(translation: translation)
         case .ended:
-            let velocity = pan.velocity(in: columnView).x
-            finish(goesBack: PhoneBackSwipeMotion.goesBack(translation: translation, velocity: velocity, width: columnView.bounds.width),
+            finish(goesHome: PhoneBackSwipeMotion.goesBack(translation: translation, velocity: velocity, width: columnView.bounds.width),
                    velocity: velocity)
         case .cancelled, .failed:
-            finish(goesBack: false, velocity: 0)
+            finish(goesHome: false, velocity: 0)
         default:
             break
         }
     }
 
-    /// The slide over the column: the previous note's picture under it, or the file list, the stack's first screen.
+    /// The slide over the column, with the file list, the stack's first screen, under it.
     private func beginSlide(over columnView: UIView) -> PhoneBackSlide? {
         guard let navigation else { return nil }
-        switch target {
-        case .previousNote(let previous):
-            return PhoneBackSlide(over: columnView, in: navigation, previous: previous, under: snapshots.take(for: previous))
-        case .fileList:
-            let picture = snapshots.fileListPicture
-            snapshots.fileListPicture = nil
-            return PhoneBackSlide(over: columnView, in: navigation, previous: nil, under: picture)
-        }
+        let picture = fileListSnapshot.picture
+        fileListSnapshot.picture = nil
+        return PhoneBackSlide(over: columnView, in: navigation, under: picture)
     }
 
-    private func finish(goesBack: Bool, velocity: CGFloat) {
+    private func finish(goesHome: Bool, velocity: CGFloat) {
         guard let slide else { return }
-        slide.settle(goesBack: goesBack, velocity: velocity) { [weak self] in
+        slide.settle(goesBack: goesHome, velocity: velocity) { [weak self] in
             guard let self else { return }
-            guard goesBack, let actions else {
-                if let picture = slide.underContent {
-                    if let previous = slide.previous { snapshots.store(picture, for: previous) } else { snapshots.fileListPicture = picture }
-                }
+            guard goesHome, let goHome else {
+                if let picture = slide.underContent { fileListSnapshot.picture = picture }
                 slide.remove()
                 self.slide = nil
                 return
             }
-            if slide.previous == nil {
-                showFileList(after: slide, actions: actions)
-            } else {
-                Task { @MainActor [weak self] in
-                    await actions.goBack()
-                    // SwiftUI draws the previous note at the end of this turn of the main queue; on the next one the
-                    // picture of it fades into it.
-                    DispatchQueue.main.async { slide.fadeAway { self?.slide = nil } }
-                }
-            }
+            showFileList(after: slide, goHome: goHome)
         }
     }
 
-    /// The list's picture slid fully in: the window asks for the file list as Back's tap does, so SwiftUI's compact
-    /// column and the stack (taken back by `CompactFileListReveal`) change together, under the picture; once the stack
-    /// is back at the list, the picture fades into it.
-    private func showFileList(after slide: PhoneBackSlide, actions: PhoneBackSwipeActions) {
+    /// The list's picture slid fully in: the window goes Home as the Home button does, so SwiftUI's compact column and
+    /// the stack (taken back by `CompactFileListReveal`) change together, under the picture; once the stack is back at
+    /// the list, the picture fades into it.
+    private func showFileList(after slide: PhoneBackSlide, goHome: () -> Void) {
         // The column, with this view, leaves the window as the stack goes back: the slide is no longer this view's.
         self.slide = nil
-        actions.showFileList()
+        goHome()
         Self.fadeAway(slide, onceBackAtFileListIn: navigation, turnsLeft: Self.turnsToWaitForTheStack)
     }
 

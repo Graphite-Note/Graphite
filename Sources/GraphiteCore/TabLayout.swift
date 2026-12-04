@@ -6,8 +6,8 @@
  *              moving them changes the layout.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.9
- * Date: 21/11/2026
+ * Version: 0.10
+ * Date: 04/12/2026
  */
 
 import Foundation
@@ -176,11 +176,15 @@ public struct TabLayout: Equatable, Sendable {
     // MARK: Adding tabs and groups
 
     /// Adds a tab after the active tab of the group (the focused group when nil), makes it
-    /// active and focused, and returns it.
+    /// active and focused, and returns it. `continuedHistory`, when given, is the new tab's
+    /// history in place of a fresh one: the phone's Home closes the file it leaves for the file
+    /// list with an empty tab in its place that goes on with the closed tab's history (HUNT-401),
+    /// so the next file opened there is added after the closed one and Back from it goes to it.
     @discardableResult
-    public mutating func addTab(inGroup groupID: UUID? = nil, showing path: VaultPath? = nil) -> UUID {
+    public mutating func addTab(inGroup groupID: UUID? = nil, showing path: VaultPath? = nil, continuedHistory: NavigationHistory? = nil) -> UUID {
         let groupIndex = groups.firstIndex { group in group.id == (groupID ?? focusedGroupID) } ?? 0
-        let tab = WorkspaceTab(path: path)
+        var tab = WorkspaceTab(path: path)
+        if let continuedHistory { tab.history = continuedHistory }
         groups[groupIndex].tabs.insert(tab, at: groups[groupIndex].activeTabIndex + 1)
         groups[groupIndex].activeTabID = tab.id
         focusedGroupID = groups[groupIndex].id
@@ -293,11 +297,6 @@ public struct TabLayout: Equatable, Sendable {
     public mutating func moveInHistory(ofTab tabID: UUID, steps: Int) -> VaultPath? {
         guard let location = location(of: tabID) else { return nil }
         return groups[location.groupIndex].tabs[location.tabIndex].history.move(steps: steps)
-    }
-
-    /// Records that the tab's file was opened from a phone's file list, where its Back then goes (`NavigationHistory`).
-    public mutating func markOpenedFromFileList(inTab tabID: UUID) {
-        if let place = location(of: tabID) { groups[place.groupIndex].tabs[place.tabIndex].history.markCurrentAsOpenedFromFileList() }
     }
 
     /// Forgets a history entry that could not be opened.

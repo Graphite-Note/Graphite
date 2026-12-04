@@ -1,0 +1,106 @@
+/**
+ * File: PhoneBackAndHomeHostedTests.swift
+ * ---------------------------------------
+ * Layer: Tests
+ * Description: The iPhone's Back and Home in the window: Back is shown only with a previous note and goes to it, Home
+ *              and the swipe from the left edge bring the file list at the vault's root, and the next note opened there
+ *              goes back to the note left.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 04/12/2026
+ */
+
+#if os(iOS)
+import XCTest
+import SwiftUI
+import GraphiteCore
+@testable import GraphiteUI
+
+/// Run on the iPhone simulator: an iPad has the window's Back and Forward instead, and each test returns there. The
+/// window is the root view of a small vault of made-up notes; nothing here plays sound.
+@MainActor
+final class PhoneBackAndHomeHostedTests: SettingsHostedTestCase {
+    private let first = "First.md"
+    private let second = "Second.md"
+    private let third = "Third.md"
+
+    private func openVault() async throws -> WorkspaceModel {
+        let vault = try TemporaryVault.make(prefix: "PhoneBackAndHome", files: [
+            first: "# First\n\nGoes on to [[Second]].\n",
+            second: "# Second\n\nReached by a link.\n",
+            third: "# Third\n\nOpened from the file list.\n",
+        ], for: self).root
+        let workspace = device.makeWorkspace()
+        try await workspace.openFolderAsVault(vault)
+        return workspace
+    }
+
+    private func identifier(of object: NSObject) -> String? { (object as? UIAccessibilityIdentification)?.accessibilityIdentifier }
+
+    private func homeButton(in controller: UIViewController) async throws -> NSObject {
+        try await element(in: controller, "Home in the note's bar") { object in
+            self.identifier(of: object) == "phoneHomeButton" || object.accessibilityLabel == "Home"
+        }
+    }
+
+    private func backButton(in controller: UIViewController) -> NSObject? {
+        find(in: controller) { object in self.identifier(of: object) == "phoneBackButton" || object.accessibilityLabel?.hasPrefix("Back to ") == true }
+    }
+
+    private func swipeAnchors(in view: UIView) -> [PhoneBackSwipeAnchorView] {
+        ((view as? PhoneBackSwipeAnchorView).map { anchor in [anchor] } ?? []) + view.subviews.flatMap(swipeAnchors)
+    }
+
+    func testBackIsShownOnlyWithAPreviousNoteAndHomeLeadsToANoteThatGoesBackToTheNoteLeft() async throws {
+        guard isPhone else { return }
+        let workspace = try await openVault()
+        await workspace.open(try VaultPath(first))
+        let controller = try host(GraphiteRootView(workspace: workspace))
+
+        _ = try await homeButton(in: controller)
+        XCTAssertNil(backButton(in: controller), "The tab's first note has no Back.")
+
+        // A link followed: Back names the note it goes to.
+        await workspace.open(try VaultPath(second))
+        try await waitUntil("Back to First", timeoutSeconds: 10) { self.backButton(in: controller)?.accessibilityLabel == "Back to First" }
+
+        // Home: the list at the vault's root, the note closed once the list is in front.
+        workspace.deviceDefaults.set(SidebarPanel.tags.rawValue, forKey: SidebarPanelSettingKey.panel)
+        await follow(try await homeButton(in: controller))
+        try await waitUntil("the note left closes behind the list", timeoutSeconds: 10) { workspace.selection == nil }
+        XCTAssertEqual(workspace.deviceDefaults.string(forKey: SidebarPanelSettingKey.panel), SidebarPanel.files.rawValue)
+        XCTAssertEqual(workspace.history.current?.name, second, "The empty tab goes on with the closed tab's history.")
+
+        // A note opened from the list goes back to the note left, then Back goes there.
+        await workspace.open(try VaultPath(third))
+        try await waitUntil("Back to Second", timeoutSeconds: 10) { self.backButton(in: controller)?.accessibilityLabel == "Back to Second" }
+        await follow(try XCTUnwrap(backButton(in: controller)))
+        try await waitUntil("Second in front", timeoutSeconds: 10) { workspace.selection?.name == second }
+        XCTAssertEqual(workspace.history.entries.map(\.name), [first, second, third])
+    }
+
+    func testTheSwipeFromTheLeftEdgeGoesHomeNotToThePreviousNote() async throws {
+        guard isPhone else { return }
+        let workspace = try await openVault()
+        await workspace.open(try VaultPath(first))
+        await workspace.open(try VaultPath(second))
+        let controller = try host(GraphiteRootView(workspace: workspace))
+        _ = try await homeButton(in: controller)
+        try await waitUntil("Back to First", timeoutSeconds: 10) { self.backButton(in: controller)?.accessibilityLabel == "Back to First" }
+        // A screen-edge pan takes no synthesized touch: the swipe's anchor is told the finger's travel instead.
+        let anchor = try XCTUnwrap(swipeAnchors(in: try XCTUnwrap(window)).first, "The note's column has the swipe.")
+        let width = try XCTUnwrap(window).bounds.width
+        workspace.searchQuery = "Second"
+        anchor.follow(state: .began, translation: 0, velocity: 0)
+        anchor.follow(state: .changed, translation: width * 0.4, velocity: 0)
+        anchor.follow(state: .changed, translation: width * 0.7, velocity: 0)
+        anchor.follow(state: .ended, translation: width * 0.7, velocity: 0)
+
+        try await waitUntil("the file list in front and the note left closed", timeoutSeconds: 10) { workspace.selection == nil }
+        XCTAssertEqual(workspace.history.current?.name, second, "The swipe went Home, not back to First.")
+        XCTAssertEqual(workspace.layout.closedPaths.map(\.name), [second])
+        XCTAssertEqual(workspace.searchQuery, "", "The list shows the vault's root, not a search.")
+    }
+}
+#endif

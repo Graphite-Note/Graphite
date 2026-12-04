@@ -5,8 +5,8 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.95
- * Date: 03/12/2026
+ * Version: 0.96
+ * Date: 04/12/2026
  */
 
 import Foundation
@@ -132,7 +132,7 @@ final class WorkspaceModel {
     /// takes it (`takeSelectionChangeFromFileManagement`): on a phone the file list stays
     /// in front while the person manages files, and only opening a file shows the document.
     @ObservationIgnored var selectionChangeIsFromFileManagement = false
-    /// The tab whose file a phone's Back left for the file list, until it is closed there
+    /// The tab whose file the phone's Home left for the file list, until it is closed there
     /// (`closeDocumentLeftForFileList`) or shown again (HUNT-401).
     @ObservationIgnored var tabLeftForFileList: UUID?
     /// The vault `layout` is saved for; nil while a vault is being opened, so the layout
@@ -186,6 +186,9 @@ final class WorkspaceModel {
     var searchQuery = ""
     /// Increases when a command asks for the sidebar's search field.
     var searchFocusRequest = 0
+    /// Increases when the phone's Home asks the file list for the vault's root (`showVaultRootForPhoneHome`): the list
+    /// scrolls to its top, and the library goes to the root folder.
+    var fileListHomeRequest = 0
     /// Increases when results the sidebar shows were asked for from a view outside it, such as a tag
     /// in the note's inspector; the root view brings the sidebar forward, without focusing its field.
     var searchResultsRevealRequest = 0
@@ -803,7 +806,7 @@ final class WorkspaceModel {
     @discardableResult
     func open(_ requestedPath: VaultPath, placement: TabPlacement = .currentTab, pdfPageIndex: Int? = nil, takesFocus: Bool = true) async -> UUID? {
         guard store != nil else { return nil }
-        // A file opened as the phone's Back leaves another for the file list goes after it is closed (HUNT-401).
+        // A file opened as the phone's Home leaves another for the file list goes after it is closed (HUNT-401).
         await closeDocumentLeftForFileList()
         let path = storedPath(for: requestedPath)
         if placement == .newWindow {

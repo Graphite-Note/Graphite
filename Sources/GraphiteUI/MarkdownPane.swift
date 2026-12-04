@@ -5,8 +5,8 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.78
- * Date: 01/12/2026
+ * Version: 0.79
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -624,13 +624,7 @@ struct MarkdownPane: View {
                     UndoRedoButtons(availability: session.undoAvailability)
                 }
                 #endif
-                if usesThreeWayViewControl {
-                    // In every view, so the view control beside it never moves (the iPhone review of 2026-12-02).
-                    NoteBarAddMenu(runner: addEntryRunner(actions: editorActions))
-                    NoteViewModeControl(mode: viewMode) { newMode in viewMode = newMode }
-                } else {
-                    DocumentModeToggle(isWriting: isWritingBinding)
-                }
+                if !usesThreeWayViewControl { DocumentModeToggle(isWriting: isWritingBinding) }
             }
             #if !os(iOS)
             Menu("More", systemImage: "ellipsis") { moreMenuItems }
@@ -639,6 +633,14 @@ struct MarkdownPane: View {
                 Button("Sidebar", systemImage: "sidebar.right") { showsLinksInspector.toggle() }
             }
         }.tint(.primary) }
+        if !usesDocumentControlRow && usesThreeWayViewControl {
+            // In every view, so the view control beside it never moves (the iPhone review of 2026-12-02). Items of
+            // their own: where the bar is too narrow, as beside the phone's Back and Home, Add goes into ••• and the
+            // view control stays (2026-12-04).
+            ToolbarItem(placement: .primaryAction) { NoteBarAddMenu(runner: addEntryRunner(actions: editorActions)).tint(.primary) }
+            ToolbarItem(placement: .primaryAction) { NoteViewModeControl(mode: viewMode) { newMode in viewMode = newMode }.tint(.primary) }
+                .keptInViewWhenNarrow()
+        }
         #if os(iOS)
         // The system's overflow menu (•••) holds the More commands together with whatever the
         // bar has no room for, so there is one such menu, also on iPhone Duo's side bar.
