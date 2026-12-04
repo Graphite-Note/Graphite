@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-04 12:10
+
+- Fixed [iPad]: ⌘Z and ⇧⌘Z on a keyboard undo and redo moving, renaming and deleting files.
+- Fixed [iPad]: Moving or deleting several files in the library is one Undo.
+- Changed [iPad]: A canvas's edit button shows a hand on a board, so the pencil means ink only.
+
 ### 2026-12-04 01:34
 
 - Added [iPhone]: A Home button beside Back opens the file list at the top of your vault, and the swipe from a note's left edge now goes Home.
