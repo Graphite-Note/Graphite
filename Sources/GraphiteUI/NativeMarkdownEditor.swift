@@ -5,7 +5,7 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.85
+ * Version: 0.86
  * Date: 04/12/2026
  */
 
@@ -341,6 +341,9 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             set { foldTracking.appliedFoldedKeys = newValue }
         }
         private var foldButtons: [String: (chevron: UIButton, ellipsis: UIButton)] = [:]
+        /// The label last given to each chevron: reading `accessibilityLabel` back costs a lookup per button and frame while
+        /// accessibility is on (VoiceOver, UI tests), a third of a scroll step's fold work when measured on 2026-12-04.
+        private var foldButtonLabels: [String: String] = [:]
         /// Where the cursor was, to tell which way it moved into a folded section.
         private var lastSelectionLocation = 0
         private var foldedRegions: [FoldableRegion] { foldTracking.folded(foldedKeys: session.foldedKeys) }
@@ -1803,7 +1806,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                     let headerText = header.trimmingCharacters(in: .whitespaces).drop { character in character == "#" }
                         .trimmingCharacters(in: .whitespaces)
                     let label = isFolded ? "Unfold \(headerText)" : "Fold \(headerText)"
-                    if buttons.chevron.accessibilityLabel != label { buttons.chevron.accessibilityLabel = label }
+                    if foldButtonLabels[region.key] != label { buttons.chevron.accessibilityLabel = label; foldButtonLabels[region.key] = label }
                     buttons.ellipsis.isHidden = !isFolded
                     if isFolded {
                         let lastLineBounds = lastLine.typographicBounds
@@ -1817,6 +1820,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 buttons.chevron.removeFromSuperview()
                 buttons.ellipsis.removeFromSuperview()
                 foldButtons[key] = nil
+                foldButtonLabels[key] = nil
             }
         }
 
@@ -1855,6 +1859,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 buttons.ellipsis.removeFromSuperview()
             }
             foldButtons.removeAll()
+            foldButtonLabels.removeAll()
         }
 
         func removeAllWidgets() {
