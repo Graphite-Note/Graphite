@@ -8,8 +8,8 @@
  *              filtering of 30,000 files fits in a frame.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/11/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 #if os(iOS)
@@ -48,8 +48,9 @@ final class FileTreeFilterHostedTests: SettingsHostedTestCase {
         workspace.fileTreeContents.shownRows.map(\.entry.path.rawValue)
     }
 
+    /// The sidebar's column has a compact width on the iPad too, where the field says "Filter by Name", as on the phone.
     private func filterField(in controller: UIViewController) -> UITextField? {
-        textFields(in: controller.view).first { field in field.placeholder == "Filter" && field.window != nil }
+        textFields(in: controller.view).first { field in ["Filter", "Filter by Name"].contains(field.placeholder ?? "") && field.window != nil }
     }
 
     private func attachScreenshot(named name: String) {
