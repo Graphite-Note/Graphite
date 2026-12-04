@@ -237,15 +237,16 @@ struct TabOverviewOverlay: View {
 
 /// The tab overview over the window, with the window hidden from VoiceOver while the overview shows: drawn over it, the
 /// open note under it stayed in VoiceOver's reach and in the accessibility check (2026-12-04). Only this modifier reads
-/// the model, so presenting the overview does not evaluate the root view again.
-struct TabOverviewLayer: ViewModifier {
+/// the model, so presenting the overview does not evaluate the root view again. It takes the overlay rather than the
+/// workspace, which it does not need to keep (FR-02).
+struct TabOverviewLayer<Overview: View>: ViewModifier {
     let model: TabOverviewModel
-    let workspace: WorkspaceModel
+    let overview: Overview
 
     func body(content: Content) -> some View {
         content
             .accessibilityHidden(model.isPresented)
-            .overlay { TabOverviewOverlay(model: model, workspace: workspace) }
+            .overlay { overview }
     }
 }
 

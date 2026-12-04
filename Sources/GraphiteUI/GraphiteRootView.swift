@@ -205,7 +205,7 @@ struct GraphiteRootView: View {
         .focusedSceneValue(\.workspaceMenuActions, WorkspaceMenuActions(workspace: workspace, window: windowActions,
                                                                           showCommandPalette: { activePalette = .commandPalette },
                                                                           save: { Task { await save() } }))
-        .modifier(TabOverviewLayer(model: tabOverview, workspace: workspace))
+        .modifier(TabOverviewLayer(model: tabOverview, overview: TabOverviewOverlay(model: tabOverview, workspace: workspace)))
         // Inside the export's scope, so the palette lists Export as PDF and Print (`NotePDFPaletteCommands` reads its action).
         .overlay { paletteOverlay }
         // Export to PDF and Print for the note in front or a note in the file list.
