@@ -2,6 +2,16 @@
 
 ## 1.0.3
 
+### 2026-12-04 15:40
+
+- Fixed [iPad]: A note opened from a link right after launch draws its pictures once the vault is read, instead of saying they are not in the vault.
+- Fixed [iPad]: With a hardware keyboard, no strip of buttons shows at the bottom of the screen.
+- Fixed [iPhone]: Grey explanatory text (Settings footers, the tour, Search Options, property names, counts, the calendar, Bases, the palette) is darker and easy to read in light and dark.
+- Fixed [iPhone]: The Daily Notes calendar keeps the month's name whole and every day's number in its column at the largest text sizes.
+- Fixed: The accent colour reads on dark Settings rows, and folder and fold arrows and the tour's page dots are easier to see.
+- Fixed [iPhone]: VoiceOver reads the vault's name once in the file list, no longer calls a callout that cannot fold a button, and stays out of the window behind the tab overview.
+- Changed [iPhone]: Add to Today's Note answers with what it added and where, and says why when the vault cannot be reached.
+
 ### 2026-12-04 12:10
 
 - Fixed [iPad]: ⌘Z and ⇧⌘Z on a keyboard undo and redo moving, renaming and deleting files.
