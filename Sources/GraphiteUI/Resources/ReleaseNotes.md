@@ -7,6 +7,7 @@
 - Added [iPhone]: A Home button beside Back opens the file list at the top of your vault, and the swipe from a note's left edge now goes Home.
 - Changed [iPhone]: Back goes to the previous note, and is hidden when there is none. Holding it lists the earlier notes and a Forward section.
 - Changed [iPhone]: The welcome tour's first page says what Graphite is: plain files, no account, open source.
+- Fixed: Opening and leaving notes no longer stalls while iCloud syncs many files.
 
 ### 2026-12-04 00:38
 
