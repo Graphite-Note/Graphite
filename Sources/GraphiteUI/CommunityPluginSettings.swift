@@ -5,8 +5,8 @@
  * Description: Settings > Community Plugins: turning plugins on for the vault, installing, browsing and removing them.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.9
- * Date: 10/11/2026
+ * Version: 0.10
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -122,8 +122,11 @@ struct CommunityPluginsSettingsPage: View {
         } header: {
             Text("Installed Plugins")
         } footer: {
-            Text("These switches choose the plugins Graphite runs. Obsidian keeps its own choice, so a plugin can be on in one app and off in the other. "
-                + CommunityPluginPlatformWording.footer(deviceName: CommunityPluginPlatformWording.currentDeviceName))
+            Group {
+                Text("These switches choose the plugins Graphite runs. Obsidian keeps its own choice, so a plugin can be on in one app and off in the other. "
+                    + CommunityPluginPlatformWording.footer(deviceName: CommunityPluginPlatformWording.currentDeviceName))
+            }
+            .explanatoryFooterText()
         }
     }
 

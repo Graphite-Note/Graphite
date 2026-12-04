@@ -6,8 +6,8 @@
  *              from.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -46,7 +46,10 @@ struct BaseNewItemSheet: View {
                         .focused($isNameFocused)
                         .onSubmit(createNote)
                 } footer: {
-                    if preview == nil { Text(footerText) }
+                    Group {
+                        if preview == nil { Text(footerText) }
+                    }
+                    .explanatoryFooterText()
                 }
                 if !previewLines.isEmpty {
                     Section("The Note Gets") {
@@ -121,7 +124,7 @@ struct BaseNewItemSettingsSheet: View {
                 } header: {
                     Text("New Item Template File")
                 } footer: {
-                    Text("A note whose properties and text each new note starts from, as a path such as Templates/Assignment.md.")
+                    Text("A note whose properties and text each new note starts from, as a path such as Templates/Assignment.md.").explanatoryFooterText()
                 }
                 if let failureMessage {
                     Section { Label(failureMessage, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
@@ -152,8 +155,11 @@ struct BaseNewItemSettingsSheet: View {
         } header: {
             Text("New Item Folder")
         } footer: {
-            Text("Where New makes its notes, as a path from the vault's folder. "
-                 + "Empty uses the folder the view's filters name, then the vault's location for new notes.")
+            Group {
+                Text("Where New makes its notes, as a path from the vault's folder. "
+                     + "Empty uses the folder the view's filters name, then the vault's location for new notes.")
+            }
+            .explanatoryFooterText()
         }
     }
 

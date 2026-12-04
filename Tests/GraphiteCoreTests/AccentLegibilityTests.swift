@@ -15,6 +15,21 @@ final class AccentLegibilityTests: XCTestCase {
         XCTAssertGreaterThan(lightened.green, lightened.red, "It is still the same blue.")
     }
 
+    func testTheAccentCanBeLightenedToReadOnADarkGroupedCell() {
+        // Graphite's ink blue, lightened for #1C1C1E, was 3.7:1 on Settings' rows (#2C2C2E) in dark appearance.
+        let inkBlue = (red: 45.0 / 255, green: 93.0 / 255, blue: 161.0 / 255)
+        let forBackground = AccentLegibility.lightenedForDarkBackground(red: inkBlue.red, green: inkBlue.green, blue: inkBlue.blue)
+        let forCell = AccentLegibility.lightenedForDarkBackground(red: inkBlue.red, green: inkBlue.green, blue: inkBlue.blue,
+                                                                  backgroundLuminance: AccentLegibility.darkGroupedCellLuminance)
+        func contrastOnCell(_ color: (red: Double, green: Double, blue: Double)) -> Double {
+            AccentLegibility.contrast(betweenLuminance: AccentLegibility.relativeLuminance(red: color.red, green: color.green, blue: color.blue),
+                                      and: AccentLegibility.darkGroupedCellLuminance)
+        }
+        XCTAssertLessThan(contrastOnCell(forBackground), AccentLegibility.minimumTextContrast)
+        XCTAssertGreaterThanOrEqual(contrastOnCell(forCell), AccentLegibility.minimumTextContrast)
+        XCTAssertLessThan(contrastOnCell(forCell), AccentLegibility.minimumTextContrast + 0.1, "No lighter than needed.")
+    }
+
     func testAccentThatAlreadyReadsIsLeftAsChosen() {
         let amber = (red: 0.88, green: 0.63, blue: 0.0)
         let result = AccentLegibility.lightenedForDarkBackground(red: amber.red, green: amber.green, blue: amber.blue)

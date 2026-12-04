@@ -42,13 +42,13 @@ struct IndexingProgressLine: View {
     var body: some View {
         if let progress {
             VStack(alignment: .leading, spacing: 4) {
-                Text(IndexingProgressWording.message(for: progress)).font(.caption).foregroundStyle(.secondary)
+                Text(IndexingProgressWording.message(for: progress)).font(.caption).foregroundStyle(GraphiteChrome.explanatoryText)
                 if let fraction = IndexingProgressWording.fraction(of: progress) {
                     ProgressView(value: fraction).progressViewStyle(.linear)
                 } else {
                     ProgressView().progressViewStyle(.linear)
                 }
-                Text("Search works with what is indexed so far.").font(.caption2).foregroundStyle(.tertiary)
+                Text("Search works with what is indexed so far.").font(.caption2).foregroundStyle(GraphiteChrome.explanatoryText)
             }
             .padding(.horizontal, 16).padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)

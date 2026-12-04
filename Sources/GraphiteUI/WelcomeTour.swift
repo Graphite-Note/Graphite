@@ -5,8 +5,8 @@
  * Description: The welcome tour that shows once on a device, and the pictures it asks for at launch.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 03/12/2026
+ * Version: 0.9
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -218,8 +218,10 @@ private struct WelcomeTourPageDots: View {
         HStack(spacing: isPhone ? 0 : 6) {
             ForEach(0..<count, id: \.self) { index in
                 Button { showPage(index) } label: {
+                    // The other pages' dots are buttons, so they need 3:1 against the page: the quaternary grey was 1.4:1,
+                    // the secondary 3.4:1 (measured 2026-12-04).
                     let dot = Capsule()
-                        .fill(index == currentIndex ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary))
+                        .fill(index == currentIndex ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                         .frame(width: index == currentIndex ? 20 : 7, height: 7)
                     if isPhone {
                         dot.frame(minWidth: index == currentIndex ? 22 : 9, maxWidth: 44, minHeight: 44).contentShape(Rectangle())

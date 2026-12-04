@@ -7,8 +7,8 @@
  *              three. Light and dark follow the system.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 03/12/2026
+ * Version: 0.3
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -37,6 +37,7 @@ struct PhoneFrequentSettingsSection: View {
                 // Live Preview and Source are Obsidian's words, which a first-time reader of this row has not met.
                 Text(NoteOpeningViewPicker.explanation)
             }
+            .formFooterAlignment()
         }
     }
 }

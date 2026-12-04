@@ -5,8 +5,8 @@
  * Description: The sheet that lists the conflicting versions of a file that a sync service left, to keep or remove.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.6
- * Date: 01/11/2026
+ * Version: 0.7
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -137,6 +137,7 @@ struct ConflictVersionsSheet: View {
             Text("In the Vault Now")
         } footer: {
             Text("“\(fileName)” was changed in two places before the changes could sync, so more than one version exists. Nothing is removed until you decide.")
+                .explanatoryFooterText()
         }
         Section("Kept Beside It") {
             ForEach(model.versions) { version in
@@ -151,7 +152,7 @@ struct ConflictVersionsSheet: View {
             Button("Keep Current Version…", systemImage: "checkmark.circle") { isConfirmingKeepCurrent = true }
                 .accessibilityIdentifier("keepCurrentVersion")
         } footer: {
-            Text("Open a version to see what it holds, to replace the current version with it, or to keep it as a separate file.")
+            Text("Open a version to see what it holds, to replace the current version with it, or to keep it as a separate file.").explanatoryFooterText()
         }
     }
 

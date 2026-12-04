@@ -6,8 +6,8 @@
  *              notes the vault offers, found as they are typed.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -114,7 +114,7 @@ struct BaseRelationPicker: View {
         } header: {
             Text("Notes")
         } footer: {
-            Text("Notes this property already links to come first, then the other notes of their folders. Type to find any note.")
+            Text("Notes this property already links to come first, then the other notes of their folders. Type to find any note.").explanatoryFooterText()
         }
         .task(id: query) { await state.findCandidates(query, editing: editing) }
         .task { await state.loadChoices(editing) }

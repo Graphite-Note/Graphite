@@ -5,8 +5,8 @@
  * Description: Edits one note property from a base, with the vault's values suggested while a text or list is typed.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.3
- * Date: 26/11/2026
+ * Version: 0.4
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -57,7 +57,7 @@ struct BasePropertyEditorSheet: View {
                     } header: {
                         Text(request.path.stem)
                     } footer: {
-                        Text(footerText)
+                        Text(footerText).explanatoryFooterText()
                     }
                 }
                 if canLinkNotes {

@@ -6,8 +6,8 @@
  *              drawn picture scaled down to fit, the heading, the points and, on the last page, the buttons to go on.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 02/12/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -39,7 +39,7 @@ struct WelcomeTourPhonePageLayout: View {
                     .accessibilityAddTraits(.isHeader)
                 Text(content.summary)
                     .font(.body)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(GraphiteChrome.explanatoryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: 14) {

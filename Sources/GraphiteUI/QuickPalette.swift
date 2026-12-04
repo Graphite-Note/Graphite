@@ -6,8 +6,8 @@
  *              matches, drawn over the document and beside a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.15
- * Date: 03/12/2026
+ * Version: 0.16
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -90,11 +90,9 @@ struct QuickPalette: View {
     /// The rows listed: all of `items`, less the farthest ones a phone's opening list has no room for.
     private var rows: [PaletteItem] { droppedRowCount > 0 ? Array(items.dropLast(droppedRowCount)) : items }
     private var isCompactWidth: Bool { horizontalSizeClass == .compact }
-    #if canImport(UIKit)
-    private static let secondaryColor = Color(uiColor: .secondaryLabel)
-    #else
-    private static let secondaryColor = Color(nsColor: .secondaryLabelColor)
-    #endif
+    /// The section names, subtitles and shortcuts: the explanatory grey, as the secondary label was 3.3:1 on the panel's
+    /// glass (measured 2026-12-04).
+    private static let secondaryColor = GraphiteChrome.explanatoryText
     @Environment(\.accent) private var accent
 
     /// How a file's menu is reached: a touch screen has no right button.
@@ -112,7 +110,7 @@ struct QuickPalette: View {
             // thumb (`PaletteSections`); elsewhere the field is on top.
             if !isCompactWidth { searchRow; Divider() }
             if items.isEmpty {
-                Text(emptyMessage).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(24)
+                Text(emptyMessage).foregroundStyle(Self.secondaryColor).frame(maxWidth: .infinity).padding(24)
             } else {
                 resultsList
                 // The keyboard shortcuts mean nothing on a phone, where tabs have no sides.
@@ -154,7 +152,8 @@ struct QuickPalette: View {
     private var searchRow: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(prompt, text: $query)
+            // The prompt in the explanatory grey: the field's own placeholder grey was 1.7:1 on the panel's glass.
+            TextField(prompt, text: $query, prompt: Text(prompt).foregroundStyle(Self.secondaryColor))
                 .textFieldStyle(.plain)
                 .font(.title3)
                 .focused($isFieldFocused)

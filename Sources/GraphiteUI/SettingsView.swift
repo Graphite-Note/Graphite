@@ -96,7 +96,7 @@ struct SettingsView: View {
                     Text("Options")
                 } footer: {
                     // With two windows open, these pages change the vault of the one in front.
-                    if let vaultName = shownVaultName { Text("Vault settings on these pages are for “\(vaultName)”.") }
+                    if let vaultName = shownVaultName { Text("Vault settings on these pages are for “\(vaultName)”.").formFooterAlignment() }
                 }
                 pluginSections
             }

@@ -6,8 +6,8 @@
  *              its token kept in the device's keychain, a new folder or an earlier import to update, and Import.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -43,7 +43,7 @@ struct NotionAPIImportForm: View {
                 }
             }
         } footer: {
-            Text(earlierImport == nil ? NotionImportWording.apiWhatIsImported : NotionImportWording.updateWhatIsImported)
+            Text(earlierImport == nil ? NotionImportWording.apiWhatIsImported : NotionImportWording.updateWhatIsImported).explanatoryFooterText()
         }
         Section {
             Button(earlierImport == nil ? "Import from Notion" : "Update the Import", systemImage: "arrow.down.circle") { startImport() }
@@ -72,7 +72,7 @@ struct NotionAPIImportForm: View {
         } header: {
             Text("Token")
         } footer: {
-            Text(NotionImportWording.tokenFooter)
+            Text(NotionImportWording.tokenFooter).explanatoryFooterText()
         }
     }
 

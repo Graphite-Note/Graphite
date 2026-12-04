@@ -1801,7 +1801,6 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                     let chevronImage = isFolded ? Self.foldedChevron : Self.unfoldedChevron
                     if buttons.chevron.image(for: .normal) !== chevronImage {
                         buttons.chevron.setImage(chevronImage, for: .normal)
-                        buttons.chevron.alpha = isFolded ? 1 : 0.4
                     }
                     let headerText = header.trimmingCharacters(in: .whitespaces).drop { character in character == "#" }
                         .trimmingCharacters(in: .whitespaces)
@@ -1833,6 +1832,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 self.toggleFold(key, in: textView)
             }
             let chevron = OutsetHitButton(type: .system, primaryAction: toggle)
+            // The secondary grey at full strength, open or folded (its direction tells which): at 40 % an open section's
+            // chevron was 1.5:1 on white, under the 3:1 a control's symbol needs (measured 2026-12-04).
             chevron.tintColor = .secondaryLabel
             // The chevron takes a finger's tap a little outside its frame, mostly in the margin before it; on an iPad a Pencil or
             // pointer is held to the frame.

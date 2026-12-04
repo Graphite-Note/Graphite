@@ -29,6 +29,12 @@ enum GraphiteChrome {
     static let selectedFill = Color(PlatformColor.primaryText(opacity: 0.07, increasedContrastOpacity: 0.16))
     /// The color of a hairline between a bar and the page.
     static let hairline = Color(PlatformColor.primaryText(opacity: 0.1, increasedContrastOpacity: 0.3))
+    /// Text that explains rather than names: footers, a row's second line, empty states, the welcome tour's details,
+    /// counts beside a name. A grey as calm as the system's secondary label, dark enough to read: measured from the
+    /// iPhone simulator's pixels on 2026-12-04, the secondary label (#8A8A8E on white) was 3.4:1 on white and 3.1:1 on
+    /// the grouped background in light appearance, and 4.2:1 on a grouped cell (#2C2C2E) in dark appearance, under
+    /// WCAG's 4.5:1 for text. These reach 4.5:1 on every surface text sits on, and 7:1 with Increase Contrast.
+    static let explanatoryText = Color(PlatformColor.explanatoryText)
     /// The page's background, which the bars share so a document and its controls read
     /// as one surface.
     #if canImport(UIKit)
@@ -64,8 +70,9 @@ struct AppearanceVariants<Value> {
 extension PlatformColor {
     /// An accent from its `#rrggbb` value, readable as text in every appearance: the chosen
     /// color where it already reads, darkened just enough in light appearance and lightened
-    /// just enough in dark appearance where it does not, and moved further when Increase
-    /// Contrast is on (`AccentLegibility`).
+    /// just enough in dark appearance where it does not (on a grouped cell, the lightest dark
+    /// surface its controls sit on), and moved further when Increase Contrast is on
+    /// (`AccentLegibility`).
     static func graphiteAccent(hex: String) -> PlatformColor? {
         guard let chosenColor = PlatformColor(graphiteHex: hex), let chosen = chosenColor.sRGBComponents else { return nil }
         func color(_ components: (red: Double, green: Double, blue: Double)) -> PlatformColor {
@@ -75,9 +82,11 @@ extension PlatformColor {
             light: color(AccentLegibility.darkenedForLightBackground(red: chosen.red, green: chosen.green, blue: chosen.blue)),
             lightIncreasedContrast: color(AccentLegibility.darkenedForLightBackground(
                 red: chosen.red, green: chosen.green, blue: chosen.blue, targetContrast: AccentLegibility.increasedTextContrast)),
-            dark: color(AccentLegibility.lightenedForDarkBackground(red: chosen.red, green: chosen.green, blue: chosen.blue)),
+            dark: color(AccentLegibility.lightenedForDarkBackground(red: chosen.red, green: chosen.green, blue: chosen.blue,
+                                                                    backgroundLuminance: AccentLegibility.darkGroupedCellLuminance)),
             darkIncreasedContrast: color(AccentLegibility.lightenedForDarkBackground(
-                red: chosen.red, green: chosen.green, blue: chosen.blue, targetContrast: AccentLegibility.increasedTextContrast))))
+                red: chosen.red, green: chosen.green, blue: chosen.blue, backgroundLuminance: AccentLegibility.darkGroupedCellLuminance,
+                targetContrast: AccentLegibility.increasedTextContrast))))
     }
 
     /// Text or a symbol drawn in a system color on a light tint of the same color, as a
@@ -109,6 +118,16 @@ extension PlatformColor {
             }
         }
         #endif
+    }
+
+    /// See `GraphiteChrome.explanatoryText`: #636366 in light appearance (5.4:1 on the grouped background, 4.8:1 on a
+    /// grey fill) and #A1A1A6 in dark appearance (5.4:1 on a grouped cell), #48484A and #C7C7CC with Increase Contrast.
+    static var explanatoryText: PlatformColor {
+        appearanceDependent(AppearanceVariants(
+            light: sRGB(red: 0x63 / 255.0, green: 0x63 / 255.0, blue: 0x66 / 255.0, alpha: 1),
+            lightIncreasedContrast: sRGB(red: 0x48 / 255.0, green: 0x48 / 255.0, blue: 0x4A / 255.0, alpha: 1),
+            dark: sRGB(red: 0xA1 / 255.0, green: 0xA1 / 255.0, blue: 0xA6 / 255.0, alpha: 1),
+            darkIncreasedContrast: sRGB(red: 0xC7 / 255.0, green: 0xC7 / 255.0, blue: 0xCC / 255.0, alpha: 1)))
     }
 
     /// The primary text color at a low opacity, for fills and lines that set chrome apart,
@@ -226,13 +245,25 @@ extension View {
 
     /// A form section's explanation under its section's leading edge, as System Settings
     /// sets them. The Mac's grouped forms set footers flush right, the place of a button
-    /// such as "Details…", which made paragraphs ragged on the left.
+    /// such as "Details…", which made paragraphs ragged on the left. On the iPhone and the
+    /// iPad it is drawn in `GraphiteChrome.explanatoryText`.
     func formFooterAlignment() -> some View {
         #if os(macOS)
         frame(maxWidth: .infinity, alignment: .leading)
             .multilineTextAlignment(.leading)
             // In line with the section's header, which is inset from the section's edge.
             .padding(.leading, 10)
+        #else
+        // The explanatory grey: the system's footer grey was 3.3:1 on the grouped background (measured 2026-12-04).
+        foregroundStyle(GraphiteChrome.explanatoryText)
+        #endif
+    }
+
+    /// A section footer in `GraphiteChrome.explanatoryText` on the iPhone and the iPad, where the system drew footers in a
+    /// grey of 3.3:1 on the grouped background (measured 2026-12-04), placed as the system places it. The Mac keeps its own.
+    @ViewBuilder func explanatoryFooterText() -> some View {
+        #if canImport(UIKit)
+        foregroundStyle(GraphiteChrome.explanatoryText)
         #else
         self
         #endif

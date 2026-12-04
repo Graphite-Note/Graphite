@@ -6,8 +6,8 @@
  *              beside it, the count, a labelled New and one menu; under them Filter, Sort, Group, Columns and Undo.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 03/12/2026
+ * Version: 0.3
+ * Date: 04/12/2026
  */
 
 #if os(iOS)
@@ -104,7 +104,7 @@ struct BasePhoneToolbar: View {
             Text(count.formatted())
             Color.clear.frame(width: 0)
         }
-        .font(.subheadline).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+        .font(.subheadline).foregroundStyle(GraphiteChrome.explanatoryText).monospacedDigit().lineLimit(1)
         .opacity(model.result == nil ? 0 : 1)
         .accessibilityLabel(count == 1 ? "1 note" : "\(count.formatted()) notes")
     }

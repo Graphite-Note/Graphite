@@ -5,8 +5,8 @@
  * Description: The sheet that edits one view of a base, with the options of a view a plugin draws.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.7
- * Date: 26/11/2026
+ * Version: 0.8
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -339,7 +339,7 @@ struct BaseViewEditorSheet: View {
         } header: {
             Text("Properties")
         } footer: {
-            Text("Shown in this order: table columns, card fields, list items.")
+            Text("Shown in this order: table columns, card fields, list items.").explanatoryFooterText()
         }
     }
 
@@ -408,7 +408,7 @@ struct BaseViewEditorSheet: View {
         } header: {
             Text("Filters for This View")
         } footer: {
-            Text("A file is shown when all of these are true, together with the filters that apply to every view.")
+            Text("A file is shown when all of these are true, together with the filters that apply to every view.").explanatoryFooterText()
         }
     }
 
@@ -465,6 +465,7 @@ struct BaseViewEditorSheet: View {
             Text("Map")
         } footer: {
             Text("Coordinates are a property holding “latitude, longitude” or a two-item list. Icons use Lucide names, colors CSS colors.")
+                .explanatoryFooterText()
         }
     }
 }

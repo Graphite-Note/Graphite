@@ -6,8 +6,8 @@
  *              with the formula it writes shown before it is saved.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -99,7 +99,7 @@ struct BaseRollupBuilderSheet: View {
         } header: {
             Text("Related Notes")
         } footer: {
-            Text(relationFooter)
+            Text(relationFooter).explanatoryFooterText()
         }
     }
 

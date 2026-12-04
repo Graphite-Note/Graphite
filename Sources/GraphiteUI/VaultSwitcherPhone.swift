@@ -7,8 +7,8 @@
  *              welcome screen's words on where vaults live.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 03/12/2026
+ * Version: 0.4
+ * Date: 04/12/2026
  */
 
 import Foundation
@@ -40,7 +40,7 @@ struct PhoneVaultTitleButton<MenuItems: View>: View {
                 }
                 Image(systemName: "chevron.down")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(GraphiteChrome.explanatoryText)
                     // Decoration: the menu's label below names the button; the chevron was read "Go Down".
                     .accessibilityHidden(true)
             }

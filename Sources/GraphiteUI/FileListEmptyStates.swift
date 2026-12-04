@@ -6,8 +6,8 @@
  *              that matches no name says so and offers to search inside the notes instead.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -80,7 +80,7 @@ private struct PhoneEmptyStateRow<Action: View>: View {
         VStack(spacing: 10) {
             Image(systemName: systemImage).font(.system(size: 40)).foregroundStyle(.secondary).accessibilityHidden(true)
             Text(title).font(.title3.weight(.semibold)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
-            Text(detail).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(detail).foregroundStyle(GraphiteChrome.explanatoryText).multilineTextAlignment(.center)
             action().fixedSize().padding(.top, 6)
         }
         .padding(.horizontal, 24)

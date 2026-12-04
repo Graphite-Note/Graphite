@@ -6,8 +6,8 @@
  *              Starts On), and how the draft writes them back under the plugin's keys.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -36,8 +36,11 @@ struct BaseCalendarOptionsSection: View {
         } header: {
             Text("Calendar")
         } footer: {
-            Text("Each note is placed on the day of its start date, and over the days to its end date when it has one. "
-                 + "Dragging a note to another day changes both dates, when they are the note's own properties.")
+            Group {
+                Text("Each note is placed on the day of its start date, and over the days to its end date when it has one. "
+                     + "Dragging a note to another day changes both dates, when they are the note's own properties.")
+            }
+            .explanatoryFooterText()
         }
     }
 }

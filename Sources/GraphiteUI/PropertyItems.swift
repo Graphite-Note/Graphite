@@ -5,8 +5,8 @@
  * Description: The items of a list property as chips and links, and the layout that wraps them like words.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -24,6 +24,23 @@ struct PropertyItems: View {
     /// The phone's remove buttons take a 44-point square, Apple's minimum touch target.
     var hasLargeRemoveTargets = false
     let commit: ([String]) -> Void
+    @Environment(\.accent) private var accent
+    @Environment(\.self) private var environment
+
+    /// How strongly a tag's chip is filled with the accent.
+    static let tagFillOpacity = 0.16
+
+    /// The tag's words in the accent, darkened in light appearance just enough to read on the chip's accent fill: an
+    /// accent made to read on the page came to 4.0:1 on its own fill (measured 2026-12-04). In dark appearance the tint,
+    /// which is already lightened to read on dark grounds, reads at 4.8:1 on the fill.
+    private var tagTextStyle: AnyShapeStyle {
+        guard environment.colorScheme == .light else { return AnyShapeStyle(.tint) }
+        let resolved = accent.resolve(in: environment)
+        let darkened = AccentLegibility.darkenedForOwnTint(
+            red: Double(resolved.red), green: Double(resolved.green), blue: Double(resolved.blue), tintOpacity: Self.tagFillOpacity,
+            targetContrast: environment.colorSchemeContrast == .increased ? AccentLegibility.increasedTextContrast : AccentLegibility.minimumTextContrast)
+        return AnyShapeStyle(Color(.sRGB, red: darkened.red, green: darkened.green, blue: darkened.blue, opacity: Double(resolved.opacity)))
+    }
 
     var body: some View {
         ForEach(Array(items.enumerated()), id: \.offset) { itemIndex, item in
@@ -38,9 +55,10 @@ struct PropertyItems: View {
                     removeButton(for: itemIndex, item: item)
                 }
                 .font(.subheadline)
-                .foregroundStyle(style == .tags ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                .foregroundStyle(style == .tags ? tagTextStyle : AnyShapeStyle(.primary))
                 .padding(.horizontal, 9).padding(.vertical, 3)
-                .background(style == .tags ? AnyShapeStyle(.tint.opacity(0.16)) : AnyShapeStyle(Color.secondary.opacity(0.16)), in: Capsule())
+                .background(style == .tags ? AnyShapeStyle(.tint.opacity(Self.tagFillOpacity)) : AnyShapeStyle(Color.secondary.opacity(0.16)),
+                            in: Capsule())
             }
         }
     }

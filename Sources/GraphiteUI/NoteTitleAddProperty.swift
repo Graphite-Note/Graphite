@@ -6,8 +6,8 @@
  *              the note has no Properties panel of its own. The icon and the cover are kinds of the Add Property sheet.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 02/12/2026
+ * Version: 0.4
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -40,7 +40,7 @@ struct NoteTitleAddProperty: View {
                 Button(action: actions.addDetails) {
                     Label("Add Property", systemImage: "plus")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(GraphiteChrome.explanatoryText)
                         .lineLimit(1)
                         .padding(.horizontal, Self.labelInset)
                         .frame(minHeight: Self.buttonHeight)

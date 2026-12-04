@@ -5,8 +5,8 @@
  * Description: One property of the Properties panel: its type icon, its name and the editor of its value.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.3
- * Date: 03/12/2026
+ * Version: 0.4
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -125,7 +125,7 @@ struct PropertyRow: View {
     @ViewBuilder private var nameColumn: some View {
         let label = HStack(alignment: .firstTextBaseline, spacing: 9) {
             Image(systemName: typeImage)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(GraphiteChrome.explanatoryText)
                 .frame(width: scaledIconWidth)
             // A step smaller than the values, as in Obsidian's Minimal theme.
             if isRenaming {
@@ -133,7 +133,7 @@ struct PropertyRow: View {
                     .onAppear { isNameFocused = true }
             } else {
                 // Above its value the name wraps; beside it, it shrinks a little before it is shortened.
-                Text(property.key).font(.subheadline).foregroundStyle(.secondary).lineLimit(stacksNameAboveValue ? nil : 1)
+                Text(property.key).font(.subheadline).foregroundStyle(GraphiteChrome.explanatoryText).lineLimit(stacksNameAboveValue ? nil : 1)
                     .minimumScaleFactor(stacksNameAboveValue ? 1 : 0.8)
                     .fixedSize(horizontal: false, vertical: stacksNameAboveValue)
             }
@@ -181,7 +181,8 @@ struct PropertyRow: View {
             }
         } else if !isEditable, let shownText = PropertyRow.readOnlyText(of: property.value) {
             // Only shown, as in the phone's reading view: text rather than a field that cannot be typed in.
-            Text(shownText.isEmpty ? "Empty" : shownText).foregroundStyle(shownText.isEmpty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary))
+            Text(shownText.isEmpty ? "Empty" : shownText)
+                .foregroundStyle(shownText.isEmpty ? AnyShapeStyle(GraphiteChrome.explanatoryText) : AnyShapeStyle(.primary))
         } else if phoneControls != nil, let phoneEditor = Self.phoneValueEditor(for: property, declaredType: declaredType, commit: commit) {
             phoneEditor
         } else {

@@ -6,8 +6,8 @@
  *              daily notes and are marked when they have one, and under it the chosen day's events from Calendar.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 03/12/2026
+ * Version: 0.3
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -23,6 +23,7 @@ struct CalendarPanel: View {
     /// Changes when files of the vault are added, moved or removed, so the marks are read again.
     let filesVersion: String
     @Environment(\.accent) private var accent
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @FocusState private var captureFieldIsFocused: Bool
 
     private var calendar: Calendar { .autoupdatingCurrent }
@@ -42,7 +43,7 @@ struct CalendarPanel: View {
             .listRowSeparator(.hidden)
             if !actions.opensDailyNotes {
                 Text("Turn on Daily Notes in \(SettingsDevice.corePluginsPath) to open a note for each day.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(GraphiteChrome.explanatoryText)
             }
         }
         Section(dayTitle) {
@@ -50,38 +51,53 @@ struct CalendarPanel: View {
         }
     }
 
+    /// The month's name, then its buttons. At the accessibility text sizes the name takes a row of its own above them:
+    /// beside Capture, Today and the two arrows it had about a third of a phone's width and broke mid-word ("De-cem-ber").
     private var monthHeader: some View {
-        HStack(spacing: 0) {
+        let layout = CalendarMonthHeaderLayout.stacksTitleAboveButtons(at: dynamicTypeSize)
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        return layout {
             Text(model.shownMonth.title(in: calendar))
                 .font(.headline)
-                .lineLimit(1).minimumScaleFactor(0.7)
+                .lineLimit(1).minimumScaleFactor(CalendarMonthHeaderLayout.titleMinimumScaleFactor)
+                .allowsTightening(true)
                 .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 4)
-            // Each takes a finger's 44 points, drawn small: two icons side by side, about 22 points each, were hard to hit one
-            // by one (iPhone review, 2026-12-03). A list row's buttons act on the whole row unless they are borderless.
-            if actions.opensDailyNotes {
-                Button(model.isCapturing ? "Done" : "Capture") { toggleCapture() }
-                    .buttonStyle(.borderless)
-                    .frame(minWidth: CalendarMonthGrid.touchTargetSide, minHeight: CalendarMonthGrid.touchTargetSide)
-                    .contentShape(Rectangle())
-                    .accessibilityIdentifier("calendarCapture")
+            // The words' buttons were set edge to edge ("CaptureToday") once the largest sizes filled their 44 points.
+            HStack(spacing: 6) {
+                Spacer(minLength: 0)
+                monthButtons
             }
-            Button("Today") { Task { await model.showToday(today, actions: actions) } }
-                .buttonStyle(.borderless)
-                .frame(minWidth: CalendarMonthGrid.touchTargetSide, minHeight: CalendarMonthGrid.touchTargetSide)
-                .contentShape(Rectangle())
-                .disabled(model.shownMonth == CalendarMonth(containing: today) && model.selectedDay == today)
-            Button("Previous Month", systemImage: "chevron.backward") { model.showMonth(offsetBy: -1) }
-                .labelStyle(.iconOnly).buttonStyle(.borderless)
-                .frame(width: CalendarMonthGrid.touchTargetSide, height: CalendarMonthGrid.touchTargetSide)
-                .contentShape(Rectangle())
-            Button("Next Month", systemImage: "chevron.forward") { model.showMonth(offsetBy: 1) }
-                .labelStyle(.iconOnly).buttonStyle(.borderless)
-                .frame(width: CalendarMonthGrid.touchTargetSide, height: CalendarMonthGrid.touchTargetSide)
-                .contentShape(Rectangle())
         }
         .tint(accent)
         .listRowSeparator(.hidden)
+    }
+
+    // Each takes a finger's 44 points, drawn small: two icons side by side, about 22 points each, were hard to hit one
+    // by one (iPhone review, 2026-12-03). A list row's buttons act on the whole row unless they are borderless. Their words
+    // stay on one line, shrinking a little at the largest sizes rather than breaking ("Cap-ture").
+    @ViewBuilder private var monthButtons: some View {
+        if actions.opensDailyNotes {
+            Button(model.isCapturing ? "Done" : "Capture") { toggleCapture() }
+                .buttonStyle(.borderless)
+                .lineLimit(1).minimumScaleFactor(CalendarMonthHeaderLayout.titleMinimumScaleFactor)
+                .frame(minWidth: CalendarMonthGrid.touchTargetSide, minHeight: CalendarMonthGrid.touchTargetSide)
+                .contentShape(Rectangle())
+                .accessibilityIdentifier("calendarCapture")
+        }
+        Button("Today") { Task { await model.showToday(today, actions: actions) } }
+            .buttonStyle(.borderless)
+            .lineLimit(1).minimumScaleFactor(CalendarMonthHeaderLayout.titleMinimumScaleFactor)
+            .frame(minWidth: CalendarMonthGrid.touchTargetSide, minHeight: CalendarMonthGrid.touchTargetSide)
+            .contentShape(Rectangle())
+            .disabled(model.shownMonth == CalendarMonth(containing: today) && model.selectedDay == today)
+        Button("Previous Month", systemImage: "chevron.backward") { model.showMonth(offsetBy: -1) }
+            .labelStyle(.iconOnly).buttonStyle(.borderless)
+            .frame(width: CalendarMonthGrid.touchTargetSide, height: CalendarMonthGrid.touchTargetSide)
+            .contentShape(Rectangle())
+        Button("Next Month", systemImage: "chevron.forward") { model.showMonth(offsetBy: 1) }
+            .labelStyle(.iconOnly).buttonStyle(.borderless)
+            .frame(width: CalendarMonthGrid.touchTargetSide, height: CalendarMonthGrid.touchTargetSide)
+            .contentShape(Rectangle())
     }
 
     /// The field that adds a line to today's daily note without opening it, and the line it last added.
@@ -99,7 +115,7 @@ struct CalendarPanel: View {
                     .accessibilityIdentifier("calendarCaptureAdd")
             }
             if let captureConfirmation = model.captureConfirmation {
-                Text(captureConfirmation).font(.footnote).foregroundStyle(.secondary)
+                Text(captureConfirmation).font(.footnote).foregroundStyle(GraphiteChrome.explanatoryText)
             }
         }
         .tint(accent)
@@ -129,22 +145,22 @@ struct CalendarPanel: View {
             Button("Show Events from Calendar", systemImage: "calendar.badge.clock") { Task { await model.allowEvents(actions: actions) } }
                 .tint(accent)
             Text("Graphite asks once to read your calendars. Events stay on this device, and go into a note only when you ask.")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(GraphiteChrome.explanatoryText)
         case .unavailable(let access):
             Text(access == .restricted
                  ? "Calendars cannot be read on this device."
                  : "Graphite cannot read your calendars. Allow it in Settings › Privacy & Security › Calendars.")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(GraphiteChrome.explanatoryText)
         case .loading:
             ProgressView().frame(maxWidth: .infinity)
         case .loaded(let events) where events.isEmpty:
-            Text("No events").foregroundStyle(.secondary)
+            Text("No events").foregroundStyle(GraphiteChrome.explanatoryText)
         case .loaded(let events):
             ForEach(events) { event in
                 CalendarEventRow(event: event, day: model.selectedDay, calendar: calendar) { Task { await actions.openEventNote(event) } }
             }
         case .failed(let reason):
-            Text(reason).font(.footnote).foregroundStyle(.secondary)
+            Text(reason).font(.footnote).foregroundStyle(GraphiteChrome.explanatoryText)
         }
     }
 }
@@ -158,12 +174,16 @@ struct CalendarMonthGrid: View {
     let daysWithNotes: Set<CalendarDay>
     let accent: Color
     let choose: (CalendarDay) -> Void
+    /// The day's circle grows with the text, up to what seven columns leave on a phone (`maximumDayDiameter`).
+    @ScaledMetric(relativeTo: .callout) private var scaledDayDiameter = CalendarMonthGrid.dayDiameter
+
+    private var dayDiameter: CGFloat { min(scaledDayDiameter, Self.maximumDayDiameter) }
 
     var body: some View {
         Grid(horizontalSpacing: 0, verticalSpacing: 0) {
             GridRow {
                 ForEach(Array(month.weekdaySymbols(in: calendar).enumerated()), id: \.offset) { _, symbol in
-                    Text(symbol).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                    Text(symbol).font(.caption2).foregroundStyle(GraphiteChrome.explanatoryText).frame(maxWidth: .infinity)
                         .accessibilityHidden(true)
                 }
             }
@@ -174,6 +194,9 @@ struct CalendarMonthGrid: View {
             }
         }
         .padding(.vertical, 2)
+        // Seven columns share a phone's width: past the second accessibility size a day's number no longer fits its
+        // column, so the grid stops there (the month's name above it keeps growing).
+        .dynamicTypeSize(...Self.largestTextSize)
     }
 
     private func dayButton(_ day: CalendarDay) -> some View {
@@ -184,12 +207,14 @@ struct CalendarMonthGrid: View {
             VStack(spacing: 1) {
                 Text("\(day.day)")
                     .font(.callout.monospacedDigit().weight(isToday ? .semibold : .regular))
-                    .foregroundStyle(isSelected ? Color.white : (isToday ? accent : (month.contains(day) ? Color.primary : Color.secondary)))
-                    .frame(width: CalendarMonthGrid.dayDiameter, height: CalendarMonthGrid.dayDiameter)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    // Another month's days are a calm grey that still reads: the secondary label was 3.4:1 on white.
+                    .foregroundStyle(isSelected ? Color.white : (isToday ? accent : (month.contains(day) ? Color.primary : GraphiteChrome.explanatoryText)))
+                    .frame(width: dayDiameter, height: dayDiameter)
                     .background { if isSelected { Circle().fill(accent) } }
                 Circle().fill(hasNote ? accent : Color.clear).frame(width: 4, height: 4)
             }
-            .frame(maxWidth: .infinity, minHeight: CalendarMonthGrid.dayRowHeight)
+            .frame(maxWidth: .infinity, minHeight: max(CalendarMonthGrid.dayRowHeight, dayDiameter + 7))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -207,6 +232,22 @@ struct CalendarMonthGrid: View {
     /// Apple's smallest comfortable touch target: a day's row and the month's buttons are this tall.
     static let touchTargetSide: CGFloat = 44
     static let dayRowHeight: CGFloat = touchTargetSide
+    /// The widest circle that keeps seven columns apart on the narrowest phone: 320 points less the list's margins, about
+    /// 36 a column.
+    static let maximumDayDiameter: CGFloat = 36
+    /// The text size the grid stops at; see `body`.
+    static let largestTextSize = DynamicTypeSize.accessibility2
+}
+
+/// How the calendar's month header is laid out at a text size.
+enum CalendarMonthHeaderLayout {
+    /// How far the month's name and the buttons' words shrink before they are shortened.
+    static let titleMinimumScaleFactor: CGFloat = 0.6
+
+    /// Whether the month's name takes a row of its own above the buttons: at the accessibility sizes.
+    static func stacksTitleAboveButtons(at dynamicTypeSize: DynamicTypeSize) -> Bool {
+        dynamicTypeSize.isAccessibilitySize
+    }
 }
 
 /// One event of the chosen day: its time, title and place. Choosing it opens its note, made the first time.
@@ -220,7 +261,7 @@ struct CalendarEventRow: View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(event.displayTitle).lineLimit(2)
-                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(detail).font(.caption).foregroundStyle(GraphiteChrome.explanatoryText).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())

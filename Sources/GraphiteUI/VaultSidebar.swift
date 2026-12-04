@@ -192,6 +192,9 @@ struct VaultSidebar: View {
         // picker, blurred by the bar's edge, so the title is inline, and the vault's name after Settings switches vaults,
         // as the vault bar does beside a document; it is drawn as a button so that it reads as one (`PhoneVaultTitleButton`).
         .navigationBarTitleDisplayMode(isCompactWidth ? .inline : .automatic)
+        // The bar's own title stayed behind that button as a 1-point text VoiceOver could land on, a second
+        // "Graphite Guide" after the button's (accessibility check, 2026-12-04); the title still names the window.
+        .toolbar(removing: isPhoneList ? .title : nil)
         .background { if isPhoneList { phoneNewItemPicker } }
         #endif
         .task(id: "\(panel.rawValue)-\(panel.reloadVersion(indexVersion: workspace.indexVersion, structureVersion: workspace.structureVersion))-\(workspace.propertyTypesVersion)-\(showsNestedTags)-\(workspace.currentVaultIdentifier?.uuidString ?? "")") {
@@ -890,7 +893,8 @@ private struct VaultEntryRow: View, Equatable {
             FileTreeRowLabel(depth: depth) {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(isDropTargeted ? AnyShapeStyle(accent) : AnyShapeStyle(.tertiary))
+                    // An icon reads at 3:1 (WCAG 1.4.11); the tertiary grey was 1.8:1 on white (2026-12-04).
+                    .foregroundStyle(isDropTargeted ? AnyShapeStyle(accent) : AnyShapeStyle(GraphiteChrome.explanatoryText))
                     .rotationEffect(.degrees(isExpanded.wrappedValue ? 90 : 0))
             } title: {
                 HStack(spacing: 8) {

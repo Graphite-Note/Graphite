@@ -6,8 +6,8 @@
  *              direction in words, and the property a view groups by. Each change is saved at once.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 #if os(iOS)
@@ -43,8 +43,11 @@ struct BaseSortSheet: View {
                         Label("Add Sort", systemImage: "plus.circle.fill")
                     }
                 } footer: {
-                    Text(sortKeys.count > 1 ? "Notes are sorted by the first, then by the next where the first is the same. Touch and hold to reorder."
-                                            : "Tapping a column's title also sorts the table for a while.")
+                    Group {
+                        Text(sortKeys.count > 1 ? "Notes are sorted by the first, then by the next where the first is the same. Touch and hold to reorder."
+                                                : "Tapping a column's title also sorts the table for a while.")
+                    }
+                    .explanatoryFooterText()
                 }
                 headerSortSection
             }
@@ -64,7 +67,7 @@ struct BaseSortSheet: View {
                 Button("Keep the Column's Sort", systemImage: "pin") { controls.perform { [model] in await model.saveSortToView(); return true } }
                 Button("Return to This Sort", systemImage: "arrow.uturn.backward") { Task { await model.resetSort() } }
             } footer: {
-                Text("The table is sorted by a column's title right now.")
+                Text("The table is sorted by a column's title right now.").explanatoryFooterText()
             }
         }
     }
@@ -119,7 +122,7 @@ struct BaseGroupSheet: View {
                         Button("Stop Grouping", systemImage: "xmark.circle", role: .destructive) { setGrouping(nil) }
                     }
                 } footer: {
-                    Text("Notes with the same value are shown together, under that value. A board's columns are its groups.")
+                    Text("Notes with the same value are shown together, under that value. A board's columns are its groups.").explanatoryFooterText()
                 }
                 if let groupBy {
                     Section("Order of the Groups") {

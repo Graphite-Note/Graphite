@@ -5,8 +5,8 @@
  * Description: The Guide's buttons that open the Graphite Guide vault at a note, downloading it first if it is not here.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 17/11/2026
+ * Version: 0.3
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -44,7 +44,7 @@ struct GuideVaultButton: View {
             }
             .disabled(isFetching || pack == nil || addOns == nil)
             if let footnote {
-                Text(footnote).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(footnote).font(.footnote).foregroundStyle(GraphiteChrome.explanatoryText).fixedSize(horizontal: false, vertical: true)
             }
         }
         .onChange(of: state) { _, newState in

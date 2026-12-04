@@ -5,8 +5,8 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.87
- * Date: 03/12/2026
+ * Version: 0.88
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -1944,8 +1944,9 @@ private struct ReadingHeadingFoldButton: View {
                 .contentShape(Rectangle().inset(by: PencilToolbarStyle.isPhone ? -8 : 0))
         }
         .buttonStyle(.borderless)
+        // Full strength, open or folded (its turn tells which): at 45 % an open section's chevron was 1.6:1 on white,
+        // under the 3:1 a control's symbol needs (measured 2026-12-04).
         .tint(.secondary)
-        .opacity(isFolded ? 1 : 0.45)
         .offset(x: -29)
         .accessibilityLabel(isFolded ? "Unfold \(headingText)" : "Fold \(headingText)")
     }
@@ -3228,6 +3229,9 @@ struct CalloutView<Body: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // A callout that does not fold read as a button that did nothing; its title is the heading of what follows.
+        .accessibilityRemoveTraits(folding == .notFoldable ? .isButton : [])
+        .accessibilityAddTraits(.isHeader)
         .accessibilityHint(folding == .notFoldable ? "" : (isExpanded ? "Collapses the callout" : "Expands the callout"))
     }
 }

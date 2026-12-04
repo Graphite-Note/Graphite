@@ -46,7 +46,7 @@ struct VaultSwitcherBar: View {
                 && !(showsIndexingProgressAbove && workspace.indexingProgress != nil) {
                 HStack(spacing: 6) {
                     if workspace.isIndexing { ProgressView().controlSize(.mini) }
-                    Text(workspace.indexingMessage).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(workspace.indexingMessage).font(.caption).foregroundStyle(GraphiteChrome.explanatoryText).lineLimit(1)
                 }
                 .padding(.leading, 30)
             }
@@ -159,7 +159,7 @@ struct VaultManagerView: View {
             Image(systemName: "pencil.and.scribble").font(.system(size: 52, weight: .light)).foregroundStyle(.tint)
             Text("Welcome to Graphite").font(.largeTitle.weight(.semibold))
             Text(welcomeSummary)
-                .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .font(.title3).foregroundStyle(GraphiteChrome.explanatoryText).multilineTextAlignment(.center)
             HStack(spacing: 12) {
                 Button("Take the Tour", systemImage: "sparkles") { showsWelcomeTour = true }
                 Button("Guide", systemImage: "book") { showsGuide = true }
@@ -204,6 +204,7 @@ struct VaultManagerView: View {
         } footer: {
             if !workspace.vaultLibrary.vaults.isEmpty {
                 Text("Removing a vault from this list forgets it and deletes its File recovery snapshots on this device. The folder and its files stay where they are.")
+                    .explanatoryFooterText()
             }
         }
         #if os(macOS)
@@ -240,10 +241,10 @@ private struct KnownVaultRow: View {
                 Image(systemName: isOpen ? "folder.fill" : "folder").font(.title2).foregroundStyle(.tint).frame(width: 32)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(vault.name).font(.body.weight(.medium)).foregroundStyle(.primary).lineLimit(1)
-                    Text(details).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Text(details).font(.caption).foregroundStyle(GraphiteChrome.explanatoryText).lineLimit(1).truncationMode(.middle)
                 }
                 Spacer(minLength: 8)
-                if isOpen { Text("Open").font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
+                if isOpen { Text("Open").font(.caption.weight(.semibold)).foregroundStyle(GraphiteChrome.explanatoryText) }
             }
             .padding(.vertical, 4)
             .contentShape(Rectangle())
@@ -278,7 +279,7 @@ private struct VaultActionLabel: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.body.weight(.medium))
                 // A concrete color, so the button's tint does not wash out the description.
-                Text(detail).font(.caption).foregroundStyle(Color.secondary)
+                Text(detail).font(.caption).foregroundStyle(GraphiteChrome.explanatoryText)
             }
             Spacer(minLength: 0)
         }
@@ -316,13 +317,13 @@ struct NewVaultForm: View {
                     // A visible label: the placeholder alone went away as soon as a letter was typed.
                     Text("Name")
                 } footer: {
-                    Text("A vault is an ordinary folder. Graphite creates an empty folder with this name.")
+                    Text("A vault is an ordinary folder. Graphite creates an empty folder with this name.").explanatoryFooterText()
                 }
                 Section {
                     locationRow
                     Button("Choose Folder…", systemImage: "folder") { showsParentFolderPicker = true }
                 } footer: {
-                    Text(locationFooter)
+                    Text(locationFooter).explanatoryFooterText()
                 }
             }
             .formStyle(.grouped)
@@ -353,7 +354,7 @@ struct NewVaultForm: View {
     @ViewBuilder private var locationRow: some View {
         let choices = NewVaultPlace.choices(isApplicationICloudFolderAvailable: isApplicationICloudFolderAvailable, selection: place)
         if choices.isEmpty {
-            LabeledContent("Location") { Text("Choose a folder").foregroundStyle(.secondary) }
+            LabeledContent("Location") { Text("Choose a folder").foregroundStyle(GraphiteChrome.explanatoryText) }
         } else {
             Picker("Location", selection: $place) {
                 ForEach(choices, id: \.self) { choice in

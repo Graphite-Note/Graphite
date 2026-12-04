@@ -6,8 +6,8 @@
  *              and map.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.8
- * Date: 03/12/2026
+ * Version: 0.9
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -305,7 +305,7 @@ struct NoteLinksInspector: View {
                 }
             } footer: {
                 if showsUnlinkedMentions {
-                    Text("Places where this note's name or an alias is written as text. Link turns the words into a link to this note.")
+                    Text("Places where this note's name or an alias is written as text. Link turns the words into a link to this note.").explanatoryFooterText()
                 }
             }
         case .outgoingLinks:

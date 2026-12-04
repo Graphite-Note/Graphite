@@ -5,8 +5,8 @@
  * Description: One page of the welcome tour: its words, its screenshots, and on the last page the buttons to go on.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 02/12/2026
+ * Version: 0.4
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -83,7 +83,7 @@ struct WelcomeTourPageView: View {
                 .accessibilityAddTraits(.isHeader)
             Text(content.summary)
                 .font(.title3)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(GraphiteChrome.explanatoryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -126,7 +126,7 @@ struct WelcomeTourPointRow: View {
                 title
                 Text(point.detail)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(GraphiteChrome.explanatoryText)
                     .fixedSize(horizontal: false, vertical: true)
                 if let destination = point.destination {
                     Link(destination: destination) {
@@ -227,11 +227,11 @@ private struct WelcomeTourPicture: View {
                 case .failed(let reason):
                     Image(systemName: "photo").font(.title).foregroundStyle(.secondary)
                     Text("The pictures could not be downloaded. \(reason.explanation)")
-                        .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        .font(.callout).foregroundStyle(GraphiteChrome.explanatoryText).multilineTextAlignment(.center)
                     if let pack, let addOns { Button("Try Again") { addOns.download(pack) }.buttonStyle(.bordered) }
                 case .notDownloaded, .downloading:
                     ProgressView()
-                    Text("Downloading the pictures…").font(.callout).foregroundStyle(.secondary)
+                    Text("Downloading the pictures…").font(.callout).foregroundStyle(GraphiteChrome.explanatoryText)
                 case .checking, .downloaded:
                     // On the device already: the picture is read in a moment, and nothing is downloaded.
                     ProgressView()

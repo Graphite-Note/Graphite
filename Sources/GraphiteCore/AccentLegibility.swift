@@ -12,6 +12,9 @@ public enum AccentLegibility {
     /// Relative luminance of the elevated dark background (`#1C1C1E`), the lightest surface
     /// dark appearance puts text on.
     public static let darkBackgroundLuminance = relativeLuminance(red: 28.0 / 255, green: 28.0 / 255, blue: 30.0 / 255)
+    /// Relative luminance of a grouped cell in dark appearance (`#2C2C2E`): Settings' rows and the panels' keys, where
+    /// controls in the accent sit. An accent lightened only for `#1C1C1E` came to 3.7:1 there (measured 2026-12-04).
+    public static let darkGroupedCellLuminance = relativeLuminance(red: 44.0 / 255, green: 44.0 / 255, blue: 46.0 / 255)
     /// Relative luminance of the grouped light background (`#F2F2F7`), the darkest surface
     /// light appearance puts text on.
     public static let lightBackgroundLuminance = relativeLuminance(red: 242.0 / 255, green: 242.0 / 255, blue: 247.0 / 255)
@@ -39,11 +42,14 @@ public enum AccentLegibility {
     }
 
     /// The color mixed with white by the smallest amount that reaches the text contrast
-    /// (`targetContrast`) on a dark background; unchanged when it already reads there.
+    /// (`targetContrast`) on a dark background of the given luminance (the elevated dark
+    /// background unless another is named); unchanged when it already reads there.
     public static func lightenedForDarkBackground(red: Double, green: Double, blue: Double,
+                                                  backgroundLuminance: Double = darkBackgroundLuminance,
                                                   targetContrast: Double = minimumTextContrast) -> (red: Double, green: Double, blue: Double) {
         smallestMix(of: (red, green, blue), toward: 1) { color in
-            contrastOnDarkBackground(red: color.red, green: color.green, blue: color.blue) >= targetContrast
+            contrast(betweenLuminance: relativeLuminance(red: color.red, green: color.green, blue: color.blue), and: backgroundLuminance)
+                >= targetContrast
         }
     }
 

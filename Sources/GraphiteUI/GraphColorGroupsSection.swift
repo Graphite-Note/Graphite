@@ -18,7 +18,7 @@ struct GraphColorGroupsSection: View {
         } header: {
             Text("Groups")
         } footer: {
-            Text("Notes a group's search matches take its color, as in the filter: words of the path, path:\"Courses/\", tag:#name.")
+            Text("Notes a group's search matches take its color, as in the filter: words of the path, path:\"Courses/\", tag:#name.").explanatoryFooterText()
         }
     }
 }

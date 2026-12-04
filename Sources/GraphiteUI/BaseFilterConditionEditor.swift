@@ -6,8 +6,8 @@
  *              vault's own folders, tags and values, typed, or picked on a calendar.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 #if os(iOS)
@@ -237,6 +237,7 @@ struct BaseFilterExpressionEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @FocusState private var isTextFocused: Bool
+    private static let syntaxFooter: LocalizedStringKey = "Uses Obsidian's formula syntax. Saved when you go back."
 
     init(group: Binding<BaseFilterGroup?>, path: BaseFilterItemPath, choices: [BasePropertyChoice]) {
         _group = group
@@ -260,7 +261,7 @@ struct BaseFilterExpressionEditor: View {
                     .autocorrectionDisabled()
                     .lineLimit(2...6)
             } footer: {
-                if let problem { Text(problem).foregroundStyle(.red) } else { Text("Uses Obsidian's formula syntax. Saved when you go back.") }
+                if let problem { Text(problem).foregroundStyle(.red) } else { Text(Self.syntaxFooter).explanatoryFooterText() }
             }
             let suggestions = suggestedProperties
             if !suggestions.isEmpty {

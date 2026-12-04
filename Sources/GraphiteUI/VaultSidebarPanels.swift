@@ -5,8 +5,8 @@
  * Description: What the left sidebar lists, as the tabs of Obsidian's left sidebar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.10
- * Date: 12/11/2026
+ * Version: 0.11
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -215,10 +215,14 @@ struct VaultPropertiesList: View {
             if !overview.hasLoadedProperties {
                 ProgressView().frame(maxWidth: .infinity)
             } else if overview.properties.isEmpty && workspace.isIndexUsable {
-                Text("No properties in this vault yet. Add them to a note from its Properties.").foregroundStyle(.secondary)
+                Text("No properties in this vault yet. Add them to a note from its Properties.")
+                    .foregroundStyle(GraphiteChrome.explanatoryText)
             }
         } footer: {
-            if !workspace.isIndexUsable { Text("Still reading the vault; more properties may appear.") }
+            Group {
+                if !workspace.isIndexUsable { Text("Still reading the vault; more properties may appear.") }
+            }
+            .explanatoryFooterText()
         }
     }
 
@@ -255,7 +259,7 @@ private struct VaultPropertyRow: View {
             HStack {
                 Label(property.key, systemImage: property.type.systemImage).lineLimit(1)
                 Spacer(minLength: 8)
-                Text(property.fileCount, format: .number).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                Text(property.fileCount, format: .number).font(.callout.monospacedDigit()).foregroundStyle(GraphiteChrome.explanatoryText)
             }
             .contentShape(Rectangle())
         }
@@ -304,7 +308,7 @@ struct VaultBookmarksList: View {
             BookmarkRows(bookmarks: workspace.bookmarks.items, workspace: workspace, overview: overview, expandedGroups: $expandedGroups)
             if workspace.bookmarks.items.isEmpty {
                 Text("No bookmarks yet. Bookmark a note from its More menu, or a file or folder from its menu in Files. Bookmarks are shared with Obsidian.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(GraphiteChrome.explanatoryText)
             }
         }
     }
@@ -381,7 +385,7 @@ private struct BookmarkRow: View {
         Label {
             VStack(alignment: .leading, spacing: 2) {
                 Text(bookmark.displayTitle).lineLimit(1)
-                if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
+                if let subtitle { Text(subtitle).font(.caption).foregroundStyle(GraphiteChrome.explanatoryText) }
             }
         } icon: {
             Image(systemName: systemImage)

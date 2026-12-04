@@ -5,8 +5,8 @@
  * Description: The cards and list views of a base.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 01/11/2026
+ * Version: 0.8
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -125,7 +125,7 @@ struct BaseCardsView: View {
                 ForEach(Array(result.columns.enumerated()), id: \.element.id) { position, column in
                     if column.property != .file("name"), column.property != options.imageProperty, !(row.cells[position].value?.isEmptyValue ?? false) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(column.displayName).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                            Text(column.displayName).font(.caption2).foregroundStyle(GraphiteChrome.explanatoryText).lineLimit(1)
                             let editRequest = actions.editRequest(row.path, column.property, row.cells[position])
                             BaseCellView(cell: row.cells[position], lineLimit: 3, actions: actions, editRequest: editRequest,
                                          holdsTags: column.property.holdsTags)
@@ -223,7 +223,7 @@ struct BaseListView: View {
                     primary(row, position: primaryPosition)
                     ForEach(otherPositions, id: \.self) { position in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(result.columns[position].displayName + ":").font(.callout).foregroundStyle(.secondary)
+                            Text(result.columns[position].displayName + ":").font(.callout).foregroundStyle(GraphiteChrome.explanatoryText)
                             let editRequest = actions.editRequest(row.path, result.columns[position].property, row.cells[position])
                             BaseCellView(cell: row.cells[position], lineLimit: 2, actions: actions, editRequest: editRequest,
                                          holdsTags: result.columns[position].property.holdsTags)
@@ -257,7 +257,7 @@ struct BaseListView: View {
                     let editRequest = actions.editRequest(row.path, result.columns[position].property, row.cells[position])
                     BaseCellView(cell: row.cells[position], lineLimit: 1, actions: actions, editRequest: editRequest,
                                  holdsTags: result.columns[position].property.holdsTags)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(GraphiteChrome.explanatoryText)
                         .modifier(BaseInPlaceEditingModifier(request: editRequest, actions: actions))
                     if position != otherPositions.last { Text(separator.attachedText).foregroundStyle(.tertiary) }
                 }
@@ -284,7 +284,7 @@ struct BaseGroupHeader: View {
         HStack(spacing: 8) {
             // Obsidian names the property before each group's value: "cuisine French".
             if let groupDisplayName = result.groupDisplayName {
-                Text(groupDisplayName).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                Text(groupDisplayName).font(.subheadline).foregroundStyle(GraphiteChrome.explanatoryText).lineLimit(1)
             }
             switch group.key {
             case .value(let value) where !value.isEmptyValue:
@@ -292,9 +292,9 @@ struct BaseGroupHeader: View {
             case .error(let message):
                 BaseCellView(cell: .error(message), lineLimit: 1, actions: actions)
             default:
-                Text("No value").font(.headline).foregroundStyle(.secondary)
+                Text("No value").font(.headline).foregroundStyle(GraphiteChrome.explanatoryText)
             }
-            Text(group.fullRowCount.formatted()).font(.caption).foregroundStyle(.secondary)
+            Text(group.fullRowCount.formatted()).font(.caption).foregroundStyle(GraphiteChrome.explanatoryText)
             Spacer(minLength: 0)
         }
         .padding(.vertical, 4)

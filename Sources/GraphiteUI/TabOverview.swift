@@ -5,8 +5,8 @@
  * Description: Every open tab as a card, as Safari's tab overview, with each tab's thumbnail, name and the note's icon.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.2
- * Date: 26/11/2026
+ * Version: 0.3
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -185,7 +185,9 @@ struct TabOverview: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            TextField(tabCount == 1 ? "Search 1 Tab" : "Search \(tabCount) Tabs", text: $searchText)
+            let prompt = tabCount == 1 ? "Search 1 Tab" : "Search \(tabCount) Tabs"
+            // The prompt in the explanatory grey: the field's own placeholder grey was 1.7:1 (measured 2026-12-04).
+            TextField(prompt, text: $searchText, prompt: Text(prompt).foregroundStyle(GraphiteChrome.explanatoryText))
                 .textFieldStyle(.plain)
                 .focused($isSearchFieldFocused)
                 .autocorrectionDisabled()
@@ -230,6 +232,20 @@ struct TabOverviewOverlay: View {
                 // Zooms out of the page as it opens and back into it as it closes.
                 .transition(GraphiteMotion.isReduced ? .opacity : .opacity.combined(with: .scale(scale: 1.06)))
         }
+    }
+}
+
+/// The tab overview over the window, with the window hidden from VoiceOver while the overview shows: drawn over it, the
+/// open note under it stayed in VoiceOver's reach and in the accessibility check (2026-12-04). Only this modifier reads
+/// the model, so presenting the overview does not evaluate the root view again.
+struct TabOverviewLayer: ViewModifier {
+    let model: TabOverviewModel
+    let workspace: WorkspaceModel
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityHidden(model.isPresented)
+            .overlay { TabOverviewOverlay(model: model, workspace: workspace) }
     }
 }
 

@@ -70,8 +70,11 @@ struct GuideView: View {
                 } header: {
                     Text("Graphite Guide Vault")
                 } footer: {
-                    Text("Notes that show every feature at work beside the Markdown that makes it, with recipes, restaurants, a course "
-                         + "and a trip to try things on. It is your own copy: change anything. A fresh copy goes beside the old one.")
+                    Group {
+                        Text("Notes that show every feature at work beside the Markdown that makes it, with recipes, restaurants, a course "
+                             + "and a trip to try things on. It is your own copy: change anything. A fresh copy goes beside the old one.")
+                    }
+                    .explanatoryFooterText()
                 }
             }
             ForEach(GuideSection.allCases) { section in

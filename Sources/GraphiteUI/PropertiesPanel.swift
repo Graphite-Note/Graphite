@@ -5,8 +5,8 @@
  * Description: The properties of a note, shown above its text.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.12
- * Date: 03/12/2026
+ * Version: 0.13
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -239,11 +239,11 @@ struct PropertiesPanel: View {
             HStack(spacing: 8) {
                 Text("Properties").font(.title3.weight(.semibold)).foregroundStyle(.primary)
                 if !isExpanded {
-                    Text(shownProperties.count.formatted()).font(.callout).foregroundStyle(.secondary)
+                    Text(shownProperties.count.formatted()).font(.callout).foregroundStyle(GraphiteChrome.explanatoryText)
                 }
                 if isPhone {
                     // The heading folds the panel; the chevron says so.
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(GraphiteChrome.explanatoryText)
                         .rotationEffect(.degrees(isExpanded ? 90 : 0))
                 }
             }
@@ -332,7 +332,7 @@ struct PropertiesPanel: View {
         if isAddingProperty {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 12) {
-                    Image(systemName: "plus").foregroundStyle(.secondary).frame(width: PropertyRow.iconWidth)
+                    Image(systemName: "plus").foregroundStyle(GraphiteChrome.explanatoryText).frame(width: PropertyRow.iconWidth)
                     TextField("Property name", text: $newPropertyName)
                         .focused($isNewPropertyNameFocused)
                         .autocorrectionDisabled()
@@ -358,7 +358,7 @@ struct PropertiesPanel: View {
         } else {
             Button(action: beginAddingProperty) {
                 Label("Add Property", systemImage: "plus")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(GraphiteChrome.explanatoryText)
             }
             .buttonStyle(.plain)
             .padding(.top, 8)

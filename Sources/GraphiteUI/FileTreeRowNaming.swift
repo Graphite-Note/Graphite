@@ -6,8 +6,8 @@
  *              rename in the item's row, as the Files app renames in place and as the Mac's file tree does.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/11/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -264,7 +264,8 @@ struct FileTreeNameFieldRow: View {
     var body: some View {
         FileTreeRowLabel(depth: depth) {
             if isFolder {
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary)
+                // An icon reads at 3:1 (WCAG 1.4.11); the tertiary grey was 1.8:1 on white (2026-12-04).
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(GraphiteChrome.explanatoryText)
             } else {
                 Color.clear.frame(height: 1)
             }

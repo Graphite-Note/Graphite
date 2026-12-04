@@ -7,8 +7,8 @@
  *              tour; a vault opened from any of them closes the tour.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 03/12/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -56,7 +56,7 @@ struct WelcomeTourStartChoices: View {
                 Label(title, systemImage: systemImage).frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
-            Text(detail).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(detail).font(.footnote).foregroundStyle(GraphiteChrome.explanatoryText).fixedSize(horizontal: false, vertical: true)
         }
     }
 

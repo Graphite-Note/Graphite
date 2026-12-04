@@ -5,8 +5,8 @@
  * Description: The whole-vault graph, the local graph of a note, and their settings.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.18
- * Date: 27/11/2026
+ * Version: 0.19
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -285,7 +285,10 @@ struct VaultGraphView: View {
         } header: {
             Text("Display")
         } footer: {
-            Text("Names show from this zoom, tags' from half of it: further right, closer in. Obsidian calls it the text fade threshold.")
+            Group {
+                Text("Names show from this zoom, tags' from half of it: further right, closer in. Obsidian calls it the text fade threshold.")
+            }
+            .explanatoryFooterText()
         }
     }
 

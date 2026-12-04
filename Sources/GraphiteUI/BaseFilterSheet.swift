@@ -6,8 +6,8 @@
  *              of" groups, for this view or every view. Each change is saved at once and shows in the base behind it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 #if os(iOS)
@@ -35,7 +35,7 @@ struct BaseFilterSheet: View {
                     }
                     .pickerStyle(.segmented)
                 } footer: {
-                    Text(scope == .thisView ? "Only this view shows these notes." : "Every view of this base starts from these notes.")
+                    Text(scope == .thisView ? "Only this view shows these notes." : "Every view of this base starts from these notes.").explanatoryFooterText()
                 }
                 if group != nil {
                     BaseFilterGroupLines(group: groupBinding, groupPath: [], choices: choices, path: $path)
@@ -146,7 +146,7 @@ struct BaseFilterGroupLines: View {
                 path.append(.expression(item: groupPath + itemPath))
             }
         } footer: {
-            Text("A group matches when any, all or none of its own conditions do. A typed expression uses Obsidian's formula syntax.")
+            Text("A group matches when any, all or none of its own conditions do. A typed expression uses Obsidian's formula syntax.").explanatoryFooterText()
         }
     }
 

@@ -7,8 +7,8 @@
  *              where rows are scrolled out of sight, and the rows of the opening list dropped until its first heading fits.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 03/12/2026
+ * Version: 0.3
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -100,10 +100,15 @@ struct PaletteTopEdgeFade: ViewModifier {
 /// The Cancel button beside the phone's find field: the way out the panel shows, 44 points tall.
 struct PaletteCancelButton: View {
     let close: () -> Void
+    @Environment(\.accent) private var accent
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Button("Cancel", action: close)
             .font(.body)
+            // In light appearance the vault's accent, as the panel's other controls: the system blue on the glass was 3:1. The
+            // palette's accent is not lightened for dark grounds (2.4:1 there), where the system blue reads (measured 2026-12-04).
+            .tint(colorScheme == .light ? accent : nil)
             .frame(minHeight: 44)
             // One word on one line at every text size: it wrapped to "Can-cel" at the accessibility sizes.
             .fixedSize()

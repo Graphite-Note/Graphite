@@ -6,8 +6,8 @@
  *              and source, and installed into the vault's plugins only on the person's yes.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -124,7 +124,7 @@ struct NotionImporterPluginOfferSection: View {
         } header: {
             Text("As a Plugin")
         } footer: {
-            Text(NotionImportWording.pluginOffer)
+            Text(NotionImportWording.pluginOffer).explanatoryFooterText()
         }
         .alert(question.map(NotionImportWording.pluginQuestionTitle) ?? "", isPresented: Binding(get: { question != nil }, set: { _ in }),
                presenting: question) { _ in

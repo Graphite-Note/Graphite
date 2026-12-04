@@ -107,7 +107,8 @@ struct NoteViewModeControl: View {
                 Button { select(segment.mode) } label: {
                     Image(systemName: segment.symbolName)
                         .font(.system(size: 16, weight: isMarked ? .semibold : .regular))
-                        .foregroundStyle(isMarked ? accent : Color.secondary)
+                        // The others in the explanatory grey: the secondary grey was 2.9:1 on the bar's glass (2026-12-04).
+                        .foregroundStyle(isMarked ? accent : GraphiteChrome.explanatoryText)
                         .frame(width: Self.segmentSize, height: Self.segmentSize)
                         .contentShape(Rectangle())
                 }

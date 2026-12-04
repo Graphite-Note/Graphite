@@ -6,8 +6,8 @@
  *              tap, with a table's summary under each column and a limit typed as a number. Saved at once.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 #if os(iOS)
@@ -71,7 +71,7 @@ struct BaseColumnsSheet: View {
         } header: {
             Text(isTable ? "Columns" : "Shown on Each Note")
         } footer: {
-            Text("Touch and hold to drag into order, swipe to hide, tap a name to rename it in every view.")
+            Text("Touch and hold to drag into order, swipe to hide, tap a name to rename it in every view.").explanatoryFooterText()
         }
     }
 
@@ -127,7 +127,7 @@ struct BaseColumnsSheet: View {
             }
             .frame(minHeight: 44)
         } footer: {
-            Text("A number of notes, or empty to show every note.")
+            Text("A number of notes, or empty to show every note.").explanatoryFooterText()
         }
     }
 

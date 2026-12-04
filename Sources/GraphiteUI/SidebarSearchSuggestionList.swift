@@ -6,8 +6,8 @@
  *              away, the vault's tags and property names) and what the results say when nothing matched.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 03/12/2026
+ * Version: 0.3
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -36,7 +36,8 @@ struct SidebarSearchSuggestionList: View {
             Label(recentSearch, systemImage: "clock.arrow.circlepath").searchCompletion(recentSearch)
         }
         if query.isEmpty && !currentPlan.recentSearches.isEmpty {
-            Button("Clear Recent Searches", systemImage: "xmark.circle", action: clearRecentSearches).foregroundStyle(.secondary)
+            Button("Clear Recent Searches", systemImage: "xmark.circle", action: clearRecentSearches)
+                .foregroundStyle(GraphiteChrome.explanatoryText)
         }
         if currentPlan.offersOperatorList {
             // A plain button would close the suggestions; a completion keeps them open, and the sidebar reads its text as the
@@ -58,7 +59,7 @@ struct SidebarSearchSuggestionList: View {
                     HStack {
                         Text(suggestion.text)
                         Spacer(minLength: 8)
-                        Text(suggestion.countText).font(.caption).foregroundStyle(.secondary)
+                        Text(suggestion.countText).font(.caption).foregroundStyle(GraphiteChrome.explanatoryText)
                     }
                 } icon: {
                     Image(systemName: suggestion.systemImage)
@@ -73,7 +74,8 @@ struct SidebarSearchSuggestionList: View {
             Label {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(suggestion.syntax).font(.body.monospaced())
-                    Text(suggestion.summary).font(.caption).foregroundStyle(.secondary)
+                    // A grey of its own: `.secondary` takes the suggestions' tint, a pale blue measured at 2.1:1 on white (2026-12-04).
+                    Text(suggestion.summary).font(.caption).foregroundStyle(GraphiteChrome.explanatoryText)
                 }
             } icon: {
                 Image(systemName: "magnifyingglass")
@@ -96,7 +98,8 @@ struct SidebarSearchEmptyContent: View {
 
     var body: some View {
         if usesPhoneLayout && state == .noMatches && (phoneNameFilter?.result?.matchCount ?? 0) > 0 {
-            Text("No Note's Text Contains “\(query.trimmingCharacters(in: .whitespaces))”").font(.subheadline).foregroundStyle(.secondary)
+            Text("No Note's Text Contains “\(query.trimmingCharacters(in: .whitespaces))”").font(.subheadline)
+                .foregroundStyle(GraphiteChrome.explanatoryText)
         } else if usesPhoneLayout && state == .noMatches {
             SidebarSearchNoResultsRows(query: query, search: search)
         } else {
@@ -115,7 +118,7 @@ struct SidebarSearchNoResultsRows: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("No Results for “\(query.trimmingCharacters(in: .whitespaces))”").font(.headline)
             ForEach(SearchNoResultsAdvice.tips(for: query), id: \.self) { tip in
-                Text(tip).font(.subheadline).foregroundStyle(.secondary)
+                Text(tip).font(.subheadline).foregroundStyle(GraphiteChrome.explanatoryText)
             }
         }
         .padding(.vertical, 4)

@@ -6,8 +6,8 @@
  *              notes using it.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.2
- * Date: 25/11/2026
+ * Version: 0.3
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -46,10 +46,14 @@ struct VaultTagsList: View {
             if !overview.hasLoadedTags {
                 ProgressView().frame(maxWidth: .infinity)
             } else if overview.tagCounts.isEmpty && workspace.isIndexUsable {
-                Text("No tags in this vault yet. Write #tag in a note, or add it to the note's tags property.").foregroundStyle(.secondary)
+                Text("No tags in this vault yet. Write #tag in a note, or add it to the note's tags property.")
+                    .foregroundStyle(GraphiteChrome.explanatoryText)
             }
         } footer: {
-            if !workspace.isIndexUsable { Text("Still reading the vault; more tags may appear.") }
+            Group {
+                if !workspace.isIndexUsable { Text("Still reading the vault; more tags may appear.") }
+            }
+            .explanatoryFooterText()
         }
     }
 
@@ -78,7 +82,8 @@ private struct NestedTagRow: View {
                 Button(action: toggleExpansion) {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.tertiary)
+                        // An icon reads at 3:1 (WCAG 1.4.11); the tertiary grey was 1.8:1 on white (2026-12-04).
+                        .foregroundStyle(GraphiteChrome.explanatoryText)
                         .rotationEffect(.degrees(isExpanded ? 90 : 0))
                         .frame(width: Self.chevronWidth, height: Self.chevronWidth)
                         .contentShape(Rectangle())
@@ -109,7 +114,7 @@ private struct TagRowLabel: View {
             HStack {
                 Label(title, systemImage: "number").lineLimit(1)
                 Spacer(minLength: 8)
-                Text(fileCount, format: .number).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                Text(fileCount, format: .number).font(.callout.monospacedDigit()).foregroundStyle(GraphiteChrome.explanatoryText)
             }
             .contentShape(Rectangle())
         }
