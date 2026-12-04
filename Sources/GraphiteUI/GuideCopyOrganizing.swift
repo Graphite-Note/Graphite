@@ -5,8 +5,8 @@
  * Description: The Guide's words for organizing a vault: folders, links, search, the command palette and bookmarks.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 21/11/2026
+ * Version: 0.10
+ * Date: 04/12/2026
  */
 
 import Foundation
@@ -75,10 +75,9 @@ enum GuideOrganizingCopy {
         title: "List or Library",
         summary: "See your files as Obsidian's list, or as a library of folders and page thumbnails like the Files app.",
         steps: [
-            GuideStep("Use the two buttons at the top of the sidebar, **Show Files As** List or Library."),
+            GuideStep("Choose List or Library in Settings › Appearance › **Show Files As**."),
             GuideStep("In **Library**, open a folder to go in; the back arrow goes up again. Thumbnails show each note's and PDF's first page."),
-            GuideStep("From a document, the house button at the start of the tab bar (**Library**) brings the library back."),
-            GuideStep("The same choice is in Settings › Appearance › **Show Files As**.")
+            GuideStep("From a document, the house button at the start of the tab bar (**Library**) brings the library back.")
         ])
 
     static let bases = GuideTopicContent(

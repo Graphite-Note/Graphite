@@ -6,7 +6,7 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.77
+ * Version: 0.78
  * Date: 04/12/2026
  */
 
@@ -409,6 +409,9 @@ struct GraphiteRootView: View {
             // The app switcher names each window after its document, as it does Files' and Preview's.
             .background { WindowSceneTitle(title: titleBinding.wrappedValue) }
             .navigationBarTitleDisplayMode(.inline)
+            // The iPad's bar names the file at its start, beside Back and Forward, in every view: centred, the name moved
+            // there whenever a view's buttons left no room in the middle (Live Preview and Source), and not in Reading.
+            .toolbarRole(isCompactWidth ? .automatic : .editor)
             #endif
             .toolbar { detailToolbar }
             #if canImport(UIKit)

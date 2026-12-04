@@ -5,24 +5,19 @@
  * Description: Settings > Appearance: how files are shown, as a library or as a list.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 01/11/2026
+ * Version: 0.3
+ * Date: 04/12/2026
  */
 
 import SwiftUI
 
-/// Library or List, in Settings › Appearance; the same switch is where files are browsed.
+/// Library or List, in Settings › Appearance, the one place to choose (2026-12-04: the switch left the sidebar's and the
+/// library's top rows).
 struct LibrarySettingsSection: View {
     @Bindable var preferences: NotebookLibraryPreferences
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
-    /// What the section says. The switch beside the files is named only where it can be seen:
-    /// a phone has it in the library's top row, so not while it lists files as a tree.
-    static func explanation(presentation: LibraryPresentation, isCompactWidth: Bool) -> String {
-        let choices = "Library shows folders and files as pictures of their pages; List shows Obsidian's file tree."
-        if !isCompactWidth { return choices + " The switch beside your files changes it too." }
-        return presentation == .library ? choices + " The switch at the top of the library changes it too." : choices
-    }
+    /// What the section says.
+    static let explanation = "Library shows folders and files as pictures of their pages; List shows Obsidian's file tree."
 
     var body: some View {
         Section {
@@ -32,7 +27,7 @@ struct LibrarySettingsSection: View {
         } header: {
             Text("Files")
         } footer: {
-            Text(Self.explanation(presentation: preferences.presentation, isCompactWidth: horizontalSizeClass == .compact))
+            Text(Self.explanation)
                 .formFooterAlignment()
         }
     }

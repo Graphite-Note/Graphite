@@ -4,6 +4,15 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-04.
 
+## Sidebar and title bar: 2026-12-04
+
+[Sidebar-and-title-bar-todo.md](Sidebar-and-title-bar-todo.md) (issues #335 to #337). List or Library is chosen in Settings › Appearance › Show Files As only, the iPad's sidebar has New and Graph View beside its panels (`SidebarPanelsRowButtons`), and the iPad's window bar names the file at its start in every view (`.toolbarRole(.editor)`).
+
+- **Package tests, passing on the Mac:** `SettingsPagesTests.testTheAppearanceSectionPointsAtNoSwitch`, the Library and Guide tests.
+- **Hosted tests, passing on the iPad simulator (iOS 27.2):** `SidebarAndTitleBarHostedTests` (2: the name's left edge the same in Reading, Live Preview and Source and left of the middle, New beside the panels and no List segment, landscape and portrait), `IPadViewControlAndTabsHostedTests`, `LayoutNarrowWindowsHostedTests`, `GraphTabHostedTests`, `FileListPadUndoHostedTests`, `FileTreeRowNamingHostedTests`, `CalendarPanelHostedTests`, `SettingsPagesHostedTests`. `FileTreeFilterHostedTests.testTypingPartOfAFolderNameShowsThatFolderAndClearingBringsTheTreeBack` fails there as it does on main.
+- **Checked in the iPad simulator with real touches (XCUITest):** the three views' title at one place, New's picker opening from the sidebar, no switch beside the panels.
+- **Not established:** a physical iPad; the name's place for PDFs and canvases measured on its own; the Mac's library row without the switch looked at.
+
 ## How the iPad answers touch, the Pencil, the pointer and VoiceOver: 2026-12-04
 
 The first wave of [iPad-interaction-todo.md](iPad-interaction-todo.md) (issues #323 to #333). Same as the iPhone where the use is the same, the iPad's own where its windows, Pencil, pointer and keyboard differ.
