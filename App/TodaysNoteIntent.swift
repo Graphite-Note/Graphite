@@ -7,8 +7,8 @@
  *              and Siri's phrases without the person making it in Shortcuts first.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 03/12/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 import AppIntents
@@ -50,8 +50,9 @@ struct AddToTodaysNoteIntent: AppIntent {
             throw $text.needsValueError("What do you want to add to today's note?")
         }
         do {
+            // The hop to the main actor is explicit: perform() itself is not isolated, and `add` reads the preferences there.
             let outcome = try await TodaysNoteShortcut.add(text, date: .now)
-            return .result(dialog: "Added to \(outcome.noteName).")
+            return .result(dialog: "\(outcome.confirmation(adding: text))")
         } catch let failure as TodaysNoteShortcut.Failure {
             throw AddToTodaysNoteError(message: failure.message)
         }

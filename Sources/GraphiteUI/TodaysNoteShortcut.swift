@@ -7,8 +7,8 @@
  *              settings and writes, and starts nothing else.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 03/12/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 import Foundation
@@ -25,6 +25,11 @@ public enum TodaysNoteShortcut {
         case dailyNotesTurnedOff
         /// The line was refused, with the reason the note's own wording gives.
         case refused(reason: String)
+        /// The vault's folder could not be reached (Graphite's iCloud Drive folder without iCloud, a folder moved or
+        /// deleted), with the reason the folder access gives.
+        case vaultUnreachable(reason: String)
+        /// The note changed while the line was being added, again after it was read once more; nothing was added.
+        case noteChangedMeanwhile
         /// The vault or the note could not be opened or written; nothing was added.
         case notAdded
 
@@ -32,7 +37,8 @@ public enum TodaysNoteShortcut {
             switch self {
             case .noVault: "Open a vault in Graphite first, then try again."
             case .dailyNotesTurnedOff: "Turn on Daily Notes in Graphite's Settings › Core Plugins to add to today's note."
-            case .refused(let reason): reason
+            case .refused(let reason), .vaultUnreachable(let reason): reason
+            case .noteChangedMeanwhile: "Today's note changed while Graphite was adding to it, so nothing was added. Try again."
             case .notAdded: "Graphite could not add to today's note. Open the vault in Graphite once, then try again."
             }
         }
@@ -42,6 +48,14 @@ public enum TodaysNoteShortcut {
     public struct Outcome: Equatable, Sendable {
         public let vaultName: String
         public let noteName: String
+
+        /// What the shortcut answers once the line is written: the text added, the note and the vault, so a person who
+        /// ran it from the Action Button or the Lock Screen sees what went where without opening Graphite. A text of
+        /// several lines is named by its first.
+        public func confirmation(adding text: String) -> String {
+            let firstLine = text.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: .newlines).first ?? ""
+            return "Added “\(firstLine)” to \(noteName) in \(vaultName)."
+        }
     }
 
     /// Adds `text` as a line to the daily note of the day `date` in the vault Graphite had open last, made from the daily
@@ -54,7 +68,7 @@ public enum TodaysNoteShortcut {
         let languages = DateNamePreferences(defaults: defaults).readingLanguages
         do {
             // Held until the line is written: it keeps the vault's folder readable.
-            let (folderAccess, _) = try await VaultLocator.accessInBackground(vault.location)
+            let folderAccess = try await accessFolder(of: vault)
             let store = VaultStore(root: folderAccess.root)
             let dailyNotes = try await store.dailyNoteSettings()
             let templates = try await store.templateSettings()
@@ -67,8 +81,25 @@ public enum TodaysNoteShortcut {
             throw failure
         } catch let refusal as DailyNoteCaptureError {
             throw Failure.refused(reason: refusal.errorDescription ?? Failure.notAdded.message)
+        } catch GraphiteError.conflict {
+            throw Failure.noteChangedMeanwhile
         } catch {
             throw Failure.notAdded
+        }
+    }
+
+    /// Access to the vault's folder. A folder that cannot be reached says why, in the folder access's own words where it
+    /// has them (iCloud Drive off or signed out, a folder of Graphite's moved or deleted), else by the vault's name (a
+    /// picked folder whose bookmark no longer resolves). Seen in the simulator on 2026-12-04: an iCloud Drive vault without
+    /// an iCloud account was answered with "Open the vault in Graphite once", which opening it does not mend.
+    private static func accessFolder(of vault: KnownVault) async throws -> FolderAccess {
+        do {
+            return try await VaultLocator.accessInBackground(vault.location).access
+        } catch let unreachable as GraphiteError {
+            throw Failure.vaultUnreachable(reason: unreachable.errorDescription ?? Failure.notAdded.message)
+        } catch {
+            throw Failure.vaultUnreachable(reason: "Graphite can't find the vault “\(vault.name)”. It may have been moved, renamed or deleted. "
+                                               + "Open it in Graphite, then try again.")
         }
     }
 

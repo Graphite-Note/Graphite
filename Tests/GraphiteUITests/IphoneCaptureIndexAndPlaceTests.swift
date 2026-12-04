@@ -6,8 +6,8 @@
  *              the address that opens the vault in Files, and what Community Plugins says of each plugin's fit for the device.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 03/12/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 import XCTest
@@ -88,6 +88,47 @@ final class TodaysNoteShortcutTests: XCTestCase {
         list.recordOpening(name: "New", location: VaultLocation(anchor: .bookmark(Data("b".utf8))), path: "/b", at: Date(timeIntervalSince1970: 20))
         defaults.set(try JSONEncoder().encode(list), forKey: "GraphiteKnownVaults")
         XCTAssertEqual(TodaysNoteShortcut.mostRecentlyOpenedVault(in: defaults)?.name, "New")
+    }
+
+    /// Seen on 2026-12-04 in the simulator: a vault in Graphite's iCloud Drive folder, run without iCloud, was answered with
+    /// "Open the vault in Graphite once, then try again". It now says what to check.
+    func testAnICloudDriveVaultThatCannotBeReachedSaysToCheckICloud() async throws {
+        let suiteName = "TodaysNoteShortcutTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        addTeardownBlock { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        var list = VaultList()
+        // The package tests carry no iCloud entitlement, so Graphite's iCloud Drive folder is out of reach here.
+        list.recordOpening(name: "Cloud Notes", location: VaultLocation(anchor: .applicationICloudDocuments, relativePath: "Cloud Notes"),
+                           path: "/Cloud Notes", at: .now)
+        defaults.set(try JSONEncoder().encode(list), forKey: "GraphiteKnownVaults")
+        do {
+            try await TodaysNoteShortcut.add("x", defaults: defaults, date: Date(timeIntervalSince1970: 1_796_000_000))
+            XCTFail("Graphite's iCloud Drive folder cannot be reached")
+        } catch let failure as TodaysNoteShortcut.Failure {
+            XCTAssertEqual(failure, .vaultUnreachable(reason: try XCTUnwrap(GraphiteError.applicationICloudFolderUnavailable.errorDescription)))
+            XCTAssertTrue(failure.message.contains("iCloud"))
+        }
+    }
+
+    func testAVaultFolderThatWasDeletedSaysItCannotBeFound() async throws {
+        let vault = try TemporaryVault.make(prefix: "ShortcutVault", for: self)
+        let defaults = try defaultsHolding(vaultAt: vault.root)
+        try FileManager.default.removeItem(at: vault.root)
+        do {
+            try await TodaysNoteShortcut.add("x", defaults: defaults, date: Date(timeIntervalSince1970: 1_796_000_000))
+            XCTFail("The folder is gone")
+        } catch let failure as TodaysNoteShortcut.Failure {
+            guard case .vaultUnreachable(let reason) = failure else { return XCTFail("Expected the folder's reason, got \(failure)") }
+            // The folder's name where Graphite's folder access says why, the vault's name where a bookmark failed to resolve.
+            XCTAssertTrue(reason.contains(vault.root.lastPathComponent) || reason.contains("“Study”"), reason)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.root.path))
+    }
+
+    func testTheAnswerSaysWhatWasAddedToWhichNoteOfWhichVault() {
+        let outcome = TodaysNoteShortcut.Outcome(vaultName: "Field Notes", noteName: "2026-12-04")
+        XCTAssertEqual(outcome.confirmation(adding: "  Call the plumber \n"), "Added “Call the plumber” to 2026-12-04 in Field Notes.")
+        XCTAssertEqual(outcome.confirmation(adding: "Shopping\nmilk\neggs"), "Added “Shopping” to 2026-12-04 in Field Notes.")
     }
 }
 
