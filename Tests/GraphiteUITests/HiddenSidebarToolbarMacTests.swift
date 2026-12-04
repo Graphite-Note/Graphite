@@ -6,8 +6,8 @@
  *              sidebar's Graph View and New Note move beside Back and Forward, and its Files Options leaves the bar.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/11/2026
+ * Version: 0.2
+ * Date: 04/12/2026
  */
 
 #if os(macOS)
@@ -55,6 +55,12 @@ final class HiddenSidebarToolbarMacTests: XCTestCase {
         try await waitUntil("Graph View and New Note are in the bar, not in the overflow menu") {
             window.layoutIfNeeded()
             return ["Graph View", "New Note"].allSatisfy { label in window.toolbar?.items.first { item in item.label == label }?.view?.window === window }
+        }
+        // AppKit can leave the » button up for one layout pass after the items fit again, with no item clipped; an item
+        // sent into the menu keeps it there.
+        try await waitUntil("no item overflows a toolbar with room to spare", timeoutSeconds: 2) {
+            window.layoutIfNeeded()
+            return Self.overflowButton(in: window) == nil
         }
         XCTAssertNil(Self.overflowButton(in: window), "No item overflows a toolbar with room to spare: \(Self.labels(in: window))")
 

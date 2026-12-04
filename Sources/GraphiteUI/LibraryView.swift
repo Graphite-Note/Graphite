@@ -6,8 +6,8 @@
  *              shows them, with an even number of columns over a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.18
- * Date: 28/11/2026
+ * Version: 0.19
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -26,7 +26,6 @@ struct LibraryVault {
     let folderListingVersions: [VaultPath: Int]
     let firstCreatedKind: CreationKind
     let isPluginEnabled: (CorePlugin) -> Bool
-    let presentation: LibraryPresentation
     /// The vault's "Confirm file deletion" and "Deleted files" settings, which deleting the selection follows.
     let confirmsDeletion: Bool
     let deletionMethod: DeletionMethod
@@ -67,7 +66,6 @@ struct LibraryActions {
     /// Moves vault items into a folder, as a drop on a folder tile asks.
     let moveItems: ([VaultPath], VaultPath) -> Void
     let setSortOrder: (FileSortOrder) -> Void
-    let setPresentation: (LibraryPresentation) -> Void
     /// Pictures of the vault whose name matches, for a folder's picture; recent ones for an empty query.
     let findPictures: (String) async -> [VaultPath]
     /// Deletes the items one by one, as the file tree does; the question was asked already.
@@ -249,8 +247,6 @@ struct LibraryView: View {
 
     @ViewBuilder private var headerControlButtons: some View {
             LibraryWindowButtons()
-            LibraryPresentationSwitch(presentation: vault.presentation, choose: actions.setPresentation)
-                .padding(.horizontal, 4)
             viewOptionsMenu
             NewItemButton(firstKind: vault.firstCreatedKind, isEnabled: vault.isPluginEnabled, actions: newItemActions) {
                 Image(systemName: "plus")
@@ -406,25 +402,6 @@ extension DocumentKind {
         case .canvas: "Canvas"
         case .other: "File"
         }
-    }
-}
-
-/// Library or List, side by side as two symbols with the one shown selected, as Files and
-/// the Finder switch between icons and a list.
-struct LibraryPresentationSwitch: View {
-    let presentation: LibraryPresentation
-    let choose: (LibraryPresentation) -> Void
-
-    var body: some View {
-        Picker("Show Files As", selection: Binding(get: { presentation }, set: { chosenPresentation in choose(chosenPresentation) })) {
-            ForEach(LibraryPresentation.allCases) { presentation in
-                Label(presentation.title, systemImage: presentation.systemImage).tag(presentation)
-            }
-        }
-        .pickerStyle(.segmented)
-        .labelStyle(.iconOnly)
-        .fixedSize()
-        .help("Show files as a library or as a list")
     }
 }
 

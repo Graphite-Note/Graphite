@@ -5,7 +5,7 @@
  * Description: What the library view reads from and asks of a window.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.16
+ * Version: 0.17
  * Date: 04/12/2026
  */
 
@@ -20,7 +20,7 @@ extension WorkspaceModel {
         LibraryVault(source: librarySource, title: title, sortOrder: vaultSettings.fileSortOrder, listingVersion: directoryVersion,
             folderListingVersions: folderListingVersions,
                      firstCreatedKind: preferences.library.firstCreatedKind, isPluginEnabled: preferences.isEnabled,
-                     presentation: preferences.library.presentation, confirmsDeletion: vaultSettings.confirmsDeletion,
+                     confirmsDeletion: vaultSettings.confirmsDeletion,
                      deletionMethod: vaultSettings.deletionMethod, savedFiles: librarySavedFiles)
     }
 
@@ -62,7 +62,6 @@ extension WorkspaceModel {
                        savePicture: pictureSaver(), canTakePhoto: Self.canTakePhotos,
                        moveItems: { [weak self] paths, folder in Task { await self?.move(paths, into: folder) } },
                        setSortOrder: { [weak self] sortOrder in self?.setFileSortOrder(sortOrder) },
-                       setPresentation: { [weak self] presentation in self?.preferences.library.presentation = presentation },
                        findPictures: { [weak self] query in await self?.vaultPictures(matching: query) ?? [] },
                        deleteItems: { [weak self] paths in Task { await self?.delete(paths) } },
                        duplicateItems: { [weak self] paths in Task { await self?.duplicate(paths) } },

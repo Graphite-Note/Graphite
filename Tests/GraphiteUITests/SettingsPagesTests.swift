@@ -6,8 +6,8 @@
  *              vault and the device.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/11/2026
+ * Version: 0.3
+ * Date: 04/12/2026
  */
 
 import XCTest
@@ -76,12 +76,10 @@ final class SettingsPagesTests: XCTestCase {
 
     // MARK: HUNT-240, HUNT-248: wording that fits the screen
 
-    func testTheAppearanceSectionNamesTheSwitchOnlyWhereItCanBeSeen() {
-        let listOnAPhone = LibrarySettingsSection.explanation(presentation: .list, isCompactWidth: true)
-        XCTAssertFalse(listOnAPhone.contains("switch"), "A phone listing files as a tree has no switch beside them.")
-        XCTAssertTrue(LibrarySettingsSection.explanation(presentation: .library, isCompactWidth: true).contains("top of the library"))
-        XCTAssertTrue(LibrarySettingsSection.explanation(presentation: .list, isCompactWidth: false).contains("switch beside your files"))
-        XCTAssertTrue(LibrarySettingsSection.explanation(presentation: .library, isCompactWidth: false).contains("switch beside your files"))
+    /// Settings is the one place to choose List or Library, so its footer points at no switch (2026-12-04).
+    func testTheAppearanceSectionPointsAtNoSwitch() {
+        XCTAssertFalse(LibrarySettingsSection.explanation.contains("switch"))
+        XCTAssertTrue(LibrarySettingsSection.explanation.contains("Library shows folders"))
     }
 
     // MARK: HUNT-248, HUNT-255: what each device is told and offered
