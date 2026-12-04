@@ -5,8 +5,8 @@
  * Description: What a change in the vault costs the workspace, counted in listings done and versions moved.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 04/11/2026
+ * Version: 0.4
+ * Date: 04/12/2026
  */
 
 import XCTest
@@ -100,6 +100,22 @@ final class WorkspaceListingWorkTests: XCTestCase {
         XCTAssertEqual(workspace.directoryVersion, directoryVersionBefore)
         XCTAssertEqual(workspace.drawingVersion, drawingVersionBefore)
         XCTAssertTrue(workspace.folderListingVersions.isEmpty)
+    }
+
+    func testStyleChangesAreFoundAmongManyReportedNotes() {
+        let vault = URL(fileURLWithPath: "/Vault", isDirectory: true)
+        let notes = Set((0..<500).map { index in vault.appendingPathComponent("Folder/Note \(index).md") })
+        let onlyNotes = ExternalStyleChanges(changedLocations: notes)
+        XCTAssertFalse(onlyNotes.changesAppearance)
+        XCTAssertFalse(onlyNotes.changesThemesOrSnippets)
+
+        let withSnippet = ExternalStyleChanges(changedLocations: notes.union([vault.appendingPathComponent(".obsidian/snippets/boxes.css")]))
+        XCTAssertFalse(withSnippet.changesAppearance)
+        XCTAssertTrue(withSnippet.changesThemesOrSnippets)
+
+        let withAppearance = ExternalStyleChanges(changedLocations: notes.union([vault.appendingPathComponent(".obsidian/appearance.json")]))
+        XCTAssertTrue(withAppearance.changesAppearance)
+        XCTAssertFalse(withAppearance.changesThemesOrSnippets)
     }
 
     func testAChangedFileInTheRootIsPlacedInItsListingWithoutListing() async throws {

@@ -5,7 +5,7 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.96
+ * Version: 0.97
  * Date: 04/12/2026
  */
 
@@ -1800,19 +1800,23 @@ final class WorkspaceModel {
             pendingExternalChanges.removeAll(); firstPendingExternalChangeTime = nil
             guard let root = folderAccess?.root, let refreshedStore = store else { return }
             let maximumFileCount = Self.maximumIncrementalRefreshCount
-            // Resolving thousands of reported paths takes a noticeable time, so it is kept
-            // off the main thread.
-            let refresh = await Task.detached(priority: .utility) {
-                ExternalChangeRefresh(changedLocations: changedLocations, root: root, maximumFileCount: maximumFileCount)
+            // Resolving thousands of reported paths takes a noticeable time, and so does looking
+            // at each for a style file (about 2 s of a sync's reports in a vault of 30,000 notes),
+            // so both are kept off the main thread.
+            let (refresh, styleChanges) = await Task.detached(priority: .utility) {
+                (ExternalChangeRefresh(changedLocations: changedLocations, root: root, maximumFileCount: maximumFileCount),
+                 ExternalStyleChanges(changedLocations: changedLocations))
             }.value
             // Another vault may have opened meanwhile; these paths name files of the old one.
             guard store === refreshedStore else { return }
             // Obsidian changed its fonts, font size or accent.
-            if changedLocations.contains(where: Self.isAppearanceFile) { await reloadVaultAppearance() }
-            // A theme or snippet file was added, changed or removed.
-            if changedLocations.contains(where: ObsidianStyleFiles.isStyleFile) { communityPlugins.vaultStylesDidChange(); scheduleThemeRefresh() }
-            // Theme settings list these hidden folders.
-            if changedLocations.contains(where: ObsidianStyleFiles.isStyleFile) { styleFilesVersion += 1 }
+            if styleChanges.changesAppearance { await reloadVaultAppearance() }
+            // A theme or snippet file was added, changed or removed; theme settings list these hidden folders.
+            if styleChanges.changesThemesOrSnippets {
+                communityPlugins.vaultStylesDidChange()
+                scheduleThemeRefresh()
+                styleFilesVersion += 1
+            }
             await applyExternalChanges(refresh)
         }
     }
