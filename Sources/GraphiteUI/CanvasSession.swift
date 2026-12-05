@@ -5,8 +5,8 @@
  * Description: An open canvas: its file, edits, undo, autosave, conflicts and what the board shows.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.6
- * Date: 01/11/2026
+ * Version: 0.7
+ * Date: 05/12/2026
  */
 
 import Foundation
@@ -74,6 +74,8 @@ final class CanvasSession {
     /// of the view win, and the rest are drawn as plain shapes.
     static let maximumDetailedCardCount = 60
     static let viewPadding: CGFloat = 48
+    /// A phone opens a board too large to read whole at this magnification: a card's 16-point text at about 10 points.
+    static let phoneOpeningScale: CGFloat = 0.6
 
     let path: VaultPath
     private let store: VaultStore
@@ -133,7 +135,7 @@ final class CanvasSession {
     var viewSize = CGSize.zero {
         didSet {
             guard viewSize != oldValue, viewSize.width > 0, viewSize.height > 0 else { return }
-            if !hasShownWholeBoard { hasShownWholeBoard = true; zoomToFit(animated: false) } else { updateDetailedNodes() }
+            if !hasShownWholeBoard { hasShownWholeBoard = true; showOpeningView() } else { updateDetailedNodes() }
         }
     }
     /// A canvas opens showing all of it; afterwards it stays where the person left it.
@@ -512,6 +514,14 @@ final class CanvasSession {
     func stopViewportAnimation() {
         viewportAnimation?.cancel()
         viewportAnimation = nil
+    }
+
+    /// How a canvas opens: all of it; on a phone, a board too large to read whole opens at `phoneOpeningScale` from its
+    /// top-left corner. Fitted to a phone, the Guide's course map was six blank boxes (persona review, 2026-12-04).
+    private func showOpeningView() {
+        guard SettingsDevice.current == .phone else { return zoomToFit(animated: false) }
+        setViewport(CanvasViewport.opening(CanvasGeometry.bounds(of: file.nodes), in: viewSize, padding: Self.viewPadding,
+                                           whenBelow: Self.minimumDetailScale, readableScale: Self.phoneOpeningScale), animated: false)
     }
 
     func zoomToFit(animated: Bool = true) {

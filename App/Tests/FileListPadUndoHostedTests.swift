@@ -7,8 +7,8 @@
  *              above their menu, and Select moves or deletes several files with one Undo.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 05/12/2026
  */
 
 #if os(iOS)
@@ -33,8 +33,9 @@ final class FileListPadUndoHostedTests: SettingsHostedTestCase {
         workspace.vaultSettings.confirmsDeletion = true
         let controller = try host(GraphiteRootView(workspace: workspace), size: CGSize(width: 1180, height: 820), horizontalSizeClass: .regular)
         try await showSidebar(in: controller)
+        // The iPad lists notes without `.md`, as the iPhone does, and VoiceOver reads the name shown.
         try await waitUntil("the files are listed", timeoutSeconds: 15) {
-            self.find(in: controller) { object in object.accessibilityLabel == "Soup.md" } != nil
+            self.find(in: controller) { object in object.accessibilityLabel == "Soup" } != nil
         }
         return (workspace, controller)
     }
@@ -114,7 +115,7 @@ final class FileListPadUndoHostedTests: SettingsHostedTestCase {
 
     func testARowOfTheSidebarHasTheSwipeActionsOfThePhone() async throws {
         let (_, controller) = try await openSidebar(files: ["Soup.md": "# Soup\n", "Bread.md": "# Bread\n"])
-        let row = try await element(in: controller, "the Soup row") { object in object.accessibilityLabel == "Soup.md" }
+        let row = try await element(in: controller, "the Soup row") { object in object.accessibilityLabel == "Soup" }
         let names = collectionCellActionNames(containing: row)
         XCTAssertTrue(names.contains("Delete"), "Delete: \(names)")
         XCTAssertTrue(names.contains("Move to…"), "Move: \(names)")

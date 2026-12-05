@@ -1,3 +1,15 @@
+/**
+ * File: CanvasGeometry.swift
+ * --------------------------
+ * Layer: Core
+ * Description: The part of a canvas's board a view shows, how it fits, opens, zooms and pans, and the geometry of cards
+ *              and their connections.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 05/12/2026
+ */
+
 import Foundation
 import CoreGraphics
 
@@ -63,6 +75,22 @@ public struct CanvasViewport: Equatable, Sendable {
         let availableWidth = max(viewSize.width - 2 * padding, 1), availableHeight = max(viewSize.height - 2 * padding, 1)
         let scale = clampedScale(min(availableWidth / boardFrame.width, availableHeight / boardFrame.height, maximumScale))
         return CanvasViewport(scale: scale, origin: CGPoint(x: boardFrame.midX - viewSize.width / scale / 2, y: boardFrame.midY - viewSize.height / scale / 2))
+    }
+
+    /// The viewport a board opens at: all of `boardFrame` (`fitting`), unless that is so far out that its cards would be
+    /// drawn without their text (below `readableScale`). Such a board opens at `readableScale` instead, from its
+    /// top-left corner, centred on an axis where it fits the view; Zoom to Fit still shows all of it.
+    public static func opening(_ boardFrame: CGRect, in viewSize: CGSize, padding: CGFloat, whenBelow detailScale: CGFloat,
+                               readableScale: CGFloat) -> CanvasViewport {
+        let fitted = fitting(boardFrame, in: viewSize, padding: padding)
+        guard fitted.scale < detailScale, !boardFrame.isNull, viewSize.width > 0, viewSize.height > 0 else { return fitted }
+        let scale = clampedScale(readableScale)
+        func start(boardMinimum: CGFloat, boardMiddle: CGFloat, boardLength: CGFloat, viewLength: CGFloat) -> CGFloat {
+            boardLength * scale + 2 * padding <= viewLength ? boardMiddle - viewLength / scale / 2 : boardMinimum - padding / scale
+        }
+        return CanvasViewport(scale: scale, origin: CGPoint(
+            x: start(boardMinimum: boardFrame.minX, boardMiddle: boardFrame.midX, boardLength: boardFrame.width, viewLength: viewSize.width),
+            y: start(boardMinimum: boardFrame.minY, boardMiddle: boardFrame.midY, boardLength: boardFrame.height, viewLength: viewSize.height)))
     }
 
     /// Moves the board as little as possible so that `boardFrame` lies inside

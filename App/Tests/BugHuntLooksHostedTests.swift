@@ -7,8 +7,8 @@
  *              stopping a scan being prepared, the locked PDF's prompt and the author written into a PDF.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 17/11/2026
+ * Version: 0.3
+ * Date: 05/12/2026
  */
 
 #if os(iOS)
@@ -151,12 +151,13 @@ final class BugHuntLooksHostedTests: SettingsHostedTestCase {
 
     // MARK: HUNT-277: a note's More menu on a phone
 
-    func testOnAPhoneANotesMoreMenuHoldsMoveAndDeleteInARowAndTheRestInItsFileMenu() async throws {
+    func testOnAPhoneANotesMoreMenuHoldsRenameMoveAndFileInARowAndDeleteAtItsEnd() async throws {
         let workspace = try await openNote("Lecture.md", in: ["Lecture.md": "# Lecture\n\nText.\n"])
         let controller = try hostAsOnAPhone(GraphiteRootView(workspace: workspace))
         try await openMoreMenu(in: controller)
-        // Rename, Move and Delete are a row of three at the top of the menu; the rarer file commands are in File.
-        for entry in ["Rename", "Move", "Delete"] {
+        // Rename, Move and File are a row of three, the rarer file commands are in File, and Delete stands alone at the
+        // menu's end (persona review, 2026-12-05).
+        for entry in ["Rename", "Move", "File", "Delete"] {
             _ = try await elementInAnyWindow("\(entry) in the More menu's row of file actions") { object in object.accessibilityLabel == entry }
         }
         let file = try await elementInAnyWindow("the File menu in the note's More menu") { object in object.accessibilityLabel == "File" }

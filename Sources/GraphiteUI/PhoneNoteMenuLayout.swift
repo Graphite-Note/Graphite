@@ -6,8 +6,8 @@
  *              keeps every frequent action one tap away.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 05/12/2026
  */
 
 import Foundation
@@ -22,18 +22,21 @@ enum PhoneNoteMenuEntry: Hashable, CaseIterable {
     /// View ›: Fold All, Unfold All and Graph, which a phone changes rarely.
     case view
     case readAloud
-    /// Rename, Move and Delete, side by side.
+    /// Rename, Move and File › side by side; File › holds the file's rarer commands (Make a Copy, Export, Print, Present,
+    /// File Recovery, Save Now, plugins).
     case fileActions
-    /// File ›: the file's rarer commands (Make a Copy, Export, Print, Present, File Recovery, Save Now, plugins).
-    case fileCommands
     case settings
+    /// Delete, in red, alone at the end of the menu: a tile beside Move at Move's size and weight, it was one slip of the
+    /// finger from it (persona review, 2026-12-04). Deleting is unchanged: it asks first only where Undo cannot bring the
+    /// file back (`FileDeletionPolicy`).
+    case delete
 
     /// The entry's height in plain rows: a row of buttons with titles under their symbols is about 1.8 (measured on an
     /// iPhone 17 Pro at the default text size).
     var heightInRows: Double {
         switch self {
         case .sharing, .writing, .fileActions: 1.8
-        case .view, .readAloud, .fileCommands, .settings: 1
+        case .view, .readAloud, .settings, .delete: 1
         }
     }
 }
@@ -88,9 +91,9 @@ enum PhoneNoteMenuLayout {
     static func sections(for offer: PhoneNoteMenuOffer) -> [[PhoneNoteMenuEntry]] {
         var writing: [PhoneNoteMenuEntry] = [.writing, .view]
         if offer.offersReadAloud { writing.append(.readAloud) }
-        var file: [PhoneNoteMenuEntry] = [.fileActions, .fileCommands]
+        var file: [PhoneNoteMenuEntry] = [.fileActions]
         if offer.offersSettings { file.append(.settings) }
-        return [[.sharing], writing, file]
+        return [[.sharing], writing, file, [.delete]]
     }
 
     /// The height the menu takes on screen, in plain rows, the gaps between sections included.

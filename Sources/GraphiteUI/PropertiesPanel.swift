@@ -5,8 +5,8 @@
  * Description: The properties of a note, shown above its text.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.13
- * Date: 04/12/2026
+ * Version: 0.14
+ * Date: 05/12/2026
  */
 
 import SwiftUI
@@ -35,7 +35,7 @@ struct PropertiesPanel: View {
     var entry: PropertyEntryRequest? = nil
     /// The cover's and the icon's Change and Remove, on their rows; nil leaves them as other properties.
     var pageLookActions: NoteAdditionActions? = nil
-    /// Starts folded, as on the phone in the editing views, where the note's text comes first.
+    /// Starts folded, as on the phone and the iPad in the editing views, where the note's text comes first.
     var startsFolded = false
     @State private var editing = PropertyListEditing()
     @State private var nameSuggestions = PropertySuggestionState()
@@ -48,7 +48,8 @@ struct PropertiesPanel: View {
     /// The phone's Add Property sheet, and what was chosen in it, added once the sheet has gone.
     @State private var showsAddSheet = false
     @State private var chosenAddition: PropertyAddChoice?
-    /// The phone remembers whether its folded panel was opened, for every note.
+    /// The phone and the iPad remember whether the folded panel was opened, for every note. The key keeps its first name,
+    /// so a phone keeps its choice.
     @AppStorage(PropertiesPanel.expandedOnPhoneKey) private var isExpandedOnPhone = false
     @State private var panelWidth: CGFloat = 0
     @FocusState private var isNewPropertyNameFocused: Bool
@@ -65,6 +66,11 @@ struct PropertiesPanel: View {
 
     private var isExpanded: Bool { chosenExpansion ?? (startsFolded ? isExpandedOnPhone : true) }
     static let expandedOnPhoneKey = "GraphitePropertiesPanelExpandedOnPhone"
+
+    /// Whether the editing views' panel starts folded on `device`. The iPad's open panel took about a quarter of the screen
+    /// above every note's text, five rows for a lecture's course, week, date and tags (persona review, 2026-12-04); the Mac
+    /// keeps it open, as Obsidian's desktop app does.
+    static func startsFoldedWhileEditing(on device: SettingsDevice) -> Bool { device != .mac }
 
     private var isPhone: Bool { SettingsDevice.current == .phone }
     /// The phone shows no heading over an empty list.
@@ -241,13 +247,13 @@ struct PropertiesPanel: View {
                 if !isExpanded {
                     Text(shownProperties.count.formatted()).font(.callout).foregroundStyle(GraphiteChrome.explanatoryText)
                 }
-                if isPhone {
+                if startsFolded {
                     // The heading folds the panel; the chevron says so.
                     Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(GraphiteChrome.explanatoryText)
                         .rotationEffect(.degrees(isExpanded ? 90 : 0))
                 }
             }
-            .frame(minHeight: isPhone ? 44 : nil)
+            .frame(minHeight: startsFolded ? 44 : nil)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }

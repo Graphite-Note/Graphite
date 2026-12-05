@@ -1,3 +1,15 @@
+/**
+ * File: CanvasGeometryTests.swift
+ * -------------------------------
+ * Layer: Tests
+ * Description: A canvas's viewport (fitting, opening, zooming, revealing) and the routes and frames of its cards and
+ *              connections.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 05/12/2026
+ */
+
 import XCTest
 import CoreGraphics
 @testable import GraphiteCore
@@ -198,6 +210,32 @@ final class CanvasGeometryTests: XCTestCase {
         XCTAssertEqual(empty.viewPoint(forBoardPoint: .zero), CGPoint(x: 400, y: 300), "An empty board shows its origin in the middle.")
         let huge = CanvasViewport.fitting(CGRect(x: 0, y: 0, width: 10_000_000, height: 10), in: viewSize, padding: 40)
         XCTAssertEqual(huge.scale, CanvasViewport.minimumScale)
+    }
+
+    /// Persona review, 2026-12-04: fitted to a phone, the Guide's course map showed its cards as blank boxes.
+    func testABoardTooFarOutToReadOpensAtTheReadableScaleFromItsTopLeftCorner() {
+        let phone = CGSize(width: 402, height: 700)
+        let wide = CGRect(x: -500, y: 100, width: 2_400, height: 1_400)
+        XCTAssertLessThan(CanvasViewport.fitting(wide, in: phone, padding: 48).scale, 0.3, "Fitted, its cards would be blank shapes.")
+        let opened = CanvasViewport.opening(wide, in: phone, padding: 48, whenBelow: 0.3, readableScale: 0.6)
+        XCTAssertEqual(opened.scale, 0.6)
+        XCTAssertEqual(opened.viewPoint(forBoardPoint: CGPoint(x: wide.minX, y: wide.minY)).x, 48, accuracy: 0.001,
+                       "The board's left edge sits at the padding.")
+        XCTAssertEqual(opened.viewPoint(forBoardPoint: CGPoint(x: wide.minX, y: wide.minY)).y, 48, accuracy: 0.001,
+                       "So does its top edge.")
+
+        let tall = CGRect(x: 0, y: 0, width: 400, height: 3_000)
+        let openedTall = CanvasViewport.opening(tall, in: phone, padding: 48, whenBelow: 0.3, readableScale: 0.6)
+        XCTAssertEqual(openedTall.scale, 0.6)
+        XCTAssertEqual(openedTall.viewPoint(forBoardPoint: CGPoint(x: tall.midX, y: 0)).x, 201, accuracy: 0.001,
+                       "A board that fits across is centred across.")
+        XCTAssertEqual(openedTall.viewPoint(forBoardPoint: .zero).y, 48, accuracy: 0.001, "It starts at its top.")
+
+        let readable = CGRect(x: 0, y: 0, width: 600, height: 400)
+        XCTAssertEqual(CanvasViewport.opening(readable, in: phone, padding: 48, whenBelow: 0.3, readableScale: 0.6),
+                       CanvasViewport.fitting(readable, in: phone, padding: 48), "A board readable whole opens whole.")
+        XCTAssertEqual(CanvasViewport.opening(.null, in: phone, padding: 48, whenBelow: 0.3, readableScale: 0.6),
+                       CanvasViewport.fitting(.null, in: phone, padding: 48), "An empty board opens as it did.")
     }
 
     func testRevealMovesTheBoardOnlyAsFarAsNeeded() {

@@ -6,8 +6,8 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.59
- * Date: 04/12/2026
+ * Version: 0.60
+ * Date: 05/12/2026
  */
 
 import SwiftUI
@@ -848,6 +848,7 @@ private struct VaultEntryRow: View, Equatable {
     @Environment(\.accent) private var accent
     @Environment(\.noteIcons) private var noteIcons
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// A phone's rows carry an icon before the name, and mark the note that is open (`FileTreeRowIcon`).
     private var isCompactList: Bool { horizontalSizeClass == .compact }
@@ -899,7 +900,7 @@ private struct VaultEntryRow: View, Equatable {
             } title: {
                 HStack(spacing: 8) {
                     if isCompactList { FileTreeRowIcon(symbol: entry.listSymbol, isFolder: true) }
-                    title(entry.path.name).lineLimit(1)
+                    title(entry.path.name).lineLimit(FileTreeRowLabel<EmptyView, EmptyView>.nameLineLimit(at: dynamicTypeSize))
                 }
             }
         }
@@ -948,7 +949,7 @@ private struct VaultEntryRow: View, Equatable {
             HStack(spacing: 8) {
                 if isCompactList, noteIcons?.icon(of: entry.path) == nil { FileTreeRowIcon(symbol: entry.listSymbol, isFolder: false) }
                 HStack(spacing: 0) {
-                    title(entry.path.stem).lineLimit(1)
+                    title(entry.path.stem).lineLimit(FileTreeRowLabel<EmptyView, EmptyView>.nameLineLimit(at: dynamicTypeSize))
                     if let extensionSuffix {
                         title(extensionSuffix).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
                     }
@@ -1014,6 +1015,13 @@ struct FileTreeRowLabel<Marker: View, Title: View>: View {
 
     static var indentWidth: CGFloat { 14 }
     static var markerWidth: CGFloat { 16 }
+
+    /// The lines a name may take. One up to the largest standard text size; at the accessibility sizes three, as Files
+    /// and Notes wrap theirs: on one line nearly every name of the Guide ended in "…" on an iPhone ("2 Coming fro…",
+    /// "Handwritin…"), and two notes read the same (persona review, 2026-12-04).
+    static func nameLineLimit(at dynamicTypeSize: DynamicTypeSize) -> Int {
+        dynamicTypeSize.isAccessibilitySize ? 3 : 1
+    }
 
     var body: some View {
         HStack(spacing: 4) {

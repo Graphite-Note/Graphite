@@ -7,8 +7,8 @@
  *              bar in Reading, Live Preview and Source, in landscape and portrait.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/12/2026
+ * Version: 0.2
+ * Date: 05/12/2026
  */
 
 #if os(iOS)
@@ -103,7 +103,7 @@ final class SidebarAndTitleBarHostedTests: SettingsHostedTestCase {
             let controller = try host(GraphiteRootView(workspace: workspace), size: size, horizontalSizeClass: .regular)
             try await showSidebar(in: controller)
             try await waitUntil("the files are listed", timeoutSeconds: 15) {
-                self.find(in: controller) { object in object.accessibilityLabel == "Week 1.md" } != nil
+                self.find(in: controller) { object in object.accessibilityLabel == "Week 1" } != nil
             }
             let barViews = Set(navigationBarViews(in: controller.view).map(ObjectIdentifier.init))
             let new = try await element(in: controller, "New beside the panels") { object in
