@@ -2,6 +2,15 @@
 
 ## 1.0.3
 
+### 2026-12-05 19:21
+
+- Fixed [iPhone]: A note's text fades out under the bottom bar instead of showing through it.
+- Fixed [iPhone]: At the largest text sizes, file names wrap onto up to three lines instead of being cut off.
+- Changed [iPhone]: In a note's ••• menu, Delete sits on its own in red, apart from Rename and Move.
+- Changed [iPad]: Notes are listed without .md, as on the iPhone; other files keep their extension. Settings can bring it back.
+- Changed [iPad]: A note's properties start folded while editing, so the text comes first.
+- Fixed [iPhone]: A canvas too large to read opens at a zoom where its cards can be read.
+
 ### 2026-12-04 15:40
 
 - Fixed [iPad]: A note opened from a link right after launch draws its pictures once the vault is read, instead of saying they are not in the vault.
