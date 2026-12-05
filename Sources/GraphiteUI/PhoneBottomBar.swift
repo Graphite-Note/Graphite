@@ -3,12 +3,11 @@
  * --------------------------
  * Layer: UI
  * Description: The iPhone's bottom bar under a document: Links, a Find pill (with the tab count once two tabs are open)
- *              and New Note as its one primary button, in Liquid Glass, over the system's scroll edge effect; it hides on
- *              scroll down and with the keyboard.
+ *              and New Note as its one primary button, in Liquid Glass; it hides on scroll down and with the keyboard.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 05/12/2026
+ * Version: 0.3
+ * Date: 04/12/2026
  */
 
 import SwiftUI
@@ -45,8 +44,6 @@ struct PhoneBottomBar: View {
     let isShown: Bool
     /// The document in front; another one brings the bar back.
     let documentIdentity: String?
-    /// The document in front and how it is shown, whose scroll view fades under the bar (`PhoneBottomBarScrollEdge`).
-    var shownDocument: String? = nil
     let accent: Color
     let actions: PhoneBottomBarActions
     /// Set only when the scroll's verdict flips, not at every offset, so scrolling updates no view.
@@ -110,7 +107,6 @@ struct PhoneBottomBar: View {
         .padding(.horizontal, 16)
         .padding(.top, 6)
         .padding(.bottom, 4)
-        .background { PhoneBottomBarScrollEdge(shownDocument: shownDocument).accessibilityHidden(true) }
         // The control's own size, not the text size: the bar keeps one height, as the system's bars do.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
@@ -241,7 +237,7 @@ private struct PhoneBottomBarScrollWatcher: UIViewRepresentable {
 
         @objc private func fingerMoved(_ recognizer: UIPanGestureRecognizer) {
             guard recognizer.state == .began, isActive, let window else { return }
-            guard let scrollView = DocumentScrollViewLookup.verticalScrollView(under: recognizer.location(in: window), in: window) else { return }
+            guard let scrollView = Self.verticalScrollView(under: recognizer.location(in: window), in: window) else { return }
             if scrollView !== watchedScrollView {
                 follower(of: watchedScrollView)?.isPhoneBottomBarHiddenByScroll = false
                 follower(of: scrollView)?.isPhoneBottomBarHiddenByScroll = visibility.isHidden
@@ -276,6 +272,17 @@ private struct PhoneBottomBarScrollWatcher: UIViewRepresentable {
         /// The note's text view, whose scroll indicator follows the bar (`PhoneBottomBarFollowing`).
         private func follower(of scrollView: UIScrollView?) -> PhoneBottomBarFollowing? {
             scrollView as? PhoneBottomBarFollowing
+        }
+
+        /// The innermost scroll view under the point whose content is taller than it, the document's own.
+        static func verticalScrollView(under point: CGPoint, in window: UIWindow) -> UIScrollView? {
+            var view = window.hitTest(point, with: nil)
+            while let candidate = view {
+                if let scrollView = candidate as? UIScrollView, scrollView.isScrollEnabled,
+                   scrollView.contentSize.height > scrollView.bounds.height + 1 { return scrollView }
+                view = candidate.superview
+            }
+            return nil
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,

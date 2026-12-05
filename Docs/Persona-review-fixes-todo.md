@@ -22,14 +22,15 @@ Issue: [#338](https://github.com/Graphite-Note/Graphite/issues/338)
 
 - [x] On the iPhone, the note's text fades out under Links, Find Note and New Note (the system's scroll edge effect)
   instead of showing through their glass, in Live Preview, Source and Reading, in light and dark and at the largest text
-  size. Done 2026-12-05: `PhoneBottomBarScrollEdge` sets the bottom edge effect of the document's scroll view under the
-  bar to the soft style while the bar is shown (the note's text view and the Reading view's scroll view), and back to
-  automatic when the bar goes or another document comes. The text view's automatic style drew nothing, as no UIKit
-  element stands over its bottom edge, and `UIScrollEdgeElementContainerInteraction` on a view behind the bar was never
-  connected to it. No room was added below the text: the editor keeps its own. Checked on an iPhone 17 Pro simulator
-  (iOS 27.2) with the Guide's Start here: Live Preview, Source and Reading in light at the default text size, Live Preview
-  and Reading in dark at the largest text size, before and after pictures of the same place. No automated test covers
-  the effect, and Reduce Transparency was not checked.
+  size. Done 2026-12-05: on the iPhone the document's scroll views take the soft bottom edge effect themselves, the note's
+  text view as the editor makes it (`MarkdownTextView.bottomEdgeStyle(on:)`) and the Reading view (`MarkdownPreview`).
+  Their automatic style drew nothing, as no UIKit element stands over their bottom edge, and
+  `UIScrollEdgeElementContainerInteraction` on a view behind the bar was never connected to the text view. Live
+  Preview's rendered blocks (callouts, tables, code) are inserted under the scroll view's own views
+  (`addRenderedBlockView`): added on top, they covered the effect until the first scroll. No room was added below the
+  text: the editor keeps its own. Tested by `NoteTextUnderPhoneBarHostedTests` (the style per device). Checked on an
+  iPhone 17 Pro simulator (iOS 27.2) from a fresh install, the Guide's Start here at rest and Tables: Live Preview,
+  Reading and Source in light at the default text size and in dark at the largest. Reduce Transparency was not checked.
 
 ## 2. File names at the accessibility text sizes
 

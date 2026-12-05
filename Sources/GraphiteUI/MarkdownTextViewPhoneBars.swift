@@ -2,12 +2,13 @@
  * File: MarkdownTextViewPhoneBars.swift
  * -------------------------------------
  * Layer: UI
- * Description: The note's text view under the phone's glass bars: the heights they cover become its content inset, and
- *              its scroll indicator follows the bottom bar as a scroll hides and brings it back.
+ * Description: The note's text view under the phone's glass bars: the heights they cover become its content inset, its
+ *              text fades out under the bottom bar, and its scroll indicator follows the bottom bar as a scroll hides
+ *              and brings it back.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 05/12/2026
  */
 
 #if canImport(UIKit)
@@ -22,6 +23,14 @@ struct PhoneBarsOverText: Equatable {
 }
 
 extension MarkdownTextView: PhoneBottomBarFollowing {
+    /// The text view's bottom edge effect on a device, set when the editor makes it, before it is in a window: soft on the
+    /// iPhone, where the text fades out under the bottom bar as under Notes' and Mail's bars. The bar is SwiftUI's, so
+    /// UIKit sees no element over the text view's edge, and the automatic style drew nothing, the words showing through
+    /// the glass (persona review, 2026-12-04). Rendered blocks stay under the effect (`addRenderedBlockView`).
+    static func bottomEdgeStyle(on device: SettingsDevice) -> UIScrollEdgeEffect.Style {
+        device == .phone ? .soft : .automatic
+    }
+
     var isPhoneBottomBarHiddenByScroll: Bool {
         get { phoneBars.isBottomBarHiddenByScroll }
         set { phoneBars.isBottomBarHiddenByScroll = newValue }

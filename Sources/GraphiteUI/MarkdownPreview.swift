@@ -5,8 +5,8 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.88
- * Date: 04/12/2026
+ * Version: 0.89
+ * Date: 05/12/2026
  */
 
 import SwiftUI
@@ -1155,6 +1155,9 @@ struct MarkdownPreview: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollPosition($scrollPosition)
+            // On the iPhone the text fades out under the bottom bar: the bar's automatic edge effect drew nothing over the
+            // reading view, and the words showed through its glass (persona review, 2026-12-04).
+            .scrollEdgeEffectStyle(SettingsDevice.current == .phone ? .soft : nil, for: .bottom)
             .textual.linkHoverAction(ReadingPictureHover.linkHoverAction(pictures: imageActions == nil ? nil : pictureHover,
                                                                        previews: linkPreviews.map { model in (readingLinkPreviews, model) }, sourceNote: path))
             .overlay { if let imageActions { ReadingPictureHoverLayer(hover: pictureHover, actions: imageActions) } }
