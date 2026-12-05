@@ -6,8 +6,8 @@
  *              stores it hands out (the library, new notebooks, Export to PDF).
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.33
- * Date: 01/12/2026
+ * Version: 0.34
+ * Date: 05/12/2026
  */
 
 import Foundation
@@ -280,6 +280,12 @@ final class GraphitePreferences {
     var usesVaultTheme: Bool { didSet { defaults.set(usesVaultTheme, forKey: Key.usesVaultTheme) } }
     /// Shows every file with its extension (`Lecture.md`) in lists and the title bar.
     var showsFileExtensions: Bool { didSet { defaults.set(showsFileExtensions, forKey: Key.showsFileExtensions) } }
+
+    /// Whether a device that was never told shows `.md`. The iPhone and the iPad list notes by name, as Obsidian mobile
+    /// does: on the iPad every note of the tree ended in a grey `.md`, the window's title and its tab too, and a long name
+    /// was cut before it ("Week 1 - Voltage and c….md", persona review, 2026-12-04). The Mac keeps its extensions. Files
+    /// other than notes keep theirs everywhere, which tells a lecture's note from its slides.
+    static func showsFileExtensionsByDefault(on device: SettingsDevice) -> Bool { device == .mac }
     /// Commands used lately, listed first in the command palette.
     var recentCommandIdentifiers: [String] { didSet { defaults.set(recentCommandIdentifiers, forKey: Key.recentCommandIdentifiers) } }
     /// The order of search results, as in Obsidian's search.
@@ -384,8 +390,8 @@ final class GraphitePreferences {
         chosenAccentHex = defaults.string(forKey: Key.accentHex).flatMap(TextColorMarkup.canonicalHex)
         showsInlineTitle = defaults.object(forKey: Key.showsInlineTitle) as? Bool ?? true
         usesVaultTheme = defaults.object(forKey: Key.usesVaultTheme) as? Bool ?? true
-        // A phone lists notes by name, without `.md`, as Obsidian mobile does; a stored choice is kept on every device.
-        showsFileExtensions = defaults.object(forKey: Key.showsFileExtensions) as? Bool ?? (SettingsDevice.current != .phone)
+        // A stored choice is kept on every device.
+        showsFileExtensions = defaults.object(forKey: Key.showsFileExtensions) as? Bool ?? Self.showsFileExtensionsByDefault(on: SettingsDevice.current)
         searchSortOrder = defaults.string(forKey: Key.searchSortOrder).flatMap(SearchSortOrder.init(rawValue:)) ?? .fileNameAscending
         recentCommandIdentifiers = defaults.stringArray(forKey: Key.recentCommandIdentifiers) ?? []
         // Obsidian's defaults: a snapshot at most every 5 minutes, kept for 7 days.

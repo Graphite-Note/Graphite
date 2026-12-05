@@ -4,11 +4,11 @@
  * Layer: UI
  * Description: The phone's note menu (•••), laid out by `PhoneNoteMenuLayout` so it fits one screen without scrolling and
  *              has no submenu inside a submenu: Share, Copy Link and Bookmark in one row, then writing, the page, the file
- *              and Settings.
+ *              and Settings, and Delete alone at the end.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 05/12/2026
  */
 
 import SwiftUI
@@ -111,9 +111,10 @@ struct PhoneNoteMoreMenu<ReadAloudItems: View>: View {
         case .view: viewMenu
         case .readAloud: readAloud()
         case .fileActions: fileActionsRow
-        case .fileCommands: fileCommandsMenu
         case .settings:
             if let openSettings { Button("Settings", menuSymbol: "gearshape", action: openSettings.open) }
+        case .delete:
+            Button("Delete", systemImage: VaultEntryAction.delete.systemImage, role: .destructive, action: commands.delete)
         }
     }
 
@@ -180,12 +181,12 @@ struct PhoneNoteMoreMenu<ReadAloudItems: View>: View {
         PhoneNoteMenuRowOfThree {
             Button("Rename", systemImage: VaultEntryAction.rename.systemImage, action: commands.rename)
             Button("Move", systemImage: VaultEntryAction.moveTo.systemImage, action: commands.move)
-            Button("Delete", systemImage: VaultEntryAction.delete.systemImage, role: .destructive, action: commands.delete)
+            fileCommandsMenu
         }
     }
 
     private var fileCommandsMenu: some View {
-        Menu("File", menuSymbol: "doc") {
+        Menu {
             Button(VaultEntryAction.makeCopy.title(otherSideTitle: ""), menuSymbol: VaultEntryAction.makeCopy.systemImage, action: commands.makeCopy)
             NotePDFExportButton()
             NotePresentationButton()
@@ -194,7 +195,7 @@ struct PhoneNoteMoreMenu<ReadAloudItems: View>: View {
             }
             Button("Save Now", menuSymbol: "square.and.arrow.down", action: commands.saveNow)
             CommunityPluginFileActionsButton(host: commands.pluginHost, path: commands.path, source: "more-options")
-        }
+        } label: { Label("File", systemImage: "doc") }
     }
 }
 

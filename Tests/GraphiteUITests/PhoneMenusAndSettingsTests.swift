@@ -2,12 +2,12 @@
  * File: PhoneMenusAndSettingsTests.swift
  * --------------------------------------
  * Layer: Tests
- * Description: The phone's note menu (one screen, one level of submenus, Settings at its end), a checkbox's touch area, and
+ * Description: The phone's note menu (one screen, one level of submenus, Delete alone at its end), a checkbox's touch area, and
  *              its Settings: the one view setting, the folder picker's choices, the grouped core plugins and plain words.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 05/12/2026
  */
 
 import XCTest
@@ -27,13 +27,16 @@ final class PhoneMenusAndSettingsTests: XCTestCase {
         XCTAssertLessThanOrEqual(PhoneNoteMenuLayout.heightInRows(of: sections) + 1, PhoneNoteMenuLayout.rowsShownWithoutScrolling)
     }
 
-    func testFrequentActionsAreOneTapAwayAndSettingsIsLast() {
-        let entries = PhoneNoteMenuLayout.sections(for: Self.everything).flatMap { section in section }
-        for frequent: PhoneNoteMenuEntry in [.sharing, .writing, .fileActions, .settings] {
+    func testFrequentActionsAreOneTapAwayAndDeleteStandsAloneAfterSettings() {
+        let sections = PhoneNoteMenuLayout.sections(for: Self.everything)
+        let entries = sections.flatMap { section in section }
+        for frequent: PhoneNoteMenuEntry in [.sharing, .writing, .fileActions, .settings, .delete] {
             XCTAssertTrue(entries.contains(frequent), "\(frequent) is in the menu itself")
         }
         XCTAssertEqual(entries.first, .sharing)
-        XCTAssertEqual(entries.last, .settings)
+        XCTAssertEqual(sections.dropLast().last?.last, .settings, "Settings ends the file's section")
+        // A tile beside Move at Move's weight, Delete was one slip of the finger from it (persona review, 2026-12-04).
+        XCTAssertEqual(sections.last, [.delete], "Delete is alone at the end")
         XCTAssertEqual(Set(entries).count, entries.count, "no entry is listed twice")
     }
 
@@ -43,6 +46,7 @@ final class PhoneMenusAndSettingsTests: XCTestCase {
         XCTAssertFalse(entries.contains(.readAloud))
         XCTAssertFalse(entries.contains(.settings))
         XCTAssertTrue(entries.contains(.view))
+        XCTAssertEqual(entries.last, .delete, "Delete stays, alone at the end")
     }
 
     // MARK: Touch targets

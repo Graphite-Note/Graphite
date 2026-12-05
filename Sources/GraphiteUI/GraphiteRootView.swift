@@ -6,8 +6,8 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.78
- * Date: 04/12/2026
+ * Version: 0.79
+ * Date: 05/12/2026
  */
 
 import SwiftUI
@@ -564,7 +564,8 @@ struct GraphiteRootView: View {
             let showsLinks = workspace.markdownSession != nil && workspace.preferences.isEnabled(.backlinks)
             PhoneBottomBar(tabCount: workspace.openTabCount,
                            isShown: !isKeyboardShown && workspace.markdownSession?.isTyping != true && !documentNeedsPhoneBottomEdge,
-                           documentIdentity: workspace.selection?.rawValue, accent: workspace.preferences.accentColor,
+                           documentIdentity: workspace.selection?.rawValue, shownDocument: phoneShownDocument,
+                           accent: workspace.preferences.accentColor,
                            actions: PhoneBottomBarActions(showLinks: showsLinks ? {
                                                               NoteLinksInspector.choose(.backlinks, deviceDefaults: workspace.deviceDefaults)
                                                               showsInspector = true
@@ -572,6 +573,11 @@ struct GraphiteRootView: View {
                                                           find: { activePalette = .quickSwitcher }, showTabs: showTabOverview,
                                                           newNote: { workspace.beginNewNote(creation: $creation) }))
         }
+    }
+
+    /// The document in front and the view it is shown in, for the bar's scroll edge effect.
+    private var phoneShownDocument: String? {
+        workspace.selection.map { selection in "\(selection.rawValue)|\(workspace.markdownSession.map { session in "\(session.viewMode)" } ?? "")" }
     }
 
     /// Obsidian mobile's navigation bar: back and forward through the files seen, find a

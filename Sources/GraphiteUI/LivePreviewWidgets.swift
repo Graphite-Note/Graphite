@@ -6,8 +6,8 @@
  *              lines of images.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.55
- * Date: 03/12/2026
+ * Version: 0.56
+ * Date: 05/12/2026
  */
 
 import SwiftUI
@@ -302,8 +302,8 @@ struct LivePreviewWidgetView: View {
                                 // The phone draws the cover and the icon above the title (`NotePageHeader`), as the reading view does.
                                 hiddenKeys: environment.noteAdditions == nil ? [] : NotePageLookCache.Look(properties: properties).drawnKeys,
                                 rename: environment.renameProperty, entry: environment.propertyEntry, pageLookActions: environment.noteAdditions,
-                                // On the phone the note's text comes first; the panel opens from its heading.
-                                startsFolded: SettingsDevice.current == .phone)
+                                // On the phone and the iPad the note's text comes first; the panel opens from its heading.
+                                startsFolded: PropertiesPanel.startsFoldedWhileEditing(on: SettingsDevice.current))
                 // On the phone a long press drags a property (`PropertyRowReordering`) rather than opening Edit Source.
                 .onAppear { if environment.noteAdditions != nil { menuContext?.opensMenuOnLongPress = false } }
             } else {

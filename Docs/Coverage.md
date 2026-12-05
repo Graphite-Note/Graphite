@@ -4,6 +4,25 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-04.
 
+## Persona review fixes: 2026-12-05
+
+[Persona-review-fixes-todo.md](Persona-review-fixes-todo.md) (issues #338 to #343). Six problems that several of ten persona reviewers shared on the iPhone and the iPad: the note's text showing through the phone's bottom bar (`PhoneBottomBarScrollEdge`), file names cut at the accessibility text sizes (`FileTreeRowLabel.nameLineLimit(at:)`), Delete beside Move in the phone's note menu (`PhoneNoteMenuLayout`), `.md` on the iPad (`GraphitePreferences.showsFileExtensionsByDefault(on:)`), a phone's canvas opening on blank cards (`CanvasViewport.opening`), and the iPad's open Properties (`PropertiesPanel.startsFoldedWhileEditing(on:)`).
+
+- **Package tests, passing on the Mac:** `DeviceViewDefaultsTests` (names wrap only at the accessibility sizes, Properties
+  folded on the phone and the iPad, `.md` hidden there by default, the phone's opening scale), `CanvasGeometryTests`
+  (a board too far out to read opens at the readable scale from its top-left corner, a readable one opens whole),
+  `PhoneMenusAndSettingsTests` (Delete alone after Settings, the menu's height budget). The full Mac package suite passed
+  on 2026-12-05 (6,167 tests, 0 failures, Read Aloud, speech, dictation and audio left out).
+- **Hosted tests on an iPad Air 11" simulator:** `FileListPadUndoHostedTests` and `SidebarAndTitleBarHostedTests` pass,
+  finding the iPad's rows by their names without `.md`. The rest of the hosted suite (sound tests left out) fails only
+  where main 3e297184 fails too.
+- **Checked in the simulators (iOS 27.2):** on an iPhone 17 Pro, the note's text fading under the bottom bar in Live
+  Preview, Source and Reading (light, default text size; dark, largest text size), file names wrapping at the largest
+  text size, the note menu with Delete alone at its end, and the Course map canvas opening readable. On an iPad Air 11",
+  Properties folded, then kept open for the next note, and notes without `.md` in the tree, the window bar and the tab.
+- **Not established:** Reduce Transparency under the bottom bar, the hosted test of the phone's note menu (it does not
+  reach the menu in a hosted run on the iPad simulator, on main as well), and any real device.
+
 ## The iPad's first-wave bugs: 2026-12-04
 
 The two bugs of section 1 of `iPad-UX-todo.md`. A note opened on a cold launch, by a link or as the restored tab, before the vault's index is there, showed "“Circuit drawing.png” is not in this vault yet" for pictures in the vault, until something else in the vault changed: neither the index's arrival nor a scan finding the vault unchanged moved `indexVersion`, which embeds not found wait for. The index's arrival now counts as a change (`WorkspaceModel.useIndex`). With a hardware keyboard, the iPad's note no longer asks for its keyboard strip, which iPadOS drew at the screen's bottom with no software keyboard (`MarkdownTextViewHardwareKeyboard.swift`).
