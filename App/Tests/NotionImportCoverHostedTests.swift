@@ -6,8 +6,8 @@
  *              reading view in the vault and drawn above the note as its cover, in the app on the iPad.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 05/12/2026
  */
 
 #if os(iOS)
@@ -98,19 +98,19 @@ final class NotionImportCoverHostedTests: XCTestCase {
         let build = try await ReadingViewBuilder().build(source: note, note: try VaultPath("Notion/Course.md"), root: vault, index: index,
                                                          configuration: configuration)
         let picture = try VaultPath("Notion/Course/Hills.png")
-        let cover = try XCTUnwrap(build.cover, "The reading view finds the imported cover.")
+        let cover = try XCTUnwrap(build.pageLook.cover, "The reading view finds the imported cover.")
         let expected = ReadingCover(picture: .vaultFile(path: picture, location: try picture.url(in: vault)), verticalFocus: NoteBanner.defaultVerticalFocus)
         XCTAssertEqual(cover, expected)
 
         // Drawn as the reading view draws it above the note's title: the picture fills the cover's band.
         let controller = UIHostingController(rootView: ReadingCoverView(cover: cover, notePath: try VaultPath("Notion/Course.md"))
-            .frame(width: 600, height: ReadingCoverView.expandedHeightPoints))
+            .frame(width: 600, height: ReadingCoverView.largestExpandedHeightPoints))
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = controller
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
-        controller.view.frame = CGRect(x: 0, y: 0, width: 600, height: ReadingCoverView.expandedHeightPoints)
+        controller.view.frame = CGRect(x: 0, y: 0, width: 600, height: ReadingCoverView.largestExpandedHeightPoints)
         var share = 0.0
         try await waitUntil("the cover's picture is drawn", timeoutSeconds: 20) {
             share = Self.redShare(of: controller.view)
