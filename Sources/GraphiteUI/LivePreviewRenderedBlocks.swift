@@ -5,8 +5,8 @@
  * Description: Live Preview's rendered blocks: their hosted views, heights and the environment they are given.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.31
- * Date: 03/12/2026
+ * Version: 0.32
+ * Date: 05/12/2026
  */
 
 #if canImport(UIKit)
@@ -516,7 +516,7 @@ final class LivePreviewRenderedBlocks {
                 placedView.frame = frame
                 placement.didMoveView = true
             }
-            if placedView.superview !== textView { textView.addSubview(placedView) }
+            if placedView.superview !== textView { textView.addRenderedBlockView(placedView) }
             return true
         }
         let viewportStart = contentManager.offset(from: documentStart, to: viewportRange.location)
@@ -685,7 +685,7 @@ final class LivePreviewRenderedBlocks {
         host.placedView.frame = viewFrame(of: entry, top: column.textContainerTop, column: column,
                                           height: reservedHeight(of: entry, columnWidth: column.width, configuration: configuration))
             .offsetBy(dx: -column.width - 1_000, dy: 0)
-        textView.addSubview(host.placedView)
+        textView.addRenderedBlockView(host.placedView)
         #if canImport(UIKit)
         host.placedView.layoutIfNeeded()
         #else
@@ -889,6 +889,22 @@ final class RenderedBlockEditSourceMenu: NSObject {
     }
 
     #endif
+}
+
+extension RenderedBlockTextView {
+    /// Adds a block's view to the note's text view. On iOS it goes just above the view that draws the text, under the
+    /// scroll view's own views: added on top, a callout or a table covered the soft edge effect that fades the iPhone's
+    /// text out under the bottom bar, and showed through the bar's glass until the first scroll put the effect back in
+    /// front (persona review, 2026-12-05).
+    func addRenderedBlockView(_ view: RenderedBlockTextView) {
+        #if canImport(UIKit)
+        if let textInputView = (self as? UITextView)?.textInputView, textInputView.superview === self {
+            insertSubview(view, aboveSubview: textInputView)
+            return
+        }
+        #endif
+        addSubview(view)
+    }
 }
 
 #if canImport(AppKit) && !canImport(UIKit)
