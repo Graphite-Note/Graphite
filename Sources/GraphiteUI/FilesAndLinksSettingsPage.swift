@@ -43,6 +43,7 @@ struct FilesAndLinksSettingsPage: View {
                 fileSection
                 linkSection
                 attachmentSection
+                VideoDownloadsSettingsSection(videoDownloads: workspace.videoDownloads) { [workspace] keeps in await workspace.setKeepsVideosInICloud(keeps) }
             }
         }
         .navigationTitle("Files and Links")

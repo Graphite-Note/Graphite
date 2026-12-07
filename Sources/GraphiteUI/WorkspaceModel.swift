@@ -345,6 +345,8 @@ final class WorkspaceModel {
     var newWindowRequest: GraphiteWindowContent?
     /// The PDFs embedded in this window's notes, which its views read from the environment.
     let embeddedPDFSessions = EmbeddedPDFSessions()
+    /// The open vault's videos on this device, which its video embeds and Settings read from the environment.
+    let videoDownloads = VideoDownloads()
     #if canImport(UIKit)
     /// The PDF view of the tab left last, kept so showing it again builds nothing (`HiddenPDFViews`).
     @ObservationIgnored let hiddenPDFViews = HiddenPDFViews(notificationCenter: .default)
@@ -529,7 +531,8 @@ final class WorkspaceModel {
         // Opening the folder again makes a new identifier, so nothing would read these again.
         let vaultKeys = [Self.expandedFoldersKey(for: vault.id),
                          Self.tabLayoutKey(for: vault.id), Self.foldsKey(for: vault.id),
-                         Self.noteViewsKey(for: vault.id), Self.vaultNoteViewKey(for: vault.id), Self.linkedTasksKey(for: vault.id)]
+                         Self.noteViewsKey(for: vault.id), Self.vaultNoteViewKey(for: vault.id), Self.linkedTasksKey(for: vault.id),
+                         VideoDownloads.keptDownloadsKey(for: vault.id)]
         for key in vaultKeys {
             deviceDefaults.removeObject(forKey: key)
         }
@@ -679,6 +682,8 @@ final class WorkspaceModel {
         }
         await listRoot()
         await settingsReading.value
+        guard store === vaultStore else { return }
+        giveBackVideoDownloadsNotKept()
     }
 
     /// Stops hearing the vault being left and drops what this window showed of it: its index,
@@ -754,6 +759,7 @@ final class WorkspaceModel {
         reportSettingsProblem(.templatesOrDailyNotes, message: unreadableSettingsMessage)
         await reloadBookmarks()
         await reloadVaultAppearance()
+        await reloadMediaSettings(from: store)
         do {
             // On the phone "Automatically update internal links" is on while the vault's file does not say (nothing is written).
             let settings = try await store.settings(updatesLinksWhenKeyIsAbsent: SettingsDevice.current == .phone)

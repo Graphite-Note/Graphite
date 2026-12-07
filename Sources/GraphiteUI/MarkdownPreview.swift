@@ -12,7 +12,7 @@
 import SwiftUI
 import Combine
 import Textual
-import AVKit
+import AVFoundation
 import GraphiteCore
 import GraphiteIndex
 import GraphiteApple
@@ -3598,6 +3598,11 @@ final class ReadingImageCache: @unchecked Sendable {
 final class EmbeddedMediaPlayback {
     let location: URL
     let player: AVPlayer
+    /// The video was downloaded from iCloud to play it, in a vault that keeps its videos there: its download is given back
+    /// once the player is let go (`VideoDownloads.givesBackAfterPlaying`).
+    var givesDownloadBackWhenReleased = false
+    /// The Mac's full-screen window of this video while it shows (`VideoFullScreen`).
+    var fullScreenWindow: AnyObject?
 
     init(location: URL) {
         self.location = location
@@ -3605,7 +3610,13 @@ final class EmbeddedMediaPlayback {
         player.isMuted = AudioOutputRoute.thisProcess == .silent
     }
 
-    deinit { player.pause() }
+    deinit {
+        player.pause()
+        guard givesDownloadBackWhenReleased else { return }
+        let playedLocation = location
+        // The player lets go of the file as it goes; the file stays in the vault and in iCloud.
+        Task.detached(priority: .utility) { try? await EmbeddedMediaDownload.giveBack(playedLocation) } // Not given back: it stays downloaded.
+    }
 }
 
 /// The players of one note's reading view. Its blocks are rows of a lazy stack, which
@@ -3633,6 +3644,11 @@ final class ReadingMediaPlayers {
         playbacks[playback.location] === playback
     }
 
+    /// Releases, and so stops, the player of the file, as before its download is given back.
+    func release(_ location: URL) {
+        playbacks[location] = nil
+    }
+
     /// Releases, and so stops, the players of embeds the note no longer has.
     func keepPlaybacks(for locations: Set<URL>) {
         playbacks = playbacks.filter { location, _ in locations.contains(location) }
@@ -3642,140 +3658,6 @@ final class ReadingMediaPlayers {
 extension EnvironmentValues {
     @Entry var readingMediaPlayers: ReadingMediaPlayers? = nil
 }
-
-/// An inline video: its first frame, name, and length until played, then the system player.
-struct EmbeddedMediaPlayer: View {
-    let location: URL
-    @Environment(\.readingMediaPlayers) private var mediaPlayers
-    @State private var playback: EmbeddedMediaPlayback?
-    /// The poster read for `loadedPosterLocation`.
-    @State private var loadedPoster: EmbeddedVideoPoster?
-    @State private var loadedPosterLocation: URL?
-    /// Play was pressed on a video only iCloud had, which is downloading.
-    @State private var isDownloading = false
-
-    /// The poster of this video: the one this view read, or until it has, the one read last for the file, so a view made
-    /// again has its picture and size in its first frame.
-    private var poster: EmbeddedVideoPoster? {
-        loadedPosterLocation == location ? loadedPoster : EmbeddedVideoPosters.shared.lastPoster(for: location)
-    }
-
-    var body: some View {
-        Group {
-            if poster?.availability != .unplayable {
-                ZStack {
-                    Color.black
-                    if let playback, playback.location == location {
-                        VideoPlayer(player: playback.player)
-                    } else {
-                        posterButton
-                    }
-                }
-                .aspectRatio(poster?.aspectRatio ?? EmbeddedVideoPoster.defaultAspectRatio, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.secondary.opacity(0.3)))
-            } else {
-                unplayableNotice
-            }
-        }
-        .task(id: location) {
-            if playback?.location != location { playback = mediaPlayers?.existingPlayback(for: location) }
-            if loadedPosterLocation != location { isDownloading = false }
-            let readPoster = await EmbeddedVideoPosters.shared.poster(for: location)
-            // A run replaced by a newer one (another video, or the row shown again) leaves the newer run's values alone.
-            guard !Task.isCancelled else { return }
-            loadedPoster = readPoster
-            loadedPosterLocation = location
-        }
-        .onDisappear {
-            // Outside reading view nothing keeps the player, so the video stops out of view.
-            guard let playback, mediaPlayers?.isKept(playback) != true else { return }
-            playback.player.pause()
-            self.playback = nil
-        }
-    }
-
-    private var posterButton: some View {
-        Button {
-            Task { await play() }
-        } label: {
-            ZStack {
-                if let image = poster?.image {
-                    Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: .fit)
-                }
-                Group {
-                    if isDownloading {
-                        ProgressView().controlSize(.large).tint(.white)
-                    } else {
-                        Image(systemName: poster?.availability == .inICloud ? "icloud.and.arrow.down" : "play.fill")
-                            .font(.system(size: 26, weight: .semibold)).foregroundStyle(.white)
-                    }
-                }
-                .frame(width: 64, height: 64).background(.black.opacity(0.55), in: Circle())
-                VStack {
-                    Spacer()
-                    posterCaption
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(isDownloading)
-        .accessibilityLabel(poster?.availability == .inICloud ? "Download and play \(location.lastPathComponent)" : "Play \(location.lastPathComponent)")
-    }
-
-    /// The file's name and its length, or where the file is while it is not on this device.
-    private var posterCaption: some View {
-        HStack(spacing: 8) {
-            Text(location.lastPathComponent).lineLimit(1)
-            Spacer()
-            if isDownloading {
-                Text("Downloading from iCloud…")
-            } else if poster?.availability == .inICloud {
-                Text("In iCloud")
-            } else if let durationSeconds = poster?.durationSeconds {
-                Text(Duration.seconds(durationSeconds).formatted(.time(pattern: durationSeconds >= 3600 ? .hourMinuteSecond : .minuteSecond)))
-                    .monospacedDigit()
-            }
-        }
-        .font(.caption.weight(.medium)).foregroundStyle(.white)
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom))
-    }
-
-    /// Plays the video, downloading it from iCloud first when only iCloud has it.
-    private func play() async {
-        let playedLocation = location
-        if EmbeddedMediaDownload.isNotDownloaded(playedLocation) {
-            isDownloading = true
-            await EmbeddedMediaDownload.makeLocal(playedLocation)
-            let readPoster = await EmbeddedVideoPosters.shared.poster(for: playedLocation)
-            // The row may show another video by now.
-            guard playedLocation == location else { return }
-            isDownloading = false
-            loadedPoster = readPoster
-            loadedPosterLocation = playedLocation
-            guard readPoster.availability == .playable else { return }
-        }
-        let newPlayback = mediaPlayers?.playback(for: playedLocation) ?? EmbeddedMediaPlayback(location: playedLocation)
-        playback = newPlayback
-        newPlayback.play()
-    }
-
-    /// Shown instead of a play button that could not play; the file can still be opened
-    /// in another app.
-    private var unplayableNotice: some View {
-        HStack(spacing: 12) {
-            Label("“\(location.lastPathComponent)” can't be played in Graphite.", systemImage: "film")
-                .font(.callout).foregroundStyle(.secondary)
-            Spacer(minLength: 0)
-            ShareLink(item: location) { Label("Open In…", systemImage: "square.and.arrow.up") }
-        }
-        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
-    }
-}
-
 
 /// What Textual's selectable text does with the pictures it draws, each of which links to its
 /// zoom: kept here, with the reading view's other uses of Textual (`check-imports`).

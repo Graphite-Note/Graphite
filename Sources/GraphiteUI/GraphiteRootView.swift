@@ -358,7 +358,7 @@ struct GraphiteRootView: View {
         // Outermost, so the window's sheets (the welcome tour, Settings) read the add-on
         // packs too. Every window shares one library (`ProcessServices`).
         .environment(workspace.processServices.addOns)
-        .environment(\.embeddedPDFSessions, workspace.embeddedPDFSessions)
+        .environment(\.embeddedPDFSessions, workspace.embeddedPDFSessions).environment(\.videoDownloads, workspace.videoDownloads)
         #if canImport(UIKit)
         .environment(\.hiddenPDFViews, workspace.hiddenPDFViews)
         #endif

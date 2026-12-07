@@ -81,7 +81,7 @@ final class EmbeddedVideoPosterTests: XCTestCase {
     #endif
 
     /// H.264 video of noise at `width` x `height`, 30 frames a second.
-    private static func makeMovie(at location: URL, seconds: Int) async throws -> URL {
+    static func makeMovie(at location: URL, seconds: Int) async throws -> URL {
         let writer = try AVAssetWriter(outputURL: location, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height])
         let receiver = writer.inputReceiver(for: input)
