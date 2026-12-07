@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-07 04:35
+
+- Added [iPad, iPhone]: Press and hold a picture, PDF, base or other embed in Live Preview, then drag it to move it. The note scrolls when you hold it near the top or bottom, and Undo puts it back.
+- Added [iPad, iPhone]: Drop a picture on the left or right half of another picture to put them side by side, and drag one out of the row to give it its own line. Dropped between list items, an embed becomes an item.
+
 ### 2026-12-07 01:43
 
 - Added [iPad]: A squeeze of Apple Pencil Pro opens the tools as arcs around the Pencil's tip, as in Apple Notes, away from the hand and the screen's edges.

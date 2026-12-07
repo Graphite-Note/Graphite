@@ -3428,6 +3428,11 @@ One regression test per defect of the SOLID audit's "Fix before the cleanup star
 - Reproduce the packaging test with `xcodebuild -project Graphite.xcodeproj -scheme Graphite -destination 'platform=iOS Simulator,name=iPad Pro 13-inch (M5)' -only-testing:GraphiteIntegrationTests/AppIconBundleTests test`.
 - The target blue was RGB 48, 104, 232 (`#3068E8`). Generated foreground shading means this is a design color reference, not a claim of pixel-exact uniform RGB. Glass, ink, and pen are rendered in one foreground layer; arbitrary user-picked icon RGB is not implemented.
 
+## Moving embeds by touch: 2026-12-06
+In Live Preview on the iPhone and the iPad, a long press on an embed (picture, PDF, video, audio, embedded note, base, canvas, web page) lifts it, a drag shows the accent drop line between blocks or a vertical bar beside a picture it would join, the note scrolls near its edges and over its bars, and letting go moves the embed's line as one Undo; it joins a row of pictures, leaves one, becomes a list item between items and leaves a list or a callout. A PDF lifts from its toolbar row. VoiceOver: Move Up and Move Down.
+- **Automated tests:** `EmbedMoveEditingTests` (17), `EmbedDragAutoscrollTests` (3), `EmbedMovingHostedTests` (10, iPhone and iPad simulators).
+- **Checked:** real touches on iPhone 17 Pro and iPad Pro 11-inch (M5) simulators, light and dark. Not checked: Apple Pencil, a device, VoiceOver running, a callout's picture by touch.
+
 ## Implemented and checked by hand in the iPad simulator
 
 Checked on 2026-09-23 with a copy of a real course vault (653 files) on an iPad Pro 13-inch (M5) simulator:
