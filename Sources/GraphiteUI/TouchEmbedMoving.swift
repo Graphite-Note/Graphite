@@ -278,8 +278,96 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
         case .beside(let embed, let side): EmbedMoveEditing.placing(move.moved, beside: embed, on: side, in: state.source)
         }
         guard let edit else { return false }
-        blockHandles.perform(edit)
+        // The note stays where the embed was let go: the autoscroll stops now rather than when the drop's animation
+        // ends, and the edit does not scroll to the cursor, which goes to the line after the embed, below the screen
+        // for an embed let go low on it.
+        scroller.stop()
+        guard let textView else {
+            blockHandles.performInPlace(edit)
+            return true
+        }
+        let kept = lineKeptStill(for: move.moved, at: target, after: edit, source: state.source, in: textView)
+        let offsetBefore = textView.contentOffset
+        blockHandles.performInPlace(edit)
+        let wanted = kept.flatMap { kept in offset(puttingBack: kept, in: textView) } ?? offsetBefore
+        if let markdownView = textView as? MarkdownTextView {
+            markdownView.holdContentOffset(wanted, for: Self.holdSeconds)
+        } else {
+            textView.contentOffset = wanted
+        }
         return true
+    }
+
+    // MARK: Keeping the note still
+
+    /// How long after a drop the note keeps its scroll offset, while the moved lines are laid out and drawn again.
+    private static let holdSeconds: CFTimeInterval = 1
+
+    /// A line kept at its height on the screen across a drop, by where it starts after the edit.
+    private struct KeptLine {
+        let location: Int
+        let heightOnScreen: CGFloat
+    }
+
+    /// The line a drop keeps at its height on the screen. Carried down from above the visible text, the embed keeps the
+    /// line just above the place it was let go, or, beside a picture, that picture's line, so the text above the drop
+    /// line stays and the embed opens its room below it. Carried up from below the visible text, the screen's first
+    /// line stays. Nil when the embed was on the screen: every change is then below the screen's first line, and the
+    /// scroll offset itself stays.
+    private func lineKeptStill(for moved: MovedEmbed, at target: EmbedDropTarget, after edit: MarkdownTextEdit, source: NSString,
+                               in textView: UITextView) -> KeptLine? {
+        let visible = textView.bounds.inset(by: textView.adjustedContentInset)
+        let movedStart = switch moved {
+        case .block(let block): block.range.location
+        case .calloutLine(let line), .pictureInRow(let line, _): line.location
+        }
+        // Where the embed was is read from the characters at the screen's top and bottom, which are laid out, rather
+        // than by measuring the embed, which lays out all the text before it.
+        guard let firstOnScreen = blockHandles.characterOffset(atHeightOf: CGPoint(x: 1, y: visible.minY), in: textView),
+              let lastOnScreen = blockHandles.characterOffset(atHeightOf: CGPoint(x: 1, y: visible.maxY), in: textView) else { return nil }
+        if movedStart > lastOnScreen {
+            // Taking out text below the screen changed TextKit's estimate of the lines not laid out, by a screen or more
+            // (1,573 points after a picture carried up past 30 paragraphs on the iPad), and the same scroll offset then
+            // showed other text, the end of the note.
+            let inserted = switch target {
+            case .place(let place): place.location
+            case .beside(let embed, _): source.lineRange(for: NSRange(location: embed.location, length: 0)).location
+            }
+            let line = source.lineRange(for: NSRange(location: min(firstOnScreen, source.length), length: 0)).location
+            guard line <= inserted, let height = blockHandles.destinationHeight(line, source: source, in: textView) else { return nil }
+            return KeptLine(location: line, heightOnScreen: height - textView.contentOffset.y)
+        }
+        guard movedStart < firstOnScreen else { return nil }
+        let movedLine = EmbedMoveEditing.movedLineStart(of: moved, after: edit, in: source)
+        let kept: (before: Int, after: Int)
+        switch target {
+        case .beside(let embed, _):
+            kept = (source.lineRange(for: NSRange(location: embed.location, length: 0)).location, movedLine)
+        case .place(let place):
+            // The text from the line before the place up to the place comes just before the moved lines.
+            guard place.location > 0 else { return nil }
+            let lineBefore = source.lineRange(for: NSRange(location: place.location - 1, length: 0)).location
+            kept = (lineBefore, movedLine - (place.location - lineBefore))
+        }
+        guard kept.after >= 0, let height = blockHandles.destinationHeight(kept.before, source: source, in: textView) else { return nil }
+        return KeptLine(location: kept.after, heightOnScreen: height - textView.contentOffset.y)
+    }
+
+    /// The scroll offset that puts the kept line back at its height, with the move laid out. UIKit keeps the screen's
+    /// first line in place itself when text above it is taken out, but it found that line again by its character
+    /// offset, which the embed's text taken out moved into another line: the note jumped by a line or more (60 to 190
+    /// points with a picture on the iPad).
+    private func offset(puttingBack kept: KeptLine, in textView: UITextView) -> CGPoint? {
+        textView.layoutIfNeeded()
+        guard let state = blockHandles.noteState(),
+              let height = blockHandles.destinationHeight(kept.location, source: state.source, in: textView) else { return nil }
+        return CGPoint(x: textView.contentOffset.x, y: clamped(height - kept.heightOnScreen, in: textView))
+    }
+
+    private func clamped(_ offset: CGFloat, in textView: UITextView) -> CGFloat {
+        let lowest = -textView.adjustedContentInset.top
+        let highest = max(lowest, textView.contentSize.height + textView.adjustedContentInset.bottom - textView.bounds.height)
+        return min(max(offset, lowest), highest)
     }
 
     func endMove() {

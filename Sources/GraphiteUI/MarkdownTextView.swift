@@ -97,7 +97,10 @@ final class MarkdownTextView: UITextView {
     }
     override var bounds: CGRect {
         willSet { if newValue.width != bounds.width { willChangeWidth?() } }
+        didSet { if let offset = offsetStillHeld() { bounds.origin = offset } }
     }
+    /// The scroll offset kept for a moment after a dropped embed (`MarkdownTextViewHeldOffset.swift`).
+    var heldContentOffset: (offset: CGPoint, until: CFTimeInterval)?
     var didMoveIntoWindow: ((MarkdownTextView) -> Void)?
     /// When a touch last reached the view. SwiftUI's focus system also hands focus to text
     /// views on its own (for example when a search field ends editing), which would raise

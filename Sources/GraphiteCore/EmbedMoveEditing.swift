@@ -151,6 +151,19 @@ public enum EmbedMoveEditing {
         return BlockHandleEditing.smallestEdit(from: text, to: remaining, selectionAfter: NSRange(location: lineAfter, length: 0))
     }
 
+    /// Where the moved embed's first line starts in the note `edit` makes of `text`, for an edit `moving` or
+    /// `placing` made for `moved`: both put the cursor at the start of the line after the embed's last line (the
+    /// joined row's, for `placing`), so the embed's lines count back from there.
+    public static func movedLineStart(of moved: MovedEmbed, after edit: MarkdownTextEdit, in text: NSString) -> Int {
+        let result = text.replacingCharacters(in: edit.range, with: edit.replacement) as NSString
+        let lineCount = takenOut(moved, in: text).embedText.components(separatedBy: "\n").count
+        var start = min(edit.selectionAfter.location, result.length)
+        for _ in 0..<lineCount where start > 0 {
+            start = result.lineRange(for: NSRange(location: start - 1, length: 0)).location
+        }
+        return start
+    }
+
     /// Moves the embed past the block before it (`isDown` false) or after it, as VoiceOver's Move Up and Move
     /// Down do: a line of its own stays one, passing a list or callout whole; an item or a callout's line steps
     /// to the next place of either kind. Nil at the top or bottom of the note.

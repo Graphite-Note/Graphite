@@ -196,6 +196,203 @@ final class EmbedMovingHostedTests: XCTestCase {
         XCTAssertNil(try mover(of: editor).move, "A swipe lifts nothing.")
     }
 
+    /// Lines of made-up text of different lengths, so that no two stretches of the note look alike in a picture of
+    /// the screen.
+    private static func varyingLines(_ name: String) -> String {
+        (1...40).map { number in "\(name) line \(number) " + String(repeating: "word ", count: number % 7) }.joined(separator: "\n\n")
+    }
+
+    /// Carried down past a screen of text by the note's autoscroll and let go high, in the middle or low on the
+    /// screen, the picture lands at the drop line, the text above the line stays still, and nothing moves afterwards.
+    /// UIKit kept the screen's first line by its character offset, which the picture's text taken out above moved into
+    /// another line, and the note jumped by a line or more (60 to 190 points on the iPad).
+    func testAPictureCarriedDownPastAScreenLandsAtTheDropLineAndTheTextAboveStaysStill() async throws {
+        let text = "# Far\n\nIntro text.\n\n![[Red.png|200]]\n\n\(Self.varyingLines("Early"))\n\nAbove text.\n\nTarget text.\n\n\(Self.varyingLines("Late"))\n"
+        for fraction in [0.3, 0.55, 0.75] as [CGFloat] {
+            let drop = try await measureDrop(in: text, liftedFrom: nil, fraction: fraction)
+            XCTAssertGreaterThan(drop.offsetBefore, 1000, "Carried past a screen. \(drop)")
+            XCTAssertEqual(drop.pictureTop, drop.dropLine, accuracy: 8, "Let go at \(fraction), the picture is at the drop line. \(drop)")
+            if drop.rowsAbove > 60 { XCTAssertEqual(drop.textAboveShift, 0, "The text above the drop line does not move. \(drop)") }
+            XCTAssertEqual(drop.textBelowShift, drop.textBelowShiftLater, "Nothing moves afterwards. \(drop)")
+            XCTAssertEqual(drop.offsetLater, drop.offsetAfter, "\(drop)")
+            XCTAssertEqual(drop.pictureTopLater, drop.pictureTop, "\(drop)")
+        }
+    }
+
+    /// Carried up past a screen of text and let go in the middle or low on the screen, the picture lands at the drop
+    /// line and the note does not scroll. Let go low, the cursor, which goes to the line after the picture, was below
+    /// the screen, and the note scrolled to it.
+    func testAPictureCarriedUpLandsAtTheDropLineAndTheNoteDoesNotScroll() async throws {
+        let text = "# Far\n\n\(Self.varyingLines("Early"))\n\nAbove text.\n\nTarget text.\n\n\(Self.varyingLines("Middle"))\n\n"
+            + "![[Red.png|200]]\n\nAfter picture.\n\n\(Self.varyingLines("Late"))\n"
+        for fraction in [0.5, 0.75] as [CGFloat] {
+            let drop = try await measureDrop(in: text, liftedFrom: "![[Red.png", fraction: fraction)
+            XCTAssertEqual(drop.offsetAfter, drop.offsetBefore, accuracy: 0.5, "The note keeps its scroll offset. \(drop)")
+            XCTAssertEqual(drop.offsetLater, drop.offsetBefore, accuracy: 0.5, "\(drop)")
+            // On the iPhone the window drawn before the drop still shows the lines from before the carry (the
+            // autoscroll driven from the test reaches lines TextKit has only estimated), so the screen is compared
+            // on the iPad only; the iPhone's carry up was checked with real touches.
+            guard UIDevice.current.userInterfaceIdiom == .pad else { continue }
+            XCTAssertEqual(drop.textAboveShift, 0, "The text above the drop line does not move. \(drop)")
+            XCTAssertEqual(drop.pictureTop, drop.dropLine, accuracy: 8, "Let go at \(fraction), the picture is at the drop line. \(drop)")
+        }
+    }
+
+    /// Moved down within the screen, the picture's old place closes, and the text above that place and the text after
+    /// the drop line stay still.
+    func testAPictureMovedDownOnTheScreenKeepsTheTextAfterTheDropLineStill() async throws {
+        let text = "# Near\n\n\(Self.varyingLines("Early"))\n\nIntro text.\n\n![[Red.png|200]]\n\nMiddle text.\n\nTarget text.\n\n\(Self.varyingLines("Late"))\n"
+        let drop = try await measureDrop(in: text, liftedFrom: "![[Red.png", carriedToTarget: false)
+        XCTAssertGreaterThan(drop.rowsBeforeLifted, 60, "\(drop)")
+        XCTAssertEqual(drop.textBeforeLiftedShift, 0, "The text above the picture's old place does not move. \(drop)")
+        XCTAssertEqual(drop.textBelowShift, 0, "The text after the drop line does not move. \(drop)")
+        XCTAssertEqual(drop.textBelowShiftLater, 0, "\(drop)")
+    }
+
+    /// What a drop moves on the screen, in points of the window: how far the text above the drop line and the text
+    /// below it moved, half a second and two seconds after the drop, and where the picture's view landed.
+    private struct DropMeasure: CustomStringConvertible {
+        var offsetBefore: CGFloat = 0
+        var offsetAfter: CGFloat = 0
+        var offsetLater: CGFloat = 0
+        /// The drop line's top in the window.
+        var dropLine: CGFloat = 0
+        var textAboveShift = 0
+        var textAboveShiftLater = 0
+        var textBelowShift = 0
+        var textBelowShiftLater = 0
+        /// The moved picture's view in the window, half a second and two seconds after the drop.
+        var pictureTop: CGFloat = 0
+        var pictureTopLater: CGFloat = 0
+        /// How many rows of the screen the text above the drop line had, too few to compare when it was let go high.
+        var rowsAbove = 0
+        /// How far the text above the lifted picture's old place moved, when that place was on the screen.
+        var textBeforeLiftedShift = 0
+        var rowsBeforeLifted = 0
+
+        var description: String {
+            "offset \(offsetBefore) → \(offsetAfter) → \(offsetLater); text above the drop line moved \(textAboveShift) then \(textAboveShiftLater), "
+                + "below \(textBelowShift) then \(textBelowShiftLater), above the old place \(textBeforeLiftedShift); drop line \(dropLine), picture \(pictureTop) then \(pictureTopLater)"
+        }
+    }
+
+    /// Lifts Red.png, scrolled to it first when `liftedFrom` is given, carries it to "Target text" as the autoscroll
+    /// would unless `carriedToTarget` is false (the target is on the screen already), lets it go there, and measures
+    /// in pictures of the window how far the text on either side of the drop line moved.
+    private func measureDrop(in text: String, liftedFrom: String?, carriedToTarget: Bool = true, fraction: CGFloat = 0.4) async throws -> DropMeasure {
+        let (editor, session, window) = try await openNote(text, embedViewsShown: liftedFrom == nil ? 1 : 0)
+        let moving = try mover(of: editor)
+        if let liftedFrom { try await scroll(editor, toShow: liftedFrom) }
+        let view = try await waitForBlockView(at: "![[Red.png", in: editor)
+        let liftedTop = view.convert(CGPoint.zero, to: window).y
+        XCTAssertTrue(moving.beginMove(at: CGPoint(x: 40, y: view.bounds.midY), in: view))
+        if carriedToTarget { try await carry(moving, in: editor, window: window, toShow: "Target text", atFraction: fraction) }
+        try await waitUntilSettled("the note stops scrolling", polls: 15) { [editor.contentOffset.y] }
+        moving.updateTarget(atWindowPoint: try linePoint(at: "Target text", in: editor, window: window))
+        var measure = DropMeasure()
+        let mark = try XCTUnwrap(moving.move?.markFrame)
+        measure.offsetBefore = editor.contentOffset.y
+        measure.dropLine = editor.convert(mark, to: window).minY
+        let visible = editor.convert(editor.bounds.inset(by: editor.adjustedContentInset), to: window)
+        let above = Int(visible.minY + 8)...max(Int(visible.minY + 8), Int(measure.dropLine - 6))
+        let below = Int(measure.dropLine + 8)...max(Int(measure.dropLine + 8), Int(visible.maxY - 8))
+        measure.rowsAbove = above.count
+        let beforeLifted = Int(visible.minY + 8)...max(Int(visible.minY + 8), Int(liftedTop - 6))
+        measure.rowsBeforeLifted = carriedToTarget ? 0 : beforeLifted.count
+        try XCTUnwrap(editor.delegate as? NativeMarkdownEditor.Coordinator).blockHandles.hideInsertionMark()
+        let before = WindowRows(window: window, columns: editor.convert(editor.bounds, to: window))
+        attachScreenshot(named: "Before the drop")
+        XCTAssertTrue(moving.dropMove())
+        moving.endMove()
+        func placed() -> [CGFloat] {
+            [editor.contentOffset.y, (try? placedBlockView(at: "![[Red.png", in: editor))??.convert(CGPoint.zero, to: window).y ?? -1]
+        }
+        try await waitUntilSettled("the drop is laid out", polls: 25, placed)
+        XCTAssertTrue(session.text.contains("![[Red.png|200]]\n\nTarget text."),
+                      "The picture went before the target: \(session.text.components(separatedBy: "![[Red.png|200]]").first?.suffix(60) ?? "")")
+        measure.offsetAfter = editor.contentOffset.y
+        let after = WindowRows(window: window, columns: editor.convert(editor.bounds, to: window))
+        measure.textAboveShift = before.shift(to: after, rows: above)
+        measure.textBelowShift = before.shift(to: after, rows: below)
+        if !carriedToTarget { measure.textBeforeLiftedShift = before.shift(to: after, rows: beforeLifted) }
+        measure.pictureTop = (try? placedBlockView(at: "![[Red.png", in: editor))??.convert(CGPoint.zero, to: window).y ?? -1
+        attachScreenshot(named: "After the drop")
+        // Still for a second and a half, past the second the drop holds the scroll offset.
+        try await waitUntilSettled("the note stays still", polls: 75, placed)
+        let later = WindowRows(window: window, columns: editor.convert(editor.bounds, to: window))
+        measure.textAboveShiftLater = before.shift(to: later, rows: above)
+        measure.textBelowShiftLater = before.shift(to: later, rows: below)
+        measure.offsetLater = editor.contentOffset.y
+        measure.pictureTopLater = (try? placedBlockView(at: "![[Red.png", in: editor))??.convert(CGPoint.zero, to: window).y ?? -1
+        window.isHidden = true
+        return measure
+    }
+
+    /// Holds the lifted picture near the editor's bottom edge, or its top edge, until the note's own autoscroll has
+    /// brought the line holding `text` to `fraction` of the editor's height, as a finger carries an embed past a
+    /// screen of text.
+    private func carry(_ moving: TouchEmbedMoving, in editor: MarkdownTextView, window: UIWindow, toShow text: String,
+                       atFraction fraction: CGFloat) async throws {
+        // Where the line is, found from what is laid out at the wanted height of the screen: TextKit only estimates
+        // where text far from the screen is.
+        let handles = try XCTUnwrap(editor.delegate as? NativeMarkdownEditor.Coordinator).blockHandles
+        let location = (editor.text as NSString).range(of: text).location
+        func characterAtWantedHeight() -> Int {
+            handles.characterOffset(atHeightOf: CGPoint(x: 1, y: editor.contentOffset.y + editor.bounds.height * fraction), in: editor) ?? 0
+        }
+        let isDown = characterAtWantedHeight() < location
+        for _ in 0..<600 {
+            let character = characterAtWantedHeight()
+            if isDown ? character >= location : character <= location { break }
+            let visible = editor.bounds.inset(by: editor.adjustedContentInset)
+            let edge = CGPoint(x: visible.midX, y: isDown ? visible.maxY - 20 : visible.minY + 20)
+            let offset = editor.contentOffset.y
+            moving.updateTarget(atWindowPoint: editor.convert(edge, to: window))
+            try await waitUntil("the autoscroll steps", timeoutSeconds: 2) { editor.contentOffset.y != offset }
+        }
+        // The finger leaves the edge, which stops the autoscroll.
+        let visible = editor.bounds.inset(by: editor.adjustedContentInset)
+        moving.updateTarget(atWindowPoint: editor.convert(CGPoint(x: visible.midX, y: visible.midY), to: window))
+    }
+
+    private func waitForBlockView(at marker: String, in editor: MarkdownTextView) async throws -> UIView {
+        var found: UIView?
+        try await waitUntil("the view over \(marker)") {
+            found = try? self.placedBlockView(at: marker, in: editor)
+            return found != nil
+        }
+        return try XCTUnwrap(found)
+    }
+
+    /// The top of the line holding `text`, laid out as the drop line is measured.
+    private func lineTop(of text: String, in editor: MarkdownTextView) throws -> CGFloat {
+        let source = editor.text as NSString
+        let location = source.range(of: text).location
+        let handles = try XCTUnwrap(editor.delegate as? NativeMarkdownEditor.Coordinator).blockHandles
+        return try XCTUnwrap(handles.destinationHeight(location, source: source, in: editor))
+    }
+
+    /// Scrolls the line holding `text` to two fifths of the way down the editor, as the autoscroll carries a lifted
+    /// embed, and lets the rendered blocks there be placed.
+    private func scroll(_ editor: MarkdownTextView, toShow text: String) async throws {
+        let top = try lineTop(of: text, in: editor)
+        editor.contentOffset.y = max(-editor.adjustedContentInset.top, top - editor.bounds.height * 0.4)
+        editor.layoutIfNeeded()
+        try await waitUntilSettled("the note is laid out there", polls: 15) { [editor.contentOffset.y, editor.contentSize.height] }
+    }
+
+    /// Waits until `measure` has given the same answer for `polls` polls in a row, 20 ms apart.
+    private func waitUntilSettled(_ description: String, polls: Int, _ measure: () -> [CGFloat]) async throws {
+        var lastAnswer: [CGFloat] = []
+        var unchangedPolls = 0
+        try await waitUntil(description) {
+            let answer = measure()
+            unchangedPolls = answer == lastAnswer ? unchangedPolls + 1 : 0
+            lastAnswer = answer
+            return unchangedPolls >= polls
+        }
+    }
+
     // MARK: Helpers
 
     private func mover(of editor: MarkdownTextView) throws -> TouchEmbedMoving {
@@ -239,7 +436,7 @@ final class EmbedMovingHostedTests: XCTestCase {
         return editor.convert(CGPoint(x: caret.minX + 20, y: caret.minY + 2), to: window)
     }
 
-    private func openNote(_ text: String) async throws -> (MarkdownTextView, MarkdownSession, UIWindow) {
+    private func openNote(_ text: String, embedViewsShown: Int = 2) async throws -> (MarkdownTextView, MarkdownSession, UIWindow) {
         let vault = try TemporaryVault.make(prefix: "EmbedMoving", files: ["Moving.md": text], for: self)
         let directory = vault.root
         for (name, color) in [("Red.png", UIColor.systemRed), ("Blue.png", .systemBlue), ("Green.png", .systemGreen)] {
@@ -268,7 +465,7 @@ final class EmbedMovingHostedTests: XCTestCase {
         var found: MarkdownTextView?
         try await waitUntil("the note's editor with its embeds' views") {
             found = Self.descendants(of: controller.view).first { editor in editor.window != nil && editor.text == session.text && editor.bounds.width > 0 }
-            return found.map { editor in editor.subviews.filter { view in view.interactions.contains { $0 is UIDragInteraction } }.count >= 2 } ?? false
+            return found.map { editor in editor.subviews.filter { view in view.interactions.contains { $0 is UIDragInteraction } }.count >= embedViewsShown } ?? false
         }
         let editor = try XCTUnwrap(found)
         editor.layoutIfNeeded()
@@ -299,6 +496,55 @@ final class EmbedMovingHostedTests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+}
+
+/// A picture of a window, each row of points cut into darkness sums of a few columns: enough to find how far a stretch
+/// of text moved between two pictures.
+@MainActor
+private struct WindowRows {
+    private static let columnCount = 24
+    let rows: [[Int]]
+
+    init(window: UIWindow, columns: CGRect) {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        let width = Int(window.bounds.width), height = Int(window.bounds.height)
+        var pixels = [UInt8](repeating: 255, count: width * height)
+        pixels.withUnsafeMutableBytes { buffer in
+            let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                                    space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+            context?.draw(image.cgImage!, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        let left = max(Int(columns.minX), 0), right = min(Int(columns.maxX), width)
+        let columnWidth = max((right - left) / Self.columnCount, 1)
+        rows = (0..<height).map { row in
+            (0..<Self.columnCount).map { column in
+                var sum = 0
+                for x in (left + column * columnWidth)..<min(left + (column + 1) * columnWidth, right) { sum += 255 - Int(pixels[row * width + x]) }
+                return sum
+            }
+        }
+    }
+
+    /// How many points down the rows `band` of this picture moved in `other`: the shift, from 200 up to 200 down,
+    /// that matches them best.
+    func shift(to other: WindowRows, rows band: ClosedRange<Int>) -> Int {
+        var best = (shift: 0, score: Int.max)
+        for shift in -200...200 {
+            var score = 0, count = 0
+            for row in band where row + shift >= 0 && row + shift < other.rows.count && row >= 0 && row < rows.count {
+                score += zip(rows[row], other.rows[row + shift]).reduce(0) { total, pair in total + abs(pair.0 - pair.1) }
+                count += 1
+            }
+            guard count > band.count / 2 else { continue }
+            let mean = score / count
+            if mean < best.score { best = (shift, mean) }
+        }
+        return best.shift
     }
 }
 #endif

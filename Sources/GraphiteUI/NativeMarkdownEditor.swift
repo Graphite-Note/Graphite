@@ -987,8 +987,9 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             return frontmatter.map { entry in NSMaxRange(entry.range) }
         }
 
-        /// Makes an edit through the text view, so it joins the undo history.
-        func perform(_ edit: MarkdownTextEdit, in textView: UITextView) {
+        /// Makes an edit through the text view, so it joins the undo history, and scrolls to the cursor unless
+        /// `revealsSelection` is false.
+        func perform(_ edit: MarkdownTextEdit, in textView: UITextView, revealsSelection: Bool = true) {
             let length = textView.textStorage.length
             guard NSMaxRange(edit.range) <= length else { return }
             if edit.range.length > 0 || !edit.replacement.isEmpty {
@@ -998,7 +999,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             }
             if NSMaxRange(edit.selectionAfter) <= textView.textStorage.length { textView.selectedRange = edit.selectionAfter }
             if textState.cachesDescribeOldText || session.text != textView.text { textViewDidChange(textView) }
-            keepSelectionVisible(in: textView)
+            if revealsSelection { keepSelectionVisible(in: textView) }
             textView.setNeedsLayout()
         }
 

@@ -24,6 +24,8 @@ final class TouchBlockHandles: NSObject, UIGestureRecognizerDelegate, @preconcur
     var noteState: () -> (source: NSString, revision: Int)? = { nil }
     /// Makes an edit as one step Undo takes back; set by the coordinator.
     var perform: (MarkdownTextEdit) -> Void = { _ in }
+    /// Makes an edit as `perform` does without scrolling to the cursor, so a dropped embed stays where it was let go.
+    var performInPlace: (MarkdownTextEdit) -> Void = { _ in }
 
     private weak var textView: UITextView?
     private(set) var pressRecognizer: UILongPressGestureRecognizer?
@@ -282,6 +284,10 @@ extension NativeMarkdownEditor.Coordinator {
         blockHandles.perform = { [weak self, weak textView] edit in
             guard let self, let textView else { return }
             self.perform(edit, in: textView)
+        }
+        blockHandles.performInPlace = { [weak self, weak textView] edit in
+            guard let self, let textView else { return }
+            self.perform(edit, in: textView, revealsSelection: false)
         }
         blockHandles.attach(to: textView)
         embedMoving.attach(to: textView)

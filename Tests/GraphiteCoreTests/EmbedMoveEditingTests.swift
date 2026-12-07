@@ -199,6 +199,28 @@ final class EmbedMoveEditingTests: XCTestCase {
                                                           in: BlockHandleEditing.blocks(in: top), text: top as NSString))
     }
 
+    /// The line a drop keeps in place counts from the moved embed's first line, wherever the move put it.
+    func testTheMovedLineStartIsTheEmbedsFirstLineAfterEveryKindOfMove() throws {
+        let text = "Intro.\n\n![[a.png|300]]\n\nMiddle.\n\n![[b.png]]\n\n```base\nviews:\n  - type: table\n```\n\n- one\n- two\n\nLast.\n"
+        func linesFromStart(_ moved: MovedEmbed, _ edit: MarkdownTextEdit?) throws -> String {
+            let edit = try XCTUnwrap(edit)
+            let start = EmbedMoveEditing.movedLineStart(of: moved, after: edit, in: text as NSString)
+            return (try applying(edit, to: text) as NSString).substring(from: start)
+        }
+        let picture = MovedEmbed.block(try block(at: "![[a.png", in: text))
+        func moving(_ moved: MovedEmbed, before marker: String) throws -> MarkdownTextEdit? {
+            EmbedMoveEditing.moving(moved, to: try place(before: marker, of: moved, in: text), in: text as NSString)
+        }
+        XCTAssertTrue(try linesFromStart(picture, moving(picture, before: "Last")).hasPrefix("![[a.png|300]]\n\nLast."), "Down between blocks.")
+        XCTAssertTrue(try linesFromStart(picture, moving(picture, before: "- two")).hasPrefix("- ![[a.png|300]]\n- two"), "Into a list.")
+        XCTAssertEqual(try linesFromStart(picture, moving(picture, before: "")), "![[a.png|300]]\n", "At the end of the note.")
+        let base = MovedEmbed.block(try block(at: "```base", in: text))
+        XCTAssertTrue(try linesFromStart(base, moving(base, before: "Intro")).hasPrefix("```base\nviews:\n  - type: table\n```\n\nIntro."),
+                      "A base's fenced lines up to the top: its first line.")
+        let joined = EmbedMoveEditing.placing(picture, beside: range(of: "![[b.png]]", in: text), on: .left, in: text as NSString)
+        XCTAssertTrue(try linesFromStart(picture, joined).hasPrefix("![[a.png|300]] ![[b.png]]\n"), "Beside a picture: the joined row's line.")
+    }
+
     func testWindowsLineEndingsAreKept() throws {
         let text = "One.\r\n\r\n![[a.png]]\r\n\r\n- x\r\n- y\r\n"
         let moved = MovedEmbed.block(try block(at: "![[a.png", in: text))
