@@ -6,8 +6,8 @@
  *              from the note as it is now, and opening the section from the page.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/11/2026
+ * Version: 0.2
+ * Date: 07/12/2026
  */
 
 import Foundation
@@ -33,9 +33,8 @@ extension WorkspaceModel {
         guard let notePath = await notePath(of: link), let noteText = await currentText(of: notePath) else {
             throw SectionLinkError.noteNotInVault(link.note)
         }
-        let imageData = try await sectionPictureData(for: link, notePath: notePath, noteText: noteText)
-        let pixelWidth = PictureNaturalSize.measure(ofImageData: imageData)?.shownPixelSize.width ?? 0
-        return PreparedSectionPicture(imageData: imageData, widthInPoints: CGFloat(pixelWidth) / SectionPictureRendering.pixelsPerPoint, address: address,
+        let picture = try await sectionPicture(for: link, notePath: notePath, noteText: noteText)
+        return PreparedSectionPicture(imageData: picture.imageData, widthInPoints: picture.widthInPoints, address: address,
                                       textDigest: SectionLink.textDigest(of: link.sectionText(inNoteText: noteText)))
     }
 
@@ -48,7 +47,7 @@ extension WorkspaceModel {
 
     /// The section's picture, drawn from the note's text as it is now, unsaved changes
     /// included. A section the note no longer has is drawn as Obsidian's message for it.
-    private func sectionPictureData(for link: SectionLink, notePath: VaultPath, noteText: String) async throws -> Data {
+    private func sectionPicture(for link: SectionLink, notePath: VaultPath, noteText: String) async throws -> SectionPicture {
         guard let vault = ReadingVault(folderAccess?.root, index, store: store) else {
             throw SectionLinkError.noteNotInVault(link.note)
         }
@@ -57,7 +56,7 @@ extension WorkspaceModel {
         configuration.colorsEnabled = preferences.isEnabled(.colors)
         configuration.paletteHexByName = preferences.colorPaletteHexByName
         let appearance = NotePDFAppearance(typography: noteTypography, codeColorTheme: preferences.codeColorTheme, accent: preferences.accentColor)
-        return try await SectionPictureRendering.pictureData(of: SectionPictureSource(link: link, notePath: notePath, noteText: noteText, vault: vault,
+        return try await SectionPictureRendering.picture(of: SectionPictureSource(link: link, notePath: notePath, noteText: noteText, vault: vault,
                                                                                       readingConfiguration: configuration, appearance: appearance))
     }
 

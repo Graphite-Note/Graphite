@@ -3,11 +3,12 @@
  * --------------------------------
  * Layer: Tests
  * Description: A note exported to PDF, read back with PDFKit: its text on pages that never cut or repeat a line,
- *              headings kept with their text, the outline, title and links, light colours, and the note untouched.
+ *              headings kept with their text, the outline, title and links, light colours, and the note untouched; and
+ *              a section drawn whole on one page as tall as it, for its picture.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/10/2026
+ * Version: 0.2
+ * Date: 07/12/2026
  */
 
 import XCTest
@@ -194,9 +195,43 @@ final class NotePDFRendererTests: XCTestCase {
         let text = "# Screenshots\n\nBefore the pictures.\n\n" + names.map { name in "![[\(name)|180]]" }.joined(separator: " ") + "\n\nAfter.\n"
         let sectionPDF = try await NotePDFRenderer(source: try source(text), options: SectionPictureRendering.options).render(pageLimit: 1) { _ in }
         let firstPage = try XCTUnwrap(PDFDocument(data: sectionPDF.data)?.page(at: 0))
-        let picture = try XCTUnwrap(SectionPictureRendering.croppedPicture(of: firstPage))
-        let pictureHeight = CGFloat(picture.height) / SectionPictureRendering.pixelsPerPoint
-        XCTAssertGreaterThan(pictureHeight, 250, "The dropped section shows its first row of pictures below its text, not only the text")
+        let picture = try XCTUnwrap(SectionPictureRendering.croppedPicture(of: firstPage, pixelsPerPoint: 3))
+        XCTAssertGreaterThan(CGFloat(picture.height) / 3, 250, "The first page shows the first row of pictures below the text, not only the text")
+    }
+
+    /// A section of a line of seven screenshots and seven full-width photos under it, as reported: its picture
+    /// showed only what the first A5 page held. It is now drawn on one page as tall as the whole section, with
+    /// nothing cut between pages, and with fewer pixels per point when it would hold too many (HUNT-409).
+    func testASectionIsDrawnWholeOnOnePageAsTallAsIt() async throws {
+        let screenshots = (1...7).map { number in "Screenshot \(number).png" }
+        let photos = (1...7).map { number in "Photo \(number).png" }
+        for (offset, name) in screenshots.enumerated() { try writePhoto(name, width: 300, height: 650, hue: CGFloat(offset) / 7) }
+        for (offset, name) in photos.enumerated() { try writePhoto(name, width: 800, height: 600, hue: CGFloat(offset) / 7) }
+        let text = "# Trip\n\nBefore the pictures.\n\n" + screenshots.map { name in "![[\(name)|180]]" }.joined(separator: " ")
+            + "\n\n" + photos.map { name in "![[\(name)]]" }.joined(separator: "\n") + "\n\nThe end of the section.\n"
+        let options = SectionPictureRendering.options
+        let pdf = try await NotePDFRenderer(source: try source(text), options: options).renderOnOnePage { _ in }
+        let document = try XCTUnwrap(PDFDocument(data: pdf.data))
+        XCTAssertEqual(document.pageCount, 1)
+        let page = try XCTUnwrap(document.page(at: 0))
+        let pageBox = page.bounds(for: .mediaBox)
+        XCTAssertEqual(pageBox.width, options.pagePointSize.width, accuracy: 0.5, "An A5 page's width")
+        XCTAssertGreaterThan(pageBox.height, options.pagePointSize.height * 3, "As tall as seven photos, several A5 pages")
+        let first = try XCTUnwrap(document.findString("Before the pictures.", withOptions: []).first).bounds(for: page)
+        let last = try XCTUnwrap(document.findString("The end of the section.", withOptions: []).first).bounds(for: page)
+        XCTAssertGreaterThan(first.minY, last.maxY, "The section's first line above its last, on the same page")
+        XCTAssertGreaterThan(last.minY, 0, "The last line is on the page")
+        XCTAssertLessThan(last.minY, options.contentRect.minY + 40, "The page ends below the last line, without a blank page's worth of paper")
+
+        let pixelsPerPoint = SectionPictureRendering.pixelsPerPoint(ofPageSize: pageBox.size)
+        XCTAssertLessThanOrEqual(pageBox.width * pageBox.height * pixelsPerPoint * pixelsPerPoint, SectionPictureRendering.maximumPixelCount + 1)
+        let picture = try XCTUnwrap(SectionPictureRendering.croppedPicture(of: page, pixelsPerPoint: pixelsPerPoint))
+        XCTAssertEqual(CGFloat(picture.width) / pixelsPerPoint, options.pagePointSize.width, accuracy: 1)
+        XCTAssertGreaterThan(CGFloat(picture.height) / pixelsPerPoint, pageBox.height - 2 * options.margins.points - 1, "The picture holds the whole section")
+        // A picture for a person to look at, when `GRAPHITE_SNAPSHOT_DIRECTORY` names a folder.
+        if let directory = ProcessInfo.processInfo.environment["GRAPHITE_SNAPSHOT_DIRECTORY"] {
+            try ImageEncoding.pngData(from: picture).write(to: URL(fileURLWithPath: directory).appendingPathComponent("section-whole-trip.png"))
+        }
     }
 
     /// A picture whose rows of pixels all differ, as a photo's do: rows that repeat read as a gap between lines.

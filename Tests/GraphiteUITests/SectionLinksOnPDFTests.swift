@@ -5,11 +5,11 @@
  * Description: Sections of notes placed on PDF pages through the workspace: the picture drawn from the note, a section
  *              dropped where it landed with the link the file keeps, the picture drawn again when the note changes,
  *              the block a drag names given its identifier, a reading view's heading handed over while the main thread
- *              waits, and the link opening the section beside the PDF.
+ *              waits, the link opening the section beside the PDF, and a long section placed whole, smaller, on the page.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 27/11/2026
+ * Version: 0.4
+ * Date: 07/12/2026
  */
 
 #if os(macOS)
@@ -118,6 +118,44 @@ final class SectionLinksOnPDFTests: XCTestCase {
         XCTAssertGreaterThan(after.bounds.height, before.bounds.height, "The taller section's picture is taller.")
         XCTAssertEqual(page.annotations.filter { annotation in annotation.type == "Link" }.map(\.bounds), [after.annotationBounds],
                        "The link follows the picture.")
+    }
+
+    /// A section longer than a page is drawn whole and placed smaller, wholly on the page, where it showed only
+    /// its first A5 page; grown longer, it is drawn again narrower rather than running past the page's foot (HUNT-409).
+    func testALongSectionIsPlacedWholeAndSmallerToFitThePage() async throws {
+        let (workspace, vault, session) = try await workspaceWithNoteAndPDF()
+        let paragraphs = (1...60).map { number in "Paragraph \(number) of the long section, with enough words to fill a line or two." }
+        let longNote = "# Lecture 1\n\n## Entropy\n\n" + paragraphs.joined(separator: "\n\n") + "\n\n## Second law\n\nShort.\n"
+        try longNote.write(to: vault.appendingPathComponent("Lecture 1.md"), atomically: true, encoding: .utf8)
+        let sectionActions = actions(of: workspace)
+        let link = SectionLink(note: "Lecture 1", subpath: "Entropy")
+        let prepared = try await workspace.preparedSectionPicture(for: link)
+        let size = try XCTUnwrap(PictureNaturalSize.measure(ofImageData: prepared.imageData)?.shownPixelSize)
+        XCTAssertEqual(prepared.widthInPoints, 420, accuracy: 1, "An A5 page's width, whatever its pixels per point")
+        XCTAssertGreaterThan(size.height / size.width * 420, 595 * 2, "Drawn whole: taller than two A5 pages, not cut at the first")
+
+        // Dropped near the page's foot.
+        let page = try XCTUnwrap(session.document.page(at: 0))
+        let cropBox = page.bounds(for: .cropBox)
+        var location = try dropLocation(in: session)
+        location = PDFDropLocation(pageIndex: 0, shownPage: location.shownPage, pagePoint: CGPoint(x: cropBox.midX, y: cropBox.minY + 40))
+        let placed = await session.placeDroppedSectionLink(link, actions: sectionActions, at: location)
+        XCTAssertTrue(placed)
+        let picture = try XCTUnwrap(session.pictures(on: page).first)
+        XCTAssertEqual(picture.bounds.height, cropBox.height * PDFSession.maximumPictureHeightFraction, accuracy: 1, "Made smaller to 90% of the page")
+        XCTAssertEqual(picture.bounds.width / picture.bounds.height, size.width / size.height, accuracy: 0.01, "In its own proportions")
+        XCTAssertTrue(cropBox.insetBy(dx: -0.5, dy: -0.5).contains(picture.bounds), "Wholly on the page: \(picture.bounds)")
+
+        // Made shorter by hand, then grown: drawn again at most 90% of the page tall and on it.
+        try session.movePicture(PDFPictureSelection(pictureName: picture.name, page: try XCTUnwrap(session.selectedPicture?.page)),
+                                to: CGRect(x: picture.bounds.minX, y: cropBox.minY + 300, width: picture.bounds.width / 2, height: picture.bounds.height / 2))
+        try (longNote.replacingOccurrences(of: "## Second law", with: paragraphs.joined(separator: "\n\n") + "\n\n## Second law"))
+            .write(to: vault.appendingPathComponent("Lecture 1.md"), atomically: true, encoding: .utf8)
+        let refreshed = await session.refreshSectionPictures(onPages: [0], actions: sectionActions)
+        XCTAssertEqual(refreshed, 1)
+        let grown = try XCTUnwrap(session.pictures(on: page).first)
+        XCTAssertLessThanOrEqual(grown.bounds.height, cropBox.height * PDFSession.maximumPictureHeightFraction + 1, "\(grown.bounds)")
+        XCTAssertGreaterThanOrEqual(grown.bounds.minY, cropBox.minY - 0.5, "Not past the page's foot: \(grown.bounds)")
     }
 
     func testRenamingANoteRelinksAClosedPDFThatShowsItsSection() async throws {

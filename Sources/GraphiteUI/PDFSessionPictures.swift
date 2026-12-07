@@ -5,8 +5,8 @@
  * Description: The picture of a PDF page that is selected for moving, resizing or removing.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 21/11/2026
+ * Version: 0.12
+ * Date: 07/12/2026
  */
 import Foundation
 import PDFKit
@@ -28,6 +28,9 @@ struct PDFPictureSelection: Equatable {
 extension PDFSession {
     /// A new picture is this wide at most, as a fraction of the page as it is shown.
     static let newPictureWidthFraction = 0.6
+    /// A picture is this tall at most, as a fraction of the page as it is shown, so a long
+    /// section's picture or a tall screenshot is placed smaller, whole, on the page (HUNT-409).
+    static let maximumPictureHeightFraction = 0.9
 
     func pictures(on page: PDFPage) -> [PDFPicture] {
         PDFPageManager.pictures(on: page)
@@ -41,7 +44,9 @@ extension PDFSession {
     ///   - requestedPlacement: Where its middle goes, a page and a point of it in the page's
     ///     coordinates, as where a paste was asked for; the middle of the page in view when nil.
     ///   - preferredWidth: How wide it is shown, in points, when narrower than the 60% of the
-    ///     page a picture is at most, as a pasted image keeps its own size.
+    ///     page a picture is at most, as a pasted image keeps its own size. A picture that would
+    ///     then be taller than 90% of the page is made smaller to that height and moved wholly
+    ///     onto the page.
     ///
     /// - Parameter sectionLinkAddress: For the picture of a note's section, the section's address,
     ///   which the page links to over the picture (`PDFPicture.sectionLinkAddress`).
@@ -64,13 +69,16 @@ extension PDFSession {
         // The page may have changed while the image was prepared.
         guard page.document === document, document.index(for: page) != NSNotFound else { throw GraphiteError.invalidFile("Page no longer exists.") }
         let shownWidth = min(shownPictureWidth, preferredWidth ?? .infinity)
-        let shownSize = CGSize(width: shownWidth, height: shownWidth * prepared.pixelSize.height / max(prepared.pixelSize.width, 1))
+        let shownPageHeight = isSideways ? cropBox.width : cropBox.height
+        let shownSize = Self.shownSize(ofPixelSize: prepared.pixelSize, width: shownWidth, maximumHeight: shownPageHeight * Self.maximumPictureHeightFraction)
+        let isMadeSmallerToFit = shownSize.width < shownWidth
         guard Double(shownSize.height) <= DrawingLimits.maximumCanvasHeight else { throw GraphiteError.oversized("This image is too tall to place on a page.") }
         let sizeOnPage = isSideways ? CGSize(width: shownSize.height, height: shownSize.width) : shownSize
         let center = placement?.pageIndex == document.index(for: page) ? placement?.center : nil
         let middle = center ?? CGPoint(x: cropBox.midX, y: cropBox.midY)
-        let bounds = Self.keepingCenter(of: CGRect(x: middle.x - sizeOnPage.width / 2, y: middle.y - sizeOnPage.height / 2,
-                                                   width: sizeOnPage.width, height: sizeOnPage.height), inside: cropBox)
+        let centered = Self.keepingCenter(of: CGRect(x: middle.x - sizeOnPage.width / 2, y: middle.y - sizeOnPage.height / 2,
+                                                     width: sizeOnPage.width, height: sizeOnPage.height), inside: cropBox)
+        let bounds = isMadeSmallerToFit ? Self.keepingInside(centered, pageBox: cropBox) : centered
         let picture = PDFPicture(imageData: prepared.imageData, bounds: bounds.integral, quarterTurns: quarterTurns, sectionLinkAddress: sectionLinkAddress,
                                  sectionTextDigest: sectionTextDigest)
         let historyPage = historyPage(for: page)
@@ -251,6 +259,25 @@ extension PDFSession {
 
     /// The rectangle moved so its middle is on the page: a picture can hang over an edge
     /// but cannot be lost beside the page.
+    /// A picture `width` wide in the proportions of `pixelSize`, made smaller, in the same
+    /// proportions, where it would be taller than `maximumHeight`.
+    static func shownSize(ofPixelSize pixelSize: CGSize, width: CGFloat, maximumHeight: CGFloat) -> CGSize {
+        let height = width * pixelSize.height / max(pixelSize.width, 1)
+        guard height > maximumHeight, maximumHeight > 0 else { return CGSize(width: width, height: height) }
+        return CGSize(width: width * maximumHeight / height, height: maximumHeight)
+    }
+
+    /// The rectangle moved as little as puts it wholly inside the page, along each side it is
+    /// no longer than the page.
+    static func keepingInside(_ rectangle: CGRect, pageBox: CGRect) -> CGRect {
+        func origin(_ start: CGFloat, length: CGFloat, from lowest: CGFloat, to highest: CGFloat) -> CGFloat {
+            length > highest - lowest ? start : min(max(start, lowest), highest - length)
+        }
+        return CGRect(x: origin(rectangle.minX, length: rectangle.width, from: pageBox.minX, to: pageBox.maxX),
+                      y: origin(rectangle.minY, length: rectangle.height, from: pageBox.minY, to: pageBox.maxY),
+                      width: rectangle.width, height: rectangle.height)
+    }
+
     static func keepingCenter(of rectangle: CGRect, inside pageBox: CGRect) -> CGRect {
         let centerX = min(max(rectangle.midX, pageBox.minX), pageBox.maxX), centerY = min(max(rectangle.midY, pageBox.minY), pageBox.maxY)
         return CGRect(x: centerX - rectangle.width / 2, y: centerY - rectangle.height / 2, width: rectangle.width, height: rectangle.height)

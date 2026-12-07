@@ -6,8 +6,8 @@
  *              view, or a note changes while it is in view, a section whose text changed is drawn again.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/11/2026
+ * Version: 0.2
+ * Date: 07/12/2026
  */
 
 import SwiftUI
@@ -18,7 +18,8 @@ import GraphiteApple
 extension PDFSession {
     /// Draws again the section pictures of these pages whose section's text changed since
     /// they were drawn (`PDFPicture.sectionTextDigest`), keeping each picture's width, top
-    /// edge and place in the stacking order. Not a step of the history: nobody changed the
+    /// edge and place in the stacking order. A section grown taller than 90% of the page is
+    /// made narrower to that height, and one that would run past the page's foot moves up. Not a step of the history: nobody changed the
     /// PDF by hand, and a picture an undo puts back is drawn again in turn.
     ///
     /// - Returns: How many pictures were drawn again.
@@ -39,8 +40,12 @@ extension PDFSession {
                 var refreshed = current
                 refreshed.imageData = prepared.imageData
                 refreshed.sectionTextDigest = prepared.textDigest
-                let height = current.bounds.width * size.height / size.width
-                refreshed.bounds = CGRect(x: current.bounds.minX, y: current.bounds.maxY - height, width: current.bounds.width, height: height)
+                let cropBox = page.bounds(for: .cropBox)
+                let shownSize = Self.shownSize(ofPixelSize: size, width: current.bounds.width,
+                                               maximumHeight: cropBox.height * Self.maximumPictureHeightFraction)
+                let top = current.bounds.maxY
+                let bottom = shownSize.height <= cropBox.height ? max(top - shownSize.height, cropBox.minY) : top - shownSize.height
+                refreshed.bounds = CGRect(x: current.bounds.minX, y: bottom, width: shownSize.width, height: shownSize.height)
                 do {
                     try apply(.replacePicture(current.reference(onPageAt: currentIndex), with: refreshed))
                     NotificationCenter.default.post(name: PDFSession.picturesDidChange, object: self)

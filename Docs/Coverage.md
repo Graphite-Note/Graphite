@@ -19,6 +19,7 @@ Last updated: 2026-12-04.
   `testApplePencilGesturesSwitchTheBarsToolsAndOpenItsPaletteAtTheTip`: the arcs around the tip, only the items hit, closed
   by a choice, by a touch off the items and by a second squeeze, around the place last seen, and below the bar when no
   page has seen the Pencil. Its screenshot of the arcs was looked at.
+- **HUNT-409, a dropped section drawn whole:** `NotePDFRendererTests.testASectionIsDrawnWholeOnOnePageAsTallAsIt` (seven screenshots side by side and seven full-width photos on one page, the last line on it, the picture's pixels bounded) and `SectionLinksOnPDFTests.testALongSectionIsPlacedWholeAndSmallerToFitThePage` (drawn taller than two A5 pages, placed at 90% of the page's height wholly on it, redrawn taller without running past its foot). Not checked on a device.
 - **HUNT-408, pictures in a dropped section:** `NotePageFlowTests.testATextTallerThanAPageStartsInTheRoomLeftWhenAGapFitsThere`
   and `testABlockThatFitsAPageIsNotCutToFillTheRoomLeft`, `NotePDFRendererTests.testALineOfPicturesTallerThanAPageStartsBelowTheTextBeforeIt`
   (both fail without the change: the dropped section showed only its heading and text). Pictures of the section and of

@@ -4,11 +4,12 @@
  * Layer: UI
  * Description: Draws a note into a PDF as its reading view shows it: builds its blocks off the main actor,
  *              measures each at the page's layout width, lays them out on pages with NotePageFlow, and draws them
- *              into a PDF context page by page, their text kept as text.
+ *              into a PDF context page by page, their text kept as text; or, for a picture of it, on one page as tall
+ *              as the note.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/10/2026
+ * Version: 0.2
+ * Date: 07/12/2026
  */
 
 import SwiftUI
@@ -45,6 +46,8 @@ final class NotePDFRenderer {
     private var measuredHeights: [UnitRun: CGFloat] = [:]
     /// Pages of embedded PDFs, read once per block on the main actor that draws them.
     private var embeddedPages: [Int: PDFPage] = [:]
+    /// The height of the pages drawn, in points: the paper's, or the note's for one page as tall as it.
+    private var pagePointHeight: CGFloat
 
     /// A block drawn with a run of its parts.
     private struct UnitRun: Hashable {
@@ -68,6 +71,13 @@ final class NotePDFRenderer {
     init(source: NotePDFSource, options: NotePDFOptions) {
         self.source = source
         self.options = options
+        pagePointHeight = options.pagePointSize.height
+    }
+
+    /// The note on one page as tall as it, at the paper's width and margins, for a picture of
+    /// it: no block is cut or scaled to fit a page.
+    func renderOnOnePage(reportProgress: (Double) -> Void) async throws -> NotePDF {
+        try await render(pageLimit: nil, isOnOnePage: true, reportProgress: reportProgress)
     }
 
     /// The note as a PDF. Cancelling the task stops it between blocks and leaves nothing behind.
@@ -75,6 +85,10 @@ final class NotePDFRenderer {
     ///   - pageLimit: Stops after this many pages, for a preview; nil prints the whole note.
     ///   - reportProgress: Called with the fraction done, from 0 to 1.
     func render(pageLimit: Int? = nil, reportProgress: (Double) -> Void) async throws -> NotePDF {
+        try await render(pageLimit: pageLimit, isOnOnePage: false, reportProgress: reportProgress)
+    }
+
+    private func render(pageLimit: Int?, isOnOnePage: Bool, reportProgress: (Double) -> Void) async throws -> NotePDF {
         reportProgress(0)
         let build = try await source.vault.build(source.text, note: source.path, configuration: printingConfiguration)
         try Task.checkCancellation()
@@ -82,7 +96,13 @@ final class NotePDFRenderer {
                                              layoutWidth: options.layoutWidth)
         try Task.checkCancellation()
         let flowBlocks = try await measuredFlowBlocks(pageLimit: pageLimit) { fraction in reportProgress(0.1 + 0.4 * fraction) }
-        let allPlacements = await NotePageFlow.placements(of: flowBlocks, pageHeight: Double(options.layoutPageHeight), measurements: measurements)
+        // One page holds every block with room to spare: their heights and the room between them.
+        let pageHeight = isOnOnePage ? Double(await measuredTotalHeight(of: flowBlocks)) + 1 : Double(options.layoutPageHeight)
+        let allPlacements = await NotePageFlow.placements(of: flowBlocks, pageHeight: pageHeight, measurements: measurements)
+        if isOnOnePage {
+            let textHeight = allPlacements.map { placement in placement.top + placement.height }.max() ?? 0
+            pagePointHeight = options.pagePointSize.height - options.contentRect.height + CGFloat(textHeight) * options.layoutScale
+        }
         let placements = pageLimit.map { limit in allPlacements.filter { placement in placement.pageIndex < limit } } ?? allPlacements
         let drawing = try await draw(placements) { fraction in reportProgress(0.5 + 0.45 * fraction) }
         let data = try await NotePDFFinishing.finished(drawing.data, title: source.title, headings: drawing.headings, linkAreas: drawing.linkAreas)
@@ -124,6 +144,15 @@ final class NotePDFRenderer {
             try Task.checkCancellation()
         }
         return flowBlocks
+    }
+
+    /// Every block's whole height and the room before it, in layout points.
+    private func measuredTotalHeight(of flowBlocks: [NotePageFlow.Block]) async -> CGFloat {
+        var total: CGFloat = 0
+        for (blockIndex, block) in flowBlocks.enumerated() {
+            total += await height(of: blockIndex, units: 0..<block.unitCount) + CGFloat(block.spacingBefore)
+        }
+        return total
     }
 
     /// The reading view's room between blocks.
@@ -206,7 +235,7 @@ final class NotePDFRenderer {
 
     private func draw(_ placements: [NotePageFlow.Placement], reportProgress: (Double) -> Void) async throws -> Drawing {
         let data = NSMutableData()
-        var mediaBox = CGRect(origin: .zero, size: options.pagePointSize)
+        var mediaBox = CGRect(origin: .zero, size: CGSize(width: options.pagePointSize.width, height: pagePointHeight))
         let documentInformation = [kCGPDFContextTitle as String: source.title, kCGPDFContextCreator as String: "Graphite"] as CFDictionary
         guard let consumer = CGDataConsumer(data: data as CFMutableData),
               let context = CGContext(consumer: consumer, mediaBox: &mediaBox, documentInformation) else {
@@ -247,7 +276,7 @@ final class NotePDFRenderer {
         let contentRect = options.contentRect
         let top = contentRect.minY + placement.top * options.layoutScale
         let height = placement.height * options.layoutScale
-        return CGRect(x: contentRect.minX, y: options.pagePointSize.height - top - height, width: contentRect.width, height: height)
+        return CGRect(x: contentRect.minX, y: pagePointHeight - top - height, width: contentRect.width, height: height)
     }
 
     private func draw(_ placement: NotePageFlow.Placement, in context: CGContext) async {

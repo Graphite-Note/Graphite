@@ -2,12 +2,13 @@
  * File: SectionPictureRendering.swift
  * -----------------------------------
  * Layer: UI
- * Description: The picture of a note's section placed on a PDF page: the section drawn as the reading view draws it,
- *              on paper, through the note's PDF renderer, cut to its text and kept as a PNG.
+ * Description: The picture of a note's section placed on a PDF page: the whole section drawn as the reading view
+ *              draws it, on one page of paper as tall as it, through the note's PDF renderer, cut to its text and kept
+ *              as a PNG.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/11/2026
+ * Version: 0.2
+ * Date: 07/12/2026
  */
 
 import Foundation
@@ -28,13 +29,24 @@ struct SectionPictureSource {
     let appearance: NotePDFAppearance
 }
 
+/// A section's picture and how wide it is drawn, in points of paper.
+struct SectionPicture {
+    let imageData: Data
+    let widthInPoints: CGFloat
+}
+
 /// Draws a section of a note as a picture for a PDF page. The section is laid out by the
-/// note's PDF renderer on an A5 page with small margins, so its text is about the size of a
-/// page's own; only its first page is kept, as a preview, cut below its last line.
+/// note's PDF renderer at an A5 page's width with small margins, so its text is about the
+/// size of a page's own, on one page as tall as the whole section, cut below its last line.
+/// Until 2026-12-07 only its first A5 page was kept, which left out what followed (HUNT-409).
 @MainActor
 enum SectionPictureRendering {
     /// Pixels per point of paper: text stays sharp with the page zoomed to three times.
-    static let pixelsPerPoint: CGFloat = 3
+    static let largestPixelsPerPoint: CGFloat = 3
+    /// The most pixels a section's picture is drawn with: a long section is drawn with fewer
+    /// per point, which keeps its memory bounded (64 MB while it is drawn); it is shown smaller
+    /// on the page anyway (`PDFSession.maximumPictureHeightFraction`).
+    static let maximumPixelCount: CGFloat = 16_000_000
     /// Paper kept below the last line and above the first, in points.
     static let paddingPoints: CGFloat = 12
     /// The frame drawn around the picture, so it reads as a card linked to the note on a white
@@ -53,22 +65,27 @@ enum SectionPictureRendering {
 
     /// The section's picture as PNG data. A section the note no longer has is drawn as
     /// Obsidian's message for it, so the page says so instead of showing an old picture.
-    static func pictureData(of source: SectionPictureSource) async throws -> Data {
+    static func picture(of source: SectionPictureSource) async throws -> SectionPicture {
         let markdown = source.link.sectionText(inNoteText: source.noteText)
             // The section's name in code, so its `#` does not read as a tag.
             ?? "> Unable to find section `#\(source.link.subpath ?? "")` in \(source.notePath.stem)"
         let pdfSource = NotePDFSource(text: markdown, path: source.notePath, vault: source.vault, readingConfiguration: source.readingConfiguration,
                                       title: source.link.title, appearance: source.appearance)
-        let pdf = try await NotePDFRenderer(source: pdfSource, options: options).render(pageLimit: 1) { _ in }
-        guard let page = PDFDocument(data: pdf.data)?.page(at: 0), let image = croppedPicture(of: page) else {
-            throw SectionLinkError.notDrawn
-        }
-        return try ImageEncoding.pngData(from: image)
+        let pdf = try await NotePDFRenderer(source: pdfSource, options: options).renderOnOnePage { _ in }
+        guard let page = PDFDocument(data: pdf.data)?.page(at: 0) else { throw SectionLinkError.notDrawn }
+        let density = pixelsPerPoint(ofPageSize: page.bounds(for: .mediaBox).size)
+        guard let image = croppedPicture(of: page, pixelsPerPoint: density) else { throw SectionLinkError.notDrawn }
+        return SectionPicture(imageData: try ImageEncoding.pngData(from: image), widthInPoints: CGFloat(image.width) / density)
+    }
+
+    /// `largestPixelsPerPoint`, or fewer for a page that would have more than `maximumPixelCount`.
+    static func pixelsPerPoint(ofPageSize size: CGSize) -> CGFloat {
+        min(largestPixelsPerPoint, (maximumPixelCount / max(size.width * size.height, 1)).squareRoot())
     }
 
     /// The page drawn on white at `pixelsPerPoint`, cut to the rows that hold something, with
     /// `paddingPoints` of paper above and below.
-    static func croppedPicture(of page: PDFPage) -> CGImage? {
+    static func croppedPicture(of page: PDFPage, pixelsPerPoint: CGFloat) -> CGImage? {
         let pageBox = page.bounds(for: .mediaBox)
         let width = Int((pageBox.width * pixelsPerPoint).rounded())
         let height = Int((pageBox.height * pixelsPerPoint).rounded())
@@ -86,11 +103,11 @@ enum SectionPictureRendering {
         let top = max(rows.lowerBound - padding, 0)
         let bottom = min(rows.upperBound + padding, height)
         guard let cropped = image.cropping(to: CGRect(x: 0, y: top, width: width, height: bottom - top)) else { return nil }
-        return framed(cropped, colorSpace: colorSpace)
+        return framed(cropped, pixelsPerPoint: pixelsPerPoint, colorSpace: colorSpace)
     }
 
     /// The picture with a thin grey frame along its edges.
-    private static func framed(_ image: CGImage, colorSpace: CGColorSpace) -> CGImage? {
+    private static func framed(_ image: CGImage, pixelsPerPoint: CGFloat, colorSpace: CGColorSpace) -> CGImage? {
         guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
                                       space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
