@@ -19,6 +19,10 @@ Last updated: 2026-12-04.
   `testApplePencilGesturesSwitchTheBarsToolsAndOpenItsPaletteAtTheTip`: the arcs around the tip, only the items hit, closed
   by a choice, by a touch off the items and by a second squeeze, around the place last seen, and below the bar when no
   page has seen the Pencil. Its screenshot of the arcs was looked at.
+- **HUNT-408, pictures in a dropped section:** `NotePageFlowTests.testATextTallerThanAPageStartsInTheRoomLeftWhenAGapFitsThere`
+  and `testABlockThatFitsAPageIsNotCutToFillTheRoomLeft`, `NotePDFRendererTests.testALineOfPicturesTallerThanAPageStartsBelowTheTextBeforeIt`
+  (both fail without the change: the dropped section showed only its heading and text). Pictures of the section and of
+  an A5 PDF looked at before and after, drawn from pictures whose rows of pixels differ, as a photo's do.
 - **Not established:** a squeeze, a hover and a left-handed grip with a real Apple Pencil Pro (the simulator cannot
   squeeze), the width popover closing on release (synthesized touches do not move a SwiftUI slider), the freeze reported
   after a size change (not reproduced), and a dropped section checked on a device.

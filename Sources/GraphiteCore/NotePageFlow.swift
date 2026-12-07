@@ -7,8 +7,8 @@
  *              a page cut only where no line is, or scaled to fit for a picture.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/10/2026
+ * Version: 0.2
+ * Date: 07/12/2026
  */
 
 import Foundation
@@ -149,10 +149,29 @@ public enum NotePageFlow {
                 }
             }
             guard isPageEmpty else {
+                if let cut = await lowestCutInRoomLeft(of: blockIndex, remainder, spacing: spacing) {
+                    append(blockIndex, units: remainder.firstUnit..<(remainder.firstUnit + 1), sliceTop: remainder.shownOffset, sliceBottom: cut)
+                    startNewPage()
+                    return Remainder(firstUnit: remainder.firstUnit, shownOffset: cut)
+                }
                 startNewPage()
                 return remainder
             }
             return await placeUnitAloneOnPage(of: blockIndex, remainder)
+        }
+
+        /// Where the next part, when it is taller than a whole page and so is cut whichever page
+        /// it starts on, can first be cut in the room left on this page: its lowest gap that
+        /// fits. Moved to a page of its own, a row of pictures taller than a page left the page
+        /// before it empty, and a section dropped on a page, which shows only its first page,
+        /// showed none of its pictures (HUNT-408). Nil when the part fits a page or no gap fits.
+        nonisolated(nonsending) func lowestCutInRoomLeft(of blockIndex: Int, _ remainder: Remainder, spacing: Double) async -> Double? {
+            let unit = remainder.firstUnit..<(remainder.firstUnit + 1)
+            guard await measurements.height(blockIndex, unit) - remainder.shownOffset > pageHeight else { return nil }
+            let room = availableHeight - spacing
+            return await measurements.cutOffsets(blockIndex, unit).last { offset in
+                offset > remainder.shownOffset && offset <= remainder.shownOffset + room
+            }
         }
 
         /// Alone on a page, the next part is still taller than the page: it is cut where no

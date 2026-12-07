@@ -184,6 +184,32 @@ final class NotePDFRendererTests: XCTestCase {
         XCTAssertLessThan(header.height, paragraph.height * 0.9, "The table is drawn smaller than the text around it")
     }
 
+    /// A line of seven phone screenshots side by side is taller than a page and is cut between its rows of
+    /// pictures. It started on a page of its own, so a section dropped on a notebook page, which shows only the
+    /// first page of the section drawn on an A5 page, showed its heading and none of its pictures, and the first
+    /// page of a PDF was empty below the text (HUNT-408).
+    func testALineOfPicturesTallerThanAPageStartsBelowTheTextBeforeIt() async throws {
+        let names = (1...7).map { number in "Screenshot \(number).png" }
+        for (offset, name) in names.enumerated() { try writePhoto(name, width: 300, height: 650, hue: CGFloat(offset) / 7) }
+        let text = "# Screenshots\n\nBefore the pictures.\n\n" + names.map { name in "![[\(name)|180]]" }.joined(separator: " ") + "\n\nAfter.\n"
+        let sectionPDF = try await NotePDFRenderer(source: try source(text), options: SectionPictureRendering.options).render(pageLimit: 1) { _ in }
+        let firstPage = try XCTUnwrap(PDFDocument(data: sectionPDF.data)?.page(at: 0))
+        let picture = try XCTUnwrap(SectionPictureRendering.croppedPicture(of: firstPage))
+        let pictureHeight = CGFloat(picture.height) / SectionPictureRendering.pixelsPerPoint
+        XCTAssertGreaterThan(pictureHeight, 250, "The dropped section shows its first row of pictures below its text, not only the text")
+    }
+
+    /// A picture whose rows of pixels all differ, as a photo's do: rows that repeat read as a gap between lines.
+    private func writePhoto(_ name: String, width: Int, height: Int, hue: CGFloat) throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        for row in 0..<height {
+            context.setFillColor(CGColor(red: hue, green: 0.3 + 0.4 * CGFloat(row % 97) / 97, blue: 1 - hue, alpha: 1))
+            context.fill(CGRect(x: 0, y: row, width: width, height: 1))
+        }
+        try vault.writeFile(name, data: try ImageEncoding.pngData(from: try XCTUnwrap(context.makeImage())))
+    }
+
     func testThePDFIsLightInDarkModeAndTheNoteIsNotChanged() async throws {
         let notePath = "Signals.md"
         try vault.writeFile(notePath, text: Self.sampleNote)

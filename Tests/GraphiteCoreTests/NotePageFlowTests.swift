@@ -104,6 +104,26 @@ final class NotePageFlowTests: XCTestCase {
         XCTAssertEqual(placements[1].sliceBottom, 450)
     }
 
+    /// A part taller than a page is cut whichever page it starts on, so it starts in the room left after other
+    /// blocks when one of its gaps fits there, as a row of pictures does, rather than leaving that room empty
+    /// (HUNT-408).
+    func testATextTallerThanAPageStartsInTheRoomLeftWhenAGapFitsThere() async {
+        let sizes = Sizes(unitHeights: [[100], [900]], cuts: [[], [250, 380, 600, 800]])
+        let placements = await NotePageFlow.placements(of: [block(), block()], pageHeight: 500, measurements: sizes.measurements)
+        XCTAssertEqual(placements.map(\.pageIndex), [0, 0, 1, 2])
+        XCTAssertEqual(placements.map(\.sliceTop), [0, 0, 380, 800])
+        XCTAssertEqual(placements.map(\.sliceBottom), [100, 380, 800, 900])
+        for placement in placements { XCTAssertLessThanOrEqual(placement.top + placement.height, 500) }
+    }
+
+    /// A block that fits a page of its own is still moved there whole rather than cut.
+    func testABlockThatFitsAPageIsNotCutToFillTheRoomLeft() async {
+        let sizes = Sizes(unitHeights: [[300], [450]], cuts: [[], [100, 200]])
+        let placements = await NotePageFlow.placements(of: [block(), block()], pageHeight: 500, measurements: sizes.measurements)
+        XCTAssertEqual(placements.map(\.pageIndex), [0, 1])
+        XCTAssertEqual(placements.last?.sliceTop, 0)
+    }
+
     func testWithoutAGapTheCutFillsThePage() async {
         let sizes = Sizes(unitHeights: [[1_200]])
         let placements = await NotePageFlow.placements(of: [block()], pageHeight: 500, measurements: sizes.measurements)
