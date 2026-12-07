@@ -2,6 +2,13 @@
 
 ## 1.0.3
 
+### 2026-12-07 21:15
+
+- Fixed [Mac]: Playing a video in a note no longer hangs the app with the spinning cursor.
+- Added [iPad, iPhone, Mac]: A video stored only in iCloud has its own Download button, apart from Play, and a video's menu offers Remove Download, which frees the space on this device and keeps the video in iCloud.
+- Added [iPad, iPhone, Mac]: A video's Open in Full Screen button plays it full screen.
+- Added [iPad, iPhone, Mac]: Settings › Files and Links › Keep Videos in iCloud leaves a vault's videos in iCloud until you play or download one, and Remove All Video Downloads frees every downloaded video at once without deleting any.
+
 ### 2026-12-07 20:25
 
 - Fixed [Mac]: The sidebar opens wide enough for file names, and New Note, the sidebar's options and its toggle no longer hide in the toolbar's » menu.
