@@ -2,6 +2,13 @@
 
 ## 1.0.3
 
+### 2026-12-07 01:43
+
+- Added [iPad]: A squeeze of Apple Pencil Pro opens the tools as arcs around the Pencil's tip, as in Apple Notes, away from the hand and the screen's edges.
+- Fixed: A dropped section and Export to PDF no longer cut off the last columns of a wide table.
+- Fixed [iPad]: The pen's size popover closes when the slider is let go, so the next stroke draws.
+- Fixed [iPad]: The size sample in the popover is as thick as the stroke on screen.
+
 ### 2026-12-05 19:21
 
 - Fixed [iPhone]: A note's text fades out under the bottom bar instead of showing through it.
