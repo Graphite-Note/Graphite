@@ -6,8 +6,8 @@
  *              Photos app shows them, each opening the picture when tapped, in the reading view and in Live Preview.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 06/12/2026
  */
 
 import SwiftUI
@@ -40,6 +40,8 @@ enum PictureGridTileSource {
 /// a picture of its own line does.
 struct PictureGridView: View {
     let pictures: [PictureGridTileSource]
+    /// The room above and below the grid, which finding a tile under a finger counts (`TouchEmbedMoving`).
+    static let verticalPadding: CGFloat = 2
 
     var body: some View {
         PictureGridLayout {
@@ -47,7 +49,7 @@ struct PictureGridView: View {
                 PictureGridTile(source: source)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, Self.verticalPadding)
     }
 }
 

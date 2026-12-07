@@ -6,8 +6,8 @@
  *              Tab", the other side) first in the block's menu when the menu opens on the picture.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/11/2026
+ * Version: 0.2
+ * Date: 06/12/2026
  */
 
 import SwiftUI
@@ -43,6 +43,7 @@ struct RenderedBlockPictureMenu: ViewModifier {
 
     private func install(_ actions: ReadingImageActions?) {
         guard let menuContext else { return }
+        menuContext.drawnPictures = pictures
         guard let actions else {
             menuContext.pictureItemsAtPoint = nil
             return

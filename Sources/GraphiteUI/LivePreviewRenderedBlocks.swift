@@ -5,8 +5,8 @@
  * Description: Live Preview's rendered blocks: their hosted views, heights and the environment they are given.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.32
- * Date: 05/12/2026
+ * Version: 0.33
+ * Date: 06/12/2026
  */
 
 #if canImport(UIKit)
@@ -213,6 +213,9 @@ final class LivePreviewRenderedBlocks {
     /// (`RenderedBlockTableRoom.beside`), so its measured width can be read as the column's.
     private var roomBesideByKey: [LivePreviewBlockKey: CGFloat] = [:]
     private var detachedHosts: DetachedWidgetPool<RenderedBlockHost>
+    /// Readies a block's view as it is made: on the iPhone and the iPad an embed's view becomes the handle that moves
+    /// it (`TouchEmbedMoving`). A view kept off screen keeps what it was given.
+    var prepareNewView: ((RenderedBlockHost, LivePreviewBlockEntry) -> Void)?
     /// The note's properties keep one view while they are edited, so a field being typed
     /// in keeps its state when the frontmatter's key changes; and the key it was built for.
     private var propertiesHost: RenderedBlockHost?
@@ -595,6 +598,7 @@ final class LivePreviewRenderedBlocks {
             host = keptHost
         } else {
             host = RenderedBlockHost.makeRenderedBlockHost(root: makeRootView(entry))
+            prepareNewView?(host, entry)
             keysOfNewViews.insert(entry.key)
         }
         hosts[entry.key] = host
@@ -679,6 +683,7 @@ final class LivePreviewRenderedBlocks {
         keysMadeAheadSinceStill.insert(entry.key)
         megabytesMadeAheadSinceStill += estimatedMegabytes
         let host = RenderedBlockHost.makeRenderedBlockHost(root: makeRootView(entry))
+        prepareNewView?(host, entry)
         keysOfNewViews.insert(entry.key)
         hosts[entry.key] = host
         viewsMadeAhead[entry.key] = estimatedMegabytes
@@ -810,6 +815,11 @@ final class RenderedBlockMenuContext {
     var pointerMoved: ((CGPoint?) -> Void)?
     /// False where a long press belongs to the block's own content, as the phone's Properties rows, which it drags.
     var opensMenuOnLongPress = true
+    /// The pictures the view draws, where a finger lifting one of a row, or letting another go beside one, finds them.
+    var drawnPictures: RenderedBlockPictures?
+    /// Moves the block's embed past the block after it (true) or before it, as VoiceOver's Move Down and Move Up do;
+    /// set on the iPhone and the iPad by `TouchEmbedMoving`.
+    var moveEmbed: ((Bool) -> Void)?
 
     /// Everything the view adds to its menu at `point`.
     func items(at point: CGPoint) -> [RenderedBlockMenuItem] {

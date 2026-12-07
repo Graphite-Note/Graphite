@@ -6,8 +6,8 @@
  *              lines of images.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.56
- * Date: 05/12/2026
+ * Version: 0.57
+ * Date: 06/12/2026
  */
 
 import SwiftUI
@@ -205,12 +205,12 @@ struct LivePreviewWidgetView: View {
         VStack(alignment: .leading, spacing: 0) { content }
         .frame(maxWidth: .infinity, alignment: .leading)
         // The block's view itself carries the "Edit Source" menu (`RenderedBlockEditSourceMenu`).
-        .accessibilityAction(named: "Edit Source", revealSource)
+        .modifier(RenderedBlockAccessibilityActions(block: block, menuContext: menuContext, revealSource: revealSource))
         // The reserved space follows the view's natural height, not the frame it was given.
         .fixedSize(horizontal: false, vertical: true)
         // A table keeps room for its grips and "+" strips as Obsidian's does: above and below
         // it, and beside it in the side margins its block's view reaches into.
-        .padding(.vertical, RenderedBlockTableRoom.aboveAndBelow(block) ?? 4)
+        .padding(.vertical, RenderedBlockTableRoom.aboveAndBelow(block) ?? RenderedBlockTableRoom.aroundOtherBlocks)
         .padding(.horizontal, RenderedBlockTableRoom.beside(block))
         // While an embed inside is loading, its placeholder's height is not reported: it
         // would replace the block's remembered height, so the text below would jump up

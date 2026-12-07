@@ -312,6 +312,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         let tapInput = TapInputTracker(isPhone: UIDevice.current.userInterfaceIdiom == .phone)
         /// The handle a finger's long press in the margin lifts (`TouchBlockHandles`).
         let blockHandles = TouchBlockHandles()
+        /// The embeds a long press lifts and a drag moves (`TouchEmbedMoving`), with the block handles' drop line.
+        lazy var embedMoving = TouchEmbedMoving(blockHandles: blockHandles)
         var configuration: EditorConfiguration {
             get { styling.configuration }
             set { styling.configuration = newValue }

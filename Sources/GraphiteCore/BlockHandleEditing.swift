@@ -7,8 +7,8 @@
  *              delete or turn one into another kind, as Markdown only.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 27/11/2026
+ * Version: 0.3
+ * Date: 06/12/2026
  */
 
 import Foundation
@@ -111,7 +111,7 @@ public enum BlockHandleEditing {
 
     /// What a move takes out of the note and puts back: the block's lines and the blank lines
     /// after it, or before it when none follow (the note's last block, or one before a list).
-    private static func movingUnit(of block: HandleBlock, in text: NSString) -> (range: NSRange, blockText: String, separator: String) {
+    static func movingUnit(of block: HandleBlock, in text: NSString) -> (range: NSRange, blockText: String, separator: String) {
         let blockText = text.substring(with: block.range)
         let blockLines = text.lineRange(for: block.range)
         let blockEnd = NSMaxRange(blockLines)
@@ -222,7 +222,7 @@ public enum BlockHandleEditing {
     }
 
     /// `range` without the line breaks and blank lines at its end.
-    private static func trimmed(_ range: NSRange, in text: NSString) -> NSRange {
+    static func trimmed(_ range: NSRange, in text: NSString) -> NSRange {
         var end = NSMaxRange(range)
         while end > range.location, let scalar = Unicode.Scalar(text.character(at: end - 1)), CharacterSet.whitespacesAndNewlines.contains(scalar) {
             end -= 1
@@ -236,7 +236,7 @@ public enum BlockHandleEditing {
     }
 
     /// Where the blank lines starting at `location` (a line start) end.
-    private static func endOfBlankLines(from location: Int, in text: NSString) -> Int {
+    static func endOfBlankLines(from location: Int, in text: NSString) -> Int {
         var end = location
         while end < text.length {
             let lineRange = text.lineRange(for: NSRange(location: end, length: 0))
@@ -247,7 +247,7 @@ public enum BlockHandleEditing {
     }
 
     /// Where the blank lines right before the line starting at `location` start.
-    private static func startOfBlankLines(before location: Int, in text: NSString) -> Int {
+    static func startOfBlankLines(before location: Int, in text: NSString) -> Int {
         var start = location
         while start > 0 {
             let previousLine = text.lineRange(for: NSRange(location: start - 1, length: 0))
@@ -258,17 +258,17 @@ public enum BlockHandleEditing {
         return start
     }
 
-    private static func isBlank(_ lineRange: NSRange, in text: NSString) -> Bool {
+    static func isBlank(_ lineRange: NSRange, in text: NSString) -> Bool {
         text.substring(with: lineRange).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private static func contentEnd(of lineRange: NSRange, in text: NSString) -> Int {
+    static func contentEnd(of lineRange: NSRange, in text: NSString) -> Int {
         var end = NSMaxRange(lineRange)
         while end > lineRange.location, [0x0A, 0x0D].contains(text.character(at: end - 1)) { end -= 1 }
         return end
     }
 
-    private static func lineBreak(of text: NSString) -> String {
+    static func lineBreak(of text: NSString) -> String {
         text.range(of: "\r\n").location != NSNotFound ? "\r\n" : "\n"
     }
 

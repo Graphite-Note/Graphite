@@ -5,8 +5,8 @@
  * Description: A Live Preview table's grips for its rows and columns, the outline of its selected cells, and selecting cells by dragging.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 18/11/2026
+ * Version: 0.4
+ * Date: 06/12/2026
  */
 
 import GraphiteCore
@@ -150,6 +150,9 @@ enum RenderedBlockTableRoom {
     static func aboveAndBelow(_ block: LivePreviewBlock) -> CGFloat? {
         block.kind == .table && block.holdsEditableTable ? TableGripsGeometry.thickness : nil
     }
+
+    /// Above and below every other block's view, where a finger lifting a picture of a row finds its tiles.
+    static let aroundOtherBlocks: CGFloat = 4
 }
 
 /// The outline of the selected cells, as Obsidian's: a 2 pt accent border with corners rounded

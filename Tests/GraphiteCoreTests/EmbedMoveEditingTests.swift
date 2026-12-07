@@ -1,0 +1,208 @@
+/**
+ * File: EmbedMoveEditingTests.swift
+ * ---------------------------------
+ * Layer: Tests
+ * Description: The places a lifted embed can be let go, and the Markdown a move makes of it: between blocks, into
+ *              and out of a list or a callout, beside another picture and out of a row of pictures.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 06/12/2026
+ */
+
+import XCTest
+@testable import GraphiteCore
+
+final class EmbedMoveEditingTests: XCTestCase {
+    private func block(at marker: String, in text: String) throws -> HandleBlock {
+        let location = (text as NSString).range(of: marker).location
+        XCTAssertNotEqual(location, NSNotFound, marker)
+        return try XCTUnwrap(BlockHandleEditing.block(at: location, in: BlockHandleEditing.blocks(in: text)), marker)
+    }
+
+    private func places(for moved: MovedEmbed, in text: String) -> [EmbedDropPlace] {
+        EmbedMoveEditing.places(for: moved, in: BlockHandleEditing.blocks(in: text), text: text as NSString)
+    }
+
+    private func place(before marker: String, of moved: MovedEmbed, in text: String) throws -> EmbedDropPlace {
+        let location = marker.isEmpty ? (text as NSString).length : (text as NSString).range(of: marker).location
+        return try XCTUnwrap(places(for: moved, in: text).first { place in place.location == location }, "A place before \(marker)")
+    }
+
+    private func applying(_ edit: MarkdownTextEdit?, to text: String) throws -> String {
+        let edit = try XCTUnwrap(edit)
+        return (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
+    }
+
+    private func range(of marker: String, in text: String) -> NSRange {
+        (text as NSString).range(of: marker)
+    }
+
+    // MARK: Places
+
+    func testPlacesAreBlockStartsAndTheEndButNeverTheEmbedsOwnPlaceOrTheOneAfterIt() throws {
+        let text = "Intro text.\n\n![[a.png|300]]\n\nMiddle text.\n\nLast text.\n"
+        let moved = MovedEmbed.block(try block(at: "![[a.png", in: text))
+        let locations = places(for: moved, in: text).map(\.location)
+        XCTAssertEqual(locations, [0, range(of: "Last", in: text).location, (text as NSString).length],
+                       "Before the intro, before the last paragraph and at the end; not its own start nor the next block's.")
+        XCTAssertTrue(places(for: moved, in: text).allSatisfy { place in place.container == .ownLine })
+    }
+
+    func testAnItemAfterAnotherItemIsAListPlaceAndTheFirstItemIsALineOfItsOwn() throws {
+        let text = "![[a.png]]\n\nBefore.\n\n- one\n- two\n  - nested\n\nAfter.\n"
+        let moved = MovedEmbed.block(try block(at: "![[a.png", in: text))
+        XCTAssertEqual(try place(before: "- one", of: moved, in: text).container, .ownLine)
+        XCTAssertEqual(try place(before: "- two", of: moved, in: text).container, .listItem(prefix: "- "))
+        XCTAssertEqual(try place(before: "  - nested", of: moved, in: text).container, .listItem(prefix: "  - "))
+        XCTAssertEqual(try place(before: "After", of: moved, in: text).container, .ownLine)
+    }
+
+    func testACalloutIsOnePlaceBeforeItAndNoneBetweenItsLines() throws {
+        let text = "Before.\n\n![[a.png]]\n\n> [!note] Title\n> First line.\n> Second line.\n\nAfter.\n"
+        let moved = MovedEmbed.block(try block(at: "![[a.png", in: text))
+        XCTAssertEqual(places(for: moved, in: text).map(\.location), [0, range(of: "After", in: text).location, (text as NSString).length],
+                       "Live Preview draws the callout as one view: no line could show a place between its lines.")
+    }
+
+    // MARK: Moving between blocks
+
+    func testAPictureMovesBetweenBlocksKeepingItsTextAndBlankLines() throws {
+        let text = "Intro text.\n\n![alt text|300](Photos/a b.png)\n\nMiddle text.\n\nLast text.\n"
+        let moved = MovedEmbed.block(try block(at: "![alt", in: text))
+        let down = try XCTUnwrap(EmbedMoveEditing.moving(moved, to: try place(before: "Last", of: moved, in: text), in: text as NSString))
+        let result = try applying(down, to: text)
+        XCTAssertEqual(result, "Intro text.\n\nMiddle text.\n\n![alt text|300](Photos/a b.png)\n\nLast text.\n")
+        XCTAssertEqual(down.selectionAfter.location, (result as NSString).range(of: "\nLast").location,
+                       "The cursor goes to the line after the embed, which stays drawn.")
+        let up = EmbedMoveEditing.moving(moved, to: try place(before: "Intro", of: moved, in: text), in: text as NSString)
+        XCTAssertEqual(try applying(up, to: text), "![alt text|300](Photos/a b.png)\n\nIntro text.\n\nMiddle text.\n\nLast text.\n")
+    }
+
+    func testABaseMovesWithItsFencedLinesToTheEnd() throws {
+        let text = "```base\nviews:\n  - type: table\n```\n\nSome text.\n"
+        let moved = MovedEmbed.block(try block(at: "```base", in: text))
+        let result = try applying(EmbedMoveEditing.moving(moved, to: try place(before: "", of: moved, in: text), in: text as NSString), to: text)
+        XCTAssertEqual(result, "Some text.\n\n```base\nviews:\n  - type: table\n```\n")
+    }
+
+    func testLettingGoAtItsOwnPlaceChangesNothing() throws {
+        let text = "One.\n\n![[a.png]]\n\nTwo.\n"
+        let moved = MovedEmbed.block(try block(at: "![[a.png", in: text))
+        let ownPlace = EmbedDropPlace(location: range(of: "![[a", in: text).location, container: .ownLine)
+        let nextPlace = EmbedDropPlace(location: range(of: "Two", in: text).location, container: .ownLine)
+        XCTAssertNil(EmbedMoveEditing.moving(moved, to: ownPlace, in: text as NSString))
+        XCTAssertNil(EmbedMoveEditing.moving(moved, to: nextPlace, in: text as NSString))
+    }
+
+    // MARK: Lists and callouts
+
+    func testAnEmbedDroppedBetweenListItemsBecomesAnItemThere() throws {
+        let text = "![[Lecture.pdf]]\n\n- one\n- two\n"
+        let moved = MovedEmbed.block(try block(at: "![[Lecture", in: text))
+        let result = try applying(EmbedMoveEditing.moving(moved, to: try place(before: "- two", of: moved, in: text), in: text as NSString), to: text)
+        XCTAssertEqual(result, "- one\n- ![[Lecture.pdf]]\n- two\n")
+    }
+
+    func testAnItemsEmbedDroppedOutsideTheListStandsOnItsOwnLine() throws {
+        let text = "- one\n- ![[Other note]]\n- three\n\nAfter.\n"
+        let moved = MovedEmbed.block(try block(at: "![[Other", in: text))
+        XCTAssertEqual(moved, .block(HandleBlock(kind: .listItem, range: range(of: "- ![[Other note]]", in: text))))
+        let out = try applying(EmbedMoveEditing.moving(moved, to: try place(before: "After", of: moved, in: text), in: text as NSString), to: text)
+        XCTAssertEqual(out, "- one\n- three\n\n![[Other note]]\n\nAfter.\n")
+        let atEnd = try applying(EmbedMoveEditing.moving(moved, to: try place(before: "", of: moved, in: text), in: text as NSString), to: text)
+        XCTAssertEqual(atEnd, "- one\n- three\n\nAfter.\n\n![[Other note]]\n")
+    }
+
+    func testAnItemMovedWithinItsListKeepsItsMarkerAndTakesTheIndentationOfItsPlace() throws {
+        let text = "1. one\n2. ![[a.png|200]]\n3. three\n   1. nested\n"
+        let moved = MovedEmbed.block(try block(at: "![[a.png", in: text))
+        let result = try applying(EmbedMoveEditing.moving(moved, to: try place(before: "   1. nested", of: moved, in: text), in: text as NSString), to: text)
+        XCTAssertEqual(result, "1. one\n3. three\n   1. ![[a.png|200]]\n   1. nested\n")
+    }
+
+    func testACalloutsEmbedLineMovesOutOfTheCalloutAndStandsOnItsOwnLine() throws {
+        let text = "> [!tip] Photos\n> Look at this.\n> ![[a.png|300]]\n> And this.\n\nAfter.\n"
+        let calloutBlock = try block(at: "> [!tip]", in: text)
+        let picture = try XCTUnwrap(EmbedMoveEditing.pictureEmbeds(onLineAt: range(of: "> ![[a", in: text).location, in: text as NSString).first)
+        let moved = try XCTUnwrap(EmbedMoveEditing.movedPicture(picture, in: calloutBlock, text: text as NSString))
+        XCTAssertEqual(moved, .calloutLine(range(of: "> ![[a.png|300]]", in: text)))
+        let out = try applying(EmbedMoveEditing.moving(moved, to: try place(before: "After", of: moved, in: text), in: text as NSString), to: text)
+        XCTAssertEqual(out, "> [!tip] Photos\n> Look at this.\n> And this.\n\n![[a.png|300]]\n\nAfter.\n")
+        let above = try applying(EmbedMoveEditing.moving(moved, to: try place(before: "> [!tip]", of: moved, in: text), in: text as NSString), to: text)
+        XCTAssertEqual(above, "![[a.png|300]]\n\n> [!tip] Photos\n> Look at this.\n> And this.\n\nAfter.\n", "Above the callout, out of it.")
+        XCTAssertNil(EmbedMoveEditing.movedPicture(picture, in: try block(at: "After", in: text), text: text as NSString),
+                     "A picture alone on its line outside a callout is its block, not a part of one.")
+        let amongText = "> [!tip]\n> See ![[a.png|100]] here.\n"
+        let pictureAmongText = try XCTUnwrap(EmbedMoveEditing.pictureEmbeds(inLinesOf: NSRange(location: 0, length: (amongText as NSString).length),
+                                                                            in: amongText as NSString).first)
+        XCTAssertNil(EmbedMoveEditing.movedPicture(pictureAmongText, in: try block(at: "> [!tip]", in: amongText), text: amongText as NSString),
+                     "A picture among a callout line's words stays with them.")
+    }
+
+    // MARK: Side by side
+
+    func testAPictureLetGoOnAnotherPicturesHalfJoinsItsLineOnThatSide() throws {
+        let text = "![[a.png|300]]\n\nText between.\n\n![[b.png]]\n"
+        let moved = MovedEmbed.block(try block(at: "![[b.png", in: text))
+        XCTAssertTrue(EmbedMoveEditing.isSinglePicture(moved, in: text as NSString))
+        let target = range(of: "![[a.png|300]]", in: text)
+        let right = try applying(EmbedMoveEditing.placing(moved, beside: target, on: .right, in: text as NSString), to: text)
+        XCTAssertEqual(right, "![[a.png|300]] ![[b.png]]\n\nText between.\n")
+        let left = try applying(EmbedMoveEditing.placing(moved, beside: target, on: .left, in: text as NSString), to: text)
+        XCTAssertEqual(left, "![[b.png]] ![[a.png|300]]\n\nText between.\n")
+        XCTAssertNil(EmbedMoveEditing.placing(moved, beside: range(of: "![[b.png]]", in: text), on: .left, in: text as NSString))
+    }
+
+    func testAPictureDraggedOutOfARowStandsOnItsOwnLineAndTheRowKeepsTheOthers() throws {
+        let text = "Intro.\n\n![[a.png|300]] ![[b.png]] ![[c.jpg|120]]\n\nAfter.\n"
+        let row = try block(at: "![[a.png", in: text)
+        let pictures = EmbedMoveEditing.pictureEmbeds(onLineAt: row.range.location, in: text as NSString)
+        XCTAssertEqual(pictures.map(\.target), ["a.png", "b.png", "c.jpg"])
+        let middle = try XCTUnwrap(EmbedMoveEditing.movedPicture(pictures[1], in: row, text: text as NSString))
+        let below = try applying(EmbedMoveEditing.moving(middle, to: try place(before: "After", of: middle, in: text), in: text as NSString), to: text)
+        XCTAssertEqual(below, "Intro.\n\n![[a.png|300]] ![[c.jpg|120]]\n\n![[b.png]]\n\nAfter.\n")
+        let first = try XCTUnwrap(EmbedMoveEditing.movedPicture(pictures[0], in: row, text: text as NSString))
+        let above = try applying(EmbedMoveEditing.moving(first, to: try place(before: "![[a.png", of: first, in: text), in: text as NSString), to: text)
+        XCTAssertEqual(above, "Intro.\n\n![[a.png|300]]\n\n![[b.png]] ![[c.jpg|120]]\n\nAfter.\n", "Above its own row, on a line of its own.")
+        let reordered = try applying(EmbedMoveEditing.placing(first, beside: pictures[2].range, on: .right, in: text as NSString), to: text)
+        XCTAssertEqual(reordered, "Intro.\n\n![[b.png]] ![[c.jpg|120]] ![[a.png|300]]\n\nAfter.\n")
+    }
+
+    func testAPictureOfAListItemsRowMovesOutWithoutTheMarker() throws {
+        let text = "- ![[a.png|120]] ![[b.png|120]]\n\nAfter.\n"
+        let item = try block(at: "- ![[a", in: text)
+        let pictures = EmbedMoveEditing.pictureEmbeds(onLineAt: item.range.location, in: text as NSString)
+        let first = try XCTUnwrap(EmbedMoveEditing.movedPicture(pictures[0], in: item, text: text as NSString))
+        let result = try applying(EmbedMoveEditing.moving(first, to: try place(before: "After", of: first, in: text), in: text as NSString), to: text)
+        XCTAssertEqual(result, "- ![[b.png|120]]\n\n![[a.png|120]]\n\nAfter.\n")
+    }
+
+    func testARowOrAPDFIsNoSinglePicture() throws {
+        let text = "![[a.png]] ![[b.png]]\n\n![[Lecture.pdf]]\n"
+        XCTAssertFalse(EmbedMoveEditing.isSinglePicture(.block(try block(at: "![[a.png", in: text)), in: text as NSString))
+        XCTAssertFalse(EmbedMoveEditing.isSinglePicture(.block(try block(at: "![[Lecture", in: text)), in: text as NSString))
+    }
+
+    // MARK: VoiceOver
+
+    func testMoveUpAndDownPassOneBlockAndALineOfItsOwnPassesAListWhole() throws {
+        let text = "First.\n\n![[a.png]]\n\n- one\n- two\n\nLast.\n"
+        let moved = MovedEmbed.block(try block(at: "![[a.png", in: text))
+        let blocks = BlockHandleEditing.blocks(in: text)
+        XCTAssertEqual(try applying(EmbedMoveEditing.movingPastNeighbour(moved, isDown: false, in: blocks, text: text as NSString), to: text),
+                       "![[a.png]]\n\nFirst.\n\n- one\n- two\n\nLast.\n")
+        XCTAssertEqual(try applying(EmbedMoveEditing.movingPastNeighbour(moved, isDown: true, in: blocks, text: text as NSString), to: text),
+                       "First.\n\n- one\n- two\n\n![[a.png]]\n\nLast.\n")
+        let top = "![[a.png]]\n\nText.\n"
+        XCTAssertNil(EmbedMoveEditing.movingPastNeighbour(.block(try block(at: "![[a.png", in: top)), isDown: false,
+                                                          in: BlockHandleEditing.blocks(in: top), text: top as NSString))
+    }
+
+    func testWindowsLineEndingsAreKept() throws {
+        let text = "One.\r\n\r\n![[a.png]]\r\n\r\n- x\r\n- y\r\n"
+        let moved = MovedEmbed.block(try block(at: "![[a.png", in: text))
+        let result = try applying(EmbedMoveEditing.moving(moved, to: try place(before: "- y", of: moved, in: text), in: text as NSString), to: text)
+        XCTAssertEqual(result, "One.\r\n\r\n- x\r\n- ![[a.png]]\r\n- y\r\n")
+    }
+}

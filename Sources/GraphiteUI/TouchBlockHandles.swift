@@ -6,8 +6,8 @@
  *              lifts the block beside it, a drag moves it, and lifting without moving opens the block's menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 06/12/2026
  */
 
 #if canImport(UIKit)
@@ -198,7 +198,7 @@ final class TouchBlockHandles: NSObject, UIGestureRecognizerDelegate, @preconcur
 
     // MARK: Geometry
 
-    private func currentBlocks(for state: (source: NSString, revision: Int)) -> [HandleBlock] {
+    func currentBlocks(for state: (source: NSString, revision: Int)) -> [HandleBlock] {
         if let blocks, blocks.revision == state.revision { return blocks.blocks }
         let found = BlockHandleEditing.blocks(in: state.source as String)
         blocks = (state.revision, found)
@@ -210,7 +210,7 @@ final class TouchBlockHandles: NSObject, UIGestureRecognizerDelegate, @preconcur
         return BlockHandleEditing.block(at: location, in: currentBlocks(for: state))
     }
 
-    private func characterOffset(atHeightOf point: CGPoint, in textView: UITextView) -> Int? {
+    func characterOffset(atHeightOf point: CGPoint, in textView: UITextView) -> Int? {
         guard let textLayoutManager = textView.textLayoutManager, let contentManager = textLayoutManager.textContentManager else { return nil }
         let containerPoint = CGPoint(x: 1, y: point.y - textView.textContainerInset.top)
         guard let fragment = textLayoutManager.textLayoutFragment(for: containerPoint) else { return nil }
@@ -237,13 +237,20 @@ final class TouchBlockHandles: NSObject, UIGestureRecognizerDelegate, @preconcur
         return CGRect(x: max(2, firstLine.minX - size.width - 4), y: firstLine.midY - size.height / 2, width: size.width, height: size.height)
     }
 
-    private func destinationHeight(_ destination: Int, source: NSString, in textView: UITextView) -> CGFloat? {
+    func destinationHeight(_ destination: Int, source: NSString, in textView: UITextView) -> CGFloat? {
         if destination < source.length { return lineRect(at: destination, in: textView)?.minY }
         guard source.length > 0 else { return nil }
         return lineRect(at: source.lineRange(for: NSRange(location: source.length - 1, length: 0)).location, in: textView)?.maxY
     }
 
-    private func showInsertionLine(at height: CGFloat, in textView: UITextView) {
+    /// The accent line across the column where a dragged block or embed would go.
+    func showInsertionLine(at height: CGFloat, in textView: UITextView) {
+        let left = textView.textContainerInset.left
+        showInsertionMark(CGRect(x: left, y: height - 1, width: textView.bounds.width - left - textView.textContainerInset.right, height: 2), in: textView)
+    }
+
+    /// The drop line, or the vertical bar beside a picture another picture would join (`TouchEmbedMoving`).
+    func showInsertionMark(_ frame: CGRect, in textView: UITextView) {
         let line = insertionLine ?? {
             let line = UIView()
             line.backgroundColor = textView.tintColor
@@ -253,15 +260,20 @@ final class TouchBlockHandles: NSObject, UIGestureRecognizerDelegate, @preconcur
             insertionLine = line
             return line
         }()
-        let left = textView.textContainerInset.left
-        line.frame = CGRect(x: left, y: height - 1, width: textView.bounds.width - left - textView.textContainerInset.right, height: 2)
+        line.frame = frame
         line.isHidden = false
+        // Above the rendered blocks, which a bar beside a picture lies over.
+        textView.bringSubviewToFront(line)
+    }
+
+    func hideInsertionMark() {
+        insertionLine?.isHidden = true
     }
 }
 
 extension NativeMarkdownEditor.Coordinator {
-    /// The handle a finger's long press in the margin lifts, in Live Preview only; its moves
-    /// and menu items are edits Undo takes back.
+    /// The handle a finger's long press in the margin lifts, in Live Preview only, and the embeds a long press on
+    /// them lifts (`TouchEmbedMoving`); their moves and menu items are edits Undo takes back.
     func connectBlockHandles(of textView: UITextView) {
         blockHandles.noteState = { [weak self, weak textView] in
             guard let self, let textView, self.configuration.mode == .livePreview, self.hasSettledText else { return nil }
@@ -272,6 +284,11 @@ extension NativeMarkdownEditor.Coordinator {
             self.perform(edit, in: textView)
         }
         blockHandles.attach(to: textView)
+        embedMoving.attach(to: textView)
+        styling.renderedBlocks.prepareNewView = { [weak self] host, entry in self?.embedMoving.prepare(host, showing: entry) }
+        embedMoving.blockLocation = { [weak self] key in
+            self?.styling.textState.blockEntries.first { entry in entry.key == key }?.range.location
+        }
     }
 }
 
