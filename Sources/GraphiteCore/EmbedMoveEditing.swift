@@ -8,8 +8,8 @@
  *              line holds.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 06/12/2026
+ * Version: 0.2
+ * Date: 07/12/2026
  */
 
 import Foundation
@@ -32,6 +32,9 @@ public struct EmbedDropPlace: Equatable, Sendable {
         case ownLine
         /// An item of a list, written after `prefix`: the indentation, marker and space of the item it goes before.
         case listItem(prefix: String)
+        /// A line among the lines of a paragraph, as in a stack of pictures written one under another without blank
+        /// lines (`![[a.jpg]]` then `![[b.jpg]]`): written with no blank line around it, so the stack stays one.
+        case paragraphLine
     }
 
     /// The start of the block or item the embed goes before, or the end of the note.
@@ -62,10 +65,11 @@ public enum EmbedMoveEditing {
     public static func places(for moved: MovedEmbed, in blocks: [HandleBlock], text: NSString) -> [EmbedDropPlace] {
         var places: [EmbedDropPlace] = []
         var starts = Set<Int>()
-        for block in blocks where starts.insert(block.range.location).inserted {
+        for block in movableBlocks(blocks, in: text) where starts.insert(block.range.location).inserted {
             if case .block(let movedBlock) = moved, block.range.location >= movedBlock.range.location,
                block.range.location <= NSMaxRange(movedBlock.range) { continue }
-            places.append(EmbedDropPlace(location: block.range.location, container: container(before: block, in: blocks, text: text)))
+            let container = isInsideParagraph(block.range.location, of: blocks) ? .paragraphLine : container(before: block, in: blocks, text: text)
+            places.append(EmbedDropPlace(location: block.range.location, container: container))
         }
         if !starts.contains(text.length) { places.append(EmbedDropPlace(location: text.length, container: .ownLine)) }
         let taken = takenOut(moved, in: text)
@@ -87,6 +91,46 @@ public enum EmbedMoveEditing {
               let listLine = MarkdownListSyntax.listLine(firstLine(at: block.range.location, in: text)), listLine.isListItem,
               listLine.quotePrefix.isEmpty else { return .ownLine }
         return .listItem(prefix: listLine.indentation + listLine.marker + listLine.spacing)
+    }
+
+    /// The blocks an embed is lifted from and let go between: the note's blocks, with every paragraph that holds a line
+    /// of embeds cut at those lines, as Live Preview draws each such line as a view of its own (pictures written one
+    /// under another without blank lines are one paragraph in Markdown, and one picture of them is lifted alone). Each
+    /// embed line becomes a block, and the text lines between them one block each run.
+    public static func movableBlocks(_ blocks: [HandleBlock], in text: NSString) -> [HandleBlock] {
+        blocks.flatMap { block -> [HandleBlock] in
+            guard block.kind == .paragraph else { return [block] }
+            var pieces: [HandleBlock] = []
+            var textRun: NSRange?
+            var location = block.range.location
+            while location < NSMaxRange(block.range) {
+                let lineRange = text.lineRange(for: NSRange(location: location, length: 0))
+                let lineEnd = min(BlockHandleEditing.contentEnd(of: lineRange, in: text), NSMaxRange(block.range))
+                let line = NSRange(location: lineRange.location, length: lineEnd - lineRange.location)
+                if isEmbedLine(text.substring(with: line)) {
+                    if let run = textRun { pieces.append(HandleBlock(kind: .paragraph, range: run)) }
+                    textRun = nil
+                    pieces.append(HandleBlock(kind: .paragraph, range: line))
+                } else {
+                    textRun = textRun.map { run in NSRange(location: run.location, length: NSMaxRange(line) - run.location) } ?? line
+                }
+                location = NSMaxRange(lineRange)
+            }
+            if let run = textRun { pieces.append(HandleBlock(kind: .paragraph, range: run)) }
+            return pieces.count > 1 ? pieces : [block]
+        }
+    }
+
+    /// Whether Live Preview draws the line as an embed's view: a file or note embedded alone on it, or pictures side by
+    /// side (`LivePreviewBlockScanner`).
+    private static func isEmbedLine(_ line: String) -> Bool {
+        if let embed = EmbedLocator.standaloneEmbed(onLine: line) { return embed.isBlockOfItsOwn }
+        return LivePreviewBlockScanner.imageLinePieces(ofParagraphLine: line) != nil
+    }
+
+    /// Whether `location` starts a line of a paragraph after its first line.
+    private static func isInsideParagraph(_ location: Int, of blocks: [HandleBlock]) -> Bool {
+        blocks.contains { block in block.kind == .paragraph && block.range.location < location && location <= NSMaxRange(block.range) }
     }
 
     // MARK: Moving
@@ -115,6 +159,9 @@ public enum EmbedMoveEditing {
         switch place.container {
         case .listItem(let prefix):
             inserted = prefix + taken.embedText + lineBreak
+            lineAfter = location + (inserted as NSString).length
+        case .paragraphLine:
+            inserted = taken.embedText + lineBreak
             lineAfter = location + (inserted as NSString).length
         case .ownLine where location >= remaining.length:
             // At the end: the note's text up to its last block, a blank line, the embed, then what the note ended with.
@@ -245,6 +292,10 @@ public enum EmbedMoveEditing {
     private static func takenOut(_ moved: MovedEmbed, in text: NSString) -> TakenOut {
         switch moved {
         case .block(let block):
+            if block.kind == .paragraph, hasTextLineBeside(block.range, in: text) {
+                // A line of a stack of pictures: the line alone, so the lines around it stay one paragraph.
+                return TakenOut(range: wholeLine(block.range, in: text), embedText: text.substring(with: block.range), separator: "", container: .paragraphLine)
+            }
             let unit = BlockHandleEditing.movingUnit(of: block, in: text)
             guard block.kind == .listItem, let listLine = MarkdownListSyntax.listLine(firstLine(at: block.range.location, in: text)),
                   listLine.isListItem, listLine.quotePrefix.isEmpty else {
@@ -335,6 +386,16 @@ public enum EmbedMoveEditing {
         var index = location - 1
         while index >= 0, let scalar = Unicode.Scalar(text.character(at: index)), CharacterSet.whitespacesAndNewlines.contains(scalar) { index -= 1 }
         return index >= 0 ? index : nil
+    }
+
+    /// Whether the line right before `range` or right after it holds text, so the lines of `range` are lines of a
+    /// paragraph rather than a block set apart by blank lines.
+    private static func hasTextLineBeside(_ range: NSRange, in text: NSString) -> Bool {
+        let lines = text.lineRange(for: range)
+        func isTextLine(at location: Int) -> Bool {
+            !BlockHandleEditing.isBlank(text.lineRange(for: NSRange(location: location, length: 0)), in: text)
+        }
+        return (lines.location > 0 && isTextLine(at: lines.location - 1)) || (NSMaxRange(lines) < text.length && isTextLine(at: NSMaxRange(lines)))
     }
 
     private static func isBlankLine(before location: Int, in text: NSString) -> Bool {

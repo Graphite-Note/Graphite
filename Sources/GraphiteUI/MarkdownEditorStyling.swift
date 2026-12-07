@@ -5,8 +5,8 @@
  * Description: The styling of a note as it is edited, shared by the iPad's and the Mac's editors.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.14
- * Date: 26/11/2026
+ * Version: 0.15
+ * Date: 07/12/2026
  */
 
 #if canImport(UIKit)
@@ -45,9 +45,21 @@ extension UITextView: MarkdownStyledTextView {
     }
     var isComposingText: Bool { markedTextRange != nil }
     var renderedBlockColumnWidth: CGFloat { (self as? MarkdownTextView)?.contentColumnWidth ?? bounds.width }
-    /// The iPad leaves the layout to UIKit: the jump the Mac made after a restyle was not
-    /// seen there.
-    func layOutRestyledText(in range: NSRange) {}
+    /// Lays out the restyled lines above the text UIKit lays out for the screen, which it
+    /// otherwise leaves estimated: a picture moved within a stack of pictures written one
+    /// under another restyled the stack, the photo lines above the screen counted as no
+    /// height, and the note jumped by two photos with its scroll offset unchanged. Lines on
+    /// or below the screen are UIKit's to lay out.
+    func layOutRestyledText(in range: NSRange) {
+        guard range.length > 0, let textLayoutManager, let contentManager = textLayoutManager.textContentManager,
+              let viewportStart = textLayoutManager.textViewportLayoutController.viewportRange?.location,
+              let start = contentManager.location(contentManager.documentRange.location, offsetBy: range.location),
+              start.compare(viewportStart) == .orderedAscending,
+              let end = contentManager.location(start, offsetBy: range.length),
+              let textRange = NSTextRange(location: start, end: end.compare(viewportStart) == .orderedAscending ? end : viewportStart)
+        else { return }
+        textLayoutManager.ensureLayout(for: textRange)
+    }
 }
 #else
 extension NSTextView: MarkdownStyledTextView {

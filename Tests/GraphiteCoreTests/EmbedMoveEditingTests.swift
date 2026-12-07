@@ -6,8 +6,8 @@
  *              and out of a list or a callout, beside another picture and out of a row of pictures.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 06/12/2026
+ * Version: 0.2
+ * Date: 07/12/2026
  */
 
 import XCTest
@@ -93,6 +93,59 @@ final class EmbedMoveEditingTests: XCTestCase {
         let nextPlace = EmbedDropPlace(location: range(of: "Two", in: text).location, container: .ownLine)
         XCTAssertNil(EmbedMoveEditing.moving(moved, to: ownPlace, in: text as NSString))
         XCTAssertNil(EmbedMoveEditing.moving(moved, to: nextPlace, in: text as NSString))
+    }
+
+    // MARK: Pictures written one under another
+
+    /// A line of a paragraph of embed lines, as the mover finds a view's block (`EmbedMoveEditing.movableBlocks`).
+    private func movableBlock(at marker: String, in text: String) throws -> HandleBlock {
+        let location = (text as NSString).range(of: marker).location
+        let blocks = EmbedMoveEditing.movableBlocks(BlockHandleEditing.blocks(in: text), in: text as NSString)
+        return try XCTUnwrap(BlockHandleEditing.block(at: location, in: blocks), marker)
+    }
+
+    func testEachLineOfAStackOfPicturesIsABlockOfItsOwnAndTextLinesStayTogether() throws {
+        let text = "Intro.\n\n![[a.jpg]]\n![[b.jpg]]\nA caption line.\nAnother caption line.\n![[c.jpg|180]] ![[d.jpg|180]]\n\nAfter.\n"
+        let blocks = EmbedMoveEditing.movableBlocks(BlockHandleEditing.blocks(in: text), in: text as NSString)
+        XCTAssertEqual(blocks.map { block in (text as NSString).substring(with: block.range) },
+                       ["Intro.", "![[a.jpg]]", "![[b.jpg]]", "A caption line.\nAnother caption line.", "![[c.jpg|180]] ![[d.jpg|180]]", "After."])
+        let plain = "One line.\nTwo lines.\n\n![[a.jpg]]\n"
+        XCTAssertEqual(EmbedMoveEditing.movableBlocks(BlockHandleEditing.blocks(in: plain), in: plain as NSString), BlockHandleEditing.blocks(in: plain),
+                       "A paragraph without embed lines and a picture set apart by blank lines stay as they are.")
+    }
+
+    func testOnePictureOfAStackMovesAloneBetweenTheOthersWithoutBlankLines() throws {
+        let text = "Intro.\n\n![[a.jpg]]\n![[b.jpg]]\n![[c.jpg]]\n![[d.jpg]]\n\nAfter.\n"
+        let moved = MovedEmbed.block(try movableBlock(at: "![[c.jpg", in: text))
+        XCTAssertTrue(EmbedMoveEditing.isSinglePicture(moved, in: text as NSString))
+        let between = try place(before: "![[b.jpg", of: moved, in: text)
+        XCTAssertEqual(between.container, .paragraphLine)
+        XCTAssertEqual(try applying(EmbedMoveEditing.moving(moved, to: between, in: text as NSString), to: text),
+                       "Intro.\n\n![[a.jpg]]\n![[c.jpg]]\n![[b.jpg]]\n![[d.jpg]]\n\nAfter.\n")
+        XCTAssertNil(places(for: moved, in: text).first { place in place.location == self.range(of: "![[d.jpg", in: text).location },
+                     "Just after itself it would stay where it is.")
+        let out = try applying(EmbedMoveEditing.moving(moved, to: try place(before: "After", of: moved, in: text), in: text as NSString), to: text)
+        XCTAssertEqual(out, "Intro.\n\n![[a.jpg]]\n![[b.jpg]]\n![[d.jpg]]\n\n![[c.jpg]]\n\nAfter.\n", "Out of the stack it stands on a line of its own.")
+        let first = try place(before: "![[a.jpg", of: moved, in: text)
+        XCTAssertEqual(first.container, .ownLine, "Before the stack's first line is a place between blocks.")
+    }
+
+    func testTheLastPictureOfAStackMovesUpAndAPictureSetApartJoinsAStack() throws {
+        let text = "![[a.jpg]]\n![[b.jpg]]\n![[c.jpg]]"
+        let last = MovedEmbed.block(try movableBlock(at: "![[c.jpg", in: text))
+        XCTAssertEqual(try applying(EmbedMoveEditing.moving(last, to: try place(before: "![[b.jpg", of: last, in: text), in: text as NSString), to: text),
+                       "![[a.jpg]]\n![[c.jpg]]\n![[b.jpg]]", "The note still ends without a line break.")
+        let apart = "![[x.jpg|300]]\n\n![[a.jpg]]\n![[b.jpg]]\n"
+        let lone = MovedEmbed.block(try movableBlock(at: "![[x.jpg", in: apart))
+        XCTAssertEqual(try applying(EmbedMoveEditing.moving(lone, to: try place(before: "![[b.jpg", of: lone, in: apart), in: apart as NSString), to: apart),
+                       "![[a.jpg]]\n![[x.jpg|300]]\n![[b.jpg]]\n")
+    }
+
+    func testVoiceOverMovesAPictureOfAStackOneLineAtATime() throws {
+        let text = "![[a.jpg]]\n![[b.jpg]]\n![[c.jpg]]\n\nAfter.\n"
+        let moved = MovedEmbed.block(try movableBlock(at: "![[a.jpg", in: text))
+        let down = EmbedMoveEditing.movingPastNeighbour(moved, isDown: true, in: BlockHandleEditing.blocks(in: text), text: text as NSString)
+        XCTAssertEqual(try applying(down, to: text), "![[b.jpg]]\n![[a.jpg]]\n![[c.jpg]]\n\nAfter.\n")
     }
 
     // MARK: Lists and callouts

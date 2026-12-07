@@ -8,8 +8,8 @@
  *              and letting go moves the embed's line as one edit.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 06/12/2026
+ * Version: 0.3
+ * Date: 07/12/2026
  */
 
 import CoreGraphics
@@ -90,6 +90,12 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
     private(set) var move: Move?
     private let scroller = EmbedDragScroller()
     private var haptics: HapticPlayer?
+    private var cachedMovableBlocks: (revision: Int, blocks: [HandleBlock])?
+    /// The rendered blocks' views, which slide apart at the drop place (`EmbedDropGap`).
+    var blockViews: () -> [UIView] = { [] }
+    let dropGap = EmbedDropGap()
+    /// The mark the gap was last opened at.
+    private var gapMark: CGRect?
     /// Where the block with a key starts in the note now. A view's block is found by the key its drag holds: after an
     /// edit, TextKit can measure the hidden lines at a view's top as another block's for a while.
     var blockLocation: (LivePreviewBlockKey) -> Int? = { _ in nil }
@@ -178,8 +184,17 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
             return state.source.lineRange(for: NSRange(location: location, length: 0)).location
         }
         guard let offset = lineStart ?? blockHandles.characterOffset(atHeightOf: CGPoint(x: 1, y: view.frame.minY + 1), in: textView),
-              let block = BlockHandleEditing.block(at: offset, in: blockHandles.currentBlocks(for: state)) else { return nil }
+              let block = BlockHandleEditing.block(at: offset, in: movableBlocks(for: state)) else { return nil }
         return (block, state)
+    }
+
+    /// The note's blocks with each line of a stack of embeds as a block of its own (`EmbedMoveEditing.movableBlocks`),
+    /// found once per text revision.
+    private func movableBlocks(for state: (source: NSString, revision: Int)) -> [HandleBlock] {
+        if let cachedMovableBlocks, cachedMovableBlocks.revision == state.revision { return cachedMovableBlocks.blocks }
+        let blocks = EmbedMoveEditing.movableBlocks(blockHandles.currentBlocks(for: state), in: state.source)
+        cachedMovableBlocks = (state.revision, blocks)
+        return blocks
     }
 
     /// Where the view draws each picture of its block, in its own coordinates and in the note's order: the tiles of
@@ -205,12 +220,17 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
         move.locationInWindow = windowPoint
         move.isOverText = true
         let point = textView.convert(windowPoint, from: nil)
-        let found = (move.isSinglePicture ? pictureTarget(at: point, for: move, source: state.source) : nil)
-            ?? placeTarget(atHeight: point.y, for: move, source: state.source)
+        let hover = move.isSinglePicture ? pictureHover(at: point, for: move, source: state.source) : .notOverPicture
+        let found: (target: EmbedDropTarget, mark: CGRect)? = switch hover {
+        case .beside(let target, let mark): (target, mark)
+        case .overLiftedPicture: nil
+        case .notOverPicture: placeTarget(atHeight: point.y, for: move, source: state.source)
+        }
         if let found, found.target != move.target { haptics?.play(.selection, at: point) }
         move.target = found?.target
         move.markFrame = found?.mark
         self.move = move
+        showGap(at: found?.mark, in: textView)
         if let mark = found?.mark { blockHandles.showInsertionMark(mark, in: textView) } else { blockHandles.hideInsertionMark() }
         scroller.follow(point, in: textView)
     }
@@ -231,25 +251,70 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
         return (.place(place), mark)
     }
 
-    /// The picture under the finger that the lifted picture would join, on the half the finger is over: a picture of
-    /// its own line or of a row, not the lifted one itself. The bar stands at that picture's edge.
-    private func pictureTarget(at point: CGPoint, for move: Move, source: NSString) -> (target: EmbedDropTarget, mark: CGRect)? {
+    /// What a lifted picture over another picture's view would do there.
+    enum PictureHover {
+        /// Join the picture's line on one side of it, shown by `mark`.
+        case beside(EmbedDropTarget, mark: CGRect)
+        /// The finger is over the lifted picture's own place in its row: letting go changes nothing.
+        case overLiftedPicture
+        /// The finger is over no picture, or over a lone picture's top or bottom fifth: a place between blocks.
+        case notOverPicture
+    }
+
+    /// The picture under the finger that the lifted picture would join, on the side the finger is over: a picture of
+    /// its own line or of a row, not the lifted one itself. Over a lone picture only the middle of its height joins it,
+    /// so an embed can still go just above or below it. Over a row of pictures the whole view chooses a gap of the row,
+    /// the one nearest the finger: in a row laid out side by side the left or right half of a picture, with a bar at
+    /// its edge; in a row the phone stacks into one column the upper or lower half, with a line at its top or bottom,
+    /// so the order of the row is changed where the finger is rather than before or after the whole row.
+    private func pictureHover(at point: CGPoint, for move: Move, source: NSString) -> PictureHover {
         guard let textView,
               let view = textView.subviews.last(where: { view in
-                  !view.isHidden && view.frame.contains(point) && view.interactions.contains { interaction in interaction is UIDragInteraction }
+                  !view.isHidden && view.interactions.contains { interaction in interaction is UIDragInteraction } && drawnFrame(of: view).contains(point)
               }),
-              let (block, _) = block(under: view), block.kind != .callout else { return nil }
+              let (block, _) = block(under: view), block.kind != .callout else { return .notOverPicture }
         let pictures = EmbedMoveEditing.pictureEmbeds(onLineAt: block.range.location, in: source)
         let pointInView = textView.convert(point, to: view)
-        guard !pictures.isEmpty, let frames = pictureFrames(in: view, block: block, source: source, count: pictures.count),
-              let index = frames.firstIndex(where: { frame in frame.contains(pointInView) }) else { return nil }
+        guard !pictures.isEmpty, let frames = pictureFrames(in: view, block: block, source: source, count: pictures.count) else { return .notOverPicture }
+        let isRow = pictures.count >= PictureRows.minimumPictureCount
+        let index: Int
+        if isRow {
+            guard let nearest = frames.indices.min(by: { left, right in
+                distance(from: pointInView, to: frames[left]) < distance(from: pointInView, to: frames[right])
+            }) else { return .notOverPicture }
+            index = nearest
+        } else {
+            guard let under = frames.firstIndex(where: { frame in frame.contains(pointInView) }) else { return .notOverPicture }
+            let band = frames[under].height * Self.pictureEdgeBand
+            guard pointInView.y > frames[under].minY + band, pointInView.y < frames[under].maxY - band else { return .notOverPicture }
+            index = under
+        }
+        guard !isLifted(pictures[index].range, by: move.moved) else { return .overLiftedPicture }
         let frame = frames[index]
-        let band = frame.height * Self.pictureEdgeBand
-        guard pointInView.y > frame.minY + band, pointInView.y < frame.maxY - band, !isLifted(pictures[index].range, by: move.moved) else { return nil }
+        let picture = view.convert(frame, to: textView)
+        let isOneColumn = isRow && frames.allSatisfy { other in abs(other.minX - frames[0].minX) < 1 }
+        if isOneColumn {
+            let side: PictureSide = pointInView.y < frame.midY ? .left : .right
+            let lineY = side == .left ? picture.minY - 3 : picture.maxY + 1
+            return .beside(.beside(embed: pictures[index].range, side: side), mark: CGRect(x: picture.minX, y: lineY, width: picture.width, height: 2))
+        }
         let side: PictureSide = pointInView.x < frame.midX ? .left : .right
-        let pictureInTextView = view.convert(frame, to: textView)
-        let barX = side == .left ? pictureInTextView.minX - 4 : pictureInTextView.maxX + 2
-        return (.beside(embed: pictures[index].range, side: side), CGRect(x: barX, y: pictureInTextView.minY, width: 2, height: pictureInTextView.height))
+        let barX = side == .left ? picture.minX - 4 : picture.maxX + 2
+        return .beside(.beside(embed: pictures[index].range, side: side), mark: CGRect(x: barX, y: picture.minY, width: 2, height: picture.height))
+    }
+
+    /// The view's frame with the pictures it draws: a row's view reports where its pictures go before the text view has
+    /// made the view tall enough for them (421 points for three lines of photos 736 points tall on the iPad), and a
+    /// finger over the lower photos meanwhile is still over the row.
+    private func drawnFrame(of view: UIView) -> CGRect {
+        let pictures = RenderedBlockEditSourceMenu.installed(on: view)?.context.drawnPictures?.frames ?? []
+        return pictures.reduce(view.frame) { frame, picture in frame.union(picture.frame.offsetBy(dx: view.frame.minX, dy: view.frame.minY)) }
+    }
+
+    private func distance(from point: CGPoint, to frame: CGRect) -> CGFloat {
+        let horizontal = max(frame.minX - point.x, 0, point.x - frame.maxX)
+        let vertical = max(frame.minY - point.y, 0, point.y - frame.maxY)
+        return (horizontal * horizontal + vertical * vertical).squareRoot()
     }
 
     private func isLifted(_ embed: NSRange, by moved: MovedEmbed) -> Bool {
@@ -263,8 +328,23 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
     private func clearTarget() {
         move?.target = nil
         move?.markFrame = nil
+        closeGap()
         blockHandles.hideInsertionMark()
         scroller.stop()
+    }
+
+    /// The views on each side of the drop line or bar slide apart, opened again only when the mark moves: the drag
+    /// updates many times a second, and the autoscroll each frame.
+    private func showGap(at mark: CGRect?, in textView: UITextView) {
+        guard let mark else { return closeGap() }
+        guard mark != gapMark else { return }
+        gapMark = mark
+        dropGap.open(at: mark, in: textView, views: blockViews())
+    }
+
+    private func closeGap() {
+        gapMark = nil
+        dropGap.close(animated: true)
     }
 
     // MARK: Dropping
@@ -282,6 +362,9 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
         // ends, and the edit does not scroll to the cursor, which goes to the line after the embed, below the screen
         // for an embed let go low on it.
         scroller.stop()
+        // The views go back at once: the edit lays them out again where the moved lines put them.
+        gapMark = nil
+        dropGap.close(animated: false)
         guard let textView else {
             blockHandles.performInPlace(edit)
             return true
@@ -372,7 +455,9 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
 
     func endMove() {
         move = nil
+        gapMark = nil
         scroller.stop()
+        dropGap.reset()
         blockHandles.hideInsertionMark()
     }
 
@@ -395,7 +480,57 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
             completion(Data(), nil)
             return nil
         }
-        return [UIDragItem(itemProvider: provider)]
+        let item = UIDragItem(itemProvider: provider)
+        item.previewProvider = { [weak self, weak view] in
+            guard let self, let view else { return nil }
+            return self.draggedPreview(of: view)
+        }
+        return [item]
+    }
+
+    /// The longest side of the picture under the finger once the lift turns into a drag: a photo drawn the width of the
+    /// note, about 980 points tall on the iPad, would cover the drop line and the text it is moved through.
+    static let draggedPreviewLongestSide: CGFloat = 220
+
+    /// The lifted picture, or the embed's whole view, drawn small enough to see where it goes past it, as Photos shrinks
+    /// a photo once it is dragged; nil keeps the lifted preview for an embed already that small.
+    func draggedPreview(of view: UIView) -> UIDragPreview? {
+        Self.draggedPreview(showing: draggedImage(of: view))
+    }
+
+    private func draggedImage(of view: UIView) -> UIImage? {
+        let lifted = move?.liftedPictureFrame ?? view.bounds
+        let longest = max(lifted.width, lifted.height)
+        guard longest > Self.draggedPreviewLongestSide, lifted.width > 0, lifted.height > 0 else { return nil }
+        let scale = Self.draggedPreviewLongestSide / longest
+        let size = CGSize(width: (lifted.width * scale).rounded(), height: (lifted.height * scale).rounded())
+        // A picture is drawn from its layers: the system hides a view it lifts, on the screen only, while it is
+        // dragged (on the iPad as soon as the drag begins), so drawing what the screen shows of it drew nothing.
+        let drawsLayers = view.alpha < 1 || move?.liftedPictureFrame != nil
+        return UIGraphicsImageRenderer(size: size).image { context in
+            guard drawsLayers else {
+                let drawn = CGRect(x: -lifted.minX * scale, y: -lifted.minY * scale, width: view.bounds.width * scale, height: view.bounds.height * scale)
+                view.drawHierarchy(in: drawn, afterScreenUpdates: false)
+                return
+            }
+            // Also hidden behind its copies moved apart (`EmbedDropGap`), as when UIKit asks for the image after the
+            // drop place opened: the view is shown for the drawing only.
+            let alpha = view.alpha
+            view.alpha = 1
+            defer { view.alpha = alpha }
+            context.cgContext.translateBy(x: -lifted.minX * scale, y: -lifted.minY * scale)
+            context.cgContext.scaleBy(x: scale, y: scale)
+            view.layer.render(in: context.cgContext)
+        }
+    }
+
+    private static func draggedPreview(showing image: UIImage?) -> UIDragPreview? {
+        guard let image, image.size.width > 0 else { return nil }
+        let imageView = UIImageView(image: image)
+        imageView.frame = CGRect(origin: .zero, size: image.size)
+        let parameters = UIDragPreviewParameters()
+        parameters.visiblePath = UIBezierPath(roundedRect: imageView.bounds, cornerRadius: 6)
+        return UIDragPreview(view: imageView, parameters: parameters)
     }
 
     /// A picture is lifted alone, out of its row or callout or without the column beside it; any other embed with its
@@ -403,11 +538,28 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
     func dragInteraction(_ interaction: UIDragInteraction, previewForLifting item: UIDragItem, session: any UIDragSession) -> UITargetedDragPreview? {
         guard let view = interaction.view, view.window != nil else { return nil }
         let parameters = UIDragPreviewParameters()
-        if let pictureFrame = move?.liftedPictureFrame { parameters.visiblePath = UIBezierPath(roundedRect: pictureFrame, cornerRadius: 6) }
-        return UITargetedDragPreview(view: view, parameters: parameters)
+        guard let pictureFrame = move?.liftedPictureFrame else { return UITargetedDragPreview(view: view, parameters: parameters) }
+        if let move, case .block = move.moved {
+            parameters.visiblePath = UIBezierPath(roundedRect: pictureFrame, cornerRadius: 6)
+            return UITargetedDragPreview(view: view, parameters: parameters)
+        }
+        // One picture of a row or a callout: the system hides the view it lifts while the drag lasts, which here would
+        // hide the row's other pictures, the very places the picture can be let go beside. A copy of the picture is
+        // lifted instead, and the row stays drawn.
+        guard let copy = view.resizableSnapshotView(from: pictureFrame, afterScreenUpdates: false, withCapInsets: .zero) else { return nil }
+        parameters.visiblePath = UIBezierPath(roundedRect: copy.bounds, cornerRadius: 6)
+        let target = UIDragPreviewTarget(container: view, center: CGPoint(x: pictureFrame.midX, y: pictureFrame.midY))
+        return UITargetedDragPreview(view: copy, parameters: parameters, target: target)
     }
 
     func dragInteraction(_ interaction: UIDragInteraction, sessionIsRestrictedToDraggingApplication session: any UIDragSession) -> Bool { true }
+
+    /// Once the lift turns into a drag, the lifted picture, or the whole embed, fades where it was, so the note shows
+    /// which one is moving: its view stays drawn while it is dragged.
+    func dragInteraction(_ interaction: UIDragInteraction, sessionWillBegin session: any UIDragSession) {
+        guard let view = interaction.view, let move else { return }
+        dropGap.fadeLifted(at: move.liftedPictureFrame ?? view.bounds, in: view)
+    }
 
     func dragInteraction(_ interaction: UIDragInteraction, sessionAllowsMoveOperation session: any UIDragSession) -> Bool { true }
 
@@ -442,6 +594,7 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
         move?.isOverText = false
         move?.target = nil
         move?.markFrame = nil
+        closeGap()
         blockHandles.hideInsertionMark()
     }
 
@@ -543,3 +696,4 @@ struct RenderedBlockAccessibilityActions: ViewModifier {
         #endif
     }
 }
+

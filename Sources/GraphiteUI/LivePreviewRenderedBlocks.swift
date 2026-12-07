@@ -5,8 +5,8 @@
  * Description: Live Preview's rendered blocks: their hosted views, heights and the environment they are given.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.33
- * Date: 06/12/2026
+ * Version: 0.34
+ * Date: 07/12/2026
  */
 
 #if canImport(UIKit)
@@ -209,6 +209,8 @@ final class LivePreviewRenderedBlocks {
     /// scrolls back into view, or that the cursor leaves, shows again without being built
     /// again.
     private var hosts: [LivePreviewBlockKey: RenderedBlockHost] = [:]
+    /// The views of the blocks on screen, which a dragged embed's drop place moves apart (`EmbedDropGap`).
+    var placedBlockViews: [RenderedBlockTextView] { hosts.values.map(\.placedView) }
     /// How far each placed view holding a table reaches past the column on either side
     /// (`RenderedBlockTableRoom.beside`), so its measured width can be read as the column's.
     private var roomBesideByKey: [LivePreviewBlockKey: CGFloat] = [:]
@@ -930,7 +932,8 @@ private final class RenderedBlockMenuAction: NSObject {
 extension RenderedBlockEditSourceMenu: UIContextMenuInteractionDelegate {
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
         guard context.opensMenuOnLongPress else { return nil }
-        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in self?.makeMenu(at: location) }
+        // The press's point names the menu, so its preview can be the picture pressed (`RenderedBlockPictureMenu.swift`).
+        return UIContextMenuConfiguration(identifier: NSValue(cgPoint: location), previewProvider: nil) { [weak self] _ in self?.makeMenu(at: location) }
     }
 
     func makeMenu(at point: CGPoint? = nil) -> UIMenu {

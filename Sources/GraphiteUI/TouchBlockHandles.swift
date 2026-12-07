@@ -6,8 +6,8 @@
  *              lifts the block beside it, a drag moves it, and lifting without moving opens the block's menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 06/12/2026
+ * Version: 0.3
+ * Date: 07/12/2026
  */
 
 #if canImport(UIKit)
@@ -31,6 +31,8 @@ final class TouchBlockHandles: NSObject, UIGestureRecognizerDelegate, @preconcur
     private(set) var pressRecognizer: UILongPressGestureRecognizer?
     private var handleView: TouchBlockHandleView?
     private var insertionLine: UIView?
+    private var insertionRing: UIView?
+    private static let ringDiameter: CGFloat = 9
     private var editMenu: UIEditMenuInteraction?
     private var blocks: (revision: Int, blocks: [HandleBlock])?
     /// The block lifted by the press, or whose menu is open.
@@ -72,7 +74,7 @@ final class TouchBlockHandles: NSObject, UIGestureRecognizerDelegate, @preconcur
     /// Hides the handle, as typing does.
     func hide() {
         handleView?.isHidden = true
-        insertionLine?.isHidden = true
+        hideInsertionMark()
         liftedBlock = nil
         dragDestination = nil
     }
@@ -153,7 +155,7 @@ final class TouchBlockHandles: NSObject, UIGestureRecognizerDelegate, @preconcur
             hide()
             return
         }
-        insertionLine?.isHidden = true
+        hideInsertionMark()
         showMenu(for: block, in: textView)
     }
 
@@ -251,25 +253,60 @@ final class TouchBlockHandles: NSObject, UIGestureRecognizerDelegate, @preconcur
         showInsertionMark(CGRect(x: left, y: height - 1, width: textView.bounds.width - left - textView.textContainerInset.right, height: 2), in: textView)
     }
 
-    /// The drop line, or the vertical bar beside a picture another picture would join (`TouchEmbedMoving`).
+    /// The drop line, or the vertical bar beside a picture another picture would join (`TouchEmbedMoving`): 3 points
+    /// thick, a line starting with a ring as a list's insertion point does, sliding from one place to the next.
     func showInsertionMark(_ frame: CGRect, in textView: UITextView) {
-        let line = insertionLine ?? {
-            let line = UIView()
-            line.backgroundColor = textView.tintColor
-            line.layer.cornerRadius = 1
-            line.isUserInteractionEnabled = false
-            textView.addSubview(line)
-            insertionLine = line
-            return line
-        }()
-        line.frame = frame
+        let (line, ring) = insertionMarkViews(in: textView)
+        let geometry = Self.insertionMarkGeometry(for: frame)
+        let place = {
+            line.frame = geometry.line
+            ring.center = geometry.ringCenter
+        }
+        if !line.isHidden && !UIAccessibility.isReduceMotionEnabled {
+            UIView.animate(withDuration: 0.2, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0,
+                           options: [.beginFromCurrentState, .allowUserInteraction], animations: place)
+        } else {
+            place()
+        }
         line.isHidden = false
-        // Above the rendered blocks, which a bar beside a picture lies over.
+        ring.isHidden = !geometry.isLine
+        // Above the rendered blocks, which a bar beside a picture lies over, and the gap's copies of them.
         textView.bringSubviewToFront(line)
+        textView.bringSubviewToFront(ring)
+    }
+
+    /// The mark's line and ring, made the first time, in the text view's accent colour.
+    private func insertionMarkViews(in textView: UITextView) -> (line: UIView, ring: UIView) {
+        let line = insertionLine ?? UIView()
+        let ring = insertionRing ?? UIView(frame: CGRect(x: 0, y: 0, width: Self.ringDiameter, height: Self.ringDiameter))
+        if insertionLine == nil {
+            line.isUserInteractionEnabled = false
+            line.layer.cornerRadius = 1.5
+            ring.isUserInteractionEnabled = false
+            ring.layer.cornerRadius = Self.ringDiameter / 2
+            ring.layer.borderWidth = 2
+            textView.addSubview(line)
+            textView.addSubview(ring)
+            insertionLine = line
+            insertionRing = ring
+        }
+        line.backgroundColor = textView.tintColor
+        ring.backgroundColor = textView.backgroundColor ?? .systemBackground
+        ring.layer.borderColor = textView.tintColor.resolvedColor(with: textView.traitCollection).cgColor
+        return (line, ring)
+    }
+
+    /// A mark 3 points thick centred on `frame`: a line (wider than tall) begins after its ring, a bar has none.
+    private static func insertionMarkGeometry(for frame: CGRect) -> (isLine: Bool, line: CGRect, ringCenter: CGPoint) {
+        let isLine = frame.width >= frame.height
+        guard isLine else { return (false, CGRect(x: frame.midX - 1.5, y: frame.minY, width: 3, height: frame.height), CGPoint(x: frame.midX, y: frame.minY)) }
+        let line = CGRect(x: frame.minX + ringDiameter - 1, y: frame.midY - 1.5, width: max(frame.width - ringDiameter + 1, 0), height: 3)
+        return (true, line, CGPoint(x: frame.minX + ringDiameter / 2, y: frame.midY))
     }
 
     func hideInsertionMark() {
         insertionLine?.isHidden = true
+        insertionRing?.isHidden = true
     }
 }
 
@@ -292,6 +329,7 @@ extension NativeMarkdownEditor.Coordinator {
         blockHandles.attach(to: textView)
         embedMoving.attach(to: textView)
         styling.renderedBlocks.prepareNewView = { [weak self] host, entry in self?.embedMoving.prepare(host, showing: entry) }
+        embedMoving.blockViews = { [weak self] in self?.styling.renderedBlocks.placedBlockViews ?? [] }
         embedMoving.blockLocation = { [weak self] key in
             self?.styling.textState.blockEntries.first { entry in entry.key == key }?.range.location
         }

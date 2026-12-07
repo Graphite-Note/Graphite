@@ -134,6 +134,81 @@ Issue: [#345](https://github.com/Graphite-Note/Graphite/issues/345)
   `MarkdownTextView.holdContentOffset(_:for:)` holds the scroll offset for a second against UIKit's own scrolling;
   `EmbedMovingHostedTests` compares the window's rows before and after a drop (10 tests on both simulators).
 
+## 3. Rows of photos and photos written one under another
+
+Issue: [#348](https://github.com/Graphite-Note/Graphite/issues/348)
+
+Requested 2026-12-07: drag and drop did not work well with a row of seven photos on one line
+(`![[IMG_7446.jpeg|180]] ![[IMG_7447.jpeg|180]] …`) and with seven full-width photos written one under another with no
+blank line between them.
+
+- [x] A photo of a stack written one under another, with no blank lines, lifts alone and goes between the others; lines
+  of text in such a paragraph stay together.
+  Done 2026-12-07: Markdown makes such a stack one paragraph, so it was one block and lifted whole.
+  `EmbedMoveEditing.movableBlocks(_:in:)` splits a paragraph at its lines that hold only an embed or only pictures,
+  keeping its lines of text together; such a line's place is `EmbedDropPlace.Container.paragraphLine`, and a photo let
+  go there is put on its own line with no blank line added. A photo set apart by blank lines joins a stack the same
+  way, and VoiceOver's Move Up and Move Down pass one line of the stack at a time. Tests:
+  `EmbedMoveEditingTests` (`testEachLineOfAStackOfPicturesIsABlockOfItsOwnAndTextLinesStayTogether`,
+  `testOnePictureOfAStackMovesAloneBetweenTheOthersWithoutBlankLines`,
+  `testTheLastPictureOfAStackMovesUpAndAPictureSetApartJoinsAStack`,
+  `testVoiceOverMovesAPictureOfAStackOneLineAtATime`),
+  `EmbedMovingHostedTests.testOnePictureOfAStackWrittenWithoutBlankLinesMovesAloneBetweenTheOthers`. Checked by real
+  touches on the iPhone 17 Pro simulator with the stack of seven full-width photos: the fifth moved above the fourth,
+  the file's lines read in the new order with no blank line added.
+- [x] Over a row of photos, the drop goes to the gap nearest the finger, also where the iPhone draws the row one photo
+  per line.
+  Done 2026-12-07: over a row of two or more pictures, `TouchEmbedMoving` takes the picture nearest the finger with no
+  edge band (a single picture keeps its middle 60 %), and nothing is offered over the lifted photo's own place. Where
+  the row is drawn one picture per line (seven photos at `|180` on the iPhone), the upper or lower half of a picture
+  chooses the gap before or after it, shown by a line across the picture's top or bottom instead of a vertical bar.
+  The view's frame is taken with the pictures it draws, which reach below it while the view's height catches up after
+  the photos load; before, the lower photos of a tall row offered no gap. Test:
+  `EmbedMovingHostedTests.testAPhotoOfARowOfSevenMovesToTheGapNearestTheFinger` (iPhone and iPad). Checked by real
+  touches on the iPhone simulator: a photo of the row of seven moved to another gap of the row, and one dragged out
+  of the row stood on its own line.
+- [x] A dragged photo is small under the finger, the row it came from stays drawn while one of its photos is lifted,
+  and a long press shows only the pressed photo above its menu.
+  Done 2026-12-07: once the lift turns into a drag, the photo is dragged at 220 points on its longest side with its
+  shape kept (`TouchEmbedMoving.draggedPreview(of:)`), so the drop line and the text stay in sight. A photo of a row
+  lifts from a snapshot of that photo alone, so the rest of the row stays drawn; before, the whole row's view was
+  lifted. The menu's preview is the pressed photo (`RenderedBlockEditSourceMenu.pressedPicturePreview(in:for:)`),
+  not the row. Holding still until the menu opens and then sliding onto it still chooses a menu item, as section 1
+  says. Test: `EmbedMovingHostedTests.testAWidePhotoIsDraggedSmall`. Checked in screenshots taken during real-touch
+  drags on the iPhone simulator.
+- [x] After a drop within a stack of full-width photos, the note stays where it was.
+  Done 2026-12-07: with real touches on the iPhone simulator, a photo of the stack moved above the one before it on the
+  screen left the file right but the note two photos further on. The scroll offset had stayed: the drop's restyle of
+  the stack left the photo lines above the screen at TextKit's estimate, no height, so the lines on the screen moved
+  up by two photos. On iOS, `layOutRestyledText(in:)` now lays out the restyled lines above the text UIKit lays out
+  for the screen, as the Mac already did after each restyle. Tests:
+  `EmbedMovingHostedTests.testRestyledPhotoLinesAboveTheScreenKeepTheirHeight` (fails without the change: the lines
+  above the screen measure 0 points) and `testAPhotoOfAStackMovedUpOnTheScreenLandsAtTheDropLine`. Checked by real
+  touches on the iPhone simulator: the photo above the drop stays at the screen's top and the moved photo is under it.
+
+- [x] Where a dragged embed will land shows at a glance, as the rows of a list make room for a dragged row: the
+  pictures on each side of the drop place slide apart, the drop line starts with a ring and slides from one place to
+  the next, and the embed being moved fades where it was.
+  Requested 2026-12-07: "We need it to intutuf and understand where it will land either by seing it push the others or
+  the cursor or both".
+  Done 2026-12-07: `EmbedDropGap` opens a gap of 24 points on each side of a drop line: a rendered block's view the
+  line crosses is cut there, and the run of views touching it above and below (photos written one under another)
+  moves with it, up to a line of text between views or the screen's edge. A bar beside a picture moves the picture
+  10 points aside when its view holds one line of pictures. A view is never moved itself, as TextKit places it and the
+  drag finds blocks and pictures by its frame: two clipped copies of it slide while it is hidden, and slide back when
+  the finger leaves the place, at once on a drop. The drop line (`TouchBlockHandles.showInsertionMark`, also the block
+  handles') is 3 points thick, starts with a ring, and slides to each new place; with Reduce Motion everything moves
+  without animation. Once the drag begins, a cover in the background colour fades the lifted picture, or the whole
+  embed, where it was. Found while checking by real touches: the image dragged under the finger came out blank once
+  its view was faded or hidden, as the system hides a lifted view on the screen (on the iPad as soon as the drag
+  begins), so a picture's image is drawn from its view's layers. Tests: `EmbedMovingHostedTests`
+  (`testThePhotosOnEachSideOfTheDropPlaceSlideApartAndBack`, `testADropLineMovesTheRunOfViewsTouchingIt`, the row of
+  seven opening between its photos on the iPhone), 17 tests on the iPhone and iPad simulators. Checked by real touches
+  on the iPhone 17 Pro simulator, with screenshots during the drag: a photo of the stack held over the place above the
+  photo before it (the two photos apart, the lifted one faded and moved down with its run, the dragged image the
+  photo), and a photo of the row of seven held between two others of the row; each dropped where the gap was. On the
+  iPad Pro simulator by real touches: the dragged image of a full-width photo; its gap only in the hosted tests.
+
 ## Later
 
 Issue: [#347](https://github.com/Graphite-Note/Graphite/issues/347)

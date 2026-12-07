@@ -7,8 +7,8 @@
  *              blocks, into a list and beside another picture as one Undo, and a swipe over a picture still scrolls.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 06/12/2026
+ * Version: 0.2
+ * Date: 07/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -393,6 +393,229 @@ final class EmbedMovingHostedTests: XCTestCase {
         }
     }
 
+
+    // MARK: Rows of photos and pictures written one under another
+
+    private static let rowPhotos = (7446...7452).map { number in "IMG_\(number).jpeg" }
+    private static var rowOfPhotosNote: String {
+        "# Photos\n\nIntro text.\n\n\(rowPhotos.map { name in "![[\(name)|180]]" }.joined(separator: " "))\n\nLast text.\n\n\(fillerLines)\n"
+    }
+
+    /// Seven photos of 180 points on one line: the iPhone draws them one under another, the iPad three to a line. Over
+    /// the row's view the finger always chooses a gap of the row, the one nearest it, rather than a place before or
+    /// after the whole row (which could be a screen or more away on the iPhone); over the lifted photo itself nothing
+    /// is offered.
+    func testAPhotoOfARowOfSevenMovesToTheGapNearestTheFinger() async throws {
+        let (editor, session, window) = try await openNote(Self.rowOfPhotosNote, embedViewsShown: 1, photos: Self.rowPhotos)
+        let moving = try mover(of: editor)
+        let row = try blockView(at: "![[IMG_7446", in: editor)
+        let frames = try await pictureFrames(in: row, count: 7)
+        let isOneColumn = frames.allSatisfy { frame in frame.minX == frames[0].minX }
+        XCTAssertEqual(isOneColumn, UIDevice.current.userInterfaceIdiom == .phone, "The phone has room for one 180-point photo across, the iPad for three.")
+        XCTAssertTrue(moving.beginMove(at: CGPoint(x: frames[2].midX, y: frames[2].midY), in: row))
+        XCTAssertEqual(moving.move?.isSinglePicture, true)
+
+        moving.updateTarget(atWindowPoint: row.convert(CGPoint(x: frames[2].midX, y: frames[2].midY + 20), to: window))
+        XCTAssertNil(moving.move?.target, "Over its own place nothing changes, and no line jumps to the row's start or end.")
+        XCTAssertNil(moving.move?.markFrame)
+
+        let nearTopOfFourth = row.convert(CGPoint(x: frames[3].minX + 10, y: frames[3].minY + 6), to: window)
+        moving.updateTarget(atWindowPoint: nearTopOfFourth)
+        XCTAssertEqual(moving.move?.target, .beside(embed: (Self.rowOfPhotosNote as NSString).range(of: "![[IMG_7449.jpeg|180]]"), side: .left),
+                       "The top of a photo of the row is a gap of the row, not a place between blocks.")
+
+        let lowerRightOfSixth = row.convert(CGPoint(x: frames[5].maxX - 10, y: frames[5].maxY - 10), to: window)
+        moving.updateTarget(atWindowPoint: lowerRightOfSixth)
+        XCTAssertEqual(moving.move?.target, .beside(embed: (Self.rowOfPhotosNote as NSString).range(of: "![[IMG_7451.jpeg|180]]"), side: .right))
+        let mark = try XCTUnwrap(moving.move?.markFrame)
+        if isOneColumn {
+            XCTAssertGreaterThan(mark.width, mark.height, "Photos one under another take a line under the photo.")
+            XCTAssertEqual(mark.minY, row.convert(frames[5], to: editor).maxY + 1, accuracy: 1)
+        } else {
+            XCTAssertGreaterThan(mark.height, mark.width, "Photos side by side take a bar beside the photo.")
+        }
+        if isOneColumn {
+            let parts = try XCTUnwrap(moving.dropGap.shownParts(of: row), "The row opens at the gap")
+            XCTAssertEqual(row.alpha, 0, "The row shows as its two parts")
+            XCTAssertEqual(parts.after.minY - parts.before.maxY, 2 * EmbedDropGap.lineGap, accuracy: 0.5)
+            XCTAssertEqual(parts.before.maxY + EmbedDropGap.lineGap, mark.midY, accuracy: 0.5, "Cut at the line")
+        } else {
+            XCTAssertNil(moving.dropGap.shownParts(of: row), "A row of several lines stays in place beside a bar")
+        }
+        attachScreenshot(named: "The gap after the sixth photo")
+        XCTAssertTrue(moving.dropMove())
+        XCTAssertNil(moving.dropGap.shownParts(of: row), "The drop puts the row back at once")
+        XCTAssertEqual(row.alpha, 1)
+        moving.endMove()
+        XCTAssertTrue(session.text.contains("![[IMG_7446.jpeg|180]] ![[IMG_7447.jpeg|180]] ![[IMG_7449.jpeg|180]] ![[IMG_7450.jpeg|180]] ![[IMG_7451.jpeg|180]] ![[IMG_7448.jpeg|180]] ![[IMG_7452.jpeg|180]]\n"))
+        editor.undoManager?.undo()
+        try await waitUntil("one undo puts the row back") { session.text == Self.rowOfPhotosNote }
+    }
+
+    /// Pictures written one under another without blank lines are one paragraph in Markdown, which the block handles
+    /// move whole; a long press on one of them lifts that picture alone, and it goes between the others with no blank
+    /// line, so they stay one stack.
+    func testOnePictureOfAStackWrittenWithoutBlankLinesMovesAloneBetweenTheOthers() async throws {
+        let text = "# Stack\n\nIntro text.\n\n![[Red.png|200]]\n![[Blue.png|200]]\n![[Green.png|200]]\n\nLast text.\n\n\(Self.fillerLines)\n"
+        let (editor, session, window) = try await openNote(text, embedViewsShown: 3)
+        let moving = try mover(of: editor)
+        let green = try keyedBlockView(at: "![[Green.png", in: editor)
+        let blue = try keyedBlockView(at: "![[Blue.png", in: editor)
+        XCTAssertTrue(moving.beginMove(at: CGPoint(x: 40, y: green.bounds.midY), in: green))
+        XCTAssertEqual(moving.move?.moved, .block(HandleBlock(kind: .paragraph, range: (text as NSString).range(of: "![[Green.png|200]]"))),
+                       "The picture's own line, not the stack.")
+        moving.updateTarget(atWindowPoint: blue.convert(CGPoint(x: 10, y: 4), to: window))
+        XCTAssertEqual(moving.move?.target, .place(EmbedDropPlace(location: (text as NSString).range(of: "![[Blue.png").location, container: .paragraphLine)))
+        XCTAssertTrue(moving.dropMove())
+        moving.endMove()
+        XCTAssertTrue(session.text.contains("Intro text.\n\n![[Red.png|200]]\n![[Green.png|200]]\n![[Blue.png|200]]\n\nLast text."))
+        editor.undoManager?.undo()
+        try await waitUntil("one undo puts it back") { session.text == text }
+    }
+
+    /// A photo of a stack of full-width photos, moved up past the one above it on the screen, lands at the drop line
+    /// and the note stays where it was. With real touches on the iPhone the note jumped about two photos after such a
+    /// drop: the restyled photo lines above the screen were left at TextKit's estimate, no height.
+    func testAPhotoOfAStackMovedUpOnTheScreenLandsAtTheDropLine() async throws {
+        let stack = ["IMG_4296.jpg", "IMG_4297.jpg", "IMG_4298.jpg", "IMG_4299.jpg", "IMG_4301.jpg", "IMG_4300.jpg", "IMG_4302.jpg"]
+        let text = "# Photos\n\nIntro text.\n\n\(stack.map { name in "![[\(name)]]" }.joined(separator: "\n"))\n\nLast text.\n\n\(Self.fillerLines)\n"
+        let (editor, session, window) = try await openNote(text, embedViewsShown: 1, photos: stack)
+        let moving = try mover(of: editor)
+        // The photo the embed is let go above near the screen's top, the photos before it above the screen.
+        editor.contentOffset.y = try lineTop(of: "![[IMG_4299", in: editor) - editor.adjustedContentInset.top - 60
+        editor.layoutIfNeeded()
+        var above: UIView?
+        var lifted: UIView?
+        try await waitUntil("the two photos' views") {
+            above = self.keyedBlockViewIfPlaced(at: "![[IMG_4299", in: editor)
+            lifted = self.keyedBlockViewIfPlaced(at: "![[IMG_4301", in: editor)
+            return above != nil && lifted != nil
+        }
+        let aboveView = try XCTUnwrap(above)
+        let liftedView = try XCTUnwrap(lifted)
+        try await waitUntilSettled("the photos laid out", polls: 15) { [editor.contentOffset.y, aboveView.frame.height, liftedView.frame.minY] }
+        XCTAssertGreaterThan(aboveView.frame.height, 300, "Photos the width of the note")
+        XCTAssertTrue(moving.beginMove(at: CGPoint(x: liftedView.bounds.midX, y: min(liftedView.bounds.midY, 120)), in: liftedView))
+        moving.updateTarget(atWindowPoint: aboveView.convert(CGPoint(x: 60, y: 12), to: window))
+        XCTAssertEqual(moving.move?.target, .place(EmbedDropPlace(location: (text as NSString).range(of: "![[IMG_4299").location, container: .paragraphLine)))
+        let dropLine = editor.convert(try XCTUnwrap(moving.move?.markFrame), to: window).minY
+        let offsetBefore = editor.contentOffset.y
+        attachScreenshot(named: "Before the stack drop")
+        XCTAssertTrue(moving.dropMove())
+        moving.endMove()
+        XCTAssertTrue(session.text.contains("![[IMG_4298.jpg]]\n![[IMG_4301.jpg]]\n![[IMG_4299.jpg]]\n"))
+        func movedTop() -> CGFloat { keyedBlockViewIfPlaced(at: "![[IMG_4301", in: editor)?.convert(CGPoint.zero, to: window).y ?? -1 }
+        try await waitUntilSettled("the drop laid out", polls: 25) { [editor.contentOffset.y, movedTop()] }
+        attachScreenshot(named: "After the stack drop")
+        XCTAssertEqual(movedTop(), dropLine, accuracy: 12, "offset \(offsetBefore) → \(editor.contentOffset.y)")
+        try await waitUntilSettled("the note stays still", polls: 75) { [editor.contentOffset.y, movedTop()] }
+        XCTAssertEqual(movedTop(), dropLine, accuracy: 12, "Later: offset \(offsetBefore) → \(editor.contentOffset.y)")
+    }
+
+    /// The photos on each side of the place a dragged photo would go slide apart, those touching them with them, and
+    /// slide back once the finger leaves the place.
+    func testThePhotosOnEachSideOfTheDropPlaceSlideApartAndBack() async throws {
+        let stack = ["IMG_4296.jpg", "IMG_4297.jpg", "IMG_4298.jpg", "IMG_4299.jpg", "IMG_4301.jpg", "IMG_4300.jpg", "IMG_4302.jpg"]
+        let text = "# Photos\n\nIntro text.\n\n\(stack.map { name in "![[\(name)]]" }.joined(separator: "\n"))\n\nLast text.\n\n\(Self.fillerLines)\n"
+        let (editor, _, window) = try await openNote(text, embedViewsShown: 1, photos: stack)
+        let moving = try mover(of: editor)
+        editor.contentOffset.y = try lineTop(of: "![[IMG_4299", in: editor) - editor.adjustedContentInset.top - 60
+        editor.layoutIfNeeded()
+        var below: UIView?
+        var lifted: UIView?
+        try await waitUntil("the photos' views") {
+            below = self.keyedBlockViewIfPlaced(at: "![[IMG_4299", in: editor)
+            lifted = self.keyedBlockViewIfPlaced(at: "![[IMG_4301", in: editor)
+            return below != nil && lifted != nil
+        }
+        let belowView = try XCTUnwrap(below)
+        let liftedView = try XCTUnwrap(lifted)
+        try await waitUntilSettled("the photos laid out", polls: 15) { [editor.contentOffset.y, belowView.frame.height, liftedView.frame.minY] }
+        XCTAssertTrue(moving.beginMove(at: CGPoint(x: liftedView.bounds.midX, y: min(liftedView.bounds.midY, 120)), in: liftedView))
+        moving.updateTarget(atWindowPoint: belowView.convert(CGPoint(x: 60, y: 12), to: window))
+        let mark = try XCTUnwrap(moving.move?.markFrame)
+        let parts = try XCTUnwrap(moving.dropGap.shownParts(of: belowView), "The photo under the line moves down")
+        XCTAssertEqual(parts.after.minY - parts.before.maxY, 2 * EmbedDropGap.lineGap, accuracy: 0.5)
+        XCTAssertGreaterThan(parts.after.minY, mark.maxY, "The photo under the line clears it")
+        XCTAssertEqual(belowView.alpha, 0)
+        if let above = keyedBlockViewIfPlaced(at: "![[IMG_4298", in: editor) {
+            let aboveParts = try XCTUnwrap(moving.dropGap.shownParts(of: above), "The photo over the line moves up")
+            XCTAssertLessThan(aboveParts.before.maxY, mark.minY)
+        }
+        let liftedParts = try XCTUnwrap(moving.dropGap.shownParts(of: liftedView), "The photo under it, lifted, moves down with it")
+        XCTAssertEqual(liftedParts.after.minY, liftedView.frame.minY + EmbedDropGap.lineGap, accuracy: 0.5, "Whole, by the gap")
+        attachScreenshot(named: "The photos apart at the drop line")
+        moving.updateTarget(atWindowPoint: liftedView.convert(CGPoint(x: liftedView.bounds.midX, y: liftedView.bounds.midY), to: window))
+        XCTAssertNil(moving.move?.target, "Over its own place nothing is offered")
+        try await waitUntil("the photos slide back") { moving.dropGap.shownParts(of: belowView) == nil && belowView.alpha == 1 }
+        moving.endMove()
+    }
+
+    /// A drop line moves the views it touches, cut where it crosses one, and the run of views touching those; a line of
+    /// text's height between two views ends the run.
+    func testADropLineMovesTheRunOfViewsTouchingIt() {
+        let first = UIView(frame: CGRect(x: 0, y: 0, width: 300, height: 100))
+        let second = UIView(frame: CGRect(x: 0, y: 104, width: 300, height: 100))
+        let apart = UIView(frame: CGRect(x: 0, y: 300, width: 300, height: 100))
+        let visible = CGRect(x: 0, y: 0, width: 300, height: 1_000)
+        func cuts(at height: CGFloat) -> [String] {
+            EmbedDropGap.cuts(along: height, of: [apart, second, first], within: visible).map { cut in
+                "\(cut.view === first ? "first" : cut.view === second ? "second" : "apart") \(Int(cut.cut))"
+            }
+        }
+        XCTAssertEqual(cuts(at: 102), ["second 0", "first 100"], "Between two views: the one below down whole, the one above up whole")
+        XCTAssertEqual(cuts(at: 150), ["second 46", "first 100"], "Across a view: cut there, the one touching it above moves up")
+        XCTAssertEqual(cuts(at: 280), ["apart 0"], "Only the view within reach of the line moves")
+        XCTAssertEqual(cuts(at: 450), [], "Far from every view")
+    }
+
+    /// Restyled lines above the screen are laid out at once: left to TextKit's estimate, photo lines written one under
+    /// another counted as no height after a photo of the stack was moved on the iPhone, and the note jumped by two
+    /// photos with its scroll offset unchanged.
+    func testRestyledPhotoLinesAboveTheScreenKeepTheirHeight() async throws {
+        let stack = ["IMG_4296.jpg", "IMG_4297.jpg", "IMG_4298.jpg", "IMG_4299.jpg", "IMG_4301.jpg", "IMG_4300.jpg", "IMG_4302.jpg"]
+        let text = "# Photos\n\nIntro text.\n\n\(stack.map { name in "![[\(name)]]" }.joined(separator: "\n"))\n\nLast text.\n\n\(Self.fillerLines)\n"
+        let (editor, _, _) = try await openNote(text, embedViewsShown: 1, photos: stack)
+        let coordinator = try XCTUnwrap(editor.delegate as? NativeMarkdownEditor.Coordinator)
+        editor.contentOffset.y = try lineTop(of: "![[IMG_4300", in: editor) - editor.adjustedContentInset.top - 60
+        editor.layoutIfNeeded()
+        try await waitUntilSettled("the photos laid out", polls: 15) { [editor.contentOffset.y, editor.contentSize.height] }
+        let layoutManager = try XCTUnwrap(editor.textLayoutManager)
+        let content = try XCTUnwrap(layoutManager.textContentManager)
+        let source = editor.text as NSString
+        func fragmentFrame(of marker: String) throws -> CGRect {
+            let location = try XCTUnwrap(content.location(content.documentRange.location, offsetBy: source.range(of: marker).location))
+            return try XCTUnwrap(layoutManager.textLayoutFragment(for: location)).layoutFragmentFrame
+        }
+        let photoHeight = try fragmentFrame(of: "![[IMG_4297").height
+        XCTAssertGreaterThan(photoHeight, 200, "A photo line reserves its picture's height")
+        let visibleTop = try fragmentFrame(of: "![[IMG_4300").minY
+        let stackStart = source.range(of: "![[IMG_4296").location
+        coordinator.styling.restyle(NSRange(location: stackStart, length: source.range(of: "![[IMG_4300").location - stackStart), in: editor)
+        // The photo lines wholly above the screen; the one the screen's top crosses is laid out by UIKit with the screen.
+        for marker in ["![[IMG_4296", "![[IMG_4297", "![[IMG_4298"] {
+            XCTAssertGreaterThan(try fragmentFrame(of: marker).height, 200, "\(marker) above the screen")
+        }
+        editor.layoutIfNeeded()
+        XCTAssertEqual(try fragmentFrame(of: "![[IMG_4300").minY, visibleTop, accuracy: 1, "The photo at the screen's top stays")
+    }
+
+    /// Once the lift turns into a drag, a photo drawn the width of the note is dragged small, so the drop line and the
+    /// text stay in sight.
+    func testAWidePhotoIsDraggedSmall() async throws {
+        let text = "# Photo\n\nIntro text.\n\n![[IMG_4296.jpg]]\n\nLast text.\n\n\(Self.fillerLines)\n"
+        let (editor, _, _) = try await openNote(text, embedViewsShown: 1, photos: ["IMG_4296.jpg"])
+        let moving = try mover(of: editor)
+        let photo = try keyedBlockView(at: "![[IMG_4296", in: editor)
+        let frames = try await pictureFrames(in: photo, count: 1)
+        XCTAssertGreaterThan(frames[0].height, 400)
+        XCTAssertTrue(moving.beginMove(at: CGPoint(x: frames[0].midX, y: frames[0].minY + 100), in: photo))
+        let preview = try XCTUnwrap(moving.draggedPreview(of: photo))
+        XCTAssertEqual(max(preview.view.bounds.width, preview.view.bounds.height), TouchEmbedMoving.draggedPreviewLongestSide, accuracy: 1)
+        XCTAssertEqual(preview.view.bounds.width / preview.view.bounds.height, frames[0].width / frames[0].height, accuracy: 0.02, "The photo's shape is kept.")
+        moving.endMove()
+    }
+
     // MARK: Helpers
 
     private func mover(of editor: MarkdownTextView) throws -> TouchEmbedMoving {
@@ -418,6 +641,21 @@ final class EmbedMovingHostedTests: XCTestCase {
         }
     }
 
+    /// The view whose block, by the key its drag holds, starts on the line holding `marker`.
+    private func keyedBlockView(at marker: String, in editor: MarkdownTextView) throws -> UIView {
+        try XCTUnwrap(keyedBlockViewIfPlaced(at: marker, in: editor), "The view over \(marker)")
+    }
+
+    /// The view `keyedBlockView(at:in:)` finds, or nil while it is not placed, without failing the test.
+    private func keyedBlockViewIfPlaced(at marker: String, in editor: MarkdownTextView) -> UIView? {
+        let source = editor.text as NSString
+        let lineStart = source.lineRange(for: NSRange(location: source.range(of: marker).location, length: 0)).location
+        guard let moving = (editor.delegate as? NativeMarkdownEditor.Coordinator)?.embedMoving else { return nil }
+        return editor.subviews.first { view in
+            view.interactions.compactMap { interaction in (interaction as? EmbedDragInteraction)?.blockKey }.first.flatMap(moving.blockLocation) == lineStart
+        }
+    }
+
     /// Where the view draws its pictures, once they have loaded.
     private func pictureFrames(in view: UIView, count: Int) async throws -> [CGRect] {
         var frames: [CGRect] = []
@@ -436,11 +674,14 @@ final class EmbedMovingHostedTests: XCTestCase {
         return editor.convert(CGPoint(x: caret.minX + 20, y: caret.minY + 2), to: window)
     }
 
-    private func openNote(_ text: String, embedViewsShown: Int = 2) async throws -> (MarkdownTextView, MarkdownSession, UIWindow) {
+    private func openNote(_ text: String, embedViewsShown: Int = 2, photos: [String] = []) async throws -> (MarkdownTextView, MarkdownSession, UIWindow) {
         let vault = try TemporaryVault.make(prefix: "EmbedMoving", files: ["Moving.md": text], for: self)
         let directory = vault.root
         for (name, color) in [("Red.png", UIColor.systemRed), ("Blue.png", .systemBlue), ("Green.png", .systemGreen)] {
             try Self.pictureData(color: color).write(to: directory.appendingPathComponent(name))
+        }
+        for (number, name) in photos.enumerated() {
+            try Self.photoData(hue: CGFloat(number) / CGFloat(max(photos.count, 1))).write(to: directory.appendingPathComponent(name))
         }
         let workspace = WorkspaceModel()
         workspace.folderAccess = FolderAccess(root: directory)
@@ -485,6 +726,21 @@ final class EmbedMovingHostedTests: XCTestCase {
             context.fill(CGRect(x: 0, y: 0, width: 400, height: 300))
         }
         return try XCTUnwrap(image.pngData())
+    }
+
+    /// A photo as a phone takes one: 3,024 by 4,032 pixels, as a JPEG, so that it takes as long to load as a photo
+    /// of the camera roll.
+    private static func photoData(hue: CGFloat) throws -> Data {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let size = CGSize(width: 3_024, height: 4_032)
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor(hue: hue, saturation: 0.6, brightness: 0.8, alpha: 1).setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            UIColor.white.setFill()
+            for row in 0..<8 { context.fill(CGRect(x: 200, y: 300 + CGFloat(row) * 450, width: 2_600, height: 120)) }
+        }
+        return try XCTUnwrap(image.jpegData(compressionQuality: 0.9))
     }
 
     private func attachScreenshot(named name: String) {

@@ -3,11 +3,12 @@
  * ------------------------------------
  * Layer: UI
  * Description: Puts the commands of a picture inside a Live Preview table or callout ("Zoom In", "Open in New
- *              Tab", the other side) first in the block's menu when the menu opens on the picture.
+ *              Tab", the other side) first in the block's menu when the menu opens on the picture, and on the iPhone and
+ *              the iPad lifts only that picture under the menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 06/12/2026
+ * Version: 0.3
+ * Date: 07/12/2026
  */
 
 import SwiftUI
@@ -54,3 +55,37 @@ struct RenderedBlockPictureMenu: ViewModifier {
         }
     }
 }
+
+#if canImport(UIKit)
+import UIKit
+
+extension RenderedBlockEditSourceMenu {
+    /// The menu's preview: the picture pressed (`UIContextMenuInteractionDelegate`, declared with the menu).
+    @objc func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
+                                      previewForHighlightingMenuWithConfiguration configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
+        pressedPicturePreview(in: interaction.view, for: configuration)
+    }
+
+    @objc func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
+                                      previewForDismissingMenuWithConfiguration configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
+        pressedPicturePreview(in: interaction.view, for: configuration)
+    }
+
+    /// The picture a menu was opened on, lifted alone under the menu, as Photos lifts one photo of its grid; nil, which
+    /// lifts the block's whole view, when the press was on no picture or the picture fills the view. A row of seven
+    /// photos, which the iPhone draws one under another, was lifted whole, 1,700 points shrunk to fit, with the menu
+    /// far from the photo pressed.
+    func pressedPicturePreview(in view: UIView?, for configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
+        guard let view, view.window != nil, let location = (configuration.identifier as? NSValue)?.cgPointValue,
+              let picture = context.drawnPictures?.picture(at: location)?.frame,
+              picture.width < view.bounds.width - 1 || picture.height < view.bounds.height - 1 else { return nil }
+        // A copy of the picture is lifted: the system hides the view it lifts while the menu shows, which would hide the
+        // row's other pictures.
+        guard let copy = view.resizableSnapshotView(from: picture, afterScreenUpdates: false, withCapInsets: .zero) else { return nil }
+        let parameters = UIPreviewParameters()
+        parameters.visiblePath = UIBezierPath(roundedRect: copy.bounds, cornerRadius: 6)
+        let target = UIPreviewTarget(container: view, center: CGPoint(x: picture.midX, y: picture.midY))
+        return UITargetedPreview(view: copy, parameters: parameters, target: target)
+    }
+}
+#endif

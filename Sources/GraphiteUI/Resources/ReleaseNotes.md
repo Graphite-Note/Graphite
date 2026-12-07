@@ -2,6 +2,13 @@
 
 ## 1.0.3
 
+### 2026-12-07 11:18
+
+- Added [iPad, iPhone]: While you drag a photo or other embed, the photos around the place it will go slide apart to make room, the drop line slides along with a ring at its start, and the embed you're moving fades where it was.
+- Fixed [iPad, iPhone]: Over a row of photos, a dragged photo goes to the gap nearest your finger, and one of several photos written one under another moves on its own between the others.
+- Fixed [iPad, iPhone]: A dragged photo is shown small under your finger, the rest of its row stays in place, and the note no longer jumps after a photo is dropped among full-width photos.
+- Fixed [iPad, iPhone, Mac]: A dropped section that holds pictures shows them below its text, and an exported PDF no longer leaves its first page empty before a row of pictures.
+
 ### 2026-12-07 04:35
 
 - Added [iPad, iPhone]: Press and hold a picture, PDF, base or other embed in Live Preview, then drag it to move it. The note scrolls when you hold it near the top or bottom, and Undo puts it back.
