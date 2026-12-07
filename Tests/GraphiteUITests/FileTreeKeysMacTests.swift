@@ -3,8 +3,9 @@
  * --------------------------------
  * Layer: Tests
  * Description: The Mac file tree answers Finder's keys on its selected row: Return renames in the row, ⌘⌫ moves the
- *              item to the vault's trash at once and Edit › Undo puts it back, and deleting for good still asks first. The
- *              File menu's file commands act on that row while the tree has the keyboard.
+ *              item to the vault's trash at once and Edit › Undo puts it back, and deleting for good still asks first. Rows
+ *              chosen together are deleted, copied and offered in one menu together. The File menu's file commands act on
+ *              the chosen rows while the tree has the keyboard.
  *
  * Authors: Bahey Shalash
  * Version: 0.1
@@ -80,24 +81,75 @@ final class FileTreeKeysMacTests: XCTestCase {
         let commandDelete = KeyboardShortcut(.delete, modifiers: .command)
         outlineView.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
         outlineView.window?.makeFirstResponder(outlineView)
-        try await waitUntil("the File menu acts on the selected row") { workspace.fileTreeKeyboardSelection?.path.name == "Notes.md" }
+        try await waitUntil("the File menu acts on the selected row") { workspace.fileTreeKeyboardSelection.map(\.path.name) == ["Notes.md"] }
         let rowTarget = try XCTUnwrap(workspace.fileMenuTarget)
         XCTAssertTrue(rowTarget.isTreeRow)
         XCTAssertEqual(FileMenuTarget.shortcut(commandDelete, while: rowTarget, orElse: nil), commandDelete, "File › Move to Trash answers ⌘⌫.")
 
         outlineView.window?.makeFirstResponder(nil)
-        XCTAssertNil(workspace.fileTreeKeyboardSelection, "The tree no longer has the keyboard.")
+        XCTAssertEqual(workspace.fileTreeKeyboardSelection, [], "The tree no longer has the keyboard.")
         try await waitUntil("the note the row opened is in front") { workspace.selection?.name == "Notes.md" }
         let fileInFront = try XCTUnwrap(workspace.fileMenuTarget, "The note the row opened is in front.")
-        XCTAssertEqual(fileInFront.path.name, "Notes.md")
+        XCTAssertEqual(fileInFront.path?.name, "Notes.md")
         XCTAssertFalse(fileInFront.isTreeRow)
         XCTAssertNil(FileMenuTarget.shortcut(commandDelete, while: fileInFront, orElse: nil), "⌘⌫ is the text's again, deleting to the line's start.")
     }
 
+    func testRowsChosenTogetherOpenNoneAndCommandDeleteTakesThemAllWithOneUndo() async throws {
+        let (workspace, vault, outlineView) = try await showTree(files: ["Lecture.md", "Notes.md", "Summary.md"])
+        workspace.vaultSettings.deletionMethod = .vaultTrash
+        outlineView.window?.makeFirstResponder(outlineView)
+        outlineView.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        try await waitUntil("the first row's note opens") { workspace.selection?.name == "Lecture.md" }
+        outlineView.selectRowIndexes(IndexSet(integer: 2), byExtendingSelection: true)
+        try await waitUntil("the File menu acts on both rows") { workspace.fileTreeKeyboardSelection.count == 2 }
+        XCTAssertEqual(workspace.selection?.name, "Lecture.md", "Choosing a second row opens neither.")
+        let target = try XCTUnwrap(workspace.fileMenuTarget)
+        XCTAssertEqual(target.paths.map(\.name), ["Lecture.md", "Summary.md"])
+        XCTAssertNil(target.path, "Rename, Copy Graphite URL and Bookmark act on one item only.")
+
+        try press(FileTreeKey.deleteKeyCode, modifiers: .command, of: outlineView)
+        let chosenFiles = ["Lecture.md", "Summary.md"].map { name in vault.appendingPathComponent(name) }
+        try await waitUntil("both notes are in the vault's trash") { chosenFiles.allSatisfy { file in !FileManager.default.fileExists(atPath: file.path) } }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Notes.md").path), "The row not chosen stays.")
+        let history = try XCTUnwrap(outlineView.undoManager)
+        try await waitUntil("Edit › Undo takes back both") { history.canUndo }
+        history.undo()
+        try await waitUntil("one Undo puts both back") { chosenFiles.allSatisfy { file in FileManager.default.fileExists(atPath: file.path) } }
+    }
+
+    func testDeletingSeveralRowsForGoodAsksOnceAndTheirMenuActsOnAll() async throws {
+        let (workspace, _, outlineView) = try await showTree(files: ["Lecture.md", "Notes.md"])
+        workspace.vaultSettings.deletionMethod = .permanent
+        outlineView.window?.makeFirstResponder(outlineView)
+        outlineView.selectRowIndexes(IndexSet([0, 1]), byExtendingSelection: false)
+        try press(FileTreeKey.deleteKeyCode, modifiers: .command, of: outlineView)
+        try await waitUntil("one question for both") { workspace.pendingDeletionOfItems?.count == 2 }
+        XCTAssertNil(workspace.pendingDeletion)
+
+        let controller = try XCTUnwrap((outlineView as? FileTreeOutlineView)?.controller)
+        let titles = try XCTUnwrap(controller.menu(forRow: 1)).items.map(\.title)
+        XCTAssertTrue(titles.contains("Copy 2 Items"), "\(titles)")
+        XCTAssertTrue(titles.contains("Delete Immediately…"), "\(titles)")
+        XCTAssertFalse(titles.contains(VaultEntryAction.rename.title(otherSideTitle: "")), "Rename names one item.")
+
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("FileTreeCopy-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        controller.copyChosenItems(to: pasteboard)
+        let copiedFiles = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+        XCTAssertEqual(copiedFiles?.map(\.lastPathComponent), ["Lecture.md", "Notes.md"], "Edit › Copy gives Finder both files.")
+        XCTAssertEqual(MacPastedAttachment.attachments(on: pasteboard).count, 2, "A note pastes a link to each.")
+    }
+
+    func testAnItemInsideAChosenFolderGoesWithItsFolder() throws {
+        let paths = try ["Course", "Course/Lecture.md", "Notes.md", "Coursework.md"].map { raw in try VaultPath(raw) }
+        XCTAssertEqual(WorkspaceModel.outermost(paths).map(\.rawValue), ["Course", "Notes.md", "Coursework.md"])
+    }
+
     // MARK: Support
 
-    private func press(_ keyCode: UInt16, modifiers: NSEvent.ModifierFlags, onRow row: Int, of outlineView: NSOutlineView) throws {
-        outlineView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+    private func press(_ keyCode: UInt16, modifiers: NSEvent.ModifierFlags, onRow row: Int? = nil, of outlineView: NSOutlineView) throws {
+        if let row { outlineView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false) }
         outlineView.window?.makeFirstResponder(outlineView)
         let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
                                                    windowNumber: outlineView.window?.windowNumber ?? 0, context: nil, characters: "",

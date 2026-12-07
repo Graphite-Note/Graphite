@@ -27,15 +27,17 @@ struct RevealInFinderButton: View {
 
     var body: some View {
         #if os(macOS)
-        Button(title, systemImage: "finder") { Self.reveal(path, in: vaultRoot) }
+        Button(title, systemImage: "finder") { Self.reveal([path], in: vaultRoot) }
             .disabled(vaultRoot == nil)
         #endif
     }
 
     #if os(macOS)
-    static func reveal(_ path: VaultPath, in vaultRoot: URL?) {
-        guard let vaultRoot, let location = try? path.url(in: vaultRoot) else { return } // A path leading outside the vault has nothing to show.
-        NSWorkspace.shared.activateFileViewerSelecting([location])
+    /// Selects every item in Finder, as Reveal in Finder does for several chosen items.
+    static func reveal(_ paths: [VaultPath], in vaultRoot: URL?) {
+        guard let vaultRoot else { return }
+        let locations = paths.compactMap { path in try? path.url(in: vaultRoot) } // A path leading outside the vault has nothing to show.
+        if !locations.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(locations) }
     }
     #endif
 }

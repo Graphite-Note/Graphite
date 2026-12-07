@@ -41,7 +41,7 @@ struct MacFileTree: NSViewRepresentable {
 
     static func dismantleNSView(_ scrollView: NSScrollView, coordinator: FileTreeController) {
         coordinator.workspace.unregisterFileTreeNaming(coordinator)
-        coordinator.workspace.fileTreeKeyboardSelection = nil
+        coordinator.workspace.fileTreeKeyboardSelection = []
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
@@ -167,7 +167,8 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
         outlineView.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         outlineView.backgroundColor = .clear
         outlineView.allowsEmptySelection = true
-        outlineView.allowsMultipleSelection = false
+        // ⌘-click and ⇧-click choose several rows, as in Finder (`MacFileTreeKeyboard.swift`).
+        outlineView.allowsMultipleSelection = true
         outlineView.dataSource = self
         outlineView.delegate = self
         outlineView.target = self
@@ -351,7 +352,8 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
     }
 
     private func selectOpenFile() {
-        guard let outlineView else { return }
+        // Rows chosen together stay chosen while the vault changes around them.
+        guard let outlineView, outlineView.numberOfSelectedRows < 2 else { return }
         let selection = (stateWhileFiltering ?? state).selection
         let row = selection.flatMap(shownNode(for:)).map { node in outlineView.row(forItem: node) } ?? -1
         guard row != outlineView.selectedRow else { return }
@@ -534,10 +536,10 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
         (item as? FileTreeNode)?.path.name
     }
 
-    /// Picking a file opens it, with the mouse or the arrow keys, as a note does in Notes.
+    /// Picking a file opens it, with the mouse or the arrow keys, as a note does in Notes; choosing several opens none.
     func outlineViewSelectionDidChange(_ notification: Notification) {
         publishKeyboardSelection()
-        guard !isApplyingState, let outlineView,
+        guard !isApplyingState, let outlineView, outlineView.numberOfSelectedRows == 1,
               let node = outlineView.item(atRow: outlineView.selectedRow) as? FileTreeNode, !node.entry.isDirectory,
               node.path != workspace.selection else { return }
         Task { await workspace.open(node.path) }

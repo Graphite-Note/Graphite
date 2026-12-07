@@ -27,10 +27,14 @@ final class FileTreeOutlineView: NSOutlineView {
     }
 
     override func keyDown(with event: NSEvent) {
-        guard let key = FileTreeKey(keyCode: event.keyCode, modifiers: event.modifierFlags),
-              let node = item(atRow: selectedRow) as? FileTreeNode, controller?.answer(key, on: node) == true else {
+        guard let key = FileTreeKey(keyCode: event.keyCode, modifiers: event.modifierFlags), controller?.answer(key) == true else {
             return super.keyDown(with: event)
         }
+    }
+
+    /// Edit › Copy (⌘C): the chosen items, for a note to link to or Finder to copy, as a drag carries them.
+    @objc func copy(_ sender: Any?) {
+        controller?.copyChosenItems(to: .general)
     }
 
     override func becomeFirstResponder() -> Bool {
@@ -57,7 +61,7 @@ final class FileTreeOutlineView: NSOutlineView {
 enum FileTreeKey: Equatable {
     /// Return or the keypad's Enter, with no modifier: rename in the row.
     case rename
-    /// ⌘⌫: delete, at once into a trash Edit › Undo takes it back from (`FileDeletionPolicy`).
+    /// ⌘⌫: delete every chosen row, at once into a trash Edit › Undo takes it back from (`FileDeletionPolicy`).
     case delete
 
     static let returnKeyCode: UInt16 = 36

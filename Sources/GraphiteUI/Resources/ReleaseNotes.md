@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-07 22:21
+
+- Added [Mac]: ⌘-click and Shift-click choose several files and folders in the file tree. Their menu, ⌘⌫, the File menu and a drag act on all of them, and one Undo puts them all back.
+- Added [Mac]: Edit › Copy copies the chosen files. Paste them into a note as links, or into Finder as files.
+- Added [Mac]: A file dragged from the file tree into Finder, Mail or another app is copied there.
+
 ### 2026-12-07 22:14
 
 - Changed [iPhone]: Home shows the top of your vault without opening the folders of the note you left. To see the note in its folder, touch and hold Home and choose Show in File List.

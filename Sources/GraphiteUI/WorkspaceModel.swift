@@ -67,9 +67,9 @@ final class WorkspaceModel {
             deviceDefaults.set(expandedFolders.map(\.rawValue).sorted(), forKey: Self.expandedFoldersKey(for: currentVaultIdentifier))
         }
     }
-    /// The Mac file tree's selected row while the tree has the keyboard, nil otherwise: what the File menu's file commands
-    /// act on in place of the file in front (`FileMenuFileItems`).
-    var fileTreeKeyboardSelection: VaultEntry?
+    /// The Mac file tree's selected rows while the tree has the keyboard, empty otherwise: what the File menu's file
+    /// commands act on in place of the file in front (`FileMenuFileItems`).
+    var fileTreeKeyboardSelection: [VaultEntry] = []
 
     private static func expandedFoldersKey(for vaultIdentifier: UUID) -> String {
         "GraphiteExpandedFolders." + vaultIdentifier.uuidString
@@ -78,6 +78,8 @@ final class WorkspaceModel {
     var pendingMove: PendingMove?
     /// A deletion waiting for confirmation ("Confirm file deletion").
     var pendingDeletion: VaultPath?
+    /// Several items chosen together, waiting for one confirmation (`requestDeletion(of:undoIsVisible:)` with several paths).
+    var pendingDeletionOfItems: [VaultPath]?
     /// What the file list can take back, for a few seconds (`FileUndoBar`).
     let fileUndo: FileUndoModel
     /// A rename, move, or new folder sheet on screen.
@@ -713,7 +715,7 @@ final class WorkspaceModel {
         embeddedBaseModelCache = EmbeddedBaseModelCache()
         // `expandedFolders` is replaced once the new vault is current: clearing it here would
         // save an empty list for the vault being left.
-        pendingMove = nil; answeredMoveOutcomes = [:]; pendingDeletion = nil; fileSheet = nil; fileUndo.clear()
+        pendingMove = nil; answeredMoveOutcomes = [:]; pendingDeletion = nil; pendingDeletionOfItems = nil; fileSheet = nil; fileUndo.clear()
         resetConflictVersions()
         searchQuery = ""; searchResults = []; searchContinuation = nil
     }

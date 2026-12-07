@@ -5,8 +5,8 @@
  * Description: The Rename, New Folder and Move sheets of the file tree, and the file chooser of Import….
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.7
- * Date: 04/12/2026
+ * Version: 0.8
+ * Date: 07/12/2026
  */
 
 import SwiftUI
@@ -78,6 +78,32 @@ struct FileManagementPresentation: ViewModifier {
                 Button("Cancel", role: .cancel) {}
             } message: { _ in
                 Text(workspace.vaultSettings.deletionMethod.confirmationExplanation(itemCount: 1))
+            }
+            .modifier(ItemsDeletionConfirmation(pendingPaths: $workspace.pendingDeletionOfItems,
+                                                deletionMethod: workspace.vaultSettings.deletionMethod) { paths in
+                Task { await workspace.delete(paths) }
+            })
+    }
+}
+
+/// The one question before deleting several items chosen together (`WorkspaceModel.pendingDeletionOfItems`).
+private struct ItemsDeletionConfirmation: ViewModifier {
+    @Binding var pendingPaths: [VaultPath]?
+    let deletionMethod: DeletionMethod
+    let delete: ([VaultPath]) -> Void
+
+    private var isPresented: Binding<Bool> {
+        Binding(get: { pendingPaths != nil }, set: { isPresented in if !isPresented { pendingPaths = nil } })
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog("Delete \(pendingPaths?.count ?? 0) Items?", isPresented: isPresented, titleVisibility: .visible,
+                                presenting: pendingPaths) { paths in
+                Button("Delete", role: .destructive) { delete(paths) }
+                Button("Cancel", role: .cancel) {}
+            } message: { paths in
+                Text(deletionMethod.confirmationExplanation(itemCount: paths.count))
             }
     }
 }

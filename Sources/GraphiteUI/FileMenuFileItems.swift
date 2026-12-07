@@ -14,12 +14,17 @@
 import SwiftUI
 import GraphiteCore
 
-/// What the File menu's file commands act on.
+/// What the File menu's file commands act on: one item, or the rows chosen together in the Mac's file tree.
 struct FileMenuTarget: Equatable {
-    let path: VaultPath
+    /// Never empty. A folder chosen with items inside it is listed alone (`WorkspaceModel.outermost(_:)`).
+    let paths: [VaultPath]
+    /// Whether the one item is a folder; false for several.
     let isDirectory: Bool
     /// True while the Mac's file tree has the keyboard: the menu then answers the tree's own keys, ⌘D and ⌘⌫.
     let isTreeRow: Bool
+
+    /// The one item, nil for several: Rename, Copy Graphite URL and Bookmark act on one item only.
+    var path: VaultPath? { paths.count == 1 ? paths[0] : nil }
 
     /// The shortcut a command shows: the tree's own key while the tree has the keyboard, or else the vault's shortcut.
     /// Finder's ⌘D and ⌘⌫ are kept to the tree, since a canvas duplicates its selection with ⌘D and text deletes to the
@@ -45,8 +50,12 @@ struct FileMenuFileActions {
 extension WorkspaceModel {
     /// The tree's selected row while it has the keyboard, or else the file in front; nil when there is neither.
     var fileMenuTarget: FileMenuTarget? {
-        if let row = fileTreeKeyboardSelection { return FileMenuTarget(path: row.path, isDirectory: row.isDirectory, isTreeRow: true) }
-        return selection.map { path in FileMenuTarget(path: path, isDirectory: false, isTreeRow: false) }
+        if !fileTreeKeyboardSelection.isEmpty {
+            let paths = Self.outermost(fileTreeKeyboardSelection.map(\.path))
+            let isDirectory = paths.count == 1 && fileTreeKeyboardSelection.contains { row in row.path == paths[0] && row.isDirectory }
+            return FileMenuTarget(paths: paths, isDirectory: isDirectory, isTreeRow: true)
+        }
+        return selection.map { path in FileMenuTarget(paths: [path], isDirectory: false, isTreeRow: false) }
     }
 
     /// Each command reads the target again when chosen. On the Mac, Edit › Undo takes a file action back wherever it was
@@ -56,31 +65,43 @@ extension WorkspaceModel {
         let target = fileMenuTarget
         return FileMenuFileActions(
             target: target, deletionMethod: vaultSettings.deletionMethod,
-            isBookmarked: preferences.isEnabled(.bookmarks) ? target.map { target in isBookmarked(target.path) } ?? false : nil,
+            isBookmarked: preferences.isEnabled(.bookmarks) ? target?.path.map { path in isBookmarked(path) } ?? false : nil,
             newFolder: { [weak self] in
                 // In the tree's selected folder, or the folder of its selected file, or else where new files go.
                 guard let self else { return }
-                let row = fileTreeKeyboardSelection
+                let row = fileTreeKeyboardSelection.count == 1 ? fileTreeKeyboardSelection.first : nil
                 requestNewFolder(in: newFileDirectory(row.map { row in row.isDirectory ? row.path : row.path.parent }))
             },
             perform: { [weak self] action in
                 guard let self, let target = fileMenuTarget else { return }
-                perform(action, on: target.path, fromFileList: target.isTreeRow || SettingsDevice.current == .mac)
+                performOnChosenItems(action, paths: target.paths, undoIsVisible: target.isTreeRow || SettingsDevice.current == .mac)
             },
             revealInFinder: { [weak self] in
                 #if os(macOS)
                 guard let self, let target = fileMenuTarget else { return }
-                RevealInFinderButton.reveal(target.path, in: folderAccess?.root)
+                RevealInFinderButton.reveal(target.paths, in: folderAccess?.root)
                 #endif
             },
             copyURL: { [weak self] in
-                guard let self, let target = fileMenuTarget else { return }
-                Pasteboard.copy(openingLink(to: target.path))
+                guard let self, let path = fileMenuTarget?.path else { return }
+                Pasteboard.copy(openingLink(to: path))
             },
             toggleBookmark: { [weak self] in
-                guard let self, let target = fileMenuTarget else { return }
-                Task { await self.toggleBookmark(target.path) }
+                guard let self, let path = fileMenuTarget?.path else { return }
+                Task { await self.toggleBookmark(path) }
             })
+    }
+
+    /// An action on one item, as its menu does, or on several chosen together: Move to, Duplicate and Delete act on all of
+    /// them with one Undo, the others on one item only.
+    func performOnChosenItems(_ action: VaultEntryAction, paths: [VaultPath], undoIsVisible: Bool) {
+        if paths.count == 1 { return perform(action, on: paths[0], fromFileList: undoIsVisible) }
+        switch action {
+        case .moveTo: fileSheet = .moveItems(paths)
+        case .makeCopy: Task { await duplicate(paths) }
+        case .delete: Task { await requestDeletion(of: paths, undoIsVisible: undoIsVisible) }
+        case .openInNewTab, .openOnOtherSide, .rename, .bookmark, .removeBookmark: break
+        }
     }
 }
 
@@ -105,6 +126,7 @@ struct FileMenuFileItems: View {
         Group {
             Button("Rename…") { actions?.perform(.rename) }
                 .keyboardShortcut(shortcut(.renameFile))
+                .disabled(target?.path == nil)
             Button("Move to…") { actions?.perform(.moveTo) }
                 .keyboardShortcut(shortcut(.moveFile))
             Button("Duplicate") { actions?.perform(.makeCopy) }
@@ -121,11 +143,11 @@ struct FileMenuFileItems: View {
         #endif
         Button("Copy Graphite URL") { actions?.copyURL() }
             .keyboardShortcut(shortcut(.copyURL))
-            .disabled(target == nil || target?.isDirectory == true)
+            .disabled(target?.path == nil || target?.isDirectory == true)
         if let isBookmarked = actions?.isBookmarked {
             Button(VaultEntryAction.bookmarkTitle(isBookmarked: isBookmarked)) { actions?.toggleBookmark() }
                 .keyboardShortcut(shortcut(.bookmarkCurrentFile))
-                .disabled(target == nil)
+                .disabled(target?.path == nil)
         }
     }
 

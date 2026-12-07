@@ -2,12 +2,13 @@
  * File: WorkspaceFileBatch.swift
  * ------------------------------
  * Layer: UI
- * Description: Moving and deleting several files at once, as the sidebar's Select picks them: each item goes through the
- *              same move or deletion as one item, and the bar offers one Undo for all of them.
+ * Description: Moving and deleting several files at once, as the sidebar's Select and the Mac file tree's chosen rows pick
+ *              them: each item goes through the same move or deletion as one item, and the bar offers one Undo for all of
+ *              them. Deleting several asks once, where deleting one would ask.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/12/2026
+ * Version: 0.2
+ * Date: 07/12/2026
  */
 
 import Foundation
@@ -30,6 +31,19 @@ extension WorkspaceModel {
             }
             return movesWaitingForAnswer
         }
+    }
+
+    /// Deletes several items at once, or asks once first, as `requestDeletion(of:undoIsVisible:)` does for one. An item
+    /// inside a chosen folder goes with its folder.
+    func requestDeletion(of paths: [VaultPath], undoIsVisible: Bool) async {
+        let outermostPaths = Self.outermost(paths)
+        if outermostPaths.count == 1 { return await requestDeletion(of: outermostPaths[0], undoIsVisible: undoIsVisible) }
+        if deletionAsksFirst(undoIsVisible: undoIsVisible) { pendingDeletionOfItems = outermostPaths } else { await delete(outermostPaths) }
+    }
+
+    /// The paths not inside another of them: a folder chosen with items inside it moves, copies or deletes them with it.
+    static func outermost(_ paths: [VaultPath]) -> [VaultPath] {
+        paths.filter { path in !paths.contains { other in other != path && path.isInside(other) } }
     }
 
     /// Deletes each item as `delete(_:)` deletes one, without asking (the caller asked, or the policy did not need to), and
