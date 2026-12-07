@@ -2,14 +2,14 @@
  * File: NoteViewModeControl.swift
  * -------------------------------
  * Layer: UI
- * Description: The three-way view control for a note on the iPhone and the iPad: a book for Reading, an eye for Live
- *              Preview and `</>` for Source, always visible in the window's bar with the current view marked, in place
- *              of one pencil that flipped between two of the three. The pill moves to the segment under the finger at
- *              touch-down; the note's view follows when the finger lifts.
+ * Description: The three-way view control for a note on the iPhone, the iPad and the Mac: a book for Reading, an eye
+ *              for Live Preview and `</>` for Source, always visible in the window's bar with the current view marked,
+ *              in place of one pencil that flipped between two of the three. The pill moves to the segment under the
+ *              finger at touch-down; the note's view follows when the finger lifts. The Mac draws it at its own size.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 07/12/2026
  */
 
 import SwiftUI
@@ -33,22 +33,6 @@ struct NoteViewModeSegment: Identifiable, Equatable {
     /// The segment for a view mode.
     static func segment(for mode: NoteViewMode) -> NoteViewModeSegment {
         all.first { $0.mode == mode } ?? all[1]
-    }
-}
-
-/// Where the note's view is chosen. On a phone in a compact width and on every iPad window it is this control in the
-/// window's bar; the Mac, and a phone held sideways at a regular width, keep the Write toggle and the view picker in the
-/// More menu.
-enum NoteViewModeControlPlacement {
-    /// Whether a note shows the three-way control: on a phone in a compact width, on an iPad at every width, never on
-    /// the Mac.
-    /// - Parameter toolbar: The window toolbar the note's controls are in, this platform's unless asked.
-    static func showsThreeWayControl(isPhone: Bool, horizontalSizeClass: UserInterfaceSizeClass?,
-                                     toolbar: DocumentToolbarLayout.Toolbar = .current) -> Bool {
-        switch toolbar {
-        case .mac: false
-        case .iPad: isPhone ? horizontalSizeClass == .compact : true
-        }
     }
 }
 
@@ -95,8 +79,15 @@ struct NoteViewModeControl: View {
     @Environment(\.accent) private var accent
     @State private var touch = NoteViewModeControlTouch()
 
-    /// The width and height of each button: Apple's smallest comfortable touch target.
+    /// The width and height of each button: Apple's smallest comfortable touch target, and on the Mac the height of a
+    /// toolbar's buttons, as the same control at the pointer's density.
+    #if os(macOS)
+    static let segmentSize: CGFloat = 30
+    static let symbolSize: CGFloat = 13
+    #else
     static let segmentSize: CGFloat = 44
+    static let symbolSize: CGFloat = 16
+    #endif
 
     var body: some View {
         let displayedMode = touch.displayedMode(currentMode: mode)
@@ -106,7 +97,7 @@ struct NoteViewModeControl: View {
                 let isMarked = segment.mode == displayedMode
                 Button { select(segment.mode) } label: {
                     Image(systemName: segment.symbolName)
-                        .font(.system(size: 16, weight: isMarked ? .semibold : .regular))
+                        .font(.system(size: Self.symbolSize, weight: isMarked ? .semibold : .regular))
                         // The others in the explanatory grey: the secondary grey was 2.9:1 on the bar's glass (2026-12-04).
                         .foregroundStyle(isMarked ? accent : GraphiteChrome.explanatoryText)
                         .frame(width: Self.segmentSize, height: Self.segmentSize)
@@ -117,6 +108,7 @@ struct NoteViewModeControl: View {
                 })
                 .pointerHoverHighlight(in: Capsule())
                 .accessibilityLabel(segment.title)
+                .help(segment.title)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .accessibilityIdentifier("noteViewMode.\(segment.title)")
                 // The navigation bar keeps its size at the accessibility text sizes; a long press shows the choice large.
@@ -128,7 +120,7 @@ struct NoteViewModeControl: View {
         // the app (a tab switched or the window split while typing, EditingContinuityTests).
         .background(alignment: .leading) {
             Capsule().fill(accent.opacity(0.16))
-                .padding(.vertical, 6)
+                .padding(.vertical, Self.segmentSize > 36 ? 6 : 2)
                 .frame(width: Self.segmentSize, height: Self.segmentSize)
                 .offset(x: Self.segmentSize * CGFloat(NoteViewModeSegment.all.firstIndex { segment in segment.mode == displayedMode } ?? 0))
         }

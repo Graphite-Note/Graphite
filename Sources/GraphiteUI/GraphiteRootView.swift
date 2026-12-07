@@ -6,8 +6,8 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.78
- * Date: 04/12/2026
+ * Version: 0.79
+ * Date: 07/12/2026
  */
 
 import SwiftUI
@@ -122,10 +122,12 @@ struct GraphiteRootView: View {
             VaultSidebar(workspace: workspace, creation: $creation, showsSettings: $showsSettings, showsVaultManager: $workspace.isVaultManagerPresented,
                          showDocument: showDocumentColumn, isWindowCompact: isCompactWidth,
                          isDocumentColumnInFront: !isCompactWidth || preferredCompactColumn == .detail)
-                .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 480)
                 // The library is the file browser in Library mode: no button opens a sidebar beside it.
                 .toolbar(removing: isLibraryWindow ? .sidebarToggle : nil)
                 .tint(workspace.preferences.accentColor)
+                // Last: set before `.toolbar(removing:)`, the width does not reach the Mac's split view, whose sidebar
+                // then opens at AppKit's 140-point minimum and cuts the file names.
+                .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 480)
                 #if canImport(UIKit)
                 .background {
                     if usesPhoneBottomBar {
@@ -487,8 +489,8 @@ struct GraphiteRootView: View {
         // and Focus in the document's More menu (`WorkspaceMoreMenuItems`), so the toolbar
         // stays short enough for the title; Exit Focus stays in view while Focus hides the rest.
         if workspace.store != nil && !isCompactWidth {
-            workspace.hiddenSidebarToolbarButtons(isSidebarHidden: !isSidebarBesideDocuments && !focusMode.isActive,
-                                                  showsNewNote: !isLibraryHomeShown, creation: $creation)
+            workspace.documentsToolbarNewAndGraphButtons(isSidebarHidden: !isSidebarBesideDocuments && !focusMode.isActive,
+                                                         showsNewNote: !isLibraryHomeShown && !focusMode.isActive, creation: $creation)
             ToolbarItemGroup(placement: .navigation) {
                 if focusMode.isActive {
                     Button("Exit Focus", systemImage: "arrow.down.right.and.arrow.up.left") { toggleFocusMode() }
@@ -687,6 +689,12 @@ struct GraphiteRootView: View {
                            acceptsFocusTouches: activePalette == nil, showsTabBar: !focusMode.isActive && !isCompactWidth && !hidesChromeWhileTyping)
             .modifier(WindowPaletteCommandsOffer(offersSplit: !isCompactWidth) { [workspace, windowActions] offersSplit in
                 WorkspaceCommandList.commands(for: workspace, window: windowActions, offersSplit: offersSplit) })
+            #if os(macOS)
+            // The documents never get narrower than the toolbar's controls need: AppKit then keeps the window at least
+            // as wide as the sidebar, the documents and the inspector together, and widens it when a panel opens, so the
+            // note keeps a readable column and its view button never leaves the toolbar for a row of its own.
+            .frame(minWidth: DocumentToolbarLayout.minimumMacDetailWidthForToolbarControls)
+            #endif
         }
     }
 
@@ -710,7 +718,9 @@ struct GraphiteRootView: View {
                       create: { kind in creation = workspace.creationSheet(kind) },
                       showTemplatePicker: showTemplatePicker,
                       showTabOverview: showTabOverview,
-                      toggleFocusMode: focusModeAction)
+                      toggleFocusMode: focusModeAction,
+                      isSidebarShown: isSidebarBesideDocuments,
+                      isLinksInspectorShown: showsInspector)
     }
 
     private func showTabOverview() { workspace.presentTabOverview(tabOverview) }

@@ -5,8 +5,8 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.80
- * Date: 04/12/2026
+ * Version: 0.81
+ * Date: 07/12/2026
  */
 
 import SwiftUI
@@ -130,10 +130,10 @@ struct MarkdownPane: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            // A note with the three-way view control keeps it in the window's bar: the row holds Undo and Redo while
-            // the note is written, and is not shown while it is read.
-            if usesDocumentControlRow, !showsDocumentControlsInTabBar, isActiveInItsSide, isEditing || !usesThreeWayViewControl {
-                DocumentControlRow(isWriting: usesThreeWayViewControl ? nil : isWritingBinding) {
+            // A note keeps its three-way view control in the window's bar: the row holds Undo and Redo while the note
+            // is written, and is not shown while it is read.
+            if usesDocumentControlRow, !showsDocumentControlsInTabBar, isActiveInItsSide, isEditing {
+                DocumentControlRow(isWriting: nil) {
                     #if canImport(UIKit)
                     if isEditing { UndoRedoButtons(availability: session.undoAvailability) }
                     #endif
@@ -595,10 +595,10 @@ struct MarkdownPane: View {
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         // Neutral icons, as in Obsidian; the accent is kept for links, selection, and toggles.
-        // A compact width shows only Write and More, as Obsidian mobile's header does: the
+        // A compact width shows only the view control and More, as Obsidian mobile's header does: the
         // keyboard's toolbar formats, attaches, draws, undoes and redoes while typing.
         #if os(macOS)
-        // A group of their own, which comes and goes with the editing: inside the group of Write, More and Sidebar,
+        // A group of their own, which comes and goes with the editing: inside the group of More and the view control,
         // leaving the editor for the reading view and coming back made SwiftUI make those items and the menus' items
         // again (`Docs/View-switching-speed-todo.md` section 2).
         if isEditing && !isCompactWidth {
@@ -626,29 +626,24 @@ struct MarkdownPane: View {
                     UndoRedoButtons(availability: session.undoAvailability)
                 }
                 #endif
-                if !usesThreeWayViewControl { DocumentModeToggle(isWriting: isWritingBinding) }
             }
             #if !os(iOS)
             Menu("More", systemImage: "ellipsis") { moreMenuItems }
             #endif
-            if !isCompactWidth && !usesThreeWayViewControl {
-                Button("Sidebar", systemImage: "sidebar.right") { showsLinksInspector.toggle() }
-            }
         }.tint(.primary) }
-        if usesThreeWayViewControl {
-            // In every view, so the view control beside it never moves (the iPhone review of 2026-12-02). Items of
-            // their own: where the bar is too narrow, as beside the phone's Back and Home, Add goes into ••• and the
-            // view control stays (2026-12-04). The iPad keeps it in the window's bar also where Undo and Redo move to
-            // the tab bar: the title shortens first, and the bar's other buttons go to ••• before it.
-            if usesPhoneNoteBar {
-                ToolbarItem(placement: .primaryAction) { NoteBarAddMenu(runner: addEntryRunner(actions: editorActions)).tint(.primary) }
-            }
-            ToolbarItem(placement: .primaryAction) { NoteViewModeControl(mode: viewMode) { newMode in viewMode = newMode }.tint(.primary) }
-                .keptInViewWhenNarrow()
-            if !isCompactWidth {
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Sidebar", systemImage: "sidebar.right") { showsLinksInspector.toggle() }.tint(.primary)
-                }
+        // In every view and on every platform, so the view control beside it never moves (the iPhone review of
+        // 2026-12-02; the Mac since 2026-12-07). Items of their own: where the bar is too narrow, as beside the phone's
+        // Back and Home, Add goes into ••• and the view control stays (2026-12-04). The iPad keeps it in the window's
+        // bar also where Undo and Redo move to the tab bar: the title shortens first, and the bar's other buttons go
+        // to ••• before it.
+        if usesPhoneNoteBar {
+            ToolbarItem(placement: .primaryAction) { NoteBarAddMenu(runner: addEntryRunner(actions: editorActions)).tint(.primary) }
+        }
+        ToolbarItem(placement: .primaryAction) { NoteViewModeControl(mode: viewMode) { newMode in viewMode = newMode }.tint(.primary) }
+            .keptInViewWhenNarrow()
+        if !isCompactWidth {
+            ToolbarItem(placement: .primaryAction) {
+                LinksInspectorToolbarButton(isShown: $showsLinksInspector).tint(.primary)
             }
         }
         #if os(iOS)
@@ -729,22 +724,10 @@ struct MarkdownPane: View {
         if workspace.isRecordingInAnyWindow { Text("Finish recording to read aloud.") }
     }
 
-    /// The note's view, and its line width while it is read, when there is no Format menu. A phone and an iPad have the
-    /// three views in the window's bar (`NoteViewModeControl`); a phone has Page Width beside Format and Insert in every
-    /// view.
+    /// The note's line width while it is read, when there is no Format menu. Every platform has the three views in the
+    /// window's bar (`NoteViewModeControl`); a phone has Page Width beside Format and Insert in every view.
     @ViewBuilder private var viewChoices: some View {
-        if !usesThreeWayViewControl { viewPicker }
         if !isEditing && !usesPhoneNoteBar { lineWidthPicker }
-    }
-
-    @ViewBuilder private var viewPicker: some View {
-        let picker = Picker("View", selection: $session.viewMode) {
-            MenuItemLabel(title: "Reading View", systemImage: "book").tag(NoteViewMode.reading)
-            MenuItemLabel(title: "Live Preview", systemImage: "eye").tag(NoteViewMode.livePreview)
-            MenuItemLabel(title: "Source Mode", systemImage: "chevron.left.forwardslash.chevron.right").tag(NoteViewMode.source)
-        }
-        // On a phone the three views are one row of symbols, as the menu has a phone's height to fit in (HUNT-277).
-        if isCompactWidth { picker.pickerStyle(.palette) } else { picker.pickerStyle(.inline) }
     }
 
     @ViewBuilder private var localGraphButton: some View {
@@ -885,20 +868,8 @@ struct MarkdownPane: View {
     /// A phone, or an iPad window as narrow as one: no tab bar, and a lean navigation bar.
     private var isCompactWidth: Bool { horizontalSizeClass == .compact }
 
-    /// Whether the window's bar holds the three-way view control instead of the Write toggle: on a phone in a compact
-    /// width and on an iPad.
-    private var usesThreeWayViewControl: Bool {
-        NoteViewModeControlPlacement.showsThreeWayControl(isPhone: PencilToolbarStyle.isPhone, horizontalSizeClass: horizontalSizeClass)
-    }
-
     /// Whether the bar is the phone's: Add beside the view control, and the phone's ••• entries.
-    private var usesPhoneNoteBar: Bool { usesThreeWayViewControl && PencilToolbarStyle.isPhone }
-
-    private var isWritingBinding: Binding<Bool> {
-        Binding(get: { isEditing }, set: { shouldWrite in
-            if shouldWrite != isEditing { session.toggleReadingView(editingMode: workspace.defaultEditingMode) }
-        })
-    }
+    private var usesPhoneNoteBar: Bool { PencilToolbarStyle.isPhone }
 
     /// The selected text, or a placeholder so the markup is visible when nothing is selected.
     private static func selectedText(in session: MarkdownSession, placeholder: String) -> String {

@@ -3,13 +3,13 @@
  * ------------------------------
  * Layer: UI
  * Description: The Write toggle, the control row, and where a document puts Write, Undo and Redo and the Pencil
- *              tools. A note on the iPhone and the iPad chooses its view with the three-way control instead
- *              (`NoteViewModeControl`), a PDF's toggle shows a pencil tip on both, so the pencil there means ink, and a
- *              canvas's shows a hand on a card.
+ *              tools. A note chooses its view with the three-way control instead (`NoteViewModeControl`), on every
+ *              platform; a PDF's toggle shows a pencil tip, so the pencil there means ink, and a canvas's shows a hand
+ *              on a card.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 1.2
- * Date: 04/12/2026
+ * Version: 1.3
+ * Date: 07/12/2026
  */
 
 import SwiftUI
@@ -266,10 +266,8 @@ struct TabBarDocumentControls: View {
         if tab.path != nil, document.loadedPath == tab.path {
             if let session = document.markdownSession {
                 let isEditing = session.viewMode != .reading
-                // A note with the three-way view control keeps it in the window's bar; only Undo and Redo come here.
-                controls(isWriting: showsNoteViewModeControl ? nil : Binding(get: { session.viewMode != .reading }, set: { shouldWrite in
-                    if shouldWrite != (session.viewMode != .reading) { session.toggleReadingView(editingMode: defaultEditingMode) }
-                })) {
+                // A note keeps its three-way view control in the window's bar; only Undo and Redo come here.
+                controls(isWriting: nil) {
                     #if canImport(UIKit)
                     if isEditing { UndoRedoButtons(availability: session.undoAvailability) }
                     #endif
@@ -294,15 +292,6 @@ struct TabBarDocumentControls: View {
                 #endif
             }
         }
-    }
-
-    /// Whether a note's view is chosen with the three-way control in the window's bar rather than the Write toggle.
-    private var showsNoteViewModeControl: Bool {
-        #if canImport(UIKit)
-        NoteViewModeControlPlacement.showsThreeWayControl(isPhone: PencilToolbarStyle.isPhone, horizontalSizeClass: horizontalSizeClass)
-        #else
-        false
-        #endif
     }
 
     /// The same order as in the window's toolbar: the document's buttons, then Write when the document has one here.

@@ -2,6 +2,13 @@
 
 ## 1.0.3
 
+### 2026-12-07 20:25
+
+- Fixed [Mac]: The sidebar opens wide enough for file names, and New Note, the sidebar's options and its toggle no longer hide in the toolbar's » menu.
+- Fixed [Mac]: The window can't be made so narrow that the note shrinks to a few words a line. Opening the inspector widens the window instead.
+- Changed [Mac, iPhone]: A note's toolbar shows Reading, Live Preview and Source as three buttons, as on the iPad, in place of the pencil. A phone held sideways shows them too.
+- Changed [Mac]: View › Show Sidebar (⌃⌘S) and Show Inspector (⌥⌘I) are named after what they do, and the note's toolbar button is called Inspector.
+
 ### 2026-12-07 20:11
 
 - Fixed [iPad, iPhone, Mac]: A section dropped on a notebook page shows the whole section, made smaller to fit the page, where it showed only what fit a first page.

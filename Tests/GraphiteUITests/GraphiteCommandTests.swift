@@ -6,8 +6,8 @@
  *              shortcuts, where each is listened for, and on which platform it exists.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.6
- * Date: 29/11/2026
+ * Version: 0.7
+ * Date: 07/12/2026
  */
 import XCTest
 import SwiftUI
@@ -142,6 +142,22 @@ final class GraphiteCommandTests: XCTestCase {
         XCTAssertEqual(symbols(.findInNote), ["⌘F"], "Edit › Find in PDF answers the same key as Find in Note.")
         XCTAssertEqual(GraphiteCommand.findNextInPDF.macMenuTitles, ["Find Next"])
         XCTAssertEqual(GraphiteCommand.findPreviousInPDF.macMenuTitles, ["Find Previous"])
+    }
+
+    func testTheMacShowsAndHidesTheSidebarAndInspectorAsItsOwnAppsDo() {
+        let table = KeyboardShortcutTable(commands: GraphiteCommand.available(on: .macOS).map(\.defaults), file: HotkeyFile())
+        func symbols(_ command: GraphiteCommand) -> [String] { table.combinations(for: command.identifier).map(\.symbols) }
+        XCTAssertEqual(symbols(.toggleLeftSidebar), ["⌃⌘S"])
+        XCTAssertEqual(symbols(.toggleRightSidebar), ["⌥⌘I"])
+        let others = GraphiteCommand.available(on: .macOS).filter { command in ![.toggleLeftSidebar, .toggleRightSidebar].contains(command) }
+        XCTAssertFalse(others.contains { command in symbols(command).contains("⌃⌘S") || symbols(command).contains("⌥⌘I") })
+        XCTAssertEqual(GraphiteCommand.toggleLeftSidebar.macMenuTitles, ["Show Sidebar", "Hide Sidebar"])
+        XCTAssertEqual(GraphiteCommand.toggleRightSidebar.macMenuTitles, ["Show Inspector", "Hide Inspector"])
+        #if os(macOS)
+        XCTAssertEqual(LinksInspectorToolbarButton.title, "Inspector")
+        #endif
+        XCTAssertEqual(LinksInspectorToolbarButton.help(isShown: false), "Show Inspector")
+        XCTAssertEqual(LinksInspectorToolbarButton.help(isShown: true), "Hide Inspector")
     }
 
     func testMenuShortcutsAreSwiftUIsKeyEquivalents() {

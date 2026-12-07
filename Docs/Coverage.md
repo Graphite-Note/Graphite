@@ -2,7 +2,23 @@
 
 What Graphite does today, how each part is verified, and what is still missing. `OBJECTIVE.md` describes the complete product; this file tracks progress toward it. Update it with every change that adds, removes, or re-verifies behavior.
 
-Last updated: 2026-12-04.
+Last updated: 2026-12-07.
+
+## The same view control on every platform: 2026-12-07
+
+[Mac-UX-todo.md](Mac-UX-todo.md) section 11 (issue #363). The Mac, and a phone held sideways, choose a note's view with the iPad's and iPhone's three-way control (Reading, Live Preview, Source) in place of the Write pencil; the Mac draws it at a toolbar button's 30 points with a tooltip on each segment.
+
+- **Package tests, passing on the Mac:** `NoteViewModeControlTests`, `ViewSwitchingMacTests` (renamed `testTheReadingViewKeepsTheToolbarsMoreViewControlAndInspectorItems`). The full Mac package suite ran on 2026-12-07 with both changes: 6,201 tests, 33 skipped, 1 failure, a timing budget of `ViewSwitchingMacTests` (a Library switch 3.8 s against 3 s) at a load average of 64 to 70, which passed when run again with 51 related tests (Read Aloud, speech, dictation, audio and media left out).
+- **Checked by hand on the Mac** (the Debug copy of the section below): each view chosen from the toolbar, the pill following, the control kept in view at 900 points.
+- **Not checked:** a phone held sideways, and the iPad and iPhone, whose control is unchanged.
+
+## The Mac's window at ordinary sizes: 2026-12-07
+
+[Mac-UX-todo.md](Mac-UX-todo.md) section 1 (issue #349). The sidebar opens 260 to 480 points wide instead of AppKit's minimum, New Note stays in the documents' toolbar and the sidebar's Options menu sits beside its panel buttons, so nothing goes into the toolbar's » menu at 1,200 points. The documents area keeps 640 points, which sets the window's minimum width and widens the window when the inspector opens. View › Show or Hide Sidebar (⌃⌘S) and Show or Hide Inspector (⌥⌘I) are titled after the window, and the note's toolbar button is Inspector.
+
+- **Package tests, passing on the Mac:** `MacWindowToolbarAndSidebarTests` (replaces `HiddenSidebarToolbarMacTests`: the split view item's 260 and 480 points, New Note after the sidebar's part, no » with the sidebar shown or hidden, the window's minimum content width), `GraphiteCommandTests.testTheMacShowsAndHidesTheSidebarAndInspectorAsItsOwnAppsDo`, `ViewSwitchingMacTests`. The full Mac package suite ran on 2026-12-07 with both changes: 6,201 tests, 33 skipped, 1 failure, a timing budget of `ViewSwitchingMacTests` (a Library switch 3.8 s against 3 s) at a load average of 64 to 70, which passed when run again with 51 related tests (Read Aloud, speech, dictation, audio and media left out).
+- **Checked by hand on the Mac** (a Debug copy under its own bundle ID, a made-up vault): a 1,200 point window with the sidebar at 260 points and no »; the window held at 900 and 920 points when set to 600 and 700; the inspector opened in a 900 point window widening it to 1,180; the View menu's titles before and after choosing both items; the toolbar button named Inspector.
+- **Not checked:** the iPad, whose titles, button name and sidebar items are unchanged; a screen narrower than the sidebar, the documents and the inspector together.
 
 ## Reported on #220: the squeeze palette, dropped tables and pen sizes: 2026-12-07
 

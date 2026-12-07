@@ -6,8 +6,8 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.60
- * Date: 05/12/2026
+ * Version: 0.61
+ * Date: 07/12/2026
  */
 
 import SwiftUI
@@ -271,16 +271,13 @@ struct VaultSidebar: View {
                                    accent: workspace.preferences.accentColor) { workspace.beginNewNote(creation: $creation) }
             #endif
             if workspace.store != nil, showsToolbarButtons, workspace.preferences.isEnabled(.graph), !showsGraphButtonBesidePanels {
-                // An item of its own, kept in view when the narrow sidebar folds New and the
-                // list's options into one menu.
+                // An item of its own, kept in view when the sidebar is narrow.
                 ToolbarItem(placement: .primaryAction) { GraphViewButton(showGraph: { workspace.showGraph() }) }
                     .keptInViewWhenNarrow()
             }
+            #if canImport(UIKit)
             if workspace.store != nil, showsToolbarButtons {
                 ToolbarItemGroup(placement: .primaryAction) {
-                    #if os(macOS)
-                    NewDocumentMenuButton(actions: workspace.newDocumentMenuActions(creation: $creation))
-                    #else
                     // A phone has one New, the New Note at the list's bottom; the other kinds are under ••• › New…. An iPad
                     // window has it beside the panels (`showsButtonsBesidePanels`).
                     if !isPhoneList, !showsButtonsBesidePanels {
@@ -288,15 +285,10 @@ struct VaultSidebar: View {
                                       actions: newItemActions) { Label("New", systemImage: "square.and.pencil") }
                         .tint(.primary)
                     }
-                    #endif
-                    Menu("\(panel.title) Options", systemImage: "ellipsis") {
-                        SidebarPanelMenu(panel: panel, overview: overview, showNewItemPicker: isPhoneList ? { newItemPickerRequest += 1 } : nil,
-                                         showToday: showCalendarToday) { FileExplorerMenuItems(workspace: workspace,
-                                                    listsSortOrdersInPlace: isPhoneList, offersSelect: offersSelect) }
-                    }
-                    .tint(.primary)
+                    panelOptionsMenu
                 }
             }
+            #endif
         }
         .sidebarBar(edge: .top, fadesRowsUnderTheBar: isPhoneList) { topBar }
         .sidebarBar(edge: .bottom) { bottomBar(showsStatusBars: showsFileStatusBars, showsVaultSwitcher: !isCompactWidth) { showsVaultManager = true } }
@@ -319,11 +311,12 @@ struct VaultSidebar: View {
     /// The panels' picker and on the iPad the graph's button and New, then the Files panel's filter field under them.
     /// List or Library is chosen in Settings only (2026-12-04).
     @ViewBuilder private var topBar: some View {
-        if showsPanelPicker || showsButtonsBesidePanels || showsFileTreeFilter {
+        if showsPanelPicker || showsButtonsBesidePanels || showsOptionsBesidePanels || showsFileTreeFilter {
             VStack(spacing: 0) {
-                if showsPanelPicker || showsButtonsBesidePanels {
+                if showsPanelPicker || showsButtonsBesidePanels || showsOptionsBesidePanels {
                     HStack(spacing: 10) {
                         if showsPanelPicker { panelPicker }
+                        if showsOptionsBesidePanels { panelOptionsMenu.besideSidebarPanels() }
                         if showsButtonsBesidePanels {
                             SidebarPanelsRowButtons(showsGraph: showsGraphButtonBesidePanels, showGraph: { workspace.showGraph() },
                                                     firstCreatedKind: workspace.preferences.library.firstCreatedKind,
@@ -365,6 +358,17 @@ struct VaultSidebar: View {
         #else
         false
         #endif
+    }
+
+    /// On the Mac the shown panel's options (•••) are in the row of the panels (`SidebarPanelOptionsMenu`).
+    private var showsOptionsBesidePanels: Bool { DocumentToolbarLayout.Toolbar.current == .mac && workspace.store != nil }
+
+    private var panelOptionsMenu: some View {
+        SidebarPanelOptionsMenu(panel: panel) {
+            SidebarPanelMenu(panel: panel, overview: overview, showNewItemPicker: isPhoneList ? { newItemPickerRequest += 1 } : nil,
+                             showToday: showCalendarToday) { FileExplorerMenuItems(workspace: workspace,
+                                        listsSortOrdersInPlace: isPhoneList, offersSelect: offersSelect) }
+        }
     }
 
     @ViewBuilder private var panelPicker: some View {
@@ -419,8 +423,7 @@ struct VaultSidebar: View {
 
     /// Whether the sidebar's buttons are in the window's toolbar. A hidden sidebar keeps its part of the Mac's toolbar,
     /// which AppKit squeezes beside the window's buttons and empties into the overflow menu (») however wide the window,
-    /// the sidebar's own toggle with it; the documents' toolbar shows Graph View and New Note then
-    /// (`HiddenSidebarToolbarButtons`).
+    /// the sidebar's own toggle with it; the documents' toolbar shows Graph View then (`DocumentsToolbarNewAndGraphButtons`).
     private var showsToolbarButtons: Bool {
         #if os(macOS)
         isSidebarBesideDocuments

@@ -5,8 +5,8 @@
  * Description: The menu bar's commands and their shortcuts.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.21
- * Date: 29/11/2026
+ * Version: 0.22
+ * Date: 07/12/2026
  */
 
 import SwiftUI
@@ -257,12 +257,8 @@ public struct GraphiteCommands: Commands {
                 .disabled(notePresentation == nil || note == nil)
         }
         Divider()
-        // ⌃⌘S is iPadOS's own Show Sidebar; giving it to this item too made the menu bar report a conflict.
-        Button("Show or Hide Files") { actions?.window.toggleSidebar() }
-            .keyboardShortcut(shortcut(.toggleLeftSidebar))
-        Button("Show or Hide Links") { actions?.window.toggleLinksInspector() }
-            .keyboardShortcut(shortcut(.toggleRightSidebar))
-            .disabled(note == nil)
+        PanelVisibilityMenuItems(window: actions?.window, hasNote: note != nil,
+                                 sidebarShortcut: shortcut(.toggleLeftSidebar), inspectorShortcut: shortcut(.toggleRightSidebar))
         graphAndMapCommands(note: note)
         tabArrangementCommands
         Divider()
@@ -383,5 +379,32 @@ public struct GraphiteCommands: Commands {
     private static func hasCommandWithShortcut(in table: KeyboardShortcutTable, pluginCommands: [CommunityPluginCommand]) -> Bool {
         pluginCommands.contains { command in !table.combinations(for: command.id).isEmpty }
             || GraphiteCommand.allCases.contains { command in needsMenuItem(command.identifier) && !table.combinations(for: command.identifier).isEmpty }
+    }
+}
+
+/// View's items that show and hide the sidebar and the inspector. ⌃⌘S is iPadOS's own Show Sidebar; giving it to this item
+/// too made the menu bar report a conflict, so the iPad names these items apart from the system's. The Mac's titles
+/// follow what the window shows, as Finder's do.
+struct PanelVisibilityMenuItems: View {
+    let window: WindowActions?
+    let hasNote: Bool
+    let sidebarShortcut: KeyboardShortcut?
+    let inspectorShortcut: KeyboardShortcut?
+
+    var body: some View {
+        #if os(macOS)
+        Button(window?.isSidebarShown == false ? "Show Sidebar" : "Hide Sidebar") { window?.toggleSidebar() }
+            .keyboardShortcut(sidebarShortcut)
+            .disabled(window == nil)
+        Button(window?.isLinksInspectorShown == true ? "Hide Inspector" : "Show Inspector") { window?.toggleLinksInspector() }
+            .keyboardShortcut(inspectorShortcut)
+            .disabled(!hasNote)
+        #else
+        Button("Show or Hide Files") { window?.toggleSidebar() }
+            .keyboardShortcut(sidebarShortcut)
+        Button("Show or Hide Links") { window?.toggleLinksInspector() }
+            .keyboardShortcut(inspectorShortcut)
+            .disabled(!hasNote)
+        #endif
     }
 }

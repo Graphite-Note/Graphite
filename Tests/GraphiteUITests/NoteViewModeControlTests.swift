@@ -2,12 +2,12 @@
  * File: NoteViewModeControlTests.swift
  * ------------------------------------
  * Layer: Tests
- * Description: The three-way view control of the iPhone and the iPad: its three choices, their order and names, where
- *              it is shown, and the pill that moves at touch-down before the note's view changes.
+ * Description: The three-way view control of every platform: its three choices, their order and names, its size on
+ *              the Mac and elsewhere, and the pill that moves at touch-down before the note's view changes.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 07/12/2026
  */
 
 import XCTest
@@ -34,31 +34,12 @@ final class NoteViewModeControlTests: XCTestCase {
         XCTAssertEqual(Set(NoteViewModeSegment.all.map(\.id)).count, NoteViewMode.allCases.count)
     }
 
-    func testEachSegmentIsAtLeastAFingerTipWide() {
-        XCTAssertGreaterThanOrEqual(NoteViewModeControl.segmentSize, 44)
-    }
-
-    func testOnAPhoneTheThreeWayControlIsShownInACompactWidthOnly() {
-        XCTAssertTrue(NoteViewModeControlPlacement.showsThreeWayControl(isPhone: true, horizontalSizeClass: .compact, toolbar: .iPad))
-        XCTAssertFalse(NoteViewModeControlPlacement.showsThreeWayControl(isPhone: true, horizontalSizeClass: .regular, toolbar: .iPad),
-                       "A phone held sideways at a regular width keeps the Write toggle.")
-        XCTAssertFalse(NoteViewModeControlPlacement.showsThreeWayControl(isPhone: true, horizontalSizeClass: nil, toolbar: .iPad))
-    }
-
-    func testAnIPadShowsTheThreeWayControlAtEveryWidth() {
-        for sizeClass in [UserInterfaceSizeClass.compact, .regular, nil] {
-            XCTAssertTrue(NoteViewModeControlPlacement.showsThreeWayControl(isPhone: false, horizontalSizeClass: sizeClass, toolbar: .iPad),
-                          "An iPad window of size class \(String(describing: sizeClass)) shows the three views.")
-        }
-    }
-
-    func testTheMacKeepsTheWriteToggle() {
-        for sizeClass in [UserInterfaceSizeClass.compact, .regular, nil] {
-            XCTAssertFalse(NoteViewModeControlPlacement.showsThreeWayControl(isPhone: false, horizontalSizeClass: sizeClass, toolbar: .mac))
-        }
+    func testEachSegmentIsAtLeastAFingerTipWideOrAMacToolbarButtonHigh() {
         #if os(macOS)
-        XCTAssertFalse(NoteViewModeControlPlacement.showsThreeWayControl(isPhone: false, horizontalSizeClass: .regular),
-                       "This platform's own toolbar is the Mac's.")
+        XCTAssertGreaterThanOrEqual(NoteViewModeControl.segmentSize, 28, "The Mac's toolbar buttons are 28 points high.")
+        XCTAssertLessThan(NoteViewModeControl.segmentSize, 44, "No touch-sized targets in the Mac's toolbar.")
+        #else
+        XCTAssertGreaterThanOrEqual(NoteViewModeControl.segmentSize, 44)
         #endif
     }
 

@@ -7,8 +7,8 @@
  *              toolbar buttons as AppKit delivers a click, for them and the Mac's switching tests.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/11/2026
+ * Version: 0.2
+ * Date: 07/12/2026
  */
 
 #if os(macOS)
@@ -29,9 +29,9 @@ extension PerformanceBenchmarkTests {
 
         var showSidebar: [MainThreadQuietWatch.Measurement] = [], hideSidebar: [MainThreadQuietWatch.Measurement] = []
         for _ in 0..<6 {
-            showSidebar.append(try await quietWatch.measure({ try? ViewSwitchingWindow.pressToolbarButton(labelled: "Sidebar", in: window) },
+            showSidebar.append(try await quietWatch.measure({ try? ViewSwitchingWindow.pressToolbarButton(labelled: "Inspector", in: window) },
                                                             until: { ViewSwitchingWindow.showsRightSidebar(window) }))
-            hideSidebar.append(try await quietWatch.measure({ try? ViewSwitchingWindow.pressToolbarButton(labelled: "Sidebar", in: window) },
+            hideSidebar.append(try await quietWatch.measure({ try? ViewSwitchingWindow.pressToolbarButton(labelled: "Inspector", in: window) },
                                                             until: { !ViewSwitchingWindow.showsRightSidebar(window) }))
         }
         MainThreadQuietWatch.report(scenario: "right-sidebar-show", shape: shape, measurements: showSidebar)
@@ -57,6 +57,14 @@ extension ViewSwitchingWindow {
         func editors(in view: NSView) -> [NSView] { (view is NSTextView ? [view] : []) + view.subviews.flatMap(editors) }
         let editorEnds = (window.contentView.map(editors) ?? []).map { editor in editor.convert(editor.bounds, to: nil).maxX }
         return (editorEnds.max() ?? contentWidth) < contentWidth - 200
+    }
+
+    /// The note's three-way view control. SwiftUI gives its toolbar item no label, and it sits just before Inspector.
+    static func viewModeControlItem(in window: NSWindow) -> NSToolbarItem? {
+        let items = window.toolbar?.items ?? []
+        guard let inspector = items.firstIndex(where: { item in item.label == "Inspector" }), inspector > 0 else { return nil }
+        let item = items[inspector - 1]
+        return item.label.isEmpty && !item.itemIdentifier.rawValue.hasPrefix("NSToolbar") ? item : nil
     }
 
     /// A press and release at the middle of the toolbar item SwiftUI names `label`, sent through the window. The right

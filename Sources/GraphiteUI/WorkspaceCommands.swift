@@ -5,8 +5,8 @@
  * Description: The command palette's workspace commands: files, tabs, splits, notes and plugins.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.22
- * Date: 26/11/2026
+ * Version: 0.23
+ * Date: 07/12/2026
  */
 
 import SwiftUI
@@ -29,6 +29,10 @@ struct WindowActions {
     /// Shows every open tab as a card (`TabOverview`).
     let showTabOverview: () -> Void
     var toggleFocusMode: (() -> Void)? = nil
+    /// Whether the files' sidebar is beside the documents, which names the View menu's item Show or Hide Sidebar.
+    var isSidebarShown = true
+    /// Whether the note's links and outline are beside it, which names the item Show or Hide Inspector.
+    var isLinksInspectorShown = false
 }
 
 extension WindowActions {

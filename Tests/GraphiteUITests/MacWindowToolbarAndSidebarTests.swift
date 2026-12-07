@@ -1,0 +1,135 @@
+/**
+ * File: MacWindowToolbarAndSidebarTests.swift
+ * -------------------------------------------
+ * Layer: Tests
+ * Description: The Mac's window at an ordinary size: the sidebar opens at its own width, the toolbar sends none of its
+ *              items into the overflow menu (») with the sidebar shown or hidden, and the documents keep a minimum
+ *              width that sets the window's.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.3
+ * Date: 07/12/2026
+ */
+
+#if os(macOS)
+import AppKit
+import XCTest
+import GraphiteCore
+@testable import GraphiteUI
+import GraphiteTestSupport
+
+/// Seen 2026-11-28 in a window about 1,000 points wide: with the sidebar hidden, the toolbar showed the Graph View button
+/// beside the window's buttons and put New Note, Files Options and the sidebar's own toggle in the overflow menu (»).
+/// Seen again 2026-12-07 in a new window 1,200 points wide with the sidebar shown: the sidebar opened at 165 points,
+/// AppKit's own minimum, because its column width did not reach the split view, and its part of the toolbar sent New
+/// Note, Files Options and Hide Sidebar into ». New Note now stays in the documents' toolbar, and Files Options sits
+/// beside the sidebar's panel buttons (Docs/Mac-UX-todo.md section 1).
+@MainActor
+final class MacWindowToolbarAndSidebarTests: XCTestCase {
+    func testTheSidebarOpensAtItsOwnWidthAndNoToolbarItemOverflowsShownOrHidden() async throws {
+        let vault = try TemporaryVault.make(prefix: "MacWindowToolbar", for: self).root
+        try Data("# Note\n".utf8).write(to: vault.appendingPathComponent("Note.md"))
+        let device = try IsolatedWorkspaceDevice.make(for: self)
+        let workspace = device.makeWorkspace()
+        workspace.preferences.library.presentation = .list
+        try await workspace.openFolderAsVault(vault)
+        await workspace.open(try VaultPath("Note.md"), placement: .currentTab)
+        let window = try ReleaseVaultWindow.show(GraphiteRootView(workspace: workspace), for: self)
+        window.setContentSize(NSSize(width: 1_200, height: 820))
+        try await waitUntil("the sidebar's Graph View is in the toolbar") {
+            window.layoutIfNeeded()
+            return Self.labels(in: window).contains("Graph View")
+        }
+        let sidebar = try XCTUnwrap(Self.splitViewController(in: window)?.splitViewItems.first, "The window shows a split view.")
+        XCTAssertEqual(sidebar.minimumThickness, 260, "The column's width reaches AppKit's split view.")
+        XCTAssertEqual(sidebar.maximumThickness, 480)
+        XCTAssertGreaterThanOrEqual(sidebar.viewController.view.frame.width, 260)
+        XCTAssertFalse(Self.labels(in: window).contains("Files Options"), "Files Options is beside the panels: \(Self.labels(in: window))")
+        let sidebarWidth = sidebar.viewController.view.frame.width
+        try await waitUntil("Graph View is over the sidebar and New Note over the documents") {
+            window.layoutIfNeeded()
+            return Self.minX(of: "Graph View", in: window).map { x in x < sidebarWidth } == true
+                && Self.minX(of: "New Note", in: window).map { x in x >= sidebarWidth } == true
+        }
+        XCTAssertTrue(try Self.index(of: "New Note", in: window) < Self.index(of: "Back", in: window),
+                      "New Note is in the documents' toolbar, before Back: \(Self.labels(in: window))")
+        try await Self.waitUntilNothingOverflows(in: window, moment: "with the sidebar shown")
+        XCTAssertGreaterThanOrEqual(window.contentMinSize.width, 260 + DocumentToolbarLayout.minimumMacDetailWidthForToolbarControls,
+                                    "The window is never narrower than the sidebar and the documents' controls.")
+
+        let graphViewBefore = window.toolbar?.items.first { item in item.label == "Graph View" }
+        try Self.toggleSidebar(in: window)
+        try await waitUntil("the hidden sidebar's Graph View is made again beside the documents' buttons") {
+            window.layoutIfNeeded()
+            let graphView = window.toolbar?.items.first { item in item.label == "Graph View" }
+            return graphView != nil && graphView !== graphViewBefore
+        }
+        let graph = try Self.index(of: "Graph View", in: window)
+        let newNote = try Self.index(of: "New Note", in: window)
+        let back = try Self.index(of: "Back", in: window)
+        XCTAssertTrue(graph < newNote && newNote < back, "Graph View, New Note, then Back: \(Self.labels(in: window))")
+        try await Self.waitUntilNothingOverflows(in: window, moment: "with the sidebar hidden")
+
+        try Self.toggleSidebar(in: window)
+        try await waitUntil("the shown sidebar's Graph View is back over it") {
+            window.layoutIfNeeded()
+            return Self.minX(of: "Graph View", in: window).map { x in x < sidebarWidth } == true
+                && Self.minX(of: "New Note", in: window).map { x in x >= sidebarWidth } == true
+        }
+        XCTAssertEqual(Self.labels(in: window).filter { label in label == "New Note" }.count, 1, "One New Note: \(Self.labels(in: window))")
+        XCTAssertEqual(Self.labels(in: window).filter { label in label == "Graph View" }.count, 1, "One Graph View: \(Self.labels(in: window))")
+    }
+
+    /// An item in the overflow menu has no view in the window, and the menu's button is there only while items overflow.
+    /// AppKit can leave the » button up for one layout pass after the items fit again, with no item clipped.
+    private static func waitUntilNothingOverflows(in window: NSWindow, moment: String) async throws {
+        try await waitUntil("Graph View and New Note are in the bar \(moment)") {
+            window.layoutIfNeeded()
+            return ["Graph View", "New Note"].allSatisfy { label in window.toolbar?.items.first { item in item.label == label }?.view?.window === window }
+        }
+        try await waitUntil("no item overflows \(moment)", timeoutSeconds: 2) {
+            window.layoutIfNeeded()
+            return overflowButton(in: window) == nil
+        }
+        XCTAssertNil(overflowButton(in: window), "No item overflows \(moment): \(labels(in: window))")
+    }
+
+    private static func labels(in window: NSWindow) -> [String] {
+        (window.toolbar?.items ?? []).map { item in item.label.isEmpty ? item.itemIdentifier.rawValue : item.label }
+    }
+
+    private static func index(of label: String, in window: NSWindow) throws -> Int {
+        try XCTUnwrap(window.toolbar?.items.firstIndex { item in item.label == label }, "\(label) is in the toolbar: \(labels(in: window))")
+    }
+
+    /// Where the item SwiftUI names `label` starts in the window, nil while it has no view in it (in the overflow menu).
+    private static func minX(of label: String, in window: NSWindow) -> CGFloat? {
+        guard let view = window.toolbar?.items.first(where: { item in item.label == label })?.view, view.window === window else { return nil }
+        return view.convert(view.bounds, to: nil).minX
+    }
+
+    /// As the sidebar's toggle does, which a test window, hosted without the app's scene, has not in its toolbar.
+    private static func toggleSidebar(in window: NSWindow) throws {
+        try XCTUnwrap(splitViewController(in: window), "The window shows a split view.").toggleSidebar(nil)
+    }
+
+    private static func splitViewController(in window: NSWindow) -> NSSplitViewController? {
+        var views = [window.contentView].compactMap { $0 }
+        while let view = views.popLast() {
+            if let splitView = view as? NSSplitView, let controller = splitView.delegate as? NSSplitViewController { return controller }
+            views.append(contentsOf: view.subviews)
+        }
+        return nil
+    }
+
+    /// AppKit's » button, which it adds to the toolbar's view while items do not fit.
+    private static func overflowButton(in window: NSWindow) -> NSView? {
+        var views = [window.contentView?.superview].compactMap { $0 }
+        while let view = views.popLast() {
+            if String(describing: type(of: view)).contains("ClippedItemsIndicator"), !view.isHiddenOrHasHiddenAncestor { return view }
+            views.append(contentsOf: view.subviews)
+        }
+        return nil
+    }
+}
+#endif

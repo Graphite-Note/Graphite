@@ -7,8 +7,8 @@
  *              come and go without the toolbar's items being made again.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 28/11/2026
+ * Version: 0.4
+ * Date: 07/12/2026
  */
 
 #if os(macOS)
@@ -54,12 +54,12 @@ final class ViewSwitchingMacTests: XCTestCase {
         let quietWatch = MainThreadQuietWatch(window: window)
         _ = try await quietWatch.measure { workspace.preferences.library.presentation = .list }
         let itemsBefore = window.toolbar?.items ?? []
-        XCTAssertTrue(itemsBefore.contains { item in item.label == "Write" }, "Write is in the toolbar: \(itemsBefore.map(\.label))")
+        XCTAssertNotNil(ViewSwitchingWindow.viewModeControlItem(in: window), "The view control is in the toolbar: \(itemsBefore.map(\.label))")
 
-        _ = try await quietWatch.measure({ try? ViewSwitchingWindow.pressToolbarButton(labelled: "Sidebar", in: window) },
+        _ = try await quietWatch.measure({ try? ViewSwitchingWindow.pressToolbarButton(labelled: "Inspector", in: window) },
                                          until: { ViewSwitchingWindow.showsRightSidebar(window) })
         let itemsShown = window.toolbar?.items ?? []
-        _ = try await quietWatch.measure({ try? ViewSwitchingWindow.pressToolbarButton(labelled: "Sidebar", in: window) },
+        _ = try await quietWatch.measure({ try? ViewSwitchingWindow.pressToolbarButton(labelled: "Inspector", in: window) },
                                          until: { !ViewSwitchingWindow.showsRightSidebar(window) })
         let itemsHidden = window.toolbar?.items ?? []
         for (moment, items) in [("with the right sidebar", itemsShown), ("after it closed", itemsHidden)] {
@@ -68,20 +68,22 @@ final class ViewSwitchingMacTests: XCTestCase {
         }
     }
 
-    /// Format and Insert show only while the note is written. In the same toolbar group as Write, More and Sidebar,
-    /// their going and coming made SwiftUI make those three items and the menus' items again at each switch between
-    /// Live Preview and the reading view, about a third of its work (`Docs/View-switching-speed-todo.md` section 2).
-    func testTheReadingViewKeepsTheToolbarsWriteMoreAndSidebarItems() async throws {
+    /// Format and Insert show only while the note is written. In the same toolbar group as the view's toggle, More and
+    /// Sidebar, their going and coming made SwiftUI make those three items and the menus' items again at each switch
+    /// between Live Preview and the reading view, about a third of its work (`Docs/View-switching-speed-todo.md`
+    /// section 2). The toggle is the three-way view control since 2026-12-07 (`Docs/Mac-UX-todo.md` section 11).
+    func testTheReadingViewKeepsTheToolbarsMoreViewControlAndInspectorItems() async throws {
         let (workspace, window) = try await ViewSwitchingWindow.open(.small, for: self)
         let quietWatch = MainThreadQuietWatch(window: window)
         _ = try await quietWatch.measure { workspace.preferences.library.presentation = .list }
         let session = try XCTUnwrap(workspace.markdownSession)
         func documentItems() -> [NSToolbarItem] {
-            (window.toolbar?.items ?? []).filter { item in ["Write", "More", "Sidebar"].contains(item.label) }
+            (window.toolbar?.items ?? []).filter { item in ["More", "Inspector"].contains(item.label) }
+                + [ViewSwitchingWindow.viewModeControlItem(in: window)].compactMap { $0 }
         }
         func labels() -> [String] { (window.toolbar?.items ?? []).map(\.label) }
         let itemsWhileWriting = documentItems()
-        XCTAssertEqual(itemsWhileWriting.map(\.label), ["Write", "More", "Sidebar"], "\(labels())")
+        XCTAssertEqual(itemsWhileWriting.count, 3, "More, Inspector and the view control: \(labels())")
         XCTAssertTrue(labels().contains("Format") && labels().contains("Insert"), "\(labels())")
 
         _ = try await quietWatch.measure { session.viewMode = .reading }
@@ -90,7 +92,7 @@ final class ViewSwitchingMacTests: XCTestCase {
         _ = try await quietWatch.measure { session.viewMode = .livePreview }
         XCTAssertTrue(labels().contains("Format") && labels().contains("Insert"), "\(labels())")
         for (moment, items) in [("in the reading view", itemsWhileReading), ("back in Live Preview", documentItems())] {
-            XCTAssertEqual(items.map(\.label), ["Write", "More", "Sidebar"], moment)
+            XCTAssertEqual(items.count, 3, moment)
             XCTAssertTrue(zip(items, itemsWhileWriting).allSatisfy { item, itemBefore in item === itemBefore }, "The toolbar's own items \(moment), not new ones.")
         }
     }

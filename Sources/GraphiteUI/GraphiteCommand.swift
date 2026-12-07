@@ -6,8 +6,8 @@
  *              where its shortcut is listened for.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.13
- * Date: 29/11/2026
+ * Version: 0.14
+ * Date: 07/12/2026
  */
 import Foundation
 import GraphiteCore
@@ -171,6 +171,15 @@ private func named(_ key: NamedKey, _ modifiers: KeyCombination.Modifiers) -> [K
     [KeyCombination(modifiers, .named(key))]
 }
 
+/// A default the Mac has and the iPad leaves out, where the system already uses the combination.
+private func onMacOnly(_ combinations: [KeyCombination]) -> [KeyCombination] {
+    #if os(macOS)
+    combinations
+    #else
+    []
+    #endif
+}
+
 extension GraphiteCommand {
     /// One exhaustive table. The defaults are Obsidian's Mac shortcuts where it has the command.
     var descriptor: GraphiteCommandDescriptor {
@@ -223,8 +232,14 @@ extension GraphiteCommand {
                               binding: .menuBar, macMenuTitles: ["Read Note", "Edit Note"])
         case .toggleSourceMode:
             return Descriptor(title: "Toggle Live Preview/Source mode", group: .view, binding: .menuBar, macMenuTitles: ["Use Live Preview", "Use Source Mode"])
-        case .toggleLeftSidebar: return Descriptor(title: "Toggle left sidebar", group: .view, binding: .menuBar, macMenuTitles: ["Show or Hide Files"])
-        case .toggleRightSidebar: return Descriptor(title: "Toggle right sidebar", group: .view, binding: .menuBar, macMenuTitles: ["Show or Hide Links"])
+        // The Mac's own Show Sidebar and Show Inspector (Pages, Numbers). ⌃⌘S is also iPadOS's own Show Sidebar, which
+        // the system adds to the iPad's menu, so the iPad keeps them without a default.
+        case .toggleLeftSidebar:
+            return Descriptor(title: "Toggle left sidebar", group: .view, defaultCombinations: onMacOnly(command("S", [.command, .control])),
+                              binding: .menuBar, macMenuTitles: ["Show Sidebar", "Hide Sidebar"])
+        case .toggleRightSidebar:
+            return Descriptor(title: "Toggle right sidebar", group: .view, defaultCombinations: onMacOnly(command("I", [.command, .option])),
+                              binding: .menuBar, macMenuTitles: ["Show Inspector", "Hide Inspector"])
         case .openGraph:
             // Obsidian has no default; ⇧⌘G is free on both platforms, and ⌥⌘G beside it opens the local graph.
             return Descriptor(title: "Graph view: Open graph view", group: .view, defaultCombinations: command("G", [.command, .shift]),
