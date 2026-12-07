@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-07 19:30
+
+- Fixed [iPad, iPhone]: The note no longer goes black around the drop line while you drag a photo among other photos.
+
 ### 2026-12-07 12:45
 
 - Added [iPad, iPhone]: Dragging a photo over another photo on its own line previews the two side by side: the photo makes room and a slot with a plus shows where yours will go.

@@ -7,7 +7,7 @@
  *              blocks, into a list and beside another picture as one Undo, and a swipe over a picture still scrolls.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 07/12/2026
  */
 #if os(iOS)
@@ -611,6 +611,8 @@ final class EmbedMovingHostedTests: XCTestCase {
         XCTAssertEqual(parts.after.minY - parts.before.maxY, 2 * EmbedDropGap.lineGap, accuracy: 0.5)
         XCTAssertGreaterThan(parts.after.minY, mark.maxY, "The photo under the line clears it")
         XCTAssertEqual(belowView.alpha, 0)
+        let copied = try XCTUnwrap(moving.dropGap.copiedImage(of: belowView), "The photo shows as a picture of it")
+        XCTAssertTrue(Self.isDrawn(copied), "The moved photo's copy shows the photo, not an empty picture")
         if let above = keyedBlockViewIfPlaced(at: "![[IMG_4298", in: editor) {
             let aboveParts = try XCTUnwrap(moving.dropGap.shownParts(of: above), "The photo over the line moves up")
             XCTAssertLessThan(aboveParts.before.maxY, mark.minY)
@@ -622,6 +624,16 @@ final class EmbedMovingHostedTests: XCTestCase {
         XCTAssertNil(moving.move?.target, "Over its own place nothing is offered")
         try await waitUntil("the photos slide back") { moving.dropGap.shownParts(of: belowView) == nil && belowView.alpha == 1 }
         moving.endMove()
+    }
+
+    /// Whether the middle of `image` is drawn: an empty copy of a photo left the note black on an iPhone.
+    private static func isDrawn(_ image: UIImage) -> Bool {
+        guard let cgImage = image.cgImage else { return false }
+        var pixel: [UInt8] = [0, 0, 0, 0]
+        guard let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        context.draw(cgImage, in: CGRect(x: -CGFloat(cgImage.width) / 2, y: -CGFloat(cgImage.height) / 2, width: CGFloat(cgImage.width), height: CGFloat(cgImage.height)))
+        return pixel[3] > 200
     }
 
     /// A drop line moves the views it touches, cut where it crosses one, and the run of views touching those; a line of

@@ -7,7 +7,7 @@
  *              dragged row, so the place reads at a glance; the lifted embed fades where it was.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 07/12/2026
  */
 
@@ -157,6 +157,25 @@ final class EmbedDropGap {
         fade = nil
     }
 
+    /// The picture of a view moved apart that its two parts show; nil for a view in its place.
+    func copiedImage(of view: UIView) -> UIImage? {
+        (splits[ObjectIdentifier(view)]?.before.subviews.first as? UIImageView)?.image
+    }
+
+    /// The part `frame` of what `view` draws, drawn from its layers: drawn from the screen, a view the drag has lifted
+    /// or one hidden here is empty. The view is shown for the drawing only.
+    static func layerImage(of view: UIView, in frame: CGRect, scale: CGFloat) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = max(scale, 1)
+        let alpha = view.alpha
+        view.alpha = 1
+        defer { view.alpha = alpha }
+        return UIGraphicsImageRenderer(size: frame.size, format: format).image { context in
+            context.cgContext.translateBy(x: -frame.minX, y: -frame.minY)
+            view.layer.render(in: context.cgContext)
+        }
+    }
+
     /// Where the two parts of a view moved apart are shown, in the text view; nil for a view in its place.
     func shownParts(of view: UIView) -> (before: CGRect, after: CGRect)? {
         splits[ObjectIdentifier(view)].map { split in (split.before.frame, split.after.frame) }
@@ -165,8 +184,11 @@ final class EmbedDropGap {
     // MARK: Splitting a view
 
     private func makeSplit(of view: UIView, in textView: UITextView) -> Split? {
-        // Copies of the view as last drawn, taken while it still shows.
-        guard let beforeCopy = view.snapshotView(afterScreenUpdates: false), let afterCopy = view.snapshotView(afterScreenUpdates: false) else { return nil }
+        // Copies drawn from the view's layers. A snapshot of the screen came out empty on an iPhone, taken once the view
+        // was hidden here (or by the system, for the lifted view), and the note went black behind the drop line.
+        let image = Self.layerImage(of: view, in: view.bounds, scale: textView.traitCollection.displayScale)
+        let beforeCopy = UIImageView(image: image)
+        let afterCopy = UIImageView(image: image)
         let before = UIView(frame: view.frame)
         let after = UIView(frame: view.frame)
         for (container, copy) in [(before, beforeCopy), (after, afterCopy)] {

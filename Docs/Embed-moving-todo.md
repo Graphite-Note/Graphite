@@ -208,6 +208,10 @@ blank line between them.
   photo before it (the two photos apart, the lifted one faded and moved down with its run, the dragged image the
   photo), and a photo of the row of seven held between two others of the row; each dropped where the gap was. On the
   iPad Pro simulator by real touches: the dragged image of a full-width photo; its gap only in the hosted tests.
+  Fixed 2026-12-07: on an iPhone the note went black around the drop line while photos were moved apart: their
+  copies, snapshots of the screen, came out empty on the device, taken once the views were hidden (the simulator took
+  them before). The copies are now drawn from each view's layers (`EmbedDropGap.layerImage(of:in:scale:)`), as the
+  dragged image already was; `testThePhotosOnEachSideOfTheDropPlaceSlideApartAndBack` checks a copy shows its photo.
 - [x] Putting a photo beside another one alone on its line shows the two side by side before the drop: the photo under
   the finger takes its place in the pair and a slot with a plus opens on the side the dragged photo will take.
   Requested 2026-12-07: "No visual indicator for putting them side by side?" Until now only a 2-point bar at the

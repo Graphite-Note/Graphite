@@ -7,7 +7,7 @@
  *              pair, and an accent slot with a plus opens where the dragged picture will go.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 07/12/2026
  */
 
@@ -71,7 +71,7 @@ final class EmbedBesidePreview {
         let cover = UIView(frame: picture.insetBy(dx: -1, dy: -1))
         cover.backgroundColor = Self.backgroundColour(behind: textView)
         let copy = UIImageView(frame: picture)
-        copy.image = Self.image(of: view, in: pictureInView, scale: textView.traitCollection.displayScale)
+        copy.image = EmbedDropGap.layerImage(of: view, in: pictureInView, scale: textView.traitCollection.displayScale)
         copy.contentMode = .scaleAspectFill
         copy.clipsToBounds = true
         // The phone's grid rounds its squares; pictures side by side keep their corners.
@@ -178,20 +178,6 @@ final class EmbedBesidePreview {
         sequence(first: textView as UIView, next: \.superview).lazy.compactMap(\.backgroundColor).first { colour in
             colour.resolvedColor(with: textView.traitCollection).cgColor.alpha > 0.9
         } ?? .systemBackground
-    }
-
-    /// The part `frame` of what `view` draws. Drawn from its layer: a view the drag has lifted, or one hidden by the
-    /// drop gap, draws blank through `drawHierarchy`.
-    private static func image(of view: UIView, in frame: CGRect, scale: CGFloat) -> UIImage {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = max(scale, 1)
-        let alpha = view.alpha
-        view.alpha = 1
-        defer { view.alpha = alpha }
-        return UIGraphicsImageRenderer(size: frame.size, format: format).image { context in
-            context.cgContext.translateBy(x: -frame.minX, y: -frame.minY)
-            view.layer.render(in: context.cgContext)
-        }
     }
 
     private func animate(_ changes: @escaping () -> Void) {
