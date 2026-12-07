@@ -170,6 +170,7 @@ class HistoryCanvasView: PKCanvasView {
     /// pixel eraser at a width PencilKit's cannot make on the screen.
     private func drawWith(_ chosenTool: PKTool) {
         tool = toolForDrawing(chosenTool)
+        if window != nil { PencilToolbox.shared.followInkScale(onScreen: Double(screenPointsPerDrawingPoint)) }
         let graphiteEraserWidth = PixelEraserController.widthBeyondPencilKit(of: chosenTool, barTool: fixedTool,
                                                                              screenPointsPerDrawingPoint: screenPointsPerDrawingPoint)
         if graphiteEraserWidth != nil || hasPixelEraser { pixelEraser.chosenWidth = graphiteEraserWidth; applyDrawingEnabled() }
@@ -202,6 +203,7 @@ class HistoryCanvasView: PKCanvasView {
 
     /// PencilKit began a stroke with the canvas's tool (`PKCanvasViewDelegate.canvasViewDidBeginUsingTool`).
     func toolUseDidBegin() {
+        if window != nil { PencilToolbox.shared.followInkScale(onScreen: Double(screenPointsPerDrawingPoint)) }
         changeFollowsInkingStroke = tool is PKInkingTool
         PencilWritingTrace.strokeDidBegin(on: self)
     }

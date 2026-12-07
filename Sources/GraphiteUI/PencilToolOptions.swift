@@ -17,12 +17,15 @@ import UIKit
 import PencilKit
 
 /// The width of one of the bar's sizes, opened by a second tap on the size in use, as
-/// Goodnotes does: a slider, the width in millimeters, and a stroke as wide in the tool's
-/// color, or the eraser's outline. The size takes each width the slider gives at once, and
-/// the tool draws with it.
+/// Goodnotes does: a slider, the width in millimeters, and a stroke as wide on the screen as
+/// the tool draws on the page at its zoom, in the tool's color, or the eraser's outline. The
+/// size takes each width the slider gives at once, and the tool draws with it. Letting go of
+/// the slider closes the popover: open, it took the next touch on the page only to close, so
+/// the Pencil's first stroke after a change drew nothing (HUNT-405).
 struct PencilSizeEditor: View {
     @Bindable var toolbox: PencilToolbox
     let size: PencilSizeChoice
+    @Environment(\.dismiss) private var dismiss
 
     /// The tallest the sample is drawn; a broader width shows as this.
     private static let sampleSide: CGFloat = 44
@@ -70,13 +73,19 @@ struct PencilSizeEditor: View {
     @ViewBuilder private var widthSlider: some View {
         switch size {
         case .ink:
-            Slider(value: Binding(get: { width }, set: { newWidth in changeWidth(to: newWidth) }), in: toolbox.presetInUse.ink.widthRange)
+            Slider(value: Binding(get: { width }, set: { newWidth in changeWidth(to: newWidth) }), in: toolbox.presetInUse.ink.widthRange,
+                   onEditingChanged: sliderEditingChanged)
         case .eraser:
             let lastStep = PencilEraserWidths.steps.count - 1
             Slider(value: Binding(get: { Double(PencilEraserWidths.stepIndex(forWidth: width)) },
                                   set: { position in changeWidth(to: PencilEraserWidths.steps[min(max(Int(position.rounded()), 0), lastStep)]) }),
-                   in: 0...Double(lastStep), step: 1)
+                   in: 0...Double(lastStep), step: 1, onEditingChanged: sliderEditingChanged)
         }
+    }
+
+    private func sliderEditingChanged(_ isEditing: Bool) {
+        toolbox.isAdjustingWidth = isEditing
+        if !isEditing { dismiss() }
     }
 
     private func changeWidth(to newWidth: Double) {
@@ -87,7 +96,8 @@ struct PencilSizeEditor: View {
     }
 
     @ViewBuilder private var sample: some View {
-        let shownWidth = min(max(CGFloat(width), 1), Self.sampleSide)
+        let shownWidth = min(max(CGFloat(PencilToolbox.screenWidth(ofWidth: width, screenPointsPerInkPoint: toolbox.screenPointsPerInkPoint)), 1),
+                             Self.sampleSide)
         switch size {
         case .ink:
             // A faint ink still shows its color, as on the bar.

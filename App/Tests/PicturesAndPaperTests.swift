@@ -819,26 +819,48 @@ final class PicturesAndPaperTests: XCTestCase {
         receiver.respond(.none, at: firstGesture + 3, hoverLocation: nil)
         XCTAssertEqual(toolbox.toolInUse, .eraser)
 
-        // A squeeze opens the palette where the Pencil's tip hovers.
+        // A squeeze opens the palette as arcs around the Pencil's tip, away from the hand (HUNT-407).
+        let window = try XCTUnwrap(controller.view.window)
         let tip = receiver.convert(CGPoint(x: controller.view.bounds.midX, y: controller.view.bounds.midY), from: controller.view)
-        receiver.respond(.showPalette, at: firstGesture + 4, hoverLocation: tip)
-        try await waitUntil { controller.presentedViewController is PencilPaletteController }
-        let palette = try XCTUnwrap(controller.presentedViewController as? PencilPaletteController)
-        XCTAssertEqual(palette.popoverPresentationController?.sourceView, receiver)
-        XCTAssertEqual(palette.popoverPresentationController?.sourceRect, CGRect(origin: tip, size: .zero))
-        try await Task.sleep(for: .milliseconds(600))
-        attachScreenshot(of: controller, named: "The palette of Apple Pencil's squeeze")
+        let tipInWindow = receiver.convert(tip, to: window)
+        receiver.respond(.showPalette, at: firstGesture + 4, hoverLocation: tip, barrelDirection: CGVector(dx: 0.7, dy: 0.7))
+        let palette = try XCTUnwrap(PencilArcPaletteOverlay.shown(in: window))
+        XCTAssertEqual(palette.layout.center.x, tipInWindow.x, accuracy: 0.5)
+        XCTAssertEqual(palette.layout.center.y, tipInWindow.y, accuracy: 0.5)
+        XCTAssertEqual(palette.layout.itemCenters.first?.count, toolbox.presets.count + 3, "The inks, the eraser, the lasso and the laser")
+        // It takes touches only on its items: the page under the tip and beside the arcs still takes the Pencil.
+        let firstItem = try XCTUnwrap(palette.layout.itemCenters.first?.first)
+        XCTAssertNotNil(palette.hitTest(firstItem, with: nil))
+        XCTAssertNil(palette.hitTest(tipInWindow, with: nil))
+        try await Task.sleep(for: .milliseconds(400))
+        attachScreenshot(of: controller, named: "The arcs of Apple Pencil's squeeze")
         // Choosing a tool closes it.
         toolbox.usePreset(at: 1)
-        try await waitUntil { controller.presentedViewController == nil }
+        try await waitUntil { PencilArcPaletteOverlay.shown(in: window) == nil }
         XCTAssertEqual(toolbox.presetInUseIndex, 1)
 
-        // Without hovering, it opens under the bar, and a second squeeze closes it.
+        // Squeezed out of hover range, it opens around the place a page last saw the Pencil (HUNT-403), not below
+        // the bar at the top, and a touch off its items closes it without being taken.
+        let lastSeen = CGPoint(x: controller.view.bounds.width * 0.3, y: controller.view.bounds.height * 0.7)
+        let lastSeenInWindow = controller.view.convert(lastSeen, to: window)
+        PencilActivity.pencilWasSeen(at: lastSeenInWindow, in: window, barrelDirection: CGVector(dx: -0.7, dy: 0.7))
         receiver.respond(.showPalette, at: firstGesture + 5, hoverLocation: nil)
-        try await waitUntil { controller.presentedViewController is PencilPaletteController }
-        XCTAssertEqual(controller.presentedViewController?.popoverPresentationController?.permittedArrowDirections, .up)
-        receiver.respond(.showPalette, at: firstGesture + 6, hoverLocation: nil)
-        try await waitUntil { controller.presentedViewController == nil }
+        let paletteAtLastPlace = try XCTUnwrap(PencilArcPaletteOverlay.shown(in: window))
+        XCTAssertEqual(paletteAtLastPlace.layout.center.x, lastSeenInWindow.x, accuracy: 0.5)
+        XCTAssertEqual(paletteAtLastPlace.layout.center.y, lastSeenInWindow.y, accuracy: 0.5)
+        XCTAssertGreaterThan(try XCTUnwrap(paletteAtLastPlace.layout.itemCenters.first?.last).x, lastSeenInWindow.x - PencilArcPaletteLayout.innerRadius,
+                             "A left hand's arcs open up and to the right.")
+        paletteAtLastPlace.touchBeganOutside()
+        try await waitUntil { PencilArcPaletteOverlay.shown(in: window) == nil }
+
+        // With no page having seen the Pencil in this window, it opens below the bar, onto the page; a second squeeze closes it.
+        PencilActivity.forgetLastSeenPlace()
+        receiver.respond(.showPalette, at: firstGesture + 7, hoverLocation: nil)
+        let paletteBelowTheBar = try XCTUnwrap(PencilArcPaletteOverlay.shown(in: window))
+        let barBottom = receiver.convert(CGPoint(x: receiver.bounds.midX, y: receiver.bounds.maxY), to: window)
+        XCTAssertTrue(paletteBelowTheBar.layout.itemFrames.allSatisfy { frame in frame.midY >= barBottom.y - 1 }, "Below the bar")
+        receiver.respond(.showPalette, at: firstGesture + 8, hoverLocation: nil)
+        try await waitUntil { PencilArcPaletteOverlay.shown(in: window) == nil }
     }
 
     /// The choice of 2026-11-04 (HUNT-312): the fixed bar is a row of its own, centered over the PDF, in every

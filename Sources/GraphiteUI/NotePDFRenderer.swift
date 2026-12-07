@@ -142,35 +142,49 @@ final class NotePDFRenderer {
             let shownSize = embeddedPage(of: blockIndex)?.shownSize ?? CGSize(width: 1, height: 1)
             height = options.layoutWidth * shownSize.height / max(shownSize.width, 1)
         } else {
-            height = await settledRenderer(of: blockIndex, units: units).height
+            let settled = await settledRenderer(of: blockIndex, units: units)
+            height = settled.size.height * fittingScale(ofWidth: settled.size.width)
         }
         measuredHeights[run] = height
         return height
     }
 
-    /// Where the block can be cut without cutting a line: the gaps found in a picture of it.
+    /// Where the block can be cut without cutting a line: the gaps found in a picture of it,
+    /// at the size it is drawn on the page.
     private func cutOffsets(of blockIndex: Int, units: Range<Int>) async -> [Double] {
-        let (renderer, blockHeight) = await settledRenderer(of: blockIndex, units: units)
-        renderer.scale = min(Self.gapSearchPixelsPerPoint, Self.maximumGapSearchPixelHeight / max(blockHeight, 1))
+        let (renderer, blockSize) = await settledRenderer(of: blockIndex, units: units)
+        renderer.scale = min(Self.gapSearchPixelsPerPoint, Self.maximumGapSearchPixelHeight / max(blockSize.height, 1))
         guard let picture = renderer.cgImage else { return [] }
-        return PrintedLineGaps.cutOffsets(in: picture, pixelsPerPoint: Double(renderer.scale))
+        let fittingScale = Double(fittingScale(ofWidth: blockSize.width))
+        return PrintedLineGaps.cutOffsets(in: picture, pixelsPerPoint: Double(renderer.scale)).map { offset in offset * fittingScale }
+    }
+
+    /// How much smaller a block is drawn so that it fits the column: 1 for a block as wide as
+    /// the column, less for one that cannot narrow to it, as a table of many columns of long
+    /// words. Such a block ran past the column's right edge and lost its last columns at the
+    /// page's edge, in a PDF and in a section dropped on a notebook page (HUNT-404).
+    private func fittingScale(ofWidth width: CGFloat) -> CGFloat {
+        width > options.layoutWidth + Self.sliceTolerance ? options.layoutWidth / width : 1
     }
 
     /// A renderer of the block whose drawing has stopped changing: drawn again, with a turn
     /// of the main actor between drawings for Textual's updates, until its height holds.
-    private func settledRenderer(of blockIndex: Int, units: Range<Int>) async -> (renderer: ImageRenderer<NotePDFPrintedBlock>, height: CGFloat) {
+    private func settledRenderer(of blockIndex: Int, units: Range<Int>) async -> (renderer: ImageRenderer<NotePDFPrintedBlock>, size: CGSize) {
         let renderer = ImageRenderer(content: NotePDFPrintedBlock(block: blocks[blockIndex], units: units, root: source.vault.root,
                                                                   layoutWidth: options.layoutWidth, appearance: source.appearance))
         renderer.proposedSize = ProposedViewSize(width: options.layoutWidth, height: nil)
-        var previousHeight: CGFloat = -1
+        var previousSize = CGSize(width: -1, height: -1)
         for drawing in 1...Self.maximumSettlingDrawings {
-            var height: CGFloat = 0
-            renderer.render { size, _ in height = size.height }
-            if drawing >= Self.minimumSettlingDrawings, abs(height - previousHeight) < Self.sliceTolerance { return (renderer, height) }
-            previousHeight = height
+            var drawnSize = CGSize.zero
+            renderer.render { size, _ in drawnSize = size }
+            if drawing >= Self.minimumSettlingDrawings, abs(drawnSize.height - previousSize.height) < Self.sliceTolerance,
+               abs(drawnSize.width - previousSize.width) < Self.sliceTolerance {
+                return (renderer, drawnSize)
+            }
+            previousSize = drawnSize
             await Task.yield()
         }
-        return (renderer, previousHeight)
+        return (renderer, previousSize)
     }
 
     private func embeddedPage(of blockIndex: Int) -> PDFPage? {
@@ -243,18 +257,22 @@ final class NotePDFRenderer {
             if let page = embeddedPage(of: placement.blockIndex) { draw(page, width: options.layoutWidth * scale, top: area.maxY, in: context) }
             return
         }
-        let renderer = await settledRenderer(of: placement.blockIndex, units: placement.units).renderer
-        renderer.render(rasterizationScale: Self.rasterizationScale) { size, drawView in
+        let settled = await settledRenderer(of: placement.blockIndex, units: placement.units)
+        // The band's edges are measured at the size drawn on the page; the view's own are larger
+        // for a block drawn smaller to fit the column.
+        let fittingScale = fittingScale(ofWidth: settled.size.width)
+        let sliceTop = placement.sliceTop / fittingScale, sliceBottom = placement.sliceBottom / fittingScale
+        settled.renderer.render(rasterizationScale: Self.rasterizationScale) { size, drawView in
             context.saveGState()
             // The view draws upright with its bottom left at the origin; its band from
             // `sliceTop` down goes to the top of the place on the page.
             context.translateBy(x: area.minX, y: area.maxY)
-            context.scaleBy(x: scale, y: scale)
-            context.translateBy(x: 0, y: -(size.height - placement.sliceTop))
-            let isSlice = placement.sliceTop > Self.sliceTolerance || placement.sliceBottom < size.height - Self.sliceTolerance
+            context.scaleBy(x: scale * fittingScale, y: scale * fittingScale)
+            context.translateBy(x: 0, y: -(size.height - sliceTop))
+            let isSlice = sliceTop > Self.sliceTolerance || sliceBottom < size.height - Self.sliceTolerance
             if isSlice {
-                context.clip(to: CGRect(x: -size.width, y: size.height - placement.sliceBottom, width: size.width * 3,
-                                        height: placement.sliceBottom - placement.sliceTop))
+                context.clip(to: CGRect(x: -size.width, y: size.height - sliceBottom, width: size.width * 3,
+                                        height: sliceBottom - sliceTop))
             }
             drawView(context)
             context.restoreGState()

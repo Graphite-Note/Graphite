@@ -62,6 +62,29 @@ final class PencilToolbox {
     private(set) var eraserWidth: Double { didSet { selectionChanged() } }
     /// The pixel eraser's three sizes on the bar; a second tap on the one in use changes it.
     private(set) var eraserWidthChoices: [Double] { didSet { selectionChanged() } }
+    /// While a size's width is dragged in its popover, the canvases take each step at once but
+    /// the state is saved once, when the drag ends: each step wrote the whole toolbox to the
+    /// defaults, waking everything that follows them (HUNT-405).
+    @ObservationIgnored var isAdjustingWidth = false {
+        didSet { if oldValue, !isAdjustingWidth { saveState() } }
+    }
+    /// How many points of the screen a point of ink takes on the canvas last given a tool or
+    /// written on: its zoom times the scale of the page under it. A width is in points of the
+    /// page or drawing, so the width popover draws its sample at this scale, as wide as the
+    /// stroke will be (HUNT-406).
+    var screenPointsPerInkPoint: Double = 1
+
+    /// Takes the scale of the canvas in a window given a tool or written on (HUNT-406).
+    func followInkScale(onScreen scale: Double) {
+        guard scale.isFinite, scale > 0, abs(screenPointsPerInkPoint - scale) > 0.001 else { return }
+        screenPointsPerInkPoint = scale
+    }
+
+    /// How wide a stroke of `width` points of the page is on a screen showing a point of ink
+    /// `screenPointsPerInkPoint` points wide.
+    static func screenWidth(ofWidth width: Double, screenPointsPerInkPoint: Double) -> Double {
+        width * (screenPointsPerInkPoint.isFinite && screenPointsPerInkPoint > 0 ? screenPointsPerInkPoint : 1)
+    }
     /// The ruler is put away with the app, like a real one.
     var isRulerActive = false { didSet { NotificationCenter.default.post(name: Self.selectionDidChange, object: self) } }
 
@@ -93,10 +116,15 @@ final class PencilToolbox {
     private func selectionChanged() {
         if !toolInUse.isPutAwayWithApp { toolSavedInPlaceOfLaser = toolInUse }
         let savedTool = toolInUse.isPutAwayWithApp ? toolSavedInPlaceOfLaser : toolInUse
+        if !isAdjustingWidth { saveState(savedTool: savedTool) }
+        NotificationCenter.default.post(name: Self.selectionDidChange, object: self)
+    }
+
+    private func saveState(savedTool: PencilToolKind? = nil) {
+        let savedTool = savedTool ?? (toolInUse.isPutAwayWithApp ? toolSavedInPlaceOfLaser : toolInUse)
         let state = StoredState(toolInUse: savedTool, presets: presets, presetInUseIndex: presetInUseIndex,
                                 erasesWholeStrokes: erasesWholeStrokes, eraserWidth: eraserWidth, eraserWidthChoices: eraserWidthChoices)
         defaults.set(try? JSONEncoder().encode(state), forKey: Self.storageKey)
-        NotificationCenter.default.post(name: Self.selectionDidChange, object: self)
     }
 
     /// The ink preset in use, or the one last in use while erasing or selecting.

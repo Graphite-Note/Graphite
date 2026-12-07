@@ -4,6 +4,25 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-04.
 
+## Reported on #220: the squeeze palette, dropped tables and pen sizes: 2026-12-07
+
+`Bug-hunt-todo.md` section 18 (HUNT-403 to HUNT-407). A squeeze of Apple Pencil Pro with the fixed bar opens Graphite's palette as two half circles around the Pencil's tip, away from the hand, where a page last saw the Pencil when iPadOS gives no hover position. A table wider than a printed column is drawn smaller to fit it, in Export to PDF and in a section dropped on a notebook page. A size's width popover closes when its slider is let go, saves once, and draws its sample as thick as the stroke on the screen.
+
+- **Package tests, passing on the Mac:** `PencilArcPaletteLayoutTests` (7: the arcs away from a right or a left hand, every
+  item on its circle without overlapping, around the tip along each edge, moved inward under 160 points in each corner, a
+  small window, the widest arc, touches only on items), `NotePDFRendererTests.testATableWiderThanTheColumnIsDrawnSmallerToFitIt`
+  (fails without the change, four of seven columns cut off), `PencilToolboxTests.testAWidthDraggedInItsPopoverIsSavedOnceWhenTheDragEnds`
+  and `testTheWidthSampleIsAsWideAsTheStrokeOnTheScreen`. The full Mac package suite passed on 2026-12-07 with the change
+  (6,187 tests, 0 failures, 33 skipped, Read Aloud, speech, dictation and audio left out).
+- **Hosted tests on an iPad Pro 11-inch (M5) simulator (iOS 27.2):** `PicturesAndPaperTests`, `PencilToolsTests`,
+  `PencilWhileAnnotatingTests` and `InkWidthAtZoomTests` (64 tests) pass, among them
+  `testApplePencilGesturesSwitchTheBarsToolsAndOpenItsPaletteAtTheTip`: the arcs around the tip, only the items hit, closed
+  by a choice, by a touch off the items and by a second squeeze, around the place last seen, and below the bar when no
+  page has seen the Pencil. Its screenshot of the arcs was looked at.
+- **Not established:** a squeeze, a hover and a left-handed grip with a real Apple Pencil Pro (the simulator cannot
+  squeeze), the width popover closing on release (synthesized touches do not move a SwiftUI slider), the freeze reported
+  after a size change (not reproduced), and a dropped section checked on a device.
+
 ## Persona review fixes: 2026-12-05
 
 [Persona-review-fixes-todo.md](Persona-review-fixes-todo.md) (issues #338 to #343). Six problems that several of ten persona reviewers shared on the iPhone and the iPad: the note's text showing through the phone's bottom bar (the soft bottom edge set by `MarkdownTextView.bottomEdgeStyle(on:)` and `MarkdownPreview`, rendered blocks under it through `addRenderedBlockView`), file names cut at the accessibility text sizes (`FileTreeRowLabel.nameLineLimit(at:)`), Delete beside Move in the phone's note menu (`PhoneNoteMenuLayout`), `.md` on the iPad (`GraphitePreferences.showsFileExtensionsByDefault(on:)`), a phone's canvas opening on blank cards (`CanvasViewport.opening`), and the iPad's open Properties (`PropertiesPanel.startsFoldedWhileEditing(on:)`).

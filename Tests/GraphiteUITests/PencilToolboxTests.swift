@@ -253,6 +253,36 @@ final class PencilToolboxTests: XCTestCase {
 
     // MARK: Sizes
 
+    /// Each step of a width's slider reaches the canvases at once, but the toolbox is saved once, when the drag
+    /// ends: each step wrote it to the defaults, waking everything that follows them (HUNT-405).
+    func testAWidthDraggedInItsPopoverIsSavedOnceWhenTheDragEnds() throws {
+        let toolbox = PencilToolbox(defaults: defaults)
+        toolbox.changeWidthChoice(at: 1, to: 3)
+        let savedBefore = defaults.data(forKey: PencilToolbox.storageKey)
+        var announcedSteps = 0
+        let observer = NotificationCenter.default.addObserver(forName: PencilToolbox.selectionDidChange, object: toolbox, queue: nil) { _ in
+            announcedSteps += 1
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        toolbox.isAdjustingWidth = true
+        for width in stride(from: 3.1, through: 4.0, by: 0.1) { toolbox.changeWidthChoice(at: 1, to: width) }
+        XCTAssertEqual(announcedSteps, 10, "The canvases hear every step.")
+        XCTAssertEqual(toolbox.selection.preset.width, 4.0, accuracy: 0.001)
+        XCTAssertEqual(defaults.data(forKey: PencilToolbox.storageKey), savedBefore, "Nothing is saved while the slider moves.")
+
+        toolbox.isAdjustingWidth = false
+        XCTAssertEqual(PencilToolbox(defaults: defaults).presetInUse.widthChoices[1], 4.0, accuracy: 0.001, "The width is saved when the drag ends.")
+    }
+
+    /// The width popover's sample is as wide as the stroke on the screen: a width is in points of the page, which a
+    /// page fitted to an iPad's width shows about 1.4 to 2.2 times larger (HUNT-406).
+    func testTheWidthSampleIsAsWideAsTheStrokeOnTheScreen() {
+        XCTAssertEqual(PencilToolbox.screenWidth(ofWidth: 2.8, screenPointsPerInkPoint: 1.7), 4.76, accuracy: 0.001)
+        XCTAssertEqual(PencilToolbox.screenWidth(ofWidth: 2.8, screenPointsPerInkPoint: 0), 2.8)
+        XCTAssertEqual(PencilToolbox.screenWidth(ofWidth: 2.8, screenPointsPerInkPoint: .nan), 2.8)
+    }
+
     func testEachToolsThreeSizesCanEachBeGivenAnotherWidth() {
         let toolbox = PencilToolbox(defaults: defaults)
         XCTAssertEqual(toolbox.presetInUse.widthChoices, PencilInk.pen.widthChoices)

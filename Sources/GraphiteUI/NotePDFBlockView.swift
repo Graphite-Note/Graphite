@@ -13,6 +13,21 @@
 import SwiftUI
 import GraphiteCore
 
+/// Offers its content the layout width and is that wide, or as wide as the content when it
+/// cannot narrow to it. A flexible frame with only a least width kept the layout width.
+private struct NotePDFBlockWidthFrame: Layout {
+    let layoutWidth: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let contentSize = subviews.first?.sizeThatFits(ProposedViewSize(width: layoutWidth, height: nil)) ?? .zero
+        return CGSize(width: max(layoutWidth, contentSize.width), height: contentSize.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: layoutWidth, height: nil))
+    }
+}
+
 /// The fonts and colours a note is printed with: the vault's fonts, Graphite's light colours
 /// whatever the app's theme, and the person's accent for links.
 struct NotePDFAppearance {
@@ -31,8 +46,11 @@ struct NotePDFBlockView: View {
 
     private var textSize: Double { NotePDFOptions.layoutTextSize }
 
+    /// At least the layout width, and wider when the content cannot narrow to it, as a table
+    /// whose columns are at their narrowest: the renderer reads that width and draws the block
+    /// smaller to fit the column (HUNT-404).
     var body: some View {
-        content.frame(width: layoutWidth, alignment: .leading)
+        NotePDFBlockWidthFrame(layoutWidth: layoutWidth) { content }
     }
 
     @ViewBuilder private var content: some View {

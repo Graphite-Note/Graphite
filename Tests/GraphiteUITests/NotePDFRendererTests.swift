@@ -158,6 +158,32 @@ final class NotePDFRendererTests: XCTestCase {
         }
     }
 
+    /// A table that cannot narrow to the column, its columns holding long words, is drawn smaller to fit it: its
+    /// last column ran past the column's right edge and was cut at the page's, in a PDF and in a section dropped on
+    /// a notebook page (HUNT-404).
+    func testATableWiderThanTheColumnIsDrawnSmallerToFitIt() async throws {
+        let headers = ["Electroencephalography", "Magnetoencephalography", "Photoplethysmography", "Electrocardiography",
+                       "Electromyography", "Ballistocardiography", "Phonocardiography"]
+        let table = "| " + headers.joined(separator: " | ") + " |\n|" + String(repeating: " --- |", count: headers.count) + "\n| "
+            + headers.map { _ in "Measured" }.joined(separator: " | ") + " |\n"
+        let options = NotePDFOptions()
+        let document = try await render("Before the table.\n\n" + table + "\nAfter the table.\n", options: options)
+        attachPages(of: document, named: "A table wider than the column")
+        let page = try XCTUnwrap(document.page(at: 0))
+        let pageText = try XCTUnwrap(page.string)
+        for header in headers { XCTAssertTrue(pageText.contains(header), "\(header) is printed on the first page") }
+        for header in [headers[0], headers[headers.count - 1]] {
+            let selection = try XCTUnwrap(document.findString(header, withOptions: []).first)
+            let bounds = selection.bounds(for: page)
+            XCTAssertGreaterThanOrEqual(bounds.minX, options.contentRect.minX - 1, "\(header) starts inside the column")
+            XCTAssertLessThanOrEqual(bounds.maxX, options.contentRect.maxX + 1, "\(header) ends inside the column")
+        }
+        // Text that fits keeps its size.
+        let paragraph = try XCTUnwrap(document.findString("Before the table.", withOptions: []).first).bounds(for: page)
+        let header = try XCTUnwrap(document.findString(headers[0], withOptions: []).first).bounds(for: page)
+        XCTAssertLessThan(header.height, paragraph.height * 0.9, "The table is drawn smaller than the text around it")
+    }
+
     func testThePDFIsLightInDarkModeAndTheNoteIsNotChanged() async throws {
         let notePath = "Signals.md"
         try vault.writeFile(notePath, text: Self.sampleNote)

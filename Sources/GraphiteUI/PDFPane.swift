@@ -310,7 +310,9 @@ private struct PDFPaneContent: View {
         .modifier(PDFPictureAdding(session: session, source: $pictureSource))
         // Reading is not arranging, and neither is taking up a tool.
         .onChange(of: session.isWriting) { _, isWriting in if !isWriting { session.selectedPicture = nil; session.textBoxActivity = .idle } }
-        .onChange(of: toolbox.selection) { _, _ in session.selectedPicture = nil; session.textBoxActivity = .idle }
+        // Set only when it changes: a width's slider changes the selection at every step.
+        .onChange(of: toolbox.selection) { _, _ in
+            if session.selectedPicture != nil || session.textBoxActivity != .idle { session.selectedPicture = nil; session.textBoxActivity = .idle } }
         #endif
         .onChange(of: session.readingTextVersion) { _, _ in
             readingStart = nil

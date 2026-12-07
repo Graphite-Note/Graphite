@@ -134,6 +134,19 @@ enum PencilActivity {
     /// The recognizers that reported the Pencil hovering, by number, held weakly.
     private static var hoveringRecognizers: [Int: WeakHoverRecognizer] = [:]
     private static var lastHoverRecognizerNumber = 0
+    /// Where a page last saw Apple Pencil, touching or hovering.
+    private static var lastSighting: PencilSighting?
+
+    /// A place a page saw the Pencil at: its tip in a window, held weakly, and where its
+    /// barrel pointed from the tip, toward the hand.
+    private struct PencilSighting {
+        weak var window: UIWindow?
+        var pointInWindow: CGPoint
+        var barrelDirection: CGVector?
+    }
+
+    /// Where the Pencil's barrel last pointed from its tip: toward the hand holding it.
+    static var lastSeenBarrelDirection: CGVector? { lastSighting?.barrelDirection }
 
     private struct WeakHoverRecognizer {
         weak var recognizer: UIGestureRecognizer?
@@ -218,13 +231,43 @@ enum PencilActivity {
         recognizer.isEnabled && recognizer.view?.window != nil && (recognizer.state == .began || recognizer.state == .changed)
     }
 
+    /// Where a page last saw Apple Pencil, touching or hovering, in `view`'s coordinates; nil
+    /// when that was in another window or outside the window as it is now. A squeeze made with
+    /// the Pencil out of hover range has no place of its own, and its palette opens here.
+    static func lastSeenLocation(in view: UIView) -> CGPoint? {
+        guard let window = view.window, let lastSighting, window === lastSighting.window,
+              window.bounds.contains(lastSighting.pointInWindow) else { return nil }
+        let point = lastSighting.pointInWindow
+        return view.convert(point, from: window)
+    }
+
+    /// Remembers where the Pencil is: `point` in `window`'s coordinates, with its barrel
+    /// pointing along `barrelDirection` when that is known.
+    static func pencilWasSeen(at point: CGPoint, in window: UIWindow?, barrelDirection: CGVector? = nil) {
+        guard let window else { return }
+        let knownBarrelDirection = barrelDirection.flatMap { direction in direction.dx != 0 || direction.dy != 0 ? direction : nil }
+        lastSighting = PencilSighting(window: window, pointInWindow: point,
+                                      barrelDirection: knownBarrelDirection ?? lastSighting?.barrelDirection)
+    }
+
+    /// Forgets where the Pencil was last seen, as before any page saw it.
+    static func forgetLastSeenPlace() {
+        lastSighting = nil
+    }
+
+    private static func pencilWasSeen(_ touch: UITouch) {
+        pencilWasSeen(at: touch.location(in: nil), in: touch.window, barrelDirection: touch.azimuthUnitVector(in: nil))
+    }
+
     fileprivate static func pencilDidTouch(_ touch: UITouch) {
+        pencilWasSeen(touch)
         pencilTouch = touch
         state.pencilDidTouch(at: touch.timestamp)
     }
 
     fileprivate static func pencilDidMove(_ touch: UITouch) {
         guard touch === pencilTouch else { return }
+        pencilWasSeen(touch)
         state.pencilDidMove(at: touch.timestamp)
     }
 
@@ -331,7 +374,13 @@ final class PencilActivityRecognizer: UIGestureRecognizer {
     /// The Pencil hovers above the screen with a height; a trackpad's pointer hovers at none.
     @objc func hoverDidChange(_ hoverRecognizer: PencilHoverRecognizer) {
         switch hoverRecognizer.state {
-        case .began, .changed: PencilActivity.hoverDidChange(hoverRecognizer, isHovering: hoverRecognizer.zOffset > 0)
+        case .began, .changed:
+            let isHovering = hoverRecognizer.zOffset > 0
+            if isHovering, let window = hoverRecognizer.view?.window {
+                PencilActivity.pencilWasSeen(at: hoverRecognizer.location(in: window), in: window,
+                                             barrelDirection: hoverRecognizer.azimuthUnitVector(in: window))
+            }
+            PencilActivity.hoverDidChange(hoverRecognizer, isHovering: isHovering)
         default: PencilActivity.hoverDidChange(hoverRecognizer, isHovering: false)
         }
     }
