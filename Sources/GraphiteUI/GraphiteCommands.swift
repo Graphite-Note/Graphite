@@ -192,6 +192,7 @@ public struct GraphiteCommands: Commands {
             Button("New Canvas") { actions?.window.create(.canvas) }
                 .keyboardShortcut(shortcut(.newCanvas))
         }
+        FileMenuNewFolderButton(actions: workspace?.fileMenuActions, shortcut: shortcut(.newFolder))
         Button("New Tab") { workspace?.openNewTab() }
             .keyboardShortcut(shortcut(.newTab))
         Divider()
@@ -202,6 +203,8 @@ public struct GraphiteCommands: Commands {
         if workspace?.preferences.isEnabled(.notionImport) == true {
             Button("Import from Notion…") { workspace?.chooseNotionExport(into: nil) }
         }
+        Divider()
+        FileMenuFileItems(actions: workspace?.fileMenuActions, shortcut: shortcut)
         Divider()
         Button("Close Tab") {
             guard let workspace else { return }

@@ -54,6 +54,7 @@ enum GraphiteCommand: String, CaseIterable {
     case closeTab = "workspace:close", reopenClosedTab = "workspace:undo-close-pane", save = "editor:save-file"
     case renameFile = "workspace:edit-file-title", moveFile = "file-explorer:move-file", duplicateFile = "file-explorer:duplicate-file"
     case deleteFile = "app:delete-file", revealFile = "file-explorer:reveal-active-file", collapseFolders = "graphite:collapse-all-folders"
+    case revealInFinder = "open-with-default-app:show"
     case filterFiles = "graphite:filter-file-tree"
     case copyURL = "workspace:copy-url", reviewOtherVersions = "graphite:review-other-versions"
     case exportToPDF = "workspace:export-pdf", printNote = "graphite:print-file"
@@ -142,10 +143,11 @@ enum GraphiteCommand: String, CaseIterable {
     }
 
     private static let iPadOnlyCommands: Set<GraphiteCommand> = [.openSettings, .followLink, .openLinkInNewTab, .openLinkOnOtherSide, .insertDrawing]
-    /// The iPad marks a PDF's text from its selection menu and has no markup row, and finds in a PDF with the system's find bar.
+    /// The iPad marks a PDF's text from its selection menu and has no markup row, finds in a PDF with the system's find bar,
+    /// and has no Finder.
     private static let macOnlyCommands: Set<GraphiteCommand> = [.toggleMarkupToolbar, .highlightPDFText, .underlinePDFText, .strikethroughPDFText,
                                                                 .bringPDFObjectToFront, .bringPDFObjectForward, .sendPDFObjectBackward, .sendPDFObjectToBack,
-                                                                .findNextInPDF, .findPreviousInPDF]
+                                                                .findNextInPDF, .findPreviousInPDF, .revealInFinder]
 
     /// The commands a platform offers.
     static func available(on platform: ShortcutPlatform) -> [GraphiteCommand] {
@@ -191,7 +193,10 @@ extension GraphiteCommand {
         case .newBase: return Descriptor(title: "Bases: Create new base", group: .file, binding: .menuBar, corePlugin: .bases, macMenuTitles: ["New Base"])
         case .newCanvas:
             return Descriptor(title: "Canvas: Create new canvas", group: .file, binding: .menuBar, corePlugin: .canvas, macMenuTitles: ["New Canvas"])
-        case .newFolder: return Descriptor(title: "Files: Create new folder", group: .file)
+        // Finder's New Folder.
+        case .newFolder:
+            return Descriptor(title: "Files: Create new folder", group: .file, defaultCombinations: command("N", [.command, .shift]), binding: .menuBar,
+                              macMenuTitles: ["New Folder"])
         case .newTab: return Descriptor(title: "New tab", group: .file, defaultCombinations: command("T"), binding: .menuBar, macMenuTitles: ["New Tab"])
         case .quickSwitcher:
             return Descriptor(title: "Quick switcher: Open quick switcher", group: .file, defaultCombinations: command("O"),
@@ -202,17 +207,21 @@ extension GraphiteCommand {
             return Descriptor(title: "Reopen closed tab", group: .file, defaultCombinations: command("T", [.command, .shift]),
                               binding: .menuBar, macMenuTitles: ["Reopen Closed Tab"])
         case .save: return Descriptor(title: "Save current file", group: .file, defaultCombinations: command("S"), binding: .menuBar, macMenuTitles: ["Save"])
-        case .renameFile: return Descriptor(title: "Rename file", group: .file)
-        case .moveFile: return Descriptor(title: "Move file to another folder", group: .file)
-        case .duplicateFile: return Descriptor(title: "Make a copy of the current file", group: .file)
-        case .deleteFile: return Descriptor(title: "Delete current file", group: .file)
+        // File › Duplicate and Move to Trash answer ⌘D and ⌘⌫ only while the Mac's file tree has the keyboard, as its Return
+        // renames there: elsewhere ⌘D duplicates a canvas's selection and ⌘⌫ deletes to the start of a line (`FileMenuFileItems`).
+        case .renameFile: return Descriptor(title: "Rename file", group: .file, binding: .menuBar, macMenuTitles: ["Rename…"])
+        case .moveFile: return Descriptor(title: "Move file to another folder", group: .file, binding: .menuBar, macMenuTitles: ["Move to…"])
+        case .duplicateFile: return Descriptor(title: "Make a copy of the current file", group: .file, binding: .menuBar, macMenuTitles: ["Duplicate"])
+        case .deleteFile:
+            return Descriptor(title: "Delete current file", group: .file, binding: .menuBar, macMenuTitles: ["Move to Trash", "Delete Immediately…"])
+        case .revealInFinder: return Descriptor(title: "Reveal current file in Finder", group: .file, binding: .menuBar, macMenuTitles: ["Reveal in Finder"])
         case .revealFile: return Descriptor(title: "Files: Reveal current file in navigation", group: .file)
         case .collapseFolders: return Descriptor(title: "Files: Collapse all folders", group: .file)
         // Xcode's Filter in Navigator; Obsidian has no such command, and neither it nor Graphite uses ⌥⌘J.
         case .filterFiles:
             return Descriptor(title: "Files: Filter files and folders by name", group: .file, defaultCombinations: command("J", [.command, .option]),
                               binding: .menuBar, macMenuTitles: ["Filter Files"])
-        case .copyURL: return Descriptor(title: "Copy Graphite URL", group: .file)
+        case .copyURL: return Descriptor(title: "Copy Graphite URL", group: .file, binding: .menuBar, macMenuTitles: ["Copy Graphite URL"])
         case .exportToPDF: return Descriptor(title: "Export to PDF", group: .file, defaultCombinations: command("E", [.command, .shift]),
                                              binding: .menuBar, macMenuTitles: ["Export as PDF…"]) // ⇧⌘E: free on the Mac and the iPad.
         case .printNote:
@@ -272,7 +281,9 @@ extension GraphiteCommand {
         case .startPresentation:
             return Descriptor(title: "Slides: Start presentation", group: .view, defaultCombinations: command("P", [.command, .option]),
                               binding: .menuBar, corePlugin: .slides, macMenuTitles: ["Start Presentation"])
-        case .bookmarkCurrentFile: return Descriptor(title: "Bookmarks: Bookmark current file", group: .view, corePlugin: .bookmarks)
+        case .bookmarkCurrentFile:
+            return Descriptor(title: "Bookmarks: Bookmark current file", group: .view, binding: .menuBar, corePlugin: .bookmarks,
+                              macMenuTitles: ["Bookmark", "Remove Bookmark"])
         case .bookmarkCurrentSearch: return Descriptor(title: "Bookmarks: Bookmark current search", group: .view, corePlugin: .bookmarks)
         case .searchAllFiles:
             return Descriptor(title: "Search: Search in all files", group: .go, defaultCombinations: command("F", [.command, .shift]),

@@ -4,6 +4,14 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-07.
 
+## Files from the keyboard and the File menu on the Mac: 2026-12-07
+
+[Mac-UX-todo.md](Mac-UX-todo.md) section 2 (issue #350), items 1, 2, 3 and 6. In the file tree, Return renames the selected row in place and ⌘⌫ deletes it as its menu does: into the vault's trash or the system's at once, with Edit › Undo (⌘Z) taking it back from the window's history, which the Mac now keeps as the iPad does. Deleting for good still asks. The Mac's menus say Move to Trash, or Delete Immediately…. The File menu has New Folder (⇧⌘N), Rename…, Move to…, Duplicate, Move to Trash, Reveal in Finder, Copy Graphite URL and Bookmark, acting on the tree's selected row while it has the keyboard and else on the file in front. ⌘D and ⌘⌫ belong to these items only while the tree has the keyboard. A name the row cuts off shows in full on hover.
+
+- **Automated tests, passing on macOS:** `FileTreeKeysMacTests` (5), `UiFileTreeNativeMacTests` (the tooltip, the drag's file address), `FileUndoOnPadTests`, `FileListPhoneTests`, `GraphiteCommandTests` (⇧⌘N, every menu-bar command named), and the full Mac package suite.
+- **Checked by hand in a Debug copy of the Mac app** with a demo vault: Return and Escape on a row, ⌘⌫ then Edit › Undo, the right-click menu's Move to Trash, the File menu with a folder row and with a note's text in front, New Folder's field, ⌘D on a row, ⌘⌫ in the note's text deleting to the line's start, the tooltip of a cut-off name.
+- **Not checked:** a drop into Finder or Mail of a row dragged from the tree (item 5, built: the drag carries the file's address and lets other apps only copy). Selecting several rows (item 4, not built). Duplicate's undo, which the file undo history has never held.
+
 ## Video embeds: the Mac's hang on Play, Download apart from Play, full screen, Keep Videos in iCloud: 2026-12-07
 
 [Video-embeds-todo.md](Video-embeds-todo.md), issues #359 to #362. On the Mac, Play on a video embed showed the spinning wait cursor and the app could quit: with a video playing, a change of the note around it (a callout of parts unfolded) made the window ask for constraint pass after pass until AppKit threw ("more Update Constraints in Window passes than there are views in the window", caught with lldb at `_crashOnException` in a Debug copy with a generated note shaped like the report's: 17 videos, a folded callout of 16 parts). SwiftUI's `VideoPlayer` put AVKit's `AVPlayerView` under SwiftUI's Auto Layout bridge; the Mac now hosts it sized by its frame in a view of its own (`SystemVideoPlayer`, `SystemVideoPlayerHostView`). The same steps no longer hang or quit. This is also the exception TestFlight's build 20261202.0239 quit with (below, 2026-12-03).

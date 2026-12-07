@@ -6,8 +6,8 @@
  *              open file's Copy Graphite URL with Reveal in Finder for the "…" menus of notes and canvases.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/10/2026
+ * Version: 0.2
+ * Date: 07/12/2026
  */
 
 import SwiftUI
@@ -27,13 +27,13 @@ struct RevealInFinderButton: View {
 
     var body: some View {
         #if os(macOS)
-        Button(title, systemImage: "finder") { reveal() }
+        Button(title, systemImage: "finder") { Self.reveal(path, in: vaultRoot) }
             .disabled(vaultRoot == nil)
         #endif
     }
 
     #if os(macOS)
-    private func reveal() {
+    static func reveal(_ path: VaultPath, in vaultRoot: URL?) {
         guard let vaultRoot, let location = try? path.url(in: vaultRoot) else { return } // A path leading outside the vault has nothing to show.
         NSWorkspace.shared.activateFileViewerSelecting([location])
     }

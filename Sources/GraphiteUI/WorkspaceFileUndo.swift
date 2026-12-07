@@ -6,8 +6,8 @@
  *              first by `FileDeletionPolicy`, and the link a file's menu copies.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 04/12/2026
+ * Version: 0.4
+ * Date: 07/12/2026
  */
 
 import Foundation
@@ -24,7 +24,7 @@ extension WorkspaceModel {
             VaultTrashReach.systemTrashCanBeUndone(vaultFolder: store.root, applicationHome: URL(fileURLWithPath: NSHomeDirectory()))
         } ?? true
         return FileDeletionPolicy.asksFirst(method: vaultSettings.deletionMethod, confirmsDeletion: vaultSettings.confirmsDeletion,
-                                            device: SettingsDevice.current, undoIsVisible: undoIsVisible, trashIsUndoable: trashIsUndoable)
+                                            undoIsVisible: undoIsVisible, trashIsUndoable: trashIsUndoable)
     }
 
     /// Deletes at once, or asks first (`deletionAsksFirst(undoIsVisible:)`).

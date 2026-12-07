@@ -6,8 +6,8 @@
  *              delete. A phone's file menu is short enough to show without scrolling and copies a link, not a path.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 07/12/2026
  */
 
 import SwiftUI
@@ -103,8 +103,15 @@ struct VaultEntryMenu: View {
 
     /// One of the shared actions, which VoiceOver offers as well.
     private func actionButton(_ action: VaultEntryAction) -> some View {
-        Button(action.title(otherSideTitle: workspace.openOnOtherSideTitle), systemImage: action.systemImage, role: action.isDestructive ? .destructive : nil) {
+        Button(title(of: action), systemImage: action.systemImage, role: action.isDestructive ? .destructive : nil) {
             workspace.perform(action, on: entry.path, fromFileList: undoIsVisible)
         }
+    }
+
+    private func title(of action: VaultEntryAction) -> String {
+        #if os(macOS)
+        if action == .delete { return VaultEntryAction.macDeletionTitle(method: workspace.vaultSettings.deletionMethod) }
+        #endif
+        return action.title(otherSideTitle: workspace.openOnOtherSideTitle)
     }
 }

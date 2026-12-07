@@ -5,8 +5,8 @@
  * Description: The Mac file tree's outline view and its rows, with the field a row shows while its name is typed.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/11/2026
+ * Version: 0.3
+ * Date: 07/12/2026
  */
 
 #if os(macOS)
@@ -14,7 +14,8 @@ import AppKit
 import SwiftUI
 import GraphiteCore
 
-/// The file tree's outline view, which asks its controller for the clicked row's menu.
+/// The file tree's outline view, which asks its controller for the clicked row's menu, and answers Finder's keys on the
+/// selected row: Return renames it, ⌘⌫ deletes it (`FileTreeKey`).
 final class FileTreeOutlineView: NSOutlineView {
     weak var controller: FileTreeController?
     /// Times every row was reloaded, which a test counts.
@@ -25,11 +26,51 @@ final class FileTreeOutlineView: NSOutlineView {
         super.reloadData()
     }
 
+    override func keyDown(with event: NSEvent) {
+        guard let key = FileTreeKey(keyCode: event.keyCode, modifiers: event.modifierFlags),
+              let node = item(atRow: selectedRow) as? FileTreeNode, controller?.answer(key, on: node) == true else {
+            return super.keyDown(with: event)
+        }
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        controller?.publishKeyboardSelection(treeHasKeyboard: true)
+        return true
+    }
+
+    override func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        controller?.publishKeyboardSelection(treeHasKeyboard: false)
+        return true
+    }
+
     override func menu(for event: NSEvent) -> NSMenu? {
         // The outline view records the clicked row, and draws its outline, while finding its own menu.
         _ = super.menu(for: event)
         guard clickedRow >= 0 else { return nil }
         return controller?.menu(forRow: clickedRow)
+    }
+}
+
+/// A key the file tree answers on its selected row, as Finder does.
+enum FileTreeKey: Equatable {
+    /// Return or the keypad's Enter, with no modifier: rename in the row.
+    case rename
+    /// ⌘⌫: delete, at once into a trash Edit › Undo takes it back from (`FileDeletionPolicy`).
+    case delete
+
+    static let returnKeyCode: UInt16 = 36
+    static let keypadEnterKeyCode: UInt16 = 76
+    static let deleteKeyCode: UInt16 = 51
+
+    init?(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) {
+        let modifiers = modifiers.intersection([.command, .shift, .option, .control])
+        switch (keyCode, modifiers) {
+        case (Self.returnKeyCode, []), (Self.keypadEnterKeyCode, []): self = .rename
+        case (Self.deleteKeyCode, .command): self = .delete
+        default: return nil
+        }
     }
 }
 
@@ -177,6 +218,8 @@ final class FileTreeCellView: NSTableCellView {
 
     /// The title as drawn, name and extension.
     var drawnTitle: NSAttributedString { titleField.attributedStringValue }
+    /// The full name shown on hover while the row's width cuts it off, which a test reads.
+    var cutOffTitleToolTip: String? { titleField.toolTip }
 
     /// A selected row is drawn in the accent color, where the muted extension turns white too.
     override var backgroundStyle: NSView.BackgroundStyle {
@@ -227,7 +270,8 @@ final class FileTreeCellView: NSTableCellView {
     override func layout() {
         super.layout()
         let markerWidth: CGFloat = conflictMarker.isHidden ? 0 : 18
-        let titleHeight = ceil(titleField.intrinsicContentSize.height)
+        let titleSize = titleField.intrinsicContentSize
+        let titleHeight = ceil(titleSize.height)
         var titleOrigin: CGFloat = 2
         if let iconView, !iconView.isHidden {
             let iconFrame = NSRect(x: 2, y: floor((bounds.height - 16) / 2), width: 16, height: 16)
@@ -237,6 +281,10 @@ final class FileTreeCellView: NSTableCellView {
         let titleFrame = NSRect(x: titleOrigin, y: floor((bounds.height - titleHeight) / 2),
                                 width: max(0, bounds.width - titleOrigin - 2 - markerWidth), height: titleHeight)
         if titleField.frame != titleFrame { titleField.frame = titleFrame }
+        // A name the sidebar's width cuts off shows in full on hover. The field's own expansion tooltip does not appear in
+        // the outline view's cells, so the tooltip is set while the name does not fit.
+        let cutOffTitle = ceil(titleSize.width) > titleFrame.width ? titleField.stringValue : nil
+        if titleField.toolTip != cutOffTitle { titleField.toolTip = cutOffTitle }
         if let nameField, nameField.superview === self {
             let suffixWidth = nameFieldSuffix.isHidden ? 0 : ceil(nameFieldSuffix.intrinsicContentSize.width) + 2
             let fieldHeight = min(bounds.height, ceil(nameField.intrinsicContentSize.height))

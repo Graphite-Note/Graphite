@@ -5,8 +5,8 @@
  * Description: The commands a file or folder offers in its menus, and their wording.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 01/11/2026
+ * Version: 0.3
+ * Date: 07/12/2026
  */
 
 import Foundation
@@ -43,6 +43,12 @@ enum VaultEntryAction: Hashable, Identifiable, CaseIterable {
     /// The one wording of the command in every menu: the file menu, a note's, canvas's and PDF's More menu,
     /// and a PDF page's menu.
     static func bookmarkTitle(isBookmarked: Bool) -> String { isBookmarked ? "Remove Bookmark" : "Bookmark" }
+
+    /// Delete's wording in the Mac's menus, after Finder's: Move to Trash where the vault deletes into a trash, Delete
+    /// Immediately… where it deletes for good and asks first.
+    static func macDeletionTitle(method: DeletionMethod) -> String {
+        method == .permanent ? "Delete Immediately…" : "Move to Trash"
+    }
 
     var systemImage: String {
         switch self {

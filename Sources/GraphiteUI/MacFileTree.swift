@@ -5,8 +5,8 @@
  * Description: The Mac's file tree on AppKit's outline view, with its dragging and dropping.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.4
- * Date: 19/11/2026
+ * Version: 0.5
+ * Date: 07/12/2026
  */
 
 #if os(macOS)
@@ -41,6 +41,7 @@ struct MacFileTree: NSViewRepresentable {
 
     static func dismantleNSView(_ scrollView: NSScrollView, coordinator: FileTreeController) {
         coordinator.workspace.unregisterFileTreeNaming(coordinator)
+        coordinator.workspace.fileTreeKeyboardSelection = nil
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
@@ -175,7 +176,8 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
         // Its own items, and files from the Finder, Photos and Mail.
         outlineView.registerForDraggedTypes([Self.vaultItemType] + MacDroppedFiles.pasteboardTypes)
         outlineView.setDraggingSourceOperationMask([.move], forLocal: true)
-        outlineView.setDraggingSourceOperationMask([], forLocal: false)
+        // Other apps copy the file: a move would take it out of the vault.
+        outlineView.setDraggingSourceOperationMask([.copy], forLocal: false)
         self.outlineView = outlineView
 
         let scrollView = NSScrollView()
@@ -230,6 +232,7 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
             listAgain(foldersChangedBetween: previousState.folderListingVersions, and: newState.folderListingVersions)
         }
         selectOpenFile()
+        publishKeyboardSelection()
     }
 
     /// The nodes for a listing, reusing the node already made for each path still listed.
@@ -533,6 +536,7 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
 
     /// Picking a file opens it, with the mouse or the arrow keys, as a note does in Notes.
     func outlineViewSelectionDidChange(_ notification: Notification) {
+        publishKeyboardSelection()
         guard !isApplyingState, let outlineView,
               let node = outlineView.item(atRow: outlineView.selectedRow) as? FileTreeNode, !node.entry.isDirectory,
               node.path != workspace.selection else { return }
@@ -570,16 +574,6 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
         if sender.isItemExpanded(node) { sender.collapseItem(node) } else { sender.expandItem(node) }
     }
 
-    // MARK: Menus
-
-    /// The menu of the file or folder clicked: the SwiftUI menu the iPad's rows show,
-    /// drawn as an AppKit menu.
-    func menu(forRow row: Int) -> NSMenu? {
-        guard let outlineView, let node = outlineView.item(atRow: row) as? FileTreeNode else { return nil }
-        let menuContent = VaultEntryMenu(entry: node.entry, workspace: workspace, requestCreation: requestCreation)
-        return NSHostingMenu(rootView: menuContent)
-    }
-
     // MARK: Dragging
 
     func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> (any NSPasteboardWriting)? {
@@ -587,6 +581,10 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
               let data = try? JSONEncoder().encode(VaultItemTransfer(path: node.path.rawValue, vaultRoot: workspace.folderAccess?.root)) else { return nil }
         let pasteboardItem = NSPasteboardItem()
         pasteboardItem.setData(data, forType: Self.vaultItemType)
+        // The file itself for Finder, Mail and other apps; Graphite's own drops read the vault item first.
+        if let root = workspace.folderAccess?.root, let location = try? node.path.url(in: root) { // A path outside the vault gives no file.
+            pasteboardItem.setString(location.absoluteString, forType: .fileURL)
+        }
         return pasteboardItem
     }
 

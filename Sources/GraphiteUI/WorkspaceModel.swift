@@ -5,8 +5,8 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.98
- * Date: 04/12/2026
+ * Version: 0.99
+ * Date: 07/12/2026
  */
 
 import Foundation
@@ -67,6 +67,9 @@ final class WorkspaceModel {
             deviceDefaults.set(expandedFolders.map(\.rawValue).sorted(), forKey: Self.expandedFoldersKey(for: currentVaultIdentifier))
         }
     }
+    /// The Mac file tree's selected row while the tree has the keyboard, nil otherwise: what the File menu's file commands
+    /// act on in place of the file in front (`FileMenuFileItems`).
+    var fileTreeKeyboardSelection: VaultEntry?
 
     private static func expandedFoldersKey(for vaultIdentifier: UUID) -> String {
         "GraphiteExpandedFolders." + vaultIdentifier.uuidString

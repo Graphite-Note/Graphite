@@ -5,8 +5,8 @@
  * Description: The iPhone's file list: names without .md, the delete policy and Undo bar, the pull-down's stages and the shared New flow.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 04/12/2026
+ * Version: 0.4
+ * Date: 07/12/2026
  */
 
 import XCTest
@@ -80,20 +80,20 @@ final class FileListPhoneTests: XCTestCase {
 
     func testAPhoneDeletesFromTheFileListAtOnceUnlessItDeletesForGood() {
         for method in [DeletionMethod.systemTrash, .vaultTrash] {
-            XCTAssertFalse(FileDeletionPolicy.asksFirst(method: method, confirmsDeletion: true, device: .phone, undoIsVisible: true), "\(method)")
+            XCTAssertFalse(FileDeletionPolicy.asksFirst(method: method, confirmsDeletion: true, undoIsVisible: true), "\(method)")
         }
-        XCTAssertTrue(FileDeletionPolicy.asksFirst(method: .permanent, confirmsDeletion: true, device: .phone, undoIsVisible: true))
-        XCTAssertFalse(FileDeletionPolicy.asksFirst(method: .permanent, confirmsDeletion: false, device: .phone, undoIsVisible: true))
+        XCTAssertTrue(FileDeletionPolicy.asksFirst(method: .permanent, confirmsDeletion: true, undoIsVisible: true))
+        XCTAssertFalse(FileDeletionPolicy.asksFirst(method: .permanent, confirmsDeletion: false, undoIsVisible: true))
     }
 
     /// Found in the review of 2026-12-03: on iCloud Drive or a file provider the system's trash is out of Graphite's reach, so
     /// a swipe deleted the item with only a notice and no Undo.
     func testAPhoneAsksFirstBeforeDeletingIntoATrashItCannotUndoFrom() {
-        XCTAssertTrue(FileDeletionPolicy.asksFirst(method: .systemTrash, confirmsDeletion: true, device: .phone, undoIsVisible: true, trashIsUndoable: false))
-        XCTAssertFalse(FileDeletionPolicy.asksFirst(method: .systemTrash, confirmsDeletion: true, device: .phone, undoIsVisible: true, trashIsUndoable: true))
-        XCTAssertFalse(FileDeletionPolicy.asksFirst(method: .systemTrash, confirmsDeletion: false, device: .phone, undoIsVisible: true, trashIsUndoable: false),
+        XCTAssertTrue(FileDeletionPolicy.asksFirst(method: .systemTrash, confirmsDeletion: true, undoIsVisible: true, trashIsUndoable: false))
+        XCTAssertFalse(FileDeletionPolicy.asksFirst(method: .systemTrash, confirmsDeletion: true, undoIsVisible: true, trashIsUndoable: true))
+        XCTAssertFalse(FileDeletionPolicy.asksFirst(method: .systemTrash, confirmsDeletion: false, undoIsVisible: true, trashIsUndoable: false),
                        "Confirm file deletion, switched off, is kept.")
-        XCTAssertFalse(FileDeletionPolicy.asksFirst(method: .vaultTrash, confirmsDeletion: true, device: .phone, undoIsVisible: true, trashIsUndoable: false),
+        XCTAssertFalse(FileDeletionPolicy.asksFirst(method: .vaultTrash, confirmsDeletion: true, undoIsVisible: true, trashIsUndoable: false),
                        "The vault's own trash is the vault's folder: Undo reaches it wherever the vault lives.")
     }
 
@@ -115,22 +115,15 @@ final class FileListPhoneTests: XCTestCase {
 
     func testAPhoneKeepsTheConfirmationWhereTheUndoBarIsNotOnScreen() {
         for method in DeletionMethod.allCases {
-            XCTAssertTrue(FileDeletionPolicy.asksFirst(method: method, confirmsDeletion: true, device: .phone, undoIsVisible: false), "\(method)")
-            XCTAssertFalse(FileDeletionPolicy.asksFirst(method: method, confirmsDeletion: false, device: .phone, undoIsVisible: false), "\(method)")
-        }
-    }
-
-    func testTheMacKeepsConfirmFileDeletion() {
-        for undoIsVisible in [true, false] {
-            XCTAssertTrue(FileDeletionPolicy.asksFirst(method: .systemTrash, confirmsDeletion: true, device: .mac, undoIsVisible: undoIsVisible))
-            XCTAssertFalse(FileDeletionPolicy.asksFirst(method: .systemTrash, confirmsDeletion: false, device: .mac, undoIsVisible: undoIsVisible))
+            XCTAssertTrue(FileDeletionPolicy.asksFirst(method: method, confirmsDeletion: true, undoIsVisible: false), "\(method)")
+            XCTAssertFalse(FileDeletionPolicy.asksFirst(method: method, confirmsDeletion: false, undoIsVisible: false), "\(method)")
         }
     }
 
     /// The iPad's sidebar has the Undo bar too: its cases are in `FileUndoOnPadTests`.
     func testTheIPadKeepsConfirmFileDeletionWhereNoUndoBarIsVisible() {
-        XCTAssertTrue(FileDeletionPolicy.asksFirst(method: .systemTrash, confirmsDeletion: true, device: .pad, undoIsVisible: false))
-        XCTAssertFalse(FileDeletionPolicy.asksFirst(method: .systemTrash, confirmsDeletion: false, device: .pad, undoIsVisible: false))
+        XCTAssertTrue(FileDeletionPolicy.asksFirst(method: .systemTrash, confirmsDeletion: true, undoIsVisible: false))
+        XCTAssertFalse(FileDeletionPolicy.asksFirst(method: .systemTrash, confirmsDeletion: false, undoIsVisible: false))
     }
 
     // MARK: Undo

@@ -2,6 +2,13 @@
 
 ## 1.0.3
 
+### 2026-12-07 21:35
+
+- Added [Mac]: In the file tree, Return renames the selected file or folder and ⌘⌫ moves it to the Trash at once. Edit › Undo puts it back.
+- Added [Mac]: The File menu has New Folder (⇧⌘N), Rename, Move to, Duplicate, Move to Trash, Reveal in Finder, Copy Graphite URL and Bookmark. They act on the row selected in the file tree, or on the file in front.
+- Added [Mac]: A name the sidebar cuts off shows in full when you hold the pointer over it.
+- Changed [Mac]: Menus say Move to Trash, or Delete Immediately… when the vault deletes files for good. Only deleting for good still asks first.
+
 ### 2026-12-07 21:15
 
 - Fixed [Mac]: Playing a video in a note no longer hangs the app with the spinning cursor.

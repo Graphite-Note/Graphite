@@ -3,11 +3,12 @@
  * ------------------------------------
  * Layer: Tests
  * Description: The Mac's file tree (AppKit outline view): many root files at once, folding, dragging and dropping
- *              (notebooks and ZIP archives from the Finder included), and each row's menu, Reveal in Finder included.
+ *              (notebooks and ZIP archives from the Finder included, the file itself to other apps), each row's menu,
+ *              Reveal in Finder included, and a cut-off name in full on hover.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.8
- * Date: 13/11/2026
+ * Version: 0.9
+ * Date: 07/12/2026
  */
 
 #if os(macOS)
@@ -66,6 +67,12 @@ final class UiFileTreeNativeMacTests: XCTestCase {
         XCTAssertEqual(title.string, "Lecture.md")
         XCTAssertEqual(title.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor, .labelColor)
         XCTAssertEqual(title.attribute(.foregroundColor, at: 8, effectiveRange: nil) as? NSColor, .secondaryLabelColor)
+        cell.frame.size.width = 40
+        cell.layoutSubtreeIfNeeded()
+        XCTAssertEqual(cell.cutOffTitleToolTip, "Lecture.md", "A name the row's width cuts off shows in full on hover.")
+        cell.frame.size.width = 400
+        cell.layoutSubtreeIfNeeded()
+        XCTAssertNil(cell.cutOffTitleToolTip, "A name shown in full has no tooltip.")
     }
 
     /// Folding and unfolding a folder in the tree is remembered for the vault, as when the
@@ -124,6 +131,9 @@ final class UiFileTreeNativeMacTests: XCTestCase {
         pasteboard.clearContents()
         pasteboard.writeObjects([writer])
         XCTAssertEqual(MacPastedAttachment.attachments(on: pasteboard), [.vaultItem(try VaultPath("Lecture.md"))])
+        // Finder, Mail and other apps take the file itself.
+        let fileURLs = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+        XCTAssertEqual(fileURLs?.map(\.lastPathComponent), ["Lecture.md"])
     }
 
     /// A drop on a folder moves into it; on a file, into that file's folder; outside any row,
@@ -249,7 +259,7 @@ final class UiFileTreeNativeMacTests: XCTestCase {
         let fileMenu = try XCTUnwrap(controller.menu(forRow: 1))
         fileMenu.update()
         let fileTitles = fileMenu.items.map(\.title)
-        for title in ["Open in New Tab", "Rename…", "Move to…", "Copy Vault Path", "Reveal in Finder", "Delete"] {
+        for title in ["Open in New Tab", "Rename…", "Move to…", "Copy Vault Path", "Reveal in Finder", "Move to Trash"] {
             XCTAssertTrue(fileTitles.contains(title), "\(title) in \(fileTitles)")
         }
         XCTAssertEqual(fileMenu.items.first { item in item.title == "Reveal in Finder" }?.isEnabled, true)

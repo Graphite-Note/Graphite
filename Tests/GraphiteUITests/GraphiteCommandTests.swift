@@ -38,7 +38,7 @@ final class GraphiteCommandTests: XCTestCase {
         let table = KeyboardShortcutTable(commands: GraphiteCommand.allCases.map(\.defaults), file: HotkeyFile())
         func symbols(_ command: GraphiteCommand) -> [String] { table.combinations(for: command.identifier).map(\.symbols) }
         let expected: [GraphiteCommand: String] = [
-            .newNote: "⌘N", .newTab: "⌘T", .quickSwitcher: "⌘O", .closeTab: "⌘W", .reopenClosedTab: "⇧⌘T", .save: "⌘S", .openSettings: "⌘,",
+            .newNote: "⌘N", .newFolder: "⇧⌘N", .newTab: "⌘T", .quickSwitcher: "⌘O", .closeTab: "⌘W", .reopenClosedTab: "⇧⌘T", .save: "⌘S", .openSettings: "⌘,",
             .searchAllFiles: "⇧⌘F", .filterFiles: "⌥⌘J", .toggleReadingView: "⌘E", .goBack: "⌘[", .goForward: "⌘]", .nextTab: "⌃⇥",
             .previousTab: "⌃⇧⇥", .goToTab1: "⌘1", .goToTab8: "⌘8", .goToLastTab: "⌘9", .increaseFontSize: "⌘+", .decreaseFontSize: "⌘-",
             .resetFontSize: "⌘0", .toggleBold: "⌘B", .toggleItalics: "⌘I", .toggleChecklist: "⌘L", .insertLink: "⌘K", .toggleHighlight: "⇧⌘H",

@@ -9,8 +9,8 @@
  *              drawing has the keyboard. Deleting asks first only where no Undo is on screen to take it back.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 04/12/2026
+ * Version: 0.4
+ * Date: 07/12/2026
  */
 
 import Foundation
@@ -244,19 +244,20 @@ struct FileUndoOffer: Equatable, Identifiable {
     }
 }
 
-/// Whether deleting asks first. The iPhone and the iPad act at once only when the request comes from the file list, where
-/// the Undo bar is on screen (at the bottom of the iPhone's list and of the iPad's sidebar), and the item can be taken back
-/// (the vault's own trash, and the system's trash where Graphite can reach it); they ask before deleting for good, and before
-/// deleting into a trash they cannot undo from (iCloud Drive's, a file provider's), where the item is gone with only a notice
-/// (`WorkspaceModel.offerUndoOfDeletion`). The Mac and every other entry point (the command palette, a note's menu, a request
-/// made while the sidebar is hidden) keep "Confirm file deletion" as Obsidian has it, since no Undo bar would be seen there.
+/// Whether deleting asks first. Deleting acts at once only when the request comes from the file list, where Undo is at
+/// hand (the Undo bar at the bottom of the iPhone's list and of the iPad's sidebar, and on the Mac, since 2026-12-07, Edit ›
+/// Undo, as in Finder), and the item can be taken back (the vault's own trash, and the system's trash where Graphite can
+/// reach it); it asks before deleting for good, and before deleting into a trash it cannot undo from (iCloud Drive's, a file
+/// provider's, outside the Mac app's container), where the item is gone with only a notice
+/// (`WorkspaceModel.offerUndoOfDeletion`). The Mac's File menu acts at once too, as Finder's does (`FileMenuFileItems`). Every
+/// other entry point (the command palette, a note's menu, a request made while the sidebar is hidden) keeps "Confirm file
+/// deletion" as Obsidian has it.
 enum FileDeletionPolicy {
     /// - Parameter trashIsUndoable: Whether an item the system's trash takes can be moved back from where it goes
     ///   (`VaultTrashReach`); it matters only for the system's trash.
-    static func asksFirst(method: DeletionMethod, confirmsDeletion: Bool, device: SettingsDevice, undoIsVisible: Bool,
-                          trashIsUndoable: Bool = true) -> Bool {
+    static func asksFirst(method: DeletionMethod, confirmsDeletion: Bool, undoIsVisible: Bool, trashIsUndoable: Bool = true) -> Bool {
         guard confirmsDeletion else { return false }
-        guard device.showsFileUndoBar, undoIsVisible else { return true }
+        guard undoIsVisible else { return true }
         if method == .permanent { return true }
         return method == .systemTrash && !trashIsUndoable
     }
@@ -264,8 +265,11 @@ enum FileDeletionPolicy {
 
 extension SettingsDevice {
     /// Whether the device's file list has the Undo bar (`FileUndoBar`): the iPhone's list and the iPad's sidebar; the Mac's
-    /// file tree has none.
+    /// file tree has none, and takes back with Edit › Undo.
     var showsFileUndoBar: Bool { self != .mac }
+
+    /// Whether the window's undo history (Edit › Undo, ⌘Z) takes back the last file action: the iPad's and the Mac's.
+    var takesBackFileActionsInWindowHistory: Bool { self != .phone }
 }
 
 /// Whether the system's trash is a place Graphite can move an item back from, told from where the vault lives. A deletion
