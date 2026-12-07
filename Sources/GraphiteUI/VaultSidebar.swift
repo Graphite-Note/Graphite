@@ -6,7 +6,7 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.61
+ * Version: 0.62
  * Date: 07/12/2026
  */
 
@@ -214,7 +214,8 @@ struct VaultSidebar: View {
             fileToReveal = request.path
             workspace.fileRevealRequest = nil
         }
-        // On a phone the open note is marked in the list and the list is scrolled to it, as it opens and when the list returns.
+        // On a phone the open note is marked in the list and, when its folders are open, the list is scrolled to it, as it
+        // opens and when the list returns.
         .onChange(of: workspace.selection) { revealOpenNoteOnPhone() }
         .onChange(of: isDocumentColumnInFront) { _, isInFront in if !isInFront { listReturnedFromNoteTime = workspace.clock.now } }
         .propertyRenameAlert(overview, workspace: workspace)
@@ -300,7 +301,7 @@ struct VaultSidebar: View {
     }
 
     private func revealOpenNoteOnPhone() {
-        guard isCompactWidth, panel == .files, !showsLibrary, let path = workspace.expandFoldersAboveOpenNote() else { return }
+        guard isCompactWidth, panel == .files, !showsLibrary, let path = workspace.openNoteShownInFileTree() else { return }
         revealsOnlyOffScreenRow = true
         // A new value each time, so a reveal left unfinished for the same note (its wait cancelled while the note was in
         // front) starts again rather than being taken as already asked for.

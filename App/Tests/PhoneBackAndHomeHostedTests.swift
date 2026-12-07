@@ -7,8 +7,8 @@
  *              goes back to the note left.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/12/2026
+ * Version: 0.2
+ * Date: 07/12/2026
  */
 
 #if os(iOS)
@@ -78,6 +78,33 @@ final class PhoneBackAndHomeHostedTests: SettingsHostedTestCase {
         await follow(try XCTUnwrap(backButton(in: controller)))
         try await waitUntil("Second in front", timeoutSeconds: 10) { workspace.selection?.name == second }
         XCTAssertEqual(workspace.history.entries.map(\.name), [first, second, third])
+    }
+
+    /// Asked 2026-12-07: Home showed the note left inside its folders. Home now closes them; Show in File List, in
+    /// Home's long press, shows the note in its folders with the note kept open.
+    func testHomeLeavesTheNotesFoldersClosedAndShowInFileListOpensThem() async throws {
+        guard isPhone else { return }
+        let lecture = "Course/Week 1/Lecture.md"
+        let vault = try TemporaryVault.make(prefix: "PhoneHomeFolders", files: [first: "# First\n", lecture: "# Lecture\n\nInside two folders.\n"],
+                                            for: self).root
+        let workspace = device.makeWorkspace()
+        try await workspace.openFolderAsVault(vault)
+        let wayDown: Set<VaultPath> = [try VaultPath("Course"), try VaultPath("Course/Week 1")]
+        await workspace.open(try VaultPath(lecture))
+        let controller = try host(GraphiteRootView(workspace: workspace))
+        let home = try await homeButton(in: controller)
+        XCTAssertTrue(workspace.expandedFolders.isDisjoint(with: wayDown), "Opening the note does not open its folders in the list.")
+
+        workspace.expandedFolders.formUnion(wayDown)
+        await follow(home)
+        try await waitUntil("the note left closes behind the list", timeoutSeconds: 10) { workspace.selection == nil }
+        XCTAssertTrue(workspace.expandedFolders.isDisjoint(with: wayDown), "Home shows the root with the way down to the note closed.")
+
+        await workspace.open(try VaultPath(lecture))
+        // What Show in File List does (`PhoneBackActions.showInFileList`): a menu's items are out of a hosted test's reach.
+        workspace.revealCurrentFile()
+        try await waitUntil("the note's folders open in the list", timeoutSeconds: 10) { workspace.expandedFolders.isSuperset(of: wayDown) }
+        XCTAssertEqual(workspace.selection?.rawValue, lecture, "The note stays open behind the list.")
     }
 
     func testTheSwipeFromTheLeftEdgeGoesHomeNotToThePreviousNote() async throws {

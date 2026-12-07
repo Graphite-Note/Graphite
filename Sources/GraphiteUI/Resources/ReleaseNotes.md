@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-07 22:14
+
+- Changed [iPhone]: Home shows the top of your vault without opening the folders of the note you left. To see the note in its folder, touch and hold Home and choose Show in File List.
+
 ### 2026-12-07 21:35
 
 - Added [Mac]: In the file tree, Return renames the selected file or folder and ⌘⌫ moves it to the Trash at once. Edit › Undo puts it back.

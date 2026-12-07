@@ -6,7 +6,7 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.79
+ * Version: 0.80
  * Date: 07/12/2026
  */
 
@@ -557,7 +557,8 @@ struct GraphiteRootView: View {
     private var phoneBackNavigationBar: PhoneBackNavigationBar {
         PhoneBackNavigationBar(isEnabled: usesPhoneBottomBar, history: workspace.history, displayName: workspace.preferences.displayName(for:),
                                actions: PhoneBackActions(moveInHistory: { steps in Task { await workspace.moveInHistory(steps: steps) } },
-                                                         goHome: { workspace.showVaultRootForPhoneHome(); showSidebar() }),
+                                                         goHome: { workspace.showVaultRootForPhoneHome(); showSidebar() },
+                                                         showInFileList: { workspace.revealCurrentFile() }),
                                fileListSnapshot: phoneFileListSnapshot)
     }
 

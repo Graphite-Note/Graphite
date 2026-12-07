@@ -235,6 +235,22 @@ Issue: [#293](https://github.com/Graphite-Note/Graphite/issues/293)
 - [x] The icons at the bottom of the notes work: every note of the Graphite Guide checked on the phone, in Live Preview and in Reading, at its end, and every button of the bottom bar and the floating Undo and Redo tapped (a test of the TestFlight build, 2026-12-01: "icon at the bottom of the notes have not been tested and are broken (not all)").
   Done 2026-12-01: all 111 notes of the guide opened in an iPhone 17 Pro simulator through a throwaway UI-test runner and scrolled to their end in Live Preview and in Reading, every screen looked at. One kind of icon was broken, and only where a line wrapped: the reading view's icon before a link to a note with an icon was joined to the link by a plain space, so a line could break between them and leave the icon alone at the end of the line above, as at the bottom of each dashboard of the guide ("This course is made up for the guide. 🧱" over "Building a dashboard", also "from 🎙" over "Lab 1" in Lab 2, "against ✍️" over "Style guide" in Issue day). The icon is now joined by a no-break space (`NoteIconInlineAddress.separator`), so the icon goes to the next line with its link. Tests: `NoteReadingPhoneTests.testAnIconBeforeALinkNeverStaysAloneAtTheEndOfALine` (lays the text out at every width from 200 to 420 points: a plain space parts them at some width, the no-break space at none), `ReadingCoverTests` (the prefix). Checked in the simulator: Signals and Sound's last paragraph draws the brick with Building a dashboard on the next line. Everything else drew: callout icons, note icons above the title (emoji, the SVG picture of Solar Boat Team), icons before links (Back to 🌱 Balcony Garden, the SVG boat before Solar Boat Team), file icons, the embedded map's markers once loaded. Bottom bar: Links opens the sheet, Find the quick switcher, New Note a new note, the tab count (2 after Open in New Tab) the tab overview; the floating Undo and Redo, shown with the keyboard hidden, undo and redo typing; the keyboard bar's Bold, Italic, the lists, Strikethrough, Highlight, Code, Math, Web Link, Indent, Outdent, Tag, Undo, Redo and Hide Keyboard each changed the note as expected. Not checked: VoiceOver, a device.
 
+- [x] Home shows the vault's root without the note left inside its folders; the note's place in the list shows only
+  when asked: a long press on Home offers Show in File List.
+  Requested 2026-12-07: "when i click on home i dont want to see the file in the path if its a file in a file unless i
+  specifically hold on the home or the title (see which UX will be better) and click on show in sidebar".
+  Done 2026-12-07: opening a note no longer opens its folders in the list; the list scrolls to the open note only when
+  its folders are already open (`WorkspaceModel.openNoteShownInFileTree`, which replaced `expandFoldersAboveOpenNote`).
+  Home, its button and the swipe from the left edge, closes the folders above the note it leaves
+  (`showVaultRootForPhoneHome`, `collapseFolders(above:)`); other open folders stay open. Home's long press, as Back's
+  lists the way back, offers Show in File List (`PhoneHomeButton`, `PhoneBackActions.showInFileList`), which brings the
+  list to the front with the note's folders open and its row in view, the note kept open (`revealCurrentFile`). The
+  note's title was not used: the phone's bar does not show it, and a long press on the title in the note selects text.
+  Tests: `PhoneBackLeavesDocumentTests.testHomeClosesTheFoldersAboveTheFileLeftAndTheListShowsTheNoteOnlyWhenAsked`,
+  `PhoneBackAndHomeHostedTests.testHomeLeavesTheNotesFoldersClosedAndShowInFileListOpensThem` (iPhone 17 Pro
+  simulator; it calls what the menu item does, as a menu's items are out of a hosted test's reach). Not checked: the
+  long-press menu itself on a screen.
+
 ## 3. The keyboard toolbar
 
 Issue: [#294](https://github.com/Graphite-Note/Graphite/issues/294)

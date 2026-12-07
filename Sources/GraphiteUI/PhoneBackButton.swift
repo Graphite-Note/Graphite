@@ -4,11 +4,11 @@
  * Layer: UI
  * Description: The iPhone's Back and Home in a document's navigation bar: Back goes to the previous note of the tab's
  *              history and its long press lists the way back and forward; Home brings the file list to the front at
- *              the vault's root.
+ *              the vault's root, and its long press offers Show in File List, the note's place in the list.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 04/12/2026
+ * Version: 0.6
+ * Date: 07/12/2026
  */
 
 import Foundation
@@ -70,6 +70,9 @@ struct PhoneBackActions {
     /// Home: brings the file list to the front at the vault's root and closes the file once the list is there
     /// (`WorkspaceModel.showVaultRootForPhoneHome`, HUNT-401), as going back to a list leaves the page that was on it.
     let goHome: () -> Void
+    /// Home's Show in File List: the list in front with the note's folders open and its row in view, the note kept open
+    /// (`WorkspaceModel.revealCurrentFile`).
+    let showInFileList: () -> Void
 }
 
 /// The phone's Back: a tap goes to the previous note, a long press lists the way back and forward, as the system's Back
@@ -150,19 +153,28 @@ struct PhoneBackButton: View {
     }
 }
 
-/// The phone's Home, beside Back: the file list at the vault's root, wherever the note in front was reached from. The
-/// house alone, as the bar has no room for a word beside Back, the title and the view buttons.
+/// The phone's Home, beside Back: the file list at the vault's root, wherever the note in front was reached from, its
+/// folders closed. A long press offers Show in File List, which shows the note in its folders instead, as Back's long
+/// press lists the way back (chosen 2026-12-07 over the note's title, which the phone's bar does not show and whose
+/// long press in the note selects text). The house alone, as the bar has no room for a word beside Back, the title and
+/// the view buttons.
 struct PhoneHomeButton: View {
-    let goHome: () -> Void
+    let actions: PhoneBackActions
 
     var body: some View {
-        Button("Home", systemImage: "house") { PhoneBackButton.act(goHome) }
-            .labelStyle(.iconOnly)
-            .frame(minWidth: PhoneBackButton.side, minHeight: PhoneBackButton.side)
-            .contentShape(Rectangle())
-            .tint(.primary)
-            .accessibilityLabel("Home")
-            .accessibilityIdentifier("phoneHomeButton")
+        Menu {
+            Button("Show in File List", systemImage: "list.bullet.indent") { PhoneBackButton.act(actions.showInFileList) }
+        } label: {
+            Label("Home", systemImage: "house")
+        } primaryAction: {
+            PhoneBackButton.act(actions.goHome)
+        }
+        .labelStyle(.iconOnly)
+        .frame(minWidth: PhoneBackButton.side, minHeight: PhoneBackButton.side)
+        .contentShape(Rectangle())
+        .tint(.primary)
+        .accessibilityLabel("Home")
+        .accessibilityIdentifier("phoneHomeButton")
     }
 }
 
@@ -194,7 +206,7 @@ struct PhoneBackNavigationBar: ViewModifier {
                                             displayName: displayName, actions: actions, columnWidth: columnWidth)
                         }
                     }
-                    ToolbarItem(placement: .topBarLeading) { PhoneHomeButton(goHome: actions.goHome) }
+                    ToolbarItem(placement: .topBarLeading) { PhoneHomeButton(actions: actions) }
                 }
             }
             .background {

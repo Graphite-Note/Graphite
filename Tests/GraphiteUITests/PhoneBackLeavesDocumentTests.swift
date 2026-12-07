@@ -7,8 +7,8 @@
  *              it closed stays.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 04/12/2026
+ * Version: 0.4
+ * Date: 07/12/2026
  */
 
 import XCTest
@@ -78,6 +78,29 @@ final class PhoneBackLeavesDocumentTests: XCTestCase {
         XCTAssertEqual(workspace.selection, welcome)
         XCTAssertNil(PhoneBackTarget(history: workspace.history), "The tab's first note has no Back.")
         XCTAssertEqual(workspace.history.forwardEntries(limit: 5).map(\.path.name), ["Diagram notes.md", "Later.md"])
+    }
+
+    /// Asked 2026-12-07: after Home the list showed the note left inside its folders. The list shows a note's place only
+    /// when asked (Home's Show in File List), and Home closes the way down to the note it leaves.
+    func testHomeClosesTheFoldersAboveTheFileLeftAndTheListShowsTheNoteOnlyWhenAsked() async throws {
+        let workspace = device.makeWorkspace()
+        let vault = try makeVault()
+        try FileManager.default.createDirectory(at: vault.appendingPathComponent("Course/Week 1"), withIntermediateDirectories: true)
+        try Data("Inside two folders.".utf8).write(to: vault.appendingPathComponent("Course/Week 1/Lecture.md"))
+        try await workspace.openFolderAsVault(vault)
+        let lecture = try VaultPath("Course/Week 1/Lecture.md")
+        let assets = try VaultPath("assets")
+        await workspace.open(lecture)
+        workspace.expandedFolders = [assets]
+
+        XCTAssertNil(workspace.openNoteShownInFileTree(), "Its folders are closed: the list does not scroll to it")
+        XCTAssertEqual(workspace.expandedFolders, [assets], "and does not open them for it.")
+        workspace.revealCurrentFile()
+        XCTAssertEqual(workspace.openNoteShownInFileTree(), lecture, "Show in File List opens the way down to it.")
+        XCTAssertEqual(workspace.fileRevealRequest?.path, lecture)
+
+        workspace.showVaultRootForPhoneHome()
+        XCTAssertEqual(workspace.expandedFolders, [assets], "Home closes the way down to the note left, not the other folders.")
     }
 
     func testHomeShowsTheFilesTabWithNoSearchAndNoPluginView() async throws {
