@@ -8,7 +8,7 @@
  *              and letting go moves the embed's line as one edit.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 07/12/2026
  */
 
@@ -94,6 +94,8 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
     /// The rendered blocks' views, which slide apart at the drop place (`EmbedDropGap`).
     var blockViews: () -> [UIView] = { [] }
     let dropGap = EmbedDropGap()
+    /// The picture alone on its line under the finger, shown beside the lifted one as the two will be laid out.
+    let besidePreview = EmbedBesidePreview()
     /// The mark the gap was last opened at.
     private var gapMark: CGRect?
     /// Where the block with a key starts in the note now. A view's block is found by the key its drag holds: after an
@@ -221,17 +223,23 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
         move.isOverText = true
         let point = textView.convert(windowPoint, from: nil)
         let hover = move.isSinglePicture ? pictureHover(at: point, for: move, source: state.source) : .notOverPicture
-        let found: (target: EmbedDropTarget, mark: CGRect)? = switch hover {
-        case .beside(let target, let mark): (target, mark)
-        case .overLiftedPicture: nil
-        case .notOverPicture: placeTarget(atHeight: point.y, for: move, source: state.source)
+        let found: (target: EmbedDropTarget, mark: CGRect)?
+        switch hover {
+        case .beside(let target, let mark): found = (target, mark)
+        case .besideAlone(let target, let side, let view, let picture):
+            found = (target, besidePreview.show(picture: picture, of: view, side: side, in: textView, asGrid: SettingsDevice.current == .phone))
+        case .overLiftedPicture: found = nil
+        case .notOverPicture: found = placeTarget(atHeight: point.y, for: move, source: state.source)
         }
+        if case .besideAlone = hover {} else { besidePreview.hide(animated: true) }
         if let found, found.target != move.target { haptics?.play(.selection, at: point) }
         move.target = found?.target
         move.markFrame = found?.mark
         self.move = move
-        showGap(at: found?.mark, in: textView)
-        if let mark = found?.mark { blockHandles.showInsertionMark(mark, in: textView) } else { blockHandles.hideInsertionMark() }
+        // The preview of the two pictures shows the place itself: no gap and no mark.
+        let previewsPair = besidePreview.slotFrame != nil
+        showGap(at: previewsPair ? nil : found?.mark, in: textView)
+        if let mark = found?.mark, !previewsPair { blockHandles.showInsertionMark(mark, in: textView) } else { blockHandles.hideInsertionMark() }
         scroller.follow(point, in: textView)
     }
 
@@ -255,6 +263,9 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
     enum PictureHover {
         /// Join the picture's line on one side of it, shown by `mark`.
         case beside(EmbedDropTarget, mark: CGRect)
+        /// Join a picture alone on its line on `side`, shown by a preview of the two (`EmbedBesidePreview`): the
+        /// picture is drawn at `picture` in `view`.
+        case besideAlone(EmbedDropTarget, side: PictureSide, view: UIView, picture: CGRect)
         /// The finger is over the lifted picture's own place in its row: letting go changes nothing.
         case overLiftedPicture
         /// The finger is over no picture, or over a lone picture's top or bottom fifth: a place between blocks.
@@ -299,6 +310,7 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
             return .beside(.beside(embed: pictures[index].range, side: side), mark: CGRect(x: picture.minX, y: lineY, width: picture.width, height: 2))
         }
         let side: PictureSide = pointInView.x < frame.midX ? .left : .right
+        guard isRow else { return .besideAlone(.beside(embed: pictures[index].range, side: side), side: side, view: view, picture: frame) }
         let barX = side == .left ? picture.minX - 4 : picture.maxX + 2
         return .beside(.beside(embed: pictures[index].range, side: side), mark: CGRect(x: barX, y: picture.minY, width: 2, height: picture.height))
     }
@@ -329,6 +341,7 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
         move?.target = nil
         move?.markFrame = nil
         closeGap()
+        besidePreview.hide(animated: true)
         blockHandles.hideInsertionMark()
         scroller.stop()
     }
@@ -365,6 +378,7 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
         // The views go back at once: the edit lays them out again where the moved lines put them.
         gapMark = nil
         dropGap.close(animated: false)
+        // The preview of two pictures stays until the dropped picture has settled into its slot (`endMove`).
         guard let textView else {
             blockHandles.performInPlace(edit)
             return true
@@ -458,6 +472,7 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
         gapMark = nil
         scroller.stop()
         dropGap.reset()
+        besidePreview.hide(animated: false)
         blockHandles.hideInsertionMark()
     }
 
@@ -602,11 +617,16 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
         dropMove()
     }
 
-    /// The lifted embed shrinks into the drop line, or the bar, it was let go at.
+    /// The lifted embed shrinks into the drop line or the bar it was let go at, or settles into the slot beside a
+    /// picture alone on its line.
     func dropInteraction(_ interaction: UIDropInteraction, previewForDropping item: UIDragItem,
                          withDefault defaultPreview: UITargetedDragPreview) -> UITargetedDragPreview? {
         guard let textView, let mark = move?.markFrame else { return nil }
-        let target = UIDragPreviewTarget(container: textView, center: CGPoint(x: mark.midX, y: mark.midY), transform: CGAffineTransform(scaleX: 0.4, y: 0.4))
+        let size = defaultPreview.size
+        let isSlot = mark.width > 20 && mark.height > 20 && size.width > 0 && size.height > 0
+        let scale = isSlot ? min(mark.width / size.width, mark.height / size.height) : 0.4
+        let target = UIDragPreviewTarget(container: textView, center: CGPoint(x: mark.midX, y: mark.midY),
+                                         transform: CGAffineTransform(scaleX: scale, y: scale))
         return defaultPreview.retargetedPreview(with: target)
     }
 

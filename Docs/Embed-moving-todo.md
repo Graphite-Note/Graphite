@@ -208,6 +208,21 @@ blank line between them.
   photo before it (the two photos apart, the lifted one faded and moved down with its run, the dragged image the
   photo), and a photo of the row of seven held between two others of the row; each dropped where the gap was. On the
   iPad Pro simulator by real touches: the dragged image of a full-width photo; its gap only in the hosted tests.
+- [x] Putting a photo beside another one alone on its line shows the two side by side before the drop: the photo under
+  the finger takes its place in the pair and a slot with a plus opens on the side the dragged photo will take.
+  Requested 2026-12-07: "No visual indicator for putting them side by side?" Until now only a 2-point bar at the
+  photo's edge showed it, at the screen's edge for a full-width photo.
+  Done 2026-12-07: over the middle 60 % of a picture alone on its line, `EmbedBesidePreview` replaces the bar and the
+  gap. A cover in the note's background colour hides the picture, a copy of it slides to its place in the pair and an
+  accent slot with a plus grows on the side the dragged picture takes; moving to the other half swaps them, and
+  leaving the picture slides it back. The pair is laid out as the line of two will be: the phone's grid of two
+  squares, or on the iPad both at the picture's size, scaled down together when they do not fit; it is never taller
+  than the picture, so the text under it stays visible. The dragged picture settles into the slot when let go, and the
+  preview goes once the drop ends. Rows of two or more pictures keep their bar or line. Tests:
+  `EmbedMovingHostedTests.testAPictureOverAnotherAloneOnItsLinePreviewsTheTwoSideBySide` (slot on each side, gone away
+  from the picture and after the drop, the line written with the dragged picture first) and
+  `testThePreviewOfTwoPicturesSideBySideLaysThemOutAsTheirLineWill`; 19 tests on the iPhone 17 Pro and iPad Pro
+  simulators. Checked in the tests' screenshots on both, after the animation settles. Not checked by real touches.
 
 ## Later
 

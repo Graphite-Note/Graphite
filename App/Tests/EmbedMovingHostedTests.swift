@@ -7,7 +7,7 @@
  *              blocks, into a list and beside another picture as one Undo, and a swipe over a picture still scrolls.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 07/12/2026
  */
 #if os(iOS)
@@ -172,6 +172,77 @@ final class EmbedMovingHostedTests: XCTestCase {
         XCTAssertTrue(moving.dropMove())
         moving.endMove()
         XCTAssertTrue(session.text.contains("![[Blue.png|160]] ![[Green.png|160]]\n"))
+    }
+
+    func testAPictureOverAnotherAloneOnItsLinePreviewsTheTwoSideBySide() async throws {
+        let text = "# Pictures\n\nIntro text.\n\n![[Blue.png|160]]\n\nBetween text.\n\n![[Green.png|160]]\n\nLast text.\n\n\(Self.fillerLines)\n"
+        let (editor, session, window) = try await openNote(text)
+        let moving = try mover(of: editor)
+        var blueView: UIView?
+        var greenView: UIView?
+        try await waitUntil("the pictures' views placed") {
+            blueView = try? self.placedBlockView(at: "![[Blue.png", in: editor)
+            greenView = try? self.placedBlockView(at: "![[Green.png", in: editor)
+            return [blueView, greenView].allSatisfy { view in
+                view.map { view in RenderedBlockEditSourceMenu.installed(on: view)?.context.drawnPictures?.frames.count == 1 } ?? false
+            }
+        }
+        let blue = try XCTUnwrap(blueView)
+        let green = try XCTUnwrap(greenView)
+        let blueFrame = try await pictureFrames(in: blue, count: 1)[0]
+        XCTAssertTrue(moving.beginMove(at: CGPoint(x: 40, y: green.bounds.midY), in: green))
+
+        moving.updateTarget(atWindowPoint: blue.convert(CGPoint(x: blueFrame.maxX - 10, y: blueFrame.midY), to: window))
+        let blueRange = (session.text as NSString).range(of: "![[Blue.png|160]]")
+        XCTAssertEqual(moving.move?.target, .beside(embed: blueRange, side: .right))
+        let rightSlot = try XCTUnwrap(moving.besidePreview.slotFrame, "A slot opens beside the picture")
+        let shownBlue = try XCTUnwrap(moving.besidePreview.shownPictureFrame)
+        XCTAssertEqual(moving.move?.markFrame, rightSlot, "The drop settles into the slot")
+        XCTAssertGreaterThan(rightSlot.minX, shownBlue.maxX - 1, "The slot is on the right of the picture")
+        XCTAssertEqual(rightSlot.minY, shownBlue.minY, accuracy: 0.5)
+        XCTAssertEqual(rightSlot.width, shownBlue.width, accuracy: 0.5)
+        XCTAssertNil(moving.dropGap.shownParts(of: blue), "No gap opens around the picture")
+        XCTAssertTrue(editor.subviews.contains { view in view.frame == rightSlot && view.layer.borderWidth == 2 }, "The slot is drawn in the note")
+        try await waitUntil("the preview's animation ends") {
+            editor.subviews.allSatisfy { view in view.layer.animationKeys()?.isEmpty ?? true }
+        }
+        attachScreenshot(named: "The two pictures previewed side by side")
+
+        moving.updateTarget(atWindowPoint: blue.convert(CGPoint(x: blueFrame.minX + 10, y: blueFrame.midY), to: window))
+        XCTAssertEqual(moving.move?.target, .beside(embed: blueRange, side: .left))
+        let leftSlot = try XCTUnwrap(moving.besidePreview.slotFrame)
+        XCTAssertLessThan(leftSlot.maxX, try XCTUnwrap(moving.besidePreview.shownPictureFrame).minX + 1, "The slot moves to the left")
+
+        moving.updateTarget(atWindowPoint: try linePoint(at: "Last text", in: editor, window: window))
+        XCTAssertNil(moving.besidePreview.slotFrame, "Away from the picture the preview goes")
+        moving.updateTarget(atWindowPoint: blue.convert(CGPoint(x: blueFrame.minX + 10, y: blueFrame.midY), to: window))
+        XCTAssertTrue(moving.dropMove())
+        moving.endMove()
+        XCTAssertNil(moving.besidePreview.slotFrame)
+        XCTAssertFalse(editor.subviews.contains { view in view.layer.borderWidth == 2 && view.layer.cornerRadius == 8 }, "The slot is gone after the drop")
+        XCTAssertTrue(session.text.contains("![[Green.png|160]] ![[Blue.png|160]]\n"))
+    }
+
+    func testThePreviewOfTwoPicturesSideBySideLaysThemOutAsTheirLineWill() {
+        let container = CGRect(x: 20, y: 0, width: 700, height: 600)
+        let small = CGRect(x: 100, y: 10, width: 200, height: 150)
+        let right = EmbedBesidePreview.layout(of: small, within: container, side: .right, asGrid: false)
+        XCTAssertEqual(right.picture, small, "Room on the right: the picture stays")
+        XCTAssertEqual(right.slot, CGRect(x: 308, y: 10, width: 200, height: 150))
+        let left = EmbedBesidePreview.layout(of: small, within: container, side: .left, asGrid: false)
+        XCTAssertEqual(left.slot, CGRect(x: 20, y: 10, width: 200, height: 150), "No room on the left: the pair starts at the edge")
+        XCTAssertEqual(left.picture, CGRect(x: 228, y: 10, width: 200, height: 150))
+        let wide = EmbedBesidePreview.layout(of: CGRect(x: 20, y: 0, width: 700, height: 500), within: container, side: .right, asGrid: false)
+        XCTAssertEqual(wide.picture, CGRect(x: 20, y: 0, width: 346, height: 247), "A wide picture shrinks to half")
+        XCTAssertEqual(wide.slot, CGRect(x: 374, y: 0, width: 346, height: 247))
+        let grid = EmbedBesidePreview.layout(of: CGRect(x: 10, y: 50, width: 370, height: 480), within: CGRect(x: 10, y: 40, width: 370, height: 500),
+                                             side: .left, asGrid: true)
+        XCTAssertEqual(grid.slot, CGRect(x: 10, y: 50, width: 183, height: 183), "The phone's grid of two squares")
+        XCTAssertEqual(grid.picture, CGRect(x: 197, y: 50, width: 183, height: 183))
+        let short = EmbedBesidePreview.layout(of: CGRect(x: 10, y: 50, width: 160, height: 120), within: CGRect(x: 10, y: 40, width: 370, height: 200),
+                                              side: .right, asGrid: true)
+        XCTAssertEqual(short.picture, CGRect(x: 10, y: 50, width: 120, height: 120), "No taller than the picture, so the text under it shows")
+        XCTAssertEqual(short.slot, CGRect(x: 134, y: 50, width: 120, height: 120))
     }
 
     func testVoiceOversMoveDownPassesTheNextBlock() async throws {
@@ -410,6 +481,8 @@ final class EmbedMovingHostedTests: XCTestCase {
         let moving = try mover(of: editor)
         let row = try blockView(at: "![[IMG_7446", in: editor)
         let frames = try await pictureFrames(in: row, count: 7)
+        // The text view makes the row's view as tall as its photos a moment after they load.
+        try await waitUntil("the row's view as tall as its photos") { row.bounds.height >= (frames.last?.maxY ?? 0) }
         let isOneColumn = frames.allSatisfy { frame in frame.minX == frames[0].minX }
         XCTAssertEqual(isOneColumn, UIDevice.current.userInterfaceIdiom == .phone, "The phone has room for one 180-point photo across, the iPad for three.")
         XCTAssertTrue(moving.beginMove(at: CGPoint(x: frames[2].midX, y: frames[2].midY), in: row))

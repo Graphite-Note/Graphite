@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-07 12:45
+
+- Added [iPad, iPhone]: Dragging a photo over another photo on its own line previews the two side by side: the photo makes room and a slot with a plus shows where yours will go.
+
 ### 2026-12-07 11:18
 
 - Added [iPad, iPhone]: While you drag a photo or other embed, the photos around the place it will go slide apart to make room, the drop line slides along with a ring at its start, and the embed you're moving fades where it was.
