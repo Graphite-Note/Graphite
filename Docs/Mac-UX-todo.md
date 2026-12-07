@@ -1,0 +1,126 @@
+# How the Mac looks and feels: implementation TODO
+
+Created: 2026-12-07.
+
+Status: 2026-12-07, review done (a Debug copy of main 945ecad6 under its own bundle identifier, a made-up vault of seven notes, a PDF, a base, a canvas and a picture, driven with the mouse and the keyboard, plus a read of the Mac code). Nothing built yet. The sections are ordered by how often each fault is met and how much it costs, the most annoying first.
+
+## Request
+
+Requested 2026-12-07: a look-and-feel pass on the Mac app, its UX and its interface, held to one rule: the Mac is driven by a pointer (mouse or trackpad) and a keyboard, not a finger. What the iPhone and iPad passes learnt applies only where it fits that ([iPhone-UX-todo.md](iPhone-UX-todo.md), [iPad-UX-todo.md](iPad-UX-todo.md)).
+
+## Principles
+
+- Every action has a menu-bar command, and the frequent ones have keyboard shortcuts, listed in Settings › Keyboard Shortcuts through `GraphiteCommand`.
+- A right-click on any object (a file, a tag, a link, an embed, a PDF mark, a tab, a row of a panel) gives its menu.
+- Hover answers the pointer: a highlight on hover, a tooltip on every icon-only control, the cursor that says what a drag does (resize, link, text, move).
+- Mac density: standard AppKit and SwiftUI Mac controls, sizes and spacing. No 44 pt rows or touch-sized padding. Targets stay easy to hit.
+- A drag starts at once with the mouse, without a long press, and every drop target shows where the item lands.
+- Full keyboard use: Tab focus, arrow keys in lists and trees, Return to rename, ⌘↓ or a double-click to open, Escape to cancel, ⌘⌫ to move to the Trash with Undo.
+- Windows resize cleanly down to small widths: the inspector, then the sidebar, give way before the note does. Several windows work, and the toolbar follows Mac conventions.
+- No iOS patterns: no bottom bars, swipe actions, long presses, full-screen sheets for small tasks or floating buttons.
+- Kept from the earlier passes: screen space goes to the note, so every row of chrome above the page counts as waste. Create and rename happen in the tree row. Library mode looks like Finder and has no sidebar beside it. Toolbar items keep a fixed width.
+
+## Method
+
+- The Mac app built from main 945ecad6 in Debug, copied and re-signed with the bundle identifier `com.graphite.study.macux`, so the installed Graphite and its data were untouched. The vault was made up for the review: `Welcome.md` (properties, tasks, a callout, a table, an embedded picture), a Signals course with `Fourier series.md` (math, code) and `Sampling theorem.md`, a Circuits course, a `Lecture 4 slides.pdf`, a base, a canvas, a daily note.
+- Screens seen at the default window size (1,200 × 820 pt), at full screen, and at about 600 pt wide: a note in Live Preview, the links panel, a PDF, Settings, Library mode, the quick switcher, the Tags panel and a search. Hover was tested by resting the pointer for three seconds, right-click menus by right-clicking, the tree by the arrow keys, Return and ⌘⌫.
+- A read of the Mac code for what the screens could not show (context menus of every object, `.help` coverage, cursors, fixed sizes, keyboard handlers, menu-bar coverage).
+
+## What works
+
+- The file tree's right-click menu is complete: Open in New Tab, Open to the Right, Open in New Window, Rename, Move to, Make a Copy, Share, Copy Vault Path, Reveal in Finder, Copy Graphite URL, Bookmark, Delete. Folders add New Note, Notebook, Base, Canvas and Folder.
+- Rename and New Folder are typed in the tree row (`MacFileTreeNaming`), with Return and Escape.
+- The quick switcher and the command palette are keyboard-first: arrows, Return, ⌘Return, ⌥⌘Return, Escape.
+- Arrowing through the tree opens each note, as Notes does, and type-select finds a row by its first letters.
+- Hovering a link in Live Preview shows the linked note's preview.
+- Blocks and embeds move with a mouse drag on the block handle, with an insertion line and Escape to cancel. Tabs reorder by a plain drag. Library tiles, Kanban cards, calendar days and PDF pages highlight their drop targets.
+- Settings is a window of its own (⌘,), with a sidebar of pages as System Settings has.
+- Library mode looks like Finder: system folder icons, names under them, no sidebar.
+- The PDF's markup row and its menus follow Preview ([Mac-PDF-markup-todo.md](Mac-PDF-markup-todo.md)).
+
+## 1. The window at ordinary sizes: sidebar, toolbar overflow, narrow windows
+
+Issue: [#349](https://github.com/Graphite-Note/Graphite/issues/349)
+
+- [ ] The sidebar opens 165 pt wide in a new 1,200 pt window, although its column asks for 260 to 480 pt (`GraphiteRootView`, `.navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 480)`). Names one folder deep are cut ("Fourier serie…", "Lecture 4 sli…"). The sidebar's part of the toolbar (New Note, Files Options, Hide Sidebar) does not fit and moves into the » overflow, so New and the sidebar toggle are hidden at the default size, and still at full screen with the links panel open. Done when a new window shows a sidebar of at least 260 pt and New, the options and the sidebar toggle stay in the toolbar at 1,200 pt, checked in the running app.
+- [ ] At about 600 pt the sidebar and the links panel keep their widths and the note gets about 120 pt (three words a line). Narrowing the window first closes the links panel, then the sidebar, so the note keeps a readable column, and the window has a minimum size. Done when, at every width down to the minimum, the note's text column is at least 400 pt wide or the panels are closed, checked in the running app.
+- [ ] In a narrow window the view button (the pencil) leaves the toolbar for a row of its own above the note, one more row of chrome. It stays in the toolbar at a fixed width, or moves into the ••• menu.
+- [ ] The links panel's toolbar button is named "Sidebar", and the View menu says "Show or Hide Files" and "Show or Hide Links". The Mac names them View › Show Sidebar / Hide Sidebar (⌃⌘S) and Show Inspector / Hide Inspector, the title following the state, and the button's name and tooltip say the same.
+
+## 2. Files from the keyboard and the menu bar
+
+Issue: [#350](https://github.com/Graphite-Note/Graphite/issues/350)
+
+- [ ] Return on a selected row of the tree does nothing. In Finder, Return renames. Return starts the inline rename that the context menu's Rename starts (`FileTreeOutlineView` has no `keyDown`).
+- [ ] ⌘⌫ on a selected row does nothing, and Delete always asks first in a dialog (`FileSheets`). When the vault deletes to the system Trash or to `.trash` (Files and Links › Deleted Files), ⌘⌫ moves the file there at once and Edit › Undo (⌘Z) puts it back, as in Finder. Only a permanent deletion asks. The Mac's window undo history is wired only on the iPad today (`FileUndoWindowHistory`). The menus say "Move to Trash" where the file goes to a trash.
+- [ ] The File menu has New Note, New Tab, Quick Switcher, Import, Close Tab, Reopen Closed Tab, Save, Export as PDF and Print, but none of the file commands that exist only in the command palette (`GraphiteCommand` binding `.commandsMenu`): New Folder (⇧⌘N), Rename, Move To…, Duplicate (⌘D), Move to Trash (⌘⌫), Show in Finder, Copy Graphite URL, Bookmark, and New Notebook, Base and Canvas while their core plugins are on. They act on the file in front, or on the selected row while the tree has the keyboard.
+- [ ] The tree selects one row at a time (`allowsMultipleSelection = false`). ⌘-click and ⇧-click select several, and Move To, Move to Trash, a drag and Copy act on all of them.
+- [ ] A file dragged from the tree carries only Graphite's own type, so it cannot be dropped into Finder, Mail or another app. The drag also carries the file's URL, so another app receives the file.
+- [ ] A name cut off by the sidebar's width shows nowhere in full on hover. The row shows its full name in a tooltip (an expansion tooltip, as Finder's sidebar has).
+
+## 3. Tooltips, hover and cursors
+
+Issue: [#351](https://github.com/Graphite-Note/Graphite/issues/351)
+
+- [ ] No icon-only control seen showed a tooltip after three seconds under the pointer: Back and Forward, Record, Format (Aa), Insert, the view button, More, the links panel's button, search, the PDF toolbar's buttons, the tab's ×, the tab bar's Show All Tabs, New Tab and Split Right. The code has 68 `.help` against about 80 `.labelStyle(.iconOnly)` sites and more than 100 icon buttons, with none in `MarkdownPane`, `PDFPane`, `CanvasPane` and `VaultSidebar`. Every icon-only control on the Mac gets a `.help` with its name and, where it has one, its shortcut (as the PDF markup row does), including the sidebar's five panel icons and the inspector's seven.
+- [ ] Nothing Graphite draws itself highlights under the pointer: `pointerHoverHighlight()` does nothing on the Mac, so the tab bar's buttons, the view control, quiet icon buttons and the rows of the Tags, search, bookmarks and links panels stay still. They highlight on hover as AppKit's own controls and Finder's rows do.
+- [ ] Cursors: the split divider between two panes shows no resize cursor (`SplitDivider`), nor do the canvas's resize handles, the table grips, the property drag grip and the recording preview's handle. Each shows the cursor of its drag (left-right or up-down resize, open and closed hand).
+
+## 4. Right-click menus on every object
+
+Issue: [#352](https://github.com/Graphite-Note/Graphite/issues/352)
+
+- [ ] A right-click on a `[[link]]` in a note offers Add Link and Add External Link, as for plain text, but nothing to do with the link: no Open Link, Open in New Tab, Open to the Right, Open in New Window or Copy Link. The Mac follows a link with a click only, and the follow-link commands exist on the iPad only (`GraphiteCommand.iPadOnlyCommands`). A link's menu starts with its own items, and Add Link is not offered on text that is already a link.
+- [ ] Objects with no right-click menu: a tag chip in a note's properties, the rows of Backlinks and Outgoing Links in the links panel, and canvas nodes (their actions live only in the floating selection bar).
+- [ ] Thin menus: a tag in the Tags panel has only Search for Tag and Show in Graph (it gains Copy Tag and Open in a New Search). A picture in a note has no Copy Image on the Mac (iOS only, `EmbeddedImageView`). A search result has only the Open items (it gains Reveal in Sidebar, Copy Graphite URL and Bookmark).
+
+## 5. Chrome above the page and a name shown four times
+
+Issue: [#353](https://github.com/Graphite-Note/Graphite/issues/353)
+
+- [ ] A note with one tab open has a tab bar row (44 pt, `GraphiteChrome.barHeight`) holding that one tab and three buttons, under a toolbar that already names the note. The tab row appears from the second tab, as Safari's does, and its three buttons live in the toolbar and the View and File menus. The iPad proposal of 2026-12-03 draws the same Safari-style tab row from the second tab.
+- [ ] The open note's name shows four times: in the toolbar with its extension ("Fourier series.md"), in the tab, as the inline title and as the note's own first heading. The name shows once. The inline title is left out when the note opens with a heading that is its name (as the phone does, `InlineTitleVisibility.openingHeadingRepeats`), and the toolbar's title drops `.md` unless Files and Links › Show File Extensions is on.
+- [ ] The Mac's own window tabs sit beside Graphite's tabs: View › Show Tab Bar and Show All Tabs (twice, the system's and Graphite's), and Window › Show Previous Tab, Move Tab to New Window and Merge All Windows. Graphite's windows turn the system's window tabs off (`NSWindow.tabbingMode = .disallowed`), as Obsidian does, so there is one tab system and one Show All Tabs.
+- [ ] The Window menu lists the window as "Welcome.md (70 words · 464 characters)": the word count is part of the window's title. The window's title is the note's name, and the count stays the toolbar's subtitle only.
+
+## 6. Mac density: rows, bars and controls sized for a pointer
+
+Issue: [#354](https://github.com/Graphite-Note/Graphite/issues/354)
+
+- [ ] The file tree's rows are 32 pt tall and the Tags panel's about the same. Finder's sidebar rows are 24 to 28 pt and follow System Settings › Appearance › Sidebar icon size. Graphite's sidebar rows follow that setting.
+- [ ] About 90 fixed heights of 44 pt reach the Mac with no Mac size (`minHeight: 44` and `height: 44`), among them the tab bar (`GraphiteChrome.barHeight`), the calendar's day cells (`CalendarMonthGrid.touchTargetSide`), the canvas bar, the Library's header and rows, Add Property (`NoteTitleAddProperty.buttonHeight`), the file Undo bar and message alerts. Each takes the Mac's control size, as `PropertySuggestionList` already does (26 pt on the Mac).
+- [ ] Every tag chip in a note's properties shows its × all the time, and every heading shows its fold chevron all the time. On the Mac the × and the chevron appear when the pointer is over the chip or the heading's line, as in Obsidian.
+
+## 7. The menu bar beyond files
+
+Issue: [#355](https://github.com/Graphite-Note/Graphite/issues/355)
+
+- [ ] Edit has Find in Note and Find and Replace in Note but no Find Next (⌘G), Find Previous (⇧⌘G) or Use Selection for Find (⌘E) for notes, which every Mac text editor has under Edit › Find.
+- [ ] Commands that exist only in the command palette and belong in the menu bar: View › Focus Mode, Show Bookmarks, Fold All and Unfold All, Show Calendar, and for tabs Close Other Tabs (⌥⌘W), Pin Tab and Move Tab to Other Side.
+- [ ] The Insert menu, while no note is being edited, holds a single disabled item, "Available While Editing a Note". A Mac menu keeps its items and dims them, so the menu shows what Insert offers before a note is opened.
+
+## 8. Library mode with a pointer and a keyboard
+
+Issue: [#356](https://github.com/Graphite-Note/Graphite/issues/356)
+
+- [ ] A single click on a folder or a file opens it. In Finder a click selects, a double-click or ⌘↓ opens, and ⌘↑ goes up. The Library selects on a click (⌘-click and ⇧-click for several), opens on a double-click, and answers the arrow keys, Return (rename), ⌘↓, ⌘↑, ⌘⌫ (Move to Trash with Undo) and type-select.
+- [ ] Three rows sit above the tiles: the toolbar, the tab row (the home button and one tab), and the Library's own header with the folder's name, Back, and four buttons (a gear, a search, a sort menu and +). Finder puts these in its toolbar: the folder's name as the window's title, Back in the toolbar's Back, sort and New in toolbar items, and no second search where the toolbar already has one.
+
+## 9. Small dialogs and the quick switcher
+
+Issue: [#357](https://github.com/Graphite-Note/Graphite/issues/357)
+
+- [ ] With the quick switcher open, opening Settings (⌘,) and coming back leaves the switcher on screen with no keyboard focus: Escape no longer closes it, only a click outside does. The switcher closes when its window stops being key, or gets its field's focus back when the window becomes key again.
+- [ ] Renaming a bookmark, a canvas label or a template opens an alert with a text field (`VaultSidebarPanels`, `CanvasPane`, `MyTemplatesEditSheet`). Each is renamed in place, in its row or on the canvas, as files are.
+
+## 10. iOS patterns left on the Mac
+
+Issue: [#358](https://github.com/Graphite-Note/Graphite/issues/358)
+
+- [ ] The Read Aloud floating player is on by default on the Mac, and skipping a section in it needs a long press (`ReadAloudFloatingPlayer`). On the Mac skipping is a click on its own button, with menu-bar commands for play, pause and skip.
+- [ ] The tab overview (Show All Tabs) has a glass bottom bar with 44 pt round buttons (`TabOverview`), an iPad layout. On the Mac its controls go in the window's toolbar, as Safari's tab overview has them, at the Mac's control size.
+
+## Not changed, with reasons
+
+- Arrowing through the tree opens each note as it is reached. Notes and Mail do the same, and the review found it quick.
+- The toolbar's round glass buttons are macOS 26's own toolbar style, not a Graphite size.
