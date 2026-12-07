@@ -257,8 +257,6 @@ extension PDFSession {
         pictures(on: page).last { picture in picture.contains(pagePoint) }
     }
 
-    /// The rectangle moved so its middle is on the page: a picture can hang over an edge
-    /// but cannot be lost beside the page.
     /// A picture `width` wide in the proportions of `pixelSize`, made smaller, in the same
     /// proportions, where it would be taller than `maximumHeight`.
     static func shownSize(ofPixelSize pixelSize: CGSize, width: CGFloat, maximumHeight: CGFloat) -> CGSize {
@@ -278,6 +276,8 @@ extension PDFSession {
                       width: rectangle.width, height: rectangle.height)
     }
 
+    /// The rectangle moved so its middle is on the page: a picture can hang over an edge
+    /// but cannot be lost beside the page.
     static func keepingCenter(of rectangle: CGRect, inside pageBox: CGRect) -> CGRect {
         let centerX = min(max(rectangle.midX, pageBox.minX), pageBox.maxX), centerY = min(max(rectangle.midY, pageBox.minY), pageBox.maxY)
         return CGRect(x: centerX - rectangle.width / 2, y: centerY - rectangle.height / 2, width: rectangle.width, height: rectangle.height)

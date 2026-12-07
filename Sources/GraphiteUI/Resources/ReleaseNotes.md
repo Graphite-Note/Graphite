@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-07 20:11
+
+- Fixed [iPad, iPhone, Mac]: A section dropped on a notebook page shows the whole section, made smaller to fit the page, where it showed only what fit a first page.
+
 ### 2026-12-07 19:30
 
 - Fixed [iPad, iPhone]: The note no longer goes black around the drop line while you drag a photo among other photos.
