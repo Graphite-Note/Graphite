@@ -3,12 +3,12 @@
  * -------------------------------
  * Layer: UI
  * Description: What a video embed shows before it plays: a frame of the video, its shape and its length, read once per
- *              version of the file and kept for the views made again for the same embed; and a video that only iCloud
- *              holds, which is not read until Play downloads it.
+ *              version of the file and kept for the views made again for the same embed; and a video whose contents
+ *              only the cloud has, which is not read until Play downloads it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 03/12/2026
+ * Version: 0.2
+ * Date: 08/12/2026
  */
 
 import AVFoundation
@@ -22,9 +22,10 @@ struct EmbeddedVideoPoster: @unchecked Sendable {
         case playable
         /// A format the system cannot play, such as WebM.
         case unplayable
-        /// The file is in the vault, but only iCloud has its contents: AVFoundation reads such a file as not playable, so
-        /// it is not read until Play downloads it.
-        case inICloud
+        /// The file is in the vault, but only the cloud has its contents, or the contents here could not be read while the
+        /// cloud keeps the file (a version partly synced or being offloaded): AVFoundation reads such a file as not
+        /// playable, so it is downloaded before it is played or read again.
+        case inCloud
     }
 
     let availability: Availability
@@ -34,7 +35,20 @@ struct EmbeddedVideoPoster: @unchecked Sendable {
     let durationSeconds: Double?
 
     static let defaultAspectRatio: CGFloat = 16 / 9
-    static let inICloud = EmbeddedVideoPoster(availability: .inICloud, image: nil, aspectRatio: defaultAspectRatio, durationSeconds: nil)
+    static let inCloud = EmbeddedVideoPoster(availability: .inCloud, image: nil, aspectRatio: defaultAspectRatio, durationSeconds: nil)
+
+    /// The formats the system plays, which a file in a cloud that AVFoundation cannot read is downloaded to play again.
+    static let systemPlayedFileExtensions: Set<String> = ["mp4", "mov", "m4v"]
+
+    /// What a read of the file means. AVFoundation answers "not playable" for a file in a cloud whose contents are not all
+    /// here, such as a version partly synced or one being offloaded, as well as for a format the system cannot play
+    /// (seen on an iPad on 2026-12-08: an H.264 MP4 the Mac plays said it could not be played). Before a download, a file
+    /// the cloud keeps in a format the system plays is taken to need one; after it, the answer stands.
+    static func availability(isPlayable: Bool, isInCloud: Bool, fileExtension: String, wasJustDownloaded: Bool) -> Availability {
+        if isPlayable { return .playable }
+        let mayNeedDownload = isInCloud && !wasJustDownloaded && systemPlayedFileExtensions.contains(fileExtension.lowercased())
+        return mayNeedDownload ? .inCloud : .unplayable
+    }
 }
 
 /// The posters of the vault's videos, read once per version of each file. Live Preview makes an embed's view again
@@ -71,15 +85,21 @@ final class EmbeddedVideoPosters: @unchecked Sendable {
         entries.object(forKey: Self.key(for: location))?.poster
     }
 
+    /// Forgets the poster of a file whose contents left this device.
+    func forget(_ location: URL) {
+        entries.removeObject(forKey: Self.key(for: location))
+    }
+
     /// The file's poster as the file is now: the one kept while the file is unchanged, read from the file otherwise.
-    /// A file only iCloud has gives `EmbeddedVideoPoster.inICloud` without being read.
-    func poster(for location: URL) async -> EmbeddedVideoPoster {
+    /// A file whose contents only the cloud has gives `EmbeddedVideoPoster.inCloud` without being read.
+    /// - Parameter wasJustDownloaded: The file was just downloaded, so a file AVFoundation cannot read is unplayable.
+    func poster(for location: URL, wasJustDownloaded: Bool = false) async -> EmbeddedVideoPoster {
         // A URL keeps the values it read, and a view keeps its URL: read again, so a changed or downloaded file is seen.
         var currentLocation = location
         currentLocation.removeAllCachedResourceValues()
-        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey, .ubiquitousItemDownloadingStatusKey]
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey, .ubiquitousItemDownloadingStatusKey, .isUbiquitousItemKey]
         let values = try? currentLocation.resourceValues(forKeys: keys) // Unknown: read, and not kept.
-        if values?.ubiquitousItemDownloadingStatus == .notDownloaded { return .inICloud }
+        if values?.ubiquitousItemDownloadingStatus == .notDownloaded { return .inCloud }
         let key = Self.key(for: location)
         let modificationDate = values?.contentModificationDate
         let byteCount = values?.fileSize
@@ -87,8 +107,9 @@ final class EmbeddedVideoPosters: @unchecked Sendable {
            entry.fileModificationDate == modificationDate, entry.fileByteCount == byteCount {
             return entry.poster
         }
-        let poster = await Self.read(location)
-        if let modificationDate, let byteCount {
+        let poster = await Self.read(location, isInCloud: values?.isUbiquitousItem == true, wasJustDownloaded: wasJustDownloaded)
+        // A file to download again is read again once downloaded.
+        if poster.availability != .inCloud, let modificationDate, let byteCount {
             entries.setObject(Entry(fileModificationDate: modificationDate, fileByteCount: byteCount, poster: poster), forKey: key,
                               cost: poster.image.map { image in image.bytesPerRow * image.height } ?? 1)
         }
@@ -97,10 +118,12 @@ final class EmbeddedVideoPosters: @unchecked Sendable {
 
     /// Reads the video's playability, length, shape and a frame a little way in, which avoids the black or title
     /// frames recordings often start with.
-    static func read(_ location: URL) async -> EmbeddedVideoPoster {
+    static func read(_ location: URL, isInCloud: Bool = false, wasJustDownloaded: Bool = false) async -> EmbeddedVideoPoster {
         let asset = AVURLAsset(url: location)
         if let isPlayable = try? await asset.load(.isPlayable), !isPlayable { // Unknown: tried as playable.
-            return EmbeddedVideoPoster(availability: .unplayable, image: nil, aspectRatio: EmbeddedVideoPoster.defaultAspectRatio, durationSeconds: nil)
+            let availability = EmbeddedVideoPoster.availability(isPlayable: false, isInCloud: isInCloud, fileExtension: location.pathExtension,
+                                                                wasJustDownloaded: wasJustDownloaded)
+            return EmbeddedVideoPoster(availability: availability, image: nil, aspectRatio: EmbeddedVideoPoster.defaultAspectRatio, durationSeconds: nil)
         }
         var durationSeconds: Double?
         if let duration = try? await asset.load(.duration), duration.seconds.isFinite { durationSeconds = duration.seconds } // Unknown: no length shown.

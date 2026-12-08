@@ -5,8 +5,8 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.99
- * Date: 07/12/2026
+ * Version: 0.146
+ * Date: 08/12/2026
  */
 
 import Foundation
@@ -352,6 +352,8 @@ final class WorkspaceModel {
     let embeddedPDFSessions = EmbeddedPDFSessions()
     /// The open vault's videos on this device, which its video embeds and Settings read from the environment.
     let videoDownloads = VideoDownloads()
+    /// The passes that offload the videos the device's delay makes due, while the app is in front (`startVideoOffloadPasses`).
+    @ObservationIgnored var videoOffloadPasses: Task<Void, Never>?
     #if canImport(UIKit)
     /// The PDF view of the tab left last, kept so showing it again builds nothing (`HiddenPDFViews`).
     @ObservationIgnored let hiddenPDFViews = HiddenPDFViews(notificationCenter: .default)
@@ -537,7 +539,7 @@ final class WorkspaceModel {
         let vaultKeys = [Self.expandedFoldersKey(for: vault.id),
                          Self.tabLayoutKey(for: vault.id), Self.foldsKey(for: vault.id),
                          Self.noteViewsKey(for: vault.id), Self.vaultNoteViewKey(for: vault.id), Self.linkedTasksKey(for: vault.id),
-                         VideoDownloads.keptDownloadsKey(for: vault.id)]
+                         VideoDownloadRecords.keptDownloadsKey(for: vault.id), VideoDownloadRecords.lastUseDatesKey(for: vault.id)]
         for key in vaultKeys {
             deviceDefaults.removeObject(forKey: key)
         }
@@ -688,7 +690,7 @@ final class WorkspaceModel {
         await listRoot()
         await settingsReading.value
         guard store === vaultStore else { return }
-        giveBackVideoDownloadsNotKept()
+        startVideoOffloadPasses()
     }
 
     /// Stops hearing the vault being left and drops what this window showed of it: its index,

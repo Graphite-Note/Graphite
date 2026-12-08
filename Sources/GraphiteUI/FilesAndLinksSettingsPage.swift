@@ -6,8 +6,8 @@
  *              and attachments go, how files are deleted and how links are written. A phone picks folders from the vault.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.2
- * Date: 01/12/2026
+ * Version: 0.3
+ * Date: 08/12/2026
  */
 
 import SwiftUI
@@ -43,7 +43,7 @@ struct FilesAndLinksSettingsPage: View {
                 fileSection
                 linkSection
                 attachmentSection
-                VideoDownloadsSettingsSection(videoDownloads: workspace.videoDownloads) { [workspace] keeps in await workspace.setKeepsVideosInICloud(keeps) }
+                VideoDownloadsSettingsSection(videoDownloads: workspace.videoDownloads)
             }
         }
         .navigationTitle("Files and Links")

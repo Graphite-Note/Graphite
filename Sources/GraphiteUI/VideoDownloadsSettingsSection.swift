@@ -2,98 +2,122 @@
  * File: VideoDownloadsSettingsSection.swift
  * -----------------------------------------
  * Layer: UI
- * Description: Settings › Files and Links › Videos, for a vault in iCloud: "Keep Videos in iCloud", a setting of the vault,
- *              and "Remove All Video Downloads…", which gives every video's download back to iCloud without deleting it.
+ * Description: Settings › Files and Links › Videos on This Device, for a vault in iCloud or another cloud: Offload Watched
+ *              Videos, a setting of the device for every vault on it, Offload All Videos, which leaves the videos kept
+ *              downloaded, and the red Offload All, Including Kept. Offloading never deletes a video.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 07/12/2026
+ * Version: 0.2
+ * Date: 08/12/2026
  */
 
 import SwiftUI
 import GraphiteCore
 
-/// The Videos section of Files and Links. Shown only for a vault in iCloud: a vault on this device alone has nothing
-/// to download or give back.
+/// The videos section of Files and Links. Shown only for a vault in a cloud: a vault kept only on this device has nothing
+/// to download or offload.
 struct VideoDownloadsSettingsSection: View {
     let videoDownloads: VideoDownloads
-    /// Saves the vault's setting (`WorkspaceModel.setKeepsVideosInICloud`).
-    let setKeepsVideosInICloud: @MainActor (Bool) async -> Void
-    /// The videos on this device, counted when the section shows and again after a change.
-    @State private var downloaded: VideoDownloads.DownloadedVideos?
-    @State private var confirmsRemoval = false
-    @State private var isRemoving = false
+    /// The vault's videos on this device, counted when the section shows and again after a change.
+    @State private var downloaded: DownloadedVideos?
+    @State private var keptCount = 0
+    /// The button whose question shows: false for Offload All Videos, true for the red one.
+    @State private var confirmedOffloadIncludesKept: Bool?
+    @State private var isOffloading = false
 
     var body: some View {
-        if videoDownloads.vaultIsInICloud {
+        if videoDownloads.vaultIsInCloud {
             Section {
-                Toggle("Keep Videos in iCloud", isOn: Binding(get: { videoDownloads.keepsVideosInICloud }, set: { keeps in
+                Picker("Offload Watched Videos", selection: Binding(get: { videoDownloads.offloadDelay }, set: { delay in
                     Task {
-                        await setKeepsVideosInICloud(keeps)
+                        await videoDownloads.setOffloadDelay(delay)
                         await countDownloads()
                     }
-                }))
-                removeAllButton
+                })) {
+                    ForEach(VideoOffloadDelay.allCases) { delay in Text(delay.title).tag(delay) }
+                }
+                offloadButton(includingKept: false)
+                offloadButton(includingKept: true)
             } header: {
-                Text("Videos")
+                Text("Videos on This Device")
             } footer: {
                 footer
             }
             .task { await countDownloads() }
-            .confirmationDialog(removalQuestion, isPresented: $confirmsRemoval, titleVisibility: .visible) {
-                Button("Remove Downloads", role: .destructive) { Task { await removeAllDownloads() } }
+            .confirmationDialog(question, isPresented: Binding(get: { confirmedOffloadIncludesKept != nil },
+                                                                set: { isShown in if !isShown { confirmedOffloadIncludesKept = nil } }),
+                                titleVisibility: .visible) {
+                if let includesKept = confirmedOffloadIncludesKept {
+                    Button(includesKept ? "Offload All, Including Kept" : "Offload Videos", role: .destructive) {
+                        Task { await offloadAll(includingKept: includesKept) }
+                    }
+                }
             } message: {
-                Text("The videos stay in the vault and in iCloud, and download again when played. A video that is open now keeps its download.")
+                Text("The videos stay in the vault and in the cloud, and download again when played. A video playing now stays.")
             }
         }
     }
 
-    private var removeAllButton: some View {
-        Button(role: .destructive) {
-            confirmsRemoval = true
+    /// How many videos a button offloads: the kept ones only for the red button.
+    private func count(includingKept: Bool) -> Int {
+        guard let downloaded else { return 0 }
+        return downloaded.locations.count - (includingKept ? 0 : keptCount)
+    }
+
+    private func offloadButton(includingKept: Bool) -> some View {
+        Button(role: includingKept ? .destructive : nil) {
+            confirmedOffloadIncludesKept = includingKept
         } label: {
             HStack {
-                Text("Remove All Video Downloads…")
+                Text(includingKept ? "Offload All, Including Kept…" : "Offload All Videos…")
+                    .foregroundStyle(includingKept ? Color.red : Color.accentColor)
                 Spacer()
-                if isRemoving {
+                if isOffloading {
                     ProgressView().controlSize(.small)
-                } else if let downloaded {
-                    Text(summary(of: downloaded)).foregroundStyle(.secondary)
+                } else if downloaded != nil {
+                    Text(summary(includingKept: includingKept)).foregroundStyle(.secondary)
                 }
             }
         }
-        .disabled(isRemoving || downloaded?.locations.isEmpty != false)
+        .disabled(isOffloading || count(includingKept: includingKept) == 0)
     }
 
     private var footer: some View {
-        Text("With Keep Videos in iCloud on, this vault's videos are downloaded only when played or when you choose Download. "
-             + "A video downloaded to play is removed from this device again once its note closes; one you downloaded stays. "
-             + "Downloads iCloud made by itself are removed when the vault opens. Removing a download never deletes the video: "
-             + "it stays in the vault and in iCloud, and downloads again when played. Every device of the vault follows this setting.")
+        Text("Offloading removes a video's copy from this device and never deletes it: the video stays in the vault and in "
+             + "the cloud, and downloads again when you play it. Offload Watched Videos counts from the last time a video was "
+             + "downloaded or played here. A video you choose Keep Downloaded for, in its ••• menu, stays until you offload "
+             + "it yourself or choose Offload All, Including Kept. These settings are this device's, for every vault on it.")
             .formFooterAlignment()
     }
 
-    private var removalQuestion: String {
-        guard let downloaded else { return "Remove all video downloads?" }
-        let count = downloaded.locations.count
-        let size = downloaded.byteCount.formatted(.byteCount(style: .file))
-        return "Remove the downloads of \(count) \(count == 1 ? "video" : "videos") (\(size)) from this device?"
+    private var question: String {
+        let includesKept = confirmedOffloadIncludesKept ?? false
+        let count = count(includingKept: includesKept)
+        var question = "Offload \(count) \(count == 1 ? "video" : "videos")"
+        if includesKept, let downloaded { question += " (\(downloaded.byteCount.formatted(.byteCount(style: .file))))" }
+        question += " from this device?"
+        if !includesKept, keptCount > 0 { question += " The \(keptCount) kept downloaded stay." }
+        return question
     }
 
-    private func summary(of downloaded: VideoDownloads.DownloadedVideos) -> String {
-        let count = downloaded.locations.count
-        guard count > 0 else { return "None on this device" }
+    private func summary(includingKept: Bool) -> String {
+        let count = count(includingKept: includingKept)
+        guard count > 0 else { return keptCount > 0 ? "Only kept ones" : "None on this device" }
+        guard includingKept, let downloaded else { return "\(count)" }
         return "\(count) · \(downloaded.byteCount.formatted(.byteCount(style: .file)))"
     }
 
-    private func removeAllDownloads() async {
-        isRemoving = true
-        await videoDownloads.removeAllDownloads()
-        isRemoving = false
+    private func offloadAll(includingKept: Bool) async {
+        confirmedOffloadIncludesKept = nil
+        isOffloading = true
+        await videoDownloads.offloadAll(includingKept: includingKept)
+        isOffloading = false
         await countDownloads()
     }
 
     private func countDownloads() async {
-        downloaded = await videoDownloads.downloadedVideos()
+        let found = await videoDownloads.downloadedVideos()
+        downloaded = found
+        keptCount = videoDownloads.keptCount(of: found)
     }
 }

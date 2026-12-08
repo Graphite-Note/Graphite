@@ -2,13 +2,13 @@
  * File: EmbeddedVideoDownloads.swift
  * ----------------------------------
  * Layer: UI
- * Description: The videos of an iCloud vault on this device: downloading one without playing it, giving a download back
- *              to iCloud without deleting the file, the vault's "Keep Videos in iCloud" setting, which videos were
- *              downloaded by hand, and giving back every video download of the vault at once.
+ * Description: The videos of a vault kept in iCloud or another cloud, on this device: downloading one without playing
+ *              it, offloading one without deleting the file, Keep Downloaded, the device's offload delay and the passes
+ *              that offload the videos it makes due, and offloading every video of the vault at once.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 07/12/2026
+ * Version: 0.2
+ * Date: 08/12/2026
  */
 
 import Foundation
@@ -17,76 +17,84 @@ import SwiftUI
 import GraphiteCore
 
 extension EmbeddedMediaDownload {
-    /// Whether the file is kept by iCloud, so it can be downloaded and its download given back. A file outside iCloud is not.
-    static func isInICloud(_ location: URL) -> Bool {
+    /// Whether a cloud keeps the file, iCloud or a provider such as Google Drive, so it can be downloaded and offloaded. A
+    /// file kept only on this device is not.
+    static func isInCloud(_ location: URL) -> Bool {
         var currentLocation = location
         currentLocation.removeAllCachedResourceValues()
-        return (try? currentLocation.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem ?? false // Unknown: not in iCloud.
+        return (try? currentLocation.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem ?? false // Unknown: on this device only.
     }
 
-    /// Where iCloud's answers are waited for: on a Mac it answered one to three minutes after asking (2026-12-07), too long
-    /// to hold a thread of Swift's cooperative pool.
-    private static let givingBackQueue = DispatchQueue(label: "com.graphite.study.video-give-back", qos: .userInitiated, attributes: .concurrent)
+    /// The cloud's name as the embed says it: iCloud for iCloud Drive, "the cloud" for another provider.
+    static func cloudName(of location: URL) -> String {
+        VaultLocationWords.isInICloudDrive(location) ? "iCloud" : "the cloud"
+    }
 
-    /// Gives the file's download back to iCloud: the file stays in the vault and in iCloud, and only its contents leave this
-    /// device until it is downloaded again. Never deletes it. Nothing watches the file while iCloud answers, as a file
-    /// presenter on it made iCloud refuse to give it back. Throws when iCloud refuses, as for a file it has not finished
-    /// uploading.
-    static func giveBack(_ location: URL) async throws {
+    /// Where the cloud's answers are waited for: on a Mac iCloud answered one to three minutes after asking (2026-12-07),
+    /// too long to hold a thread of Swift's cooperative pool.
+    private static let offloadingQueue = DispatchQueue(label: "com.graphite.study.video-offload", qos: .userInitiated, attributes: .concurrent)
+
+    /// Offloads the file: it stays in the vault and in the cloud, and only its contents leave this device until it is
+    /// downloaded again. Never deletes it. Nothing watches the file while the cloud answers, as a file presenter on it made
+    /// iCloud refuse. Throws when the cloud refuses, as for a file it has not finished uploading.
+    static func offload(_ location: URL) async throws {
         try await withCheckedThrowingContinuation { (answer: CheckedContinuation<Void, any Error>) in
-            givingBackQueue.async {
+            offloadingQueue.async {
                 answer.resume(with: Result { try FileManager.default.evictUbiquitousItem(at: location) })
             }
         }
+        // The poster kept for the file was read from its contents, which are gone.
+        EmbeddedVideoPosters.shared.forget(location)
     }
 }
 
-/// The videos of the open vault on this device, for its video embeds and Settings › Files and Links › Videos. Downloads are
-/// a device's own, so which videos were downloaded by hand is kept in this device's defaults, by path in the vault; the
-/// vault's "Keep Videos in iCloud" is its `MediaSettings`, which every device follows.
+/// The videos of the open vault on this device, for its video embeds and Settings › Files and Links › Videos. Everything
+/// it keeps is the device's own (`VideoDownloadRecords`): the vault is never written.
 @MainActor @Observable
 final class VideoDownloads {
     nonisolated private static let log = Logger(subsystem: "com.graphite.study", category: "EmbeddedMedia")
 
     /// The open vault's folder, while one is open.
     private(set) var vaultRoot: URL?
-    /// Whether the open vault's folder is in iCloud: only then can its videos be downloaded or given back.
-    private(set) var vaultIsInICloud = false
-    /// The vault's setting: videos stay in iCloud until downloaded by hand.
-    private(set) var keepsVideosInICloud = false
-    @ObservationIgnored private var vaultIdentifier: UUID?
+    /// Whether the open vault's folder is in a cloud: only then can its videos be downloaded or offloaded.
+    private(set) var vaultIsInCloud = false
+    /// The device's Offload Watched Videos.
+    private(set) var offloadDelay: VideoOffloadDelay = .never
+    /// Changed when a video is kept or let go, so the embeds' menus show it.
+    private(set) var keptPathsVersion = 0
+    @ObservationIgnored private var records: VideoDownloadRecords?
     @ObservationIgnored private var defaults: UserDefaults?
-    /// The players that have a video open now: their files are left when every download is given back.
+    /// The players that have a video open now: their files are left by every pass.
     @ObservationIgnored private let livePlaybacks = NSHashTable<EmbeddedMediaPlayback>.weakObjects()
+    /// The videos this window is offloading, which its next pass leaves alone meanwhile. Another window's pass may ask the
+    /// cloud again for the same file; the second request fails and is logged.
+    @ObservationIgnored private var locationsBeingOffloaded: Set<URL> = []
+    /// The time the delay is counted in; tests set their own.
+    @ObservationIgnored var clock: () -> Date = Date.init
 
-    static func keptDownloadsKey(for vaultIdentifier: UUID) -> String { "GraphiteKeptVideoDownloads-\(vaultIdentifier.uuidString)" }
-
-    /// Takes the vault that opened, or the settings read again.
-    func useVault(root: URL?, identifier: UUID?, settings: MediaSettings, defaults: UserDefaults) {
-        vaultRoot = root; vaultIdentifier = identifier; self.defaults = defaults
-        vaultIsInICloud = root.map(EmbeddedMediaDownload.isInICloud) ?? false
-        keepsVideosInICloud = settings.keepsVideosInICloud
-    }
-
-    /// Records the vault's setting once it is saved.
-    func settingsSaved(_ settings: MediaSettings) {
-        keepsVideosInICloud = settings.keepsVideosInICloud
-    }
-
-    // MARK: Downloaded by hand
-
-    private var keptRelativePaths: Set<String> {
-        get {
-            guard let vaultIdentifier, let defaults else { return [] }
-            return Set(defaults.stringArray(forKey: Self.keptDownloadsKey(for: vaultIdentifier)) ?? [])
+    /// Takes the vault that opened. A device that never chose a delay takes When Its Note Closes from a vault that kept
+    /// its videos in iCloud (`MediaSettings`, the setting of 2026-12-07).
+    func useVault(root: URL?, identifier: UUID?, vaultSettings: MediaSettings, defaults: UserDefaults) {
+        vaultRoot = root
+        self.defaults = defaults
+        records = identifier.map { identifier in VideoDownloadRecords(defaults: defaults, vaultIdentifier: identifier) }
+        vaultIsInCloud = root.map(EmbeddedMediaDownload.isInCloud) ?? false
+        if VideoDownloadRecords.chosenOffloadDelay(in: defaults) == nil, vaultSettings.keepsVideosInICloud {
+            VideoDownloadRecords.setOffloadDelay(.whenNoteCloses, in: defaults)
         }
-        set {
-            guard let vaultIdentifier, let defaults else { return }
-            defaults.set(newValue.sorted(), forKey: Self.keptDownloadsKey(for: vaultIdentifier))
-        }
+        offloadDelay = VideoDownloadRecords.chosenOffloadDelay(in: defaults) ?? .never
+        keptPathsVersion += 1
     }
 
-    /// The video's path in the vault, which names it in the list of downloads kept by hand; nil outside the vault.
+    /// Chooses the device's delay, for every vault on it, and offloads what it makes due.
+    func setOffloadDelay(_ delay: VideoOffloadDelay) async {
+        guard let defaults else { return }
+        VideoDownloadRecords.setOffloadDelay(delay, in: defaults)
+        offloadDelay = delay
+        await offloadDueVideos()
+    }
+
+    /// The video's path in the vault, which names it in the device's records; nil outside the vault.
     private func relativePath(of location: URL) -> String? {
         guard let vaultRoot else { return nil }
         let rootPath = vaultRoot.standardizedFileURL.path
@@ -95,124 +103,140 @@ final class VideoDownloads {
         return String(path.dropFirst(rootPath.count + 1))
     }
 
-    /// Whether the video was downloaded with Download, so the vault's setting leaves its download on this device.
-    func isKept(_ location: URL) -> Bool {
-        relativePath(of: location).map(keptRelativePaths.contains) ?? false
-    }
-
     // MARK: One video
 
-    /// Downloads the video without playing it, and keeps it on this device.
+    /// Whether the video was chosen with Keep Downloaded.
+    func isKeptDownloaded(_ location: URL) -> Bool {
+        _ = keptPathsVersion
+        guard let records, let path = relativePath(of: location) else { return false }
+        return records.keptPaths.contains(path)
+    }
+
+    /// Keep Downloaded: a kept video is downloaded and left by the delay and by Offload All Videos.
+    func setKeptDownloaded(_ isKept: Bool, _ location: URL) async {
+        guard let records, let path = relativePath(of: location) else { return }
+        if isKept { records.keptPaths.insert(path) } else { records.keptPaths.remove(path) }
+        keptPathsVersion += 1
+        if isKept { await download(location) }
+    }
+
+    /// Downloads the video without playing it; the delay counts from now.
     func download(_ location: URL) async {
-        if let relativePath = relativePath(of: location) { keptRelativePaths.insert(relativePath) }
         await EmbeddedMediaDownload.makeLocal(location)
+        recordUse(of: location)
     }
 
-    /// Gives the video's download back to iCloud. The file stays in the vault and in iCloud.
-    func removeDownload(_ location: URL) async throws {
-        if let relativePath = relativePath(of: location) { keptRelativePaths.remove(relativePath) }
-        try await EmbeddedMediaDownload.giveBack(location)
+    /// Offloads the video, chosen by hand, which also lets go of Keep Downloaded. The file stays in the vault and the cloud.
+    func offload(_ location: URL) async throws {
+        if let records, let path = relativePath(of: location), records.keptPaths.contains(path) {
+            records.keptPaths.remove(path)
+            keptPathsVersion += 1
+        }
+        try await EmbeddedMediaDownload.offload(location)
     }
 
-    /// Whether a video Play downloads from iCloud is given back once its player is let go: the vault keeps its videos in
-    /// iCloud, and this one was not downloaded by hand.
-    func givesBackAfterPlaying(_ location: URL) -> Bool {
-        keepsVideosInICloud && !isKept(location)
+    /// Whether a video Play downloads is offloaded once its player is let go: the delay is When Its Note Closes, and the
+    /// video is not kept downloaded.
+    func offloadsWhenReleased(_ location: URL) -> Bool {
+        offloadDelay == .whenNoteCloses && !isKeptDownloaded(location)
     }
 
-    /// Notes a player that has its video open, whose file is left when every download is given back.
+    /// Notes a player that has its video open: every pass leaves its file, and the delay counts from when it is let go.
     func register(_ playback: EmbeddedMediaPlayback) {
         livePlaybacks.add(playback)
+        recordUse(of: playback.location)
+        playback.whenReleased = { [weak self] location in
+            Task { @MainActor in self?.recordUse(of: location) }
+        }
     }
 
-    private var openLocations: Set<URL> {
-        Set(livePlaybacks.allObjects.map { playback in playback.location.standardizedFileURL })
+    private func recordUse(of location: URL) {
+        guard let records, let path = relativePath(of: location) else { return }
+        records.recordUse(of: path, at: clock())
+    }
+
+    private var openPaths: Set<String> {
+        Set(livePlaybacks.allObjects.compactMap { playback in relativePath(of: playback.location) })
     }
 
     // MARK: Every video of the vault
 
-    /// The vault's videos on this device: how many, and the space they take.
-    struct DownloadedVideos: Equatable, Sendable {
-        var locations: [URL]
-        var byteCount: Int64
-    }
-
-    /// The vault's downloaded videos, found off the main thread; none outside iCloud.
+    /// The vault's downloaded videos, found off the main thread; none outside a cloud.
     func downloadedVideos() async -> DownloadedVideos {
-        guard vaultIsInICloud, let vaultRoot else { return DownloadedVideos(locations: [], byteCount: 0) }
-        return await Task.detached(priority: .userInitiated) { Self.findDownloadedVideos(in: vaultRoot) }.value
+        guard vaultIsInCloud, let vaultRoot else { return .none }
+        return await Task.detached(priority: .userInitiated) { DownloadedVideos.find(in: vaultRoot) }.value
     }
 
-    /// Gives back the download of every video of the vault, except those a player has open, and forgets which were
-    /// downloaded by hand. Returns how many were given back.
+    /// The vault's downloaded videos that are kept downloaded, for Settings.
+    func keptCount(of downloaded: DownloadedVideos) -> Int {
+        guard let records else { return 0 }
+        let kept = records.keptPaths
+        return downloaded.locations.filter { location in relativePath(of: location).map(kept.contains) ?? false }.count
+    }
+
+    /// Offload All Videos: every downloaded video of the vault except those kept downloaded and those a player has open.
+    /// With `includingKept`, the red button, kept videos are offloaded too and stop being kept. Returns how many left.
     @discardableResult
-    func removeAllDownloads() async -> Int {
+    func offloadAll(includingKept: Bool) async -> Int {
         let downloaded = await downloadedVideos()
-        keptRelativePaths = []
-        return await giveBack(downloaded.locations)
+        let kept = includingKept ? [] : records?.keptPaths ?? []
+        if includingKept { records?.keptPaths = []; keptPathsVersion += 1 }
+        let open = openPaths
+        let chosen = downloaded.locations.filter { location in
+            guard let path = relativePath(of: location) else { return false }
+            return !kept.contains(path) && !open.contains(path)
+        }
+        return await offload(chosen)
     }
 
-    /// The pass made when the vault opens while it keeps its videos in iCloud: iCloud may have downloaded videos by
-    /// itself, as a Mac does with the files it syncs. Videos downloaded by hand and videos a player has open stay.
+    /// The pass the delay makes, when the vault opens, when the app comes to the front and every 15 minutes while it is in
+    /// front: offloads the videos due (`VideoOffloadPolicy`) and keeps the dates for the next pass.
     @discardableResult
-    func giveBackDownloadsNotKept() async -> Int {
-        guard keepsVideosInICloud, vaultIsInICloud else { return 0 }
-        let kept = keptRelativePaths
+    func offloadDueVideos() async -> Int {
+        guard vaultIsInCloud, offloadDelay != .never, let records, let vaultRoot else { return 0 }
         let downloaded = await downloadedVideos()
-        let notKept = downloaded.locations.filter { location in !(relativePath(of: location).map(kept.contains) ?? false) }
-        return await giveBack(notKept)
+        guard self.vaultRoot == vaultRoot else { return 0 }
+        let pathsByLocation = downloaded.locations.compactMap { location in relativePath(of: location).map { path in (path, location) } }
+        let decision = VideoOffloadPolicy.decide(downloaded: pathsByLocation.map(\.0), kept: records.keptPaths, open: openPaths,
+                                                 lastUseDates: records.lastUseDates, delay: offloadDelay, now: clock())
+        records.lastUseDates = decision.lastUseDates
+        let due = Set(decision.due)
+        return await offload(pathsByLocation.filter { path, _ in due.contains(path) }.map(\.1))
     }
 
-    /// How many videos are given back at once: iCloud takes minutes to answer each, so one after another a vault of
+    /// How many videos are offloaded at once: the cloud takes minutes to answer each, so one after another a vault of
     /// hundreds of videos would take hours.
-    static let videosGivenBackAtOnce = 4
+    static let videosOffloadedAtOnce = 4
 
-    private func giveBack(_ locations: [URL]) async -> Int {
-        let open = openLocations
-        var waiting = locations.filter { location in !open.contains(location.standardizedFileURL) }.makeIterator()
+    private func offload(_ locations: [URL]) async -> Int {
+        let chosen = locations.filter { location in !locationsBeingOffloaded.contains(location.standardizedFileURL) }
+        locationsBeingOffloaded.formUnion(chosen.map(\.standardizedFileURL))
+        defer { locationsBeingOffloaded.subtract(chosen.map(\.standardizedFileURL)) }
+        var waiting = chosen.makeIterator()
         return await withTaskGroup(of: Bool.self) { group in
-            func giveBackNext() {
+            func offloadNext() {
                 guard let location = waiting.next() else { return }
-                group.addTask { await Self.giveBackOrLog(location) }
+                group.addTask { await Self.offloadOrLog(location) }
             }
-            for _ in 0..<Self.videosGivenBackAtOnce { giveBackNext() }
-            var givenBack = 0
-            for await wasGivenBack in group {
-                if wasGivenBack { givenBack += 1 }
-                giveBackNext()
+            for _ in 0..<Self.videosOffloadedAtOnce { offloadNext() }
+            var offloaded = 0
+            for await wasOffloaded in group {
+                if wasOffloaded { offloaded += 1 }
+                offloadNext()
             }
-            return givenBack
+            return offloaded
         }
     }
 
-    nonisolated private static func giveBackOrLog(_ location: URL) async -> Bool {
+    nonisolated private static func offloadOrLog(_ location: URL) async -> Bool {
         do {
-            try await EmbeddedMediaDownload.giveBack(location)
+            try await EmbeddedMediaDownload.offload(location)
             return true
         } catch {
-            // A file iCloud has not finished uploading cannot be given back yet; it stays on this device.
-            log.error("A video's download could not be given back to iCloud: \(String(describing: error), privacy: .public)")
+            // A file the cloud has not finished uploading cannot be offloaded yet; it stays on this device for the next pass.
+            log.error("A video could not be offloaded: \(String(describing: error), privacy: .public)")
             return false
         }
-    }
-
-    /// Walks the vault for videos whose contents are on this device, skipping hidden folders such as `.obsidian` and `.trash`.
-    nonisolated static func findDownloadedVideos(in root: URL) -> DownloadedVideos {
-        let keys: [URLResourceKey] = [.isRegularFileKey, .ubiquitousItemDownloadingStatusKey, .totalFileAllocatedSizeKey, .fileSizeKey]
-        guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys,
-                                                              options: [.skipsHiddenFiles, .skipsPackageDescendants]) else {
-            return DownloadedVideos(locations: [], byteCount: 0)
-        }
-        var locations: [URL] = []
-        var byteCount: Int64 = 0
-        for case let location as URL in enumerator {
-            guard DocumentKind.videoFileExtensions.contains(location.pathExtension.lowercased()),
-                  let values = try? location.resourceValues(forKeys: Set(keys)), values.isRegularFile == true, // Unreadable: skipped.
-                  let status = values.ubiquitousItemDownloadingStatus, status != .notDownloaded else { continue } // Outside iCloud: skipped.
-            locations.append(location)
-            byteCount += Int64(values.totalFileAllocatedSize ?? values.fileSize ?? 0)
-        }
-        return DownloadedVideos(locations: locations, byteCount: byteCount)
     }
 }
 

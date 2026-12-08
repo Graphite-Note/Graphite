@@ -2,12 +2,12 @@
  * File: MediaSettingsTests.swift
  * ------------------------------
  * Layer: Tests
- * Description: The vault's "Keep Videos in iCloud" in `.obsidian/graphite-media.json` (#362): its default, its reading and
- *              its writing, which keeps keys this build does not know.
+ * Description: The vault setting of 7 December 2026, "Keep Videos in iCloud" in `.obsidian/graphite-media.json` (#362),
+ *              read to carry it over to the device: its default and its reading.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 07/12/2026
+ * Version: 0.2
+ * Date: 08/12/2026
  */
 
 import XCTest
@@ -22,14 +22,9 @@ final class MediaSettingsTests: XCTestCase {
                        "A value of another type reads as the default")
     }
 
-    func testTheSettingIsSavedInTheVaultAndKeepsKeysItDoesNotKnow() async throws {
-        let vault = try TemporaryVault.make(files: [".obsidian/graphite-media.json": #"{"laterKey": 3}"#], for: self)
-        let store = VaultStore(root: vault.root)
-        try await store.saveMediaSettings(MediaSettings(keepsVideosInICloud: true))
-        let readSettings = try await store.mediaSettings()
+    func testTheVaultsFileIsReadAsItWasWritten() async throws {
+        let vault = try TemporaryVault.make(files: [".obsidian/graphite-media.json": #"{"keepVideosInICloud": true, "laterKey": 3}"#], for: self)
+        let readSettings = try await VaultStore(root: vault.root).mediaSettings()
         XCTAssertTrue(readSettings.keepsVideosInICloud)
-        let written = try JSONSerialization.jsonObject(with: Data(contentsOf: vault.root.appendingPathComponent(MediaSettings.configurationPath))) as? [String: Any]
-        XCTAssertEqual(written?["keepVideosInICloud"] as? Bool, true)
-        XCTAssertEqual(written?["laterKey"] as? Int, 3, "A key of a later build stays")
     }
 }

@@ -2,43 +2,45 @@
  * File: WorkspaceVideoDownloads.swift
  * -----------------------------------
  * Layer: UI
- * Description: The open vault's "Keep Videos in iCloud" setting (`.obsidian/graphite-media.json`): read with the vault's
- *              other settings, saved from Settings › Files and Links › Videos, and the pass made when the vault opens.
+ * Description: The open vault's videos on this device: the vault given to `VideoDownloads` when it opens (with the
+ *              vault setting of 7 December 2026 carried over to the device once), and the passes that offload the videos
+ *              the device's delay makes due, when the vault opens, when the app comes to the front and every 15 minutes.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 07/12/2026
+ * Version: 0.2
+ * Date: 08/12/2026
  */
 
 import Foundation
 import GraphiteCore
 
 extension WorkspaceModel {
-    /// Reads how the vault keeps its videos; a file that cannot be read keeps them as Graphite does by default.
+    /// Gives the vault to the window's videos. A vault file that cannot be read carries nothing over.
     func reloadMediaSettings(from store: VaultStore) async {
-        let settings = (try? await store.mediaSettings()) ?? MediaSettings() // Unreadable: the default, and the file is left as it is.
+        let vaultSettings = (try? await store.mediaSettings()) ?? MediaSettings() // Unreadable: nothing carried over, and the file is left as it is.
         guard store === self.store else { return }
-        videoDownloads.useVault(root: folderAccess?.root, identifier: currentVaultIdentifier, settings: settings, defaults: deviceDefaults)
+        videoDownloads.useVault(root: folderAccess?.root, identifier: currentVaultIdentifier, vaultSettings: vaultSettings, defaults: deviceDefaults)
     }
 
-    /// Saves the vault's "Keep Videos in iCloud"; turned on, the videos iCloud downloaded by itself are given back at once.
-    func setKeepsVideosInICloud(_ keepsVideosInICloud: Bool) async {
-        guard let store else { return }
-        let settings = MediaSettings(keepsVideosInICloud: keepsVideosInICloud)
-        do {
-            try await store.saveMediaSettings(settings)
-            videoDownloads.settingsSaved(settings)
-            if keepsVideosInICloud { giveBackVideoDownloadsNotKept() }
-        } catch {
-            errorMessage.report(error)
+    /// How often the delay's pass runs while the app is in front.
+    static let videoOffloadPassInterval: Duration = .seconds(15 * 60)
+
+    /// Offloads the videos the device's delay makes due, after the vault's documents are showing, then again every 15
+    /// minutes until the app leaves the front (`stopVideoOffloadPasses`).
+    func startVideoOffloadPasses() {
+        videoOffloadPasses?.cancel()
+        let videoDownloads = videoDownloads
+        let clock = clock
+        videoOffloadPasses = Task(priority: .utility) {
+            while !Task.isCancelled {
+                await videoDownloads.offloadDueVideos()
+                try? await clock.sleep(for: Self.videoOffloadPassInterval) // Cancelled: the loop ends.
+            }
         }
     }
 
-    /// While the vault keeps its videos in iCloud, gives back the downloads of videos not downloaded by hand, after the
-    /// vault's documents are showing.
-    func giveBackVideoDownloadsNotKept() {
-        guard videoDownloads.keepsVideosInICloud else { return }
-        let videoDownloads = videoDownloads
-        Task(priority: .utility) { await videoDownloads.giveBackDownloadsNotKept() }
+    func stopVideoOffloadPasses() {
+        videoOffloadPasses?.cancel()
+        videoOffloadPasses = nil
     }
 }

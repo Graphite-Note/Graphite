@@ -2,21 +2,23 @@
  * File: EmbeddedVideoPlayer.swift
  * -------------------------------
  * Layer: UI
- * Description: A video embed: its poster, name and length until played, then the system's player. Play, Download and
- *              Remove Download are apart, and a full-screen button opens the video full screen, before and while it plays.
+ * Description: A video embed: its poster, name and length until played, then the system's player. Play, Download,
+ *              Offload and Keep Downloaded are apart, and a full-screen button opens the video full screen, before and
+ *              while it plays.
  *
  * Authors: Bahey Shalash
  * Version: 0.2
- * Date: 07/12/2026
+ * Date: 08/12/2026
  */
 
 import AVFoundation
 import SwiftUI
 import GraphiteCore
 
-/// An inline video: its poster, name, and length until played, then the system player. In an iCloud vault its bar offers
-/// Download for a video only iCloud has, and its menu Remove Download for one on this device; Remove Download gives the
-/// file's contents back to iCloud and never deletes the file.
+/// An inline video: its poster, name, and length until played, then the system player. In a vault kept in iCloud or
+/// another cloud its bar offers Download for a video only the cloud has, and its menu Offload for one on this device and
+/// Keep Downloaded; Offload leaves the file's contents to the cloud and never deletes the file. A vault kept only on this
+/// device shows none of them.
 struct EmbeddedMediaPlayer: View {
     let location: URL
     @Environment(\.readingMediaPlayers) private var mediaPlayers
@@ -25,21 +27,21 @@ struct EmbeddedMediaPlayer: View {
     /// The poster read for `loadedPosterLocation`.
     @State private var loadedPoster: EmbeddedVideoPoster?
     @State private var loadedPosterLocation: URL?
-    /// What is happening to the file in iCloud, while something is.
+    /// What is happening to the file in the cloud, while something is.
     @State private var transfer: Transfer?
-    /// The file is kept by iCloud, so it can be downloaded and given back.
-    @State private var isInICloud = false
-    /// iCloud refused the last Remove Download, as it does for a file it has not finished syncing; said in the bar.
-    @State private var removalWasRefused = false
+    /// The file is kept by iCloud or another cloud, so it can be downloaded and offloaded.
+    @State private var isInCloud = false
+    /// The cloud refused the last Offload, as it does for a file it has not finished syncing; said in the bar.
+    @State private var offloadWasRefused = false
 
     enum Transfer: Equatable {
-        /// Downloading, then playing: Play on a video only iCloud had.
+        /// Downloading, then playing: Play on a video only the cloud had.
         case downloadingToPlay
         /// Downloading, then showing the video full screen.
         case downloadingForFullScreen
         /// Downloading to keep it on this device, without playing.
         case downloading
-        case removingDownload
+        case offloading
     }
 
     /// The poster of this video: the one this view read, or until it has, the one read last for the file, so a view made
@@ -48,8 +50,11 @@ struct EmbeddedMediaPlayer: View {
         loadedPosterLocation == location ? loadedPoster : EmbeddedVideoPosters.shared.lastPoster(for: location)
     }
 
-    private var isOnlyInICloud: Bool { poster?.availability == .inICloud }
+    /// Only the cloud has the video's contents, or those here could not be read: Play and Download download it first.
+    private var needsDownload: Bool { poster?.availability == .inCloud }
     private var name: String { location.lastPathComponent }
+    private var cloudName: String { EmbeddedMediaDownload.cloudName(of: location) }
+    private var isKeptDownloaded: Bool { videoDownloads?.isKeptDownloaded(location) ?? false }
 
     var body: some View {
         Group {
@@ -72,7 +77,7 @@ struct EmbeddedMediaPlayer: View {
         }
         .task(id: location) {
             if playback?.location != location { playback = mediaPlayers?.existingPlayback(for: location) }
-            if loadedPosterLocation != location { transfer = nil; removalWasRefused = false }
+            if loadedPosterLocation != location { transfer = nil; offloadWasRefused = false }
             await readPoster()
         }
         .onDisappear {
@@ -86,12 +91,12 @@ struct EmbeddedMediaPlayer: View {
     private func readPoster() async {
         let readLocation = location
         let readPoster = await EmbeddedVideoPosters.shared.poster(for: readLocation)
-        let readIsInICloud = EmbeddedMediaDownload.isInICloud(readLocation)
+        let readIsInCloud = EmbeddedMediaDownload.isInCloud(readLocation)
         // A run replaced by a newer one (another video, or the row shown again) leaves the newer run's values alone.
         guard !Task.isCancelled, readLocation == location else { return }
         loadedPoster = readPoster
         loadedPosterLocation = readLocation
-        isInICloud = readIsInICloud
+        isInCloud = readIsInCloud
     }
 
     // MARK: Poster
@@ -119,7 +124,7 @@ struct EmbeddedMediaPlayer: View {
             }
             .buttonStyle(.plain)
             .disabled(transfer != nil)
-            .accessibilityLabel(isOnlyInICloud ? "Download and play \(name)" : "Play \(name)")
+            .accessibilityLabel(needsDownload ? "Download and play \(name)" : "Play \(name)")
             VStack {
                 Spacer()
                 posterBar
@@ -132,25 +137,14 @@ struct EmbeddedMediaPlayer: View {
         HStack(spacing: 10) {
             Text(name).lineLimit(1)
             Spacer(minLength: 8)
-            Group {
-                switch transfer {
-                case .downloadingToPlay, .downloadingForFullScreen, .downloading: Text("Downloading from iCloud…")
-                case .removingDownload: Text("Removing download…")
-                case nil:
-                    if removalWasRefused {
-                        Text("iCloud is still syncing it")
-                    } else if isOnlyInICloud {
-                        Text("In iCloud")
-                    } else if let durationSeconds = poster?.durationSeconds {
-                        Text(Duration.seconds(durationSeconds).formatted(.time(pattern: durationSeconds >= 3600 ? .hourMinuteSecond : .minuteSecond)))
-                            .monospacedDigit()
-                    }
-                }
+            barStatus.lineLimit(1)
+            if isKeptDownloaded {
+                Image(systemName: "pin.fill").font(.system(size: 11, weight: .semibold))
+                    .help("Kept Downloaded").accessibilityLabel("Kept downloaded")
             }
-            .lineLimit(1)
             if transfer == .downloading {
                 ProgressView().controlSize(.small).tint(.white)
-            } else if isOnlyInICloud, transfer == nil {
+            } else if needsDownload, transfer == nil {
                 barButton("Download", systemImage: "icloud.and.arrow.down") { Task { await download() } }
             }
             barButton("Open in Full Screen", systemImage: "arrow.up.left.and.arrow.down.right") { Task { await openFullScreen() } }
@@ -168,6 +162,23 @@ struct EmbeddedMediaPlayer: View {
         .background(LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom))
     }
 
+    /// What the bar says of the video: what happens to it in the cloud, where it is, or its length.
+    @ViewBuilder private var barStatus: some View {
+        switch transfer {
+        case .downloadingToPlay, .downloadingForFullScreen, .downloading: Text("Downloading from \(cloudName)…")
+        case .offloading: Text("Offloading…")
+        case nil:
+            if offloadWasRefused {
+                Text("\(cloudName == "iCloud" ? "iCloud" : "The cloud") is still syncing it")
+            } else if needsDownload {
+                Text("In \(cloudName)")
+            } else if let durationSeconds = poster?.durationSeconds {
+                Text(Duration.seconds(durationSeconds).formatted(.time(pattern: durationSeconds >= 3600 ? .hourMinuteSecond : .minuteSecond)))
+                    .monospacedDigit()
+            }
+        }
+    }
+
     private func barButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemImage).font(.system(size: 13, weight: .semibold))
@@ -182,39 +193,46 @@ struct EmbeddedMediaPlayer: View {
     @ViewBuilder private var menuItems: some View {
         Button("Play", systemImage: "play") { Task { await play() } }.disabled(transfer != nil || playback?.location == location)
         Button("Open in Full Screen", systemImage: "arrow.up.left.and.arrow.down.right") { Task { await openFullScreen() } }.disabled(transfer != nil)
-        if isInICloud {
+        if isInCloud {
             Divider()
-            if isOnlyInICloud {
+            if needsDownload {
                 Button("Download", systemImage: "icloud.and.arrow.down") { Task { await download() } }.disabled(transfer != nil)
             } else {
-                Button("Remove Download", systemImage: "icloud.slash") { Task { await removeDownload() } }.disabled(transfer != nil)
+                Button("Offload", systemImage: "icloud.and.arrow.up") { Task { await offload() } }.disabled(transfer == .offloading)
+            }
+            if let videoDownloads {
+                Toggle(isOn: Binding(get: { isKeptDownloaded }, set: { isKept in
+                    Task { await keepDownloaded(isKept, videoDownloads: videoDownloads) }
+                })) {
+                    Label("Keep Downloaded", systemImage: "pin")
+                }
             }
         }
     }
 
     // MARK: Actions
 
-    /// Plays the video, downloading it from iCloud first when only iCloud has it.
+    /// Plays the video, downloading it first when only the cloud has it.
     private func play() async {
         guard let newPlayback = await preparedPlayback(downloading: .downloadingToPlay) else { return }
         newPlayback.play()
     }
 
-    /// Shows the video full screen, playing, downloading it first when only iCloud has it.
+    /// Shows the video full screen, playing, downloading it first when only the cloud has it.
     private func openFullScreen() async {
         guard let newPlayback = await preparedPlayback(downloading: .downloadingForFullScreen) else { return }
         VideoFullScreen.present(newPlayback)
     }
 
     /// The player of this video, made and shown in the embed, once its file is on this device; nil when the download left
-    /// it in iCloud (no connection) or the row shows another video by now.
+    /// it in the cloud (no connection), the file still cannot be read, or the row shows another video by now.
     private func preparedPlayback(downloading: Transfer) async -> EmbeddedMediaPlayback? {
         let playedLocation = location
         var downloadedToPlay = false
-        if EmbeddedMediaDownload.isNotDownloaded(playedLocation) {
+        if needsDownload || EmbeddedMediaDownload.isNotDownloaded(playedLocation) {
             transfer = downloading
-            await EmbeddedMediaDownload.makeLocal(playedLocation)
-            let readPoster = await EmbeddedVideoPosters.shared.poster(for: playedLocation)
+            await EmbeddedMediaDownload.makeLocal(playedLocation, evenWhenDownloaded: true)
+            let readPoster = await EmbeddedVideoPosters.shared.poster(for: playedLocation, wasJustDownloaded: true)
             guard playedLocation == location else { return nil }
             transfer = nil
             loadedPoster = readPoster
@@ -228,13 +246,13 @@ struct EmbeddedMediaPlayer: View {
         } else {
             newPlayback = mediaPlayers?.playback(for: playedLocation) ?? EmbeddedMediaPlayback(location: playedLocation)
         }
-        if downloadedToPlay, videoDownloads?.givesBackAfterPlaying(playedLocation) == true { newPlayback.givesDownloadBackWhenReleased = true }
+        if downloadedToPlay, videoDownloads?.offloadsWhenReleased(playedLocation) == true { newPlayback.offloadsWhenReleased = true }
         videoDownloads?.register(newPlayback)
         playback = newPlayback
         return newPlayback
     }
 
-    /// Downloads the video without playing it, and keeps it on this device.
+    /// Downloads the video without playing it. The device's offload delay counts from now, unless it is kept downloaded.
     private func download() async {
         let downloadedLocation = location
         transfer = .downloading
@@ -244,30 +262,44 @@ struct EmbeddedMediaPlayer: View {
         await readPoster()
     }
 
-    /// Gives the video's download back to iCloud, after letting go of its player. The file stays in the vault.
-    private func removeDownload() async {
-        let removedLocation = location
-        transfer = .removingDownload
-        removalWasRefused = false
+    /// Keep Downloaded: on, the video is downloaded if it is not and stays until offloaded by hand or by the red Offload
+    /// All, Including Kept; off, the device's delay offloads it again.
+    private func keepDownloaded(_ isKept: Bool, videoDownloads: VideoDownloads) async {
+        let keptLocation = location
+        let downloadsNow = isKept && needsDownload
+        if downloadsNow { transfer = .downloading }
+        await videoDownloads.setKeptDownloaded(isKept, keptLocation)
+        playback?.offloadsWhenReleased = playback.map { playback in videoDownloads.offloadsWhenReleased(playback.location) } ?? false
+        guard keptLocation == location, downloadsNow else { return }
+        transfer = nil
+        await readPoster()
+    }
+
+    /// Offloads the video, after letting go of its player: its contents leave this device, the file stays in the vault and
+    /// in the cloud. Asked again while the cloud answers, it asks the cloud again.
+    private func offload() async {
+        let offloadedLocation = location
+        transfer = .offloading
+        offloadWasRefused = false
         playback?.player.pause()
-        playback?.givesDownloadBackWhenReleased = false
+        playback?.offloadsWhenReleased = false
         playback = nil
-        mediaPlayers?.release(removedLocation)
+        mediaPlayers?.release(offloadedLocation)
         var wasRefused = false
         do {
             if let videoDownloads {
-                try await videoDownloads.removeDownload(removedLocation)
+                try await videoDownloads.offload(offloadedLocation)
             } else {
-                try await EmbeddedMediaDownload.giveBack(removedLocation)
+                try await EmbeddedMediaDownload.offload(offloadedLocation)
             }
         } catch {
-            // iCloud keeps a file it has not finished syncing ("cannot be evicted"): the video stays on this device, the bar says
-            // why, and the menu offers Remove Download again.
+            // The cloud keeps a file it has not finished syncing ("cannot be evicted"): the video stays on this device, the bar
+            // says why, and the menu offers Offload again.
             wasRefused = true
         }
-        guard removedLocation == location else { return }
+        guard offloadedLocation == location else { return }
         transfer = nil
-        removalWasRefused = wasRefused
+        offloadWasRefused = wasRefused
         await readPoster()
     }
 

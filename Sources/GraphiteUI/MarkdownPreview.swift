@@ -5,8 +5,8 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.89
- * Date: 05/12/2026
+ * Version: 0.121
+ * Date: 08/12/2026
  */
 
 import SwiftUI
@@ -3598,9 +3598,11 @@ final class ReadingImageCache: @unchecked Sendable {
 final class EmbeddedMediaPlayback {
     let location: URL
     let player: AVPlayer
-    /// The video was downloaded from iCloud to play it, in a vault that keeps its videos there: its download is given back
-    /// once the player is let go (`VideoDownloads.givesBackAfterPlaying`).
-    var givesDownloadBackWhenReleased = false
+    /// The video was downloaded to play it while the device offloads videos when their note closes: it is offloaded once
+    /// the player is let go (`VideoDownloads.offloadsWhenReleased`).
+    var offloadsWhenReleased = false
+    /// Called with the file once the player is let go, from which the device's offload delay counts (`VideoDownloads`).
+    var whenReleased: ((URL) -> Void)?
     /// The Mac's full-screen window of this video while it shows (`VideoFullScreen`).
     var fullScreenWindow: AnyObject?
 
@@ -3612,10 +3614,11 @@ final class EmbeddedMediaPlayback {
 
     deinit {
         player.pause()
-        guard givesDownloadBackWhenReleased else { return }
+        whenReleased?(location)
+        guard offloadsWhenReleased else { return }
         let playedLocation = location
-        // The player lets go of the file as it goes; the file stays in the vault and in iCloud.
-        Task.detached(priority: .utility) { try? await EmbeddedMediaDownload.giveBack(playedLocation) } // Not given back: it stays downloaded.
+        // The player lets go of the file as it goes; the file stays in the vault and in the cloud.
+        Task.detached(priority: .utility) { try? await EmbeddedMediaDownload.offload(playedLocation) } // Not offloaded: it stays downloaded.
     }
 }
 
@@ -3644,7 +3647,7 @@ final class ReadingMediaPlayers {
         playbacks[playback.location] === playback
     }
 
-    /// Releases, and so stops, the player of the file, as before its download is given back.
+    /// Releases, and so stops, the player of the file, as before it is offloaded.
     func release(_ location: URL) {
         playbacks[location] = nil
     }

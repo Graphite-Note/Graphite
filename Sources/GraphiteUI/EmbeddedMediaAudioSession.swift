@@ -7,8 +7,8 @@
  *              from iCloud first when the vault there holds it only.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 03/12/2026
+ * Version: 0.2
+ * Date: 08/12/2026
  */
 
 import AVFoundation
@@ -58,8 +58,10 @@ enum EmbeddedMediaDownload {
     }
 
     /// Returns once the file at `location` is on this device, downloading it first when only iCloud has it.
-    static func makeLocal(_ location: URL) async {
-        guard isNotDownloaded(location) else { return }
+    /// - Parameter evenWhenDownloaded: Reads through the cloud also when the file says it is here, for a video whose
+    ///   contents here could not be read (`EmbeddedVideoPoster.Availability.inCloud`).
+    static func makeLocal(_ location: URL, evenWhenDownloaded: Bool = false) async {
+        guard evenWhenDownloaded || isNotDownloaded(location) else { return }
         await Task.detached(priority: .userInitiated) {
             var coordinationError: NSError?
             NSFileCoordinator().coordinate(readingItemAt: location, options: [], error: &coordinationError) { _ in }
