@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-08 13:06
+
+- Fixed [iPad, iPhone, Mac]: A video in iCloud that is not downloaded yet no longer says it can't be played. Play downloads it first.
+- Added [iPad, iPhone, Mac]: Each video's menu has Offload, which frees its space on this device and keeps it in the cloud, and Keep Downloaded, which keeps it on this device.
+- Changed [iPad, iPhone, Mac]: Settings › Files and Links › Videos on This Device replaces Keep Videos in iCloud. Offload Watched Videos frees watched videos after the delay you choose, and Offload All Videos frees every video at once. No video is deleted.
+
 ### 2026-12-07 22:21
 
 - Added [Mac]: ⌘-click and Shift-click choose several files and folders in the file tree. Their menu, ⌘⌫, the File menu and a drag act on all of them, and one Undo puts them all back.

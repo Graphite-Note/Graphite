@@ -7,7 +7,7 @@
  *              the device's delay makes due, when the vault opens, when the app comes to the front and every 15 minutes.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 08/12/2026
  */
 
@@ -26,9 +26,12 @@ extension WorkspaceModel {
     static let videoOffloadPassInterval: Duration = .seconds(15 * 60)
 
     /// Offloads the videos the device's delay makes due, after the vault's documents are showing, then again every 15
-    /// minutes until the app leaves the front (`stopVideoOffloadPasses`).
+    /// minutes until the app leaves the front (`stopVideoOffloadPasses`). A vault kept only on this device has no pass:
+    /// nothing in it can be offloaded, and its window's clock keeps no 15-minute wait.
     func startVideoOffloadPasses() {
         videoOffloadPasses?.cancel()
+        videoOffloadPasses = nil
+        guard videoDownloads.vaultIsInCloud else { return }
         let videoDownloads = videoDownloads
         let clock = clock
         videoOffloadPasses = Task(priority: .utility) {
