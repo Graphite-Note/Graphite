@@ -5,8 +5,8 @@
  * Description: The items of a list property as chips and links, and the layout that wraps them like words.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -26,6 +26,8 @@ struct PropertyItems: View {
     let commit: ([String]) -> Void
     @Environment(\.accent) private var accent
     @Environment(\.self) private var environment
+    /// Opens a search for a tag; nil where the note's tags lead nowhere.
+    @Environment(\.readingTagSearch) private var tagSearch
 
     /// How strongly a tag's chip is filled with the accent.
     static let tagFillOpacity = 0.16
@@ -59,17 +61,24 @@ struct PropertyItems: View {
                 .padding(.horizontal, 9).padding(.vertical, 3)
                 .background(style == .tags ? AnyShapeStyle(.tint.opacity(Self.tagFillOpacity)) : AnyShapeStyle(Color.secondary.opacity(0.16)),
                             in: Capsule())
+                .contextMenu { if style == .tags { tagMenu(for: itemIndex, item: item) } }
             }
+        }
+    }
+
+    /// A tag chip's menu: the tag's own entries, then Remove while the note can be changed.
+    @ViewBuilder private func tagMenu(for itemIndex: Int, item: String) -> some View {
+        let tag = item.hasPrefix("#") ? String(item.dropFirst()) : item
+        TagMenuItems(tag: tag, search: tagSearch.map { tagSearch in { tagSearch.search(tag) } })
+        if isEditable {
+            Divider()
+            Button("Remove", systemImage: "xmark", role: .destructive) { remove(at: itemIndex) }
         }
     }
 
     @ViewBuilder private func removeButton(for itemIndex: Int, item: String) -> some View {
         if isEditable {
-            Button {
-                var remainingItems = items
-                remainingItems.remove(at: itemIndex)
-                commit(remainingItems)
-            } label: {
+            Button { remove(at: itemIndex) } label: {
                 // Quiet, so the tag's name reads first; the touch area reaches past the
                 // small glyph to about 30 points, beyond Apple's 28-point minimum, and on the phone to 44.
                 Image(systemName: "xmark").font(.caption2.weight(.semibold)).opacity(0.6)
@@ -78,6 +87,12 @@ struct PropertyItems: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Remove \(item)")
         }
+    }
+
+    private func remove(at itemIndex: Int) {
+        var remainingItems = items
+        remainingItems.remove(at: itemIndex)
+        commit(remainingItems)
     }
 
     /// A 44-point square around the remove glyph, reaching right and up and down rather than over the item's name.

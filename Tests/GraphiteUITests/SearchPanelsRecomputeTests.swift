@@ -6,8 +6,8 @@
  *              inputs changed, a web address in Outgoing Links never creates a note, and the quick switcher's rows.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/11/2026
+ * Version: 0.3
+ * Date: 09/12/2026
  */
 
 import XCTest
@@ -175,6 +175,18 @@ final class SearchPanelsRecomputeTests: XCTestCase {
 
         XCTAssertEqual(workspace.searchQuery, "tag:#topic")
         XCTAssertEqual(workspace.searchResultsRevealRequest, requestBefore + 1)
+    }
+
+    /// A tag's menu: Add to Search keeps the search made and adds the tag to it, once.
+    func testAddingATagToTheSearchKeepsTheSearchAndAddsTheTagOnce() async throws {
+        let (workspace, _) = try await indexedWorkspace(files: ["Note.md": "#topic #other"])
+        workspace.addTagToSearch("topic")
+        XCTAssertEqual(workspace.searchQuery, "tag:#topic")
+        workspace.searchQuery = "lecture "
+        workspace.addTagToSearch("topic")
+        workspace.addTagToSearch("other")
+        workspace.addTagToSearch("topic")
+        XCTAssertEqual(workspace.searchQuery, "lecture tag:#topic tag:#other")
     }
 
     func testUnlinkedMentionsPastTheFirstTwoHundredNotesAreFoundAndASmallerListIsNotCut() async throws {

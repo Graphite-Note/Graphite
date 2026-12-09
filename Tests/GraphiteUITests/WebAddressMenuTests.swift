@@ -6,8 +6,8 @@
  *              before Obsidian's link items; elsewhere it does not.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import XCTest
@@ -36,7 +36,12 @@ final class WebAddressMenuTests: XCTestCase {
 
     func testOutsideAnAddressTheMenuStartsWithObsidiansLinkItems() {
         XCTAssertEqual(firstGroupTitles(text: "See https://example.com here", cursor: 1), ["Add Link", "Add External Link"])
+        #if os(macOS)
+        XCTAssertEqual(firstGroupTitles(text: "[site](https://example.com)", cursor: 10), ["Open Link", "Copy Link"],
+                       "A Markdown link's address is not bare, and on a link the Mac's menu opens and copies it.")
+        #else
         XCTAssertEqual(firstGroupTitles(text: "[site](https://example.com)", cursor: 10), ["Add Link", "Add External Link"],
                        "A Markdown link's address is not bare.")
+        #endif
     }
 }

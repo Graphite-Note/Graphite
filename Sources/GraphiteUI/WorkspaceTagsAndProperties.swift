@@ -5,8 +5,8 @@
  * Description: The vault's tags and properties for the sidebar lists, and searching for one.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 28/11/2026
+ * Version: 0.7
+ * Date: 09/12/2026
  */
 
 import Foundation
@@ -145,6 +145,15 @@ extension WorkspaceModel {
     /// Shows the notes with a tag, nested tags included, in the sidebar's search.
     func searchForTag(_ tag: String) {
         searchQuery = "tag:#" + tag
+    }
+
+    /// Adds a tag to the sidebar's search as one more condition, so the notes with every tag added are listed; a search that
+    /// has the tag already is left as it is.
+    func addTagToSearch(_ tag: String) {
+        let term = "tag:#" + tag
+        let query = searchQuery.trimmingCharacters(in: .whitespaces)
+        guard !query.split(separator: " ").contains(Substring(term)) else { return }
+        searchQuery = query.isEmpty ? term : query + " " + term
     }
 
     /// `searchForTag`, for a tag chosen outside the sidebar: the sidebar with the results comes forward.

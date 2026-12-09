@@ -6,8 +6,8 @@
  *              entries the slash commands list, drawn from the same entries.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 28/11/2026
+ * Version: 0.8
+ * Date: 09/12/2026
  */
 
 import Foundation
@@ -123,13 +123,17 @@ enum EditorContextMenuContent {
         submenus.append(.submenu("Format", "textformat", formatEntries(actions: actions)))
         submenus.append(paragraphMenu(actions: actions))
         submenus.append(.submenu("Insert", "paperclip", insertEntries(actions: actions, editorActions: editorActions)))
-        return webAddressEntries(actions: actions) + [
-            .group([
-                .action("Add Link", "link") { actions.run(.insertWikilink) },
-                .action("Add External Link", "link.badge.plus") { actions.run(.insertMarkdownLink) },
-            ]),
-            .group(submenus),
-        ]
+        // On a link, the Mac opens and copies it instead of adding one (`linkEntries`).
+        #if os(macOS)
+        let linkEntries = linkEntries(actions: actions, editorActions: editorActions)
+        #else
+        let linkEntries: [EditorContextMenuEntry] = []
+        #endif
+        let links: [EditorContextMenuEntry] = linkEntries.isEmpty ? [
+            .action("Add Link", "link") { actions.run(.insertWikilink) },
+            .action("Add External Link", "link.badge.plus") { actions.run(.insertMarkdownLink) },
+        ] : linkEntries
+        return webAddressEntries(actions: actions) + [.group(links), .group(submenus)]
     }
 
     /// On a bare web address: Use Page Title writes `[title](address)`, and on a YouTube

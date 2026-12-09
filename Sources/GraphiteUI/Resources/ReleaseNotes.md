@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-09 17:30
+
+- Added [Mac]: Right-clicking a link in a note opens it here, in a new tab, to the right or in a new window, or copies it. ⌥↩ follows the link at the cursor, ⌘↩ opens it in a new tab.
+- Added [Mac]: Tags in properties and in the Tags panel, notes and links in the links panel, canvas cards and search results have right-click menus, with Copy Tag, Add to Search, Reveal in Sidebar and Bookmark.
+- Added [Mac]: Copy Image in a picture's menu.
+
 ### 2026-12-09 14:10
 
 - Added [Mac]: Every button that shows only a symbol names itself when you hold the pointer over it, with its keyboard shortcut where it has one, such as Back (⌘[).

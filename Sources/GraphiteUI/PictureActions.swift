@@ -6,8 +6,8 @@
  *              and opening it in a tab of its own.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/11/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -123,13 +123,9 @@ struct ReadingImageActions: Equatable {
         items += offeredCommands.map { command in
             RenderedBlockMenuItem(title: title(of: command), symbolName: command.systemImage, action: { perform(command, on: path) })
         }
-        #if canImport(UIKit)
         if let shownImage = picture.shownImage {
-            items.append(RenderedBlockMenuItem(title: "Copy Image", symbolName: "doc.on.doc", action: {
-                UIPasteboard.general.image = UIImage(cgImage: shownImage)
-            }))
+            items.append(RenderedBlockMenuItem(title: "Copy Image", symbolName: "doc.on.doc", action: { Pasteboard.copy(shownImage) }))
         }
-        #endif
         return items
     }
 }

@@ -2,11 +2,11 @@
  * File: Pasteboard.swift
  * ----------------------
  * Layer: UI
- * Description: Plain text on the system pasteboard.
+ * Description: Plain text and pictures on the system pasteboard.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.1
- * Date: 02/11/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 #if canImport(UIKit)
@@ -23,6 +23,25 @@ enum Pasteboard {
         #else
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+        #endif
+    }
+
+    /// A picture, as a picture's Copy Image puts it there, for pasting into a note or another app.
+    static func copy(_ image: CGImage) {
+        #if canImport(UIKit)
+        UIPasteboard.general.image = UIImage(cgImage: image)
+        #else
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.writeObjects([NSImage(cgImage: image, size: .zero)])
+        #endif
+    }
+
+    static func copy(_ image: DecodedPlatformImage) {
+        #if canImport(UIKit)
+        UIPasteboard.general.image = image
+        #else
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.writeObjects([image])
         #endif
     }
 

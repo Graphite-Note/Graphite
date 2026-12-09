@@ -5,8 +5,8 @@
  * Description: The board of a canvas: its grid, groups, connections, cards in view and selection.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 05/11/2026
+ * Version: 0.5
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -69,6 +69,8 @@ struct CanvasCardEnvironment {
     var pluginHost: CommunityPluginHost? = nil
     /// Set while plugins are off, so a base in a card offers to turn them on.
     var pluginsTurnOnOffer: CommunityPluginsTurnOnOffer? = nil
+    /// What a file card's right-click menu does besides Open: other places to open it, Reveal in Sidebar, its bookmark.
+    var fileMenuActions: ((VaultPath) -> ListedFileMenuActions)? = nil
 }
 
 /// The board of a canvas: the grid, groups and connections drawn as one picture, the
@@ -373,6 +375,9 @@ private struct CanvasCardsContent: View {
                                    return CanvasCardAccessibility(label: description.label, value: description.connections, sortPriority: Double(file.nodes.count - position))
                                })
                     .frame(width: node.frame.width, height: node.frame.height)
+                    #if os(macOS)
+                    .contextMenu { CanvasCardMenuItems(node: node, session: session, environment: environment) }
+                    #endif
                     .offset(x: node.frame.minX - anchor.x, y: node.frame.minY - anchor.y)
             }
         }

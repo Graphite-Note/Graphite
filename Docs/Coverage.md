@@ -4,6 +4,13 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-09.
 
+## Right-click menus on the Mac: 2026-12-09
+
+[Mac-UX-todo.md](Mac-UX-todo.md) section 4 (issue #352), built and tested, its check by hand in the app still open. On a link in a note the Mac's right-click menu opens it (here, in a new tab, to the right, in a new window) and copies it, in place of Add Link. ⌥↩, ⌘↩ and ⌥⌘↩ follow the link at the cursor on the Mac as on the iPad. Tag chips in properties, the links panel's notes, links and tags, canvas cards, and search results have menus, and the Tags panel's tags gain Add to Search and Copy Tag. A picture's Copy Image works on the Mac.
+
+- **Automated tests, passing on macOS:** `EditorLinkMenuMacTests` (4: the note link's and the web link's entries and where each opens, a link in code is text, ⌥↩ and ⌘↩ follow the link and type elsewhere), `GraphiteCommandTests`, `KeyboardShortcutsPageContentTests`, `WebAddressMenuTests`, `SearchPanelsRecomputeTests.testAddingATagToTheSearchKeepsTheSearchAndAddsTheTagOnce`, `UiSidebarPaletteFixTests.testRevealInSidebarShowsTheFileAskedForNotTheOpenOne`, `ReleaseVaultFindingsTests.testABlockPicturesCommandsAreInItsBlocksMenu`, and the full Mac package suite.
+- **Not checked:** every menu by hand in the running app (opening a right-click menu needs the screen, which was not available), the SwiftUI menus (tags, links panel, canvas cards, search results), which have no automated test of their entries, and the iPad, whose link menu is unchanged.
+
 ## Tooltips, hover and cursors on the Mac: 2026-12-09
 
 [Mac-UX-todo.md](Mac-UX-todo.md) section 3 (issue #351), its three items. Every icon-only control the Mac shows names itself in a tooltip, with the vault's shortcut where it runs a command ("Back (⌘[)"), so a shortcut changed in Settings › Keyboard Shortcuts shows there too. Graphite's own bar buttons, tabs and the rows of the Tags, search, bookmarks and inspector lists light under the pointer, in a fill lighter than the selection's. The split divider shows the resize cursor of its direction, a table's grips the open hand (closed while dragged) instead of the text's I-beam, and the recording preview the open hand and, on its handle, the corner resize.

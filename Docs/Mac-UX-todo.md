@@ -2,7 +2,7 @@
 
 Created: 2026-12-07.
 
-Status: 2026-12-07, review done (a Debug copy of main 945ecad6 under its own bundle identifier, a made-up vault of seven notes, a PDF, a base, a canvas and a picture, driven with the mouse and the keyboard, plus a read of the Mac code). Sections 1 and 2 built 2026-12-07, section 3 on 2026-12-09. The sections are ordered by how often each fault is met and how much it costs, the most annoying first.
+Status: 2026-12-07, review done (a Debug copy of main 945ecad6 under its own bundle identifier, a made-up vault of seven notes, a PDF, a base, a canvas and a picture, driven with the mouse and the keyboard, plus a read of the Mac code). Sections 1 and 2 built 2026-12-07, section 3 on 2026-12-09. Section 4 built 2026-12-09 and tested, its check by hand in the app still open. The sections are ordered by how often each fault is met and how much it costs, the most annoying first.
 
 ## Request
 
@@ -75,8 +75,11 @@ Issue: [#351](https://github.com/Graphite-Note/Graphite/issues/351)
 Issue: [#352](https://github.com/Graphite-Note/Graphite/issues/352)
 
 - [ ] A right-click on a `[[link]]` in a note offers Add Link and Add External Link, as for plain text, but nothing to do with the link: no Open Link, Open in New Tab, Open to the Right, Open in New Window or Copy Link. The Mac follows a link with a click only, and the follow-link commands exist on the iPad only (`GraphiteCommand.iPadOnlyCommands`). A link's menu starts with its own items, and Add Link is not offered on text that is already a link.
+  Built 2026-12-09, not yet checked by hand: on a note link the Mac's menu starts with Open Link, Open in New Tab, Open to the Right, Open in New Window and Copy Link (the link as written), on a web link with Open Link and Copy Link (its address), in place of Add Link and Add External Link (`EditorContextMenuContent.linkEntries`, `EditorLinkMenu.swift`). Follow link under cursor (⌥↩), Open link under cursor in new tab (⌘↩) and Open link under cursor to the right (⌥⌘↩) now exist on the Mac too, and off a link the key types as before. Tests: `EditorLinkMenuMacTests` (4), `GraphiteCommandTests`, `KeyboardShortcutsPageContentTests`, `WebAddressMenuTests`.
 - [ ] Objects with no right-click menu: a tag chip in a note's properties, the rows of Backlinks and Outgoing Links in the links panel, and canvas nodes (their actions live only in the floating selection bar).
+  Built 2026-12-09, not yet checked by hand: a tag chip in a note's properties has Search for Tag, Copy Tag and Remove. A note under Linked or Unlinked Mentions has Open in New Tab, Open to the Right, Open in New Window, Reveal in Sidebar, Copy Graphite URL and Bookmark (`FileOpenMenuItems`), an outgoing link the Open items and Copy Link. On the Mac, where the board is looked at and has no selection, a canvas card has Open and the same file items for a file card, Open Link and Copy Link for a link card, Copy Text for a text card, and Zoom to Card on every card (`CanvasCardMenu.swift`).
 - [ ] Thin menus: a tag in the Tags panel has only Search for Tag and Show in Graph (it gains Copy Tag and Open in a New Search). A picture in a note has no Copy Image on the Mac (iOS only, `EmbeddedImageView`). A search result has only the Open items (it gains Reveal in Sidebar, Copy Graphite URL and Bookmark).
+  Built 2026-12-09, not yet checked by hand: a tag in the Tags panel and in the links panel's Tags has Search for Tag, Add to Search, Show in Graph and Copy Tag (`TagMenuItems`). "Open in a New Search" became Add to Search, which adds the tag to the search already made: the sidebar holds one search. A picture in a note copies itself on the Mac too (Copy Image, `Pasteboard.copy`), in its own menu and in a block's. A search result has the menu of `FileOpenMenuItems`. Tests: `SearchPanelsRecomputeTests.testAddingATagToTheSearchKeepsTheSearchAndAddsTheTagOnce`, `UiSidebarPaletteFixTests.testRevealInSidebarShowsTheFileAskedForNotTheOpenOne`, `ReleaseVaultFindingsTests.testABlockPicturesCommandsAreInItsBlocksMenu`.
 
 ## 5. Chrome above the page and a name shown four times
 

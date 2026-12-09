@@ -608,13 +608,7 @@ struct VaultSidebar: View {
             ForEach(workspace.searchResults.filter { result in result.kind == .file }) { result in
                 SearchResultRow(result: result, workspace: workspace).rowHoverHighlight()
                     .tag(result.path)
-                    .contextMenu {
-                        Button("Open in New Tab", systemImage: "plus.rectangle.on.rectangle") { Task { await workspace.open(result.path, placement: .newTab) } }
-                        if let otherSideTitle = workspace.otherSideTitleIfOffered {
-                            Button(otherSideTitle, systemImage: "rectangle.split.2x1") { Task { await workspace.open(result.path, placement: .otherGroup) } }
-                        }
-                        OpenInNewWindowButton { Task { await workspace.open(result.path, placement: .newWindow) } }
-                    }
+                    .contextMenu { FileOpenMenuItems(actions: workspace.listedFileMenuActions(for: result.path)) }
                     .onAppear {
                         // More results load as the list reaches its end.
                         if result.path == workspace.searchResults.last?.path { Task { await workspace.loadMoreSearchResults() } }

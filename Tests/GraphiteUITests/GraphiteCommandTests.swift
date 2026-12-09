@@ -6,8 +6,8 @@
  *              shortcuts, where each is listened for, and on which platform it exists.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.7
- * Date: 07/12/2026
+ * Version: 0.8
+ * Date: 09/12/2026
  */
 import XCTest
 import SwiftUI
@@ -174,7 +174,7 @@ final class GraphiteCommandTests: XCTestCase {
 
         XCTAssertEqual(editor.command(matching: KeyCombination([.command, .control], .character("B"))), .toggleBold)
         XCTAssertNil(editor.command(matching: KeyCombination(.command, .character("B"))))
-        XCTAssertNil(editor.command(matching: KeyCombination(.option, .named(.enter))), "The Mac follows links with a click.")
+        XCTAssertEqual(editor.command(matching: KeyCombination(.option, .named(.enter))), .followLink, "⌥↩ follows the link at the cursor, as in Obsidian.")
         XCTAssertTrue(editor.isBound(.toggleItalics, to: KeyCombination(.command, .character("I"))))
     }
 }

@@ -5,8 +5,8 @@
  * Description: File explorer actions: new folders, moves with link updates, moves made elsewhere, copies and deletion.
  *
  * Authors: Bahey Shalash
- * Version: 0.28
- * Date: 25/11/2026
+ * Version: 0.29
+ * Date: 09/12/2026
  */
 
 import Foundation
@@ -486,25 +486,6 @@ extension WorkspaceModel {
                     + "\(notesWithoutCopy.formatted()) more have none."
             }
         } catch { errorMessage.report(error) }
-    }
-
-    /// Shows the current file in the sidebar's file list, wherever this is asked from: the
-    /// Files panel in place of a search or a plugin's view, every folder above the file open,
-    /// and a request that shows the sidebar and scrolls the list to the file.
-    func revealCurrentFile() {
-        guard let path = selection else { return }
-        deviceDefaults.set(SidebarPanel.files.rawValue, forKey: SidebarPanelSettingKey.panel)
-        searchQuery = ""
-        communityPlugins.shownSidebarViewIdentifier = nil
-        // The file shows in the tree as it is, not among a filter's matches.
-        fileTreeContents.filter.clear()
-        fileTreeContents.revealedFolder = nil
-        var folder = path.parent
-        while !folder.rawValue.isEmpty {
-            expandedFolders.insert(folder)
-            folder = folder.parent
-        }
-        fileRevealRequest = FileRevealRequest(path: path)
     }
 
     func collapseAllFolders() {

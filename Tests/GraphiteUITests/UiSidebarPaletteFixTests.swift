@@ -199,4 +199,19 @@ final class UiSidebarPaletteFixTests: XCTestCase {
 
         XCTAssertNotEqual(workspace.fileRevealRequest, request, "Revealing the same file again is a new request, so the list scrolls again.")
     }
+
+    /// A search result's and a backlink's Reveal in Sidebar show their file, not the open one.
+    func testRevealInSidebarShowsTheFileAskedForNotTheOpenOne() async throws {
+        let vault = try TemporaryVault.make(prefix: "SidebarPaletteVault", files: ["Open.md": "text", "Folder/Listed.md": "text"], for: self).root
+        let workspace = try await openedWorkspace(vault)
+        await workspace.open(try VaultPath("Open.md"))
+        workspace.searchQuery = "text"
+
+        workspace.revealInSidebar(try VaultPath("Folder/Listed.md"))
+
+        XCTAssertEqual(workspace.fileRevealRequest?.path, try VaultPath("Folder/Listed.md"))
+        XCTAssertEqual(workspace.searchQuery, "")
+        XCTAssertEqual(workspace.expandedFolders, [try VaultPath("Folder")])
+        XCTAssertEqual(workspace.selection, try VaultPath("Open.md"), "The open note stays open.")
+    }
 }

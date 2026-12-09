@@ -5,8 +5,8 @@
  * Description: What Settings › Keyboard Shortcuts lists: groups, search, clashes and the system's notes.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 12/11/2026
+ * Version: 0.4
+ * Date: 09/12/2026
  */
 import XCTest
 import GraphiteCore
@@ -115,8 +115,8 @@ final class KeyboardShortcutsPageContentTests: XCTestCase {
 
         let macRows = content(platform: .macOS).sections(matching: "").flatMap(\.rows).map(\.id)
         let iPadRows = content(platform: .iPadOS).sections(matching: "").flatMap(\.rows).map(\.id)
-        XCTAssertFalse(macRows.contains(GraphiteCommand.followLink.identifier), "The Mac follows links with a click.")
-        XCTAssertTrue(iPadRows.contains(GraphiteCommand.followLink.identifier))
+        XCTAssertTrue(macRows.contains(GraphiteCommand.followLink.identifier) && iPadRows.contains(GraphiteCommand.followLink.identifier))
+        XCTAssertFalse(macRows.contains(GraphiteCommand.openSettings.identifier), "Settings' ⌘, belongs to the Mac's app menu.")
         XCTAssertTrue(iPadRows.contains(GraphiteCommand.openSettings.identifier))
     }
 }

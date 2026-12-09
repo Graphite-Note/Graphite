@@ -103,7 +103,7 @@ struct CanvasPane: View {
                 workspace.viewedImage = path
             }, editDrawing: nil, tabOpening: workspace.pictureTabOpening),
             pluginHost: workspace.communityPlugins.hostWhilePluginsAreOn,
-            pluginsTurnOnOffer: workspace.communityPlugins.turnOnOfferWhilePluginsAreOff)
+            pluginsTurnOnOffer: workspace.communityPlugins.turnOnOfferWhilePluginsAreOff, fileMenuActions: workspace.listedFileMenuActions)
     }
 
     /// How Markdown on cards reads: as in reading view, without the properties, which an

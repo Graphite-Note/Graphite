@@ -5,8 +5,8 @@
  * Description: The Mac's note editor: the NSViewRepresentable and its coordinator.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.6
- * Date: 01/12/2026
+ * Version: 0.7
+ * Date: 09/12/2026
  */
 
 #if os(macOS)
@@ -1100,7 +1100,8 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                 sender.tag = finderAction.rawValue
                 textView.performTextFinderAction(sender)
                 return true
-            case .undo, .redo, .attach, .draw, .dismissKeyboard, .followLink, .tableCell, .removeLink, .toggleFold, .key:
+            case .followLink(let placement): return followLinkAtCursor(placement: placement, in: textView)
+            case .undo, .redo, .attach, .draw, .dismissKeyboard, .tableCell, .removeLink, .toggleFold, .key:
                 return false
             case .moveLinesUp: return moveLines(up: true, in: textView)
             case .moveLinesDown: return moveLines(up: false, in: textView)

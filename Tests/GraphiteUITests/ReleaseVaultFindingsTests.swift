@@ -6,8 +6,8 @@
  *              each pinned where the Mac package can reach it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import XCTest
@@ -212,7 +212,7 @@ final class ReleaseVaultFindingsTests: XCTestCase {
             hosting.layoutSubtreeIfNeeded()
             return !context.items(at: CGPoint(x: 100, y: 50)).isEmpty
         }
-        XCTAssertEqual(context.items(at: CGPoint(x: 100, y: 50)).map(\.title), ["Zoom In", "Open in New Tab", "Open to the Right"])
+        XCTAssertEqual(context.items(at: CGPoint(x: 100, y: 50)).map(\.title), ["Zoom In", "Open in New Tab", "Open to the Right", "Copy Image"])
         XCTAssertEqual(context.items(at: CGPoint(x: 300, y: 50)).map(\.title), [], "Beside the picture, the block's menu is its own.")
     }
 

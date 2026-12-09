@@ -34,13 +34,12 @@ struct VaultTagsList: View {
                 // One flat row per tag shown, not disclosure groups (`TagTree.visibleRows`).
                 ForEach(TagTree.visibleRows(of: overview.tagTree(sortedBy: sortOrder), expandedTags: expandedTags)) { row in
                     NestedTagRow(row: row, isExpanded: expandedTags.contains(row.id), toggleExpansion: { toggleExpansion(of: row) },
-                                 search: workspace.searchForTag, showInGraph: showInGraph)
+                                 search: workspace.searchForTag, addToSearch: workspace.addTagToSearch, showInGraph: showInGraph)
                 }
             } else {
                 ForEach(sortOrder.sorted(overview.tagCounts, name: \.tag, count: \.fileCount), id: \.tag) { count in
-                    TagRowLabel(title: count.tag, fileCount: count.fileCount, showInGraph: showInGraph.map { show in { show(count.tag) } }) {
-                        workspace.searchForTag(count.tag)
-                    }
+                    TagRowLabel(title: count.tag, tag: count.tag, fileCount: count.fileCount, showInGraph: showInGraph.map { show in { show(count.tag) } },
+                                addToSearch: { workspace.addTagToSearch(count.tag) }) { workspace.searchForTag(count.tag) }
                     .rowHoverHighlight()
                 }
             }
@@ -72,6 +71,7 @@ private struct NestedTagRow: View {
     let isExpanded: Bool
     let toggleExpansion: () -> Void
     let search: (String) -> Void
+    let addToSearch: (String) -> Void
     let showInGraph: ((String) -> Void)?
 
     private static let indentWidth: CGFloat = 14
@@ -97,7 +97,8 @@ private struct NestedTagRow: View {
                 // An empty slot where a tag with nested tags has its chevron, so names line up.
                 Color.clear.frame(width: Self.chevronWidth, height: 1)
             }
-            TagRowLabel(title: row.name, fileCount: row.fileCount, showInGraph: showInGraph.map { show in { show(row.tag) } }) { search(row.tag) }
+            TagRowLabel(title: row.name, tag: row.tag, fileCount: row.fileCount, showInGraph: showInGraph.map { show in { show(row.tag) } },
+                        addToSearch: { addToSearch(row.tag) }) { search(row.tag) }
         }
         .padding(.leading, CGFloat(row.depth) * Self.indentWidth)
         .rowHoverHighlight()
@@ -106,9 +107,12 @@ private struct NestedTagRow: View {
 
 private struct TagRowLabel: View {
     let title: String
+    /// The whole tag, its parents included, which `title` shows only the last part of in the nested view.
+    let tag: String
     let fileCount: Int
     /// Opens the graph filtered to the tag; nil while the graph is off.
     let showInGraph: (() -> Void)?
+    let addToSearch: () -> Void
     let search: () -> Void
 
     var body: some View {
@@ -122,9 +126,6 @@ private struct TagRowLabel: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint("Searches for notes with this tag")
-        .contextMenu {
-            Button("Search for Tag", systemImage: "magnifyingglass", action: search)
-            if let showInGraph { Button("Show in Graph", systemImage: "point.3.connected.trianglepath.dotted", action: showInGraph) }
-        }
+        .contextMenu { TagMenuItems(tag: tag, search: search, addToSearch: addToSearch, showInGraph: showInGraph) }
     }
 }

@@ -228,6 +228,7 @@ struct NoteLinksInspector: View {
             }
             .buttonStyle(.borderless)
             .tint(.primary)
+            .contextMenu { FileOpenMenuItems(actions: workspace.listedFileMenuActions(for: group.path)) }
             ForEach(group.matches, id: \.self) { match in
                 HStack(alignment: .top, spacing: 6) {
                     Button { jump { Task { await workspace.open(group.path, at: match) } } } label: {
@@ -273,8 +274,10 @@ struct NoteLinksInspector: View {
     @ViewBuilder private func outgoingLinkRow(_ link: OutgoingLink) -> some View {
         if let location = link.externalLocation {
             Link(link.target, destination: location)
+                .contextMenu { Button("Copy Link", systemImage: "doc.on.doc") { Pasteboard.copy(location.absoluteString) } }
         } else {
             Button(link.target) { jump { Task { await workspace.follow(link.target, from: session.path, isWiki: link.isWiki) } } }
+                .contextMenu { workspace.noteLinkMenuItems(target: link.target, isWiki: link.isWiki, source: session.path) }
         }
     }
 
@@ -354,6 +357,11 @@ struct NoteLinksInspector: View {
                         if horizontalSizeClass == .compact { dismiss() }
                     }
                     .rowHoverHighlight()
+                    .contextMenu {
+                        TagMenuItems(tag: tag, search: { workspace.searchForTagAndShowResults(tag) },
+                                     addToSearch: { workspace.addTagToSearch(tag); workspace.searchResultsRevealRequest += 1 },
+                                     showInGraph: workspace.preferences.isEnabled(.graph) ? { workspace.showGraph(filteredBy: "tag:#" + tag) } : nil)
+                    }
                 }
             }
         case .graph, .map:

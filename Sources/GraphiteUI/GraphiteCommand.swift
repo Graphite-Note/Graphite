@@ -6,8 +6,8 @@
  *              where its shortcut is listened for.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.14
- * Date: 07/12/2026
+ * Version: 0.15
+ * Date: 09/12/2026
  */
 import Foundation
 import GraphiteCore
@@ -134,7 +134,7 @@ enum GraphiteCommand: String, CaseIterable {
     var macMenuTitles: [String] { descriptor.macMenuTitles }
 
     /// Whether the command exists on `platform`: Settings' ⌘, belongs to the Mac's app menu,
-    /// and the Mac follows links with a click and has no Pencil drawings.
+    /// and the Mac has no Pencil drawings.
     func isAvailable(on platform: ShortcutPlatform) -> Bool {
         switch platform {
         case .iPadOS: !Self.macOnlyCommands.contains(self)
@@ -142,7 +142,7 @@ enum GraphiteCommand: String, CaseIterable {
         }
     }
 
-    private static let iPadOnlyCommands: Set<GraphiteCommand> = [.openSettings, .followLink, .openLinkInNewTab, .openLinkOnOtherSide, .insertDrawing]
+    private static let iPadOnlyCommands: Set<GraphiteCommand> = [.openSettings, .insertDrawing]
     /// The iPad marks a PDF's text from its selection menu and has no markup row, finds in a PDF with the system's find bar,
     /// and has no Finder.
     private static let macOnlyCommands: Set<GraphiteCommand> = [.toggleMarkupToolbar, .highlightPDFText, .underlinePDFText, .strikethroughPDFText,

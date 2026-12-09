@@ -6,8 +6,8 @@
  *              zooms into it or edits the drawing, and its menu and hover buttons open it in a tab.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 17/11/2026
+ * Version: 0.3
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -149,9 +149,7 @@ struct EmbeddedImageView: View {
         ForEach(offeredCommands, id: \.self) { command in
             Button(command.title(otherSideTitle: otherSideTitle), systemImage: command.systemImage) { perform(command) }
         }
-        #if canImport(UIKit)
         Button("Copy Image", systemImage: "doc.on.doc") { copyImage() }
-        #endif
     }
 
     /// The picture's commands for its menu: zooming where it zooms, tabs where it has them.
@@ -180,18 +178,16 @@ struct EmbeddedImageView: View {
         tabbedPicture.opening.open(tabbedPicture.path, placement)
     }
 
-    #if canImport(UIKit)
     /// Copies the image as shown, so it can be pasted into another note or app.
     private func copyImage() {
         switch imageSource {
         case .decoded(let decodedImage):
-            UIPasteboard.general.image = UIImage(cgImage: decodedImage)
+            Pasteboard.copy(decodedImage)
         case .encoded(let imageData):
             guard let image = decodedImages.image(for: imageData) else { return }
-            UIPasteboard.general.image = image
+            Pasteboard.copy(image)
         }
     }
-    #endif
 
     /// The pixels shown, when they were given decoded.
     private var shownDecodedImage: CGImage? {
