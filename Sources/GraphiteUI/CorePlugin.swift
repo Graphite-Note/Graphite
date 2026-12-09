@@ -6,8 +6,8 @@
  *              defaults and symbols.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.4
- * Date: 26/11/2026
+ * Version: 0.5
+ * Date: 09/12/2026
  */
 
 import Foundation
@@ -123,7 +123,7 @@ enum CorePlugin: String, CaseIterable, Identifiable, Codable {
         case .outgoingLinks: "arrow.up.right"
         case .outline: "list.bullet.indent"
         case .properties: "list.bullet.rectangle"
-        case .tags: "number"
+        case .tags: "tag"
         case .wordCount: "textformat.123"
         case .colors: "paintpalette"
         case .drawings: "pencil.tip.crop.circle"

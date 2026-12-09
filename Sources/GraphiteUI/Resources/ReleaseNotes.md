@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-09 18:05
+
+- Changed [iPad]: The button that shows a note's links and outline is called Inspector, as on the Mac.
+- Changed: The Properties panel and the inspector's Tags have the same symbols on the Mac, the iPad and the iPhone.
+
 ### 2026-12-09 17:53
 
 - Added [Mac]: Read Aloud's player has a button to go back or forward a section, or a page in a PDF, and the Tools menu has Read Aloud's Play, Pause, Stop and skips.

@@ -111,7 +111,8 @@ struct DocumentsToolbarNewAndGraphButtons: ToolbarContent {
 }
 
 /// The note's toolbar button that shows or hides its links and outline beside it. The Mac calls that panel the
-/// inspector, as Pages and Xcode do, and its tooltip says what a click does; the iPad keeps "Sidebar".
+/// inspector, as Pages and Xcode do, and the iPad uses the same name: its window bar already has a Sidebar button for the
+/// left sidebar.
 struct LinksInspectorToolbarButton: View {
     @Binding var isShown: Bool
 
@@ -120,11 +121,7 @@ struct LinksInspectorToolbarButton: View {
             .help(Self.help(isShown: isShown), command: .toggleRightSidebar)
     }
 
-    #if os(macOS)
     static let title = "Inspector"
-    #else
-    static let title = "Sidebar"
-    #endif
 
     static func help(isShown: Bool) -> String { isShown ? "Hide Inspector" : "Show Inspector" }
 }

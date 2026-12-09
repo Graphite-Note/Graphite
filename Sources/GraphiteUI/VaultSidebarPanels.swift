@@ -33,7 +33,9 @@ enum SidebarPanel: String, CaseIterable, Identifiable {
         switch self {
         case .files: "folder"
         case .tags: "tag"
-        case .properties: "list.bullet.rectangle"
+        // A plain list on every platform: a list in a rectangle read as a document beside the Files symbol (iPhone reviews
+        // of 2026-12-02 and 2026-12-03), and the Mac and the iPad show the same symbols side by side.
+        case .properties: "list.bullet"
         case .bookmarks: "bookmark"
         case .calendar: "calendar"
         }

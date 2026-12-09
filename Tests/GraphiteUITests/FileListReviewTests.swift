@@ -6,8 +6,8 @@
  *              the property values of the Properties tab, the labelled tabs and the search field's clear button.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 03/12/2026
+ * Version: 0.3
+ * Date: 09/12/2026
  */
 
 import XCTest
@@ -144,8 +144,7 @@ final class FileListReviewTests: XCTestCase {
         XCTAssertEqual(SidebarPanel.calendar.phoneTabShortTitle, "Daily")
         XCTAssertEqual(SidebarPanel.properties.phoneTabTitle, "Properties")
         XCTAssertEqual(SidebarPanel.properties.phoneTabShortTitle, "Properties")
-        XCTAssertEqual(SidebarPanel.properties.phoneTabSystemImage, "list.bullet")
-        XCTAssertEqual(SidebarPanel.files.phoneTabSystemImage, SidebarPanel.files.systemImage)
+        XCTAssertEqual(SidebarPanel.properties.systemImage, "list.bullet", "The same plain list on every platform.")
     }
 
     /// Found in the review of 2026-12-03: Daily Notes' ••• menu had only Today, Tags' and Properties' only a sort order, so

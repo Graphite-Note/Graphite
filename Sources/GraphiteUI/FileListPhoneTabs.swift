@@ -7,8 +7,8 @@
  *              where the names do not fit, and each offers the Large Content Viewer.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 03/12/2026
+ * Version: 0.3
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -31,7 +31,7 @@ struct FileListPhoneTab<Choice: Hashable>: Identifiable {
 
     /// The tab of one of Graphite's panels, with the phone's name, short name and symbol for it.
     init(choice: Choice, panel: SidebarPanel) {
-        self.init(choice: choice, title: panel.phoneTabTitle, shortTitle: panel.phoneTabShortTitle, systemImage: panel.phoneTabSystemImage)
+        self.init(choice: choice, title: panel.phoneTabTitle, shortTitle: panel.phoneTabShortTitle, systemImage: panel.systemImage)
     }
 }
 
@@ -41,11 +41,6 @@ extension SidebarPanel {
 
     /// The name under the tab's icon where the full name does not fit.
     var phoneTabShortTitle: String { self == .calendar ? "Daily" : phoneTabTitle }
-
-    /// The phone's tab symbols. Properties takes a plain list: its shared symbol (a list in a rectangle) read as a document
-    /// beside the Files tab, and the box tried after it read as an archive, which Properties is not (iPhone reviews of
-    /// 2026-12-02 and 2026-12-03).
-    var phoneTabSystemImage: String { self == .properties ? "list.bullet" : systemImage }
 }
 
 /// How the tabs share the row: the tabs are as wide as each other, at least a touch target each.

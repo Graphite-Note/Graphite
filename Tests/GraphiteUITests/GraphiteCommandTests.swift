@@ -153,9 +153,7 @@ final class GraphiteCommandTests: XCTestCase {
         XCTAssertFalse(others.contains { command in symbols(command).contains("⌃⌘S") || symbols(command).contains("⌥⌘I") })
         XCTAssertEqual(GraphiteCommand.toggleLeftSidebar.macMenuTitles, ["Show Sidebar", "Hide Sidebar"])
         XCTAssertEqual(GraphiteCommand.toggleRightSidebar.macMenuTitles, ["Show Inspector", "Hide Inspector"])
-        #if os(macOS)
-        XCTAssertEqual(LinksInspectorToolbarButton.title, "Inspector")
-        #endif
+        XCTAssertEqual(LinksInspectorToolbarButton.title, "Inspector", "The same name on the Mac and the iPad.")
         XCTAssertEqual(LinksInspectorToolbarButton.help(isShown: false), "Show Inspector")
         XCTAssertEqual(LinksInspectorToolbarButton.help(isShown: true), "Hide Inspector")
     }

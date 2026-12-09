@@ -111,6 +111,7 @@ The embed's poster has Play in the middle and a bar: the name, the state, Downlo
 - **Package tests, passing on the Mac:** `NoteViewModeControlTests`, `ViewSwitchingMacTests` (renamed `testTheReadingViewKeepsTheToolbarsMoreViewControlAndInspectorItems`). The full Mac package suite ran on 2026-12-07 with both changes: 6,201 tests, 33 skipped, 1 failure, a timing budget of `ViewSwitchingMacTests` (a Library switch 3.8 s against 3 s) at a load average of 64 to 70, which passed when run again with 51 related tests (Read Aloud, speech, dictation, audio and media left out).
 - **Checked by hand on the Mac** (the Debug copy of the section below): each view chosen from the toolbar, the pill following, the control kept in view at 900 points.
 - **Not checked:** a phone held sideways, and the iPad and iPhone, whose control is unchanged.
+- **Compared on 2026-12-09** (the section's second item), in the code of the three platforms. The inspector's button is Inspector on the iPad as on the Mac, the Properties panel takes a plain list symbol everywhere and the inspector's Tags tab the sidebar's tag symbol: `FileListReviewTests.testThePhoneNamesItsTabsAndGivesPropertiesAListSymbol`, `GraphiteCommandTests`. The differences left are listed in section 12 (issue #365), among them a canvas that cannot be arranged on the Mac. Not checked on an iPad or an iPhone.
 
 ## The Mac's window at ordinary sizes: 2026-12-07
 
