@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-09 17:37
+
+- Changed: A bookmark, a template, a canvas group's name and a connection's label are renamed where they are shown, instead of in an alert.
+- Changed [Mac]: The quick switcher, the command palette and the template picker close when their window goes behind another, as Open Quickly does in Xcode.
+
 ### 2026-12-09 16:51
 
 - Changed [Mac]: In the library a click selects a folder or a file and a double-click opens it, as in Finder.

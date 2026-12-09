@@ -6,8 +6,8 @@
  *              matches, drawn over the document and beside a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.16
- * Date: 04/12/2026
+ * Version: 0.17
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -367,6 +367,9 @@ struct PaletteOverlay<Palette: View>: View {
     let close: () -> Void
     @ViewBuilder let palette: Palette
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #if os(macOS)
+    @Environment(\.controlActiveState) private var windowState
+    #endif
     @State private var availableHeight: CGFloat?
 
     private var isCompactWidth: Bool { horizontalSizeClass == .compact }
@@ -385,8 +388,25 @@ struct PaletteOverlay<Palette: View>: View {
         .environment(\.paletteAvailableHeight, availableHeight)
         // A phone's palette grows from the keyboard's edge, with the keyboard; the spring comes from the window's change of palette.
         .transition(isCompactWidth ? .opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)) : .opacity)
+        #if os(macOS)
+        // Settings, another window or another app taken to the front closes the palette, as Xcode's Open Quickly closes:
+        // left open, its window came back with the field's keyboard gone, so Escape no longer closed it.
+        .onChange(of: windowState) { previousState, state in
+            if PaletteOverlayWindow.closesPalette(windowWas: previousState, windowIs: state) { close() }
+        }
+        #endif
     }
 }
+
+#if os(macOS)
+/// When a palette's window leaves the front. Pure values.
+enum PaletteOverlayWindow {
+    /// True when the window was the key window and is no longer: another of the app's windows or another app took the keys.
+    static func closesPalette(windowWas previousState: ControlActiveState, windowIs state: ControlActiveState) -> Bool {
+        previousState == .key && state != .key
+    }
+}
+#endif
 
 extension EnvironmentValues {
     /// The height a palette's overlay has above the keyboard, nil outside an overlay or before it is measured.

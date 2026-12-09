@@ -5,8 +5,8 @@
  * Description: An open canvas: its file, edits, undo, autosave, conflicts and what the board shows.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.7
- * Date: 05/12/2026
+ * Version: 0.8
+ * Date: 09/12/2026
  */
 
 import Foundation
@@ -42,7 +42,7 @@ enum CanvasPreferenceKey {
     static let snapsToObjects = "GraphiteCanvasSnapsToObjects"
 }
 
-/// Something of a canvas whose name is asked for in a small sheet.
+/// Something of a canvas whose name is asked for: a label typed on the board, or a web address in a small alert.
 enum CanvasNameRequest: Identifiable, Equatable {
     case groupLabel(nodeIdentifier: String)
     case edgeLabel(edgeIdentifier: String)

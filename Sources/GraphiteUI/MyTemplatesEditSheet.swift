@@ -1,15 +1,27 @@
+/**
+ * File: MyTemplatesEditSheet.swift
+ * --------------------------------
+ * Layer: UI
+ * Description: Edit for My Templates: reorder, rename in the template's row, hide from or show in the New Notebook
+ *              sheet, and delete.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 09/12/2026
+ */
+
 import SwiftUI
 import GraphiteCore
 import GraphiteApple
 
-/// Edit for My Templates: drag to reorder, rename, hide from or show in the New Notebook sheet,
+/// Edit for My Templates: drag to reorder, rename in the row, hide from or show in the New Notebook sheet,
 /// and delete. Hiding keeps the template's file; Delete removes it after a question.
 struct MyTemplatesEditSheet: View {
     let model: MyTemplatesModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.displayScale) private var displayScale
-    @State private var renaming: MyPaperTemplateList.Template?
-    @State private var newName = ""
+    /// The template whose name is a field in its row.
+    @State private var renamingIdentifier: MyPaperTemplateList.Template.ID?
     @State private var deleting: MyPaperTemplateList.Template?
 
     var body: some View {
@@ -35,11 +47,6 @@ struct MyTemplatesEditSheet: View {
         #if os(macOS)
         .frame(minWidth: 420, minHeight: 440)
         #endif
-        .alert("Rename Template", isPresented: isRenaming, presenting: renaming) { template in
-            TextField("Name", text: $newName)
-            Button("Rename") { rename(template) }.disabled(FileNameRules.problem(with: trimmedNewName, isNote: false) != nil)
-            Button("Cancel", role: .cancel) {}
-        }
         .confirmationDialog("Delete “\(deleting?.name ?? "")”?", isPresented: isDeleting, titleVisibility: .visible, presenting: deleting) { template in
             Button("Delete", role: .destructive) { model.delete(template) }
             Button("Cancel", role: .cancel) {}
@@ -53,10 +60,7 @@ struct MyTemplatesEditSheet: View {
         return HStack(spacing: 12) {
             NotebookPaperPicture(picture: preview?.image, pageSize: preview?.pageSize ?? CGSize(width: 595, height: 842), displayScale: displayScale)
                 .frame(width: 44, height: 62)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(template.name).lineLimit(2)
-                if template.isHidden { Text("Hidden").font(.caption).foregroundStyle(.secondary) }
-            }
+            nameColumn(template)
             Spacer(minLength: 8)
             Button(template.isHidden ? "Show" : "Hide", systemImage: template.isHidden ? "eye" : "eye.slash") {
                 model.setHidden(!template.isHidden, template: template)
@@ -65,10 +69,7 @@ struct MyTemplatesEditSheet: View {
             .help(template.isHidden ? "Show" : "Hide")
             .buttonStyle(.borderless)
             Menu {
-                Button("Rename…", systemImage: "pencil") {
-                    newName = template.name
-                    renaming = template
-                }
+                Button("Rename…", systemImage: "pencil") { renamingIdentifier = template.id }
                 Button("Delete", systemImage: "trash", role: .destructive) { deleting = template }
             } label: {
                 Label("More", systemImage: "ellipsis.circle")
@@ -77,28 +78,33 @@ struct MyTemplatesEditSheet: View {
             .help("More")
         }
         .task { model.requestPreview(of: template.fileName) }
-        .accessibilityElement(children: .combine)
+        // While renamed, the field is reached on its own.
+        .accessibilityElement(children: renamingIdentifier == template.id ? .contain : .combine)
         .accessibilityActions {
-            Button("Rename") {
-                newName = template.name
-                renaming = template
-            }
+            Button("Rename") { renamingIdentifier = template.id }
             Button(template.isHidden ? "Show" : "Hide") { model.setHidden(!template.isHidden, template: template) }
             Button("Delete") { deleting = template }
         }
     }
 
-    private var trimmedNewName: String { newName.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    private var isRenaming: Binding<Bool> {
-        Binding(get: { renaming != nil }, set: { isShown in if !isShown { renaming = nil } })
+    /// The template's name, a field while it is renamed, and whether it is hidden.
+    private func nameColumn(_ template: MyPaperTemplateList.Template) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if renamingIdentifier == template.id {
+                InPlaceNameField(initialText: template.name, problem: { typed in
+                    FileNameRules.problem(with: typed.trimmingCharacters(in: .whitespacesAndNewlines), isNote: false)
+                }, rename: { typed in
+                    renamingIdentifier = nil
+                    model.rename(template, to: typed.trimmingCharacters(in: .whitespacesAndNewlines))
+                }, cancel: { renamingIdentifier = nil })
+            } else {
+                Text(template.name).lineLimit(2)
+            }
+            if template.isHidden { Text("Hidden").font(.caption).foregroundStyle(.secondary) }
+        }
     }
 
     private var isDeleting: Binding<Bool> {
         Binding(get: { deleting != nil }, set: { isShown in if !isShown { deleting = nil } })
-    }
-
-    private func rename(_ template: MyPaperTemplateList.Template) {
-        model.rename(template, to: trimmedNewName)
     }
 }

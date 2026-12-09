@@ -6,7 +6,7 @@
  *              More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.19
+ * Version: 0.20
  * Date: 09/12/2026
  */
 
@@ -43,19 +43,7 @@ struct CanvasPane: View {
     var body: some View {
         VStack(spacing: 0) {
             banner
-            if let cardEnvironment {
-                CanvasBoardHost(session: session, environment: cardEnvironment)
-                    .overlay(alignment: .topTrailing) { CanvasZoomControls(session: session).padding(12) }
-                    .overlay(alignment: .bottom) {
-                        if session.isWriting { CanvasAddBar(session: session, chooseFile: { kind in filePicker = kind }).padding(.bottom, 16) }
-                    }
-                    .overlay {
-                        if session.isWriting {
-                            CanvasSelectionBarPlacement(session: session, shortcuts: CanvasSelectionShortcuts(workspace.keyboardShortcuts),
-                                                        open: { path in open(path) })
-                        }
-                    }
-            }
+            if let cardEnvironment { board(cardEnvironment) }
         }
         #if canImport(UIKit)
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -82,6 +70,22 @@ struct CanvasPane: View {
     }
 
     // MARK: What the cards need
+
+    /// The board, with its zoom controls, the bars of the Write mode and the field of a label typed where it is drawn.
+    private func board(_ cardEnvironment: CanvasCardEnvironment) -> some View {
+        CanvasBoardHost(session: session, environment: cardEnvironment)
+            .overlay(alignment: .topTrailing) { CanvasZoomControls(session: session).padding(12) }
+            .overlay(alignment: .bottom) {
+                if session.isWriting { CanvasAddBar(session: session, chooseFile: { kind in filePicker = kind }).padding(.bottom, 16) }
+            }
+            .overlay {
+                if session.isWriting {
+                    CanvasSelectionBarPlacement(session: session, shortcuts: CanvasSelectionShortcuts(workspace.keyboardShortcuts),
+                                                open: { path in open(path) })
+                }
+            }
+            .overlay { CanvasLabelField(session: session) }
+    }
 
     private var cardEnvironment: CanvasCardEnvironment? {
         guard let root = workspace.folderAccess?.root, let index = workspace.index else { return nil }
@@ -507,63 +511,29 @@ private struct CanvasColorChooser: View {
 
 // MARK: Names and files
 
-/// Asks for a group's name, a connection's label, or a web address, in a small alert.
+/// Asks for a new link card's web address in a small alert; a group's name and a connection's label are typed on the
+/// board (`CanvasLabelField`).
 private struct CanvasNameRequestAlert: ViewModifier {
     let session: CanvasSession
     @State private var text = ""
 
     func body(content: Content) -> some View {
-        let request = session.nameRequest
         content
-            .alert(title(for: request), isPresented: Binding(get: { session.nameRequest != nil }, set: { isPresented in if !isPresented { session.nameRequest = nil } }),
-                   presenting: request) { request in
-                TextField(prompt(for: request), text: $text)
+            .alert("Add Web Link", isPresented: Binding(get: { session.nameRequest == .webAddress }, set: { isPresented in
+                if !isPresented, session.nameRequest == .webAddress { session.nameRequest = nil }
+            })) {
+                TextField("https://…", text: $text)
                     #if canImport(UIKit)
-                    .textInputAutocapitalization(request == .webAddress ? .never : .sentences)
-                    .keyboardType(request == .webAddress ? .URL : .default)
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(.URL)
                     #endif
-                    .autocorrectionDisabled(request == .webAddress)
-                Button(request == .webAddress ? "Add" : "Done") { apply(text, to: request) }
+                    .autocorrectionDisabled()
+                Button("Add") { session.addLinkCard(address: text) }
                 Button("Cancel", role: .cancel) {}
             }
-            .onChange(of: request) { _, newRequest in
-                guard let newRequest else { return }
-                text = currentText(for: newRequest)
+            .onChange(of: session.nameRequest) { _, newRequest in
+                if newRequest == .webAddress { text = "" }
             }
-    }
-
-    private func title(for request: CanvasNameRequest?) -> String {
-        switch request {
-        case .groupLabel: "Group Name"
-        case .edgeLabel: "Connection Label"
-        case .webAddress, nil: "Add Web Link"
-        }
-    }
-
-    private func prompt(for request: CanvasNameRequest) -> String {
-        switch request {
-        case .groupLabel: "Name"
-        case .edgeLabel: "Label"
-        case .webAddress: "https://…"
-        }
-    }
-
-    private func currentText(for request: CanvasNameRequest) -> String {
-        switch request {
-        case .groupLabel(let nodeIdentifier):
-            if case .group(let label, _, _)? = session.file.node(withIdentifier: nodeIdentifier)?.content { return label ?? "" }
-            return ""
-        case .edgeLabel(let edgeIdentifier): return session.file.edge(withIdentifier: edgeIdentifier)?.label ?? ""
-        case .webAddress: return ""
-        }
-    }
-
-    private func apply(_ text: String, to request: CanvasNameRequest) {
-        switch request {
-        case .groupLabel(let nodeIdentifier): session.setGroupLabel(text, nodeIdentifier: nodeIdentifier)
-        case .edgeLabel(let edgeIdentifier): session.setEdgeLabel(text, edgeIdentifier: edgeIdentifier)
-        case .webAddress: session.addLinkCard(address: text)
-        }
     }
 }
 

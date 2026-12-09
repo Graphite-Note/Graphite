@@ -4,6 +4,14 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-09.
 
+## Renaming in place, and palettes that close with their window: 2026-12-09
+
+[Mac-UX-todo.md](Mac-UX-todo.md) section 9 (issue #357). A bookmark, a template, a canvas group's name and a connection's label are renamed where they are shown, with no alert, on every platform. On the Mac a palette closes when its window stops being the key window.
+
+- **Automated tests, passing on macOS:** `InPlaceNameFieldMacTests` (4), `RenameInPlaceMacTests` (2: a bookmark renamed in its drawn row and saved, a canvas group named on the board and Escape keeping its name), `PaletteOverlayWindowMacTests` (2, the rule), and the full Mac package suite.
+- **Checked in a Debug copy of the Mac app** with a demo vault: the Bookmarks view and a canvas with a named group and a labelled connection.
+- **Not checked:** a palette closing when Settings opens, the right-click Rename… of a bookmark and a template by hand, naming on the canvas in the running app, and the iPad and the iPhone.
+
 ## Library mode with a pointer and a keyboard: 2026-12-09
 
 [Mac-UX-todo.md](Mac-UX-todo.md) section 8 (issue #356), its two items. On the Mac a click highlights a library tile and a double-click opens it. The grid answers the arrow keys, Return (rename in place), ⌘↓, ⌘↑, Escape and type-select, and the File menu's Move to Trash (⌘⌫, with Undo), Duplicate and Rename… act on the highlight. The library's header row moves into the window's toolbar.

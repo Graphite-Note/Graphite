@@ -2,7 +2,7 @@
 
 Created: 2026-12-07.
 
-Status: 2026-12-07, review done (a Debug copy of main 945ecad6 under its own bundle identifier, a made-up vault of seven notes, a PDF, a base, a canvas and a picture, driven with the mouse and the keyboard, plus a read of the Mac code). Sections 1 and 2 built 2026-12-07, section 3 on 2026-12-09. Sections 4 to 8 built and checked 2026-12-09. The sections are ordered by how often each fault is met and how much it costs, the most annoying first.
+Status: 2026-12-07, review done (a Debug copy of main 945ecad6 under its own bundle identifier, a made-up vault of seven notes, a PDF, a base, a canvas and a picture, driven with the mouse and the keyboard, plus a read of the Mac code). Sections 1 and 2 built 2026-12-07, section 3 on 2026-12-09. Sections 4 to 8 built and checked 2026-12-09, section 9 built the same day with its first item still to be checked in the app. The sections are ordered by how often each fault is met and how much it costs, the most annoying first.
 
 ## Request
 
@@ -130,7 +130,9 @@ Issue: [#356](https://github.com/Graphite-Note/Graphite/issues/356)
 Issue: [#357](https://github.com/Graphite-Note/Graphite/issues/357)
 
 - [ ] With the quick switcher open, opening Settings (⌘,) and coming back leaves the switcher on screen with no keyboard focus: Escape no longer closes it, only a click outside does. The switcher closes when its window stops being key, or gets its field's focus back when the window becomes key again.
-- [ ] Renaming a bookmark, a canvas label or a template opens an alert with a text field (`VaultSidebarPanels`, `CanvasPane`, `MyTemplatesEditSheet`). Each is renamed in place, in its row or on the canvas, as files are.
+  Built 2026-12-09, not yet checked in the app: on the Mac a palette (the quick switcher, the command palette, the template picker) closes when its window stops being the key window, as Xcode's Open Quickly does (`PaletteOverlay`, `PaletteOverlayWindow.closesPalette`). Test: `PaletteOverlayWindowMacTests` (the rule only: a test window's state is AppKit's and is not set through the environment). Left to check by hand: ⌘O, then ⌘, and back, with the app in front.
+- [x] Renaming a bookmark, a canvas label or a template opens an alert with a text field (`VaultSidebarPanels`, `CanvasPane`, `MyTemplatesEditSheet`). Each is renamed in place, in its row or on the canvas, as files are.
+  Done 2026-12-09: one field renames in place (`InPlaceNameField`): it takes the keyboard with the name selected, Return keeps the name typed, Escape the old one, a click elsewhere keeps a usable name, and a name that cannot be used says why under it. A bookmark's or a bookmark group's Rename… puts it in the bookmark's row (an empty name still shows the note, folder or search itself), a template's Rename… in its row of My Templates, and a group's name or a connection's label is typed on the board where it is drawn (`CanvasLabelField`, placed by `CanvasLabelFieldPlace`). Adding a web link keeps its alert, and New Bookmark Group too. The same on the iPad and the iPhone. Tests: `InPlaceNameFieldMacTests` (Return, Escape, a refused name, the field's place over a group), `RenameInPlaceMacTests` (a bookmark renamed in its row of the Bookmarks view and saved to `bookmarks.json`, a canvas group named on the board and Escape keeping its name, each drawn in a window with keys sent through it). Checked in the Mac copy: the Bookmarks view and a canvas with a named group and a labelled connection draw as before. Not checked by hand: the right-click Rename… of a bookmark and a template, and naming on the canvas in the running app, which needs its window in front.
 
 ## 10. iOS patterns left on the Mac
 

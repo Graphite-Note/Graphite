@@ -5,7 +5,7 @@
  * Description: What the left sidebar lists, as the tabs of Obsidian's left sidebar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.12
+ * Version: 0.13
  * Date: 09/12/2026
  */
 
@@ -131,7 +131,7 @@ final class VaultOverviewModel {
     /// The property whose Rename alert is shown.
     var renamedProperty: PropertySummary?
     var newPropertyName = ""
-    /// The bookmark whose Rename alert is shown, and whether New Group's is.
+    /// The bookmark whose name is a field in its row, and whether New Group's alert is shown.
     var renamedBookmark: Bookmark?
     var newBookmarkTitle = ""
     var isCreatingBookmarkGroup = false
@@ -271,21 +271,10 @@ private struct VaultPropertyRow: View {
 // MARK: Bookmarks
 
 extension View {
-    /// Rename for a bookmark and New Group, shared with Obsidian's Bookmarks.
+    /// New Group, shared with Obsidian's Bookmarks; a bookmark is renamed in its row (`BookmarkNameField`).
     func bookmarkAlerts(_ overview: VaultOverviewModel, workspace: WorkspaceModel) -> some View {
         let title = Binding(get: { overview.newBookmarkTitle }, set: { title in overview.newBookmarkTitle = title })
-        return alert("Rename Bookmark", isPresented: Binding(get: { overview.renamedBookmark != nil }, set: { isPresented in if !isPresented { overview.renamedBookmark = nil } })) {
-            TextField("Name", text: title)
-            Button("Cancel", role: .cancel) {}
-            Button("Rename") {
-                guard let bookmark = overview.renamedBookmark else { return }
-                let newTitle = overview.newBookmarkTitle
-                Task { await workspace.renameBookmark(bookmark, to: newTitle) }
-            }
-        } message: {
-            Text("Leave the name empty to show the note, folder, or search itself.")
-        }
-        .alert("New Bookmark Group", isPresented: Binding(get: { overview.isCreatingBookmarkGroup }, set: { isPresented in overview.isCreatingBookmarkGroup = isPresented })) {
+        return alert("New Bookmark Group", isPresented: Binding(get: { overview.isCreatingBookmarkGroup }, set: { isPresented in overview.isCreatingBookmarkGroup = isPresented })) {
             TextField("Name", text: title)
             Button("Cancel", role: .cancel) {}
             Button("Create") {
@@ -329,16 +318,32 @@ private struct BookmarkRows: View {
                 })) {
                     BookmarkRows(bookmarks: bookmark.children, workspace: workspace, overview: overview, expandedGroups: $expandedGroups)
                 } label: {
-                    Label(bookmark.displayTitle, systemImage: "rectangle.stack").lineLimit(1)
-                        .contextMenu { menu(for: bookmark) }
-                        .rowHoverHighlight()
+                    if overview.renamedBookmark == bookmark {
+                        Label { nameField(for: bookmark) } icon: { Image(systemName: "rectangle.stack") }
+                    } else {
+                        Label(bookmark.displayTitle, systemImage: "rectangle.stack").lineLimit(1)
+                            .contextMenu { menu(for: bookmark) }
+                            .rowHoverHighlight()
+                    }
                 }
+            } else if overview.renamedBookmark == bookmark {
+                Label { nameField(for: bookmark) } icon: { Image(systemName: bookmark.sidebarSystemImage) }
             } else {
                 BookmarkRow(bookmark: bookmark, workspace: workspace)
                     .contextMenu { menu(for: bookmark) }
                     .rowHoverHighlight()
             }
         }
+    }
+
+    /// The bookmark's name as a field in its row, as files are renamed in theirs. An empty name shows the note, folder or
+    /// search itself, as Obsidian's Bookmarks do.
+    private func nameField(for bookmark: Bookmark) -> some View {
+        InPlaceNameField(initialText: bookmark.title ?? "", prompt: bookmark.displayTitle, rename: { title in
+            overview.renamedBookmark = nil
+            Task { await workspace.renameBookmark(bookmark, to: title) }
+        }, cancel: { overview.renamedBookmark = nil })
+        .help("Leave the name empty to show the note, folder, or search itself.")
     }
 
     @ViewBuilder private func menu(for bookmark: Bookmark) -> some View {
@@ -351,10 +356,7 @@ private struct BookmarkRows: View {
             OpenInNewWindowButton { Task { await workspace.open(path, placement: .newWindow) } }
             Divider()
         }
-        Button("Rename…", systemImage: "pencil") {
-            overview.newBookmarkTitle = bookmark.title ?? ""
-            overview.renamedBookmark = bookmark
-        }
+        Button("Rename…", systemImage: "pencil") { overview.renamedBookmark = bookmark }
         Button(bookmark.type == "group" ? "Remove Group" : "Remove Bookmark", systemImage: "bookmark.slash", role: .destructive) {
             Task { await workspace.removeBookmark(bookmark) }
         }
@@ -390,7 +392,7 @@ private struct BookmarkRow: View {
                 if let subtitle { Text(subtitle).font(.caption).foregroundStyle(GraphiteChrome.explanatoryText) }
             }
         } icon: {
-            Image(systemName: systemImage)
+            Image(systemName: bookmark.sidebarSystemImage)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -399,13 +401,16 @@ private struct BookmarkRow: View {
         guard bookmark.type == "file" || bookmark.type == "folder" else { return false }
         return bookmark.vaultPath.map { path in !workspace.isInVault(path) } ?? true
     }
+}
 
-    private var systemImage: String {
-        switch bookmark.type {
+private extension Bookmark {
+    /// The symbol the sidebar lists the bookmark with.
+    var sidebarSystemImage: String {
+        switch type {
         case "file":
-            if bookmark.subpath?.contains("^") == true { return "square.dashed" }
-            if bookmark.subpath != nil { return "number" }
-            return bookmark.vaultPath.map { path in DocumentKind(path: path) == .pdf ? "doc.richtext" : "doc.text" } ?? "doc.text"
+            if subpath?.contains("^") == true { return "square.dashed" }
+            if subpath != nil { return "number" }
+            return vaultPath.map { path in DocumentKind(path: path) == .pdf ? "doc.richtext" : "doc.text" } ?? "doc.text"
         case "folder": return "folder"
         case "search": return "magnifyingglass"
         case "url": return "globe"
