@@ -371,14 +371,16 @@
       self.action = action
     }
 
-    @objc func perform(_ sender: Any?) {
+    /// Not `perform(_:)`: `#selector(perform(_:))` names NSObject's `performSelector:`, which AppKit then sent the
+    /// menu item to, and no host item ever ran.
+    @objc func performLinkMenuItem(_ sender: Any?) {
       action()
     }
 
     /// A menu item that keeps its own target alive.
     static func menuItem(for item: TextLinkMenuItem) -> NSMenuItem {
       let target = TextLinkMenuItemTarget(action: item.action)
-      let menuItem = NSMenuItem(title: item.title, action: #selector(perform(_:)), keyEquivalent: "")
+      let menuItem = NSMenuItem(title: item.title, action: #selector(performLinkMenuItem(_:)), keyEquivalent: "")
       menuItem.target = target
       menuItem.representedObject = target
       menuItem.image = NSImage(systemSymbolName: item.systemImage, accessibilityDescription: nil)
