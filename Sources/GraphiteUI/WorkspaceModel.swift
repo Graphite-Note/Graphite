@@ -5,8 +5,8 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.146
- * Date: 08/12/2026
+ * Version: 0.147
+ * Date: 09/12/2026
  */
 
 import Foundation
@@ -89,6 +89,8 @@ final class WorkspaceModel {
     /// The window's file tree, which names new items and renames in its rows when it is on screen
     /// (`requestRename`, `requestNewFolder`, `beginNamingInFileTree`); the sheets stand in when it is not.
     @ObservationIgnored weak var fileTreeNaming: (any FileTreeNaming)?
+    /// The Mac's library on screen, which renames a tile of its folder in place when the tree does not show the item.
+    @ObservationIgnored weak var libraryNaming: (any FileTreeNaming)?
     /// The notebook import running or showing its report: nil until notebooks are imported and again once its report is
     /// closed (`importNotebooks`, `endNotebookImport`), so the import holds nothing while it is not used.
     var notebookImport: NotebookImportSession?

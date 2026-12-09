@@ -5,8 +5,8 @@
  * Description: What the library view reads from and asks of a window.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.17
- * Date: 04/12/2026
+ * Version: 0.18
+ * Date: 09/12/2026
  */
 
 import Foundation
@@ -65,7 +65,14 @@ extension WorkspaceModel {
                        findPictures: { [weak self] query in await self?.vaultPictures(matching: query) ?? [] },
                        deleteItems: { [weak self] paths in Task { await self?.delete(paths) } },
                        duplicateItems: { [weak self] paths in Task { await self?.duplicate(paths) } },
-                       requestMove: { [weak self] paths in self?.fileSheet = .moveItems(paths) })
+                       requestMove: { [weak self] paths in self?.fileSheet = .moveItems(paths) },
+                       renameItem: { [weak self] path, name in Task { await self?.rename(path, to: name) } },
+                       showKeyboardSelection: { [weak self] entries in
+                           guard let self, fileTreeKeyboardSelection != entries else { return }
+                           fileTreeKeyboardSelection = entries
+                       },
+                       attachNaming: { [weak self] naming in self?.registerLibraryNaming(naming) },
+                       detachNaming: { [weak self] naming in self?.unregisterLibraryNaming(naming) })
     }
 
     func libraryEntryPresentation(requestCreation: @escaping (CreationKind, VaultPath) -> Void) -> LibraryEntryPresentation {

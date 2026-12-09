@@ -4,6 +4,14 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-09.
 
+## Library mode with a pointer and a keyboard: 2026-12-09
+
+[Mac-UX-todo.md](Mac-UX-todo.md) section 8 (issue #356), its two items. On the Mac a click highlights a library tile and a double-click opens it. The grid answers the arrow keys, Return (rename in place), ⌘↓, ⌘↑, Escape and type-select, and the File menu's Move to Trash (⌘⌫, with Undo), Duplicate and Rename… act on the highlight. The library's header row moves into the window's toolbar.
+
+- **Automated tests, passing on macOS:** `LibraryGridKeysTests` (5: the arrows' targets, the column count, ⇧ with an arrow, type-select, a highlight that leaves the folder), `LibraryTileClickMacTests` (a click highlights, a double-click opens, sent as AppKit's mouse events), `LibrarySelectionTests`, and the full Mac package suite.
+- **Checked in a Debug copy of the Mac app** with a demo vault: the arrows and ⇧←, Escape, type-select, ⌘↓ and ⌘↑, Return then Escape, Return then a new name (the tile stays highlighted), File › Move to Trash then Edit › Undo, File › Rename… in place, the window's title and Enclosing Folder, and a note's own toolbar once its tab is chosen.
+- **Not checked:** the mouse's click and double-click made by hand (the test sends them), a drop on the toolbar's Enclosing Folder, and ⌘⌫ pressed on the keyboard rather than chosen in the menu.
+
 ## Reported on #220: opening a link elsewhere from the Mac's reading view: 2026-12-09
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-410 (section 18, issue #346). A ⌘-click on a link to a note in the reading view opens a new tab (⌥⌘ the other side, ⇧⌥⌘ a new window), and on the Mac its right-click menu offers Open Link, Open in New Tab, Open to the Right and Open in New Window, the entries of Live Preview's link menu. Entries the reading view's menu adds to a link, a picture's included, now run on the Mac when chosen.

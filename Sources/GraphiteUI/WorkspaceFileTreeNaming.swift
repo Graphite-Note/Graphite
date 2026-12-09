@@ -6,8 +6,8 @@
  *              VSCodium's explorer, else in its sheet; and what a finished name field does.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import Foundation
@@ -24,9 +24,21 @@ extension WorkspaceModel {
         fileTreeNaming = nil
     }
 
+    /// The Mac's library renames its tiles in place; the window's tree, built even while the library hides it, keeps its
+    /// own slot, so the two never take each other's.
+    func registerLibraryNaming(_ naming: any FileTreeNaming) {
+        libraryNaming = naming
+    }
+
+    func unregisterLibraryNaming(_ naming: any FileTreeNaming) {
+        guard libraryNaming === naming else { return }
+        libraryNaming = nil
+    }
+
     /// Renames in the item's row of the file tree, or in the Rename sheet when the tree does not show it.
     func requestRename(_ path: VaultPath) {
         if fileTreeNaming?.beginNaming(.rename(path)) == true { return }
+        if libraryNaming?.beginNaming(.rename(path)) == true { return }
         fileSheet = .rename(path)
     }
 

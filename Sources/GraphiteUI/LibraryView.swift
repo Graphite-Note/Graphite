@@ -14,88 +14,6 @@ import SwiftUI
 import GraphiteCore
 import GraphiteApple
 
-/// What the library shows of the open vault, as values its caller reads from the workspace.
-struct LibraryVault {
-    let source: LibraryModel.Source?
-    /// The vault's name, the root folder's title.
-    let title: String
-    let sortOrder: FileSortOrder
-    /// Changes whenever Graphite or another app may have changed the vault's files.
-    let listingVersion: Int
-    /// Changes known to each folder, as `WorkspaceModel.folderListingVersions` counts them.
-    let folderListingVersions: [VaultPath: Int]
-    let firstCreatedKind: CreationKind
-    let isPluginEnabled: (CorePlugin) -> Bool
-    /// The vault's "Confirm file deletion" and "Deleted files" settings, which deleting the selection follows.
-    let confirmsDeletion: Bool
-    let deletionMethod: DeletionMethod
-    /// The files the index took in last, so their tiles on screen show what was just saved in them.
-    let savedFiles: LibrarySavedFiles
-
-    /// Lists again when the vault, its sort order, or its files change.
-    var reloadKey: String {
-        "\(source?.vaultIdentifier.uuidString ?? "")|\(listingVersion)|\(sortOrder.rawValue)"
-    }
-}
-
-/// The index's latest change and, when it was about named files, which ones: Graphite's own saves
-/// list no folder again, so this is how a tile learns that its file was written.
-struct LibrarySavedFiles: Equatable {
-    let version: Int
-    let paths: Set<VaultPath>?
-}
-
-/// What the library asks the workspace to do.
-struct LibraryActions {
-    /// Opens a chosen file; the caller decides where.
-    let openFile: (VaultPath) -> Void
-    let requestCreation: (CreationKind, VaultPath?) -> Void
-    let openDailyNote: () -> Void
-    let newFolder: (VaultPath) -> Void
-    let importFiles: ([URL], VaultPath) -> Void
-    /// Opens Import from Notion's sheet for a folder.
-    let importFromNotion: (VaultPath) -> Void
-    /// Takes what a drop carries for a folder; see `LibraryDropActions.receive`.
-    let receiveDrop: ([NSItemProvider], VaultPath) -> Bool
-    /// Saves a finished document scan as a new notebook in a folder; nil where the device cannot scan.
-    let saveScannedNotebook: (@MainActor (ScannedDocumentPDF, Date, VaultPath?) async -> Void)?
-    let reportProblem: @MainActor (String) -> Void
-    /// Saves a picture from the photo library or the camera as a file in a folder, and opens it.
-    let savePicture: @MainActor (Data, Date, VaultPath?) async -> Void
-    let canTakePhoto: Bool
-    /// Moves vault items into a folder, as a drop on a folder tile asks.
-    let moveItems: ([VaultPath], VaultPath) -> Void
-    let setSortOrder: (FileSortOrder) -> Void
-    /// Pictures of the vault whose name matches, for a folder's picture; recent ones for an empty query.
-    let findPictures: (String) async -> [VaultPath]
-    /// Deletes the items one by one, as the file tree does; the question was asked already.
-    let deleteItems: ([VaultPath]) -> Void
-    /// Makes a copy of each item beside it.
-    let duplicateItems: ([VaultPath]) -> Void
-    /// Asks which folder the items move to.
-    let requestMove: ([VaultPath]) -> Void
-}
-
-/// How each item is named and marked, and its menu: the file tree's own.
-struct LibraryEntryPresentation {
-    let displayName: (VaultPath) -> String
-    let isBookmarked: (VaultPath) -> Bool
-    let menu: (VaultEntry) -> VaultEntryMenu
-    /// The menu's actions as VoiceOver's custom actions.
-    let accessibilityActions: (VaultEntry) -> [LibraryEntryAction]
-    /// Where a file is on disk, for sharing; nil outside the vault.
-    let fileLocation: (VaultPath) -> URL?
-}
-
-/// One action of an item's menu, as VoiceOver offers it.
-struct LibraryEntryAction: Identifiable {
-    let action: VaultEntryAction
-    let title: String
-    let perform: () -> Void
-
-    var id: VaultEntryAction { action }
-}
-
 /// The vault as the Files app shows a folder: one folder at a time, folders as the system's
 /// folder symbol and files as pictures of their first page.
 struct LibraryView: View {
@@ -103,14 +21,18 @@ struct LibraryView: View {
     let vault: LibraryVault
     let actions: LibraryActions
     let entries: LibraryEntryPresentation
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @Environment(\.libraryWindowActions) private var windowActions
     @State private var isDropTargeted = false
-    @State private var selection = LibrarySelection()
-    @State private var isConfirmingDeletion = false
+    /// The tiles chosen or highlighted, the deletion asked for and the clicks, shared with LibraryViewSelection.swift.
+    @State var selection = LibrarySelection()
+    @State var isConfirmingDeletion = false
     @State private var isBackTargeted = false
     /// How many columns the grid has over a display's fold, nil when no fold runs down it.
     @State private var columnCountOverFold: Int?
+    /// The tile renamed in place, and a count each click on a tile raises so the grid takes the keyboard (the Mac's).
+    @State private var naming = LibraryTileNaming()
+    @State var gridClickCount = 0
 
     @ScaledMetric(relativeTo: .subheadline) private var textScale: CGFloat = 1
 
@@ -130,9 +52,17 @@ struct LibraryView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if selection.isSelecting { selectionHeader } else { header }
+            barOverGrid
             content
         }
+        #if os(macOS)
+        // The Finder's way: the folder names the window, and its controls are the toolbar's, with no row of their own.
+        .navigationTitle(title(of: library.folder))
+        .toolbar { windowToolbarItems }
+        .modifier(LibraryGridKeyboard(selection: $selection, inputs: LibraryGridKeyboardInputs(
+            library: library, entries: entries, actions: actions, naming: naming, tileWidth: tileWidth, gridPadding: Self.gridPaddingPoints,
+            columnSpacing: Self.columnSpacingPoints, clickCount: gridClickCount, open: { entry in open(entry) })))
+        #endif
         .task(id: "\(vault.reloadKey)|\(vault.folderListingVersions[library.folder] ?? 0)") {
             await library.reload(source: vault.source, sortOrder: vault.sortOrder)
         }
@@ -185,6 +115,17 @@ struct LibraryView: View {
 
     // MARK: Header
 
+    /// The choosing bar while tiles are chosen, otherwise the folder's own row; the Mac's folder row is the window's toolbar.
+    @ViewBuilder private var barOverGrid: some View {
+        if selection.isSelecting {
+            selectionHeader
+        } else {
+            #if !os(macOS)
+            header
+            #endif
+        }
+    }
+
     /// One quiet row, as the Files app's bar: back to the enclosing folder, the folder's name,
     /// then the view options and New as plain symbols.
     private var header: some View {
@@ -222,23 +163,33 @@ struct LibraryView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
+    /// Back to the enclosing folder. On the Mac it sits in the toolbar beside the history's Back and Forward, so it is the
+    /// Finder's Enclosing Folder (⌘↑), pointing up, rather than a second Back.
     @ViewBuilder private var backButton: some View {
-            if !library.folder.rawValue.isEmpty {
-                Button {
-                    Task { await library.show(library.folder.parent) }
-                } label: {
-                    Label(title(of: library.folder.parent), systemImage: "chevron.backward")
-                        .labelStyle(.iconOnly)
-                        .frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget)
-                        .contentShape(Rectangle())
-                }
-                .font(.title3.weight(.medium))
-                .accessibilityLabel("Back to \(title(of: library.folder.parent))")
-                .help("Back to \(title(of: library.folder.parent))")
-                // Dropping on it moves into the enclosing folder, the way up a level.
-                .background { if isBackTargeted { Circle().fill(.fill.secondary) } }
-                .modifier(LibraryDropDestination(folder: library.folder.parent, actions: dropActions, isTargeted: $isBackTargeted))
+        if !library.folder.rawValue.isEmpty {
+            let parentTitle = title(of: library.folder.parent)
+            #if os(macOS)
+            // A toolbar names its items by their label's title, in VoiceOver and in the overflow menu.
+            let (title, symbol, spokenLabel, helpText) = ("Enclosing Folder", "chevron.up", "Enclosing Folder, \(parentTitle)",
+                                                          "Enclosing Folder, “\(parentTitle)” (⌘↑)")
+            #else
+            let (title, symbol, spokenLabel, helpText) = (parentTitle, "chevron.backward", "Back to \(parentTitle)", "Back to \(parentTitle)")
+            #endif
+            Button {
+                Task { await library.show(library.folder.parent) }
+            } label: {
+                Label(title, systemImage: symbol)
+                    .labelStyle(.iconOnly)
+                    .frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget)
+                    .contentShape(Rectangle())
             }
+            .font(.title3.weight(.medium))
+            .accessibilityLabel(spokenLabel)
+            .help(helpText)
+            // Dropping on it moves into the enclosing folder, the way up a level.
+            .background { if isBackTargeted { Circle().fill(.fill.secondary) } }
+            .modifier(LibraryDropDestination(folder: library.folder.parent, actions: dropActions, isTargeted: $isBackTargeted))
+        }
     }
 
     /// The symbols keep a size a finger can hit; only the title and the tiles follow the text size beyond that.
@@ -320,26 +271,37 @@ struct LibraryView: View {
                 .modifier(LibraryDropDestination(folder: library.folder, actions: dropActions, isTargeted: $isDropTargeted))
                 .modifier(LibraryDropRing(isTargeted: isDropTargeted))
         } else {
-            let minimumColumnWidth = tileWidth
+            grid
+        }
+    }
+
+    /// The folder's tiles, in as many columns as fit.
+    private var grid: some View {
+        let minimumColumnWidth = tileWidth
+        return ScrollViewReader { scrollProxy in
             ScrollView {
                 LazyVGrid(columns: gridColumns, spacing: 28) {
                     ForEach(library.items) { entry in tile(for: entry) }
                 }
                 .padding(Self.gridPaddingPoints)
             }
-            // Each folder scrolls from its top, whatever the folder before it was scrolled to.
-            .id(library.folder)
-            .onGeometryChange(for: Int?.self) { geometry in
-                guard DisplayFoldLayout.hasFoldDownTheMiddle(DisplayFolds.activeDivisions(in: geometry), widthPoints: geometry.size.width)
-                else { return nil }
-                return DisplayFoldLayout.columnCount(availableWidthPoints: geometry.size.width - 2 * Self.gridPaddingPoints,
-                                                     minimumColumnWidthPoints: minimumColumnWidth, spacingPoints: Self.columnSpacingPoints,
-                                                     isDividedByFold: true)
-            } action: { columnCount in columnCountOverFold = columnCount }
-            .modifier(LibraryGridDragContainer(entries: entries, chosenRawPaths: selection.chosenPaths.map(\.rawValue)))
-            .modifier(LibraryDropDestination(folder: library.folder, actions: dropActions, isTargeted: $isDropTargeted))
-            .modifier(LibraryDropRing(isTargeted: isDropTargeted))
+            // The arrow keys and type-select bring the tile they reach into view.
+            .onChange(of: selection.focusPath) { _, focusPath in
+                if let focusPath { withAnimation(.easeOut(duration: 0.15)) { scrollProxy.scrollTo(focusPath) } }
+            }
         }
+        // Each folder scrolls from its top, whatever the folder before it was scrolled to.
+        .id(library.folder)
+        .onGeometryChange(for: Int?.self) { geometry in
+            guard DisplayFoldLayout.hasFoldDownTheMiddle(DisplayFolds.activeDivisions(in: geometry), widthPoints: geometry.size.width)
+            else { return nil }
+            return DisplayFoldLayout.columnCount(availableWidthPoints: geometry.size.width - 2 * Self.gridPaddingPoints,
+                                                 minimumColumnWidthPoints: minimumColumnWidth, spacingPoints: Self.columnSpacingPoints,
+                                                 isDividedByFold: true)
+        } action: { columnCount in columnCountOverFold = columnCount }
+        .modifier(LibraryGridDragContainer(entries: entries, chosenRawPaths: selection.chosenPaths.map(\.rawValue)))
+        .modifier(LibraryDropDestination(folder: library.folder, actions: dropActions, isTargeted: $isDropTargeted))
+        .modifier(LibraryDropRing(isTargeted: isDropTargeted))
     }
 
     private static let unreadableFolderExplanation =
@@ -351,16 +313,26 @@ struct LibraryView: View {
 
     private func tile(for entry: VaultEntry) -> some View {
         LibraryTile(entry: entry, library: library, entries: entries, sortOrder: vault.sortOrder, selection: tileSelection(of: entry), open: { open(entry) },
-                    choose: { gesture in choose(entry, with: gesture) }, dropActions: dropActions, findPictures: actions.findPictures)
+                    choose: { gesture in choose(entry, with: gesture) }, dropActions: dropActions, findPictures: actions.findPictures,
+                    renaming: naming.renamingPath == entry.path ? renaming(of: entry) : nil)
             .onAppear { library.tileAppeared(entry) }
             .onDisappear { library.tileDisappeared(entry) }
+    }
+
+    /// The field that renames `entry` in its tile; the renamed tile stays highlighted, as in the Finder, so Return or ⌘↓
+    /// acts on it next, and the grid takes the keyboard back.
+    private func renaming(of entry: VaultEntry) -> LibraryTileRenaming {
+        naming.renaming(of: entry, namesInFolder: library.items.map(\.path.name), rename: actions.renameItem) { renamedPath in
+            gridClickCount += 1
+            if let renamedPath { selection.apply(.replace, to: renamedPath, among: [renamedPath]) }
+        }
     }
 
     private var dropActions: LibraryDropActions {
         LibraryDropActions(receive: actions.receiveDrop)
     }
 
-    /// A dragged item as other apps take it too: its path for Graphite, its file for the rest.
+    /// A folder opens in the library; a file opens where the caller decides.
     private func open(_ entry: VaultEntry) {
         if entry.isDirectory {
             Task { await library.show(entry.path) }
@@ -406,59 +378,23 @@ extension DocumentKind {
     }
 }
 
-// MARK: Choosing several tiles
+#if os(macOS)
+// MARK: The Mac's toolbar
 
 extension LibraryView {
-    func tileSelection(of entry: VaultEntry) -> LibraryTileSelection {
-        guard selection.isSelecting else { return .notSelecting }
-        return selection.isChosen(entry.path) ? .chosen : .unchosen
-    }
-
-    /// A click or tap that chooses a tile; outside selection, a ⌘-click or ⇧-click starts it, as the Finder does.
-    func choose(_ entry: VaultEntry, with gesture: LibrarySelection.Gesture) {
-        if !selection.isSelecting { selection.begin() }
-        selection.apply(gesture, to: entry.path, among: library.items.map(\.path))
-    }
-
-    /// The chosen tiles in the order shown.
-    var chosenPaths: [VaultPath] { selection.chosenPaths(in: library.items.map(\.path)) }
-
-    /// After the folder is listed again: tiles that are gone (moved, deleted, renamed) leave the
-    /// choice, and choosing ends once everything chosen has gone.
-    func keepChosenTilesListed() {
-        guard selection.isSelecting, selection.chosenCount > 0 else { return }
-        selection.keepListed(library.items.map(\.path))
-        if selection.chosenCount == 0 { selection.end() }
-    }
-
-    var selectionHeader: some View {
-        let chosenEntries = library.items.filter { entry in selection.isChosen(entry.path) }
-        let shareLocations: [URL]? = chosenEntries.contains(where: \.isDirectory) ? nil : chosenEntries.compactMap { entry in entries.fileLocation(entry.path) }
-        return LibrarySelectionHeader(
-            content: LibrarySelectionBarContent(chosenCount: selection.chosenCount,
-                                                hasChosenAll: selection.hasChosenAll(listedCount: library.items.count),
-                                                shareLocations: shareLocations),
-            actions: LibrarySelectionBarActions(
-                toggleSelectAll: { toggleSelectAll() },
-                duplicate: {
-                    actions.duplicateItems(chosenPaths)
-                    selection.end()
-                },
-                move: { actions.requestMove(chosenPaths) },
-                delete: { requestDeletionOfChosenTiles() },
-                done: { selection.end() }),
-            usesMenu: horizontalSizeClass == .compact)
-    }
-
-    private func toggleSelectAll() {
-        if selection.hasChosenAll(listedCount: library.items.count) {
-            selection.deselectAll()
-        } else {
-            selection.selectAll(of: library.items.map(\.path))
+    /// The library's controls in the window's toolbar: the way up to the enclosing folder where the Back of a
+    /// navigation bar is, and the view options and New at its end, as the Finder's toolbar holds them. Settings and
+    /// finding a file are the app menu's and the toolbar's search field's.
+    @ToolbarContentBuilder var windowToolbarItems: some ToolbarContent {
+        ToolbarItem(placement: .navigation) { backButton }
+        ToolbarItemGroup(placement: .primaryAction) {
+            viewOptionsMenu
+            NewItemButton(firstKind: vault.firstCreatedKind, isEnabled: vault.isPluginEnabled, actions: newItemActions) {
+                Image(systemName: "plus")
+            }
+            .accessibilityLabel("New")
+            .help("New")
         }
     }
-
-    private func requestDeletionOfChosenTiles() {
-        if vault.confirmsDeletion { isConfirmingDeletion = true } else { actions.deleteItems(chosenPaths) }
-    }
 }
+#endif

@@ -1,8 +1,20 @@
+/**
+ * File: LibrarySelection.swift
+ * ----------------------------
+ * Layer: UI
+ * Description: Which tiles of the library's folder are chosen or highlighted, and how a click, a tap or an arrow key
+ *              changes them.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 09/12/2026
+ */
+
 import GraphiteCore
 
-/// Which tiles of the library's folder are chosen while the person selects several, and the
-/// rules for choosing: a tap toggles one tile, a click on the Mac replaces the choice, a
-/// ⌘-click toggles and a ⇧-click extends from the last tile chosen, as the Finder does.
+/// Which tiles of the library's folder are chosen while the person selects several, or on the Mac highlighted outside
+/// it, and the rules for choosing: a tap toggles one tile, a click on the Mac replaces the choice, a ⌘-click toggles,
+/// a ⇧-click extends from the last tile chosen and the arrow keys move it, as the Finder does.
 /// Pure values, so every rule is tested without a window.
 struct LibrarySelection: Equatable {
     /// How a click or tap changes the choice.
@@ -20,6 +32,8 @@ struct LibrarySelection: Equatable {
     private(set) var chosenPaths: Set<VaultPath> = []
     /// The tile the next range starts from: the last one chosen or toggled on.
     private(set) var anchorPath: VaultPath?
+    /// The tile the arrow keys move from: the last one clicked or reached with a key.
+    private(set) var focusPath: VaultPath?
 
     var chosenCount: Int { chosenPaths.count }
 
@@ -39,11 +53,13 @@ struct LibrarySelection: Equatable {
         case .replace:
             chosenPaths = [path]
             anchorPath = path
+            focusPath = path
         case .toggle:
             if chosenPaths.remove(path) == nil {
                 chosenPaths.insert(path)
                 anchorPath = path
             }
+            focusPath = path
         case .extendRange:
             guard let anchorPath, let anchorPosition = orderedPaths.firstIndex(of: anchorPath),
                   let position = orderedPaths.firstIndex(of: path) else {
@@ -51,7 +67,22 @@ struct LibrarySelection: Equatable {
                 return
             }
             chosenPaths.formUnion(orderedPaths[min(anchorPosition, position)...max(anchorPosition, position)])
+            focusPath = path
         }
+    }
+
+    /// An arrow key: the tile reached is chosen alone, or with ⇧ the tiles from the anchor to it, as the Finder's icon
+    /// view moves its highlight. `columnCount` is how many tiles a row of the grid holds.
+    mutating func move(_ direction: LibraryGridMove.Direction, extending: Bool, among orderedPaths: [VaultPath], columnCount: Int) {
+        let startPosition = (focusPath ?? anchorPath).flatMap { path in orderedPaths.firstIndex(of: path) }
+        guard let target = LibraryGridMove.target(from: startPosition, direction: direction, count: orderedPaths.count, columnCount: columnCount)
+        else { return }
+        guard extending, let anchorPath, let anchorPosition = orderedPaths.firstIndex(of: anchorPath) else {
+            apply(.replace, to: orderedPaths[target], among: orderedPaths)
+            return
+        }
+        chosenPaths = Set(orderedPaths[min(anchorPosition, target)...max(anchorPosition, target)])
+        focusPath = orderedPaths[target]
     }
 
     mutating func selectAll(of orderedPaths: [VaultPath]) {
@@ -62,6 +93,7 @@ struct LibrarySelection: Equatable {
     mutating func deselectAll() {
         chosenPaths = []
         anchorPath = nil
+        focusPath = nil
     }
 
     /// Drops the tiles that are no longer listed, after a move, a deletion or another app's change.
@@ -69,6 +101,7 @@ struct LibrarySelection: Equatable {
         let listedPaths = Set(orderedPaths)
         chosenPaths.formIntersection(listedPaths)
         if let anchorPath, !listedPaths.contains(anchorPath) { self.anchorPath = nil }
+        if let focusPath, !listedPaths.contains(focusPath) { self.focusPath = nil }
     }
 
     func isChosen(_ path: VaultPath) -> Bool { chosenPaths.contains(path) }

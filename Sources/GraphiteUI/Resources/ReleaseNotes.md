@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-09 16:51
+
+- Changed [Mac]: In the library a click selects a folder or a file and a double-click opens it, as in Finder.
+- Added [Mac]: The library answers the arrow keys, Return to rename in place, ⌘↓ to open, ⌘↑ for the enclosing folder, and typing a name's first letters. ⌘⌫ moves the selection to the Trash, with Undo.
+- Changed [Mac]: The library's folder name, Enclosing Folder, View Options and New are in the window's toolbar, which leaves the tiles a row more.
+
 ### 2026-12-09 16:40
 
 - Added [iPad, iPhone]: A video opened full screen swipes left and right to the note's other pictures and videos, as its pictures do.

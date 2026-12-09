@@ -5,26 +5,32 @@
  * Description: One folder or file of the library's grid, as the Files app shows it: its picture, its name and its date.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 28/11/2026
+ * Version: 0.6
+ * Date: 09/12/2026
  */
 
 import SwiftUI
 import GraphiteCore
 import GraphiteApple
 
-/// Whether a tile is being chosen along with others, and if so whether it is chosen.
+/// Whether a tile is being chosen along with others, and if so whether it is chosen; on the Mac, whether it is highlighted
+/// outside choosing.
 enum LibraryTileSelection: Equatable {
     case notSelecting
     case unchosen
     case chosen
+    /// Highlighted by a click or a key on the Mac, without choosing several, as the Finder highlights an icon.
+    case highlighted
 
-    var isSelecting: Bool { self != .notSelecting }
+    var isSelecting: Bool { self == .unchosen || self == .chosen }
+    /// Drawn with the selection's tint.
+    var isMarked: Bool { self == .chosen || self == .highlighted }
 }
 
 /// One folder or file, as the Files app's grid shows it: its picture, its name, and its date.
 /// Touch and hold (or a secondary click) opens the item's menu. While several tiles are
-/// being chosen, a tap chooses the tile instead of opening it.
+/// being chosen, a tap chooses the tile instead of opening it. On the Mac a click highlights
+/// the tile and a double-click opens it, as in the Finder.
 struct LibraryTile: View {
     let entry: VaultEntry
     let library: LibraryModel
@@ -37,6 +43,8 @@ struct LibraryTile: View {
     let choose: (LibrarySelection.Gesture) -> Void
     let dropActions: LibraryDropActions
     let findPictures: (String) async -> [VaultPath]
+    /// Set while the tile's name is renamed in place.
+    var renaming: LibraryTileRenaming?
     @State private var isDropTargeted = false
 
     @ScaledMetric(relativeTo: .subheadline) private var textScale: CGFloat = 1
@@ -53,7 +61,7 @@ struct LibraryTile: View {
     private var artworkHeightPoints: CGFloat { Self.baseArtworkHeightPoints * min(textScale, Self.maximumTextScale) }
 
     /// A plain click on the Mac chooses the tile alone, as in the Finder; a tap toggles it.
-    private static var plainChoiceGesture: LibrarySelection.Gesture {
+    fileprivate static var plainChoiceGesture: LibrarySelection.Gesture {
         #if os(macOS)
         .replace
         #else
@@ -73,10 +81,11 @@ struct LibraryTile: View {
                     }
                     .overlay(alignment: .bottomTrailing) { selectionMark }
                 caption(isBookmarked: isBookmarked)
+                    .opacity(renaming == nil ? 1 : 0)
             }
             .padding(4)
             .background {
-                if selection == .chosen { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.accentColor.opacity(0.18)) }
+                if selection.isMarked { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.accentColor.opacity(0.18)) }
             }
             .contentShape(Rectangle())
         }
@@ -85,7 +94,7 @@ struct LibraryTile: View {
         .accessibilityLabel(accessibilityTitle)
         // The favorite state is spoken once, as the value; the star beside the date is decoration.
         .accessibilityValue(isBookmarked ? "Bookmarked" : "")
-        .accessibilityAddTraits(selection == .chosen ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAddTraits(selection.isMarked ? [.isButton, .isSelected] : .isButton)
         .accessibilityHint(selection.isSelecting ? (selection == .chosen ? "Deselects it." : "Selects it.") : "")
         .accessibilityActions {
             // The context menu's actions, which VoiceOver offers as custom actions too. Making them reads the workspace for
@@ -95,13 +104,26 @@ struct LibraryTile: View {
             }
         }
         #if os(macOS)
-        .modifier(ModifierKeyChoice(choose: choose))
-        // While choosing, a plain click only chooses; a double-click opens, as in the Finder.
-        .simultaneousGesture(TapGesture(count: 2).onEnded { if selection.isSelecting { open() } })
+        .modifier(MacTileClicks(isSelecting: selection.isSelecting, open: open, choose: choose))
         #endif
         .draggable(containerItemID: entry.path.rawValue)
         .modifier(FolderTileDropTarget(entry: entry, actions: dropActions, isTargeted: $isDropTargeted))
         .modifier(LibraryTileMenu(entry: entry, library: library, entries: entries, isMenuAvailable: !selection.isSelecting, findPictures: findPictures))
+        // On the name's line, outside the tile's button, drag and double-click, which would take the field's clicks; the
+        // hidden date below keeps it there.
+        .overlay(alignment: .bottom) { nameField }
+    }
+
+    /// The name as a field while the tile is renamed, where the name shows.
+    @ViewBuilder private var nameField: some View {
+        if let renaming {
+            VStack(spacing: 6) {
+                LibraryTileNameField(renaming: renaming)
+                Text(subtitle).font(.caption).hidden()
+            }
+            .padding(.horizontal, 6)
+            .padding(.bottom, 4)
+        }
     }
 
     /// The name with a folder's tag dots, then the date and the bookmark star.
@@ -144,7 +166,11 @@ struct LibraryTile: View {
     private static let dateStyle = Date.FormatStyle(date: .abbreviated, time: .omitted)
 
     private func activate() {
+        #if os(macOS)
+        choose(Self.plainChoiceGesture)
+        #else
         if selection.isSelecting { choose(Self.plainChoiceGesture) } else { open() }
+        #endif
     }
 
     /// The empty circle of a tile that can be chosen, and the checked one of a chosen tile.
@@ -193,15 +219,20 @@ private struct LibraryFileTileArtwork: View {
     }
 }
 
-/// ⌘-click toggles and ⇧-click extends the choice, as in the Finder. They are gestures that take
-/// precedence over the button, which a plain click still reaches. On the iPad a tap only chooses
-/// or opens: a gesture reading the keys held at the touch stopped the grid from scrolling.
+/// A tile's clicks on the Mac, as the Finder's icons take them: a plain click only highlights or chooses, a double-click
+/// opens, and VoiceOver's press opens as a double-click does. ⌘-click toggles and ⇧-click extends the choice; they are
+/// gestures that take precedence over the button, which a plain click still reaches. On the iPad a tap only chooses or
+/// opens: a gesture reading the keys held at the touch stopped the grid from scrolling.
 #if os(macOS)
-private struct ModifierKeyChoice: ViewModifier {
+private struct MacTileClicks: ViewModifier {
+    let isSelecting: Bool
+    let open: () -> Void
     let choose: (LibrarySelection.Gesture) -> Void
 
     func body(content: Content) -> some View {
         content
+            .accessibilityAction { if isSelecting { choose(LibraryTile.plainChoiceGesture) } else { open() } }
+            .simultaneousGesture(TapGesture(count: 2).onEnded { open() })
             .highPriorityGesture(TapGesture().modifiers(.command).onEnded { choose(.toggle) })
             .highPriorityGesture(TapGesture().modifiers(.shift).onEnded { choose(.extendRange) })
     }
