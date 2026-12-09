@@ -1,0 +1,98 @@
+/**
+ * File: MenuBarPaletteItemsTests.swift
+ * ------------------------------------
+ * Layer: Tests
+ * Description: Commands that were only in the command palette have menu bar items (Focus Mode, Show Bookmarks, Show
+ *              Calendar, Fold All, Unfold All, Close Other Tabs, Pin Tab, Move Tab to Other Side), each acting on the
+ *              window as the palette's does, and the Insert menu keeps its items, dimmed, while no note is edited.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 09/12/2026
+ */
+
+import XCTest
+import GraphiteCore
+@testable import GraphiteUI
+
+@MainActor
+final class MenuBarPaletteItemsTests: XCTestCase {
+    private let testBed = WorkspaceModelTestBed()
+
+    override func tearDown() async throws {
+        testBed.tearDown()
+    }
+
+    func testTheCommandsAreMenuBarItemsWithTheirMenuTitlesAndCloseOtherTabsTakesSafarisShortcut() {
+        let commands: [GraphiteCommand] = [.toggleFocusMode, .showBookmarks, .showCalendar, .foldAll, .unfoldAll, .closeOtherTabs, .togglePin,
+                                           .moveTabToOtherSide]
+        for command in commands {
+            guard case .menuBar = command.binding else { return XCTFail("\(command) is a menu bar item.") }
+            XCTAssertFalse(command.macMenuTitles.isEmpty, "\(command)")
+        }
+        XCTAssertEqual(GraphiteCommand.closeOtherTabs.defaults.defaultCombinations, [KeyCombination([.command, .option], .character("W"))])
+        #if os(macOS)
+        XCTAssertTrue(GraphiteCommand.useSelectionForFind.isAvailable(on: .macOS))
+        XCTAssertFalse(GraphiteCommand.useSelectionForFind.isAvailable(on: .iPadOS))
+        XCTAssertTrue(GraphiteCommand.useSelectionForFind.defaults.defaultCombinations.isEmpty, "⌘E toggles the reading view.")
+        #endif
+    }
+
+    func testTheTabItemsActOnTheTabInFrontAndCloseOtherTabsWaitsForASecondTab() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["One.md": "One.", "Two.md": "Two."])
+        _ = try await testBed.open("One.md", in: workspace)
+        XCTAssertNil(workspace.tabMenuActions().closeOtherTabs, "One tab has no others.")
+        XCTAssertNil(workspace.tabMenuActions().reopenClosedTab, "No tab was closed.")
+
+        _ = await workspace.open(try VaultPath("Two.md"), placement: .newTab)
+        let actions = workspace.tabMenuActions()
+        XCTAssertFalse(actions.isPinned)
+        actions.togglePin?()
+        XCTAssertTrue(workspace.layout.activeTab.isPinned)
+        XCTAssertTrue(workspace.tabMenuActions().isPinned)
+        workspace.tabMenuActions().togglePin?()
+
+        let shownPath = workspace.layout.activeTab.path
+        try XCTUnwrap(workspace.tabMenuActions().moveToOtherSide)()
+        XCTAssertTrue(workspace.layout.isSplit)
+        XCTAssertEqual(workspace.layout.activeTab.path, shownPath, "The tab moved keeps its note.")
+
+        try XCTUnwrap(workspace.tabMenuActions().closeTab)()
+        let deadline = Date().addingTimeInterval(5)
+        while !workspace.layout.canReopenClosedTab, Date() < deadline { await Task.yield() }
+        XCTAssertNotNil(workspace.tabMenuActions().reopenClosedTab)
+    }
+
+    func testTheViewItemsShowThePanelsAndFoldTheNoteInFront() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["Note.md": "# One\nbody\n# Two\nbody\n"])
+        XCTAssertNil(workspace.viewMenuPanelActions(window: nil).foldAll, "No note, nothing to fold.")
+        _ = try await testBed.open("Note.md", in: workspace)
+        workspace.preferences.setEnabled(.bookmarks, true)
+        var shownSidebar = 0
+        let window = WindowActions(showQuickSwitcher: {}, showSettings: {}, showVaultManager: {}, toggleLinksInspector: {}, toggleSidebar: {},
+                                   showSidebar: { shownSidebar += 1 }, showLinksInspector: {}, create: { _ in }, showTemplatePicker: {},
+                                   showTabOverview: {}, toggleFocusMode: {}, isFocusModeActive: true)
+        let actions = workspace.viewMenuPanelActions(window: window)
+        XCTAssertTrue(actions.isFocusModeActive)
+        XCTAssertNotNil(actions.toggleFocusMode)
+        workspace.searchQuery = "words"
+        try XCTUnwrap(actions.showBookmarks)()
+        XCTAssertEqual(workspace.deviceDefaults.string(forKey: SidebarPanelSettingKey.panel), SidebarPanel.bookmarks.rawValue)
+        XCTAssertEqual(workspace.searchQuery, "", "The panel shows in place of the search's results.")
+        XCTAssertEqual(shownSidebar, 1)
+
+        XCTAssertNil(actions.unfoldAll, "Nothing is folded yet.")
+        try XCTUnwrap(actions.foldAll)()
+        let note = try XCTUnwrap(workspace.markdownSession)
+        XCTAssertFalse(note.foldedKeys.isEmpty)
+        try XCTUnwrap(workspace.viewMenuPanelActions(window: window).unfoldAll)()
+        XCTAssertTrue(note.foldedKeys.isEmpty)
+    }
+
+    func testWithoutANoteTheFormatAndInsertMenusKeepTheirItems() {
+        let entries = EditorMenuEntries.withoutANote
+        XCTAssertFalse(entries.insert.isEmpty)
+        XCTAssertFalse(entries.format.isEmpty)
+        XCTAssertFalse(entries.insert.map(\.title).contains("Available While Editing a Note"))
+    }
+}

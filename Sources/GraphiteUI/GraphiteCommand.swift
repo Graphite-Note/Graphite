@@ -114,7 +114,7 @@ enum GraphiteCommand: String, CaseIterable {
     case toggleMarkupToolbar = "graphite:pdf-toggle-markup-toolbar", highlightPDFText = "graphite:pdf-highlight-text"
     case underlinePDFText = "graphite:pdf-underline-text", strikethroughPDFText = "graphite:pdf-strikethrough-text"
     // PDF, Edit › Find Next and Find Previous through the Mac toolbar's search
-    case findNextInPDF = "graphite:pdf-find-next", findPreviousInPDF = "graphite:pdf-find-previous"
+    case findNextInPDF = "graphite:pdf-find-next", findPreviousInPDF = "graphite:pdf-find-previous", useSelectionForFind = "graphite:use-selection-for-find"
     // PDF, Tools › Arrange for the selected picture, text box or shape
     case bringPDFObjectToFront = "graphite:pdf-bring-to-front", bringPDFObjectForward = "graphite:pdf-bring-forward"
     case sendPDFObjectBackward = "graphite:pdf-send-backward", sendPDFObjectToBack = "graphite:pdf-send-to-back"
@@ -147,7 +147,7 @@ enum GraphiteCommand: String, CaseIterable {
     /// and has no Finder.
     private static let macOnlyCommands: Set<GraphiteCommand> = [.toggleMarkupToolbar, .highlightPDFText, .underlinePDFText, .strikethroughPDFText,
                                                                 .bringPDFObjectToFront, .bringPDFObjectForward, .sendPDFObjectBackward, .sendPDFObjectToBack,
-                                                                .findNextInPDF, .findPreviousInPDF, .revealInFinder]
+                                                                .findNextInPDF, .findPreviousInPDF, .useSelectionForFind, .revealInFinder]
 
     /// The commands a platform offers.
     static func available(on platform: ShortcutPlatform) -> [GraphiteCommand] {
@@ -265,7 +265,8 @@ extension GraphiteCommand {
             return Descriptor(title: "Command palette: Open command palette", group: .view,
                               defaultCombinations: ShortcutPlatform.current == .macOS ? command("P", [.command, .shift]) : command("P"),
                               binding: .menuBar, macMenuTitles: ["Command Palette…"])
-        case .toggleFocusMode: return Descriptor(title: "Workspace: Toggle focus mode", group: .view)
+        case .toggleFocusMode:
+            return Descriptor(title: "Workspace: Toggle focus mode", group: .view, binding: .menuBar, macMenuTitles: ["Enter Focus Mode", "Exit Focus Mode"])
         case .increaseFontSize:
             return Descriptor(title: "Make text bigger", group: .view, defaultCombinations: command("+"),
                               binding: .menuBar, macMenuTitles: ["Make Text Bigger"])
@@ -275,8 +276,10 @@ extension GraphiteCommand {
         case .resetFontSize:
             return Descriptor(title: "Default text size", group: .view, defaultCombinations: command("0"),
                               binding: .menuBar, macMenuTitles: ["Default Text Size"])
-        case .showBookmarks: return Descriptor(title: "Bookmarks: Show bookmarks", group: .view, corePlugin: .bookmarks)
-        case .showCalendar: return Descriptor(title: "Calendar: Show calendar", group: .view, corePlugin: .calendar)
+        case .showBookmarks:
+            return Descriptor(title: "Bookmarks: Show bookmarks", group: .view, binding: .menuBar, corePlugin: .bookmarks, macMenuTitles: ["Show Bookmarks"])
+        case .showCalendar:
+            return Descriptor(title: "Calendar: Show calendar", group: .view, binding: .menuBar, corePlugin: .calendar, macMenuTitles: ["Show Calendar"])
         // Obsidian's Slides has no default; ⌥⌘P is Keynote's Play Slideshow, and free on the Mac and the iPad.
         case .startPresentation:
             return Descriptor(title: "Slides: Start presentation", group: .view, defaultCombinations: command("P", [.command, .option]),
@@ -302,9 +305,13 @@ extension GraphiteCommand {
                               binding: .menuBar, macMenuTitles: ["Tab \(number)"])
         case .goToLastTab:
             return Descriptor(title: "Go to last tab", group: .go, defaultCombinations: command("9"), binding: .menuBar, macMenuTitles: ["Last Tab"])
-        case .closeOtherTabs: return Descriptor(title: "Close all other tabs", group: .go)
-        case .togglePin: return Descriptor(title: "Toggle pin", group: .go)
-        case .moveTabToOtherSide: return Descriptor(title: "Move current tab to the other side", group: .go)
+        // ⌥⌘W, as Safari's Close Other Tabs.
+        case .closeOtherTabs:
+            return Descriptor(title: "Close all other tabs", group: .go, defaultCombinations: command("W", [.command, .option]), binding: .menuBar,
+                              macMenuTitles: ["Close Other Tabs"])
+        case .togglePin: return Descriptor(title: "Toggle pin", group: .go, binding: .menuBar, macMenuTitles: ["Pin Tab", "Unpin Tab"])
+        case .moveTabToOtherSide:
+            return Descriptor(title: "Move current tab to the other side", group: .go, binding: .menuBar, macMenuTitles: ["Move Tab to Other Side"])
         case .toggleStackedTabs:
             return Descriptor(title: "Toggle stacked tabs", group: .go, binding: .menuBar, macMenuTitles: ["Stack Tabs", "Unstack Tabs"])
         // Safari's shortcut for its tab overview.
@@ -360,8 +367,8 @@ extension GraphiteCommand {
             return Descriptor(title: "Open link under cursor to the right", group: .editor, defaultCombinations: named(.enter, [.command, .option]),
                               binding: .editor(.followLink(.otherGroup)))
         case .toggleFold: return Descriptor(title: "Toggle fold on the current line", group: .editor)
-        case .foldAll: return Descriptor(title: "Fold all headings and lists", group: .editor)
-        case .unfoldAll: return Descriptor(title: "Unfold all headings and lists", group: .editor)
+        case .foldAll: return Descriptor(title: "Fold all headings and lists", group: .editor, binding: .menuBar, macMenuTitles: ["Fold All"])
+        case .unfoldAll: return Descriptor(title: "Unfold all headings and lists", group: .editor, binding: .menuBar, macMenuTitles: ["Unfold All"])
         case .insertTask: return Descriptor(title: "Insert task", group: .editor)
         case .insertTable: return Descriptor(title: "Insert table", group: .editor)
         case .insertMathBlock: return Descriptor(title: "Insert math block", group: .editor)
@@ -396,11 +403,15 @@ extension GraphiteCommand {
                               binding: .menuBar, macMenuTitles: ["Underline Text"])
         case .strikethroughPDFText:
             return Descriptor(title: "PDF: Strike through selected text", group: .pdf, binding: .menuBar, macMenuTitles: ["Strikethrough Text"])
-        // The Mac's Find Next is ⌘G. Its Find Previous, ⇧⌘G, has been Open graph view, so it has no default (Docs/Mac-PDF-find-todo.md).
+        // The Mac's Find Next is ⌘G, in a note and in a PDF. Its Find Previous, ⇧⌘G, has been Open graph view, so it has no default
+        // (Docs/Mac-PDF-find-todo.md).
         case .findNextInPDF:
-            return Descriptor(title: "PDF: Find next match", group: .pdf, defaultCombinations: command("G"), binding: .menuBar, macMenuTitles: ["Find Next"])
+            return Descriptor(title: "Find next match", group: .editor, defaultCombinations: command("G"), binding: .menuBar, macMenuTitles: ["Find Next"])
         case .findPreviousInPDF:
-            return Descriptor(title: "PDF: Find previous match", group: .pdf, binding: .menuBar, macMenuTitles: ["Find Previous"])
+            return Descriptor(title: "Find previous match", group: .editor, binding: .menuBar, macMenuTitles: ["Find Previous"])
+        // ⌘E, every Mac editor's, is Toggle reading view here, as in Obsidian.
+        case .useSelectionForFind:
+            return Descriptor(title: "Use selection for find", group: .editor, binding: .menuBar, macMenuTitles: ["Use Selection for Find"])
         // Preview has no Arrange commands, so no shortcut is given; Keynote's ⇧⌘F is Search in all files here.
         case .bringPDFObjectToFront:
             return Descriptor(title: "PDF: Bring the selected object to front", group: .pdf, binding: .menuBar, macMenuTitles: ["Bring to Front"])

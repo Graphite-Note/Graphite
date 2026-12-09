@@ -6,8 +6,8 @@
  *              folder search result and the file tree's filter ask, and asking for the Files panel's filter field.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 09/12/2026
  */
 
 import Foundation
@@ -61,7 +61,12 @@ extension WorkspaceModel {
 
     /// The Files panel in front in the sidebar, in place of search results and a plugin's view.
     func showFileTree() {
-        deviceDefaults.set(SidebarPanel.files.rawValue, forKey: SidebarPanelSettingKey.panel)
+        showSidebarPanel(.files)
+    }
+
+    /// A panel of the sidebar in front, in place of search results and a plugin's view.
+    func showSidebarPanel(_ panel: SidebarPanel) {
+        deviceDefaults.set(panel.rawValue, forKey: SidebarPanelSettingKey.panel)
         searchQuery = ""
         communityPlugins.shownSidebarViewIdentifier = nil
     }

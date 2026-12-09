@@ -6,8 +6,8 @@
  *              same entries as the context menu, and the place the focused note leaves them for the menu bar.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -55,6 +55,14 @@ struct EditorMenuEntriesView: View {
 struct EditorMenuEntries {
     let format: [EditorContextMenuEntry]
     let insert: [EditorContextMenuEntry]
+
+    /// The menus' items with nothing to act on, which the menu bar shows dimmed while no note is being edited.
+    @MainActor static var withoutANote: EditorMenuEntries {
+        let actions = EditorContextMenuActions(run: { _ in }, noteState: { ("" as NSString, NSRange(location: 0, length: 0)) }, apply: { _ in },
+                                               insertBlock: { _ in }, colors: nil, insertColor: { _, _ in }, linkToNote: {}, template: nil)
+        return EditorMenuEntries(format: EditorContextMenuContent.formatMenuEntries(actions: actions),
+                                 insert: EditorContextMenuContent.insertMenuEntries(actions: actions, editorActions: EditorActions()))
+    }
 }
 
 /// The note being edited in the focused side of the window. The menu bar, which sits outside

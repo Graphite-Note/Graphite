@@ -132,7 +132,7 @@ final class GraphiteCommandTests: XCTestCase {
         for command in [GraphiteCommand.findNextInPDF, .findPreviousInPDF] {
             XCTAssertTrue(command.isAvailable(on: .macOS), command.identifier)
             XCTAssertFalse(command.isAvailable(on: .iPadOS), "\(command.identifier): the iPad finds with the system's find bar.")
-            XCTAssertEqual(command.group, .pdf)
+            XCTAssertEqual(command.group, .editor, "Find Next and Find Previous serve a note and a PDF alike.")
         }
         let table = KeyboardShortcutTable(commands: GraphiteCommand.available(on: .macOS).map(\.defaults), file: HotkeyFile())
         func symbols(_ command: GraphiteCommand) -> [String] { table.combinations(for: command.identifier).map(\.symbols) }

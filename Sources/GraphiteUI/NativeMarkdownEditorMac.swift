@@ -1204,7 +1204,13 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                 guard let self, let textView, let window = textView.window, let request = self.session.findRequest else { return }
                 self.session.findRequest = nil
                 window.makeFirstResponder(textView)
-                let action: NSTextFinder.Action = request == .findAndReplace ? .showReplaceInterface : .showFindInterface
+                let action: NSTextFinder.Action = switch request {
+                case .find: .showFindInterface
+                case .findAndReplace: .showReplaceInterface
+                case .next: .nextMatch
+                case .previous: .previousMatch
+                case .useSelection: .setSearchString
+                }
                 let sender = NSMenuItem()
                 sender.tag = action.rawValue
                 textView.performTextFinderAction(sender)

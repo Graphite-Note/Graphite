@@ -48,14 +48,14 @@ final class PointerFeedbackMacTests: XCTestCase {
         XCTAssertLessThan(try alpha(GraphiteChrome.hoverFill), try alpha(GraphiteChrome.selectedFill))
     }
 
-    /// A bar button and a list row with the hover highlight lay out as before, the row at the list's width.
+    /// A bar button with the hover highlight is the Mac's control size, and a list row with it lays out at the list's width.
     func testHoverHighlightedViewsLayOut() {
         let button = NSHostingView(rootView: Button("New Tab", systemImage: "plus") {}
             .labelStyle(.iconOnly)
             .buttonStyle(QuietIconButtonStyle())
             .help("New Tab", command: .newTab))
         button.layoutSubtreeIfNeeded()
-        XCTAssertEqual(button.fittingSize.width, 36, accuracy: 1, "The highlight takes no room of its own.")
+        XCTAssertEqual(button.fittingSize.width, GraphiteChrome.minimumTarget, accuracy: 1, "The highlight takes no room of its own.")
 
         let list = NSHostingView(rootView: List { Text("signals").rowHoverHighlight() }.frame(width: 240, height: 120))
         list.frame = CGRect(x: 0, y: 0, width: 240, height: 120)

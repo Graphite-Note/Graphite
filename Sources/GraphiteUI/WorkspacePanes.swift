@@ -519,16 +519,24 @@ private struct TabBar: View {
 
 /// A muted icon button with a faint fill while pressed, for the small buttons of bars
 /// outside the window's toolbar. It is drawn 36 points square and takes touches over the
-/// bar's whole 44-point height.
+/// bar's whole 44-point height; on the Mac, whose bar is 32 points, it is the Mac's control size.
 struct QuietIconButtonStyle: ButtonStyle {
+    #if os(macOS)
+    private static let side = GraphiteChrome.minimumTarget
+    private static let touchOutset: CGFloat = 0
+    #else
+    private static let side: CGFloat = 36
+    private static let touchOutset: CGFloat = 4
+    #endif
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 15))
             .foregroundStyle(.secondary)
-            .frame(width: 36, height: 36)
+            .frame(width: Self.side, height: Self.side)
             .background(configuration.isPressed ? GraphiteChrome.selectedFill : Color.clear,
                         in: RoundedRectangle(cornerRadius: GraphiteChrome.cornerRadius, style: .continuous))
-            .contentShape(Rectangle().inset(by: -4))
+            .contentShape(Rectangle().inset(by: -Self.touchOutset))
             // The iPad's pointer lights the drawn square, as it does the toolbar's buttons.
             .pointerHoverHighlight(in: RoundedRectangle(cornerRadius: GraphiteChrome.cornerRadius, style: .continuous))
     }

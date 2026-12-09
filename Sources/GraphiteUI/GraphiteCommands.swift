@@ -5,8 +5,8 @@
  * Description: The menu bar's commands and their shortcuts.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.22
- * Date: 07/12/2026
+ * Version: 0.23
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -119,12 +119,13 @@ public struct GraphiteCommands: Commands {
         workspace.markdownSession?.requestFind(request, editingMode: workspace.defaultEditingMode)
     }
 
-    /// One of the editor menus for the note being edited in the focused side; dimmed while there is none.
+    /// One of the editor menus for the note being edited in the focused side. While there is none its items stay, dimmed,
+    /// as a Mac menu keeps them, so the menu shows what it offers before a note is opened.
     @ViewBuilder private func editorMenu(_ items: KeyPath<EditorMenuEntries, [EditorContextMenuEntry]>) -> some View {
         if let entries = actions?.workspace.editorMenus.entries {
             EditorMenuEntriesView(entries: entries[keyPath: items])
         } else {
-            Button("Available While Editing a Note") {}
+            EditorMenuEntriesView(entries: EditorMenuEntries.withoutANote[keyPath: items])
                 .disabled(true)
         }
     }
@@ -162,6 +163,7 @@ public struct GraphiteCommands: Commands {
             Button("Find and Replace in Note…") { requestFindInNote(.findAndReplace) }
                 .keyboardShortcut(shortcut(.findAndReplaceInNote))
                 .disabled(workspace?.markdownSession == nil)
+            NoteFindMenuItems(find: workspace?.markdownSession == nil ? nil : { request in requestFindInNote(request) }, shortcut: shortcut)
         }
         #endif
         Button("Search in All Files") { workspace?.searchFocusRequest += 1 }
@@ -206,17 +208,7 @@ public struct GraphiteCommands: Commands {
         Divider()
         FileMenuFileItems(actions: workspace?.fileMenuActions, shortcut: shortcut)
         Divider()
-        Button("Close Tab") {
-            guard let workspace else { return }
-            Task { await workspace.closeTab(workspace.layout.activeTab.id) }
-        }
-        .keyboardShortcut(shortcut(.closeTab))
-        Button("Reopen Closed Tab") {
-            guard let workspace else { return }
-            Task { await workspace.reopenClosedTab() }
-        }
-        .keyboardShortcut(shortcut(.reopenClosedTab))
-        .disabled(!(workspace?.layout.canReopenClosedTab ?? false))
+        TabClosingMenuItems(actions: workspace?.tabMenuActions() ?? TabMenuActions(), shortcut: shortcut)
     }
 
     /// The core plugins' views of the vault, and of the note in front.
@@ -262,6 +254,8 @@ public struct GraphiteCommands: Commands {
         Divider()
         PanelVisibilityMenuItems(window: actions?.window, hasNote: note != nil,
                                  sidebarShortcut: shortcut(.toggleLeftSidebar), inspectorShortcut: shortcut(.toggleRightSidebar))
+        ViewMenuPanelItems(actions: workspace?.viewMenuPanelActions(window: actions?.window) ?? ViewMenuPanelActions(), shortcut: shortcut)
+        Divider()
         graphAndMapCommands(note: note)
         tabArrangementCommands
         Divider()
@@ -307,6 +301,7 @@ public struct GraphiteCommands: Commands {
         Button("Show All Tabs") { actions?.window.showTabOverview() }
             .keyboardShortcut(shortcut(.showTabOverview))
             .disabled(workspace == nil)
+        TabArrangementMenuItems(actions: workspace?.tabMenuActions() ?? TabMenuActions(), shortcut: shortcut)
     }
 
     @ViewBuilder private var goCommands: some View {

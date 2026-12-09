@@ -5,8 +5,8 @@
  * Description: The command palette's workspace commands: files, tabs, splits, notes and plugins.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.23
- * Date: 07/12/2026
+ * Version: 0.24
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -29,6 +29,8 @@ struct WindowActions {
     /// Shows every open tab as a card (`TabOverview`).
     let showTabOverview: () -> Void
     var toggleFocusMode: (() -> Void)? = nil
+    /// Whether Focus hides the sidebars now, which names View's item Enter or Exit Focus Mode.
+    var isFocusModeActive = false
     /// Whether the files' sidebar is beside the documents, which names the View menu's item Show or Hide Sidebar.
     var isSidebarShown = true
     /// Whether the note's links and outline are beside it, which names the item Show or Hide Inspector.
@@ -115,8 +117,7 @@ enum WorkspaceCommandList {
         }
         if workspace.preferences.isEnabled(.bookmarks) {
             commands.append(PaletteCommand(id: "bookmarks-show", command: .showBookmarks, systemImage: "bookmark") {
-                workspace.deviceDefaults.set(SidebarPanel.bookmarks.rawValue, forKey: SidebarPanelSettingKey.panel)
-                workspace.searchQuery = ""
+                workspace.showSidebarPanel(.bookmarks)
                 window.showSidebar()
             })
             if let path = workspace.selection {
@@ -144,8 +145,7 @@ enum WorkspaceCommandList {
         }
         if workspace.preferences.isEnabled(.calendar) {
             commands.append(PaletteCommand(id: "calendar-show", command: .showCalendar, systemImage: "calendar") {
-                workspace.deviceDefaults.set(SidebarPanel.calendar.rawValue, forKey: SidebarPanelSettingKey.panel)
-                workspace.searchQuery = ""
+                workspace.showSidebarPanel(.calendar)
                 window.showSidebar()
             })
             if workspace.store != nil {

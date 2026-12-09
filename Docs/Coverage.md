@@ -4,6 +4,14 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-09.
 
+## The Mac's menu bar beyond files: 2026-12-09
+
+[Mac-UX-todo.md](Mac-UX-todo.md) section 7 (issue #355), its three items. Edit has Find Next (⌘G), Find Previous and Use Selection for Find for a note. View has Focus Mode, Show Bookmarks, Show Calendar, Fold All, Unfold All, Pin Tab and Move Tab to Other Side, and File has Close Other Tabs (⌥⌘W). Format and Insert keep their items, dimmed, while no note is edited.
+
+- **Automated tests, passing on macOS:** `MenuBarPaletteItemsTests` (4: the commands' bindings and ⌥⌘W, the tab items, the panels and folds, the menus without a note), `GraphiteCommandTests`, and the full Mac package suite.
+- **Checked in a Debug copy of the Mac app** with a demo vault: the Edit, View, File and Insert menus (Insert's items with an empty tab in front), Find Next in a note, Pin Tab and Unpin Tab, Close Other Tabs, and Unfold All dimmed with nothing folded. The accessibility frames showed the tab bar's icon buttons taller than the Mac's 32-point bar, so they take the Mac's 28 points (`QuietIconButtonStyle`).
+- **Not checked:** Find Previous and Use Selection for Find by hand, and the iPad's menu bar, which gains the View and File items.
+
 ## Mac density, sized for a pointer: 2026-12-09
 
 [Mac-UX-todo.md](Mac-UX-todo.md) section 6 (issue #354), its three items. The SwiftUI sidebar lists take the system's sidebar row size, as the AppKit file tree does. Controls and rows that took a finger's 44 points take 28 on the Mac (`GraphiteChrome.minimumTarget`), the tab bar 32 (`GraphiteChrome.barHeight`). A property item's × and an open section's fold chevron show while the pointer is over them, in the reading view and in the note editor.

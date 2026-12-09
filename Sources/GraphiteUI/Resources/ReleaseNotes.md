@@ -2,6 +2,13 @@
 
 ## 1.0.3
 
+### 2026-12-09 22:30
+
+- Added [Mac]: Edit › Find Next (⌘G), Find Previous and Use Selection for Find in a note.
+- Added: View › Enter Focus Mode, Show Bookmarks, Show Calendar, Fold All, Unfold All, Pin Tab and Move Tab to Other Side, and File › Close Other Tabs (⌥⌘W).
+- Changed [Mac]: The Format and Insert menus show their items, dimmed, before a note is opened.
+- Changed [Mac]: The tab bar's buttons have the size of the Mac's other bar buttons.
+
 ### 2026-12-09 21:00
 
 - Changed [Mac]: Buttons, rows and the tab bar are sized for a pointer instead of a finger, so more of the window is the note.

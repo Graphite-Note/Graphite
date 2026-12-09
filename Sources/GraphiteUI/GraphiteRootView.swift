@@ -724,6 +724,7 @@ struct GraphiteRootView: View {
                       showTemplatePicker: showTemplatePicker,
                       showTabOverview: showTabOverview,
                       toggleFocusMode: focusModeAction,
+                      isFocusModeActive: focusMode.isActive,
                       isSidebarShown: isSidebarBesideDocuments,
                       isLinksInspectorShown: showsInspector)
     }

@@ -5,8 +5,8 @@
  * Description: An open note: its text, saving, conflicts, drafts of what cannot be saved, and queued insertions.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.29
- * Date: 27/11/2026
+ * Version: 0.30
+ * Date: 09/12/2026
  */
 
 import Foundation
@@ -150,7 +150,13 @@ final class MarkdownSession {
     /// "Search current file" from the command palette.
     var findRequest: FindRequest?
 
-    enum FindRequest { case find, findAndReplace }
+    enum FindRequest {
+        case find, findAndReplace
+        #if os(macOS)
+        /// Edit › Find Next, Find Previous and Use Selection for Find, which the find bar's search answers.
+        case next, previous, useSelection
+        #endif
+    }
 
     /// A selection a community plugin set without changing the text (Advanced URI puts the
     /// cursor at the end of the note it appended to); the editor on screen takes it.
