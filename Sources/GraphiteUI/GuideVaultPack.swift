@@ -20,7 +20,7 @@ import GraphiteCore
 /// against the commit and `GuideVaultContentsTests` against the vault in the checkout, so a change to the vault is
 /// pinned again before it ships.
 enum GuideVaultPack {
-    static let revision = "ae2d1a5a10bc5fb0a1d965c39226edaa659b5d94"
+    static let revision = "64e27424fe4870c05ab1a00e63ca6d3b44771a03"
     /// The note the Guide vault opens at when no other is asked for.
     static let startNote = "Start here"
     private static let baseAddress = URL(string: "https://raw.githubusercontent.com/Graphite-Note/Graphite/\(revision)/Guide/Graphite%20Guide")
@@ -93,8 +93,8 @@ enum GuideVaultPack {
                   sha256: "3b767b4539e8b5ecfd58af234d9c92b904caf99776c48a87503d5ce0cf358180"),
         AddOnFile(name: "4 Making notes look good/Lists and tasks.md", byteCount: 1228,
                   sha256: "5e8eef5a32692e821f92596f1bd412b8100008ccd9f2a6c373c7c57a4b0dd528"),
-        AddOnFile(name: "4 Making notes look good/Making notes look good.md", byteCount: 4019,
-                  sha256: "5252ff151bf03e0fe89482ba146db2a3eb227a05416f50492eb94344caf9eff9"),
+        AddOnFile(name: "4 Making notes look good/Making notes look good.md", byteCount: 4030,
+                  sha256: "3957b044f6a65900839e377111d8df0be706e31cbb8c50b945257da5471ff42f"),
         AddOnFile(name: "4 Making notes look good/Math.md", byteCount: 1285,
                   sha256: "e449267ffbd35a40c5dc2a726304fbbdeec6990f760f6dceccd8490a70d14c9c"),
         AddOnFile(name: "4 Making notes look good/Pictures and embeds.md", byteCount: 2024,
@@ -377,8 +377,8 @@ enum GuideVaultPack {
                   sha256: "120c46a9300568b7839e64f4cbfd17585f86e6e13039bd200e0c19093f78a72c"),
         AddOnFile(name: "Attachments/Tomato soup.png", byteCount: 5423,
                   sha256: "31b52ee768151cdc75ea67511ecf35db46b445485bc19f62ae07dec02dfe313b"),
-        AddOnFile(name: "Start here.md", byteCount: 3716,
-                  sha256: "f0e1b999e9cb01f1c5c728b141a866f7f51751311735a4258bd863bc2f050c7c"),
+        AddOnFile(name: "Start here.md", byteCount: 3739,
+                  sha256: "24e9c25470c4b3e119d69fc0ef8b5353d69ace0c56a48ffd4ce97cd4e76acf59"),
         AddOnFile(name: "Templates/Daily note.md", byteCount: 65,
                   sha256: "7834c8b8015398e38aa5d5ef2a1b6f529372d0e5486f29fc8bcba535b76a0f68"),
         AddOnFile(name: "Templates/Lecture.md", byteCount: 144,
@@ -451,6 +451,8 @@ enum GuideVaultPack {
                   sha256: "2cdec77e42e8c4d806a53c559fb427a5a190ba2c800fc5e011bcdda1331418cc"),
         AddOnFile(name: "4 Making notes look good/Making notes look good.md", byteCount: 2108,
                   sha256: "343548f4b3a1679e9ca6762c454a71075b0318329dc5d3f6dc86a9c78f244daa"),
+        AddOnFile(name: "4 Making notes look good/Making notes look good.md", byteCount: 4019,
+                  sha256: "5252ff151bf03e0fe89482ba146db2a3eb227a05416f50492eb94344caf9eff9"),
         AddOnFile(name: "4 Making notes look good/Making notes look good.md", byteCount: 2658,
                   sha256: "9163b3848d6053ad2f2058f4175a44f279cd74d118bbc4b907593c7ae8d68d96"),
         AddOnFile(name: "4 Making notes look good/Pictures and embeds.md", byteCount: 1716,
@@ -515,6 +517,8 @@ enum GuideVaultPack {
                   sha256: "3212965f3320f8e24b9371a8c54df86dad9a380a348dd106c775f020532cab2e"),
         AddOnFile(name: "7 Making it yours/Themes and snippets.md", byteCount: 1514,
                   sha256: "8b6f71a7b751619700e7fea6ab56bfcdbcf668cbb45d3bc393fe8b8e5218f1f2"),
+        AddOnFile(name: "Start here.md", byteCount: 3716,
+                  sha256: "f0e1b999e9cb01f1c5c728b141a866f7f51751311735a4258bd863bc2f050c7c"),
         AddOnFile(name: "Start here.md", byteCount: 3442,
                   sha256: "479681ab9238553b9145b3c3d0ba167cda59ffa31dda358564c4094552e9fada"),
         AddOnFile(name: "Start here.md", byteCount: 3407,
