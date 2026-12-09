@@ -2,12 +2,13 @@
  * File: PictureGalleryView.swift
  * ------------------------------
  * Layer: UI
- * Description: The picture viewer of the phone and the iPad: pages of pictures swiped sideways, each zoomed with a pinch or a double
- *              tap, opened from the picture's place in the note and closed back into it, or pulled down to close.
+ * Description: The picture viewer of the phone and the iPad: pages of pictures and videos swiped sideways, each picture zoomed with
+ *              a pinch or a double tap and each video played on its page, opened from the picture's place in the note and closed
+ *              back into it, or pulled down to close.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.4
+ * Date: 09/12/2026
  */
 
 #if canImport(UIKit)
@@ -15,7 +16,8 @@ import UIKit
 import SwiftUI
 import GraphiteCore
 
-/// The pictures of a note side by side, one screen each with a gap between, as Photos shows them.
+/// The pictures and videos of a note side by side, one screen each with a gap between, as Photos shows them; a video
+/// plays on its page once the swipe to it settles (`GalleryVideoPage`).
 /// Opening zooms the picture out of its place in the note; closing zooms it back into the place of
 /// the picture shown, which the note has been brought to (`PictureNoteReturn`). A picture pulled
 /// down follows the finger (`PictureDismissDrag`) and lets the note show through.
@@ -29,7 +31,7 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
     var close: () -> Void
     private let backdrop = UIView()
     private let pager = UIScrollView()
-    private var pages: [Int: ZoomingImageScrollView] = [:]
+    private var pages: [Int: any PictureGalleryPage] = [:]
     /// The picture while it travels between the note and the viewer, or follows a finger pulling it down.
     private let travellingPicture = UIImageView()
     private lazy var noteReturn = PictureNoteReturn(gallery: gallery, viewer: self)
@@ -44,6 +46,8 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
     /// Where the picture was when the finger took it.
     private var pullStartFrame: CGRect = .zero
     private var laidOutSize: CGSize = .zero
+    /// The page an animated page turn (`turnPage`) scrolls to: the offsets it passes on the way turn no page.
+    private var animatedTurnTarget: Int?
 
     init(gallery: PictureGallery, close: @escaping () -> Void) {
         self.gallery = gallery
@@ -124,11 +128,30 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
             pages[index] = nil
         }
         for index in kept.sorted() where pages[index] == nil { pages[index] = makePage(at: index) }
-        for (index, page) in pages where index != current && !page.isFitted { page.setZoomScale(page.minimumZoomScale, animated: false) }
-        images.keep(only: kept.map { index in shownPictures[index].fileLocation })
+        for (index, page) in pages where index != current {
+            page.showsAsCurrent(false)
+            if let picturePage = page as? ZoomingImageScrollView, !picturePage.isFitted {
+                picturePage.setZoomScale(picturePage.minimumZoomScale, animated: false)
+            }
+        }
+        images.keep(only: kept.filter { index in !shownPictures[index].isVideo }.map { index in shownPictures[index].fileLocation })
     }
 
-    private func makePage(at index: Int) -> ZoomingImageScrollView {
+    /// Tells the page shown that it is, once a swipe to it has settled: a video plays.
+    private func settleOnCurrentPage() {
+        guard hasOpened, !isClosing, !pager.isHidden else { return }
+        pages[gallery.currentIndex]?.showsAsCurrent(true)
+    }
+
+    private func makePage(at index: Int) -> any PictureGalleryPage {
+        if shownPictures[index].isVideo {
+            let page = GalleryVideoPage(frame: pageFrame(at: index), fileLocation: shownPictures[index].fileLocation,
+                                        openedPlayback: gallery.openedPlayback, videoDownloads: gallery.videoDownloads,
+                                        mediaPlayers: gallery.mediaPlayers)
+            pager.addSubview(page)
+            if index == gallery.currentIndex { page.showsAsCurrent(!pager.isHidden) }
+            return page
+        }
         let page = ZoomingImageScrollView(frame: pageFrame(at: index))
         page.backgroundColor = .clear
         page.enlargesToFit = true
@@ -165,19 +188,33 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
     func turnPage(by offset: Int) {
         let index = gallery.currentIndex + offset
         guard shownPictures.indices.contains(index), !isClosing else { return }
+        animatedTurnTarget = GraphiteMotion.isReduced ? nil : index
         pager.setContentOffset(CGPoint(x: pageWidth * CGFloat(index), y: 0), animated: !GraphiteMotion.isReduced)
         pageDidChange(to: index)
+        settleOnCurrentPage()
         noteReturn.prepareReturn(to: index)
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        guard scrollView === pager, pageWidth > 0, !shownPictures.isEmpty else { return }
+        guard scrollView === pager, pageWidth > 0, !shownPictures.isEmpty, animatedTurnTarget == nil else { return }
         let index = min(max(Int((pager.contentOffset.x / pageWidth).rounded()), 0), shownPictures.count - 1)
         if index != gallery.currentIndex { pageDidChange(to: index) }
     }
 
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        guard scrollView === pager else { return }
+        animatedTurnTarget = nil
+    }
+
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+        guard scrollView === pager, animatedTurnTarget != nil else { return }
+        animatedTurnTarget = nil
+        settleOnCurrentPage()
+    }
+
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
         guard scrollView === pager else { return }
+        settleOnCurrentPage()
         noteReturn.prepareReturn(to: gallery.currentIndex)
     }
 
@@ -213,7 +250,7 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
         return true
     }
 
-    private var currentPage: ZoomingImageScrollView? { pages[gallery.currentIndex] }
+    private var currentPage: (any PictureGalleryPage)? { pages[gallery.currentIndex] }
 
     // MARK: Opening and closing
 
@@ -222,7 +259,7 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
     private func open() {
         hasOpened = true
         let anchor = noteReturn.openingAnchor()
-        let shownImage = currentPage?.image?.cgImage ?? anchor?.shownImage
+        let shownImage = currentPage?.stillImage?.cgImage ?? anchor?.shownImage
         withAnimation(GraphiteMotion.animation(for: .surface)) { gallery.chromeOpacity = 1 }
         guard !GraphiteMotion.isReduced, let anchor, let shownImage else {
             pager.isHidden = false
@@ -231,9 +268,10 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
                 self.backdrop.alpha = 1
                 self.pager.alpha = 1
             }
+            settleOnCurrentPage()
             return
         }
-        if currentPage?.image == nil { currentPage?.image = UIImage(cgImage: shownImage) }
+        if let picturePage = currentPage as? ZoomingImageScrollView, picturePage.image == nil { picturePage.image = UIImage(cgImage: shownImage) }
         travellingPicture.image = UIImage(cgImage: shownImage)
         travellingPicture.frame = anchor.convert(anchor.bounds, to: self)
         travellingPicture.isHidden = false
@@ -245,6 +283,7 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
             guard !self.isClosing else { return }
             self.pager.isHidden = false
             self.travellingPicture.isHidden = true
+            self.settleOnCurrentPage()
         }
     }
 
@@ -254,6 +293,7 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
         guard !isClosing else { return }
         isClosing = true
         pager.isUserInteractionEnabled = false
+        for (index, page) in pages { (page as? GalleryVideoPage)?.letGoOfPlayer(keepsPlaying: index == gallery.currentIndex) }
         if travellingPicture.isHidden { takePictureFromPage() }
         Task { @MainActor [weak self] in
             guard let self else { return }
@@ -289,8 +329,12 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
 
     /// Shows the page's picture as the travelling picture, where the page shows it, and hides the pages.
     private func takePictureFromPage() {
-        guard let page = currentPage, let image = page.image else { return }
+        guard let page = currentPage else { return }
+        let image = page.stillImage
+        // A picture still decoding stays on its page; a video whose poster is not read yet travels as a black frame.
+        guard image != nil || page is GalleryVideoPage else { return }
         travellingPicture.image = image
+        travellingPicture.backgroundColor = image == nil ? .black : .clear
         travellingPicture.frame = page.shownImageFrame(in: self)
         travellingPicture.alpha = 1
         travellingPicture.isHidden = false
@@ -317,7 +361,7 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherRecognizer: UIGestureRecognizer) -> Bool {
-        otherRecognizer === currentPage?.panGestureRecognizer
+        otherRecognizer === (currentPage as? ZoomingImageScrollView)?.panGestureRecognizer
     }
 
     @objc private func pullChanged(_ recognizer: UIPanGestureRecognizer) {
@@ -369,6 +413,7 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
             guard !self.isClosing else { return }
             self.pager.isHidden = false
             self.travellingPicture.isHidden = true
+            self.settleOnCurrentPage()
         }
     }
 }

@@ -5,7 +5,7 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.82
+ * Version: 0.83
  * Date: 09/12/2026
  */
 
@@ -116,6 +116,7 @@ struct MarkdownPane: View {
                 .environment(\.readingNoteLinkOpening, ReadingNoteLinkOpening { target, isWiki, placement in
                     follow(target, isWiki: isWiki, placement: placement)
                 })
+                .environment(\.readingMediaPlayers, session.mediaPlayers)
                 .environment(\.communityPluginCodeBlocks, workspace.communityPlugins.hostWhilePluginsAreOn)
                 .environment(\.communityPluginsTurnOnOffer, workspace.communityPlugins.turnOnOfferWhilePluginsAreOff)
                 .environment(\.readingTagSearch, tagSearch)
@@ -154,7 +155,11 @@ struct MarkdownPane: View {
         .toolbar { if isFocused { toolbarContent } }
         #if os(macOS)
         .onChange(of: editorMenuRegistrationKey, initial: true) { _, key in updateEditorMenuRegistration(key) }
-        .onDisappear { workspace.editorMenus.unregister(tabID: tabID) }
+        .onDisappear {
+            workspace.editorMenus.unregister(tabID: tabID)
+            // The note's videos and recordings stop with the note leaving the screen, as each embed's own did.
+            session.mediaPlayers.pauseAll()
+        }
         #endif
         .sheet(isPresented: $noteState.showsReadingSections, onDismiss: {
             if let pending = noteState.pendingReadingSection {
@@ -524,14 +529,15 @@ struct MarkdownPane: View {
             resolve: { [workspace] target, isWiki in await workspace.resolveLink(target, from: notePath, isWiki: isWiki) },
             open: { [workspace] path in Task { await workspace.open(path) } },
             follow: { [workspace] target, isWiki in Task { await workspace.follow(target, from: notePath, isWiki: isWiki) } },
-            openPDF: openPDF, embeddedPDFSessions: workspace.embeddedPDFSessions,
+            openPDF: openPDF, embeddedPDFSessions: workspace.embeddedPDFSessions, mediaPlayers: session.mediaPlayers,
             updateProperties: preferences.isEnabled(.properties) ? { [session] properties in session.replaceProperties(properties) } : nil,
             declaredPropertyTypes: session.declaredPropertyTypes,
             propertySuggestions: preferences.isEnabled(.properties) ? workspace.propertySuggestionLookup(linkingFrom: session.path) : nil,
             renameProperty: { [session] key, newName in session.renameProperty(key, to: newName) }, propertyEntry: session.propertyEntry,
             noteAdditions: noteAdditions,
             baseContext: workspace.baseEmbedContext(for: notePath),
-            viewImage: viewImage, editDrawing: drawingEditor, drawOnImage: imageDrawing, pictureTabOpening: workspace.pictureTabOpening,
+            viewImage: viewImage, viewVideo: viewVideo, editDrawing: drawingEditor, drawOnImage: imageDrawing,
+            pictureTabOpening: workspace.pictureTabOpening,
             indexVersion: workspace.indexVersion,
             // Reading view's column, a little wider than Live Preview's, bounds the decode.
             embeddedImageColumnWidth: workspace.usesReadableLineLength ? ReadingConfiguration.readableColumnWidth(forTextSize: noteTextSize) : nil,
@@ -559,18 +565,38 @@ struct MarkdownPane: View {
     /// What the reading view's pictures do: zoom, edit a drawing, draw on a picture, open in a tab.
     private var readingImageActions: ReadingImageActions {
         ReadingImageActions(providerIdentity: ObjectIdentifier(workspace), viewImage: viewImage, editDrawing: drawingEditor, drawOnImage: imageDrawing,
-                            tabOpening: workspace.pictureTabOpening)
+                            tabOpening: workspace.pictureTabOpening, viewVideo: viewVideo)
     }
 
     /// Opens a drawing in the editor, where the platform and preferences allow it.
     /// Zooms into an image over the window, remembering its note so the zoom can offer to draw on it.
     private var viewImage: (VaultPath) -> Void {
-        { [workspace, session] path in
+        let showInViewer = showInViewer
+        return { path in showInViewer(path, nil) }
+    }
+
+    /// Shows a video full screen in the phone's and the iPad's picture viewer, among the note's pictures and videos,
+    /// playing in its embed's player; nil on the Mac, where a video full screen has a window of its own.
+    private var viewVideo: ((VaultPath, EmbeddedMediaPlayback) -> Void)? {
+        guard PictureViewerKind.shown(on: SettingsDevice.current) == .gallery else { return nil }
+        let showInViewer = showInViewer
+        return { path, playback in showInViewer(path, playback) }
+    }
+
+    /// Opens the viewer on a picture or a video of the note, with the note's other pictures and videos; a video opened from
+    /// its embed comes with the embed's player, so it plays on from where it was.
+    private var showInViewer: (VaultPath, EmbeddedMediaPlayback?) -> Void {
+        { [workspace, session] path, playback in
             workspace.viewedImageNote = session.path
             let gallery = PictureGallery.forNote(
                 session, opening: path, root: workspace.folderAccess?.root, calloutFolds: workspace.calloutFolds,
                 resolve: { [weak workspace, notePath = session.path] target, isWiki in await workspace?.resolveLink(target, from: notePath, isWiki: isWiki) },
                 showPicture: { [weak workspace] shownPath in workspace?.viewedPicture?.turn(to: shownPath) })
+            gallery?.mediaPlayers = session.mediaPlayers
+            #if canImport(UIKit)
+            gallery?.openedPlayback = playback
+            gallery?.videoDownloads = workspace.videoDownloads
+            #endif
             withAnimation(GraphiteMotion.animation(for: .surface)) { workspace.viewedPicture = ViewedPicture(path: path, gallery: gallery) }
         }
     }

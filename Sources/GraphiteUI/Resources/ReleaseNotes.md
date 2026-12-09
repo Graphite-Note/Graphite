@@ -2,26 +2,38 @@
 
 ## 1.0.3
 
-### 2026-12-09 22:30
+### 2026-12-09 16:40
+
+- Added [iPad, iPhone]: A video opened full screen swipes left and right to the note's other pictures and videos, as its pictures do.
+- Added [Mac]: The picture zoom has an arrow at each side, and takes the left and right arrow keys, to step through the note's pictures and videos, and shows where you are, such as 2 of 5.
+- Added [iPad, iPhone]: A playing video keeps a button to open it full screen.
+- Fixed: Starting a video pauses the one already playing.
+- Fixed [iPad, iPhone]: A video opened full screen goes on from where it was in the note, and keeps playing in the note when closed.
+- Changed: Switching a note to Source pauses its videos. The reading view keeps them playing where they were.
+- Fixed [iPhone]: Going back from a note leaves the folders of the file list open or closed as they were.
+- Fixed [Mac]: ⌘-clicking a link in the reading view opens the note in a new tab, and right-clicking a link offers Open in New Tab, Open to the Right and Open in New Window.
+- Fixed [Mac]: The entries a link's right-click menu adds in the reading view, such as a picture's Zoom In, work.
+
+### 2026-12-09 16:11
 
 - Added [Mac]: Edit › Find Next (⌘G), Find Previous and Use Selection for Find in a note.
 - Added: View › Enter Focus Mode, Show Bookmarks, Show Calendar, Fold All, Unfold All, Pin Tab and Move Tab to Other Side, and File › Close Other Tabs (⌥⌘W).
 - Changed [Mac]: The Format and Insert menus show their items, dimmed, before a note is opened.
 - Changed [Mac]: The tab bar's buttons have the size of the Mac's other bar buttons.
 
-### 2026-12-09 21:00
+### 2026-12-09 15:34
 
 - Changed [Mac]: Buttons, rows and the tab bar are sized for a pointer instead of a finger, so more of the window is the note.
 - Changed [Mac]: The sidebar's Tags, search and bookmark lists follow System Settings › Appearance › Sidebar icon size, as the file list does.
 - Changed [Mac]: A tag's × and an open heading's fold arrow show when the pointer is over them, as in Obsidian.
 
-### 2026-12-09 19:00
+### 2026-12-09 15:02
 
 - Changed [Mac]: A window with one tab shows no row of tabs. The row appears with the second tab.
 - Changed [Mac]: The window's title names a note without .md, and a note that starts with its name as a heading no longer shows the name twice.
 - Changed [Mac]: The Window menu names each window after its note, without the word count, and the system's window tabs are gone, so View has one Show All Tabs.
 
-### 2026-12-09 17:30
+### 2026-12-09 14:40
 
 - Added [Mac]: Right-clicking a link in a note opens it here, in a new tab, to the right or in a new window, or copies it. ⌥↩ follows the link at the cursor, ⌘↩ opens it in a new tab.
 - Added [Mac]: Tags in properties and in the Tags panel, notes and links in the links panel, canvas cards and search results have right-click menus, with Copy Tag, Add to Search, Reveal in Sidebar and Bookmark.

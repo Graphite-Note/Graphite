@@ -2,12 +2,13 @@
  * File: ImageZoomOverlay.swift
  * ----------------------------
  * Layer: UI
- * Description: Shows a picture of a note zoomed in over the window, as Obsidian's image zoom does; the phone and the iPad show
- *              the gallery in its place (`PictureViewerKind`).
+ * Description: Shows a picture of a note zoomed in over the window, as Obsidian's image zoom does, with arrows to step
+ *              through the note's other pictures and videos; the phone and the iPad show the gallery in its place
+ *              (`PictureViewerKind`).
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 04/12/2026
+ * Version: 0.11
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -18,7 +19,10 @@ import GraphiteApple
 /// file name at the top and a close button, as Obsidian zooms into an image. It replaces a
 /// separate full-screen viewer or Quick Look window: the note stays where it was behind it.
 /// Pinch, double-tap (double-click on the Mac) and the trackpad zoom further; Escape, the
-/// close button or a tap on the picture while it is fitted closes it.
+/// close button or a tap on the picture while it is fitted closes it. Opened from a note, its arrows
+/// and the Left and Right Arrow keys step through the note's other pictures and videos (asked
+/// 2026-12-09: the Mac has no swipe, so small left and right buttons). A video plays in the note's
+/// player of it (`ZoomedVideo`).
 struct ImageZoomOverlay: View {
     let location: URL
     let title: String
@@ -33,6 +37,8 @@ struct ImageZoomOverlay: View {
     @State private var singlePictureGallery: PictureGallery
     #endif
     @State private var image: CGImage?
+    /// The file `image` was read from: stepping on shows no picture but the one stepped to.
+    @State private var imageLocation: URL?
     @State private var message: String?
     /// The zoom takes the keyboard from the note behind it, so Escape closes it and typing
     /// does not reach the note.
@@ -59,6 +65,15 @@ struct ImageZoomOverlay: View {
     /// How the zoom comes and goes: the gallery zooms the picture out of the note and back
     /// itself; elsewhere the zoom fades.
     @MainActor static var transition: AnyTransition { viewerKind == .gallery ? .identity : .opacity }
+
+    /// A video of the note, which plays in the zoom.
+    private var isVideo: Bool { NotePictureEmbeds.videoFileExtensions.contains(location.pathExtension.lowercased()) }
+
+    /// The note's pictures the zoom steps through: nil for a picture shown alone or a note with one picture.
+    private var steppedGallery: PictureGallery? {
+        guard let gallery, gallery.pictures.count > 1, gallery.shows(location) else { return nil }
+        return gallery
+    }
 
     var body: some View {
         #if canImport(UIKit)
@@ -88,18 +103,11 @@ struct ImageZoomOverlay: View {
                 .contentShape(Rectangle())
                 .onTapGesture(perform: close)
                 .accessibilityHidden(true)
-            if let image {
-                ZoomedPicture(image: image, closeWhenTappedFitted: close)
-                    .ignoresSafeArea()
-                    .accessibilityLabel(title)
-                    .accessibilityAddTraits(.isImage)
-            } else if let message {
-                ContentUnavailableView("Can't Show This Image", systemImage: "photo", description: Text(message))
-            } else {
-                ProgressView().controlSize(.large)
-            }
+            shownFile
         }
         .overlay(alignment: .top) { titleBar }
+        .overlay(alignment: .leading) { stepButton(by: -1) }
+        .overlay(alignment: .trailing) { stepButton(by: 1) }
         .environment(\.colorScheme, .dark)
         .accessibilityAddTraits(.isModal)
         .focusable()
@@ -109,13 +117,60 @@ struct ImageZoomOverlay: View {
             close()
             return .handled
         }
+        .onKeyPress(.leftArrow) { step(by: -1) ? .handled : .ignored }
+        .onKeyPress(.rightArrow) { step(by: 1) ? .handled : .ignored }
         .onAppear { hasKeyboardFocus = true }
-        .task(id: location) {
-            do {
-                image = try await ImageFileService().displayImage(at: location, maximumPixelDimension: Self.maximumPixelDimension)
-            } catch {
-                if !Task.isCancelled { message = error.localizedDescription }
-            }
+        .task(id: location) { await loadImage() }
+    }
+
+    /// The video, the picture once read, why it cannot be shown, or a spinner while it is read.
+    @ViewBuilder private var shownFile: some View {
+        if isVideo {
+            ZoomedVideo(location: location, mediaPlayers: gallery?.mediaPlayers)
+                .padding(.vertical, 64)
+                .padding(.horizontal, 72)
+        } else if let image, imageLocation == location {
+            ZoomedPicture(image: image, closeWhenTappedFitted: close)
+                .ignoresSafeArea()
+                .accessibilityLabel(title)
+                .accessibilityAddTraits(.isImage)
+        } else if let message {
+            ContentUnavailableView("Can't Show This Image", systemImage: "photo", description: Text(message))
+        } else {
+            ProgressView().controlSize(.large)
+        }
+    }
+
+    /// Reads the picture shown, sized for the screen; a video plays from its file instead.
+    private func loadImage() async {
+        message = nil
+        guard !isVideo else { return }
+        do {
+            let readLocation = location
+            image = try await ImageFileService().displayImage(at: readLocation, maximumPixelDimension: Self.maximumPixelDimension)
+            imageLocation = readLocation
+        } catch {
+            if !Task.isCancelled { message = error.localizedDescription }
+        }
+    }
+
+    /// Shows the note's picture `offset` places on (`PictureGallery.step(by:)`); false for a picture alone.
+    @discardableResult private func step(by offset: Int) -> Bool {
+        steppedGallery?.step(by: offset) ?? false
+    }
+
+    /// The arrow to the previous or the next picture, at the side of the window; hidden at the first or the last.
+    @ViewBuilder private func stepButton(by offset: Int) -> some View {
+        if let gallery = steppedGallery {
+            let isPrevious = offset < 0
+            let hasPicture = gallery.canStep(by: offset)
+            Button(isPrevious ? "Previous" : "Next", systemImage: isPrevious ? "chevron.left" : "chevron.right") { step(by: offset) }
+                .labelStyle(.iconOnly)
+                .buttonStyle(ImageZoomBarButtonStyle())
+                .help(isPrevious ? "Previous (←)" : "Next (→)")
+                .disabled(!hasPicture)
+                .opacity(hasPicture ? 1 : 0)
+                .padding(.horizontal, 16)
         }
     }
 
@@ -135,13 +190,20 @@ struct ImageZoomOverlay: View {
         }
         .buttonStyle(ImageZoomBarButtonStyle())
         .overlay {
-            Text(title)
-                .font(.headline)
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .padding(.horizontal, 110)
-                .allowsHitTesting(false)
+            VStack(spacing: 2) {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if let positionText = steppedGallery?.positionText {
+                    Text(positionText)
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.7))
+                }
+            }
+            .padding(.horizontal, 110)
+            .allowsHitTesting(false)
         }
         .padding(.horizontal, 16)
         .padding(.top, 12)
@@ -157,6 +219,59 @@ private struct ImageZoomBarButtonStyle: ButtonStyle {
             .frame(width: 36, height: 36)
             .background(Circle().fill(.white.opacity(configuration.isPressed ? 0.3 : 0.16)))
             .contentShape(Circle())
+    }
+}
+
+/// A video of the note in the zoom, playing with the system's controls in the note's player of it, so it goes on from where
+/// the note left it and plays on in the note when the zoom closes on it. A video only the cloud has is downloaded first,
+/// and its player counted with the window's videos, as the embed's is (`EmbeddedMediaPlayer.preparedPlayback`).
+private struct ZoomedVideo: View {
+    let location: URL
+    let mediaPlayers: ReadingMediaPlayers?
+    @Environment(\.videoDownloads) private var videoDownloads
+    @State private var playback: EmbeddedMediaPlayback?
+    @State private var aspectRatio = EmbeddedVideoPoster.defaultAspectRatio
+    @State private var cannotPlay = false
+
+    var body: some View {
+        Group {
+            if let playback {
+                SystemVideoPlayer(player: playback.player)
+                    .aspectRatio(aspectRatio, contentMode: .fit)
+                    .accessibilityLabel(location.lastPathComponent)
+            } else if cannotPlay {
+                ContentUnavailableView("Can't Play This Video", systemImage: "video.slash")
+            } else {
+                ProgressView().controlSize(.large)
+            }
+        }
+        .task(id: location) {
+            playback = nil
+            cannotPlay = false
+            guard let newPlayback = await preparedPlayback(), !Task.isCancelled else { return }
+            playback = newPlayback
+            newPlayback.play()
+        }
+    }
+
+    private func preparedPlayback() async -> EmbeddedMediaPlayback? {
+        var poster = await EmbeddedVideoPosters.shared.poster(for: location)
+        aspectRatio = poster.aspectRatio
+        if let kept = mediaPlayers?.existingPlayback(for: location) { return kept }
+        if poster.availability == .inCloud || EmbeddedMediaDownload.isNotDownloaded(location) {
+            await EmbeddedMediaDownload.makeLocal(location, evenWhenDownloaded: true)
+            poster = await EmbeddedVideoPosters.shared.poster(for: location, wasJustDownloaded: true)
+            aspectRatio = poster.aspectRatio
+        }
+        guard !Task.isCancelled else { return nil }
+        guard poster.availability == .playable else {
+            cannotPlay = true
+            return nil
+        }
+        let newPlayback = mediaPlayers?.playback(for: location) ?? EmbeddedMediaPlayback(location: location)
+        if videoDownloads?.offloadsWhenReleased(location) == true { newPlayback.offloadsWhenReleased = true }
+        videoDownloads?.register(newPlayback)
+        return newPlayback
     }
 }
 

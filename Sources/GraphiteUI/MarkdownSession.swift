@@ -5,7 +5,7 @@
  * Description: An open note: its text, saving, conflicts, drafts of what cannot be saved, and queued insertions.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.30
+ * Version: 0.31
  * Date: 09/12/2026
  */
 
@@ -68,6 +68,7 @@ final class MarkdownSession {
             let change = viewModeSwitch.switchMode(to: newValue) { readingPosition.topLocation() }
             if case .leftReading(let topLocation) = change { savedScrollLocation = topLocation }
             if change != .unchanged {
+                if newValue == .source { mediaPlayers.pauseAll() }
                 // A note made while it opened in the reading view asked to start editing once shown. The person chose a
                 // view since, so the request is stale: switching to Live Preview or Source never raises the keyboard
                 // by itself, only a tap in the text does.
@@ -78,6 +79,9 @@ final class MarkdownSession {
         }
     }
     @ObservationIgnored private var viewModeSwitch = NoteViewModeSwitch()
+    /// The players of the note's videos and recordings, which Live Preview and the reading view share, so one that plays
+    /// goes on, from where it was, as the note switches between them. Source mode shows no player and pauses them.
+    @ObservationIgnored let mediaPlayers = ReadingMediaPlayers()
     /// Tells the workspace a switch to remember, after the note opened in its view.
     @ObservationIgnored var didChangeViewMode: ((NoteViewMode) -> Void)?
 

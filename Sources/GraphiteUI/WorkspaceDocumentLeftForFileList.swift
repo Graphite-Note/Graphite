@@ -7,8 +7,8 @@
  *              launch with the list in front shows the list.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 07/12/2026
+ * Version: 0.4
+ * Date: 09/12/2026
  */
 
 import Foundation
@@ -23,10 +23,10 @@ import GraphiteCore
 extension WorkspaceModel {
     /// The phone's Home: the file in front leaves for the file list (`leaveDocumentForFileList`), and the list shows the
     /// vault's root, the Files tab with no search and no plugin's view (`showFileTree`), scrolled to its top
-    /// (`fileListHomeRequest`), with the folders above the file left closed, so the root does not show the way down to it
-    /// (asked 2026-12-07; Home's Show in File List shows it). The root view brings the list to the front.
+    /// (`fileListHomeRequest`). The folders stay as they were: opening a note opens none of them (asked 2026-12-07; Home's
+    /// Show in File List shows the way down to it), and Home closes none, so the folder a note was opened from is still
+    /// open when the list comes back (asked 2026-12-09, #220). The root view brings the list to the front.
     func showVaultRootForPhoneHome() {
-        if let path = selection { collapseFolders(above: path) }
         leaveDocumentForFileList()
         showFileTree()
         fileListHomeRequest += 1

@@ -7,8 +7,8 @@
  *              while it plays.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 08/12/2026
+ * Version: 0.3
+ * Date: 09/12/2026
  */
 
 import AVFoundation
@@ -23,6 +23,7 @@ struct EmbeddedMediaPlayer: View {
     let location: URL
     @Environment(\.readingMediaPlayers) private var mediaPlayers
     @Environment(\.videoDownloads) private var videoDownloads
+    @Environment(\.readingImageActions) private var imageActions
     @State private var playback: EmbeddedMediaPlayback?
     /// The poster read for `loadedPosterLocation`.
     @State private var loadedPoster: EmbeddedVideoPoster?
@@ -61,22 +62,32 @@ struct EmbeddedMediaPlayer: View {
             if poster?.availability != .unplayable {
                 ZStack {
                     Color.black
-                    if let playback, playback.location == location {
+                    if let playback, playback.plays(location) {
                         SystemVideoPlayer(player: playback.player)
+                        #if canImport(UIKit)
+                            // The system's inline controls have no full-screen button on the iPad and the phone.
+                            .overlay(alignment: .topTrailing) { playingFullScreenButton }
+                        #endif
                     } else {
                         posterView
                     }
                 }
                 .aspectRatio(poster?.aspectRatio ?? EmbeddedVideoPoster.defaultAspectRatio, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
+                // The phone's and the iPad's viewer opens from the video's place and closes back into it.
+                .pictureAnchor(path: vaultPath(of: location), shownImage: poster?.image)
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.secondary.opacity(0.3)))
                 .contextMenu { menuItems }
             } else {
                 unplayableNotice
             }
         }
+        // A player the picture viewer made for this video, which plays on in the note once the viewer closes on it.
+        .onChange(of: keptPlaybackIdentity) {
+            if let kept = mediaPlayers?.existingPlayback(for: location), kept !== playback { playback = kept }
+        }
         .task(id: location) {
-            if playback?.location != location { playback = mediaPlayers?.existingPlayback(for: location) }
+            if playback?.plays(location) != true { playback = mediaPlayers?.existingPlayback(for: location) }
             if loadedPosterLocation != location { transfer = nil; offloadWasRefused = false }
             await readPoster()
         }
@@ -131,6 +142,24 @@ struct EmbeddedMediaPlayer: View {
             }
         }
     }
+
+    #if canImport(UIKit)
+    /// Open in Full Screen over a playing video, across from the system's AirPlay button: the video goes on playing in the
+    /// picture viewer, which swipes on to the note's other pictures and videos.
+    private var playingFullScreenButton: some View {
+        Button { Task { await openFullScreen() } } label: {
+            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 34, height: 34)
+                .background(.black.opacity(0.45), in: Circle())
+                .frame(width: 44, height: 44) // A fingertip's target around the smaller circle.
+                .contentShape(Rectangle())
+                .padding(4)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Open \(name) in Full Screen")
+    }
+    #endif
 
     /// The file's name, its length or where it is, and the video's buttons.
     private var posterBar: some View {
@@ -191,7 +220,7 @@ struct EmbeddedMediaPlayer: View {
 
     /// The video's commands, in its bar's menu and its right-click or long-press menu.
     @ViewBuilder private var menuItems: some View {
-        Button("Play", systemImage: "play") { Task { await play() } }.disabled(transfer != nil || playback?.location == location)
+        Button("Play", systemImage: "play") { Task { await play() } }.disabled(transfer != nil || playback?.plays(location) == true)
         Button("Open in Full Screen", systemImage: "arrow.up.left.and.arrow.down.right") { Task { await openFullScreen() } }.disabled(transfer != nil)
         if isInCloud {
             Divider()
@@ -218,10 +247,30 @@ struct EmbeddedMediaPlayer: View {
         newPlayback.play()
     }
 
-    /// Shows the video full screen, playing, downloading it first when only the cloud has it.
+    /// Shows the video full screen, playing, downloading it first when only the cloud has it. On the phone and the iPad it
+    /// shows in the picture viewer, among the note's pictures and videos, which a swipe turns through (asked 2026-12-09);
+    /// elsewhere, and outside a note, alone.
     private func openFullScreen() async {
         guard let newPlayback = await preparedPlayback(downloading: .downloadingForFullScreen) else { return }
+        if let viewVideo = imageActions?.viewVideo, let path = vaultPath(of: newPlayback.location) {
+            viewVideo(path, newPlayback)
+            return
+        }
         VideoFullScreen.present(newPlayback)
+    }
+
+    /// The note's player of this video, which the picture viewer may have made.
+    private var keptPlaybackIdentity: ObjectIdentifier? {
+        mediaPlayers?.existingPlayback(for: location).map(ObjectIdentifier.init)
+    }
+
+    /// The video's path in the open vault; nil for a file outside it.
+    private func vaultPath(of fileLocation: URL) -> VaultPath? {
+        guard let root = videoDownloads?.vaultRoot else { return nil }
+        let rootPath = root.standardizedFileURL.path
+        let filePath = fileLocation.standardizedFileURL.path
+        guard filePath.hasPrefix(rootPath + "/") else { return nil }
+        return try? VaultPath(String(filePath.dropFirst(rootPath.count + 1))) // Not a vault path: the video shows alone.
     }
 
     /// The player of this video, made and shown in the embed, once its file is on this device; nil when the download left
@@ -241,7 +290,7 @@ struct EmbeddedMediaPlayer: View {
             downloadedToPlay = true
         }
         let newPlayback: EmbeddedMediaPlayback
-        if let playback, playback.location == playedLocation {
+        if let playback, playback.plays(playedLocation) {
             newPlayback = playback
         } else {
             newPlayback = mediaPlayers?.playback(for: playedLocation) ?? EmbeddedMediaPlayback(location: playedLocation)

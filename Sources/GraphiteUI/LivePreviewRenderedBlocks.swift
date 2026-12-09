@@ -5,7 +5,7 @@
  * Description: Live Preview's rendered blocks: their hosted views, heights and the environment they are given.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.35
+ * Version: 0.37
  * Date: 09/12/2026
  */
 
@@ -768,11 +768,13 @@ final class LivePreviewRenderedBlocks {
                                            currentLocation: currentLocation)
             .environment(\.lassoNoteDestination, environment.lassoNoteDestination)
             .environment(\.embeddedPDFSessions, environment.embeddedPDFSessions)
+            .environment(\.readingMediaPlayers, environment.mediaPlayers)
             // Pictures inside a table or a sentence zoom when tapped, as in the reading view.
             .environment(\.readingImageActions, environment.viewImage.map { viewImage in
                 let providerIdentity = environment.embeddedPDFSessions.map(ObjectIdentifier.init) ?? ObjectIdentifier(LivePreviewWidgetView.self)
                 return ReadingImageActions(providerIdentity: providerIdentity, viewImage: viewImage, editDrawing: environment.editDrawing,
-                                           drawOnImage: environment.drawOnImage, tabOpening: environment.pictureTabOpening)
+                                           drawOnImage: environment.drawOnImage, tabOpening: environment.pictureTabOpening,
+                                           viewVideo: environment.viewVideo)
             })
             .environment(\.communityPluginCodeBlocks, environment.pluginCodeBlocks)
             .environment(\.communityPluginsTurnOnOffer, environment.pluginsTurnOnOffer)

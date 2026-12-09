@@ -7,8 +7,8 @@
  *              it closed stays.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 07/12/2026
+ * Version: 0.5
+ * Date: 09/12/2026
  */
 
 import XCTest
@@ -80,9 +80,10 @@ final class PhoneBackLeavesDocumentTests: XCTestCase {
         XCTAssertEqual(workspace.history.forwardEntries(limit: 5).map(\.path.name), ["Diagram notes.md", "Later.md"])
     }
 
-    /// Asked 2026-12-07: after Home the list showed the note left inside its folders. The list shows a note's place only
-    /// when asked (Home's Show in File List), and Home closes the way down to the note it leaves.
-    func testHomeClosesTheFoldersAboveTheFileLeftAndTheListShowsTheNoteOnlyWhenAsked() async throws {
+    /// Asked 2026-12-07: after Home the list showed the note left inside its folders. Opening a note opens none of its
+    /// folders and the list shows its place only when asked (Home's Show in File List). Asked 2026-12-09 (#220): Home
+    /// leaves the folders as they were, so the folder a note was opened from is still open.
+    func testHomeLeavesTheFoldersAsTheyWereAndTheListShowsTheNoteOnlyWhenAsked() async throws {
         let workspace = device.makeWorkspace()
         let vault = try makeVault()
         try FileManager.default.createDirectory(at: vault.appendingPathComponent("Course/Week 1"), withIntermediateDirectories: true)
@@ -99,8 +100,9 @@ final class PhoneBackLeavesDocumentTests: XCTestCase {
         XCTAssertEqual(workspace.openNoteShownInFileTree(), lecture, "Show in File List opens the way down to it.")
         XCTAssertEqual(workspace.fileRevealRequest?.path, lecture)
 
+        let foldersBeforeHome = workspace.expandedFolders
         workspace.showVaultRootForPhoneHome()
-        XCTAssertEqual(workspace.expandedFolders, [assets], "Home closes the way down to the note left, not the other folders.")
+        XCTAssertEqual(workspace.expandedFolders, foldersBeforeHome, "Home opens and closes no folder.")
     }
 
     func testHomeShowsTheFilesTabWithNoSearchAndNoPluginView() async throws {

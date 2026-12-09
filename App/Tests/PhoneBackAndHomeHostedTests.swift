@@ -7,8 +7,8 @@
  *              goes back to the note left.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 07/12/2026
+ * Version: 0.3
+ * Date: 09/12/2026
  */
 
 #if os(iOS)
@@ -80,9 +80,10 @@ final class PhoneBackAndHomeHostedTests: SettingsHostedTestCase {
         XCTAssertEqual(workspace.history.entries.map(\.name), [first, second, third])
     }
 
-    /// Asked 2026-12-07: Home showed the note left inside its folders. Home now closes them; Show in File List, in
-    /// Home's long press, shows the note in its folders with the note kept open.
-    func testHomeLeavesTheNotesFoldersClosedAndShowInFileListOpensThem() async throws {
+    /// Asked 2026-12-07: Home showed the note left inside its folders. Opening a note opens none of them; Show in File
+    /// List, in Home's long press, shows the note in its folders with the note kept open. Asked 2026-12-09 (#220): Home
+    /// leaves the folders as they were, so the folder a note was opened from is still open.
+    func testHomeLeavesTheFoldersAsTheyWereAndShowInFileListOpensTheNotes() async throws {
         guard isPhone else { return }
         let lecture = "Course/Week 1/Lecture.md"
         let vault = try TemporaryVault.make(prefix: "PhoneHomeFolders", files: [first: "# First\n", lecture: "# Lecture\n\nInside two folders.\n"],
@@ -98,9 +99,12 @@ final class PhoneBackAndHomeHostedTests: SettingsHostedTestCase {
         workspace.expandedFolders.formUnion(wayDown)
         await follow(home)
         try await waitUntil("the note left closes behind the list", timeoutSeconds: 10) { workspace.selection == nil }
-        XCTAssertTrue(workspace.expandedFolders.isDisjoint(with: wayDown), "Home shows the root with the way down to the note closed.")
+        XCTAssertTrue(workspace.expandedFolders.isSuperset(of: wayDown), "Home leaves open the folders the note was opened from.")
+
+        workspace.expandedFolders.subtract(wayDown)
 
         await workspace.open(try VaultPath(lecture))
+        XCTAssertTrue(workspace.expandedFolders.isDisjoint(with: wayDown), "Opening the note again opens none of its folders.")
         // What Show in File List does (`PhoneBackActions.showInFileList`): a menu's items are out of a hosted test's reach.
         workspace.revealCurrentFile()
         try await waitUntil("the note's folders open in the list", timeoutSeconds: 10) { workspace.expandedFolders.isSuperset(of: wayDown) }

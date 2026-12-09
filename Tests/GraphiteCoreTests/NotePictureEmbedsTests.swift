@@ -5,8 +5,8 @@
  * Description: The pictures of a note the phone's picture viewer swipes through, and the callouts that hide one.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import XCTest
@@ -55,6 +55,21 @@ final class NotePictureEmbedsTests: XCTestCase {
         ![[Report.pdf]] ![[Other note]] [[linked.png]] ![[kept.svg]]
         """
         XCTAssertEqual(NotePictureEmbeds.pictures(inNoteText: text).map(\.target), ["kept.svg"])
+    }
+
+    /// Asked 2026-12-09: a video full screen swipes to the note's other pictures and videos, in the note's order. A video
+    /// the system cannot play (WebM), a web video and audio stay out.
+    func testTheViewersMediaAreThePicturesAndTheVideosTheSystemPlaysInReadingOrder() {
+        let text = """
+        ![[first.png]]
+        ![[Lecture.mp4]] and ![clip](attachments/second%20clip.mov)
+        ![[old.webm]] ![[talk.m4a]] ![web](https://example.com/video.mp4)
+        > ![[last.jpg]] ![[Recap.M4V]]
+        """
+        let media = NotePictureEmbeds.media(inNoteText: text)
+        XCTAssertEqual(media.map(\.target), ["first.png", "Lecture.mp4", "attachments/second%20clip.mov", "last.jpg", "Recap.M4V"])
+        XCTAssertEqual(media.map(\.isVideo), [false, true, true, false, true])
+        XCTAssertEqual(NotePictureEmbeds.pictures(inNoteText: text).map(\.target), ["first.png", "last.jpg"], "Pictures alone leave the videos out.")
     }
 
     func testAHeadingAfterThePictureIsNotPartOfItsTarget() {

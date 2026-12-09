@@ -2,21 +2,21 @@
  * File: PictureGallery.swift
  * --------------------------
  * Layer: UI
- * Description: The pictures of a note the picture gallery (phone and iPad) swipes through, which one shows, and opening and
- *              closing the folds of the note that hide one.
+ * Description: The pictures and videos of a note the picture gallery (phone and iPad) swipes through and the Mac's zoom steps
+ *              through, which one shows, and opening and closing the folds of the note that hide one.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.4
+ * Date: 09/12/2026
  */
 
 import Foundation
 import GraphiteCore
 
-/// The pictures a picture viewer swipes through: every picture of the note it was opened from,
-/// in reading order, each file once (`NotePictureEmbeds`), with the one shown. It starts with the
-/// picture tapped alone and takes in the note's other pictures once they are found, so the viewer
-/// opens at once.
+/// The pictures a picture viewer swipes through: every picture and video of the note it was opened
+/// from, in reading order, each file once (`NotePictureEmbeds.media`), with the one shown. It starts
+/// with the picture tapped (or the video opened full screen) alone and takes in the note's others
+/// once they are found, so the viewer opens at once.
 @MainActor @Observable
 final class PictureGallery {
     /// One picture: its file, and where it is embedded in the note.
@@ -26,6 +26,9 @@ final class PictureGallery {
         let fileLocation: URL
         /// The offset of its embed in the note's text; nil where it did not come from the note's text.
         let noteLocation: Int?
+
+        /// A video, shown as a page that plays it (`GalleryVideoPage`).
+        var isVideo: Bool { NotePictureEmbeds.videoFileExtensions.contains(fileLocation.pathExtension.lowercased()) }
     }
 
     private(set) var pictures: [Picture]
@@ -37,6 +40,16 @@ final class PictureGallery {
     @ObservationIgnored let folds: PictureNoteFolds?
     /// Tells the window which picture is shown, so the viewer's title and "Draw on Image" follow it.
     @ObservationIgnored var currentPictureDidChange: ((VaultPath) -> Void)?
+    /// The note's players (`MarkdownSession.mediaPlayers`): a video played here goes on from there in the note.
+    @ObservationIgnored var mediaPlayers: ReadingMediaPlayers?
+    #if canImport(UIKit)
+    /// The player of the video the viewer was opened on from its embed, which its page plays on; the other videos get
+    /// players of their own.
+    @ObservationIgnored var openedPlayback: EmbeddedMediaPlayback?
+    /// The window's videos on this device, which download a video only the cloud has before it plays and count when it
+    /// was watched for the device's offload delay; nil plays the files as they are.
+    @ObservationIgnored var videoDownloads: VideoDownloads?
+    #endif
 
     init(opening picture: Picture, folds: PictureNoteFolds? = nil) {
         pictures = [picture]
@@ -60,6 +73,18 @@ final class PictureGallery {
         if let path = current.path { currentPictureDidChange?(path) }
     }
 
+    /// Whether there is a picture `offset` places on from the one shown.
+    func canStep(by offset: Int) -> Bool { pictures.indices.contains(currentIndex + offset) }
+
+    /// Shows the picture `offset` places on, as the Mac's zoom does with its arrows and the arrow keys; false at the first
+    /// or the last. A video stepped away from pauses in the note's player; one the zoom closes on plays on in the note.
+    @discardableResult func step(by offset: Int) -> Bool {
+        guard canStep(by: offset) else { return false }
+        if current.isVideo { mediaPlayers?.existingPlayback(for: current.fileLocation)?.player.pause() }
+        show(index: currentIndex + offset)
+        return true
+    }
+
     /// Takes in the note's pictures in reading order. The picture shown stays shown, at its place
     /// among them; when the note does not embed it (it came from an embedded note), it stays alone.
     func takeNotePictures(_ notePictures: [Picture]) {
@@ -69,10 +94,10 @@ final class PictureGallery {
         currentIndex = index
     }
 
-    /// Finds the pictures of a note's text and takes them in: the text is read away from the main
-    /// thread, and each embed resolved as the note resolves its links.
+    /// Finds the pictures and videos of a note's text and takes them in: the text is read away from
+    /// the main thread, and each embed resolved as the note resolves its links.
     func loadNotePictures(noteText: String, root: URL, resolve: (NotePictureEmbed) async -> VaultPath?) async {
-        let embeds = await Task.detached(priority: .userInitiated) { NotePictureEmbeds.pictures(inNoteText: noteText) }.value
+        let embeds = await Task.detached(priority: .userInitiated) { NotePictureEmbeds.media(inNoteText: noteText) }.value
         var notePictures: [Picture] = []
         for embed in embeds {
             guard !Task.isCancelled else { return }
@@ -122,14 +147,13 @@ struct PictureNoteFolds {
 }
 
 extension PictureGallery {
-    /// The viewer's pictures for a picture tapped in the note open in `session`, on the phone and the iPad; nil
-    /// on the Mac, where the zoom shows the picture alone. The note's other pictures are found after
+    /// The viewer's pictures for a picture tapped in the note open in `session`: the phone's and the iPad's gallery swipes
+    /// through them, the Mac's zoom steps through them with its arrows. The note's other pictures are found after
     /// the viewer opens, each embed resolved by `resolve` (a target and whether it is a wikilink),
     /// and `showPicture` tells the window which one is shown as the pages turn.
     static func forNote(_ session: MarkdownSession, opening path: VaultPath, root: URL?, calloutFolds: CalloutFoldStore,
                         resolve: @escaping (String, Bool) async -> VaultPath?, showPicture: @escaping (VaultPath) -> Void) -> PictureGallery? {
-        guard PictureViewerKind.shown(on: SettingsDevice.current) == .gallery, let root,
-              let fileLocation = try? path.url(in: root) else { return nil } // No file: no viewer.
+        guard let root, let fileLocation = try? path.url(in: root) else { return nil } // No file: no viewer.
         let gallery = PictureGallery(opening: Picture(path: path, fileLocation: fileLocation, noteLocation: nil),
                                      folds: .note(session, calloutFolds: calloutFolds))
         gallery.currentPictureDidChange = showPicture

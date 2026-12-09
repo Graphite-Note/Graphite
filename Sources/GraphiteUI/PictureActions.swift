@@ -6,7 +6,7 @@
  *              and opening it in a tab of its own.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 09/12/2026
  */
 
@@ -76,11 +76,15 @@ struct ReadingImageActions: Equatable {
     var drawOnImage: ((VaultPath) -> Void)? = nil
     /// Opens a picture in a tab of its own; nil where there are no tabs to open it in.
     var tabOpening: PictureTabOpening? = nil
+    /// Shows a video full screen among the note's pictures and videos (the phone's and the iPad's picture viewer), playing
+    /// in its embed's player; nil where a video full screen shows alone.
+    var viewVideo: ((VaultPath, EmbeddedMediaPlayback) -> Void)? = nil
 
     static func == (leftActions: ReadingImageActions, rightActions: ReadingImageActions) -> Bool {
         leftActions.providerIdentity == rightActions.providerIdentity && (leftActions.editDrawing == nil) == (rightActions.editDrawing == nil)
             && (leftActions.drawOnImage == nil) == (rightActions.drawOnImage == nil)
             && leftActions.tabOpening?.otherSideTitle == rightActions.tabOpening?.otherSideTitle
+            && (leftActions.viewVideo == nil) == (rightActions.viewVideo == nil)
     }
 
     /// The commands a picture offers, in menu order: zooming always, tabs where the window has them.

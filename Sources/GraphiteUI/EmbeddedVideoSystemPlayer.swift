@@ -2,13 +2,14 @@
  * File: EmbeddedVideoSystemPlayer.swift
  * -------------------------------------
  * Layer: UI
- * Description: The system's player for a video embed that plays, and the same video full screen. On the Mac AVKit's
- *              player view is sized by its frame inside a plain host view, as SwiftUI's VideoPlayer bridged it to Auto Layout
- *              and a note that changed around a playing video looped through constraint passes (#359).
+ * Description: The system's player for a video embed that plays, for a video's page of the picture viewer, and the same
+ *              video full screen. On the Mac AVKit's player view is sized by its frame inside a plain host view, as
+ *              SwiftUI's VideoPlayer bridged it to Auto Layout and a note that changed around a playing video looped
+ *              through constraint passes (#359).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 07/12/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import AVFoundation
@@ -116,6 +117,17 @@ struct SystemVideoPlayer: View {
     let player: AVPlayer
 
     var body: some View { VideoPlayer(player: player) }
+}
+
+/// The system's player, with its controls, as a view controller of its own, for a page of the picture viewer
+/// (`GalleryVideoPage`), which adds it as a child of the viewer's view controller.
+enum SystemVideoPlayerController {
+    @MainActor static func make(playing player: AVPlayer) -> UIViewController {
+        let controller = AVPlayerViewController()
+        controller.player = player
+        controller.view.backgroundColor = .clear
+        return controller
+    }
 }
 
 enum VideoFullScreen {

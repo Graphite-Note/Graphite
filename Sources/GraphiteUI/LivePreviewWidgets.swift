@@ -6,7 +6,7 @@
  *              lines of images.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.58
+ * Version: 0.60
  * Date: 09/12/2026
  */
 
@@ -71,6 +71,8 @@ struct LivePreviewEnvironment {
     /// The window's registry of embedded PDFs, which a rendered block's own hosting does
     /// not inherit from the window.
     var embeddedPDFSessions: EmbeddedPDFSessions? = nil
+    /// The note's players of videos and recordings, shared with the reading view (`MarkdownSession.mediaPlayers`).
+    var mediaPlayers: ReadingMediaPlayers? = nil
     /// Nil when the Properties view is turned off: the frontmatter then stays as text.
     let updateProperties: (([NoteProperty]) -> Void)?
     /// Property types assigned in `.obsidian/types.json`, which the frontmatter is read with.
@@ -87,6 +89,8 @@ struct LivePreviewEnvironment {
     var baseContext: BaseEmbedContext? = nil
     /// Shows an embedded image full screen, where it can be zoomed.
     var viewImage: ((VaultPath) -> Void)? = nil
+    /// Shows an embedded video full screen among the note's pictures and videos (`ReadingImageActions.viewVideo`).
+    var viewVideo: ((VaultPath, EmbeddedMediaPlayback) -> Void)? = nil
     /// Opens a Graphite drawing in the drawing editor; nil when drawings are turned off.
     var editDrawing: ((VaultPath) -> Void)? = nil
     /// Opens the drawing editor over an image; nil when drawings are turned off.

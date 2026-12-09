@@ -2,16 +2,17 @@
  * File: NotePictureEmbeds.swift
  * -----------------------------
  * Layer: Core
- * Description: The pictures a note embeds, in reading order, which the phone's picture viewer swipes through.
+ * Description: The pictures and videos a note embeds, in reading order, which the picture viewer of the phone and the iPad
+ *              swipes through.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import Foundation
 
-/// One picture embedded in a note: the link as written and where it starts in the note's text.
+/// One picture or video embedded in a note: the link as written and where it starts in the note's text.
 public struct NotePictureEmbed: Equatable, Sendable {
     /// The link's target without its size or heading, `attachments/photo.jpg`.
     public let target: String
@@ -19,36 +20,64 @@ public struct NotePictureEmbed: Equatable, Sendable {
     public let isWiki: Bool
     /// The offset of the embed's `!` in the note's text, in UTF-16 units.
     public let location: Int
+    /// A video the system plays, shown as a page of its own among the pictures.
+    public let isVideo: Bool
 
-    public init(target: String, isWiki: Bool, location: Int) {
+    public init(target: String, isWiki: Bool, location: Int, isVideo: Bool = false) {
         self.target = target
         self.isWiki = isWiki
         self.location = location
+        self.isVideo = isVideo
     }
 }
 
 /// The pictures of a note in the order they are read: block pictures, pictures in tables,
-/// callouts, lists and sentences alike, as the note's text has them. Code, `%%` comments and
-/// web addresses are left out, as the reading view draws none of them as pictures of the vault.
+/// callouts, lists and sentences alike, as the note's text has them, and with them its videos.
+/// Code, `%%` comments and web addresses are left out, as the reading view draws none of them as
+/// pictures or videos of the vault.
 public enum NotePictureEmbeds {
+    /// The videos a picture viewer shows among the pictures: the formats the system plays. WebM, which it cannot play,
+    /// stays out.
+    public static let videoFileExtensions: Set<String> = ["mp4", "mov", "m4v"]
+
     /// The picture embeds of a note's text, frontmatter included, in reading order.
     public static func pictures(inNoteText text: String) -> [NotePictureEmbed] {
-        guard let semantics = try? MarkdownSemantics.parse(text) else { return [] } // Unreadable text: no pictures to swipe.
+        media(inNoteText: text).filter { embed in !embed.isVideo }
+    }
+
+    /// The picture and video embeds of a note's text, frontmatter included, in reading order: what the picture viewer of
+    /// the phone and the iPad swipes through, a video full screen among the pictures (asked 2026-12-09).
+    public static func media(inNoteText text: String) -> [NotePictureEmbed] {
+        guard let semantics = try? MarkdownSemantics.parse(text) else { return [] } // Unreadable text: nothing to swipe.
         let comments = SortedRangeSet(ObsidianComments.commentRanges(in: text))
         return semantics.links.compactMap { link in
             guard link.isEmbed, !comments.intersects(NSRange(location: link.location, length: max(link.length, 1))) else { return nil }
             let target = WikiLinkResolver.pathPart(link.target).trimmingCharacters(in: .whitespaces)
-            guard isPicture(target: target, isWiki: link.isWiki) else { return nil }
-            return NotePictureEmbed(target: target, isWiki: link.isWiki, location: link.location)
+            if isPicture(target: target, isWiki: link.isWiki) {
+                return NotePictureEmbed(target: target, isWiki: link.isWiki, location: link.location)
+            }
+            if isVideo(target: target, isWiki: link.isWiki) {
+                return NotePictureEmbed(target: target, isWiki: link.isWiki, location: link.location, isVideo: true)
+            }
+            return nil
         }
     }
 
     /// Whether a link target names a picture file of the vault: a picture's extension, and no web address.
     static func isPicture(target: String, isWiki: Bool) -> Bool {
-        guard !target.isEmpty, !WikiLinkResolver.isExternalAddress(target, isWiki: isWiki) else { return false }
+        fileExtension(of: target, isWiki: isWiki).map { fileExtension in DocumentKind.imageFileExtensions.contains(fileExtension) } ?? false
+    }
+
+    /// Whether a link target names a video file of the vault the system plays.
+    static func isVideo(target: String, isWiki: Bool) -> Bool {
+        fileExtension(of: target, isWiki: isWiki).map { fileExtension in videoFileExtensions.contains(fileExtension) } ?? false
+    }
+
+    /// The lowercased extension of a vault file's link target; nil for an empty target or a web address.
+    private static func fileExtension(of target: String, isWiki: Bool) -> String? {
+        guard !target.isEmpty, !WikiLinkResolver.isExternalAddress(target, isWiki: isWiki) else { return nil }
         let decodedTarget = isWiki ? target : (target.removingPercentEncoding ?? target)
-        let fileExtension = (decodedTarget as NSString).pathExtension.lowercased()
-        return DocumentKind.imageFileExtensions.contains(fileExtension)
+        return (decodedTarget as NSString).pathExtension.lowercased()
     }
 
     /// The pictures in order with each file once, where it is first embedded: a picture shown

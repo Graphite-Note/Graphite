@@ -250,6 +250,18 @@ Issue: [#293](https://github.com/Graphite-Note/Graphite/issues/293)
   `PhoneBackAndHomeHostedTests.testHomeLeavesTheNotesFoldersClosedAndShowInFileListOpensThem` (iPhone 17 Pro
   simulator; it calls what the menu item does, as a menu's items are out of a hosted test's reach). Not checked: the
   long-press menu itself on a screen.
+  Changed 2026-12-09: Home no longer closes the folders above the note it leaves (next item).
+- [x] Going back to the file list leaves its folders as they were: none opened for the note left, none closed, so the
+  folder a note was opened from is still open.
+  Reported 2026-12-09 from TestFlight on an iPhone ([#220](https://github.com/Graphite-Note/Graphite/issues/220)):
+  "when I go back in iPhone it collapses the folder I opened the previous note from and I have to go find the file
+  again". Asked the same day: "state of the files viewing should be left the same so no unrolling a folder or
+  collapsing".
+  Done 2026-12-09: Home and Files leave the file list's open folders alone (`WorkspaceDocumentLeftForFileList` no longer
+  names folders to close, `FileListPhone` no longer closes them); Show in File List still opens the folders down to the
+  note. Tests: `PhoneBackLeavesDocumentTests.testHomeLeavesTheFoldersAsTheyWereAndTheListShowsTheNoteOnlyWhenAsked`,
+  `PhoneBackAndHomeHostedTests.testHomeLeavesTheFoldersAsTheyWereAndShowInFileListOpensTheNotes` (iPhone 17 Pro
+  simulator: a folder opened, a note in it opened, Home, the folder still open).
 
 ## 3. The keyboard toolbar
 

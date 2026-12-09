@@ -5,7 +5,7 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.123
+ * Version: 0.124
  * Date: 09/12/2026
  */
 
@@ -1111,7 +1111,10 @@ struct MarkdownPreview: View {
     @State private var blockActions = ReadingBlockActions()
     /// The word read, one cell per text, so a word changes only the texts it leaves and enters.
     @State private var wordCells = ReadingWordCells()
-    @State private var mediaPlayers = ReadingMediaPlayers()
+    /// The note's players, which Live Preview shares (`MarkdownSession.mediaPlayers`); the view's own where none is given.
+    @Environment(\.readingMediaPlayers) private var notePlayers
+    @State private var ownPlayers = ReadingMediaPlayers()
+    private var mediaPlayers: ReadingMediaPlayers { notePlayers ?? ownPlayers }
     /// Which of the note's web frames hold their page, the few nearest the screen.
     @State private var webFrameLiveViews = WebFrameLiveViews()
     /// Counts the tasks ticked in embedded notes. Their text is read from their files, so
@@ -3612,14 +3615,32 @@ final class EmbeddedMediaPlayback {
     var whenReleased: ((URL) -> Void)?
     /// The Mac's full-screen window of this video while it shows (`VideoFullScreen`).
     var fullScreenWindow: AnyObject?
+    /// Pauses the player as another embedded one starts (`EmbeddedAVPlayer`).
+    private var anotherPlayerStarting: NSObjectProtocol?
 
     init(location: URL) {
         self.location = location
-        player = AVPlayer(url: location)
+        let embeddedPlayer = EmbeddedAVPlayer(url: location)
+        player = embeddedPlayer
         player.isMuted = AudioOutputRoute.thisProcess == .silent
+        anotherPlayerStarting = embeddedPlayer.pauseWhenAnotherStarts()
+    }
+
+    /// Whether this plays the file at `fileLocation`, whichever form of its URL reached it.
+    func plays(_ fileLocation: URL) -> Bool {
+        location == fileLocation || Self.file(of: location) == Self.file(of: fileLocation)
+    }
+
+    /// One URL for every form of a file's URL: the picture viewer reaches a video through the vault's folder with its
+    /// links followed (`VaultPath.url(in:)`), the note's embeds through the vault's folder as opened, which on a device
+    /// may be `/private/var/…` for `/var/…`. The folder is resolved, as it exists while the video is only in the cloud.
+    static func file(of location: URL) -> URL {
+        let standardized = location.standardizedFileURL
+        return standardized.deletingLastPathComponent().resolvingSymlinksInPath().appendingPathComponent(standardized.lastPathComponent)
     }
 
     deinit {
+        if let anotherPlayerStarting { NotificationCenter.default.removeObserver(anotherPlayerStarting) }
         player.pause()
         whenReleased?(location)
         guard offloadsWhenReleased else { return }
@@ -3629,39 +3650,52 @@ final class EmbeddedMediaPlayback {
     }
 }
 
-/// The players of one note's reading view. Its blocks are rows of a lazy stack, which
-/// stops showing a row scrolled out of view and may discard it; keeping the players here
-/// lets a recording play on while the user reads further down the note.
+/// The players of one note's reading view and Live Preview. The reading view's blocks are rows of a lazy stack, which
+/// stops showing a row scrolled out of view and may discard it, and Live Preview's embeds are views made again as the
+/// note switches view; keeping the players here lets a recording or a video play on while the user reads further down
+/// the note or switches between the two. Observed, so an embed shows a player the picture viewer made for its video.
+@Observable
 final class ReadingMediaPlayers {
+    /// Keyed by `EmbeddedMediaPlayback.file(of:)`: the picture viewer and the note's embeds reach one file by different
+    /// forms of its URL.
     private var playbacks: [URL: EmbeddedMediaPlayback] = [:]
 
-    func existingPlayback(for location: URL) -> EmbeddedMediaPlayback? { playbacks[location] }
+    func existingPlayback(for location: URL) -> EmbeddedMediaPlayback? { playbacks[EmbeddedMediaPlayback.file(of: location)] }
 
     func playback(for location: URL) -> EmbeddedMediaPlayback {
-        if let playback = playbacks[location] { return playback }
+        let file = EmbeddedMediaPlayback.file(of: location)
+        if let playback = playbacks[file] { return playback }
         let playback = EmbeddedMediaPlayback(location: location)
-        playbacks[location] = playback
+        playbacks[file] = playback
         return playback
     }
 
     /// Keeps a player that started playing, unless the note keeps one for its file already.
     func keep(_ playback: EmbeddedMediaPlayback) {
-        if playbacks[playback.location] == nil { playbacks[playback.location] = playback }
+        let file = EmbeddedMediaPlayback.file(of: playback.location)
+        if playbacks[file] == nil { playbacks[file] = playback }
     }
 
     /// Whether this is the player the note keeps for its file.
     func isKept(_ playback: EmbeddedMediaPlayback) -> Bool {
-        playbacks[playback.location] === playback
+        playbacks[EmbeddedMediaPlayback.file(of: playback.location)] === playback
     }
 
     /// Releases, and so stops, the player of the file, as before it is offloaded.
     func release(_ location: URL) {
-        playbacks[location] = nil
+        playbacks[EmbeddedMediaPlayback.file(of: location)] = nil
+    }
+
+    /// Pauses every player, keeping where each was, as the note goes to source mode or off screen.
+    func pauseAll() {
+        for playback in playbacks.values { playback.player.pause() }
     }
 
     /// Releases, and so stops, the players of embeds the note no longer has.
     func keepPlaybacks(for locations: Set<URL>) {
-        playbacks = playbacks.filter { location, _ in locations.contains(location) }
+        let keptFiles = Set(locations.map(EmbeddedMediaPlayback.file(of:)))
+        guard !playbacks.keys.allSatisfy(keptFiles.contains) else { return } // Unchanged: the embeds are not told.
+        playbacks = playbacks.filter { file, _ in keptFiles.contains(file) }
     }
 }
 

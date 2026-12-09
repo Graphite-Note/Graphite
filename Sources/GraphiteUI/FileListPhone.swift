@@ -7,8 +7,8 @@
  *              flow the list and the bottom bar share, and the list's bottom bar with its search field and New Note.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 07/12/2026
+ * Version: 0.5
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -159,15 +159,6 @@ extension WorkspaceModel {
             folder = folder.parent
         }
         return path
-    }
-
-    /// Closes the folders above `path`, the way down to it.
-    func collapseFolders(above path: VaultPath) {
-        var folder = path.parent
-        while !folder.rawValue.isEmpty {
-            expandedFolders.remove(folder)
-            folder = folder.parent
-        }
     }
 }
 
