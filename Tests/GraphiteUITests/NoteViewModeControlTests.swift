@@ -6,8 +6,8 @@
  *              the Mac and elsewhere, and the pill that moves at touch-down before the note's view changes.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 07/12/2026
+ * Version: 0.4
+ * Date: 09/12/2026
  */
 
 import XCTest
@@ -20,7 +20,7 @@ final class NoteViewModeControlTests: XCTestCase {
     }
 
     func testSegmentsUseTheBookTheEyeAndTheCodeSymbol() {
-        XCTAssertEqual(NoteViewModeSegment.all.map(\.symbolName), ["book", "eye", "chevron.left.forwardslash.chevron.right"])
+        XCTAssertEqual(NoteViewModeSegment.all.map(\.symbolName), ["book", "long.text.page.and.pencil", "chevron.left.forwardslash.chevron.right"])
     }
 
     func testSegmentsAreNamedForVoiceOver() {

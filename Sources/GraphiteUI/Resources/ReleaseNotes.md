@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-09 19:50
+
+- Changed: Live Preview's button shows a page with a pen instead of an eye, which other apps use for viewing only. The book is still Reading and </> Source.
+
 ### 2026-12-09 18:22
 
 - Added [Mac]: A canvas can be arranged on the Mac: turn on Write in its toolbar to move, resize, join and delete cards with the mouse, with Undo in the Edit menu.

@@ -7,8 +7,8 @@
  *              and Settings, and Delete alone at the end.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 05/12/2026
+ * Version: 0.3
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -141,7 +141,7 @@ struct PhoneNoteMoreMenu<ReadAloudItems: View>: View {
     }
 
     private var writingOnlyLine: some View {
-        Button("Choose Live Preview or Source to Write", systemImage: "eye") {}.disabled(true)
+        Button("Choose Live Preview or Source to Write", systemImage: "long.text.page.and.pencil") {}.disabled(true)
     }
 
     private var sharingRow: some View {

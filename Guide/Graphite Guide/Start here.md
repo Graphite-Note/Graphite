@@ -48,9 +48,9 @@ Both paths meet in the same notes about what Graphite can do:
 
 ## How to read this guide
 
-Most notes show a piece of syntax in a grey box, then what it looks like. The grey box is what you would type; below it is the result, drawn by Graphite. To see the plain text of any note, switch it to source mode: on iPhone tap the `</>` button in the navigation bar, and the eye (Live Preview) to come back; on iPad and the Mac open the note's **More** menu (…) › **View** › **Source Mode**, and choose **Live Preview** to come back.
+Most notes show a piece of syntax in a grey box, then what it looks like. The grey box is what you would type; below it is the result, drawn by Graphite. To see the plain text of any note, switch it to source mode: on iPhone tap the `</>` button in the navigation bar, and the page with a pen (Live Preview) to come back; on iPad and the Mac open the note's **More** menu (…) › **View** › **Source Mode**, and choose **Live Preview** to come back.
 
 > [!tip] Reading or writing
-> Graphite opens notes ready for writing. To read without changing anything by accident, tap the **pencil** button at the top right of the note on iPad (on the Mac, click it or press ⌘E). On iPhone the navigation bar has three buttons instead: a book to read, an eye for Live Preview, where you write, and `</>` for the plain text.
+> Graphite opens notes ready for writing. To read without changing anything by accident, tap the **pencil** button at the top right of the note on iPad (on the Mac, click it or press ⌘E). On iPhone the navigation bar has three buttons instead: a book to read, a page with a pen for Live Preview, where you write, and `</>` for the plain text.
 
 The short how-to topics are in the app too: in Settings › General › **Guide** and on the welcome screen, and on the Mac also in Help › **Graphite Guide**. Each topic there has a button that opens the matching note here.

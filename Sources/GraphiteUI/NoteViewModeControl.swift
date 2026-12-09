@@ -2,14 +2,14 @@
  * File: NoteViewModeControl.swift
  * -------------------------------
  * Layer: UI
- * Description: The three-way view control for a note on the iPhone, the iPad and the Mac: a book for Reading, an eye
- *              for Live Preview and `</>` for Source, always visible in the window's bar with the current view marked,
+ * Description: The three-way view control for a note on the iPhone, the iPad and the Mac: a book for Reading, a page
+ *              with a pen for Live Preview and `</>` for Source, always visible in the window's bar with the current view marked,
  *              in place of one pencil that flipped between two of the three. The pill moves to the segment under the
  *              finger at touch-down; the note's view follows when the finger lifts. The Mac draws it at its own size.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 07/12/2026
+ * Version: 0.4
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -26,7 +26,9 @@ struct NoteViewModeSegment: Identifiable, Equatable {
     /// In the order Obsidian shows them: Reading, Live Preview, Source.
     static let all: [NoteViewModeSegment] = [
         NoteViewModeSegment(mode: .reading, title: "Reading", symbolName: "book"),
-        NoteViewModeSegment(mode: .livePreview, title: "Live Preview", symbolName: "eye"),
+        // Not an eye, which other apps use for viewing only (reported on #220), and not a pencil alone, which the Apple
+        // Pencil's tools use.
+        NoteViewModeSegment(mode: .livePreview, title: "Live Preview", symbolName: "long.text.page.and.pencil"),
         NoteViewModeSegment(mode: .source, title: "Source", symbolName: "chevron.left.forwardslash.chevron.right")
     ]
 

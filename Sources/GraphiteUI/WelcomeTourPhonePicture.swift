@@ -7,8 +7,8 @@
  *              share (the note's top bar, the bottom bar, the view buttons).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 02/12/2026
+ * Version: 0.3
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -93,7 +93,7 @@ struct WelcomeTourGlassGroup<Content: View>: View {
     }
 }
 
-/// The note's top bar: Back and Files on the left, Add, the book, the eye and `</>` with ••• on the right.
+/// The note's top bar: Back and Files on the left, Add, the book, the page with a pen and `</>` with ••• on the right.
 struct WelcomeTourNoteTopBarDrawing: View {
     var body: some View {
         HStack(spacing: 0) {
@@ -112,15 +112,15 @@ struct WelcomeTourNoteTopBarDrawing: View {
     }
 }
 
-/// The book, the eye and `</>` as the note's top bar draws them, the eye chosen.
+/// The book, the page with a pen and `</>` as the note's top bar draws them, Live Preview chosen.
 struct WelcomeTourViewButtonsDrawing: View {
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(["book", "eye", "chevron.left.forwardslash.chevron.right"], id: \.self) { symbol in
+            ForEach(["book", "long.text.page.and.pencil", "chevron.left.forwardslash.chevron.right"], id: \.self) { symbol in
                 Image(systemName: symbol)
-                    .foregroundStyle(symbol == "eye" ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(symbol == "long.text.page.and.pencil" ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                     .frame(width: 26, height: 20)
-                    .background { if symbol == "eye" { Capsule().fill(.tint.opacity(0.18)) } }
+                    .background { if symbol == "long.text.page.and.pencil" { Capsule().fill(.tint.opacity(0.18)) } }
             }
         }
     }

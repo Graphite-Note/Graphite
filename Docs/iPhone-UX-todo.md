@@ -262,6 +262,15 @@ Issue: [#293](https://github.com/Graphite-Note/Graphite/issues/293)
   note. Tests: `PhoneBackLeavesDocumentTests.testHomeLeavesTheFoldersAsTheyWereAndTheListShowsTheNoteOnlyWhenAsked`,
   `PhoneBackAndHomeHostedTests.testHomeLeavesTheFoldersAsTheyWereAndShowInFileListOpensTheNotes` (iPhone 17 Pro
   simulator: a folder opened, a note in it opened, Home, the folder still open).
+- [x] Live Preview's button in the note's view control shows a page with a pen, not an eye.
+  Reported 2026-12-09 from TestFlight ([#220](https://github.com/Graphite-Note/Graphite/issues/220)): "in other apps,
+  the eye symbol is used for view only ... this is kind of counterintuitive". Decided the same day from drawn options:
+  the book stays for Reading and `</>` for Source; not a pencil alone, which the Apple Pencil's tools use.
+  Done 2026-12-09: `long.text.page.and.pencil` in `NoteViewModeControl` (the iPhone, the iPad and the Mac), the phone
+  menu's "Choose Live Preview or Source to Write", the iPhone welcome tour's point and its picture of the bar, and the
+  Guide vault's two notes that name the buttons. Tests: `NoteViewModeControlTests`. Checked on an iPhone 17 Pro
+  simulator: the tour's picture and a new note's bar. Not checked: the iPad and the Mac app by eye (the symbol was
+  drawn on the Mac when the options were compared).
 
 ## 3. The keyboard toolbar
 

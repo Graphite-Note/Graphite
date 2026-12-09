@@ -8,8 +8,8 @@
  *              Apple Pencil, recordings or a sidebar.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 04/12/2026
+ * Version: 0.5
+ * Date: 09/12/2026
  */
 
 import Foundation
@@ -18,7 +18,7 @@ import Foundation
 /// welcome screen after them (the iPhone review of 2026-12-03: a grandmother and a nurse met "vault", "Markdown", Bases and
 /// Plugins before their first note, and the choices came twice); the pages for Organize, Bases and Sync and more are the
 /// Guide's now. Each page fits one screen of a current iPhone at the standard text size, with at most three points. Every
-/// place named is named as the phone labels it (Find Note, Search, Attach, Aa, the book, the eye and `</>`), so a reader can
+/// place named is named as the phone labels it (Find Note, Search, Attach, Aa, the book, the page with a pen and `</>`), so a reader can
 /// find it.
 extension WelcomeTourCopy {
     static let phoneWelcome = WelcomeTourPageContent(
@@ -47,8 +47,8 @@ extension WelcomeTourCopy {
                              detail: "Attach, commands, links, undo, Aa for text style, and a button for lists and blocks."),
             WelcomeTourPoint(systemImage: "paperclip", title: .words("Attach"),
                              detail: "Photos, a scan, a file, a link to a note, a table or a drawing."),
-            WelcomeTourPoint(systemImage: "eye", title: .words("Three ways to look at a note"),
-                             detail: "The book is Reading, the eye is Live Preview, </> is Source: the plain text.")
+            WelcomeTourPoint(systemImage: "long.text.page.and.pencil", title: .words("Three ways to look at a note"),
+                             detail: "The book is Reading, the page with a pen is Live Preview, </> is Source: the plain text.")
         ],
         pointLayout: .list,
         screenshots: [],

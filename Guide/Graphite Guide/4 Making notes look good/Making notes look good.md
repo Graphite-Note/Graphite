@@ -31,7 +31,7 @@ Every note in this part shows the Markdown in a grey box (**Copy this**), then w
 | [[Building a dashboard]] | a page like Notion's, built step by step: cover, icon, columns, links with icons, colours, a base, folds |
 
 > [!tip] Three ways to see a note
-> **Live Preview** shows the formatting while you write, and reveals the characters only around the cursor. The **reading view** (the **pencil** button, ⌘E) shows the finished note. **Source Mode** (**More** › **View**) shows the plain text. On iPhone the navigation bar has a button for each: a book for the reading view, an eye for Live Preview and `</>` for Source Mode. Try all three on this note.
+> **Live Preview** shows the formatting while you write, and reveals the characters only around the cursor. The **reading view** (the **pencil** button, ⌘E) shows the finished note. **Source Mode** (**More** › **View**) shows the plain text. On iPhone the navigation bar has a button for each: a book for the reading view, a page with a pen for Live Preview and `</>` for Source Mode. Try all three on this note.
 
 ![[iPad - Switching views.gif|460]]
 
