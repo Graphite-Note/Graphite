@@ -175,6 +175,10 @@ struct CanvasPane: View {
                 if session.isWriting { UndoRedoButtons(availability: session.undoAvailability) }
                 DocumentModeToggle(isWriting: $session.isWriting, meaning: .arranging)
             }
+            #else
+            // The Mac's toolbar has no Undo and Redo (`DocumentToolbarLayout.minimumMacDetailWidthForToolbarControls`):
+            // Edit › Undo and ⌘Z reach the board's history.
+            DocumentModeToggle(isWriting: $session.isWriting, meaning: .arranging)
             #endif
             #if !os(iOS)
             Menu("More", systemImage: "ellipsis") { moreMenuItems }

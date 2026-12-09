@@ -8,8 +8,8 @@
  *              on a card.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 1.3
- * Date: 07/12/2026
+ * Version: 1.4
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -25,23 +25,19 @@ struct DocumentModeToggle: View {
     enum Meaning {
         /// Editing a note: the pencil.
         case editing
-        /// Writing with the Pencil on a PDF and showing its tools: a pencil tip on the iPhone and the iPad, where the
-        /// plain pencil no longer switches views (a note's view has the three-way control); the Mac keeps the pencil.
+        /// Writing with the Pencil on a PDF and showing its tools: a pencil tip, as the plain pencil no longer switches
+        /// views (a note's view has the three-way control).
         case ink
-        /// Choosing, moving and joining a canvas's cards: a hand on a card on the iPhone and the iPad, as a canvas
-        /// holds no ink and the pencil there means ink only; the Mac keeps the pencil.
+        /// Choosing, moving and joining a canvas's cards: a hand on a card on every platform, as a canvas holds no ink
+        /// and the pencil there means ink only.
         case arranging
 
         var symbolName: String {
-            #if os(iOS)
             switch self {
             case .editing: "pencil"
             case .ink: "pencil.tip.crop.circle"
             case .arranging: "rectangle.and.hand.point.up.left"
             }
-            #else
-            "pencil"
-            #endif
         }
     }
 

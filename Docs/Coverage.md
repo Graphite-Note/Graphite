@@ -4,6 +4,14 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-09.
 
+## Arranging a canvas on the Mac: 2026-12-09
+
+[Mac-UX-todo.md](Mac-UX-todo.md) section 12, first item (issue #365). The Mac's canvas has the Write toggle, and in Write the mouse moves, resizes, joins and selects cards as a finger does on the iPad, scrolling pans the board, ⌘-scrolling zooms, and Delete, ⌘A, Escape and Edit › Undo act on the board.
+
+- **Package tests, passing on the Mac:** `CanvasBoardScrollTests` (3: a trackpad's and a wheel's pan, ⌘-scroll zoom, which scroll the board takes), `CanvasBoardMacKeysTests` (4: the keyboard only in Write, Select All, Delete, Undo and Redo on the board's history, Escape, a scroll over the board and over a card).
+- **Checked by hand** in a separate Debug copy of the Mac app with a demo vault: Write from the toolbar, a card dragged, Edit › Undo, Edit › Delete and Undo, a drag panning the board read.
+- **Not checked:** scrolling and ⌘-scrolling in the app, resizing, connecting and typing in a card with the mouse, which need the window in front.
+
 ## Read Aloud's player and the tab overview on the Mac: 2026-12-09
 
 [Mac-UX-todo.md](Mac-UX-todo.md) section 10 (issue #358), its two items. The Mac's Read Aloud player skips a section or a page with a click on its own button, Tools › Read Aloud offers the player's controls, and the tab overview's controls are in the window's toolbar.

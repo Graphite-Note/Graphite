@@ -1,0 +1,131 @@
+/**
+ * File: CanvasBoardMacInputTests.swift
+ * ------------------------------------
+ * Layer: Tests
+ * Description: The canvas board on the Mac: what a scroll does over the board and over a card, and the keys and Edit menu
+ *              items of an arranged board (Select All, Delete, Undo, Redo, Escape) acting on the board's own history.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 09/12/2026
+ */
+import XCTest
+import GraphiteCore
+@testable import GraphiteUI
+import GraphiteTestSupport
+
+final class CanvasBoardScrollTests: XCTestCase {
+    func testATrackpadMovesTheBoardWithTheFingersAndAWheelALineANotch() {
+        XCTAssertEqual(CanvasBoardScroll.panTranslation(deltaX: 3, deltaY: -5, hasPreciseDeltas: true), CGSize(width: 3, height: -5))
+        XCTAssertEqual(CanvasBoardScroll.panTranslation(deltaX: 0, deltaY: 1, hasPreciseDeltas: false), CGSize(width: 0, height: CanvasBoardScroll.pointsPerLine))
+    }
+
+    func testACommandScrollUpEnlargesAndDownShrinks() {
+        XCTAssertGreaterThan(CanvasBoardScroll.zoomFactor(deltaY: 10, hasPreciseDeltas: true), 1)
+        XCTAssertLessThan(CanvasBoardScroll.zoomFactor(deltaY: -10, hasPreciseDeltas: true), 1)
+        XCTAssertEqual(CanvasBoardScroll.zoomFactor(deltaY: 0, hasPreciseDeltas: false), 1)
+    }
+
+    func testACardReadScrollsItselfAndACardArrangedLeavesTheScrollToTheBoard() {
+        XCTAssertTrue(CanvasBoardScroll.boardTakesScroll(isWriting: false, isOverCard: false, isOverEditedCard: false))
+        XCTAssertFalse(CanvasBoardScroll.boardTakesScroll(isWriting: false, isOverCard: true, isOverEditedCard: false))
+        XCTAssertTrue(CanvasBoardScroll.boardTakesScroll(isWriting: true, isOverCard: true, isOverEditedCard: false))
+        XCTAssertFalse(CanvasBoardScroll.boardTakesScroll(isWriting: true, isOverCard: true, isOverEditedCard: true), "The text typed scrolls.")
+    }
+}
+
+#if os(macOS)
+import AppKit
+
+@MainActor
+final class CanvasBoardMacKeysTests: XCTestCase {
+    private var vault: URL?
+    private var window: NSWindow?
+
+    override func tearDown() async throws {
+        window?.close()
+        window = nil
+        if let vault { try? FileManager.default.removeItem(at: vault) }
+    }
+
+    /// A board of two text cards, side by side, shown in a window with the board's key view.
+    private func board() async throws -> (CanvasSession, CanvasBoardMacKeyNSView) {
+        let json = "{\"nodes\":[{\"id\":\"9000000000000001\",\"type\":\"text\",\"x\":0,\"y\":0,\"width\":200,\"height\":100,\"text\":\"One\"},"
+            + "{\"id\":\"9000000000000002\",\"type\":\"text\",\"x\":300,\"y\":0,\"width\":200,\"height\":100,\"text\":\"Two\"}],\"edges\":[]}"
+        let root = try TemporaryVault.make(prefix: "CanvasBoardMacKeys", for: self).root
+        vault = root
+        let canvasPath = try VaultPath("Board.canvas")
+        try Data(json.utf8).write(to: root.appendingPathComponent(canvasPath.rawValue))
+        let store = VaultStore(root: root)
+        let deviceDefaults = try IsolatedDeviceState.make(prefix: "CanvasBoardMacKeysTests", for: self).preferences
+        let session = try CanvasSession(path: canvasPath, snapshot: try await store.read(canvasPath), store: store, clock: ManualClock(),
+                                        deviceDefaults: deviceDefaults) { _ in }
+        session.viewSize = CGSize(width: 800, height: 600)
+        session.viewport = CanvasViewport(scale: 1, origin: CGPoint(x: -100, y: -100))
+        let keyView = CanvasBoardMacKeyNSView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+        keyView.session = session
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = keyView
+        self.window = window
+        return (session, keyView)
+    }
+
+    private func validates(_ action: Selector, in view: NSView) -> Bool {
+        let item = NSMenuItem(title: "", action: action, keyEquivalent: "")
+        return (view as? NSUserInterfaceValidations)?.validateUserInterfaceItem(item) ?? false
+    }
+
+    func testTheBoardTakesTheKeyboardOnlyInWrite() async throws {
+        let (session, keyView) = try await board()
+        XCTAssertFalse(keyView.acceptsFirstResponder, "Reading, Delete and ⌘A belong to the window.")
+        session.isWriting = true
+        XCTAssertTrue(keyView.acceptsFirstResponder)
+        XCTAssertTrue(keyView.undoManager === session.undoManager, "Edit › Undo reaches the board's own history.")
+    }
+
+    func testSelectAllDeleteUndoAndRedoActOnTheBoard() async throws {
+        let (session, keyView) = try await board()
+        session.isWriting = true
+        XCTAssertFalse(validates(#selector(CanvasBoardMacKeyNSView.undo(_:)), in: keyView), "Nothing to undo yet.")
+        XCTAssertFalse(validates(#selector(CanvasBoardMacKeyNSView.delete(_:)), in: keyView), "Nothing selected.")
+
+        keyView.selectAll(nil)
+        XCTAssertEqual(session.selectedNodeIdentifiers.count, 2)
+        keyView.deleteBackward(nil)
+        XCTAssertTrue(session.file.nodes.isEmpty, "Delete removes the selection.")
+        XCTAssertTrue(validates(#selector(CanvasBoardMacKeyNSView.undo(_:)), in: keyView))
+
+        keyView.undo(nil)
+        XCTAssertEqual(session.file.nodes.count, 2, "⌘Z brings the cards back.")
+        keyView.redo(nil)
+        XCTAssertTrue(session.file.nodes.isEmpty, "⇧⌘Z removes them again.")
+    }
+
+    func testEscapeClearsTheSelection() async throws {
+        let (session, keyView) = try await board()
+        session.isWriting = true
+        keyView.selectAll(nil)
+        keyView.cancelOperation(nil)
+        XCTAssertFalse(session.hasSelection)
+    }
+
+    func testAScrollPansTheBoardExceptOverACardThatIsRead() async throws {
+        let (session, keyView) = try await board()
+        let start = session.viewport
+        let overEmptyBoard = session.viewport.viewPoint(forBoardPoint: CGPoint(x: 250, y: 300))
+        XCTAssertTrue(keyView.scroll(at: overEmptyBoard, deltaX: 0, deltaY: -40, hasPreciseDeltas: true, zooms: false))
+        XCTAssertEqual(session.viewport.viewPoint(forBoardPoint: .zero).y, start.viewPoint(forBoardPoint: .zero).y - 40, accuracy: 0.5,
+                       "The board follows the fingers up.")
+
+        let overCard = session.viewport.viewPoint(forBoardPoint: CGPoint(x: 100, y: 50))
+        XCTAssertFalse(keyView.scroll(at: overCard, deltaX: 0, deltaY: -40, hasPreciseDeltas: true, zooms: false), "A card read scrolls its note.")
+        session.isWriting = true
+        XCTAssertTrue(keyView.scroll(at: overCard, deltaX: 0, deltaY: -40, hasPreciseDeltas: true, zooms: false), "Arranged, the board scrolls.")
+
+        let scale = session.viewport.scale
+        XCTAssertTrue(keyView.scroll(at: overEmptyBoard, deltaX: 0, deltaY: 30, hasPreciseDeltas: true, zooms: true))
+        XCTAssertGreaterThan(session.viewport.scale, scale, "⌘-scrolling up zooms in.")
+    }
+}
+#endif

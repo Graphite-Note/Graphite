@@ -2,11 +2,11 @@
  * File: CanvasCardMenu.swift
  * --------------------------
  * Layer: UI
- * Description: A canvas card's right-click menu on the Mac, where the board is looked at: a file card opens where chosen,
+ * Description: A canvas card's right-click menu on the Mac while the board is read: a file card opens where chosen,
  *              a link card opens or copies its address, a text card copies its text, and every card zooms to itself.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 09/12/2026
  */
 

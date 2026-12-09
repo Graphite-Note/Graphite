@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-09 18:22
+
+- Added [Mac]: A canvas can be arranged on the Mac: turn on Write in its toolbar to move, resize, join and delete cards with the mouse, with Undo in the Edit menu.
+- Added [Mac]: Scrolling moves a canvas, and scrolling with ⌘ zooms it.
+
 ### 2026-12-09 18:05
 
 - Changed [iPad]: The button that shows a note's links and outline is called Inspector, as on the Mac.

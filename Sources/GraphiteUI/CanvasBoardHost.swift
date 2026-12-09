@@ -2,13 +2,13 @@
  * File: CanvasBoardHost.swift
  * ---------------------------
  * Layer: UI
- * Description: The canvas board with its touch handling: panning, zooming, dragging, tapping and pressing cards; a
- *              card lining up with another felt in the Apple Pencil Pro; the board's history reached by iPadOS's
- *              undo gestures.
+ * Description: The canvas board with its touch handling on the iPad and the iPhone: panning, zooming, dragging,
+ *              tapping and pressing cards; a card lining up with another felt in the Apple Pencil Pro; the board's
+ *              history reached by iPadOS's undo gestures. The Mac's board input is CanvasBoardMacInput.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/12/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -280,36 +280,6 @@ final class CanvasBoardViewController: UIViewController, UIGestureRecognizerDele
         let coveredHeight = max(view.bounds.maxY - max(keyboardFrame.minY, view.bounds.minY), 0)
         guard coveredHeight > 0, coveredHeight < view.bounds.height else { return }
         session.reveal(nodeWithIdentifier: editedIdentifier, in: CGRect(x: 0, y: 0, width: view.bounds.width, height: view.bounds.height - coveredHeight))
-    }
-}
-#else
-
-/// On the Mac the board is looked at: a drag moves it and a pinch magnifies it.
-struct CanvasBoardHost: View {
-    let session: CanvasSession
-    let environment: CanvasCardEnvironment
-    @State private var lastDragTranslation = CGSize.zero
-    @State private var lastMagnification: CGFloat = 1
-
-    var body: some View {
-        CanvasBoardView(session: session, environment: environment)
-            .gesture(DragGesture(minimumDistance: 4)
-                .onChanged { drag in
-                    var viewport = session.viewport
-                    viewport.pan(byViewTranslation: CGSize(width: drag.translation.width - lastDragTranslation.width, height: drag.translation.height - lastDragTranslation.height))
-                    session.viewport = viewport
-                    lastDragTranslation = drag.translation
-                }
-                .onEnded { _ in lastDragTranslation = .zero })
-            .simultaneousGesture(MagnifyGesture()
-                .onChanged { magnify in
-                    var viewport = session.viewport
-                    viewport.zoom(by: magnify.magnification / lastMagnification, around: magnify.startLocation)
-                    session.viewport = viewport
-                    lastMagnification = magnify.magnification
-                }
-                .onEnded { _ in lastMagnification = 1 })
-            .onTapGesture(count: 2) { location in session.doubleTap(atViewPoint: location) }
     }
 }
 #endif

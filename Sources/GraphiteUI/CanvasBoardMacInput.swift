@@ -1,0 +1,219 @@
+/**
+ * File: CanvasBoardMacInput.swift
+ * -------------------------------
+ * Layer: UI
+ * Description: The canvas board on the Mac with the mouse, the trackpad and the keyboard: a drag pans the board, or in
+ *              Write moves, resizes, connects and selects as a finger does on the iPad; a click chooses; scrolling
+ *              pans and ⌘-scrolling or a pinch zooms; Delete, ⌘A, Escape and Edit › Undo act on the board's own history.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 09/12/2026
+ */
+
+import SwiftUI
+import GraphiteCore
+
+/// What a scroll over the board does, from the scroll alone. Pure values.
+enum CanvasBoardScroll {
+    /// Points a mouse wheel's line of scrolling moves the board, as a list moves a line.
+    static let pointsPerLine: CGFloat = 12
+    /// How much one point of ⌘-scrolling magnifies the board.
+    static let zoomPerPoint: CGFloat = 0.01
+
+    /// How far the board moves for a scroll: with the fingers on a trackpad (natural scrolling gives the fingers' own
+    /// direction), a line for each notch of a wheel.
+    static func panTranslation(deltaX: CGFloat, deltaY: CGFloat, hasPreciseDeltas: Bool) -> CGSize {
+        let factor = hasPreciseDeltas ? 1 : pointsPerLine
+        return CGSize(width: deltaX * factor, height: deltaY * factor)
+    }
+
+    /// The magnification for a ⌘-scroll: up enlarges, down shrinks.
+    static func zoomFactor(deltaY: CGFloat, hasPreciseDeltas: Bool) -> CGFloat {
+        exp(deltaY * (hasPreciseDeltas ? 1 : pointsPerLine) * zoomPerPoint)
+    }
+
+    /// Whether the board takes a scroll instead of what is under the pointer: a card's note scrolls itself while the
+    /// board is read, and a card's text while it is typed; in Write the cards are arranged, not read.
+    static func boardTakesScroll(isWriting: Bool, isOverCard: Bool, isOverEditedCard: Bool) -> Bool {
+        if isOverEditedCard { return false }
+        return isWriting || !isOverCard
+    }
+}
+
+#if os(macOS)
+import AppKit
+
+/// On the Mac the board takes the mouse through SwiftUI's gestures and the session's own drag, which decides what a drag
+/// grabbed: in Write a card's handle, a connection dot, a card or the empty board, which draws a selection rectangle;
+/// while reading, the board itself.
+struct CanvasBoardHost: View {
+    let session: CanvasSession
+    let environment: CanvasCardEnvironment
+    @State private var keys = CanvasBoardMacKeys()
+    @State private var isDragging = false
+    @State private var lastMagnification: CGFloat = 1
+
+    var body: some View {
+        CanvasBoardView(session: session, environment: environment)
+            .background { CanvasBoardMacKeyView(session: session, keys: keys) }
+            .gesture(DragGesture(minimumDistance: 4)
+                .onChanged { drag in
+                    if !isDragging {
+                        isDragging = true
+                        session.beginDrag(atViewPoint: drag.startLocation)
+                        claimKeyboardWhileWriting()
+                    }
+                    session.continueDrag(translation: drag.translation, atViewPoint: drag.location)
+                }
+                .onEnded { _ in
+                    isDragging = false
+                    // A board let go with the mouse stops where it is: the trackpad's scrolling coasts by itself.
+                    session.endDrag()
+                })
+            .simultaneousGesture(MagnifyGesture()
+                .onChanged { magnify in
+                    var viewport = session.viewport
+                    viewport.zoom(by: magnify.magnification / lastMagnification, around: magnify.startLocation)
+                    session.viewport = viewport
+                    lastMagnification = magnify.magnification
+                }
+                .onEnded { _ in lastMagnification = 1 })
+            .onTapGesture(count: 2) { location in session.doubleTap(atViewPoint: location) }
+            .onTapGesture(count: 1) { location in
+                // Reading, a click is the card's own (a link, a checkbox); the board has nothing to choose.
+                guard session.isWriting else { return }
+                let modifiers = NSEvent.modifierFlags
+                session.tap(atViewPoint: location, extendsSelection: modifiers.contains(.shift) || modifiers.contains(.command))
+                claimKeyboardWhileWriting()
+            }
+    }
+
+    private func claimKeyboardWhileWriting() {
+        guard session.isWriting, session.textEdit == nil else { return }
+        keys.claim()
+    }
+}
+
+/// The board's key view, reached by the host to take the keyboard after a click.
+@MainActor
+final class CanvasBoardMacKeys {
+    fileprivate weak var view: CanvasBoardMacKeyNSView?
+
+    func claim() {
+        guard let view, let window = view.window, window.firstResponder !== view, view.acceptsFirstResponder else { return }
+        window.makeFirstResponder(view)
+    }
+}
+
+/// An invisible view behind the board that holds the keyboard while the board is arranged, and takes scrolling over it.
+private struct CanvasBoardMacKeyView: NSViewRepresentable {
+    let session: CanvasSession
+    let keys: CanvasBoardMacKeys
+
+    func makeNSView(context: Context) -> CanvasBoardMacKeyNSView {
+        let view = CanvasBoardMacKeyNSView()
+        view.session = session
+        keys.view = view
+        return view
+    }
+
+    func updateNSView(_ view: CanvasBoardMacKeyNSView, context: Context) {
+        view.session = session
+        keys.view = view
+        // Leaving Write gives the keyboard back to the window, as Delete and ⌘A no longer act on the board.
+        if !session.isWriting, view.window?.firstResponder === view { view.window?.makeFirstResponder(nil) }
+    }
+
+    static func dismantleNSView(_ view: CanvasBoardMacKeyNSView, coordinator: ()) {
+        view.stopWatchingScrolls()
+    }
+}
+
+/// Answers the keys and Edit menu items of an arranged board, and pans or zooms the board for a scroll over it. It sits
+/// behind the board and takes no clicks.
+final class CanvasBoardMacKeyNSView: NSView, NSUserInterfaceValidations {
+    weak var session: CanvasSession?
+    private var scrollMonitor: Any?
+
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { session?.isWriting ?? false }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override var undoManager: UndoManager? { session?.undoManager ?? super.undoManager }
+
+    // MARK: Keys and the Edit menu
+
+    override func keyDown(with event: NSEvent) { interpretKeyEvents([event]) }
+
+    override func deleteBackward(_ sender: Any?) { session?.deleteSelection() }
+    override func deleteForward(_ sender: Any?) { session?.deleteSelection() }
+    @objc func delete(_ sender: Any?) { session?.deleteSelection() }
+    override func cancelOperation(_ sender: Any?) { session?.clearSelection() }
+    override func selectAll(_ sender: Any?) { session?.selectAll() }
+
+    /// The window answers Undo and Redo with its own history, which never holds the board's steps.
+    @objc func undo(_ sender: Any?) {
+        guard let history = session?.undoManager, history.canUndo else { return }
+        history.undo()
+    }
+
+    @objc func redo(_ sender: Any?) {
+        guard let history = session?.undoManager, history.canRedo else { return }
+        history.redo()
+    }
+
+    func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        switch item.action {
+        case #selector(undo(_:)): session?.undoManager.canUndo ?? false
+        case #selector(redo(_:)): session?.undoManager.canRedo ?? false
+        case #selector(delete(_:)): session?.hasSelection ?? false
+        case #selector(selectAll(_:)): session?.isWriting ?? false
+        default: true
+        }
+    }
+
+    // MARK: Scrolling
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        stopWatchingScrolls()
+        guard window != nil else { return }
+        // The cards above this view take the scrolls they are under, so the board watches the window's scrolls itself.
+        scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            guard let self, self.takeScroll(event) else { return event }
+            return nil
+        }
+    }
+
+    func stopWatchingScrolls() {
+        if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) }
+        scrollMonitor = nil
+    }
+
+    private func takeScroll(_ event: NSEvent) -> Bool {
+        guard event.window === window, !isHiddenOrHasHiddenAncestor else { return false }
+        return scroll(at: convert(event.locationInWindow, from: nil), deltaX: event.scrollingDeltaX, deltaY: event.scrollingDeltaY,
+                      hasPreciseDeltas: event.hasPreciseScrollingDeltas, zooms: event.modifierFlags.contains(.command))
+    }
+
+    /// Pans the board, or zooms it with `zooms`, for a scroll at `point` in this view; false leaves the scroll to what is
+    /// under the pointer.
+    func scroll(at point: CGPoint, deltaX: CGFloat, deltaY: CGFloat, hasPreciseDeltas: Bool, zooms: Bool) -> Bool {
+        guard let session, bounds.contains(point) else { return false }
+        var isOverCard = false, isOverEditedCard = false
+        if case .node(let identifier)? = session.target(atViewPoint: point, includesEdges: false) {
+            isOverCard = true
+            isOverEditedCard = session.textEdit?.nodeIdentifier == identifier
+        }
+        guard CanvasBoardScroll.boardTakesScroll(isWriting: session.isWriting, isOverCard: isOverCard, isOverEditedCard: isOverEditedCard) else { return false }
+        var viewport = session.viewport
+        if zooms {
+            viewport.zoom(by: CanvasBoardScroll.zoomFactor(deltaY: deltaY, hasPreciseDeltas: hasPreciseDeltas), around: point)
+        } else {
+            viewport.pan(byViewTranslation: CanvasBoardScroll.panTranslation(deltaX: deltaX, deltaY: deltaY, hasPreciseDeltas: hasPreciseDeltas))
+        }
+        session.viewport = viewport
+        return true
+    }
+}
+#endif
