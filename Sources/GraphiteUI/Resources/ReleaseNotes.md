@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-09 19:00
+
+- Changed [Mac]: A window with one tab shows no row of tabs. The row appears with the second tab.
+- Changed [Mac]: The window's title names a note without .md, and a note that starts with its name as a heading no longer shows the name twice.
+- Changed [Mac]: The Window menu names each window after its note, without the word count, and the system's window tabs are gone, so View has one Show All Tabs.
+
 ### 2026-12-09 17:30
 
 - Added [Mac]: Right-clicking a link in a note opens it here, in a new tab, to the right or in a new window, or copies it. ⌥↩ follows the link at the cursor, ⌘↩ opens it in a new tab.

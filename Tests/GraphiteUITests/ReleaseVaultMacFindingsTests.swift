@@ -6,8 +6,8 @@
  *              section 15): where the reading view starts after Live Preview, and an embedded PDF's page in a callout.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 28/11/2026
+ * Version: 0.5
+ * Date: 09/12/2026
  */
 
 #if os(macOS)
@@ -55,7 +55,7 @@ final class ReleaseVaultMacFindingsTests: XCTestCase {
         try await waitUntil("the reading view laid out its blocks", timeoutSeconds: 20 * SharedRunner.waitScale) { session.readingPosition.hasLaidOutBlocks }
         try await settle(root, seconds: 2)
         XCTAssertLessThan(session.readingPosition.topLocation() ?? 0, 200, "The reading view starts at the note's top")
-        XCTAssertLessThan(session.readingPosition.visibleTop, 50, "The reading view is scrolled to its top")
+        XCTAssertLessThan(session.readingPosition.shownVerticalOffset, 50, "The reading view is scrolled to its top")
     }
 
     /// HUNT-349 again, on 2026-11-13: the long picture note's reading view left at its top, after the switch from Live
@@ -90,7 +90,9 @@ final class ReleaseVaultMacFindingsTests: XCTestCase {
         try await waitUntil("the reading view laid out its blocks \(when)", timeoutSeconds: 20 * SharedRunner.waitScale) { session.readingPosition.hasLaidOutBlocks }
         try await settle(root, seconds: 2)
         XCTAssertLessThan(session.readingPosition.topLocation() ?? 0, 200, "The reading view starts at the note's top \(when)", file: file, line: line)
-        XCTAssertLessThan(session.readingPosition.visibleTop, 50, "The reading view is scrolled to its top \(when)", file: file, line: line)
+        // The offset under the bars, not `visibleTop`, the bars' height: a window with one tab has no row of tabs on the Mac,
+        // and the reading view then scrolls under the toolbar (`TabBarVisibility`).
+        XCTAssertLessThan(session.readingPosition.shownVerticalOffset, 50, "The reading view is scrolled to its top \(when)", file: file, line: line)
     }
 
     /// HUNT-350: in the pass's screenshot, `![[Lecture slides.pdf#page=4&height=240]]` in a callout showed the foot of

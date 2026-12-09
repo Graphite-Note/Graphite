@@ -177,6 +177,11 @@ private struct TabGroupPane: View {
             && workspace.store != nil && workspace.layout.groups.first?.id == group.id
     }
 
+    /// The first side's bar leads with the library's home button in Library mode (`TabBar.showsLibraryHome`).
+    private var showsLibraryHomeButton: Bool {
+        workspace.preferences.library.presentation == .library && workspace.layout.groups.first?.id == group.id
+    }
+
     private func openFromLibrary(_ path: VaultPath, library: LibraryModel) {
         workspace.focusGroup(group.id)
         let placement = workspace.libraryOpeningPlacement
@@ -190,11 +195,14 @@ private struct TabGroupPane: View {
 
     var body: some View {
         let tab = group.activeTab
-        let showsDocumentControlsInTabBar = DocumentToolbarLayout.showsControlsInTabBar(
-            usesControlRow: usesDocumentControlRowSetting ?? DocumentToolbarLayout.usesControlRow(detailWidth: nil, horizontalSizeClass: horizontalSizeClass),
-            showsTabBar: showsTabBar, tabBarWidth: width)
+        let usesControlRow = usesDocumentControlRowSetting ?? DocumentToolbarLayout.usesControlRow(detailWidth: nil, horizontalSizeClass: horizontalSizeClass)
+        let showsOwnTabBar = showsTabBar && TabBarVisibility.isShown(on: SettingsDevice.current, tabCount: group.tabs.count, isSplit: workspace.layout.isSplit,
+                                                                     isStacked: group.isStacked, showsLibraryHome: showsLibraryHomeButton,
+                                                                     holdsDocumentControls: usesControlRow)
+        let showsDocumentControlsInTabBar = DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: usesControlRow, showsTabBar: showsOwnTabBar,
+                                                                                        tabBarWidth: width)
         VStack(spacing: 0) {
-            if showsTabBar {
+            if showsOwnTabBar {
                 TabBar(workspace: workspace, group: group, isFocused: isFocused, showsBothGroups: showsBothGroups,
                        showsDocumentControls: showsDocumentControlsInTabBar)
                 Hairline()
@@ -203,7 +211,7 @@ private struct TabGroupPane: View {
                 libraryHome(library)
             } else {
                 ConflictVersionsBanner(workspace: workspace, path: tab.path)
-                tabDocuments(activeTab: tab)
+                tabDocuments(activeTab: tab, showsTabBar: showsOwnTabBar)
                 .environment(\.showsDocumentControlsInTabBar, showsDocumentControlsInTabBar)
                 // The area the tab overview's thumbnail of this side is captured from.
                 .background {
@@ -243,7 +251,7 @@ extension TabGroupPane {
     /// one view for whichever tab is active, not one per tab: a note's pane, and the toolbar it
     /// declares, stay when another note's tab is chosen, so the window's toolbar items are
     /// updated in place rather than made again.
-    @ViewBuilder fileprivate func tabDocuments(activeTab tab: WorkspaceTab) -> some View {
+    @ViewBuilder fileprivate func tabDocuments(activeTab tab: WorkspaceTab, showsTabBar: Bool) -> some View {
         if group.isStacked && showsTabBar {
             StackedTabsView(group: group, isFocused: isFocused, actions: stackedTabActions) { stackedTab, isActive in
                 TabDocumentView(workspace: workspace, tab: stackedTab, document: workspace.document(for: stackedTab.id),

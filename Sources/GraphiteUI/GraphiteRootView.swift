@@ -473,7 +473,7 @@ struct GraphiteRootView: View {
     }
 
     private var titleBinding: Binding<String> {
-        Binding(get: { isLibraryHomeShown ? "" : workspace.selection.map(displayName(for:)) ?? "" }, set: { newTitle in
+        Binding(get: { isLibraryHomeShown ? "" : workspace.selection.map(windowTitle(for:)) ?? "" }, set: { newTitle in
             guard let path = workspace.selection else { return }
             let fileExtension = (path.name as NSString).pathExtension
             var newName = newTitle.trimmingCharacters(in: .whitespaces)
@@ -792,6 +792,12 @@ struct GraphiteRootView: View {
 
     private func displayName(for path: VaultPath) -> String {
         workspace.preferences.displayName(for: path)
+    }
+
+    /// The window's title: on the Mac a note's name without `.md`, as its inline title and Obsidian name it, whatever
+    /// Show File Extensions says for the tab and the file list, so the Window menu and the toolbar read as the note does.
+    private func windowTitle(for path: VaultPath) -> String {
+        SettingsDevice.current == .mac && DocumentKind(path: path) == .markdown ? path.stem : displayName(for: path)
     }
 
     private func save() async {

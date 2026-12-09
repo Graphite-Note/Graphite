@@ -5,8 +5,8 @@
  * Description: The Mac's scenes, menus and the saving that quitting waits for.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.13
- * Date: 28/11/2026
+ * Version: 0.14
+ * Date: 09/12/2026
  */
 
 #if os(macOS)
@@ -119,6 +119,12 @@ public final class GraphiteApplicationDelegate: NSObject, NSApplicationDelegate 
     /// quits only when what it holds is safe in a draft, so what was typed is not lost to a
     /// file another app holds.
     private static let saveDeadline = Duration.seconds(5)
+
+    /// Graphite's windows have Graphite's own tabs, so the Mac's window tabs are turned off, as Obsidian does: View then has
+    /// one Show All Tabs, and no Show Tab Bar, Merge All Windows or Move Tab to New Window.
+    @MainActor public func applicationWillFinishLaunching(_ notification: Notification) {
+        NSWindow.allowsAutomaticWindowTabbing = false
+    }
 
     @MainActor public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let windows = Self.openWindows?.all ?? []

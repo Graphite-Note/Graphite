@@ -5,8 +5,8 @@
  * Description: The cards of a canvas: text, notes, images, PDFs and bases.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 05/11/2026
+ * Version: 0.9
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -538,29 +538,44 @@ private struct CanvasLinkCardContent: View {
 
     var body: some View {
         let location = CanvasSession.browsableLocation(of: address)
+        #if os(macOS)
+        // A Button takes the Mac's right click before the card's menu (CanvasCardMenuItems) can show.
+        face(location)
+            .onTapGesture { if let location { openURL(location) } }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { if let location { openURL(location) } }
+            .accessibilityHint("Opens the address in your browser")
+        #else
         Button {
             if let location { openURL(location) }
         } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                Label(Self.siteName(of: location) ?? "Web link", systemImage: "globe")
-                    .font(.headline)
-                    .lineLimit(2)
-                Text(address)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(4)
-                Spacer(minLength: 0)
-                Label(location == nil ? "This address can't be opened" : "Opens in your browser", systemImage: location == nil ? "exclamationmark.triangle" : "arrow.up.right.square")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .contentShape(Rectangle())
+            face(location)
         }
         .buttonStyle(.plain)
         .disabled(location == nil)
         .accessibilityHint("Opens the address in your browser")
+        #endif
+    }
+
+    /// The site's name, the address, and whether it opens.
+    private func face(_ location: URL?) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(Self.siteName(of: location) ?? "Web link", systemImage: "globe")
+                .font(.headline)
+                .lineLimit(2)
+            Text(address)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .lineLimit(4)
+            Spacer(minLength: 0)
+            Label(location == nil ? "This address can't be opened" : "Opens in your browser", systemImage: location == nil ? "exclamationmark.triangle" : "arrow.up.right.square")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .contentShape(Rectangle())
     }
 
     /// The host without a leading `www.`, as the card's title.

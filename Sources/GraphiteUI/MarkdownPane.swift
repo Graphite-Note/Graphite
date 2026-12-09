@@ -278,10 +278,11 @@ struct MarkdownPane: View {
     private var drawsCovers: Bool { preferences.isEnabled(.pageLook) }
 
     /// The note's name above its text, without `.md` as Obsidian and Notion write a page's title, whatever Settings ›
-    /// Files and Links › Show File Extensions says for the tab and the file list.
+    /// Files and Links › Show File Extensions says for the tab and the file list. The phone and the Mac leave it out when
+    /// the note opens with a heading that is its name, which then names it once.
     private var inlineTitle: String? {
         guard workspace.showsInlineTitle else { return nil }
-        let isNameOnlyHeading = SettingsDevice.current == .phone && InlineTitleVisibility.openingHeadingRepeats(session.path.stem, in: session.text)
+        let isNameOnlyHeading = SettingsDevice.current != .pad && InlineTitleVisibility.openingHeadingRepeats(session.path.stem, in: session.text)
         return isNameOnlyHeading ? nil : session.path.stem
     }
 
@@ -1022,7 +1023,11 @@ private struct WordCountDisplay: ViewModifier {
         // Always the same view, with an empty subtitle when there is nothing to show:
         // switching between the note with and without a subtitle made SwiftUI build the
         // note's editor again, losing its cursor and revealed markup.
-        content.navigationSubtitle(Text(isShown ? counts.map(summary(of:)) ?? "" : ""))
+        let subtitle = isShown ? counts.map(summary(of:)) ?? "" : ""
+        content.navigationSubtitle(Text(subtitle))
+            #if os(macOS)
+            .background { WindowsMenuTitle(subtitle: subtitle) }
+            #endif
     }
 
     private func summary(of counts: NoteTextCounts) -> String {

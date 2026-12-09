@@ -7,8 +7,8 @@
  *              follow as the vault says), with a short message under the title when the name cannot be used.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 02/12/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import Foundation
@@ -41,7 +41,7 @@ enum InlineTitleVisibility {
     }
 
     /// Whether `text` opens, after its frontmatter and blank lines, with a top-level heading that is `name` (letter case and
-    /// spaces aside). The phone then leaves its inline title out, so the name shows once, as that heading. Reads only up to
+    /// spaces aside). The phone and the Mac then leave the inline title out, so the name shows once, as that heading. Reads only up to
     /// the first line of text, however long the note.
     static func openingHeadingRepeats(_ name: String, in text: String) -> Bool {
         var remainder = Substring(text)
