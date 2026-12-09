@@ -5,7 +5,7 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.122
+ * Version: 0.123
  * Date: 09/12/2026
  */
 
@@ -2177,6 +2177,7 @@ private struct ObsidianMarkdownTextContent: View, Equatable {
     @Environment(\.readingIsPrinted) private var isPrinted
     @Environment(\.readingTagSearch) private var tagSearch
     @Environment(\.readingImageActions) private var imageActions
+    @Environment(\.readingNoteLinkOpening) private var noteLinkOpening
     @Environment(\.renderedBlockMenuContext) private var renderedBlockMenu
 
     /// The same text, read at the same word. The closures are left out: their owners make
@@ -2221,7 +2222,7 @@ private struct ObsidianMarkdownTextContent: View, Equatable {
                 .tint(accent)
                 .environment(\.openURL, ObsidianMarkdownText.linkAction(root: root, navigate: navigate, scrollToHeading: scrollToHeading,
                                                                         searchTag: tagSearch?.search, zoomImage: imageActions?.viewImage))
-                .textual.linkInteractions(pictureLinkInteractions)
+                .textual.linkInteractions(TextLinkInteractions.combining([pictureLinkInteractions, noteLinkOpening?.textLinkInteractions]))
                 .textual.readingHighlight(activeRange, color: readingHighlightFill, coordinateSpace: ReadingCoordinateSpace.name)
         }
     }
@@ -3685,6 +3686,29 @@ extension ReadingImageActions {
         }, openWithModifiers: { location, modifiers in
             guard let path = GraphiteOpenLink.zoomedImagePath(of: location) else { return false }
             return open(path, clickedWith: modifiers)
+        })
+    }
+}
+
+extension ReadingNoteLinkOpening {
+    /// What the links of a text do for links to notes: their menu on the Mac, and ⌘-click to a new tab.
+    @MainActor var textLinkInteractions: TextLinkInteractions {
+        TextLinkInteractions(menuItems: { location in
+            menuEntries(for: location).map { item in TextLinkMenuItem(title: item.entry.title, systemImage: item.entry.systemImage, action: item.open) }
+        }, openWithModifiers: { location, modifiers in open(location, clickedWith: modifiers) })
+    }
+}
+
+extension TextLinkInteractions {
+    /// Several hosts' interactions, each answering its own links: a link's menu is the first one offered, and a click
+    /// with modifier keys goes to the first that takes it. Nil when there are none.
+    @MainActor static func combining(_ interactions: [TextLinkInteractions?]) -> TextLinkInteractions? {
+        let interactions = interactions.compactMap { interaction in interaction }
+        guard interactions.count > 1 else { return interactions.first }
+        return TextLinkInteractions(menuItems: { location in
+            interactions.lazy.map { interaction in interaction.menuItems(location) }.first { items in !items.isEmpty } ?? []
+        }, openWithModifiers: { location, modifiers in
+            interactions.contains { interaction in interaction.openWithModifiers(location, modifiers) }
         })
     }
 }

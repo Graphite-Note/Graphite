@@ -6,7 +6,7 @@
  *              Open to the Right, Open in New Window, Copy Link), and what ⌥↩, ⌘↩ and ⌥⌘↩ follow, as in Obsidian.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 09/12/2026
  */
 
@@ -36,10 +36,8 @@ extension EditorContextMenuContent {
         case .note(let target, let isWiki):
             guard let open = editorActions.followLinkElsewhere else { return [] }
             let written = noteState.text.substring(with: range)
-            let places: [(title: String, systemImage: String, placement: TabPlacement)] = [
-                ("Open Link", "arrow.up.forward.square", .currentTab), ("Open in New Tab", "plus.rectangle.on.rectangle", .newTab),
-                ("Open to the Right", "rectangle.split.2x1", .otherGroup), ("Open in New Window", "macwindow.badge.plus", .newWindow),
-            ]
+            // The reading view's right-click menu offers the same entries (`ReadingNoteLinkOpening`).
+            let places = LinkMenuEntry.entries(offersOtherSide: true, offersNewWindow: true)
             return places.map { place in .action(place.title, place.systemImage) { open(target, isWiki, place.placement) } }
                 + [.action("Copy Link", "doc.on.doc") { Pasteboard.copy(written) }]
         case .web(let location):

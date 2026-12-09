@@ -4,6 +4,14 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-09.
 
+## Reported on #220: opening a link elsewhere from the Mac's reading view: 2026-12-09
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-410 (section 18, issue #346). A ⌘-click on a link to a note in the reading view opens a new tab (⌥⌘ the other side, ⇧⌥⌘ a new window), and on the Mac its right-click menu offers Open Link, Open in New Tab, Open to the Right and Open in New Window, the entries of Live Preview's link menu. Entries the reading view's menu adds to a link, a picture's included, now run on the Mac when chosen.
+
+- **Automated tests, passing on macOS:** `ReadingNoteLinkOpeningTests` (5: each modifier click's place, links and clicks left to the text, the Mac's menu, the pictures' and the notes' interactions together, a menu item running its action), `LinkMenuEntryTests` (4), `EditorLinkMenuMacTests`, and the full Mac package suite.
+- **Checked by hand in a Debug copy of the Mac app** with a demo vault: a ⌘-click in the reading view opening a new tab and Open to the Right from its right-click menu.
+- **Not checked:** a ⌘-tap with an iPad's keyboard, a picture's menu entries by hand, and the shared "Open Link" title in the running app.
+
 ## Mac density, sized for a pointer: 2026-12-09
 
 [Mac-UX-todo.md](Mac-UX-todo.md) section 6 (issue #354), its three items. The SwiftUI sidebar lists take the system's sidebar row size, as the AppKit file tree does. Controls and rows that took a finger's 44 points take 28 on the Mac (`GraphiteChrome.minimumTarget`), the tab bar 32 (`GraphiteChrome.barHeight`). A property item's × and an open section's fold chevron show while the pointer is over them, in the reading view and in the note editor.

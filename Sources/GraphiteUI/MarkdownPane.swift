@@ -113,6 +113,9 @@ struct MarkdownPane: View {
                                 followsReading: workspace.readAloud?.shouldFollow(session.path) ?? false,
                                 suspendReadingFollow: { workspace.readAloud?.suspendFollowing(in: session.path.rawValue) })
                 .environment(\.readingImageActions, readingImageActions)
+                .environment(\.readingNoteLinkOpening, ReadingNoteLinkOpening { target, isWiki, placement in
+                    follow(target, isWiki: isWiki, placement: placement)
+                })
                 .environment(\.communityPluginCodeBlocks, workspace.communityPlugins.hostWhilePluginsAreOn)
                 .environment(\.communityPluginsTurnOnOffer, workspace.communityPlugins.turnOnOfferWhilePluginsAreOff)
                 .environment(\.readingTagSearch, tagSearch)
@@ -414,9 +417,9 @@ struct MarkdownPane: View {
 
     /// Follows a link from this note. Its tab is focused first, so the link opens on this
     /// side of the split even when the other side was focused.
-    private func follow(_ target: String, isWiki: Bool) {
+    private func follow(_ target: String, isWiki: Bool, placement: TabPlacement = .currentTab) {
         workspace.activateTab(tabID)
-        Task { await workspace.follow(target, from: session.path, isWiki: isWiki) }
+        Task { await workspace.follow(target, from: session.path, isWiki: isWiki, placement: placement) }
     }
 
     /// Opens an embedded PDF in the PDF view at a zero-based page, for an embed's "Open in
