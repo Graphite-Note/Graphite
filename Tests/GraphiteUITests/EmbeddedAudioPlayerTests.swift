@@ -2,8 +2,9 @@
  * File: EmbeddedAudioPlayerTests.swift
  * ------------------------------------
  * Layer: Tests
- * Description: An embedded recording's player reads the recording's length, and takes a file AVFoundation cannot play
- *              for one it cannot play instead of showing a player that stays at 0:00.
+ * Description: An embedded recording's player reads the recording's length, takes a file AVFoundation cannot play
+ *              for one it cannot play instead of showing a player that stays at 0:00, and decides a tap from the
+ *              player itself.
  *
  * Authors: Bahey Shalash
  * Version: 0.1
@@ -38,5 +39,15 @@ final class EmbeddedAudioPlayerTests: XCTestCase {
         XCTAssertNil(missingDuration)
         let noAssetDuration = await EmbeddedAudioPlayer.playableDuration(of: nil)
         XCTAssertNil(noAssetDuration)
+    }
+
+    func testATapOnAStoppedRecordingPlaysItEvenWhileTheButtonStillShowsPause() {
+        XCTAssertEqual(EmbeddedAudioPlayer.tap(isPlayerPlaying: true, hasFinished: false, currentSeconds: 0.1, durationSeconds: 0.3), .pause)
+        // The player stopped at the end before the button showed it: one tap plays the recording again.
+        XCTAssertEqual(EmbeddedAudioPlayer.tap(isPlayerPlaying: false, hasFinished: false, currentSeconds: 0.3, durationSeconds: 0.3), .restartFromBeginning)
+        XCTAssertEqual(EmbeddedAudioPlayer.tap(isPlayerPlaying: false, hasFinished: true, currentSeconds: 0, durationSeconds: 0.3), .restartFromBeginning)
+        XCTAssertEqual(EmbeddedAudioPlayer.tap(isPlayerPlaying: false, hasFinished: false, currentSeconds: 12, durationSeconds: 60), .resume)
+        XCTAssertEqual(EmbeddedAudioPlayer.tap(isPlayerPlaying: false, hasFinished: false, currentSeconds: 0, durationSeconds: 0), .resume,
+                       "A recording of unknown length plays on from where it is")
     }
 }

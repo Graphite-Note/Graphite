@@ -25,6 +25,14 @@ struct EmbeddedAudioPlayer: View {
         case inline
     }
 
+    /// What a tap on the button does.
+    enum Tap: Equatable {
+        case pause
+        case resume
+        /// The recording played to its end, so it plays again from the beginning.
+        case restartFromBeginning
+    }
+
     /// What the player opens: a recording, again after each download of it.
     private struct OpenedRecording: Hashable {
         let location: URL
@@ -39,11 +47,13 @@ struct EmbeddedAudioPlayer: View {
     @State private var isPlaying = false
     /// Playback reached the end, so Play starts from the beginning.
     @State private var hasFinished = false
-    private static let endToleranceSeconds = 0.25
+    nonisolated private static let endToleranceSeconds = 0.25
     @State private var elapsedSeconds: Double = 0
     @State private var durationSeconds: Double = 0
     /// The observer that moves the slider, kept with the player that has it.
     @State private var timeObservation = PlayerTimeObservation()
+    /// The observer that turns the button back to Play when the player stops by itself.
+    @State private var stopObservation = PlayerStopObservation()
     /// Only iCloud holds the recording, so no player is opened until Play downloads it.
     @State private var isInICloud = false
     /// The recording being downloaded from iCloud, which may no longer be the one shown.
@@ -198,6 +208,7 @@ struct EmbeddedAudioPlayer: View {
         // such as in Live Preview, stops as the row goes.
         .onDisappear {
             timeObservation.stop()
+            stopObservation.stop()
             guard let playback, mediaPlayers?.isKept(playback) != true else { return }
             playback.player.pause()
             isPlaying = false
@@ -237,21 +248,38 @@ struct EmbeddedAudioPlayer: View {
         timeObservation.start(on: audioPlayer, intervalSeconds: 0.5) { time in
             Task { @MainActor in elapsedSeconds = time.seconds }
         }
+        // The button follows the player, which stops by itself at the end of the
+        // recording or when a call or another app interrupts it.
+        let openedLocation = location
+        stopObservation.start(on: audioPlayer) { noticeStop(ofRecordingAt: openedLocation) }
         if playsWhenOpened == location {
             playsWhenOpened = nil
             mediaPlayers?.keep(currentPlayback)
             currentPlayback.play()
             isPlaying = true
         }
-        // The button follows the player, which stops by itself at the end of the
-        // recording or when a call or another app interrupts it.
-        // The player is asked rather than the reported status, which may be older than a tap.
-        for await _ in audioPlayer.publisher(for: \.timeControlStatus).values {
-            guard isPlaying, audioPlayer.rate == 0 else { continue }
-            isPlaying = false
-            let currentSeconds = audioPlayer.currentTime().seconds
-            hasFinished = durationSeconds > 0 && currentSeconds >= durationSeconds - Self.endToleranceSeconds
-        }
+    }
+
+    /// Shows Play once the player has stopped. The player is asked rather than the reported status,
+    /// which may be older than a tap that played it again.
+    private func noticeStop(ofRecordingAt stoppedLocation: URL) {
+        guard let audioPlayer = player, playback?.location == stoppedLocation, isPlaying, audioPlayer.rate == 0 else { return }
+        isPlaying = false
+        let currentSeconds = audioPlayer.currentTime().seconds
+        if currentSeconds.isFinite { elapsedSeconds = currentSeconds }
+        hasFinished = Self.isAtEnd(currentSeconds: currentSeconds, durationSeconds: durationSeconds)
+    }
+
+    nonisolated private static func isAtEnd(currentSeconds: Double, durationSeconds: Double) -> Bool {
+        durationSeconds > 0 && currentSeconds >= durationSeconds - endToleranceSeconds
+    }
+
+    /// What a tap does, decided from the player itself: the button may still show Pause for a recording
+    /// that has just stopped, and a tap on it then plays the recording again rather than pausing it.
+    nonisolated static func tap(isPlayerPlaying: Bool, hasFinished: Bool, currentSeconds: Double, durationSeconds: Double) -> Tap {
+        if isPlayerPlaying { return .pause }
+        if hasFinished || isAtEnd(currentSeconds: currentSeconds, durationSeconds: durationSeconds) { return .restartFromBeginning }
+        return .resume
     }
 
     /// The recording's length in seconds, 0 when it is not known, or nil when AVFoundation cannot play the file:
@@ -264,17 +292,18 @@ struct EmbeddedAudioPlayer: View {
     private func togglePlayback() {
         if isInICloud { download(); return }
         guard let player, !isUnplayable else { return }
-        if isPlaying {
-            player.pause()
-        } else {
-            // Play after the end starts the recording again, as in other players.
-            if hasFinished || (durationSeconds > 0 && player.currentTime().seconds >= durationSeconds - Self.endToleranceSeconds) {
-                player.seek(to: .zero); elapsedSeconds = 0
-            }
-            if let playback { mediaPlayers?.keep(playback); playback.play() }
-        }
+        let tap = Self.tap(isPlayerPlaying: player.rate != 0, hasFinished: hasFinished,
+                           currentSeconds: player.currentTime().seconds, durationSeconds: durationSeconds)
         hasFinished = false
-        isPlaying.toggle()
+        if tap == .pause {
+            player.pause()
+            isPlaying = false
+            return
+        }
+        // Play after the end starts the recording again, as in other players.
+        if tap == .restartFromBeginning { player.seek(to: .zero); elapsedSeconds = 0 }
+        if let playback { mediaPlayers?.keep(playback); playback.play() }
+        isPlaying = true
     }
 
     /// Downloads the recording from iCloud, then opens it and plays it. A download that leaves it in iCloud,
