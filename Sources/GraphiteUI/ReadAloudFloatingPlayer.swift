@@ -1,3 +1,15 @@
+/**
+ * File: ReadAloudFloatingPlayer.swift
+ * -----------------------------------
+ * Layer: UI
+ * Description: Read Aloud's floating player: what is read, and speed, back, Play or Pause, Stop, forward and the page
+ *              button, with a section's or a page's own buttons on the Mac.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 09/12/2026
+ */
+
 import SwiftUI
 import GraphiteCore
 import GraphiteApple
@@ -214,11 +226,15 @@ struct ReadAloudFloatingPlayer: View {
         HStack(spacing: 0) {
             speedMenu
             Spacer(minLength: 0)
+            #if os(macOS)
+            sectionButton(forward: false)
+            Spacer(minLength: 0)
+            #endif
             ReadAloudTransportButton(
                 title: "Previous Sentence", systemImage: "gobackward",
                 isEnabled: reader.session.canMoveToPreviousSentence || navigator.canSkipSection.backward,
                 action: { reader.session.moveToPreviousSentence() },
-                longPressTitle: reader.readingPDF == nil ? "Previous Section" : "Previous Page",
+                longPressTitle: sectionTitle(forward: false),
                 longPress: { navigator.skipSection(forward: false) })
             Spacer(minLength: 0)
             playPauseButton
@@ -232,12 +248,37 @@ struct ReadAloudFloatingPlayer: View {
                 title: "Next Sentence", systemImage: "goforward",
                 isEnabled: reader.session.canMoveToNextSentence || navigator.canSkipSection.forward,
                 action: { reader.session.moveToNextSentence() },
-                longPressTitle: reader.readingPDF == nil ? "Next Section" : "Next Page",
+                longPressTitle: sectionTitle(forward: true),
                 longPress: { navigator.skipSection(forward: true) })
             Spacer(minLength: 0)
+            #if os(macOS)
+            sectionButton(forward: true)
+            Spacer(minLength: 0)
+            #endif
             ReadAloudPageMenu(reader: reader, navigator: navigator, hasScrolledAway: hasScrolledAway, textScale: textScale)
         }
     }
+
+    private func sectionTitle(forward: Bool) -> String {
+        switch (forward, reader.readingPDF == nil) {
+        case (false, true): "Previous Section"
+        case (true, true): "Next Section"
+        case (false, false): "Previous Page"
+        case (true, false): "Next Page"
+        }
+    }
+
+    #if os(macOS)
+    /// A section (a page in a PDF) back or forward, a click of its own on the Mac, where a pointer does not press and hold:
+    /// elsewhere a long press on the sentence buttons skips, and the page button's menu lists the sections.
+    private func sectionButton(forward: Bool) -> some View {
+        ReadAloudTransportButton(
+            title: sectionTitle(forward: forward), systemImage: forward ? "forward.end.fill" : "backward.end.fill", glyphSize: 16,
+            isEnabled: forward ? navigator.canSkipSection.forward : navigator.canSkipSection.backward,
+            action: { navigator.skipSection(forward: forward) })
+            .help(sectionTitle(forward: forward))
+    }
+    #endif
 
     private var isSpeaking: Bool { reader.session.state == .speaking }
 
@@ -264,6 +305,8 @@ struct ReadAloudFloatingPlayer: View {
                 .contentShape(Rectangle())
         }
         .menuOrder(.fixed)
+        .readAloudPlayerMenuStyle()
+        .help("Speed")
         .accessibilityLabel("Speed")
         .accessibilityValue("\(reader.session.speed.formatted()) times")
         .accessibilityShowsLargeContentViewer { Text("Speed " + reader.session.speed.formatted() + "×") }
@@ -323,6 +366,18 @@ struct ReadAloudFloatingPlayer: View {
 }
 
 // MARK: - Pieces
+
+extension View {
+    /// A menu of the player drawn as its label alone, as the player's buttons are: the Mac draws a menu as a bordered
+    /// pull-down button with an arrow, which stood out of the panel at both ends of its row.
+    func readAloudPlayerMenuStyle() -> some View {
+        #if os(macOS)
+        menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        #else
+        self
+        #endif
+    }
+}
 
 /// A control of the player's lower row: a glyph in a 44-point target, with an optional long
 /// press that moves further (a section or page), also offered to VoiceOver as an action and

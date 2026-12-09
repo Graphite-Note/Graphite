@@ -7,8 +7,8 @@
  *              one point to another, repeating, and what is up next.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -80,6 +80,8 @@ struct ReadAloudPageMenu: View {
         }
         // Sections in reading order, top to bottom, wherever the player sits.
         .menuOrder(.fixed)
+        .readAloudPlayerMenuStyle()
+        .help("Sections and Transcript")
         .accessibilityLabel("Sections and Transcript")
         .accessibilityShowsLargeContentViewer { Label("Sections and Transcript", systemImage: "doc.plaintext") }
     }

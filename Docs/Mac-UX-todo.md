@@ -2,7 +2,7 @@
 
 Created: 2026-12-07.
 
-Status: 2026-12-07, review done (a Debug copy of main 945ecad6 under its own bundle identifier, a made-up vault of seven notes, a PDF, a base, a canvas and a picture, driven with the mouse and the keyboard, plus a read of the Mac code). Sections 1 and 2 built 2026-12-07, section 3 on 2026-12-09. Sections 4 to 8 built and checked 2026-12-09, section 9 built the same day with its first item still to be checked in the app. The sections are ordered by how often each fault is met and how much it costs, the most annoying first.
+Status: 2026-12-07, review done (a Debug copy of main 945ecad6 under its own bundle identifier, a made-up vault of seven notes, a PDF, a base, a canvas and a picture, driven with the mouse and the keyboard, plus a read of the Mac code). Sections 1 and 2 built 2026-12-07, section 3 on 2026-12-09. Sections 4 to 8 built and checked 2026-12-09, section 9 built the same day with its first item still to be checked in the app, section 10 built and checked the same day. The sections are ordered by how often each fault is met and how much it costs, the most annoying first.
 
 ## Request
 
@@ -138,8 +138,10 @@ Issue: [#357](https://github.com/Graphite-Note/Graphite/issues/357)
 
 Issue: [#358](https://github.com/Graphite-Note/Graphite/issues/358)
 
-- [ ] The Read Aloud floating player is on by default on the Mac, and skipping a section in it needs a long press (`ReadAloudFloatingPlayer`). On the Mac skipping is a click on its own button, with menu-bar commands for play, pause and skip.
-- [ ] The tab overview (Show All Tabs) has a glass bottom bar with 44 pt round buttons (`TabOverview`), an iPad layout. On the Mac its controls go in the window's toolbar, as Safari's tab overview has them, at the Mac's control size.
+- [x] The Read Aloud floating player is on by default on the Mac, and skipping a section in it needs a long press (`ReadAloudFloatingPlayer`). On the Mac skipping is a click on its own button, with menu-bar commands for play, pause and skip.
+  Done 2026-12-09: on the Mac the player's row has a Previous Section and a Next Section button of its own (Previous Page and Next Page in a PDF), beside the sentence buttons, and the panel is 420 pt wide so every control keeps its 44 pt target. Its speed and page menus draw as their label alone, as its buttons do: the Mac drew them as bordered pull-down buttons that stood out of the panel at both ends (`readAloudPlayerMenuStyle`). While Read Aloud is on, Tools › Read Aloud has Play or Pause, Stop, Previous Sentence, Next Sentence and Previous Section and Next Section (or Page), dimmed while nothing is read (`ReadAloudMenuItems`, `ReadAloudMenuState`). Tests: `ListeningMenuStateTests` (4). Checked: the player drawn in a window with nothing read (the eight controls inside the panel), and Tools › Read Aloud's items in the Mac copy with Read Aloud turned on. Not pressed: Play and the skips, as nothing may play sound on this Mac; the skips call the navigator's `skipSection`, which the long press already used.
+- [x] The tab overview (Show All Tabs) has a glass bottom bar with 44 pt round buttons (`TabOverview`), an iPad layout. On the Mac its controls go in the window's toolbar, as Safari's tab overview has them, at the Mac's control size.
+  Done 2026-12-09: on the Mac the overview puts New Tab, a search field of the toolbar's size ("Search 2 Tabs") and Done (Escape) at the end of the window's toolbar while it shows, and has no bottom bar (`TabOverview.macToolbarItems`). The iPad and the iPhone keep the glass bar. Checked in the Mac copy: Show All Tabs, the three controls in the toolbar, typing in the search leaving the matching tab, Done closing the overview and the note's toolbar coming back.
 
 ## 11. The same controls on every platform
 

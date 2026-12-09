@@ -1,3 +1,15 @@
+/**
+ * File: ReadAloudPlayerPlacement.swift
+ * ------------------------------------
+ * Layer: UI
+ * Description: Where Read Aloud's floating player sits and how wide it is: at its chosen edge, moved while the line being
+ *              read would be under it.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 09/12/2026
+ */
+
 import SwiftUI
 
 /// Where the floating player can sit: at the top or bottom edge, leading, centered or
@@ -63,7 +75,12 @@ enum ReadAloudPlayerPosition: String, CaseIterable {
 /// while the highlighted words are clear of it, otherwise at the other edge, otherwise
 /// beside it at the same edge.
 enum ReadAloudPlayerPlacement {
+    #if os(macOS)
+    /// The Mac's row has a section's buttons too (`ReadAloudFloatingPlayer.sectionButton`).
+    static let panelWidth: CGFloat = 420
+    #else
     static let panelWidth: CGFloat = 360
+    #endif
 
     /// 360 points, or the window's width less its margins on a phone.
     static func panelWidth(in containerWidth: CGFloat) -> CGFloat {

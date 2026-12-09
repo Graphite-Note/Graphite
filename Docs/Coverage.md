@@ -4,6 +4,14 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-09.
 
+## Read Aloud's player and the tab overview on the Mac: 2026-12-09
+
+[Mac-UX-todo.md](Mac-UX-todo.md) section 10 (issue #358), its two items. The Mac's Read Aloud player skips a section or a page with a click on its own button, Tools › Read Aloud offers the player's controls, and the tab overview's controls are in the window's toolbar.
+
+- **Automated tests, passing on macOS:** `ListeningMenuStateTests` (4: what the menu offers and dims), and the full Mac package suite.
+- **Checked in a Debug copy of the Mac app** with a demo vault: Tools › Read Aloud's items with Read Aloud on, the tab overview's New Tab, search and Done in the toolbar, its search and Done. The player was checked drawn in a window with nothing read.
+- **Not checked:** Play, Pause and the skips pressed while reading, as nothing may play sound on the Mac where this was built.
+
 ## Renaming in place, and palettes that close with their window: 2026-12-09
 
 [Mac-UX-todo.md](Mac-UX-todo.md) section 9 (issue #357). A bookmark, a template, a canvas group's name and a connection's label are renamed where they are shown, with no alert, on every platform. On the Mac a palette closes when its window stops being the key window.

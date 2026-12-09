@@ -5,7 +5,7 @@
  * Description: Every open tab as a card, as Safari's tab overview, with each tab's thumbnail, name and the note's icon.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 09/12/2026
  */
 
@@ -16,8 +16,8 @@ import GraphiteApple
 /// Every open tab as a card, as Safari's tab overview: a thumbnail of the tab as it was last
 /// seen, or the preview its file has in the library until it has one, its name below, and a
 /// close button on the card. The tab in use is outlined in the accent; a side of a split has
-/// a section of its own. A floating bar in Liquid Glass opens a new tab, searches the tabs by
-/// name and folder, and leaves the overview (Done, or Esc). Choosing a card shows its tab.
+/// a section of its own. A floating bar in Liquid Glass (on the Mac, the window's toolbar) opens a new tab, searches the
+/// tabs by name and folder, and leaves the overview (Done, or Esc). Choosing a card shows its tab.
 struct TabOverview: View {
     let model: TabOverviewModel
     let actions: TabOverviewActions
@@ -44,9 +44,15 @@ struct TabOverview: View {
                     #endif
                     .onAppear { scrollProxy.scrollTo(layout.activeTab.id, anchor: .center) }
             }
+            #if canImport(UIKit)
             // The cards scroll on under the bar, which lets them show through its glass.
             .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar(tabCount: layout.allTabs.count) }
+            #endif
         }
+        #if os(macOS)
+        // As Safari's tab overview on the Mac: its controls are the window toolbar's, at the toolbar's size.
+        .toolbar { macToolbarItems(tabCount: layout.allTabs.count) }
+        #endif
         .background { Rectangle().fill(.regularMaterial).ignoresSafeArea() }
         .onAppear {
             #if canImport(UIKit)
@@ -130,6 +136,26 @@ struct TabOverview: View {
     }
 
     // MARK: Bar
+
+    #if os(macOS)
+    /// New Tab, the search of the tabs and Done at the toolbar's end while the overview shows.
+    @ToolbarContentBuilder private func macToolbarItems(tabCount: Int) -> some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button("New Tab", systemImage: "plus", action: actions.openNewTab)
+                .help("New Tab", command: .newTab)
+            TextField(tabCount == 1 ? "Search 1 Tab" : "Search \(tabCount) Tabs", text: $searchText)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 200)
+                .focused($isSearchFieldFocused)
+                .autocorrectionDisabled()
+                .onSubmit(showFirstMatch)
+                .onExitCommand(perform: model.dismiss)
+            Button("Done", action: model.dismiss)
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.cancelAction)
+        }
+    }
+    #endif
 
     private func bottomBar(tabCount: Int) -> some View {
         TabOverviewGlassGroup {

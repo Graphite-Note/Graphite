@@ -5,7 +5,7 @@
  * Description: The menu bar's commands and their shortcuts.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.23
+ * Version: 0.24
  * Date: 09/12/2026
  */
 
@@ -103,10 +103,7 @@ public struct GraphiteCommands: Commands {
             editorMenu(\.insert)
         }
         // As in Preview.
-        CommandMenu("Tools") {
-            PDFAnnotateMenu(actions: pdfMarkupActions, shortcut: shortcut)
-            PDFArrangeCommandsMenu(actions: pdfArrangeActions, shortcut: shortcut)
-        }
+        CommandMenu("Tools") { toolsMenuItems }
         #endif
         CommandMenu("Go") {
             goCommands
@@ -114,6 +111,16 @@ public struct GraphiteCommands: Commands {
     }
 
     #if os(macOS)
+    /// Preview's Annotate and Arrange for the PDF in front, then Read Aloud's player as commands while Read Aloud is on.
+    @ViewBuilder private var toolsMenuItems: some View {
+        PDFAnnotateMenu(actions: pdfMarkupActions, shortcut: shortcut)
+        PDFArrangeCommandsMenu(actions: pdfArrangeActions, shortcut: shortcut)
+        if let reader = workspace?.readAloud {
+            Divider()
+            ReadAloudMenuItems(reader: reader, navigator: workspace?.readAloudNavigator)
+        }
+    }
+
     private func requestFindInNote(_ request: MarkdownSession.FindRequest) {
         guard let workspace else { return }
         workspace.markdownSession?.requestFind(request, editingMode: workspace.defaultEditingMode)

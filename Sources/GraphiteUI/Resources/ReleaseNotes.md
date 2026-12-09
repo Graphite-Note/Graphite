@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-09 17:53
+
+- Added [Mac]: Read Aloud's player has a button to go back or forward a section, or a page in a PDF, and the Tools menu has Read Aloud's Play, Pause, Stop and skips.
+- Changed [Mac]: The Read Aloud player's speed and contents buttons look like its other buttons.
+- Changed [Mac]: The tab overview's New Tab, search and Done are in the window's toolbar, as in Safari.
+
 ### 2026-12-09 17:37
 
 - Changed: A bookmark, a template, a canvas group's name and a connection's label are renamed where they are shown, instead of in an alert.
