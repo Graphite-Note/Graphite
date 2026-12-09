@@ -6,8 +6,8 @@
  *              that matches no name says so and offers to search inside the notes instead.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -41,7 +41,7 @@ struct PhoneEmptyVaultRow: View {
                 .foregroundStyle(.white)
                 .fixedSize()
                 .padding(.horizontal, 20)
-                .frame(height: 44)
+                .frame(height: GraphiteChrome.minimumTarget)
                 .background(accent, in: Capsule())
                 .contentShape(Capsule())
             }
@@ -61,7 +61,7 @@ struct PhoneNoNameMatchesRow: View {
         PhoneEmptyStateRow(systemImage: "magnifyingglass", title: FileListEmptyWords.noNameMatchesTitle(filterText: filterText),
                            detail: FileListEmptyWords.noNameMatchesDetail) {
             Button(action: searchInsideNotes) {
-                Text("Search Inside Notes").padding(.horizontal, 8).frame(minHeight: 44)
+                Text("Search Inside Notes").padding(.horizontal, 8).frame(minHeight: GraphiteChrome.minimumTarget)
             }
             .buttonStyle(.bordered)
             .accessibilityIdentifier("noNameMatchesSearch")

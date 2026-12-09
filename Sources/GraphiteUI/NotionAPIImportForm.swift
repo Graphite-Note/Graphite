@@ -6,8 +6,8 @@
  *              its token kept in the device's keychain, a new folder or an earlier import to update, and Import.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -48,7 +48,7 @@ struct NotionAPIImportForm: View {
         Section {
             Button(earlierImport == nil ? "Import from Notion" : "Update the Import", systemImage: "arrow.down.circle") { startImport() }
                 .disabled(typedToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !hasStoredToken)
-                .frame(minHeight: 44)
+                .frame(minHeight: GraphiteChrome.minimumTarget)
                 .accessibilityIdentifier("notion-import-api-start")
         }
         .onAppear { hasStoredToken = tokenStore.token() != nil }
@@ -66,7 +66,7 @@ struct NotionAPIImportForm: View {
                 .accessibilityIdentifier("notion-import-token")
             if hasStoredToken {
                 Button("Forget Token", systemImage: "key.slash", role: .destructive) { forgetToken() }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: GraphiteChrome.minimumTarget)
             }
             if let keychainMessage { Text(keychainMessage).foregroundStyle(.red) }
         } header: {

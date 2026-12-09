@@ -6,8 +6,8 @@
  *              one from, with a search field, in place of a typed path.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -84,7 +84,7 @@ private struct SettingsFolderPickerPage: View {
                     Spacer()
                     if folder.rawValue == chosen { Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true) }
                 }
-                .frame(minHeight: 44)
+                .frame(minHeight: GraphiteChrome.minimumTarget)
                 .contentShape(Rectangle())
             }
             .accessibilityAddTraits(folder.rawValue == chosen ? .isSelected : [])

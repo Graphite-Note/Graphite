@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-09 21:00
+
+- Changed [Mac]: Buttons, rows and the tab bar are sized for a pointer instead of a finger, so more of the window is the note.
+- Changed [Mac]: The sidebar's Tags, search and bookmark lists follow System Settings › Appearance › Sidebar icon size, as the file list does.
+- Changed [Mac]: A tag's × and an open heading's fold arrow show when the pointer is over them, as in Obsidian.
+
 ### 2026-12-09 19:00
 
 - Changed [Mac]: A window with one tab shows no row of tabs. The row appears with the second tab.

@@ -526,7 +526,8 @@ struct VaultSidebar: View {
         // The sidebar style beside a document; on a phone, where it draws a card of rows
         // with separators, a plain list in the page's color, as Obsidian mobile's explorer.
         .modifier(SidebarListStyle(isCompactWidth: isCompactWidth))
-        // Denser than the system's sidebar, as Obsidian's file explorer, with room for a finger.
+        // Denser than the system's sidebar on a touch screen, as Obsidian's file explorer, with room for a finger; the Mac takes
+        // the system's sidebar row size, as its AppKit file tree does.
         .environment(\.defaultMinListRowHeight, FileTreeMetrics.rowHeight(for: horizontalSizeClass))
         // Dropping on the list outside any folder or file moves the item to the vault's root;
         // a file from another app (Files, Photos, Safari, Mail) is copied there.
@@ -1060,10 +1061,43 @@ private struct SidebarListStyle: ViewModifier {
 }
 
 /// The file tree's row height: room for a finger on a phone, denser beside a document.
+@MainActor
 enum FileTreeMetrics {
     static func rowHeight(for horizontalSizeClass: UserInterfaceSizeClass?) -> CGFloat {
+        #if os(macOS)
+        systemSidebarRowHeight
+        #else
         horizontalSizeClass == .compact ? 40 : 32
+        #endif
     }
+
+    #if os(macOS)
+    /// The height AppKit gives a sidebar's rows at System Settings › Appearance › Sidebar icon size (24, 32 and 40 points
+    /// on macOS 27), so the Tags, search and bookmark lists match the AppKit file tree (`MacFileTree`) beside them.
+    static var systemSidebarRowHeight: CGFloat {
+        sidebarRowHeights[sidebarOutlineView.effectiveRowSizeStyle] ?? sidebarRowHeights[.medium] ?? 32
+    }
+
+    /// A sidebar outline view at the system's size, which tells the size the setting asks for now.
+    private static let sidebarOutlineView: NSOutlineView = {
+        let outlineView = NSOutlineView()
+        outlineView.style = .sourceList
+        outlineView.rowSizeStyle = .default
+        return outlineView
+    }()
+
+    /// AppKit's sidebar row height at each size, measured once from a sidebar outline view.
+    private static let sidebarRowHeights: [NSTableView.RowSizeStyle: CGFloat] = {
+        let outlineView = NSOutlineView()
+        outlineView.style = .sourceList
+        var heights: [NSTableView.RowSizeStyle: CGFloat] = [:]
+        for sizeStyle: NSTableView.RowSizeStyle in [.small, .medium, .large] {
+            outlineView.rowSizeStyle = sizeStyle
+            heights[sizeStyle] = outlineView.rowHeight
+        }
+        return heights
+    }()
+    #endif
 }
 
 private extension View {

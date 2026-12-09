@@ -69,7 +69,7 @@ struct LibrarySelectionHeader: View {
             if usesMenu { actionsMenu } else { actionButtons }
             Button("Done", action: actions.done)
                 .fontWeight(.semibold)
-                .frame(minHeight: 44)
+                .frame(minHeight: GraphiteChrome.minimumTarget)
                 .keyboardShortcut(.escape, modifiers: [])
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -83,20 +83,20 @@ struct LibrarySelectionHeader: View {
                 .font(.body)
                 .keyboardShortcut("a", modifiers: .command)
                 .padding(.horizontal, 8)
-                .frame(minHeight: 44)
-            shareControl.labelStyle(.iconOnly).frame(width: 44, height: 44)
+                .frame(minHeight: GraphiteChrome.minimumTarget)
+            shareControl.labelStyle(.iconOnly).frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget)
                 .help("Share")
             Button("Make a Copy", systemImage: "plus.square.on.square", action: actions.duplicate)
                 .help("Make a Copy")
-                .labelStyle(.iconOnly).frame(width: 44, height: 44)
+                .labelStyle(.iconOnly).frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget)
                 .disabled(content.chosenCount == 0)
             Button("Move to…", systemImage: "folder", action: actions.move)
                 .help("Move to…")
-                .labelStyle(.iconOnly).frame(width: 44, height: 44)
+                .labelStyle(.iconOnly).frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget)
                 .disabled(content.chosenCount == 0)
             Button("Delete", systemImage: "trash", role: .destructive, action: actions.delete)
                 .help("Delete")
-                .labelStyle(.iconOnly).frame(width: 44, height: 44)
+                .labelStyle(.iconOnly).frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget)
                 .disabled(content.chosenCount == 0)
         }
     }
@@ -111,7 +111,7 @@ struct LibrarySelectionHeader: View {
             Button("Move to…", systemImage: "folder", action: actions.move).disabled(content.chosenCount == 0)
             Button("Delete", systemImage: "trash", role: .destructive, action: actions.delete).disabled(content.chosenCount == 0)
         } label: {
-            Image(systemName: "ellipsis.circle").frame(width: 44, height: 44).contentShape(Rectangle())
+            Image(systemName: "ellipsis.circle").frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget).contentShape(Rectangle())
         }
         .accessibilityLabel("Actions for the Selection")
     }

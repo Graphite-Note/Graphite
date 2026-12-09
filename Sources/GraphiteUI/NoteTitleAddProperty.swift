@@ -6,8 +6,8 @@
  *              the note has no Properties panel of its own. The icon and the cover are kinds of the Add Property sheet.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 04/12/2026
+ * Version: 0.5
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -23,8 +23,8 @@ struct NoteTitleAddProperty: View {
     let reportHeight: (CGFloat) -> Void
     @State private var hasInvited = false
 
-    /// The button's touch area, Apple's minimum.
-    static let buttonHeight: CGFloat = 44
+    /// The button's touch area, Apple's minimum, and the Mac's control size on the Mac.
+    static let buttonHeight: CGFloat = GraphiteChrome.minimumTarget
     /// The room on each side of the button's label; the button starts this far before the text, so its icon lines up
     /// with the title.
     static let labelInset: CGFloat = 8

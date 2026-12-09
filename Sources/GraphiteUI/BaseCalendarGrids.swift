@@ -6,8 +6,8 @@
  *              and the Mac, and a month with marks over the chosen day's list and a week as a list for the iPhone.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -242,7 +242,7 @@ struct BaseCalendarCompactMonth: View {
             }
             .frame(height: 5)
         }
-        .frame(maxWidth: .infinity, minHeight: 44)
+        .frame(maxWidth: .infinity, minHeight: GraphiteChrome.minimumTarget)
         .background { if isChosen { RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.15)) } }
         .contentShape(Rectangle())
         .onTapGesture { choose(day) }
@@ -288,7 +288,7 @@ struct BaseCalendarWeekList: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: GraphiteChrome.minimumTarget, alignment: .leading)
                 .modifier(BaseCalendarDropTarget(day: day, context: context))
                 Divider()
             }

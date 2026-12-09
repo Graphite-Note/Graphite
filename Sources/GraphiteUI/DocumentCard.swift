@@ -6,8 +6,8 @@
  *              archive): a card with the file's kind, name and size and an Open button, the Markdown left as written.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -44,7 +44,7 @@ struct DocumentCard: View {
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
                 .fixedSize()
-                .frame(minHeight: 44)
+                .frame(minHeight: GraphiteChrome.minimumTarget)
                 .accessibilityLabel("Open \(path.name)")
         }
         .padding(.horizontal, 12).padding(.vertical, 8)

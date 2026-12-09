@@ -57,7 +57,7 @@ struct NoticeBanner: View {
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
                     .tint(.secondary)
-                    .frame(minWidth: 44, minHeight: 44)
+                    .frame(minWidth: GraphiteChrome.minimumTarget, minHeight: GraphiteChrome.minimumTarget)
             }
             .padding(.leading, 14).padding(.trailing, 4)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))

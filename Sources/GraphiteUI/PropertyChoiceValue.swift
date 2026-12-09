@@ -7,8 +7,8 @@
  *              the value as plain text.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -48,7 +48,7 @@ struct PropertyChoiceValue: View {
                     PropertyChoiceChip(text: value, color: choiceSet.choice(for: value)?.color ?? .gray)
                 }
             }
-            .frame(minHeight: 44, alignment: .leading)
+            .frame(minHeight: GraphiteChrome.minimumTarget, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -91,9 +91,9 @@ struct PropertyChoicePicker: View {
                 Image(systemName: "plus").foregroundStyle(.secondary)
                 TextField("New Choice", text: $newChoice).literalTextEntry().focused($isNewChoiceFocused).submitLabel(.done).onSubmit(addNewChoice)
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: GraphiteChrome.minimumTarget)
             if !value.isEmpty {
-                Button("Clear", role: .destructive) { choose(nil) }.frame(minHeight: 44)
+                Button("Clear", role: .destructive) { choose(nil) }.frame(minHeight: GraphiteChrome.minimumTarget)
             }
         }
         .padding(12)
@@ -109,13 +109,14 @@ struct PropertyChoicePicker: View {
                     Spacer(minLength: 4)
                     if isChosen { Image(systemName: "checkmark").foregroundStyle(.tint) }
                 }
-                .frame(minHeight: 44)
+                .frame(minHeight: GraphiteChrome.minimumTarget)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(isChosen ? .isSelected : [])
             Button { editedChoice = editedChoice == choice.value ? nil : choice.value } label: {
-                Image(systemName: "ellipsis.circle").foregroundStyle(.secondary).frame(width: 44, height: 44).contentShape(Rectangle())
+                Image(systemName: "ellipsis.circle").foregroundStyle(.secondary)
+                    .frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Edit \(choice.value)")
@@ -130,14 +131,16 @@ struct PropertyChoicePicker: View {
                 Button { recolor(choice, to: color) } label: {
                     Circle().fill(color.shownColor).frame(width: 22, height: 22)
                         .overlay { if color == choice.color { Image(systemName: "checkmark").font(.caption2.bold()).foregroundStyle(.white) } }
-                        .frame(width: 26, height: 44).contentShape(Rectangle())
+                        .frame(width: 26, height: GraphiteChrome.minimumTarget).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(color.title)
                 .accessibilityAddTraits(color == choice.color ? .isSelected : [])
             }
             Spacer(minLength: 0)
-            Button(role: .destructive) { remove(choice) } label: { Image(systemName: "trash").frame(width: 44, height: 44) }
+            Button(role: .destructive) { remove(choice) } label: {
+                Image(systemName: "trash").frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget)
+            }
                 .buttonStyle(.plain).foregroundStyle(.red).accessibilityLabel("Remove \(choice.value)")
         }
     }

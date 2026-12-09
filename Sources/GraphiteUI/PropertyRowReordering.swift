@@ -7,8 +7,8 @@
  *              on a value's field inserts no text.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -63,7 +63,7 @@ struct PropertyRowReorderGrip: View {
         Image(systemName: "line.3.horizontal")
             .font(.body)
             .foregroundStyle(.secondary)
-            .frame(width: 44, height: 44)
+            .frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget)
             .contentShape(Rectangle())
             .draggable(PropertyRowDragItem(key: key)) { dragPreview }
             .accessibilityElement(children: .ignore)

@@ -6,8 +6,8 @@
  *              own folders and notes instead of typed as paths.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -42,7 +42,7 @@ struct BaseNewItemFolderChoiceLink: View {
                             Spacer()
                             if choice.path == folder { Image(systemName: "checkmark").foregroundStyle(.tint) }
                         }
-                        .frame(minHeight: 44)
+                        .frame(minHeight: GraphiteChrome.minimumTarget)
                     }
                 }
             }
@@ -81,7 +81,7 @@ struct BaseNewItemTemplateChoiceLink: View {
                                 Spacer()
                                 if note.rawValue == template { Image(systemName: "checkmark").foregroundStyle(.tint) }
                             }
-                            .frame(minHeight: 44)
+                            .frame(minHeight: GraphiteChrome.minimumTarget)
                         }
                     }
                 }

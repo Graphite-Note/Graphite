@@ -6,8 +6,8 @@
  *              New button that opens it and carries out the choice once the menu has closed.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 26/11/2026
+ * Version: 0.10
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -276,7 +276,7 @@ struct NewItemButton<Label: View>: View {
     var body: some View {
         Button(action: openPickerOrAskAboutScan) {
             // A scan takes a few seconds to become a PDF; the button shows it, and a tap asks whether to stop it.
-            if scanProcessing.isProcessing { ProgressView().frame(width: 44, height: 44) } else { label() }
+            if scanProcessing.isProcessing { ProgressView().frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget) } else { label() }
         }
             .accessibilityHint(scanProcessing.isProcessing ? "Preparing a scan. Asks whether to stop it." : "")
             .onChange(of: pickerRequest) { openPickerOrAskAboutScan() }

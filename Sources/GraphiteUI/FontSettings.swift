@@ -5,8 +5,8 @@
  * Description: Settings > Appearance > Font: Obsidian's font settings, stored in the vault's appearance.json, and the pages that choose a font family.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.5
- * Date: 04/11/2026
+ * Version: 0.6
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -148,7 +148,7 @@ struct FontSettingsSection: View {
                 Button("Restore Default Font Size", systemImage: "arrow.counterclockwise") { workspace.resetNoteBaseFontSize() }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
-                    .frame(minWidth: 44, minHeight: 44)
+                    .frame(minWidth: GraphiteChrome.minimumTarget, minHeight: GraphiteChrome.minimumTarget)
                     .disabled(shownFontSize == NoteFontSize.defaultSize)
                     .help("Restore the default size, 16")
             }
@@ -266,7 +266,7 @@ struct FontFamilyPickerPage: View {
                 Spacer(minLength: 8)
                 if isChosen { Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true) }
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: GraphiteChrome.minimumTarget)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

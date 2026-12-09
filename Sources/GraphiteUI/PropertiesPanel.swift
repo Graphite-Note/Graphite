@@ -5,8 +5,8 @@
  * Description: The properties of a note, shown above its text.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.14
- * Date: 05/12/2026
+ * Version: 0.15
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -231,7 +231,7 @@ struct PropertiesPanel: View {
             if rowsMode == .rearranging, isExpanded {
                 Button("Done") { withAnimation(GraphiteMotion.animation(for: .control)) { entry?.endRearranging() } }
                     .fontWeight(.semibold)
-                    .frame(minWidth: 44, minHeight: 44)
+                    .frame(minWidth: GraphiteChrome.minimumTarget, minHeight: GraphiteChrome.minimumTarget)
             }
         }
         .padding(.bottom, isExpanded ? 10 : 0)
@@ -253,7 +253,7 @@ struct PropertiesPanel: View {
                         .rotationEffect(.degrees(isExpanded ? 90 : 0))
                 }
             }
-            .frame(minHeight: startsFolded ? 44 : nil)
+            .frame(minHeight: startsFolded ? GraphiteChrome.minimumTarget : nil)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }

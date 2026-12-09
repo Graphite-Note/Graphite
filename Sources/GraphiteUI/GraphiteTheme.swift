@@ -20,9 +20,21 @@ public enum GraphiteTheme {
 /// they are in use, and the tab, tool or row in use is marked by a faint fill and full
 /// strength text rather than by a colored block.
 enum GraphiteChrome {
-    /// The height of the tab bar and of the rows below the navigation bar: Apple's standard
-    /// 44-point touch height, so a bar's buttons take touches across all of it.
+    /// The height of the tab bar and of the rows below the navigation bar: Apple's standard 44-point touch height on a
+    /// touch screen, so a bar's buttons take touches across all of it, and on the Mac the height of a sidebar row at the
+    /// system's medium size, as a pointer needs no more.
+    #if os(macOS)
+    static let barHeight: CGFloat = 32
+    #else
     static let barHeight: CGFloat = 44
+    #endif
+    /// The least height (and width, for a button of one symbol) of a control or a row: Apple's 44-point touch target on a
+    /// touch screen, and on the Mac the 28 points of a toolbar's controls, which a pointer hits.
+    #if os(macOS)
+    static let minimumTarget: CGFloat = 28
+    #else
+    static let minimumTarget: CGFloat = 44
+    #endif
     /// The corner radius of a tab, a tool or a row in use.
     static let cornerRadius: CGFloat = 8
     /// The fill behind the tab, tool or row in use, stronger when Increase Contrast is on.

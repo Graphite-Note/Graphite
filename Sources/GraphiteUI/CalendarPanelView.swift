@@ -54,8 +54,20 @@ struct CalendarPanel: View {
     /// The month's name, then its buttons. At the accessibility text sizes the name takes a row of its own above them:
     /// beside Capture, Today and the two arrows it had about a third of a phone's width and broke mid-word ("De-cem-ber").
     private var monthHeader: some View {
-        let layout = CalendarMonthHeaderLayout.stacksTitleAboveButtons(at: dynamicTypeSize)
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        #if os(macOS)
+        // A sidebar can be too narrow for the month and the four buttons on one line: the buttons then go under the month
+        // rather than breaking their words ("Cap ture").
+        ViewThatFits(in: .horizontal) {
+            monthHeader(stacked: false)
+            monthHeader(stacked: true)
+        }
+        #else
+        monthHeader(stacked: CalendarMonthHeaderLayout.stacksTitleAboveButtons(at: dynamicTypeSize))
+        #endif
+    }
+
+    private func monthHeader(stacked: Bool) -> some View {
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
         return layout {
             Text(model.shownMonth.title(in: calendar))
                 .font(.headline)
@@ -80,6 +92,7 @@ struct CalendarPanel: View {
             Button(model.isCapturing ? "Done" : "Capture") { toggleCapture() }
                 .buttonStyle(.borderless)
                 .lineLimit(1).minimumScaleFactor(CalendarMonthHeaderLayout.titleMinimumScaleFactor)
+                .macWordsKeptWhole()
                 .frame(minWidth: CalendarMonthGrid.touchTargetSide, minHeight: CalendarMonthGrid.touchTargetSide)
                 .contentShape(Rectangle())
                 .accessibilityIdentifier("calendarCapture")
@@ -87,6 +100,7 @@ struct CalendarPanel: View {
         Button("Today") { Task { await model.showToday(today, actions: actions) } }
             .buttonStyle(.borderless)
             .lineLimit(1).minimumScaleFactor(CalendarMonthHeaderLayout.titleMinimumScaleFactor)
+            .macWordsKeptWhole()
             .frame(minWidth: CalendarMonthGrid.touchTargetSide, minHeight: CalendarMonthGrid.touchTargetSide)
             .contentShape(Rectangle())
             .disabled(model.shownMonth == CalendarMonth(containing: today) && model.selectedDay == today)
@@ -232,9 +246,10 @@ struct CalendarMonthGrid: View {
 
     /// A finger's width for each day, which keeps seven columns within a phone's or a narrow sidebar's width.
     static let dayDiameter: CGFloat = 28
-    /// Apple's smallest comfortable touch target: a day's row and the month's buttons are this tall.
-    static let touchTargetSide: CGFloat = 44
-    static let dayRowHeight: CGFloat = touchTargetSide
+    /// Apple's smallest comfortable touch target, the Mac's control size on the Mac: the month's buttons are this tall.
+    static let touchTargetSide: CGFloat = GraphiteChrome.minimumTarget
+    /// A day's row: the touch target, and on the Mac, where that is the circle's own size, room between the circles.
+    static let dayRowHeight: CGFloat = max(touchTargetSide, dayDiameter + 4)
     /// The widest circle that keeps seven columns apart on the narrowest phone: 320 points less the list's margins, about
     /// 36 a column.
     static let maximumDayDiameter: CGFloat = 36
@@ -284,5 +299,16 @@ struct CalendarEventRow: View {
         }
         if !event.calendarTitle.isEmpty { parts.append(event.calendarTitle) }
         return parts.joined(separator: " · ")
+    }
+}
+
+private extension View {
+    /// On the Mac a word button keeps its whole word, the header going to two lines instead (`monthHeader`).
+    @ViewBuilder func macWordsKeptWhole() -> some View {
+        #if os(macOS)
+        fixedSize()
+        #else
+        self
+        #endif
     }
 }

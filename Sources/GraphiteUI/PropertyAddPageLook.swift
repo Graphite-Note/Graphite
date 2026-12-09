@@ -7,8 +7,8 @@
  *              read them (`icon`, `banner`) through the icon picker and the cover's picture pickers.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -107,7 +107,7 @@ struct PropertyKindChipLabel: View {
             .font(.subheadline)
             .padding(.horizontal, 12).frame(minHeight: 36)
             .background(.quaternary, in: Capsule())
-            .frame(minHeight: 44)
+            .frame(minHeight: GraphiteChrome.minimumTarget)
             .contentShape(Rectangle())
     }
 }
@@ -159,7 +159,7 @@ struct PropertyAddPageLookRow: View {
             }
             Spacer(minLength: 0)
         }
-        .frame(minHeight: 44)
+        .frame(minHeight: GraphiteChrome.minimumTarget)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }

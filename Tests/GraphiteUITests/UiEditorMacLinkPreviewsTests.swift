@@ -148,7 +148,8 @@ final class UiEditorMacLinkPreviewsTests: XCTestCase {
         let watchedAreaCount = editor.textView.trackingAreas.count
         XCTAssertTrue(editor.coordinator.linkPreviews.use(nil, sourceNote: try VaultPath("Note.md")))
         editor.textView.updateTrackingAreas()
-        XCTAssertEqual(editor.textView.trackingAreas.count, watchedAreaCount - 1, "The editor's own area for links goes.")
+        XCTAssertFalse(editor.coordinator.linkPreviews.isWatchingPointer)
+        XCTAssertEqual(editor.textView.trackingAreas.count, watchedAreaCount, "The editor's own area stays for the fold chevrons, which show under the pointer.")
         try movePointer(to: try windowPoint(atStartOf: "Other", in: editor.textView), in: editor.textView)
         guard case .hidden = editor.cards.phase else { return XCTFail("No card is asked for.") }
     }

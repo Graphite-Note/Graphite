@@ -147,7 +147,7 @@ struct WelcomeTour: View {
         HStack {
             Spacer(minLength: 0)
             skipButton
-                .frame(minWidth: 44, minHeight: 44)
+                .frame(minWidth: GraphiteChrome.minimumTarget, minHeight: GraphiteChrome.minimumTarget)
                 .opacity(isOnLastPage ? 0 : 1)
                 .disabled(isOnLastPage)
                 .accessibilityHidden(isOnLastPage)

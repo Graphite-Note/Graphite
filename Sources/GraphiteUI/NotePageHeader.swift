@@ -7,8 +7,8 @@
  *              the cover's Reposition moves its picture up and down with a finger, written where the cover plugins read it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -229,9 +229,9 @@ struct NotePageCover: View {
             HStack(spacing: 8) {
                 Spacer()
                 Button("Cancel") { finishRepositioning(saving: false) }
-                    .padding(.horizontal, 14).frame(minHeight: 44).background(.regularMaterial, in: Capsule())
+                    .padding(.horizontal, 14).frame(minHeight: GraphiteChrome.minimumTarget).background(.regularMaterial, in: Capsule())
                 Button("Save Position") { finishRepositioning(saving: true) }
-                    .fontWeight(.semibold).padding(.horizontal, 14).frame(minHeight: 44).background(.regularMaterial, in: Capsule())
+                    .fontWeight(.semibold).padding(.horizontal, 14).frame(minHeight: GraphiteChrome.minimumTarget).background(.regularMaterial, in: Capsule())
             }
             .buttonStyle(.plain)
         }

@@ -6,8 +6,8 @@
  *              and source, and installed into the vault's plugins only on the person's yes.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -111,7 +111,7 @@ struct NotionImporterPluginOfferSection: View {
             switch offer.state {
             case .offered:
                 Button("Get the Notion Importer Plugin…", systemImage: "puzzlepiece.extension") { Task { await offer.ask() } }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: GraphiteChrome.minimumTarget)
             case .reading, .asking:
                 ProgressView { Text("Reading the plugin's release…") }
             case .installing:
@@ -119,7 +119,7 @@ struct NotionImporterPluginOfferSection: View {
             case .finished(let outcome):
                 Text(outcome)
                 Button("Get the Notion Importer Plugin…", systemImage: "puzzlepiece.extension") { Task { await offer.ask() } }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: GraphiteChrome.minimumTarget)
             }
         } header: {
             Text("As a Plugin")

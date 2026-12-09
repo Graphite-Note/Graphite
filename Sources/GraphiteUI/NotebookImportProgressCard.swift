@@ -21,7 +21,7 @@ struct NotebookImportProgressCard: View {
             }
             Button("Cancel", action: cancel)
                 .disabled(isCancelling)
-                .frame(minHeight: 44)
+                .frame(minHeight: GraphiteChrome.minimumTarget)
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))

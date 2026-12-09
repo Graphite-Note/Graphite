@@ -134,27 +134,27 @@ struct LibraryWindowButtons: View {
             Button("Back", systemImage: "chevron.backward", action: navigationControls.goBack)
                 .help("Back", command: .goBack)
                 .labelStyle(.iconOnly)
-                .frame(width: 44, height: 44)
+                .frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget)
                 .disabled(!navigationControls.canGoBack)
             Button("Forward", systemImage: "chevron.forward", action: navigationControls.goForward)
                 .help("Forward", command: .goForward)
                 .labelStyle(.iconOnly)
-                .frame(width: 44, height: 44)
+                .frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget)
                 .disabled(!navigationControls.canGoForward)
             if let recordingControl = navigationControls.recordingControl {
                 recordingControl
                     .labelStyle(.iconOnly)
-                    .frame(minWidth: 44, minHeight: 44)
+                    .frame(minWidth: GraphiteChrome.minimumTarget, minHeight: GraphiteChrome.minimumTarget)
             }
         }
         if let windowActions, horizontalSizeClass != .compact {
             Button("Settings", systemImage: "gearshape", action: windowActions.showSettings)
                 .labelStyle(.iconOnly)
-                .frame(width: 44, height: 44)
+                .frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget)
                 .help("Settings")
             Button("Find a File", systemImage: "magnifyingglass", action: windowActions.showSearch)
                 .labelStyle(.iconOnly)
-                .frame(width: 44, height: 44)
+                .frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget)
                 .help("Find a File", command: .quickSwitcher)
         }
     }

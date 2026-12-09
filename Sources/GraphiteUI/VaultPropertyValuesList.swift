@@ -6,8 +6,8 @@
  *              as the Tags tab lists tags; a value shows its notes in the search, and a row goes back to the properties.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 02/12/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -67,7 +67,7 @@ struct VaultPropertyValuesList: View {
                 Button {
                     withAnimation(GraphiteMotion.animation(for: .control)) { overview.openedProperty = nil }
                 } label: {
-                    Label("Properties", systemImage: "chevron.backward").font(.body).frame(minHeight: 44).contentShape(Rectangle())
+                    Label("Properties", systemImage: "chevron.backward").font(.body).frame(minHeight: GraphiteChrome.minimumTarget).contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Back to Properties")

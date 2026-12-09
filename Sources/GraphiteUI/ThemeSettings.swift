@@ -5,8 +5,8 @@
  * Description: Settings > Appearance > Obsidian Theme and CSS Snippets, and the page that chooses and installs themes.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.5
- * Date: 01/11/2026
+ * Version: 0.6
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -158,7 +158,7 @@ struct ThemeChoicePage: View {
                 Spacer()
                 if isChosen { Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true) }
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: GraphiteChrome.minimumTarget)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -186,7 +186,7 @@ struct ThemeChoicePage: View {
                     .disabled(installingTheme != nil)
             }
         }
-        .frame(minHeight: 44)
+        .frame(minHeight: GraphiteChrome.minimumTarget)
     }
 
     private func choose(_ themeName: String) {

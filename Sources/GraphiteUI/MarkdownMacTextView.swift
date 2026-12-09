@@ -102,16 +102,18 @@ final class MarkdownMacTextView: NSTextView {
     weak var linkPreviews: EditorLinkPreviews?
     /// The handle beside the block under the pointer, which the coordinator owns.
     weak var blockHandles: MacBlockHandles?
+    /// The fold chevrons, an open section's shown while the pointer is over its header; the coordinator owns them.
+    weak var foldButtons: MacEditorFoldButtons?
     private var linkTrackingArea: NSTrackingArea?
 
-    /// The pointer is watched for links while Page Preview is on, and for block handles.
+    /// The pointer is watched for links while Page Preview is on, for block handles and for fold chevrons.
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let linkTrackingArea {
             removeTrackingArea(linkTrackingArea)
             self.linkTrackingArea = nil
         }
-        guard linkPreviews?.isWatchingPointer == true || blockHandles?.watchesPointer == true else { return }
+        guard linkPreviews?.isWatchingPointer == true || blockHandles?.watchesPointer == true || foldButtons != nil else { return }
         let options: NSTrackingArea.Options = [.mouseMoved, .mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect]
         let trackingArea = NSTrackingArea(rect: .zero, options: options, owner: self, userInfo: nil)
         addTrackingArea(trackingArea)
@@ -122,6 +124,7 @@ final class MarkdownMacTextView: NSTextView {
         super.mouseMoved(with: event)
         linkPreviews?.pointerMoved(to: event.locationInWindow, over: self)
         blockHandles?.pointerMoved(to: event.locationInWindow)
+        foldButtons?.pointerMoved(to: event.locationInWindow, in: self)
         showBlockDragCursor(at: event.locationInWindow)
     }
 
@@ -133,6 +136,7 @@ final class MarkdownMacTextView: NSTextView {
         super.mouseExited(with: event)
         linkPreviews?.pointerLeft()
         blockHandles?.pointerLeft()
+        foldButtons?.pointerLeft()
     }
 
     /// Escape closes a link's card before anything else.

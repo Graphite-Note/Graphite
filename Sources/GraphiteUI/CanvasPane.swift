@@ -289,7 +289,7 @@ private struct CanvasBarButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.body)
-            .frame(minWidth: 44, minHeight: 44)
+            .frame(minWidth: GraphiteChrome.minimumTarget, minHeight: GraphiteChrome.minimumTarget)
             .contentShape(Rectangle())
             .foregroundStyle(isEnabled ? .primary : .tertiary)
             .opacity(configuration.isPressed ? 0.5 : 1)

@@ -229,7 +229,7 @@ struct LibraryView: View {
                 } label: {
                     Label(title(of: library.folder.parent), systemImage: "chevron.backward")
                         .labelStyle(.iconOnly)
-                        .frame(width: 44, height: 44)
+                        .frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget)
                         .contentShape(Rectangle())
                 }
                 .font(.title3.weight(.medium))
@@ -251,7 +251,7 @@ struct LibraryView: View {
             viewOptionsMenu
             NewItemButton(firstKind: vault.firstCreatedKind, isEnabled: vault.isPluginEnabled, actions: newItemActions) {
                 Image(systemName: "plus")
-                    .frame(width: 44, height: 44)
+                    .frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel("New")
@@ -277,7 +277,7 @@ struct LibraryView: View {
             }
         } label: {
             Image(systemName: library.filter == .all ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
-                .frame(width: 44, height: 44)
+                .frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget)
                 .contentShape(Rectangle())
         }
         .accessibilityLabel("View Options")

@@ -46,21 +46,26 @@ struct PropertyItems: View {
 
     var body: some View {
         ForEach(Array(items.enumerated()), id: \.offset) { itemIndex, item in
+            // On the Mac an item's × shows while the pointer is over the item, as in Obsidian, and keeps its room meanwhile.
             if style == .plain, Self.linkTarget(in: item) != nil {
-                HStack(spacing: 6) {
-                    PropertyLink(item: item, follow: follow)
-                    removeButton(for: itemIndex, item: item).foregroundStyle(.secondary)
+                PointerRevealing { showsControls in
+                    HStack(spacing: 6) {
+                        PropertyLink(item: item, follow: follow)
+                        removeButton(for: itemIndex, item: item).foregroundStyle(.secondary).opacity(showsControls ? 1 : 0)
+                    }
                 }
             } else {
-                HStack(spacing: 5) {
-                    Text(style == .tags && item.hasPrefix("#") ? String(item.dropFirst()) : item).lineLimit(1)
-                    removeButton(for: itemIndex, item: item)
+                PointerRevealing { showsControls in
+                    HStack(spacing: 5) {
+                        Text(style == .tags && item.hasPrefix("#") ? String(item.dropFirst()) : item).lineLimit(1)
+                        removeButton(for: itemIndex, item: item).opacity(showsControls ? 1 : 0)
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(style == .tags ? tagTextStyle : AnyShapeStyle(.primary))
+                    .padding(.horizontal, 9).padding(.vertical, 3)
+                    .background(style == .tags ? AnyShapeStyle(.tint.opacity(Self.tagFillOpacity)) : AnyShapeStyle(Color.secondary.opacity(0.16)),
+                                in: Capsule())
                 }
-                .font(.subheadline)
-                .foregroundStyle(style == .tags ? tagTextStyle : AnyShapeStyle(.primary))
-                .padding(.horizontal, 9).padding(.vertical, 3)
-                .background(style == .tags ? AnyShapeStyle(.tint.opacity(Self.tagFillOpacity)) : AnyShapeStyle(Color.secondary.opacity(0.16)),
-                            in: Capsule())
                 .contextMenu { if style == .tags { tagMenu(for: itemIndex, item: item) } }
             }
         }

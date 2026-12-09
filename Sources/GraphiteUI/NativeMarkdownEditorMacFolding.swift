@@ -6,8 +6,8 @@
  *              clicks, and block handles.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 26/11/2026
+ * Version: 0.3
+ * Date: 09/12/2026
  */
 
 #if os(macOS)
@@ -38,6 +38,7 @@ extension NativeMarkdownEditor.Coordinator {
             if self.session.foldedKeys.contains(key) { self.session.foldedKeys.remove(key) } else { self.session.foldedKeys.insert(key) }
             self.applyFolds(in: textView)
         }
+        textView.foldButtons = foldButtons
         connectBlockHandles(of: textView)
     }
 

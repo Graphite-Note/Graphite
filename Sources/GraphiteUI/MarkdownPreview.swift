@@ -5,8 +5,8 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.121
- * Date: 08/12/2026
+ * Version: 0.122
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -1831,13 +1831,17 @@ struct ReadingBlocksView: View {
                                      sourceTokens: readingSourceTokensByBlock[block.id])
                     .frame(maxWidth: .infinity)
             case .heading(_, let level, let text, let anchor):
-                let heading = ObsidianMarkdownText(markdown: String(repeating: "#", count: level) + " " + text, root: root, textSize: textSize, navigate: navigate, scrollToHeading: scrollToHeading,
-                                                  sourceTokens: readingSourceTokensByBlock[block.id])
-                    .overlay(alignment: .leading) {
-                        if let folding, let foldKey = entry.foldKey, entry.hasBody {
-                            ReadingHeadingFoldButton(folding: folding, foldKey: foldKey, headingText: text)
+                // On the Mac an open section's chevron shows while the pointer is over its heading, as in Obsidian.
+                let heading = PointerRevealing(leadingReach: ReadingHeadingFoldButton.leadingReach) { showsControls in
+                    ObsidianMarkdownText(markdown: String(repeating: "#", count: level) + " " + text, root: root, textSize: textSize, navigate: navigate,
+                                         scrollToHeading: scrollToHeading, sourceTokens: readingSourceTokensByBlock[block.id])
+                        .overlay(alignment: .leading) {
+                            if let folding, let foldKey = entry.foldKey, entry.hasBody {
+                                ReadingHeadingFoldButton(folding: folding, foldKey: foldKey, headingText: text)
+                                    .opacity(showsControls || folding.foldedKeys.contains(foldKey) ? 1 : 0)
+                            }
                         }
-                    }
+                }
                 let draggableHeading = heading.sectionDrag(ofBlock: block.id, from: sectionDrags)
                 if let anchor { draggableHeading.id(anchor) } else { draggableHeading }
             case .callout(_, let type, let title, let folding, let body):
@@ -1934,6 +1938,8 @@ private struct ReadingHeadingFoldButton: View {
     let folding: ReadingFolding
     let foldKey: String
     let headingText: String
+    /// How far before the heading the chevron sits.
+    static let leadingReach: CGFloat = 29
 
     var body: some View {
         let isFolded = folding.foldedKeys.contains(foldKey)
@@ -1950,7 +1956,7 @@ private struct ReadingHeadingFoldButton: View {
         // Full strength, open or folded (its turn tells which): at 45 % an open section's chevron was 1.6:1 on white,
         // under the 3:1 a control's symbol needs (measured 2026-12-04).
         .tint(.secondary)
-        .offset(x: -29)
+        .offset(x: -Self.leadingReach)
         .accessibilityLabel(isFolded ? "Unfold \(headingText)" : "Fold \(headingText)")
     }
 }

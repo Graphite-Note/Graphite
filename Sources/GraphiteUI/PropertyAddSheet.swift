@@ -8,8 +8,8 @@
  *              the cover are kinds and names like the others (`PageLookKind`).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 01/12/2026
+ * Version: 0.3
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -124,7 +124,7 @@ struct PropertyAddSheet: View {
                 }
         }
         .padding(.horizontal, 14)
-        .frame(minHeight: 44)
+        .frame(minHeight: GraphiteChrome.minimumTarget)
         .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
         .padding(.horizontal, 16).padding(.vertical, 8)
         .background(.bar)
@@ -135,7 +135,7 @@ struct PropertyAddSheet: View {
         Button { pick(.property(PropertyAddition(name: newName, kind: nil))) } label: {
             Label { Text("Add “\(newName)”").fontWeight(.semibold) } icon: { Image(systemName: "plus.circle.fill") }
         }
-        .frame(minHeight: 44)
+        .frame(minHeight: GraphiteChrome.minimumTarget)
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(PropertyKind.allCases) { kind in
@@ -159,7 +159,7 @@ struct PropertyAddSheet: View {
                 Spacer()
                 Text(suggestion.countText).font(.caption).foregroundStyle(.secondary)
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: GraphiteChrome.minimumTarget)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

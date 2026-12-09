@@ -6,8 +6,8 @@
  *              away, the vault's tags and property names) and what the results say when nothing matched.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 04/12/2026
+ * Version: 0.4
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -125,7 +125,7 @@ struct SidebarSearchNoResultsRows: View {
         ForEach(SearchNoResultsAdvice.widerQueries(for: query), id: \.self) { widerQuery in
             Button { search(widerQuery) } label: {
                 Label("Search for “\(widerQuery)”", systemImage: "magnifyingglass")
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: GraphiteChrome.minimumTarget, alignment: .leading)
                     .contentShape(Rectangle())
             }
         }

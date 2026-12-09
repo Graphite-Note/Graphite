@@ -6,8 +6,8 @@
  *              and taps sent back.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.14
- * Date: 27/11/2026
+ * Version: 0.15
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -349,7 +349,7 @@ struct CommunityPluginCodeBlockView: View {
                 ProgressView()
                 Text(drawingDescription).font(.callout).foregroundStyle(.secondary)
             }
-            .frame(minHeight: 44, alignment: .leading)
+            .frame(minHeight: GraphiteChrome.minimumTarget, alignment: .leading)
             .accessibilityElement(children: .combine)
         case .drawn(let html):
             if let shownBlock {

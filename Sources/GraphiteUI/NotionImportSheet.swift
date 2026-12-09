@@ -6,8 +6,8 @@
  *              same importer as a plugin, the progress card while it is imported, and the summary when it ends.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 04/12/2026
+ * Version: 0.4
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -90,7 +90,7 @@ struct NotionImportSheet: View {
         }
         Section {
             Button("Choose Export…", systemImage: "doc.zipper") { showsChooser = true }
-                .frame(minHeight: 44)
+                .frame(minHeight: GraphiteChrome.minimumTarget)
         }
     }
 }
@@ -119,10 +119,10 @@ struct NotionImportProgressCard: View {
                 if isPaused { session.resumeImport() } else { session.pauseImport() }
             }
             .disabled(isCancelling)
-            .frame(minHeight: 44)
+            .frame(minHeight: GraphiteChrome.minimumTarget)
             Button("Cancel") { session.cancelImport() }
                 .disabled(isCancelling)
-                .frame(minHeight: 44)
+                .frame(minHeight: GraphiteChrome.minimumTarget)
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))

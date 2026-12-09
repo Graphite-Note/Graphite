@@ -116,7 +116,7 @@ struct UndoHistoryScrubber: View {
                 .frame(width: 26, height: 26)
                 .offset(x: knobOffset)
         }
-        .frame(width: Self.trackWidth + 26, height: 44)
+        .frame(width: Self.trackWidth + 26, height: GraphiteChrome.minimumTarget)
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { drag in

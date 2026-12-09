@@ -7,8 +7,8 @@
  *              while VoiceOver's focus is on it.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 04/12/2026
+ * Version: 0.4
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -31,7 +31,7 @@ struct FileUndoBar: View {
                     Button(action: undo) {
                         Text("Undo")
                             .fontWeight(.semibold)
-                            .frame(minWidth: 44, minHeight: 44)
+                            .frame(minWidth: GraphiteChrome.minimumTarget, minHeight: GraphiteChrome.minimumTarget)
                             .contentShape(Rectangle())
                     }
                     .accessibilityHint("Takes the last change back")

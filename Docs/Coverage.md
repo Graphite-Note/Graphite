@@ -4,6 +4,14 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-09.
 
+## Mac density, sized for a pointer: 2026-12-09
+
+[Mac-UX-todo.md](Mac-UX-todo.md) section 6 (issue #354), its three items. The SwiftUI sidebar lists take the system's sidebar row size, as the AppKit file tree does. Controls and rows that took a finger's 44 points take 28 on the Mac (`GraphiteChrome.minimumTarget`), the tab bar 32 (`GraphiteChrome.barHeight`). A property item's × and an open section's fold chevron show while the pointer is over them, in the reading view and in the note editor.
+
+- **Automated tests, passing on macOS:** `MacPointerDensityTests` (3: the Mac's sizes, the sidebar row height against AppKit's, the editor's chevrons under the pointer and folded), and the full Mac package suite.
+- **Checked in a Debug copy of the Mac app** with a demo vault: the tab bar, the Tags list's 32-point rows, the calendar (whose Capture and Today broke mid-word in a narrow sidebar and now go under the month), the properties' chips and the headings' chevrons in the reading view, Source mode and Live Preview.
+- **Not checked:** the small and large sidebar sizes in the running app (the system setting was left alone), and every one of the 63 controls by eye. iPhone and iPad sizes are unchanged. Seen once: right after a relaunch, a restored Live Preview note showed neither the chevron nor the block handle under the pointer until its mode was switched.
+
 ## The Mac's chrome above the page: 2026-12-09
 
 [Mac-UX-todo.md](Mac-UX-todo.md) section 5 (issue #353), its four items. A side with one tab shows no row of tabs on the Mac, and the row comes back with a second tab, a split, stacked tabs, Library mode or the document's controls. The window's title names a note without `.md`, the inline title is left out when the note opens with its name as a heading, the Window menu names the window without the word count, and the system's window tabs are off, so View has one Show All Tabs.

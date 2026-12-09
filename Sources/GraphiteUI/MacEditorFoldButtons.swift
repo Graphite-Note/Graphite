@@ -2,11 +2,12 @@
  * File: MacEditorFoldButtons.swift
  * --------------------------------
  * Layer: UI
- * Description: The chevrons beside what folds in the Mac's note editor, and the "…" after what is folded, as on the iPad.
+ * Description: The chevrons beside what folds in the Mac's note editor, and the "…" after what is folded, as on the iPad. An
+ *              open section's chevron shows while the pointer is over its header's line, as in Obsidian, a folded one always.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 #if os(macOS)
@@ -26,6 +27,10 @@ final class MacEditorFoldButtons {
         let isFolded: Bool
         let header: String
     }
+    /// The height each header's first line takes in the text view, which shows its open chevron while the pointer is on it.
+    private var headerLines: [String: ClosedRange<CGFloat>] = [:]
+    /// The section whose header's line the pointer is over.
+    private(set) var keyUnderPointer: String?
     /// Folds or unfolds the section with this key; set by the coordinator.
     var toggle: (String) -> Void = { _ in }
     private static let chevronSize: CGFloat = 18
@@ -58,7 +63,34 @@ final class MacEditorFoldButtons {
             pair.ellipsis.removeFromSuperview()
             buttons[key] = nil
             shownStates[key] = nil
+            headerLines[key] = nil
         }
+    }
+
+    /// Shows the open chevron of the header line under the pointer, and hides the one it left.
+    func pointerMoved(to windowPoint: CGPoint, in textView: NSTextView) {
+        let y = textView.convert(windowPoint, from: nil).y
+        showChevron(of: headerLines.first { _, line in line.contains(y) }?.key)
+    }
+
+    func pointerLeft() {
+        showChevron(of: nil)
+    }
+
+    private func showChevron(of key: String?) {
+        guard key != keyUnderPointer else { return }
+        let previousKey = keyUnderPointer
+        keyUnderPointer = key
+        for changedKey in [previousKey, key].compactMap({ changedKey in changedKey }) {
+            if let chevron = buttons[changedKey]?.chevron, let state = shownStates[changedKey] {
+                chevron.alphaValue = chevronAlpha(key: changedKey, isFolded: state.isFolded)
+            }
+        }
+    }
+
+    /// A folded section's chevron at full strength, an open one's at 40 % under the pointer and hidden elsewhere.
+    private func chevronAlpha(key: String, isFolded: Bool) -> CGFloat {
+        isFolded ? 1 : key == keyUnderPointer ? 0.4 : 0
     }
 
     private func position(_ pair: (chevron: NSButton, ellipsis: NSButton), of region: FoldableRegion, isFolded: Bool, on fragment: NSTextLayoutFragment,
@@ -72,12 +104,14 @@ final class MacEditorFoldButtons {
         pair.chevron.frame = CGRect(x: max(2, fragmentOrigin.x + textStartX - Self.chevronSize - 4),
                                     y: fragmentOrigin.y + firstLineBounds.minY + (firstLineBounds.height - Self.chevronSize) / 2,
                                     width: Self.chevronSize, height: Self.chevronSize)
+        let lineTop = fragmentOrigin.y + firstLineBounds.minY
+        headerLines[region.key] = lineTop...(lineTop + max(firstLineBounds.height, Self.chevronSize))
         // Set when the fold or the header changes, not on every step of a scroll: a new image redraws the button.
         let shownState = ShownState(isFolded: isFolded, header: header)
         if shownStates[region.key] != shownState {
             shownStates[region.key] = shownState
             pair.chevron.image = isFolded ? Self.foldedChevron : Self.unfoldedChevron
-            pair.chevron.alphaValue = isFolded ? 1 : 0.4
+            pair.chevron.alphaValue = chevronAlpha(key: region.key, isFolded: isFolded)
             let headerText = header.trimmingCharacters(in: .whitespaces).drop { character in character == "#" }.trimmingCharacters(in: .whitespaces)
             pair.chevron.setAccessibilityLabel(isFolded ? "Unfold \(headerText)" : "Fold \(headerText)")
             pair.ellipsis.isHidden = !isFolded
@@ -96,6 +130,7 @@ final class MacEditorFoldButtons {
         }
         buttons.removeAll()
         shownStates.removeAll()
+        headerLines.removeAll()
     }
 
     private func makeButtons(for key: String, in textView: NSTextView) -> (chevron: NSButton, ellipsis: NSButton) {
