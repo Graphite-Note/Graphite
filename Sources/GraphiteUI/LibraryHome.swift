@@ -6,8 +6,8 @@
  *              and what the library's top row offers of the window.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 05/11/2026
+ * Version: 0.7
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -132,10 +132,12 @@ struct LibraryWindowButtons: View {
     var body: some View {
         if let navigationControls = windowActions?.navigationControls, horizontalSizeClass != .compact {
             Button("Back", systemImage: "chevron.backward", action: navigationControls.goBack)
+                .help("Back", command: .goBack)
                 .labelStyle(.iconOnly)
                 .frame(width: 44, height: 44)
                 .disabled(!navigationControls.canGoBack)
             Button("Forward", systemImage: "chevron.forward", action: navigationControls.goForward)
+                .help("Forward", command: .goForward)
                 .labelStyle(.iconOnly)
                 .frame(width: 44, height: 44)
                 .disabled(!navigationControls.canGoForward)
@@ -153,7 +155,7 @@ struct LibraryWindowButtons: View {
             Button("Find a File", systemImage: "magnifyingglass", action: windowActions.showSearch)
                 .labelStyle(.iconOnly)
                 .frame(width: 44, height: 44)
-                .help("Find a file (⌘O)")
+                .help("Find a File", command: .quickSwitcher)
         }
     }
 }

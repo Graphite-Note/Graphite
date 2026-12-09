@@ -5,8 +5,8 @@
  * Description: Every open tab as a card, as Safari's tab overview, with each tab's thumbnail, name and the note's icon.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.3
- * Date: 04/12/2026
+ * Version: 0.4
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -144,7 +144,7 @@ struct TabOverview: View {
                 .tabOverviewGlass(in: Circle(), isInteractive: true)
                 .accessibilityLabel("New Tab")
                 .accessibilityShowsLargeContentViewer { Label("New Tab", systemImage: "plus") }
-                .help("New tab (⌘T)")
+                .help("New Tab", command: .newTab)
                 searchField(tabCount: tabCount)
                 doneButton(tabCount: tabCount)
             }

@@ -5,8 +5,8 @@
  * Description: The welcome tour that shows once on a device, and the pictures it asks for at launch.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 04/12/2026
+ * Version: 0.10
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -163,6 +163,7 @@ struct WelcomeTour: View {
     private var footer: some View {
         HStack(spacing: isPhoneLayout ? 8 : 12) {
             Button("Back", systemImage: "chevron.backward") { show(pageAt: currentIndex - 1) }
+                .help("Back")
                 .labelStyle(.iconOnly)
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.circle)

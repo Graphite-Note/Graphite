@@ -6,8 +6,8 @@
  *              notes the vault offers, found as they are typed.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -93,6 +93,7 @@ struct BaseRelationPicker: View {
                         .lineLimit(1)
                     Spacer(minLength: 8)
                     Button("Remove \(choice.title)", systemImage: "minus.circle.fill") { state.remove(choice) }
+                        .help("Remove \(choice.title)")
                         .labelStyle(.iconOnly)
                         .foregroundStyle(.red)
                         .buttonStyle(.borderless)

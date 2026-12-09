@@ -5,8 +5,8 @@
  * Description: Graphite's icon maker: a picture made into a folder icon with templates, framing and background removal.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 04/11/2026
+ * Version: 0.4
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -330,6 +330,7 @@ private struct FolderIconSettingsButton: View {
                         Spacer()
                         ColorPicker("Background", selection: backgroundSelection, supportsOpacity: false).labelsHidden()
                         Button("No Background", systemImage: "xmark.circle.fill") { design.background = nil }
+                            .help("No Background")
                             .labelStyle(.iconOnly)
                             .foregroundStyle(.secondary)
                             .disabled(design.background == nil)

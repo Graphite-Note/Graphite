@@ -6,8 +6,8 @@
  *              shows them, with an even number of columns over a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.19
- * Date: 04/12/2026
+ * Version: 0.20
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -234,6 +234,7 @@ struct LibraryView: View {
                 }
                 .font(.title3.weight(.medium))
                 .accessibilityLabel("Back to \(title(of: library.folder.parent))")
+                .help("Back to \(title(of: library.folder.parent))")
                 // Dropping on it moves into the enclosing folder, the way up a level.
                 .background { if isBackTargeted { Circle().fill(.fill.secondary) } }
                 .modifier(LibraryDropDestination(folder: library.folder.parent, actions: dropActions, isTargeted: $isBackTargeted))

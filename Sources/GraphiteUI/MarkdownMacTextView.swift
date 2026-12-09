@@ -5,8 +5,8 @@
  * Description: The Mac's note text view: paste and drop, focus, the readable column and link cards.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.4
- * Date: 27/11/2026
+ * Version: 0.5
+ * Date: 09/12/2026
  */
 
 #if os(macOS)
@@ -122,6 +122,11 @@ final class MarkdownMacTextView: NSTextView {
         super.mouseMoved(with: event)
         linkPreviews?.pointerMoved(to: event.locationInWindow, over: self)
         blockHandles?.pointerMoved(to: event.locationInWindow)
+        showBlockDragCursor(at: event.locationInWindow)
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        if !showBlockDragCursor(at: event.locationInWindow) { super.cursorUpdate(with: event) }
     }
 
     override func mouseExited(with event: NSEvent) {

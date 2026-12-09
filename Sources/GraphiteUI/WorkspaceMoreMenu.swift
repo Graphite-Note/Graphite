@@ -6,8 +6,8 @@
  *              document's More menu, and the window's More menu for a document without one.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 28/11/2026
+ * Version: 0.3
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -52,6 +52,7 @@ struct WindowMoreMenu: ToolbarContent {
         #else
         ToolbarItem(placement: .primaryAction) {
             Menu("More", systemImage: "ellipsis") { WorkspaceMoreMenuItems() }
+                .help("More")
                 .tint(.primary)
         }
         #endif

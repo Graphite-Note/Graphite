@@ -5,8 +5,8 @@
  * Description: Live Preview's rendered blocks: their hosted views, heights and the environment they are given.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.34
- * Date: 07/12/2026
+ * Version: 0.35
+ * Date: 09/12/2026
  */
 
 #if canImport(UIKit)
@@ -815,6 +815,8 @@ final class RenderedBlockMenuContext {
     /// The pointer at a point of the block, in its top-down coordinates, or off the block (nil); told by the Mac's
     /// hosting view, for a view that follows the pointer where SwiftUI's hover does not reach (HUNT-389).
     var pointerMoved: ((CGPoint?) -> Void)?
+    /// The cursor of a handle of the block at a point (a table's grip), which the note's text view shows (`RenderedBlockDragCursor`).
+    var dragCursorAtPoint: ((CGPoint) -> DragCursor?)?
     /// False where a long press belongs to the block's own content, as the phone's Properties rows, which it drags.
     var opensMenuOnLongPress = true
     /// The pictures the view draws, where a finger lifting one of a row, or letting another go beside one, finds them.

@@ -6,8 +6,8 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.80
- * Date: 07/12/2026
+ * Version: 0.81
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -355,9 +355,9 @@ struct GraphiteRootView: View {
         }
         .preferredColorScheme(workspace.preferences.appearanceMode.windowColorScheme(isPhone: PencilToolbarStyle.isPhone))
         .modifier(PageLookLayer(isEnabled: workspace.preferences.isEnabled(.pageLook)) { [workspace] in workspace.noteIconSource })
-        // Outermost, so the window's sheets (the welcome tour, Settings) read the add-on
-        // packs too. Every window shares one library (`ProcessServices`).
-        .environment(workspace.processServices.addOns)
+        // Outermost, so the window's sheets (the welcome tour, Settings) read the add-on packs and the shortcuts the
+        // tooltips name (`CommandHelp`) too. Every window shares one library (`ProcessServices`).
+        .environment(workspace.processServices.addOns).environment(workspace.keyboardShortcuts)
         .environment(\.embeddedPDFSessions, workspace.embeddedPDFSessions).environment(\.videoDownloads, workspace.videoDownloads)
         #if canImport(UIKit)
         .environment(\.hiddenPDFViews, workspace.hiddenPDFViews)
@@ -500,8 +500,10 @@ struct GraphiteRootView: View {
                 } else {
                     Group {
                         Button("Back", systemImage: "chevron.backward") { Task { await workspace.goBack() } }
+                            .help("Back", command: .goBack)
                             .disabled(!workspace.history.canGoBack)
                         Button("Forward", systemImage: "chevron.forward") { Task { await workspace.goForward() } }
+                            .help("Forward", command: .goForward)
                             .disabled(!workspace.history.canGoForward)
                     }
                     .tint(.primary)
@@ -589,9 +591,11 @@ struct GraphiteRootView: View {
         if workspace.store != nil && isCompactWidth && !usesPhoneBottomBar && !isKeyboardShown && workspace.markdownSession?.isTyping != true {
             ToolbarItemGroup(placement: .bottomBar) {
                 Button("Back", systemImage: "chevron.backward") { Task { await workspace.goBack() } }
+                    .help("Back", command: .goBack)
                     .disabled(!workspace.history.canGoBack)
                     .tint(.primary)
                 Button("Forward", systemImage: "chevron.forward") { Task { await workspace.goForward() } }
+                    .help("Forward", command: .goForward)
                     .disabled(!workspace.history.canGoForward)
                     .tint(.primary)
             }

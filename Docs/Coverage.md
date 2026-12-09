@@ -2,7 +2,16 @@
 
 What Graphite does today, how each part is verified, and what is still missing. `OBJECTIVE.md` describes the complete product; this file tracks progress toward it. Update it with every change that adds, removes, or re-verifies behavior.
 
-Last updated: 2026-12-08.
+Last updated: 2026-12-09.
+
+## Tooltips, hover and cursors on the Mac: 2026-12-09
+
+[Mac-UX-todo.md](Mac-UX-todo.md) section 3 (issue #351), its three items. Every icon-only control the Mac shows names itself in a tooltip, with the vault's shortcut where it runs a command ("Back (⌘[)"), so a shortcut changed in Settings › Keyboard Shortcuts shows there too. Graphite's own bar buttons, tabs and the rows of the Tags, search, bookmarks and inspector lists light under the pointer, in a fill lighter than the selection's. The split divider shows the resize cursor of its direction, a table's grips the open hand (closed while dragged) instead of the text's I-beam, and the recording preview the open hand and, on its handle, the corner resize.
+
+- **Automated tests, passing on macOS:** `PointerFeedbackMacTests` (4: the tooltip's text with the vault's shortcut and after a rebinding, AppKit's cursor for each drag, the hover fill lighter than the selection's, the highlighted views laying out as before), `LivePreviewTableInWindowTests.testTheOpenHandShowsOverTheGripsOfThePointersCellOnly`, and the full Mac package suite.
+- **Checked by hand in a Debug copy of the Mac app** with a demo vault, the app in front: the tooltips of Back, New Tab, Show All Tabs, Split Right, Close Tab, Record Lecture, Format, Graph View and a sidebar panel icon. The hover fill of New Tab, a Tags row and a search result beside the selected one. The current cursor (read from the running app) over the split divider, a table's column grip and a table cell.
+- **Not checked:** the recording preview's cursors (no camera was used), the tooltips of the canvas, base, map and presentation controls one by one, and the iPad, whose pointer effects are unchanged.
+
 
 ## Videos offloaded per device, Keep Downloaded, and "can't be played" for a cloud video: 2026-12-08
 

@@ -7,8 +7,8 @@
  *              tab bar, and the document of its active tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.56
- * Date: 04/12/2026
+ * Version: 0.57
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -435,22 +435,23 @@ private struct TabBar: View {
             // side's tabs, and stacking them.
             Button("Show All Tabs", systemImage: "square.on.square") { showTabOverview?.show() }
                 .disabled(showTabOverview == nil)
-                .help("Show all tabs (⇧⌘\\); its menu lists this side's tabs and stacks them")
+                .help("Show All Tabs", command: .showTabOverview)
                 .contextMenu { groupMenu }
             Button("New Tab", systemImage: "plus") { workspace.openNewTab(inGroup: group.id) }
-                .help("New tab (⌘T)")
+                .help("New Tab", command: .newTab)
             if layout.isSplit && !showsBothGroups {
                 // Only one side fits; this shows the other one.
                 Button("Show Other Side", systemImage: layout.splitDirection == .sideBySide ? "arrow.left.arrow.right" : "arrow.up.arrow.down") {
                     if let other = layout.otherGroup(than: group.id) { workspace.focusGroup(other.id) }
                 }
+                .help("Show Other Side", command: .focusOtherSide)
             } else if layout.isSplit {
                 Button("Close This Side", systemImage: "xmark.rectangle") { Task { await workspace.closeGroup(group.id) } }
-                    .help("Close this side of the split and its tabs; its menu turns the split")
+                    .help("Close This Side", command: .closeThisSide)
                     .contextMenu { splitButtons }
             } else {
                 Button("Split Right", systemImage: "rectangle.split.2x1") { workspace.splitRight() }
-                    .help("Open a second side, to keep a note beside a PDF; its menu splits down instead")
+                    .help("Split Right", command: .splitRight)
                     .contextMenu { splitButtons }
             }
         }

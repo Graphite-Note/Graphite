@@ -26,6 +26,7 @@ struct RecordingControl: View {
     @ViewBuilder private var control: some View {
         if controller.canStartRecording && controller.message == nil {
             Menu("Record Lecture", systemImage: "mic") { startItems }
+                .help("Record Lecture", command: .startRecording)
                 .accessibilityIdentifier("recordLecture")
         } else {
             // One menu, not a row of buttons: a toolbar gives a custom view one narrow slot,
@@ -180,6 +181,7 @@ struct RecordingPreviewOverlay: View {
                 let size = RecordingPreviewLayout.size(width: width, aspectRatio: controller.videoAspectRatio, in: geometry.size)
                 let panelCenter = RecordingPreviewLayout.center(at: position, size: size, in: geometry.size)
                 panel(size: size)
+                    .dragCursor(positionWhenDragBegan == nil ? .openHand : .closedHand)
                     .position(panelCenter)
                     .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named(RecordingPreviewLayout.coordinateSpaceName))
                         .onChanged { drag in
@@ -244,6 +246,7 @@ struct RecordingPreviewOverlay: View {
             .font(.caption.weight(.bold)).foregroundStyle(.white)
             .frame(width: 28, height: 28).background(.black.opacity(0.5), in: Circle())
             .contentShape(Circle().inset(by: -8))
+            .dragCursor(.bottomTrailingResize)
             .padding(6)
             .highPriorityGesture(DragGesture(minimumDistance: 1, coordinateSpace: .named(RecordingPreviewLayout.coordinateSpaceName))
                 .onChanged { drag in

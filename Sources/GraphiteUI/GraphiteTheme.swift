@@ -27,6 +27,9 @@ enum GraphiteChrome {
     static let cornerRadius: CGFloat = 8
     /// The fill behind the tab, tool or row in use, stronger when Increase Contrast is on.
     static let selectedFill = Color(PlatformColor.primaryText(opacity: 0.07, increasedContrastOpacity: 0.16))
+    /// The fill under a control or row while the Mac's pointer is over it (`pointerHoverHighlight`): lighter than the
+    /// selection's, so the row in use stays the marked one.
+    static let hoverFill = Color(PlatformColor.primaryText(opacity: 0.05, increasedContrastOpacity: 0.12))
     /// The color of a hairline between a bar and the page.
     static let hairline = Color(PlatformColor.primaryText(opacity: 0.1, increasedContrastOpacity: 0.3))
     /// Text that explains rather than names: footers, a row's second line, empty states, the welcome tour's details,

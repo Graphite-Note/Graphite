@@ -6,8 +6,8 @@
  *              notes using it.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.3
- * Date: 04/12/2026
+ * Version: 0.4
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -41,6 +41,7 @@ struct VaultTagsList: View {
                     TagRowLabel(title: count.tag, fileCount: count.fileCount, showInGraph: showInGraph.map { show in { show(count.tag) } }) {
                         workspace.searchForTag(count.tag)
                     }
+                    .rowHoverHighlight()
                 }
             }
             if !overview.hasLoadedTags {
@@ -99,6 +100,7 @@ private struct NestedTagRow: View {
             TagRowLabel(title: row.name, fileCount: row.fileCount, showInGraph: showInGraph.map { show in { show(row.tag) } }) { search(row.tag) }
         }
         .padding(.leading, CGFloat(row.depth) * Self.indentWidth)
+        .rowHoverHighlight()
     }
 }
 

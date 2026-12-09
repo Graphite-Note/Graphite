@@ -6,8 +6,8 @@
  *              Graph View while the Mac's sidebar is hidden.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 07/12/2026
+ * Version: 0.3
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -19,7 +19,7 @@ struct GraphViewButton: View {
     var body: some View {
         Button("Graph View", systemImage: "point.3.connected.trianglepath.dotted", action: showGraph)
             .tint(.primary)
-            .help("Graph View")
+            .help("Graph View", command: .openGraph)
     }
 }
 
@@ -66,7 +66,7 @@ struct NewDocumentMenuButton: View {
             actions.create(.note)
         }
         .tint(.primary)
-        .help("New Note")
+        .help("New Note", command: .newNote)
     }
 
     @ViewBuilder private var newDocumentMenuItems: some View {
@@ -117,7 +117,7 @@ struct LinksInspectorToolbarButton: View {
 
     var body: some View {
         Button(Self.title, systemImage: "sidebar.right") { isShown.toggle() }
-            .help(Self.help(isShown: isShown))
+            .help(Self.help(isShown: isShown), command: .toggleRightSidebar)
     }
 
     #if os(macOS)

@@ -6,8 +6,8 @@
  *              view in its own tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.12
- * Date: 01/11/2026
+ * Version: 0.13
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -404,6 +404,11 @@ enum CommunityPluginNoteTakeover {
         }
         return false
     }
+}
+
+extension CommunityPluginView {
+    /// Graphite's symbol for the view's icon, in the sidebar's picker and tabs.
+    var systemImage: String { CommunityPluginViewSymbol.systemImage(forIcon: icon) }
 }
 
 /// Graphite's symbol for a plugin view's Lucide icon, for the sidebar's picker and tabs.

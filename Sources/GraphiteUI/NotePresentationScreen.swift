@@ -7,8 +7,8 @@
  *              keys and the corner controls that move, choose the Pencil's tool and end.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 27/11/2026
+ * Version: 0.3
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -156,6 +156,7 @@ private struct PresentationCornerControls: View {
             PresentationPencilMenu(presentation: presentation)
             #endif
             Button("End Presentation", systemImage: "xmark", action: end)
+                .help("End Presentation")
                 .labelStyle(.iconOnly)
                 .keyboardShortcut(.cancelAction)
         }
@@ -278,14 +279,17 @@ private struct PresenterButtons: View {
     var body: some View {
         HStack(spacing: 10) {
             Button("Previous Slide", systemImage: "chevron.left") { presentation.move(.previous) }
+                .help("Previous Slide")
                 .disabled(presentation.position.index == 0)
             Button("Next Slide", systemImage: "chevron.right") { presentation.move(.next) }
+                .help("Next Slide")
                 .disabled(presentation.position.nextIndex == nil)
             #if os(iOS)
             PresentationPencilMenu(presentation: presentation)
             #endif
             Spacer(minLength: 0)
             Button("End", systemImage: "xmark", role: .cancel, action: end)
+                .help("End Presentation")
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.bordered)

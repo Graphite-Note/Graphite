@@ -6,8 +6,8 @@
  *              when it lets go, double-tapped to even them, adjusted by VoiceOver, and held still on a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/12/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -48,6 +48,7 @@ struct SplitDivider: View {
         // text beside it.
         .contentShape(Rectangle().inset(by: -8))
         .allowsHitTesting(!isHeldByFold)
+        .dragCursor(isSideBySide ? .leftRightResize : .upDownResize)
         // Measured in the panes' space: the divider itself moves while it is dragged.
         .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named(Self.coordinateSpaceName))
             .onChanged { value in drag(isSideBySide ? value.translation.width : value.translation.height) }

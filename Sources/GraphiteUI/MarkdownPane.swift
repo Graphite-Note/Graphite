@@ -5,8 +5,8 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.81
- * Date: 07/12/2026
+ * Version: 0.82
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -608,7 +608,9 @@ struct MarkdownPane: View {
                     Divider()
                     lineWidthPicker
                 }
+                .help("Format")
                 Menu("Insert", systemImage: "paperclip") { insertMenuItems }
+                    .help("Insert")
             }.tint(.primary) }
         }
         #endif
@@ -629,6 +631,7 @@ struct MarkdownPane: View {
             }
             #if !os(iOS)
             Menu("More", systemImage: "ellipsis") { moreMenuItems }
+                .help("More")
             #endif
         }.tint(.primary) }
         // In every view and on every platform, so the view control beside it never moves (the iPhone review of
@@ -779,7 +782,9 @@ struct MarkdownPane: View {
                     Divider()
                     lineWidthPicker
                 }
+                .help("Format")
                 Menu("Insert", systemImage: "paperclip") { insertMenuItems }
+                    .help("Insert")
                 if isCompactWidth { drawButton }
             }
         }

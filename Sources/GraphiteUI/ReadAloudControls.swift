@@ -5,8 +5,8 @@
  * Description: Read Aloud's toolbar buttons and its controls popover.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 01/11/2026
+ * Version: 0.7
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -78,6 +78,7 @@ struct ReadAloudPlayPauseButton: View {
             if isSpeaking { reader.session.pause() } else { reader.session.play() }
         }
         .accessibilityIdentifier("readAloudPlayPause")
+        .help(Self.title(for: reader.session.state))
         .disabled(reader.session.document == nil || reader.isPreparing)
         if prominent {
             button
@@ -170,10 +171,12 @@ struct ReadAloudControlsPanel: View {
         HStack(spacing: 20) {
             Spacer(minLength: 0)
             Button("Previous Sentence", systemImage: "backward.end.fill") { reader.session.moveToPreviousSentence() }
+                .help("Previous Sentence")
                 .disabled(!reader.session.canMoveToPreviousSentence)
                 .frame(minWidth: 44, minHeight: 44)
             ReadAloudPlayPauseButton(reader: reader, prominent: true)
             Button("Next Sentence", systemImage: "forward.end.fill") { reader.session.moveToNextSentence() }
+                .help("Next Sentence")
                 .disabled(!reader.session.canMoveToNextSentence)
                 .frame(minWidth: 44, minHeight: 44)
             Spacer(minLength: 0)

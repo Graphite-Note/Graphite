@@ -2,26 +2,23 @@
  * File: PointerHoverHighlight.swift
  * ---------------------------------
  * Layer: UI
- * Description: The iPad pointer's highlight on Graphite's own bar buttons and tabs, which the system gives its own
- *              buttons but not ones Graphite draws; the Mac's pointer has no such effect.
+ * Description: The pointer's highlight on Graphite's own bar buttons, tabs and panel rows, which the system gives its own
+ *              controls but not ones Graphite draws: the iPad pointer's hover effect, and a quiet fill under the Mac's pointer.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/12/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import SwiftUI
 
 extension View {
-    /// The pointer's highlight under a trackpad or mouse on an iPad: the pointer takes the shape of the control and lights
-    /// it, as it does the system's toolbar buttons. Buttons Graphite draws itself (a plain or custom button style) have
-    /// none otherwise. Nothing changes on the Mac or by touch.
+    /// The pointer's highlight under a trackpad or mouse: on an iPad the pointer takes the shape of the control and lights
+    /// it, as it does the system's toolbar buttons; on the Mac a quiet fill lies under the control while the pointer is over
+    /// it, as under AppKit's toolbar buttons. Buttons Graphite draws itself (a plain or custom button style) have none
+    /// otherwise. Nothing changes by touch.
     func pointerHoverHighlight() -> some View {
-        #if os(iOS)
-        hoverEffect(.highlight)
-        #else
-        self
-        #endif
+        pointerHoverHighlight(in: RoundedRectangle(cornerRadius: GraphiteChrome.cornerRadius, style: .continuous))
     }
 
     /// The highlight in `shape`, for a control whose drawn shape differs from its frame (a rounded tab).
@@ -29,7 +26,57 @@ extension View {
         #if os(iOS)
         contentShape(.hoverEffect, shape).hoverEffect(.highlight)
         #else
+        modifier(MacHoverHighlight(shape: shape))
+        #endif
+    }
+
+    /// A row of a panel's list (Tags, search, bookmarks, the inspector) lit while the Mac's pointer is over it, in the
+    /// place and shape of the list's selection. The row takes the list's width, so the whole row answers the pointer.
+    /// Nothing changes on iOS, where the system lights a list's rows under the iPad pointer.
+    func rowHoverHighlight() -> some View {
+        #if os(iOS)
         self
+        #else
+        modifier(MacRowHoverHighlight())
         #endif
     }
 }
+
+#if os(macOS)
+/// The fill under a control while the pointer is over it; none while the control is disabled.
+private struct MacHoverHighlight<HighlightShape: Shape>: ViewModifier {
+    let shape: HighlightShape
+    @State private var isPointerOver = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                if isPointerOver && isEnabled { shape.fill(GraphiteChrome.hoverFill) }
+            }
+            .onHover { isOver in isPointerOver = isOver }
+    }
+}
+
+/// The list row's background while the pointer is over the row, drawn where the list draws its selection.
+private struct MacRowHoverHighlight: ViewModifier {
+    @State private var isPointerOver = false
+    /// The inset of a sidebar list's selection from the row's edges.
+    static let horizontalInset: CGFloat = 10
+    static let cornerRadius: CGFloat = 6
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onHover { isOver in isPointerOver = isOver }
+            .listRowBackground(isPointerOver ? hoverBackground : nil)
+    }
+
+    private var hoverBackground: some View {
+        RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+            .fill(GraphiteChrome.hoverFill)
+            .padding(.horizontal, Self.horizontalInset)
+    }
+}
+#endif

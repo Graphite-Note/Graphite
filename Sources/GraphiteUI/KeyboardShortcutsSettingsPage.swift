@@ -5,8 +5,8 @@
  * Description: Settings > Keyboard Shortcuts: the commands with their shortcuts, to record, remove or reset them.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 02/11/2026
+ * Version: 0.4
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -214,16 +214,20 @@ private struct KeyboardShortcutRowView: View {
         HStack(spacing: 0) {
             if isRecording {
                 Button("Cancel", systemImage: "xmark.circle") { finishRecording(.cancelled) }
+                    .help("Cancel")
                     .modifier(TouchTarget())
             } else {
                 Button("Record Shortcut", systemImage: "record.circle", action: record)
+                    .help("Record Shortcut")
                     .modifier(TouchTarget())
             }
             Button("Remove Shortcut", systemImage: "minus.circle", action: remove)
+                .help("Remove Shortcut")
                 .modifier(TouchTarget())
                 .disabled(row.combinations.isEmpty || isRecording)
             if row.isChanged {
                 Button("Reset to Default", systemImage: "arrow.uturn.backward.circle", action: reset)
+                    .help("Reset to Default")
                     .modifier(TouchTarget())
                     .disabled(isRecording)
             }

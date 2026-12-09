@@ -79,9 +79,11 @@ struct UndoHistoryScrubber: View {
                 .monospacedDigit()
             HStack(spacing: 14) {
                 Button("Undo", systemImage: "arrow.uturn.backward") { move(to: stepsFromStart - 1) }
+                    .help("Undo")
                     .disabled(!availability.canUndo)
                 track
                 Button("Redo", systemImage: "arrow.uturn.forward") { move(to: stepsFromStart + 1) }
+                    .help("Redo")
                     .disabled(!availability.canRedo)
             }
             .labelStyle(.iconOnly)

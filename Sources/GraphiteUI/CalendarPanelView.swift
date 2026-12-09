@@ -6,8 +6,8 @@
  *              daily notes and are marked when they have one, and under it the chosen day's events from Calendar.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 04/12/2026
+ * Version: 0.4
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -91,10 +91,12 @@ struct CalendarPanel: View {
             .contentShape(Rectangle())
             .disabled(model.shownMonth == CalendarMonth(containing: today) && model.selectedDay == today)
         Button("Previous Month", systemImage: "chevron.backward") { model.showMonth(offsetBy: -1) }
+            .help("Previous Month")
             .labelStyle(.iconOnly).buttonStyle(.borderless)
             .frame(width: CalendarMonthGrid.touchTargetSide, height: CalendarMonthGrid.touchTargetSide)
             .contentShape(Rectangle())
         Button("Next Month", systemImage: "chevron.forward") { model.showMonth(offsetBy: 1) }
+            .help("Next Month")
             .labelStyle(.iconOnly).buttonStyle(.borderless)
             .frame(width: CalendarMonthGrid.touchTargetSide, height: CalendarMonthGrid.touchTargetSide)
             .contentShape(Rectangle())
@@ -110,6 +112,7 @@ struct CalendarPanel: View {
                     .onSubmit(addCapture)
                     .accessibilityIdentifier("calendarCaptureField")
                 Button("Add to Today's Note", systemImage: "arrow.up.circle.fill", action: addCapture)
+                    .help("Add to Today's Note")
                     .labelStyle(.iconOnly).font(.title2).buttonStyle(.borderless)
                     .disabled(model.captureText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .accessibilityIdentifier("calendarCaptureAdd")

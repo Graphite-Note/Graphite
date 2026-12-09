@@ -5,11 +5,12 @@
  * Description: A Live Preview table drawn in a Mac window with its editing layer: the edited cell grows its row to the field's
  *              height when the cell's source takes more lines than its drawn text, a column's grip sits above its column and,
  *              dropped on the next column, moves the column in the note, and a menu command leaves the table out of a scroll
- *              view, so its strips and grips stay drawn; the pointer over a cell shows the strips and its grips.
+ *              view, so its strips and grips stay drawn; the pointer over a cell shows the strips and its grips, and the open
+ *              hand over those grips.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 28/11/2026
+ * Version: 0.4
+ * Date: 09/12/2026
  */
 #if os(macOS)
 import AppKit
@@ -185,6 +186,30 @@ final class LivePreviewTableInWindowTests: XCTestCase {
         XCTAssertEqual(editor.hoveredCell, TableCellPosition(row: 1, column: 0))
         editor.pointerMoved(toPointInBlock: nil)
         XCTAssertFalse(editor.isPointerOverTable, "The pointer off the block hides the strips.")
+    }
+
+    /// The open hand over a grip the pointer's cell shows, which the note's text view puts in place of its I-beam: none over
+    /// the cells, where the text is selected, nor where no grip is shown.
+    func testTheOpenHandShowsOverTheGripsOfThePointersCellOnly() async throws {
+        let editor = try showTable()
+        try await laidOut({ layout in layout.numberOfRows == 3 }, "the table is laid out")
+        let layout = try XCTUnwrap(editor.layout)
+        let origin = editor.tableOriginInBlock
+        func inBlock(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x + origin.x, y: point.y + origin.y) }
+        let geometry = TableGripsGeometry(tableBounds: layout.bounds, placement: editor.tablePlacement)
+        let firstColumnGrip = geometry.columnGrip(for: layout.columnBounds(0))
+        let secondColumnGrip = geometry.columnGrip(for: layout.columnBounds(1))
+        let secondRowGrip = geometry.rowGrip(for: layout.rowBounds(1))
+
+        XCTAssertNil(editor.dragCursor(atPointInBlock: inBlock(CGPoint(x: firstColumnGrip.midX, y: firstColumnGrip.midY))),
+                     "Before the pointer reaches the table, no grip is shown.")
+        editor.pointerMoved(toPointInBlock: inBlock(CGPoint(x: layout.columnBounds(1).midX, y: layout.rowBounds(1).midY)))
+        XCTAssertEqual(editor.dragCursor(atPointInBlock: inBlock(CGPoint(x: secondColumnGrip.midX, y: secondColumnGrip.midY))), .openHand)
+        XCTAssertEqual(editor.dragCursor(atPointInBlock: inBlock(CGPoint(x: secondRowGrip.midX, y: secondRowGrip.midY))), .openHand)
+        XCTAssertNil(editor.dragCursor(atPointInBlock: inBlock(CGPoint(x: firstColumnGrip.midX, y: firstColumnGrip.midY))),
+                     "Another column's grip is not shown, so the text's cursor stays.")
+        XCTAssertNil(editor.dragCursor(atPointInBlock: inBlock(CGPoint(x: layout.columnBounds(1).midX, y: layout.rowBounds(2).midY))),
+                     "Over a cell, the text's I-beam stays.")
     }
 
     private var showsScrollView: Bool {

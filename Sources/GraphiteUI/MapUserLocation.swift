@@ -6,8 +6,8 @@
  *              Graphite may not use the person's location.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 12/11/2026
+ * Version: 0.3
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -147,6 +147,7 @@ struct MapLocationRefusalNotice: View {
                     .controlSize(.small)
             }
             Button("Close", systemImage: "xmark.circle.fill", action: dismiss)
+                .help("Close")
                 .labelStyle(.iconOnly)
                 .foregroundStyle(.secondary)
                 .buttonStyle(.borderless)

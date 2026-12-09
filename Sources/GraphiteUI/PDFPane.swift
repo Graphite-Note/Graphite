@@ -6,8 +6,8 @@
  *              the toolbar with its More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.37
- * Date: 04/12/2026
+ * Version: 0.38
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -438,7 +438,7 @@ private struct PDFPaneContent: View {
                     Button("Save a Copy", action: saveSeparateCopy)
                     Button("Discard Edits") { showsReloadConfirmation = true }
                 }
-                Button("Dismiss", systemImage: "xmark") { session.errorMessage = nil }.labelStyle(.iconOnly).buttonStyle(.borderless)
+                Button("Dismiss", systemImage: "xmark") { session.errorMessage = nil }.labelStyle(.iconOnly).buttonStyle(.borderless).help("Dismiss")
             }
             .padding(.horizontal, 20).padding(.vertical, 10)
             .background(.red.opacity(0.08))
@@ -472,6 +472,7 @@ private struct PDFPaneContent: View {
                 Button(showsPages ? "Hide Pages" : "Show Pages", systemImage: "square.grid.2x2") {
                     withAnimation(GraphiteMotion.animation(for: .control)) { showsPages.toggle() }
                 }
+                .help(showsPages ? "Hide Pages" : "Show Pages")
                 #if canImport(UIKit)
                 Button("Find in PDF", systemImage: "magnifyingglass") { presentFindNavigator() }
                 #endif
@@ -509,7 +510,7 @@ private struct PDFPaneContent: View {
     /// The Mac's markup button, More, and the search at the end, where Preview's search field is.
     @ViewBuilder private var macTrailingToolbarItems: some View {
         PDFMarkupToolbarButton(toolbar: markupToolbar, isProtected: session.isProtected)
-        Menu("More", systemImage: "ellipsis") { moreMenuItems }
+        Menu("More", systemImage: "ellipsis") { moreMenuItems }.help("More")
         PDFFindToolbarControls(finder: textFinder)
     }
     #endif
@@ -931,6 +932,7 @@ struct PDFAddPageMenu: View {
             }
             Button("Import Pages from PDF…", systemImage: "square.and.arrow.down") { commands.requestImport(at: insertionIndexAfter) }
         }
+        .help("Add Page")
     }
 
     private func templateButtons(insertingAt pageIndex: Int) -> some View {

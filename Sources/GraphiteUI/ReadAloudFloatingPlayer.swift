@@ -131,7 +131,7 @@ struct ReadAloudFloatingPlayer: View {
                 Toggle(isOn: $navigator.repeatsPassage) {
                     Label("Repeat", systemImage: "repeat")
                 }
-                .toggleStyle(.button)
+                .toggleStyle(.button).help("Repeat")
                 .labelStyle(.iconOnly)
                 .buttonBorderShape(.capsule)
                 .tint(.white)

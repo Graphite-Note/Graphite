@@ -6,8 +6,8 @@
  *              the grips of the cell under it and the buttons of a picture under it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/11/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import CoreGraphics
@@ -34,5 +34,19 @@ extension LivePreviewTableEditor {
         if layout.bounds.contains(point), let cell = Self.cell(at: point, in: layout), cell != hoveredCell { hoveredCell = cell }
         let picture = pictureFrames.last { picture in picture.frame.contains(pointInBlock) }
         if picture != hoveredPicture { hoveredPicture = picture }
+    }
+
+    /// The cursor at `pointInBlock`: the open hand over a grip shown there, which a drag moves (`LivePreviewTableGrips`);
+    /// nil elsewhere, where the text's own cursor applies. The block's AppKit view sets it, as SwiftUI's own pointer
+    /// style does not reach the grips under the text selection's view (HUNT-389).
+    func dragCursor(atPointInBlock pointInBlock: CGPoint) -> DragCursor? {
+        guard let layout, isPointerOverTable else { return nil }
+        let point = CGPoint(x: pointInBlock.x - tableOriginInBlock.x, y: pointInBlock.y - tableOriginInBlock.y)
+        let geometry = TableGripsGeometry(tableBounds: layout.bounds, placement: tablePlacement)
+        let isOverGrip = [hoveredCell, editingCell].compactMap { $0 }.contains { cell in
+            (cell.column < layout.numberOfColumns && geometry.columnGrip(for: layout.columnBounds(cell.column)).contains(point))
+                || (cell.row < layout.numberOfRows && geometry.rowGrip(for: layout.rowBounds(cell.row)).contains(point))
+        }
+        return isOverGrip ? .openHand : nil
     }
 }

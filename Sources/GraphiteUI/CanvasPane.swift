@@ -6,8 +6,8 @@
  *              More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.18
- * Date: 04/12/2026
+ * Version: 0.19
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -174,6 +174,7 @@ struct CanvasPane: View {
             #endif
             #if !os(iOS)
             Menu("More", systemImage: "ellipsis") { moreMenuItems }
+                .help("More")
             #endif
         }.tint(.primary) }
         #if os(iOS)
@@ -260,12 +261,15 @@ private struct CanvasZoomControls: View {
     var body: some View {
         VStack(spacing: 0) {
             Button("Zoom In", systemImage: "plus.magnifyingglass") { session.zoom(by: Self.zoomStep) }
+                .help("Zoom In")
                 .disabled(session.viewport.scale >= CanvasViewport.maximumScale)
             Divider().frame(width: 28)
             Button("Zoom Out", systemImage: "minus.magnifyingglass") { session.zoom(by: 1 / Self.zoomStep) }
+                .help("Zoom Out")
                 .disabled(session.viewport.scale <= CanvasViewport.minimumScale)
             Divider().frame(width: 28)
             Button("Zoom to Fit", systemImage: "arrow.up.left.and.arrow.down.right") { session.zoomToFit() }
+                .help("Zoom to Fit")
                 .accessibilityIdentifier("canvasZoomToFit")
         }
         .labelStyle(.iconOnly)
@@ -300,11 +304,16 @@ private struct CanvasAddBar: View {
     var body: some View {
         HStack(spacing: 0) {
             Button("Add Text Card", systemImage: "note.text.badge.plus") { session.addTextCard() }
+                .help("Add Text Card")
                 .accessibilityIdentifier("canvasAddText")
             Button("Add Note from Vault", systemImage: "doc.text") { chooseFile(.note) }
+                .help("Add Note from Vault")
             Button("Add Media from Vault", systemImage: "photo") { chooseFile(.media) }
+                .help("Add Media from Vault")
             Button("Add Web Link", systemImage: "globe") { session.endEditing(); session.nameRequest = .webAddress }
+                .help("Add Web Link")
             Button("Add Group", systemImage: "rectangle.dashed") { session.addGroup() }
+                .help("Add Group")
         }
         .labelStyle(.iconOnly)
         .buttonStyle(CanvasBarButtonStyle())
@@ -373,41 +382,47 @@ private struct CanvasSelectionBar: View {
                     .accessibilityIdentifier("canvasDoneEditing")
             } else {
                 Button("Delete", systemImage: "trash") { session.deleteSelection() }
-                    .keyboardShortcut(shortcuts.deleteSelection)
+                    .help("Delete").keyboardShortcut(shortcuts.deleteSelection)
                     .accessibilityIdentifier("canvasDelete")
                 Button("Color", systemImage: "paintpalette") { showsColors = true }
+                    .help("Color")
                     .popover(isPresented: $showsColors) {
                         CanvasColorChooser(currentColor: Self.sharedColor(of: nodes, edges)) { color in
                             session.setColorOfSelection(color)
                             showsColors = false
                         }
                     }
-                Button("Zoom to Selection", systemImage: "arrow.up.left.and.arrow.down.right") { session.zoomToSelection() }
+                Button("Zoom to Selection", systemImage: "arrow.up.left.and.arrow.down.right") { session.zoomToSelection() }.help("Zoom to Selection")
                 if let onlyNode {
                     switch onlyNode.content {
-                    case .text: Button("Edit Text", systemImage: "pencil") { session.beginEditingText(of: onlyNode.id) }
-                    case .group: Button("Rename Group", systemImage: "pencil") { session.nameRequest = .groupLabel(nodeIdentifier: onlyNode.id) }
+                    case .text: Button("Edit Text", systemImage: "pencil") { session.beginEditingText(of: onlyNode.id) }.help("Edit Text")
+                    case .group:
+                        Button("Rename Group", systemImage: "pencil") { session.nameRequest = .groupLabel(nodeIdentifier: onlyNode.id) }.help("Rename Group")
                     case .file(let path, _):
                         if let picture = session.pictureOfImageCard(withIdentifier: onlyNode.id) {
-                            Button("Zoom In", systemImage: PictureCommand.zoomIn.systemImage) { session.pictureZoomRequest = picture }
+                            Button("Zoom In", systemImage: PictureCommand.zoomIn.systemImage) { session.pictureZoomRequest = picture }.help("Zoom In")
                         }
-                        if let vaultPath = try? VaultPath(path) { Button("Open File", systemImage: "arrow.up.forward.square") { open(vaultPath) } }
+                        if let vaultPath = try? VaultPath(path) {
+                            Button("Open File", systemImage: "arrow.up.forward.square") { open(vaultPath) }.help("Open File")
+                        }
                     case .link, .unknown: EmptyView()
                     }
                 }
                 if let onlyEdge {
                     Button("Edit Label", systemImage: "character.cursor.ibeam") { session.nameRequest = .edgeLabel(edgeIdentifier: onlyEdge.id) }
+                        .help("Edit Label")
                 }
                 if !edges.isEmpty && nodes.isEmpty { lineEndsMenu(for: edges) }
                 if !nodes.isEmpty {
                     Button("Duplicate", systemImage: "plus.square.on.square") { session.duplicateSelection() }
-                        .keyboardShortcut(shortcuts.duplicateSelection)
+                        .help("Duplicate").keyboardShortcut(shortcuts.duplicateSelection)
                     Menu("Arrange", systemImage: "square.3.layers.3d") {
                         Button("Bring to Front", systemImage: "square.3.layers.3d.top.filled") { session.bringSelectionToFront() }
                         Button("Send to Back", systemImage: "square.3.layers.3d.bottom.filled") { session.sendSelectionToBack() }
                         Divider()
                         Button("Group Selection", systemImage: "rectangle.dashed") { session.addGroup() }
                     }
+                    .help("Arrange")
                 }
             }
         }

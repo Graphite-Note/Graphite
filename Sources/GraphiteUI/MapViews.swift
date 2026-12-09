@@ -5,8 +5,8 @@
  * Description: The open note and the notes it links to, or that link to it, on a map in the right
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.7
- * Date: 27/11/2026
+ * Version: 0.8
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -42,6 +42,7 @@ struct LocalMapPanel: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button("Show All", systemImage: "arrow.up.left.and.arrow.down.right") { fitRequest += 1 }
+                    .help("Show All")
                     .labelStyle(.iconOnly)
             }
             .font(.callout)

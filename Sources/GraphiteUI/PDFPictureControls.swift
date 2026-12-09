@@ -6,8 +6,8 @@
  *              view, with its floating toolbar (`PDFPictureToolbar`) and two-finger turn and pinch.
  *
  * Authors: Bahey Shalash
- * Version: 1.0
- * Date: 17/11/2026
+ * Version: 1.1
+ * Date: 09/12/2026
  */
 #if canImport(UIKit)
 import SwiftUI
@@ -102,9 +102,12 @@ struct PictureEditingButtons: View {
     var body: some View {
         Group {
             Button("Rotate Image Right", systemImage: "rotate.right", action: rotateRight)
+                .help("Rotate Image Right")
             Button("Crop Image", systemImage: "crop", action: crop)
+                .help("Crop Image")
             PDFArrangeMenu(offeredArrangements: offeredArrangements, possibleArrangements: possibleArrangements, ink: ink, arrange: arrange)
             Button("Delete Image", systemImage: "trash", role: .destructive, action: delete)
+                .help("Delete Image")
         }
         .labelStyle(.iconOnly)
         .tint(.primary)

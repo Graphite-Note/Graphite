@@ -5,8 +5,8 @@
  * Description: The sheet that edits one view of a base, with the options of a view a plugin draws.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.8
- * Date: 04/12/2026
+ * Version: 0.9
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -326,11 +326,11 @@ struct BaseViewEditorSheet: View {
                     Text(displayName(property))
                     Spacer()
                     Button("Move Up", systemImage: "chevron.up") { draft.order.swapAt(position, position - 1) }
-                        .disabled(position == 0)
+                        .help("Move Up").disabled(position == 0)
                     Button("Move Down", systemImage: "chevron.down") { draft.order.swapAt(position, position + 1) }
-                        .disabled(position == draft.order.count - 1)
+                        .help("Move Down").disabled(position == draft.order.count - 1)
                     Button("Hide", systemImage: "eye.slash", role: .destructive) { draft.order.remove(at: position) }
-                        .disabled(draft.order.count == 1)
+                        .help("Hide").disabled(draft.order.count == 1)
                 }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
@@ -356,7 +356,7 @@ struct BaseViewEditorSheet: View {
                     .labelsHidden()
                     .fixedSize()
                     Button("Remove Sort", systemImage: "minus.circle", role: .destructive) { draft.sort.remove(at: position) }
-                        .labelStyle(.iconOnly)
+                        .help("Remove Sort").labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
                 }
             }
@@ -395,7 +395,7 @@ struct BaseViewEditorSheet: View {
                                 .textInputAutocapitalization(.never)
                             #endif
                             Button("Remove Filter", systemImage: "minus.circle", role: .destructive) { draft.filterExpressions?.remove(at: position) }
-                                .labelStyle(.iconOnly)
+                                .help("Remove Filter").labelStyle(.iconOnly)
                                 .buttonStyle(.borderless)
                         }
                         if let problem = filterProblems[position] { Text(problem).font(.caption).foregroundStyle(.red) }

@@ -6,8 +6,8 @@
  *              Delete for all of them on the iPad, and plugins' actions on them; Done ends picking.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/12/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -73,6 +73,7 @@ struct SidebarPickingBar: View {
     @ViewBuilder private var pluginActions: some View {
         if offersFileActions {
             Button("Plugin Actions…", systemImage: "puzzlepiece.extension") { showPluginActions(sortedFiles) }
+                .help("Plugin Actions…")
                 .labelStyle(.iconOnly)
                 .disabled(pickedFiles.isEmpty)
                 .frame(minWidth: PhoneTapTargets.minimumSide, minHeight: PhoneTapTargets.minimumSide)

@@ -5,8 +5,8 @@
  * Description: Settings > Colors: the palette notes and the Pencil tools offer, and the highlighter colors.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.5
- * Date: 04/11/2026
+ * Version: 0.6
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -61,6 +61,7 @@ struct ColorsSettingsPage: View {
             palette.wrappedValue.removeAll { paletteColor in paletteColor.id == color.id }
         }
         .labelStyle(.iconOnly)
+        .help("Remove \(color.name.isEmpty ? "Color" : color.name)")
         .buttonStyle(.borderless)
         .foregroundStyle(.red)
         #if canImport(UIKit)

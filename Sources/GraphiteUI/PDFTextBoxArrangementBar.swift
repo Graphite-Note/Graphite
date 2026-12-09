@@ -14,15 +14,19 @@ struct PDFTextBoxArrangementBar: View {
                        : "Drag the box to move it, a corner to change its width, or the arrow handle to rotate it.") {
             Group {
                 Button("Format", systemImage: "textformat") { showsFormat = true }
+                    .help("Format")
                     .popover(isPresented: $showsFormat) { formatPopover }
                 if !session.textBoxActivity.isEditing {
                     Button("Edit Text", systemImage: "character.cursor.ibeam") { beginEditing() }
+                        .help("Edit Text")
                     Button("Duplicate Text Box", systemImage: "plus.square.on.square") { run { try session.duplicateSelectedTextBox() } }
+                        .help("Duplicate Text Box")
                     PDFArrangeMenu(offeredArrangements: PDFArrangement.menuArrangements, possibleArrangements: possibleArrangements,
                                    objects: .item) { arrangement in
                         run { try session.arrangeSelectedTextBox(arrangement) }
                     }
                     Button("Delete Text Box", systemImage: "trash", role: .destructive) { run { try session.deleteSelectedTextBox() } }
+                        .help("Delete Text Box")
                 }
             }
             .labelStyle(.iconOnly)

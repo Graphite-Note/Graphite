@@ -62,6 +62,7 @@ struct MyTemplatesEditSheet: View {
                 model.setHidden(!template.isHidden, template: template)
             }
             .labelStyle(.iconOnly)
+            .help(template.isHidden ? "Show" : "Hide")
             .buttonStyle(.borderless)
             Menu {
                 Button("Rename…", systemImage: "pencil") {
@@ -73,6 +74,7 @@ struct MyTemplatesEditSheet: View {
                 Label("More", systemImage: "ellipsis.circle")
             }
             .labelStyle(.iconOnly)
+            .help("More")
         }
         .task { model.requestPreview(of: template.fileName) }
         .accessibilityElement(children: .combine)

@@ -5,8 +5,8 @@
  * Description: The Read Aloud reader's sheets: the player, the range, section and note pickers.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.9
- * Date: 04/11/2026
+ * Version: 0.10
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -131,13 +131,16 @@ struct ReadAloudReader: View {
     private var playbackControls: some View {
         HStack(spacing: 28) {
             Button("Previous Sentence", systemImage: "backward.end.fill") { reader.session.moveToPreviousSentence() }
+                .help("Previous Sentence")
                 .disabled(!reader.session.canMoveToPreviousSentence)
                 .frame(minWidth: 44, minHeight: 44)
             ReadAloudPlayPauseButton(reader: reader, prominent: true)
             Button("Next Sentence", systemImage: "forward.end.fill") { reader.session.moveToNextSentence() }
+                .help("Next Sentence")
                 .disabled(!reader.session.canMoveToNextSentence)
                 .frame(minWidth: 44, minHeight: 44)
             Button("Repeat Passage", systemImage: "repeat") { reader.session.repeatPassage() }
+                .help("Repeat Passage")
                 .frame(minWidth: 44, minHeight: 44)
         }
         .labelStyle(.iconOnly)

@@ -53,6 +53,7 @@ struct NoticeBanner: View {
                 Image(systemName: "info.circle").foregroundStyle(.secondary)
                 Text(notice).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
                 Button("Dismiss", systemImage: "xmark") { self.notice = nil }
+                    .help("Dismiss")
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
                     .tint(.secondary)

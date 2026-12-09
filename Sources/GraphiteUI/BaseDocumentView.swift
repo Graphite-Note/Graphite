@@ -5,8 +5,8 @@
  * Description: A base in its tab or inside a note: the toolbar, the banners and the selected view.
  *
  * Authors: Bahey Shalash
- * Version: 0.22
- * Date: 26/11/2026
+ * Version: 0.23
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -746,6 +746,7 @@ struct BaseToolbar: View {
             Label("View Options", systemImage: "slider.horizontal.3")
         }
         .labelStyle(.iconOnly)
+        .help("View Options")
         .menuIndicator(.hidden)
         .disabled(model.showsProgress)
     }

@@ -5,8 +5,8 @@
  * Description: What the left sidebar lists, as the tabs of Obsidian's left sidebar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.11
- * Date: 04/12/2026
+ * Version: 0.12
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -331,10 +331,12 @@ private struct BookmarkRows: View {
                 } label: {
                     Label(bookmark.displayTitle, systemImage: "rectangle.stack").lineLimit(1)
                         .contextMenu { menu(for: bookmark) }
+                        .rowHoverHighlight()
                 }
             } else {
                 BookmarkRow(bookmark: bookmark, workspace: workspace)
                     .contextMenu { menu(for: bookmark) }
+                    .rowHoverHighlight()
             }
         }
     }

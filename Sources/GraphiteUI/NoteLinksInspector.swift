@@ -6,8 +6,8 @@
  *              and map.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.9
- * Date: 04/12/2026
+ * Version: 0.10
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -127,7 +127,9 @@ struct NoteLinksInspector: View {
             } else {
                 HStack(spacing: 10) {
                     Picker("Panel", selection: $selectedPanel) {
-                        ForEach(availablePanels) { panel in Image(systemName: panel.plugin.systemImage).tag(panel).accessibilityLabel(panel.plugin.title) }
+                        ForEach(availablePanels) { panel in
+                            Image(systemName: panel.plugin.systemImage).help(panel.plugin.title).tag(panel).accessibilityLabel(panel.plugin.title)
+                        }
                     }
                     // The Mac otherwise writes the picker's own name, "Panel", before it.
                     .pickerStyle(.segmented).labelsHidden()
@@ -267,6 +269,15 @@ struct NoteLinksInspector: View {
         }
     }
 
+    /// A link of the note: a web address opens in the browser, as it names no file of the vault; a note's opens it.
+    @ViewBuilder private func outgoingLinkRow(_ link: OutgoingLink) -> some View {
+        if let location = link.externalLocation {
+            Link(link.target, destination: location)
+        } else {
+            Button(link.target) { jump { Task { await workspace.follow(link.target, from: session.path, isWiki: link.isWiki) } } }
+        }
+    }
+
     @ViewBuilder private var panelContent: some View {
         switch selectedPanel {
         case .outline:
@@ -280,7 +291,7 @@ struct NoteLinksInspector: View {
                             .foregroundStyle(heading.level <= 2 ? .primary : .secondary)
                             .padding(.leading, CGFloat(heading.level - 1) * 14)
                     }
-                    .contextMenu { headingBookmarkButton(heading) }
+                    .contextMenu { headingBookmarkButton(heading) }.rowHoverHighlight()
                 }
             }
         case .backlinks:
@@ -311,14 +322,7 @@ struct NoteLinksInspector: View {
         case .outgoingLinks:
             Section("Outgoing Links") {
                 if outgoing.isEmpty { Text("This note has no links").foregroundStyle(.secondary) }
-                ForEach(outgoing, id: \.self) { link in
-                    if let location = link.externalLocation {
-                        // A web address opens in the browser; it names no file of the vault.
-                        Link(link.target, destination: location)
-                    } else {
-                        Button(link.target) { jump { Task { await workspace.follow(link.target, from: session.path, isWiki: link.isWiki) } } }
-                    }
-                }
+                ForEach(outgoing, id: \.self) { link in outgoingLinkRow(link).rowHoverHighlight() }
             }
         case .footnotes:
             Section("Footnotes") {
@@ -337,7 +341,7 @@ struct NoteLinksInspector: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.plain).rowHoverHighlight()
                 }
             }
         case .tags:
@@ -349,6 +353,7 @@ struct NoteLinksInspector: View {
                         workspace.searchForTagAndShowResults(tag)
                         if horizontalSizeClass == .compact { dismiss() }
                     }
+                    .rowHoverHighlight()
                 }
             }
         case .graph, .map:

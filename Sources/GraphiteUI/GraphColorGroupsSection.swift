@@ -53,6 +53,7 @@ private struct GraphColorGroupRow: View {
                     update(changed)
                 }
             Button("Remove Group", systemImage: "minus.circle", role: .destructive, action: remove)
+                .help("Remove Group")
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
         }

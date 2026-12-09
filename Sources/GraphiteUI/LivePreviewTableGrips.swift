@@ -5,8 +5,8 @@
  * Description: A Live Preview table's grips for its rows and columns, the outline of its selected cells, and selecting cells by dragging.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 06/12/2026
+ * Version: 0.5
+ * Date: 09/12/2026
  */
 
 import GraphiteCore
@@ -82,6 +82,7 @@ struct LivePreviewTableGrips: View {
             #else
             .onTapGesture(perform: select)
             .gesture(dragGesture(kind, index: index))
+            .dragCursor(isDragged ? .closedHand : .openHand)
             #endif
             .modifier(TableControlOutsideTextSelection())
             .help(kind == .column ? "Click to select the column, drag to move it" : "Click to select the row, drag to move it")

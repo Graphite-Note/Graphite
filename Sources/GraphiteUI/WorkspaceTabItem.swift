@@ -7,8 +7,8 @@
  *              look at touch-down while the choice waits for the lift.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.1
- * Date: 04/12/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -102,6 +102,7 @@ struct TabItem: View {
         }
         .buttonStyle(.borderless)
         .tint(.secondary)
+        .help("Close Tab", command: .closeTab)
         .opacity(showsCloseButton ? closeButtonOpacity : 0)
         .allowsHitTesting(showsCloseButton)
     }
@@ -162,6 +163,7 @@ private struct TabActivationArea<Face: View>: View {
         #else
         face
             .background(isActive ? GraphiteChrome.selectedFill : Color.clear, in: TabItem.shape)
+            .pointerHoverHighlight(in: TabItem.shape)
             .contentShape(TabItem.shape)
             .onTapGesture(perform: activate)
         #endif

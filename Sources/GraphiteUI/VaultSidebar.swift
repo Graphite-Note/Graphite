@@ -6,8 +6,8 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.62
- * Date: 07/12/2026
+ * Version: 0.63
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -390,15 +390,14 @@ struct VaultSidebar: View {
 
     private var segmentedPanelPicker: some View {
         Picker("Sidebar", selection: pickerChoice) {
-            ForEach(availablePanels) { panel in Label(panel.title, systemImage: panel.systemImage).tag(SidebarChoice.panel(panel)) }
+            ForEach(availablePanels) { panel in Label(panel.title, systemImage: panel.systemImage).help(panel.title).tag(SidebarChoice.panel(panel)) }
             ForEach(pickerPluginViews) { view in
-                Label(view.title, systemImage: CommunityPluginViewSymbol.systemImage(forIcon: view.icon)).tag(SidebarChoice.pluginView(view.id))
+                Label(view.title, systemImage: view.systemImage).help(view.title).tag(SidebarChoice.pluginView(view.id))
             }
         }
         .pickerStyle(.segmented)
-        // Symbols, which fit four panels in a phone's width or a narrow sidebar where their
-        // names were cut off; VoiceOver reads the names. The Mac otherwise writes the
-        // picker's own name, "Sidebar", before it.
+        // Symbols, which fit four panels in a phone's width or a narrow sidebar where their names were cut off; VoiceOver
+        // reads the names, and the Mac's tooltips show them. The Mac otherwise writes the picker's own name, "Sidebar", before it.
         .labelStyle(.iconOnly)
         .labelsHidden()
     }
@@ -607,7 +606,7 @@ struct VaultSidebar: View {
             // Folders that `folder:` found lead, as results of their own.
             ForEach(workspace.searchResults.filter { result in result.kind == .folder }) { result in folderResult(result.path) }
             ForEach(workspace.searchResults.filter { result in result.kind == .file }) { result in
-                SearchResultRow(result: result, workspace: workspace)
+                SearchResultRow(result: result, workspace: workspace).rowHoverHighlight()
                     .tag(result.path)
                     .contextMenu {
                         Button("Open in New Tab", systemImage: "plus.rectangle.on.rectangle") { Task { await workspace.open(result.path, placement: .newTab) } }
@@ -648,7 +647,7 @@ struct VaultSidebar: View {
                 } label: {
                     Label("Sort", systemImage: "arrow.up.arrow.down").labelStyle(.iconOnly)
                 }
-                .textCase(nil)
+                .help("Sort").textCase(nil)
             }
         }
     }

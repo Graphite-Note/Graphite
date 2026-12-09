@@ -6,8 +6,8 @@
  *              lines of images.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.57
- * Date: 06/12/2026
+ * Version: 0.58
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -278,7 +278,7 @@ struct LivePreviewWidgetView: View {
                     guard sourceEditing != nil else { return }
                     let editors = calloutTableEditors
                     menuContext?.itemsAtPoint = { [weak editors] point in editors?.menuItems(at: point) ?? [] }
-                    menuContext?.pointerMoved = { [weak editors] point in editors?.pointerMoved(toPointInBlock: point) }
+                    menuContext?.followPointer(over: editors)
                 }
         }
     }
@@ -320,7 +320,7 @@ struct LivePreviewWidgetView: View {
                     .onAppear {
                         let editor = tableEditor
                         menuContext?.itemsAtPoint = { [weak editor] point in editor?.menuItems(at: point) ?? [] }
-                        menuContext?.pointerMoved = { [weak editor] point in editor?.pointerMoved(toPointInBlock: point) }
+                        menuContext?.followPointer(over: editor)
                         // A table just inserted on the phone: its header's first cell, its word selected to type over.
                         if environment.newTableCellEditing?.takeRequest(forTableStartingAt: currentLocation?() ?? block.range.location) == true {
                             editor.beginEditing(TableCellPosition(row: 0, column: 0), caret: .all)

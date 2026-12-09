@@ -7,8 +7,8 @@
  *              that cannot be played says so, in the same space.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 03/12/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -84,6 +84,7 @@ struct EmbeddedAudioPlayer: View {
                 ProgressView().controlSize(.small)
             } else {
                 Button(buttonTitle, systemImage: buttonSymbol) { togglePlayback() }
+                    .help(buttonTitle)
                     .labelStyle(.iconOnly)
                     .disabled(isUnplayable)
             }

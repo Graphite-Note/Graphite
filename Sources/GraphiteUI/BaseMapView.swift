@@ -5,8 +5,8 @@
  * Description: The Maps plugin's map view of a base, drawn with MapKit: a marker per file with coordinates.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 11/11/2026
+ * Version: 0.8
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -318,6 +318,7 @@ struct BaseMapView: View {
                 .buttonStyle(.plain)
                 Spacer(minLength: 12)
                 Button("Close", systemImage: "xmark.circle.fill") { selectedPath = nil }
+                    .help("Close")
                     .labelStyle(.iconOnly)
                     .foregroundStyle(.secondary)
                     .buttonStyle(.borderless)

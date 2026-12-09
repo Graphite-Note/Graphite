@@ -6,8 +6,8 @@
  *              tree, and its menu has the folder's actions.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/11/2026
+ * Version: 0.2
+ * Date: 09/12/2026
  */
 
 import SwiftUI
@@ -36,6 +36,7 @@ struct FolderSearchResultRow<Menu: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .rowHoverHighlight()
         // Not a file the list's selection could open.
         .selectionDisabled()
         .accessibilityLabel(folder.name)

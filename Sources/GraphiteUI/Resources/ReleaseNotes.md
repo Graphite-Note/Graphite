@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-09 14:10
+
+- Added [Mac]: Every button that shows only a symbol names itself when you hold the pointer over it, with its keyboard shortcut where it has one, such as Back (⌘[).
+- Added [Mac]: Buttons, tabs and the rows of the Tags, search, bookmarks and inspector lists light up under the pointer.
+- Added [Mac]: The divider between two sides shows the resize pointer, and a table's row and column grips the hand that moves them.
+
 ### 2026-12-08 13:06
 
 - Fixed [iPad, iPhone, Mac]: A video in iCloud that is not downloaded yet no longer says it can't be played. Play downloads it first.
