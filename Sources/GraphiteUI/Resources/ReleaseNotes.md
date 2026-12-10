@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-10 14:05
+
+- Fixed [Mac]: The highlight behind the chosen view button no longer touches the end of the toolbar button around it.
+
 ### 2026-12-10 13:10
 
 - Fixed: Live Preview's page with a pen sits level with the book and </>, at the book's height, instead of standing higher and larger.

@@ -6,10 +6,11 @@
  *              with a pen for Live Preview and `</>` for Source, always visible in the window's bar with the current view marked,
  *              in place of one pencil that flipped between two of the three. The pill moves to the segment under the
  *              finger at touch-down; the note's view follows when the finger lifts. The Mac draws it at its own size.
- *              The page with a pen is drawn smaller and moved so its page is level with the book and `</>`.
+ *              The page with a pen is drawn smaller and moved so its page is level with the book and `</>`. On the
+ *              Mac the control keeps room at its ends, so the pill sits inside the toolbar's glass with an even gap.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 10/12/2026
  */
 
@@ -95,9 +96,15 @@ struct NoteViewModeControl: View {
     #if os(macOS)
     static let segmentSize: CGFloat = 30
     static let symbolSize: CGFloat = 13
+    /// The room at each end of the control. The Mac toolbar's glass is 35 points high around the control's 30 and hugs
+    /// its width, so the pill, 26 points high, had 4.5 points above and below it and none at the ends: it touched the
+    /// glass's rounded end (reported 2026-12-10). The same 4.5 points at each end keep the pill concentric with it.
+    static let endInset: CGFloat = 4.5
     #else
     static let segmentSize: CGFloat = 44
     static let symbolSize: CGFloat = 16
+    /// The bar's glass group keeps its own room around its items on the iPhone and the iPad.
+    static let endInset: CGFloat = 0
     #endif
 
     var body: some View {
@@ -134,6 +141,7 @@ struct NoteViewModeControl: View {
                 .frame(width: Self.segmentSize, height: Self.segmentSize)
                 .offset(x: Self.segmentSize * CGFloat(NoteViewModeSegment.all.firstIndex { segment in segment.mode == displayedMode } ?? 0))
         }
+        .padding(.horizontal, Self.endInset)
         .sensoryFeedback(HapticMoment.selection.sensoryFeedback, trigger: mode)
         .onChange(of: mode) { touch.noteViewModeChanged() }
         .accessibilityElement(children: .contain)

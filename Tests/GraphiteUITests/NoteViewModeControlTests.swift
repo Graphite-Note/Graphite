@@ -4,10 +4,10 @@
  * Layer: Tests
  * Description: The three-way view control of every platform: its three choices, their order and names, its size on
  *              the Mac and elsewhere, the pill that moves at touch-down before the note's view changes, and the three
- *              symbols' ink lined up in their segments.
+ *              symbols' ink lined up in their segments, and on the Mac the room at its ends inside the toolbar's glass.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 10/12/2026
  */
 
@@ -43,6 +43,20 @@ final class NoteViewModeControlTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(NoteViewModeControl.segmentSize, 44)
         #endif
     }
+
+    #if os(macOS)
+    /// Reported 2026-12-10 with a picture of the Mac's toolbar: the pill touched the glass's rounded end, 4.5 points of
+    /// glass above and below it and none at the end. The control keeps that much room at each end.
+    @MainActor
+    func testTheMacControlKeepsThePillsGapAboveAndBelowAtItsEnds() {
+        XCTAssertEqual(NoteViewModeControl.endInset, (35 - (NoteViewModeControl.segmentSize - 4)) / 2,
+                       "The pill's gap in the 35-point glass, the same at the ends as above and below")
+        let control = NSHostingView(rootView: NoteViewModeControl(mode: .reading) { _ in })
+        let segments = NoteViewModeControl.segmentSize * CGFloat(NoteViewModeSegment.all.count)
+        XCTAssertEqual(control.fittingSize.width, segments + 2 * NoteViewModeControl.endInset, accuracy: 0.5)
+        XCTAssertEqual(control.fittingSize.height, NoteViewModeControl.segmentSize, accuracy: 0.5, "No room added above or below")
+    }
+    #endif
 
     // MARK: Symbols lined up
 

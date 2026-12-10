@@ -282,6 +282,12 @@ Issue: [#293](https://github.com/Graphite-Note/Graphite/issues/293)
   13 pt in 30) (fails with the first try's values).
   Checked on an iPhone 17 Pro simulator: the welcome tour's picture of the bar, drawn by the same `NoteViewModeSymbol`.
   Not checked by eye: a note's own bar on the iPhone, the iPad and the Mac.
+  Reported 2026-12-10 with a picture of the Mac's toolbar ("UI mistake"): the pill touched the toolbar glass's rounded
+  end. Measured in the picture: the glass is 35 pt high around the control's 30, so the 26 pt pill had 4.5 pt above and
+  below it and none at the ends, since the glass hugs the control's width. Fixed 2026-12-10: on the Mac the control
+  keeps 4.5 pt at each end (`NoteViewModeControl.endInset`), so the pill is concentric with the glass; the iPhone and
+  the iPad keep 0, their bar's glass group has its own room. Tests:
+  `NoteViewModeControlTests.testTheMacControlKeepsThePillsGapAboveAndBelowAtItsEnds`. Not checked in the Mac app.
 
 ## 3. The keyboard toolbar
 
