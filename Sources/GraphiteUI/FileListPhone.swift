@@ -7,8 +7,8 @@
  *              flow the list and the bottom bar share, and the list's bottom bar with its search field and New Note.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 09/12/2026
+ * Version: 0.6
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -162,20 +162,59 @@ extension WorkspaceModel {
     }
 }
 
-/// The icon a phone's list draws before a name: a folder in the accent color, a file in a quieter one.
+/// The icon a phone's list draws before a name: a folder in the accent color, a file in a quieter one, and a note's own
+/// icon (`NoteIcon`) in the same slot, at the size of the body text, so its name lines up with the names around it.
 struct FileTreeRowIcon: View {
     let symbol: String
     let isFolder: Bool
+    var noteIcon: NoteIcon?
     @Environment(\.accent) private var accent
     /// The icon's slot grows with the text size, as the icon does.
     @ScaledMetric(relativeTo: .body) private var slotWidth: CGFloat = 22
+    /// A note's icon at the body text's size, as the file's symbol is drawn.
+    @ScaledMetric(relativeTo: .body) private var noteIconPointSize: CGFloat = 17
 
     var body: some View {
-        Image(systemName: symbol)
-            .font(.body)
-            .foregroundStyle(isFolder ? AnyShapeStyle(accent) : AnyShapeStyle(.secondary))
-            .frame(width: slotWidth)
-            .accessibilityHidden(true)
+        Group {
+            if let noteIcon {
+                NoteIconImage(icon: noteIcon, pointSize: noteIconPointSize)
+            } else {
+                Image(systemName: symbol)
+                    .font(.body)
+                    .foregroundStyle(isFolder ? AnyShapeStyle(accent) : AnyShapeStyle(.secondary))
+            }
+        }
+        .frame(width: slotWidth)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A file's row in the file tree: the slot of a folder's chevron, the icon a phone draws before every name, the name, and
+/// what follows it. Beside a document no file has an icon of its own, so a note's icon goes in the chevron's slot and the
+/// names still line up. On a phone the note's icon takes the place of the file's: drawn in the chevron's slot it stood
+/// left of the other notes' icons and its name began 30 pt before theirs (reported 2026-12-11).
+struct FileTreeFileRowLabel<Name: View, Trailing: View>: View {
+    let depth: Int
+    let listSymbol: String
+    let noteIcon: NoteIcon?
+    let isCompactList: Bool
+    @ViewBuilder var name: Name
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        FileTreeRowLabel(depth: depth) {
+            if let noteIcon, !isCompactList {
+                NoteIconImage(icon: noteIcon, pointSize: FileTreeRowLabel<EmptyView, EmptyView>.markerWidth - 3)
+            } else {
+                Color.clear.frame(height: 1)
+            }
+        } title: {
+            HStack(spacing: 8) {
+                if isCompactList { FileTreeRowIcon(symbol: listSymbol, isFolder: false, noteIcon: noteIcon) }
+                name
+            }
+            trailing
+        }
     }
 }
 

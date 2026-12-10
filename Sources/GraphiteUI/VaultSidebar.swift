@@ -6,8 +6,8 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.63
- * Date: 09/12/2026
+ * Version: 0.64
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -936,23 +936,14 @@ private struct VaultEntryRow: View, Equatable {
     }
 
     private var fileRow: some View {
-        FileTreeRowLabel(depth: depth) {
-            // The note's icon where a folder has its chevron, else an empty slot, so names line up.
-            if let icon = noteIcons?.icon(of: entry.path) {
-                NoteIconImage(icon: icon, pointSize: FileTreeRowLabel<EmptyView, EmptyView>.markerWidth - 3)
-            } else {
-                Color.clear.frame(height: 1)
-            }
-        } title: {
-            HStack(spacing: 8) {
-                if isCompactList, noteIcons?.icon(of: entry.path) == nil { FileTreeRowIcon(symbol: entry.listSymbol, isFolder: false) }
-                HStack(spacing: 0) {
-                    title(entry.path.stem).lineLimit(FileTreeRowLabel<EmptyView, EmptyView>.nameLineLimit(at: dynamicTypeSize))
-                    if let extensionSuffix {
-                        title(extensionSuffix).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
-                    }
+        FileTreeFileRowLabel(depth: depth, listSymbol: entry.listSymbol, noteIcon: noteIcons?.icon(of: entry.path), isCompactList: isCompactList) {
+            HStack(spacing: 0) {
+                title(entry.path.stem).lineLimit(FileTreeRowLabel<EmptyView, EmptyView>.nameLineLimit(at: dynamicTypeSize))
+                if let extensionSuffix {
+                    title(extensionSuffix).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
                 }
             }
+        } trailing: {
             if workspace.conflictedPaths.contains(entry.path) { ConflictVersionsMarker() }
         }
         .modifier(OpenNoteMark(isEnabled: isCompactList, isOpen: { [workspace, path = entry.path] in workspace.selection == path }))

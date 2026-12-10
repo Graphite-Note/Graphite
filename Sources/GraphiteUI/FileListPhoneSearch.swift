@@ -7,8 +7,8 @@
  *              stood above the list reads the field's words.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 02/12/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -57,6 +57,7 @@ struct PhoneNameMatchesSection: View {
     let revealFolder: @MainActor (VaultPath) -> Void
     @State private var showsAll = false
     @Environment(\.accent) private var accent
+    @Environment(\.noteIcons) private var noteIcons
 
     var body: some View {
         if let result = filter.result, result.matchCount > 0 {
@@ -82,7 +83,7 @@ struct PhoneNameMatchesSection: View {
             FolderSearchResultRow(folder: entry.path) { revealFolder(entry.path) } menu: { EmptyView() }
         } else {
             HStack(spacing: 8) {
-                FileTreeRowIcon(symbol: entry.listSymbol, isFolder: false)
+                FileTreeRowIcon(symbol: entry.listSymbol, isFolder: false, noteIcon: noteIcons?.icon(of: entry.path))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(FileTreeFilterHighlight.highlighted(displayName(entry.path), matching: text, accent: accent))
                         .lineLimit(1).interfaceFont(.body)

@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-11 00:30
+
+- Fixed [iPhone]: A note with an icon of its own lines up with the notes around it in the file list: its icon takes the place of the page symbol, and its name starts where theirs do.
+
 ### 2026-12-10 14:05
 
 - Fixed [Mac]: The highlight behind the chosen view button no longer touches the end of the toolbar button around it.
