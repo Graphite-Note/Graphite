@@ -6,10 +6,11 @@
  *              with a pen for Live Preview and `</>` for Source, always visible in the window's bar with the current view marked,
  *              in place of one pencil that flipped between two of the three. The pill moves to the segment under the
  *              finger at touch-down; the note's view follows when the finger lifts. The Mac draws it at its own size.
+ *              The page with a pen is drawn smaller and moved so its page is level with the book and `</>`.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 09/12/2026
+ * Version: 0.5
+ * Date: 10/12/2026
  */
 
 import SwiftUI
@@ -20,6 +21,10 @@ struct NoteViewModeSegment: Identifiable, Equatable {
     /// What VoiceOver reads, and what the reading of the note is called elsewhere.
     let title: String
     let symbolName: String
+    /// The symbol's size against the others': a page is taller than a book or `</>` at the same point size.
+    var symbolScale: CGFloat = 1
+    /// How far the symbol is moved, in parts of its point size, so its ink sits where the others' does.
+    var symbolOffset: CGSize = .zero
 
     var id: NoteViewMode { mode }
 
@@ -27,8 +32,12 @@ struct NoteViewModeSegment: Identifiable, Equatable {
     static let all: [NoteViewModeSegment] = [
         NoteViewModeSegment(mode: .reading, title: "Reading", symbolName: "book"),
         // Not an eye, which other apps use for viewing only (reported on #220), and not a pencil alone, which the Apple
-        // Pencil's tools use.
-        NoteViewModeSegment(mode: .livePreview, title: "Live Preview", symbolName: "long.text.page.and.pencil"),
+        // Pencil's tools use. At the others' size its page stood 1.6 pt above the book in a 44 pt segment and was taller,
+        // with the pencil's tip below it (reported 2026-12-10). Drawn at 14 of 16 pt, the page is the book's height;
+        // moved down a tenth of the point size, it is level with the book, only the pencil's tip below; moved a little
+        // left, the pencil does not pull it off centre.
+        NoteViewModeSegment(mode: .livePreview, title: "Live Preview", symbolName: "long.text.page.and.pencil",
+                            symbolScale: 0.875, symbolOffset: CGSize(width: -0.04, height: 0.10)),
         NoteViewModeSegment(mode: .source, title: "Source", symbolName: "chevron.left.forwardslash.chevron.right")
     ]
 
@@ -98,8 +107,7 @@ struct NoteViewModeControl: View {
                 let isSelected = segment.mode == mode
                 let isMarked = segment.mode == displayedMode
                 Button { select(segment.mode) } label: {
-                    Image(systemName: segment.symbolName)
-                        .font(.system(size: Self.symbolSize, weight: isMarked ? .semibold : .regular))
+                    NoteViewModeSymbol(segment: segment, pointSize: Self.symbolSize, weight: isMarked ? .semibold : .regular)
                         // The others in the explanatory grey: the secondary grey was 2.9:1 on the bar's glass (2026-12-04).
                         .foregroundStyle(isMarked ? accent : GraphiteChrome.explanatoryText)
                         .frame(width: Self.segmentSize, height: Self.segmentSize)
@@ -137,6 +145,19 @@ struct NoteViewModeControl: View {
         guard newMode != mode else { return }
         touch.choose(newMode)
         withAnimation(GraphiteMotion.animation(for: .control)) { choose(newMode) }
+    }
+}
+
+/// A segment's symbol at `pointSize`, scaled and moved by the segment so the three symbols' ink lines up.
+struct NoteViewModeSymbol: View {
+    let segment: NoteViewModeSegment
+    let pointSize: CGFloat
+    var weight: Font.Weight = .regular
+
+    var body: some View {
+        Image(systemName: segment.symbolName)
+            .font(.system(size: pointSize * segment.symbolScale, weight: weight))
+            .offset(x: pointSize * segment.symbolOffset.width, y: pointSize * segment.symbolOffset.height)
     }
 }
 

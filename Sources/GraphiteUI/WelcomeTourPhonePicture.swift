@@ -7,8 +7,8 @@
  *              share (the note's top bar, the bottom bar, the view buttons).
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 09/12/2026
+ * Version: 0.4
+ * Date: 10/12/2026
  */
 
 import SwiftUI
@@ -116,11 +116,12 @@ struct WelcomeTourNoteTopBarDrawing: View {
 struct WelcomeTourViewButtonsDrawing: View {
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(["book", "long.text.page.and.pencil", "chevron.left.forwardslash.chevron.right"], id: \.self) { symbol in
-                Image(systemName: symbol)
-                    .foregroundStyle(symbol == "long.text.page.and.pencil" ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            ForEach(NoteViewModeSegment.all) { segment in
+                let isChosen = segment.mode == .livePreview
+                NoteViewModeSymbol(segment: segment, pointSize: 12, weight: .medium)
+                    .foregroundStyle(isChosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                     .frame(width: 26, height: 20)
-                    .background { if symbol == "long.text.page.and.pencil" { Capsule().fill(.tint.opacity(0.18)) } }
+                    .background { if isChosen { Capsule().fill(.tint.opacity(0.18)) } }
             }
         }
     }

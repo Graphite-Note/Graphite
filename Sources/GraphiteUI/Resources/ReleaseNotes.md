@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-10 13:10
+
+- Fixed: Live Preview's page with a pen sits level with the book and </>, at the book's height, instead of standing higher and larger.
+
 ### 2026-12-09 19:50
 
 - Changed: Live Preview's button shows a page with a pen instead of an eye, which other apps use for viewing only. The book is still Reading and </> Source.

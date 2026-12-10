@@ -271,6 +271,17 @@ Issue: [#293](https://github.com/Graphite-Note/Graphite/issues/293)
   Guide vault's two notes that name the buttons. Tests: `NoteViewModeControlTests`. Checked on an iPhone 17 Pro
   simulator: the tour's picture and a new note's bar. Not checked: the iPad and the Mac app by eye (the symbol was
   drawn on the Mac when the options were compared).
+  Reported 2026-12-10: "the pen and note symbol sits slighter higher than the neighboring symbols". Measured at 16 pt
+  in a 44 pt segment: the page (its left side, without the pencil) stood 1.6 pt above the book's middle and was taller
+  than the book; the pencil's tip reaches below the page, so a box around all the ink looked centred while the page
+  was not (a first try that centred that box still left the page 1 pt high: "Still looks slightly off"). Fixed
+  2026-12-10: `NoteViewModeSegment` gives the page a scale (14 of 16 pt, the book's height) and an offset (a tenth of
+  the point size down, a little left for the pencil), drawn by `NoteViewModeSymbol` in the bar and the tour's
+  picture; the page is level with the book, only the pencil's tip below. Tests:
+  `NoteViewModeControlTests.testThePageIsLevelWithTheBookAndTheBookAndCodeAreCentred` (16 pt in 44 and the Mac's
+  13 pt in 30) (fails with the first try's values).
+  Checked on an iPhone 17 Pro simulator: the welcome tour's picture of the bar, drawn by the same `NoteViewModeSymbol`.
+  Not checked by eye: a note's own bar on the iPhone, the iPad and the Mac.
 
 ## 3. The keyboard toolbar
 
