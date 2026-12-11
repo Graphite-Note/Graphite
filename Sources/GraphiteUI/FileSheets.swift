@@ -2,11 +2,12 @@
  * File: FileSheets.swift
  * ----------------------
  * Layer: UI
- * Description: The Rename, New Folder and Move sheets of the file tree, and the file chooser of Import….
+ * Description: The Rename and New Folder sheets of the file tree, where Move to… is presented (MoveSheet.swift), and the
+ *              file chooser of Import….
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.8
- * Date: 07/12/2026
+ * Version: 0.9
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -221,92 +222,5 @@ private struct NewFolderSheet: View {
         let folderName = name
         dismiss()
         Task { await workspace.createFolder(named: folderName, in: directory) }
-    }
-}
-
-/// What the Move sheet shows when it lists no folder: that there is nowhere else to go, with a way to
-/// make a folder, or that the typed words match none.
-private struct MoveSheetNoFolders: View {
-    let query: String
-    let createFolder: () -> Void
-
-    var body: some View {
-        if query.isEmpty {
-            ContentUnavailableView {
-                Label("No Other Folders", systemImage: "folder.badge.plus")
-            } description: {
-                Text("There is no other folder to move into yet.")
-            } actions: {
-                // The sheet gives way to the one that names the new folder.
-                Button("New Folder", action: createFolder)
-            }
-        } else {
-            ContentUnavailableView.search(text: query)
-        }
-    }
-}
-
-/// Obsidian's "Move file to…": every folder in the vault, searchable.
-private struct MoveSheet: View {
-    @Bindable var workspace: WorkspaceModel
-    /// The items to move; one from a menu, several from the library's selection.
-    let paths: [VaultPath]
-    @Environment(\.dismiss) private var dismiss
-    @State private var folders: [VaultPath] = []
-    @State private var query = ""
-    @State private var isLoading = true
-    /// Folders listed at most; in a vault with more, the others are found by searching.
-    private static let maximumListedFolderCount = 5_000
-
-    private var matchingFolders: [VaultPath] {
-        let candidates = [VaultPath.root] + folders
-        // A folder cannot go into itself, and a folder every item is already in changes nothing.
-        let movable = candidates.filter { folder in
-            !paths.contains { path in folder.isInside(path) } && !paths.allSatisfy { path in folder == path.parent }
-        }
-        guard !query.isEmpty else { return Array(movable.prefix(Self.maximumListedFolderCount)) }
-        return Array(movable.lazy.filter { folder in folder.rawValue.localizedCaseInsensitiveContains(query) }.prefix(Self.maximumListedFolderCount))
-    }
-
-    var body: some View {
-        let listedFolders = matchingFolders
-        NavigationStack {
-            List(listedFolders, id: \.rawValue) { folder in
-                Button {
-                    dismiss()
-                    // One Undo for all of them, and the sidebar's Select, if it picked them, is over.
-                    Task {
-                        await workspace.move(paths, into: folder)
-                        if workspace.pickedSidebarFiles != nil { workspace.pickedSidebarFiles = nil }
-                    }
-                } label: {
-                    Label {
-                        Text(folder.rawValue.isEmpty ? workspace.title : folder.rawValue).foregroundStyle(Color.primary)
-                    } icon: {
-                        Image(systemName: folder.rawValue.isEmpty ? "building.columns" : "folder")
-                    }
-                }
-            }
-            .overlay {
-                if isLoading { ProgressView() }
-                else if listedFolders.isEmpty { MoveSheetNoFolders(query: query) { workspace.fileSheet = .newFolder(in: .root) } }
-            }
-            .searchable(text: $query, prompt: "Find a folder")
-            .navigationTitle(paths.count == 1 ? "Move “\(paths[0].name)”" : "Move \(paths.count) Items")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
-        }
-        .sheetMinimumSize(width: 380, height: 480)
-        .task {
-            guard let root = workspace.folderAccess?.root else { return }
-            // A detached task does not follow this one's cancellation, so it is told when the sheet goes.
-            let folderWalk = Task.detached(priority: .userInitiated) { try VaultFolderListing.folders(in: root) }
-            let walk = { try await folderWalk.value }
-            guard let walkedFolders = try? await withTaskCancellationHandler(operation: walk, onCancel: { folderWalk.cancel() }) else { return } // Cancelled: the sheet is gone.
-            folders = walkedFolders
-            isLoading = false
-        }
     }
 }

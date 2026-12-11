@@ -8,8 +8,8 @@
  *              of the text runs its action when chosen.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 09/12/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -88,6 +88,8 @@ final class ReadingNoteLinkOpeningTests: XCTestCase {
     /// Choosing an entry of the reading view's right-click menu did nothing: its item's selector was NSObject's
     /// `performSelector:` (Textual patch 24).
     func testAMacMenuItemOfTheTextRunsItsActionWhenChosen() throws {
+        // NSMenu runs an item's action only once the application exists; run alone, no earlier test had made it.
+        _ = NSApplication.shared
         var chosen: [String] = []
         let menu = NSMenu()
         for title in ["Open", "Open in New Tab"] {

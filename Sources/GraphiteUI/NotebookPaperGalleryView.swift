@@ -104,7 +104,7 @@ struct NotebookPaperGalleryView: View {
             ForEach(DrawingBackground.notebookPaperColors) { paperColor in
                 Button {
                     options.choose(choice)
-                    options.paperStyle.paperColorHex = paperColor == .white ? nil : paperColor.colorHex
+                    options.paperStyle.paperColorHex = DrawingBackground.storedNotebookPaperHex(of: paperColor)
                 } label: {
                     NotebookPaperColorSwatch(paperColor: paperColor)
                         .padding(2)

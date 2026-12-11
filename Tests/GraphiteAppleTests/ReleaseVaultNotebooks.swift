@@ -35,7 +35,7 @@ enum ReleaseVaultNotebooks {
             style.paperColorHex = paperColors[paperIndex % paperColors.count].colorHex
             var options = NewNotebookOptions(paperChoice: paper, paperStyle: style, pageSize: .named(.a5, .portrait), pageCount: 2)
             // The last paper has no cover, as a notebook made with None.
-            options.cover = paperIndex < NotebookCoverColor.allCases.count ? .color(NotebookCoverColor.allCases[paperIndex]) : nil
+            options.cover = paperIndex < NotebookCoverColor.presets.count ? .color(NotebookCoverColor.presets[paperIndex]) : nil
             let name = paperName(paper)
             return ("Notebooks/Papers/\(name).pdf", try NewNotebookDocument.data(for: options, titled: name, paperTemplatePageData: nil))
         }

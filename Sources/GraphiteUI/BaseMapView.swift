@@ -2,11 +2,12 @@
  * File: BaseMapView.swift
  * -----------------------
  * Layer: UI
- * Description: The Maps plugin's map view of a base, drawn with MapKit: a marker per file with coordinates.
+ * Description: The Maps plugin's map view of a base, drawn with MapKit: a marker per place of files with coordinates,
+ *              whose card opens the note or changes its icon and pages through the notes at one place.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 09/12/2026
+ * Version: 0.10
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -29,6 +30,9 @@ struct BaseMapView: View {
     let actions: BaseViewActions
     /// The vault's placed notes, which a map with no markers and no center opens on.
     let vaultPlaces: () async -> [BaseCoordinate]
+    /// Writes an icon chosen on the map into its note; nil offers no Icon button (a base on paper).
+    let markerIconChange: BaseMapMarkerIconChange?
+    @State private var iconPickerRequest: NoteIconPickerRequest?
     @Environment(\.deviceLocation) private var deviceLocation
     @State private var locationControl = MapUserLocationControl()
     /// What a map with no markers and no configured center opens on, once read.
@@ -37,17 +41,34 @@ struct BaseMapView: View {
     @State private var selectedPath: VaultPath?
     @State private var positionedCamera: CameraConfiguration?
     /// Worked out once per result, not again whenever a pin is selected.
-    private let markers: [Marker]
+    let markers: [Marker]
+    /// The markers gathered by place (`MapPlaceGrouping`), in the base's order: one pin each, with the count of its
+    /// notes when there are several, so no note's pin hides under another's.
+    let places: [Place]
     /// Changes when any marker moves, appears or disappears.
     private let markerLayoutSignature: Int
+    /// Changes when any marker's icon or colour does, which the tiled map draws again.
+    private let markerLookSignature: Int
 
     private var options: BaseMapOptions { result.view.map }
 
-    private struct Marker: Identifiable {
+    struct Marker: Identifiable {
         let row: BaseResultRow
         let coordinate: CLLocationCoordinate2D
-        let symbolName: String?
+        /// The icon the marker's text names, which the picker starts from.
+        let icon: NoteIcon?
+        let glyph: MapMarkerGlyph?
+        let place: BaseCoordinate
         var id: VaultPath { row.path }
+    }
+
+    /// The notes at one place, drawn as the first one's pin with their count.
+    struct Place: Identifiable {
+        let markers: [Marker]
+        var first: Marker { markers[0] }
+        var id: VaultPath { first.id }
+
+        func contains(_ path: VaultPath?) -> Bool { markers.contains { marker in marker.row.path == path } }
     }
 
     /// The camera the base configures for a view.
@@ -66,22 +87,30 @@ struct BaseMapView: View {
         let height: Int
     }
 
-    init(result: BaseQueryResult, actions: BaseViewActions, vaultPlaces: @escaping () async -> [BaseCoordinate]) {
+    init(result: BaseQueryResult, actions: BaseViewActions, vaultPlaces: @escaping () async -> [BaseCoordinate],
+         markerIconChange: BaseMapMarkerIconChange? = nil) {
         self.result = result
         self.actions = actions
         self.vaultPlaces = vaultPlaces
+        self.markerIconChange = markerIconChange
         markers = result.groups.flatMap(\.rows).compactMap { row in
             row.presentation.coordinate.map { coordinate in
-                Marker(row: row, coordinate: CLLocationCoordinate2D(latitude: coordinate.latitude, longitude: coordinate.longitude),
-                       symbolName: row.presentation.markerIcon.flatMap(BaseIconMapping.symbolName(forLucideIcon:)))
+                let icon = row.presentation.markerIcon.flatMap(MapMarkerGlyph.icon(forMarkerText:))
+                return Marker(row: row, coordinate: CLLocationCoordinate2D(latitude: coordinate.latitude, longitude: coordinate.longitude),
+                              icon: icon, glyph: MapMarkerGlyph(icon: icon), place: coordinate)
             }
         }
-        var hasher = Hasher()
+        places = MapPlaceGrouping.groups(of: markers, coordinate: \.place).map(Place.init(markers:))
+        var layoutHasher = Hasher()
+        var lookHasher = Hasher()
         for marker in markers {
-            hasher.combine(marker.coordinate.latitude)
-            hasher.combine(marker.coordinate.longitude)
+            layoutHasher.combine(marker.coordinate.latitude)
+            layoutHasher.combine(marker.coordinate.longitude)
+            lookHasher.combine(marker.glyph)
+            lookHasher.combine(marker.row.presentation.markerColor)
         }
-        markerLayoutSignature = hasher.finalize()
+        markerLayoutSignature = layoutHasher.finalize()
+        markerLookSignature = lookHasher.finalize()
     }
 
     /// What `mapTiles` asks for in the current appearance.
@@ -97,13 +126,17 @@ struct BaseMapView: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                if let selectedPath, let marker = markers.first(where: { marker in marker.row.path == selectedPath }) {
-                    callout(for: marker.row).padding(12)
+                if let selectedPath, let place = places.first(where: { place in place.contains(selectedPath) }) {
+                    callout(for: place).padding(12)
                 }
             }
             .overlay(alignment: .topLeading) { notices.padding(10) }
         }
         .task(id: needsOpening) { await readOpening() }
+        .modifier(NoteIconPickerPresentation(request: $iconPickerRequest, setIcon: { icon in
+            guard let notePath = iconPickerRequest?.notePath ?? selectedPath else { return }
+            markerIconChange?.change(notePath, icon)
+        }, report: { _ in }))
     }
 
     /// A map with nothing of its own to place its camera reads where to open.
@@ -126,10 +159,10 @@ struct BaseMapView: View {
 
     private func appleMap(size: CGSize) -> some View {
         Map(position: $position, bounds: cameraBounds(for: size)) {
-            ForEach(markers) { marker in
-                Annotation(BaseValue.file(marker.row.path).displayText, coordinate: marker.coordinate, anchor: .center) {
-                    pin(for: marker, isSelected: selectedPath == marker.row.path)
-                        .onTapGesture { selectedPath = marker.row.path }
+            ForEach(places) { place in
+                Annotation(BaseValue.file(place.first.row.path).displayText, coordinate: place.first.coordinate, anchor: .center) {
+                    BaseMapPin(place: place, isSelected: place.contains(selectedPath), accent: accent)
+                        .onTapGesture { if !place.contains(selectedPath) { selectedPath = place.first.row.path } }
                         .accessibilityAddTraits(.isButton)
                 }
                 .annotationTitles(.hidden)
@@ -173,8 +206,9 @@ struct BaseMapView: View {
         layoutHasher.combine(Int(size.height))
         return BaseTiledMapView(
             tileTemplates: tileTemplates,
-            annotations: markers.map { marker in
-                BaseMapMarkerAnnotation(path: marker.row.path, coordinate: marker.coordinate, title: BaseValue.file(marker.row.path).displayText)
+            annotations: places.map { place in
+                BaseMapMarkerAnnotation(memberPaths: place.markers.map(\.row.path), coordinate: place.first.coordinate,
+                                        title: BaseMapPin.accessibilityName(of: place))
             },
             cameraTarget: cameraTarget(size: size),
             cameraConfiguration: cameraConfiguration,
@@ -182,6 +216,7 @@ struct BaseMapView: View {
             cameraDistances: cameraDistances(for: size),
             selectedPath: $selectedPath,
             pinImage: { path, isSelected in pinImage(for: path, isSelected: isSelected) },
+            markerLookSignature: markerLookSignature,
             locationControl: locationControl, deviceLocation: deviceLocation)
         .overlay(alignment: .bottomTrailing) { tileSourceLabel(tileTemplates).padding(10) }
     }
@@ -203,8 +238,8 @@ struct BaseMapView: View {
     }
 
     private func pinImage(for path: VaultPath, isSelected: Bool) -> CGImage? {
-        guard let marker = markers.first(where: { marker in marker.row.path == path }) else { return nil }
-        let renderer = ImageRenderer(content: pin(for: marker, isSelected: isSelected))
+        guard let place = places.first(where: { place in place.id == path }) else { return nil }
+        let renderer = ImageRenderer(content: BaseMapPin(place: place, isSelected: isSelected, accent: accent))
         renderer.scale = displayScale
         return renderer.cgImage
     }
@@ -287,63 +322,28 @@ struct BaseMapView: View {
 
     // MARK: Markers
 
-    private func pin(for marker: Marker, isSelected: Bool) -> some View {
-        let row = marker.row
-        let color = row.presentation.markerColor.flatMap { text in BaseMarkerStyle.color(for: text, accent: accent) } ?? accent
-        let symbolName = marker.symbolName
-        return ZStack {
-            Circle()
-                .fill(color)
-                .overlay { Circle().strokeBorder(.white, lineWidth: 2) }
-                .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
-            if let symbolName {
-                Image(systemName: symbolName).font(.system(size: isSelected ? 15 : 12, weight: .semibold)).foregroundStyle(.white)
-            } else {
-                Circle().fill(.white).frame(width: isSelected ? 8 : 6, height: isSelected ? 8 : 6)
-            }
-        }
-        .frame(width: isSelected ? 36 : 28, height: isSelected ? 36 : 28)
-        .animation(GraphiteMotion.animation(for: .control), value: isSelected)
-        .accessibilityLabel(BaseValue.file(row.path).displayText)
+    /// The card of the selected note's place, which pages through the notes there; the page shown is the selection.
+    private func callout(for place: Place) -> some View {
+        let pageNumber = Binding<Int>(
+            get: { place.markers.firstIndex { marker in marker.row.path == selectedPath } ?? 0 },
+            set: { number in selectedPath = place.markers[min(max(number, 0), place.markers.count - 1)].row.path })
+        return BaseMapMarkerCard(rows: place.markers.map(\.row), pageNumber: pageNumber, columns: result.columns, actions: actions,
+                                 accent: accent, iconChoice: { number in iconChoice(for: place.markers[number]) },
+                                 close: { selectedPath = nil })
     }
 
-    private func callout(for row: BaseResultRow) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Button {
-                    actions.openPath(row.path)
-                } label: {
-                    Text(BaseValue.file(row.path).displayText).font(.headline).foregroundStyle(.tint).lineLimit(2)
-                }
-                .buttonStyle(.plain)
-                Spacer(minLength: 12)
-                Button("Close", systemImage: "xmark.circle.fill") { selectedPath = nil }
-                    .help("Close")
-                    .labelStyle(.iconOnly)
-                    .foregroundStyle(.secondary)
-                    .buttonStyle(.borderless)
+    /// Whether the card offers Icon… for the marker's note, or says where this map's icons come from.
+    private func iconChoice(for marker: Marker) -> BaseMapMarkerCard.IconChoice {
+        guard let markerIconChange else { return .none }
+        switch BaseMarkerIconTarget(markerIconProperty: options.markerIconProperty) {
+        case .noteProperty:
+            guard markerIconChange.canChange(marker.row.path) else { return .none }
+            return .choose {
+                iconPickerRequest = NoteIconPickerRequest(currentIcon: marker.icon, notePath: marker.row.path)
             }
-            // The values line up after the longest name, as in a form, rather than each
-            // starting where its name ends.
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 6) {
-                ForEach(Array(result.columns.enumerated().filter { _, column in column.property != .file("name") }.prefix(5)), id: \.element.id) { position, column in
-                    if !(row.cells[position].value?.isEmptyValue ?? false) {
-                        GridRow {
-                            Text(column.displayName).font(.caption).foregroundStyle(.secondary)
-                            BaseCellView(cell: row.cells[position], lineLimit: 2, actions: actions, holdsTags: column.property.holdsTags).font(.callout)
-                        }
-                    }
-                }
-            }
-            Button("Open Note", systemImage: "arrow.up.forward.square") { actions.openPath(row.path) }
-                .buttonStyle(.borderedProminent)
-                .tint(accent)
-                .controlSize(.small)
+        case .derived(let property):
+            return .derived(fromColumnNamed: result.columns.first { column in column.property == property }?.displayName ?? property.name)
         }
-        .padding(14)
-        .frame(maxWidth: 360, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-        .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
     }
 
     @ViewBuilder private var notices: some View {

@@ -3,12 +3,12 @@
  * --------------------------
  * Layer: UI
  * Description: Notes on the Mac: the markup row's Note tool places one where the page is clicked and opens it to type;
- *              a click on a note's icon opens it to read and edit, a drag moves it, its right-click menu recolours or
- *              deletes it; a popover beside the icon holds the text.
+ *              a click on a note's icon opens it to read and edit, a drag moves it, its right-click menu recolours it
+ *              (any colour through the colour panel) or deletes it; a popover beside the icon holds the text.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/11/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 #if os(macOS)
@@ -194,7 +194,8 @@ final class MacPDFNoteTool: NSObject {
 }
 
 /// The right-click menu of a note, for the Note tool and for a note clicked with Text Selection: Open Note, a colour of
-/// each of `PDFNote.colors` with the note's ticked, and Delete Note.
+/// each of `PDFNote.colors` with the note's ticked (the note's own, ticked, when it is none of them), Other Color… for any
+/// colour, and Delete Note.
 @MainActor
 enum MacPDFNoteMenu {
     static func menu(for annotation: PDFAnnotation, on page: PDFPage, session: PDFSession?, editor: MacPDFNoteEditor,
@@ -204,16 +205,30 @@ enum MacPDFNoteMenu {
         menu.autoenablesItems = false
         menu.addItem(MacPDFPageToolMenuItem(title: "Open Note") { [weak editor] in editor?.open(annotation, on: page) })
         menu.addItem(.separator())
+        let recolor: @MainActor (PDFTextColor) -> Void = { [weak session] color in
+            var recolored = note
+            recolored.color = color
+            do { try session?.changeNote(annotation, on: page, to: recolored, actionName: "Recolor Note") } catch { session?.reportFailedChange(error) }
+        }
         for (name, color) in PDFNote.colors {
-            let item = MacPDFPageToolMenuItem(title: name) { [weak session] in
-                var recolored = note
-                recolored.color = color
-                do { try session?.changeNote(annotation, on: page, to: recolored, actionName: "Recolor Note") } catch { session?.reportFailedChange(error) }
-            }
+            let item = MacPDFPageToolMenuItem(title: name) { recolor(color) }
             item.state = note.color == color ? .on : .off
             item.image = swatch(color)
             menu.addItem(item)
         }
+        if !PDFNote.colors.contains(where: { offered in offered.color == note.color }) {
+            let item = MacPDFPageToolMenuItem(title: note.color.hex) {}
+            item.state = .on
+            item.image = swatch(note.color)
+            item.isEnabled = false
+            menu.addItem(item)
+        }
+        // Any colour through the colour panel, as Other Color… recolours a text mark; each colour chosen is one change.
+        let otherColor = MacPDFPageToolMenuItem(title: "Other Color…") {
+            MacMarkupColorPanel.shared.open(with: note.color.panelColor) { chosen in recolor(PDFTextColor(panelColor: chosen)) }
+        }
+        otherColor.image = NSImage(systemSymbolName: "paintpalette", accessibilityDescription: nil)
+        menu.addItem(otherColor)
         menu.addItem(.separator())
         menu.addItem(MacPDFPageToolMenuItem(title: "Delete Note") { [weak session, weak editor] in
             editor?.close()

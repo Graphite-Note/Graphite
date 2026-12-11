@@ -7,8 +7,8 @@
  *              searches are chosen.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 import Foundation
@@ -31,6 +31,23 @@ extension WorkspaceModel {
     func recordFileUse(_ path: VaultPath) {
         guard let currentVaultIdentifier else { return }
         processServices.vaultUsageStore.record(path.rawValue, in: .files, forVault: currentVaultIdentifier, at: .now)
+    }
+
+    /// The folders of `folders` that Move to… moved items into, most used lately as of `now` first; a folder never moved into
+    /// is left out.
+    func rankedMoveDestinations(among folders: [VaultPath], at now: Date) -> [VaultPath] {
+        guard let currentVaultIdentifier else { return [] }
+        let ranking = processServices.vaultUsageStore.frecency(.moveDestinations, forVault: currentVaultIdentifier)
+        let usedFolders = Dictionary(folders.lazy.filter { folder in ranking.score(of: folder.rawValue, at: now) > 0 }
+                                         .map { folder in (folder.rawValue, folder) },
+                                     uniquingKeysWith: { firstFolder, _ in firstFolder })
+        return ranking.ordered(Array(usedFolders.keys), at: now).compactMap { key in usedFolders[key] }
+    }
+
+    /// Counts a folder Move to… moved items into.
+    func recordMoveDestination(_ folder: VaultPath) {
+        guard let currentVaultIdentifier else { return }
+        processServices.vaultUsageStore.record(folder.rawValue, in: .moveDestinations, forVault: currentVaultIdentifier, at: .now)
     }
 
     /// Counts a palette command run.

@@ -7,8 +7,8 @@
  *              Library mode, and with the core plugin off, with pictures of each attached.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 #if os(iOS)
@@ -80,6 +80,14 @@ final class PageLookHostedTests: XCTestCase {
         let longSide = max(screen.width, screen.height), shortSide = min(screen.width, screen.height)
         window?.frame = CGRect(x: 0, y: 0, width: isSideways ? longSide : shortSide, height: isSideways ? shortSide : longSide)
         _ = try await quietWatch.measure({})
+    }
+
+    /// Every symbol the icon picker offers, on a note's page and on the maps, is one iOS draws
+    /// (Docs/Map-view-todo.md section 2; the Mac's are checked by `UiMapNoteIconsTests`).
+    func testEverySymbolOfTheIconPickerExistsOnIOS() {
+        for pairing in NoteIconSymbols.pairings {
+            XCTAssertNotNil(UIImage(systemName: pairing.systemName), pairing.systemName)
+        }
     }
 
     func testTheDemoVaultShowsIconsACoverAndColumns() async throws {

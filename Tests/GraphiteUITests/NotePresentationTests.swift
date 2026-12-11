@@ -7,8 +7,8 @@
  *              mapping of the Pencil's marks, the shrinking of a tall slide and the Mac's screens.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.3
+ * Date: 11/12/2026
  */
 
 import XCTest
@@ -192,6 +192,20 @@ final class NotePresentationTests: XCTestCase {
         XCTAssertEqual(PresentationPencilChoices.stored(in: defaults), PresentationPencilChoices(tool: .fadingInk, inkColor: .blue, laserStyle: .line))
         defaults.set("chalk", forKey: "GraphitePresentationPencilTool")
         XCTAssertEqual(PresentationPencilTool.stored(in: defaults), .laser, "A tool this build does not know reads as the laser.")
+        // Any colour picked for the fading ink is kept as its hex (asked 2026-12-11).
+        let picked = try XCTUnwrap(PresentationInkColor(rawValue: "#1A7F6B"))
+        defaults.set(picked.rawValue, forKey: "GraphitePresentationInkColor")
+        XCTAssertEqual(PresentationInkColor.stored(in: defaults).hex, "#1a7f6b")
+        XCTAssertFalse(PresentationInkColor.presets.contains(picked))
+        defaults.set("plaid", forKey: "GraphitePresentationInkColor")
+        XCTAssertEqual(PresentationInkColor.stored(in: defaults), .red, "Not a colour: red.")
+    }
+
+    /// A tool looks the same on a slide as on the Pencil bar (asked 2026-12-11): the presentation's menu drew the laser as
+    /// the "rays" symbol, where the bar and the palette draw the laser's own glyph.
+    func testThePresentationsToolsHaveTheSymbolsOfThePencilBarsTools() {
+        XCTAssertEqual(PresentationPencilTool.laser.symbolName, PencilToolKind.laser.symbolName)
+        XCTAssertEqual(PresentationPencilTool.fadingInk.symbolName, PencilToolKind.ink.symbolName)
     }
 
     #if os(macOS)

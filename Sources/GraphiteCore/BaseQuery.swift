@@ -6,8 +6,8 @@
  *              summaries and what each view type needs besides its columns.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 26/11/2026
+ * Version: 0.7
+ * Date: 11/12/2026
  */
 
 import Foundation
@@ -384,7 +384,8 @@ public struct BaseQueryEngine {
             if let coordinatesProperty = view.map.coordinatesProperty, let value = try? evaluator.value(of: coordinatesProperty, for: record) {
                 presentation.coordinate = BaseCoordinate(value: value)
             }
-            if let iconProperty = view.map.markerIconProperty, let value = try? evaluator.value(of: iconProperty, for: record), value.isTruthy {
+            // A view that names no icon property draws each note's own icon (`BaseMarkerIconTarget`).
+            if let value = try? evaluator.value(of: BaseMarkerIconTarget.drawnProperty(of: view.map), for: record), value.isTruthy {
                 presentation.markerIcon = value.displayText
             }
             if let colorProperty = view.map.markerColorProperty, let value = try? evaluator.value(of: colorProperty, for: record), value.isTruthy {

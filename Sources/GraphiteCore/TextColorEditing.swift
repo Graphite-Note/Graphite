@@ -4,11 +4,11 @@
  * Layer: Core
  * Description: Colouring a note's text in a palette colour from the iPhone's Aa panel: the selection or the word at
  *              the cursor wrapped in Obsidian's Colors syntax, a coloured section given another colour, the colour
- *              found around the cursor, and the colour taken away.
+ *              found around the cursor (from its lines alone for a menu), and the colour taken away.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 03/12/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 import Foundation
@@ -42,6 +42,15 @@ public enum TextColorEditing {
     public static func removing(in text: NSString, selection: NSRange, paletteHexByName: [String: String] = [:]) -> MarkdownTextEdit? {
         TextColorMarkup.removingColor(in: text, selection: selection, paletteHexByName: paletteHexByName)
             ?? HTMLColorSpans.removingColor(in: text, selection: clamped(selection, in: text))
+    }
+
+    /// The colour of the text the selection is in, read from the selection's lines alone, so a long note is not read
+    /// whole when a menu opens.
+    public static func colorHex(ofLinesAround selection: NSRange, in text: NSString, paletteHexByName: [String: String] = [:]) -> String? {
+        guard NSMaxRange(selection) <= text.length else { return nil }
+        let linesRange = text.paragraphRange(for: selection)
+        let selectionInLines = NSRange(location: selection.location - linesRange.location, length: selection.length)
+        return colorHex(around: selectionInLines, in: text.substring(with: linesRange) as NSString, paletteHexByName: paletteHexByName)
     }
 
     /// The colour of the text the whole selection, or the cursor, is in: the innermost Colors section's, else the

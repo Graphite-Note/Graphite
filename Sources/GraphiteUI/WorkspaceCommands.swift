@@ -5,8 +5,8 @@
  * Description: The command palette's workspace commands: files, tabs, splits, notes and plugins.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.24
- * Date: 09/12/2026
+ * Version: 0.25
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -328,7 +328,7 @@ enum WorkspaceCommandList {
         ]
         commands += workspace.preferences.isEnabled(.bases) ? baseCommands(session: session) : []
         let document = workspace.activeDocument
-        if document.markdownSession === session {
+        if document.markdownSession === session, CreationKind.notebook.canBeEditedOnThisDevice {
             commands.append(PaletteCommand(id: "new-notebook-in-note", command: .insertNotebook, systemImage: "book.closed") {
                 document.notebookInsertion = NotebookInsertionRequest(session: session)
             })

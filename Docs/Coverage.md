@@ -2,7 +2,36 @@
 
 What Graphite does today, how each part is verified, and what is still missing. `OBJECTIVE.md` describes the complete product; this file tracks progress toward it. Update it with every change that adds, removes, or re-verifies behavior.
 
-Last updated: 2026-12-09.
+Last updated: 2026-12-11.
+
+## Notes at one place on a map: 2026-12-11
+
+[iPhone-UX-todo.md](iPhone-UX-todo.md) section 22, third item (issue #369). Notes within 10 m of each other are one pin with their count on a base's map (Apple's and tiled), and its card pages through them. On the vault's and the sidebar's maps a group that no zoom parts opens the place's card instead of zooming, and the open note groups with the notes at its own place.
+
+- **Package tests, passing on the Mac:** `MapPlaceGroupingTests` (7), `UiMapPlaceGroupsTests` (7), with `UiMapNoteIconsTests` (10) and `UiBasesMapTilesTests` (5) still passing. The full Mac package suite (6,336 tests, 1 failure: `MenuItemLabelTests`' timing check, missed under a load average near 40 and passing when run again, with Read Aloud, speech, dictation, audio, video, recording and voice left out, no audio during the run) ran on the work before its last move of code between files, after which the map, base map and camera tests (71) passed again.
+- **Checked by hand** in an iPhone 17 Pro and an iPad Pro 11-inch simulator with a made-up vault of three notes at one bakery, a library and a lake walk: the base map's pin with 3 and its card paged by a swipe and the arrows, the sidebar's Map panel with the open note's pin showing 3 and its card, and the iPad base map's card turned by drags. The Mac's card was drawn in a test window, light and dark.
+- **Not checked by hand:** the phone's vault map screen, the Mac app, a real device.
+- **Builds and gates:** the iOS simulator build, rules, imports, sizes and test registration.
+
+## A note's icon on the map: 2026-12-11
+
+[Map-view-todo.md](Map-view-todo.md) section 2 (issue #371). The vault's, the sidebar's and a base's maps draw each note's own icon in its marker; a base's `markerIcon` reads Lucide, Iconize and SF Symbol names and emoji; Icon… on a base map's marker card, and in a marker's long-press or right-click menu on the vault's and the sidebar's maps, opens the icon picker and writes the note. The picker offers 236 symbols, each paired with the Lucide icon Obsidian draws, in twelve groups with a search field.
+
+- **Package tests, passing on the Mac:** `MapNoteIconTests` (6), `UiMapNoteIconsTests` (10), `VaultPlacesTests.testAPlacedNoteCarriesItsIcon`, `UiBasesMapTilesTests`, `BaseQueryTests`, and the full Mac package suite (6,315 tests, 0 failures, 33 skipped; Read Aloud, speech, dictation and audio left out).
+- **Hosted test:** `PageLookHostedTests.testEverySymbolOfTheIconPickerExistsOnIOS` (built for an iPad simulator).
+- **Checked by hand** on an iPad and an iPhone simulator with a made-up vault of four Paris notes: the markers' symbols and emoji in a base view with and one without `markerIcon` and on the vault map, Icon… on a card (into `icon`, and into `kind` in the Maps plugin's form), the vault map's long-press menu, the picker's groups and search, each pin changing in place.
+- **Sidebar map (2026-12-11, on main 4dbe9996):** checked on an iPad simulator: the Louvre note's map showed its three markers' icons, and Icon… in a marker's long-press menu wrote `icon: LiStar` and turned the marker into a star in place.
+- **Not checked by hand:** the Mac's Icon… clicked in the app, from a marker's right-click menu and a base card (covered by the package tests in a test window; [Map-view-todo.md](Map-view-todo.md) section 3, issue #399).
+
+## Any colour wherever a colour is chosen: 2026-12-11
+
+[Full-colour-choice-todo.md](Full-colour-choice-todo.md) (issues #383 to #390). Rows of preset colours end with a rainbow swatch, and colour menus with Other Color…, which open the system colour picker: the note's text colour on the iPad and the Mac, the canvas's cards, groups and connections, a selected PDF shape's border and fill, the PDF text box's colour and fill, a PDF note on the Mac, the lasso's bar, a presentation's ink, a notebook's cover and paper, and a property choice's colour. Colours picked where the favourite colours are listed join them.
+
+- **Package tests, passing on the Mac:** `FullColourChoiceTests` (7), `NotebookCoverPageTests`, `PropertyArrangementAndChoicesTests`, `NotePresentationTests`, `MacPDFNoteToolTests`, `ConsistencyBugHuntTests`, and the full Mac package suite (6,319 tests; `ReadingNoteLinkOpeningTests.testAMacMenuItemOfTheTextRunsItsActionWhenChosen` fails there as it does on main's CI; Read Aloud, speech, dictation, audio and media left out).
+- **Hosted tests, passing on an iPad simulator:** `OtherColorPickerHostedTests` (4), `InkSelectionTests` (with `testOtherColorRecoloursTheSelectedInkAsOneStep`), `LassoSelectionToolbarHostedTests`, `PDFShapeEditingHostedTests` (with Other Color… on a border), `PDFMarkColorPickerHostedTests`.
+- **Checked by hand** with real taps on own iPad and iPhone simulators and a made-up vault: the canvas popover and picker (colour written to the `.canvas` file and kept with the favourites), the New Notebook sheet's paper and cover, a property choice's colour, the note's Format › Color on the iPad.
+- **Checked by hand later the same day** with real taps on an own iPad simulator: the PDF text box's Format popover (Other Color… colours the next text typed and joins the row; Other Fill Color… fills the box) and the presentation's Other Color… for fading ink (kept as its hex, listed and ticked in the menu). The presentation's Apple Pencil menu now draws the laser pointer with the laser's own glyph, as the Pencil bar and the floating palette do (`NotePresentationTests.testThePresentationsToolsHaveTheSymbolsOfThePencilBarsTools`, checked in the simulator).
+- **Not checked by hand:** the running Mac app (no access to drive a Debug copy) and the lasso's Other Color…; section 9 of the todo file (#400) also records that none of the text tool's buttons on the iPad's fixed Pencil bar take a tap (Bold, Smaller, Larger and the rainbow swatch alike), an older fault found while checking.
 
 ## The same controls on every platform, the rest: 2026-12-10
 
@@ -11,8 +40,8 @@ Last updated: 2026-12-09.
 - **Package tests, passing on the Mac:** `SameControlsEveryPlatformTests` (3), `CreatableItemTests`, `FileListReviewTests`, `GraphiteCommandTests`, and the full Mac package suite.
 - **Checked by hand** 2026-12-10 and 2026-12-11 in a separate Debug copy of the Mac app with a made-up vault and on an iPhone 17 Pro simulator: the Mac's New menu, Search Notes with Names above In Notes, the tab bar's count, a card dragged onto another and Close All 2 Tabs, the inspector's tooltips; on the iPhone the Calendar tab, Search Notes with Names, the count with two tabs and none with one, a card swiped away, Done's Close All 2 Tabs, the keyboard bar's Undo held for Move Through Changes… and dragged back one change, and the panel's short tab names.
 - **Not checked by hand:** Image from Photos… (it shows the Mac's own photo library) and the iPad.
-- **The ••• menu in a narrow Mac window (2026-12-11):** `MacWindowToolbarAndSidebarTests.testANarrowWindowFoldsFormatAndInsertBeforeMore` (fails with the items folded alike). Not yet checked in the app.
-- **The quick switcher's keyboard over a note (section 9, 2026-12-11):** `QuickPaletteFieldFocusMacTests` (also passed before the change: a test window does not reproduce what took the keyboard back in the app). Not yet checked in the app.
+- **The ••• menu in a narrow Mac window (2026-12-11):** `MacWindowToolbarAndSidebarTests.testANarrowWindowFoldsFormatAndInsertBeforeMore` (fails with the items folded alike). Checked in a Debug copy of the Mac app at 900 pt: ••• beside the view control in Reading, Live Preview and Source.
+- **The quick switcher's keyboard over a note (section 9, 2026-12-11):** `QuickPaletteFieldFocusMacTests` (also passed before the change: a test window does not reproduce what took the keyboard back in the app). Checked in a Debug copy of the Mac app: ⌘O with the caret in a note in Live Preview, keys typed into the switcher, Escape closing it, the note unchanged.
 
 ## Arranging a canvas on the Mac: 2026-12-09
 
@@ -20,7 +49,8 @@ Last updated: 2026-12-09.
 
 - **Package tests, passing on the Mac:** `CanvasBoardScrollTests` (3: a trackpad's and a wheel's pan, ⌘-scroll zoom, which scroll the board takes), `CanvasBoardMacKeysTests` (4: the keyboard only in Write, Select All, Delete, Undo and Redo on the board's history, Escape, a scroll over the board and over a card).
 - **Checked by hand** in a separate Debug copy of the Mac app with a demo vault: Write from the toolbar, a card dragged, Edit › Undo, Edit › Delete and Undo, a drag panning the board read.
-- **Not checked:** scrolling and ⌘-scrolling in the app, resizing, connecting and typing in a card with the mouse, which need the window in front.
+- **Checked by hand 2026-12-11** with the mouse in the copy: a scroll panning the board, a card moved and resized, a connection drawn and labelled, a text card typed in, a group renamed, ⌘Z after the rename (fixed that day: the board takes the keyboard back when a field on it closes, `CanvasBoardMacKeysTests.testAClosedFieldGivesTheKeyboardBackToTheBoardUnlessAFieldElsewhereTookIt`).
+- **Not checked:** ⌘-scrolling in the app (the screen tools send a scroll without ⌘). Package tests cannot drive the board's SwiftUI gestures: posted clicks and drags do not reach `CanvasBoardHost` in a test window.
 
 ## Read Aloud's player and the tab overview on the Mac: 2026-12-09
 
@@ -36,7 +66,8 @@ Last updated: 2026-12-09.
 
 - **Automated tests, passing on macOS:** `InPlaceNameFieldMacTests` (4), `RenameInPlaceMacTests` (2: a bookmark renamed in its drawn row and saved, a canvas group named on the board and Escape keeping its name), `PaletteOverlayWindowMacTests` (2, the rule), and the full Mac package suite.
 - **Checked in a Debug copy of the Mac app** with a demo vault: the Bookmarks view and a canvas with a named group and a labelled connection.
-- **Not checked:** a palette closing when Settings opens, the right-click Rename… of a bookmark and a template by hand, naming on the canvas in the running app, and the iPad and the iPhone.
+- **Checked by hand 2026-12-11** in the copy: a palette closing when Settings opened (2026-12-10), a bookmark's right-click Rename… saved to `bookmarks.json`, a group renamed and a connection labelled on the board, with the old name no longer showing through the field (`CanvasBoardView` leaves the label being named out). A template's Rename… does not apply on the Mac, which offers no New Notebook sheet.
+- **Not checked:** the iPad and the iPhone.
 
 ## Library mode with a pointer and a keyboard: 2026-12-09
 
@@ -214,6 +245,14 @@ The first wave of [iPad-interaction-todo.md](iPad-interaction-todo.md) (issues #
 - **Throws.** A split divider's release is projected (`SplitDividerRelease`, `GestureMotion`) to a third, a half or two thirds, landing with `MotionRole.thrown`, and a fling past the rubber band closes that side through `closeGroup`. `SplitDividerReleaseTests`, `SplitDividerDragTests`. Flicked by a real finger in an XCUITest probe (two thirds, the nearest stop, a third, a side closed), and a 60 fps recording showed no jump at the release. The picture viewer is the phone's gallery (`PictureViewerKind`): it zooms out of the picture, swipes between pictures and down to close. `PictureViewerKindTests`, hosted `PictureZoomAndTabHostedTests`.
 - **Hints.** Four one-time hints (a Pencil hovering a note, the first PDF with a Pencil, the first link under a pointer, a hardware keyboard), at most one a session, never while writing or typing, dismissed by a tap anywhere that still reaches the page, never over the top lines (`InteractionHintCoordinator`, `InteractionHintPlacement`). Settings › About › Show Hints Again. `InteractionHintTests`, hosted `InteractionHintsHostedTests`.
 - **Pointer and VoiceOver.** Tabs are buttons (`WorkspaceTabItem`) named "<title>, tab, k of n" with the selected trait and a Close action (the Mac's tabs read the same), with a pressed state and the pointer's highlight (`PointerHoverHighlight`), as the window bar's own buttons. Notes offer Headings and Links rotors (`NoteAccessibilityRotors`, `NoteRotorItems`). `WorkspaceTabItemTests`, `NoteRotorItemsTests`, hosted `IPadViewControlAndTabsHostedTests`, `NoteAccessibilityRotorsHostedTests`. Not checked: Full Keyboard Access and a trackpad (XCUITest's keys bypass Full Keyboard Access and its hover draws no pointer effect, not even on system buttons), VoiceOver itself.
+
+## Moving files between folders: 2026-12-11
+
+Section 23 of [iPhone-UX-todo.md](iPhone-UX-todo.md) (issue #370).
+
+- **Move to….** `MoveDestinationTree` (the tree of names, the items' folder opened and marked, a moved folder left out, search, Recent's filter), the workspace's ranking of folders moved into, and New Folder that moves the items with one Undo and reports a taken name: `MoveToFolderTests` (7). Seen in an iPhone 17 Pro simulator (iOS 27.2, a made-up vault of four top-level folders three levels deep): the sheet opened at the note's folder marked Current, a chevron opened Courses, a tap on Signals moved the note with Undo offered, Recent listed Signals and Travel with their parents, "New Folder in “Projects”" named "Travel" in the tree and moved "Train times" into it, and the field under the lowest folder showed above the keyboard.
+- **Dropping on a folder of the file list (iOS).** `FileListFolderDropInteraction` stands in front of the list's own drop delegate once and again when the delegate is set anew, and finds the folder of the row under the drag, not a file's row, the space below or a hidden marker left in the cell: `FileListFolderDropHostedTests` (2). Seen with real drags of a UI test (press 0.58 s, then a slow drag): on the iPhone a note dragged onto the folded Projects marked it, opened it after the rest and moved into it, and a note dragged onto Garden inside Projects moved into Garden, and one dragged up onto the folded Archive opened it and moved into it; on the iPad (iPad Pro 11-inch, portrait, sidebar shown) the same drag onto Projects. Before the change the same drag moved nothing.
+- Not seen: one drag carried on into a folder that only appeared when its parent opened (both halves were seen apart); a drop of a file from another app onto a folder; a real finger on a device.
 
 ## The iPhone UX review's fixes: 2026-12-03
 
@@ -3787,7 +3826,7 @@ Checked on 2026-09-25 on "Graphite Sidebar iPad", after the bug-fix merge:
 - Suggestions with Markdown links chosen instead of Wikilinks (Settings › Files and links).
 - Tab and Shift-Tab, ⌘B, ⌘I, ⌘K, ⌘L, ⌥⌘↑ and ⌥⌘↓, and ⌃⌘1–6 in the editor with a hardware keyboard.
 - Keyboard shortcuts with a hardware keyboard and the iPad menu bar: the File, View and Go menus (`GraphiteCommands`) with ⌘N, ⌘T, ⌘O, ⌘W, ⇧⌘T, ⌘S, ⌘,, ⇧⌘F, ⌘E, ⌘P, ⌃⌘S, ⌘[ and ⌘], ⌃Tab and ⌘1–9, and their enabled states; in the editor ⌘/, ⌥⌘F, and ⌥Return, ⌘Return and ⌥⌘Return on a link. The simulator tool types text but cannot hold ⌘, and its synthetic swipe does not open the menu bar. Arrow keys in the palettes.
-- Dragging a file or folder onto a folder in the sidebar to move it: the simulator's synthetic touches open the menu instead of starting a drag, so it needs a real device or a pointer.
+- Dragging a file or folder onto a folder in the sidebar to move it: the simulator tool's synthetic touches open the menu instead of starting a drag. A UI test's press and drag does start one, and since 2026-12-11 such drags are seen moving notes into folders (section "Moving files between folders").
 - Folding: arrow keys and Return at a folded line with a hardware keyboard (Return is covered by tests); "Fold All" and "Unfold All" from the More menu and the command palette; notes over 2 MB, which do not fold.
 - Templates: the Templates and Daily notes plugins switched off in Core plugins; a daily note format with week numbers or times, which Graphite cannot read back from names, so previous and next skip those notes.
 - Tabs: dragging a tab to the other side and dropping a sidebar file on a tab bar (tab reordering by drag was checked); ⌘T, ⌘W, ⇧⌘T, ⌃Tab, ⌃⇧Tab, ⌘1–⌘9, ⌘-tap and ⌥⌘-tap on links, and ⌘Return and ⌥⌘Return in the quick switcher, with a hardware keyboard; the split in a narrow window (Slide Over, a narrow Stage Manager window), where only the focused side shows with a button for the other; Apple Pencil drawing on a PDF focusing its side.

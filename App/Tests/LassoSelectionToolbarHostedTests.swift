@@ -8,8 +8,8 @@
  *              pictures and text boxes to the front or sends them to the back as one step.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 18/11/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -124,6 +124,7 @@ final class LassoSelectionToolbarHostedTests: XCTestCase {
         XCTAssertEqual(onBar(phone).filter { title in ["Take Screenshot", "Cut", "Copy", "Duplicate", "Delete"].contains(title) },
                        ["Take Screenshot", "Cut", "Copy", "Duplicate", "Delete"])
         XCTAssertGreaterThan(phone.items.filter { item in !item.isInMoreMenu && item.symbolColor != nil }.count, 0)
+        XCTAssertEqual(phone.items.first { item in item.title == "Other Color…" }?.isInMoreMenu, true, "Other Color… gives way to the last swatch.")
 
         // Narrower still: no swatch, then Duplicate goes into "…", then Cut; Delete stays.
         let narrow = selection.selectionToolbarCommands(palette: palette, availableWidth: 300)
@@ -132,7 +133,7 @@ final class LassoSelectionToolbarHostedTests: XCTestCase {
         let narrowest = selection.selectionToolbarCommands(palette: palette, availableWidth: 250)
         XCTAssertLessThanOrEqual(InkSelectionController.width(of: narrowest), 250)
         XCTAssertEqual(onBar(narrowest), ["Take Screenshot", "Copy", "Delete"])
-        XCTAssertEqual(narrowest.items.filter(\.isInMoreMenu).map(\.title), ["Cut", "Duplicate", "Smooth"])
+        XCTAssertEqual(narrowest.items.filter(\.isInMoreMenu).map(\.title), ["Other Color…", "Cut", "Duplicate", "Smooth"])
     }
 
     func testOnAPDFPageSeveralPicturesAndATextBoxAreSentToTheBackAndBroughtToTheFrontFromTheBar() async throws {

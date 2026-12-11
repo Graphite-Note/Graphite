@@ -7,8 +7,8 @@
  *              their panel shows, and Link to Note's menu on a link.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 10/12/2026
+ * Version: 0.4
+ * Date: 11/12/2026
  */
 
 import Foundation
@@ -176,7 +176,7 @@ extension PhoneKeyboardBar {
                               remove: { [weak self] in self?.removeTextColor() },
                               pickOtherColor: { [weak self, weak view] startingHex in
             guard let view else { return }
-            TextColorPicker.present(from: view, startingHex: startingHex) { hex in self?.applyTextColor(hex: hex) }
+            OtherColorPicker.present(from: view, startingHex: startingHex) { hex in self?.applyTextColor(hex: hex) }
         }, addToFavorites: actions.addTextColor)
     }
 

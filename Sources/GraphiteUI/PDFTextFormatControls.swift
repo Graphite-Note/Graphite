@@ -1,3 +1,15 @@
+/**
+ * File: PDFTextFormatControls.swift
+ * ---------------------------------
+ * Layer: UI
+ * Description: The format of typed text on a PDF page on the iPhone and the iPad: font, size, colour (black, the favorite
+ *              colors and any colour through the rainbow swatch), faces, alignment, fill (any colour too) and border.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 11/12/2026
+ */
+
 #if canImport(UIKit)
 import SwiftUI
 import GraphiteCore
@@ -33,7 +45,7 @@ struct PDFTextFormatControls: View {
 
     var body: some View {
         if isCompact {
-            HStack(spacing: 10) { fontMenu; sizeMenu; faceButtons; colorMenu }
+            HStack(spacing: 10) { fontMenu; sizeMenu; faceButtons; colorMenu; otherColorSwatch(diameter: 20) }
         } else {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) { fontMenu; sizeMenu }
@@ -130,10 +142,18 @@ struct PDFTextFormatControls: View {
     private var colorRow: some View {
         HStack(spacing: 6) {
             ForEach(colorChoices, id: \.name) { choice in colorSwatch(choice.name, choice.color) }
-            ColorPicker("Other Color", selection: Binding(get: { Color(textColor: attributes.color) }, set: { color in
-                if let hex = color.sRGBHex, let picked = PDFTextColor(hex: hex) { apply(.color(picked)) }
-            }), supportsOpacity: false)
-                .labelsHidden()
+            otherColorSwatch(diameter: 22)
+        }
+    }
+
+    /// Any colour for the text, through the system colour picker, applied once when it closes: one change, one undo step
+    /// (the colour well it replaced changed the box at every position of the finger).
+    private func otherColorSwatch(diameter: CGFloat) -> some View {
+        OtherColorSwatch(title: "Other Color…", startingHex: attributes.color.hex, diameter: diameter) { hex in
+            guard let picked = PDFTextColor(hex: hex) else { return }
+            apply(.color(picked))
+            // Kept with the favorite colors, which this row lists, so it is offered again.
+            storedColorPalette = PDFMarkupRowColors.keeping(picked, inStoredPalette: storedColorPalette)
         }
     }
 
@@ -161,13 +181,18 @@ struct PDFTextFormatControls: View {
     }
 
     private var fillMenu: some View {
-        Menu {
-            Button("No Fill") { apply(.fill(nil)) }
-            ForEach(Self.offeredFills, id: \.name) { fill in Button(fill.name) { apply(.fill(fill.color)) } }
-        } label: {
-            Label(style.fillColor == nil ? "No Fill" : "Fill", systemImage: style.fillColor == nil ? "square.dashed" : "square.fill")
+        HStack(spacing: 6) {
+            Menu {
+                Button("No Fill") { apply(.fill(nil)) }
+                ForEach(Self.offeredFills, id: \.name) { fill in Button(fill.name) { apply(.fill(fill.color)) } }
+            } label: {
+                Label(style.fillColor == nil ? "No Fill" : "Fill", systemImage: style.fillColor == nil ? "square.dashed" : "square.fill")
+            }
+            .accessibilityLabel("Fill")
+            OtherColorSwatch(title: "Other Fill Color…", startingHex: style.fillColor?.hex, diameter: 22) { hex in
+                if let picked = PDFTextColor(hex: hex) { apply(.fill(picked)) }
+            }
         }
-        .accessibilityLabel("Fill")
     }
 
     private var borderToggle: some View {

@@ -2,6 +2,38 @@
 
 ## 1.0.3
 
+### 2026-12-11 20:40
+
+- Changed [iPad]: The laser pointer in a presentation's Apple Pencil menu now has the same icon as on the Pencil bar.
+
+### 2026-12-11 19:40
+
+- Fixed [Mac]: After naming a group or a connection or typing in a card on a canvas, ⌘Z and Delete act on the canvas at once, and the old name no longer shows behind the rename field.
+- Changed [Mac]: The Mac no longer offers to make a notebook from an empty window or a note's Insert menu, as it cannot write in one.
+
+### 2026-12-11 19:30
+
+- Added: A note's icon shows on its marker on every map, and Icon… on a map's marker changes it, from 236 icons in twelve groups with search.
+- Changed: Notes at one place on a map are one pin with their count; its card pages through them.
+
+### 2026-12-11 18:42
+
+- Added: Other Color… and a rainbow swatch wherever a colour is chosen, for any colour, which then joins your favourite colours.
+- Changed: The canvas's colour popover lists your favourite colours and no longer needs Apply.
+
+### 2026-12-11 17:30
+
+- Fixed [iPad, iPhone]: A file or folder dragged onto a folder of the file list moves into it. The folder is marked while the drag is over it.
+- Added [iPad, iPhone]: Rest a drag on a closed folder of the file list to open it, then drop into a folder inside it.
+- Changed: Move to… shows the vault's folders by name, nested as in the file list, opened at the folder the item is in, which is marked Current.
+- Added: Move to… lists the folders moved into lately under Recent.
+- Added: New Folder in Move to… makes a folder and moves the item into it in one step, from the bar or from a folder's menu.
+- Changed: Move to… is titled with the item's name, without .md.
+
+### 2026-12-11 16:19
+
+- Fixed [Mac]: The quick switcher opened with ⌘O while writing a note takes the keyboard, so typing searches and Escape closes it instead of the keys going into the note.
+
 ### 2026-12-11 02:10
 
 - Fixed: Switching a note between Live Preview, Reading and Source keeps the line being read where it is on screen, instead of moving the text up or down.

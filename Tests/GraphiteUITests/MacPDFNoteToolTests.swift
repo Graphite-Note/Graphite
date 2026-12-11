@@ -7,8 +7,8 @@
  *              removes it, each one step undone and redone; a note's icon clicked with Text Selection opens it too.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/11/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 #if os(macOS)
@@ -106,7 +106,7 @@ final class MacPDFNoteToolTests: XCTestCase {
 
         let menu = try XCTUnwrap(harness.tools?.menu(for: try harness.event(.rightMouseDown, at: CGPoint(x: 110, y: 490))))
         XCTAssertEqual(menu.items.map { item in item.isSeparatorItem ? "-" : item.title },
-                       ["Open Note", "-", "Yellow", "Green", "Blue", "Pink", "Purple", "-", "Delete Note"])
+                       ["Open Note", "-", "Yellow", "Green", "Blue", "Pink", "Purple", "Other Color…", "-", "Delete Note"])
         XCTAssertEqual(menu.items.first { item in item.title == "Yellow" }?.state, .on, "A new note is yellow.")
         let green = try XCTUnwrap(menu.items.first { item in item.title == "Green" })
         harness.step { menu.performActionForItem(at: menu.index(of: green)) }

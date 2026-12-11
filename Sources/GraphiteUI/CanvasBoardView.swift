@@ -5,8 +5,8 @@
  * Description: The board of a canvas: its grid, groups, connections, cards in view and selection.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 09/12/2026
+ * Version: 0.6
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -128,15 +128,18 @@ private struct CanvasBackdropLayer: View {
         let previewFrames = session.previewFrames
         let detailedIdentifiers = Set(session.detailedNodes.map(\.id))
         let backgroundImages = groupBackgrounds.images
+        // The label being named is left out: its field stands over it and would show the old text through.
+        let namedLabel = session.nameRequest
         Canvas { context, size in
             let visibleFrame = viewport.visibleBoardFrame(viewSize: size)
             drawGrid(in: &context, viewport: viewport, size: size)
             var labelFrames: [String: CGRect] = [:]
             for group in nodes where group.isGroup && group.frame.insetBy(dx: -40 / viewport.scale, dy: -60 / viewport.scale).intersects(visibleFrame) {
-                labelFrames[group.id] = draw(group, in: &context, viewport: viewport, backgroundImages: backgroundImages)
+                labelFrames[group.id] = draw(group, in: &context, viewport: viewport, backgroundImages: backgroundImages,
+                                             drawsLabel: namedLabel != .groupLabel(nodeIdentifier: group.id))
             }
             session.groupLabelFrames = labelFrames
-            drawEdges(of: file, previewFrames: previewFrames, in: &context, viewport: viewport, visibleFrame: visibleFrame)
+            drawEdges(of: file, previewFrames: previewFrames, in: &context, viewport: viewport, visibleFrame: visibleFrame, namedLabel: namedLabel)
             drawPlaceholders(for: nodes.filter { node in !node.isGroup && !detailedIdentifiers.contains(node.id) && node.frame.intersects(visibleFrame) },
                              in: &context, viewport: viewport)
         }
@@ -165,8 +168,10 @@ private struct CanvasBackdropLayer: View {
         context.fill(dots, with: .color(.primary.opacity(0.14)))
     }
 
-    /// Draws a group and returns where its label is, on the board.
-    private func draw(_ group: CanvasNode, in context: inout GraphicsContext, viewport: CanvasViewport, backgroundImages: [String: CGImage]) -> CGRect? {
+    /// Draws a group and returns where its label is, on the board. With `drawsLabel` false the label's place is returned
+    /// but not drawn.
+    private func draw(_ group: CanvasNode, in context: inout GraphicsContext, viewport: CanvasViewport, backgroundImages: [String: CGImage],
+                      drawsLabel: Bool) -> CGRect? {
         guard case .group(let label, let background, let backgroundStyle) = group.content else { return nil }
         let viewFrame = viewport.viewFrame(forBoardFrame: group.frame)
         let shape = Path(roundedRect: viewFrame, cornerRadius: max(CanvasPalette.cardCornerRadius * viewport.scale, 1))
@@ -183,8 +188,10 @@ private struct CanvasBackdropLayer: View {
         let padding = textSize * 0.35
         let labelFrame = CGRect(x: viewFrame.minX, y: viewFrame.minY - textFrameSize.height - 2 * padding - 4 * viewport.scale,
                                 width: textFrameSize.width + 2 * padding, height: textFrameSize.height + 2 * padding)
-        context.fill(Path(roundedRect: labelFrame, cornerRadius: padding), with: .color((tint ?? .primary).opacity(tint == nil ? 0.08 : 0.22)))
-        context.draw(text, in: labelFrame.insetBy(dx: padding, dy: padding))
+        if drawsLabel {
+            context.fill(Path(roundedRect: labelFrame, cornerRadius: padding), with: .color((tint ?? .primary).opacity(tint == nil ? 0.08 : 0.22)))
+            context.draw(text, in: labelFrame.insetBy(dx: padding, dy: padding))
+        }
         return CGRect(origin: viewport.boardPoint(forViewPoint: labelFrame.origin), size: CGSize(width: labelFrame.width / viewport.scale, height: labelFrame.height / viewport.scale))
     }
 
@@ -217,7 +224,8 @@ private struct CanvasBackdropLayer: View {
 
     /// Connections of one color are stroked together: a board zoomed far out can have
     /// thousands in view.
-    private func drawEdges(of file: CanvasFile, previewFrames: [String: CGRect], in context: inout GraphicsContext, viewport: CanvasViewport, visibleFrame: CGRect) {
+    private func drawEdges(of file: CanvasFile, previewFrames: [String: CGRect], in context: inout GraphicsContext, viewport: CanvasViewport, visibleFrame: CGRect,
+                           namedLabel: CanvasNameRequest?) {
         var curvesByColor: [CanvasColor?: Path] = [:]
         var arrowheadsByColor: [CanvasColor?: Path] = [:]
         var labels: [(text: String, position: CGPoint, color: CanvasColor?)] = []
@@ -247,7 +255,7 @@ private struct CanvasBackdropLayer: View {
                 arrowheads.closeSubpath()
                 arrowheadsByColor[edge.color] = arrowheads
             }
-            if let label = edge.label, !label.isEmpty { labels.append((label, viewport.viewPoint(forBoardPoint: route.midpoint), edge.color)) }
+            if let label = edge.label, !label.isEmpty, namedLabel != .edgeLabel(edgeIdentifier: edge.id) { labels.append((label, viewport.viewPoint(forBoardPoint: route.midpoint), edge.color)) }
         }
         let lineWidth = max(2.5 * viewport.scale, 0.75)
         for (canvasColor, curve) in curvesByColor {

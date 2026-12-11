@@ -7,8 +7,8 @@
  *              pans and ⌘-scrolling or a pinch zooms; Delete, ⌘A, Escape and Edit › Undo act on the board's own history.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 09/12/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -80,6 +80,15 @@ struct CanvasBoardHost: View {
                 }
                 .onEnded { _ in lastMagnification = 1 })
             .onTapGesture(count: 2) { location in session.doubleTap(atViewPoint: location) }
+            // A label named or a card typed in gives the keyboard back to the board, so ⌘Z and Delete act on it again.
+            .onChange(of: session.textEdit == nil && session.nameRequest == nil) { _, isNothingTyped in
+                guard isNothingTyped, session.isWriting else { return }
+                Task { @MainActor in
+                    // Once the field has left the window and given up the keyboard.
+                    await Task.yield()
+                    keys.claimIfNobodyHasIt()
+                }
+            }
             .onTapGesture(count: 1) { location in
                 // Reading, a click is the card's own (a link, a checkbox); the board has nothing to choose.
                 guard session.isWriting else { return }
@@ -98,11 +107,18 @@ struct CanvasBoardHost: View {
 /// The board's key view, reached by the host to take the keyboard after a click.
 @MainActor
 final class CanvasBoardMacKeys {
-    fileprivate weak var view: CanvasBoardMacKeyNSView?
+    weak var view: CanvasBoardMacKeyNSView?
 
     func claim() {
         guard let view, let window = view.window, window.firstResponder !== view, view.acceptsFirstResponder else { return }
         window.makeFirstResponder(view)
+    }
+
+    /// Takes the keyboard when the window holds it itself, as it does once a field on the board has closed: a field
+    /// elsewhere that took it (the search, the sidebar) keeps it.
+    func claimIfNobodyHasIt() {
+        guard let window = view?.window, window.firstResponder == nil || window.firstResponder === window else { return }
+        claim()
     }
 }
 

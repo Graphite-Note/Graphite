@@ -5,8 +5,8 @@
  * Description: A base in its tab or inside a note: the toolbar, the banners and the selected view.
  *
  * Authors: Bahey Shalash
- * Version: 0.23
- * Date: 09/12/2026
+ * Version: 0.24
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -538,7 +538,8 @@ struct BaseContainerView: View {
         case .list:
             BaseListView(result: result, actions: actions)
         case .map:
-            BaseMapView(result: result, actions: actions, vaultPlaces: { [model] in await model.vaultPlaceCoordinates() })
+            BaseMapView(result: result, actions: actions, vaultPlaces: { [model] in await model.vaultPlaceCoordinates() },
+                        markerIconChange: BaseMapMarkerIconChange(writingInto: model))
         case .kanban:
             let model = model
             let canCreate = model.canCreateNewItem(services: noteServices)

@@ -6,8 +6,8 @@
  *              More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.20
- * Date: 09/12/2026
+ * Version: 0.21
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -461,53 +461,6 @@ private struct CanvasSelectionBar: View {
                 Button { session.setEndsOfSelectedEdges(fromEnd: choice.fromEnd, toEnd: choice.toEnd) } label: {
                     if isCurrent { Label(choice.title, systemImage: "checkmark") } else { Text(choice.title) }
                 }
-            }
-        }
-    }
-}
-
-/// The six colors of the format by name, no color, and a color of one's own. The current
-/// choice carries a check mark, so it is not told by its ring alone.
-private struct CanvasColorChooser: View {
-    let currentColor: CanvasColor?
-    let choose: (CanvasColor?) -> Void
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var customColor = Color.blue
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                ForEach(CanvasColor.presets, id: \.self) { preset in
-                    Button { choose(preset) } label: {
-                        Circle().fill(CanvasPalette.color(preset, colorScheme: colorScheme))
-                            .frame(width: 36, height: 36)
-                            .overlay { if currentColor == preset { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(.white) } }
-                            .overlay { Circle().strokeBorder(.primary.opacity(currentColor == preset ? 0.9 : 0.15), lineWidth: currentColor == preset ? 3 : 1) }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(preset.name)
-                    .accessibilityAddTraits(currentColor == preset ? .isSelected : [])
-                }
-            }
-            Button { choose(nil) } label: {
-                Label("No Color", systemImage: currentColor == nil ? "checkmark.circle" : "circle.slash")
-            }
-            .accessibilityAddTraits(currentColor == nil ? .isSelected : [])
-            Divider()
-            HStack {
-                ColorPicker("Custom Color", selection: $customColor, supportsOpacity: false)
-                Button("Apply") {
-                    if let hex = customColor.sRGBHex, let color = CanvasColor(text: hex) { choose(color) }
-                }
-                .buttonStyle(.bordered)
-            }
-        }
-        .padding(16)
-        .frame(minWidth: 300)
-        .presentationCompactAdaptation(.popover)
-        .onAppear {
-            if case .custom(let red, let green, let blue)? = currentColor {
-                customColor = Color(.sRGB, red: Double(red) / 255, green: Double(green) / 255, blue: Double(blue) / 255)
             }
         }
     }

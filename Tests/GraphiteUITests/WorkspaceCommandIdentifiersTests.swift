@@ -5,8 +5,8 @@
  * Description: The command palette's commands and the sidebar panels some of them show.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.8
- * Date: 26/11/2026
+ * Version: 0.9
+ * Date: 11/12/2026
  */
 
 import XCTest
@@ -145,11 +145,11 @@ final class WorkspaceCommandIdentifiersTests: XCTestCase {
         "new-notebook-in-note", "calendar-insert-events", "reminders-send-task", "reminders-insert", "record", "record-video",
     ])
 
-    /// The Mac does not offer to make a notebook or a canvas, which it cannot write in.
+    /// A device does not offer to make what it cannot write in: the Mac no notebook, neither alone nor in a note.
     private static func withoutWhatThisDeviceCannotEdit(_ identifiers: [String]) -> [String] {
         identifiers.filter { identifier in
             switch identifier {
-            case "new-notebook": CreationKind.notebook.canBeEditedOnThisDevice
+            case "new-notebook", "new-notebook-in-note": CreationKind.notebook.canBeEditedOnThisDevice
             case "new-canvas": CreationKind.canvas.canBeEditedOnThisDevice
             default: true
             }

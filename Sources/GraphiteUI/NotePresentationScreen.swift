@@ -7,8 +7,8 @@
  *              keys and the corner controls that move, choose the Pencil's tool and end.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 09/12/2026
+ * Version: 0.5
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -304,25 +304,42 @@ private struct PresentationPencilMenu: View {
     let presentation: NotePresentation
     @AppStorage(PresentationPencilTool.preferenceKey) private var storedTool = PresentationPencilTool.laser
     @AppStorage(PresentationInkColor.preferenceKey) private var storedInkColor = PresentationInkColor.red
+    /// The view the colour picker of Other Color… points at.
+    @State private var otherColorAnchor = OtherColorPickerAnchor.Holder()
 
     var body: some View {
         let marks = presentation.marks
         Menu {
             Picker("Apple Pencil", selection: Binding(get: { marks.tool }, set: { tool in marks.choose(tool); storedTool = tool })) {
                 ForEach(PresentationPencilTool.allCases) { tool in
-                    Label(tool.title, systemImage: tool.symbolName).tag(tool)
+                    Label { Text(tool.title) } icon: { tool.image }.tag(tool)
                 }
             }
             if marks.tool == .fadingInk {
                 Picker("Ink Colour", selection: Binding(get: { marks.inkColor }, set: { color in marks.choose(color); storedInkColor = color })) {
-                    ForEach(PresentationInkColor.allCases) { color in
+                    ForEach(PresentationInkColor.presets.contains(marks.inkColor) ? PresentationInkColor.presets
+                            : PresentationInkColor.presets + [marks.inkColor]) { color in
                         Label(color.title, systemImage: "circle.fill").tint(color.color).tag(color)
                     }
                 }
+                Button("Other Color…", systemImage: "paintpalette") { pickOtherInkColor(startingHex: marks.inkColor.hex) }
             }
         } label: {
-            Label("Apple Pencil: \(marks.tool.title)", systemImage: marks.tool.symbolName)
+            Label { Text("Apple Pencil: \(marks.tool.title)") } icon: { marks.tool.image }
                 .labelStyle(.iconOnly)
+        }
+        .background { OtherColorPickerAnchor(holder: otherColorAnchor) }
+    }
+
+    /// Any colour for the fading ink, through the system colour picker pointing at the menu's button; kept on the device
+    /// as the menu's other colours are.
+    private func pickOtherInkColor(startingHex: String) {
+        guard let view = otherColorAnchor.view else { return }
+        let marks = presentation.marks
+        OtherColorPicker.present(from: view, pointingAt: view.bounds, title: "Ink Colour", startingHex: startingHex) { [storedInkColor = $storedInkColor] hex in
+            guard let picked = PresentationInkColor(rawValue: hex) else { return }
+            marks.choose(picked)
+            storedInkColor.wrappedValue = picked
         }
     }
 }

@@ -6,7 +6,7 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.65
+ * Version: 0.66
  * Date: 11/12/2026
  */
 
@@ -910,16 +910,7 @@ private struct VaultEntryRow: View, Equatable {
             withAnimation(GraphiteMotion.animation(for: .control)) { isExpanded.wrappedValue.toggle() }
         })
         .contextMenu { VaultEntryMenu(entry: entry, workspace: workspace, requestCreation: requestCreation) }
-        // Items of the tree move into the folder; files from other apps are copied into it.
-        .modifier(LibraryDropDestination(folder: entry.path, actions: LibraryDropActions(receive: workspace.receiveDrop), isTargeted: Binding {
-            isDropTargeted
-        } set: { isTargeted in
-            if isTargeted {
-                contents.dropTargetFolder = entry.path
-            } else if isDropTargeted {
-                contents.dropTargetFolder = nil
-            }
-        }))
+        .modifier(FolderRowDrops(folder: entry.path, receive: workspace.receiveDrop, clock: workspace.clock, contents: contents, isExpanded: isExpanded))
         // Lists again once the filter is cleared, for a folder opened while filtering, which listed nothing.
         .task(id: "\(isExpanded.wrappedValue)-\(filter.isFiltering)-\(workspace.directoryVersion)-\(workspace.folderListingVersions[entry.path] ?? 0)-\(workspace.vaultSettings.fileSortOrder.rawValue)") {
             // While filtering, a folder shows what the vault's names hold (`FileTreeNameIndex`): nothing is listed.

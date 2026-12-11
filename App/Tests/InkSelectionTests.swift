@@ -6,8 +6,8 @@
  *              duplicating, copying and deleting what is selected.
  *
  * Authors: Bahey Shalash
- * Version: 0.20
- * Date: 18/11/2026
+ * Version: 0.21
+ * Date: 11/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -91,7 +91,7 @@ final class InkSelectionTests: XCTestCase {
         // The selection's bar offers Take Screenshot, black and the colors of Settings › Colors, the clipboard and Delete.
         selection.select([1])
         let commands = selection.selectionToolbarCommands(palette: [PaletteColor(name: "red", hex: "#e93147")])
-        XCTAssertEqual(commands.items.filter { item in !item.isInMoreMenu }.map(\.title), ["Take Screenshot", "Black", "Red", "Cut", "Copy", "Duplicate", "Delete"])
+        XCTAssertEqual(commands.items.filter { item in !item.isInMoreMenu }.map(\.title), ["Take Screenshot", "Black", "Red", "Other Color…", "Cut", "Copy", "Duplicate", "Delete"])
         XCTAssertEqual(commands.items.filter(\.isInMoreMenu).map(\.title), ["Smooth"])
 
         // Choosing a tool again ends selecting, and the selection with it.
@@ -368,6 +368,47 @@ final class InkSelectionTests: XCTestCase {
         XCTAssertEqual(canvas.drawing.strokes.first?.path.first?.size.width ?? 0, 4, accuracy: 0.01)
         XCTAssertTrue(selection.selectedStrokeIndices.isEmpty, "Undo changes the drawing under the selection, which ends.")
         XCTAssertEqual(canvas.drawing.strokes.count, 2)
+    }
+
+    /// Other Color… on the lasso's bar opens the system colour picker beside the selection; the colour picked recolours
+    /// the selected ink as one step when the picker closes.
+    func testOtherColorRecoloursTheSelectedInkAsOneStep() async throws {
+        let (session, canvas, page) = try await openPageWithCanvas()
+        try await draw([stroke(from: CGPoint(x: 100, y: 200), to: CGPoint(x: 300, y: 200))], on: canvas, page: page, session: session)
+        canvas.selectsInk = true
+        let selection = canvas.inkSelection
+        selection.select([0])
+        let other = try XCTUnwrap(selection.selectionToolbarCommands(palette: PaletteColor.defaultPalette).items.first { item in item.title == "Other Color…" })
+        XCTAssertFalse(other.isInMoreMenu, "On the bar after the swatches.")
+
+        other.action()
+        var picker: UIColorPickerViewController?
+        try await waitUntil("the colour picker is shown") {
+            var presenter = canvas.window?.rootViewController
+            while let presented = presenter?.presentedViewController { picker = presented as? UIColorPickerViewController; presenter = presented }
+            return picker?.isBeingPresented == false
+        }
+        let shownPicker = try XCTUnwrap(picker)
+        XCTAssertEqual(shownPicker.title, "Ink Color")
+        let teal = UIColor(red: 0x1a / 255.0, green: 0x7f / 255.0, blue: 0x6b / 255.0, alpha: 1)
+        shownPicker.delegate?.colorPickerViewController?(shownPicker, didSelect: teal, continuously: false)
+        let presentation = try XCTUnwrap(shownPicker.presentationController)
+        presentation.delegate?.presentationControllerDidDismiss?(presentation)
+        shownPicker.dismiss(animated: false)
+
+        try await waitUntil { session.undoAvailability.canUndo }
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+        canvas.drawing.strokes[0].ink.color.getRed(&red, green: &green, blue: &blue, alpha: nil)
+        XCTAssertEqual(red * 255, 0x1a, accuracy: 1.5)
+        XCTAssertEqual(green * 255, 0x7f, accuracy: 1.5)
+        XCTAssertEqual(blue * 255, 0x6b, accuracy: 1.5)
+        endEvent(of: session.undoManager)
+        session.undoAvailability.undo()
+        try await waitUntil("one undo gives the ink its black back") {
+            var white: CGFloat = 1
+            canvas.drawing.strokes.first?.ink.color.getWhite(&white, alpha: nil)
+            return white < 0.05
+        }
     }
 
     func testRecoloringDuplicatingAndDeletingTheSelection() async throws {
