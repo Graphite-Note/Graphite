@@ -1,3 +1,15 @@
+/**
+ * File: PencilGestures.swift
+ * --------------------------
+ * Layer: UI
+ * Description: Apple Pencil's double tap and squeeze while the fixed tool bar is on screen: what each does, and the clear
+ *              view behind the bar that receives them without ever taking a touch.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 11/12/2026
+ */
+
 #if canImport(UIKit)
 import SwiftUI
 import UIKit
@@ -42,6 +54,9 @@ final class PencilGestureReceiverView: UIView, UIPencilInteractionDelegate {
     }
 
     required init?(coder: NSCoder) { fatalError("PencilGestureReceiverView is created in code.") }
+
+    /// Never the view a touch lands on: Apple Pencil's double tap and squeeze reach the interaction without a touch.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
 
     func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) {
         respond(PencilGestureResponse(preferredAction: UIPencilInteraction.preferredTapAction), at: tap.timestamp, hoverLocation: tap.hoverPose?.location,

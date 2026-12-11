@@ -4,6 +4,14 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-11.
 
+## The fixed Pencil bar's text tool takes taps: 2026-12-11
+
+[Full-colour-choice-todo.md](Full-colour-choice-todo.md) section 9, third item (issue #400). With the text tool chosen, the fixed bar's Bold, Italic, Underline, Smaller, Larger and colour ring take taps again: the clear view behind the row that receives Apple Pencil's double tap and squeeze (`PencilGestureReceiverView`) no longer takes touches.
+
+- **Hosted test:** `PencilBarTextToolTouchesHostedTests` (3), passing on an iPad Pro 11-inch simulator (iOS 27.2), failing on the old code.
+- **Checked by hand** with real taps on that simulator, a made-up vault and a PDF: Larger, Bold, Italic and Other Color.
+- **Not checked:** Apple Pencil's double tap and squeeze on a physical iPad.
+
 ## Notes at one place on a map: 2026-12-11
 
 [iPhone-UX-todo.md](iPhone-UX-todo.md) section 22, third item (issue #369). Notes within 10 m of each other are one pin with their count on a base's map (Apple's and tiled), and its card pages through them. On the vault's and the sidebar's maps a group that no zoom parts opens the place's card instead of zooming, and the open note groups with the notes at its own place.
