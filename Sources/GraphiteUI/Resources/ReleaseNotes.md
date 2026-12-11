@@ -2,6 +2,16 @@
 
 ## 1.0.3
 
+### 2026-12-11 21:10
+
+- Fixed [iPad, iPhone]: A new note's title confirmed with Return keeps every word instead of only the first.
+- Fixed [iPad, iPhone]: A note made from a template opens at its top, with the cursor at the start of the text.
+- Changed [iPhone]: A finger draws by default in drawings and on PDFs.
+- Changed [iPad, iPhone]: Search results read as plain text, without a property's quotes or a picture's size.
+- Fixed [iPhone]: The Links panel shows Outline, Backlinks and Links whole beside Done.
+- Fixed [iPad]: The sidebar shows the vault's whole name.
+- Fixed [iPad, iPhone]: At the largest text sizes the file list keeps wrapped names apart, a base's gallery shows one card a row on the iPhone and two on the iPad, and the iPad's tab bar stays readable.
+
 ### 2026-12-11 20:40
 
 - Changed [iPad]: The laser pointer in a presentation's Apple Pencil menu now has the same icon as on the Pencil bar.
