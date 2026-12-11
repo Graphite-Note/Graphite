@@ -2,12 +2,13 @@
  * File: CanvasBoardMacInputTests.swift
  * ------------------------------------
  * Layer: Tests
- * Description: The canvas board on the Mac: what a scroll does over the board and over a card, and the keys and Edit menu
- *              items of an arranged board (Select All, Delete, Undo, Redo, Escape) acting on the board's own history.
+ * Description: The canvas board on the Mac: what a scroll does over the board and over a card, the keys and Edit menu
+ *              items of an arranged board (Select All, Delete, Undo, Redo, Escape) acting on the board's own history, and
+ *              the keyboard coming back to the board when a field on it closes.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 09/12/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 import XCTest
 import GraphiteCore
@@ -100,6 +101,27 @@ final class CanvasBoardMacKeysTests: XCTestCase {
         XCTAssertEqual(session.file.nodes.count, 2, "⌘Z brings the cards back.")
         keyView.redo(nil)
         XCTAssertTrue(session.file.nodes.isEmpty, "⇧⌘Z removes them again.")
+    }
+
+    func testAClosedFieldGivesTheKeyboardBackToTheBoardUnlessAFieldElsewhereTookIt() async throws {
+        let (session, keyView) = try await board()
+        let window = try XCTUnwrap(keyView.window)
+        let searchField = NSTextField(frame: CGRect(x: 0, y: 560, width: 200, height: 24))
+        keyView.addSubview(searchField)
+        let keys = CanvasBoardMacKeys()
+        keys.view = keyView
+        session.isWriting = true
+
+        // A label named on the board: its field gave the keyboard back to the window.
+        window.makeFirstResponder(nil)
+        keys.claimIfNobodyHasIt()
+        XCTAssertTrue(window.firstResponder === keyView, "⌘Z and Delete reach the board again.")
+
+        // The naming ended because the search field was clicked: the search keeps the keyboard.
+        window.makeFirstResponder(searchField)
+        let searchEditor = window.firstResponder
+        keys.claimIfNobodyHasIt()
+        XCTAssertTrue(window.firstResponder === searchEditor)
     }
 
     func testEscapeClearsTheSelection() async throws {

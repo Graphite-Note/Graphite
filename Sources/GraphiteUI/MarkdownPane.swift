@@ -376,7 +376,9 @@ struct MarkdownPane: View {
         actions.insertAttachment = { [workspace, session] data, stem, fileExtension, range in
             workspace.saveAttachmentInOrder(data, stem: stem, fileExtension: fileExtension, into: session, at: range)
         }
-        actions.newNotebook = { [document, session] in document.notebookInsertion = NotebookInsertionRequest(session: session) }
+        if CreationKind.notebook.canBeEditedOnThisDevice {
+            actions.newNotebook = { [document, session] in document.notebookInsertion = NotebookInsertionRequest(session: session) }
+        }
         actions.insertLinkToVaultFile = { [workspace, session] path, range in
             Task { await workspace.insertLink(to: path, into: session, at: range) }
         }

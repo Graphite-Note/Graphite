@@ -48,7 +48,8 @@ Last updated: 2026-12-11.
 
 - **Package tests, passing on the Mac:** `CanvasBoardScrollTests` (3: a trackpad's and a wheel's pan, ⌘-scroll zoom, which scroll the board takes), `CanvasBoardMacKeysTests` (4: the keyboard only in Write, Select All, Delete, Undo and Redo on the board's history, Escape, a scroll over the board and over a card).
 - **Checked by hand** in a separate Debug copy of the Mac app with a demo vault: Write from the toolbar, a card dragged, Edit › Undo, Edit › Delete and Undo, a drag panning the board read.
-- **Not checked:** scrolling and ⌘-scrolling in the app, resizing, connecting and typing in a card with the mouse, which need the window in front.
+- **Checked by hand 2026-12-11** with the mouse in the copy: a scroll panning the board, a card moved and resized, a connection drawn and labelled, a text card typed in, a group renamed, ⌘Z after the rename (fixed that day: the board takes the keyboard back when a field on it closes, `CanvasBoardMacKeysTests.testAClosedFieldGivesTheKeyboardBackToTheBoardUnlessAFieldElsewhereTookIt`).
+- **Not checked:** ⌘-scrolling in the app (the screen tools send a scroll without ⌘). Package tests cannot drive the board's SwiftUI gestures: posted clicks and drags do not reach `CanvasBoardHost` in a test window.
 
 ## Read Aloud's player and the tab overview on the Mac: 2026-12-09
 
@@ -64,7 +65,8 @@ Last updated: 2026-12-11.
 
 - **Automated tests, passing on macOS:** `InPlaceNameFieldMacTests` (4), `RenameInPlaceMacTests` (2: a bookmark renamed in its drawn row and saved, a canvas group named on the board and Escape keeping its name), `PaletteOverlayWindowMacTests` (2, the rule), and the full Mac package suite.
 - **Checked in a Debug copy of the Mac app** with a demo vault: the Bookmarks view and a canvas with a named group and a labelled connection.
-- **Not checked:** a palette closing when Settings opens, the right-click Rename… of a bookmark and a template by hand, naming on the canvas in the running app, and the iPad and the iPhone.
+- **Checked by hand 2026-12-11** in the copy: a palette closing when Settings opened (2026-12-10), a bookmark's right-click Rename… saved to `bookmarks.json`, a group renamed and a connection labelled on the board, with the old name no longer showing through the field (`CanvasBoardView` leaves the label being named out). A template's Rename… does not apply on the Mac, which offers no New Notebook sheet.
+- **Not checked:** the iPad and the iPhone.
 
 ## Library mode with a pointer and a keyboard: 2026-12-09
 

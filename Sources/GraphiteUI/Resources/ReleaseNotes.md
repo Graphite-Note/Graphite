@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-11 19:40
+
+- Fixed [Mac]: After naming a group or a connection or typing in a card on a canvas, ⌘Z and Delete act on the canvas at once, and the old name no longer shows behind the rename field.
+- Changed [Mac]: The Mac no longer offers to make a notebook from an empty window or a note's Insert menu, as it cannot write in one.
+
 ### 2026-12-11 19:30
 
 - Added: A note's icon shows on its marker on every map, and Icon… on a map's marker changes it, from 236 icons in twelve groups with search.
