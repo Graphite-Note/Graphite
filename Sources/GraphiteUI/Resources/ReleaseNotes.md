@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-11 20:40
+
+- Changed [iPad]: The laser pointer in a presentation's Apple Pencil menu now has the same icon as on the Pencil bar.
+
 ### 2026-12-11 19:40
 
 - Fixed [Mac]: After naming a group or a connection or typing in a card on a canvas, ⌘Z and Delete act on the canvas at once, and the old name no longer shows behind the rename field.
