@@ -20,7 +20,8 @@ Last updated: 2026-12-11.
 - **Package tests, passing on the Mac:** `MapNoteIconTests` (6), `UiMapNoteIconsTests` (10), `VaultPlacesTests.testAPlacedNoteCarriesItsIcon`, `UiBasesMapTilesTests`, `BaseQueryTests`, and the full Mac package suite (6,315 tests, 0 failures, 33 skipped; Read Aloud, speech, dictation and audio left out).
 - **Hosted test:** `PageLookHostedTests.testEverySymbolOfTheIconPickerExistsOnIOS` (built for an iPad simulator).
 - **Checked by hand** on an iPad and an iPhone simulator with a made-up vault of four Paris notes: the markers' symbols and emoji in a base view with and one without `markerIcon` and on the vault map, Icon… on a card (into `icon`, and into `kind` in the Maps plugin's form), the vault map's long-press menu, the picker's groups and search, each pin changing in place.
-- **Not checked by hand:** the Mac app's map and right-click menu (covered by the package tests only), the sidebar's map in the app.
+- **Sidebar map (2026-12-11, on main 4dbe9996):** checked on an iPad simulator: the Louvre note's map showed its three markers' icons, and Icon… in a marker's long-press menu wrote `icon: LiStar` and turned the marker into a star in place.
+- **Not checked by hand:** the Mac's Icon… clicked in the app, from a marker's right-click menu and a base card (covered by the package tests in a test window; [Map-view-todo.md](Map-view-todo.md) section 3, issue #399).
 
 ## Any colour wherever a colour is chosen: 2026-12-11
 

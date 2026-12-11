@@ -2,7 +2,7 @@
 
 Created: 2026-10-24.
 
-Status: section 1 built and tested in the simulator and on the Mac package (2026-11-11); checked on the iPad and iPhone simulators; one item is open, the Mac app's refusal seen by hand (its question was seen on 2026-11-28). Issues: [#100](https://github.com/Graphite-Note/Graphite/issues/100) (section 1), [#371](https://github.com/Graphite-Note/Graphite/issues/371) (section 2).
+Status: section 1 built and tested in the simulator and on the Mac package (2026-11-11); checked on the iPad and iPhone simulators; one item is open, the Mac app's refusal seen by hand (its question was seen on 2026-11-28). Issues: [#100](https://github.com/Graphite-Note/Graphite/issues/100) (section 1), [#371](https://github.com/Graphite-Note/Graphite/issues/371) (section 2, done 2026-12-11), [#399](https://github.com/Graphite-Note/Graphite/issues/399) (section 3).
 
 ## Request
 
@@ -69,5 +69,13 @@ Decisions (defaults, 2026-12-11):
   Done 2026-12-11: `NoteIconSymbols.categories` (Study, Subjects, Everyday, Places, Food and Drink, Nature and Weather, Transport, Activities, Health and People, Animals, Objects, Symbols), each pairing's Lucide name taken from Obsidian 1.15.1's icon table, with pairings whose two icons show different things left out (an umbrella for `tree-palm`, a mug for `beer`; `function` became `sum` for `sigma`); `NoteIconPicker` searches group titles, Lucide names and SF Symbol names. Tests: `MapNoteIconTests`, `UiMapNoteIconsTests` (every symbol on the Mac), `PageLookHostedTests.testEverySymbolOfTheIconPickerExistsOnIOS`. Seen on the iPad and iPhone simulators: the groups, and a search for "tree" and "train".
 - [x] Tests: the pairings (unique, existing, round trip), the base's marker icon in each form and from the note, the write for each kind of `markerIcon`, the vault map's marker glyph, the workspace's write to an open and a closed note.
   Done 2026-12-11: `MapNoteIconTests` (6), `UiMapNoteIconsTests` (10), `VaultPlacesTests.testAPlacedNoteCarriesItsIcon`, `PageLookHostedTests.testEverySymbolOfTheIconPickerExistsOnIOS`.
-- [ ] Checked in the iPad and iPhone simulators and in a separate Debug copy of the Mac app: a marker's icon, changing it from each map, the picker's groups and search.
-  2026-12-11, with a made-up vault of four Paris notes: on the iPad simulator, every step (the base's two views, Icon… on a card, the vault map's long-press menu, groups and search); on the iPhone simulator, the base map, its card and the picker; in a separate Debug copy of the Mac app, the base map's icons. Left: the Mac's right-click Icon… on the vault map and Icon… on a base card, clicked in the app, and the sidebar's map on any device.
+- [x] Checked in the iPad and iPhone simulators and in a separate Debug copy of the Mac app: a marker's icon, changing it from each map, the picker's groups and search.
+  Done 2026-12-11, with a made-up vault of four Paris notes: on the iPad simulator, every step (the base's two views, Icon… on a card into `icon` and into `kind`, the vault map's long-press menu, groups and search) and, on main 4dbe9996, the sidebar's map of the Louvre note (its three markers' icons, Icon… in a marker's long-press menu wrote `icon: LiStar` and the marker became a star in place); on the iPhone simulator, the base map, its card and the picker; in a separate Debug copy of the Mac app, the base map's icons. The Mac's Icon… clicked in the app (a marker's right-click menu, a base card's button) moved to section 3, [#399](https://github.com/Graphite-Note/Graphite/issues/399): the package tests cover both in a test window; clicking them in the app was not done.
+
+## 3. Later: the Mac's Icon… clicked in the app
+
+Issue: [#399](https://github.com/Graphite-Note/Graphite/issues/399)
+
+Moved from section 2 on 2026-12-11. Section 2 is built and checked on the iPad and iPhone simulators. On the Mac it is covered by `UiMapNoteIconsTests` in a test window, which builds a marker's right-click menu and runs Icon…, and the base map's icons were seen in a separate Debug copy of the app. Clicking them in that copy was not done.
+
+- [ ] In a separate Debug copy of the Mac app with a made-up vault: a right-click on a vault-map marker shows Open Note and Icon…, Icon… opens the picker, and the icon chosen is written into the note and drawn on the marker; the same from Icon… on a base map's marker card.
