@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-11 19:30
+
+- Added: A note's icon shows on its marker on every map, and Icon… on a map's marker changes it, from 236 icons in twelve groups with search.
+- Changed: Notes at one place on a map are one pin with their count; its card pages through them.
+
 ### 2026-12-11 18:42
 
 - Added: Other Color… and a rainbow swatch wherever a colour is chosen, for any colour, which then joins your favourite colours.
