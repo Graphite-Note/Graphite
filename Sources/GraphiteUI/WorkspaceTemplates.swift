@@ -223,6 +223,12 @@ extension WorkspaceModel {
         } catch { errorMessage.report(error) }
     }
 
+    /// Reads the Templates settings again, as after saving the first template of a vault names its Templates folder there.
+    func rereadTemplateSettings() async {
+        guard let store else { return }
+        templateSettingsReading = await Self.settingsReading { try await store.templateSettings() }
+    }
+
     func updateTemplateSettings(_ settings: TemplateSettings) async {
         guard let store, settings != templateSettings else { return }
         do {

@@ -6,8 +6,8 @@
  *              bookmark's, a template's, a canvas group's or a connection's.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 09/12/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -56,6 +56,14 @@ struct InPlaceNameField: View {
         }
         .onChange(of: isFocused) { wasFocused, focused in
             if wasFocused, !focused { end(keepsTypedName: problem(text) == nil) }
+            // UIKit puts the cursor at the end as the field takes the keyboard, after the selection above in a sheet's
+            // list: the name is selected again once the field has it, so typing replaces it.
+            if focused, !wasFocused, text == initialText {
+                Task {
+                    await Task.yield()
+                    textSelection = TextSelection(range: text.startIndex..<text.endIndex)
+                }
+            }
         }
     }
 

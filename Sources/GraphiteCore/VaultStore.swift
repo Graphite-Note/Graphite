@@ -6,8 +6,8 @@
  *              files are in VaultStoreObsidianSettings.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.13
- * Date: 28/11/2026
+ * Version: 0.14
+ * Date: 11/12/2026
  */
 
 import Foundation
@@ -394,5 +394,11 @@ enum VaultFolderReader {
                   values.isDirectory == true, values.isSymbolicLink != true else { return nil }
             return path
         }.sorted { firstPath, secondPath in firstPath.rawValue < secondPath.rawValue }
+    }
+
+    /// Every name in a configuration folder (`.obsidian/graphite-templates`), dot names included, as the file system lists
+    /// them: not as `children` lists a folder, for the reason above (HUNT-322).
+    static func namesInConfigurationFolder(_ directory: VaultPath, root: URL) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: directory.url(in: root).path)
     }
 }

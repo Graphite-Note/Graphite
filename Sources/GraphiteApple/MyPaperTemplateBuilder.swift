@@ -1,3 +1,15 @@
+/**
+ * File: MyPaperTemplateBuilder.swift
+ * ----------------------------------
+ * Layer: Apple
+ * Description: A page of a PDF or a picture made into a one-page paper template, with or without the ink and markup
+ *              drawn on it, and the small pictures of them.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 11/12/2026
+ */
+
 import Foundation
 import CoreGraphics
 import ImageIO
@@ -45,6 +57,23 @@ public enum MyPaperTemplateBuilder {
         template.insert(pageCopy, at: 0)
         guard let templateData = template.dataRepresentation() else { throw MyPaperTemplateError.notDrawn }
         return templateData
+    }
+
+    /// A one-page PDF of page `pageIndex` as it is shown, with its ink and markup drawn into the page as vectors: a page
+    /// saved as a template keeps what was written on it, as paper that is written on and not erased.
+    public static func flattenedTemplateData(fromPDF pdfData: Data, pageIndex: Int) throws -> Data {
+        let document = try openedDocument(pdfData)
+        guard pageIndex >= 0, pageIndex < document.pageCount, let page = document.page(at: pageIndex) else { throw MyPaperTemplateError.noSuchPage(pageIndex) }
+        var pageBox = CGRect(origin: .zero, size: LibraryPreviewLoader.displayedSize(of: page))
+        let output = NSMutableData()
+        guard pageBox.width > 0, pageBox.height > 0, let consumer = CGDataConsumer(data: output),
+              let context = CGContext(consumer: consumer, mediaBox: &pageBox, nil) else { throw MyPaperTemplateError.notDrawn }
+        context.beginPDFPage(nil)
+        // PDFKit's drawing turns the page as it is shown and draws the annotations' appearances.
+        page.draw(with: .cropBox, to: context)
+        context.endPDFPage()
+        context.closePDF()
+        return output as Data
     }
 
     /// A picture of page `pageIndex`, for choosing it; nil when the page cannot be drawn.

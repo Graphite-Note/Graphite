@@ -7,8 +7,8 @@
  *              and Settings, and Delete alone at the end.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 09/12/2026
+ * Version: 0.4
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -189,6 +189,7 @@ struct PhoneNoteMoreMenu<ReadAloudItems: View>: View {
         Menu {
             Button(VaultEntryAction.makeCopy.title(otherSideTitle: ""), menuSymbol: VaultEntryAction.makeCopy.systemImage, action: commands.makeCopy)
             NotePDFExportButton()
+            NoteSaveAsTemplateButton()
             NotePresentationButton()
             if let showFileRecovery = commands.showFileRecovery {
                 Button("File Recovery…", menuSymbol: "clock.arrow.circlepath", action: showFileRecovery)

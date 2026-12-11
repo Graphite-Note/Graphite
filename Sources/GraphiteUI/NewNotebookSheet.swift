@@ -5,8 +5,8 @@
  * Description: Creating a notebook after Goodnotes' New Notebook sheet: the first page large, its settings beside it, every paper below.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 04/11/2026
+ * Version: 0.6
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -25,7 +25,7 @@ struct NewNotebookSheet<PlacementContent: View>: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(MyTemplatesModel.self) private var myTemplates: MyTemplatesModel?
+    @Environment(TemplateLibraryModel.self) private var templateLibrary: TemplateLibraryModel?
     @State private var name = ""
     @State private var options: NewNotebookOptions
     @State private var pictures = NotebookPaperPictures()
@@ -70,29 +70,37 @@ struct NewNotebookSheet<PlacementContent: View>: View {
         // As large as Goodnotes' sheet, so the page sits beside its settings above the papers.
         .presentationSizing(.page)
         #endif
-        .modifier(PaperPicturesLifecycle(options: options, pictures: pictures, myTemplates: myTemplates,
+        .modifier(PaperPicturesLifecycle(options: options, pictures: pictures, templateLibrary: templateLibrary,
                                          cover: CoverPicture(title: chosenName, pageSize: pageSize)))
     }
 
-    /// The chosen template's first page, once drawn.
+    /// The chosen paper template's first page, once drawn.
     private var templatePreview: MyPaperTemplatePreview? {
-        options.myTemplateFileName.flatMap { fileName in myTemplates?.previews[fileName] }
+        options.paperTemplatePath.flatMap { path in templateLibrary?.previews[path] }
     }
 
     /// The size of the notebook's pages: the chosen template's, or the chosen size.
     private var pageSize: CGSize {
-        options.myTemplateFileName == nil ? options.pageSize.pointSize : (templatePreview?.pageSize ?? CGSize(width: 595, height: 842))
+        options.paperTemplatePath == nil ? options.pageSize.pointSize : (templatePreview?.pageSize ?? CGSize(width: 595, height: 842))
     }
 
     private var paperTitle: String {
-        options.myTemplateFileName.map { fileName in (fileName as NSString).deletingPathExtension } ?? options.paperChoice.title
+        options.paperTemplatePath?.stem ?? options.paperChoice.title
     }
 
     /// The first page as it will be made: the cover when there is one, else the chosen template's page or the chosen paper.
+    /// A cover of the Templates folder is shown as its picture, which fills the page as the cover will.
     private var firstPage: NotebookFirstPagePreview {
-        if options.cover != nil { return NotebookFirstPagePreview(picture: pictures.coverPicture, pageSize: pageSize, title: "Cover, then \(paperTitle)") }
-        let picture = options.myTemplateFileName == nil ? pictures.chosenPicture : templatePreview?.image
-        return NotebookFirstPagePreview(picture: picture, pageSize: pageSize, title: paperTitle)
+        switch options.cover {
+        case .color?:
+            return NotebookFirstPagePreview(picture: pictures.coverPicture, pageSize: pageSize, title: "Cover, then \(paperTitle)")
+        case .template(let coverPath)?:
+            return NotebookFirstPagePreview(picture: templateLibrary?.previews[coverPath]?.image, pageSize: pageSize,
+                                            title: "\(coverPath.stem), then \(paperTitle)")
+        case nil:
+            let picture = options.paperTemplatePath == nil ? pictures.chosenPicture : templatePreview?.image
+            return NotebookFirstPagePreview(picture: picture, pageSize: pageSize, title: paperTitle)
+        }
     }
 
     /// The chosen first page beside its settings; one above the other on a narrow screen.
@@ -120,7 +128,7 @@ struct NewNotebookSheet<PlacementContent: View>: View {
                     .accessibilityLabel("Name")
                     .padding(.vertical, 12)
                 Divider()
-                if options.myTemplateFileName == nil {
+                if options.paperTemplatePath == nil {
                     NotebookPageSizeMenu(pageSize: $options.pageSize)
                     Divider()
                     NotebookPaperColorMenu(paperColorHex: $options.paperStyle.paperColorHex)
@@ -138,7 +146,7 @@ struct NewNotebookSheet<PlacementContent: View>: View {
                 .font(.footnote)
                 .foregroundStyle(problemText == nil ? Color.secondary : Color.red)
                 .padding(.horizontal, 4)
-            if options.myTemplateFileName == nil {
+            if options.paperTemplatePath == nil {
                 NotebookCustomSizeFields(pageSize: $options.pageSize)
                 NotebookPaperStyleSettings(paperStyle: $options.paperStyle, showsLineSettings: options.paperChoice != .blank)
             }
@@ -184,25 +192,39 @@ extension NewNotebookSheet where PlacementContent == EmptyView {
 private struct PaperPicturesLifecycle: ViewModifier {
     let options: NewNotebookOptions
     let pictures: NotebookPaperPictures
-    let myTemplates: MyTemplatesModel?
+    let templateLibrary: TemplateLibraryModel?
     let cover: CoverPicture
 
     func body(content: Content) -> some View {
         content
             .onAppear {
                 pictures.draw(for: options)
-                myTemplates?.refresh()
+                templateLibrary?.refresh()
             }
             .onChange(of: options) { _, changedOptions in pictures.draw(for: changedOptions) }
-            .onChange(of: options.myTemplateFileName, initial: true) { _, fileName in
-                if let fileName { myTemplates?.requestPreview(of: fileName) }
-            }
-            .onChange(of: cover, initial: true) { pictures.drawCover(titled: cover.title, color: options.cover, pageSize: cover.pageSize) }
-            .onChange(of: options.cover) { pictures.drawCover(titled: cover.title, color: options.cover, pageSize: cover.pageSize) }
+            .onChange(of: options.paperTemplatePath, initial: true) { _, path in requestPreview(of: path, kind: .paper) }
+            .onChange(of: coverTemplatePath, initial: true) { _, path in requestPreview(of: path, kind: .cover) }
+            .onChange(of: cover, initial: true) { pictures.drawCover(titled: cover.title, color: coverColor, pageSize: cover.pageSize) }
+            .onChange(of: options.cover) { pictures.drawCover(titled: cover.title, color: coverColor, pageSize: cover.pageSize) }
             .onDisappear {
                 pictures.stop()
-                myTemplates?.forgetPreviews()
+                templateLibrary?.forgetPreviews()
             }
+    }
+
+    private var coverColor: NotebookCoverColor? {
+        if case .color(let color)? = options.cover { return color }
+        return nil
+    }
+
+    private var coverTemplatePath: VaultPath? {
+        if case .template(let path)? = options.cover { return path }
+        return nil
+    }
+
+    private func requestPreview(of path: VaultPath?, kind: TemplateKind) {
+        guard let path else { return }
+        templateLibrary?.requestPreview(of: TemplateLibraryEntry(path: path, kind: kind, group: ""))
     }
 }
 

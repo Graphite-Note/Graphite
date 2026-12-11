@@ -5,8 +5,8 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.147
- * Date: 09/12/2026
+ * Version: 0.148
+ * Date: 11/12/2026
  */
 
 import Foundation
@@ -220,6 +220,8 @@ final class WorkspaceModel {
     /// How far the running scan of the vault has come, once it has run long enough to say; nil otherwise.
     private(set) var indexingProgress: IndexingProgress?
     var directoryVersion = 0
+    /// Rises each time New Note from Template is chosen in a New menu; the window then opens its template list.
+    var newNoteFromTemplateRequestCount = 0
     /// Moves when a theme or snippet file is added, changed or removed, which no listing shows.
     var styleFilesVersion = 0
     /// Changes whenever a drawing file is rewritten, so previews reload its image.

@@ -7,8 +7,8 @@
  *              `scripts/make-release-vault.py` asks for them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 #if os(macOS)
@@ -49,8 +49,8 @@ final class ReleaseVaultGraphiteFilesTests: XCTestCase {
 
     func testTheNotebookIsTheNewNotebookSheetsPDFWithACover() throws {
         var options = NewNotebookOptions(paperChoice: .ruledNarrow, paperStyle: PaperSpecification(), pageSize: .named(.a5, .portrait), pageCount: 3)
-        options.cover = .blue
-        let notebookData = try NewNotebookDocument.data(for: options, titled: "Lab notebook", templateLocation: nil)
+        options.cover = .color(.blue)
+        let notebookData = try NewNotebookDocument.data(for: options, titled: "Lab notebook", paperTemplatePageData: nil)
         let document = try XCTUnwrap(PDFDocument(data: notebookData))
         XCTAssertEqual(document.pageCount, 4, "A cover and three ruled pages.")
         try write(notebookData, to: Self.notebookPath)

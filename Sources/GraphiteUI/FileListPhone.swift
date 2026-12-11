@@ -140,7 +140,8 @@ extension WorkspaceModel {
                        importFiles: { sources, folder in Task { await self.importFiles(from: sources, into: self.newFileDirectory(folder)) } },
                        saveScannedNotebook: scannedNotebookSaver(),
                        reportProblem: { [weak self] message in self?.errorMessage = message },
-                       savePicture: pictureSaver(), canTakePhoto: WorkspaceModel.canTakePhotos, importFromNotion: chooseNotionExport)
+                       savePicture: pictureSaver(), canTakePhoto: WorkspaceModel.canTakePhotos, importFromNotion: chooseNotionExport,
+                       createNoteFromTemplate: { [weak self] in self?.requestNewNoteFromTemplate() })
     }
 
     /// Starts a new note in the vault's folder for new notes: what the New menu's first choice does.

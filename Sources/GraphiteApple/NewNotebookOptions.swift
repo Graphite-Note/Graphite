@@ -1,3 +1,15 @@
+/**
+ * File: NewNotebookOptions.swift
+ * ------------------------------
+ * Layer: Apple
+ * Description: What the New Notebook sheet chose: the paper (built in or of the Templates folder), its size and
+ *              spacing, the page count and the cover (a colour or a cover of the Templates folder).
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 11/12/2026
+ */
+
 import Foundation
 import GraphiteCore
 
@@ -22,16 +34,16 @@ public struct NewNotebookOptions: Equatable, Sendable {
     public static let pageCountRange: ClosedRange<Int> = 1...1000
 
     public private(set) var paperChoice: NotebookPaperChoice
-    /// The file name of one of the person's own paper templates, when a notebook of it is made;
-    /// its page then replaces the paper, the size and the colors below.
-    public private(set) var myTemplateFileName: String?
+    /// A paper template of the vault's Templates folder, when a notebook of it is made; its page then replaces the paper,
+    /// the size and the colors below.
+    public private(set) var paperTemplatePath: VaultPath?
     /// Spacing, line color and strength, and paper color. Its template and size are
     /// replaced by `paperChoice` and `pageSize` in `paper`.
     public var paperStyle: PaperSpecification
     public var pageSize: NotebookPageSizeChoice
     public var pageCount: Int
-    /// A cover of this color, with the notebook's name, as an extra first page; nil makes none.
-    public var cover: NotebookCoverColor?
+    /// A cover as an extra first page; nil makes none.
+    public var cover: NotebookCover?
 
     public init(paperChoice: NotebookPaperChoice, paperStyle: PaperSpecification, pageSize: NotebookPageSizeChoice, pageCount: Int = 1) {
         self.paperChoice = paperChoice
@@ -41,14 +53,14 @@ public struct NewNotebookOptions: Equatable, Sendable {
         if let spacingPoints = paperChoice.spacingPoints { self.paperStyle.spacing = spacingPoints }
     }
 
-    /// Chooses one of the person's own paper templates.
-    public mutating func choose(myTemplate fileName: String) {
-        myTemplateFileName = fileName
+    /// Chooses a paper template of the Templates folder.
+    public mutating func choose(paperTemplate path: VaultPath) {
+        paperTemplatePath = path
     }
 
     /// Chooses a paper; ruled narrow and wide also set their spacing. It replaces a template chosen before.
     public mutating func choose(_ choice: NotebookPaperChoice) {
-        myTemplateFileName = nil
+        paperTemplatePath = nil
         paperChoice = choice
         if let spacingPoints = choice.spacingPoints { paperStyle.spacing = spacingPoints }
     }
@@ -69,7 +81,7 @@ public struct NewNotebookOptions: Equatable, Sendable {
     }
 
     public var problem: NewNotebookProblem? {
-        if myTemplateFileName != nil { return Self.pageCountRange.contains(pageCount) ? nil : .pageCountOutOfRange }
+        if paperTemplatePath != nil { return Self.pageCountRange.contains(pageCount) ? nil : .pageCountOutOfRange }
         let size = pageSize.pointSize
         let sidesAreValid = [Double(size.width), Double(size.height)].allSatisfy { sideLength in
             sideLength.isFinite && Self.sideLengthRangePoints.contains(sideLength)
@@ -78,6 +90,13 @@ public struct NewNotebookOptions: Equatable, Sendable {
         if !Self.pageCountRange.contains(pageCount) { return .pageCountOutOfRange }
         return nil
     }
+}
+
+/// A new notebook's cover: one of the colors, with the notebook's name on it, or a cover of the Templates folder used as
+/// it is designed, scaled to fill the page.
+public enum NotebookCover: Hashable, Sendable {
+    case color(NotebookCoverColor)
+    case template(VaultPath)
 }
 
 /// Why a notebook cannot be made with the chosen options.

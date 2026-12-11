@@ -14,6 +14,11 @@ import Foundation
 import GraphiteCore
 
 extension WorkspaceModel {
+    /// Asks the window to open the list of note templates whose choice makes a new note (`newNoteFromTemplateRequestCount`).
+    func requestNewNoteFromTemplate() {
+        newNoteFromTemplateRequestCount += 1
+    }
+
     /// Makes a note in the vault's folder for new notes, named as a new note is ("Untitled"), opens it and fills it from `template`.
     /// The note opens at its top, the cursor at the start of its text (`TemplateInsertion.placingCursorAtTextStart`).
     func createNote(fromTemplate template: VaultPath) async {

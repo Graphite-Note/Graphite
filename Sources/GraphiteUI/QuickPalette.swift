@@ -6,7 +6,7 @@
  *              matches, drawn over the document and beside a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.18
+ * Version: 0.19
  * Date: 11/12/2026
  */
 
@@ -538,26 +538,49 @@ struct TemplatePicker: View {
         return templates.isEmpty ? "The Templates folder “\(workspace.templateSettings.folder)” has no notes." : "No templates match."
     }
 
+    /// With no query, the templates by group: the Templates folder's own first, then each folder's under its name, as the
+    /// New Notebook sheet groups covers and paper. A query matches the whole name, "Group/Name", as Obsidian lists it.
     private var items: [PaletteItem] {
         let folder = workspace.templateSettings.folder
         let trimmedQuery = query.trimmingCharacters(in: .whitespaces)
-        let matched: [(VaultPath, [Range<Int>])] = templates.compactMap { path in
-            let name = Self.name(of: path, in: folder)
-            if trimmedQuery.isEmpty { return (path, []) }
-            return FuzzyMatcher.match(trimmedQuery, in: name).map { match in (path, match.matchedRanges) }
+        if trimmedQuery.isEmpty {
+            return Self.groupedByFolder(templates, in: folder).map { path, group in item(for: path, title: path.stem, sectionTitle: group) }
         }
-        return matched.map { path, highlights in
-            PaletteItem(id: path.rawValue, title: Self.name(of: path, in: folder), titleHighlights: highlights,
-                        systemImage: "doc.on.doc") { [workspace, createsNewNote] in
-                if createsNewNote { Task { await workspace.createNote(fromTemplate: path) }; return }
-                guard let session = workspace.markdownSession else { return }
-                Task { await workspace.insertTemplate(path, into: session) }
+        return templates.compactMap { path in
+            let name = Self.name(of: path, in: folder)
+            return FuzzyMatcher.match(trimmedQuery, in: name).map { match in item(for: path, title: name, highlights: match.matchedRanges) }
+        }
+    }
+
+    private func item(for path: VaultPath, title: String, highlights: [Range<Int>] = [], sectionTitle: String? = nil) -> PaletteItem {
+        PaletteItem(id: path.rawValue, title: title, titleHighlights: highlights, systemImage: "doc.on.doc",
+                    sectionTitle: sectionTitle) { [workspace, createsNewNote] in
+            if createsNewNote { Task { await workspace.createNote(fromTemplate: path) }; return }
+            guard let session = workspace.markdownSession else { return }
+            Task { await workspace.insertTemplate(path, into: session) }
+        }
+    }
+
+    /// The templates with their group (the folders between the Templates folder and the file, joined by " › "; nil at the
+    /// top), the top ones first, then by group and by name.
+    static func groupedByFolder(_ templates: [VaultPath], in folder: String) -> [(path: VaultPath, group: String?)] {
+        let grouped = templates.map { path -> (path: VaultPath, group: String?) in
+            let folders = name(of: path, in: folder).split(separator: "/").dropLast()
+            return (path, folders.isEmpty ? nil : folders.joined(separator: " › "))
+        }
+        return grouped.sorted { left, right in
+            switch (left.group, right.group) {
+            case (nil, .some): return true
+            case (.some, nil): return false
+            case let (.some(leftGroup), .some(rightGroup)) where leftGroup != rightGroup:
+                return leftGroup.localizedStandardCompare(rightGroup) == .orderedAscending
+            default: return left.path.stem.localizedStandardCompare(right.path.stem) == .orderedAscending
             }
         }
     }
 
     /// The template's path inside the Templates folder, without `.md`, as Obsidian lists it.
-    private static func name(of path: VaultPath, in folder: String) -> String {
+    static func name(of path: VaultPath, in folder: String) -> String {
         let relative = folder.isEmpty ? path.rawValue : String(path.rawValue.dropFirst(folder.count + 1))
         return (relative as NSString).deletingPathExtension
     }

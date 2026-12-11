@@ -5,8 +5,8 @@
  * Description: The pictures of paper the New Notebook sheet shows, and the library thumbnail of a dotted notebook.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 18/11/2026
+ * Version: 0.4
+ * Date: 11/12/2026
  */
 
 import XCTest
@@ -32,7 +32,7 @@ final class PaperPreviewRendererTests: XCTestCase {
         ]
         for options in choices {
             let picture = try PaperPreviewRenderer.image(of: options.paper, longerSidePixels: 400)
-            let notebookData = try NewNotebookDocument.data(for: options, titled: "Lecture", templateLocation: nil)
+            let notebookData = try NewNotebookDocument.data(for: options, titled: "Lecture", paperTemplatePageData: nil)
             let notebook = try XCTUnwrap(CGPDFDocument(try XCTUnwrap(CGDataProvider(data: notebookData as CFData))))
             XCTAssertEqual(notebook.numberOfPages, options.pageCount)
             let firstPage = try drawn(try XCTUnwrap(notebook.page(at: 1)), width: picture.width, height: picture.height)

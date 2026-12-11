@@ -5,8 +5,8 @@
  * Description: What the library view reads from and asks of a window.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.18
- * Date: 09/12/2026
+ * Version: 0.19
+ * Date: 11/12/2026
  */
 
 import Foundation
@@ -56,6 +56,7 @@ extension WorkspaceModel {
                        newFolder: { [weak self] folder in self?.fileSheet = .newFolder(in: folder) },
                        importFiles: { [weak self] sources, folder in Task { await self?.importFiles(from: sources, into: folder) } },
                        importFromNotion: { [weak self] folder in self?.chooseNotionExport(into: folder) },
+                       createNoteFromTemplate: { [weak self] in self?.requestNewNoteFromTemplate() },
                        receiveDrop: { [weak self] providers, folder in self?.receiveDrop(providers, into: folder) ?? false },
                        saveScannedNotebook: scannedNotebookSaver(),
                        reportProblem: { [weak self] message in self?.errorMessage = message },

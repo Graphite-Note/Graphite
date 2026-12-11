@@ -3,7 +3,7 @@
  * -----------------------------
  * Layer: Apple
  * Description: A notebook's cover: its colour (one of the offered colours or any colour picked) and the cover page drawn as a
- *              PDF page with the title as text.
+ *              PDF page with the title as text, or a cover of the Templates folder drawn to fill the page.
  *
  * Authors: Bahey Shalash
  * Version: 0.2
@@ -110,6 +110,24 @@ public enum NotebookCoverPage {
         notebook.insert(coverPage, at: 0)
         guard let coveredData = notebook.dataRepresentation() else { throw MyPaperTemplateError.notDrawn }
         return coveredData
+    }
+
+    /// `notebookData` with a cover of the Templates folder as its first page: the first page of `coverPageData` scaled to
+    /// fill the size of the notebook's first page and centred, its overflow cut off, drawn as vectors (nothing is turned
+    /// into a bitmap). The notebook's name is not written on it: the cover is used as it is designed.
+    public static func prepending(coverPageData: Data, to notebookData: Data) throws -> Data {
+        guard let notebook = PDFDocument(data: notebookData), let firstPage = notebook.page(at: 0) else { throw MyPaperTemplateError.notAPDF }
+        let filledData = try pageData(filling: firstPage.bounds(for: .mediaBox).size, withPageOf: coverPageData)
+        guard let cover = PDFDocument(data: filledData), let coverPage = cover.page(at: 0) else { throw MyPaperTemplateError.notDrawn }
+        notebook.insert(coverPage, at: 0)
+        guard let coveredData = notebook.dataRepresentation() else { throw MyPaperTemplateError.notDrawn }
+        return coveredData
+    }
+
+    /// A one-page PDF of `pageSize` points filled by the first page of `sourcePageData` as it is shown (its rotation
+    /// applied), scaled to cover the page and centred.
+    static func pageData(filling pageSize: CGSize, withPageOf sourcePageData: Data) throws -> Data {
+        try PDFPaperChange.pageData(filling: CGRect(origin: .zero, size: pageSize), withPageOf: sourcePageData)
     }
 
     /// The cover drawn small, for the sheet's first-page picture.

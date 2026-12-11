@@ -5,8 +5,8 @@
  * Description: The Guide's words for organizing a vault: folders, links, search, the command palette and bookmarks.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.11
- * Date: 04/12/2026
+ * Version: 0.12
+ * Date: 11/12/2026
  */
 
 import Foundation
@@ -161,6 +161,8 @@ enum GuideOrganizingCopy {
             GuideStep(forPlatform(touch: "In a note, choose **More** › **Insert** › **Template…** and pick one. It goes in at the cursor.",
                                   mac: "In a note, choose **Insert** › **Template…** in the toolbar, or Edit › **Insert Template…**, and pick " +
                                        "one. It goes in at the cursor.")),
+            GuideStep("Start a note from one with **New** › **Note from Template**, and keep a note as a template with its **More** › " +
+                      "**File** › **Save as Template…**. A folder inside the templates folder is a group in both lists."),
             GuideStep(forPlatform(touch: "For today's note, choose **New** › **Today's Daily Note**. It opens the note, or makes it first.",
                                   mac: "For today's note, open the menu of the **New Note** button › **Today's Daily Note**, or Go › **Today's " +
                                        "Daily Note**.")),

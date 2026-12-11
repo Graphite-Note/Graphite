@@ -2,10 +2,11 @@
  * File: NotebookPaperGalleryView.swift
  * ------------------------------------
  * Layer: UI
- * Description: Every paper as a picture, in sections; a tap chooses the paper, the dots under a picture its paper colour.
+ * Description: The New Notebook sheet's covers and papers as pictures: the covers of the Templates folder, the built-in
+ *              papers in sections, and the paper of the Templates folder in its groups.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 11/12/2026
  */
 
@@ -13,19 +14,30 @@ import SwiftUI
 import GraphiteCore
 import GraphiteApple
 
-/// Every paper as a picture, in sections, as Goodnotes' "Paper Templates" shows them. A
-/// tap chooses the paper; the dots under a picture choose its paper color.
+/// Every cover of the Templates folder and every paper as a picture, in sections, as Goodnotes' "Paper Templates" shows
+/// them. A tap chooses the paper; the dots under a picture choose its paper color.
 struct NotebookPaperGalleryView: View {
     @Binding var options: NewNotebookOptions
     let pictures: NotebookPaperPictures
+    /// Change Template shows only paper.
+    var showsCovers = true
     @Environment(\.displayScale) private var displayScale
-    @Environment(MyTemplatesModel.self) private var myTemplates: MyTemplatesModel?
+    @Environment(TemplateLibraryModel.self) private var templateLibrary: TemplateLibraryModel?
 
     private static let pictureWidthPoints: CGFloat = 112
     private let columns = [GridItem(.adaptive(minimum: pictureWidthPoints, maximum: 160), spacing: 20, alignment: .top)]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
+            if showsCovers, let templateLibrary {
+                Text("Covers")
+                    .font(.title2.weight(.semibold))
+                NotebookTemplateLibrarySection(kind: .cover, model: templateLibrary, chosenPath: chosenCoverPath) { template in
+                    options.cover = .template(template.path)
+                } chosenTemplateLeft: {
+                    options.cover = nil
+                }
+            }
             Text("Paper Templates")
                 .font(.title2.weight(.semibold))
             ForEach(NotebookPaperSection.allCases) { section in
@@ -37,13 +49,24 @@ struct NotebookPaperGalleryView: View {
                     }
                 }
             }
-            if let myTemplates { NotebookMyTemplatesSection(options: $options, model: myTemplates) }
+            if let templateLibrary {
+                NotebookTemplateLibrarySection(kind: .paper, model: templateLibrary, chosenPath: options.paperTemplatePath) { template in
+                    options.choose(paperTemplate: template.path)
+                } chosenTemplateLeft: {
+                    options.choose(options.paperChoice)
+                }
+            }
         }
     }
 
-    /// Whether a built-in paper is the chosen one: not while one of the person's own templates is.
+    private var chosenCoverPath: VaultPath? {
+        if case .template(let path)? = options.cover { return path }
+        return nil
+    }
+
+    /// Whether a built-in paper is the chosen one: not while a paper of the Templates folder is.
     private func isChosen(_ choice: NotebookPaperChoice) -> Bool {
-        options.myTemplateFileName == nil && options.paperChoice == choice
+        options.paperTemplatePath == nil && options.paperChoice == choice
     }
 
     private func tile(for choice: NotebookPaperChoice) -> some View {
