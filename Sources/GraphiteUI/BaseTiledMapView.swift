@@ -6,7 +6,7 @@
  *              view that reports its layout, and MapKit's own location control.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 11/12/2026
  */
 
@@ -86,16 +86,29 @@ private struct TileResultHandler: @unchecked Sendable {
     func callAsFunction(_ tileData: Data?, _ error: (any Error)?) { handler(tileData, error) }
 }
 
-/// One marker of a map with custom tiles.
+/// One marker of a map with custom tiles: one note, or the notes at one place, which its card pages through.
 final class BaseMapMarkerAnnotation: NSObject, MKAnnotation {
-    let path: VaultPath
+    /// The notes at the marker's place, in the base's order; the first one's pin is drawn.
+    let memberPaths: [VaultPath]
     let coordinate: CLLocationCoordinate2D
     let title: String?
+    var path: VaultPath { memberPaths[0] }
 
-    init(path: VaultPath, coordinate: CLLocationCoordinate2D, title: String) {
-        self.path = path
+    init(memberPaths: [VaultPath], coordinate: CLLocationCoordinate2D, title: String) {
+        precondition(!memberPaths.isEmpty, "A marker stands for at least one note.")
+        self.memberPaths = memberPaths
         self.coordinate = coordinate
         self.title = title
+    }
+
+    convenience init(path: VaultPath, coordinate: CLLocationCoordinate2D, title: String) {
+        self.init(memberPaths: [path], coordinate: coordinate, title: title)
+    }
+
+    /// Whether the selected note is one of the marker's: the card's page may be any of them.
+    func stands(for selectedPath: VaultPath?) -> Bool {
+        guard let selectedPath else { return false }
+        return memberPaths.contains(selectedPath)
     }
 }
 
@@ -267,7 +280,8 @@ struct BaseTiledMapView {
     final class Coordinator: NSObject, MKMapViewDelegate {
         var parent: BaseTiledMapView
         var shownTemplates: [BaseMapTileTemplate] = []
-        var shownAnnotationPaths: [VaultPath] = []
+        /// The notes of each marker shown, so a note joining or leaving a place draws its markers again.
+        var shownAnnotationPaths: [[VaultPath]] = []
         var shownMarkerLook: Int?
         var placedCameraConfiguration: AnyHashable?
         var placedCameraLayout: Int?
@@ -288,20 +302,20 @@ struct BaseTiledMapView {
             let annotationView = mapView.dequeueReusableAnnotationView(withIdentifier: reuseIdentifier) ?? MKAnnotationView(annotation: marker, reuseIdentifier: reuseIdentifier)
             annotationView.annotation = marker
             annotationView.canShowCallout = false
-            setPin(of: annotationView, for: marker, isSelected: parent.selectedPath == marker.path)
+            setPin(of: annotationView, for: marker, isSelected: marker.stands(for: parent.selectedPath))
             return annotationView
         }
 
         func mapView(_ mapView: MKMapView, didSelect annotationView: MKAnnotationView) {
             guard let marker = annotationView.annotation as? BaseMapMarkerAnnotation else { return }
             setPin(of: annotationView, for: marker, isSelected: true)
-            if parent.selectedPath != marker.path { parent.selectedPath = marker.path }
+            if !marker.stands(for: parent.selectedPath) { parent.selectedPath = marker.path }
         }
 
         func mapView(_ mapView: MKMapView, didDeselect annotationView: MKAnnotationView) {
             guard let marker = annotationView.annotation as? BaseMapMarkerAnnotation else { return }
             setPin(of: annotationView, for: marker, isSelected: false)
-            if parent.selectedPath == marker.path { parent.selectedPath = nil }
+            if marker.stands(for: parent.selectedPath) { parent.selectedPath = nil }
         }
 
         func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) {
@@ -356,25 +370,28 @@ struct BaseTiledMapView {
             }
             coordinator.shownTemplates = tileTemplates
         }
-        if coordinator.shownAnnotationPaths != annotations.map(\.path) {
+        if coordinator.shownAnnotationPaths != annotations.map(\.memberPaths) {
             mapView.removeAnnotations(MapUserTracking.annotationsBesidesThePerson(on: mapView))
             mapView.addAnnotations(annotations)
-            coordinator.shownAnnotationPaths = annotations.map(\.path)
+            coordinator.shownAnnotationPaths = annotations.map(\.memberPaths)
         } else if coordinator.shownMarkerLook != markerLookSignature {
             // An icon or a colour changed, such as one chosen on this map: the markers stay, their pins are drawn again.
             for case let marker as BaseMapMarkerAnnotation in mapView.annotations {
                 guard let annotationView = mapView.view(for: marker) else { continue }
-                coordinator.setPin(of: annotationView, for: marker, isSelected: selectedPath == marker.path)
+                coordinator.setPin(of: annotationView, for: marker, isSelected: marker.stands(for: selectedPath))
             }
         }
         coordinator.shownMarkerLook = markerLookSignature
         mapView.cameraZoomRange = MKMapView.CameraZoomRange(minCenterCoordinateDistance: cameraDistances.lowerBound,
                                                             maxCenterCoordinateDistance: cameraDistances.upperBound)
         // The markers on the map were made by an earlier update, so they are found by file.
-        let isSelectionShown = mapView.selectedAnnotations.contains { annotation in (annotation as? BaseMapMarkerAnnotation)?.path == selectedPath }
+        func standsForTheSelection(_ annotation: any MKAnnotation) -> Bool {
+            (annotation as? BaseMapMarkerAnnotation)?.stands(for: selectedPath) == true
+        }
+        let isSelectionShown = mapView.selectedAnnotations.contains(where: standsForTheSelection)
         if !isSelectionShown {
             for annotation in mapView.selectedAnnotations { mapView.deselectAnnotation(annotation, animated: true) }
-            if let selectedMarker = mapView.annotations.first(where: { annotation in selectedPath != nil && (annotation as? BaseMapMarkerAnnotation)?.path == selectedPath }) {
+            if let selectedMarker = mapView.annotations.first(where: standsForTheSelection) {
                 mapView.selectAnnotation(selectedMarker, animated: true)
             }
         }

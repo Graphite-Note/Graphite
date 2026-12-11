@@ -4,6 +4,15 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-11.
 
+## Notes at one place on a map: 2026-12-11
+
+[iPhone-UX-todo.md](iPhone-UX-todo.md) section 22, third item (issue #369). Notes within 10 m of each other are one pin with their count on a base's map (Apple's and tiled), and its card pages through them; on the vault's and the sidebar's maps a group that no zoom parts opens the place's card instead of zooming, and the open note groups with the notes at its own place.
+
+- **Package tests, passing on the Mac:** `MapPlaceGroupingTests` (7), `UiMapPlaceGroupsTests` (7), with `UiMapNoteIconsTests` (10) and `UiBasesMapTilesTests` (5) still passing. The full Mac package suite (6,336 tests, 1 failure: `MenuItemLabelTests`' timing check, missed under a load average near 40 and passing when run again; Read Aloud, speech, dictation, audio, video, recording and voice left out, no audio during the run) ran on the work before its last move of code between files, after which the map, base map and camera tests (71) passed again.
+- **Checked by hand** in an iPhone 17 Pro and an iPad Pro 11-inch simulator with a made-up vault of three notes at one bakery, a library and a lake walk: the base map's pin with 3 and its card paged by a swipe and the arrows, the sidebar's Map panel with the open note's pin showing 3 and its card, and the iPad base map's card turned by drags. The Mac's card was drawn in a test window, light and dark.
+- **Not checked by hand:** the phone's vault map screen, the Mac app, a real device.
+- **Builds and gates:** the iOS simulator build, rules, imports, sizes and test registration.
+
 ## A note's icon on the map: 2026-12-11
 
 [Map-view-todo.md](Map-view-todo.md) section 2 (issue #371). The vault's, the sidebar's and a base's maps draw each note's own icon in its marker; a base's `markerIcon` reads Lucide, Iconize and SF Symbol names and emoji; Icon… on a base map's marker card, and in a marker's long-press or right-click menu on the vault's and the sidebar's maps, opens the icon picker and writes the note. The picker offers 236 symbols, each paired with the Lucide icon Obsidian draws, in twelve groups with a search field.
