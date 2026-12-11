@@ -5,8 +5,8 @@
  * Description: Moment date formats, and the variables and templates that use them.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 01/11/2026
+ * Version: 0.4
+ * Date: 11/12/2026
  */
 
 import XCTest
@@ -212,5 +212,19 @@ final class TemplateTests: XCTestCase {
         XCTAssertEqual(edit.replacement, "- [ ] Review\n")
         let empty = TemplateInsertion.edit(inserting: "---\ntype: daily\n---\n# Today\n", into: "", at: NSRange(location: 0, length: 0))
         XCTAssertEqual(applying(empty, to: ""), "---\ntype: daily\n---\n# Today\n")
+    }
+
+    /// A note made from a template on a phone opened scrolled to the cursor at the template's end, Properties under the top
+    /// bar (second persona review, 2026-12-11): the cursor goes to the start of the text, past the properties.
+    func testANoteMadeFromATemplateHasItsCursorAtTheStartOfItsText() {
+        let edit = TemplateInsertion.edit(inserting: "---\ntype: recipe\n---\n# Pancakes\n## Steps\n1. \n", into: "", at: NSRange(location: 0, length: 0))
+        let placed = TemplateInsertion.placingCursorAtTextStart(edit, in: "")
+        XCTAssertEqual(placed.range, edit.range)
+        XCTAssertEqual(placed.replacement, edit.replacement)
+        let text = (("" as NSString).replacingCharacters(in: edit.range, with: edit.replacement)) as NSString
+        XCTAssertEqual(text.substring(from: placed.selectionAfter.location), "# Pancakes\n## Steps\n1. \n")
+        XCTAssertEqual(placed.selectionAfter.length, 0)
+        let plain = TemplateInsertion.placingCursorAtTextStart(TemplateInsertion.edit(inserting: "Notes\n", into: "", at: NSRange(location: 0, length: 0)), in: "")
+        XCTAssertEqual(plain.selectionAfter, NSRange(location: 0, length: 0), "Without properties the text starts the note.")
     }
 }

@@ -4,11 +4,11 @@
  * Layer: Tests
  * Description: The choices behind the persona review's fixes (Docs/Persona-review-fixes-todo.md): names that wrap at the
  *              accessibility text sizes, the iPad's folded properties and hidden `.md`, and a phone's canvas opening
- *              where its text can be read.
+ *              where its text can be read, and a finger that draws on a phone.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 05/12/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 import XCTest
@@ -27,6 +27,14 @@ final class DeviceViewDefaultsTests: XCTestCase {
         for size in [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5] {
             XCTAssertEqual(Row.nameLineLimit(at: size), 3, "\(size): the name wraps")
         }
+    }
+
+    /// A finger stroke on a new drawing scrolled the iPhone's page and drew nothing: Draw with Finger was off on every
+    /// device, and an iPhone has no Pencil (second persona review, 2026-12-11).
+    func testAFingerDrawsByDefaultOnlyOnThePhone() {
+        XCTAssertTrue(SettingsDevice.phone.drawsWithFingerByDefault)
+        XCTAssertFalse(SettingsDevice.pad.drawsWithFingerByDefault)
+        XCTAssertFalse(SettingsDevice.mac.drawsWithFingerByDefault)
     }
 
     /// The iPad's open panel took about a quarter of the screen above every note's text.

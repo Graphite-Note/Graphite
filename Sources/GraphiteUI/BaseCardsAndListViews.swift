@@ -5,8 +5,8 @@
  * Description: The cards and list views of a base.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 04/12/2026
+ * Version: 0.9
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -18,6 +18,9 @@ import GraphiteCore
 struct BaseCardGridMetrics: Equatable {
     /// The narrowest card that still shows its cover and a two-line title.
     static let minimumCardWidth: CGFloat = 140
+    /// The narrowest card at the accessibility text sizes: two cards on a phone cut "Mushroom risotto" to "Mush-room…"
+    /// (second persona review, 2026-12-11), so a phone shows one card a row there and an iPad two or more.
+    static let minimumCardWidthAtAccessibilitySizes: CGFloat = 280
     /// Narrower views get the compact margins, gaps and type.
     static let compactWidthThreshold: CGFloat = 600
     /// Smaller card sizes are raised to this, which keeps the column count finite.
@@ -36,17 +39,21 @@ struct BaseCardGridMetrics: Equatable {
     ///   - isPrinted: On paper the count is rounded to the nearest, cards a little narrower
     ///     than their size (never under `minimumCardWidth`) rather than a few stretched ones,
     ///     so a page holds more of them.
-    init(availableWidth: CGFloat, preferredCardWidth: CGFloat, isPrinted: Bool = false) {
+    ///   - isAccessibilityTextSize: The text is at one of the accessibility sizes: cards are at least
+    ///     `minimumCardWidthAtAccessibilitySizes` wide.
+    init(availableWidth: CGFloat, preferredCardWidth: CGFloat, isPrinted: Bool = false, isAccessibilityTextSize: Bool = false) {
         isCompact = availableWidth < Self.compactWidthThreshold
         spacing = isCompact ? 12 : 16
         padding = isCompact ? 12 : 16
         let contentWidth = availableWidth.isFinite ? availableWidth - 2 * padding : 0
-        let cardWidth = preferredCardWidth.isFinite ? max(preferredCardWidth, Self.smallestPreferredCardWidth) : Self.smallestPreferredCardWidth
+        let minimumWidth = isAccessibilityTextSize ? Self.minimumCardWidthAtAccessibilitySizes : Self.minimumCardWidth
+        let smallestWidth = isAccessibilityTextSize ? minimumWidth : Self.smallestPreferredCardWidth
+        let cardWidth = preferredCardWidth.isFinite ? max(preferredCardWidth, smallestWidth) : smallestWidth
         let exactCount = (contentWidth + spacing) / (cardWidth + spacing)
-        let widestCount = max(1, Int(((contentWidth + spacing) / (Self.minimumCardWidth + spacing)).rounded(.down)))
+        let widestCount = max(1, Int(((contentWidth + spacing) / (minimumWidth + spacing)).rounded(.down)))
         let fittingCount = isPrinted ? min(max(1, Int(exactCount.rounded())), widestCount)
                                      : max(1, Int(exactCount.rounded(.down)))
-        columnCount = fittingCount < 2 && contentWidth >= 2 * Self.minimumCardWidth + spacing ? 2 : fittingCount
+        columnCount = fittingCount < 2 && contentWidth >= 2 * minimumWidth + spacing ? 2 : fittingCount
     }
 }
 
@@ -59,13 +66,17 @@ struct BaseCardsView: View {
     @Environment(\.basesScrollVertically) private var scrollsVertically
     @Environment(\.baseRowLimit) private var rowLimit
     @Environment(\.readingIsPrinted) private var isPrinted
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// The view's width, nil until it is first laid out.
     @State private var availableWidth: CGFloat?
 
     private var options: BaseCardsOptions { result.view.cards }
     private var cardWidth: CGFloat { options.cardSize.map { size in CGFloat(size) } ?? Self.defaultCardWidth }
     private var metrics: BaseCardGridMetrics? {
-        availableWidth.map { width in BaseCardGridMetrics(availableWidth: width, preferredCardWidth: cardWidth, isPrinted: isPrinted) }
+        availableWidth.map { width in
+            BaseCardGridMetrics(availableWidth: width, preferredCardWidth: cardWidth, isPrinted: isPrinted,
+                                isAccessibilityTextSize: !isPrinted && dynamicTypeSize.isAccessibilitySize)
+        }
     }
 
     var body: some View {

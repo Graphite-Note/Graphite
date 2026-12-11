@@ -194,6 +194,23 @@ The embed's poster has Play in the middle and a bar: the name, the state, Downlo
   squeeze), the width popover closing on release (synthesized touches do not move a SwiftUI slider), the freeze reported
   after a size change (not reproduced), and a dropped section checked on a device.
 
+## Persona review fixes, second review: 2026-12-11
+
+[Persona-review-fixes-todo.md](Persona-review-fixes-todo.md) sections 7 to 13 (issues #391 to #397). A new note's title kept whole on Return (`InlineTitleEditor` types without corrections), a finger drawing by default on the iPhone (`SettingsDevice.drawsWithFingerByDefault`), the iPhone Links panel's tabs by title alone when they do not fit (`NoteLinksInspectorPhone`), the accessibility text sizes in the file list (`FileTreeRowLabel.rowAlignment(at:)`, `rowVerticalPadding(at:)`), a base's gallery (`BaseCardGridMetrics`) and the iPad's tab bar (`TabBar`, `TabBarDocumentControls`), the vault's name in the iPad sidebar (`PhoneVaultTitleButton.maximumNameWidthInPadSidebar(barWidth:)`), search snippets as text on the iPhone and the iPad (`ReadableExcerpt`), and a note made from a template opening at its top (`NativeMarkdownEditor` for text that fills an empty note, `TemplateInsertion.placingCursorAtTextStart`).
+
+- **Package tests, passing on the Mac:** `ReadableExcerptTests`, `TemplateTests`, `DeviceViewDefaultsTests`,
+  `UiBasesCardGridTests`, `PhoneWelcomeAndHomeTests`, with the other template, search-match and find classes of the
+  package (filtered run; Read Aloud, speech, dictation and audio left out). The full package suite was not run for
+  this change.
+- **Hosted test:** `InlineTitleKeyboardHostedTests` (the title's keyboard: no corrections, a capital first).
+- **Checked in the simulators (iOS 27.2):** on an iPhone 17 Pro, a two-word title kept on Return, finger strokes in a
+  new drawing and on a PDF, the Links panel's tabs, "pancake" in Find Note's search, the Recipe and Lecture templates
+  opening at their top, and at the largest text size in dark the file list, Settings and Recipes.base. On an iPad Air
+  11", the vault's name in portrait and landscape, the sidebar's search, and the tab bar at the largest size in dark and
+  the default size in light.
+- **Not established:** a real iPhone's keyboard on the title (section 14, #401), the one opening in ten of a template note that still came scrolled (#401), a test of the template note's scroll place
+  or of the Links panel's row width, and New from Template on the iPad, which main does not offer.
+
 ## Persona review fixes: 2026-12-05
 
 [Persona-review-fixes-todo.md](Persona-review-fixes-todo.md) (issues #338 to #343). Six problems that several of ten persona reviewers shared on the iPhone and the iPad: the note's text showing through the phone's bottom bar (the soft bottom edge set by `MarkdownTextView.bottomEdgeStyle(on:)` and `MarkdownPreview`, rendered blocks under it through `addRenderedBlockView`), file names cut at the accessibility text sizes (`FileTreeRowLabel.nameLineLimit(at:)`), Delete beside Move in the phone's note menu (`PhoneNoteMenuLayout`), `.md` on the iPad (`GraphitePreferences.showsFileExtensionsByDefault(on:)`), a phone's canvas opening on blank cards (`CanvasViewport.opening`), and the iPad's open Properties (`PropertiesPanel.startsFoldedWhileEditing(on:)`).

@@ -71,7 +71,7 @@ struct PresentedSlide: View {
     /// Where controls are drawn over the slide, in global coordinates: their touches are not the slide's.
     var controlRegions: [CGRect] = []
     #if canImport(UIKit)
-    @AppStorage(PDFAnnotationPreferenceKey.drawsWithFinger) private var drawsWithFinger = false
+    @AppStorage(PDFAnnotationPreferenceKey.drawsWithFinger) private var drawsWithFinger = SettingsDevice.current.drawsWithFingerByDefault
     #endif
 
     var body: some View {

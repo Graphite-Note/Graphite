@@ -6,8 +6,8 @@
  *              labelled tabs (Outline, Backlinks, Links, Tags, Footnotes, Graph, Map) instead of a row of bare icons.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 10/12/2026
+ * Version: 0.3
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -43,8 +43,11 @@ enum NoteLinksInspectorTabsReveal {
     }
 }
 
-/// The panels as a row of labelled tabs that scrolls sideways and fades out at each end that has more tabs beyond it (before
-/// Done on the right, at the screen's edge on the left once scrolled), the chosen one tinted and always whole.
+/// The panels as a row of labelled tabs, the chosen one tinted and always whole. The tabs stand whole beside Done when they
+/// fit, with their symbols or, if only that makes them fit, without. More tabs than fit scroll sideways, titles only, and
+/// fade out at each end that has more beyond it (before Done on the right, at the screen's edge on the left once
+/// scrolled): with their symbols the third tab, Links, faded out under Done and was read as cut off; without them Outline,
+/// Backlinks and Links stand whole on an iPhone and the fade falls on Tags (second persona review, 2026-12-11).
 struct NoteLinksInspectorPhoneTabs: View {
     let panels: [NoteLinksInspector.InspectorPanel]
     @Binding var selection: NoteLinksInspector.InspectorPanel
@@ -59,33 +62,10 @@ struct NoteLinksInspectorPhoneTabs: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            ScrollViewReader { scrollProxy in
-                ScrollView(.horizontal) {
-                    HStack(spacing: 6) {
-                        ForEach(panels) { panel in tab(panel).id(panel) }
-                    }
-                    // Scrolled to its end, the last tab stops clear of the fade.
-                    .padding(.leading, 10)
-                    .padding(.trailing, Self.fadeWidth)
-                    .coordinateSpace(.named(Self.contentSpace))
-                }
-                .scrollIndicators(.hidden)
-                .onScrollGeometryChange(for: CGFloat.self) { scroll in scroll.contentOffset.x } action: { _, offset in scrollOffset = offset }
-                .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.width } action: { width in viewportWidth = width }
-                // The tabs fade out instead of being cut at an edge, so a tab half shown reads as more to scroll to, not as a tab
-                // under Done or off the screen.
-                .mask {
-                    HStack(spacing: 0) {
-                        LinearGradient(colors: [scrollOffset > 1 ? .clear : .black, .black], startPoint: .leading, endPoint: .trailing)
-                            .frame(width: Self.fadeWidth)
-                        Color.black
-                        LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: Self.fadeWidth)
-                    }
-                }
-                // The chosen tab is whole when the sheet opens and when another is chosen.
-                .onChange(of: selection) { revealSelection(with: scrollProxy) }
-                .onChange(of: tabFrames) { revealSelection(with: scrollProxy) }
-                .onChange(of: viewportWidth) { revealSelection(with: scrollProxy) }
+            ViewThatFits(in: .horizontal) {
+                wholeTabs(showsSymbols: true)
+                wholeTabs(showsSymbols: false)
+                scrollingTabs
             }
             Button("Done", action: done)
                 .fontWeight(.semibold)
@@ -103,6 +83,48 @@ struct NoteLinksInspectorPhoneTabs: View {
         .sensoryFeedback(HapticMoment.selection.sensoryFeedback, trigger: selection)
     }
 
+    /// Every tab whole in one row that does not scroll, as wide as its tabs.
+    private func wholeTabs(showsSymbols: Bool) -> some View {
+        HStack(spacing: 6) {
+            ForEach(panels) { panel in tab(panel, showsSymbol: showsSymbols, reportsFrame: false) }
+        }
+        .padding(.leading, 10)
+        .fixedSize()
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The tabs in a row that scrolls, for more than fit.
+    private var scrollingTabs: some View {
+        ScrollViewReader { scrollProxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    ForEach(panels) { panel in tab(panel, showsSymbol: false, reportsFrame: true).id(panel) }
+                }
+                // Scrolled to its end, the last tab stops clear of the fade.
+                .padding(.leading, 10)
+                .padding(.trailing, Self.fadeWidth)
+                .coordinateSpace(.named(Self.contentSpace))
+            }
+            .scrollIndicators(.hidden)
+            .onScrollGeometryChange(for: CGFloat.self) { scroll in scroll.contentOffset.x } action: { _, offset in scrollOffset = offset }
+            .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.width } action: { width in viewportWidth = width }
+            // The tabs fade out instead of being cut at an edge, so a tab half shown reads as more to scroll to, not as a tab
+            // under Done or off the screen.
+            .mask {
+                HStack(spacing: 0) {
+                    LinearGradient(colors: [scrollOffset > 1 ? .clear : .black, .black], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: Self.fadeWidth)
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: Self.fadeWidth)
+                }
+            }
+            // The chosen tab is whole when the sheet opens and when another is chosen.
+            .onChange(of: selection) { revealSelection(with: scrollProxy) }
+            .onChange(of: tabFrames) { revealSelection(with: scrollProxy) }
+            .onChange(of: viewportWidth) { revealSelection(with: scrollProxy) }
+        }
+    }
+
     private func revealSelection(with scrollProxy: ScrollViewProxy) {
         guard let selectedTabFrame = tabFrames[selection],
               NoteLinksInspectorTabsReveal.needsScroll(tabFrame: selectedTabFrame, offset: scrollOffset, viewportWidth: viewportWidth,
@@ -110,12 +132,13 @@ struct NoteLinksInspectorPhoneTabs: View {
         withAnimation(GraphiteMotion.animation(for: .control)) { scrollProxy.scrollTo(selection, anchor: .center) }
     }
 
-    private func tab(_ panel: NoteLinksInspector.InspectorPanel) -> some View {
+    private func tab(_ panel: NoteLinksInspector.InspectorPanel, showsSymbol: Bool, reportsFrame: Bool) -> some View {
         let isSelected = panel == selection
         return Button {
             withAnimation(GraphiteMotion.animation(for: .control)) { selection = panel }
         } label: {
             Label(panel.tabTitle, systemImage: panel.plugin.systemImage)
+                .labelStyle(TabLabelStyle(showsSymbol: showsSymbol))
                 .font(.subheadline.weight(isSelected ? .semibold : .regular))
                 .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
                 .padding(.horizontal, 12)
@@ -125,11 +148,24 @@ struct NoteLinksInspectorPhoneTabs: View {
         }
         .buttonStyle(.plain)
         .onGeometryChange(for: CGRect.self) { geometry in geometry.frame(in: .named(Self.contentSpace)) } action: { frame in
-            tabFrames[panel] = frame
+            if reportsFrame { tabFrames[panel] = frame }
         }
         .accessibilityShowsLargeContentViewer { Label(panel.tabTitle, systemImage: panel.plugin.systemImage) }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("linksTab-" + panel.rawValue)
+    }
+}
+
+/// A tab's title with its symbol, or its title alone where the symbols would make the tabs too wide to stand whole.
+private struct TabLabelStyle: LabelStyle {
+    let showsSymbol: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        if showsSymbol {
+            HStack(spacing: 6) { configuration.icon; configuration.title }
+        } else {
+            configuration.title
+        }
     }
 }
 

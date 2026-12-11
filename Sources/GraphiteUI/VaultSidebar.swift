@@ -6,7 +6,7 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.66
+ * Version: 0.67
  * Date: 11/12/2026
  */
 
@@ -194,7 +194,7 @@ struct VaultSidebar: View {
         .navigationBarTitleDisplayMode(isCompactWidth ? .inline : .automatic)
         // The bar's own title stayed behind that button as a 1-point text VoiceOver could land on, a second
         // "Graphite Guide" after the button's (accessibility check, 2026-12-04); the title still names the window.
-        .toolbar(removing: isPhoneList ? .title : nil)
+        .toolbar(removing: isCompactWidth ? .title : nil)
         .background { if isPhoneList { phoneNewItemPicker } }
         #endif
         .task(id: "\(panel.rawValue)-\(panel.reloadVersion(indexVersion: workspace.indexVersion, structureVersion: workspace.structureVersion))-\(workspace.propertyTypesVersion)-\(showsNestedTags)-\(workspace.currentVaultIdentifier?.uuidString ?? "")") {
@@ -263,7 +263,7 @@ struct VaultSidebar: View {
                 .tint(.primary)
             }
             PhoneVaultTitleToolbarItems(isEnabled: isCompactWidth, vaultName: workspace.store == nil ? nil : workspace.title, barWidth: phoneBarWidth,
-                                        trailingButtonCount: phoneBarTrailingButtonCount) {
+                                        trailingButtonCount: phoneBarTrailingButtonCount, isPadSidebar: !isPhoneList) {
                 VaultSwitcherMenuItems(workspace: workspace) { showsVaultManager = true }
             }
             // A phone's search field at the bottom, with New Note beside it as on the note's bar.
@@ -725,8 +725,15 @@ private struct SearchResultRow: View {
         .padding(.vertical, 2)
     }
 
+    /// On the iPad and the iPhone the line reads as text, as the phone's backlinks do (`readableExcerpt`): its Markdown,
+    /// a property's quotes and a picture's size showed around the match (second persona review, 2026-12-11). The Mac
+    /// shows the line as written, as Obsidian's search does.
     private func highlightedExcerpt(_ match: SearchMatch) -> AttributedString {
+        #if canImport(UIKit)
+        match.readableExcerpt().highlightedExcerpt(accent: accent)
+        #else
         match.highlightedExcerpt(accent: accent)
+        #endif
     }
 }
 
@@ -899,7 +906,7 @@ private struct VaultEntryRow: View, Equatable {
                     .foregroundStyle(isDropTargeted ? AnyShapeStyle(accent) : AnyShapeStyle(GraphiteChrome.explanatoryText))
                     .rotationEffect(.degrees(isExpanded.wrappedValue ? 90 : 0))
             } title: {
-                HStack(spacing: 8) {
+                HStack(alignment: FileTreeRowLabel<EmptyView, EmptyView>.rowAlignment(at: dynamicTypeSize), spacing: 8) {
                     if isCompactList { FileTreeRowIcon(symbol: entry.listSymbol, isFolder: true) }
                     title(entry.path.name).lineLimit(FileTreeRowLabel<EmptyView, EmptyView>.nameLineLimit(at: dynamicTypeSize))
                 }
@@ -1006,8 +1013,22 @@ struct FileTreeRowLabel<Marker: View, Title: View>: View {
         dynamicTypeSize.isAccessibilitySize ? 3 : 1
     }
 
+    /// How a row's chevron, icon and name line up. At the accessibility sizes, where a name wraps, on the name's first line:
+    /// centred, the icons stood between the lines of a wrapped name (second persona review, 2026-12-11).
+    static func rowAlignment(at dynamicTypeSize: DynamicTypeSize) -> VerticalAlignment {
+        dynamicTypeSize.isAccessibilitySize ? .firstTextBaseline : .center
+    }
+
+    /// The room above and below a row's name. At the accessibility sizes the rows of wrapped names ran together with no space
+    /// between one name's last line and the next one's first (second persona review, 2026-12-11).
+    static func rowVerticalPadding(at dynamicTypeSize: DynamicTypeSize) -> CGFloat {
+        dynamicTypeSize.isAccessibilitySize ? 8 : 0
+    }
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(alignment: Self.rowAlignment(at: dynamicTypeSize), spacing: 4) {
             // Decoration: a folder's chevron, left alone, was read by its symbol's default name, "Forward"; the folder's row
             // says whether it is open (`FolderRowAccessibility`).
             marker.frame(width: Self.markerWidth).accessibilityHidden(true)
@@ -1016,6 +1037,7 @@ struct FileTreeRowLabel<Marker: View, Title: View>: View {
             Spacer(minLength: 0)
         }
         .padding(.leading, CGFloat(depth) * Self.indentWidth)
+        .padding(.vertical, Self.rowVerticalPadding(at: dynamicTypeSize))
         .frame(maxWidth: .infinity, minHeight: FileTreeMetrics.rowHeight(for: horizontalSizeClass), alignment: .leading)
         .overlay(alignment: .leading) {
             // One faint line under each enclosing folder's chevron, as Obsidian draws them.

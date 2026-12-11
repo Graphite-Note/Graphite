@@ -6,8 +6,8 @@
  *              the matched words still marked.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 import Foundation
@@ -16,7 +16,9 @@ extension SearchMatch {
     /// The excerpt as a reader sees the line, as the phone's backlinks list draws it: `[[Recipes]]` reads "Recipes",
     /// `[[Recipes|my recipes]]` "my recipes", `[text](address)` "text", a table row's cells are set apart by a dot
     /// rather than pipes, and emphasis, code, highlight and strikethrough markers, list, quote and heading markers are
-    /// gone. A marked word inside a link marks the whole link text. Location and length in the note are unchanged.
+    /// gone. A picture's size (`![[Plate.png|360]]`) reads as the picture's name, and a property's quoted value
+    /// (`cover: "[[Plate.png]]"`) loses its quotes. A marked word inside a link marks the whole link text. Location and
+    /// length in the note are unchanged.
     public func readableExcerpt() -> SearchMatch {
         let edits = ReadableExcerptEdits.edits(in: excerpt as NSString)
         guard !edits.isEmpty else { return self }
@@ -44,6 +46,9 @@ struct ReadableExcerptEdit: Equatable {
 enum ReadableExcerptPattern: String, StaticPatternSet {
     /// An embed or wikilink, its target, then its alias.
     case wikiLink = #"!?\[\[([^\[\]|]+?)(?:\|([^\[\]]+?))?\]\]"#
+    /// The quotes around a property's whole value at the start of a line (`cover: "[[Plate.png]]"`).
+    case propertyValueOpeningQuote = #"(?<=^[\p{L}\p{N}_][\p{L}\p{N}_ -]{0,60}:[ \t]{1,4})"(?=[^"\n]*"[ \t]*$)"#
+    case propertyValueClosingQuote = #"(?<=^[\p{L}\p{N}_][\p{L}\p{N}_ -]{0,60}:[ \t]{1,4}"[^"\n]{0,500})"[ \t]*$"#
     /// A Markdown link or picture, its text.
     case markdownLink = #"!?\[([^\[\]]*)\]\([^()]*\)"#
     /// Line markers at the start: spaces, quote, heading, list and task markers.
@@ -62,17 +67,30 @@ enum ReadableExcerptEdits {
     /// Each pattern with the replacement for its match; a link's own `|` and `*` are the link's, not a table's or
     /// emphasis's, as the link claims them first.
     private static let passes: [(pattern: NSRegularExpression, replacement: @Sendable (NSTextCheckingResult, NSString) -> String)] = [
-        // The alias, else the target's name without its extension, with " > heading".
+        // The alias, else the target's name without its extension, with " > heading". An embed's alias that is only a
+        // size is no text to read: the picture's name is.
         (ReadableExcerptPattern.wikiLink.compiled(), { match, text in
-            if match.range(at: 2).location != NSNotFound { return text.substring(with: match.range(at: 2)) }
+            if match.range(at: 2).location != NSNotFound {
+                let alias = text.substring(with: match.range(at: 2))
+                let isEmbed = text.character(at: match.range.location) == UInt16(UInt8(ascii: "!"))
+                if !(isEmbed && isEmbedSize(alias)) { return alias }
+            }
             return wikiLinkText(text.substring(with: match.range(at: 1)))
         }),
+        (ReadableExcerptPattern.propertyValueOpeningQuote.compiled(), { _, _ in "" }),
+        (ReadableExcerptPattern.propertyValueClosingQuote.compiled(), { _, _ in "" }),
         (ReadableExcerptPattern.markdownLink.compiled(), { match, text in text.substring(with: match.range(at: 1)) }),
         (ReadableExcerptPattern.lineMarkers.compiled(), { _, _ in "" }),
         (ReadableExcerptPattern.tableEdgePipes.compiled(), { _, _ in "" }),
         (ReadableExcerptPattern.tableCellPipes.compiled(), { _, _ in "  ·  " }),
         (ReadableExcerptPattern.pairedMarkers.compiled(), { _, _ in "" }),
     ]
+
+    /// Whether an embed's alias is its width or its width and height (`360`, `360x200`), as Obsidian reads them.
+    private static func isEmbedSize(_ alias: String) -> Bool {
+        let parts = alias.trimmingCharacters(in: .whitespaces).split(separator: "x", maxSplits: 1, omittingEmptySubsequences: false)
+        return (1...2).contains(parts.count) && parts.allSatisfy { part in !part.isEmpty && part.allSatisfy(\.isASCII) && part.allSatisfy(\.isNumber) }
+    }
 
     private static func wikiLinkText(_ target: String) -> String {
         let parts = target.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)

@@ -1,3 +1,15 @@
+/**
+ * File: UiBasesCardGridTests.swift
+ * ---------------------------------
+ * Layer: Tests
+ * Description: How many columns of cards a base's gallery holds at a width, its margins, and one card a row on a phone
+ *              (two on an iPad) at the accessibility text sizes.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 11/12/2026
+ */
+
 import XCTest
 @testable import GraphiteUI
 
@@ -11,6 +23,15 @@ final class UiBasesCardGridTests: XCTestCase {
             XCTAssertTrue(metrics.isCompact)
             XCTAssertEqual(metrics.padding, 12)
         }
+    }
+
+    /// At the largest text size two cards a row on an iPhone cut "Mushroom risotto" to "Mush-room…" (second persona review,
+    /// 2026-12-11).
+    func testAtTheAccessibilityTextSizesAPhoneShowsOneCardARowAndAnIPadTwo() {
+        XCTAssertEqual(BaseCardGridMetrics(availableWidth: 402, preferredCardWidth: 220, isAccessibilityTextSize: true).columnCount, 1)
+        // An iPad Air 11-inch in portrait: 820 − 2 × 16 = 788; (788 + 16) / (280 + 16) = 2.7.
+        XCTAssertEqual(BaseCardGridMetrics(availableWidth: 820, preferredCardWidth: 220, isAccessibilityTextSize: true).columnCount, 2)
+        XCTAssertEqual(BaseCardGridMetrics(availableWidth: 820, preferredCardWidth: 220).columnCount, 3, "Unchanged at the other sizes.")
     }
 
     func testAWidthTooNarrowForTwoMinimumCardsShowsOne() {

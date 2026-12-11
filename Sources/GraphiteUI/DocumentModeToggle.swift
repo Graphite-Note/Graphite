@@ -8,8 +8,8 @@
  *              on a card.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 1.4
- * Date: 09/12/2026
+ * Version: 1.5
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -297,6 +297,9 @@ struct TabBarDocumentControls: View {
             buttons()
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
+                // The symbols' size of the tab bar's other buttons (`QuietIconButtonStyle`): in the body font Undo and
+                // Redo grew larger than them with the text size (second persona review, 2026-12-11).
+                .font(.system(size: 15))
                 .tint(.secondary)
             if let isWriting {
                 DocumentModeToggle(isWriting: isWriting, drawsOwnBackground: true, meaning: meaning)

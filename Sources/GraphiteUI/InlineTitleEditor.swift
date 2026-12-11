@@ -7,8 +7,8 @@
  *              the start of the note's text. A name that cannot be used is said under the title, never in an alert.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 02/12/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 #if canImport(UIKit)
@@ -61,6 +61,12 @@ final class InlineTitleEditor: UIView, UITextViewDelegate {
         field.smartDashesType = .no
         field.smartQuotesType = .no
         field.autocapitalizationType = .sentences
+        // A name is not corrected as it is typed. With corrections on, the keyboard took the whole selected-then-retyped
+        // title for one word and offered its first word as the correction, which Return accepted: "Shopping list" was
+        // saved as Shopping.md (second persona review, 2026-12-11). Files and Notes name things without corrections too.
+        field.autocorrectionType = .no
+        field.spellCheckingType = .no
+        field.inlinePredictionType = .no
         field.accessibilityLabel = "Note Name"
         field.accessibilityHint = "Renames the note"
         messageLabel.numberOfLines = 0

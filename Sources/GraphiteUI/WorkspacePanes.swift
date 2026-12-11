@@ -359,6 +359,10 @@ private struct TabBar: View {
                 .padding(.leading, 2).padding(.trailing, 8)
         }
         .frame(height: GraphiteChrome.barHeight)
+        // A bar of fixed height, kept to the largest standard text size as the phone's bars are, with the Large Content
+        // Viewer on a long press: at the accessibility sizes the tab's title grew past the bar and read "Start…", while the
+        // Undo and Redo arrows grew larger than the buttons beside them (second persona review, 2026-12-11).
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         // The page's own color, so the tabs read as the document's header rather than a
         // band of their own.
         .background(isDropTargeted ? AnyShapeStyle(accent.opacity(0.12)) : AnyShapeStyle(GraphiteChrome.barBackground))
@@ -390,11 +394,11 @@ private struct TabBar: View {
                             }
                             .draggable(TabTransfer(tab: tab, vaultIdentifier: workspace.currentVaultIdentifier), contentType: .graphiteTab,
                                        opening: tab.path.map { path in .showing(path, inVault: workspace.currentVaultIdentifier) }) {
-                                Label(workspace.title(ofTab: tab), systemImage: tab.path.map { path in DocumentKind(path: path).systemImage } ?? "doc")
-                                    .padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                                tabLabel(tab).padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
                             }
                             // A tab dropped on another goes before it.
                             .dropDestination(for: TabTransfer.self) { items, _ in moveDroppedTabs(items, to: position) }
+                            .accessibilityShowsLargeContentViewer { tabLabel(tab) }
                             .id(tab.id)
                     }
                 }
@@ -418,6 +422,11 @@ private struct TabBar: View {
                 scrollProxy.scrollTo(group.activeTabID)
             }
         }
+    }
+
+    /// The tab's title and its document's symbol: what a dragged tab shows, and the Large Content Viewer's.
+    private func tabLabel(_ tab: WorkspaceTab) -> some View {
+        Label(workspace.title(ofTab: tab), systemImage: tab.path.map { path in DocumentKind(path: path).systemImage } ?? "doc")
     }
 
     @discardableResult

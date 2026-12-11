@@ -5,8 +5,8 @@
  * Description: Template and Daily notes settings, and template variables written with Moment date formats.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 02/11/2026
+ * Version: 0.6
+ * Date: 11/12/2026
  */
 
 import Foundation
@@ -274,6 +274,16 @@ public enum TemplateInsertion {
         let replacement = newFrontmatter + between + body
         return MarkdownTextEdit(range: NSRange(location: 0, length: location + length), replacement: replacement,
                                 selectionAfter: NSRange(location: (replacement as NSString).length, length: 0))
+    }
+
+    /// `edit` with the cursor at the start of the note's text after it, past the frontmatter, for a note made from a
+    /// template: with the cursor at the template's end the editor scrolled to it, and a short template on a phone opened
+    /// with Properties under the top bar and the title off the screen (second persona review, 2026-12-11). The start of the
+    /// text is where Return in the title puts the cursor.
+    public static func placingCursorAtTextStart(_ edit: MarkdownTextEdit, in text: String) -> MarkdownTextEdit {
+        let editedText = (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement) as NSString
+        return MarkdownTextEdit(range: edit.range, replacement: edit.replacement,
+                                selectionAfter: NSRange(location: FrontmatterLocator.length(in: editedText), length: 0))
     }
 }
 

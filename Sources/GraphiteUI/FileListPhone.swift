@@ -7,7 +7,7 @@
  *              flow the list and the bottom bar share, and the list's bottom bar with its search field and New Note.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.7
  * Date: 11/12/2026
  */
 
@@ -200,6 +200,7 @@ struct FileTreeFileRowLabel<Name: View, Trailing: View>: View {
     let isCompactList: Bool
     @ViewBuilder var name: Name
     @ViewBuilder var trailing: Trailing
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         FileTreeRowLabel(depth: depth) {
@@ -209,7 +210,7 @@ struct FileTreeFileRowLabel<Name: View, Trailing: View>: View {
                 Color.clear.frame(height: 1)
             }
         } title: {
-            HStack(spacing: 8) {
+            HStack(alignment: FileTreeRowLabel<EmptyView, EmptyView>.rowAlignment(at: dynamicTypeSize), spacing: 8) {
                 if isCompactList { FileTreeRowIcon(symbol: listSymbol, isFolder: false, noteIcon: noteIcon) }
                 name
             }

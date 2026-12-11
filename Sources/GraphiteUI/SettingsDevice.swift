@@ -6,8 +6,8 @@
  *              nor a keyboard to speak of.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 01/12/2026
+ * Version: 0.4
+ * Date: 11/12/2026
  */
 
 #if canImport(UIKit)
@@ -30,6 +30,11 @@ enum SettingsDevice {
 
     /// Apple Pencil writes on an iPad only, so the Pencil's own options are the iPad's.
     var writesWithApplePencil: Bool { self == .pad }
+
+    /// Whether a finger draws in drawings and on PDFs before Draw with Finger is switched: on a phone, which has no
+    /// Pencil, so a finger stroke drew nothing and scrolled the page instead (second persona review, 2026-12-11). The iPad
+    /// leaves the finger to scroll and the Pencil to draw; a choice made in a menu is kept on every device.
+    var drawsWithFingerByDefault: Bool { self == .phone }
 
     /// Settings' words for this device: a phone's text names no Pencil, pointer, sidebar or file of the vault's settings
     /// folder (the iPhone review of 2026-12-01); the iPad and the Mac keep theirs.

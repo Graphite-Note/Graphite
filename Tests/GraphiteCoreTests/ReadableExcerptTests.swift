@@ -6,8 +6,8 @@
  *              Markdown markers or table pipes, the matched words still marked.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 import XCTest
@@ -48,6 +48,19 @@ final class ReadableExcerptTests: XCTestCase {
     func testAnExcerptCutInsideALinkLosesTheStrayBrackets() {
         XCTAssertEqual(readable("…ecipes]] and [[Pasta", marking: "and").text, "…ecipes and Pasta")
         XCTAssertEqual(readable("…ecipes]] and [[Pasta", marking: "and").marked, ["and"])
+    }
+
+    /// Search results on the iPad and the iPhone showed `cover: "[[Pancakes.png]]"` and `![[Pancakes.png|360]]` around
+    /// the match (second persona review, 2026-12-11).
+    func testAPicturesSizeReadsAsItsNameAndAPropertysQuotesAreGone() {
+        XCTAssertEqual(readable("![[Pancakes.png|360]] Fluffy pancakes", marking: "pancakes").text, "Pancakes Fluffy pancakes")
+        XCTAssertEqual(readable("![[Pancakes.png|360x200]] Fluffy pancakes", marking: "Fluffy").marked, ["Fluffy"])
+        XCTAssertEqual(readable("See [[Pancakes|2]] times", marking: "times").text, "See 2 times", "A link's alias is kept, numbers or not.")
+        XCTAssertEqual(readable("cover: \"[[Pancakes.png]]\"", marking: "Pancakes").text, "cover: Pancakes")
+        XCTAssertEqual(readable("cover: \"[[Pancakes.png]]\"", marking: "Pancakes").marked, ["Pancakes"])
+        XCTAssertEqual(readable("source: \"Grandma's pancakes\"", marking: "pancakes").text, "source: Grandma's pancakes")
+        XCTAssertEqual(readable("She said \"pancakes\" twice", marking: "pancakes").text, "She said \"pancakes\" twice",
+                       "Quotes in a sentence stay.")
     }
 
     func testPlainTextIsLeftAsItIs() {

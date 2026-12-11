@@ -6,8 +6,8 @@
  *              file list when it lists nothing, and the room the vault's name takes in the file list's bar.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 03/12/2026
+ * Version: 0.4
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -160,6 +160,17 @@ final class PhoneWelcomeAndHomeTests: XCTestCase {
                        "Without Graph View the name takes its room.")
         XCTAssertEqual(TitleButton.maximumNameWidth(barWidth: 200, trailingButtonCount: 2), TitleButton.minimumNameWidth,
                        "However narrow the bar, a few letters show.")
+    }
+
+    // Second persona review, 2026-12-11: the iPad's narrow sidebar cut "Graphite Guide" (119 points in the headline font) to
+    // "Grap…uide", keeping room for a Settings button its bar does not have.
+    func testTheVaultNameInAnIPadsNarrowSidebarKeepsTheRoomItHas() {
+        typealias TitleButton = PhoneVaultTitleButton<EmptyView>
+        let sidebar = TitleButton.maximumNameWidthInPadSidebar(barWidth: 320)
+        XCTAssertGreaterThanOrEqual(sidebar, 120, "\"Graphite Guide\" fits whole.")
+        // Measured in the simulator: the name's capsule starts at 14 and is 44 wider than the name; ••• starts at 206.
+        XCTAssertLessThanOrEqual(14 + sidebar + 44, 206 - 12, "The capsule stops before the bar's •••.")
+        XCTAssertEqual(TitleButton.maximumNameWidthInPadSidebar(barWidth: 150), TitleButton.minimumNameWidth)
     }
 
     func testALongNameIsShortenedToTheRoomItIsGivenAndAShortOneKeepsItsWidth() {

@@ -6,8 +6,8 @@
  *              the toolbar with its More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.39
- * Date: 10/12/2026
+ * Version: 0.40
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -86,7 +86,7 @@ private struct PDFPaneContent: View {
     @State private var showsReadingSection = false
     @State private var pendingReadingPageRange: (first: Int, last: Int)?
     @State private var readingStart: PDFReadAloudEndpoint?
-    @AppStorage(PDFAnnotationPreferenceKey.drawsWithFinger) private var drawsWithFinger = false
+    @AppStorage(PDFAnnotationPreferenceKey.drawsWithFinger) private var drawsWithFinger = SettingsDevice.current.drawsWithFingerByDefault
     @AppStorage(PDFAnnotationPreferenceKey.showsToolPicker) private var showsToolPicker = true
     @Environment(\.renameDocument) private var renameDocument
     /// The window's registry of embedded PDFs; nil outside a window's workspace.

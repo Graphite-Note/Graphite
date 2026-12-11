@@ -5,8 +5,8 @@
  * Description: Obsidian's Templates and Daily notes core plugins, with the vault's own settings files.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 01/12/2026
+ * Version: 0.9
+ * Date: 11/12/2026
  */
 
 import Foundation
@@ -78,7 +78,9 @@ extension WorkspaceModel {
     /// From the reading view, where no cursor shows, the template goes at the note's end on a line of its
     /// own (`TemplateInsertion.endOfNoteEdit`), and the note switches to editing (the default editing mode),
     /// so the inserted text is where it can be changed at once.
-    func insertTemplate(_ template: VaultPath, into session: MarkdownSession) async {
+    /// `placesCursorAtTextStart` puts the cursor at the start of the note's text instead of after the template, for a note
+    /// made from it (`createNote(fromTemplate:)`), so it opens at its top.
+    func insertTemplate(_ template: VaultPath, into session: MarkdownSession, placesCursorAtTextStart: Bool = false) async {
         guard let store else { return }
         guard let settings = templateSettingsReading.settings else {
             errorMessage = unreadableSettingsMessage
@@ -96,7 +98,8 @@ extension WorkspaceModel {
                 session.apply(TemplateInsertion.endOfNoteEdit(inserting: rendered, into: session.text, declaredTypes: declaredTypes))
                 session.toggleReadingView(editingMode: defaultEditingMode)
             } else {
-                session.apply(TemplateInsertion.edit(inserting: rendered, into: session.text, at: session.selection, declaredTypes: declaredTypes))
+                let edit = TemplateInsertion.edit(inserting: rendered, into: session.text, at: session.selection, declaredTypes: declaredTypes)
+                session.apply(placesCursorAtTextStart ? TemplateInsertion.placingCursorAtTextStart(edit, in: session.text) : edit)
             }
         } catch { errorMessage.report(error) }
     }

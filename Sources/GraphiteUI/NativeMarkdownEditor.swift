@@ -5,7 +5,7 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.90
+ * Version: 0.91
  * Date: 11/12/2026
  */
 
@@ -169,13 +169,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             coordinator?.layOutViewportAgainIfShort(in: layoutView)
             coordinator?.placeWidgetsAfterWidthChange(in: layoutView)
         }
-        textView.didMoveIntoWindow = { [weak coordinator] windowedView in
-            coordinator?.startEditingIfRequested(in: windowedView)
-            coordinator?.startNamingIfRequested(in: windowedView)
-            coordinator?.presentFindIfRequested(in: windowedView)
-            coordinator?.selectIfRequested(in: windowedView)
-            coordinator?.goToReadingPlaceIfSwitched(in: windowedView)
-        }
+        textView.didMoveIntoWindow = { [weak coordinator] windowedView in coordinator?.textViewDidMoveIntoWindow(windowedView) }
         if let savedScrollLocation = session.savedScrollLocation { coordinator.pendingJump = .topOfCharacter(savedScrollLocation) }
         session.isEditorAttached = true
         coordinator.reportPlace(of: textView)
@@ -338,6 +332,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             case keepingShownText(NoteViewSwitchSnapshot, EditorSwitchSpans.Granularity)
         }
         var pendingJump: Jump?
+        /// Text filled the empty note before the editor was on screen: the note shows from its top once it is.
+        var showsTopWhenOnScreen = false
         /// The text kept in place for a moment after a switch of view, see `EditorShownTextHold`.
         var shownTextHold: EditorShownTextHold?
         /// The clock the hold's second is measured by.
@@ -729,6 +725,17 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
         // MARK: Editing
 
+        /// What waited for the editor to be on screen: the cursor, the title's naming, the find bar, a plugin's selection,
+        /// the reading view's place and a filled empty note's top.
+        func textViewDidMoveIntoWindow(_ textView: MarkdownTextView) {
+            startEditingIfRequested(in: textView)
+            startNamingIfRequested(in: textView)
+            presentFindIfRequested(in: textView)
+            selectIfRequested(in: textView)
+            goToReadingPlaceIfSwitched(in: textView)
+            showTopIfRequested(in: textView)
+        }
+
         /// Puts the cursor in a note just created, as Obsidian does, once the editor is on screen.
         func startEditingIfRequested(in textView: MarkdownTextView) {
             guard session.startsEditingWhenShown, textView.window != nil else { return }
@@ -738,6 +745,18 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 self.session.startsEditingWhenShown = false
                 textView.beginEditing()
             }
+        }
+
+        /// Shows the note from its top, the inline title above the text, once the editor is on screen, for text that filled
+        /// the empty note before it was (`apply(_:to:)`).
+        func showTopIfRequested(in textView: MarkdownTextView) {
+            guard showsTopWhenOnScreen, textView.window != nil else { return }
+            showsTopWhenOnScreen = false
+            scrollToNoteTop(of: textView)
+        }
+
+        private func scrollToNoteTop(of textView: UITextView) {
+            textView.setContentOffset(CGPoint(x: textView.contentOffset.x, y: -textView.adjustedContentInset.top), animated: false)
         }
 
         /// After the note switched from reading, shows the line that was at the top of the
@@ -800,12 +819,12 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             // Restyling the whole note re-estimates TextKit's layout, which would otherwise
             // leave the view somewhere else in the note; the edit happens where the person is.
             let contentOffset = textView.contentOffset
-            defer {
-                textView.layoutIfNeeded()
-                textView.setContentOffset(contentOffset, animated: false)
-                keepSelectionVisible(in: textView)
-            }
             let source = currentSource(of: textView)
+            // Text put into an empty note, such as a note made from a template, shows the note from its top, with the
+            // inline title and Properties: the offset kept from the empty note was taken before the bars' insets reached
+            // it, and opened the note scrolled past both (second persona review, 2026-12-11).
+            let fillsEmptyNote = source.length == 0
+            defer { returnToScrollPlace(contentOffset, afterFillingEmptyNote: fillsEmptyNote, in: textView) }
             var insertionText = insertion.text
             var insertionRange = insertion.range
             var selectionAfter = insertion.selectionAfter
@@ -838,6 +857,18 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             updateCompletion(in: textView)
             // Consumed synchronously: a recreated editor must never apply it a second time.
             session.markInsertionApplied(insertion)
+        }
+
+        /// After an insertion, the place the view had, or the note's top when the insertion filled the empty note.
+        private func returnToScrollPlace(_ contentOffset: CGPoint, afterFillingEmptyNote fillsEmptyNote: Bool, in textView: UITextView) {
+            textView.layoutIfNeeded()
+            if fillsEmptyNote {
+                showsTopWhenOnScreen = textView.window == nil
+                scrollToNoteTop(of: textView)
+            } else {
+                textView.setContentOffset(contentOffset, animated: false)
+            }
+            keepSelectionVisible(in: textView)
         }
 
         /// Hands pastes and drops to the pane's actions, remembering where each asked to go.

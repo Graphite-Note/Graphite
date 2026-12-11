@@ -6,8 +6,8 @@
  *              three-finger tap redoes in the drawing's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.26
- * Date: 04/12/2026
+ * Version: 0.27
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -122,7 +122,7 @@ struct DrawingEditor: View {
     @State private var showsPhotoPicker = false
     @State private var pickedPhoto: PhotosPickerItem?
     @State private var showsImageFilePicker = false
-    @AppStorage("GraphiteDrawingDrawsWithFinger") private var drawsWithFinger = false
+    @AppStorage("GraphiteDrawingDrawsWithFinger") private var drawsWithFinger = SettingsDevice.current.drawsWithFingerByDefault
     @AppStorage(PDFAnnotationPreferenceKey.drawsShapes) private var drawsShapes = false
     @AppStorage(PencilToolbarStyle.preferenceKey) private var toolbarStyle = PencilToolbarStyle.floating
     @State private var showsToolPicker = true
