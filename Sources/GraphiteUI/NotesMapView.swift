@@ -4,10 +4,10 @@
  * Layer: UI
  * Description: Notes on MapKit's map view, each marker drawing its note's icon and offering Open Note and Icon… in its
  *              context menu, grouped into numbered markers as the map zooms out, with MapKit's own location control
- *              while the device's location is available.
+ *              while the device's location is available. Notes at one place open a card that pages through them.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 11/12/2026
  */
 
@@ -20,7 +20,8 @@ import GraphiteApple
 /// notes gather into one numbered marker as the map zooms out, which keeps thousands of
 /// places legible and the map smooth, and each marker shows its note's name when there is
 /// room. Choosing a note opens it; choosing a group zooms in on its notes. A marker draws its note's icon, and its
-/// context menu changes it.
+/// context menu changes it. Notes at one place (`MapPlaceGrouping`), which no zoom parts, show their card instead
+/// (`showPlace`): choosing their group, or any one of them, such as the highlighted note drawn apart from the group.
 @MainActor
 struct NotesMapView {
     let notes: [PlacedNote]
@@ -37,10 +38,15 @@ struct NotesMapView {
     let deviceLocation: (any DeviceLocation)?
     /// Opens the icon picker for a note, from its marker's context menu; nil offers no menu.
     var chooseIcon: ((VaultPath, NoteIcon?) -> Void)? = nil
+    /// Shows the card of several notes at one place, in the order it pages through them; nil zooms in on them instead.
+    var showPlace: (([VaultPath]) -> Void)? = nil
 
     private static let noteReuseIdentifier = "PlacedNote"
     private static let groupReuseIdentifier = "PlacedNoteGroup"
     private static let clusteringIdentifier = "PlacedNotes"
+    /// The open note and the other notes at its place, which group only with each other: one pin in the accent color
+    /// with their count, never hidden in a wider group.
+    private static let highlightedPlaceClusteringIdentifier = "HighlightedNotePlace"
     /// How much of the map a single note shows around it, in meters.
     private static let singleNoteSpan: CLLocationDistance = 5_000
     /// Room left between the notes and the map's edges, so markers and their names are not
@@ -54,6 +60,8 @@ struct NotesMapView {
         var placedFitRequest: Int?
         /// The highlight and accent the markers were last styled for.
         var styledAppearance: (highlightedPath: VaultPath?, accent: Color)?
+        /// The notes at each note's place, by file, for the places of more than one note, in the order of their titles.
+        var notesAtPlace: [VaultPath: [VaultPath]] = [:]
         /// One glyph image per symbol, shared by every marker that draws it.
         private var glyphImages: [String: PlatformMapImage] = [:]
         private static let maximumGlyphImages = 512
@@ -67,6 +75,10 @@ struct NotesMapView {
                 groupView.annotation = group
                 groupView.markerTintColor = platformColor(parent.accent)
                 groupView.glyphText = group.memberAnnotations.count.formatted()
+                let holdsTheHighlightedNote = group.memberAnnotations.contains { member in
+                    (member as? PlacedNoteAnnotation)?.path == parent.highlightedPath
+                }
+                groupView.displayPriority = holdsTheHighlightedNote ? .required : .defaultHigh
                 return groupView
             }
             guard let note = annotation as? PlacedNoteAnnotation else { return nil }
@@ -86,9 +98,37 @@ struct NotesMapView {
             guard let annotation = annotationView.annotation else { return }
             mapView.deselectAnnotation(annotation, animated: false)
             if let group = annotation as? MKClusterAnnotation {
-                mapView.showAnnotations(group.memberAnnotations, animated: true)
+                if let showPlace = parent.showPlace, let placeNotes = notesAtOnePlace(in: group) {
+                    showPlace(placeNotes)
+                } else {
+                    mapView.showAnnotations(group.memberAnnotations, animated: true)
+                }
             } else if let note = annotation as? PlacedNoteAnnotation {
-                parent.open(note.path)
+                if let showPlace = parent.showPlace, let placeNotes = notesAtPlace[note.path] {
+                    showPlace(placeNotes)
+                } else {
+                    parent.open(note.path)
+                }
+            }
+        }
+
+        /// The notes of a group that no zoom can part, with any other note at that place, such as the highlighted one,
+        /// which is never grouped; nil for a group spread wider, which zooming in parts.
+        func notesAtOnePlace(in group: MKClusterAnnotation) -> [VaultPath]? {
+            let members = group.memberAnnotations.compactMap { annotation in annotation as? PlacedNoteAnnotation }
+            guard let first = members.first,
+                  MapPlaceGrouping.areAtOnePlace(members.compactMap { member in BaseCoordinate(member.coordinate) }) else { return nil }
+            return notesAtPlace[first.path] ?? members.map(\.path)
+        }
+
+        /// Files the notes by place, for the places of more than one note.
+        func groupNotesByPlace(_ notes: [PlacedNote], title: (VaultPath) -> String) {
+            notesAtPlace = [:]
+            for placeNotes in MapPlaceGrouping.groups(of: notes, coordinate: \.coordinate) where placeNotes.count > 1 {
+                let paths = placeNotes.map(\.path).sorted { leftPath, rightPath in
+                    title(leftPath).localizedStandardCompare(title(rightPath)) == .orderedAscending
+                }
+                for path in paths { notesAtPlace[path] = paths }
             }
         }
 
@@ -96,12 +136,16 @@ struct NotesMapView {
             MapUserTracking.trackingModeChanged(on: mapView, to: mode, control: parent.locationControl, location: parent.deviceLocation)
         }
 
-        /// The open note stands out, and is never hidden in a group.
+        /// The open note stands out, and is never hidden in a group. Alone at its place it is its own pin; sharing its
+        /// place, it groups with the notes there only, so their pin shows their count rather than the open note's pin
+        /// covering theirs.
         func style(_ noteView: MKMarkerAnnotationView, for note: PlacedNoteAnnotation) {
             let isHighlighted = note.path == parent.highlightedPath
+            let isAtTheHighlightedPlace = parent.highlightedPath.flatMap { path in notesAtPlace[path] }?.contains(note.path) ?? false
             noteView.markerTintColor = isHighlighted ? platformColor(parent.accent) : PlatformMapColor.systemGray
-            noteView.displayPriority = isHighlighted ? .required : .defaultHigh
-            noteView.clusteringIdentifier = isHighlighted ? nil : NotesMapView.clusteringIdentifier
+            noteView.displayPriority = isHighlighted || isAtTheHighlightedPlace ? .required : .defaultHigh
+            noteView.clusteringIdentifier = isAtTheHighlightedPlace ? NotesMapView.highlightedPlaceClusteringIdentifier
+                : isHighlighted ? nil : NotesMapView.clusteringIdentifier
             switch MapMarkerGlyph(icon: note.icon) {
             case .symbol(let systemName)?:
                 noteView.glyphText = nil
@@ -176,6 +220,8 @@ struct NotesMapView {
             coordinator.shownNotes = notes
         } else if coordinator.shownNotes != notes {
             mapView.removeAnnotations(MapUserTracking.annotationsBesidesThePerson(on: mapView))
+            // Filed by place first: each marker's grouping depends on whether it shares the open note's place.
+            coordinator.groupNotesByPlace(notes, title: title)
             mapView.addAnnotations(notes.map { note in PlacedNoteAnnotation(note: note, title: title(note.path)) })
             // Other notes, such as another note's neighbors or a new filter, are framed again.
             coordinator.placedFitRequest = nil
@@ -210,6 +256,13 @@ struct NotesMapView {
             mapView.setVisibleMapRect(notesRectangle, edgePadding: Self.framingInsets, animated: false)
         }
         coordinator.placedFitRequest = fitRequest
+    }
+}
+
+extension BaseCoordinate {
+    /// The place of a map's point.
+    init?(_ coordinate: CLLocationCoordinate2D) {
+        self.init(latitude: coordinate.latitude, longitude: coordinate.longitude)
     }
 }
 
