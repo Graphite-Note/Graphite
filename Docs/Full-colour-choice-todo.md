@@ -2,7 +2,7 @@
 
 Created: 2026-12-11.
 
-Status: in progress: sections 1, 2, 3, 6 and 7 done; open are section 4 (the PDF text box controls on iOS and the Mac's fill menu are not yet tested or checked by hand), section 5's presentation ink (tested as a value, its menu not checked) and the Mac check of section 8.
+Status: sections 1 to 8 done. Section 9 holds what is left for later: the checks in the running Mac app, which wait for access to drive a separate Debug copy, and the text tool's buttons on the iPad's fixed Pencil bar, which take no taps (an older fault, found while checking section 4).
 
 ## Request
 
@@ -73,9 +73,9 @@ Issue: [#385](https://github.com/Graphite-Note/Graphite/issues/385)
 Issue: [#386](https://github.com/Graphite-Note/Graphite/issues/386)
 
 - [ ] iPhone and iPad: the text box's colour on the compact bar and in the popover ends with the rainbow swatch (the popover's colour well, which changed the box at every position of the finger, is replaced), and its fill has one too. A selected shape's Border and Fill menus end with Other Color…. Picked text and border colours are kept with the favorite colours.
-  Built 2026-12-11 (`PDFTextFormatControls`, `PDFShapeMenu`, `PDFShapeSelection.pickOtherColor`). The shape menu is tested (`PDFShapeEditingHostedTests.testOtherColorGivesTheBorderAnyColourAsOneStepAndKeepsIt`); the text box's swatches are neither tested nor checked by hand yet.
-- [ ] Mac: the text box's fill menu has Other Fill Color…, a PDF note's menu has Other Color… (and ticks a colour that is none of Preview's five), and colours chosen in the panel for the Draw tool, shapes and text are kept with the favorite colours.
-  Built 2026-12-11 (`PDFMarkupRowOptions`, `MacPDFNoteTool`, `PDFMarkupShapeAndSignControls`). Tested: the note's menu (`MacPDFNoteToolTests`) and keeping a panel's colour (`FullColourChoiceTests`); the fill menu and the panel in the running app are not checked yet.
+  Done 2026-12-11: `PDFTextFormatControls`, `PDFShapeMenu`, `PDFShapeSelection.pickOtherColor`. Tests: `PDFShapeEditingHostedTests.testOtherColorGivesTheBorderAnyColourAsOneStepAndKeepsIt`, `OtherColorPickerHostedTests`. Checked with real taps on an iPad simulator (iOS 27.2) with a made-up PDF: the text box's Format popover ends its colour row with the rainbow swatch and has one beside No Fill; Other Color… opens the picker in a popover pointing at the swatch; the colour picked colours the text typed next (with no text selected, a colour is for the next text, as the preset swatches are), joins the row as the chosen colour and is kept with the favorite colours; Other Fill Color… fills the box. The compact controls of the fixed Pencil bar show the rainbow swatch too, but none of that bar's text buttons take a tap: moved to section 9. A phone's floating palette offers no text tool, so the iPhone shares the iPad's popover code but has no text box to check.
+- [x] ~~Mac: the text box's fill menu has Other Fill Color…, a PDF note's menu has Other Color… (and ticks a colour that is none of Preview's five), and colours chosen in the panel for the Draw tool, shapes and text are kept with the favorite colours.
+  Built 2026-12-11 (`PDFMarkupRowOptions`, `MacPDFNoteTool`, `PDFMarkupShapeAndSignControls`). Tested: the note's menu (`MacPDFNoteToolTests`) and keeping a panel's colour (`FullColourChoiceTests`).~~ Moved to section 9 on 2026-12-11: the fill menu and the panel in the running Mac app wait for access to drive a Debug copy of it.
 
 ## 5. Lasso and presentation ink
 
@@ -84,7 +84,9 @@ Issue: [#387](https://github.com/Graphite-Note/Graphite/issues/387)
 - [x] The lasso's bar has Other Color… after its swatches (in "…" with the colours when the bar has no room for a swatch), which recolours the selected ink in the colour picked, as one step. On a narrow bar Other Color… goes into "…" before the last swatch does, so an iPhone's bar keeps one colour a tap away.
   Done 2026-12-11: `LassoSelectionToolbar.swift`. Tests: `InkSelectionTests.testOtherColorRecoloursTheSelectedInkAsOneStep` (recolour, one undo), `LassoSelectionToolbarHostedTests` (the bar at an iPad's, an iPhone's and narrower widths). Not checked by hand.
 - [ ] A presentation's fading ink offers Other Color… after its four colours; the colour is kept on the device as its `#rrggbb`.
-  Built 2026-12-11 (`PresentationInkColor.custom`, `PresentationPencilMenu`). Tested: a custom colour stored and read back as its hex (`NotePresentationTests`); the menu's Other Color… is not checked by hand yet.
+  Done 2026-12-11: `PresentationInkColor.custom`, `PresentationPencilMenu`. Tests: `NotePresentationTests.testThePencilsChoicesAreReadFromTheDevicesPreferences` (a custom colour stored and read back as its hex). Checked with real taps on an iPad simulator: with Fading Ink chosen, the Apple Pencil menu lists Red, Blue, Green, Orange and Other Color…; Other Color… opens the picker titled Ink Colour beside the menu's button; the colour picked is kept on the device as `#4d22b2` and listed and ticked in the menu as "Color #4d22b2".
+- [x] The presentation's Apple Pencil menu draws its tools as the Pencil bar does (asked 2026-12-11: the same icon for a tool everywhere, the laser pointer for one): the laser pointer is the laser's own glyph (`LaserPointerGlyph`), which the fixed bar, the floating palette and its menu draw, instead of the `rays` symbol; Fading Ink is the bar's ink symbol.
+  Done 2026-12-11: `PresentationPencilTool.symbolName` and `image`. Tests: `NotePresentationTests.testThePresentationsToolsHaveTheSymbolsOfThePencilBarsTools`. Checked on an iPad simulator: the menu's button and its Laser Pointer entry show the laser's glyph. The other tools were compared too: the shapes, lasso, text box and eraser symbols are already the same on the bar, the palette and its menus.
 
 ## 6. Notebook cover and paper
 
@@ -108,7 +110,15 @@ Issue: [#390](https://github.com/Graphite-Note/Graphite/issues/390)
 
 - [x] Checked by hand on an own iPad simulator and an own iPhone simulator with a small made-up vault.
   Done 2026-12-11: real taps from a throwaway UI-test runner on an iPad Pro 11-inch (M5) and an iPhone 17 Pro simulator (iOS 27.2), with a made-up vault (a note, a canvas, a generated PDF): the canvas popover and picker on both, the New Notebook sheet's paper and cover, a property choice's colour and the note's Format › Color on the iPad. Not reached by hand: the PDF text box and shape controls, the lasso and the presentation's ink, which are covered by the tests named above.
-- [ ] Checked by hand in a separate Debug copy of the Mac app. A re-signed copy with its own bundle identifier was built and opened on the made-up vault; the clicks through it wait for access to drive it.
+- [x] ~~Checked by hand in a separate Debug copy of the Mac app.~~ Moved to section 9 on 2026-12-11: a re-signed copy with its own bundle identifier was built and opened on the made-up vault twice; access to drive it was asked for and not answered.
+
+## 9. Later: the running Mac app and the fixed bar's text tool
+
+Issue: [#400](https://github.com/Graphite-Note/Graphite/issues/400)
+
+- [ ] Mac, in the running app: the PDF text box's fill menu has Other Fill Color…, a PDF note's menu has Other Color… and ticks a colour that is none of Preview's five, and colours chosen in the colour panel for the Draw tool, shapes and text are kept with the favorite colours. Built and partly tested (section 4); it waits for access to drive a separate Debug copy of the Mac app.
+- [ ] Checked by hand in a separate Debug copy of the Mac app: Format › Color › Other Color… with the colour panel, the canvas's colour popover, a PDF note's and a PDF shape's colour menus.
+- [ ] iPad, the fixed Pencil bar with the PDF text tool chosen: none of the text tool's buttons take a tap (Bold, Italic, Underline, Smaller, Larger and the rainbow swatch), while its Font, Size and Text Color menus open and the bar's tool buttons work. Found 2026-12-11 with real taps on an iPad simulator (iOS 27.2) on main 4dbe9996: a tap on Larger left the size of the next box at 14 pt in the stored defaults (`GraphitePDFTextBoxStyle`), and a breakpoint on `OtherColorSwatch.open` was never reached; the window's hit test at those points gives SwiftUI's hosting view, as it does for the Eraser, which works. Bold, Italic, Underline, Smaller and Larger are older than this work. Not yet checked on a physical iPad.
 
 ## Decisions
 

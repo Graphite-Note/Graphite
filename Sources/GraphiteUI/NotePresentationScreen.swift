@@ -7,7 +7,7 @@
  *              keys and the corner controls that move, choose the Pencil's tool and end.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 11/12/2026
  */
 
@@ -312,7 +312,7 @@ private struct PresentationPencilMenu: View {
         Menu {
             Picker("Apple Pencil", selection: Binding(get: { marks.tool }, set: { tool in marks.choose(tool); storedTool = tool })) {
                 ForEach(PresentationPencilTool.allCases) { tool in
-                    Label(tool.title, systemImage: tool.symbolName).tag(tool)
+                    Label { Text(tool.title) } icon: { tool.image }.tag(tool)
                 }
             }
             if marks.tool == .fadingInk {
@@ -325,7 +325,7 @@ private struct PresentationPencilMenu: View {
                 Button("Other Color…", systemImage: "paintpalette") { pickOtherInkColor(startingHex: marks.inkColor.hex) }
             }
         } label: {
-            Label("Apple Pencil: \(marks.tool.title)", systemImage: marks.tool.symbolName)
+            Label { Text("Apple Pencil: \(marks.tool.title)") } icon: { marks.tool.image }
                 .labelStyle(.iconOnly)
         }
         .background { OtherColorPickerAnchor(holder: otherColorAnchor) }

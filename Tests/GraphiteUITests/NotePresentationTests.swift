@@ -7,7 +7,7 @@
  *              mapping of the Pencil's marks, the shrinking of a tall slide and the Mac's screens.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 11/12/2026
  */
 
@@ -199,6 +199,13 @@ final class NotePresentationTests: XCTestCase {
         XCTAssertFalse(PresentationInkColor.presets.contains(picked))
         defaults.set("plaid", forKey: "GraphitePresentationInkColor")
         XCTAssertEqual(PresentationInkColor.stored(in: defaults), .red, "Not a colour: red.")
+    }
+
+    /// A tool looks the same on a slide as on the Pencil bar (asked 2026-12-11): the presentation's menu drew the laser as
+    /// the "rays" symbol, where the bar and the palette draw the laser's own glyph.
+    func testThePresentationsToolsHaveTheSymbolsOfThePencilBarsTools() {
+        XCTAssertEqual(PresentationPencilTool.laser.symbolName, PencilToolKind.laser.symbolName)
+        XCTAssertEqual(PresentationPencilTool.fadingInk.symbolName, PencilToolKind.ink.symbolName)
     }
 
     #if os(macOS)

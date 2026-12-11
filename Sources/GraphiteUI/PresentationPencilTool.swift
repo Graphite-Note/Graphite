@@ -7,7 +7,7 @@
  *              slide's canvas.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 11/12/2026
  */
 
@@ -32,12 +32,25 @@ enum PresentationPencilTool: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The symbols of the Pencil bar's tools, so a tool looks the same on a slide as on a page: the laser's is only the
+    /// fallback of its own glyph (`image`), and fading ink is an ink.
     var symbolName: String {
         switch self {
-        case .laser: "rays"
-        case .fadingInk: "pencil.tip"
+        case .laser: PencilToolKind.laser.symbolName
+        case .fadingInk: PencilToolKind.ink.symbolName
         }
     }
+
+    #if canImport(UIKit)
+    /// The tool's picture in the presentation's menu: the laser pointer's own glyph, as the Pencil bar and the floating
+    /// palette draw it (asked 2026-12-11: the same icon for a tool everywhere), else the tool's symbol.
+    @MainActor var image: Image {
+        switch self {
+        case .laser: LaserPointerGlyph.templateImage().map { glyph in Image(uiImage: glyph) } ?? Image(systemName: symbolName)
+        case .fadingInk: Image(systemName: symbolName)
+        }
+    }
+    #endif
 
     /// The tool kept in `defaults`: the laser when none, or one this build does not know, is kept.
     static func stored(in defaults: UserDefaults) -> PresentationPencilTool {
