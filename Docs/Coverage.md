@@ -4,6 +4,15 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-11.
 
+## A note's icon on the map: 2026-12-11
+
+[Map-view-todo.md](Map-view-todo.md) section 2 (issue #371). The vault's, the sidebar's and a base's maps draw each note's own icon in its marker; a base's `markerIcon` reads Lucide, Iconize and SF Symbol names and emoji; Icon… on a base map's marker card, and in a marker's long-press or right-click menu on the vault's and the sidebar's maps, opens the icon picker and writes the note. The picker offers 236 symbols, each paired with the Lucide icon Obsidian draws, in twelve groups with a search field.
+
+- **Package tests, passing on the Mac:** `MapNoteIconTests` (8), `UiMapNoteIconsTests` (10), `VaultPlacesTests.testAPlacedNoteCarriesItsIcon`, `UiBasesMapTilesTests`, `BaseQueryTests`, and the full Mac package suite (6,315 tests, 0 failures, 33 skipped; Read Aloud, speech, dictation and audio left out).
+- **Hosted test:** `PageLookHostedTests.testEverySymbolOfTheIconPickerExistsOnIOS` (built for an iPad simulator).
+- **Checked by hand** on an iPad and an iPhone simulator with a made-up vault of four Paris notes: the markers' symbols and emoji in a base view with and one without `markerIcon` and on the vault map, Icon… on a card (into `icon`, and into `kind` in the Maps plugin's form), the vault map's long-press menu, the picker's groups and search, each pin changing in place.
+- **Not checked by hand:** the Mac app's map and right-click menu (covered by the package tests only), the sidebar's map in the app.
+
 ## Any colour wherever a colour is chosen: 2026-12-11
 
 [Full-colour-choice-todo.md](Full-colour-choice-todo.md) (issues #383 to #390). Rows of preset colours end with a rainbow swatch, and colour menus with Other Color…, which open the system colour picker: the note's text colour on the iPad and the Mac, the canvas's cards, groups and connections, a selected PDF shape's border and fill, the PDF text box's colour and fill, a PDF note on the Mac, the lasso's bar, a presentation's ink, a notebook's cover and paper, and a property choice's colour. Colours picked where the favourite colours are listed join them.

@@ -2,22 +2,24 @@
  * File: NoteIconPicker.swift
  * --------------------------
  * Layer: UI
- * Description: The note's Icon… sheet: the symbols that have a Lucide twin for Obsidian, the system's emoji picker
- *              (its search and recent emoji), on the phone a picture from Photos, Files or the vault, and Remove Icon,
- *              laid out as the folder popover is.
+ * Description: The note's Icon… sheet: the symbols that have a Lucide twin for Obsidian, in named groups with a
+ *              search field, the system's emoji picker (its search and recent emoji), on the phone a picture from
+ *              Photos, Files or the vault, and Remove Icon, laid out as the folder popover is.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 import SwiftUI
 import GraphiteCore
 
-/// What the Icon… sheet starts from: the note's icon when the sheet opened.
+/// What the Icon… sheet starts from: the note's icon when the sheet opened, and the note, where a map asks for another
+/// note's icon than the open one.
 struct NoteIconPickerRequest: Identifiable {
     let id = UUID()
     let currentIcon: NoteIcon?
+    var notePath: VaultPath? = nil
 }
 
 /// Shows the Icon… sheet for a request, and writes the icon chosen into the note, reporting a note whose frontmatter
@@ -45,14 +47,15 @@ struct NoteIconPickerPresentation: ViewModifier {
     }
 }
 
-/// A grid of the paired symbols (`NoteIconSymbols`), then Remove Icon and Emoji across the bottom. Choosing writes the
-/// icon and closes the sheet.
+/// A search field, the paired symbols (`NoteIconSymbols`) in their named groups, then Remove Icon and Emoji across the
+/// bottom. Choosing writes the icon and closes the sheet.
 struct NoteIconPicker: View {
     let currentIcon: NoteIcon?
     /// Where a picture icon comes from: the sheet closes, then that picker opens. Nil offers no picture.
     var choosePicture: ((NoteCoverSource) -> Void)? = nil
     let choose: (NoteIcon?) -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var searchText = ""
 
     private static let symbolCellPoints: CGFloat = 40
     static let width: CGFloat = 340
@@ -60,12 +63,11 @@ struct NoteIconPicker: View {
     var body: some View {
         VStack(spacing: 12) {
             Text("Icon").font(.headline)
+            searchField
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.symbolCellPoints), spacing: 4)], spacing: 4) {
-                    ForEach(NoteIconSymbols.pairings, id: \.systemName) { pairing in symbolButton(pairing) }
-                }
+                symbolGrid
             }
-            .frame(maxHeight: 260)
+            .frame(maxHeight: 300)
             Divider()
             HStack(spacing: 8) {
                 Button { pick(nil) } label: {
@@ -87,7 +89,69 @@ struct NoteIconPicker: View {
         }
         .padding(16)
         .frame(width: Self.width)
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Search Icons", text: $searchText)
+                .textFieldStyle(.plain)
+                .autocorrectionDisabled()
+            if !searchText.isEmpty {
+                Button("Clear", systemImage: "xmark.circle.fill") { searchText = "" }
+                    .labelStyle(.iconOnly)
+                    .foregroundStyle(.secondary)
+                    .buttonStyle(.plain)
+                    .help("Clear")
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    /// Every group under its title, or the symbols whose names match the search in one grid.
+    @ViewBuilder private var symbolGrid: some View {
+        let columns = [GridItem(.adaptive(minimum: Self.symbolCellPoints), spacing: 4)]
+        let query = searchText.trimmingCharacters(in: .whitespaces)
+        if query.isEmpty {
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 4) {
+                ForEach(NoteIconSymbols.categories, id: \.title) { category in
+                    Section {
+                        ForEach(category.pairings, id: \.systemName) { pairing in symbolButton(pairing) }
+                    } header: {
+                        Text(category.title)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, 8)
+                            .padding(.bottom, 2)
+                    }
+                }
+            }
+        } else {
+            let matches = Self.pairings(matching: query)
+            if matches.isEmpty {
+                Text("No icon is named “\(query)”.").font(.callout).foregroundStyle(.secondary).padding(.vertical, 24)
+            } else {
+                LazyVGrid(columns: columns, spacing: 4) {
+                    ForEach(matches, id: \.systemName) { pairing in symbolButton(pairing) }
+                }
+            }
+        }
+    }
+
+    /// The pairings whose Lucide name in words, SF Symbol name or group title contains `query`, ignoring case and
+    /// accents: "pin" finds Map Pin and Pin, "food" the Food and Drink group.
+    static func pairings(matching query: String) -> [NoteIconSymbols.Pairing] {
+        NoteIconSymbols.categories.flatMap { category in
+            let categoryMatches = category.title.localizedStandardContains(query)
+            return category.pairings.filter { pairing in
+                categoryMatches || spokenName(ofLucideName: pairing.lucideName).localizedStandardContains(query)
+                    || pairing.systemName.localizedStandardContains(query)
+            }
+        }
     }
 
     private var currentEmoji: String? {

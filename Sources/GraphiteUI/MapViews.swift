@@ -5,8 +5,8 @@
  * Description: The open note and the notes it links to, or that link to it, on a map in the right
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.8
- * Date: 09/12/2026
+ * Version: 0.9
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -24,6 +24,7 @@ struct LocalMapPanel: View {
     @State private var vaultGraph: LinkGraph?
     @State private var fitRequest = 0
     @State private var locationControl = MapUserLocationControl()
+    @State private var iconPickerRequest: NoteIconPickerRequest?
 
     /// The open note's place and its linked notes' places.
     private var localNotes: [PlacedNote]? {
@@ -56,7 +57,8 @@ struct LocalMapPanel: View {
                 } else {
                     NotesMapView(notes: localNotes, title: { path in path.stem }, highlightedPath: session.path,
                                  accent: accent, open: { path in Task { await workspace.open(path) } }, fitRequest: fitRequest,
-                                 locationControl: locationControl, deviceLocation: deviceLocation)
+                                 locationControl: locationControl, deviceLocation: deviceLocation,
+                                 chooseIcon: { path, icon in iconPickerRequest = NoteIconPickerRequest(currentIcon: icon, notePath: path) })
                     .mapLocationRefusalNotice(of: locationControl)
                 }
             } else {
@@ -67,6 +69,9 @@ struct LocalMapPanel: View {
             placedNotes = await workspace.placedNotes()
             vaultGraph = await workspace.vaultGraph()
         }
+        .modifier(MapNoteIconPicker(request: $iconPickerRequest,
+                                    setIcon: { icon, path in Task { await workspace.setIcon(icon, ofNoteAt: path) } },
+                                    report: { error in workspace.errorMessage.report(error) }))
     }
 }
 
@@ -80,6 +85,7 @@ struct VaultMapScreen: View {
     @State private var placedNotes: [PlacedNote]?
     @State private var fitRequest = 0
     @State private var locationControl = MapUserLocationControl()
+    @State private var iconPickerRequest: NoteIconPickerRequest?
 
     private var shownNotes: [PlacedNote]? {
         guard let placedNotes else { return nil }
@@ -104,7 +110,8 @@ struct VaultMapScreen: View {
                                          dismiss()
                                          Task { await workspace.open(path) }
                                      },
-                                     fitRequest: fitRequest, locationControl: locationControl, deviceLocation: deviceLocation)
+                                     fitRequest: fitRequest, locationControl: locationControl, deviceLocation: deviceLocation,
+                                     chooseIcon: { path, icon in iconPickerRequest = NoteIconPickerRequest(currentIcon: icon, notePath: path) })
                         .mapLocationRefusalNotice(of: locationControl)
                         .overlay(alignment: .bottomLeading) {
                             Text(shownNotes.count == 1 ? "1 note" : "\(shownNotes.count.formatted()) notes")
@@ -129,5 +136,23 @@ struct VaultMapScreen: View {
             }
         }
         .task(id: workspace.vaultStructureKey) { placedNotes = await workspace.placedNotes() }
+        .modifier(MapNoteIconPicker(request: $iconPickerRequest,
+                                    setIcon: { icon, path in Task { await workspace.setIcon(icon, ofNoteAt: path) } },
+                                    report: { error in workspace.errorMessage.report(error) }))
+    }
+}
+
+/// The icon picker a note's marker opens on the vault's and the sidebar's maps: the icon chosen is written into that
+/// note's `icon` property (`WorkspaceModel.setIcon(_:ofNoteAt:)`), and its marker draws it once the index has it.
+private struct MapNoteIconPicker: ViewModifier {
+    @Binding var request: NoteIconPickerRequest?
+    let setIcon: (NoteIcon?, VaultPath) -> Void
+    let report: (any Error) -> Void
+
+    func body(content: Content) -> some View {
+        content.modifier(NoteIconPickerPresentation(request: $request, setIcon: { icon in
+            guard let notePath = request?.notePath else { return }
+            setIcon(icon, notePath)
+        }, report: report))
     }
 }

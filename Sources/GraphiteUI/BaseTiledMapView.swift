@@ -6,8 +6,8 @@
  *              view that reports its layout, and MapKit's own location control.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/11/2026
+ * Version: 0.3
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -254,6 +254,8 @@ struct BaseTiledMapView {
     @Binding var selectedPath: VaultPath?
     /// The pin drawn for a marker, selected or not.
     let pinImage: (VaultPath, Bool) -> CGImage?
+    /// Changes when any marker's icon or colour does: the pins shown are drawn again.
+    var markerLookSignature = 0
     /// What the location control decided, for the notice the base's map shows.
     let locationControl: MapUserLocationControl
     /// Nil shows no location control.
@@ -266,6 +268,7 @@ struct BaseTiledMapView {
         var parent: BaseTiledMapView
         var shownTemplates: [BaseMapTileTemplate] = []
         var shownAnnotationPaths: [VaultPath] = []
+        var shownMarkerLook: Int?
         var placedCameraConfiguration: AnyHashable?
         var placedCameraLayout: Int?
         var isPositionedByUser = false
@@ -309,7 +312,7 @@ struct BaseTiledMapView {
             MapUserTracking.trackingModeChanged(on: mapView, to: mode, control: parent.locationControl, location: parent.deviceLocation)
         }
 
-        private func setPin(of annotationView: MKAnnotationView, for marker: BaseMapMarkerAnnotation, isSelected: Bool) {
+        func setPin(of annotationView: MKAnnotationView, for marker: BaseMapMarkerAnnotation, isSelected: Bool) {
             guard let pinImage = parent.pinImage(marker.path, isSelected) else { return }
             #if canImport(UIKit)
             annotationView.image = UIImage(cgImage: pinImage, scale: annotationView.traitCollection.displayScale, orientation: .up)
@@ -357,7 +360,14 @@ struct BaseTiledMapView {
             mapView.removeAnnotations(MapUserTracking.annotationsBesidesThePerson(on: mapView))
             mapView.addAnnotations(annotations)
             coordinator.shownAnnotationPaths = annotations.map(\.path)
+        } else if coordinator.shownMarkerLook != markerLookSignature {
+            // An icon or a colour changed, such as one chosen on this map: the markers stay, their pins are drawn again.
+            for case let marker as BaseMapMarkerAnnotation in mapView.annotations {
+                guard let annotationView = mapView.view(for: marker) else { continue }
+                coordinator.setPin(of: annotationView, for: marker, isSelected: selectedPath == marker.path)
+            }
         }
+        coordinator.shownMarkerLook = markerLookSignature
         mapView.cameraZoomRange = MKMapView.CameraZoomRange(minCenterCoordinateDistance: cameraDistances.lowerBound,
                                                             maxCenterCoordinateDistance: cameraDistances.upperBound)
         // The markers on the map were made by an earlier update, so they are found by file.

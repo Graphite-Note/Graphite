@@ -1,14 +1,28 @@
+/**
+ * File: PlacedNote.swift
+ * ----------------------
+ * Layer: Core
+ * Description: A note the map places, with its icon, and the properties a vault places notes by.
+ *
+ * Authors: Félix Chevalier, Bahey Shalash
+ * Version: 0.2
+ * Date: 11/12/2026
+ */
+
 import Foundation
 
 /// A note placed on the map by one of its properties.
 public struct PlacedNote: Hashable, Sendable, Identifiable {
     public let path: VaultPath
     public let coordinate: BaseCoordinate
+    /// The icon the note's `icon` property names, which its marker draws; nil draws the plain marker.
+    public let icon: NoteIcon?
     public var id: VaultPath { path }
 
-    public init(path: VaultPath, coordinate: BaseCoordinate) {
+    public init(path: VaultPath, coordinate: BaseCoordinate, icon: NoteIcon? = nil) {
         self.path = path
         self.coordinate = coordinate
+        self.icon = icon
     }
 
     /// The property that places a note in any vault: `coordinates`, which Bases' map view and
@@ -51,6 +65,15 @@ public struct PlacedNote: Hashable, Sendable, Identifiable {
         guard let size = try? location.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= maximumSettingsBytes,
               let data = try? Data(contentsOf: location) else { return nil }
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    }
+
+    /// The icon a note's `icon` property names among `properties`, as the rest of Graphite reads it (`NoteIcon`): a
+    /// scalar only, so a list or a mapping names none. A picture icon is kept, and drawn as the plain marker.
+    public static func icon(in properties: [BaseFrontmatterEntry]) -> NoteIcon? {
+        for entry in properties where entry.key.caseInsensitiveCompare(NoteIcon.propertyKey) == .orderedSame {
+            if case .scalar(let text, _) = entry.node, let icon = NoteIcon(propertyText: text) { return icon }
+        }
+        return nil
     }
 
     /// The place a note's properties give, or nil. The first of `propertyNames` that reads
