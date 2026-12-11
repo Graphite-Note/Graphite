@@ -2,6 +2,15 @@
 
 ## 1.0.3
 
+### 2026-12-11 17:30
+
+- Fixed [iPad, iPhone]: A file or folder dragged onto a folder of the file list moves into it. The folder is marked while the drag is over it.
+- Added [iPad, iPhone]: Rest a drag on a closed folder of the file list to open it, then drop into a folder inside it.
+- Changed: Move to… shows the vault's folders by name, nested as in the file list, opened at the folder the item is in, which is marked Current.
+- Added: Move to… lists the folders moved into lately under Recent.
+- Added: New Folder in Move to… makes a folder and moves the item into it in one step, from the bar or from a folder's menu.
+- Changed: Move to… is titled with the item's name, without .md.
+
 ### 2026-12-11 16:19
 
 - Fixed [Mac]: The quick switcher opened with ⌘O while writing a note takes the keyboard, so typing searches and Escape closes it instead of the keys going into the note.

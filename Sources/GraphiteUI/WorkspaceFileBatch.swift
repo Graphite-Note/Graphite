@@ -7,8 +7,8 @@
  *              them. Deleting several asks once, where deleting one would ask.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 07/12/2026
+ * Version: 0.3
+ * Date: 11/12/2026
  */
 
 import Foundation
@@ -30,6 +30,20 @@ extension WorkspaceModel {
                 }
             }
             return movesWaitingForAnswer
+        }
+    }
+
+    /// Makes a folder named `name` in `directory` and moves the items into it, as Move to…'s New Folder does: one step
+    /// for "file these into a folder that does not exist yet". The Undo puts the items back and leaves the folder.
+    func move(_ paths: [VaultPath], intoNewFolderNamed name: String, in directory: VaultPath) async {
+        guard let store else { return }
+        do {
+            let folder = try await store.createFolder(named: name.trimmingCharacters(in: .whitespaces), in: directory)
+            await refreshDirectory()
+            recordMoveDestination(folder)
+            await move(paths, into: folder)
+        } catch {
+            errorMessage.report(error)
         }
     }
 

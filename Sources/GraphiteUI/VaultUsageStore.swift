@@ -6,8 +6,8 @@
  *              device for every window of the process: the quick switcher and the command palette rank by it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 import Foundation
@@ -22,6 +22,8 @@ enum FrecencyDomain: String, CaseIterable {
     case commands
     /// Link and tag suggestions chosen while typing, by `SuggestionRanking.linkKey` and `tagKey`.
     case suggestions
+    /// Folders Move to… moved items into, by vault path, listed first under its Recent.
+    case moveDestinations
 
     /// How long a score takes to halve: a note is opened for days on end, a command is used less often.
     var halfLife: TimeInterval {
@@ -30,6 +32,8 @@ enum FrecencyDomain: String, CaseIterable {
         case .commands: 2 * Frecency.weekInSeconds
         // Two days: a note or tag linked today is still near the top tomorrow, one linked a week ago has given its place back.
         case .suggestions: 2 * 24 * 3_600
+        // Two weeks: notes are filed into the same few folders for a term, not every day.
+        case .moveDestinations: 2 * Frecency.weekInSeconds
         }
     }
 }
