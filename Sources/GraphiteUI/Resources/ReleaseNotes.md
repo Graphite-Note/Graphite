@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-11 22:50
+
+- Fixed [iPad]: On the Pencil bar with the PDF text tool chosen, Bold, Italic, Underline, Smaller, Larger and the rainbow Other Color swatch take taps again.
+
 ### 2026-12-11 21:40
 
 - Added: A Templates folder of ordinary files that Obsidian also reads: note templates anywhere in it, covers in Covers and paper in Paper, each subfolder a group. New Notebook shows its covers and paper by group, and Add Page its paper.
