@@ -2,6 +2,16 @@
 
 ## 1.0.3
 
+### 2026-12-11 21:40
+
+- Added: A Templates folder of ordinary files that Obsidian also reads: note templates anywhere in it, covers in Covers and paper in Paper, each subfolder a group. New Notebook shows its covers and paper by group, and Add Page its paper.
+- Added: Save Page as Template for a PDF page (as paper or a cover) and Save as Template… for a note, into a group you choose or make. Edit renames a template, moves it to another group or deletes it.
+- Added: Change Template… for a page or all pages changes the paper, the size and the orientation, keeping the writing where it is. A page smaller than its writing grows to fit it, and you are told which pages grew. One undo puts it back.
+- Added: New › Note from Template on every device. Insert Template and the template picker list note templates by group.
+- Changed: My Templates move into Templates/Paper, hidden ones into Paper/Hidden. A cover from the folder fills the page without the notebook's name.
+- Fixed [iPhone]: New › Note from Template showed no templates.
+- Fixed: Rename in a template's Edit sheet replaces the old name instead of adding to it.
+
 ### 2026-12-11 21:10
 
 - Fixed [iPad, iPhone]: A new note's title confirmed with Return keeps every word instead of only the first.
