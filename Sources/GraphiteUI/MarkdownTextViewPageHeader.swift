@@ -2,12 +2,13 @@
  * File: MarkdownTextViewPageHeader.swift
  * --------------------------------------
  * Layer: UI
- * Description: The cover and icon a note's text view can show above its inline title, as the phone's Live Preview draws
- *              them: laid across the view's whole width at its top, with the title and the text starting below.
+ * Description: The cover and icon a note's text view can show above its inline title, as Live Preview draws them on
+ *              the phone and the iPad: laid across the view's whole width at its top, with the title and the text
+ *              starting below.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 #if canImport(UIKit)

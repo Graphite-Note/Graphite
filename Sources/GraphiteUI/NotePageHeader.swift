@@ -2,13 +2,14 @@
  * File: NotePageHeader.swift
  * --------------------------
  * Layer: UI
- * Description: The phone's cover and icon above a note's title in Live Preview, drawn as the reading view draws them
- *              (the cover across the page, the icon large over its lower edge). A tap on either opens Change and Remove;
- *              the cover's Reposition moves its picture up and down with a finger, written where the cover plugins read it.
+ * Description: The phone's and the iPad's cover and icon above a note's title in Live Preview, drawn as the reading view
+ *              draws them (the cover across the page, the icon large over its lower edge). A tap on either opens Change
+ *              and Remove; the cover's Reposition moves its picture up and down with a finger, written where the cover
+ *              plugins read it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 09/12/2026
+ * Version: 0.3
+ * Date: 11/12/2026
  */
 
 import SwiftUI

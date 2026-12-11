@@ -5,8 +5,8 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.83
- * Date: 09/12/2026
+ * Version: 0.84
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -332,10 +332,12 @@ struct MarkdownPane: View {
         return workspace.inlineTitleRenaming(of: session)
     }
 
-    /// The phone's Add Property under a new note's title, the Add Property sheet's Icon and Cover, and Change and Remove
-    /// on the icon and the cover, in Live Preview and Source mode; nil elsewhere, and while properties or icons are off.
+    /// The cover and the icon above the title in Live Preview with their Change and Remove, on the phone and the iPad, and
+    /// the phone's Add Property under a new note's title and its Add Property sheet's Icon and Cover, in Live Preview and
+    /// Source mode; nil on the Mac, in the reading view, and while properties or icons are off.
     private var noteAdditions: NoteAdditionActions? {
-        guard SettingsDevice.current == .phone, isEditing, preferences.isEnabled(.properties), preferences.isEnabled(.pageLook) else { return nil }
+        guard NoteAdditionActions.areOffered(on: SettingsDevice.current), isEditing,
+              preferences.isEnabled(.properties), preferences.isEnabled(.pageLook) else { return nil }
         var actions = NoteAdditionActions(
             addEmoji: { noteState.iconPickerRequest = NoteIconPickerRequest(currentIcon: NoteIconEditing.icon(in: session.text)) },
             addCover: { source in noteState.picturePurpose = .cover; noteState.coverSource = source },

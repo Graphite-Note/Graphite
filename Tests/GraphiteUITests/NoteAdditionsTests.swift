@@ -2,13 +2,13 @@
  * File: NoteAdditionsTests.swift
  * ------------------------------
  * Layer: Tests
- * Description: When the phone's Add Property under a note's title shows, the icon and the cover as kinds of Add
- *              Property, how a date chip shows and stores a date, a rename in the Properties panel's own list, and the
- *              values the panel shows while read-only.
+ * Description: When the phone's Add Property under a note's title shows, which devices draw the cover and the icon
+ *              above the title while editing, the icon and the cover as kinds of Add Property, how a date chip shows and
+ *              stores a date, a rename in the Properties panel's own list, and the values the panel shows while read-only.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 import XCTest
@@ -33,6 +33,16 @@ final class NoteAdditionsTests: XCTestCase {
         XCTAssertTrue(NoteTitleAddPropertyOffer.isOffered(noteText: note, selection: NSRange(location: 0, length: 0), isTyping: true))
         XCTAssertFalse(NoteTitleAddPropertyOffer.isOffered(noteText: note, selection: NSRange(location: 3, length: 0), isTyping: true))
         XCTAssertFalse(NoteTitleAddPropertyOffer.isOffered(noteText: note, selection: NSRange(location: 0, length: 3), isTyping: true))
+    }
+
+    /// HUNT-411: the iPad's Live Preview drew neither the cover nor the icon, the actions being the phone's only.
+    func testThePhoneAndTheIPadDrawTheCoverAndTheIconWhileEditingAndOnlyThePhoneAddsPropertiesUnderTheTitle() {
+        XCTAssertTrue(NoteAdditionActions.areOffered(on: .phone))
+        XCTAssertTrue(NoteAdditionActions.areOffered(on: .pad))
+        XCTAssertFalse(NoteAdditionActions.areOffered(on: .mac), "the Mac's text view draws no header, so its panel keeps the rows")
+        XCTAssertTrue(NoteAdditionActions.offersPhonePropertyEditing(on: .phone))
+        XCTAssertFalse(NoteAdditionActions.offersPhonePropertyEditing(on: .pad), "the iPad's panel has its own Add Property and long press")
+        XCTAssertFalse(NoteAdditionActions.offersPhonePropertyEditing(on: .mac))
     }
 
     func testTheIconAndTheCoverAreOfferedOnlyWhileTheNoteHasNone() {

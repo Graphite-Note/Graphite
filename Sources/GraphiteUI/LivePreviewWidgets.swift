@@ -6,8 +6,8 @@
  *              lines of images.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.60
- * Date: 09/12/2026
+ * Version: 0.61
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -303,13 +303,18 @@ struct LivePreviewWidgetView: View {
             if let properties = parsedSource.properties(from: block.markdown, declaredTypes: environment.declaredPropertyTypes) {
                 PropertiesPanel(properties: properties, update: environment.updateProperties, follow: environment.follow,
                                 declaredTypes: environment.declaredPropertyTypes, suggestions: environment.propertySuggestions,
-                                // The phone draws the cover and the icon above the title (`NotePageHeader`), as the reading view does.
+                                // The phone and the iPad draw the cover and the icon above the title (`NotePageHeader`), as the
+                                // reading view does.
                                 hiddenKeys: environment.noteAdditions == nil ? [] : NotePageLookCache.Look(properties: properties).drawnKeys,
                                 rename: environment.renameProperty, entry: environment.propertyEntry, pageLookActions: environment.noteAdditions,
                                 // On the phone and the iPad the note's text comes first; the panel opens from its heading.
                                 startsFolded: PropertiesPanel.startsFoldedWhileEditing(on: SettingsDevice.current))
                 // On the phone a long press drags a property (`PropertyRowReordering`) rather than opening Edit Source.
-                .onAppear { if environment.noteAdditions != nil { menuContext?.opensMenuOnLongPress = false } }
+                .onAppear {
+                    if environment.noteAdditions != nil, NoteAdditionActions.offersPhonePropertyEditing(on: SettingsDevice.current) {
+                        menuContext?.opensMenuOnLongPress = false
+                    }
+                }
             } else {
                 Label("These properties are not valid YAML. Edit the source to fix them.", systemImage: "exclamationmark.triangle")
                     .font(.callout).foregroundStyle(.orange).onTapGesture(perform: revealSource)
