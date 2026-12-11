@@ -211,7 +211,8 @@ struct GraphiteRootView: View {
                                                                           save: { Task { await save() } }))
         .modifier(TabOverviewLayer(model: tabOverview, overview: TabOverviewOverlay(model: tabOverview, workspace: workspace)))
         // Inside the export's scope, so the palette lists Export as PDF and Print (`NotePDFPaletteCommands` reads its action).
-        .overlay { paletteOverlay }
+        // The template sheets and New Note from Template's palette: not on the detail column, which a phone's file list hides.
+        .overlay { paletteOverlay }.modifier(noteTemplatePresentation)
         // Export to PDF and Print for the note in front or a note in the file list.
         .notePDFExport(note: workspace.markdownSession, vault: ReadingVault(workspace.folderAccess?.root, workspace.index, store: workspace.store),
                        preferences: workspace.preferences,
@@ -390,17 +391,20 @@ struct GraphiteRootView: View {
         return "A recording started \(started) (\(size)) was not finished, as when Graphite is closed while recording. It can be saved \(place), up to where it stopped."
     }
 
+    /// Save as Template… in a note's menu, and New Note from Template in a New menu.
+    private var noteTemplatePresentation: NoteTemplatePresentation {
+        NoteTemplatePresentation(model: templateLibrary, saveRequest: $noteTemplateSaveRequest, accentColor: workspace.preferences.accentColor,
+                                 newNoteFromTemplateRequestCount: { [workspace] in workspace.newNoteFromTemplateRequestCount },
+                                 templateSaved: { [workspace] in Task { await workspace.rereadTemplateSettings() } },
+                                 showNewNoteTemplatePicker: showNewNoteTemplatePicker)
+    }
+
     private var detailColumn: some View {
         documentArea
             // The New Notebook sheet that Insert › New Notebook opens in a note, a PDF's Add Page menus and the note
             // template lists read the Templates folder from here.
             .modifier(TemplateLibraryEnvironment(model: templateLibrary, vaultIdentifier: workspace.currentVaultIdentifier,
                                                  source: workspace.templateLibrarySource, directoryVersion: { [workspace] in workspace.directoryVersion }))
-            // Save as Template… in a note's menu, and New Note from Template in a New menu.
-            .modifier(NoteTemplatePresentation(model: templateLibrary, saveRequest: $noteTemplateSaveRequest, accentColor: workspace.preferences.accentColor,
-                                               newNoteFromTemplateRequestCount: { [workspace] in workspace.newNoteFromTemplateRequestCount },
-                                               templateSaved: { [workspace] in Task { await workspace.rereadTemplateSettings() } },
-                                               showNewNoteTemplatePicker: showNewNoteTemplatePicker))
             // Nothing a document view holds carries over to another vault.
             .id(workspace.currentVaultIdentifier)
             .overlay { RecordingPreviewOverlay(workspace: workspace) }

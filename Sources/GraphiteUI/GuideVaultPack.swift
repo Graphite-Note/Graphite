@@ -20,7 +20,7 @@ import GraphiteCore
 /// against the commit and `GuideVaultContentsTests` against the vault in the checkout, so a change to the vault is
 /// pinned again before it ships.
 enum GuideVaultPack {
-    static let revision = "64e27424fe4870c05ab1a00e63ca6d3b44771a03"
+    static let revision = "5c9f3d626145903b5ac8afd92f3f0e75f5360912"
     /// The note the Guide vault opens at when no other is asked for.
     static let startNote = "Start here"
     private static let baseAddress = URL(string: "https://raw.githubusercontent.com/Graphite-Note/Graphite/\(revision)/Guide/Graphite%20Guide")
@@ -71,8 +71,8 @@ enum GuideVaultPack {
                   sha256: "e303376217ef271e42ec54db83868b1e9567cd64afa66ab795c5574dda11cc08"),
         AddOnFile(name: "3 Handwriting and PDFs/Handwriting and PDFs.md", byteCount: 1298,
                   sha256: "d8598222ab188abea52e718d3e984c35adb83c460b53d33bc316c5352c59da59"),
-        AddOnFile(name: "3 Handwriting and PDFs/Notebooks and paper.md", byteCount: 1633,
-                  sha256: "b76ef6c19fd5e8cfdfc1329bfa68e00d0dfa235637f8e1c56bb2221cc31836f3"),
+        AddOnFile(name: "3 Handwriting and PDFs/Notebooks and paper.md", byteCount: 2819,
+                  sha256: "1769e4beaa4d11a1df0196aaf70aaae7de2ac4c8ba2b7934a3480a46b69d47da"),
         AddOnFile(name: "3 Handwriting and PDFs/PDF markup on the Mac.md", byteCount: 2108,
                   sha256: "f0432833eb2606677ffad57fe36d01a6c3da5e00e04616fe0babda9226c2e5ee"),
         AddOnFile(name: "3 Handwriting and PDFs/Pencil tools.md", byteCount: 2657,
@@ -113,8 +113,8 @@ enum GuideVaultPack {
                   sha256: "82cdc694aaf5099e31c6f3e24746fda546bdb32cc97cf5bdd173f717afa55e7d"),
         AddOnFile(name: "5 Connecting notes/Course map.canvas", byteCount: 1712,
                   sha256: "fd64f374b7f3f7d78b72f28b854c272d4db8ff08929a7e2c74ceafe0d5b3b48b"),
-        AddOnFile(name: "5 Connecting notes/Daily notes and templates.md", byteCount: 1732,
-                  sha256: "e074bc22301e58f3a2bee64c149db4396383ad786786c4fa3af24001e6012b6c"),
+        AddOnFile(name: "5 Connecting notes/Daily notes and templates.md", byteCount: 2117,
+                  sha256: "8373352a5c04a6f2f0bfc256d19a24d7ab76d7c0c6e85db02b648ede1a08c8b5"),
         AddOnFile(name: "5 Connecting notes/Graph and map.md", byteCount: 1919,
                   sha256: "9e4135d2faf9eb7e81729de2889e0e60456f95ab89a6557ec8bb7e074c9fc62d"),
         AddOnFile(name: "5 Connecting notes/Links and backlinks.md", byteCount: 1801,
@@ -421,6 +421,8 @@ enum GuideVaultPack {
                   sha256: "73efd26f21119b9e3796f1a6ef65b7f1970634a140f9947fd0f07f4855e7b4af"),
         AddOnFile(name: "3 Handwriting and PDFs/Handwriting and PDFs.md", byteCount: 1269,
                   sha256: "a231a636eb25f97aa7d799ef29c006092e82ba840cdbc2ba25dec49214d48ef2"),
+        AddOnFile(name: "3 Handwriting and PDFs/Notebooks and paper.md", byteCount: 1633,
+                  sha256: "b76ef6c19fd5e8cfdfc1329bfa68e00d0dfa235637f8e1c56bb2221cc31836f3"),
         AddOnFile(name: "3 Handwriting and PDFs/Notebooks and paper.md", byteCount: 1533,
                   sha256: "72a1d82c7dc213b0faed06871c73dc561f0889961d223cf82a5ded46c0e46dab"),
         AddOnFile(name: "3 Handwriting and PDFs/PDF markup on the Mac.md", byteCount: 1495,
@@ -469,6 +471,8 @@ enum GuideVaultPack {
                   sha256: "397ed23b7281e032933ca3e9a56fb4c0bcda41135922dc53fc8b3ce348f18f64"),
         AddOnFile(name: "5 Connecting notes/Daily notes and templates.md", byteCount: 1481,
                   sha256: "dc0548055c9324da9f61588b1885bbfc0838e0075683131f6c6ebfdf95311923"),
+        AddOnFile(name: "5 Connecting notes/Daily notes and templates.md", byteCount: 1732,
+                  sha256: "e074bc22301e58f3a2bee64c149db4396383ad786786c4fa3af24001e6012b6c"),
         AddOnFile(name: "5 Connecting notes/Daily notes and templates.md", byteCount: 1708,
                   sha256: "6c695f49017eda48a970cfd48c51d9cfddb93d2b0703b693d28fd07881fb64ee"),
         AddOnFile(name: "5 Connecting notes/Graph and map.md", byteCount: 1874,

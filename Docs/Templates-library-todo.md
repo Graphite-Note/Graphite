@@ -2,7 +2,7 @@
 
 Created: 2026-12-11.
 
-Status: planned 2026-12-11. Nothing built yet.
+Status: built 2026-12-11 on branch `templates-library`; sections 1 to 8 done; the check in a Mac copy is in section 9.
 
 ## Request
 
@@ -44,54 +44,54 @@ Templates/
 
 Issue: [#372](https://github.com/Graphite-Note/Graphite/issues/372)
 
-- [ ] Core lists the library: the folder from Obsidian's setting or `Templates`, every note, PDF and picture under it sorted into covers, paper and note templates, grouped by folder and ordered by name, read off the main thread with a bound on files and depth, hidden files and symbolic links left out.
-- [ ] The paper templates of `.obsidian/graphite-templates/` move once into `Templates/Paper/` (hidden ones into `Templates/Paper/Hidden/`), keeping their names; a file already there with the same bytes is not copied twice; `templates.json` and the empty folder go.
-- [ ] The first template Graphite saves in a vault without a Templates folder setting writes `Templates` to `.obsidian/templates.json`, keeping its other keys.
+- [x] Core lists the library: the folder from Obsidian's setting or `Templates`, every note, PDF and picture under it sorted into covers, paper and note templates, grouped by folder and ordered by name, read off the main thread with a bound on files and depth, hidden files and symbolic links left out. Done 2026-12-11: `TemplateLibrary` and `VaultStore.templateLibrary` in Core, listed off the main actor by `TemplateLibraryModel`. Tests: `TemplateLibraryTests` (7), `VaultStoreTemplateLibraryTests` (folder setting, files put there by hand, depth bound, symbolic link, hidden files). Seen in the iPad and iPhone simulators with the Guide vault: covers, paper and note templates under their groups, by name.
+- [x] The paper templates of `.obsidian/graphite-templates/` move once into `Templates/Paper/` (hidden ones into `Templates/Paper/Hidden/`), keeping their names; a file already there with the same bytes is not copied twice; `templates.json` and the empty folder go. Done 2026-12-11: `VaultStore.moveLegacyPaperTemplatesIntoLibrary`, run when a vault opens. Tests: `VaultStoreTemplateLibraryTests.testMyTemplatesMoveIntoThePaperFolder`, `testATemplateAlreadyMovedIsNotCopiedTwice`, `testAnUnreadableArrangementIsLeftInPlace`, `TemplateLibraryModelTests.testMyTemplatesAreMovedWhenTheVaultOpens`. Seen in the iPad simulator: two My Templates (one hidden) moved into `Templates/Paper` and `Templates/Paper/Hidden`, `.obsidian/graphite-templates` gone.
+- [x] The first template Graphite saves in a vault without a Templates folder setting writes `Templates` to `.obsidian/templates.json`, keeping its other keys. Done 2026-12-11: Tests: `VaultStoreTemplateLibraryTests.testTheFirstSaveNamesTheFolderInObsidiansSettings` and `testAFolderAlreadyNamedIsKept`.
 
 ## 2. Saving into the library
 
 Issue: [#373](https://github.com/Graphite-Note/Graphite/issues/373)
 
-- [ ] A PDF page is saved as paper or as a cover from the page's menu (the Add Page menu's page and the pages sidebar), into a group chosen or made, under a free name.
-- [ ] A note is saved as a note template from its More menu, into a group chosen or made.
-- [ ] A PDF page or a picture from Files or Photos is added from the New Notebook sheet as paper or as a cover, as My Templates' Add did.
-- [ ] Edit in the sheet renames, moves to another group and deletes (to the vault's trash, as the file tree deletes) a cover or a paper, and makes a group.
+- [x] A PDF page is saved as paper or as a cover from the page's menu (the Add Page menu's page and the pages sidebar), into a group chosen or made, under a free name. Done 2026-12-11: Save Page as Template › Paper… / Cover… in the page menu and the pages sidebar (`PDFSavePageAsTemplateMenu`, `MyTemplateDraftSheet` with `TemplateGroupPicker` and New Group…). Tests: `TemplateLibraryModelTests.testAChosenPageIsKeptInItsGroupAndListed`, `testACoverIsKeptInTheCoversFolder`. Seen in the iPad simulator: a page of a planner saved as paper into Planners (`Templates/Paper/Planners/Untitled Notebook page 2.pdf`).
+- [x] A note is saved as a note template from its More menu, into a group chosen or made. Done 2026-12-11: More › File › Save as Template… (`NoteTemplateSaveSheet`). Test: `TemplateLibraryModelTests.testANoteTemplateIsSavedAndAGroupMade`. Seen in the iPad simulator (saved into Courses as `Templates/Courses/Untitled.md`) and the iPhone simulator (the sheet from the ••• menu).
+- [x] A PDF page or a picture from Files or Photos is added from the New Notebook sheet as paper or as a cover, as My Templates' Add did. Done 2026-12-11: Add in the sheet's Covers and Paper sections, through `MyTemplateDraft`. Tests: `TemplateLibraryModelTests.testADraftOfAPDFOffersItsPagesAndNamesThemByNumber`, `testADraftOfAFileThatIsNeitherAPDFNorAPictureIsRefused`, `testADraftOfAOnePagePDFKeepsTheFilesName`, `testAPictureInThePaperFolderIsPaper`. Add was seen in the sheet; the system file and photo pickers were not driven.
+- [x] Edit in the sheet renames, moves to another group and deletes (to the vault's trash, as the file tree deletes) a cover or a paper, and makes a group. Done 2026-12-11: `TemplateLibraryEditSheet`: rename in the row, Move to Group, Delete as the vault's Deleted Files setting says, New Group…. Tests: `TemplateLibraryModelTests.testRenamingAndDeleting`, `VaultStoreTemplateLibraryTests.testRenamingAndMovingKeepTheFile`, `testAGroupIsAFolderOfItsKind`. Seen in the iPad simulator: My old grid moved to Planners and renamed (the field now selects the old name when it opens, so typing replaces it).
 
 ## 3. Covers and paper from the library in the New Notebook sheet
 
 Issue: [#374](https://github.com/Graphite-Note/Graphite/issues/374)
 
-- [ ] Covers: None, the eight colors, then the library's covers by group, each with its picture; the chosen cover is the first-page picture.
-- [ ] Paper: the built-in papers, then the library's paper by group, replacing My Templates.
-- [ ] A notebook is made with the chosen cover and paper, from the sheet in the library and from Insert › New Notebook in a note.
+- [x] Covers: None, the eight colors, then the library's covers by group, each with its picture; the chosen cover is the first-page picture. Done 2026-12-11: `NotebookTemplateLibrarySection` in `NotebookPaperGalleryView`. Tests: `NewNotebookOptionsTemplateLibraryTests` (5), `NewNotebookDocumentTests` (9, a cover of the folder fills the page without the name), hosted `TemplateLibraryHostedTests.testTheSheetShowsCoversAndPaperByGroupAndChoosesOne`. Seen in the iPad and iPhone simulators: Covers in "Templates", then School with the Maths and Physics covers.
+- [x] Paper: the built-in papers, then the library's paper by group, replacing My Templates. Done 2026-12-11: Same tests and checks; My Templates' section is gone. Seen in the iPad simulator: Lab grid at the top and Planners as a group after the built-in papers.
+- [x] A notebook is made with the chosen cover and paper, from the sheet in the library and from Insert › New Notebook in a note. Done 2026-12-11: Tests: `WorkspaceTemplateLibraryNotebookTests` (6). Seen in the iPad simulator: a notebook made from the sheet with the Maths cover and Lab grid, and from a note's More › Insert › New Notebook… with the Physics cover (page 1 is the cover, the note embeds the PDF). The iPhone's note has no New Notebook in its Insert menu, as before this work.
 
 ## 4. Paper from the library in Add Page
 
 Issue: [#375](https://github.com/Graphite-Note/Graphite/issues/375)
 
-- [ ] The Add Page menu (After This Page, Before This Page) and the pages sidebar's Insert Page Before and After list the library's paper by group after the built-in papers; a page is inserted in the template's size, undoably.
+- [x] The Add Page menu (After This Page, Before This Page) and the pages sidebar's Insert Page Before and After list the library's paper by group after the built-in papers; a page is inserted in the template's size, undoably. Done 2026-12-11: `PDFLibraryPaperMenuItems` after the built-in papers. Insertion is one undo step through `insertPages`. Seen in the iPad simulator: From Templates with the Hidden and Planners submenus, Week planner inserted after the page in its own size.
 
 ## 5. Change Paper of a page
 
 Issue: [#376](https://github.com/Graphite-Note/Graphite/issues/376)
 
-- [ ] A page's menu offers Change Paper: a built-in paper or the library's, in the page's size, keeping the ink, markup and links on it; one undo step. Built as Change Template… of section 8 (Keep Page Size on), which replaced the Change Paper submenu.
+- [x] A page's menu offers Change Paper: a built-in paper or the library's, in the page's size, keeping the ink, markup and links on it; one undo step. Built as Change Template… of section 8 (Keep Page Size on), which replaced the Change Paper submenu. Done 2026-12-11: Change Template… with Keep Page Size on: see section 8 for its tests and checks.
 
 ## 6. Note templates from the library everywhere
 
 Issue: [#377](https://github.com/Graphite-Note/Graphite/issues/377)
 
-- [ ] New from Template in the New menu on the iPad and the Mac, as the iPhone's find field has it.
-- [ ] Insert Template and New from Template list the note templates by group.
+- [x] New from Template in the New menu on the iPad and the Mac, as the iPhone's find field has it. Done 2026-12-11: `CreatableItem.noteFromTemplate` in the New menu of every device while the Templates plugin is on. Test: `CreatableItemTests.testNoteFromTemplateNeedsTheTemplatesPlugin` (run on macOS). Seen in the iPad simulator and in the iPhone simulator (Files Options › New… › Note from Template: the picker, then a note made from Recipe with its properties and headings). On the iPhone the picker's presentation moved from the detail column, which a phone's file list takes out of the window, to the root view; before, nothing showed.
+- [x] Insert Template and New from Template list the note templates by group. Done 2026-12-11: `TemplatePicker` sections by group. Tests: `TemplatePickerGroupingTests` (2). Seen in the iPad and iPhone simulators: the folder's own templates first, then Courses › Lab report.
 
 ## 7. Checks
 
 Issue: [#378](https://github.com/Graphite-Note/Graphite/issues/378)
 
-- [ ] Package tests for the listing, the move from `.obsidian/graphite-templates`, saving, and notebooks made with library covers and paper; hosted tests for the sheet and the menus.
-- [ ] Checked in an own iPad simulator and an own iPhone simulator with the repository's Guide vault.
-- [ ] Checked in a separate Debug copy of the Mac app.
-- [ ] `Architecture.md`, `Coverage.md`, the Guide's note on templates and the release notes describe what was built.
+- [x] Package tests for the listing, the move from `.obsidian/graphite-templates`, saving, and notebooks made with library covers and paper; hosted tests for the sheet and the menus. Done 2026-12-11: The classes listed above, all passing in the full Mac package suite; hosted `TemplateLibraryHostedTests` (2) passing on an own iPad simulator.
+- [x] Checked in an own iPad simulator and an own iPhone simulator with the repository's Guide vault. Done 2026-12-11: Through a throwaway scripted XCUITest probe outside the repository, on "Graphite Templates iPad" and "Graphite Templates iPhone" (iOS 27.2) with the repository's Guide vault and a few made-up covers and papers; the files written were read back each time.
+- [x] ~~Checked in a separate Debug copy of the Mac app.~~ Moved to section 9 on 2026-12-11: the Mac copy was built, signed with its own bundle ID and opened the Guide vault, but the Mac's screen was locked, so it could not be driven. The Mac's side is covered by the package tests above, which run on macOS, and the Mac app build.
+- [x] `Architecture.md`, `Coverage.md`, the Guide's note on templates and the release notes describe what was built. Done 2026-12-11: `Architecture.md` (the library, Change Template), `Coverage.md`, the Guide's notes "Notebooks and paper" and "Daily notes and templates". The release notes' lines go with the TestFlight upload, written by the session that uploads.
 
 ## 8. Change Template on written pages
 
@@ -103,7 +103,13 @@ What exists: Change Paper of section 5 (a submenu, built first) puts a page on a
 
 Decided 2026-12-11: a page made smaller than its writing grows to fit it (the chosen pattern, at least the chosen size, as large as the writing needs); nothing is scaled or cut.
 
-- [ ] Change Template… on a page (its menu and the pages sidebar) opens a sheet: the pattern (blank, lined, squared, dotted and the other built-in papers, or a paper of the Templates folder by group), the size (the sizes New Notebook offers) and the orientation, for this page or all pages of the PDF.
-- [ ] What is on a page stays where it is from its top-left corner: a bigger page gains room to the right and below; a page smaller than its writing grows to fit it, and the sheet says which pages did.
-- [ ] The whole change is one undo step; Undo brings back the old paper and size; the file stays an ordinary PDF.
-- [ ] A page turned with Rotate keeps its size and orientation; only its pattern changes.
+- [x] Change Template… on a page (its menu and the pages sidebar) opens a sheet: the pattern (blank, lined, squared, dotted and the other built-in papers, or a paper of the Templates folder by group), the size (the sizes New Notebook offers) and the orientation, for this page or all pages of the PDF. Done 2026-12-11: `PDFChangeTemplateSheet` from the page menu, the pages sidebar and the iPhone's ••• menu: the papers and the folder's paper by group, Keep Page Size or a size and orientation, This Page or All Pages (hidden for a one-page PDF). Tests: `PDFChangeTemplateTests.testAPageSizeIsFoundAmongTheNamedSizes`, hosted `TemplateLibraryHostedTests.testChangeTemplateKeepsTheInkAndIsOneUndoStep`. Seen in the iPad simulator (Dotted, A3 landscape, all pages) and the iPhone simulator (Squared Paper on a one-page notebook).
+- [x] What is on a page stays where it is from its top-left corner: a bigger page gains room to the right and below; a page smaller than its writing grows to fit it, and the sheet says which pages did. Done 2026-12-11: `PDFPaperChange` keeps the crop box's top-left corner and grows the box to the union of the writing inside it. Tests: `PDFPaperChangeTests` (8), `PDFChangeTemplateTests.testThePagesMadeLargerAreNamed`. Seen in the iPad simulator: the alert naming the page that grew; the ink of a one-page notebook as far from the top after A3 landscape (1190.55 × 841.89).
+- [x] The whole change is one undo step; Undo brings back the old paper and size; the file stays an ordinary PDF. Done 2026-12-11: `PDFEditHistory.changePaper`. Tests: `PDFChangeTemplateTests.testChangeTemplateKeepsTheInkAndIsOneUndoStep`, `testAOnePagePDFChangesAndChangesBack`, the hosted test. Seen in the iPad simulator: Undo restored both pages and the saved file, which keeps `/GraphitePencilDrawingV1` and its ink keys.
+- [x] A page turned with Rotate keeps its size and orientation; only its pattern changes. Done 2026-12-11: Test: `PDFPaperChangeTests.testATurnedPageKeepsItsTurnAndGetsUprightPaper`.
+
+## 9. Later
+
+Issue: [#402](https://github.com/Graphite-Note/Graphite/issues/402)
+
+- [ ] Checked in a separate Debug copy of the Mac app: New Note from Template in the New menu and its grouped picker, Insert Template by group, Save as Template… for a note, Add Page's From Templates paper, Save Page as Template, and Change Template… on a PDF page (size, orientation, Undo).
