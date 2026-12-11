@@ -1,11 +1,26 @@
+/**
+ * File: MyTemplateDraftSheet.swift
+ * --------------------------------
+ * Layer: UI
+ * Description: Choosing the page of a PDF (or checking a picture), naming it and choosing its group, before it is saved
+ *              as a cover or paper in the Templates folder.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 11/12/2026
+ */
+
 import SwiftUI
 import GraphiteCore
 import GraphiteApple
 
-/// Choosing the page of a PDF (or checking a picture) and naming the template, before it is kept.
+/// Choosing the page of a PDF (or checking a picture), naming the template and choosing its group, before it is kept in
+/// the Templates folder.
 struct MyTemplateDraftSheet: View {
     let draft: MyTemplateDraft
-    let model: MyTemplatesModel
+    let kind: TemplateKind
+    let model: TemplateLibraryModel
+    @State private var group = ""
     @Environment(\.dismiss) private var dismiss
     @Environment(\.displayScale) private var displayScale
 
@@ -25,7 +40,7 @@ struct MyTemplateDraftSheet: View {
                 }
                 .padding(20)
             }
-            .navigationTitle("New Template")
+            .navigationTitle("New \(kind.singularTitle)")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -86,8 +101,12 @@ struct MyTemplateDraftSheet: View {
                     .submitLabel(.done)
                     .onSubmit(add)
                     .padding(.vertical, 12)
+                Divider()
+                TemplateGroupPicker(kind: kind, model: model, group: $group)
+                    .padding(.vertical, 8)
             }
-            Text(nameProblem.flatMap { _ in draft.name.isEmpty ? nil : nameProblem } ?? "Kept in the vault, so it is there on your other devices.")
+            Text(nameProblem.flatMap { _ in draft.name.isEmpty ? nil : nameProblem }
+                 ?? "Saved in the vault's Templates folder, so it is there on your other devices.")
                 .font(.footnote)
                 .foregroundStyle(draft.name.isEmpty || nameProblem == nil ? Color.secondary : Color.red)
         }
@@ -95,7 +114,7 @@ struct MyTemplateDraftSheet: View {
 
     private func add() {
         guard nameProblem == nil else { return }
-        model.add(draft, named: draft.name.trimmingCharacters(in: .whitespacesAndNewlines))
+        model.add(draft, as: kind, group: group, named: draft.name.trimmingCharacters(in: .whitespacesAndNewlines))
         dismiss()
     }
 }

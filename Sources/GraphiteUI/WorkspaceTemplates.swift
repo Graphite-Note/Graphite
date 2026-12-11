@@ -5,8 +5,8 @@
  * Description: Obsidian's Templates and Daily notes core plugins, with the vault's own settings files.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 01/12/2026
+ * Version: 0.9
+ * Date: 11/12/2026
  */
 
 import Foundation
@@ -218,6 +218,12 @@ extension WorkspaceModel {
             }
             await open(path)
         } catch { errorMessage.report(error) }
+    }
+
+    /// Reads the Templates settings again, as after saving the first template of a vault names its Templates folder there.
+    func rereadTemplateSettings() async {
+        guard let store else { return }
+        templateSettingsReading = await Self.settingsReading { try await store.templateSettings() }
     }
 
     func updateTemplateSettings(_ settings: TemplateSettings) async {

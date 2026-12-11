@@ -6,8 +6,8 @@
  *              items, and how each item is named and offered.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 09/12/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -55,6 +55,8 @@ struct LibraryActions {
     let importFiles: ([URL], VaultPath) -> Void
     /// Opens Import from Notion's sheet for a folder.
     let importFromNotion: (VaultPath) -> Void
+    /// Opens the list of note templates whose choice makes a new note.
+    let createNoteFromTemplate: () -> Void
     /// Takes what a drop carries for a folder; see `LibraryDropActions.receive`.
     let receiveDrop: ([NSItemProvider], VaultPath) -> Bool
     /// Saves a finished document scan as a new notebook in a folder; nil where the device cannot scan.

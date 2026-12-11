@@ -5,8 +5,8 @@
  * Description: What the New menu offers on each device.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 10/12/2026
+ * Version: 0.8
+ * Date: 11/12/2026
  */
 
 import XCTest
@@ -38,7 +38,7 @@ final class CreatableItemTests: XCTestCase {
         let unsupported = CreatableItem.offered(firstKind: .notebook, isEnabled: { _ in true }, canScanDocuments: false, canTakePhoto: false, isEditable: { _ in true })
         XCTAssertFalse(unsupported.others.contains(.scanDocuments))
         let supported = CreatableItem.offered(firstKind: .notebook, isEnabled: { _ in true }, canScanDocuments: true, canTakePhoto: false, isEditable: { _ in true })
-        XCTAssertEqual(supported.others, [.document(.canvas), .document(.base), .dailyNote, .scanDocuments, .pictureFromPhotos, .importFiles, .importFromNotion, .folder])
+        XCTAssertEqual(supported.others, [.document(.canvas), .document(.base), .dailyNote, .noteFromTemplate, .scanDocuments, .pictureFromPhotos, .importFiles, .importFromNotion, .folder])
     }
 
     func testScanDocumentsNeedsNoPluginSoItIsOfferedEvenWhenEveryPluginIsOff() {
@@ -50,7 +50,7 @@ final class CreatableItemTests: XCTestCase {
         let withoutCamera = CreatableItem.offered(firstKind: .notebook, isEnabled: { _ in true }, canScanDocuments: false, canTakePhoto: false, isEditable: { _ in true })
         XCTAssertFalse(withoutCamera.others.contains(.takePhoto))
         let withCamera = CreatableItem.offered(firstKind: .notebook, isEnabled: { _ in true }, canScanDocuments: false, canTakePhoto: true, isEditable: { _ in true })
-        XCTAssertEqual(withCamera.others, [.document(.canvas), .document(.base), .dailyNote, .pictureFromPhotos, .takePhoto, .importFiles, .importFromNotion, .folder])
+        XCTAssertEqual(withCamera.others, [.document(.canvas), .document(.base), .dailyNote, .noteFromTemplate, .pictureFromPhotos, .takePhoto, .importFiles, .importFromNotion, .folder])
     }
 
     func testImageFromPhotosNeedsNoPluginAndNoCamera() {
@@ -63,7 +63,7 @@ final class CreatableItemTests: XCTestCase {
         let notEditable: (CreationKind) -> Bool = { kind in kind != .notebook && kind != .canvas }
         let notebookFirst = CreatableItem.offered(firstKind: .notebook, isEnabled: { _ in true }, canScanDocuments: false, canTakePhoto: false, isEditable: notEditable)
         XCTAssertEqual(notebookFirst.large, [.document(.note)])
-        XCTAssertEqual(notebookFirst.others, [.document(.base), .dailyNote, .pictureFromPhotos, .importFiles, .importFromNotion, .folder])
+        XCTAssertEqual(notebookFirst.others, [.document(.base), .dailyNote, .noteFromTemplate, .pictureFromPhotos, .importFiles, .importFromNotion, .folder])
         let editsEverything = CreatableItem.offered(firstKind: .note, isEnabled: { _ in true }, canScanDocuments: false, canTakePhoto: false, isEditable: { _ in true })
         XCTAssertEqual(editsEverything.large, [.document(.note), .document(.notebook)])
     }
@@ -77,5 +77,13 @@ final class CreatableItemTests: XCTestCase {
         XCTAssertTrue(CreationKind.canvas.canBeEditedOnThisDevice, "The Mac arranges a canvas with the mouse.")
         XCTAssertTrue(CreationKind.note.canBeEditedOnThisDevice)
         XCTAssertTrue(CreationKind.base.canBeEditedOnThisDevice)
+    }
+
+    /// New Note from Template comes after the daily note, and only while Templates is on.
+    func testNoteFromTemplateNeedsTheTemplatesPlugin() {
+        let withTemplates = CreatableItem.offered(firstKind: .note, isEnabled: { plugin in plugin == .templates }, canScanDocuments: false,
+                                                  canTakePhoto: false, isEditable: { _ in true })
+        XCTAssertEqual(withTemplates.others, [.noteFromTemplate, .pictureFromPhotos, .importFiles, .folder])
+        XCTAssertEqual(CreatableItem.noteFromTemplate.menuTitle, "New Note from Template…")
     }
 }

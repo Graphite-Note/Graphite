@@ -6,8 +6,8 @@
  *              New button that opens it and carries out the choice once the menu has closed.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 10/12/2026
+ * Version: 0.12
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -35,6 +35,8 @@ extension CreationKind {
 enum CreatableItem: Hashable, Identifiable {
     case document(CreationKind)
     case dailyNote
+    /// A note made from a note template of the Templates folder, chosen from the template list.
+    case noteFromTemplate
     case scanDocuments
     case pictureFromPhotos
     case takePhoto
@@ -51,6 +53,7 @@ enum CreatableItem: Hashable, Identifiable {
         case .document(.canvas): "Canvas"
         case .document(.base): "Base"
         case .dailyNote: "Today's Daily Note"
+        case .noteFromTemplate: "Note from Template"
         case .scanDocuments: "Scan Documents"
         case .pictureFromPhotos: "Image from Photos"
         case .takePhoto: "Take Photo"
@@ -68,6 +71,7 @@ enum CreatableItem: Hashable, Identifiable {
         case .document(.canvas): "Cards on a board"
         case .document(.base): "A table of notes"
         case .dailyNote: "Opens or creates it"
+        case .noteFromTemplate: "From the Templates folder"
         case .scanDocuments: "Paper pages into a PDF notebook"
         case .pictureFromPhotos: "A picture from your photo library, as a file here"
         case .takePhoto: "With the camera, as a file here"
@@ -84,6 +88,7 @@ enum CreatableItem: Hashable, Identifiable {
         case .document(.canvas): "rectangle.3.group"
         case .document(.base): "tablecells"
         case .dailyNote: "calendar"
+        case .noteFromTemplate: "doc.badge.plus"
         case .scanDocuments: "doc.viewfinder"
         case .pictureFromPhotos: "photo"
         case .takePhoto: "camera"
@@ -99,6 +104,7 @@ enum CreatableItem: Hashable, Identifiable {
         case .document: "New \(title)"
         case .dailyNote, .scanDocuments, .takePhoto: title
         case .pictureFromPhotos, .importFiles, .importFromNotion: title + "…"
+        case .noteFromTemplate: "New Note from Template…"
         case .folder: "New Folder"
         }
     }
@@ -109,6 +115,7 @@ enum CreatableItem: Hashable, Identifiable {
         case .document(.canvas): .canvas
         case .document(.base): .bases
         case .dailyNote: .dailyNotes
+        case .noteFromTemplate: .templates
         case .importFromNotion: .notionImport
         case .document(.notebook), .document(.note), .scanDocuments, .pictureFromPhotos, .takePhoto, .importFiles, .folder: nil
         }
@@ -120,14 +127,14 @@ enum CreatableItem: Hashable, Identifiable {
     static func offered(firstKind: CreationKind, isEnabled: (CorePlugin) -> Bool, canScanDocuments: Bool, canTakePhoto: Bool,
                         isEditable: (CreationKind) -> Bool = { kind in kind.canBeEditedOnThisDevice }) -> (large: [CreatableItem], others: [CreatableItem]) {
         let largeKinds: [CreatableItem] = firstKind == .note ? [.document(.note), .document(.notebook)] : [.document(.notebook), .document(.note)]
-        let others: [CreatableItem] = [.document(.canvas), .document(.base), .dailyNote, .scanDocuments, .pictureFromPhotos,
+        let others: [CreatableItem] = [.document(.canvas), .document(.base), .dailyNote, .noteFromTemplate, .scanDocuments, .pictureFromPhotos,
                                        .takePhoto, .importFiles, .importFromNotion, .folder]
         func isOffered(_ item: CreatableItem) -> Bool {
             switch item {
             case .scanDocuments: canScanDocuments
             case .takePhoto: canTakePhoto
             case .document(let kind): isEditable(kind) && (item.requiredPlugin.map(isEnabled) ?? true)
-            case .dailyNote, .pictureFromPhotos, .importFiles, .importFromNotion, .folder: item.requiredPlugin.map(isEnabled) ?? true
+            case .dailyNote, .noteFromTemplate, .pictureFromPhotos, .importFiles, .importFromNotion, .folder: item.requiredPlugin.map(isEnabled) ?? true
             }
         }
         return (largeKinds.filter(isOffered), others.filter(isOffered))
@@ -251,6 +258,8 @@ struct NewItemActions {
     let canTakePhoto: Bool
     /// Opens Import from Notion's sheet for the folder.
     var importFromNotion: (VaultPath?) -> Void = { _ in }
+    /// Opens the list of note templates whose choice makes a new note.
+    var createNoteFromTemplate: () -> Void = {}
 }
 
 /// A New button that opens `NewItemPicker`, and the file chooser its Import asks for.
@@ -336,6 +345,7 @@ struct NewItemButton<Label: View>: View {
         switch item {
         case .document(let kind): actions.create(kind, actions.directory)
         case .dailyNote: actions.openDailyNote()
+        case .noteFromTemplate: actions.createNoteFromTemplate()
         case .scanDocuments: showsScanner = true
         case .pictureFromPhotos: showsPhotoPicker = true
         case .takePhoto: showsCamera = true

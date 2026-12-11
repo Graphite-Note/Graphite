@@ -6,8 +6,8 @@
  *              the toolbar with its More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.39
- * Date: 10/12/2026
+ * Version: 0.40
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -377,6 +377,7 @@ private struct PDFPaneContent: View {
         // title room; a phone shows it in More, beside Go to Page.
         .modifier(PDFPageSubtitle(session: session, isShown: isFocused && !isCompactWidthOnAnyPlatform))
         .modifier(PDFPageCommandDialogs(commands: commands))
+        .modifier(PDFTemplateDraftPresentation(commands: commands))
         .confirmationDialog(session.hasExternalConflict ? "Reload the PDF and discard the unsaved edits in this editor?" : "Discard the edits that could not be saved and reload the PDF?",
                             isPresented: $showsReloadConfirmation, titleVisibility: .visible) {
             Button(session.hasExternalConflict ? "Reload External Version" : "Discard Edits", role: .destructive) { resolveConflict(session.location) }
@@ -729,6 +730,11 @@ final class PDFPageCommands {
     var exportDocument: PDFExportDocument?
     var isExporting = false
     var exportFilename = "Pages"
+    /// A page being saved as a cover or paper of the Templates folder, while its name and group are chosen.
+    var templateDraftRequest: PDFTemplateDraftRequest?
+    var changeTemplateRequest: PDFChangeTemplateRequest?
+    /// Pages the last Change Template made larger to hold their writing.
+    var grownPagesReport: PDFGrownPagesReport?
 
     init(session: PDFSession) { self.session = session }
 
@@ -869,7 +875,7 @@ final class PDFPageCommands {
 
     /// Runs an action that rewrites the page tree, asking first when that would remove
     /// document settings from the file.
-    private func changingPageStructure(_ action: @escaping () -> Void) {
+    func changingPageStructure(_ action: @escaping () -> Void) {
         guard !session.structureEntriesLostByPageChanges.isEmpty, !session.acceptsStructureRewrite else {
             action()
             return
@@ -936,8 +942,11 @@ struct PDFAddPageMenu: View {
     }
 
     private func templateButtons(insertingAt pageIndex: Int) -> some View {
-        ForEach(PaperTemplate.allCases) { template in
-            Button(template.title, systemImage: template.symbolName) { commands.insertPaper(template, at: pageIndex) }
+        Group {
+            ForEach(PaperTemplate.allCases) { template in
+                Button(template.title, systemImage: template.symbolName) { commands.insertPaper(template, at: pageIndex) }
+            }
+            PDFLibraryPaperMenuItems(commands: commands, insertionIndex: pageIndex)
         }
     }
 }
@@ -958,6 +967,10 @@ struct PDFPageActionsMenuContent: View {
         Button("Rotate Right", systemImage: "rotate.right") { commands.rotate(pages: pageIndices, clockwise: true) }
         Button(pageIndices.count == 1 ? "Duplicate Page" : "Duplicate Pages", systemImage: "plus.square.on.square") { commands.duplicate(pages: pageIndices) }
         Button(pageIndices.count == 1 ? "Export Page…" : "Export Pages…", systemImage: "square.and.arrow.up") { commands.export(pages: pageIndices) }
+        Button("Change Template…", systemImage: "doc.badge.gearshape") { commands.requestTemplateChange(of: pageIndices) }
+        if pageIndices.count == 1, let pageIndex = pageIndices.first {
+            PDFSavePageAsTemplateMenu(commands: commands, pageIndex: pageIndex)
+        }
         Divider()
         Button(pageIndices.count == 1 ? "Delete Page…" : "Delete Pages…", systemImage: "trash", role: .destructive) { commands.requestDeletion(of: pageIndices) }
     }

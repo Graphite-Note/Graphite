@@ -5,8 +5,8 @@
  * Description: A page named by steps of the undo history.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 13/11/2026
+ * Version: 0.6
+ * Date: 11/12/2026
  */
 import Foundation
 import OSLog
@@ -222,6 +222,51 @@ extension PDFSession {
         }
     }
 
+    /// Changes the paper of the pages at `pageIndices`: `makeChangedPage` gets each page as saving writes it (ink, markup
+    /// and Graphite's records included) and returns it on the new paper, off the main actor. The pages are replaced by the
+    /// results as one step, which Undo turns back to the copies. When the PDF changes meanwhile, nothing is replaced.
+    /// Returns the indices of the pages made larger than asked to hold their writing.
+    @discardableResult
+    func changePaper(ofPages pageIndices: [Int], actionName: String,
+                     makeChangedPage: @escaping @Sendable (Data) throws -> PDFPaperChangeResult) async throws -> [Int] {
+        let sortedIndices = Array(Set(pageIndices)).sorted()
+        guard !sortedIndices.isEmpty else { return [] }
+        writePendingInkRecords()
+        let replacedPages = try sortedIndices.map { pageIndex in try historyPage(atIndex: pageIndex) }
+        let versionBeforeCopy = changeVersion
+        let pagesData = try await export(pageRuns: sortedIndices.map { pageIndex in [pageIndex] })
+        let results = try await Task.detached(priority: .userInitiated) {
+            try pagesData.map { pageData in try makeChangedPage(pageData) }
+        }.value
+        guard changeVersion == versionBeforeCopy,
+              try replacedPages.map({ replacedPage in try currentIndex(of: replacedPage) }) == sortedIndices else {
+            throw PDFPaperChangeError.pageChangedMeanwhile
+        }
+        var swaps: [(replaced: PDFHistoryPage, replacedContent: PDFHistoryPageContent, changed: PDFHistoryPage, changedContent: PDFHistoryPageContent)] = []
+        for ((pageIndex, replacedPage), (pageData, result)) in zip(zip(sortedIndices, replacedPages), zip(pagesData, results)) {
+            let replacedContent = try PDFHistoryPageContent(data: pageData)
+            let changedContent = try PDFHistoryPageContent(data: result.pageData)
+            // The new page goes in before the old one goes, so a PDF of one page never has none.
+            try apply(.insert(data: result.pageData, at: pageIndex))
+            try apply(.delete(pages: [pageIndex + 1]))
+            swaps.append((replacedPage, replacedContent, try historyPage(atIndex: pageIndex), changedContent))
+        }
+        if let firstIndex = sortedIndices.first { go(to: firstIndex) }
+        registerStep(named: actionName) { session in
+            for swap in swaps { try session.swapPage(swap.changed, for: swap.replaced, content: swap.replacedContent) }
+        } redo: { session in
+            for swap in swaps { try session.swapPage(swap.replaced, for: swap.changed, content: swap.changedContent) }
+        }
+        return zip(sortedIndices, results).compactMap { pageIndex, result in result.grewToFitWriting ? pageIndex : nil }
+    }
+
+    /// Puts `incoming`'s copy where `outgoing` is: first in, then the other out, so a PDF of one page never has none.
+    private func swapPage(_ outgoing: PDFHistoryPage, for incoming: PDFHistoryPage, content: PDFHistoryPageContent) throws {
+        let pageIndex = try currentIndex(of: outgoing)
+        try putBack([PDFRemovedPageRun(startIndex: pageIndex, pages: [incoming], content: content)])
+        try apply(.delete(pages: [try currentIndex(of: outgoing)]))
+    }
+
     /// Moves one page so that it ends up at `destinationIndex`.
     func movePage(from sourceIndex: Int, to destinationIndex: Int) throws {
         guard sourceIndex != destinationIndex else { return }
@@ -395,5 +440,17 @@ extension PDFSession {
         }
         guard let restored = PDFPageInkTracker.restoring(editableGroup) else { throw inkChangedOutsideHistory }
         return restored
+    }
+}
+
+/// Why Change Template left the pages as they were.
+enum PDFPaperChangeError: Error, LocalizedError, Equatable {
+    /// The page was drawn on or moved while its new paper was made.
+    case pageChangedMeanwhile
+
+    var errorDescription: String? {
+        switch self {
+        case .pageChangedMeanwhile: "The PDF changed while the new paper was made, so no page was changed. Try again."
+        }
     }
 }

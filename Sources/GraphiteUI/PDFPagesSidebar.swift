@@ -6,8 +6,8 @@
  *              between the pages.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 17/11/2026
+ * Version: 0.13
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -160,11 +160,13 @@ struct PDFPagesSidebar: View {
             ForEach(PaperTemplate.allCases) { template in
                 Button(template.title, systemImage: template.symbolName) { commands.insertPaper(template, at: pageIndex) }
             }
+            PDFLibraryPaperMenuItems(commands: commands, insertionIndex: pageIndex)
         }
         Menu("Insert Page After", systemImage: "arrow.down.doc") {
             ForEach(PaperTemplate.allCases) { template in
                 Button(template.title, systemImage: template.symbolName) { commands.insertPaper(template, at: pageIndex + 1) }
             }
+            PDFLibraryPaperMenuItems(commands: commands, insertionIndex: pageIndex + 1)
         }
         PDFPageActionsMenuContent(commands: commands, pageIndices: [pageIndex], isBookmarked: isBookmarked)
     }

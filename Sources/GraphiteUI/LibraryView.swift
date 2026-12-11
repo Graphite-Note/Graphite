@@ -6,8 +6,8 @@
  *              shows them, with an even number of columns over a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.20
- * Date: 09/12/2026
+ * Version: 0.21
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -248,7 +248,8 @@ struct LibraryView: View {
                               saveScannedNotebook: actions.saveScannedNotebook,
                               reportProblem: actions.reportProblem,
                               savePicture: actions.savePicture, canTakePhoto: actions.canTakePhoto,
-                              importFromNotion: { directory in actions.importFromNotion(directory ?? folder) })
+                              importFromNotion: { directory in actions.importFromNotion(directory ?? folder) },
+                              createNoteFromTemplate: actions.createNoteFromTemplate)
     }
 
     // MARK: Grid

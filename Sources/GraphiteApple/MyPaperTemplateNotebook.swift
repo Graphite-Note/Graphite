@@ -5,8 +5,8 @@
  * Description: A new notebook whose every page is a copy of one of the person's own paper templates.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 01/11/2026
+ * Version: 0.3
+ * Date: 11/12/2026
  */
 
 import Foundation
@@ -24,6 +24,19 @@ public enum MyPaperTemplateNotebook {
         guard let template = PDFDocument(url: templateLocation), !template.isLocked, let page = template.page(at: 0) else {
             throw MyPaperTemplateError.unreadableTemplate
         }
+        return try documentData(copying: page, pageCount: pageCount)
+    }
+
+    /// The PDF of `pageCount` copies of the page of a one-page PDF, as `TemplateLibraryPage.pageData` makes it.
+    public static func documentData(templatePageData: Data, pageCount: Int) throws -> Data {
+        guard NewNotebookOptions.pageCountRange.contains(pageCount) else { throw MyPaperTemplateError.pageCountOutOfRange }
+        guard let template = PDFDocument(data: templatePageData), !template.isLocked, let page = template.page(at: 0) else {
+            throw MyPaperTemplateError.unreadableTemplate
+        }
+        return try documentData(copying: page, pageCount: pageCount)
+    }
+
+    private static func documentData(copying page: PDFPage, pageCount: Int) throws -> Data {
         let notebook = PDFDocument()
         for pageIndex in 0..<pageCount {
             guard let pageCopy = page.copy() as? PDFPage else { throw MyPaperTemplateError.notDrawn }

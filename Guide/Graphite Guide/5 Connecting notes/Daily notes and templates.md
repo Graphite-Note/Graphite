@@ -29,6 +29,10 @@ Started {{date:YYYY-MM-DD}} at {{time}}
 ```
 
 1. Tell Graphite where your templates are: Settings › Templates › **Template Folder Location**.
-2. In a note, choose **Insert** › **Template…** (on iPad in the note's **More** menu, on iPhone with **Commands** in the bar above the keyboard › **Templates: Insert template**) and pick one. It goes in at the cursor. On iPhone, **Find** › **New from Template** starts a new note from one.
+2. In a note, choose **Insert** › **Template…** (on iPad in the note's **More** menu, on iPhone with **Commands** in the bar above the keyboard › **Templates: Insert template**) and pick one. It goes in at the cursor.
+3. **New** › **Note from Template** starts a new note from one (on iPhone also **Find** › **New from Template**).
+4. To keep a note as a template, choose its **More** › **File** › **Save as Template…**, name it and pick a group.
+
+A folder inside *Templates* is a group: both lists show its templates under its name. The same folder also keeps your own notebook covers (*Templates/Covers*) and paper (*Templates/Paper*); see [[Notebooks and paper]].
 
 Next: [[Search]].

@@ -1,14 +1,32 @@
+/**
+ * File: NotebookTemplateLibrarySection.swift
+ * ------------------------------------------
+ * Layer: UI
+ * Description: The covers or the paper of the vault's Templates folder in the New Notebook sheet, a picture per template
+ *              in the folder's groups: a tap chooses one, Add saves a PDF page or a picture there, Edit renames, moves and
+ *              deletes them.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.6
+ * Date: 11/12/2026
+ */
+
 import SwiftUI
 import PhotosUI
 import GraphiteCore
 import GraphiteApple
 
-/// "My Templates" in the New Notebook sheet, beside the built-in papers: a page of a PDF or a
-/// picture the person chose as paper, kept in the vault. A tap chooses one; Edit arranges, renames,
-/// hides and deletes them; Add makes one.
-struct NotebookMyTemplatesSection: View {
-    @Binding var options: NewNotebookOptions
-    let model: MyTemplatesModel
+/// The covers or the paper of the vault's Templates folder in the New Notebook sheet, beside the built-in ones: a
+/// picture per template under its group's name. A tap chooses one; Add keeps a page of a PDF or a picture there; Edit
+/// renames, moves to another group and deletes them.
+struct NotebookTemplateLibrarySection: View {
+    let kind: TemplateKind
+    let model: TemplateLibraryModel
+    /// The template chosen in the sheet, when it is one of this kind.
+    let chosenPath: VaultPath?
+    let choose: (TemplateLibraryEntry) -> Void
+    /// A chosen template that is gone from the folder (moved, renamed or deleted): the sheet goes back to a built-in choice.
+    let chosenTemplateLeft: () -> Void
     @Environment(\.displayScale) private var displayScale
     @State private var draft: MyTemplateDraft?
     @State private var showsEditor = false
@@ -18,27 +36,34 @@ struct NotebookMyTemplatesSection: View {
 
     private static let pictureWidthPoints: CGFloat = 112
     /// The shape of a tile whose picture is not drawn yet: A4.
-    private static let defaultPageSize = CGSize(width: 595, height: 842)
+    static let defaultPageSize = CGSize(width: 595, height: 842)
     private let columns = [GridItem(.adaptive(minimum: pictureWidthPoints, maximum: 160), spacing: 20, alignment: .top)]
+
+    private var groups: [TemplateGroup] { model.groups(of: kind) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("My Templates").font(.headline)
+                Text(heading).font(.headline)
                 Spacer()
-                if !model.templates.isEmpty { Button("Edit") { showsEditor = true } }
+                if !groups.isEmpty { Button("Edit") { showsEditor = true } }
                 addMenu
             }
-            if model.shownTemplates.isEmpty {
+            if groups.isEmpty {
                 Text(emptyExplanation).font(.subheadline).foregroundStyle(.secondary)
             } else {
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {
-                    ForEach(model.shownTemplates) { template in tile(for: template) }
+                ForEach(groups) { group in
+                    if let title = group.title {
+                        Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {
+                        ForEach(group.templates) { template in tile(for: template) }
+                    }
                 }
             }
         }
-        .sheet(item: $draft) { draft in MyTemplateDraftSheet(draft: draft, model: model) }
-        .sheet(isPresented: $showsEditor) { MyTemplatesEditSheet(model: model) }
+        .sheet(item: $draft) { draft in MyTemplateDraftSheet(draft: draft, kind: kind, model: model) }
+        .sheet(isPresented: $showsEditor) { TemplateLibraryEditSheet(kind: kind, model: model) }
         .fileImporter(isPresented: $showsFileImporter, allowedContentTypes: [.pdf, .image], allowsMultipleSelection: false) { result in
             guard case .success(let locations) = result, let location = locations.first else { return } // A cancelled chooser adds nothing.
             Task { await open(location) }
@@ -48,14 +73,22 @@ struct NotebookMyTemplatesSection: View {
             pickedPhoto = nil
             Task { await open(photo) }
         }
-        .onChange(of: model.shownTemplates) { keepChosenTemplateShown() }
-        .modifier(MyTemplatesAlerts(model: model, problem: $problem))
+        .onChange(of: model.contents) { keepChosenTemplateListed() }
+        .modifier(TemplateLibraryAlerts(model: model, problem: $problem))
+    }
+
+    /// "Covers" and "Paper", named as the folders they come from, so the folder is found in Files.
+    private var heading: String {
+        "\(kind.title) in “\(model.contents?.folder.rawValue ?? TemplateLibraryLayout.defaultFolderName)”"
     }
 
     private var emptyExplanation: String {
-        model.templates.isEmpty
-            ? "Make paper of a page of a PDF or of a picture. It is kept in your vault."
-            : "Every template is hidden. Edit shows them."
+        switch kind {
+        case .cover:
+            "Add a PDF page or a picture as a cover, or put them in the Templates folder's Covers folder. A folder in it is a group."
+        case .paper, .note:
+            "Add a PDF page or a picture as paper, or put them in the Templates folder's Paper folder. A folder in it is a group."
+        }
     }
 
     private var addMenu: some View {
@@ -65,14 +98,15 @@ struct NotebookMyTemplatesSection: View {
         } label: {
             Label("Add", systemImage: "plus")
         }
+        .accessibilityLabel("Add \(kind.singularTitle)")
     }
 
-    private func tile(for template: MyPaperTemplateList.Template) -> some View {
-        let isChosen = options.myTemplateFileName == template.fileName
-        let preview = model.previews[template.fileName]
+    private func tile(for template: TemplateLibraryEntry) -> some View {
+        let isChosen = chosenPath == template.path
+        let preview = model.previews[template.path]
         return VStack(spacing: 8) {
             Button {
-                options.choose(myTemplate: template.fileName)
+                choose(template)
             } label: {
                 NotebookPaperPicture(picture: preview?.image, pageSize: preview?.pageSize ?? Self.defaultPageSize, displayScale: displayScale)
                     .frame(height: Self.pictureWidthPoints * 1.15)
@@ -94,14 +128,12 @@ struct NotebookMyTemplatesSection: View {
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
         }
-        .task { model.requestPreview(of: template.fileName) }
+        .task { model.requestPreview(of: template) }
     }
 
-    /// A template that was hidden or deleted while chosen gives the choice back to the built-in paper.
-    private func keepChosenTemplateShown() {
-        guard let chosenFileName = options.myTemplateFileName else { return }
-        guard !model.shownTemplates.contains(where: { template in template.fileName == chosenFileName }) else { return }
-        options.choose(options.paperChoice)
+    private func keepChosenTemplateListed() {
+        guard let chosenPath, model.isListed, model.contents?.template(at: chosenPath) == nil else { return }
+        chosenTemplateLeft()
     }
 
     private func open(_ location: URL) async {
@@ -118,9 +150,9 @@ struct NotebookMyTemplatesSection: View {
     }
 }
 
-/// What the templates and a chosen file report once: a problem with the list, or a file that cannot be used.
-private struct MyTemplatesAlerts: ViewModifier {
-    let model: MyTemplatesModel
+/// What the Templates folder and a chosen file report once: a problem with the folder, or a file that cannot be used.
+struct TemplateLibraryAlerts: ViewModifier {
+    let model: TemplateLibraryModel
     @Binding var problem: MyTemplateDraftError?
 
     func body(content: Content) -> some View {

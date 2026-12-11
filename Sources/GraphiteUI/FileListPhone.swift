@@ -7,7 +7,7 @@
  *              flow the list and the bottom bar share, and the list's bottom bar with its search field and New Note.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.7
  * Date: 11/12/2026
  */
 
@@ -140,7 +140,8 @@ extension WorkspaceModel {
                        importFiles: { sources, folder in Task { await self.importFiles(from: sources, into: self.newFileDirectory(folder)) } },
                        saveScannedNotebook: scannedNotebookSaver(),
                        reportProblem: { [weak self] message in self?.errorMessage = message },
-                       savePicture: pictureSaver(), canTakePhoto: WorkspaceModel.canTakePhotos, importFromNotion: chooseNotionExport)
+                       savePicture: pictureSaver(), canTakePhoto: WorkspaceModel.canTakePhotos, importFromNotion: chooseNotionExport,
+                       createNoteFromTemplate: { [weak self] in self?.requestNewNoteFromTemplate() })
     }
 
     /// Starts a new note in the vault's folder for new notes: what the New menu's first choice does.

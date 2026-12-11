@@ -6,8 +6,8 @@
  *              Graph View while the Mac's sidebar is hidden.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 10/12/2026
+ * Version: 0.5
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -36,6 +36,8 @@ struct NewDocumentMenuActions {
     let importFromNotion: (@MainActor () -> Void)?
     /// Saves a picture chosen from the photo library as a file, as the iPad's and the iPhone's New menu does.
     let savePicture: @MainActor (Data, Date, VaultPath?) async -> Void
+    /// Opens the list of note templates whose choice makes a new note.
+    let createNoteFromTemplate: @MainActor () -> Void
 }
 
 extension WorkspaceModel {
@@ -45,7 +47,8 @@ extension WorkspaceModel {
                                openDailyNote: { [self] in Task { await openDailyNote() } },
                                newFolder: { [self] in requestNewFolder(in: newFileDirectory(nil)) },
                                importFiles: { [self] in isChoosingFilesToImport = true },
-                               importFromNotion: notionImportOpener, savePicture: pictureSaver())
+                               importFromNotion: notionImportOpener, savePicture: pictureSaver(),
+                               createNoteFromTemplate: { [self] in requestNewNoteFromTemplate() })
     }
 }
 
@@ -91,6 +94,7 @@ struct NewDocumentMenuButton: View {
         switch item {
         case .document(let kind): actions.create(kind)
         case .dailyNote: actions.openDailyNote()
+        case .noteFromTemplate: actions.createNoteFromTemplate()
         case .pictureFromPhotos: showsPhotoPicker = true
         case .importFiles: actions.importFiles()
         case .importFromNotion: actions.importFromNotion?()

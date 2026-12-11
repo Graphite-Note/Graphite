@@ -6,8 +6,8 @@
  *              and delete.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 26/11/2026
+ * Version: 0.4
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -31,6 +31,7 @@ struct NoteFileMenu: View {
         Menu("File", menuSymbol: "doc") {
             FileLocationMenuItems(path: path, openingLink: openingLink, vaultRoot: vaultRoot)
             NotePDFExportButton()
+            NoteSaveAsTemplateButton()
             NotePresentationButton()
             if let showFileRecovery {
                 Button("File Recovery…", menuSymbol: "clock.arrow.circlepath", action: showFileRecovery)

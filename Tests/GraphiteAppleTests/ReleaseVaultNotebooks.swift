@@ -7,8 +7,8 @@
  *              writes, pictures in every format Graphite opens, and the folders' colours and symbols.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 #if os(macOS)
@@ -35,9 +35,9 @@ enum ReleaseVaultNotebooks {
             style.paperColorHex = paperColors[paperIndex % paperColors.count].colorHex
             var options = NewNotebookOptions(paperChoice: paper, paperStyle: style, pageSize: .named(.a5, .portrait), pageCount: 2)
             // The last paper has no cover, as a notebook made with None.
-            options.cover = paperIndex < NotebookCoverColor.allCases.count ? NotebookCoverColor.allCases[paperIndex] : nil
+            options.cover = paperIndex < NotebookCoverColor.allCases.count ? .color(NotebookCoverColor.allCases[paperIndex]) : nil
             let name = paperName(paper)
-            return ("Notebooks/Papers/\(name).pdf", try NewNotebookDocument.data(for: options, titled: name, templateLocation: nil))
+            return ("Notebooks/Papers/\(name).pdf", try NewNotebookDocument.data(for: options, titled: name, paperTemplatePageData: nil))
         }
     }
 
@@ -71,18 +71,18 @@ enum ReleaseVaultNotebooks {
         choices.append(("Custom 5 by 5 inches", .custom(widthPoints: 360, heightPoints: 360)))
         return try choices.map { choice in
             let options = NewNotebookOptions(paperChoice: .dotted, paperStyle: PaperSpecification(), pageSize: choice.size, pageCount: 1)
-            return ("Notebooks/Sizes/\(choice.name).pdf", try NewNotebookDocument.data(for: options, titled: choice.name, templateLocation: nil))
+            return ("Notebooks/Sizes/\(choice.name).pdf", try NewNotebookDocument.data(for: options, titled: choice.name, paperTemplatePageData: nil))
         }
     }
 
-    /// A paper of one's own, as My Templates keeps it in `.obsidian/graphite-templates`, made from the scanned lab sheet
+    /// A paper of one's own, as the Templates folder keeps it in `Templates/Paper`, made from the scanned lab sheet
     /// (a PDF page), and a notebook of two pages on it.
     static func myTemplateAndNotebook(fromScannedPage scannedPage: URL, in folder: URL) throws -> [(path: String, data: Data)] {
         let template = try MyPaperTemplateBuilder.templateData(fromPDF: try Data(contentsOf: scannedPage), pageIndex: 0)
         let templateLocation = folder.appendingPathComponent("Lab sheet.pdf")
         try template.write(to: templateLocation)
         let notebook = try MyPaperTemplateNotebook.documentData(templateAt: templateLocation, pageCount: 2)
-        return [("\(MyPaperTemplateList.directory)/Lab sheet.pdf", template), ("Notebooks/On my template.pdf", notebook)]
+        return [("Templates/Paper/Lab sheet.pdf", template), ("Notebooks/On my template.pdf", notebook)]
     }
 
     /// The PDF an import writes for each synthetic notebook (`Tests/SyntheticNotebooks`), by the import's own

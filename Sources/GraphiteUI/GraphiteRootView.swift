@@ -6,8 +6,8 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.82
- * Date: 10/12/2026
+ * Version: 0.83
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -40,7 +40,9 @@ struct GraphiteRootView: View {
     @State private var library = LibraryModel()
     @State private var tabOverview = TabOverviewModel(clock: LiveApplicationClock())
     /// The person's own paper templates, which the New Notebook sheets of the window read from the environment.
-    @State private var myTemplates = MyTemplatesModel()
+    @State private var templateLibrary = TemplateLibraryModel()
+    /// The note in front on its way to the Templates folder (File › Save as Template…).
+    @State private var noteTemplateSaveRequest: NoteTemplateSaveRequest?
     @State private var showsInspector = false
     @State private var activePalette: ActivePalette?
     @State private var columnVisibility = NavigationSplitViewVisibility.automatic
@@ -390,8 +392,15 @@ struct GraphiteRootView: View {
 
     private var detailColumn: some View {
         documentArea
-            // The New Notebook sheet that Insert › New Notebook opens in a note reads the templates from here.
-            .modifier(MyTemplatesEnvironment(model: myTemplates, vaultIdentifier: workspace.currentVaultIdentifier, source: workspace.myTemplatesSource))
+            // The New Notebook sheet that Insert › New Notebook opens in a note, a PDF's Add Page menus and the note
+            // template lists read the Templates folder from here.
+            .modifier(TemplateLibraryEnvironment(model: templateLibrary, vaultIdentifier: workspace.currentVaultIdentifier,
+                                                 source: workspace.templateLibrarySource, directoryVersion: { [workspace] in workspace.directoryVersion }))
+            // Save as Template… in a note's menu, and New Note from Template in a New menu.
+            .modifier(NoteTemplatePresentation(model: templateLibrary, saveRequest: $noteTemplateSaveRequest, accentColor: workspace.preferences.accentColor,
+                                               newNoteFromTemplateRequestCount: { [workspace] in workspace.newNoteFromTemplateRequestCount },
+                                               templateSaved: { [workspace] in Task { await workspace.rereadTemplateSettings() } },
+                                               showNewNoteTemplatePicker: showNewNoteTemplatePicker))
             // Nothing a document view holds carries over to another vault.
             .id(workspace.currentVaultIdentifier)
             .overlay { RecordingPreviewOverlay(workspace: workspace) }
@@ -424,6 +433,7 @@ struct GraphiteRootView: View {
             .toolbar(hidesChromeWhileTyping || libraryHomeDrawsNavigationControls ? .hidden : .automatic, for: .navigationBar)
             #endif
             .environment(\.showTemplatePicker, templatePickerAction)
+            .environment(\.saveNoteAsTemplate, saveNoteAsTemplateAction)
             .environment(\.showCommandPalette, CommandPaletteAction { activePalette = .commandPalette })
             .environment(\.showTabOverview, TabOverviewAction(show: showTabOverview))
             .environment(\.workspaceMoreMenuActions, isCompactWidth ? nil : workspaceMoreMenuActions)
@@ -748,6 +758,14 @@ struct GraphiteRootView: View {
         return TemplatePickerAction { showTemplatePicker() }
     }
 
+    private var saveNoteAsTemplateAction: SaveNoteAsTemplateAction? {
+        guard workspace.preferences.isEnabled(.templates) else { return nil }
+        return SaveNoteAsTemplateAction {
+            guard let session = workspace.markdownSession else { return }
+            noteTemplateSaveRequest = NoteTemplateSaveRequest(text: session.text, suggestedName: session.path.stem)
+        }
+    }
+
     /// Opens the template list; the command palette closes first, so the list opens after it.
     private func showTemplatePicker() {
         guard workspace.markdownSession != nil else { return }
@@ -772,7 +790,7 @@ struct GraphiteRootView: View {
                 if request.opensInNewTab { openTabForLibraryCreation() }
                 Task { await workspace.createNotebook(named: name, options: options, in: request.directory) }
             }
-            .environment(myTemplates)
+            .environment(templateLibrary)
         case .note, .base, .canvas:
             CreateDocumentSheet(kind: request.kind, folderDescription: folderDescription) { name in
                 if request.opensInNewTab { openTabForLibraryCreation() }

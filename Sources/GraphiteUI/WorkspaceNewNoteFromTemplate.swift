@@ -6,14 +6,19 @@
  *              Obsidian's Insert template does.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 import Foundation
 import GraphiteCore
 
 extension WorkspaceModel {
+    /// Asks the window to open the list of note templates whose choice makes a new note (`newNoteFromTemplateRequestCount`).
+    func requestNewNoteFromTemplate() {
+        newNoteFromTemplateRequestCount += 1
+    }
+
     /// Makes a note in the vault's folder for new notes, named as a new note is ("Untitled"), opens it and fills it from `template`.
     func createNote(fromTemplate template: VaultPath) async {
         let noteInFront = markdownSession?.path
