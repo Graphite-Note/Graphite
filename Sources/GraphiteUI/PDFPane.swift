@@ -6,8 +6,8 @@
  *              the toolbar with its More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.38
- * Date: 09/12/2026
+ * Version: 0.39
+ * Date: 10/12/2026
  */
 
 import SwiftUI
@@ -489,8 +489,8 @@ private struct PDFPaneContent: View {
                     }
                     DocumentModeToggle(isWriting: $session.isWriting, meaning: .ink)
                 }
-                #else
-                UndoRedoButtons(availability: session.undoAvailability)
+                // The Mac's toolbar has no Undo and Redo, as for notes and canvases: Edit › Undo and ⌘Z reach the PDF's
+                // history while it has the keyboard (`GraphiteMacPDFView.undo(_:)`), as in Preview.
                 #endif
             }
             #if !os(iOS)

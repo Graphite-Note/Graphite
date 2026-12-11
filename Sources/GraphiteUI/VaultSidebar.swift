@@ -6,7 +6,7 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.64
+ * Version: 0.65
  * Date: 11/12/2026
  */
 
@@ -222,15 +222,14 @@ struct VaultSidebar: View {
         .bookmarkAlerts(overview, workspace: workspace)
         // The Mac's file tree is an outline view, which SwiftUI cannot put its sidebar field
         // over: there the field is in the toolbar, as Notes' and Mail's, and its results fill
-        // the sidebar.
+        // the sidebar. Every platform's field reads Search Notes and lists the notes whose names match before those whose
+        // text does (`SearchNameMatchesSection`).
         #if os(macOS)
-        .searchable(text: $workspace.searchQuery, placement: .toolbar, prompt: "Search")
+        .searchable(text: $workspace.searchQuery, placement: .toolbar, prompt: "Search Notes")
         #else
-        // A narrow iPad window has two fields, the filter above the list and this one: each says what it looks in. A phone has
-        // this one alone, which lists matching names before the notes' text (`PhoneNameMatchesSection`).
-        .searchable(text: $workspace.searchQuery, placement: .sidebar, prompt: isPhoneList ? "Search Notes" : isCompactWidth ? "Search Inside Notes" : "Search")
-        .modifier(PhoneSearchNamesFollowing(isEnabled: isPhoneList, query: workspace.searchQuery, filter: workspace.fileTreeContents.filter))
+        .searchable(text: $workspace.searchQuery, placement: .sidebar, prompt: "Search Notes")
         #endif
+        .modifier(SearchNamesFollowing(query: workspace.searchQuery, filter: workspace.fileTreeContents.searchNameFilter))
         .onSubmit(of: .search) { workspace.recordSearch(workspace.searchQuery) }
         .onChange(of: workspace.searchQuery) { _, query in
             guard query == SearchSuggestionPlan.operatorListToggleText else { return }
@@ -487,6 +486,12 @@ struct VaultSidebar: View {
             fileEntries: { [index = workspace.index] in try await index?.fileEntries() ?? [] },
             listedEntries: { [workspace] in workspace.rootEntries + workspace.fileTreeContents.listedEntries },
             sortOrder: workspace.vaultSettings.fileSortOrder, revealFolder: { folder in workspace.revealFolder(folder) }))
+        .modifier(FileTreeFilterLoading(
+            filter: workspace.fileTreeContents.searchNameFilter, isTreeShown: false,
+            namesVersion: "\(workspace.currentVaultIdentifier?.uuidString ?? "")|\(workspace.structureVersion)|\(workspace.directoryVersion)",
+            fileEntries: { [index = workspace.index] in try await index?.fileEntries() ?? [] },
+            listedEntries: { [workspace] in workspace.rootEntries + workspace.fileTreeContents.listedEntries },
+            sortOrder: workspace.vaultSettings.fileSortOrder, revealFolder: { _ in }))
         // Folders expanded in one vault must not stay expanded, with stale contents, in the next.
         .id(workspace.currentVaultIdentifier)
     }
@@ -568,10 +573,8 @@ struct VaultSidebar: View {
             if workspace.store == nil {
                 Text("Open a vault to see its files here.").foregroundStyle(.secondary)
             } else if !workspace.searchQuery.isEmpty {
-                if isPhoneList {
-                    PhoneNameMatchesSection(filter: workspace.fileTreeContents.filter, displayName: workspace.preferences.displayName(for:),
-                                            revealFolder: workspace.revealFolder)
-                }
+                SearchNameMatchesSection(filter: workspace.fileTreeContents.searchNameFilter, displayName: workspace.preferences.displayName(for:),
+                                         revealFolder: workspace.revealFolder)
                 searchResults
 
             } else if panel == .tags {
@@ -619,14 +622,14 @@ struct VaultSidebar: View {
                 SidebarSearchEmptyContent(state: .state(queryProblem: workspace.searchQueryProblem, isSearching: searchedQuery != workspace.searchQuery,
                                                         isIndexUsable: workspace.isIndexUsable),
                                           query: workspace.searchQuery, usesPhoneLayout: isCompactWidth,
-                                          phoneNameFilter: isPhoneList ? workspace.fileTreeContents.filter : nil) { workspace.searchQuery = $0 }
+                                          nameFilter: workspace.fileTreeContents.searchNameFilter) { workspace.searchQuery = $0 }
             }
             if workspace.isLoadingMoreSearchResults {
                 ProgressView().frame(maxWidth: .infinity)
             }
         } header: {
             HStack {
-                Text(isPhoneList ? "In Notes" : "Results")
+                Text("In Notes")
                 Spacer()
                 Menu {
                     Picker("Sort", selection: Binding(get: { workspace.preferences.searchSortOrder }, set: { sortOrder in

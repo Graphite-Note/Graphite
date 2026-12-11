@@ -7,8 +7,8 @@
  *              taking the touches around it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 07/12/2026
+ * Version: 0.2
+ * Date: 10/12/2026
  */
 
 #if canImport(UIKit)
@@ -216,16 +216,13 @@ struct PencilArcPalette: View {
             }
         case .color(let name, let hex):
             buttons.colorButton(name: name, hex: hex)
-        case .undo:
-            Button("Undo", systemImage: "arrow.uturn.backward") { undoAvailability?.undo() }
-                .labelStyle(.iconOnly)
-                .font(.system(size: 17))
-                .disabled(undoAvailability?.canUndo != true)
-        case .redo:
-            Button("Redo", systemImage: "arrow.uturn.forward") { undoAvailability?.redo() }
-                .labelStyle(.iconOnly)
-                .font(.system(size: 17))
-                .disabled(undoAvailability?.canRedo != true)
+        case .undo, .redo:
+            // The toolbar's own button: a long press offers Move Through Changes….
+            if let undoAvailability {
+                UndoRedoButton(direction: item == .undo ? .undo : .redo, availability: undoAvailability)
+                    .labelStyle(.iconOnly)
+                    .font(.system(size: 17))
+            }
         }
     }
 }

@@ -7,16 +7,17 @@
  *              stood above the list reads the field's words.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 11/12/2026
  */
 
 import SwiftUI
 import GraphiteCore
 
-/// What the phone's search field asks of names (iPhone review, 2026-12-02: two fields, Filter by Name above the list and
-/// Search Inside Notes below it, became one).
-enum PhoneSearchNames {
+/// What the search field asks of names, on every platform (iPhone review, 2026-12-02: on a phone two fields, Filter by Name
+/// above the list and Search Inside Notes below it, became one, and the Mac and the iPad list the same names since
+/// 2026-12-10).
+enum SearchNames {
     /// Names listed before "Show All".
     static let shownCount = 5
     /// Names listed at most, once all are asked for.
@@ -32,17 +33,14 @@ enum PhoneSearchNames {
     }
 }
 
-/// Gives the file tree's name filter the search field's words on a phone, whose list has no filter field of its own.
-/// Elsewhere the filter keeps its own field and nothing changes.
-struct PhoneSearchNamesFollowing: ViewModifier {
-    let isEnabled: Bool
+/// Gives the search's own name filter (`FileTreeContents.searchNameFilter`) the search field's words.
+struct SearchNamesFollowing: ViewModifier {
     let query: String
     let filter: FileTreeFilter
 
     func body(content: Content) -> some View {
         content.onChange(of: query, initial: true) { _, query in
-            guard isEnabled else { return }
-            let nameText = PhoneSearchNames.nameText(for: query)
+            let nameText = SearchNames.nameText(for: query)
             if filter.text != nameText { filter.text = nameText }
         }
     }
@@ -50,7 +48,7 @@ struct PhoneSearchNamesFollowing: ViewModifier {
 
 /// The files and folders whose names match the search's words, above the notes whose text does. A file opens as a result
 /// does (the list's selection); a folder shows in the file tree.
-struct PhoneNameMatchesSection: View {
+struct SearchNameMatchesSection: View {
     let filter: FileTreeFilter
     /// A file's name as the list shows it (a note without `.md`).
     let displayName: @MainActor (VaultPath) -> String
@@ -61,14 +59,16 @@ struct PhoneNameMatchesSection: View {
 
     var body: some View {
         if let result = filter.result, result.matchCount > 0 {
-            let entries = result.matchedEntries(limit: showsAll ? PhoneSearchNames.maximumCount : PhoneSearchNames.shownCount)
+            let entries = result.matchedEntries(limit: showsAll ? SearchNames.maximumCount : SearchNames.shownCount)
             Section {
                 ForEach(entries, id: \.path) { entry in row(entry, matching: result.text) }
-                if !showsAll && result.matchCount > PhoneSearchNames.shownCount {
-                    Button("Show All \(min(result.matchCount, PhoneSearchNames.maximumCount)) Names") {
+                if !showsAll && result.matchCount > SearchNames.shownCount {
+                    Button("Show All \(min(result.matchCount, SearchNames.maximumCount)) Names") {
                         withAnimation(GraphiteMotion.animation(for: .control)) { showsAll = true }
                     }
+                    #if canImport(UIKit)
                     .frame(minHeight: 44)
+                    #endif
                     .selectionDisabled()
                 }
             } header: {

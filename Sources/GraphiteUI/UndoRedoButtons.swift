@@ -1,3 +1,15 @@
+/**
+ * File: UndoRedoButtons.swift
+ * ---------------------------
+ * Layer: UI
+ * Description: Undo and Redo for a document's toolbar and the Pencil's palettes, each with "Move Through Changes…" on a
+ *              long press, and the scrubber that goes back or forward through many changes with one drag.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 10/12/2026
+ */
+
 import SwiftUI
 
 /// Undo and Redo for a document's toolbar. Every workspace puts them just before its
@@ -8,46 +20,40 @@ import SwiftUI
 /// opens a scrubber to go back or forward many changes with one drag.
 struct UndoRedoButtons: View {
     let availability: UndoAvailability
-    @State private var scrubberSource: ScrubberSource?
-
-    private enum ScrubberSource { case undo, redo }
 
     var body: some View {
+        UndoRedoButton(direction: .undo, availability: availability)
+        UndoRedoButton(direction: .redo, availability: availability)
+    }
+}
+
+/// Undo or Redo alone, as every place that offers them draws it: the toolbars, the Pencil's palettes. A tap takes one step;
+/// a long press, or a right click, offers "Move Through Changes…".
+struct UndoRedoButton: View {
+    enum Direction { case undo, redo }
+
+    let direction: Direction
+    let availability: UndoAvailability
+    @State private var showsScrubber = false
+
+    var body: some View {
+        let isUndo = direction == .undo
+        let actionName = isUndo ? availability.undoActionName : availability.redoActionName
+        let title = isUndo ? "Undo" : "Redo"
         Menu {
-            moveThroughChangesButton(from: .undo)
+            Button("Move Through Changes…", systemImage: "clock.arrow.circlepath") { showsScrubber = true }
         } label: {
-            Label("Undo", systemImage: "arrow.uturn.backward")
+            Label(title, systemImage: isUndo ? "arrow.uturn.backward" : "arrow.uturn.forward")
         } primaryAction: {
-            availability.undo()
+            if isUndo { availability.undo() } else { availability.redo() }
         }
-        .disabled(!availability.canUndo)
-        .help(availability.undoActionName.isEmpty ? "Undo" : "Undo \(availability.undoActionName)")
-        .accessibilityIdentifier("documentUndo")
-        .popover(isPresented: scrubberIsPresented(from: .undo)) { scrubber }
-        Menu {
-            moveThroughChangesButton(from: .redo)
-        } label: {
-            Label("Redo", systemImage: "arrow.uturn.forward")
-        } primaryAction: {
-            availability.redo()
+        .disabled(isUndo ? !availability.canUndo : !availability.canRedo)
+        .help(actionName.isEmpty ? title : "\(title) \(actionName)")
+        .accessibilityIdentifier(isUndo ? "documentUndo" : "documentRedo")
+        .popover(isPresented: $showsScrubber) {
+            UndoHistoryScrubber(availability: availability)
+                .presentationCompactAdaptation(.popover)
         }
-        .disabled(!availability.canRedo)
-        .help(availability.redoActionName.isEmpty ? "Redo" : "Redo \(availability.redoActionName)")
-        .accessibilityIdentifier("documentRedo")
-        .popover(isPresented: scrubberIsPresented(from: .redo)) { scrubber }
-    }
-
-    private func moveThroughChangesButton(from source: ScrubberSource) -> some View {
-        Button("Move Through Changes…", systemImage: "clock.arrow.circlepath") { scrubberSource = source }
-    }
-
-    private func scrubberIsPresented(from source: ScrubberSource) -> Binding<Bool> {
-        Binding(get: { scrubberSource == source }, set: { isPresented in if !isPresented { scrubberSource = nil } })
-    }
-
-    private var scrubber: some View {
-        UndoHistoryScrubber(availability: availability)
-            .presentationCompactAdaptation(.popover)
     }
 }
 
@@ -142,3 +148,26 @@ struct UndoHistoryScrubber: View {
         stepsFromStart += availability.step(by: requestedSteps - stepsFromStart)
     }
 }
+
+#if canImport(UIKit)
+import UIKit
+
+/// The scrubber opened from a UIKit button, as a popover on the iPhone too, as the toolbar's buttons open it. The
+/// controller is its own popover's delegate, for as long as it is shown.
+final class UndoHistoryScrubberPopover: UIHostingController<UndoHistoryScrubber>, UIPopoverPresentationControllerDelegate {
+    static func present(availability: UndoAvailability, from view: UIView) {
+        var presenter = view.window?.rootViewController
+        while let presented = presenter?.presentedViewController, !presented.isBeingDismissed { presenter = presented }
+        guard let presenter else { return }
+        let scrubber = UndoHistoryScrubberPopover(rootView: UndoHistoryScrubber(availability: availability))
+        scrubber.sizingOptions = .preferredContentSize
+        scrubber.modalPresentationStyle = .popover
+        scrubber.popoverPresentationController?.sourceView = view
+        scrubber.popoverPresentationController?.sourceRect = view.bounds
+        scrubber.popoverPresentationController?.delegate = scrubber
+        presenter.present(scrubber, animated: true)
+    }
+
+    func adaptivePresentationStyle(for controller: UIPresentationController, traitCollection: UITraitCollection) -> UIModalPresentationStyle { .none }
+}
+#endif

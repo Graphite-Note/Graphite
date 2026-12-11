@@ -7,8 +7,8 @@
  *              tab bar, and the document of its active tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.57
- * Date: 09/12/2026
+ * Version: 0.58
+ * Date: 10/12/2026
  */
 
 import SwiftUI
@@ -441,7 +441,8 @@ private struct TabBar: View {
             // Safari's tab overview button: every tab as a card. Its menu, held on an iPad or
             // clicked with the right button on a Mac, is Obsidian's tab group menu: the
             // side's tabs, and stacking them.
-            Button("Show All Tabs", systemImage: "square.on.square") { showTabOverview?.show() }
+            // The number of open tabs in a square, as the iPhone's and a narrow iPad's bars show it.
+            Button { showTabOverview?.show() } label: { TabCountLabel(count: workspace.openTabCount) }
                 .disabled(showTabOverview == nil)
                 .help("Show All Tabs", command: .showTabOverview)
                 .contextMenu { groupMenu }

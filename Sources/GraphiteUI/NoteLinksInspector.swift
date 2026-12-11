@@ -6,8 +6,8 @@
  *              and map.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.10
- * Date: 09/12/2026
+ * Version: 0.11
+ * Date: 10/12/2026
  */
 
 import SwiftUI
@@ -128,7 +128,7 @@ struct NoteLinksInspector: View {
                 HStack(spacing: 10) {
                     Picker("Panel", selection: $selectedPanel) {
                         ForEach(availablePanels) { panel in
-                            Image(systemName: panel.plugin.systemImage).help(panel.plugin.title).tag(panel).accessibilityLabel(panel.plugin.title)
+                            Image(systemName: panel.plugin.systemImage).help(panel.tabTitle).tag(panel).accessibilityLabel(panel.tabTitle)
                         }
                     }
                     // The Mac otherwise writes the picker's own name, "Panel", before it.

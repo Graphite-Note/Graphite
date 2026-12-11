@@ -6,14 +6,16 @@
  *              labelled tabs (Outline, Backlinks, Links, Tags, Footnotes, Graph, Map) instead of a row of bare icons.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 10/12/2026
  */
 
 import SwiftUI
 
 extension NoteLinksInspector.InspectorPanel {
-    /// The panel's name on its tab: short, as a phone's width holds about four of them.
+    /// The panel's name in the inspector on every platform: a phone's tab, the tooltip and spoken name of the segmented
+    /// control's symbol on the Mac and the iPad. Short, as a phone's width holds about four of them. Settings keeps the
+    /// plugins' own names (Outgoing Links, Tags View).
     var tabTitle: String {
         switch self {
         case .outline: "Outline"

@@ -7,8 +7,8 @@
  *              every tab named, folders with their name and whether they are open, and touch targets of 44 points.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 03/12/2026
+ * Version: 0.2
+ * Date: 10/12/2026
  */
 
 #if os(iOS)
@@ -76,7 +76,7 @@ final class FileListPhoneAccessibilityHostedTests: SettingsHostedTestCase {
     func testEveryTabIsNamedAndTheFolderReadsItsNameWhetherItIsOpenAndAnActionToOpenIt() async throws {
         let (_, controller) = try await openFileList(files: ["Recipes/Pancakes.md": "# Pancakes\n", "Soup.md": "# Soup\n"])
         let tree = labels(in: controller)
-        for name in ["Files", "Tags", "Properties", "Bookmarks", "Daily Notes"] {
+        for name in ["Files", "Tags", "Properties", "Bookmarks", "Calendar"] {
             XCTAssertTrue(tree.contains(name), "The \(name) tab is named, chosen or not: \(tree)")
         }
         let folder = try XCTUnwrap(find(in: controller) { object in object.accessibilityLabel == "Recipes" })

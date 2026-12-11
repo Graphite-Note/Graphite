@@ -7,8 +7,8 @@
  *              their panel shows, and Link to Note's menu on a link.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 03/12/2026
+ * Version: 0.3
+ * Date: 10/12/2026
  */
 
 import Foundation
@@ -107,8 +107,10 @@ extension PhoneKeyboardBar {
             view.addAction(UIAction { [weak self] _ in self?.perform(.insertWikilink, changesText: true) }, for: .primaryActionTriggered)
         case .undo:
             view.addAction(UIAction { [weak self] _ in self?.perform(.undo, changesText: true) }, for: .primaryActionTriggered)
+            view.menu = movingThroughChangesMenu(from: view)
         case .redo:
             view.addAction(UIAction { [weak self] _ in self?.perform(.redo, changesText: true) }, for: .primaryActionTriggered)
+            view.menu = movingThroughChangesMenu(from: view)
         case .format, .blocks:
             guard let page = button.panelPage else { break }
             view.addAction(UIAction { [weak self] _ in self?.togglePanel(page) }, for: .primaryActionTriggered)
@@ -235,6 +237,16 @@ extension PhoneKeyboardBar {
             ]))
         }
         return items
+    }
+}
+
+extension PhoneKeyboardBar {
+    /// Undo's and Redo's long press: Move Through Changes…, the scrubber the toolbar's buttons open.
+    func movingThroughChangesMenu(from view: UIButton) -> UIMenu {
+        UIMenu(children: [UIAction(title: "Move Through Changes…", image: UIImage(systemName: "clock.arrow.circlepath")) { [weak self, weak view] _ in
+            guard let self, let view, let availability = self.undoAvailability else { return }
+            UndoHistoryScrubberPopover.present(availability: availability, from: view)
+        }])
     }
 }
 #endif

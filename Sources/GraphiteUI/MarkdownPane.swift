@@ -5,7 +5,7 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.84
+ * Version: 0.85
  * Date: 11/12/2026
  */
 
@@ -644,6 +644,9 @@ struct MarkdownPane: View {
                 Menu("Insert", systemImage: "paperclip") { insertMenuItems }
                     .help("Insert")
             }.tint(.primary) }
+            // Folded first in a narrow window, so More stays beside the view control in every view: folded like the rest,
+            // AppKit folded More, the bar's last items, while Format and Insert stayed, and More moved between the views.
+            .foldedFirstWhenNarrow()
         }
         #endif
         ToolbarItemGroup(placement: .primaryAction) { Group {
@@ -825,7 +828,8 @@ struct MarkdownPane: View {
             Section {
                 // Beside each other on a phone, as the menu has a phone's height to fit in (HUNT-277).
                 ControlGroup {
-                    Button("Links and Outline", systemImage: "sidebar.right") { showsLinksInspector.toggle() }
+                    // A sheet at this width, not a sidebar: named and drawn as the iPhone's bar shows it.
+                    Button("Links and Outline", systemImage: "link") { showsLinksInspector.toggle() }
                     localGraphButton
                 }
             }

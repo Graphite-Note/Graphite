@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.87
- * Date: 05/12/2026
+ * Version: 0.88
+ * Date: 10/12/2026
  */
 
 import SwiftUI
@@ -863,7 +863,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                     self.run(command, in: textView)
                 }
                 guard UIDevice.current.userInterfaceIdiom == .phone else { return EditorKeyboardToolbar(actions: toolbarActions, run: run) }
-                return PhoneKeyboardBar(actions: toolbarActions, accent: UIColor.graphiteAccent(hex: buttons.accentHex) ?? .tintColor, readNote: {
+                let bar = PhoneKeyboardBar(actions: toolbarActions, accent: UIColor.graphiteAccent(hex: buttons.accentHex) ?? .tintColor, readNote: {
                     guard let self, let textView else { return ("", NSRange(location: 0, length: 0)) }
                     return (self.currentSource(of: textView), textView.selectedRange)
                 }, canRedo: { [weak textView] in textView?.undoManager?.canRedo ?? false },
@@ -872,6 +872,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                     guard let self, let textView, textView.keyboardPanelTarget !== textView else { return nil }
                     return self.session.blockViews.tableCellCommandTarget
                 }, run: run)
+                bar.undoAvailability = self?.session.undoAvailability
+                return bar
             }
             if textView.isFirstResponder { textView.reloadInputViews() }
         }

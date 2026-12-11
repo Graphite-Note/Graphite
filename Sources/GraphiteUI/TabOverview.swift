@@ -5,8 +5,8 @@
  * Description: Every open tab as a card, as Safari's tab overview, with each tab's thumbnail, name and the note's icon.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.5
- * Date: 09/12/2026
+ * Version: 0.6
+ * Date: 10/12/2026
  */
 
 import SwiftUI
@@ -27,9 +27,17 @@ struct TabOverview: View {
     @Environment(\.accent) private var accent
 
     private var isCompactWidth: Bool { horizontalSizeClass == .compact }
-    /// The iPhone shows one list of tabs (it has no sides), closes a card by a swipe, moves cards by dragging them, and
-    /// offers Close All Tabs.
+    /// The iPhone shows one list of tabs, as it has no sides.
     private var isPhone: Bool { SettingsDevice.current == .phone }
+    /// A touch screen (the iPad and the iPhone) closes a card by a swipe and offers Close All Tabs from a long press on Done.
+    /// A drag moves cards and a card's menu offers Close All Tabs on every platform.
+    private var isTouchScreen: Bool {
+        #if canImport(UIKit)
+        true
+        #else
+        false
+        #endif
+    }
 
     var body: some View {
         let layout = actions.layout()
@@ -117,18 +125,18 @@ struct TabOverview: View {
     private func card(for tab: WorkspaceTab, in section: TabOverviewSection, isActive: Bool, aspectRatio: CGFloat) -> some View {
         TabOverviewCard(tab: tab, title: actions.title(tab), folder: tab.path?.parent.rawValue,
                         thumbnail: model.thumbnails.thumbnail(of: tab.id), filePreview: tab.path.flatMap { path in model.filePreviews[path] },
-                        aspectRatio: aspectRatio, isActive: isActive, swipesToClose: isPhone,
+                        aspectRatio: aspectRatio, isActive: isActive, swipesToClose: isTouchScreen,
                         show: { actions.showTab(tab.id) }, close: { actions.closeTab(tab.id) },
                         closeBySwipe: { await actions.closeTabAndWait(tab.id) })
             .contextMenu {
                 Button("Close", systemImage: "xmark") { actions.closeTab(tab.id) }
                 Button("Close Other Tabs", systemImage: "xmark.square") { actions.closeOtherTabs(tab.id) }
                     .disabled(section.tabCount == 1)
-                if isPhone { closeAllTabsButton(tabCount: section.tabCount) }
+                closeAllTabsButton(tabCount: section.tabCount)
                 Button(tab.isPinned ? "Unpin" : "Pin", systemImage: tab.isPinned ? "pin.slash" : "pin") { actions.togglePin(tab.id) }
                 if let path = tab.path { OpenInNewWindowButton { actions.openInNewWindow(path) } }
             }
-            .modifier(TabCardReordering(tabID: tab.id, isEnabled: isPhone, moveTab: actions.moveTab))
+            .modifier(TabCardReordering(tabID: tab.id, moveTab: actions.moveTab))
     }
 
     private func closeAllTabsButton(tabCount: Int) -> some View {
@@ -184,7 +192,7 @@ struct TabOverview: View {
         .padding(.bottom, 12)
     }
 
-    /// Done leaves the overview; on the iPhone a long press on it offers Close All Tabs, as Safari's Done does.
+    /// Done leaves the overview; on a touch screen a long press on it offers Close All Tabs, as Safari's Done does.
     @ViewBuilder private func doneButton(tabCount: Int) -> some View {
         let label = Text("Done")
             .font(.body.weight(.semibold))
@@ -192,7 +200,7 @@ struct TabOverview: View {
             .padding(.horizontal, 20)
             .frame(height: 44)
             .contentShape(Capsule())
-        if isPhone {
+        if isTouchScreen {
             Menu { closeAllTabsButton(tabCount: tabCount) } label: { label } primaryAction: { model.dismiss() }
                 .menuStyle(.button)
                 .buttonStyle(.plain)
@@ -321,7 +329,7 @@ struct TabOverviewSection: Identifiable {
     /// - Parameter mergesSides: Lists every tab in one section with no title, as the iPhone does: it shows no split, and
     ///   a side left from an iPad's layout is not its own place there.
     static func sections(of layout: TabLayout, matching search: String, title: (WorkspaceTab) -> String,
-                         mergesSides: Bool = false) -> [TabOverviewSection] {
+                     mergesSides: Bool = false) -> [TabOverviewSection] {
         let words = search.split(whereSeparator: \.isWhitespace).map(String.init)
         if mergesSides, let firstGroup = layout.groups.first {
             let tabs = layout.allTabs.filter { tab in matches(tab, words: words, title: title) }
@@ -341,27 +349,23 @@ struct TabOverviewSection: Identifiable {
     }
 }
 
-/// A card dragged onto another takes its place (the iPhone's overview): lifted by a long press, as Safari's cards are.
+/// A card dragged onto another takes its place, also onto a card of the other side: lifted by a long press on a touch
+/// screen, as Safari's cards are, and at once with the mouse.
 private struct TabCardReordering: ViewModifier {
     let tabID: UUID
-    let isEnabled: Bool
     let moveTab: (_ tabID: UUID, _ targetTabID: UUID) -> Void
     @State private var isTargeted = false
 
     func body(content: Content) -> some View {
-        if isEnabled {
-            content
-                .draggable(TabCardReordering.payloadPrefix + tabID.uuidString)
-                .dropDestination(for: String.self) { payloads, _ in
-                    guard let draggedTabID = payloads.first.flatMap(Self.tabID(inPayload:)), draggedTabID != tabID else { return false }
-                    withAnimation(GraphiteMotion.animation(for: .surface)) { moveTab(draggedTabID, tabID) }
-                    return true
-                } isTargeted: { isTargeted = $0 }
-                .scaleEffect(isTargeted && !GraphiteMotion.isReduced ? 0.94 : 1)
-                .animation(GraphiteMotion.animation(for: .control), value: isTargeted)
-        } else {
-            content
-        }
+        content
+            .draggable(TabCardReordering.payloadPrefix + tabID.uuidString)
+            .dropDestination(for: String.self) { payloads, _ in
+                guard let draggedTabID = payloads.first.flatMap(Self.tabID(inPayload:)), draggedTabID != tabID else { return false }
+                withAnimation(GraphiteMotion.animation(for: .surface)) { moveTab(draggedTabID, tabID) }
+                return true
+            } isTargeted: { isTargeted = $0 }
+            .scaleEffect(isTargeted && !GraphiteMotion.isReduced ? 0.94 : 1)
+            .animation(GraphiteMotion.animation(for: .control), value: isTargeted)
     }
 
     /// Marks the text a card carries, so text dragged in from elsewhere is never read as a tab.
@@ -404,7 +408,7 @@ extension View {
     }
 }
 
-/// The open tabs' button: "Tabs", shown as their number in a rounded square, as Safari and
+/// The open tabs' button: Show All Tabs, shown as their number in a rounded square, as Safari and
 /// Obsidian mobile show it. The number is a symbol, not drawn text, so the button moves with
 /// the rest of the bar to the side of iPhone Duo's display, where the system keeps items
 /// showing text in a horizontal bar. Past the highest numbered square, a stack of squares.
@@ -413,7 +417,7 @@ struct TabCountLabel: View {
     static let highestNumberedSquare = 50
 
     var body: some View {
-        Label("Tabs", systemImage: Self.systemImage(forCount: count))
+        Label("Show All Tabs", systemImage: Self.systemImage(forCount: count))
     }
 
     static func systemImage(forCount count: Int) -> String {

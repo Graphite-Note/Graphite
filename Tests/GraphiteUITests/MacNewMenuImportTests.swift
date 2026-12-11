@@ -5,8 +5,8 @@
  * Description: The Mac sidebar's New menu offers Import…, which opens the file chooser for files to copy into the vault.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 10/12/2026
  */
 
 #if os(macOS)
@@ -36,7 +36,9 @@ final class MacNewMenuImportTests: XCTestCase {
         }
         let menu = try XCTUnwrap(newMenu)
         let importIndex = try XCTUnwrap(menu.items.firstIndex { item in item.title == "Import…" }, "New offers \(menu.items.map(\.title))")
-        XCTAssertGreaterThan(importIndex, try XCTUnwrap(menu.items.firstIndex { item in item.title == "New Folder" }), "Import… comes last, after New Folder.")
+        // The iPad's and the iPhone's order (`CreatableItem.offered`): the documents, then Import…, then New Folder.
+        XCTAssertGreaterThan(importIndex, try XCTUnwrap(menu.items.firstIndex { item in item.title == "New Note" }))
+        XCTAssertLessThan(importIndex, try XCTUnwrap(menu.items.firstIndex { item in item.title == "New Folder" }), "As the iPad's New lists them.")
         XCTAssertFalse(workspace.isChoosingFilesToImport)
         menu.performActionForItem(at: importIndex)
         try await waitUntil("Import… asks for the file chooser") { workspace.isChoosingFilesToImport }

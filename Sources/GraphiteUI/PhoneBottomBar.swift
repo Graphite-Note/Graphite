@@ -6,8 +6,8 @@
  *              and New Note as its one primary button, in Liquid Glass; it hides on scroll down and with the keyboard.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 04/12/2026
+ * Version: 0.4
+ * Date: 10/12/2026
  */
 
 import SwiftUI
@@ -82,11 +82,11 @@ struct PhoneBottomBar: View {
                     }
                     .buttonStyle(.plain)
                     .glassEffect(.regular.interactive(), in: Circle())
-                    .accessibilityLabel("Links")
+                    .accessibilityLabel("Links and Outline")
                     .accessibilityHint("Shows the notes that link here, and the outline")
                     .accessibilityIdentifier("phoneBottomBarLinks")
                     // The bar keeps its size at the accessibility text sizes; a long press shows the button large, as the system's bars do.
-                    .accessibilityShowsLargeContentViewer { Label("Links", systemImage: "link") }
+                    .accessibilityShowsLargeContentViewer { Label("Links and Outline", systemImage: "link") }
                 }
                 findPill
                 Button(action: actions.newNote) {
@@ -143,7 +143,7 @@ struct PhoneBottomBar: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Tabs")
+                .accessibilityLabel("Show All Tabs")
                 .accessibilityValue("\(tabCount) open")
                 .accessibilityIdentifier("phoneBottomBarTabs")
                 .accessibilityShowsLargeContentViewer { Label("\(tabCount) Tabs", systemImage: "square.on.square") }

@@ -7,8 +7,8 @@
  *              width that sets the window's.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 07/12/2026
+ * Version: 0.4
+ * Date: 11/12/2026
  */
 
 #if os(macOS)
@@ -78,6 +78,29 @@ final class MacWindowToolbarAndSidebarTests: XCTestCase {
         }
         XCTAssertEqual(Self.labels(in: window).filter { label in label == "New Note" }.count, 1, "One New Note: \(Self.labels(in: window))")
         XCTAssertEqual(Self.labels(in: window).filter { label in label == "Graph View" }.count, 1, "One Graph View: \(Self.labels(in: window))")
+    }
+
+    /// Seen 2026-12-10 in a narrow window: while the note was written, AppKit folded More, the bar's last items, into »,
+    /// while Format and Insert stayed, so More was beside the view control while reading and gone while writing.
+    func testANarrowWindowFoldsFormatAndInsertBeforeMore() async throws {
+        let vault = try TemporaryVault.make(prefix: "MacToolbarMore", for: self).root
+        try Data("# Note\n".utf8).write(to: vault.appendingPathComponent("Note.md"))
+        let device = try IsolatedWorkspaceDevice.make(for: self)
+        let workspace = device.makeWorkspace()
+        workspace.preferences.library.presentation = .list
+        try await workspace.openFolderAsVault(vault)
+        await workspace.open(try VaultPath("Note.md"), placement: .currentTab)
+        let window = try ReleaseVaultWindow.show(GraphiteRootView(workspace: workspace), for: self)
+        window.setContentSize(NSSize(width: 1_200, height: 820))
+        try await waitUntil("the note's Format menu is in the toolbar") {
+            window.layoutIfNeeded()
+            return Self.labels(in: window).contains("Format")
+        }
+        window.setContentSize(NSSize(width: window.contentMinSize.width, height: 820))
+        try await waitUntil("the narrow bar folds Format and keeps More: \(Self.labels(in: window))") {
+            window.layoutIfNeeded()
+            return Self.minX(of: "Format", in: window) == nil && Self.minX(of: "More", in: window) != nil
+        }
     }
 
     /// An item in the overflow menu has no view in the window, and the menu's button is there only while items overflow.

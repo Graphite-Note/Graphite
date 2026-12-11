@@ -6,11 +6,12 @@
  *              Graph View while the Mac's sidebar is hidden.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 09/12/2026
+ * Version: 0.4
+ * Date: 10/12/2026
  */
 
 import SwiftUI
+import GraphiteCore
 
 /// One click from the window to the whole vault's graph, in a tab of its own.
 struct GraphViewButton: View {
@@ -33,6 +34,8 @@ struct NewDocumentMenuActions {
     let importFiles: @MainActor () -> Void
     /// Nil while the Notion Import core plugin is off.
     let importFromNotion: (@MainActor () -> Void)?
+    /// Saves a picture chosen from the photo library as a file, as the iPad's and the iPhone's New menu does.
+    let savePicture: @MainActor (Data, Date, VaultPath?) async -> Void
 }
 
 extension WorkspaceModel {
@@ -42,7 +45,7 @@ extension WorkspaceModel {
                                openDailyNote: { [self] in Task { await openDailyNote() } },
                                newFolder: { [self] in requestNewFolder(in: newFileDirectory(nil)) },
                                importFiles: { [self] in isChoosingFilesToImport = true },
-                               importFromNotion: notionImportOpener)
+                               importFromNotion: notionImportOpener, savePicture: pictureSaver())
     }
 }
 
@@ -55,9 +58,12 @@ extension WorkspaceModel {
     }
 }
 
-/// A click makes a note, as Notes' compose button does; the arrow beside it offers the other kinds.
+/// A click makes a note, as Notes' compose button does; the arrow beside it offers the other kinds: the same list, in the
+/// same order, as the iPad's and the iPhone's New menu (`CreatableItem.offered`), less what a Mac has no camera for.
 struct NewDocumentMenuButton: View {
     let actions: NewDocumentMenuActions
+    @State private var showsPhotoPicker = false
+    @State private var showsCamera = false
 
     var body: some View {
         Menu { newDocumentMenuItems } label: {
@@ -67,17 +73,30 @@ struct NewDocumentMenuButton: View {
         }
         .tint(.primary)
         .help("New Note", command: .newNote)
+        .modifier(NewItemPicturePresentation(showsPhotoPicker: $showsPhotoPicker, showsCamera: $showsCamera, directory: nil,
+                                             save: actions.savePicture))
     }
 
     @ViewBuilder private var newDocumentMenuItems: some View {
-        Button("New Note", systemImage: "doc.text") { actions.create(.note) }
-        Button("New Notebook", systemImage: "book.closed") { actions.create(.notebook) }
-        if actions.isEnabled(.bases) { Button("New Base", systemImage: "tablecells") { actions.create(.base) } }
-        if actions.isEnabled(.canvas) { Button("New Canvas", systemImage: "rectangle.3.group") { actions.create(.canvas) } }
-        if actions.isEnabled(.dailyNotes) { Button("Today's Daily Note", systemImage: "calendar", action: actions.openDailyNote) }
-        Divider()
-        Button("New Folder", systemImage: "folder.badge.plus", action: actions.newFolder)
-        ImportMenuButtons(importFiles: actions.importFiles, importFromNotion: actions.importFromNotion)
+        let enabledPlugins = Set(CorePlugin.allCases.filter(actions.isEnabled))
+        let offered = CreatableItem.offered(firstKind: .note, isEnabled: { plugin in enabledPlugins.contains(plugin) },
+                                            canScanDocuments: false, canTakePhoto: false)
+        ForEach(offered.large + offered.others) { item in
+            if item == .importFiles { Divider() }
+            Button(item.menuTitle, systemImage: item.systemImage) { choose(item) }
+        }
+    }
+
+    private func choose(_ item: CreatableItem) {
+        switch item {
+        case .document(let kind): actions.create(kind)
+        case .dailyNote: actions.openDailyNote()
+        case .pictureFromPhotos: showsPhotoPicker = true
+        case .importFiles: actions.importFiles()
+        case .importFromNotion: actions.importFromNotion?()
+        case .folder: actions.newFolder()
+        case .scanDocuments, .takePhoto: break
+        }
     }
 }
 

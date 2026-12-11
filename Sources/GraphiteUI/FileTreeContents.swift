@@ -6,8 +6,8 @@
  *              a folder's listing arriving does not rebuild the whole tree.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/11/2026
+ * Version: 0.3
+ * Date: 10/12/2026
  */
 
 import Foundation
@@ -98,6 +98,9 @@ struct FlattenedFileTree {
     var revealedFolder: VaultPath?
     /// The Files panel's filter by name, on both platforms.
     let filter = FileTreeFilter()
+    /// The names the vault search's words match, listed above the notes whose text does, on every platform. Apart from
+    /// `filter`, so a search leaves the Files panel's own filter as it was.
+    let searchNameFilter = FileTreeFilter()
     /// A new item's or a renamed item's name field in the iPad's and the iPhone's list (`FileTreeRowNaming`).
     let rowNaming = FileTreeRowNaming()
     @ObservationIgnored private var tree = FlattenedFileTree()

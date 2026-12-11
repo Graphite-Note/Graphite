@@ -6,8 +6,8 @@
  *              away, the vault's tags and property names) and what the results say when nothing matched.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 09/12/2026
+ * Version: 0.5
+ * Date: 10/12/2026
  */
 
 import SwiftUI
@@ -91,13 +91,13 @@ struct SidebarSearchEmptyContent: View {
     let state: SidebarSearchEmptyState
     let query: String
     let usesPhoneLayout: Bool
-    /// The names the phone's one field matched above the text's results; when some did, a line says no text did.
-    var phoneNameFilter: FileTreeFilter?
+    /// The names the search matched above the text's results; when some did, a line says no text did.
+    var nameFilter: FileTreeFilter?
     /// Runs another search, as when a suggested wider one is tapped.
     let search: (String) -> Void
 
     var body: some View {
-        if usesPhoneLayout && state == .noMatches && (phoneNameFilter?.result?.matchCount ?? 0) > 0 {
+        if state == .noMatches && (nameFilter?.result?.matchCount ?? 0) > 0 {
             Text("No Note's Text Contains “\(query.trimmingCharacters(in: .whitespaces))”").font(.subheadline)
                 .foregroundStyle(GraphiteChrome.explanatoryText)
         } else if usesPhoneLayout && state == .noMatches {

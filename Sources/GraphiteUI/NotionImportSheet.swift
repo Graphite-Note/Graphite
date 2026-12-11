@@ -6,8 +6,8 @@
  *              same importer as a plugin, the progress card while it is imported, and the summary when it ends.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 09/12/2026
+ * Version: 0.5
+ * Date: 10/12/2026
  */
 
 import SwiftUI
@@ -162,19 +162,6 @@ struct NotionImportSummarySheet: View {
             }
         }
         .sheetMinimumSize(width: 420, height: 320)
-    }
-}
-
-/// The sidebar menu's import choices, as the iPad's New offers them: Import… for PDFs, pictures, notebooks and folders,
-/// copied into the vault and converted where they need to be, then Import from Notion… while its core plugin is on.
-struct ImportMenuButtons: View {
-    let importFiles: @MainActor () -> Void
-    /// Nil while the Notion Import core plugin is off (`WorkspaceModel.notionImportOpener`).
-    let importFromNotion: (@MainActor () -> Void)?
-
-    var body: some View {
-        Button("Import…", systemImage: "square.and.arrow.down", action: importFiles)
-        if let importFromNotion { Button("Import from Notion…", systemImage: "tray.and.arrow.down", action: importFromNotion) }
     }
 }
 

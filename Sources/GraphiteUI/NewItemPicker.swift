@@ -6,8 +6,8 @@
  *              New button that opens it and carries out the choice once the menu has closed.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 09/12/2026
+ * Version: 0.11
+ * Date: 10/12/2026
  */
 
 import SwiftUI
@@ -15,13 +15,13 @@ import GraphiteCore
 import GraphiteApple
 
 extension CreationKind {
-    /// Whether this device can write in what the kind makes. A notebook is a PDF to write on with Apple Pencil, and a canvas a
-    /// board whose cards are moved and added by touch; the Mac shows both but edits neither, so its menus do not offer to
-    /// make them (a new one would open as a page or a board nothing can be added to). Notes and bases are edited everywhere.
+    /// Whether this device can write in what the kind makes. A notebook is a PDF to write on with Apple Pencil: the Mac shows
+    /// it but writes in it with no pen, so its menus do not offer to make one (a new one would open as a page nothing can be
+    /// written on). Notes, bases and canvases (arranged with the mouse on the Mac since 2026-12-09) are edited everywhere.
     var canBeEditedOnThisDevice: Bool {
         switch self {
-        case .note, .base: true
-        case .notebook, .canvas:
+        case .note, .base, .canvas: true
+        case .notebook:
             #if os(macOS)
             false
             #else
@@ -90,6 +90,16 @@ enum CreatableItem: Hashable, Identifiable {
         case .importFiles: "square.and.arrow.down"
         case .importFromNotion: "tray.and.arrow.down"
         case .folder: "folder.badge.plus"
+        }
+    }
+
+    /// The item's name in a menu of commands, as the Mac's New menu lists it: New Note, Import…, New Folder.
+    var menuTitle: String {
+        switch self {
+        case .document: "New \(title)"
+        case .dailyNote, .scanDocuments, .takePhoto: title
+        case .pictureFromPhotos, .importFiles, .importFromNotion: title + "…"
+        case .folder: "New Folder"
         }
     }
 

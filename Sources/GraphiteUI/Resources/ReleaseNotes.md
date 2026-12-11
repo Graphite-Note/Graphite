@@ -2,6 +2,18 @@
 
 ## 1.0.3
 
+### 2026-12-11 01:51
+
+- Fixed [Mac]: ••• stays beside the Reading, Live Preview and Source buttons in every view: in a narrow window, Format and Insert move into » first.
+- Changed: Show All Tabs shows the number of open tabs on every device, and hides while one tab is open.
+- Added [iPad, Mac]: In the tab overview, drag a tab onto another to move it, and close all tabs from a tab's menu. On the iPad, swipe a tab away, or touch and hold Done to close them all.
+- Added [iPhone]: Touch and hold Undo or Redo on the keyboard bar to move through many changes at once, as in the toolbar. The Pencil's palette does the same.
+- Changed [Mac]: Undo and Redo for a PDF are in the Edit menu, as for notes and canvases, and no longer in its toolbar.
+- Changed: Search reads Search Notes on every device and lists the notes whose names match first.
+- Changed [iPhone]: The calendar tab is called Calendar, as on the iPad and the Mac.
+- Changed: The links and outline panel's tabs have short names (Links, Tags) on every device.
+- Added [Mac]: The New menu offers Image from Photos and New Canvas, as on the iPad.
+
 ### 2026-12-11 01:40
 
 - Added: A picture shows itself where it is chosen: in the suggestions after [[ and ![[, in a property's suggestions, in a property that links to it, in Picture from Vault and in the cover's row.

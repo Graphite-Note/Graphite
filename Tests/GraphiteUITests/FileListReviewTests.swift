@@ -6,8 +6,8 @@
  *              the property values of the Properties tab, the labelled tabs and the search field's clear button.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 09/12/2026
+ * Version: 0.4
+ * Date: 10/12/2026
  */
 
 import XCTest
@@ -92,12 +92,12 @@ final class FileListReviewTests: XCTestCase {
     // MARK: One search field
 
     func testTheSearchFieldsWordsMatchNamesUnlessTheyUseAnOperator() {
-        XCTAssertEqual(PhoneSearchNames.nameText(for: " bread "), "bread")
-        XCTAssertEqual(PhoneSearchNames.nameText(for: "moving in"), "moving in")
-        XCTAssertEqual(PhoneSearchNames.nameText(for: "tag:#recipe"), "")
-        XCTAssertEqual(PhoneSearchNames.nameText(for: "bread [cuisine:French]"), "")
-        XCTAssertEqual(PhoneSearchNames.nameText(for: "bread -rye"), "")
-        XCTAssertEqual(PhoneSearchNames.nameText(for: "bread OR rye"), "")
+        XCTAssertEqual(SearchNames.nameText(for: " bread "), "bread")
+        XCTAssertEqual(SearchNames.nameText(for: "moving in"), "moving in")
+        XCTAssertEqual(SearchNames.nameText(for: "tag:#recipe"), "")
+        XCTAssertEqual(SearchNames.nameText(for: "bread [cuisine:French]"), "")
+        XCTAssertEqual(SearchNames.nameText(for: "bread -rye"), "")
+        XCTAssertEqual(SearchNames.nameText(for: "bread OR rye"), "")
     }
 
     func testTheXOfARestingFieldPutsTheKeyboardBackDownWhicheverComesFirst() {
@@ -140,10 +140,8 @@ final class FileListReviewTests: XCTestCase {
     // MARK: Tabs and Settings
 
     func testThePhoneNamesItsTabsAndGivesPropertiesAListSymbol() {
-        XCTAssertEqual(SidebarPanel.calendar.phoneTabTitle, "Daily Notes")
-        XCTAssertEqual(SidebarPanel.calendar.phoneTabShortTitle, "Daily")
-        XCTAssertEqual(SidebarPanel.properties.phoneTabTitle, "Properties")
-        XCTAssertEqual(SidebarPanel.properties.phoneTabShortTitle, "Properties")
+        XCTAssertEqual(FileListPhoneTab(choice: 0, panel: .calendar).title, "Calendar", "The Mac's and the iPad's name.")
+        XCTAssertEqual(FileListPhoneTab(choice: 0, panel: .properties).title, "Properties")
         XCTAssertEqual(SidebarPanel.properties.systemImage, "list.bullet", "The same plain list on every platform.")
     }
 

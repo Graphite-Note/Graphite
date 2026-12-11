@@ -6,8 +6,8 @@
  *              matches, drawn over the document and beside a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.17
- * Date: 09/12/2026
+ * Version: 0.18
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -132,7 +132,18 @@ struct QuickPalette: View {
         .shadow(color: .black.opacity(0.25), radius: 30, y: 12)
         .offset(y: swipeOffset)
         .opacity(1 - min(swipeOffset / (PaletteSwipeToClose.closingDistance * 3), 0.3))
+        #if os(macOS)
+        // Asked for once the field is in the window, as `InPlaceNameField` does: asked for as it appeared, over a note being
+        // written, the note's text view kept the keyboard, so the keys typed went into the note and Escape did not close the
+        // switcher (Docs/Mac-UX-todo.md section 9).
+        .task {
+            await Task.yield()
+            isFieldFocused = true
+        }
+        #else
+        // At once on a touch screen: the keyboard rises with the palette as one surface.
         .onAppear { isFieldFocused = true }
+        #endif
         .onChange(of: query) { selectedIndex = 0; hasMovedSelection = false; droppedRowCount = 0 }
         .onChange(of: items.map(\.id)) { droppedRowCount = 0 }
         .onChange(of: dynamicTypeSize) { droppedRowCount = 0 }

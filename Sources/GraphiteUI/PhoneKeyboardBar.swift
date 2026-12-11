@@ -7,8 +7,8 @@
  *              and the block button put the writing panels in the keyboard's place.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 03/12/2026
+ * Version: 0.3
+ * Date: 10/12/2026
  */
 
 #if canImport(UIKit)
@@ -43,6 +43,8 @@ final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback {
     /// button then names the table and the block pad's table commands act on that cell.
     let editedTableCell: () -> TableCellCommandTarget?
     let feedback: KeyboardBarFeedback
+    /// The note's history, for Undo's and Redo's Move Through Changes… (a long press, as on the toolbar's buttons).
+    weak var undoAvailability: UndoAvailability?
     let glass = UIVisualEffectView(effect: UIGlassEffect())
     let hideKeyboardGlass = UIVisualEffectView(effect: UIGlassEffect())
     let buttonRow = UIStackView()

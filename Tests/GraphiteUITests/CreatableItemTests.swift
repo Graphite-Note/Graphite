@@ -5,8 +5,8 @@
  * Description: What the New menu offers on each device.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 26/11/2026
+ * Version: 0.7
+ * Date: 10/12/2026
  */
 
 import XCTest
@@ -71,11 +71,10 @@ final class CreatableItemTests: XCTestCase {
     func testOnlyTheMacLeavesOutWhatItCannotWriteIn() {
         #if os(macOS)
         XCTAssertFalse(CreationKind.notebook.canBeEditedOnThisDevice)
-        XCTAssertFalse(CreationKind.canvas.canBeEditedOnThisDevice)
         #else
         XCTAssertTrue(CreationKind.notebook.canBeEditedOnThisDevice)
-        XCTAssertTrue(CreationKind.canvas.canBeEditedOnThisDevice)
         #endif
+        XCTAssertTrue(CreationKind.canvas.canBeEditedOnThisDevice, "The Mac arranges a canvas with the mouse.")
         XCTAssertTrue(CreationKind.note.canBeEditedOnThisDevice)
         XCTAssertTrue(CreationKind.base.canBeEditedOnThisDevice)
     }

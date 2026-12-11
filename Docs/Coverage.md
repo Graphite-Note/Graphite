@@ -4,6 +4,16 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-09.
 
+## The same controls on every platform, the rest: 2026-12-10
+
+[Mac-UX-todo.md](Mac-UX-todo.md) section 12 (issue #365), its other five items. Undo and Redo follow one rule per platform and offer Move Through Changes… wherever they are; Show All Tabs is the tab count everywhere, hidden with one tab in the bottom bars; the iPad's tab overview swipes and offers Close All Tabs as the iPhone's does, and every platform reorders cards and offers Close All Tabs in a card's menu; the calendar panel is Calendar everywhere; the Mac's New menu is the iPad's list; the inspector's tabs have short names everywhere and its button one name per kind of panel; the search field reads Search Notes and lists matching names first on every platform.
+
+- **Package tests, passing on the Mac:** `SameControlsEveryPlatformTests` (3), `CreatableItemTests`, `FileListReviewTests`, `GraphiteCommandTests`, and the full Mac package suite.
+- **Checked by hand** 2026-12-10 and 2026-12-11 in a separate Debug copy of the Mac app with a made-up vault and on an iPhone 17 Pro simulator: the Mac's New menu, Search Notes with Names above In Notes, the tab bar's count, a card dragged onto another and Close All 2 Tabs, the inspector's tooltips; on the iPhone the Calendar tab, Search Notes with Names, the count with two tabs and none with one, a card swiped away, Done's Close All 2 Tabs, the keyboard bar's Undo held for Move Through Changes… and dragged back one change, and the panel's short tab names.
+- **Not checked by hand:** Image from Photos… (it shows the Mac's own photo library) and the iPad.
+- **The ••• menu in a narrow Mac window (2026-12-11):** `MacWindowToolbarAndSidebarTests.testANarrowWindowFoldsFormatAndInsertBeforeMore` (fails with the items folded alike). Not yet checked in the app.
+- **The quick switcher's keyboard over a note (section 9, 2026-12-11):** `QuickPaletteFieldFocusMacTests` (also passed before the change: a test window does not reproduce what took the keyboard back in the app). Not yet checked in the app.
+
 ## Arranging a canvas on the Mac: 2026-12-09
 
 [Mac-UX-todo.md](Mac-UX-todo.md) section 12, first item (issue #365). The Mac's canvas has the Write toggle, and in Write the mouse moves, resizes, joins and selects cards as a finger does on the iPad, scrolling pans the board, ⌘-scrolling zooms, and Delete, ⌘A, Escape and Edit › Undo act on the board.

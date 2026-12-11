@@ -6,8 +6,8 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.81
- * Date: 09/12/2026
+ * Version: 0.82
+ * Date: 10/12/2026
  */
 
 import SwiftUI
@@ -602,7 +602,8 @@ struct GraphiteRootView: View {
             ToolbarSpacer(.flexible, placement: .bottomBar)
             ToolbarItem(placement: .bottomBar) {
                 // A page with a magnifier: it finds a file by name, and the sidebar's field is the search of text.
-                Button("Quick Switcher", systemImage: "doc.text.magnifyingglass") { activePalette = .quickSwitcher }.tint(.primary)
+                // Named and drawn as the iPhone's bar names it: the button finds a note by its name.
+                Button("Find Note", systemImage: "magnifyingglass") { activePalette = .quickSwitcher }.tint(.primary)
             }
             .keptInViewWhenNarrow()
             ToolbarSpacer(.flexible, placement: .bottomBar)
@@ -610,15 +611,18 @@ struct GraphiteRootView: View {
                 Button("New Note", systemImage: "square.and.pencil") { creation = workspace.creationSheet(.note) }.tint(.primary)
             }
             .keptInViewWhenNarrow()
-            ToolbarSpacer(.flexible, placement: .bottomBar)
-            ToolbarItem(placement: .bottomBar) {
-                Button(action: showTabOverview) {
-                    TabCountLabel(count: workspace.openTabCount)
+            // With one tab there is nothing to show beside it, as on the iPhone's bar.
+            if workspace.openTabCount > 1 {
+                ToolbarSpacer(.flexible, placement: .bottomBar)
+                ToolbarItem(placement: .bottomBar) {
+                    Button(action: showTabOverview) {
+                        TabCountLabel(count: workspace.openTabCount)
+                    }
+                    .accessibilityValue("\(workspace.openTabCount) open")
+                    .tint(.primary)
                 }
-                .accessibilityValue(workspace.openTabCount == 1 ? "1 open" : "\(workspace.openTabCount) open")
-                .tint(.primary)
+                .keptInViewWhenNarrow()
             }
-            .keptInViewWhenNarrow()
         }
     }
     #endif
