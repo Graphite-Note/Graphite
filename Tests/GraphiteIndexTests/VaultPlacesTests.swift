@@ -77,4 +77,23 @@ final class VaultPlacesTests: XCTestCase {
         let remainingPlaces = try await index.placedNotes()
         XCTAssertTrue(remainingPlaces.isEmpty)
     }
+
+    /// A placed note carries the icon its `icon` property names, read in the same query as its place, for its marker
+    /// (Docs/Map-view-todo.md section 2); a note with an icon and no place is not placed.
+    func testAPlacedNoteCarriesItsIcon() async throws {
+        try write("---\ncoordinates: [48.8566, 2.3522]\nicon: LiLandmark\n---\n# Paris\n", to: "Travel/Paris.md")
+        try write("---\nIcon: 🍕\ncoordinates: [41.9028, 12.4964]\n---\n# Rome\n", to: "Travel/Rome.md")
+        try write("---\ncoordinates: [46.5197, 6.6323]\n---\n# Lausanne\n", to: "Travel/Lausanne.md")
+        try write("---\nicon: LiStar\n---\n# Nowhere\n", to: "Nowhere.md")
+        _ = try await index.reconcile(root: vault)
+
+        let places = try await index.placedNotes()
+        let iconsByPath = Dictionary(uniqueKeysWithValues: places.map { place in (place.path.rawValue, place.icon) })
+        XCTAssertEqual(Set(iconsByPath.keys), ["Travel/Paris.md", "Travel/Rome.md", "Travel/Lausanne.md"])
+        XCTAssertEqual(iconsByPath["Travel/Paris.md"], .symbol(systemName: "building.columns"))
+        XCTAssertEqual(iconsByPath["Travel/Rome.md"], .emoji("🍕"))
+        XCTAssertEqual(iconsByPath["Travel/Lausanne.md"], .some(nil))
+        XCTAssertEqual(places.first { place in place.path.rawValue == "Travel/Rome.md" }?.coordinate,
+                       BaseCoordinate(latitude: 41.9028, longitude: 12.4964), "Reading the icon changes nothing of the place.")
+    }
 }

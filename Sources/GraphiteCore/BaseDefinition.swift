@@ -5,8 +5,8 @@
  * Description: Reads a .base file: its filters, formulas, properties, summaries and views.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 26/11/2026
+ * Version: 0.6
+ * Date: 11/12/2026
  */
 
 import Foundation
@@ -168,7 +168,8 @@ public struct BaseMapOptions: Hashable, Sendable {
     static func readKeys(for optionKey: String) -> [String] { readKeysByOptionKey[optionKey] ?? [optionKey] }
     /// `coordinates`: a property holding `"lat, lng"` or `[lat, lng]`.
     public var coordinatesProperty: BasePropertyIdentifier?
-    /// `markerIcon`: a property holding a Lucide icon name.
+    /// `markerIcon`: a property holding a Lucide icon name (or any icon `BaseMarkerIconTarget` reads). Nil draws each
+    /// note's own `icon`.
     public var markerIconProperty: BasePropertyIdentifier?
     /// `markerColor`: a property holding a CSS color.
     public var markerColorProperty: BasePropertyIdentifier?

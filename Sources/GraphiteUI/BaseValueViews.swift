@@ -6,8 +6,8 @@
  *              a view's cells offer, and each view type's symbol.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 26/11/2026
+ * Version: 0.7
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -139,10 +139,10 @@ struct BaseValueView: View {
         case .image(let target):
             BaseImageValueView(target: target, actions: actions)
         case .icon(let name):
-            if let symbolName = BaseIconMapping.symbolName(forLucideIcon: name) {
-                Image(systemName: symbolName).help(name).accessibilityLabel(name)
-            } else {
-                Text(name).foregroundStyle(.secondary).lineLimit(1)
+            switch MapMarkerGlyph(markerText: name) {
+            case .symbol(let systemName)?: Image(systemName: systemName).help(name).accessibilityLabel(name)
+            case .emoji(let emoji)?: Text(emoji).accessibilityLabel(name)
+            case nil: Text(name).foregroundStyle(.secondary).lineLimit(1)
             }
         case .html(let source):
             BaseHTMLValueView(source: source, lineLimit: lineLimit)
@@ -565,55 +565,6 @@ actor BaseThumbnailStore {
         // A file that cannot be examined gets an unknown version; decoding it reports why.
         let attributes = try? FileManager.default.attributesOfItem(atPath: location.path)
         return FileVersion(modificationDate: attributes?[.modificationDate] as? Date, size: (attributes?[.size] as? NSNumber)?.intValue)
-    }
-}
-
-/// Maps Lucide icon names (used by Obsidian and the Maps plugin) to SF Symbols.
-enum BaseIconMapping {
-    private static let symbolsByLucideName: [String: String] = [
-        "map-pin": "mappin", "pin": "pin.fill", "map": "map.fill", "landmark": "building.columns.fill", "building": "building.fill",
-        "building-2": "building.2.fill", "castle": "building.columns", "church": "building.columns", "home": "house.fill",
-        "house": "house.fill", "hotel": "bed.double.fill", "bed": "bed.double.fill", "star": "star.fill", "heart": "heart.fill",
-        "coffee": "cup.and.saucer.fill", "utensils": "fork.knife", "utensils-crossed": "fork.knife", "pizza": "fork.knife",
-        "beer": "mug.fill", "wine": "wineglass.fill", "book": "book.fill", "book-open": "book.fill", "library": "books.vertical.fill",
-        "school": "graduationcap.fill", "graduation-cap": "graduationcap.fill", "tree": "tree.fill", "trees": "tree.fill",
-        "tree-pine": "tree.fill", "mountain": "mountain.2.fill", "mountain-snow": "mountain.2.fill", "tent": "tent.fill",
-        "waves": "water.waves", "sun": "sun.max.fill", "moon": "moon.fill", "plane": "airplane", "train": "tram.fill",
-        "train-front": "tram.fill", "tram-front": "tram.fill", "bus": "bus.fill", "car": "car.fill", "bike": "bicycle",
-        "ship": "ferry.fill", "sailboat": "sailboat.fill", "fuel": "fuelpump.fill", "shopping-cart": "cart.fill",
-        "shopping-bag": "bag.fill", "store": "storefront.fill", "camera": "camera.fill", "music": "music.note",
-        "film": "film", "clapperboard": "film", "theater": "theatermasks.fill", "drama": "theatermasks.fill",
-        "palette": "paintpalette.fill", "flag": "flag.fill", "user": "person.fill", "users": "person.2.fill",
-        "briefcase": "briefcase.fill", "hospital": "cross.case.fill", "stethoscope": "stethoscope", "dumbbell": "dumbbell.fill",
-        "globe": "globe", "compass": "safari.fill", "anchor": "ferry.fill", "gift": "gift.fill", "bookmark": "bookmark.fill",
-        "lightbulb": "lightbulb.fill", "info": "info.circle.fill", "circle": "circle.fill", "square": "square.fill",
-        "triangle": "triangle.fill", "check": "checkmark", "x": "xmark", "alert-triangle": "exclamationmark.triangle.fill",
-        "triangle-alert": "exclamationmark.triangle.fill", "flower": "leaf.fill", "leaf": "leaf.fill", "dog": "dog.fill",
-        "cat": "cat.fill", "fish": "fish.fill", "bird": "bird.fill", "trophy": "trophy.fill", "medal": "medal.fill",
-        "microscope": "microscope", "flask-conical": "flask.fill", "cpu": "cpu", "laptop": "laptopcomputer",
-        "phone": "phone.fill", "mail": "envelope.fill", "calendar": "calendar", "clock": "clock.fill", "zap": "bolt.fill",
-        "parking-circle": "parkingsign.circle.fill", "square-parking": "parkingsign", "tower-control": "antenna.radiowaves.left.and.right",
-        "university": "building.columns.fill", "museum": "building.columns.fill", "bridge": "road.lanes",
-        // Food and drink, common on restaurant maps. Symbols the system lacks fall back to a dot.
-        "ice-cream-cone": "birthday.cake.fill", "ice-cream-bowl": "birthday.cake.fill", "ice-cream": "birthday.cake.fill",
-        "cake": "birthday.cake.fill", "cake-slice": "birthday.cake.fill", "croissant": "birthday.cake.fill", "cookie": "birthday.cake.fill",
-        "dessert": "birthday.cake.fill", "candy": "birthday.cake.fill", "cup-soda": "takeoutbag.and.cup.and.straw.fill",
-        "sandwich": "takeoutbag.and.cup.and.straw.fill", "soup": "takeoutbag.and.cup.and.straw.fill", "salad": "leaf.fill",
-        "carrot": "carrot.fill", "martini": "wineglass.fill", "glass-water": "waterbottle.fill", "chef-hat": "fork.knife",
-    ]
-
-    static func symbolName(forLucideIcon name: String) -> String? {
-        let normalizedName = name.trimmingCharacters(in: .whitespaces).lowercased().replacingOccurrences(of: "lucide-", with: "")
-        guard let symbolName = symbolsByLucideName[normalizedName], isAvailable(symbolName) else { return nil }
-        return symbolName
-    }
-
-    private static func isAvailable(_ symbolName: String) -> Bool {
-        #if canImport(UIKit)
-        UIImage(systemName: symbolName) != nil
-        #else
-        NSImage(systemSymbolName: symbolName, accessibilityDescription: nil) != nil
-        #endif
     }
 }
 

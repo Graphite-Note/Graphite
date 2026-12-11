@@ -2,11 +2,12 @@
  * File: BaseMapView.swift
  * -----------------------
  * Layer: UI
- * Description: The Maps plugin's map view of a base, drawn with MapKit: a marker per file with coordinates.
+ * Description: The Maps plugin's map view of a base, drawn with MapKit: a marker per file with coordinates, whose card
+ *              opens the note or changes its icon.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 09/12/2026
+ * Version: 0.9
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -29,6 +30,9 @@ struct BaseMapView: View {
     let actions: BaseViewActions
     /// The vault's placed notes, which a map with no markers and no center opens on.
     let vaultPlaces: () async -> [BaseCoordinate]
+    /// Writes an icon chosen on the map into its note; nil offers no Icon button (a base on paper).
+    let markerIconChange: BaseMapMarkerIconChange?
+    @State private var iconPickerRequest: NoteIconPickerRequest?
     @Environment(\.deviceLocation) private var deviceLocation
     @State private var locationControl = MapUserLocationControl()
     /// What a map with no markers and no configured center opens on, once read.
@@ -40,13 +44,17 @@ struct BaseMapView: View {
     private let markers: [Marker]
     /// Changes when any marker moves, appears or disappears.
     private let markerLayoutSignature: Int
+    /// Changes when any marker's icon or colour does, which the tiled map draws again.
+    private let markerLookSignature: Int
 
     private var options: BaseMapOptions { result.view.map }
 
     private struct Marker: Identifiable {
         let row: BaseResultRow
         let coordinate: CLLocationCoordinate2D
-        let symbolName: String?
+        /// The icon the marker's text names, which the picker starts from.
+        let icon: NoteIcon?
+        let glyph: MapMarkerGlyph?
         var id: VaultPath { row.path }
     }
 
@@ -66,22 +74,29 @@ struct BaseMapView: View {
         let height: Int
     }
 
-    init(result: BaseQueryResult, actions: BaseViewActions, vaultPlaces: @escaping () async -> [BaseCoordinate]) {
+    init(result: BaseQueryResult, actions: BaseViewActions, vaultPlaces: @escaping () async -> [BaseCoordinate],
+         markerIconChange: BaseMapMarkerIconChange? = nil) {
         self.result = result
         self.actions = actions
         self.vaultPlaces = vaultPlaces
+        self.markerIconChange = markerIconChange
         markers = result.groups.flatMap(\.rows).compactMap { row in
             row.presentation.coordinate.map { coordinate in
-                Marker(row: row, coordinate: CLLocationCoordinate2D(latitude: coordinate.latitude, longitude: coordinate.longitude),
-                       symbolName: row.presentation.markerIcon.flatMap(BaseIconMapping.symbolName(forLucideIcon:)))
+                let icon = row.presentation.markerIcon.flatMap(MapMarkerGlyph.icon(forMarkerText:))
+                return Marker(row: row, coordinate: CLLocationCoordinate2D(latitude: coordinate.latitude, longitude: coordinate.longitude),
+                              icon: icon, glyph: MapMarkerGlyph(icon: icon))
             }
         }
-        var hasher = Hasher()
+        var layoutHasher = Hasher()
+        var lookHasher = Hasher()
         for marker in markers {
-            hasher.combine(marker.coordinate.latitude)
-            hasher.combine(marker.coordinate.longitude)
+            layoutHasher.combine(marker.coordinate.latitude)
+            layoutHasher.combine(marker.coordinate.longitude)
+            lookHasher.combine(marker.glyph)
+            lookHasher.combine(marker.row.presentation.markerColor)
         }
-        markerLayoutSignature = hasher.finalize()
+        markerLayoutSignature = layoutHasher.finalize()
+        markerLookSignature = lookHasher.finalize()
     }
 
     /// What `mapTiles` asks for in the current appearance.
@@ -98,12 +113,16 @@ struct BaseMapView: View {
             }
             .overlay(alignment: .bottom) {
                 if let selectedPath, let marker = markers.first(where: { marker in marker.row.path == selectedPath }) {
-                    callout(for: marker.row).padding(12)
+                    callout(for: marker).padding(12)
                 }
             }
             .overlay(alignment: .topLeading) { notices.padding(10) }
         }
         .task(id: needsOpening) { await readOpening() }
+        .modifier(NoteIconPickerPresentation(request: $iconPickerRequest, setIcon: { icon in
+            guard let notePath = iconPickerRequest?.notePath ?? selectedPath else { return }
+            markerIconChange?.change(notePath, icon)
+        }, report: { _ in }))
     }
 
     /// A map with nothing of its own to place its camera reads where to open.
@@ -182,6 +201,7 @@ struct BaseMapView: View {
             cameraDistances: cameraDistances(for: size),
             selectedPath: $selectedPath,
             pinImage: { path, isSelected in pinImage(for: path, isSelected: isSelected) },
+            markerLookSignature: markerLookSignature,
             locationControl: locationControl, deviceLocation: deviceLocation)
         .overlay(alignment: .bottomTrailing) { tileSourceLabel(tileTemplates).padding(10) }
     }
@@ -290,15 +310,17 @@ struct BaseMapView: View {
     private func pin(for marker: Marker, isSelected: Bool) -> some View {
         let row = marker.row
         let color = row.presentation.markerColor.flatMap { text in BaseMarkerStyle.color(for: text, accent: accent) } ?? accent
-        let symbolName = marker.symbolName
         return ZStack {
             Circle()
                 .fill(color)
                 .overlay { Circle().strokeBorder(.white, lineWidth: 2) }
                 .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
-            if let symbolName {
-                Image(systemName: symbolName).font(.system(size: isSelected ? 15 : 12, weight: .semibold)).foregroundStyle(.white)
-            } else {
+            switch marker.glyph {
+            case .symbol(let systemName)?:
+                Image(systemName: systemName).font(.system(size: isSelected ? 15 : 12, weight: .semibold)).foregroundStyle(.white)
+            case .emoji(let emoji)?:
+                Text(emoji).font(.system(size: isSelected ? 18 : 14))
+            case nil:
                 Circle().fill(.white).frame(width: isSelected ? 8 : 6, height: isSelected ? 8 : 6)
             }
         }
@@ -307,43 +329,23 @@ struct BaseMapView: View {
         .accessibilityLabel(BaseValue.file(row.path).displayText)
     }
 
-    private func callout(for row: BaseResultRow) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Button {
-                    actions.openPath(row.path)
-                } label: {
-                    Text(BaseValue.file(row.path).displayText).font(.headline).foregroundStyle(.tint).lineLimit(2)
-                }
-                .buttonStyle(.plain)
-                Spacer(minLength: 12)
-                Button("Close", systemImage: "xmark.circle.fill") { selectedPath = nil }
-                    .help("Close")
-                    .labelStyle(.iconOnly)
-                    .foregroundStyle(.secondary)
-                    .buttonStyle(.borderless)
+    private func callout(for marker: Marker) -> some View {
+        BaseMapMarkerCard(row: marker.row, columns: result.columns, actions: actions, accent: accent,
+                          iconChoice: iconChoice(for: marker), close: { selectedPath = nil })
+    }
+
+    /// Whether the card offers Icon… for the marker's note, or says where this map's icons come from.
+    private func iconChoice(for marker: Marker) -> BaseMapMarkerCard.IconChoice {
+        guard let markerIconChange else { return .none }
+        switch BaseMarkerIconTarget(markerIconProperty: options.markerIconProperty) {
+        case .noteProperty:
+            guard markerIconChange.canChange(marker.row.path) else { return .none }
+            return .choose {
+                iconPickerRequest = NoteIconPickerRequest(currentIcon: marker.icon, notePath: marker.row.path)
             }
-            // The values line up after the longest name, as in a form, rather than each
-            // starting where its name ends.
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 6) {
-                ForEach(Array(result.columns.enumerated().filter { _, column in column.property != .file("name") }.prefix(5)), id: \.element.id) { position, column in
-                    if !(row.cells[position].value?.isEmptyValue ?? false) {
-                        GridRow {
-                            Text(column.displayName).font(.caption).foregroundStyle(.secondary)
-                            BaseCellView(cell: row.cells[position], lineLimit: 2, actions: actions, holdsTags: column.property.holdsTags).font(.callout)
-                        }
-                    }
-                }
-            }
-            Button("Open Note", systemImage: "arrow.up.forward.square") { actions.openPath(row.path) }
-                .buttonStyle(.borderedProminent)
-                .tint(accent)
-                .controlSize(.small)
+        case .derived(let property):
+            return .derived(fromColumnNamed: result.columns.first { column in column.property == property }?.displayName ?? property.name)
         }
-        .padding(14)
-        .frame(maxWidth: 360, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-        .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
     }
 
     @ViewBuilder private var notices: some View {
