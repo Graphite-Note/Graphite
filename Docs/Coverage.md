@@ -11,8 +11,8 @@ Last updated: 2026-12-09.
 - **Package tests, passing on the Mac:** `SameControlsEveryPlatformTests` (3), `CreatableItemTests`, `FileListReviewTests`, `GraphiteCommandTests`, and the full Mac package suite.
 - **Checked by hand** 2026-12-10 and 2026-12-11 in a separate Debug copy of the Mac app with a made-up vault and on an iPhone 17 Pro simulator: the Mac's New menu, Search Notes with Names above In Notes, the tab bar's count, a card dragged onto another and Close All 2 Tabs, the inspector's tooltips; on the iPhone the Calendar tab, Search Notes with Names, the count with two tabs and none with one, a card swiped away, Done's Close All 2 Tabs, the keyboard bar's Undo held for Move Through Changes… and dragged back one change, and the panel's short tab names.
 - **Not checked by hand:** Image from Photos… (it shows the Mac's own photo library) and the iPad.
-- **The ••• menu in a narrow Mac window (2026-12-11):** `MacWindowToolbarAndSidebarTests.testANarrowWindowFoldsFormatAndInsertBeforeMore` (fails with the items folded alike). Not yet checked in the app.
-- **The quick switcher's keyboard over a note (section 9, 2026-12-11):** `QuickPaletteFieldFocusMacTests` (also passed before the change: a test window does not reproduce what took the keyboard back in the app). Not yet checked in the app.
+- **The ••• menu in a narrow Mac window (2026-12-11):** `MacWindowToolbarAndSidebarTests.testANarrowWindowFoldsFormatAndInsertBeforeMore` (fails with the items folded alike). Checked in a Debug copy of the Mac app at 900 pt: ••• beside the view control in Reading, Live Preview and Source.
+- **The quick switcher's keyboard over a note (section 9, 2026-12-11):** `QuickPaletteFieldFocusMacTests` (also passed before the change: a test window does not reproduce what took the keyboard back in the app). Checked in a Debug copy of the Mac app: ⌘O with the caret in a note in Live Preview, keys typed into the switcher, Escape closing it, the note unchanged.
 
 ## Arranging a canvas on the Mac: 2026-12-09
 

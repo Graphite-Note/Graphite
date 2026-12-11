@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-11 16:19
+
+- Fixed [Mac]: The quick switcher opened with ⌘O while writing a note takes the keyboard, so typing searches and Escape closes it instead of the keys going into the note.
+
 ### 2026-12-11 02:10
 
 - Fixed: Switching a note between Live Preview, Reading and Source keeps the line being read where it is on screen, instead of moving the text up or down.
