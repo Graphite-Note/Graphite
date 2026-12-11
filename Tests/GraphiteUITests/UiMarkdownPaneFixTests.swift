@@ -5,8 +5,8 @@
  * Description: Fixes in the Markdown pane: saving, suggestions and changes made in other apps.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 26/11/2026
+ * Version: 0.6
+ * Date: 11/12/2026
  */
 
 import XCTest
@@ -402,27 +402,30 @@ final class UiMarkdownPaneFixTests: XCTestCase {
         let (session, _) = try await makeSession(contents: Data("# Title\n\nOne\nTwo\n\n## Next\nMore\n".utf8))
         let source = session.text as NSString
         session.viewMode = .reading
-        XCTAssertEqual(session.takeReadingStartLocation(), 0, "The editor was at the top")
-        XCTAssertNil(session.takeReadingStartLocation(), "Once")
+        XCTAssertEqual(session.takeReadingStart(), .location(0), "The editor was at the top")
+        XCTAssertNil(session.takeReadingStart(), "Once")
 
         let nextHeading = source.range(of: "## Next").location
         let position = session.readingPosition
         position.blockLocations = [ReadingBlockLocation(blockIdentifier: "block-1", noteOffset: 0, lineNoteOffsets: []),
-                                   ReadingBlockLocation(blockIdentifier: "block-2", noteOffset: nextHeading, lineNoteOffsets: [])]
+                                   ReadingBlockLocation(blockIdentifier: "block-2", noteOffset: nextHeading, lineNoteOffsets: [], isText: true)]
         position.verticalOffset = 120
         position.record(CGRect(x: 0, y: -120, width: 600, height: 100), ofBlock: "block-1")
         position.record(CGRect(x: 0, y: -20, width: 600, height: 40), ofBlock: "block-2")
         session.viewMode = .livePreview
-        XCTAssertEqual(session.takeEditingStartLocation(), nextHeading)
-        XCTAssertNil(session.takeEditingStartLocation(), "Once")
+        // The reading view's blocks on screen, for the editor to show them where they were.
+        guard case .shownText(let snapshot) = session.takeEditingStart() else { return XCTFail("The reading view's text is handed over") }
+        XCTAssertEqual(snapshot.topLocation, nextHeading)
+        XCTAssertEqual(snapshot.spans.first { span in span.location == nextHeading }, NoteViewSpan(location: nextHeading, top: -20, bottom: 20))
+        XCTAssertNil(session.takeEditingStart(), "Once")
         XCTAssertEqual(session.savedScrollLocation, nextHeading, "A new editor starts there too")
 
         // Live Preview and Source are both writing: no place is handed over.
         session.viewMode = .source
-        XCTAssertNil(session.takeEditingStartLocation())
+        XCTAssertNil(session.takeEditingStart())
         session.savedScrollLocation = source.range(of: "More").location
         session.viewMode = .reading
-        XCTAssertEqual(session.takeReadingStartLocation(), source.range(of: "More").location)
+        XCTAssertEqual(session.takeReadingStart(), .location(source.range(of: "More").location))
     }
 
     /// The iPhone review of 2026-12-02: Live Preview scrolled down, then Reading, opened at the note's top. SwiftUI took
@@ -435,12 +438,12 @@ final class UiMarkdownPaneFixTests: XCTestCase {
         session.savedScrollLocation = 2 // Where the note opened, long before the switch.
         session.recordEditorPlace = { [session] in session.savedScrollLocation = editorTop }
         session.viewMode = .reading
-        XCTAssertEqual(session.takeReadingStartLocation(), editorTop, "The line at the editor's top at the switch, not where the note opened")
+        XCTAssertEqual(session.takeReadingStart(), .location(editorTop), "The line at the editor's top at the switch, not where the note opened")
 
         session.viewMode = .source
         editorTop = source.range(of: "More").location
         session.viewMode = .reading
-        XCTAssertEqual(session.takeReadingStartLocation(), editorTop, "From Source too")
+        XCTAssertEqual(session.takeReadingStart(), .location(editorTop), "From Source too")
 
         var placeReadings = 0
         session.recordEditorPlace = { placeReadings += 1 }

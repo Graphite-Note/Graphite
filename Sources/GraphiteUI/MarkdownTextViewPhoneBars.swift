@@ -7,8 +7,8 @@
  *              and brings it back.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 05/12/2026
+ * Version: 0.3
+ * Date: 11/12/2026
  */
 
 #if canImport(UIKit)
@@ -40,12 +40,14 @@ extension MarkdownTextView: PhoneBottomBarFollowing {
     /// under it. A view resting at its top stays there; one scrolled into the note keeps its offset, so nothing moves.
     func applyPhoneBarsInsets(previousTop: CGFloat) {
         let offset = contentOffset.y
-        if contentInset.top != phoneBars.covered.top {
+        let topInsetChanges = contentInset.top != phoneBars.covered.top
+        if topInsetChanges {
             contentInset.top = phoneBars.covered.top
         }
         let restingOffset = PhoneDocumentUnderBars.offsetAfterTopInsetChange(offset: offset, previousTop: previousTop, newTop: phoneBars.covered.top)
         if restingOffset != contentOffset.y { contentOffset.y = restingOffset }
         updatePhoneBarsBottomInset()
+        if topInsetChanges { didChangeBarsInsets?() }
     }
 
     /// The covered bottom becomes the content inset only while the view reaches the window's bottom edge, under the
@@ -54,7 +56,10 @@ extension MarkdownTextView: PhoneBottomBarFollowing {
     func updatePhoneBarsBottomInset() {
         let reachesBottom = window.map { window in convert(bounds, to: window).maxY >= window.bounds.maxY - 0.5 } ?? false
         let bottom = PhoneDocumentUnderBars.contentBottomInset(covered: phoneBars.covered.bottom, reachesWindowBottom: reachesBottom)
-        if contentInset.bottom != bottom { contentInset.bottom = bottom }
+        if contentInset.bottom != bottom {
+            contentInset.bottom = bottom
+            didChangeBarsInsets?()
+        }
         let indicatorBottom = PhoneDocumentUnderBars.indicatorBottomInset(covered: bottom, homeIndicator: window?.safeAreaInsets.bottom ?? 0,
                                                                           isBottomBarHiddenByScroll: phoneBars.isBottomBarHiddenByScroll)
         let indicatorInsets = UIEdgeInsets(top: phoneBars.covered.top, left: 0, bottom: indicatorBottom, right: 0)

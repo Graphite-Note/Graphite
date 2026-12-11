@@ -5,8 +5,8 @@
  * Description: The Mac's note editor: the NSViewRepresentable and its coordinator.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.7
- * Date: 09/12/2026
+ * Version: 0.8
+ * Date: 11/12/2026
  */
 
 #if os(macOS)
@@ -173,7 +173,9 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         let previousBlockPolicy = coordinator.renderedBlockPolicy
         let hasNewConfiguration = coordinator.configuration != configuration
         let hasNewBlockPolicy = coordinator.renderedBlockPolicy != previousBlockPolicy
-        let topLineBeforeRestyle = hasNewConfiguration || hasNewBlockPolicy ? coordinator.topCharacter(of: textView) : nil
+        // Source and Live Preview draw the lines in another height around pictures, formulas and tables. The text shown
+        // stays where it was (`NoteViewSwitchPlacement`).
+        let shownBeforeRestyle = hasNewConfiguration || hasNewBlockPolicy ? coordinator.switchSnapshot(of: textView, .lines) : nil
         coordinator.configuration = configuration
         coordinator.environment = environment
         // Turning the Properties view on or off, or a plugin starting to draw code blocks,
@@ -181,9 +183,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         if hasNewConfiguration || coordinator.renderedBlockPolicy != previousBlockPolicy {
             coordinator.restyleEverything(in: textView, forcesBlockScan: coordinator.renderedBlockPolicy != previousBlockPolicy)
             coordinator.keepSelectionOutOfConcealedProperties(in: textView)
-            // Source of another height takes the place of the blocks, or the text resizes;
-            // the view stays on the line it showed, not at the same distance from the top.
-            if let topLineBeforeRestyle, coordinator.pendingJump == nil { coordinator.pendingJump = .topOfCharacter(topLineBeforeRestyle) }
+            if let shownBeforeRestyle, coordinator.pendingJump == nil { coordinator.pendingJump = .keepingShownText(shownBeforeRestyle, .lines) }
         }
         coordinator.refreshBlockViews(in: textView)
         let hasAppliedInsertion = coordinator.applyPendingInsertions(to: textView)
@@ -254,8 +254,14 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             case textRange(NSRange)
             /// Back where the note was left.
             case topOfCharacter(Int)
+            /// The text another view, or this one before a restyle, showed, where it showed it.
+            case keepingShownText(NoteViewSwitchSnapshot, EditorSwitchSpans.Granularity)
         }
         var pendingJump: Jump?
+        /// The text kept in place for a moment after a switch of view, see `EditorShownTextHold`.
+        var shownTextHold: EditorShownTextHold?
+        /// The clock the hold's second is measured by.
+        var switchClock: any ApplicationClock = LiveApplicationClock()
         var textState: LivePreviewTextState { styling.textState }
         /// The markup the styling shows as written in Live Preview; see `RevealedMarkup`.
         var revealedMarkup: RevealedMarkup? { styling.revealedMarkup }
@@ -306,6 +312,10 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             styling.didRestyle = { [weak self] restyledTextView in
                 guard let self, let textView = restyledTextView as? NSTextView else { return }
                 self.schedulePlacement(in: textView)
+            }
+            styling.didReserveMeasuredHeights = { [weak self] restyledTextView in
+                guard let self, let textView = restyledTextView as? NSTextView else { return }
+                self.keepHeldShownText(in: textView)
             }
             styling.foldedRegions = { [weak self] in
                 guard let self else { return [] }
@@ -363,6 +373,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                 recordScrollLocation(of: textView)
             }
             session.recordEditorPlace = nil
+            session.editorSwitchSnapshot = nil
             scrollView.removeFromSuperview()
             session.undoAvailability.follow(nil)
         }
@@ -1184,15 +1195,20 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         /// After the note switched from reading, shows the line that was at the top of the
         /// reading view: a kept editor would otherwise stay where it was itself.
         private func goToReadingPlaceIfSwitched(in textView: NSTextView) {
-            guard textView.window != nil, let location = session.takeEditingStartLocation() else { return }
-            // The note's start is the top of the view.
-            guard location > 0 else {
+            guard textView.window != nil, let start = session.takeEditingStart() else { return }
+            switch start {
+            case .shownText(let snapshot):
+                // Where the reading view showed its text, the same text.
+                pendingJump = .keepingShownText(snapshot, .paragraphs)
+            case .location(let location) where location > 0:
+                pendingJump = .topOfCharacter(location)
+            case .location:
+                // The note's start is the top of the view.
                 pendingJump = nil
                 topLineHold.release()
                 textView.scroll(NSPoint(x: 0, y: 0))
                 return
             }
-            pendingJump = .topOfCharacter(location)
             performPendingJumpIfReady(in: textView)
         }
 
@@ -1239,6 +1255,9 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                 scrollToTop(of: (currentSource(of: textView)).lineRange(for: NSRange(location: range.location, length: 0)).location, in: textView)
             case .topOfCharacter(let characterLocation):
                 scrollToTop(of: min(characterLocation, textLength), in: textView)
+            case .keepingShownText(let snapshot, let granularity):
+                (textView as? MarkdownMacTextView)?.roomAddedForShownText = 0
+                keepShownText(snapshot, granularity, in: textView)
             }
         }
 
@@ -1264,6 +1283,10 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             session.recordEditorPlace = { [weak self, weak textView] in
                 guard let self, let textView, textView.window != nil, self.pendingJump == nil else { return }
                 self.recordScrollLocation(of: textView)
+            }
+            session.editorSwitchSnapshot = { [weak self, weak textView] in
+                guard let self, let textView, self.pendingJump == nil else { return nil }
+                return self.switchSnapshot(of: textView, .paragraphs)
             }
         }
 

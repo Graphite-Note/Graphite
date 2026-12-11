@@ -146,6 +146,7 @@
 				GraphiteTestSupport/StoredZipArchive.swift,
 				GraphiteTestSupport/TemporaryVault.swift,
 				GraphiteTestSupport/TextRecognitionCapability.swift,
+				GraphiteTestSupport/ViewModeSwitchDemoVault.swift,
 				GraphiteTestSupport/WaitUntil.swift,
 				GraphiteUITests/GraphBenchmarkTests.swift,
 				GraphiteUITests/GuideVaultPassTests.swift,

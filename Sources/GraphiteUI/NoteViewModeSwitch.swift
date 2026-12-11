@@ -5,11 +5,20 @@
  * Description: A note's view mode and where its views start after a switch between reading and writing.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 13/11/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 import Foundation
+import GraphiteCore
+
+/// Where a view of the note starts after a switch from another view.
+enum NoteViewStart: Equatable {
+    /// The text the other view showed, where it showed it.
+    case shownText(NoteViewSwitchSnapshot)
+    /// The line of a character at the top, 0 is the note's top.
+    case location(Int)
+}
 
 /// What a switch of view mode changed.
 enum NoteViewModeChange: Equatable {
@@ -31,13 +40,18 @@ struct NoteViewModeSwitch {
     private var readingStartsWhereEditorWas = false
     /// Where the editor, about to be shown, starts: the character that was at the top of the reading view.
     private var pendingEditingLocation: Int?
+    /// What the view left showed, for the view about to be shown to show it where it was.
+    private var shownText: NoteViewSwitchSnapshot?
 
-    /// Switches to `newMode`; `readingTopLocation` is asked only when the switch leaves the reading view.
-    mutating func switchMode(to newMode: NoteViewMode, readingTopLocation: () -> Int?) -> NoteViewModeChange {
+    /// Switches to `newMode`. `readingTopLocation` is asked only when the switch leaves the reading view, `shownText`
+    /// when it enters or leaves it.
+    mutating func switchMode(to newMode: NoteViewMode, readingTopLocation: () -> Int?,
+                             shownText: () -> NoteViewSwitchSnapshot? = { nil }) -> NoteViewModeChange {
         let oldMode = mode
         mode = newMode
         guard newMode != oldMode else { return .unchanged }
         guard (oldMode == .reading) != (newMode == .reading) else { return .changedWhileWriting }
+        self.shownText = shownText()
         if newMode == .reading {
             readingStartsWhereEditorWas = true
             return .enteredReading
@@ -50,17 +64,32 @@ struct NoteViewModeSwitch {
     /// Sets whether the reading view about to be shown starts where the editor was, as when a note reopens at its place.
     mutating func startsReadingWhereEditorWas(_ startsThere: Bool) {
         readingStartsWhereEditorWas = startsThere
+        shownText = nil
     }
 
-    /// Whether the reading view starts where the editor was, once, after the note switched from writing.
-    mutating func takeReadingStartsWhereEditorWas() -> Bool {
-        defer { readingStartsWhereEditorWas = false }
-        return readingStartsWhereEditorWas
+    /// Whether the reading view about to be shown starts at the text the editor showed, which it places once its blocks
+    /// are laid out: it is hidden until then, so the text is not seen at another place first.
+    var readingStartsAtShownText: Bool { readingStartsWhereEditorWas && shownText != nil }
+
+    /// Where the reading view starts, once, after the note switched from writing: the editor's text where it showed it,
+    /// else the line at `editorTopLocation`, nil keeps the reading view's own place.
+    mutating func takeReadingStart(editorTopLocation: Int?) -> NoteViewStart? {
+        guard readingStartsWhereEditorWas else { return nil }
+        defer {
+            readingStartsWhereEditorWas = false
+            shownText = nil
+        }
+        return shownText.map(NoteViewStart.shownText) ?? .location(editorTopLocation ?? 0)
     }
 
-    /// The character the editor starts at, once, after the note switched from reading.
-    mutating func takeEditingStartLocation() -> Int? {
-        defer { pendingEditingLocation = nil }
-        return pendingEditingLocation
+    /// Where the editor starts, once, after the note switched from reading: the reading view's text where it showed it,
+    /// else the line of the character at its top.
+    mutating func takeEditingStart() -> NoteViewStart? {
+        guard let pendingEditingLocation else { return nil }
+        defer {
+            self.pendingEditingLocation = nil
+            shownText = nil
+        }
+        return shownText.map(NoteViewStart.shownText) ?? .location(pendingEditingLocation)
     }
 }

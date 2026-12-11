@@ -1,0 +1,286 @@
+/**
+ * File: ViewModeSwitchPlaceMacTests.swift
+ * ---------------------------------------
+ * Layer: Tests
+ * Description: The Mac's switches between Live Preview, the reading view and Source keep the text read where it is on
+ *              screen: in a long made-up note scrolled to its middle, into a line, to its end, and with a heading, a
+ *              picture, a formula, a table, an embedded note, a callout and a list at its top, the window's pixels
+ *              are read before and after each switch, in every direction.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 10/12/2026
+ */
+
+#if os(macOS)
+import AppKit
+import SwiftUI
+import Vision
+import XCTest
+import GraphiteCore
+@testable import GraphiteUI
+import GraphiteTestSupport
+
+/// Each switch of view keeps the first line read at the top of the pane where it was, within the reading of its
+/// pixels (`allowedMovePoints`), and shows no frame with it at another place.
+@MainActor
+final class ViewModeSwitchPlaceMacTests: XCTestCase {
+    /// Every direction: Live Preview to reading and back, to Source and back, reading to Source and back.
+    static let switchSequence: [NoteViewMode] = [.reading, .livePreview, .source, .reading, .source, .livePreview]
+    /// What reading the window's pixels moves a line by when nothing moved: up to 2.1 points between the editor's and
+    /// the reading view's drawings of the same text on the same baseline, and 2.6 for a line of code that Live Preview
+    /// and Source draw on the same row of pixels, the boxes the recognition gives differing.
+    static let allowedMovePoints: CGFloat = 3
+    /// How far below the pane's top a line's middle must be for the test to read it: a line cut by the top edge is read
+    /// from the half of its letters that shows, a few points off.
+    static let cutLineMargin: CGFloat = 8
+
+    func testAParagraphPartlyUnderTheTopStaysThrough() async throws {
+        try await checkSwitches(scrolledTo: "K140", distanceIntoLine: 7)
+    }
+
+    func testAHeadingAtTheTopStaysThrough() async throws {
+        try await checkSwitches(scrolledTo: "## Part 5", distanceIntoLine: -4)
+    }
+
+    func testTextUnderAPictureAcrossTheTopStaysThrough() async throws {
+        try await checkSwitches(scrolledTo: "![[Spectrum.png]]", distanceIntoLine: 120, occurrence: 2)
+    }
+
+    func testTextAroundAFormulaAtTheTopStaysThrough() async throws {
+        try await checkSwitches(scrolledTo: "x(t) = \\sum", distanceIntoLine: 0, occurrence: 2)
+    }
+
+    func testTextAroundATableAtTheTopStaysThrough() async throws {
+        try await checkSwitches(scrolledTo: "| Name | Value |", distanceIntoLine: 10, occurrence: 2)
+    }
+
+    func testTextAroundAnEmbeddedNoteAtTheTopStaysThrough() async throws {
+        try await checkSwitches(scrolledTo: "![[Sampling summary]]", distanceIntoLine: 10, occurrence: 2)
+    }
+
+    func testTextAroundACalloutAndCodeAtTheTopStaysThrough() async throws {
+        try await checkSwitches(scrolledTo: "> [!note]", distanceIntoLine: 10, occurrence: 2)
+    }
+
+    func testAListAtTheTopStaysThrough() async throws {
+        try await checkSwitches(scrolledTo: "- K", distanceIntoLine: 5, occurrence: 2)
+    }
+
+    func testTheNoteScrolledToItsEndStaysThrough() async throws {
+        try await checkSwitches(scrolledTo: nil, distanceIntoLine: 0)
+    }
+
+    /// Scrolls Live Preview so the line holding `text` (its `occurrence`-th) is `distanceIntoLine` points above the
+    /// pane's top, or to the note's end without a text, and switches through `switchSequence`.
+    private func checkSwitches(scrolledTo text: String?, distanceIntoLine: CGFloat, occurrence: Int = 1,
+                               file: StaticString = #filePath, line: UInt = #line) async throws {
+        let window = try await ViewModeSwitchMacWindow.open(for: self)
+        if let text {
+            try await window.scrollEditor(to: text, occurrence: occurrence, distanceIntoLine: distanceIntoLine)
+        } else {
+            try await window.scrollEditorToEnd()
+        }
+        let readTop = window.readTop
+        for mode in Self.switchSequence {
+            let from = window.session.viewMode
+            let before = try window.markerPositions()
+            // The first line read below the pane's top, text the person reads in both views: the reading view draws a
+            // table, a callout and code as blocks of their own size, and keeps the text after them still.
+            let drawnOtherwise = ViewModeSwitchDemoVault.markersOutsideParagraphs
+                .union(from == .reading || mode == .reading ? ViewModeSwitchDemoVault.markersInCode : [])
+            guard let (marker, yBefore) = before.filter({ marker, y in y >= readTop + Self.cutLineMargin && !drawnOtherwise.contains(marker) })
+                .min(by: { first, second in first.value < second.value }) else {
+                XCTFail("No line read at the top in \(from)", file: file, line: line)
+                return
+            }
+            window.session.viewMode = mode
+            // The first frames the switch draws, then the view settled: half a second without work on the main thread.
+            var samples: [(moment: String, y: CGFloat?)] = []
+            for (moment, quietSteps) in [("first frames", 3), ("settled", 100)] {
+                try await window.settle(quietSteps: quietSteps)
+                samples.append((moment, try window.markerPositions()[marker]))
+            }
+            let report = samples.map { sample in "\(sample.moment): " + (sample.y.map { y in String(format: "%+.1f", y - yBefore) } ?? "not shown") }
+                .joined(separator: ", ")
+            let settled = try XCTUnwrap(samples.last?.y, "\(marker) is shown after \(from) → \(mode) (\(report))", file: file, line: line)
+            XCTAssertEqual(settled, yBefore, accuracy: Self.allowedMovePoints, "\(marker) stays through \(from) → \(mode) (\(report))", file: file, line: line)
+            // A frame before the view settles shows the line where it was, or not at all.
+            for sample in samples.dropLast() {
+                guard let y = sample.y else { continue }
+                XCTAssertEqual(y, yBefore, accuracy: Self.allowedMovePoints, "\(marker) is not seen elsewhere first through \(from) → \(mode) (\(report))",
+                               file: file, line: line)
+            }
+        }
+    }
+}
+
+/// The window's root view over a small made-up vault with one long note in Live Preview.
+@MainActor
+struct ViewModeSwitchMacWindow {
+    let workspace: WorkspaceModel
+    let window: NSWindow
+    let session: MarkdownSession
+    nonisolated(unsafe) static var pictureNumber = 0
+
+    static func open(for testCase: XCTestCase) async throws -> ViewModeSwitchMacWindow {
+        let device = try IsolatedWorkspaceDevice.make(for: testCase)
+        let vault = try TemporaryVault.make(prefix: "ViewModeSwitch", for: testCase)
+        try ViewModeSwitchDemoVault.write(into: vault)
+        let workspace = device.makeWorkspace()
+        workspace.preferences.library.presentation = .list
+        try await workspace.openFolderAsVault(vault.root)
+        try await waitUntil("the vault's index is built", timeoutSeconds: 60) { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        await workspace.open(try VaultPath(ViewModeSwitchDemoVault.notePath), placement: .currentTab)
+        let session = try XCTUnwrap(workspace.markdownSession)
+        session.viewMode = .livePreview
+        MacViewDrawing.drawLargeViewsWithoutTheMetalRenderer()
+        let controller = NSHostingController(rootView: GraphiteRootView(workspace: workspace))
+        controller.sceneBridgingOptions = [.toolbars, .title]
+        let window = NSWindow(contentViewController: controller)
+        window.styleMask = [.titled, .resizable, .closable, .miniaturizable, .fullSizeContentView]
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        window.setContentSize(NSSize(width: 1_200, height: 800))
+        window.showInvisibly()
+        testCase.addTeardownBlock { @MainActor in
+            window.contentViewController = nil
+            window.close()
+        }
+        var opened = ViewModeSwitchMacWindow(workspace: workspace, window: window, session: session)
+        try await waitUntil("the editor is shown") { opened.editor != nil }
+        try await opened.settle(quietSteps: 100)
+        opened.paneFrame = opened.editorPaneFrame()
+        if let scrollView = opened.editor?.enclosingScrollView {
+            opened.readTop = opened.paneFrame.minY + Self.coveredTop(of: scrollView)
+        }
+        return opened
+    }
+
+    /// How much of the editor's top the window's bar covers: the text scrolls under it.
+    static func coveredTop(of scrollView: NSScrollView) -> CGFloat {
+        guard let window = scrollView.window else { return scrollView.contentInsets.top }
+        let frameInWindow = scrollView.convert(scrollView.bounds, to: nil)
+        return max(scrollView.contentInsets.top, frameInWindow.maxY - window.contentLayoutRect.maxY)
+    }
+
+    private static func descendants(of view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
+
+    var editor: MarkdownMacTextView? {
+        window.contentView.flatMap { content in Self.descendants(of: content).lazy.compactMap { view in view as? MarkdownMacTextView }.first }
+    }
+
+    /// The note's pane, where the editor or the reading view is, in the content view's flipped points: the editor's
+    /// scroll view as the window opened.
+    var paneFrame: CGRect = .zero
+
+    private func editorPaneFrame() -> CGRect {
+        guard let content = window.contentView, let scrollView = editor?.enclosingScrollView else { return .zero }
+        let frame = scrollView.convert(scrollView.bounds, to: nil)
+        return CGRect(x: frame.minX, y: content.bounds.height - frame.maxY, width: frame.width, height: frame.height)
+    }
+
+    /// The pane's top as the person sees it, under the window's bar, in the content view's points from the top.
+    var readTop: CGFloat = 0
+
+    /// Scrolls the editor so the line holding the `occurrence`-th `text` starts `distanceIntoLine` points above the pane's
+    /// top (below it for a negative distance).
+    func scrollEditor(to text: String, occurrence: Int, distanceIntoLine: CGFloat) async throws {
+        let textView = try XCTUnwrap(editor)
+        let string = textView.string as NSString
+        var location = NSNotFound
+        var searchStart = 0
+        for _ in 0..<occurrence {
+            let found = string.range(of: text, range: NSRange(location: searchStart, length: string.length - searchStart))
+            XCTAssertNotEqual(found.location, NSNotFound, "\(text) is in the note")
+            location = found.location
+            searchStart = found.location + found.length
+        }
+        let textLayoutManager = try XCTUnwrap(textView.textLayoutManager)
+        let contentManager = try XCTUnwrap(textLayoutManager.textContentManager)
+        let textLocation = try XCTUnwrap(contentManager.location(contentManager.documentRange.location, offsetBy: location))
+        textLayoutManager.ensureLayout(for: try XCTUnwrap(NSTextRange(location: contentManager.documentRange.location, end: textLocation)))
+        let fragment = try XCTUnwrap(textLayoutManager.textLayoutFragment(for: textLocation))
+        let lineTop = fragment.layoutFragmentFrame.minY + (fragment.textLineFragments.first?.typographicBounds.minY ?? 0)
+        let scrollView = try XCTUnwrap(textView.enclosingScrollView)
+        let coveredTop = Self.coveredTop(of: scrollView)
+        // The text view is as tall as its layout only once the viewport is laid out.
+        textLayoutManager.textViewportLayoutController.layoutViewport()
+        let clipView = scrollView.contentView
+        clipView.scroll(to: NSPoint(x: 0, y: lineTop + textView.textContainerOrigin.y + distanceIntoLine - coveredTop))
+        scrollView.reflectScrolledClipView(clipView)
+        try await settle(quietSteps: 100)
+    }
+
+    /// Waits until the main thread has been quiet for `quietSteps` polls of 5 ms, the window laid out and drawn.
+    func settle(quietSteps: Int) async throws {
+        _ = try await MainThreadQuietWatch(window: window, quietStepsToStop: quietSteps).measure {}
+    }
+
+    /// Scrolls the editor to the note's end, as far as it scrolls.
+    func scrollEditorToEnd() async throws {
+        let textView = try XCTUnwrap(editor)
+        // Laid out to its end, so the text view is as tall as its text and the room below it, not TextKit's estimate.
+        let textLayoutManager = try XCTUnwrap(textView.textLayoutManager)
+        textLayoutManager.ensureLayout(for: try XCTUnwrap(textLayoutManager.textContentManager?.documentRange))
+        textLayoutManager.textViewportLayoutController.layoutViewport()
+        textView.scrollToEndOfDocument(nil)
+        try await settle(quietSteps: 60)
+        let scrollView = try XCTUnwrap(textView.enclosingScrollView)
+        let clipView = scrollView.contentView
+        clipView.scroll(to: NSPoint(x: 0, y: max(0, textView.frame.height - clipView.bounds.height)))
+        scrollView.reflectScrolledClipView(clipView)
+        try await settle(quietSteps: 100)
+    }
+
+    /// Each marker the pane draws, by the y of its middle in the content view's points from the top.
+    func markerPositions() throws -> [String: CGFloat] {
+        guard let content = window.contentView else { return [:] }
+        let bitmap = try XCTUnwrap(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+        content.cacheDisplay(in: content.bounds, to: bitmap)
+        if let directory = ProcessInfo.processInfo.environment["GRAPHITE_SWITCH_PICTURES"] {
+            ViewModeSwitchMacWindow.pictureNumber += 1
+            try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent("shot-\(ViewModeSwitchMacWindow.pictureNumber).png"))
+        }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = false
+        // The reading view draws over a clear page: on clear pixels the recognition reads no text.
+        let picture = try XCTUnwrap(bitmap.cgImage)
+        let flattened = try XCTUnwrap(CGContext(data: nil, width: picture.width, height: picture.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        flattened.setFillColor(.white)
+        flattened.fill(CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
+        flattened.draw(picture, in: CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
+        // Nothing above the pane's top is read: the reading view draws under the window's bar, which the editor does not,
+        // and the bar is not in the picture.
+        let pixelsPerPoint = CGFloat(picture.height) / content.bounds.height
+        flattened.fill(CGRect(x: 0, y: CGFloat(picture.height) - readTop * pixelsPerPoint, width: CGFloat(picture.width), height: readTop * pixelsPerPoint))
+        try VNImageRequestHandler(cgImage: try XCTUnwrap(flattened.makeImage())).perform([request])
+        let size = content.bounds.size
+        let pane = paneFrame
+        var positions: [String: CGFloat] = [:]
+        for observation in request.results ?? [] {
+            guard let candidate = observation.topCandidates(1).first else { continue }
+            let text = candidate.string
+            var tokens: [(token: String, middle: CGPoint)] = []
+            var searchStart = text.startIndex
+            while let range = text.range(of: #"\bK\d{3}[a-z]?\b|Part \d+"#, options: .regularExpression, range: searchStart..<text.endIndex) {
+                searchStart = range.upperBound
+                // The token's middle, or the line's when the box of the token alone is not given: a line with a formula
+                // in it is drawn taller in one view than in another.
+                let box = (try? candidate.boundingBox(for: range)?.boundingBox) ?? observation.boundingBox
+                tokens.append((String(text[range]), CGPoint(x: box.midX * size.width, y: (1 - box.midY) * size.height)))
+            }
+            // The boxes of the tokens of one line differ by up to 2 points: each token takes the line's median.
+            let middles = tokens.map(\.middle.y).sorted()
+            guard !middles.isEmpty else { continue }
+            let lineMiddle = middles.count % 2 == 1 ? middles[middles.count / 2] : (middles[middles.count / 2 - 1] + middles[middles.count / 2]) / 2
+            for (token, middle) in tokens where pane.contains(middle) {
+                positions[token] = lineMiddle
+            }
+        }
+        return positions
+    }
+}
+#endif

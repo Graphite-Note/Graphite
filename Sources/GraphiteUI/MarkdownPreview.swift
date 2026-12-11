@@ -5,8 +5,8 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.124
- * Date: 09/12/2026
+ * Version: 0.125
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -315,6 +315,9 @@ struct ReadingBlockLocation: Equatable, Sendable {
     /// UTF-16 offsets in the note, frontmatter included.
     let noteOffset: Int
     let lineNoteOffsets: [Int]
+    /// Whether the block is text, a heading or a run of Markdown, rather than a picture, a formula or an embed, which
+    /// the editor can draw at another size (`NoteViewSpan.isText`).
+    var isText = false
 }
 
 /// The index answers the reading view's link lookups.
@@ -429,9 +432,7 @@ actor ReadingViewBuilder {
         }
         var blockLocations = rendered.map { block in ReadingBlockLocation(blockIdentifier: block.id, noteOffset: 0, lineNoteOffsets: []) }
         for (locatedBlock, renderedBlock) in zip(locatedBlocks, renderedBody) {
-            blockLocations.append(ReadingBlockLocation(blockIdentifier: renderedBlock.id,
-                                                       noteOffset: taskSource.noteOffset(locatedBlock.startOffset) ?? frontmatterLength + locatedBlock.startOffset,
-                                                       lineNoteOffsets: locatedBlock.lineStartOffsets.compactMap(taskSource.noteOffset)))
+            blockLocations.append(Self.location(of: locatedBlock, drawnAs: renderedBlock, in: taskSource, frontmatterLength: frontmatterLength))
         }
         rendered += renderedBody
         if !readableBody.notes.isEmpty {
@@ -712,6 +713,25 @@ actor ReadingViewBuilder {
     /// Rewrites Obsidian links and embeds into standard Markdown the renderer understands.
     /// - Parameter taskLocation: Finds the tasks of `markdown` in the note, so their
     ///   checkboxes can be ticked; nil where the text is not lines of the note.
+    /// Where a block of the body starts in the note. A run of Markdown starts at its first written line, as the editor's
+    /// paragraph does: the blank line before it is the room between the blocks (`NoteViewSwitchPlacement`).
+    static func location(of locatedBlock: NotePreviewDocument.LocatedBlock, drawnAs renderedBlock: RenderedBlock, in taskSource: ReadingTaskSource,
+                         frontmatterLength: Int) -> ReadingBlockLocation {
+        let startOffset = firstWrittenLineOffset(of: locatedBlock) ?? locatedBlock.startOffset
+        return ReadingBlockLocation(blockIdentifier: renderedBlock.id, noteOffset: taskSource.noteOffset(startOffset) ?? frontmatterLength + startOffset,
+                                    lineNoteOffsets: locatedBlock.lineStartOffsets.compactMap(taskSource.noteOffset), isText: renderedBlock.isText)
+    }
+
+    /// Where the first line with text of a run of Markdown starts in the body, nil for another block, or when its lines
+    /// are not known.
+    static func firstWrittenLineOffset(of locatedBlock: NotePreviewDocument.LocatedBlock) -> Int? {
+        guard case .markdown(let markdown) = locatedBlock.block else { return nil }
+        let lines = markdown.components(separatedBy: "\n")
+        guard lines.count == locatedBlock.lineStartOffsets.count,
+              let lineIndex = lines.firstIndex(where: { line in line.contains { character in !character.isWhitespace } }) else { return nil }
+        return locatedBlock.lineStartOffsets[lineIndex]
+    }
+
     private func prepared(_ markdown: String, note: VaultPath, root: URL, index: VaultIndex, configuration: ReadingConfiguration,
                           taskLocation: TaskLocation? = nil) async throws -> String {
         // Wikilinks need `[[`, Markdown embeds `![` and Markdown links `](`; text without any
@@ -922,6 +942,15 @@ struct HeadingScrollRequest: Equatable {
 }
 
 extension RenderedBlock {
+    /// Whether the block is text the editor draws as lines of the same height: a heading or a run of Markdown.
+    var isText: Bool {
+        switch self {
+        case .markdown, .heading: true
+        case .properties, .displayMath, .callout, .transclusion, .footnotes, .video, .audio, .pdf, .base, .baseFile, .missingEmbed,
+             .missingSection, .image, .pluginCodeBlock, .pluginSection, .diagram, .webFrame, .webVideo, .pictureRow, .documentCard: false
+        }
+    }
+
     /// Whether this block is, or contains, the heading or footnote a scroll target names.
     func holdsReadingScrollTarget(_ target: String) -> Bool {
         switch self {
@@ -946,11 +975,33 @@ final class ReadingPosition {
     var shownVerticalOffset: CGFloat = 0
     /// Where the blocks shown start in the note.
     var blockLocations: [ReadingBlockLocation] = [] {
-        didSet { if blockLocations != oldValue { blockFrames = blockFrames.filter { identifier, _ in blockLocations.contains { location in location.blockIdentifier == identifier } } } }
+        didSet {
+            guard blockLocations != oldValue else { return }
+            let identifiers = Set(blockLocations.map(\.blockIdentifier))
+            blockFrames = blockFrames.filter { identifier, _ in identifiers.contains(identifier) }
+            partFrames = partFrames.filter { identifier, _ in identifiers.contains(identifier) }
+            partBaselines = partBaselines.filter { identifier, _ in identifiers.contains(identifier) }
+            blockBaselines = blockBaselines.filter { identifier, _ in identifiers.contains(identifier) }
+        }
     }
     /// Where the visible part of the reading view begins in its own coordinates, below any
-    /// bar it scrolls under.
+    /// bar it scrolls under: where the content's top is when the view is at its top. The
+    /// scroll view's top inset does not say it: on the Mac the scroll view runs under the
+    /// window's bar while its coordinates start below it, and the inset put the top 52 points
+    /// too low.
     var visibleTop: CGFloat = 0
+    /// The content's top in the view's coordinates, as last laid out.
+    private var contentTop: CGFloat?
+
+    func recordContentTop(_ top: CGFloat) {
+        contentTop = top
+        visibleTop = top + shownVerticalOffset
+    }
+
+    func recordShownVerticalOffset(_ offset: CGFloat) {
+        shownVerticalOffset = offset
+        if let contentTop { visibleTop = contentTop + offset }
+    }
     /// Each block's frame in the reading view's coordinates, as last laid out, for the
     /// blocks the lazy stack holds.
     private var blockFrames: [String: CGRect] = [:]
@@ -967,6 +1018,8 @@ final class ReadingPosition {
 
     func forget(_ identifier: String) {
         blockFrames[identifier] = nil
+        partFrames[identifier] = nil
+        partBaselines[identifier] = nil
         blockReportNumbers[identifier] = nil
     }
 
@@ -1013,6 +1066,96 @@ final class ReadingPosition {
     }
 
     func frame(ofBlock identifier: String) -> CGRect? { blockFrames[identifier] }
+
+    /// The height of the part of the view below `visibleTop`.
+    var visibleHeight: CGFloat = 0
+    /// The parts of each run of Markdown (its paragraphs, lists and their items, tables), by the note's character each
+    /// starts at and by the part's identity, as a list and its first item start at the same character, with their frames
+    /// in the block's own coordinates.
+    private var partFrames: [String: [Int: [Int: ReadingPartFrame]]] = [:]
+    /// Where each part's first baseline is in the block's coordinates, by block, character and identity.
+    private var partBaselines: [String: [Int: [Int: CGFloat]]] = [:]
+    /// The distance from each block's top to its first baseline.
+    private var blockBaselines: [String: CGFloat] = [:]
+    /// The coordinate space each block sets around itself, in which its first baseline is measured.
+    static let blockCoordinateSpaceName = "GraphiteReadingBlock"
+
+    /// The coordinate space a run of Markdown sets around its text, in which its parts report their frames.
+    static let partCoordinateSpaceName = "GraphiteReadingBlockParts"
+
+    func record(_ frame: CGRect?, drawsLinesOfText: Bool, ofPart partIdentity: Int, startingAt noteLocation: Int, inBlock identifier: String) {
+        partFrames[identifier, default: [:]][noteLocation, default: [:]][partIdentity] = frame.map { frame in
+            ReadingPartFrame(frame: frame, drawsLinesOfText: drawsLinesOfText)
+        }
+        if frame == nil { partBaselines[identifier]?[noteLocation]?[partIdentity] = nil }
+    }
+
+    func recordFirstBaseline(_ baseline: CGFloat, ofPart partIdentity: Int, startingAt noteLocation: Int, inBlock identifier: String) {
+        partBaselines[identifier, default: [:]][noteLocation, default: [:]][partIdentity] = baseline
+    }
+
+    func recordFirstBaseline(_ firstBaseline: CGFloat, ofBlock identifier: String) {
+        blockBaselines[identifier] = firstBaseline
+    }
+
+    /// Where the parts of the run of Markdown `identifier`, whose text is `text`, report their frames, nil when the
+    /// text's lines are not the note's lines the block knows, as they must be to tell where a part starts in the note.
+    func partFrameReceiver(forBlock identifier: String, text: String) -> TextBlockFrameReceiver? {
+        guard let location = blockLocations.first(where: { location in location.blockIdentifier == identifier }),
+              location.lineNoteOffsets.count == ObsidianMarkdownParser.lineCount(of: text) else { return nil }
+        let lineNoteOffsets = location.lineNoteOffsets
+        return TextBlockFrameReceiver(identifier: identifier, coordinateSpaceName: Self.partCoordinateSpaceName) { [weak self] startLine, partIdentity, change in
+            guard startLine >= 1, startLine <= lineNoteOffsets.count else { return }
+            let partLocation = lineNoteOffsets[startLine - 1]
+            switch change {
+            case .frame(let frame, let drawsLinesOfText):
+                self?.record(frame, drawsLinesOfText: drawsLinesOfText, ofPart: partIdentity, startingAt: partLocation, inBlock: identifier)
+            case .firstBaseline(let baseline): self?.recordFirstBaseline(baseline, ofPart: partIdentity, startingAt: partLocation, inBlock: identifier)
+            }
+        }
+    }
+
+    /// The blocks laid out, and the parts of their text, as runs of the note from the visible top
+    /// (`NoteViewSwitchPlacement`).
+    func shownSpans() -> [NoteViewSpan] {
+        blockLocations.flatMap { location -> [NoteViewSpan] in
+            guard let frame = blockFrames[location.blockIdentifier] else { return [] }
+            // A run of Markdown by its parts, when they told where they are: the run as a whole would join its paragraphs.
+            guard let parts = partFrames[location.blockIdentifier], !parts.isEmpty else {
+                return [NoteViewSpan(location: location.noteOffset, top: frame.minY - visibleTop, bottom: frame.maxY - visibleTop, isText: location.isText,
+                                     firstBaseline: location.isText ? blockBaselines[location.blockIdentifier].map(Double.init) : nil)]
+            }
+            return partSpans(of: parts, baselines: partBaselines[location.blockIdentifier] ?? [:], blockTop: frame.minY)
+        }
+    }
+
+    /// A run of Markdown's parts as spans: at each character the innermost part starting there, a list's first item
+    /// rather than the list, each ending where the next begins.
+    private func partSpans(of parts: [Int: [Int: ReadingPartFrame]], baselines: [Int: [Int: CGFloat]], blockTop: CGFloat) -> [NoteViewSpan] {
+        let innermost = parts.compactMap { partLocation, framesByIdentity -> (location: Int, identity: Int, part: ReadingPartFrame)? in
+            framesByIdentity.min { first, second in first.value.frame.height < second.value.frame.height }.map { identity, part in (partLocation, identity, part) }
+        }.sorted { first, second in first.location < second.location }
+        return innermost.enumerated().map { index, entry in
+            let frame = entry.part.frame
+            let nextTop = index + 1 < innermost.count ? innermost[index + 1].part.frame.minY : .infinity
+            let bottom = nextTop > frame.minY ? min(frame.maxY, nextTop) : frame.maxY
+            let isText = entry.part.drawsLinesOfText
+            return NoteViewSpan(location: entry.location, top: blockTop + frame.minY - visibleTop, bottom: blockTop + bottom - visibleTop, isText: isText,
+                                firstBaseline: isText ? baselines[entry.location]?[entry.identity].map { baseline in Double(baseline - frame.minY) } : nil)
+        }
+    }
+
+    /// What the reading view shows, for the editor the note switches to, nil before any block was laid out.
+    func switchSnapshot() -> NoteViewSwitchSnapshot? {
+        guard hasLaidOutBlocks else { return nil }
+        return NoteViewSwitchSnapshot(spans: shownSpans(), visibleHeight: visibleHeight, isAtTop: topLocation() == nil)
+    }
+}
+
+/// Where a part of a run of Markdown is drawn in its block, and whether it is lines of text (`NoteViewSpan.isText`).
+struct ReadingPartFrame: Equatable {
+    let frame: CGRect
+    let drawsLinesOfText: Bool
 }
 
 /// The reading view's scroll view, in whose coordinates blocks report their frames.
@@ -1050,9 +1193,12 @@ struct MarkdownPreview: View {
     /// discard this view; nil builds the note each time it is shown.
     var blocksCache: ReadingBlocksCache? = nil
     var savedPosition: ReadingPosition? = nil
-    /// The note's character to start at, once, where the editor was when the note switched
-    /// to reading; nil keeps the reading view's own saved position.
-    var takeStartingLocation: (() -> Int?)? = nil
+    /// Where to start, once: the editor's text where the editor showed it when the note switched to reading, or the
+    /// line the note was left at, nil keeps the reading view's own saved position.
+    var takeStart: (() -> NoteViewStart?)? = nil
+    /// Whether the view is hidden until it has placed the text the editor showed (`takeStart`), so that text is not
+    /// seen at another place first. Read when the view is made.
+    var startsHidden = false
     /// Ticks or unticks a task of this note, or of a note it embeds; nil draws checkboxes
     /// as pictures. False when the note no longer has the task at that place.
     var toggleTask: (@MainActor (VaultPath, ReadingTasks.Location) async -> Bool)? = nil
@@ -1081,6 +1227,12 @@ struct MarkdownPreview: View {
         theme?.readableColumnWidth(forTextSize: configuration.textSize) ?? ReadingConfiguration.readableColumnWidth(forTextSize: configuration.textSize)
     }
     @State private var hasRestoredPosition = false
+    /// Whether the view is placing the text the editor showed, hidden meanwhile, nil until the view knows, while
+    /// `startsHidden` says.
+    @State private var isPlacingShownText: Bool?
+    /// Room below the note's end, for the editor's text near the end to be shown where the editor showed it: the editor
+    /// scrolls past the end of a note (`EditorRoomBelowText`), the reading view only as far as the placing needs.
+    @State private var roomBelowShownText: CGFloat = 0
     @State private var pendingRestorationOffset: CGFloat?
     /// Where this view was before it restored the saved position, when nothing was saved:
     /// its first layout settling, or a scroll that came first. Kept apart from the saved
@@ -1155,9 +1307,17 @@ struct MarkdownPreview: View {
                 // included: the readable column, or the view inside its margins (HUNT-324).
                 .frame(maxWidth: configuration.usesReadableLineLength ? readableColumnWidth : .infinity, alignment: .leading)
                 .padding(.horizontal, ReadingConfiguration.minimumHorizontalMargin).padding(.vertical, Self.verticalPaddingPoints)
+                .padding(.bottom, roomBelowShownText)
                 .frame(maxWidth: .infinity)
+                // Where the content's top is, for where the visible part of the view begins (`ReadingPosition.visibleTop`).
+                .onGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.frame(in: .named(ReadingCoordinateSpace.name)).minY
+                } action: { contentTop in
+                    savedPosition?.recordContentTop(contentTop)
+                }
             }
             .scrollPosition($scrollPosition)
+            .opacity(isPlacingShownText ?? startsHidden ? 0 : 1)
             // On the iPhone the text fades out under the bottom bar: the bar's automatic edge effect drew nothing over the
             // reading view, and the words showed through its glass (persona review, 2026-12-04).
             .scrollEdgeEffectStyle(SettingsDevice.current == .phone ? .soft : nil, for: .bottom)
@@ -1171,8 +1331,8 @@ struct MarkdownPreview: View {
                                 topInset: geometry.contentInsets.top, height: geometry.containerSize.height)
             } action: { _, viewport in
                 readingFollow.viewport = viewport
-                savedPosition?.visibleTop = viewport.topInset
-                savedPosition?.shownVerticalOffset = viewport.verticalOffset
+                savedPosition?.visibleHeight = viewport.height - viewport.topInset
+                savedPosition?.recordShownVerticalOffset(viewport.verticalOffset)
                 // Until a saved position is restored, the view's first offsets must not
                 // replace it. With nothing saved, they are kept aside, and recorded once the
                 // view knows it has nothing to restore. An offset recorded straight away, such
@@ -1242,11 +1402,12 @@ struct MarkdownPreview: View {
                 let isNoteShownAlready = hasRestoredPosition
                 // Switched from writing, or opened where it was left: the line that was at the
                 // top. A link or a search match to show wins over it.
-                if !hasRestoredPosition, let startingLocation = takeStartingLocation?() {
+                if !hasRestoredPosition, let start = takeStart?() {
                     hasRestoredPosition = true
-                    let hasNewHeadingRequest = headingScrollRequest.map { request in request.token != handledScrollToken } ?? false
-                    if !hasNewHeadingRequest { await scrollToTop(of: startingLocation, scrollProxy: scrollProxy) }
+                    await begin(at: start, scrollProxy: scrollProxy)
                 }
+                // Shown whatever happened to the placing: cancelled, or nothing to place.
+                isPlacingShownText = false
                 if !hasRestoredPosition {
                     hasRestoredPosition = true
                     if headingScrollRequest == nil || headingScrollRequest?.token == handledScrollToken,
@@ -1361,6 +1522,25 @@ struct MarkdownPreview: View {
         // Asked of the row itself, not as an offset: the offset the view last reported can be
         // one from before the scroll to the row, and sent the view to another part of the note.
         scrollProxy.scrollTo(identifier, anchor: anchor)
+    }
+
+    /// Starts where the note switched from writing, unless a link or a search match asks for another place: the line at
+    /// `start`'s character at the top, or the editor's text where the editor showed it.
+    private func begin(at start: NoteViewStart, scrollProxy: ScrollViewProxy) async {
+        guard headingScrollRequest.map({ request in request.token == handledScrollToken }) ?? true else { return }
+        switch start {
+        case .location(let location): await scrollToTop(of: location, scrollProxy: scrollProxy)
+        case .shownText(let snapshot):
+            guard let savedPosition else { return }
+            isPlacingShownText = true
+            pendingRestorationOffset = nil
+            let handScrollCount = readingFollow.handScrollCount
+            await ReadingShownTextPlacement(position: savedPosition, clock: headingScrollClock).show(snapshot,
+                isScrolledByHand: { readingFollow.handScrollCount != handScrollCount },
+                bringIntoStack: { identifier in scrollProxy.scrollTo(identifier, anchor: .top) },
+                scrollTo: { offset in scrollPosition.scrollTo(y: offset) },
+                didPlace: { isPlacingShownText = false }, addRoomBelow: { room in roomBelowShownText += room })
+        }
     }
 
     /// The word read moved: its text shows it, and the view follows it when it follows reading.
@@ -1819,6 +1999,9 @@ struct ReadingBlocksView: View {
             case .markdown(_, let text):
                 ObsidianMarkdownText(markdown: text, root: root, textSize: textSize, navigate: navigate, scrollToHeading: scrollToHeading,
                                      sourceTokens: readingSourceTokensByBlock[block.id])
+                    // Where its paragraphs are, for a switch to the editor to keep the one read still.
+                    .textual.blockFrameReceiver(blockPositions?.partFrameReceiver(forBlock: block.id, text: text))
+                    .coordinateSpace(.named(ReadingPosition.partCoordinateSpaceName))
             case .pluginSection(_, let text, let request):
                 if let codeBlocks = pluginCodeBlocks {
                     CommunityPluginSectionView(host: codeBlocks, request: request, textSize: textSize) {
@@ -2026,6 +2209,17 @@ private struct ReadingBlockPositionReporter: ViewModifier {
             } action: { frame in
                 positions.record(frame, ofBlock: blockIdentifier)
             }
+            // Its first line's baseline, measured in its own coordinates, which do not move as it scrolls
+            // (`NoteViewSpan.firstBaseline`): a view of no size stands on it.
+            .background(alignment: Alignment(horizontal: .leading, vertical: .firstTextBaseline)) {
+                Color.clear.frame(width: 0, height: 0)
+                    .onGeometryChange(for: CGFloat.self) { geometry in
+                        geometry.frame(in: .named(ReadingPosition.blockCoordinateSpaceName)).minY
+                    } action: { firstBaseline in
+                        positions.recordFirstBaseline(firstBaseline, ofBlock: blockIdentifier)
+                    }
+            }
+            .coordinateSpace(.named(ReadingPosition.blockCoordinateSpaceName))
             // A block the lazy stack lets go stops reporting, possibly from a frame still
             // across the top after a fast scroll; it is not on screen.
             .onDisappear { positions.forget(blockIdentifier) }
@@ -2182,6 +2376,7 @@ private struct ObsidianMarkdownTextContent: View, Equatable {
     @Environment(\.readingImageActions) private var imageActions
     @Environment(\.readingNoteLinkOpening) private var noteLinkOpening
     @Environment(\.renderedBlockMenuContext) private var renderedBlockMenu
+    @Environment(\.textBlockFrameReceiver) private var blockFrameReceiver
 
     /// The same text, read at the same word. The closures are left out: their owners make
     /// new ones at every update, which do the same.
@@ -2196,7 +2391,7 @@ private struct ObsidianMarkdownTextContent: View, Equatable {
         } else {
             StructuredText(markdown, parser: ObsidianMarkdownParser(baseURL: root, textSize: textSize, sourceTokens: sourceTokens,
                                                                     themeColors: ReadingThemeColors(theme: theme), accent: accent,
-                                                                    linksTags: tagSearch != nil))
+                                                                    linksTags: tagSearch != nil, marksBlockStartLines: blockFrameReceiver != nil))
                 // StructuredText parses again only when its text changes, and the parse sizes
                 // footnote numbers and colors the theme's links and tags, so a new text size or
                 // theme starts a new view.
@@ -2204,6 +2399,7 @@ private struct ObsidianMarkdownTextContent: View, Equatable {
                 .id(sourceTokens)
                 .id(theme?.tokens.fingerprint)
                 .id(tagSearch != nil)
+                .id(blockFrameReceiver != nil)
                 .font(typography.textSwiftUIFont(size: textSize))
                 .foregroundStyle(theme?.textNormal.map { color in AnyShapeStyle(Color(color)) } ?? AnyShapeStyle(.primary))
                 .textual.lineSpacing(.fontScaled(theme?.lineHeight.map { height in max(0, height - 1.2) } ?? ObsidianMarkdownText.graphiteLineSpacing))
@@ -2381,6 +2577,9 @@ struct ObsidianMarkdownParser: MarkupParser {
     var accent: Color = .accentColor
     /// Whether a `#tag` is a link, which opens a search for the tag.
     var linksTags = false
+    /// Whether each top-level block is marked with the line of `input` it starts at (`TextBlockStartLineAttribute`), for
+    /// the reading view to tell where its paragraphs are drawn (`ReadingPosition.partFrameReceiver`).
+    var marksBlockStartLines = false
 
     func attributedString(for input: String) throws -> AttributedString {
         // The Markdown parser recurses once per nesting level; a note nested deeper than
@@ -2391,7 +2590,7 @@ struct ObsidianMarkdownParser: MarkupParser {
         // A table row of empty cells, as the "+" strip adds, is drawn too (`MarkdownTableEmptyRows`).
         // The markers are framed as punctuation, so bold beside them parses as beside Obsidian's syntax.
         let markdown = ReadingMarkerPunctuation.framing(MarkdownTableEmptyRows.keepingEmptyRows(in: ReadingMathPreparation.inliningEquationNumbers(in: input)))
-        var attributed = try AttributedStringMarkdownParser(baseURL: baseURL, syntaxExtensions: [.math]).attributedString(for: markdown)
+        var attributed = try markdownParser(for: markdown, preparedFrom: input).attributedString(for: markdown)
         ReadingMarkerPunctuation.removingFrames(from: &attributed)
         Self.applyNoteColorMarkers(to: &attributed)
         Self.applyFontScaleMarkers(to: &attributed)
@@ -2434,6 +2633,17 @@ struct ObsidianMarkdownParser: MarkupParser {
         if let baseURL { Self.linkImagesToTheirZoom(in: &attributed, root: baseURL) }
         if let sourceTokens { _ = ReadingSourceAlignment.apply(sourceTokens, to: &attributed) }
         return attributed
+    }
+
+    /// The parser of `markdown`, prepared from `input`: it marks each block's start line (`TextBlockStartLineAttribute`)
+    /// when asked to, and only while the prepared text has the lines it was given, which are the lines the block knows.
+    private func markdownParser(for markdown: String, preparedFrom input: String) -> AttributedStringMarkdownParser {
+        let marksLines = marksBlockStartLines && Self.lineCount(of: markdown) == Self.lineCount(of: input)
+        return AttributedStringMarkdownParser(baseURL: baseURL, syntaxExtensions: [.math], marksBlockStartLines: marksLines)
+    }
+
+    static func lineCount(of text: String) -> Int {
+        text.utf8.reduce(1) { count, byte in byte == UInt8(ascii: "\n") ? count + 1 : count }
     }
 
     /// Gives each image of the vault inside text that is not already a link's text, and is not

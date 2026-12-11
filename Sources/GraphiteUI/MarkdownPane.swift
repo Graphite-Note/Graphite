@@ -5,7 +5,7 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.85
+ * Version: 0.86
  * Date: 11/12/2026
  */
 
@@ -107,7 +107,8 @@ struct MarkdownPane: View {
                                     if session.foldedKeys.contains(key) { session.foldedKeys.remove(key) } else { session.foldedKeys.insert(key) }
                                 },
                                 blocksCache: session.readingBlocksCache, savedPosition: session.readingPosition,
-                                takeStartingLocation: { [session] in session.takeReadingStartLocation() },
+                                takeStart: { [session] in session.takeReadingStart() },
+                                startsHidden: session.readingStartsAtShownText,
                                 toggleTask: { [session] note, location in await workspace.toggleReadingTask(at: location, in: note, shownBy: session) },
                                 readingWord: ReadingWordSource { [readAloud = workspace.readAloud, path = session.path] in readAloud?.highlight(in: path) },
                                 followsReading: workspace.readAloud?.shouldFollow(session.path) ?? false,

@@ -1,3 +1,13 @@
+/**
+ * File: MacMarkdownEditorReadingReturnTests.swift
+ * -----------------------------------------------
+ * Layer: Tests
+ * Description: A kept Mac note editor shown again after the reading view starts where the reading view was.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 11/12/2026
+ */
 #if os(macOS)
 import AppKit
 import XCTest
@@ -72,7 +82,7 @@ final class MacMarkdownEditorReadingReturnTests: XCTestCase {
 
         fixture.coordinator.recordScrollLocation(of: fixture.textView)
         XCTAssertEqual(fixture.session.savedScrollLocation, characterLocation(ofLine: 200))
-        XCTAssertNil(fixture.session.takeEditingStartLocation(), "The place is taken once, not left for a later update")
+        XCTAssertNil(fixture.session.takeEditingStart(), "The place is taken once, not left for a later update")
     }
 
     func testEditorShownAgainAfterReadingAtTheTopOfTheNoteScrollsToTheTop() async throws {

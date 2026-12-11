@@ -16,13 +16,16 @@ extension StructuredText {
       // Graphite patch: one block is shown without the stack, whose layout and spacing
       // preferences place a block only beside another; a single heading or paragraph, as
       // most of the reading view's texts are, made them for nothing.
+      // Graphite patch 41: each block tells a host that asks where it is drawn.
       if runs.count == 1, let run = runs.first {
         Block(intent: run.intent, content: content[run.range])
+          .modifier(BlockFrameReporter(block: content[run.range], intent: run.intent))
       } else {
         BlockVStack {
           ForEach(runs.indices, id: \.self) { index in
             let run = runs[index]
             Block(intent: run.intent, content: content[run.range])
+              .modifier(BlockFrameReporter(block: content[run.range], intent: run.intent))
           }
         }
       }

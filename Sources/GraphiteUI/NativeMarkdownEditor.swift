@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.88
- * Date: 10/12/2026
+ * Version: 0.89
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -235,13 +235,13 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         // Turning the Properties view on or off changes which blocks are rendered, as the
         // configuration can.
         if coordinator.configuration != configuration || coordinator.renderedBlockPolicy != previousBlockPolicy {
-            let topCharacter = coordinator.topCharacter(of: textView)
+            // Source and Live Preview draw the lines in another height around pictures, formulas and tables. The text
+            // shown stays where it was (`NoteViewSwitchPlacement`).
+            let shownBeforeRestyle = coordinator.switchSnapshot(of: textView, .lines)
             coordinator.configuration = configuration
             coordinator.rebuildBlocks(in: textView, forcesBlockScan: true)
             coordinator.restyleEverything(in: textView)
-            // Source of another height takes the place of the blocks, or the text resizes;
-            // the view stays on the line it showed, not at the same distance from the top.
-            if let topCharacter, coordinator.pendingJump == nil { coordinator.pendingJump = .topOfCharacter(topCharacter) }
+            if let shownBeforeRestyle, coordinator.pendingJump == nil { coordinator.pendingJump = .keepingShownText(shownBeforeRestyle, .lines) }
         }
         // Rendered blocks already on screen show the new settings, index state, files and
         // accent in place, keeping their own state (such as a base's chosen view). A changed
@@ -334,8 +334,14 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             /// Back where the note was left, as when switching tabs. A line can be taller than the
             /// view, with a block's reserved space in it: `distanceIntoLine` is how far into it the top was.
             case topOfCharacter(Int, distanceIntoLine: CGFloat = 0)
+            /// The text another view, or this one before a restyle, showed, where it showed it.
+            case keepingShownText(NoteViewSwitchSnapshot, EditorSwitchSpans.Granularity)
         }
         var pendingJump: Jump?
+        /// The text kept in place for a moment after a switch of view, see `EditorShownTextHold`.
+        var shownTextHold: EditorShownTextHold?
+        /// The clock the hold's second is measured by.
+        var switchClock: any ApplicationClock = LiveApplicationClock()
         private var isPendingJumpScheduled = false
         /// Headings and list items that fold, found with the blocks, and the folds last applied.
         let foldTracking = EditorFoldTracking()
@@ -441,6 +447,10 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             styling.foldedRegions = { [weak self] in self?.foldedRegions ?? [] }
             // The text view's next layout pass places the rendered blocks and fold buttons.
             styling.didRestyle = { restyledTextView in (restyledTextView as? UIView)?.setNeedsLayout() }
+            styling.didReserveMeasuredHeights = { [weak self] restyledTextView in
+                guard let self, let textView = restyledTextView as? UITextView else { return }
+                self.keepHeldShownText(in: textView)
+            }
         }
 
         // MARK: Lifetime
@@ -516,6 +526,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             textView.findInteraction?.dismissFindNavigator()
             recordScrollLocation(of: textView)
             session.recordEditorPlace = nil
+            session.editorSwitchSnapshot = nil
             widthWhenHidden = textView.bounds.width
             textView.removeFromSuperview()
             session.undoAvailability.follow(nil)
@@ -542,6 +553,15 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 guard let self, let textView, textView.window != nil, self.pendingJump == nil else { return }
                 self.recordScrollLocation(of: textView)
             }
+            session.editorSwitchSnapshot = { [weak self, weak textView] in
+                guard let self, let textView, self.pendingJump == nil else { return nil }
+                return self.switchSnapshot(of: textView, .paragraphs)
+            }
+            // The phone's bars change the insets after a switch, and UIKit pulls the offset back into the old content.
+            textView.didChangeBarsInsets = { [weak self, weak textView] in
+                guard let self, let textView else { return }
+                self.keepHeldShownTextAfterInsetChange(in: textView)
+            }
         }
 
         /// Ends the editor for good; its undo history goes with the text view. The blocks'
@@ -550,6 +570,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             removeAllWidgets()
             guard let textView else { return }
             textView.didLayout = nil
+            textView.didChangeBarsInsets = nil
             textView.removeFromSuperview()
             self.textView = nil
         }
@@ -722,14 +743,19 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         /// After the note switched from reading, shows the line that was at the top of the
         /// reading view: a kept editor would otherwise return to where it was itself.
         func goToReadingPlaceIfSwitched(in textView: MarkdownTextView) {
-            guard textView.window != nil, let location = session.takeEditingStartLocation() else { return }
-            // The note's start is the top of the view, with the inline title above the text.
-            guard location > 0 else {
+            guard textView.window != nil, let start = session.takeEditingStart() else { return }
+            switch start {
+            case .shownText(let snapshot):
+                // Where the reading view showed its text, the same text.
+                pendingJump = .keepingShownText(snapshot, .paragraphs)
+            case .location(let location) where location > 0:
+                pendingJump = .topOfCharacter(location)
+            case .location:
+                // The note's start is the top of the view, with the inline title above the text.
                 pendingJump = nil
                 textView.setContentOffset(CGPoint(x: textView.contentOffset.x, y: -textView.adjustedContentInset.top), animated: false)
                 return
             }
-            pendingJump = .topOfCharacter(location)
             performPendingJumpIfReady(in: textView)
         }
 
@@ -2147,6 +2173,9 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             case .textRange(let range): reveal(range, in: textView)
             case .topOfCharacter(let characterLocation, let distanceIntoLine):
                 scrollToTop(of: min(characterLocation, textView.textStorage.length), distanceIntoLine: distanceIntoLine, in: textView)
+            case .keepingShownText(let snapshot, let granularity):
+                (textView as? MarkdownTextView)?.roomAddedForShownText = 0
+                keepShownText(snapshot, granularity, in: textView)
             }
         }
 
@@ -2237,7 +2266,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
         /// The largest vertical offset that still ends at the note's end. The content size
         /// can lag behind a layout just forced, so the layout's own height bounds it too.
-        private func maximumContentOffset(of textView: UITextView, layoutManager textLayoutManager: NSTextLayoutManager) -> CGFloat {
+        func maximumContentOffset(of textView: UITextView, layoutManager textLayoutManager: NSTextLayoutManager) -> CGFloat {
             let contentHeight = max(textView.contentSize.height,
                                     textLayoutManager.usageBoundsForTextContainer.maxY + textView.textContainerInset.top + textView.textContainerInset.bottom)
             return max(-textView.adjustedContentInset.top, contentHeight - textView.bounds.height + textView.adjustedContentInset.bottom)

@@ -5,8 +5,8 @@
  * Description: The styling of a note as it is edited, shared by the iPad's and the Mac's editors.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.15
- * Date: 07/12/2026
+ * Version: 0.16
+ * Date: 11/12/2026
  */
 
 #if canImport(UIKit)
@@ -112,6 +112,9 @@ final class MarkdownEditorStyling {
     var foldedRegions: () -> [FoldableRegion] = { [] }
     /// Runs after any restyle, so the editor places its rendered blocks again.
     var didRestyle: (any MarkdownStyledTextView) -> Void = { _ in }
+    /// Runs after a restyle that reserved a height a block's view measured, which moved the text below the block: an
+    /// editor that has just switched view keeps its text in place (`EditorShownTextHold`).
+    var didReserveMeasuredHeights: (any MarkdownStyledTextView) -> Void = { _ in }
 
     /// The text last styled and the edits styling has not caught up with, and the rendered
     /// blocks found in it.
@@ -591,6 +594,7 @@ final class MarkdownEditorStyling {
         }
         guard let entry = textState.blockEntries.first(where: { candidate in candidate.key == key }) else { return }
         restyle(entry.range, in: textView)
+        didReserveMeasuredHeights(textView)
     }
 
     /// Applies heights measured while the text could not be styled.
@@ -598,6 +602,7 @@ final class MarkdownEditorStyling {
         let keys = renderedBlocks.takeKeysAwaitingRestyle()
         guard !keys.isEmpty else { return }
         for entry in textState.blockEntries where keys.contains(entry.key) { restyle(entry.range, in: textView) }
+        didReserveMeasuredHeights(textView)
     }
 
     /// Restyles the blocks a placement pass found reserving another height than the one now
@@ -609,6 +614,7 @@ final class MarkdownEditorStyling {
         DispatchQueue.main.async { [weak self, weak textView] in
             guard let self, let textView, self.canStyle(textView), !self.textState.hasUnstyledEdit else { return }
             for entry in self.textState.blockEntries where keys.contains(entry.key) { self.restyle(entry.range, in: textView) }
+            self.didReserveMeasuredHeights(textView)
         }
     }
 }

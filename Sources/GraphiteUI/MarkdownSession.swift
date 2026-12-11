@@ -5,8 +5,8 @@
  * Description: An open note: its text, saving, conflicts, drafts of what cannot be saved, and queued insertions.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.31
- * Date: 09/12/2026
+ * Version: 0.32
+ * Date: 11/12/2026
  */
 
 import Foundation
@@ -65,7 +65,9 @@ final class MarkdownSession {
             // animation ended, and out of its window, where no line is at its top), so the reading view opened at a
             // stale place or at the note's top (the iPhone review of 2026-12-02).
             if newValue == .reading, viewModeSwitch.mode != .reading { recordEditorPlace?() }
-            let change = viewModeSwitch.switchMode(to: newValue) { readingPosition.topLocation() }
+            let wasReading = viewModeSwitch.mode == .reading
+            let change = viewModeSwitch.switchMode(to: newValue, readingTopLocation: { readingPosition.topLocation() },
+                                                   shownText: { wasReading ? readingPosition.switchSnapshot() : editorSwitchSnapshot?() })
             if case .leftReading(let topLocation) = change { savedScrollLocation = topLocation }
             if change != .unchanged {
                 if newValue == .source { mediaPlayers.pauseAll() }
@@ -85,14 +87,17 @@ final class MarkdownSession {
     /// Tells the workspace a switch to remember, after the note opened in its view.
     @ObservationIgnored var didChangeViewMode: ((NoteViewMode) -> Void)?
 
-    /// The character the reading view starts at, once, after the note switched from writing.
-    func takeReadingStartLocation() -> Int? {
-        viewModeSwitch.takeReadingStartsWhereEditorWas() ? savedScrollLocation ?? 0 : nil
+    /// Where the reading view starts, once, after the note switched from writing or opened where it was left.
+    /// Whether the reading view about to be shown places the editor's text where it was (`NoteViewModeSwitch`).
+    var readingStartsAtShownText: Bool { viewModeSwitch.readingStartsAtShownText }
+
+    func takeReadingStart() -> NoteViewStart? {
+        viewModeSwitch.takeReadingStart(editorTopLocation: savedScrollLocation)
     }
 
-    /// The character the editor starts at, once, after the note switched from reading.
-    func takeEditingStartLocation() -> Int? {
-        viewModeSwitch.takeEditingStartLocation()
+    /// Where the editor starts, once, after the note switched from reading.
+    func takeEditingStart() -> NoteViewStart? {
+        viewModeSwitch.takeEditingStart()
     }
     /// Link and tag suggestions at the cursor.
     let completion = CompletionModel()
@@ -108,6 +113,9 @@ final class MarkdownSession {
     /// Set by the editor while it shows the note: records the character at its top in
     /// `savedScrollLocation` now, as it does when it closes.
     @ObservationIgnored var recordEditorPlace: (@MainActor () -> Void)?
+    /// Set by the editor while it shows the note: the paragraphs it shows, for the reading view to show them where they
+    /// were, nil while a jump of the editor has not landed.
+    @ObservationIgnored var editorSwitchSnapshot: (@MainActor () -> NoteViewSwitchSnapshot?)?
 
     /// Where the note is shown, to open it there again after Graphite quits: the character
     /// at the top of the view, in the reading view or the editor, and the cursor.

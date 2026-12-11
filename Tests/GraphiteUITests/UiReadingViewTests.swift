@@ -5,8 +5,8 @@
  * Description: The reading view's build and drawing of a note: properties, links, embeds, tasks, math and the rest.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 03/12/2026
+ * Version: 0.5
+ * Date: 11/12/2026
  */
 
 import XCTest
@@ -728,9 +728,9 @@ final class UiReadingViewTests: XCTestCase {
         let text = source as NSString
         func offset(of line: String) -> Int { text.range(of: line).location }
         XCTAssertEqual(readingBuild.blockLocations.map(\.blockIdentifier), readingBuild.blocks.map(\.id))
-        // A run of Markdown starts with the blank line under the title and ends with the one
-        // above the next heading.
-        XCTAssertEqual(readingBuild.blockLocations.map(\.noteOffset), [0, offset(of: "# Title"), offset(of: "First line") - 1, offset(of: "## Next"), offset(of: "More")])
+        // A run of Markdown starts at its first written line, as the editor's paragraph does. Its lines include the
+        // blank line under the title and the one above the next heading.
+        XCTAssertEqual(readingBuild.blockLocations.map(\.noteOffset), [0, offset(of: "# Title"), offset(of: "First line"), offset(of: "## Next"), offset(of: "More")])
         let paragraph = readingBuild.blockLocations[2]
         XCTAssertEqual(paragraph.lineNoteOffsets, [offset(of: "First line") - 1, offset(of: "First line"), offset(of: "Second line"), offset(of: "Third line"),
                                                     offset(of: "Fourth line"), offset(of: "## Next") - 1])

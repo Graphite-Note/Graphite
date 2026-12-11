@@ -5,8 +5,8 @@
  * Description: The reading view of a long note starts at the line the editor was at when the note switched to reading.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 25/11/2026
+ * Version: 0.3
+ * Date: 11/12/2026
  */
 
 #if os(macOS)
@@ -55,9 +55,9 @@ final class ReadingViewStartingPlaceTests: XCTestCase {
         let preview = MarkdownPreview(source: note, path: try VaultPath("Note.md"), root: vault, index: index, configuration: ReadingConfiguration(),
                                       headingScrollRequest: .constant(nil), handledScrollToken: .constant(nil),
                                       navigate: { _, _ in }, openPDF: { _, _ in }, updateProperties: nil, savedPosition: position,
-                                      takeStartingLocation: {
+                                      takeStart: {
                                           defer { startingLocation = nil }
-                                          return startingLocation
+                                          return startingLocation.map(NoteViewStart.location)
                                       })
         let hosting = NSHostingView(rootView: preview.frame(width: Self.windowSize.width, height: Self.windowSize.height))
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.windowSize), styleMask: [.borderless], backing: .buffered, defer: false)

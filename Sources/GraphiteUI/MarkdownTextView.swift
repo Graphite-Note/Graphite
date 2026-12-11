@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's note text view: paste and drop, focus, the readable column and Read Aloud's highlight.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.7
- * Date: 04/12/2026
+ * Version: 0.8
+ * Date: 11/12/2026
  */
 
 #if canImport(UIKit)
@@ -90,6 +90,8 @@ final class MarkdownTextView: UITextView {
     static let topInset: CGFloat = 32
     static let inlineTitleSpacing: CGFloat = 20
     var didLayout: ((MarkdownTextView) -> Void)?
+    /// Called after the phone's bars changed the content insets, which UIKit can move the offset for.
+    var didChangeBarsInsets: (() -> Void)?
     /// Runs before the view takes a new width, while the old layout still says what is at its top.
     var willChangeWidth: (() -> Void)?
     override var frame: CGRect {
@@ -193,6 +195,9 @@ final class MarkdownTextView: UITextView {
     }
     /// The label's height at the last width, so a scroll does not measure it again on every frame.
     var measuredInlineTitle: (key: InlineTitleMeasure, height: CGFloat)?
+    /// Room added below the last line for a switch of view: the reading view showed the note's end higher than this
+    /// view scrolls (`NoteViewSwitchPlacement`). It stays until the next switch.
+    var roomAddedForShownText: CGFloat = 0 { didSet { if roomAddedForShownText != oldValue { setNeedsLayout() } } }
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -203,7 +208,7 @@ final class MarkdownTextView: UITextView {
         topInset = placeInlineTitle(at: topInset, horizontalInset: horizontalInset)
         topInset = placeTitleAccessory(at: topInset, horizontalInset: horizontalInset)
         // Room below the last line, so the end of a note scrolls up to the middle (EditorRoomBelowText).
-        let bottomInset = EditorRoomBelowText.height(forVisibleHeight: bounds.height)
+        let bottomInset = EditorRoomBelowText.height(forVisibleHeight: bounds.height) + roomAddedForShownText
         let insets = UIEdgeInsets(top: topInset, left: horizontalInset, bottom: bottomInset, right: horizontalInset)
         // Setting equal insets would still invalidate the layout.
         if textContainerInset != insets { textContainerInset = insets }

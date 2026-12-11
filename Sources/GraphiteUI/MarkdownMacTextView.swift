@@ -5,8 +5,8 @@
  * Description: The Mac's note text view: paste and drop, focus, the readable column and link cards.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.5
- * Date: 09/12/2026
+ * Version: 0.6
+ * Date: 11/12/2026
  */
 
 #if os(macOS)
@@ -263,6 +263,9 @@ final class MarkdownMacTextView: NSTextView {
 
     /// The room below the last line that the view's height includes now.
     private(set) var appliedRoomBelowText: CGFloat = 0
+    /// Room added below the last line for a switch of view: the reading view showed the note's end higher than this
+    /// view scrolls (`NoteViewSwitchPlacement`). It stays until the next switch.
+    var roomAddedForShownText: CGFloat = 0 { didSet { if roomAddedForShownText != oldValue { updateRoomBelowTextForVisibleHeight() } } }
 
     /// TextKit sizes the view to its text through here; the room below the last line is added
     /// to that height (MarkdownMacTextViewRoomBelowText.swift). AppKit also passes the view's

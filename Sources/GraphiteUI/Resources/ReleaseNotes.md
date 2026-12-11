@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-11 02:10
+
+- Fixed: Switching a note between Live Preview, Reading and Source keeps the line being read where it is on screen, instead of moving the text up or down.
+
 ### 2026-12-11 01:51
 
 - Fixed [Mac]: ••• stays beside the Reading, Live Preview and Source buttons in every view: in a narrow window, Format and Insert move into » first.
