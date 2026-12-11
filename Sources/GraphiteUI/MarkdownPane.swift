@@ -5,7 +5,7 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.86
+ * Version: 0.87
  * Date: 11/12/2026
  */
 
@@ -28,6 +28,10 @@ struct MarkdownPane: View {
     @State private var noteState = MarkdownPaneNoteState()
     /// What the note's text says about footnotes and callouts, read once for all its rendered blocks.
     @State private var noteSnapshots = NoteReadingSnapshots()
+    #if canImport(UIKit)
+    /// A view in the pane's window, which Other Color… of the Color menus presents the colour picker from.
+    @State private var otherTextColorAnchor = OtherColorPickerAnchor.Holder()
+    #endif
     @Environment(\.showTemplatePicker) private var showTemplatePicker
     @Environment(\.showCommandPalette) private var showCommandPalette
     @Environment(\.renameDocument) private var renameDocument
@@ -201,6 +205,9 @@ struct MarkdownPane: View {
             Group {
                 AutosaveDriver(session: session) { noteState.readingStartOffset = nil }
                 DrawingAtCursorTracker(session: session, workspace: workspace, noteState: $noteState)
+                #if canImport(UIKit)
+                OtherColorPickerAnchor(holder: otherTextColorAnchor)
+                #endif
             }
             // Made again for another note, so neither carries the last note's state over.
             .id(ObjectIdentifier(session))
@@ -518,7 +525,26 @@ struct MarkdownPane: View {
             insertColor: { hex, placeholder in insertColor(hex: hex, placeholder: placeholder) },
             linkToNote: { noteState.showsLinkPicker = true },
             template: openTemplatePicker,
-            offersBase: preferences.isEnabled(.bases))
+            offersBase: preferences.isEnabled(.bases),
+            pickOtherColor: preferences.isEnabled(.colors) ? { pickOtherTextColor() } : nil,
+            addToFavorites: { [preferences] hex in preferences.colorPalette = FavoriteColorEditing.adding(hex: hex, to: preferences.colorPalette) })
+    }
+
+    /// Other Color… of the Color menus: the system colour picker on the text's colour (a sheet on iOS, the colour panel
+    /// on the Mac), which colours the selection, or the word at the cursor, in the colour chosen, as the Aa panel's does.
+    private func pickOtherTextColor() {
+        let paletteHexByName = paletteHexByName
+        let startingHex = TextColorEditing.colorHex(ofLinesAround: session.selection, in: session.text as NSString,
+                                                    paletteHexByName: paletteHexByName)
+        let colorText: (String) -> Void = { hex in run(.textColor(hex: hex, paletteHexByName: paletteHexByName)) }
+        #if canImport(UIKit)
+        guard let view = otherTextColorAnchor.view else { return }
+        OtherColorPicker.present(from: view, startingHex: startingHex, choose: colorText)
+        #elseif canImport(AppKit)
+        MacMarkupColorPanel.shared.open(with: startingHex.flatMap(NSColor.init(graphiteHex:)) ?? .gray) { chosen in
+            if let hex = Color(nsColor: chosen).sRGBHex { colorText(hex) }
+        }
+        #endif
     }
 
     /// What Live Preview's rendered blocks need; nil in Source mode.

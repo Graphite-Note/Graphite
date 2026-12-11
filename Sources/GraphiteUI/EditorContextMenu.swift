@@ -6,8 +6,8 @@
  *              entries the slash commands list, drawn from the same entries.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 09/12/2026
+ * Version: 0.9
+ * Date: 11/12/2026
  */
 
 import Foundation
@@ -42,6 +42,11 @@ struct EditorContextMenuActions {
     let template: (() -> Void)?
     /// Whether Insert lists Base: while the Bases feature is off a base block would only show its YAML.
     var offersBase = true
+    /// Opens the system colour picker on the text's colour, and colours the selection, or the word at the cursor, in the
+    /// colour chosen; nil where no picker can open.
+    var pickOtherColor: (() -> Void)?
+    /// Adds a colour the text has to the favorite colors of Settings › Colors; nil where they cannot change from here.
+    var addToFavorites: ((_ hex: String) -> Void)?
 }
 
 /// One entry of the editor's context menu, described apart from the platform's menu classes
@@ -86,9 +91,9 @@ struct EditorContextMenuEntry {
 /// so the three never differ. The entries are built when a menu opens, never while typing.
 ///
 /// Left out, because Graphite has no working command for them: Search for the selection and
-/// Format › Clear Formatting. Color › Custom… is left out too: the Mac's color panel reports
-/// every change while a color is dragged and never that the person has chosen, so it would
-/// rewrite the note at each change; the menus keep to the same items on both platforms.
+/// Format › Clear Formatting. Color ends with Other Color…, the system colour picker for any colour (the colour panel on the
+/// Mac, which reports a colour when the pointer lets go, so each choice is one edit), as the iPhone's Aa panel does, and,
+/// in the context menu, Add to Favorites for a colour the text has that the list has not.
 @MainActor
 enum EditorContextMenuContent {
     /// The blocks the toolbar's Format menu and this menu insert.
@@ -186,8 +191,20 @@ enum EditorContextMenuContent {
         let colorEntries: [EditorContextMenuEntry] = colors.map { color in
             .color(color) { actions.insertColor(color.hex, color.name) }
         }
-        guard checksColorRemoval else { return .submenu("Color", "paintpalette", colorEntries) }
+        var choiceEntries: [EditorContextMenuEntry] = []
+        if let pickOtherColor = actions.pickOtherColor {
+            choiceEntries.append(.action("Other Color…", "paintpalette") { pickOtherColor() })
+        }
+        guard checksColorRemoval else {
+            return .submenu("Color", "paintpalette", choiceEntries.isEmpty ? colorEntries : [.group(colorEntries), .group(choiceEntries)])
+        }
         let noteState = actions.noteState()
+        if let addToFavorites = actions.addToFavorites,
+           let appliedHex = TextColorEditing.colorHex(ofLinesAround: noteState.selection, in: noteState.text, paletteHexByName: paletteHexByName),
+           FavoriteColorEditing.offersKeeping(hex: appliedHex, in: colors) {
+            choiceEntries.append(EditorContextMenuEntry(title: "Add to Favorites", systemImage: nil,
+                                                        content: .action(isEnabled: true) { addToFavorites(appliedHex) }, swatchHex: appliedHex))
+        }
         // The Colors syntax's colour first, else an HTML span's (`HTMLColorSpans`).
         func removal(in text: NSString, selection: NSRange) -> MarkdownTextEdit? {
             TextColorMarkup.removingColor(in: text, selection: selection, paletteHexByName: paletteHexByName)
@@ -197,7 +214,8 @@ enum EditorContextMenuContent {
         let removeEntry = EditorContextMenuEntry.action("Remove", "xmark.circle", isEnabled: canRemoveColor) {
             applying(actions) { text, selection in removal(in: text, selection: selection) }
         }
-        return .submenu("Color", "paintpalette", [.group(colorEntries), .group([removeEntry])])
+        let groups: [EditorContextMenuEntry] = [.group(colorEntries)] + (choiceEntries.isEmpty ? [] : [.group(choiceEntries)]) + [.group([removeEntry])]
+        return .submenu("Color", "paintpalette", groups)
     }
 
     private static func formatEntries(actions: EditorContextMenuActions) -> [EditorContextMenuEntry] {

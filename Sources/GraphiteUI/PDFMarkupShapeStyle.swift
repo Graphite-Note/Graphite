@@ -3,11 +3,12 @@
  * -------------------------------
  * Layer: UI
  * Description: The shape the Mac's Shapes tool draws next, with its border colour, fill and line width, kept on the
- *              device by one stored name, and the colours offered for shapes on the Mac and the iPad.
+ *              device by one stored name, and the colours offered for shapes on the Mac and the iPad, where a colour
+ *              chosen in the picker is kept with the favorite colours.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 28/11/2026
+ * Version: 0.3
+ * Date: 11/12/2026
  */
 
 import Foundation
@@ -81,5 +82,16 @@ enum PDFMarkupRowColors {
         }
         guard let currentColor, !favorites.contains(where: { favorite in favorite.1 == currentColor }) else { return favorites }
         return favorites + [(currentColor.hex.uppercased(), currentColor)]
+    }
+
+    /// The stored favorite colors with a colour chosen in the colour panel kept among them, so it stays a swatch of the row
+    /// (and of the Pencil bar and the notes' Color menus) after the tool moves on to another colour; unchanged for black
+    /// and for a colour the list has.
+    static func keeping(_ chosen: PDFTextColor, inStoredPalette storedPalette: Data?) -> Data? {
+        guard chosen != .black else { return storedPalette }
+        let favorites = GraphitePreferences.colorPalette(decoding: storedPalette)
+        let kept = FavoriteColorEditing.adding(hex: chosen.hex, to: favorites)
+        guard kept.count > favorites.count else { return storedPalette }
+        return (try? JSONEncoder().encode(kept)) ?? storedPalette // A list of names and hexes always encodes.
     }
 }

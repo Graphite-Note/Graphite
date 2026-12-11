@@ -2,13 +2,13 @@
  * File: PropertyChoiceList.swift
  * ------------------------------
  * Layer: Core
- * Description: Graphite's choices for properties shown as a Select or a Status, with a colour for each value, kept in
- *              `.obsidian/graphite-property-choices.json`. Notes keep the chosen value as plain text, which Obsidian
- *              reads as any text property; Obsidian ignores the file.
+ * Description: Graphite's choices for properties shown as a Select or a Status, with a colour for each value (one of
+ *              Notion's nine or any `#rrggbb`), kept in `.obsidian/graphite-property-choices.json`. Notes keep the
+ *              chosen value as plain text, which Obsidian reads as any text property; Obsidian ignores the file.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 import Foundation
@@ -16,13 +16,22 @@ import Foundation
 /// A choice's colour, named as Notion names its Select colours. A name this build does not know is kept as written.
 public enum PropertyChoiceColor: Hashable, Sendable {
     case gray, brown, orange, yellow, green, blue, purple, pink, red
+    /// Any colour, picked with the system's colour picker, written as `#rrggbb`. A build that knows only the names keeps
+    /// it as written (`unknown`) and draws the chip gray.
+    case custom(hex: String)
     case unknown(String)
 
     /// The colours offered, in Notion's order.
     public static let offered: [PropertyChoiceColor] = [.gray, .brown, .orange, .yellow, .green, .blue, .purple, .pink, .red]
 
     public init(name: String) {
-        self = Self.offered.first { color in color.name == name } ?? .unknown(name)
+        if let offeredColor = Self.offered.first(where: { color in color.name == name }) {
+            self = offeredColor
+        } else if name.hasPrefix("#"), let canonicalHex = TextColorMarkup.canonicalHex(name), canonicalHex.count == 7 {
+            self = .custom(hex: canonicalHex)
+        } else {
+            self = .unknown(name)
+        }
     }
 
     /// The name written in the file.
@@ -37,6 +46,7 @@ public enum PropertyChoiceColor: Hashable, Sendable {
         case .purple: "purple"
         case .pink: "pink"
         case .red: "red"
+        case .custom(let hex): hex
         case .unknown(let name): name
         }
     }

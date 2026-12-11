@@ -3,13 +3,14 @@
  * -------------------------------
  * Layer: UI
  * Description: The choices the Mac's markup row shows for its chosen tool: the Draw tool's colours and line widths,
- *              and the Text Box tool's font, size, faces, colour, alignment, fill and border, laid out in the row or
+ *              and the Text Box tool's font, size, faces, colour, alignment, fill (any colour through the colour panel)
+ *              and border, laid out in the row or
  *              folded into menus where the pane is narrow; the text menus' items, with the change each makes,
  *              as plain values.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 27/11/2026
+ * Version: 0.4
+ * Date: 11/12/2026
  */
 
 #if os(macOS)
@@ -81,13 +82,21 @@ struct PDFMarkupInkOptions: View {
                 ForEach(PDFMarkupRowColors.choices(storedPalette: storedColorPalette, including: inkStyle.color), id: \.name) { choice in
                     colorButton(choice.name, choice.color)
                 }
-                PDFMarkupColorPanelButton(title: "Other Ink Color…", color: inkStyle.color.panelColor) { [inkStyle = $inkStyle] chosen in
-                    inkStyle.wrappedValue.color = PDFTextColor(panelColor: chosen)
+                PDFMarkupColorPanelButton(title: "Other Ink Color…", color: inkStyle.color.panelColor) {
+                    [inkStyle = $inkStyle, storedPalette = $storedColorPalette] chosen in
+                    Self.useChosen(PDFTextColor(panelColor: chosen), inkStyle: inkStyle, storedPalette: storedPalette)
                 }
                 Divider().frame(height: PDFMarkupRowMetrics.dividerHeight).padding(.horizontal, 4)
                 ForEach(PDFMarkupInkWidth.allCases) { width in widthButton(width) }
             }
         }
+    }
+
+    /// Draws in a colour chosen in the colour panel and keeps it with the favorite colors, as the iPad bar's plus keeps
+    /// one, so the row offers it again.
+    private static func useChosen(_ chosen: PDFTextColor, inkStyle: Binding<PDFMarkupInkStyle>, storedPalette: Binding<Data?>) {
+        inkStyle.wrappedValue.color = chosen
+        storedPalette.wrappedValue = PDFMarkupRowColors.keeping(chosen, inStoredPalette: storedPalette.wrappedValue)
     }
 
     private func colorButton(_ name: String, _ color: PDFTextColor) -> some View {
@@ -107,8 +116,8 @@ struct PDFMarkupInkOptions: View {
                 Button(choice.name) { inkStyle.color = choice.color }
             }
             Button("Other Color…") {
-                MacMarkupColorPanel.shared.open(with: inkStyle.color.panelColor) { [inkStyle = $inkStyle] chosen in
-                    inkStyle.wrappedValue.color = PDFTextColor(panelColor: chosen)
+                MacMarkupColorPanel.shared.open(with: inkStyle.color.panelColor) { [inkStyle = $inkStyle, storedPalette = $storedColorPalette] chosen in
+                    Self.useChosen(PDFTextColor(panelColor: chosen), inkStyle: inkStyle, storedPalette: storedPalette)
                 }
             }
         } label: {
@@ -308,7 +317,11 @@ struct PDFMarkupTextFormatControls: View {
             Button("Other Color…") {
                 // The box selected when the panel opened, or the next new box.
                 let apply = apply
-                MacMarkupColorPanel.shared.open(with: format.attributes.color.panelColor) { chosen in apply(.color(PDFTextColor(panelColor: chosen))) }
+                MacMarkupColorPanel.shared.open(with: format.attributes.color.panelColor) { [storedPalette = $storedColorPalette] chosen in
+                    let color = PDFTextColor(panelColor: chosen)
+                    apply(.color(color))
+                    storedPalette.wrappedValue = PDFMarkupRowColors.keeping(color, inStoredPalette: storedPalette.wrappedValue)
+                }
             }
         } label: {
             Image(nsImage: PDFMarkupRowImages.swatch(format.attributes.color))
@@ -340,8 +353,15 @@ struct PDFMarkupTextFormatControls: View {
         }
     }
 
-    private var fillItems: some View {
+    @ViewBuilder private var fillItems: some View {
         ForEach(PDFMarkupTextFormatMenus.fills) { choice in Button(choice.title) { apply(choice.change) } }
+        Button("Other Fill Color…") {
+            // The box selected when the panel opened, or the next new box, as Other Color… does.
+            let apply = apply
+            MacMarkupColorPanel.shared.open(with: (format.boxStyle.fillColor ?? PDFTextColor(red: 1, green: 1, blue: 1)).panelColor) { chosen in
+                apply(.fill(PDFTextColor(panelColor: chosen)))
+            }
+        }
     }
 
     private var fillMenu: some View {

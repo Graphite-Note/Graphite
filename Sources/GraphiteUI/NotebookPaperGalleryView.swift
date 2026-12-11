@@ -1,3 +1,14 @@
+/**
+ * File: NotebookPaperGalleryView.swift
+ * ------------------------------------
+ * Layer: UI
+ * Description: Every paper as a picture, in sections; a tap chooses the paper, the dots under a picture its paper colour.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 11/12/2026
+ */
+
 import SwiftUI
 import GraphiteCore
 import GraphiteApple
@@ -70,7 +81,7 @@ struct NotebookPaperGalleryView: View {
             ForEach(DrawingBackground.notebookPaperColors) { paperColor in
                 Button {
                     options.choose(choice)
-                    options.paperStyle.paperColorHex = paperColor == .white ? nil : paperColor.colorHex
+                    options.paperStyle.paperColorHex = DrawingBackground.storedNotebookPaperHex(of: paperColor)
                 } label: {
                     NotebookPaperColorSwatch(paperColor: paperColor)
                         .padding(2)

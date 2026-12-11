@@ -6,8 +6,8 @@
  *              out or folded into menus) and its Sign menu of the device's signatures, with Create Signature.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 16/11/2026
+ * Version: 0.3
+ * Date: 11/12/2026
  */
 
 #if os(macOS)
@@ -43,10 +43,12 @@ struct PDFMarkupShapeOptions: View {
 
     /// Opens the colour panel for the border or the fill of the selected shape and the next one.
     private func openColorPanel(with color: PDFTextColor, change: @escaping (inout PDFMarkupShapeStyle, PDFTextColor) -> Void) {
-        MacMarkupColorPanel.shared.open(with: color.panelColor) { [weak toolbar, shapeStyle = $shapeStyle] chosen in
+        MacMarkupColorPanel.shared.open(with: color.panelColor) { [weak toolbar, shapeStyle = $shapeStyle, storedPalette = $storedColorPalette] chosen in
             guard let toolbar else { return }
             var changed = toolbar.shapeStyle
-            change(&changed, PDFTextColor(panelColor: chosen))
+            let chosenColor = PDFTextColor(panelColor: chosen)
+            change(&changed, chosenColor)
+            storedPalette.wrappedValue = PDFMarkupRowColors.keeping(chosenColor, inStoredPalette: storedPalette.wrappedValue)
             shapeStyle.wrappedValue = changed
             toolbar.chooseShapeStyle(changed)
         }

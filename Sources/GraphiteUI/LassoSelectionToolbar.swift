@@ -3,16 +3,17 @@
  * ---------------------------------
  * Layer: UI
  * Description: The floating toolbar beside the lasso's selection on the iPad and the iPhone (`FloatingSelectionToolbar`):
- *              Take Screenshot, colour swatches one tap away, Cut, Copy and Duplicate, Bring Items to Front and Send
- *              Items to Back on a PDF page, and Delete, with the rest behind "…". It replaces the system's edit menu,
- *              to which iOS adds Ask Siri (Docs/Lasso-todo.md section 4).
+ *              Take Screenshot, colour swatches one tap away and Other Color… for any colour, Cut, Copy and Duplicate,
+ *              Bring Items to Front and Send Items to Back on a PDF page, and Delete, with the rest behind "…". It
+ *              replaces the system's edit menu, to which iOS adds Ask Siri (Docs/Lasso-todo.md section 4).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 18/11/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 #if canImport(UIKit)
+import SwiftUI
 import UIKit
 import PDFKit
 import GraphiteCore
@@ -103,6 +104,12 @@ final class LassoSelectionToolbar {
         toolbar = nil
     }
 
+    /// The selection's frame while it is on screen, which the colour picker of Other Color… points at.
+    var frameViewOnScreen: UIView? {
+        guard let frameView = frameView(), frameView.window != nil else { return nil }
+        return frameView
+    }
+
     /// The selection's box with its handles in the host; nil when there is none or it is out of view.
     private func targetRect(in host: UIView) -> CGRect? {
         guard let frameView = frameView(), frameView.window != nil, frameView.superview != nil else { return nil }
@@ -142,11 +149,22 @@ struct LassoToolbarCommands {
 struct LassoToolbarLayout {
     enum Command { case duplicate, cut, arrange }
     var swatchCount: Int
+    /// Whether Other Color… is in "…" rather than on the bar.
+    var otherColorInMoreMenu = false
     var inMoreMenu: Set<Command> = []
 
-    /// Makes the bar narrower by one step: a swatch less, then Duplicate, Cut and the arranging
-    /// into "…"; false when there is nothing left to take off the bar.
+    /// Makes the bar narrower by one step: a swatch less down to one, then Other Color… into "…"
+    /// (so a phone's bar keeps a colour one tap away), then the last swatch, then Duplicate, Cut
+    /// and the arranging into "…"; false when there is nothing left to take off the bar.
     mutating func narrow() -> Bool {
+        if swatchCount > 1 {
+            swatchCount -= 1
+            return true
+        }
+        if !otherColorInMoreMenu {
+            otherColorInMoreMenu = true
+            return true
+        }
         if swatchCount > 0 {
             swatchCount -= 1
             return true
@@ -190,6 +208,12 @@ extension InkSelectionController {
                 self?.recolorSelection(color.color)
             }
         }
+        // Any colour, after the swatches, through the system colour picker; in "…" with the colours left out when the bar
+        // has room for one swatch at most.
+        if !colors.isEmpty {
+            items.append(FloatingToolbarItem(title: "Other Color…", systemImageName: "paintpalette", isInMoreMenu: layout.otherColorInMoreMenu,
+                                             group: 1) { [weak self] in self?.pickOtherSelectionColor() })
+        }
         if !hasPictures {
             items.append(FloatingToolbarItem(title: "Cut", systemImageName: "scissors",
                                              isInMoreMenu: layout.inMoreMenu.contains(.cut), group: 2) { [weak self] in
@@ -226,6 +250,17 @@ extension InkSelectionController {
                 content?.arrangeLassoPictures(identifiers, arrangement)
                 selectionToolbar.refresh()
             }
+        }
+    }
+
+    /// Opens the system colour picker pointing at the selection, starting on the first selected stroke's colour; the colour
+    /// picked recolours the selected ink once, when the picker closes, as one step of the history.
+    private func pickOtherSelectionColor() {
+        guard let frameView = selectionToolbar.frameViewOnScreen else { return }
+        let startingHex = selectedStrokes.first.flatMap { stroke in Color(uiColor: stroke.ink.color).sRGBHex }
+        OtherColorPicker.present(from: frameView, pointingAt: frameView.bounds, title: "Ink Color", startingHex: startingHex) { [weak self] hex in
+            guard let color = UIColor(graphiteHex: hex) else { return }
+            self?.recolorSelection(color)
         }
     }
 

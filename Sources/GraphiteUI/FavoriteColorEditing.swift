@@ -4,11 +4,12 @@
  * Layer: UI
  * Description: The changes the Pencil bar makes to the favorite colors of Settings › Colors: moving a color one place
  *              (VoiceOver's actions) or to the place a drag left it, changing a color's hex, what the plus does and
- *              adding a color, removing one and putting it back. Pure: the bar stores what these return.
+ *              adding a color, whether one is offered to keep, removing one and putting
+ *              it back. Pure: the bar stores what these return.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 17/11/2026
+ * Version: 0.5
+ * Date: 11/12/2026
  */
 
 import GraphiteCore
@@ -82,6 +83,11 @@ enum FavoriteColorEditing {
     static func contains(hex: String, in palette: [PaletteColor]) -> Bool {
         guard let canonicalHex = TextColorMarkup.canonicalHex(hex) else { return false }
         return palette.contains { color in TextColorMarkup.canonicalHex(color.hex) == canonicalHex }
+    }
+
+    /// Whether a colour the text or a mark has is offered to keep (Add to Favorites): a colour, and none of the palette's.
+    static func offersKeeping(hex: String, in palette: [PaletteColor]) -> Bool {
+        TextColorMarkup.canonicalHex(hex) != nil && !contains(hex: hex, in: palette)
     }
 
     /// What the bar's plus does.

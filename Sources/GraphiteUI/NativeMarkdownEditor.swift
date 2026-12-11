@@ -5,7 +5,7 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.89
+ * Version: 0.90
  * Date: 11/12/2026
  */
 
@@ -1381,7 +1381,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                                                          remove: { runCommand(.textColor(hex: nil, paletteHexByName: paletteHexByName)) },
                                                          pickOtherColor: { [weak textView] startingHex in
                     guard let textView else { return }
-                    TextColorPicker.present(from: textView, startingHex: startingHex) { hex in
+                    OtherColorPicker.present(from: textView, startingHex: startingHex) { hex in
                         runCommand(.textColor(hex: hex, paletteHexByName: paletteHexByName))
                     }
                 }, addToFavorites: actions.addTextColor)

@@ -2,11 +2,12 @@
  * File: NewNotebookSheetControls.swift
  * ------------------------------------
  * Layer: UI
- * Description: The controls of the New Notebook sheet: the first page preview, size, page count, paper color and cover settings.
+ * Description: The controls of the New Notebook sheet: the first page preview, size, page count, paper color (any color
+ *              through the rainbow swatch) and cover settings.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 01/11/2026
+ * Version: 0.3
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -169,46 +170,52 @@ struct NotebookPageCountControl: View {
     }
 }
 
-/// The paper's color, with a swatch of each color offered.
+/// The paper's color, with a swatch of each color offered, and beside it the rainbow swatch for any color (asked
+/// 2026-12-11), which the paper is then drawn in.
 struct NotebookPaperColorMenu: View {
     @Binding var paperColorHex: String?
 
     var body: some View {
-        Menu {
-            Picker("Paper Color", selection: color) {
-                ForEach(DrawingBackground.notebookPaperColors) { paperColor in
-                    Label { Text(paperColor.title) } icon: { NotebookPaperColorSwatch(paperColor: paperColor) }.tag(paperColor)
+        HStack(spacing: 10) {
+            Menu {
+                Picker("Paper Color", selection: $paperColorHex) {
+                    ForEach(DrawingBackground.notebookPaperColors) { paperColor in
+                        Label { Text(paperColor.title) } icon: { NotebookPaperColorSwatch(hex: paperColor.colorHex) }
+                            .tag(DrawingBackground.storedNotebookPaperHex(of: paperColor))
+                    }
                 }
-            }
-            .pickerStyle(.inline)
-        } label: {
-            LabeledContent("Color") {
-                HStack(spacing: 6) {
-                    NotebookPaperColorSwatch(paperColor: color.wrappedValue)
-                    Text(color.wrappedValue.title)
-                    Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                .pickerStyle(.inline)
+            } label: {
+                LabeledContent("Color") {
+                    HStack(spacing: 6) {
+                        NotebookPaperColorSwatch(hex: paperColorHex)
+                        Text(DrawingBackground.notebookPaperColorTitle(hex: paperColorHex))
+                        Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                    }
+                    .foregroundStyle(.secondary)
                 }
-                .foregroundStyle(.secondary)
+                .contentShape(Rectangle())
             }
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            OtherColorSwatch(title: "Other Paper Color…", startingHex: paperColorHex ?? DrawingBackground.white.colorHex, diameter: 22) { hex in
+                paperColorHex = TextColorMarkup.canonicalHex(hex) == DrawingBackground.white.colorHex ? nil : TextColorMarkup.canonicalHex(hex)
+            }
         }
-        .buttonStyle(.plain)
         .padding(.vertical, 12)
-    }
-
-    private var color: Binding<DrawingBackground> {
-        Binding(get: { DrawingBackground.notebookPaperColor(hex: paperColorHex) },
-                set: { paperColor in paperColorHex = paperColor == .white ? nil : paperColor.colorHex })
     }
 }
 
-/// A small circle of a paper color, outlined so white shows on a light background.
+/// A small circle of a paper color, outlined so white shows on a light background; white when `hex` is nil.
 struct NotebookPaperColorSwatch: View {
-    let paperColor: DrawingBackground
+    let hex: String?
+
+    init(hex: String?) { self.hex = hex }
+
+    init(paperColor: DrawingBackground) { hex = paperColor.colorHex }
 
     var body: some View {
         Circle()
-            .fill(Color(graphiteHex: paperColor.colorHex ?? "#ffffff") ?? .white)
+            .fill(Color(graphiteHex: hex ?? "#ffffff") ?? .white)
             .overlay(Circle().strokeBorder(.secondary.opacity(0.5), lineWidth: 0.5))
             .frame(width: 16, height: 16)
     }
@@ -252,9 +259,20 @@ extension DrawingBackground {
         allCases.filter { paperColor in paperColor != .transparent }
     }
 
-    /// The paper color stored as `hex`; white when it is none of the offered colors.
-    static func notebookPaperColor(hex: String?) -> DrawingBackground {
-        notebookPaperColors.first { paperColor in paperColor.colorHex == (hex ?? DrawingBackground.white.colorHex) } ?? .white
+    /// The offered paper color stored as `hex` (nil for white); nil for a color picked that none of them is.
+    static func notebookPaperColor(hex: String?) -> DrawingBackground? {
+        let storedHex = hex.flatMap(TextColorMarkup.canonicalHex) ?? DrawingBackground.white.colorHex
+        return notebookPaperColors.first { paperColor in paperColor.colorHex == storedHex }
+    }
+
+    /// What a notebook's paper stores for an offered color: nil for white, the default, else its hex.
+    static func storedNotebookPaperHex(of paperColor: DrawingBackground) -> String? {
+        paperColor == .white ? nil : paperColor.colorHex
+    }
+
+    /// The paper color's name, or "Custom" for a color picked that none of the offered colors is.
+    static func notebookPaperColorTitle(hex: String?) -> String {
+        notebookPaperColor(hex: hex)?.title ?? "Custom"
     }
 }
 

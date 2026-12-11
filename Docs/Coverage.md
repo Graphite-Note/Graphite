@@ -2,7 +2,16 @@
 
 What Graphite does today, how each part is verified, and what is still missing. `OBJECTIVE.md` describes the complete product; this file tracks progress toward it. Update it with every change that adds, removes, or re-verifies behavior.
 
-Last updated: 2026-12-09.
+Last updated: 2026-12-11.
+
+## Any colour wherever a colour is chosen: 2026-12-11
+
+[Full-colour-choice-todo.md](Full-colour-choice-todo.md) (issues #383 to #390). Rows of preset colours end with a rainbow swatch, and colour menus with Other Color…, which open the system colour picker: the note's text colour on the iPad and the Mac, the canvas's cards, groups and connections, a selected PDF shape's border and fill, the PDF text box's colour and fill, a PDF note on the Mac, the lasso's bar, a presentation's ink, a notebook's cover and paper, and a property choice's colour. Colours picked where the favourite colours are listed join them.
+
+- **Package tests, passing on the Mac:** `FullColourChoiceTests` (7), `NotebookCoverPageTests`, `PropertyArrangementAndChoicesTests`, `NotePresentationTests`, `MacPDFNoteToolTests`, `ConsistencyBugHuntTests`, and the full Mac package suite (6,319 tests; `ReadingNoteLinkOpeningTests.testAMacMenuItemOfTheTextRunsItsActionWhenChosen` fails there as it does on main's CI; Read Aloud, speech, dictation, audio and media left out).
+- **Hosted tests, passing on an iPad simulator:** `OtherColorPickerHostedTests` (4), `InkSelectionTests` (with `testOtherColorRecoloursTheSelectedInkAsOneStep`), `LassoSelectionToolbarHostedTests`, `PDFShapeEditingHostedTests` (with Other Color… on a border), `PDFMarkColorPickerHostedTests`.
+- **Checked by hand** with real taps on own iPad and iPhone simulators and a made-up vault: the canvas popover and picker (colour written to the `.canvas` file and kept with the favourites), the New Notebook sheet's paper and cover, a property choice's colour, the note's Format › Color on the iPad.
+- **Not checked by hand:** the Mac app, the PDF text box's swatches, the lasso and the presentation's ink.
 
 ## The same controls on every platform, the rest: 2026-12-10
 

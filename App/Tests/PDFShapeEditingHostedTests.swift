@@ -167,6 +167,45 @@ final class PDFShapeEditingHostedTests: XCTestCase {
         XCTAssertTrue(controller.frameView?.isHidden ?? true)
     }
 
+    /// Border › Other Color… opens the system colour picker beside the shape; the colour picked restyles the border as one
+    /// step when the picker closes and joins the favorite colors, which the menu then lists.
+    func testOtherColorGivesTheBorderAnyColourAsOneStepAndKeepsIt() async throws {
+        let (session, controller, pdfView, page) = try await show()
+        let suiteName = "PDFShapeOtherColor-\(UUID().uuidString)"
+        let preferences = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        addTeardownBlock { preferences.removePersistentDomain(forName: suiteName) }
+        controller.preferences = preferences
+        XCTAssertTrue(controller.selectShape(at: pdfView.convert(CGPoint(x: 130, y: 430), from: page)))
+        let border = try XCTUnwrap(controller.menu()?.children.first { element in element.title == "Border" } as? UIMenu)
+        let other = try XCTUnwrap(border.children.compactMap { element in element as? UIMenu }.flatMap(\.children)
+            .first { element in element.title == "Other Color…" } as? UIAction, "Border ends with Other Color….")
+        XCTAssertNotNil(controller.menu()?.children.compactMap { element in element as? UIMenu }.first { menu in menu.title == "Fill" }?
+            .children.compactMap { element in element as? UIMenu }.flatMap(\.children).first { element in element.title == "Other Color…" },
+                        "So does Fill.")
+
+        other.performWithSender(nil, target: nil)
+        var picker: UIColorPickerViewController?
+        try await waitUntil("the colour picker is shown") {
+            picker = pdfView.window?.rootViewController?.presentedViewController as? UIColorPickerViewController
+            return picker?.isBeingPresented == false
+        }
+        let shownPicker = try XCTUnwrap(picker)
+        XCTAssertEqual(shownPicker.title, "Border Color")
+        let teal = UIColor(red: 0x1a / 255.0, green: 0x7f / 255.0, blue: 0x6b / 255.0, alpha: 1)
+        shownPicker.delegate?.colorPickerViewController?(shownPicker, didSelect: teal, continuously: false)
+        let presentation = try XCTUnwrap(shownPicker.presentationController)
+        presentation.delegate?.presentationControllerDidDismiss?(presentation)
+        shownPicker.dismiss(animated: false)
+        endEvent(of: session)
+
+        XCTAssertEqual(shape(named: "mac-rectangle", in: session, on: page)?.borderColor.hex.lowercased(), "#1a7f6b")
+        XCTAssertEqual(session.undoManager.undoActionName, "Format Shape")
+        XCTAssertEqual(GraphitePreferences.colorPalette(decoding: preferences.data(forKey: GraphitePreferences.colorPaletteKey)).last?.hex, "#1a7f6b",
+                       "Kept with the favorite colors.")
+        session.undoManager.undo()
+        XCTAssertEqual(shape(named: "mac-rectangle", in: session, on: page)?.borderColor, Self.red, "One undo puts the border back.")
+    }
+
     func testTheMenuRestylesAndDeletesTheMacsArrowEachAsOneStepAndTheFileKeepsStandardShapes() async throws {
         let (session, controller, pdfView, page) = try await show()
         XCTAssertTrue(controller.selectShape(at: pdfView.convert(CGPoint(x: 180, y: 230), from: page)), "A point on the arrow's line selects it.")

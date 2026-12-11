@@ -6,8 +6,8 @@
  *              the plugins' own keys, and the Select and Status choices file read, written and kept for other builds.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 import XCTest
@@ -54,6 +54,20 @@ final class PropertyArrangementAndChoicesTests: XCTestCase {
         let written = try? BasePropertyEditing.settingProperty(position.key, to: position.value, in: note)
         XCTAssertEqual(written, "---\nbanner: \"[[a.png]]\"\nbanner-y: 25\n---\n")
         XCTAssertEqual(NoteBanner(properties: NoteProperties.parse("banner: \"[[a.png]]\"\nbanner-y: 25") ?? [])?.verticalFocus, 0.25)
+    }
+
+    /// A choice's colour can be any colour (asked 2026-12-11): written `#rrggbb`, read back as that colour, and a written
+    /// hex in another case is the same colour.
+    func testAChoiceTakesAnyColourWrittenAsItsHex() throws {
+        var list = PropertyChoiceList()
+        var set = PropertyChoiceSet.starting(style: .select, withValues: ["urgent"])
+        set.choices[0].color = PropertyChoiceColor(name: "#1A7F6B")
+        list.setChoices(set, forKey: "priority")
+        let reread = try PropertyChoiceList(configurationData: list.configurationData())
+        XCTAssertEqual(reread.choices(forKey: "priority")?.choice(for: "urgent")?.color, .custom(hex: "#1a7f6b"))
+        XCTAssertEqual(PropertyChoiceColor(name: "#1a7f6b").name, "#1a7f6b")
+        XCTAssertEqual(PropertyChoiceColor(name: "blue"), .blue, "Notion's names stay names.")
+        XCTAssertEqual(PropertyChoiceColor(name: "#12"), .unknown("#12"), "Not a colour: kept as written.")
     }
 
     func testChoicesAreReadWrittenAndKeepWhatThisBuildDoesNotKnow() throws {

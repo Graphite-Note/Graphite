@@ -7,8 +7,8 @@
  *              One kind is one meaning for every note of the vault, as Obsidian's types are.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -135,12 +135,14 @@ extension PropertyChoiceColor {
         case .purple: .purple
         case .pink: .pink
         case .red: .red
+        case .custom(let hex): Color(graphiteHex: hex) ?? .gray
         }
     }
 
     var title: String {
         switch self {
         case .unknown(let name): name.capitalized
+        case .custom(let hex): "Color \(hex)"
         case .gray, .brown, .orange, .yellow, .green, .blue, .purple, .pink, .red: name.capitalized
         }
     }

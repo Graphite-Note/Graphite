@@ -1,3 +1,14 @@
+/**
+ * File: NotebookCoverPageTests.swift
+ * ----------------------------------
+ * Layer: Tests
+ * Description: The notebook's cover page: its size, its title as text, its colour, a colour picked included.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 11/12/2026
+ */
+
 import XCTest
 import CoreGraphics
 import PDFKit
@@ -59,8 +70,26 @@ final class NotebookCoverPageTests: XCTestCase {
     }
 
     func testEveryColorHasItsOwnHexAndName() {
-        XCTAssertEqual(Set(NotebookCoverColor.allCases.map(\.colorHex)).count, NotebookCoverColor.allCases.count)
-        XCTAssertTrue(NotebookCoverColor.allCases.allSatisfy { color in color.colorHex.hasPrefix("#") && color.colorHex.count == 7 })
+        XCTAssertEqual(Set(NotebookCoverColor.presets.map(\.colorHex)).count, NotebookCoverColor.presets.count)
+        XCTAssertTrue(NotebookCoverColor.presets.allSatisfy { color in color.colorHex.hasPrefix("#") && color.colorHex.count == 7 })
         XCTAssertEqual(NotebookCoverColor.orange.title, "Orange")
+    }
+
+    /// Any color picked with the system's color picker fills the cover (asked 2026-12-11), its title in ink that reads on it.
+    func testAPickedColorFillsTheCoverAndKeepsItsHex() throws {
+        let picked = try XCTUnwrap(NotebookCoverColor(hex: "#1A7F6B"))
+        XCTAssertEqual(picked.colorHex, "#1a7f6b")
+        XCTAssertFalse(NotebookCoverColor.presets.contains(picked))
+        XCTAssertFalse(picked.usesDarkTitle, "A dark teal takes a light title.")
+        XCTAssertTrue(try XCTUnwrap(NotebookCoverColor(hex: "#f4e9b0")).usesDarkTitle, "A pale yellow takes a dark title.")
+        XCTAssertNil(NotebookCoverColor(hex: "teal"))
+        let image = try XCTUnwrap(NotebookCoverPage.previewImage(title: "Teal", color: picked, pageSize: CGSize(width: 100, height: 140), longerSidePixels: 140))
+        let context = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let pixels = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        XCTAssertEqual(Int(pixels[0]), 0x1A, accuracy: 2, "Red at a corner.")
+        XCTAssertEqual(Int(pixels[1]), 0x7F, accuracy: 2, "Green at a corner.")
+        XCTAssertEqual(Int(pixels[2]), 0x6B, accuracy: 2, "Blue at a corner.")
     }
 }

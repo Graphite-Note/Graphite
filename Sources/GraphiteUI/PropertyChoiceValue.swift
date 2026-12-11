@@ -3,12 +3,13 @@
  * -------------------------------
  * Layer: UI
  * Description: A Select or Status value in the Properties panel: a coloured chip that opens the property's choices, where
- *              one is picked, a new one is added, and a choice's colour is changed or the choice removed. The note keeps
+ *              one is picked, a new one is added, and a choice's colour is changed (any colour through the rainbow
+ *              swatch) or the choice removed. The note keeps
  *              the value as plain text.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 09/12/2026
+ * Version: 0.3
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -127,7 +128,7 @@ struct PropertyChoicePicker: View {
     /// The colours to give the choice, and Remove, which leaves the value in notes that have it as plain text.
     private func colorRow(for choice: PropertyChoice) -> some View {
         HStack(spacing: 2) {
-            ForEach(PropertyChoiceColor.offered, id: \.name) { color in
+            ForEach(Self.shownColors(chosen: choice.color), id: \.name) { color in
                 Button { recolor(choice, to: color) } label: {
                     Circle().fill(color.shownColor).frame(width: 22, height: 22)
                         .overlay { if color == choice.color { Image(systemName: "checkmark").font(.caption2.bold()).foregroundStyle(.white) } }
@@ -137,6 +138,10 @@ struct PropertyChoicePicker: View {
                 .accessibilityLabel(color.title)
                 .accessibilityAddTraits(color == choice.color ? .isSelected : [])
             }
+            OtherColorSwatch(title: "Other Color…", startingHex: Self.customHex(of: choice.color), diameter: 22) { hex in
+                recolor(choice, to: PropertyChoiceColor(name: hex))
+            }
+            .frame(width: 26, height: GraphiteChrome.minimumTarget)
             Spacer(minLength: 0)
             Button(role: .destructive) { remove(choice) } label: {
                 Image(systemName: "trash").frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget)
@@ -151,6 +156,18 @@ struct PropertyChoicePicker: View {
         newChoice = ""
         if choiceSet.choice(for: trimmed) == nil { saveChoices(choiceSet.adding(trimmed)) }
         choose(choiceSet.choice(for: trimmed)?.value ?? trimmed)
+    }
+
+    /// Notion's nine colours, then the choice's own colour when it was picked and is none of them.
+    static func shownColors(chosen: PropertyChoiceColor) -> [PropertyChoiceColor] {
+        guard case .custom = chosen else { return PropertyChoiceColor.offered }
+        return PropertyChoiceColor.offered + [chosen]
+    }
+
+    /// The colour the picker starts on: the choice's own when it was picked.
+    private static func customHex(of color: PropertyChoiceColor) -> String? {
+        guard case .custom(let hex) = color else { return nil }
+        return hex
     }
 
     private func recolor(_ choice: PropertyChoice, to color: PropertyChoiceColor) {

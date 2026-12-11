@@ -1,16 +1,52 @@
+/**
+ * File: NotebookCoverPage.swift
+ * -----------------------------
+ * Layer: Apple
+ * Description: A notebook's cover: its colour (one of the offered colours or any colour picked) and the cover page drawn as a
+ *              PDF page with the title as text.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 11/12/2026
+ */
+
 import Foundation
 import CoreGraphics
 import CoreText
 import PDFKit
 import GraphiteCore
 
-/// The colors a notebook's cover is offered in.
-public enum NotebookCoverColor: String, CaseIterable, Codable, Sendable, Identifiable {
+/// A notebook's cover color: one of the colors offered, or any color picked with the system's color picker.
+public enum NotebookCoverColor: Hashable, Sendable, Identifiable {
     case blue, green, red, orange, yellow, purple, brown, graphite
+    /// Any color, as sRGB bytes.
+    case custom(red: UInt8, green: UInt8, blue: UInt8)
 
-    public var id: String { rawValue }
+    /// The colors the New Notebook sheet offers, in its order.
+    public static let presets: [NotebookCoverColor] = [.blue, .green, .red, .orange, .yellow, .purple, .brown, .graphite]
 
-    public var title: String { rawValue.capitalized }
+    /// Any color written `#rrggbb`; nil for anything else.
+    public init?(hex: String) {
+        guard let canonicalHex = TextColorMarkup.canonicalHex(hex), canonicalHex.count == 7,
+              let packed = UInt32(canonicalHex.dropFirst(), radix: 16) else { return nil }
+        self = .custom(red: UInt8(packed >> 16 & 0xFF), green: UInt8(packed >> 8 & 0xFF), blue: UInt8(packed & 0xFF))
+    }
+
+    public var id: String { colorHex }
+
+    public var title: String {
+        switch self {
+        case .blue: "Blue"
+        case .green: "Green"
+        case .red: "Red"
+        case .orange: "Orange"
+        case .yellow: "Yellow"
+        case .purple: "Purple"
+        case .brown: "Brown"
+        case .graphite: "Graphite"
+        case .custom: "Color \(colorHex)"
+        }
+    }
 
     /// The color as sRGB components from 0 to 1.
     var components: (red: Double, green: Double, blue: Double) {
@@ -23,6 +59,7 @@ public enum NotebookCoverColor: String, CaseIterable, Codable, Sendable, Identif
         case .purple: (0.46, 0.33, 0.66)
         case .brown: (0.47, 0.34, 0.25)
         case .graphite: (0.26, 0.28, 0.31)
+        case .custom(let red, let green, let blue): (Double(red) / 255, Double(green) / 255, Double(blue) / 255)
         }
     }
 

@@ -3,12 +3,12 @@
  * -----------------------------
  * Layer: UI
  * Description: Rectangles, ovals, lines and arrows on an iPad PDF page, the Mac's Shapes tool's or another application's:
- *              a tap selects one, a drag moves it, a handle reshapes it, its menu changes its border, fill and width or
- *              deletes it, each one step of the PDF's history with the Mac's names.
+ *              a tap selects one, a drag moves it, a handle reshapes it, its menu changes its border, fill (any colour
+ *              through Other Color…) and width or deletes it, each one step of the PDF's history with the Mac's names.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/11/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 #if canImport(UIKit)
@@ -263,7 +263,24 @@ final class PDFShapeSelectionController: NSObject, UIGestureRecognizerDelegate, 
     func menu() -> UIMenu? {
         guard let shape = selectedShape else { return nil }
         return PDFShapeMenu.menu(for: shape, storedPalette: preferences.data(forKey: GraphitePreferences.colorPaletteKey),
-                                 restyle: { [weak self] style in self?.applyStyle(style) }, delete: { [weak self] in self?.deleteSelectedShape() })
+                                 restyle: { [weak self] style in self?.applyStyle(style) }, delete: { [weak self] in self?.deleteSelectedShape() },
+                                 pickOtherColor: { [weak self] title, startingHex, choose in
+                                     self?.pickOtherColor(title: title, startingHex: startingHex, choose: choose)
+                                 })
+    }
+
+    /// Opens the system colour picker in a popover pointing at the selected shape, for Other Border Color… and Other Fill
+    /// Color…; the colour picked is handed back once, when it closes.
+    private func pickOtherColor(title: String, startingHex: String, choose: @escaping (String) -> Void) {
+        guard let pdfView, pdfView.window != nil, let anchor = menuAnchor() else { return }
+        OtherColorPicker.present(from: pdfView, pointingAt: CGRect(origin: anchor, size: .zero), title: title, startingHex: startingHex) { [preferences] hex in
+            // Kept with the favorite colors, which the menu lists, as the Mac's row keeps a colour from its panel.
+            if let picked = PDFTextColor(hex: hex) {
+                let key = GraphitePreferences.colorPaletteKey
+                preferences.set(PDFMarkupRowColors.keeping(picked, inStoredPalette: preferences.data(forKey: key)), forKey: key)
+            }
+            choose(hex)
+        }
     }
 
     private(set) var isMenuShown = false
@@ -381,33 +398,29 @@ final class PDFShapeSelectionController: NSObject, UIGestureRecognizerDelegate, 
 }
 
 /// The menu of a selected shape on the iPad: Border, Fill (a rectangle's or an oval's) and Line Width, each
-/// ticking the shape's own, then Delete Shape. The colours are those of the Mac's markup row.
+/// ticking the shape's own, then Delete Shape. The colours are those of the Mac's markup row, then Other Color… for any
+/// colour, as the Mac's row has.
 @MainActor
 enum PDFShapeMenu {
+    /// - Parameter pickOtherColor: Opens the system colour picker titled as given, on a hex, handing back the hex picked.
     static func menu(for shape: PDFShape, storedPalette: Data?, restyle: @escaping @MainActor (PDFMarkupShapeStyle) -> Void,
-                     delete: @escaping @MainActor () -> Void) -> UIMenu {
+                     delete: @escaping @MainActor () -> Void,
+                     pickOtherColor: @escaping @MainActor (_ title: String, _ startingHex: String, _ choose: @escaping (String) -> Void) -> Void) -> UIMenu {
         let current = PDFMarkupShapeStyle(shape: shape)
         func restyled(_ change: (inout PDFMarkupShapeStyle) -> Void) -> PDFMarkupShapeStyle {
             var style = current
             change(&style)
             return style
         }
-        let border = PDFMarkupRowColors.choices(storedPalette: storedPalette, including: shape.borderColor).map { name, color in
-            UIAction(title: name, image: swatch(color), state: color == shape.borderColor ? .on : .off) { _ in
-                restyle(restyled { style in style.borderColor = color })
-            }
-        }
-        var children: [UIMenuElement] = [UIMenu(title: "Border", image: UIImage(systemName: "square"), children: border)]
+        var children: [UIMenuElement] = [
+            colorMenu("Border", symbol: "square", chosen: shape.borderColor, storedPalette: storedPalette, pickerTitle: "Border Color",
+                      pickOtherColor: pickOtherColor) { color in restyle(restyled { style in style.borderColor = color ?? shape.borderColor }) }
+        ]
         if !shape.kind.isSegment {
-            let noFill = UIAction(title: "No Fill", image: UIImage(systemName: "circle.slash"), state: shape.fillColor == nil ? .on : .off) { _ in
-                restyle(restyled { style in style.fillColor = nil })
-            }
-            let fills = PDFMarkupRowColors.choices(storedPalette: storedPalette, including: shape.fillColor).map { name, color in
-                UIAction(title: name, image: swatch(color), state: color == shape.fillColor ? .on : .off) { _ in
-                    restyle(restyled { style in style.fillColor = color })
-                }
-            }
-            children.append(UIMenu(title: "Fill", image: UIImage(systemName: "square.fill"), children: [noFill] + fills))
+            children.append(colorMenu("Fill", symbol: "square.fill", chosen: shape.fillColor, storedPalette: storedPalette, pickerTitle: "Fill Color",
+                                      offersNone: true, startingColor: shape.borderColor, pickOtherColor: pickOtherColor) { color in
+                restyle(restyled { style in style.fillColor = color })
+            })
         }
         let widths = PDFMarkupInkWidth.allCases.map { width in
             UIAction(title: width.title, state: width == current.width ? .on : .off) { _ in restyle(restyled { style in style.width = width }) }
@@ -415,6 +428,26 @@ enum PDFShapeMenu {
         children.append(UIMenu(title: "Line Width", image: UIImage(systemName: "lineweight"), children: widths))
         children.append(UIAction(title: "Delete Shape", image: UIImage(systemName: "trash"), attributes: .destructive) { _ in delete() })
         return UIMenu(children: children)
+    }
+
+    /// A Border or Fill submenu: No Fill where offered, black and the favorite colors with the chosen one ticked, then
+    /// Other Color… for any colour; `choose` takes the colour, nil for No Fill.
+    private static func colorMenu(_ title: String, symbol: String, chosen: PDFTextColor?, storedPalette: Data?, pickerTitle: String,
+                                  offersNone: Bool = false, startingColor: PDFTextColor? = nil,
+                                  pickOtherColor: @escaping @MainActor (_ title: String, _ startingHex: String, _ choose: @escaping (String) -> Void) -> Void,
+                                  choose: @escaping @MainActor (PDFTextColor?) -> Void) -> UIMenu {
+        let none = UIAction(title: "No Fill", image: UIImage(systemName: "circle.slash"), state: chosen == nil ? .on : .off) { _ in choose(nil) }
+        let presets = PDFMarkupRowColors.choices(storedPalette: storedPalette, including: chosen).map { name, color in
+            UIAction(title: name, image: swatch(color), state: color == chosen ? .on : .off) { _ in choose(color) }
+        }
+        let startingHex = (chosen ?? startingColor ?? .black).hex
+        let other = UIAction(title: "Other Color…", image: UIImage(systemName: "paintpalette")) { _ in
+            pickOtherColor(pickerTitle, startingHex) { hex in
+                if let picked = PDFTextColor(hex: hex) { choose(picked) }
+            }
+        }
+        return UIMenu(title: title, image: UIImage(systemName: symbol),
+                      children: (offersNone ? [none] : []) + presets + [UIMenu(options: .displayInline, children: [other])])
     }
 
     private static func swatch(_ color: PDFTextColor) -> UIImage? {

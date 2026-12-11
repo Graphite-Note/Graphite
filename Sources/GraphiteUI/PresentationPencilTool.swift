@@ -2,12 +2,13 @@
  * File: PresentationPencilTool.swift
  * ----------------------------------
  * Layer: UI
- * Description: What Apple Pencil does on a presented slide, the laser or ink that fades, and the ink's colours,
- *              kept on the device; and the mapping of a point between a screen's slide and the slide's canvas.
+ * Description: What Apple Pencil does on a presented slide, the laser or ink that fades, and the ink's colours (four,
+ *              or any colour), kept on the device; and the mapping of a point between a screen's slide and the
+ *              slide's canvas.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -44,11 +45,39 @@ enum PresentationPencilTool: String, CaseIterable, Identifiable {
     }
 }
 
-/// The colours fading ink is written in: ones that read on light and dark slides alike.
-enum PresentationInkColor: String, CaseIterable, Identifiable {
+/// The colours fading ink is written in: four that read on light and dark slides alike, or any colour picked with the
+/// system's colour picker (asked 2026-12-11), kept on the device as its name or its `#rrggbb`.
+enum PresentationInkColor: Hashable, Identifiable, RawRepresentable {
     case red, blue, green, orange
+    /// Any colour, as sRGB components from 0 to 1.
+    case custom(red: Double, green: Double, blue: Double)
 
     static let preferenceKey = "GraphitePresentationInkColor"
+
+    /// The colours the menu offers, in its order.
+    static let presets: [PresentationInkColor] = [.red, .blue, .green, .orange]
+
+    /// A name of the offered colours, or any colour written `#rrggbb`; nil for anything else.
+    init?(rawValue: String) {
+        if let preset = Self.presets.first(where: { preset in preset.rawValue == rawValue }) {
+            self = preset
+        } else if rawValue.hasPrefix("#"), let canonicalHex = TextColorMarkup.canonicalHex(rawValue), canonicalHex.count == 7,
+                  let packed = UInt32(canonicalHex.dropFirst(), radix: 16) {
+            self = .custom(red: Double(packed >> 16 & 0xFF) / 255, green: Double(packed >> 8 & 0xFF) / 255, blue: Double(packed & 0xFF) / 255)
+        } else {
+            return nil
+        }
+    }
+
+    var rawValue: String {
+        switch self {
+        case .red: "red"
+        case .blue: "blue"
+        case .green: "green"
+        case .orange: "orange"
+        case .custom: hex
+        }
+    }
 
     var id: String { rawValue }
 
@@ -58,6 +87,7 @@ enum PresentationInkColor: String, CaseIterable, Identifiable {
         case .blue: "Blue"
         case .green: "Green"
         case .orange: "Orange"
+        case .custom: "Color \(hex)"
         }
     }
 
@@ -68,7 +98,14 @@ enum PresentationInkColor: String, CaseIterable, Identifiable {
         case .blue: (0.16, 0.45, 0.95)
         case .green: (0.18, 0.7, 0.33)
         case .orange: (0.98, 0.58, 0.1)
+        case .custom(let red, let green, let blue): (red, green, blue)
         }
+    }
+
+    /// `#rrggbb` in lowercase.
+    var hex: String {
+        func byte(_ component: Double) -> Int { Int((min(max(component, 0), 1) * 255).rounded()) }
+        return String(format: "#%02x%02x%02x", byte(components.red), byte(components.green), byte(components.blue))
     }
 
     var color: Color { Color(red: components.red, green: components.green, blue: components.blue) }
