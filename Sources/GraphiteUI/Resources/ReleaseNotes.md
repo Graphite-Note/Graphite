@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-11 18:42
+
+- Added: Other Color… and a rainbow swatch wherever a colour is chosen, for any colour, which then joins your favourite colours.
+- Changed: The canvas's colour popover lists your favourite colours and no longer needs Apply.
+
 ### 2026-12-11 17:30
 
 - Fixed [iPad, iPhone]: A file or folder dragged onto a folder of the file list moves into it. The folder is marked while the drag is over it.
