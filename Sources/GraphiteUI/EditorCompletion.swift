@@ -6,8 +6,8 @@
  *              ranked by how often and how lately each was chosen; the popup that lists them is `CompletionPopup.swift`.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 01/12/2026
+ * Version: 0.8
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -35,6 +35,8 @@ struct CompletionItem: Identifiable {
     /// What choosing the item counts under for ranking later suggestions (`SuggestionRanking`):
     /// a note's or a tag's key; nil for suggestions ranked as typed only.
     var frecencyKey: String?
+    /// The file of a picture suggested for a link, whose thumbnail the row shows instead of `systemImage`.
+    var pictureLocation: URL?
 }
 
 /// The suggestions shown at the cursor, as Obsidian shows them while typing `[[` or `#`.
@@ -259,7 +261,7 @@ struct CompletionProvider {
                 let choice = LinkChoice(wikilinkTarget: target, markdownPath: DocumentKind(path: path) == .markdown ? target + ".md" : target,
                                         fragment: nil, label: path.stem, alias: alias)
                 return [Self.linkEdit(query: currentQuery, choice: choice, usesWikilinks: workspace.vaultSettings.usesWikilinks)]
-            }.withFrecencyKey(SuggestionRanking.linkKey(path.rawValue))
+            }.withFrecencyKey(SuggestionRanking.linkKey(path.rawValue)).withPictureLocation(path.pictureLocation(in: workspace.folderAccess?.root))
         }
     }
 
@@ -400,6 +402,12 @@ extension CompletionItem {
     func withFrecencyKey(_ key: String) -> CompletionItem {
         var item = self
         item.frecencyKey = key
+        return item
+    }
+
+    func withPictureLocation(_ location: URL?) -> CompletionItem {
+        var item = self
+        item.pictureLocation = location
         return item
     }
 }

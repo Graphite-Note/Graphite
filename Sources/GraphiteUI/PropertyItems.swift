@@ -5,8 +5,8 @@
  * Description: The items of a list property as chips and links, and the layout that wraps them like words.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.3
- * Date: 09/12/2026
+ * Version: 0.4
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -115,22 +115,64 @@ struct PropertyItems: View {
     }
 }
 
-/// A `[[link]]` in a property, underlined in the accent color like links in the note.
+/// A `[[link]]` in a property, underlined in the accent color like links in the note, after a small picture of the
+/// picture it names.
 struct PropertyLink: View {
     let item: String
     let follow: ((String, Bool) -> Void)?
+    /// Finds the file of the picture a link target names, shown small before the link; nil where links are not resolved.
+    var findPicture: (@MainActor (_ linkTarget: String) async -> URL?)? = nil
+    /// Where a tap opens the link's menu (iPhone, iPad): opening it, changing it, editing its text. Nil where a click
+    /// follows the link and the row's own menu edits it (the Mac), and for a value that cannot be edited.
+    var editing: PropertyLinkEditing? = nil
+    @State private var pictureLocation: URL?
 
     var body: some View {
-        let label = PropertyItems.linkLabel(in: item)
-        if let follow, let target = PropertyItems.linkTarget(in: item) {
-            Button { follow(target, true) } label: {
-                Text(label).underline().foregroundStyle(.tint).multilineTextAlignment(.leading)
-            }
-            .buttonStyle(.plain)
-        } else {
-            Text(label).underline().foregroundStyle(.tint)
+        linkView.task(id: item) {
+            guard let findPicture, let target = PropertyItems.linkTarget(in: item) else { pictureLocation = nil; return }
+            pictureLocation = await findPicture(target)
         }
     }
+
+    @ViewBuilder private var linkView: some View {
+        let label = PropertyItems.linkLabel(in: item)
+        let target = PropertyItems.linkTarget(in: item)
+        if let editing {
+            // Asked for 2026-12-11: changing a link's value "is not really straightforward … I had to go into source
+            // mode to do it". A tap followed the link, and nothing on the phone edited it.
+            Menu {
+                if let follow, let target {
+                    Button("Open \u{201C}\(label)\u{201D}", systemImage: "arrow.up.forward.square") { follow(target, true) }
+                }
+                Button("Change Link", systemImage: "link", action: editing.change)
+                Button("Edit Text", systemImage: "character.cursor.ibeam", action: editing.editText)
+            } label: {
+                content(label)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens, changes or edits the link")
+        } else if let follow, let target {
+            Button { follow(target, true) } label: { content(label) }
+                .buttonStyle(.plain)
+        } else {
+            content(label)
+        }
+    }
+
+    private func content(_ label: String) -> some View {
+        HStack(spacing: 8) {
+            if let pictureLocation { VaultPictureThumbnail(location: pictureLocation, size: CGSize(width: 32, height: 32)) }
+            Text(label).underline().foregroundStyle(.tint).multilineTextAlignment(.leading)
+        }
+    }
+}
+
+/// What a link's menu does besides opening it: `change` lists the notes and pictures to link to instead, `editText`
+/// edits the written `[[…]]`.
+struct PropertyLinkEditing {
+    let change: () -> Void
+    let editText: () -> Void
 }
 
 /// Places its views left to right like words, starting a new row when the next one does

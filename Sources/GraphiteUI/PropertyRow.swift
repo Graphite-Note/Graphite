@@ -5,8 +5,8 @@
  * Description: One property of the Properties panel: its type icon, its name and the editor of its value.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.4
- * Date: 04/12/2026
+ * Version: 0.5
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -30,6 +30,8 @@ struct PropertyRow: View {
     @State private var draftText = ""
     @State private var draftListItem = ""
     @State private var isEditingLinkText = false
+    /// The value a link had when Change Link was chosen, written back if the field is left without a new link.
+    @State private var linkTextBeforeChanging: String?
     /// On the phone, the field for a list's next item shows after + is tapped, and stays for the item after it.
     @State private var isAddingListItem = false
     /// Set by Return in the list's field, so the field takes the keyboard again for the next item.
@@ -91,9 +93,7 @@ struct PropertyRow: View {
                         }
                     }
                 }
-                if case .text(let text) = property.value, PropertyItems.linkTarget(in: text) != nil {
-                    Button("Edit Link", systemImage: "pencil") { isEditingLinkText = true; isTextFocused = true }
-                }
+                linkMenuButtons
                 Button("Remove Property", systemImage: "trash", role: .destructive) { remove() }
             }
         }
@@ -221,8 +221,9 @@ struct PropertyRow: View {
                 #endif
                 .onSubmit(commitDraftText)
         case .text(let text) where !isEditingLinkText && PropertyItems.linkTarget(in: text) != nil:
-            // A link reads as a link, as in Obsidian; its menu edits the text.
-            PropertyLink(item: text, follow: follow)
+            // A link reads as a link, as in Obsidian. On the Mac a click follows it and the row's menu changes it; on the
+            // iPhone and the iPad a tap opens its own menu, as the row's long press does not reach it on the phone.
+            PropertyLink(item: text, follow: follow, findPicture: suggestions?.pictureLocation, editing: linkEditing)
         case .text, .empty:
             textField
         }
@@ -292,8 +293,37 @@ struct PropertyRow: View {
             }
     }
 
+    /// The row menu's Change Link and Edit Link, for a link value (the iPad's long press, the Mac's right click).
+    @ViewBuilder private var linkMenuButtons: some View {
+        if case .text(let text) = property.value, PropertyItems.linkTarget(in: text) != nil {
+            Button("Change Link", systemImage: "link", action: beginChangingLink)
+            Button("Edit Link", systemImage: "pencil") { isEditingLinkText = true; isTextFocused = true }
+        }
+    }
+
+    /// The link's menu where a tap opens it; nil on the Mac and for a value that cannot be edited.
+    private var linkEditing: PropertyLinkEditing? {
+        #if canImport(UIKit)
+        guard isEditable else { return nil }
+        return PropertyLinkEditing(change: beginChangingLink) { isEditingLinkText = true; isTextFocused = true }
+        #else
+        return nil
+        #endif
+    }
+
+    /// Opens the field on `[[` and the link's target, so the notes and pictures to link to are listed at once with the
+    /// present one among them. Left without choosing, the link stays as it was.
+    private func beginChangingLink() {
+        guard case .text(let text) = property.value, let target = PropertyItems.linkTarget(in: text) else { return }
+        linkTextBeforeChanging = text
+        draftText = PropertyLinkTyping.startingText + target
+        isEditingLinkText = true
+        isTextFocused = true
+    }
+
     private func chooseSuggestedText(_ suggestion: PropertySuggestions.Suggestion) {
         valueSuggestions.clear()
+        linkTextBeforeChanging = nil
         let chosen = PropertyLinkTyping.openLink(in: draftText).map { link in PropertyLinkTyping.completed(prefix: link.prefix, target: suggestion.text) }
             ?? suggestion.text
         draftText = chosen
@@ -311,28 +341,10 @@ struct PropertyRow: View {
     }
 
     private func commitDraftText() {
-        let trimmedText = draftText.trimmingCharacters(in: .whitespaces)
-        switch property.value {
-        case .number:
-            // An empty field clears the value. Text that is not a finite number is not
-            // saved, so the field shows the stored number again rather than unsaved text.
-            if trimmedText.isEmpty { commit(.empty); return }
-            guard let number = PropertyNumberText.number(from: trimmedText) else { draftText = property.value.displayText; return }
-            if .number(number) != property.value { commit(.number(number)) } else { draftText = property.value.displayText }
-        case .text, .empty:
-            // A link started (`[[`) and left without a note writes nothing.
-            let writtenText = PropertyLinkTyping.writtenText(ofDraft: draftText)
-            let newValue: PropertyValue = writtenText.isEmpty ? .empty : .text(writtenText)
-            if newValue != property.value { commit(newValue) }
-        case .date, .dateTime:
-            // Only a date the picker cannot show, such as `2026-02-30`, is edited as text.
-            guard trimmedText != property.value.displayText else { return }
-            if trimmedText.isEmpty { commit(.empty) }
-            else if let parsedDate = PropertyDateText.parse(trimmedText) { commit(parsedDate.hasTime ? .dateTime(trimmedText) : .date(trimmedText)) }
-            else { commit(.text(trimmedText)) }
-        default:
-            break
-        }
+        let outcome = PropertyDraftCommit.outcome(of: draftText, for: property.value, linkBeforeChanging: linkTextBeforeChanging)
+        linkTextBeforeChanging = nil
+        if let shownText = outcome.shownText { draftText = shownText }
+        if let newValue = outcome.newValue { commit(newValue) }
     }
 
     /// Leaving the field keeps a typed item, as leaving a text field does.
@@ -346,11 +358,7 @@ struct PropertyRow: View {
     @ViewBuilder private func dateEditor(_ dateText: String, includesTime: Bool) -> some View {
         if let parsedDate = PropertyDateText.parse(dateText) {
             DatePicker(property.key, selection: Binding(get: { parsedDate.date }, set: { pickedDate in
-                // The value keeps its written form (a space or `T`, seconds) and the part
-                // of the time the picker does not show.
-                let committedDate = PropertyDateText.combining(pickedDate: pickedDate, original: parsedDate.date, pickerShowsTime: includesTime)
-                let committedText = PropertyDateText.text(for: committedDate, pattern: parsedDate.pattern)
-                commit(includesTime ? .dateTime(committedText) : .date(committedText))
+                commit(PropertyDraftCommit.value(picking: pickedDate, over: parsedDate, includesTime: includesTime))
             }), displayedComponents: includesTime ? [.date, .hourAndMinute] : [.date])
             .labelsHidden().disabled(!isEditable)
         } else {

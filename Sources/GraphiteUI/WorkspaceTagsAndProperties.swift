@@ -5,8 +5,8 @@
  * Description: The vault's tags and properties for the sidebar lists, and searching for one.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 09/12/2026
+ * Version: 0.8
+ * Date: 11/12/2026
  */
 
 import Foundation
@@ -75,12 +75,13 @@ extension WorkspaceModel {
             guard let self, !query.isEmpty else { return [] }
             let matches = (try? await self.index?.quickSwitcherMatches(for: query, limit: limit)) ?? [] // No answer, no notes.
             let settings = self.vaultSettings
+            let root = self.folderAccess?.root
             return matches.map { match in
                 let name = VaultIndex.switcherName(match.path)
                 let isNameUnique = matches.filter { other in VaultIndex.switcherName(other.path) == name }.count == 1
                 let target = notePath.map { from in LinkCompletion.linkTarget(for: match.path, from: from, settings: settings, isNameUnique: isNameUnique) }
                     ?? (isNameUnique ? name : (DocumentKind(path: match.path) == .markdown ? String(match.path.rawValue.dropLast(3)) : match.path.rawValue))
-                return (target, match.alias ?? name, DocumentKind(path: match.path).systemImage)
+                return (target, match.alias ?? name, DocumentKind(path: match.path).systemImage, match.path.pictureLocation(in: root))
             }
         }
         return suggestions
@@ -95,6 +96,10 @@ extension WorkspaceModel {
         var lookup = PropertySuggestionLookup(suggestions: propertySuggestions(linkingFrom: notePath))
         lookup.choices = propertyChoiceAccess
         lookup.setVaultType = { [weak self] key, type in Task { await self?.setPropertyTypeInEveryNote(type, forKey: key, shownIn: notePath) } }
+        lookup.pictureLocation = { [weak self] linkTarget in
+            guard let self, let path = await self.resolveLink(linkTarget, from: notePath) else { return nil }
+            return path.pictureLocation(in: self.folderAccess?.root)
+        }
         return lookup
     }
 

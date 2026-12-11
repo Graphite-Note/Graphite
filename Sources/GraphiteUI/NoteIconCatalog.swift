@@ -6,8 +6,8 @@
  *              core plugin is on, for the file list, tabs, the quick switcher, links and Library mode.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 28/11/2026
+ * Version: 0.3
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -137,6 +137,8 @@ struct PageLookLayer: ViewModifier {
         let currentSource = source()
         content
             .environment(\.noteIcons, catalog)
+            // Where pictures are read for their thumbnails (`VaultPictureThumbnail`), whether the plugin is on or not.
+            .environment(\.vaultRoot, currentSource.root)
             .environment(\.drawsCalloutLayouts, isEnabled)
             .task(id: "\(isEnabled)|\(currentSource.reloadKey)") {
                 guard isEnabled else { catalog = nil; return }

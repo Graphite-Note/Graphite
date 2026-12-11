@@ -6,8 +6,8 @@
  *              editor's suggestion list draws them, chosen by a tap or with the arrows, Return or Tab; Escape closes them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -84,7 +84,11 @@ struct PropertySuggestionList: View {
                 ForEach(Array(state.suggestions.enumerated()), id: \.element.id) { offset, suggestion in
                     Button { choose(suggestion) } label: {
                         HStack(spacing: 8) {
-                            Image(systemName: suggestion.systemImage).foregroundStyle(.secondary).frame(width: 18)
+                            if let pictureLocation = suggestion.pictureLocation {
+                                VaultPictureThumbnail(location: pictureLocation, size: CGSize(width: 26, height: 26))
+                            } else {
+                                Image(systemName: suggestion.systemImage).foregroundStyle(.secondary).frame(width: 18)
+                            }
                             Text(highlighted(suggestion.shownTitle)).lineLimit(1)
                             Spacer(minLength: 8)
                             Text(suggestion.countText).font(.caption).foregroundStyle(.secondary)
@@ -140,6 +144,12 @@ enum PropertyLinkTyping {
     /// What a value's field writes: nothing for a link started and never written (`[[` alone), else the text typed.
     static func writtenText(ofDraft draft: String) -> String {
         draft.trimmingCharacters(in: .whitespaces) == startingText ? "" : draft
+    }
+
+    /// What leaving the field writes while the link `before` was being changed (Change Link): `before` again while the
+    /// new link is unfinished, its `[[` still open, else what was typed.
+    static func textAfterChanging(_ before: String, draft: String) -> String {
+        openLink(in: draft) != nil ? before : draft
     }
 
     /// The value once a note is chosen: its link closed, as Obsidian writes a link in a property.

@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-11 01:40
+
+- Added: A picture shows itself where it is chosen: in the suggestions after [[ and ![[, in a property's suggestions, in a property that links to it, in Picture from Vault and in the cover's row.
+- Added [iPad, iPhone]: A tap on a property's link opens Open, Change Link and Edit Text, so a property's link is changed without Source mode.
+- Added [Mac]: A property's link has Change Link in its right-click menu, listing the notes and pictures to link to instead.
+
 ### 2026-12-11 00:30
 
 - Fixed [iPhone]: A note with an icon of its own lines up with the notes around it in the file list: its icon takes the place of the page symbol, and its name starts where theirs do.

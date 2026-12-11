@@ -6,8 +6,8 @@
  *              pane, as wide as the phone's screen on an iPhone, and how it springs in and out.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -136,9 +136,14 @@ struct CompletionPopup: View {
         HStack(spacing: 10) {
             // On a phone the icon takes its own width, which at the largest text sizes is more than 18 points: a fixed slot
             // let it run over the name.
-            Image(systemName: item.systemImage).foregroundStyle(Self.secondaryColor)
-                .frame(width: isPhone ? nil : 18)
-                .frame(minWidth: isPhone ? 18 : nil)
+            if let pictureLocation = item.pictureLocation {
+                // A picture shows itself, so the one to link or embed is seen before it is chosen.
+                VaultPictureThumbnail(location: pictureLocation, size: CGSize(width: 30, height: 30))
+            } else {
+                Image(systemName: item.systemImage).foregroundStyle(Self.secondaryColor)
+                    .frame(width: isPhone ? nil : 18)
+                    .frame(minWidth: isPhone ? 18 : nil)
+            }
             VStack(alignment: .leading, spacing: 1) {
                 Text(Self.highlightedTitle(item.title, highlights: item.titleHighlights, accent: accent)).lineLimit(1).foregroundStyle(Color.primary)
                 if let subtitle = item.subtitle {

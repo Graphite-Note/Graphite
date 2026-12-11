@@ -7,8 +7,8 @@
  *              the cover; whether the row is calm, open for editing or showing its grip.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 02/12/2026
+ * Version: 0.3
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -192,12 +192,14 @@ enum PropertyDateChipText {
 struct PropertyPageLookValue: View {
     private enum Shown {
         case icon(NoteIcon)
-        case cover(name: String)
+        /// The cover's name, and its vault path for its thumbnail (nil for a picture of the web).
+        case cover(name: String, vaultPath: VaultPath?)
     }
 
     private let shown: Shown
     private let actions: NoteAdditionActions
     private let remove: () -> Void
+    @Environment(\.vaultRoot) private var vaultRoot
 
     /// Nil for any other property, and for an icon or cover Graphite cannot read, which stays a text row to fix.
     init?(property: NoteProperty, actions: NoteAdditionActions, remove: @escaping () -> Void) {
@@ -206,8 +208,9 @@ struct PropertyPageLookValue: View {
             shown = .icon(icon)
         } else if key == NoteBanner.propertyKey, let banner = NoteBanner(properties: [property]) {
             switch banner.source {
-            case .vaultFile(let linkTarget): shown = .cover(name: (linkTarget as NSString).lastPathComponent)
-            case .webAddress(let address): shown = .cover(name: address.host() ?? address.absoluteString)
+            case .vaultFile(let linkTarget):
+                shown = .cover(name: (linkTarget as NSString).lastPathComponent, vaultPath: try? VaultPath(linkTarget)) // Not a path: the symbol.
+            case .webAddress(let address): shown = .cover(name: address.host() ?? address.absoluteString, vaultPath: nil)
             }
         } else {
             return nil
@@ -240,8 +243,15 @@ struct PropertyPageLookValue: View {
         switch shown {
         case .icon(let icon):
             NoteIconImage(icon: icon, pointSize: 26).frame(width: 30, height: 30).accessibilityLabel("Emoji")
-        case .cover(let name):
-            Label(name, systemImage: "photo").lineLimit(1).truncationMode(.middle).accessibilityLabel("Cover, \(name)")
+        case .cover(let name, let vaultPath):
+            // The cover itself, small, rather than a photo symbol (2026-12-11).
+            Label {
+                Text(name).lineLimit(1).truncationMode(.middle)
+            } icon: {
+                VaultPictureThumbnail(location: vaultPath?.pictureLocation(in: vaultRoot), size: CGSize(width: 48, height: 30))
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Cover, \(name)")
         }
     }
 }

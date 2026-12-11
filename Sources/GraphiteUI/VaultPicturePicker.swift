@@ -5,8 +5,8 @@
  * Description: The sheet that picks a picture from the vault.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 01/11/2026
+ * Version: 0.3
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -25,6 +25,7 @@ struct VaultPicturePicker: View {
     let findPictures: (String) async -> [VaultPath]
     let choose: (VaultPath) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.vaultRoot) private var vaultRoot
     @State private var query = ""
     @State private var paths: [VaultPath] = []
     /// The text `paths` were found for, so a query whose answer has not come is not shown as one that found nothing.
@@ -57,7 +58,7 @@ struct VaultPicturePicker: View {
                             Text(path.name)
                             if !path.parent.rawValue.isEmpty { Text(path.parent.rawValue).font(.caption).foregroundStyle(.secondary) }
                         }
-                    } icon: { Image(systemName: "photo") }
+                    } icon: { VaultPictureThumbnail(location: path.pictureLocation(in: vaultRoot), size: CGSize(width: 40, height: 40)) }
                 }
             }
             .overlay {

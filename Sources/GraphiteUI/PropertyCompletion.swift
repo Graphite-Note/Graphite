@@ -6,8 +6,8 @@
  *              in the editor's suggestion list, and the same suggestions for the Properties panel's fields.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 28/11/2026
+ * Version: 0.3
+ * Date: 11/12/2026
  */
 
 import SwiftUI
@@ -24,7 +24,9 @@ struct PropertySuggestions {
     /// The vault's property names with their types, kept until the index changes (`WorkspaceModel.propertySuggestions`).
     let vaultNames: @MainActor () async -> [PropertySummary]
     /// The vault's notes matching a query, as the quick switcher finds them, each with the link target that names it.
-    var vaultNotes: @MainActor (_ query: String, _ limit: Int) async -> [(target: String, title: String, systemImage: String)] = { _, _ in [] }
+    var vaultNotes: @MainActor (_ query: String, _ limit: Int) async -> [VaultNoteSuggestion] = { _, _ in [] }
+    /// A note or file offered for a link: the target that names it, its title, its symbol, and its file for a picture.
+    typealias VaultNoteSuggestion = (target: String, title: String, systemImage: String, pictureLocation: URL?)
     /// Suggestions listed at most.
     static let maximumCount = 40
 
@@ -35,6 +37,8 @@ struct PropertySuggestions {
         let systemImage: String
         /// What the row shows when it is not the written text: a note's name for a link's target.
         var title: String? = nil
+        /// The file of a picture offered for a link, whose thumbnail the row shows instead of `systemImage`.
+        var pictureLocation: URL? = nil
         var id: String { text }
         var shownTitle: String { title ?? text }
         /// How many notes use it; a note offered for a link has no count.
@@ -63,7 +67,8 @@ struct PropertySuggestions {
 
     /// The notes a `[[` link typed in a value can name: the suggestion's text is the link's target, without brackets.
     func notes(matching query: String) async -> [Suggestion] {
-        await vaultNotes(query, Self.maximumCount).map { note in Suggestion(text: note.target, fileCount: 0, systemImage: note.systemImage, title: note.title) }
+        await vaultNotes(query, Self.maximumCount).map { note in Suggestion(text: note.target, fileCount: 0, systemImage: note.systemImage, title: note.title,
+                                                                         pictureLocation: note.pictureLocation) }
     }
 
     /// The type the vault gives a property's name, for a new property taken from a suggestion.
@@ -140,6 +145,9 @@ struct PropertySuggestionLookup {
     let type: @MainActor (_ name: String) async -> PropertyType?
     /// The notes a `[[` link typed in a value can name.
     var notes: @MainActor (_ query: String) async -> [PropertySuggestions.Suggestion] = { _ in [] }
+    /// The file of the picture a link value names, for its thumbnail; nil for a link to anything else, or where links
+    /// are not resolved.
+    var pictureLocation: (@MainActor (_ linkTarget: String) async -> URL?)? = nil
     /// The vault's Select and Status choices; nil where none are kept.
     var choices: PropertyChoiceAccess? = nil
     /// Gives a property's name a type in every note (`.obsidian/types.json`); nil where types are not written.
