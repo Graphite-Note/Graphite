@@ -1,3 +1,15 @@
+/**
+ * File: WorkspaceAppearance.swift
+ * -------------------------------
+ * Layer: UI
+ * Description: The vault's Obsidian appearance settings (fonts, font size and accent), read from and written to
+ *              .obsidian/appearance.json, and whether the text size keys are offered.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 12/12/2026
+ */
+
 import Foundation
 import GraphiteCore
 
@@ -127,4 +139,13 @@ extension WorkspaceModel {
     /// Whether quick adjustment is on and a vault is open, so pinching and ⌘+, ⌘– and ⌘0
     /// change the font size.
     var adjustsNoteFontSizeQuickly: Bool { store != nil && vaultAppearance.adjustsFontSizeQuickly }
+    /// Whether ⌘+, ⌘– and ⌘0 change the notes' text size: always on the Mac, where they are the only way (no pinch or
+    /// Control-scroll, 2026-12-12); with Quick Font Size Adjustment on an iPad's keyboard.
+    var offersTextSizeKeys: Bool {
+        #if os(macOS)
+        store != nil
+        #else
+        adjustsNoteFontSizeQuickly
+        #endif
+    }
 }

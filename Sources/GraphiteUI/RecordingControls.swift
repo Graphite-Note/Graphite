@@ -1,3 +1,15 @@
+/**
+ * File: RecordingControls.swift
+ * -----------------------------
+ * Layer: UI
+ * Description: The recording control in the window's toolbar: starts an audio or a video recording, then shows its
+ *              time with every action in one menu.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 12/12/2026
+ */
+
 import SwiftUI
 import AVFoundation
 import GraphiteCore
@@ -27,6 +39,8 @@ struct RecordingControl: View {
         if controller.canStartRecording && controller.message == nil {
             Menu("Record Lecture", systemImage: "mic") { startItems }
                 .help("Record Lecture", command: .startRecording)
+                // No ▾ beside the symbol: a menu in the Mac toolbar drew one, five arrows in one bar (2026-12-12).
+                .menuIndicator(.hidden)
                 .accessibilityIdentifier("recordLecture")
         } else {
             // One menu, not a row of buttons: a toolbar gives a custom view one narrow slot,

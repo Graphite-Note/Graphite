@@ -1,0 +1,46 @@
+/**
+ * File: MacTextSizeKeysTests.swift
+ * --------------------------------
+ * Layer: Tests
+ * Description: On the Mac, ⌘+, ⌘– and ⌘0 change the notes' text size in every vault, with Quick Font Size Adjustment on
+ *              or off, and are the only way: no pinch or Control-scroll.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 12/12/2026
+ */
+
+#if os(macOS)
+import XCTest
+import GraphiteCore
+@testable import GraphiteUI
+import GraphiteTestSupport
+
+/// Seen 2026-12-12: a trackpad pinch or a Control-scroll over a note changed its size while reading, and ⌘+ and ⌘– did
+/// nothing in a vault where Quick Font Size Adjustment was off, Obsidian's default.
+@MainActor
+final class MacTextSizeKeysTests: XCTestCase {
+    func testTheKeysChangeTheSizeWithQuickAdjustmentOff() async throws {
+        let vault = try TemporaryVault.make(prefix: "MacTextSizeKeys", for: self).root
+        try Data("# Note\n".utf8).write(to: vault.appendingPathComponent("Note.md"))
+        let device = try IsolatedWorkspaceDevice.make(for: self)
+        let workspace = device.makeWorkspace()
+        XCTAssertFalse(workspace.offersTextSizeKeys, "No vault, no size to change.")
+        try await workspace.openFolderAsVault(vault)
+        XCTAssertFalse(workspace.vaultAppearance.adjustsFontSizeQuickly, "Obsidian's default.")
+        XCTAssertTrue(workspace.offersTextSizeKeys, "⌘+, ⌘– and ⌘0 are in the View menu.")
+
+        let before = workspace.noteBaseFontSize
+        workspace.adjustNoteBaseFontSize(bySteps: 1)
+        XCTAssertEqual(workspace.noteBaseFontSize, before + 1)
+        workspace.resetNoteBaseFontSize()
+        XCTAssertEqual(workspace.noteBaseFontSize, before)
+    }
+
+    func testSettingsTellTheMacsKeysAndNoPinch() {
+        let summary = SettingsDevice.mac.quickFontSizeAdjustmentSummary
+        XCTAssertTrue(summary.contains("⌘+") && summary.contains("⌘0"))
+        XCTAssertFalse(summary.localizedCaseInsensitiveContains("pinch") || summary.contains("Control"))
+    }
+}
+#endif

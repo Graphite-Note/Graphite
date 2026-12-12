@@ -6,8 +6,8 @@
  *              and map.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.11
- * Date: 10/12/2026
+ * Version: 0.12
+ * Date: 12/12/2026
  */
 
 import SwiftUI
@@ -39,6 +39,9 @@ struct NoteLinksInspector: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var outline: [OutlineHeading] = []
+    /// The note whose outline, links, tags and footnotes are read: until they are, the panels say nothing rather than
+    /// "No headings", which showed for a moment at every note opened.
+    @State private var notePartsReadPath: VaultPath?
 
     struct OutlineHeading: Identifiable, Sendable {
         let id: Int
@@ -62,6 +65,7 @@ struct NoteLinksInspector: View {
             outgoing = parts.outgoing; tags = parts.tags
             footnotes = parts.footnotes
             outline = parts.outline
+            notePartsReadPath = path
         } catch is CancellationError {
         } catch { workspace.errorMessage.report(error) }
     }
@@ -124,6 +128,12 @@ struct NoteLinksInspector: View {
             } else if isPhone {
                 NoteLinksInspectorPhoneTabs(panels: availablePanels, selection: $selectedPanel) { dismiss() }
                 panelBody
+            } else if DocumentToolbarLayout.Toolbar.current == .mac {
+                // The sidebar's row of icons: seven segments ran past the inspector's edge (2026-12-12).
+                SidebarNavigatorBar(tabs: availablePanels.map { panel in
+                    FileListPhoneTab(choice: panel, title: panel.tabTitle, systemImage: panel.plugin.systemImage)
+                }, selection: $selectedPanel, accessibilityName: "Inspector")
+                panelBody
             } else {
                 HStack(spacing: 10) {
                     Picker("Panel", selection: $selectedPanel) {
@@ -170,7 +180,13 @@ struct NoteLinksInspector: View {
         } else if selectedPanel == .map {
             LocalMapPanel(session: session, workspace: workspace)
         } else {
-            List { panelContent }
+            List {
+                panelContent
+                    #if os(macOS)
+                    // No lines between rows, as the Mac's sidebars and Obsidian's outline: the inset list parted every heading.
+                    .listRowSeparator(.hidden)
+                    #endif
+            }
         }
     }
 
@@ -232,12 +248,12 @@ struct NoteLinksInspector: View {
             ForEach(group.matches, id: \.self) { match in
                 HStack(alignment: .top, spacing: 6) {
                     Button { jump { Task { await workspace.open(group.path, at: match) } } } label: {
-                        Text((isPhone ? match.readableExcerpt() : match).highlightedExcerpt(accent: accent))
+                        // Read as text on every platform, as the sidebar's search results (2026-12-12).
+                        Text(match.readableExcerpt().highlightedExcerpt(accent: accent))
                             .interfaceFont(.caption).foregroundStyle(Color.secondary).lineLimit(4)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 7).padding(.vertical, 5)
-                            .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 6))
+                            .matchingLineBackground()
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
@@ -255,21 +271,6 @@ struct NoteLinksInspector: View {
         .padding(.vertical, 2)
     }
 
-    /// Obsidian's "Bookmark heading" from the outline.
-    @ViewBuilder private func headingBookmarkButton(_ heading: OutlineHeading) -> some View {
-        let subpath = "#" + heading.text
-        if !workspace.preferences.isEnabled(.bookmarks) {
-            EmptyView()
-        } else if let bookmark = workspace.bookmarks.fileBookmark(for: session.path, subpath: subpath) {
-            Button("Remove Bookmark", systemImage: "bookmark.slash") { Task { await workspace.removeBookmark(bookmark) } }
-        } else {
-            Button("Bookmark Heading", systemImage: "bookmark") {
-                let bookmark = Bookmark.file(session.path, subpath: subpath)
-                Task { await workspace.updateBookmarks { bookmarks in bookmarks.add(bookmark) } }
-            }
-        }
-    }
-
     /// A link of the note: a web address opens in the browser, as it names no file of the vault; a note's opens it.
     @ViewBuilder private func outgoingLinkRow(_ link: OutgoingLink) -> some View {
         if let location = link.externalLocation {
@@ -281,20 +282,24 @@ struct NoteLinksInspector: View {
         }
     }
 
+    private var notePartsAreRead: Bool { notePartsReadPath == session.path }
+
     @ViewBuilder private var panelContent: some View {
         switch selectedPanel {
         case .outline:
             Section("Outline") {
-                if outline.isEmpty { Text("No headings").foregroundStyle(.secondary) }
+                if outline.isEmpty && notePartsAreRead { Text("No headings").foregroundStyle(.secondary) }
                 ForEach(outline) { heading in
-                    // Headings read as text, as in Obsidian's outline, not as tinted links, and a coloured heading without its tags.
-                    Button { jump { workspace.headingScrollRequest = HeadingScrollRequest(anchor: heading.anchor, occurrence: heading.occurrence) } } label: {
+                    InspectorPlainRow(action: {
+                        jump { workspace.headingScrollRequest = HeadingScrollRequest(anchor: heading.anchor, occurrence: heading.occurrence) }
+                    }) {
+                        // Headings read as text, as in Obsidian's outline, not as tinted links, and a coloured heading without its tags.
                         Text(HTMLColorSpans.textWithoutTags(heading.text)).lineLimit(2)
                             .interfaceFont(.callout, weight: heading.level == 1 ? .semibold : nil)
                             .foregroundStyle(heading.level <= 2 ? .primary : .secondary)
                             .padding(.leading, CGFloat(heading.level - 1) * 14)
                     }
-                    .contextMenu { headingBookmarkButton(heading) }.rowHoverHighlight()
+                    .contextMenu { headingBookmarkButton(heading) }
                 }
             }
         case .backlinks:
@@ -324,12 +329,12 @@ struct NoteLinksInspector: View {
             }
         case .outgoingLinks:
             Section("Outgoing Links") {
-                if outgoing.isEmpty { Text("This note has no links").foregroundStyle(.secondary) }
+                if outgoing.isEmpty && notePartsAreRead { Text("This note has no links").foregroundStyle(.secondary) }
                 ForEach(outgoing, id: \.self) { link in outgoingLinkRow(link).rowHoverHighlight() }
             }
         case .footnotes:
             Section("Footnotes") {
-                if footnotes.isEmpty { Text("No footnotes").foregroundStyle(.secondary) }
+                if footnotes.isEmpty && notePartsAreRead { Text("No footnotes").foregroundStyle(.secondary) }
                 ForEach(footnotes, id: \.note.number) { entry in
                     Button {
                         // Shows the footnote's reference in the note, marked.
@@ -349,14 +354,12 @@ struct NoteLinksInspector: View {
             }
         case .tags:
             Section("Tags") {
-                if tags.isEmpty { Text("No tags").foregroundStyle(.secondary) }
+                if tags.isEmpty && notePartsAreRead { Text("No tags").foregroundStyle(.secondary) }
                 ForEach(tags, id: \.self) { tag in
-                    Button("#" + tag) {
-                        // The results are in the sidebar, which this tap brings forward; on a phone the sheet gives way to it.
-                        workspace.searchForTagAndShowResults(tag)
-                        if horizontalSizeClass == .compact { dismiss() }
+                    // The results are in the sidebar, which this tap brings forward; on a phone the sheet gives way to it.
+                    InspectorPlainRow(action: { workspace.searchForTagAndShowResults(tag); if horizontalSizeClass == .compact { dismiss() } }) {
+                        Text("#" + tag).foregroundStyle(accent)
                     }
-                    .rowHoverHighlight()
                     .contextMenu {
                         TagMenuItems(tag: tag, search: { workspace.searchForTagAndShowResults(tag) },
                                      addToSearch: { workspace.addTagToSearch(tag); workspace.searchResultsRevealRequest += 1 },

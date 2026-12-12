@@ -1,3 +1,15 @@
+/**
+ * File: QuickFontSizeGestures.swift
+ * ---------------------------------
+ * Layer: UI
+ * Description: Obsidian's Quick Font Size Adjustment on the iPad and the iPhone: a pinch over a note changes the
+ *              vault's text size. The Mac changes it with ⌘+, ⌘– and ⌘0 only, so the pinch adds nothing there.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 12/12/2026
+ */
+
 import SwiftUI
 #if canImport(UIKit)
 import UIKit
@@ -7,8 +19,8 @@ import PDFKit
 import AppKit
 #endif
 
-/// Obsidian's "Quick font size adjustment" for one note: what a pinch over the note, or
-/// Control-scrolling on a Mac, reads and changes. Nil where the setting is off.
+/// Obsidian's "Quick font size adjustment" for one note: what a pinch over the note on an iPad
+/// or an iPhone reads and changes. Nil where the setting is off.
 struct QuickFontSizeAdjustment {
     /// The vault's font size now.
     let currentSize: () -> Int
@@ -110,42 +122,6 @@ struct QuickFontSizePinchGesture: UIGestureRecognizerRepresentable {
         recognizer.adjustment = adjustment
     }
 }
-#else
-/// Control-scrolling and trackpad pinches over a note on a Mac, as in Obsidian on a desktop.
-/// Scrolling changes the size by one step at most every half second, as Obsidian does.
-struct QuickFontSizeMacInput {
-    static let scrollStepInterval: TimeInterval = 0.5
-    private var lastScrollStep = Date.distantPast
-    private var progress = QuickFontSizePinchProgress()
-    private var magnification: CGFloat = 0
-
-    /// Handles a scroll event; true when it changed the size and should not scroll.
-    mutating func handleScroll(_ event: NSEvent, adjustment: QuickFontSizeAdjustment?) -> Bool {
-        guard let adjustment, event.modifierFlags.contains(.control), event.scrollingDeltaY != 0 else { return false }
-        let now = Date()
-        if now.timeIntervalSince(lastScrollStep) >= Self.scrollStepInterval {
-            lastScrollStep = now
-            adjustment.setSize(NoteFontSize.clamped(adjustment.currentSize() + (event.scrollingDeltaY > 0 ? 1 : -1)))
-        }
-        return true
-    }
-
-    /// Handles a trackpad pinch; true when it was taken.
-    mutating func handleMagnify(_ event: NSEvent, adjustment: QuickFontSizeAdjustment?) -> Bool {
-        guard let adjustment else { return false }
-        switch event.phase {
-        case .began:
-            magnification = 0
-            progress.begin(at: adjustment.currentSize())
-        case .changed:
-            magnification += event.magnification
-            if let size = progress.size(forScale: 1 + magnification), size != adjustment.currentSize() { adjustment.setSize(size) }
-        default:
-            progress.end()
-        }
-        return true
-    }
-}
 #endif
 
 /// The quick font size pinch over a note shown by SwiftUI, such as the reading view. The
@@ -153,23 +129,14 @@ struct QuickFontSizeMacInput {
 /// the setting on or off never rebuilds the note.
 struct QuickFontSizePinchModifier: ViewModifier {
     let adjustment: QuickFontSizeAdjustment?
-    #if os(macOS)
-    @State private var progress = QuickFontSizePinchProgress()
-    @State private var isPinching = false
-    #endif
 
     func body(content: Content) -> some View {
         #if canImport(UIKit)
         content.gesture(QuickFontSizePinchGesture(adjustment: adjustment))
         #else
-        content.simultaneousGesture(MagnifyGesture()
-            .onChanged { value in
-                guard let adjustment else { return }
-                if !isPinching { isPinching = true; progress.begin(at: adjustment.currentSize()) }
-                if let size = progress.size(forScale: value.magnification), size != adjustment.currentSize() { adjustment.setSize(size) }
-            }
-            .onEnded { _ in isPinching = false; progress.end() },
-            including: adjustment == nil ? .subviews : .all)
+        // The Mac changes the size with ⌘+, ⌘– and ⌘0 only, as Notes and Obsidian do: a pinch on the trackpad or
+        // Control-scrolling over a note changed it by accident while reading (2026-12-12).
+        content
         #endif
     }
 }

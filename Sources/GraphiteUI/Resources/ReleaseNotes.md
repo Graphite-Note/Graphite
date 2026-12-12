@@ -2,11 +2,22 @@
 
 ## 1.0.3
 
+### 2026-12-12 13:48
+
+- Changed [Mac]: The sidebar's panels are a row of icons across its top, as in Xcode, with ••• at the row's end, in line with the Filter field. The inspector's panels are the same row, which no longer runs past its edge.
+- Changed [Mac]: The text size changes with ⌘+, ⌘– and ⌘0 only, whenever a vault is open. A pinch or a Control-scroll over a note no longer changes it by accident.
+- Fixed [Mac]: Switching between Reading, Live Preview and Source no longer shows both views half transparent for a moment.
+- Fixed [Mac]: Search results and backlinks show each matching line as text, left-aligned under the note, with the matched words marked.
+- Fixed [Mac]: The inspector's Outline and Tags are plain rows without lines between them, instead of grey buttons.
+- Changed [Mac]: The toolbar's menus and the vault switcher show no extra arrows, and the search's Sort is a plain symbol.
+- Fixed [Mac]: Settings › General names Your Name once.
+
 ### 2026-12-12 13:10
 
 - Added: Pick on Map next to a note's coordinates in its properties: tap or click the map to drop the pin, drag it, and Done writes the place. A place property you add opens the map at once.
 - Added: Touch and hold a map of your notes (right-click on the Mac, or New Note Here) to drop a pin, name the note in the card at the bottom, and Create makes it there with its coordinates.
 - Added: Move Pin in a map marker's menu, and Place This Note on the sidebar's map when the note has no place yet. The vault's map now shows the map even before any note has a place.
+
 
 ### 2026-12-11 22:50
 

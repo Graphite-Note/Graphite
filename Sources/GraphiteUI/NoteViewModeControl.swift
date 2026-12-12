@@ -10,8 +10,8 @@
  *              Mac the control keeps room at its ends, so the pill sits inside the toolbar's glass with an even gap.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 10/12/2026
+ * Version: 0.7
+ * Date: 12/12/2026
  */
 
 import SwiftUI
@@ -151,8 +151,11 @@ struct NoteViewModeControl: View {
 
     private func select(_ newMode: NoteViewMode) {
         guard newMode != mode else { return }
-        touch.choose(newMode)
-        withAnimation(GraphiteMotion.animation(for: .control)) { choose(newMode) }
+        // Only the pill slides. The note's switch is not animated: inside the pill's animation SwiftUI cross-faded the
+        // reading view and the editor, two layouts of the same text that do not line up, so both showed half
+        // transparent and offset for the animation's length (seen on the Mac, 2026-12-12).
+        withAnimation(GraphiteMotion.animation(for: .control)) { touch.choose(newMode) }
+        choose(newMode)
     }
 }
 

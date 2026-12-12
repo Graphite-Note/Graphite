@@ -5,8 +5,8 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.87
- * Date: 11/12/2026
+ * Version: 0.88
+ * Date: 12/12/2026
  */
 
 import SwiftUI
@@ -672,7 +672,9 @@ struct MarkdownPane: View {
                 .help("Format")
                 Menu("Insert", systemImage: "paperclip") { insertMenuItems }
                     .help("Insert")
-            }.tint(.primary) }
+            }.tint(.primary)
+            // No ▾ beside the symbol: a menu in the Mac toolbar drew one, five arrows in one bar (2026-12-12).
+            .menuIndicator(.hidden) }
             // Folded first in a narrow window, so More stays beside the view control in every view: folded like the rest,
             // AppKit folded More, the bar's last items, while Format and Insert stayed, and More moved between the views.
             .foldedFirstWhenNarrow()
@@ -696,6 +698,7 @@ struct MarkdownPane: View {
             #if !os(iOS)
             Menu("More", systemImage: "ellipsis") { moreMenuItems }
                 .help("More")
+                .menuIndicator(.hidden)
             #endif
         }.tint(.primary) }
         // In every view and on every platform, so the view control beside it never moves (the iPhone review of

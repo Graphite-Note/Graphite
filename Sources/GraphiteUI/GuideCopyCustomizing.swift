@@ -1,3 +1,14 @@
+/**
+ * File: GuideCopyCustomizing.swift
+ * --------------------------------
+ * Layer: UI
+ * Description: The words of the Guide's Making It Yours section, and which words belong to which topic.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 12/12/2026
+ */
+
 import Foundation
 
 /// The words of the Guide's Making It Yours section, and which words belong to which topic.
@@ -24,8 +35,7 @@ enum GuideCustomizingCopy {
                 GuideStep(forPlatform(
                     touch: "**Font**: the interface, text and monospace fonts, and **Quick Font Size Adjustment** to change the size with a pinch " +
                            "over the note.",
-                    mac: "**Font**: the interface, text and monospace fonts, and **Quick Font Size Adjustment** to change the size by " +
-                         "Control-scrolling over the note.")),
+                    mac: "**Font**: the interface, text and monospace fonts. ⌘+, ⌘– and ⌘0 change the size of the notes' text.")),
                 GuideStep("**Use the Vault's Obsidian Theme** draws notes in the theme and snippets your vault uses in Obsidian."),
                 GuideStep(forPlatform(touch: "**App Icon** picks Graphite's icon on the Home Screen.",
                                       mac: "**Show Inline Title** shows or hides the note's name above its text."))

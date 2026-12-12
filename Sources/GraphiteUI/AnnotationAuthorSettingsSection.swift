@@ -5,8 +5,8 @@
  * Description: The General settings' field for the name written as the author of what is added to a PDF.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/11/2026
+ * Version: 0.2
+ * Date: 12/12/2026
  */
 
 import GraphiteApple
@@ -48,6 +48,8 @@ struct AnnotationAuthorSettingsSection: View {
     private var nameField: some View {
         TextField(Self.title, text: $preferences.annotationAuthorName, prompt: Text(PDFAnnotationAuthor.deviceOwnerName ?? "Optional"))
             .autocorrectionDisabled()
+            // The row's label already names the field: a Mac form drew the field's own title again inside the row.
+            .labelsHidden()
             #if canImport(UIKit)
             .textInputAutocapitalization(.words)
             .textContentType(.name)

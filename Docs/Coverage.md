@@ -15,6 +15,18 @@ Last updated: 2026-12-12.
 - **Not checked by hand:** the Mac app, Move Pin, Place This Note, the iPhone's maps, a real device.
 - **Builds and gates:** the iOS simulator and hosted-test builds, rules, imports, sizes, defect tests, invariant pins and test registration.
 
+## Mac look and feel, first pass of 2026-12-12
+
+[Mac-UX-todo.md](Mac-UX-todo.md) section 6 (issue #354), three items. On the Mac the sidebar's panels are a row of plain icons spread across the sidebar's width, as Xcode's navigator bar, the chosen one in the accent colour, with the panel's options (•••) at the row's end: 28 pt tall, with the Filter field's side inset. It replaces a segmented control centred in a taller row. A note's switch between Reading, Live Preview and Source is no longer animated, only the view control's pill: the two views had cross-faded, both showing half transparent and offset. The inspector's Outline and Tags are plain rows, search results and backlinks show each matching line as text (no Markdown) with the matched words marked, indented under the note on the Mac without a tile, the search's Sort is a borderless symbol, the toolbar's menus show no ▾, and the vault switcher one ⌃⌄. The iPad keeps its segmented control and tiles.
+
+- **Package tests, passing on the Mac:** `MacSidebarNavigatorBarTests` (no segmented control in the sidebar, the Filter field one 28-point row under the title bar: failed before the change, 41 pt), `SearchExcerptMarkingTests` (the matched word marked, on the Mac too), `ReadableExcerptTests`, `MacWindowToolbarAndSidebarTests`, `TagsViewLayoutMacTests`.
+- **Checked by hand** in a separate Debug copy of the Mac app with a made-up vault and course note: the row over Files and over Tags, clicks choosing panels, pictures taken right after each switch to Reading, Live Preview and Source show one view; the Outline's rows; a search's results; the toolbar and the vault switcher.
+- **Measured, not yet fixed** (Animation Hitches, 120 Hz): hiding and showing the sidebar stalls 42 to 108 ms and every frame of its slide is late, a switch of view stalls 83 to 192 ms, and opening a note 125 ms.
+- **Not checked:** the iPad and the iPhone, whose search results now read the same and whose view switch now has no cross-fade.
+- **The inspector and Settings** ([Mac-UX-todo.md](Mac-UX-todo.md) section 13, issue #408): the Mac inspector's panels are the sidebar's row of icons (its segmented control of seven symbols ran past its edge), its rows have no separators, its empty messages wait until the note's parts are read, and Settings › General names Your Name once. Package test `MacSidebarNavigatorBarTests.testTheInspectorsPanelsAreTheSameRowOfIcons` (failed on the old picker). The rest checked by eye in the Debug copy, the empty messages not checked.
+- **Text size on the Mac** ([Mac-UX-todo.md](Mac-UX-todo.md) section 13, issue #408): ⌘+, ⌘– and ⌘0 (View › Make Text Bigger, Make Text Smaller, Actual Size) always change the notes' text size with a vault open, and a trackpad pinch or a Control-scroll over a note no longer changes it. Settings › Font hides the Quick Font Size Adjustment switch on the Mac and names the keys. Package test `MacTextSizeKeysTests` (keys offered with the switch off, a step and Actual Size, the Settings words).
+
+
 ## The fixed Pencil bar's text tool takes taps: 2026-12-11
 
 [Full-colour-choice-todo.md](Full-colour-choice-todo.md) section 9, third item (issue #400). With the text tool chosen, the fixed bar's Bold, Italic, Underline, Smaller, Larger and colour ring take taps again: the clear view behind the row that receives Apple Pencil's double tap and squeeze (`PencilGestureReceiverView`) no longer takes touches.

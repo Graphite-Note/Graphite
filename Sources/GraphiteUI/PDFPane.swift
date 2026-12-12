@@ -6,8 +6,8 @@
  *              the toolbar with its More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.40
- * Date: 11/12/2026
+ * Version: 0.41
+ * Date: 12/12/2026
  */
 
 import SwiftUI
@@ -512,6 +512,8 @@ private struct PDFPaneContent: View {
     @ViewBuilder private var macTrailingToolbarItems: some View {
         PDFMarkupToolbarButton(toolbar: markupToolbar, isProtected: session.isProtected)
         Menu("More", systemImage: "ellipsis") { moreMenuItems }.help("More")
+            // No ▾ beside the symbol: a menu in the Mac toolbar drew one, five arrows in one bar (2026-12-12).
+            .menuIndicator(.hidden)
         PDFFindToolbarControls(finder: textFinder)
     }
     #endif

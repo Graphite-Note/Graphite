@@ -6,8 +6,8 @@
  *              Reveal Vault in Finder on the Mac) and the vault manager.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.15
- * Date: 04/12/2026
+ * Version: 0.16
+ * Date: 12/12/2026
  */
 
 import SwiftUI
@@ -40,6 +40,8 @@ struct VaultSwitcherBar: View {
                 }
                 .contentShape(Rectangle())
             }
+            // The label alone, with its ⌃⌄: the Mac drew a button around it with a ▾ of its own, two arrows side by side.
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
             .accessibilityLabel(workspace.store == nil ? "Choose a vault" : "Vault \(workspace.title)")
             .accessibilityHint("Switches to another vault")
             if workspace.store != nil && (workspace.isIndexing || !workspace.indexingMessage.isEmpty)

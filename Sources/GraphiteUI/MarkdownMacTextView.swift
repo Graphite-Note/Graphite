@@ -5,8 +5,8 @@
  * Description: The Mac's note text view: paste and drop, focus, the readable column and link cards.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.6
- * Date: 11/12/2026
+ * Version: 0.7
+ * Date: 12/12/2026
  */
 
 #if os(macOS)
@@ -89,10 +89,6 @@ final class MarkdownMacTextView: NSTextView {
     /// Called when the view gives up keyboard focus, as when the file list takes it; set by
     /// the coordinator.
     var didResignFirstResponder: (() -> Void)?
-    /// Control-scrolling or pinching the trackpad changes the vault's font size; nil when
-    /// quick adjustment is off. Set by the coordinator.
-    var quickFontSize: QuickFontSizeAdjustment?
-    private var quickFontSizeInput = QuickFontSizeMacInput()
 
     /// The vault's editing shortcuts; set by the editor.
     var keyCommandTable = EditorKeyCommandTable.defaults
@@ -184,13 +180,10 @@ final class MarkdownMacTextView: NSTextView {
     /// trackpad gesture and its momentum waited for the main thread and nothing was drawn
     /// ahead of the visible text, so scrolling a note never felt like the rest of the Mac.
     /// The override only needs the first event of a gesture: what it does (release the held
-    /// line, close a link's card, stop following Read Aloud) happens once per gesture, and a
-    /// Control-scroll is not passed to the scroll view, so its later events come here too.
+    /// line, close a link's card, stop following Read Aloud) happens once per gesture.
     override class var isCompatibleWithResponsiveScrolling: Bool { true }
 
     override func scrollWheel(with event: NSEvent) {
-        // Control-scrolling changes the font size and does not scroll, so reading keeps following.
-        if quickFontSizeInput.handleScroll(event, adjustment: quickFontSize) { return }
         suspendReadingFollow?()
         didScrollByWheel?()
         // A link's card stays where the link was; the note moves away from it.
@@ -198,10 +191,6 @@ final class MarkdownMacTextView: NSTextView {
         super.scrollWheel(with: event)
     }
 
-    override func magnify(with event: NSEvent) {
-        if quickFontSizeInput.handleMagnify(event, adjustment: quickFontSize) { return }
-        super.magnify(with: event)
-    }
     /// Called when the view enters a window or first gets a width, the two things a jump
     /// needs to measure the note; set by the coordinator.
     var didBecomeMeasurable: ((MarkdownMacTextView) -> Void)?

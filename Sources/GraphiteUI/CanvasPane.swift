@@ -6,8 +6,8 @@
  *              More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.21
- * Date: 11/12/2026
+ * Version: 0.22
+ * Date: 12/12/2026
  */
 
 import SwiftUI
@@ -183,6 +183,7 @@ struct CanvasPane: View {
             #if !os(iOS)
             Menu("More", systemImage: "ellipsis") { moreMenuItems }
                 .help("More")
+                .menuIndicator(.hidden)
             #endif
         }.tint(.primary) }
         #if os(iOS)

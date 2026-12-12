@@ -6,8 +6,8 @@
  *              nor a keyboard to speak of.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 11/12/2026
+ * Version: 0.5
+ * Date: 12/12/2026
  */
 
 #if canImport(UIKit)
@@ -55,7 +55,7 @@ enum SettingsDevice {
     /// What Settings › Appearance says about changing the note's size quickly: a phone is not told about keys.
     var quickFontSizeAdjustmentSummary: String {
         switch self {
-        case .mac: "Control-scroll or pinch on the trackpad over a note, or press ⌘+, ⌘– and ⌘0."
+        case .mac: "Press ⌘+, ⌘– and ⌘0 to change the size of the notes' text."
         case .pad: "Pinch a note with two fingers, or press ⌘+, ⌘– and ⌘0 on a keyboard."
         case .phone: "Pinch a note with two fingers."
         }

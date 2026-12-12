@@ -6,8 +6,8 @@
  *              keyboard while a note is written, and the camera used to photograph a page or the board into a note.
  *
  * Authors: Bahey Shalash
- * Version: 0.21
- * Date: 03/12/2026
+ * Version: 0.22
+ * Date: 12/12/2026
  */
 
 import SwiftUI
@@ -109,7 +109,7 @@ struct EditorActions {
     /// Starts a drawing when Apple Pencil is double-tapped; nil where the note's side is not
     /// focused or the setting is off.
     var drawOnPencilDoubleTap: (() -> Void)?
-    /// Changes the vault's font size by pinching (Control-scrolling on a Mac); nil when
+    /// Changes the vault's font size by pinching (an iPad's and an iPhone's); nil when
     /// Settings › Appearance › Font › Quick Font Size Adjustment is off.
     var quickFontSize: QuickFontSizeAdjustment?
     /// Saves pasted or dropped data as an attachment and embeds it at the range.

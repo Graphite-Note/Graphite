@@ -5,8 +5,8 @@
  * Description: The menu bar's commands and their shortcuts.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.24
- * Date: 09/12/2026
+ * Version: 0.25
+ * Date: 12/12/2026
  */
 
 import SwiftUI
@@ -275,7 +275,7 @@ public struct GraphiteCommands: Commands {
         // is the vault's, so the commands are there only while a vault is open. They stay
         // enabled at the default size and at the ends of the range, where they change
         // nothing: a disabled item left ⌘0 pressed again with no menu item, and the Mac beeped.
-        if let workspace, workspace.adjustsNoteFontSizeQuickly {
+        if let workspace, workspace.offersTextSizeKeys {
             Button("Make Text Bigger") { workspace.adjustNoteBaseFontSize(bySteps: 1) }
                 .keyboardShortcut(shortcut(.increaseFontSize))
             Button("Make Text Smaller") { workspace.adjustNoteBaseFontSize(bySteps: -1) }

@@ -5,8 +5,8 @@
  * Description: The Mac's note editor: the NSViewRepresentable and its coordinator.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.8
- * Date: 11/12/2026
+ * Version: 0.9
+ * Date: 12/12/2026
  */
 
 #if os(macOS)
@@ -88,7 +88,6 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         coordinator.follow = follow
         coordinator.environment = environment
         textView.isRichText = false
-        textView.quickFontSize = actions.quickFontSize
         textView.readableColumnWidth = configuration.usesReadableLineLength
             ? configuration.readableColumnWidth : nil
         textView.isAutomaticQuoteSubstitutionEnabled = false
@@ -152,7 +151,6 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         (textView as? MarkdownMacTextView)?.keyCommandTable = keyCommandTable
         (textView as? MarkdownMacTextView)?.keyCommandOwner = coordinator
         if coordinator.linkPreviews.use(linkPreviews, sourceNote: session.path) { textView.updateTrackingAreas() }
-        (textView as? MarkdownMacTextView)?.quickFontSize = actions.quickFontSize
         (textView as? MarkdownMacTextView)?.readableColumnWidth = configuration.usesReadableLineLength
             ? configuration.readableColumnWidth : nil
         (textView as? MarkdownMacTextView)?.suspendReadingFollow = suspendReadingFollow

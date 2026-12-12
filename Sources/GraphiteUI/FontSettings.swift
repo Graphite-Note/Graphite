@@ -5,8 +5,8 @@
  * Description: Settings > Appearance > Font: Obsidian's font settings, stored in the vault's appearance.json, and the pages that choose a font family.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.6
- * Date: 09/12/2026
+ * Version: 0.7
+ * Date: 12/12/2026
  */
 
 import SwiftUI
@@ -89,18 +89,22 @@ struct FontSettingsSection: View {
                 }
             }
             fontSizeRow
-            Toggle(isOn: Binding(get: { workspace.vaultAppearance.adjustsFontSizeQuickly }, set: { isOn in
-                workspace.updateVaultAppearance { appearance in appearance.adjustsFontSizeQuickly = isOn }
-            })) {
-                Text("Quick Font Size Adjustment")
-                Text(SettingsDevice.current.quickFontSizeAdjustmentSummary)
+            // The Mac has no pinch to turn on or off: its keys always change the size, and the footer says so.
+            if SettingsDevice.current != .mac {
+                Toggle(isOn: Binding(get: { workspace.vaultAppearance.adjustsFontSizeQuickly }, set: { isOn in
+                    workspace.updateVaultAppearance { appearance in appearance.adjustsFontSizeQuickly = isOn }
+                })) {
+                    Text("Quick Font Size Adjustment")
+                    Text(SettingsDevice.current.quickFontSizeAdjustmentSummary)
+                }
             }
             preview
         } header: {
             Text("Font")
         } footer: {
-            Text(SettingsDevice.current.text(onPhone: SettingsDevice.sharedWithObsidian,
-                                             elsewhere: "Shared with Obsidian through this vault's .obsidian/appearance.json.")
+            Text((SettingsDevice.current == .mac ? SettingsDevice.mac.quickFontSizeAdjustmentSummary + " " : "")
+                 + SettingsDevice.current.text(onPhone: SettingsDevice.sharedWithObsidian,
+                                               elsewhere: "Shared with Obsidian through this vault's .obsidian/appearance.json.")
                  + " Notes also grow and shrink with the system text size. Buttons, menus, alerts and Settings keep the system font, so controls stay "
                  + "familiar and legible.")
                 .formFooterAlignment()

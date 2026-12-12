@@ -6,8 +6,8 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.67
- * Date: 11/12/2026
+ * Version: 0.68
+ * Date: 12/12/2026
  */
 
 import SwiftUI
@@ -313,7 +313,12 @@ struct VaultSidebar: View {
     @ViewBuilder private var topBar: some View {
         if showsPanelPicker || showsButtonsBesidePanels || showsOptionsBesidePanels || showsFileTreeFilter {
             VStack(spacing: 0) {
-                if showsPanelPicker || showsButtonsBesidePanels || showsOptionsBesidePanels {
+                if showsNavigatorBar {
+                    // The Mac's row: plain icons across the sidebar's width and ••• at its end (`SidebarNavigatorBar`).
+                    SidebarNavigatorBar(tabs: showsPanelPicker ? panelTabs : [], selection: pickerChoice) {
+                        panelOptionsMenu.besideSidebarPanels()
+                    }
+                } else if showsPanelPicker || showsButtonsBesidePanels || showsOptionsBesidePanels {
                     HStack(spacing: 10) {
                         if showsPanelPicker { panelPicker }
                         if showsOptionsBesidePanels { panelOptionsMenu.besideSidebarPanels() }
@@ -331,7 +336,8 @@ struct VaultSidebar: View {
                         // The sort order one tap away, where the phone's menu had it behind "…" and a submenu.
                         if isCompactWidth { FileSortMenuButton(sortOrder: workspace.fileSortOrderBinding) }
                     }
-                    .padding(.horizontal, 12).padding(.bottom, 6).padding(.top, showsPanelPicker || showsButtonsBesidePanels ? 0 : 6)
+                    .padding(.horizontal, showsNavigatorBar ? SidebarNavigatorBarLayout.horizontalInset : 12).padding(.bottom, 6)
+                    .padding(.top, showsPanelPicker || showsButtonsBesidePanels || showsNavigatorBar ? 0 : 6)
                 }
             }
         }
@@ -363,6 +369,17 @@ struct VaultSidebar: View {
     /// On the Mac the shown panel's options (•••) are in the row of the panels (`SidebarPanelOptionsMenu`).
     private var showsOptionsBesidePanels: Bool { DocumentToolbarLayout.Toolbar.current == .mac && workspace.store != nil }
 
+    /// Bookmark This Search, nil while the Bookmarks core plugin is off or the search is bookmarked already.
+    private var bookmarkSearchAction: (() -> Void)? {
+        let query = workspace.searchQuery
+        guard workspace.preferences.isEnabled(.bookmarks),
+              workspace.bookmarks.searchBookmark(for: query.trimmingCharacters(in: .whitespaces)) == nil else { return nil }
+        return { Task { await workspace.bookmarkSearch(query) } }
+    }
+
+    /// Whether the panels are the Mac's navigator bar (`SidebarNavigatorBar`) rather than a segmented control.
+    private var showsNavigatorBar: Bool { showsOptionsBesidePanels }
+
     private var panelOptionsMenu: some View {
         SidebarPanelOptionsMenu(panel: panel) {
             SidebarPanelMenu(panel: panel, overview: overview, showNewItemPicker: isPhoneList ? { newItemPickerRequest += 1 } : nil,
@@ -374,13 +391,13 @@ struct VaultSidebar: View {
     @ViewBuilder private var panelPicker: some View {
         if isPhoneList {
             // Labelled tabs: each names itself under its icon (iPhone reviews, 2026-12-02 and 2026-12-03).
-            FileListPhoneTabs(tabs: phoneTabs, selection: pickerChoice)
+            FileListPhoneTabs(tabs: panelTabs, selection: pickerChoice)
         } else {
             segmentedPanelPicker
         }
     }
 
-    private var phoneTabs: [FileListPhoneTab<SidebarChoice>] {
+    private var panelTabs: [FileListPhoneTab<SidebarChoice>] {
         availablePanels.map { panel in FileListPhoneTab(choice: .panel(panel), panel: panel) }
             + pickerPluginViews.map { view in
                 FileListPhoneTab(choice: .pluginView(view.id), title: view.title, systemImage: CommunityPluginViewSymbol.systemImage(forIcon: view.icon))
@@ -631,21 +648,10 @@ struct VaultSidebar: View {
             HStack {
                 Text("In Notes")
                 Spacer()
-                Menu {
-                    Picker("Sort", selection: Binding(get: { workspace.preferences.searchSortOrder }, set: { sortOrder in
-                        workspace.preferences.searchSortOrder = sortOrder
-                        Task { await workspace.search() }
-                    })) {
-                        ForEach(SearchSortOrder.allCases) { sortOrder in Text(sortOrder.title).tag(sortOrder) }
-                    }
-                    if workspace.preferences.isEnabled(.bookmarks) {
-                        Button("Bookmark This Search", systemImage: "bookmark") { Task { await workspace.bookmarkSearch(workspace.searchQuery) } }
-                            .disabled(workspace.bookmarks.searchBookmark(for: workspace.searchQuery.trimmingCharacters(in: .whitespaces)) != nil)
-                    }
-                } label: {
-                    Label("Sort", systemImage: "arrow.up.arrow.down").labelStyle(.iconOnly)
-                }
-                .help("Sort").textCase(nil)
+                SearchSortMenu(sortOrder: Binding(get: { workspace.preferences.searchSortOrder }, set: { sortOrder in
+                    workspace.preferences.searchSortOrder = sortOrder
+                    Task { await workspace.search() }
+                }), bookmarkSearch: bookmarkSearchAction)
             }
         }
     }
@@ -685,6 +691,28 @@ struct VaultSidebar: View {
     }
 }
 
+/// The order of the search's results, chosen from a symbol in the results' header, and Bookmark This Search.
+private struct SearchSortMenu: View {
+    @Binding var sortOrder: SearchSortOrder
+    let bookmarkSearch: (() -> Void)?
+
+    var body: some View {
+        Menu {
+            Picker("Sort", selection: $sortOrder) {
+                ForEach(SearchSortOrder.allCases) { sortOrder in Text(sortOrder.title).tag(sortOrder) }
+            }
+            if let bookmarkSearch {
+                Button("Bookmark This Search", systemImage: "bookmark", action: bookmarkSearch)
+            }
+        } label: {
+            Label("Sort", systemImage: "arrow.up.arrow.down").labelStyle(.iconOnly)
+        }
+        // A borderless symbol, as ••• beside the panels: the Mac drew a pop-up capsule wider than the header's room.
+        .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
+        .help("Sort").textCase(nil)
+    }
+}
+
 /// A search result: the file, then the lines that matched, each opening the note there.
 private struct SearchResultRow: View {
     let result: SearchResult
@@ -710,9 +738,10 @@ private struct SearchResultRow: View {
                     // A plain color: `.secondary` would derive from the button's accent tint.
                     Text(highlightedExcerpt(match))
                         .interfaceFont(.caption).foregroundStyle(Color.secondary).lineLimit(3)
+                        // A Mac button centres the lines of its label.
+                        .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 7).padding(.vertical, 5)
-                        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 6))
+                        .matchingLineBackground()
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
@@ -725,15 +754,11 @@ private struct SearchResultRow: View {
         .padding(.vertical, 2)
     }
 
-    /// On the iPad and the iPhone the line reads as text, as the phone's backlinks do (`readableExcerpt`): its Markdown,
-    /// a property's quotes and a picture's size showed around the match (second persona review, 2026-12-11). The Mac
-    /// shows the line as written, as Obsidian's search does.
+    /// The line reads as text, as the phone's backlinks do (`readableExcerpt`): its Markdown, a property's quotes and a
+    /// picture's size showed around the match (second persona review, 2026-12-11). The Mac showed the line as written,
+    /// as Obsidian's search does, until 2026-12-12, a "# " or "> " before the words the iPhone shows plain.
     private func highlightedExcerpt(_ match: SearchMatch) -> AttributedString {
-        #if canImport(UIKit)
         match.readableExcerpt().highlightedExcerpt(accent: accent)
-        #else
-        match.highlightedExcerpt(accent: accent)
-        #endif
     }
 }
 
@@ -1132,7 +1157,14 @@ extension SearchMatch {
         #if canImport(UIKit)
         return (try? AttributedString(text, including: \.uiKit)) ?? AttributedString(excerpt)
         #else
-        return AttributedString(excerpt)
+        // The same mark on the Mac, where the words were left unmarked until 2026-12-12.
+        var marked = AttributedString(excerpt)
+        for range in highlightedRanges where range.upperBound <= length {
+            guard let markedRange = Range(NSRange(location: range.lowerBound, length: range.count), in: marked) else { continue }
+            marked[markedRange].foregroundColor = .primary
+            marked[markedRange].backgroundColor = accent.opacity(0.22)
+        }
+        return marked
         #endif
     }
 }
