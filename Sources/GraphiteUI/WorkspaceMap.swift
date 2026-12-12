@@ -2,12 +2,12 @@
  * File: WorkspaceMap.swift
  * ------------------------
  * Layer: UI
- * Description: The notes the map places, kept until the vault's files, links or properties change, and the icon
- *              chosen for one of them on the map.
+ * Description: The notes the map places, kept until the vault's files, links or properties change, the icon and the
+ *              place chosen for one of them on the map, and a note made from a pin.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.6
- * Date: 11/12/2026
+ * Version: 0.7
+ * Date: 12/12/2026
  */
 
 import Foundation
@@ -37,13 +37,64 @@ extension WorkspaceModel {
         }
     }
 
+    /// The properties this vault places notes by (`PlacedNote.propertyNames`), read off the main thread.
+    func placePropertyNames() async -> [String] {
+        guard let root = folderAccess?.root else { return PlacedNote.defaultPropertyNames }
+        return await Task.detached(priority: .userInitiated) { PlacedNote.propertyNames(vaultRoot: root) }.value
+    }
+
     /// Writes `icon` into the note's `icon` property, or removes the property, as More › Icon… does for the open
     /// note: through the note's editor when it is open, so the change can be undone there, else into its file only if
-    /// it did not change since it was read. The map draws the icon once the index has taken the note in.
+    /// it did not change since it was read. The map draws the icon once the index has it.
     func setIcon(_ icon: NoteIcon?, ofNoteAt path: VaultPath) async {
+        await editFrontmatter(ofNoteAt: path, purpose: "give it an icon") { text, selection, declaredTypes in
+            try NoteIconEditing.edit(setting: icon, in: text, selection: selection, declaredTypes: declaredTypes)
+        }
+    }
+
+    /// Writes `coordinate` into the note's place property (`NotePlaceEditing`), as Move Pin and Place This Note do: through
+    /// the note's editor when it is open, else revision-checked. The map moves the marker once the index has it.
+    func setPlace(_ coordinate: BaseCoordinate, ofNoteAt path: VaultPath) async {
+        let propertyNames = await placePropertyNames()
+        await editFrontmatter(ofNoteAt: path, purpose: "give it a place") { text, selection, declaredTypes in
+            try NotePlaceEditing.edit(setting: coordinate, in: text, placePropertyNames: propertyNames, selection: selection,
+                                      declaredTypes: declaredTypes)
+        }
+    }
+
+    /// Makes a note named `name` ("Untitled" when empty, numbered when taken) in the vault's folder for new notes, with
+    /// `coordinate` in its place property, and opens it, as a pin dropped on the map asks. Returns why it was not made.
+    func createNote(named name: String, placedAt coordinate: BaseCoordinate) async -> String? {
+        guard let store else { return "No vault is open." }
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let stem = trimmedName.isEmpty ? NewNoteNaming.untitledName : trimmedName
+        if let problem = FileNameRules.problem(with: stem, isNote: true) { return problem }
+        let propertyNames = await placePropertyNames()
+        do {
+            let directory = newFileDirectory(nil)
+            try await store.createDirectory(directory)
+            let path = try await store.uniquePath(directory: directory, stem: stem, extension: "md")
+            let text = NotePlaceEditing.newNoteText(placedAt: coordinate, placePropertyNames: propertyNames)
+            _ = try await store.save(Data(text.utf8), at: path, expecting: .absent)
+            refreshIndex(for: [path])
+            await open(path)
+            await showInListings(path)
+            return nil
+        } catch {
+            var message: String?
+            message.report(error)
+            return message
+        }
+    }
+
+    /// Applies the edit `makeEdit` gives for the note's text: through its open editor, so it can be undone there, else
+    /// into its file only if it did not change since it was read.
+    private func editFrontmatter(ofNoteAt path: VaultPath, purpose: String,
+                                 makeEdit: (String, NSRange, [String: PropertyType]) throws -> MarkdownTextEdit?) async {
         if let session = openMarkdownSession(at: path) {
             do {
-                try session.setIcon(icon)
+                guard let edit = try makeEdit(session.text, session.selection, session.declaredPropertyTypes) else { return }
+                session.apply(edit)
                 // An editor applies the edit on its next update and autosaves it like typing; without one, the text
                 // has already changed.
                 if !session.isEditorAttached { try await session.save() }
@@ -55,10 +106,10 @@ extension WorkspaceModel {
             let snapshot = try await store.read(path, maximumBytes: MarkdownSession.maximumEditableBytes)
             // Decoded and written back as a note is, keeping a byte order mark the file has.
             guard let decoded = NoteTextEncoding.decode(snapshot.data) else {
-                errorMessage = "“\(path.stem)” is not UTF-8 text, so Graphite can't give it an icon."
+                errorMessage = "“\(path.stem)” is not UTF-8 text, so Graphite can't \(purpose)."
                 return
             }
-            guard let edit = try NoteIconEditing.edit(setting: icon, in: decoded.text, selection: NSRange(location: 0, length: 0)) else { return }
+            guard let edit = try makeEdit(decoded.text, NSRange(location: 0, length: 0), [:]) else { return }
             let editedText = (decoded.text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
             _ = try await store.save(NoteTextEncoding.encode(editedText, hasByteOrderMark: decoded.hasByteOrderMark), at: path,
                                      expecting: .revision(snapshot.revision))

@@ -2,11 +2,12 @@
  * File: PropertyRow.swift
  * -----------------------
  * Layer: UI
- * Description: One property of the Properties panel: its type icon, its name and the editor of its value.
+ * Description: One property of the Properties panel: its type icon, its name and the editor of its value, with Pick
+ *              on Map after a place's value.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.5
- * Date: 11/12/2026
+ * Version: 0.6
+ * Date: 12/12/2026
  */
 
 import SwiftUI
@@ -68,7 +69,7 @@ struct PropertyRow: View {
         HStack(alignment: .center, spacing: 0) {
             rowLayout {
                 nameColumn.frame(width: stacksNameAboveValue ? nil : keyColumnWidth, alignment: .leading)
-                valueEditor.frame(maxWidth: .infinity, alignment: .leading)
+                valueColumn
             }
             if let phoneControls, phoneControls.presentation.showsReorderGrip { // After the value: tags wrap first.
                 PropertyRowReorderGrip(key: property.key, controls: phoneControls)
@@ -167,6 +168,14 @@ struct PropertyRow: View {
             if !entry.valueStartingText.isEmpty { draftText = entry.valueStartingText }
             isTextFocused = true
         case .checkbox, .date, .dateTime, .unsupported: break // A switch or a calendar takes no keyboard.
+        }
+    }
+
+    /// The value's editor, with Pick on Map after a place's value.
+    private var valueColumn: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            valueEditor.frame(maxWidth: .infinity, alignment: .leading)
+            if isEditable { PropertyPlacePickButton(property: property, declaredType: declaredType, suggestions: suggestions, commit: commit) }
         }
     }
 

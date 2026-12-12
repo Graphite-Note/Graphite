@@ -3,11 +3,12 @@
  * -----------------------
  * Layer: UI
  * Description: The Maps plugin's map view of a base, drawn with MapKit: a marker per place of files with coordinates,
- *              whose card opens the note or changes its icon and pages through the notes at one place.
+ *              whose card opens the note or changes its icon and pages through the notes at one place; and Pick on
+ *              Map's map of one pin (`PlacePickerMapView`), kept here with the other MapKit code.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 11/12/2026
+ * Version: 0.11
+ * Date: 12/12/2026
  */
 
 import SwiftUI
@@ -377,3 +378,118 @@ struct BaseMapView: View {
             .background(.regularMaterial, in: Capsule())
     }
 }
+
+// MARK: Pick on Map's map (PlacePicker)
+
+/// MapKit's map view with one pin: a tap or a click moves it there, a drag moves it, and each move sets `place`.
+@MainActor
+struct PlacePickerMapView {
+    @Binding var place: BaseCoordinate?
+    let startingPlace: BaseCoordinate?
+    let framedPlaces: [BaseCoordinate]
+    let accent: Color
+    /// How much of the map a starting place shows around it, in meters.
+    private static let startingSpan: CLLocationDistance = 2_000
+
+    @MainActor
+    final class Coordinator: NSObject, MKMapViewDelegate {
+        var parent: PlacePickerMapView
+        let pin = MKPointAnnotation()
+        var hasPlacedCamera = false
+
+        init(parent: PlacePickerMapView) { self.parent = parent }
+
+        func mapView(_ mapView: MKMapView, viewFor annotation: any MKAnnotation) -> MKAnnotationView? {
+            guard annotation === pin else { return nil }
+            let pinView = MKMarkerAnnotationView(annotation: pin, reuseIdentifier: nil)
+            pinView.isDraggable = true
+            pinView.markerTintColor = PlatformMapColor(parent.accent)
+            #if canImport(UIKit)
+            pinView.accessibilityLabel = "Pin"
+            #else
+            pinView.setAccessibilityLabel("Pin")
+            #endif
+            return pinView
+        }
+
+        func mapView(_ mapView: MKMapView, annotationView view: MKAnnotationView, didChange newState: MKAnnotationView.DragState,
+                     fromOldState oldState: MKAnnotationView.DragState) {
+            guard newState == .ending || newState == .canceling else { return }
+            view.dragState = .none
+            parent.place = BaseCoordinate(pin.coordinate)
+        }
+
+        /// A tap or a click on the map moves the pin there; one on the pin is the pin's own.
+        @objc func mapWasTapped(_ recognizer: PlatformTapRecognizer) {
+            guard let mapView = recognizer.view as? MKMapView else { return }
+            let point = recognizer.location(in: mapView)
+            if let pinView = mapView.view(for: pin), pinView.frame.contains(point) { return }
+            move(to: mapView.convert(point, toCoordinateFrom: mapView), on: mapView)
+        }
+
+        func move(to coordinate: CLLocationCoordinate2D, on mapView: MKMapView) {
+            guard let place = BaseCoordinate(coordinate) else { return }
+            pin.coordinate = coordinate
+            if !mapView.annotations.contains(where: { annotation in annotation === pin }) { mapView.addAnnotation(pin) }
+            parent.place = place
+        }
+
+        /// Opens on the starting place, else frames `framedPlaces`, else leaves MapKit's own opening region; once.
+        func placeCamera(on mapView: MKMapView) {
+            guard !hasPlacedCamera, mapView.bounds.width > 0, mapView.bounds.height > 0 else { return }
+            hasPlacedCamera = true
+            if let startingPlace = parent.startingPlace {
+                let center = CLLocationCoordinate2D(latitude: startingPlace.latitude, longitude: startingPlace.longitude)
+                pin.coordinate = center
+                mapView.addAnnotation(pin)
+                mapView.setRegion(MKCoordinateRegion(center: center, latitudinalMeters: PlacePickerMapView.startingSpan,
+                                                     longitudinalMeters: PlacePickerMapView.startingSpan), animated: false)
+            } else if !parent.framedPlaces.isEmpty {
+                let framed = parent.framedPlaces.reduce(MKMapRect.null) { rectangle, place in
+                    rectangle.union(MKMapRect(origin: MKMapPoint(CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)),
+                                              size: MKMapSize(width: 0, height: 0)))
+                }
+                mapView.setVisibleMapRect(framed, edgePadding: PlatformEdgeInsets(top: 40, left: 40, bottom: 40, right: 40), animated: false)
+            }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    private func makeMapView(context: Context) -> BaseLaidOutMapView {
+        let mapView = BaseLaidOutMapView()
+        mapView.delegate = context.coordinator
+        #if canImport(UIKit)
+        mapView.accessibilityIdentifier = "PlacePickerMap"
+        #else
+        mapView.setAccessibilityIdentifier("PlacePickerMap")
+        #endif
+        let coordinator = context.coordinator
+        mapView.didLayOut = { [weak mapView, weak coordinator] in
+            guard let mapView, let coordinator else { return }
+            coordinator.placeCamera(on: mapView)
+        }
+        let tap = PlatformTapRecognizer(target: coordinator, action: #selector(Coordinator.mapWasTapped(_:)))
+        mapView.addGestureRecognizer(tap)
+        return mapView
+    }
+
+    private func update(_ mapView: BaseLaidOutMapView, context: Context) {
+        context.coordinator.parent = self
+        context.coordinator.placeCamera(on: mapView)
+    }
+}
+
+#if canImport(UIKit)
+typealias PlatformTapRecognizer = UITapGestureRecognizer
+extension PlacePickerMapView: UIViewRepresentable {
+    func makeUIView(context: Context) -> BaseLaidOutMapView { makeMapView(context: context) }
+    func updateUIView(_ mapView: BaseLaidOutMapView, context: Context) { update(mapView, context: context) }
+}
+#else
+typealias PlatformTapRecognizer = NSClickGestureRecognizer
+extension PlacePickerMapView: NSViewRepresentable {
+    func makeNSView(context: Context) -> BaseLaidOutMapView { makeMapView(context: context) }
+    func updateNSView(_ mapView: BaseLaidOutMapView, context: Context) { update(mapView, context: context) }
+}
+#endif

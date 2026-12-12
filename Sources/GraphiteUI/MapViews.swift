@@ -5,8 +5,8 @@
  * Description: The open note and the notes it links to, or that link to it, on a map in the right
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.10
- * Date: 11/12/2026
+ * Version: 0.11
+ * Date: 12/12/2026
  */
 
 import SwiftUI
@@ -27,6 +27,9 @@ struct LocalMapPanel: View {
     @State private var iconPickerRequest: NoteIconPickerRequest?
     /// The notes at the place whose card is shown, in its order.
     @State private var placeCardPaths: [VaultPath]?
+    @State private var newNotePlace: BaseCoordinate?
+    @State private var newNoteCenterRequest = 0
+    @State private var placePickerRequest: PlacePickerRequest?
 
     /// The open note's place and its linked notes' places.
     private var localNotes: [PlacedNote]? {
@@ -44,19 +47,17 @@ struct LocalMapPanel: View {
             Divider()
             if let localNotes {
                 if localNotes.isEmpty {
-                    ContentUnavailableView("No Places", systemImage: "map",
-                                           description: Text(workspace.isIndexUsable
-                                                             ? "This note and the notes it links to have no coordinates property." : "Still reading the vault."))
+                    ContentUnavailableView {
+                        Label("No Places", systemImage: "map")
+                    } description: {
+                        Text(workspace.isIndexUsable ? "This note and the notes it links to have no coordinates property." : "Still reading the vault.")
+                    } actions: {
+                        Button("Place This Note…", systemImage: "mappin.and.ellipse") {
+                            placePickerRequest = PlacePickerRequest(notePath: session.path, startingPlace: nil)
+                        }
+                    }
                 } else {
-                    NotesMapView(notes: localNotes, title: { path in path.stem }, highlightedPath: session.path,
-                                 accent: accent, open: { path in Task { await workspace.open(path) } }, fitRequest: fitRequest,
-                                 locationControl: locationControl, deviceLocation: deviceLocation,
-                                 chooseIcon: { path, icon in iconPickerRequest = NoteIconPickerRequest(currentIcon: icon, notePath: path) },
-                                 showPlace: { paths in placeCardPaths = paths })
-                    .mapLocationRefusalNotice(of: locationControl)
-                    .modifier(NotesMapPlaceCardOverlay(paths: $placeCardPaths, padding: 8,
-                                                       closingWhenChanged: [AnyHashable(session.path), AnyHashable(workspace.vaultStructureKey)],
-                                                       open: { path in Task { await workspace.open(path) } }))
+                    notesMap(localNotes)
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -69,6 +70,30 @@ struct LocalMapPanel: View {
         .modifier(MapNoteIconPicker(request: $iconPickerRequest,
                                     setIcon: { icon, path in Task { await workspace.setIcon(icon, ofNoteAt: path) } },
                                     report: { error in workspace.errorMessage.report(error) }))
+        .modifier(MapNotePlacePicker(request: $placePickerRequest, placedNotes: placedNotes) { place, path in
+            Task { await workspace.setPlace(place, ofNoteAt: path) }
+        })
+    }
+
+    /// The map of the open note's and its links' places, with its new-note pin and cards.
+    private func notesMap(_ localNotes: [PlacedNote]) -> some View {
+        NotesMapView(notes: localNotes, title: { path in path.stem }, highlightedPath: session.path,
+                     accent: accent, open: { path in Task { await workspace.open(path) } }, fitRequest: fitRequest,
+                     locationControl: locationControl, deviceLocation: deviceLocation,
+                     chooseIcon: { path, icon in iconPickerRequest = NoteIconPickerRequest(currentIcon: icon, notePath: path) },
+                     showPlace: { paths in placeCardPaths = paths },
+                     newNotePin: NotesMapNewNotePin(place: newNotePlace, centerRequest: newNoteCenterRequest) { place in
+                         placeCardPaths = nil
+                         newNotePlace = place
+                     },
+                     movePin: { path, place in placePickerRequest = PlacePickerRequest(notePath: path, startingPlace: place) })
+        .mapLocationRefusalNotice(of: locationControl)
+        .modifier(NotesMapNewNoteCard(place: $newNotePlace, padding: 8) { name, place in
+            await workspace.createNote(named: name, placedAt: place)
+        })
+        .modifier(NotesMapPlaceCardOverlay(paths: $placeCardPaths, padding: 8,
+                                           closingWhenChanged: [AnyHashable(session.path), AnyHashable(workspace.vaultStructureKey)],
+                                           open: { path in Task { await workspace.open(path) } }))
     }
 
     /// How many places the map shows, once read, and Show All.
@@ -77,6 +102,11 @@ struct LocalMapPanel: View {
             Text(placeCount.map { count in count == 1 ? "1 place" : "\(count.formatted()) places" } ?? " ")
                 .foregroundStyle(.secondary)
             Spacer()
+            if placeCount ?? 0 > 0 {
+                Button("New Note Here", systemImage: "mappin.and.ellipse") { newNoteCenterRequest += 1 }
+                    .help("New Note Here")
+                    .labelStyle(.iconOnly)
+            }
             Button("Show All", systemImage: "arrow.up.left.and.arrow.down.right") { fitRequest += 1 }
                 .help("Show All")
                 .labelStyle(.iconOnly)
@@ -99,6 +129,9 @@ struct VaultMapScreen: View {
     @State private var iconPickerRequest: NoteIconPickerRequest?
     /// The notes at the place whose card is shown, in its order.
     @State private var placeCardPaths: [VaultPath]?
+    @State private var newNotePlace: BaseCoordinate?
+    @State private var newNoteCenterRequest = 0
+    @State private var placePickerRequest: PlacePickerRequest?
 
     private var shownNotes: [PlacedNote]? {
         guard let placedNotes else { return nil }
@@ -110,22 +143,10 @@ struct VaultMapScreen: View {
         NavigationStack {
             Group {
                 if let shownNotes {
-                    if shownNotes.isEmpty {
-                        ContentUnavailableView(searchText.isEmpty ? "No Places" : "No Matches", systemImage: "map",
-                                               description: Text(searchText.isEmpty
-                                                                 ? "A note appears here once it has a coordinates property, "
-                                                                   + "such as coordinates: [48.8566, 2.3522]."
-                                                                 : "No placed note's path contains “\(searchText)”."))
+                    if shownNotes.isEmpty, !searchText.isEmpty {
+                        ContentUnavailableView("No Matches", systemImage: "map", description: Text("No placed note's path contains “\(searchText)”."))
                     } else {
-                        NotesMapView(notes: shownNotes, title: { path in path.stem }, highlightedPath: workspace.selection,
-                                     accent: accent, open: openFromTheMap,
-                                     fitRequest: fitRequest, locationControl: locationControl, deviceLocation: deviceLocation,
-                                     chooseIcon: { path, icon in iconPickerRequest = NoteIconPickerRequest(currentIcon: icon, notePath: path) },
-                                     showPlace: { paths in placeCardPaths = paths })
-                        .mapLocationRefusalNotice(of: locationControl)
-                        .overlay(alignment: .bottomLeading) { notesCount(shownNotes.count) }
-                        .modifier(NotesMapPlaceCardOverlay(paths: $placeCardPaths, padding: 12, closingWhenChanged: [AnyHashable(searchText)],
-                                                           open: openFromTheMap))
+                        notesMap(shownNotes)
                     }
                 } else {
                     ProgressView("Reading places…")
@@ -139,6 +160,10 @@ struct VaultMapScreen: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
+                    Button("New Note Here", systemImage: "mappin.and.ellipse") { newNoteCenterRequest += 1 }
+                        .help("New Note Here")
+                }
+                ToolbarItem(placement: .primaryAction) {
                     Button("Show All", systemImage: "arrow.up.left.and.arrow.down.right") { fitRequest += 1 }
                 }
             }
@@ -147,6 +172,33 @@ struct VaultMapScreen: View {
         .modifier(MapNoteIconPicker(request: $iconPickerRequest,
                                     setIcon: { icon, path in Task { await workspace.setIcon(icon, ofNoteAt: path) } },
                                     report: { error in workspace.errorMessage.report(error) }))
+        .modifier(MapNotePlacePicker(request: $placePickerRequest, placedNotes: placedNotes) { place, path in
+            Task { await workspace.setPlace(place, ofNoteAt: path) }
+        })
+    }
+
+    /// The map of the vault's placed notes, with the hint over an empty one, its new-note pin and cards.
+    private func notesMap(_ shownNotes: [PlacedNote]) -> some View {
+        NotesMapView(notes: shownNotes, title: { path in path.stem }, highlightedPath: workspace.selection,
+                     accent: accent, open: openFromTheMap,
+                     fitRequest: fitRequest, locationControl: locationControl, deviceLocation: deviceLocation,
+                     chooseIcon: { path, icon in iconPickerRequest = NoteIconPickerRequest(currentIcon: icon, notePath: path) },
+                     showPlace: { paths in placeCardPaths = paths },
+                     newNotePin: NotesMapNewNotePin(place: newNotePlace, centerRequest: newNoteCenterRequest) { place in
+                         placeCardPaths = nil
+                         newNotePlace = place
+                     },
+                     movePin: { path, place in placePickerRequest = PlacePickerRequest(notePath: path, startingPlace: place) })
+        .mapLocationRefusalNotice(of: locationControl)
+        .overlay(alignment: .top) { if shownNotes.isEmpty, newNotePlace == nil { NotesMapAddPlaceHint() } }
+        .overlay(alignment: .bottomLeading) { if newNotePlace == nil { notesCount(shownNotes.count) } }
+        .modifier(NotesMapNewNoteCard(place: $newNotePlace, padding: 12) { name, place in
+            let failure = await workspace.createNote(named: name, placedAt: place)
+            if failure == nil { dismiss() }
+            return failure
+        })
+        .modifier(NotesMapPlaceCardOverlay(paths: $placeCardPaths, padding: 12, closingWhenChanged: [AnyHashable(searchText)],
+                                           open: openFromTheMap))
     }
 
     /// Opens a note chosen on the map, or on a place's card, in the window behind the map.
@@ -177,5 +229,37 @@ private struct MapNoteIconPicker: ViewModifier {
             guard let notePath = request?.notePath else { return }
             setIcon(icon, notePath)
         }, report: report))
+    }
+}
+
+/// Pick on Map for a note of the vault's or the sidebar's map (Move Pin, Place This Note): the place chosen is written into
+/// that note (`WorkspaceModel.setPlace(_:ofNoteAt:)`), framing the vault's placed notes when the note has no place.
+private struct MapNotePlacePicker: ViewModifier {
+    @Binding var request: PlacePickerRequest?
+    let placedNotes: [PlacedNote]?
+    let setPlace: (BaseCoordinate, VaultPath) -> Void
+
+    func body(content: Content) -> some View {
+        content.modifier(PlacePickerPresentation(request: $request, framedPlaces: (placedNotes ?? []).map(\.coordinate)) { place, request in
+            guard let notePath = request.notePath else { return }
+            setPlace(place, notePath)
+        })
+    }
+}
+
+/// The line over an empty vault map saying how to give a note a place.
+struct NotesMapAddPlaceHint: View {
+    #if canImport(UIKit)
+    static let text = "No note has a place yet. Touch and hold the map to make a note there."
+    #else
+    static let text = "No note has a place yet. Right-click the map to make a note there."
+    #endif
+
+    var body: some View {
+        Text(Self.text)
+            .font(.callout).multilineTextAlignment(.center)
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(.regularMaterial, in: Capsule())
+            .padding(12)
     }
 }

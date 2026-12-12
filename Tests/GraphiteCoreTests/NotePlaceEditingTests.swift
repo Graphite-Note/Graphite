@@ -1,0 +1,87 @@
+/**
+ * File: NotePlaceEditingTests.swift
+ * ---------------------------------
+ * Layer: Tests
+ * Description: The place a map writes into a note (Docs/Map-pins-todo.md, decisions 1 and 2): the property chosen, the
+ *              form kept, the numbers' spelling, and the new note's text.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 12/12/2026
+ */
+
+import XCTest
+@testable import GraphiteCore
+
+final class NotePlaceEditingTests: XCTestCase {
+    private let eiffelTower = BaseCoordinate(latitude: 48.858_370, longitude: 2.294_481)!
+
+    private func applying(_ edit: MarkdownTextEdit?, to text: String) -> String {
+        guard let edit else { return text }
+        return (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
+    }
+
+    func testDegreesAreWrittenWithSixDecimalsAtMostAndAPoint() {
+        XCTAssertEqual(NotePlaceEditing.formatted(48.858370123), "48.85837")
+        XCTAssertEqual(NotePlaceEditing.formatted(-74.0), "-74")
+        XCTAssertEqual(NotePlaceEditing.formatted(-0.0000001), "0", "A rounded negative zero is written as 0.")
+        XCTAssertEqual(NotePlaceEditing.text(of: eiffelTower), "48.85837, 2.294481")
+    }
+
+    func testTheFormThePlaceIsWrittenInFollowsTheValue() {
+        XCTAssertEqual(NotePlaceEditing.value(for: eiffelTower, replacing: .text("1, 2"), declaredType: nil), .text("48.85837, 2.294481"))
+        XCTAssertEqual(NotePlaceEditing.value(for: eiffelTower, replacing: .list(["1", "2"]), declaredType: .multitext),
+                       .list(["48.85837", "2.294481"]))
+        XCTAssertEqual(NotePlaceEditing.value(for: eiffelTower, replacing: .empty, declaredType: nil), .list(["48.85837", "2.294481"]),
+                       "An empty value gets the list Obsidian's Maps plugin documents.")
+        XCTAssertEqual(NotePlaceEditing.value(for: eiffelTower, replacing: nil, declaredType: .text), .text("48.85837, 2.294481"),
+                       "A property the vault types as text gets text.")
+    }
+
+    func testAPlaceIsReadFromTextAndFromAList() {
+        XCTAssertEqual(NotePlaceEditing.coordinate(in: .text("48.85837, 2.294481")), eiffelTower)
+        XCTAssertEqual(NotePlaceEditing.coordinate(in: .list(["48.85837", "2.294481"])), eiffelTower)
+        XCTAssertFalse(NotePlaceEditing.isPlace(.text("Room 101")))
+        XCTAssertFalse(NotePlaceEditing.isPlace(.empty))
+    }
+
+    func testThePlacePropertyChosenIsTheOneTheNoteWritesAPlaceInElseTheVaultsFirst() {
+        let names = ["location", "coordinates"]
+        XCTAssertEqual(NotePlaceEditing.propertyName(in: [NoteProperty(key: "Coordinates", value: .text("1, 2"))], placePropertyNames: names),
+                       "Coordinates", "The note's own spelling of a property holding a place.")
+        XCTAssertEqual(NotePlaceEditing.propertyName(in: [NoteProperty(key: "location", value: .text("Lausanne")),
+                                                          NoteProperty(key: "coordinates", value: .list(["1", "2"]))], placePropertyNames: names),
+                       "coordinates", "A property holding an address is not taken over while another holds a place.")
+        XCTAssertEqual(NotePlaceEditing.propertyName(in: [NoteProperty(key: "coordinates", value: .empty)], placePropertyNames: names),
+                       "coordinates", "An empty place property the note has.")
+        XCTAssertEqual(NotePlaceEditing.propertyName(in: [], placePropertyNames: names), "location", "The vault's first place property.")
+        XCTAssertEqual(NotePlaceEditing.propertyName(in: [], placePropertyNames: []), "coordinates")
+    }
+
+    func testAPlaceIsWrittenIntoANoteKeepingItsOtherPropertiesAndText() throws {
+        let note = "---\ntags: [trip]\ncoordinates: \"1, 2\"\n---\n# Tower\n"
+        let edit = try NotePlaceEditing.edit(setting: eiffelTower, in: note, placePropertyNames: ["coordinates"], selection: NSRange(location: 0, length: 0))
+        XCTAssertEqual(applying(edit, to: note), "---\ntags: [trip]\ncoordinates: 48.85837, 2.294481\n---\n# Tower\n")
+
+        let unplaced = "# Tower\n"
+        let addition = try NotePlaceEditing.edit(setting: eiffelTower, in: unplaced, placePropertyNames: ["coordinates"],
+                                                 selection: NSRange(location: 0, length: 0))
+        let placed = applying(addition, to: unplaced)
+        XCTAssertTrue(placed.hasPrefix("---\ncoordinates:\n  - "), placed)
+        XCTAssertTrue(placed.hasSuffix("---\n# Tower\n"), placed)
+        XCTAssertEqual(NotePlaceEditing.coordinate(in: try XCTUnwrap(placedValue(in: placed))), eiffelTower, "The place reads back.")
+    }
+
+    func testANewNoteHasOnlyItsPlace() throws {
+        let text = NotePlaceEditing.newNoteText(placedAt: eiffelTower, placePropertyNames: ["location", "coordinates"])
+        XCTAssertTrue(text.hasPrefix("---\nlocation:\n"), text)
+        XCTAssertTrue(text.hasSuffix("---\n"), text)
+        XCTAssertEqual(NotePlaceEditing.coordinate(in: try XCTUnwrap(placedValue(in: text, key: "location"))), eiffelTower)
+    }
+
+    private func placedValue(in text: String, key: String = "coordinates") -> PropertyValue? {
+        let source = text as NSString
+        let yaml = try? MarkdownSemantics.parse(source.substring(to: FrontmatterLocator.length(in: source))).frontmatter
+        return yaml.flatMap { yaml in NoteProperties.parse(yaml) }?.first { property in property.key == key }?.value
+    }
+}
