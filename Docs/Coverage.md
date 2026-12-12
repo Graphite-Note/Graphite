@@ -2,7 +2,18 @@
 
 What Graphite does today, how each part is verified, and what is still missing. `OBJECTIVE.md` describes the complete product; this file tracks progress toward it. Update it with every change that adds, removes, or re-verifies behavior.
 
-Last updated: 2026-12-11.
+Last updated: 2026-12-12.
+
+## Map pins: Pick on Map, and a pin makes a note: 2026-12-12
+
+[Map-pins-todo.md](Map-pins-todo.md) sections 1 and 2 (issues #404, #405). A place property's row has Pick on Map, a map with one pin that a tap or click moves and a drag moves, and Done writes the place in the form the value has; a place property just added opens it at once, and a value with no place starts on the vault's placed notes. A marker's menu has Move Pin, and the sidebar map with no place offers Place This Note. On the vault's and the sidebar's maps a long press (iOS), a right-click's New Note Here (Mac) or the New Note Here button drops a pin whose card names the note made there, which opens. The vault's map is shown with a hint when no note has a place.
+
+- **Package tests, passing on the Mac:** `NotePlaceEditingTests` (6), `UiMapPinsTests` (6), `UiMapNoteIconsTests` (10, Move Pin added to the menu). The full Mac package suite: 6,385 tests, 33 skipped, 1 failing, `ViewModeSwitchPlaceMacTests.testTextAroundAnEmbeddedNoteAtTheTopStaysThrough`, which fails the same way on main b1863afb when its whole class runs and passes alone, so it depends on the tests before it, not on this change (Read Aloud, speech, dictation, audio, voice, recording, video, playback, media, neural voice and pronunciation classes left out).
+- **Hosted test:** `MapPinsHostedTests` (3), with `MapUserLocationHostedTests` (6), passing on an iPad Pro 11-inch simulator (iOS 27.2).
+- **Checked by hand** on that simulator with a made-up vault of three Paris notes: Pick on Map from a row, a tap dropping the pin and Done writing the list, the vault map's New Note Here button, a long press dropping the new-note pin with its card, and a note made by name and opened with its coordinates.
+- **Checked by hand** on an iPhone 17 Pro simulator (iOS 27.2) with the same vault: Pick on Map as a sheet framed on the vault's notes, Done writing the list, and Add Property with `coordinates` opening the picker at once.
+- **Not checked by hand:** the Mac app, Move Pin, Place This Note, the iPhone's maps, a real device.
+- **Builds and gates:** the iOS simulator and hosted-test builds, rules, imports, sizes, defect tests, invariant pins and test registration.
 
 ## The fixed Pencil bar's text tool takes taps: 2026-12-11
 

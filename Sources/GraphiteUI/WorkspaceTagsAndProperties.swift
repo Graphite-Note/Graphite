@@ -95,6 +95,8 @@ extension WorkspaceModel {
     func propertySuggestionLookup(linkingFrom notePath: VaultPath) -> PropertySuggestionLookup {
         var lookup = PropertySuggestionLookup(suggestions: propertySuggestions(linkingFrom: notePath))
         lookup.choices = propertyChoiceAccess
+        lookup.placePropertyNames = { [weak self] in await self?.placePropertyNames() ?? PlacedNote.defaultPropertyNames }
+        lookup.placedCoordinates = { [weak self] in await self?.placedNotes()?.map(\.coordinate) ?? [] }
         lookup.setVaultType = { [weak self] key, type in Task { await self?.setPropertyTypeInEveryNote(type, forKey: key, shownIn: notePath) } }
         lookup.pictureLocation = { [weak self] linkTarget in
             guard let self, let path = await self.resolveLink(linkTarget, from: notePath) else { return nil }

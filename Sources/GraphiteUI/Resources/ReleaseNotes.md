@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-12 13:10
+
+- Added: Pick on Map next to a note's coordinates in its properties: tap or click the map to drop the pin, drag it, and Done writes the place. A place property you add opens the map at once.
+- Added: Touch and hold a map of your notes (right-click on the Mac, or New Note Here) to drop a pin, name the note in the card at the bottom, and Create makes it there with its coordinates.
+- Added: Move Pin in a map marker's menu, and Place This Note on the sidebar's map when the note has no place yet. The vault's map now shows the map even before any note has a place.
+
 ### 2026-12-11 22:50
 
 - Fixed [iPad]: On the Pencil bar with the PDF text tool chosen, Bold, Italic, Underline, Smaller, Larger and the rainbow Other Color swatch take taps again.

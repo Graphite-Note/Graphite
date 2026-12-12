@@ -152,6 +152,12 @@ struct PropertySuggestionLookup {
     var choices: PropertyChoiceAccess? = nil
     /// Gives a property's name a type in every note (`.obsidian/types.json`); nil where types are not written.
     var setVaultType: (@MainActor (_ name: String, _ type: PropertyType) -> Void)? = nil
+    /// The properties the vault places notes by, whose rows offer Pick on Map; nil offers it only on values that read as a
+    /// place.
+    var placePropertyNames: (@MainActor () async -> [String])? = nil
+    /// Where the vault's placed notes are, which Pick on Map frames for a value with no place yet; nil starts it on the
+    /// default view.
+    var placedCoordinates: (@MainActor () async -> [BaseCoordinate])? = nil
 
     /// The vault's suggestions, as the editor takes them.
     @MainActor init(suggestions: PropertySuggestions) {

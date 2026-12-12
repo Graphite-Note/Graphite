@@ -160,7 +160,7 @@ final class UiMapNoteIconsTests: XCTestCase {
         let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
                                                      windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
         let menu = try XCTUnwrap(marker.menu(for: event))
-        XCTAssertEqual(menu.items.map(\.title), ["Open Note", "Icon…"])
+        XCTAssertEqual(menu.items.map(\.title), ["Open Note", "Icon…", "Move Pin…"])
         menu.performActionForItem(at: 1)
         try await waitUntil("the icon picker opens") { window.attachedSheet != nil }
     }
