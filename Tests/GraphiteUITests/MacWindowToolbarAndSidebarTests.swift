@@ -7,8 +7,8 @@
  *              width that sets the window's.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 11/12/2026
+ * Version: 0.5
+ * Date: 12/12/2026
  */
 
 #if os(macOS)
@@ -36,9 +36,9 @@ final class MacWindowToolbarAndSidebarTests: XCTestCase {
         await workspace.open(try VaultPath("Note.md"), placement: .currentTab)
         let window = try ReleaseVaultWindow.show(GraphiteRootView(workspace: workspace), for: self)
         window.setContentSize(NSSize(width: 1_200, height: 820))
-        try await waitUntil("the sidebar's Graph View is in the toolbar") {
+        try await waitUntil("New Note is in the toolbar") {
             window.layoutIfNeeded()
-            return Self.labels(in: window).contains("Graph View")
+            return Self.labels(in: window).contains("New Note")
         }
         let sidebar = try XCTUnwrap(Self.splitViewController(in: window)?.splitViewItems.first, "The window shows a split view.")
         XCTAssertEqual(sidebar.minimumThickness, 260, "The column's width reaches AppKit's split view.")
@@ -46,38 +46,39 @@ final class MacWindowToolbarAndSidebarTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(sidebar.viewController.view.frame.width, 260)
         XCTAssertFalse(Self.labels(in: window).contains("Files Options"), "Files Options is beside the panels: \(Self.labels(in: window))")
         let sidebarWidth = sidebar.viewController.view.frame.width
-        try await waitUntil("Graph View is over the sidebar and New Note over the documents") {
+        try await waitUntil("New Note is over the documents") {
             window.layoutIfNeeded()
-            return Self.minX(of: "Graph View", in: window).map { x in x < sidebarWidth } == true
-                && Self.minX(of: "New Note", in: window).map { x in x >= sidebarWidth } == true
+            return Self.minX(of: "New Note", in: window).map { x in x >= sidebarWidth } == true
         }
         XCTAssertTrue(try Self.index(of: "New Note", in: window) < Self.index(of: "Back", in: window),
                       "New Note is in the documents' toolbar, before Back: \(Self.labels(in: window))")
+        Self.assertTheBarLeavesOutGraphViewAndRecordLecture(in: window, moment: "with the sidebar shown")
         try await Self.waitUntilNothingOverflows(in: window, moment: "with the sidebar shown")
         XCTAssertGreaterThanOrEqual(window.contentMinSize.width, 260 + DocumentToolbarLayout.minimumMacDetailWidthForToolbarControls,
                                     "The window is never narrower than the sidebar and the documents' controls.")
 
-        let graphViewBefore = window.toolbar?.items.first { item in item.label == "Graph View" }
         try Self.toggleSidebar(in: window)
-        try await waitUntil("the hidden sidebar's Graph View is made again beside the documents' buttons") {
+        try await waitUntil("the hidden sidebar leaves New Note before Back") {
             window.layoutIfNeeded()
-            let graphView = window.toolbar?.items.first { item in item.label == "Graph View" }
-            return graphView != nil && graphView !== graphViewBefore
+            return Self.minX(of: "New Note", in: window).map { x in x < sidebarWidth } == true
         }
-        let graph = try Self.index(of: "Graph View", in: window)
-        let newNote = try Self.index(of: "New Note", in: window)
-        let back = try Self.index(of: "Back", in: window)
-        XCTAssertTrue(graph < newNote && newNote < back, "Graph View, New Note, then Back: \(Self.labels(in: window))")
+        XCTAssertTrue(try Self.index(of: "New Note", in: window) < Self.index(of: "Back", in: window), "New Note, then Back: \(Self.labels(in: window))")
+        Self.assertTheBarLeavesOutGraphViewAndRecordLecture(in: window, moment: "with the sidebar hidden")
         try await Self.waitUntilNothingOverflows(in: window, moment: "with the sidebar hidden")
 
         try Self.toggleSidebar(in: window)
-        try await waitUntil("the shown sidebar's Graph View is back over it") {
+        try await waitUntil("the shown sidebar leaves New Note over the documents") {
             window.layoutIfNeeded()
-            return Self.minX(of: "Graph View", in: window).map { x in x < sidebarWidth } == true
-                && Self.minX(of: "New Note", in: window).map { x in x >= sidebarWidth } == true
+            return Self.minX(of: "New Note", in: window).map { x in x >= sidebarWidth } == true
         }
         XCTAssertEqual(Self.labels(in: window).filter { label in label == "New Note" }.count, 1, "One New Note: \(Self.labels(in: window))")
-        XCTAssertEqual(Self.labels(in: window).filter { label in label == "Graph View" }.count, 1, "One Graph View: \(Self.labels(in: window))")
+    }
+
+    /// Seen 2026-12-12: Graph View stood at the leading edge, before the sidebar's toggle, and Record Lecture was on every
+    /// note's bar. The graph opens from View › Graph View and a recording starts from Tools (Docs/Mac-UX-todo.md section 13).
+    private static func assertTheBarLeavesOutGraphViewAndRecordLecture(in window: NSWindow, moment: String) {
+        XCTAssertFalse(labels(in: window).contains("Graph View"), "No Graph View \(moment): \(labels(in: window))")
+        XCTAssertFalse(labels(in: window).contains("Record Lecture"), "No Record Lecture \(moment): \(labels(in: window))")
     }
 
     /// Seen 2026-12-10 in a narrow window: while the note was written, AppKit folded More, the bar's last items, into »,
@@ -97,18 +98,22 @@ final class MacWindowToolbarAndSidebarTests: XCTestCase {
             return Self.labels(in: window).contains("Format")
         }
         window.setContentSize(NSSize(width: window.contentMinSize.width, height: 820))
-        try await waitUntil("the narrow bar folds Format and keeps More: \(Self.labels(in: window))") {
+        // Since 2026-12-12 the bar has no Graph View and no Record Lecture, and the narrowest window may show every item:
+        // whatever folds, More stays.
+        try await waitUntil("the narrow bar keeps More: \(Self.labels(in: window))") {
             window.layoutIfNeeded()
-            return Self.minX(of: "Format", in: window) == nil && Self.minX(of: "More", in: window) != nil
+            return Self.minX(of: "More", in: window) != nil
         }
+        window.layoutIfNeeded()
+        XCTAssertNotNil(Self.minX(of: "More", in: window), "More stays in view: \(Self.labels(in: window))")
     }
 
     /// An item in the overflow menu has no view in the window, and the menu's button is there only while items overflow.
     /// AppKit can leave the » button up for one layout pass after the items fit again, with no item clipped.
     private static func waitUntilNothingOverflows(in window: NSWindow, moment: String) async throws {
-        try await waitUntil("Graph View and New Note are in the bar \(moment)") {
+        try await waitUntil("New Note is in the bar \(moment)") {
             window.layoutIfNeeded()
-            return ["Graph View", "New Note"].allSatisfy { label in window.toolbar?.items.first { item in item.label == label }?.view?.window === window }
+            return ["New Note"].allSatisfy { label in window.toolbar?.items.first { item in item.label == label }?.view?.window === window }
         }
         try await waitUntil("no item overflows \(moment)", timeoutSeconds: 2) {
             window.layoutIfNeeded()

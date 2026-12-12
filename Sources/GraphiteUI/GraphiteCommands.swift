@@ -115,6 +115,7 @@ public struct GraphiteCommands: Commands {
     @ViewBuilder private var toolsMenuItems: some View {
         PDFAnnotateMenu(actions: pdfMarkupActions, shortcut: shortcut)
         PDFArrangeCommandsMenu(actions: pdfArrangeActions, shortcut: shortcut)
+        RecordingMenuItems(actions: workspace?.recordingMenuActions)
         if let reader = workspace?.readAloud {
             Divider()
             ReadAloudMenuItems(reader: reader, navigator: workspace?.readAloudNavigator)

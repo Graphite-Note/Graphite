@@ -2,6 +2,14 @@
 
 ## 1.0.3
 
+### 2026-12-12 14:26
+
+- Fixed [Mac]: Hiding or showing the sidebar and switching between Reading and Live Preview no longer stall: the documents area no longer redraws its panes at every frame of the sidebar's slide.
+- Fixed [Mac]: The search field no longer takes the keyboard and opens its suggestions when a window opens.
+- Changed [Mac]: The reading view leaves Obsidian's space around headings: more above a heading after a paragraph or callout, less under it.
+- Changed [Mac]: Record Lecture is no longer on every note's toolbar. Tools › Record Audio and Record Video start a recording, and its timer shows in the toolbar while it runs.
+- Changed [Mac]: Graph View left the toolbar's leading edge, which holds the sidebar, New Note, Back and Forward. View › Graph View (⇧⌘G) opens the graph.
+
 ### 2026-12-12 13:48
 
 - Changed [Mac]: The sidebar's panels are a row of icons across its top, as in Xcode, with ••• at the row's end, in line with the Filter field. The inspector's panels are the same row, which no longer runs past its edge.

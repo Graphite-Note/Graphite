@@ -5,8 +5,8 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.125
- * Date: 11/12/2026
+ * Version: 0.126
+ * Date: 12/12/2026
  */
 
 import SwiftUI
@@ -1815,6 +1815,7 @@ private struct ReadingNoteBlocks: View, Equatable {
                           openPDF: { [actions] path, pageIndex in actions.openPDF(path, pageIndex) },
                           updateProperties: canUpdateProperties ? { [actions] properties in actions.updateProperties?(properties) } : nil,
                           folding: foldedKeys.map { keys in ReadingFolding(foldedKeys: keys) { [actions] key in actions.toggleFold?(key) } },
+                          headingSpacing: ReadingHeadingSpacing(blockSpacing: ReadingBlocksView.blockSpacingPoints),
                           declaredPropertyTypes: declaredPropertyTypes, blockPositions: blockPositions)
     }
 }
@@ -1940,6 +1941,8 @@ struct ReadingBlocksView: View {
     let updateProperties: (([NoteProperty]) -> Void)?
     /// Only the note's own top-level blocks fold; callouts and embeds do not.
     var folding: ReadingFolding? = nil
+    /// Obsidian's space around headings, for the note's own column; nil in callouts, embeds, slides and previews.
+    var headingSpacing: ReadingHeadingSpacing? = nil
     /// The types the properties block was parsed with, which also decide how it shows them.
     var declaredPropertyTypes: [String: PropertyType] = [:]
     @Environment(\.propertySuggestionLookup) private var propertySuggestions
@@ -1984,8 +1987,12 @@ struct ReadingBlocksView: View {
     }
 
     var body: some View {
-        ForEach(visibleBlocks, id: \.block.id) { entry in
+        let shownBlocks = visibleBlocks
+        let spacing = headingSpacing.map { spacing in spacing.extraPadding(around: shownBlocks.map(\.block), textSize: CGFloat(textSize)) } ?? [:]
+        ForEach(shownBlocks, id: \.block.id) { entry in
             blockView(for: entry)
+                .padding(.top, spacing[entry.block.id]?.top ?? 0)
+                .padding(.bottom, spacing[entry.block.id]?.bottom ?? 0)
                 .modifier(ReadingBlockPositionReporter(blockIdentifier: entry.block.id, positions: blockPositions))
         }
     }
@@ -3079,7 +3086,8 @@ struct ObsidianHeadingStyle: StructuredText.HeadingStyle {
         .italic(theme?.headingItalic[index] == true)
         .foregroundStyle(headingColor.map { color in AnyShapeStyle(Color(color)) } ?? AnyShapeStyle(.primary))
         .modifier(HeadingOrnamentShapes(ornament: ornament, textSize: textSize))
-        .textual.blockSpacing(.fontScaled(top: 1.2, bottom: 0.5))
+        // Obsidian's reading view (`ReadingHeadingSpacing`), where a heading sits among other blocks in one text.
+        .textual.blockSpacing(.fontScaled(top: ReadingHeadingSpacing.aboveInTextSizes, bottom: ReadingHeadingSpacing.belowInTextSizes))
     }
 
     static func swiftUIWeight(_ weight: PlatformFont.Weight) -> Font.Weight {

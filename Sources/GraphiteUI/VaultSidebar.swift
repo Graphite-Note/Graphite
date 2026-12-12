@@ -270,7 +270,8 @@ struct VaultSidebar: View {
             FileListPhoneBottomBar(isEnabled: isPhoneList && workspace.store != nil,
                                    accent: workspace.preferences.accentColor) { workspace.beginNewNote(creation: $creation) }
             #endif
-            if workspace.store != nil, showsToolbarButtons, workspace.preferences.isEnabled(.graph), !showsGraphButtonBesidePanels {
+            // Not on the Mac, whose View › Graph View (⇧⌘G) opens the graph (`DocumentsToolbarNewNoteButton`).
+            if workspace.store != nil, showsToolbarButtons, workspace.preferences.isEnabled(.graph), !showsGraphButtonBesidePanels, SettingsDevice.current != .mac {
                 // An item of its own, kept in view when the sidebar is narrow.
                 ToolbarItem(placement: .primaryAction) { GraphViewButton(showGraph: { workspace.showGraph() }) }
                     .keptInViewWhenNarrow()
@@ -1182,6 +1183,10 @@ private struct SearchFocusOnceTheListIsInFront: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            #if os(macOS)
+            // The toolbar's field, given the keyboard by AppKit as a window opens, gives it up (`ToolbarSearchLaunchFocus`).
+            .background(ToolbarSearchLaunchFocus())
+            #endif
             .onChange(of: searchFocusRequest) {
                 if isWindowCompact && isDocumentColumnInFront { focusesSearchWhenInFront = true } else { isSearchFocused.wrappedValue = true }
             }

@@ -6,8 +6,8 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.83
- * Date: 11/12/2026
+ * Version: 0.84
+ * Date: 12/12/2026
  */
 
 import SwiftUI
@@ -503,8 +503,7 @@ struct GraphiteRootView: View {
         // and Focus in the document's More menu (`WorkspaceMoreMenuItems`), so the toolbar
         // stays short enough for the title; Exit Focus stays in view while Focus hides the rest.
         if workspace.store != nil && !isCompactWidth {
-            workspace.documentsToolbarNewAndGraphButtons(isSidebarHidden: !isSidebarBesideDocuments && !focusMode.isActive,
-                                                         showsNewNote: !isLibraryHomeShown && !focusMode.isActive, creation: $creation)
+            workspace.documentsToolbarNewNoteButton(showsNewNote: !isLibraryHomeShown && !focusMode.isActive, creation: $creation)
             ToolbarItemGroup(placement: .navigation) {
                 if focusMode.isActive {
                     Button("Exit Focus", systemImage: "arrow.down.right.and.arrow.up.left") { toggleFocusMode() }
@@ -561,7 +560,13 @@ struct GraphiteRootView: View {
         let recording = workspace.recording
         let hasRecordingToFollow = !recording.canStartRecording || recording.message != nil
         if isCompactWidth { return hasRecordingToFollow }
+        #if os(macOS)
+        // The Mac starts a recording from Tools › Record Audio or Record Video: a microphone on every note's bar was one
+        // more item in a full bar for something most notes never use (2026-12-12). The bar follows a running recording.
+        return hasRecordingToFollow || recording.state.isActive
+        #else
         return workspace.preferences.isEnabled(.audioRecorder) || recording.state.isActive
+        #endif
     }
 
     #if canImport(UIKit)

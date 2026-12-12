@@ -8,8 +8,8 @@
  *              on a card.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 1.5
- * Date: 11/12/2026
+ * Version: 1.6
+ * Date: 12/12/2026
  */
 
 import SwiftUI
@@ -207,6 +207,18 @@ enum DocumentToolbarLayout {
         if horizontalSizeClass == .compact { return true }
         guard let detailWidth else { return false }
         return detailWidth < minimumDetailWidthForFindAndPages(sidebarIsBeside: sidebarIsBeside)
+    }
+
+    /// The widest of the widths these rules compare a documents area or a side with that `width` reaches, or 0: every rule
+    /// gives the same answer for the band as for the width. A view keeps the band rather than the width, so a sidebar's
+    /// slide, which changes the width at every frame, changes its state only where a rule's answer changes: kept as
+    /// points, the width re-evaluated the panes, their tab bars and their documents at every frame of the slide
+    /// (measured 2026-12-12, 42 to 108 ms stalls and every frame late in a Debug build).
+    static func widthBand(of width: CGFloat) -> CGFloat {
+        let thresholds = [minimumDetailWidthForToolbarControls, minimumMacDetailWidthForToolbarControls, minimumDetailWidthForSecondaryActions,
+                          minimumTabBarWidthForControls, minimumDetailWidthForFindAndPages(sidebarIsBeside: true),
+                          minimumDetailWidthForFindAndPages(sidebarIsBeside: false)]
+        return thresholds.filter { threshold in threshold <= width }.max() ?? 0
     }
 
     /// Whether the controls the toolbar has no room for go to the end of a side's tab bar.

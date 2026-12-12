@@ -5,8 +5,8 @@
  * Description: The Guide's words for organizing a vault: folders, links, search, the command palette and bookmarks.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.12
- * Date: 11/12/2026
+ * Version: 0.13
+ * Date: 12/12/2026
  */
 
 import Foundation
@@ -122,7 +122,7 @@ enum GuideOrganizingCopy {
         steps: [
             GuideStep(forPlatform(touch: "Tap the **graph** button at the top of the file list, on an iPad beside the panels' buttons, " +
                                          "or press ⇧⌘G with a keyboard. The graph opens in a tab of its own.",
-                                  mac: "Click the **graph** button above the file list, choose View › **Graph View**, or press ⇧⌘G. " +
+                                  mac: "Choose View › **Graph View** or press ⇧⌘G. " +
                                        "The graph opens in a tab of its own.")),
             GuideStep(forPlatform(touch: "Tap a note in the graph to open it in the tab beside the graph, or on the other side of a split. " +
                                          "The graph stays open.",

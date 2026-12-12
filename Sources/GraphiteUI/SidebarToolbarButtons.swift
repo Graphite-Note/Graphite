@@ -6,8 +6,8 @@
  *              Graph View while the Mac's sidebar is hidden.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 11/12/2026
+ * Version: 0.6
+ * Date: 12/12/2026
  */
 
 import SwiftUI
@@ -53,11 +53,9 @@ extension WorkspaceModel {
 }
 
 extension WorkspaceModel {
-    /// The documents' toolbar's New Note, and Graph View while the sidebar is hidden (`DocumentsToolbarNewAndGraphButtons`).
-    func documentsToolbarNewAndGraphButtons(isSidebarHidden: Bool, showsNewNote: Bool,
-                                            creation: Binding<CreationRequest?>) -> DocumentsToolbarNewAndGraphButtons {
-        DocumentsToolbarNewAndGraphButtons(isSidebarHidden: isSidebarHidden, showsGraph: preferences.isEnabled(.graph), showsNewNote: showsNewNote,
-                                           showGraph: { [self] in showGraph() }, newDocumentActions: newDocumentMenuActions(creation: creation))
+    /// The documents' toolbar's New Note on the Mac (`DocumentsToolbarNewNoteButton`).
+    func documentsToolbarNewNoteButton(showsNewNote: Bool, creation: Binding<CreationRequest?>) -> DocumentsToolbarNewNoteButton {
+        DocumentsToolbarNewNoteButton(showsNewNote: showsNewNote, newDocumentActions: newDocumentMenuActions(creation: creation))
     }
 }
 
@@ -105,31 +103,20 @@ struct NewDocumentMenuButton: View {
 }
 
 /// The Mac's New Note in the documents' toolbar, before Back and Forward, where it stays whether the sidebar is shown or
-/// hidden, as Notes' and Mail's compose button does; Graph View joins it while the sidebar is hidden. The sidebar's part of
-/// the window's toolbar sits beside the window's buttons and has room for Graph View and the sidebar's toggle only: AppKit
-/// moved New Note and the panel's options from there into the overflow menu (») at the window's default size, and a
-/// hidden sidebar's items, its toggle included, however wide the window (`VaultSidebar.showsToolbarButtons`). The iPad
-/// and iPhone keep New in the sidebar.
-struct DocumentsToolbarNewAndGraphButtons: ToolbarContent {
-    /// Hidden, by its toggle or by Library mode, and not in Focus, which hides the rest of the bar.
-    let isSidebarHidden: Bool
-    let showsGraph: Bool
+/// hidden, as Notes' and Mail's compose button does. The sidebar's part of the window's toolbar sits beside the window's
+/// buttons and has room for the sidebar's toggle only: AppKit moved New Note and the panel's options from there into the
+/// overflow menu (») at the window's default size (`VaultSidebar.showsToolbarButtons`). Graph View is not in the Mac's
+/// toolbar since 2026-12-12: the leading edge holds the sidebar, New Note and going back, and View › Graph View (⇧⌘G)
+/// opens the graph. The iPad and iPhone keep New and Graph View in the sidebar.
+struct DocumentsToolbarNewNoteButton: ToolbarContent {
     /// False while the library's home, which has a New button of its own, is shown, and in Focus.
     let showsNewNote: Bool
-    let showGraph: @MainActor () -> Void
     let newDocumentActions: NewDocumentMenuActions
 
-    private var isMac: Bool {
-        #if os(macOS)
-        true
-        #else
-        false
-        #endif
-    }
-
     var body: some ToolbarContent {
-        if isMac && isSidebarHidden && showsGraph { ToolbarItem(placement: .navigation) { GraphViewButton(showGraph: showGraph) } }
-        if isMac && showsNewNote { ToolbarItem(placement: .navigation) { NewDocumentMenuButton(actions: newDocumentActions) } }
+        #if os(macOS)
+        if showsNewNote { ToolbarItem(placement: .navigation) { NewDocumentMenuButton(actions: newDocumentActions) } }
+        #endif
     }
 }
 

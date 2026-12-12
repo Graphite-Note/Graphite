@@ -88,7 +88,7 @@ enum GuidePencilCopy {
             GuideStep(forPlatform(
                 touch: "Tap the **microphone** button at the top right (**Record Lecture**) and choose **Record Audio** or **Record Video**. " +
                        "On iPhone, run **Audio recorder: Start recording** in the Command Palette.",
-                mac: "Click the **microphone** button at the top right (**Record Lecture**) and choose **Record Audio** or **Record Video**.")),
+                mac: "Choose Tools › **Record Audio** or **Record Video**. The timer appears at the top right while it records.")),
             GuideStep("Keep working. The timer at the top shows the recording while you move between notes and PDFs."),
             GuideStep("Open the timer for **Pause**, **Resume**, **Stop and Save** or **Cancel**."),
             GuideStep("The recording is saved with the open note's attachments as an ordinary .m4a or .mp4 file, named after the note and the time."),

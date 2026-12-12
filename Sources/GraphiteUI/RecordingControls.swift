@@ -15,6 +15,44 @@ import AVFoundation
 import GraphiteCore
 import GraphiteApple
 
+// MARK: Menu bar items
+
+#if os(macOS)
+/// Tools › Record Audio and Record Video on the Mac. The toolbar shows the recording control only while a recording runs
+/// (`GraphiteRootView.showsRecordingControl`), so a recording starts here, as QuickTime Player's does from its menu.
+struct RecordingMenuItems: View {
+    /// Nil while the Audio Recorder core plugin is off.
+    let actions: RecordingMenuActions?
+
+    var body: some View {
+        if let actions {
+            Divider()
+            Button("Record Audio") { actions.start(.audio) }
+                .disabled(!actions.canStart)
+            Button("Record Video") { actions.start(.video) }
+                .disabled(!actions.canStart)
+            if actions.canStop { Button("Stop and Save Recording", action: actions.stop) }
+        }
+    }
+}
+
+/// What Tools' recording items do, read from the workspace when the menu is drawn.
+struct RecordingMenuActions {
+    let canStart: Bool
+    let canStop: Bool
+    let start: @MainActor (RecordingKind) -> Void
+    let stop: @MainActor () -> Void
+}
+
+extension WorkspaceModel {
+    var recordingMenuActions: RecordingMenuActions? {
+        guard preferences.isEnabled(.audioRecorder) else { return nil }
+        return RecordingMenuActions(canStart: recording.canStartRecording, canStop: recording.state.canStop,
+                                    start: { [self] kind in Task { await startRecording(kind) } }, stop: { [self] in recording.stop() })
+    }
+}
+#endif
+
 // MARK: Toolbar control
 
 /// The recording control in the window's toolbar: starts an audio or a video recording,

@@ -7,8 +7,8 @@
  *              tab bar, and the document of its active tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.59
- * Date: 11/12/2026
+ * Version: 0.60
+ * Date: 12/12/2026
  */
 
 import SwiftUI
@@ -36,7 +36,8 @@ struct WorkspacePanes: View {
     /// Where each side is in the window, to focus the side a touch lands on.
     @State private var groupFrames: [UUID: CGRect] = [:]
     /// The documents area's width, which decides where documents put Write, Undo and Redo:
-    /// the window's toolbar spans this area, whichever side is focused.
+    /// the window's toolbar spans this area, whichever side is focused. Kept as its band
+    /// (`DocumentToolbarLayout.widthBand`), which changes only where a rule's answer does.
     @State private var detailWidth: CGFloat?
 
     private var showsBothGroups: Bool { workspace.layout.isSplit && horizontalSizeClass != .compact }
@@ -47,7 +48,9 @@ struct WorkspacePanes: View {
 
     var body: some View {
         panes
-            .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.width } action: { width in detailWidth = width }
+            .onGeometryChange(for: CGFloat.self) { geometry in DocumentToolbarLayout.widthBand(of: geometry.size.width) } action: { band in
+                detailWidth = band
+            }
             .environment(\.usesDocumentControlRow, DocumentToolbarLayout.usesControlRow(detailWidth: detailWidth, horizontalSizeClass: horizontalSizeClass,
                                                                                         verticalSizeClass: verticalSizeClass))
             .environment(\.sharesWindowWithOtherSide, showsBothGroups)
@@ -152,8 +155,12 @@ struct WorkspacePanes: View {
                      showsBothGroups: showsBothGroups, showsLinksInspector: $showsLinksInspector,
                      create: create, showQuickSwitcher: showQuickSwitcher, showsTabBar: showsTabBar)
             .id(group.id)
+            #if canImport(UIKit)
+            // Only the touch observer reads the frames, and only on the iPad: the Mac kept a frame that changed at every
+            // frame of a sidebar's slide, and each change updated the panes.
             .onGeometryChange(for: CGRect.self) { geometry in geometry.frame(in: .global) } action: { frame in groupFrames[group.id] = frame }
             .onDisappear { groupFrames[group.id] = nil }
+            #endif
     }
 }
 
@@ -190,7 +197,7 @@ private struct TabGroupPane: View {
     }
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     /// This side's width, which decides whether its tab bar has room for Write, Undo and
-    /// Redo.
+    /// Redo, kept as its band (`DocumentToolbarLayout.widthBand`).
     @State private var width: CGFloat?
 
     var body: some View {
@@ -224,7 +231,7 @@ private struct TabGroupPane: View {
         .onChange(of: group.activeTabID) { library?.leaveHome() }
         .onChange(of: group.activeTab.path) { if group.activeTab.path != nil { library?.leaveHome() } }
         .onChange(of: group.activeTab.coreView) { if group.activeTab.coreView != nil { library?.leaveHome() } }
-        .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.width } action: { newWidth in width = newWidth }
+        .onGeometryChange(for: CGFloat.self) { geometry in DocumentToolbarLayout.widthBand(of: geometry.size.width) } action: { band in width = band }
         .onDisappear { tabOverview?.cancelSettledCapture(ofGroup: group.id) }
         #if !canImport(UIKit)
         // A click anywhere on this side focuses it, so the toolbar and new files follow.
