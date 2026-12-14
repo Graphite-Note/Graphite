@@ -238,9 +238,9 @@ extension GraphiteCommand {
         case .stopRecording: return Descriptor(title: "Audio recorder: Stop recording", group: .file, corePlugin: .audioRecorder)
         case .toggleReadingView:
             return Descriptor(title: "Toggle reading view", group: .view, defaultCombinations: command("E"),
-                              binding: .menuBar, macMenuTitles: ["Read Note", "Edit Note"])
+                              binding: .menuBar, macMenuTitles: ["Reading"])
         case .toggleSourceMode:
-            return Descriptor(title: "Toggle Live Preview/Source mode", group: .view, binding: .menuBar, macMenuTitles: ["Use Live Preview", "Use Source Mode"])
+            return Descriptor(title: "Toggle Live Preview/Source mode", group: .view, binding: .menuBar, macMenuTitles: ["Source"])
         // The Mac's own Show Sidebar and Show Inspector (Pages, Numbers). ⌃⌘S is also iPadOS's own Show Sidebar, which
         // the system adds to the iPad's menu, so the iPad keeps them without a default.
         case .toggleLeftSidebar:

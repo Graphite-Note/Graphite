@@ -661,16 +661,13 @@ struct MarkdownPane: View {
 
     private var paletteHexByName: [String: String] { preferences.colorPaletteHexByName }
 
-    @ToolbarContentBuilder
-    private var toolbarContent: some ToolbarContent {
-        // Neutral icons, as in Obsidian; the accent is kept for links, selection, and toggles.
-        // A compact width shows only the view control and More, as Obsidian mobile's header does: the
-        // keyboard's toolbar formats, attaches, draws, undoes and redoes while typing.
-        #if os(macOS)
-        // A group of their own, which comes and goes with the editing: inside the group of More and the view control,
-        // leaving the editor for the reading view and coming back made SwiftUI make those items and the menus' items
-        // again (`Docs/View-switching-speed-todo.md` section 2).
-        if isEditing && !isCompactWidth {
+    #if os(macOS)
+    /// The Mac's Format and Insert menus, in every view so the buttons after them keep their places.
+    @ToolbarContentBuilder private var macFormatAndInsertItems: some ToolbarContent {
+        // A group of their own, in every view, so the buttons after it keep their places: it used to leave while the note was
+        // read, and the buttons after it moved (2026-12-14). Its menus are dimmed while the note is read. A group that comes
+        // and goes made SwiftUI make the items and the menus' items again (`Docs/View-switching-speed-todo.md` section 2).
+        if !isCompactWidth {
             ToolbarItemGroup(placement: .primaryAction) { Group {
                 Menu("Format", systemImage: "textformat") {
                     formatMenuItems
@@ -678,8 +675,10 @@ struct MarkdownPane: View {
                     lineWidthPicker
                 }
                 .help("Format")
+                .disabled(!isEditing)
                 Menu("Insert", systemImage: "paperclip") { insertMenuItems }
                     .help("Insert")
+                    .disabled(!isEditing)
             }.tint(.primary)
             // No ▾ beside the symbol: a menu in the Mac toolbar drew one, five arrows in one bar (2026-12-12).
             .menuIndicator(.hidden) }
@@ -687,6 +686,16 @@ struct MarkdownPane: View {
             // AppKit folded More, the bar's last items, while Format and Insert stayed, and More moved between the views.
             .foldedFirstWhenNarrow()
         }
+    }
+    #endif
+
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        // Neutral icons, as in Obsidian; the accent is kept for links, selection, and toggles.
+        // A compact width shows only the view control and More, as Obsidian mobile's header does: the
+        // keyboard's toolbar formats, attaches, draws, undoes and redoes while typing.
+        #if os(macOS)
+        macFormatAndInsertItems
         #endif
         ToolbarItemGroup(placement: .primaryAction) { Group {
             #if canImport(UIKit)

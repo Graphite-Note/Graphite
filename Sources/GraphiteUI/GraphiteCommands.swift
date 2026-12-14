@@ -229,18 +229,11 @@ public struct GraphiteCommands: Commands {
 
     @ViewBuilder private var viewCommands: some View {
         let note = workspace?.markdownSession
-        Button(note?.viewMode == .reading ? "Edit Note" : "Read Note") {
-            guard let workspace else { return }
-            workspace.markdownSession?.toggleReadingView(editingMode: workspace.defaultEditingMode)
+        // The three modes the window's view control shows, the current one checked.
+        NoteViewModeMenuItems(currentMode: note?.viewMode, shortcut: shortcut) { chosenMode in
+            guard let workspace, let note else { return }
+            note.viewMode = NoteViewModeMenuChoice.resulting(from: note.viewMode, choosing: chosenMode, editingMode: workspace.defaultEditingMode)
         }
-        .keyboardShortcut(shortcut(.toggleReadingView))
-        .disabled(note == nil)
-        Button(note?.viewMode == .source ? "Use Live Preview" : "Use Source Mode") {
-            guard let note else { return }
-            note.viewMode = note.viewMode == .source ? .livePreview : .source
-        }
-        .keyboardShortcut(shortcut(.toggleSourceMode))
-        .disabled(note == nil || note?.viewMode == .reading)
         #if os(macOS)
         PDFMarkupToolbarMenuItem(actions: pdfMarkupActions, shortcut: shortcut(.toggleMarkupToolbar))
         #endif
