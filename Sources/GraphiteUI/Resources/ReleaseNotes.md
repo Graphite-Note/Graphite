@@ -9,6 +9,7 @@
 - Fixed [Mac]: An empty tab's More button no longer draws an arrow beside its symbol.
 - Fixed [Mac]: In Live Preview a note's title lines up with its text.
 - Changed [Mac]: Settings › Appearance shows the accent colours at a Mac control's size.
+- Changed [Mac]: File › New Window stands with New Note and New Tab.
 
 ### 2026-12-14 02:23
 

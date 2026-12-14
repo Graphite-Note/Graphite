@@ -5,8 +5,8 @@
  * Description: Windows of the app: what each opens on, dragging items to open a new one, and presenting a note from one.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 26/11/2026
+ * Version: 0.8
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -128,23 +128,20 @@ struct OpenInNewWindowButton: View {
 
 /// File › New Window (⌥⌘N): another window on the vault of the window in front, with an empty
 /// tab, as Mail keeps ⌘N for a new message and opens a new viewer window with ⌥⌘N (requested
-/// 2026-10-21). Shown only where the app runs several windows, so never on an iPhone.
-public struct WindowCommands: Commands {
-    @FocusedValue(\.workspaceMenuActions) private var actions
+/// 2026-10-21). Shown only where the app runs several windows, so never on an iPhone. It stands
+/// with the File menu's new items, after New Tab (`GraphiteCommands`): placed after SwiftUI's new
+/// items, it came under every File item, as those held all of them (seen 2026-12-14).
+struct NewWindowMenuItem: View {
+    let vaultIdentifier: UUID?
     @Environment(\.openWindow) private var openWindow
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
 
-    public init() {}
-
-    public var body: some Commands {
-        CommandGroup(after: .newItem) {
-            if supportsMultipleWindows {
-                Button("New Window") {
-                    openWindow(id: GraphiteWindow.identifier,
-                               value: GraphiteWindowContent(vaultIdentifier: actions?.workspace.currentVaultIdentifier, opensFreshTabs: true))
-                }
-                .keyboardShortcut("n", modifiers: [.option, .command])
+    var body: some View {
+        if supportsMultipleWindows {
+            Button("New Window") {
+                openWindow(id: GraphiteWindow.identifier, value: GraphiteWindowContent(vaultIdentifier: vaultIdentifier, opensFreshTabs: true))
             }
+            .keyboardShortcut("n", modifiers: [.option, .command])
         }
     }
 }

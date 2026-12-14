@@ -5,8 +5,8 @@
  * Description: The Mac's scenes, menus and the saving that quitting waits for.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.14
- * Date: 09/12/2026
+ * Version: 0.15
+ * Date: 14/12/2026
  */
 
 #if os(macOS)
@@ -50,7 +50,6 @@ public struct GraphiteMacScenes: Scene {
             .commands {
                 GraphiteCommands(keyboardShortcutsOutsideFocus: settingsWorkspace.keyboardShortcuts)
                 GuideCommands()
-                WindowCommands()
             }
         // The Guide in a window of its own, beside the notes it explains.
         Window("Graphite Guide", id: GraphiteMacScenes.guideWindowIdentifier) {

@@ -4,11 +4,12 @@
  * Layer: UI
  * Description: Menu bar items for commands that were only in the command palette: Focus Mode, the Bookmarks and Calendar
  *              panels, Fold All and Unfold All, Close Other Tabs (with Close Tab and Reopen Closed Tab around it), Pin Tab
- *              and Move Tab to Other Side, and the Mac's Find Next, Find Previous and Use Selection for Find in a note.
+ *              and Move Tab to Other Side, the Mac's Find Next, Find Previous and Use Selection for Find in a note, and
+ *              the File menu's items after its new items.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 09/12/2026
+ * Version: 0.2
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -67,6 +68,48 @@ struct TabMenuActions {
     var isPinned = false
     /// Nil on a phone, and while an empty tab is the window's only one.
     var moveToOtherSide: (() -> Void)?
+}
+
+/// The File menu's items after its new items and New Window: the quick switcher and importing, the file in front, then
+/// closing tabs.
+struct FileMenuOpeningItems: View {
+    let showQuickSwitcher: (@MainActor () -> Void)?
+    let importFiles: (@MainActor () -> Void)?
+    /// Nil while the Notion importer is off.
+    let importFromNotion: (@MainActor () -> Void)?
+    let fileActions: FileMenuFileActions?
+    let tabActions: TabMenuActions
+    let shortcut: (GraphiteCommand) -> KeyboardShortcut?
+
+    var body: some View {
+        Divider()
+        Button("Open Quick Switcher…") { showQuickSwitcher?() }
+            .keyboardShortcut(shortcut(.quickSwitcher))
+        // PDFs, pictures, Goodnotes and Notability notebooks and folders, copied into the vault (`FileManagementPresentation`).
+        Button("Import…") { importFiles?() }
+        if let importFromNotion { Button("Import from Notion…") { importFromNotion() } }
+        Divider()
+        FileMenuFileItems(actions: fileActions, shortcut: shortcut)
+        Divider()
+        TabClosingMenuItems(actions: tabActions, shortcut: shortcut)
+    }
+}
+
+extension FileMenuOpeningItems {
+    /// The items, dimmed, while no window with a vault is in front.
+    static func withoutAWorkspace(shortcut: @escaping (GraphiteCommand) -> KeyboardShortcut?) -> FileMenuOpeningItems {
+        FileMenuOpeningItems(showQuickSwitcher: nil, importFiles: nil, importFromNotion: nil, fileActions: nil, tabActions: TabMenuActions(),
+                             shortcut: shortcut)
+    }
+}
+
+extension WorkspaceModel {
+    /// File's items after its new items, for this window's workspace.
+    func fileMenuOpeningItems(window: WindowActions?, shortcut: @escaping (GraphiteCommand) -> KeyboardShortcut?) -> FileMenuOpeningItems {
+        FileMenuOpeningItems(showQuickSwitcher: window?.showQuickSwitcher, importFiles: { self.isChoosingFilesToImport = true },
+                             importFromNotion: preferences.isEnabled(.notionImport) ? { self.chooseNotionExport(into: nil) } : nil,
+                             fileActions: fileMenuActions, tabActions: tabMenuActions(), shortcut: shortcut)
+    }
 }
 
 /// File's Close Tab, Close Other Tabs after it as Safari has it, and Reopen Closed Tab.

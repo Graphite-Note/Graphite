@@ -5,8 +5,8 @@
  * Description: The menu bar's commands and their shortcuts.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.25
- * Date: 12/12/2026
+ * Version: 0.26
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -73,6 +73,9 @@ public struct GraphiteCommands: Commands {
     public var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Group { fileCommands }.disabled(workspace == nil)
+            NewWindowMenuItem(vaultIdentifier: actions?.workspace.currentVaultIdentifier)
+            (workspace?.fileMenuOpeningItems(window: actions?.window, shortcut: shortcut) ?? .withoutAWorkspace(shortcut: shortcut))
+                .disabled(workspace == nil)
         }
         CommandGroup(replacing: .saveItem) { saveItems }
         CommandGroup(replacing: .printItem) {
@@ -205,18 +208,6 @@ public struct GraphiteCommands: Commands {
         FileMenuNewFolderButton(actions: workspace?.fileMenuActions, shortcut: shortcut(.newFolder))
         Button("New Tab") { workspace?.openNewTab() }
             .keyboardShortcut(shortcut(.newTab))
-        Divider()
-        Button("Open Quick Switcher…") { actions?.window.showQuickSwitcher() }
-            .keyboardShortcut(shortcut(.quickSwitcher))
-        // PDFs, pictures, Goodnotes and Notability notebooks and folders, copied into the vault (`FileManagementPresentation`).
-        Button("Import…") { workspace?.isChoosingFilesToImport = true }
-        if workspace?.preferences.isEnabled(.notionImport) == true {
-            Button("Import from Notion…") { workspace?.chooseNotionExport(into: nil) }
-        }
-        Divider()
-        FileMenuFileItems(actions: workspace?.fileMenuActions, shortcut: shortcut)
-        Divider()
-        TabClosingMenuItems(actions: workspace?.tabMenuActions() ?? TabMenuActions(), shortcut: shortcut)
     }
 
     /// The core plugins' views of the vault, and of the note in front.
