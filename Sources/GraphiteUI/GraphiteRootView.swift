@@ -6,8 +6,8 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.84
- * Date: 12/12/2026
+ * Version: 0.85
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -448,7 +448,9 @@ struct GraphiteRootView: View {
             .environment(\.renameDocument, isCompactWidth ? DocumentRenameAction {
                 if let path = workspace.selection { workspace.fileSheet = .rename(path) }
             } : nil)
-            .inspector(isPresented: Binding(get: { showsInspector && workspace.markdownSession != nil }, set: { isPresented in showsInspector = isPresented })) {
+            .inspector(isPresented: Binding(get: { showsInspector && workspace.markdownSession != nil }, set: { isPresented in
+                showsInspector = Self.inspectorRequest(afterPresentation: isPresented, showsNote: workspace.markdownSession != nil, current: showsInspector)
+            })) {
                 if let note = workspace.markdownSession { NoteLinksInspector(session: note, workspace: workspace).inspectorColumnWidth(min: 240, ideal: 280) }
             }
     }
@@ -857,6 +859,13 @@ struct GraphiteRootView: View {
             await workspace.communityPlugins.saveOpenFileViews()
         }
         #endif
+    }
+
+    /// Whether the inspector is asked for once SwiftUI reports it shown or hidden. It hides the inspector while no note is
+    /// in front (an empty tab, a PDF), and that is not a request: the inspector closed for good and stayed closed when a
+    /// note came back (seen 2026-12-14). Only a change while a note is in front, its own close, is.
+    static func inspectorRequest(afterPresentation isPresented: Bool, showsNote: Bool, current: Bool) -> Bool {
+        showsNote ? isPresented : current
     }
 
     /// The sidebar as the window showed it before the iPad turned. The system's automatic choice shows it beside the

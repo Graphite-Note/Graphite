@@ -10,6 +10,7 @@
 - Fixed [Mac]: In Live Preview a note's title lines up with its text.
 - Changed [Mac]: Settings › Appearance shows the accent colours at a Mac control's size.
 - Changed [Mac]: File › New Window stands with New Note and New Tab.
+- Fixed [Mac]: The inspector no longer closes for good when an empty tab or a PDF is in front. It comes back with the next note.
 
 ### 2026-12-14 02:23
 
