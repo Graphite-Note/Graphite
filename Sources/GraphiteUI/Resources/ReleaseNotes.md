@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-14 21:35
+
+- Fixed [iPhone]: Links in a note's properties open in the reading view too.
+
 ### 2026-12-14 20:10
 
 - Fixed: Web addresses, Markdown links and links inside text in a note's properties open.

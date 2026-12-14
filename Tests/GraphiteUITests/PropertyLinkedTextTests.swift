@@ -6,7 +6,7 @@
  *              carries back to the link it opens.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 14/12/2026
  */
 
@@ -24,6 +24,15 @@ final class PropertyLinkedTextTests: XCTestCase {
         XCTAssertTrue(PropertyTextLinks.containsLink("www.example.com"))
         XCTAssertFalse(PropertyTextLinks.containsLink("A plain value [with brackets]"))
         XCTAssertFalse(PropertyTextLinks.containsLink("![[Diagram.png]]"), "An embed is not a link to open.")
+    }
+
+    /// Seen on the iPhone 2026-12-14: in the reading view a property holding a web address was plain text, as the
+    /// read-only row drew any text but a lone `[[link]]` as text.
+    func testTheReadingViewDrawsEveryKindOfLinkAsLinksAndPlainTextAsText() {
+        XCTAssertNil(PropertyRow.readOnlyText(of: .text("https://www.vvz.ethz.ch/Vorlesungsverzeichnis/lerneinheit.view?lang=en")))
+        XCTAssertNil(PropertyRow.readOnlyText(of: .text("[Slides](https://www.example.com/slides)")))
+        XCTAssertNil(PropertyRow.readOnlyText(of: .text("See [[Signals]] and https://example.org")))
+        XCTAssertEqual(PropertyRow.readOnlyText(of: .text("Spec: C&N, Comm, E&P")), "Spec: C&N, Comm, E&P")
     }
 
     func testEachLinkReadsAsItsWordsOrNameAndTheTextAroundStaysAsWritten() {

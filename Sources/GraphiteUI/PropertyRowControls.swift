@@ -8,7 +8,7 @@
  *              date, Change and Remove on the icon and the cover, and whether the row is calm or open for editing.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 14/12/2026
  */
 
@@ -358,7 +358,8 @@ extension PropertyRow {
     /// lists, dates, checkboxes, nested YAML).
     static func readOnlyText(of value: PropertyValue) -> String? {
         switch value {
-        case .text(let text): PropertyItems.linkTarget(in: text) == nil ? text : nil
+        // A text with any link draws its links in the reading view too (an address was plain text there until 2026-12-14).
+        case .text(let text): PropertyItems.linkTarget(in: text) == nil && !PropertyTextLinks.containsLink(text) ? text : nil
         case .empty, .number: value.displayText
         case .list, .checkbox, .date, .dateTime, .unsupported: nil
         }

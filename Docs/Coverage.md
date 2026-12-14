@@ -961,7 +961,7 @@ Items of [Native-diagrams-todo.md](Native-diagrams-todo.md) (Later, issue #214):
 
 [Property-editing-todo.md](Property-editing-todo.md) sections 1 and 2 (issues #421, #422). Links of every kind in property values open; a property is moved by holding its name and dragging it, on every device; one property menu (Rename, Type in Every Note, Move Up and Move Down, Clear Value, Remove) from the type icon on the iPhone, the iPad and the Mac, and the Mac's right click; a tap on the name renames it; an emptied date keeps its chip and icon; the Mac draws a date as the same chip and centres a tag's text.
 
-- **Automated tests, passing on macOS:** `LinkLocatorTests.testListsEveryLinkOfATextInOrderWithoutEmbedsOrAddressesInsideLinks`, `PropertyLinkedTextTests` (3), `PropertyRowMenuTests` (3), `PhoneNoteHeaderTests`, `UiEditorMacPropertiesTests`, `PropertyPhoneEditingTests`, `NoteAdditionsTests`.
+- **Automated tests, passing on macOS:** `LinkLocatorTests.testListsEveryLinkOfATextInOrderWithoutEmbedsOrAddressesInsideLinks`, `PropertyLinkedTextTests` (4, the reading view's read-only rows among them), `PropertyRowMenuTests` (3), `PhoneNoteHeaderTests`, `UiEditorMacPropertiesTests`, `PropertyPhoneEditingTests`, `NoteAdditionsTests`.
 - **Checked in simulators** (iPhone 17 Pro, iPad Pro 11-inch, made-up notes): links drawn and opened, a property dragged by a held finger to the top (the YAML moved), the icon's menu, Rename by a tap, Clear Value on a date then Add Date.
 - **Checked by hand on the Mac** (a Debug copy with its own bundle ID, a made-up vault): a click on a link, the icon's and the right-click menus, Rename by a click, a drag by the name, the date chip and its calendar, centred tag chips.
 - **Not established:** a device.
