@@ -57,7 +57,7 @@ final class MacPointerDensityTests: XCTestCase {
 
         let overOne = editor.textView.convert(CGPoint(x: 200, y: one.frame.midY), to: nil)
         editor.coordinator.foldButtons.pointerMoved(to: overOne, in: editor.textView)
-        XCTAssertEqual(one.alphaValue, 0.4, accuracy: 0.01)
+        XCTAssertEqual(one.alphaValue, MacEditorFoldButtons.openChevronAlphaUnderPointer, accuracy: 0.01)
         XCTAssertEqual(two.alphaValue, 0)
         editor.coordinator.foldButtons.pointerLeft()
         XCTAssertEqual(one.alphaValue, 0)
@@ -69,6 +69,27 @@ final class MacPointerDensityTests: XCTestCase {
         let foldedOne = try XCTUnwrap(editor.textView.subviews.compactMap { subview in subview as? NSButton }.first { button in
             button.accessibilityLabel() == "Unfold One" && button.title != "…" })
         XCTAssertEqual(foldedOne.alphaValue, 1, "A folded section's chevron always shows.")
+    }
+
+    /// The chevron that shows under the pointer folds its section when clicked, and the folded section's chevron unfolds it
+    /// (Docs/Mac-UX-todo.md section 15: the review's pictures had no pointer over a heading).
+    func testClickingAHeadingsChevronFoldsItsSectionAndClickingAgainUnfoldsIt() async throws {
+        let editor = try await MacMarkdownEditorFixture(text: "# One\nhidden one\nhidden two\n# Two\nvisible\n")
+        fixture = editor
+        editor.coordinator.foldTracking.scanIfWaiting()
+        editor.textView.layoutSubtreeIfNeeded()
+        editor.textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
+        editor.coordinator.positionFoldButtons(in: editor.textView)
+        func chevron(labelled label: String) -> NSButton? {
+            editor.textView.subviews.compactMap { subview in subview as? NSButton }.first { button in
+                button.accessibilityLabel() == label && button.title != "…"
+            }
+        }
+        XCTAssertTrue(editor.session.foldedKeys.isEmpty)
+        try XCTUnwrap(chevron(labelled: "Fold One")).performClick(nil)
+        XCTAssertEqual(editor.session.foldedKeys.count, 1, "Clicking folds the heading's section")
+        try XCTUnwrap(chevron(labelled: "Unfold One")).performClick(nil)
+        XCTAssertTrue(editor.session.foldedKeys.isEmpty, "Clicking again unfolds it")
     }
 
     /// Settings › Appearance drew its accent swatches as 32-point discs in 40-point rings, a phone's size, where System

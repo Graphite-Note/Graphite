@@ -88,9 +88,14 @@ final class MacEditorFoldButtons {
         }
     }
 
-    /// A folded section's chevron at full strength, an open one's at 40 % under the pointer and hidden elsewhere.
+    /// How strongly an open section's chevron shows under the pointer: 0.4 of the secondary grey was faint on the page
+    /// and went unseen in a review of 2026-12-14.
+    static let openChevronAlphaUnderPointer: CGFloat = 0.8
+
+    /// A folded section's chevron at full strength, an open one's at `openChevronAlphaUnderPointer` under the pointer and
+    /// hidden elsewhere.
     private func chevronAlpha(key: String, isFolded: Bool) -> CGFloat {
-        isFolded ? 1 : key == keyUnderPointer ? 0.4 : 0
+        isFolded ? 1 : key == keyUnderPointer ? Self.openChevronAlphaUnderPointer : 0
     }
 
     private func position(_ pair: (chevron: NSButton, ellipsis: NSButton), of region: FoldableRegion, isFolded: Bool, on fragment: NSTextLayoutFragment,
