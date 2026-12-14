@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-14 17:03
+
+- Fixed [iPad, Mac]: Reading a large PDF or notebook no longer closes Graphite when the device runs short of memory while drawing a page.
+- Fixed: Renaming a folder no longer leaves its old name in place for minutes in a large vault, and on the Mac the folder picked in the tree is the one renamed.
+- Fixed: Renaming in a vault in iCloud Drive no longer waits for its notes to download one after another.
+
 ### 2026-12-14 02:58
 
 - Changed [Mac]: Notes are listed by name, without .md, as on the iPhone and the iPad. Settings › Files and Links › Show File Extensions shows it again.
