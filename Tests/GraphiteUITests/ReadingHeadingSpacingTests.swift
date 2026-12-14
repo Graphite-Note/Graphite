@@ -7,8 +7,8 @@
  *              the note's first block.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/12/2026
+ * Version: 0.2
+ * Date: 14/12/2026
  */
 
 import XCTest
@@ -47,6 +47,14 @@ final class ReadingHeadingSpacingTests: XCTestCase {
         XCTAssertEqual(padding[blocks[2].id]?.top, 0, "The heading above already leaves one text size under it")
         XCTAssertEqual(padding[blocks[1].id]?.bottom, 3)
         XCTAssertEqual(padding[blocks[1].id]?.top ?? 0, 28.5, accuracy: 0.001)
+    }
+
+    /// The properties stand above the text: a heading under them is the text's first block, where it had 2.5 text sizes
+    /// above it and stood about 60 points under Add Property (seen 2026-12-14).
+    func testAHeadingUnderThePropertiesHasNothingAbove() {
+        let blocks: [RenderedBlock] = [.properties([], hiddenKeys: []), .heading(id: 2, level: 1, text: "Week 1", anchor: nil)]
+        let padding = spacing.extraPadding(around: blocks, textSize: 16)
+        XCTAssertEqual(padding[blocks[1].id], ReadingHeadingSpacing.Padding(top: 0, bottom: 2))
     }
 
     func testSmallTextNeverGetsNegativePadding() {

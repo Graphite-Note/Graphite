@@ -9,8 +9,8 @@
  *              gets the rest as padding.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/12/2026
+ * Version: 0.2
+ * Date: 14/12/2026
  */
 
 import CoreGraphics
@@ -31,8 +31,10 @@ struct ReadingHeadingSpacing: Equatable {
         var bottom: CGFloat = 0
     }
 
-    /// The padding each heading takes on top of the stack's gap, by block. The first block gets none above it, and a
-    /// heading under another heading only the paragraph spacing, as Obsidian collapses the margins between them.
+    /// The padding each heading takes on top of the stack's gap, by block. The first block of the text gets none above
+    /// it, and a heading under another heading only the paragraph spacing, as Obsidian collapses the margins between
+    /// them. The properties are above the text, not in it: a heading under them is the text's first block, which left
+    /// about 60 points between Add Property and a note's first heading (seen 2026-12-14).
     func extraPadding(around blocks: [RenderedBlock], textSize: CGFloat) -> [String: Padding] {
         let above = max(0, Self.aboveInTextSizes * textSize - blockSpacing)
         let paragraph = max(0, Self.belowInTextSizes * textSize - blockSpacing)
@@ -40,11 +42,17 @@ struct ReadingHeadingSpacing: Equatable {
         for (index, block) in blocks.enumerated() {
             guard case .heading = block else { continue }
             var headingPadding = Padding(bottom: paragraph)
-            if index > 0 {
-                if case .heading = blocks[index - 1] { headingPadding.top = 0 } else { headingPadding.top = above }
-            }
+            if index > 0 { headingPadding.top = Self.startsTheText(after: blocks[index - 1]) ? 0 : above }
             padding[block.id] = headingPadding
         }
         return padding
+    }
+
+    /// Whether a heading under `block` has no room added above it: under a heading, which leaves its own room under it,
+    /// and under the properties, which stand above the text.
+    private static func startsTheText(after block: RenderedBlock) -> Bool {
+        if case .heading = block { return true }
+        if case .properties = block { return true }
+        return false
     }
 }
