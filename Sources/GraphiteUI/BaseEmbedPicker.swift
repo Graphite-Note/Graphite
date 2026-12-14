@@ -12,7 +12,6 @@
 
 import SwiftUI
 import GraphiteCore
-import GraphiteIndex
 
 /// One row of the picker: a base file, and one of its views (nil for a base whose views could not be read).
 struct BaseEmbedChoice: Equatable, Sendable {

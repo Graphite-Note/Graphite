@@ -749,7 +749,7 @@ struct MarkdownPane: View {
     /// Rename… (the file tree's row, as its own menu renames) and Share…, which a phone's menu has on its first level.
     @ViewBuilder private var macRenameAndShareButtons: some View {
         Button("Rename…", menuSymbol: VaultEntryAction.rename.systemImage) { workspace.perform(.rename, on: session.path) }
-        if let root = workspace.folderAccess?.root, let location = try? session.path.url(in: root) {
+        if let root = workspace.folderAccess?.root, let location = try? session.path.url(in: root) { // No file to share: no Share….
             ShareLink(item: location) { Label("Share…", systemImage: "square.and.arrow.up") }
         }
     }

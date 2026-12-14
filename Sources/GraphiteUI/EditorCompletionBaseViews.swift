@@ -12,7 +12,6 @@
 
 import Foundation
 import GraphiteCore
-import GraphiteIndex
 
 extension CompletionProvider {
     /// Whether the note part of a link names a base file, whose `#` part is a view rather than a heading.

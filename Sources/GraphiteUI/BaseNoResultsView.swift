@@ -48,8 +48,7 @@ extension BaseDocumentModel {
         var passedFilters: [BaseFilter] = []
         for step in BaseFilterStep.steps(everyView: definition.filters, thisView: view.filters) {
             passedFilters.append(step.filter)
-            // An index that cannot be read names no filter.
-            guard let records = try? await vaultLookup.records(passing: .and(passedFilters), environment: environment,
+            guard let records = try? await vaultLookup.records(passing: .and(passedFilters), environment: environment, // An unreadable index names no filter.
                                                                contextPath: contextPath, limit: 1) else { return nil }
             if records.isEmpty { return step }
         }
