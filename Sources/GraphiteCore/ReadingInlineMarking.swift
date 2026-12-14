@@ -5,8 +5,8 @@
  * Description: Rewrites a note's tasks, colors and highlights for the reading view, and removes block identifiers.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 01/11/2026
+ * Version: 0.3
+ * Date: 14/12/2026
  */
 
 import Foundation
@@ -103,22 +103,70 @@ enum ReadingInlineMarking {
         return output as String
     }
 
+    /// Highlights a paragraph's `==text==`, which may go on over the paragraph's next lines, as in Obsidian, whose reading
+    /// view reads a paragraph's lines as one text: a highlight across lines showed its `==` (#412).
     static func markingHighlights(in markdown: String) -> String {
+        guard markdown.contains("==") else { return markdown }
+        let lines = markdown.components(separatedBy: "\n")
         var fenceTracker = CodeFenceTracker()
-        return markdown.components(separatedBy: "\n").map { line in
-            if fenceTracker.isCodeLine(quotedLine: line) { return line }
-            guard line.contains("==") else { return line }
-            let source = line as NSString
-            // `==` in a code span, of any number of backticks, is not a highlight.
-            let codeRanges = MarkdownCodeRanges.codeSpans(in: source, range: NSRange(location: 0, length: source.length)).map(\.range)
-            let output = NSMutableString(string: line)
-            for match in highlightPattern.matches(in: line, range: NSRange(location: 0, length: source.length)).reversed()
-            where !codeRanges.contains(where: { codeRange in NSIntersectionRange(codeRange, match.range).length > 0 }) {
-                let highlighted = String(ReadingMarkers.highlightStartMarker) + source.substring(with: match.range(at: 1)) + String(ReadingMarkers.highlightEndMarker)
-                output.replaceCharacters(in: match.range, with: highlighted)
+        let isCodeLine = lines.map { line in fenceTracker.isCodeLine(quotedLine: line) }
+        var outputLines: [String] = []
+        outputLines.reserveCapacity(lines.count)
+        var lineIndex = 0
+        while lineIndex < lines.count {
+            guard !isCodeLine[lineIndex] else {
+                outputLines.append(lines[lineIndex])
+                lineIndex += 1
+                continue
             }
-            return output as String
-        }.joined(separator: "\n")
+            var paragraphEnd = lineIndex + 1
+            while paragraphEnd < lines.count, !isCodeLine[paragraphEnd], continuesParagraph(lines[paragraphEnd - 1], with: lines[paragraphEnd]) {
+                paragraphEnd += 1
+            }
+            let paragraph = lines[lineIndex..<paragraphEnd].joined(separator: "\n")
+            outputLines.append(paragraph.contains("==") ? markingHighlights(inParagraph: paragraph) : paragraph)
+            lineIndex = paragraphEnd
+        }
+        return outputLines.joined(separator: "\n")
+    }
+
+    private static func markingHighlights(inParagraph paragraph: String) -> String {
+        let source = paragraph as NSString
+        let wholeParagraph = NSRange(location: 0, length: source.length)
+        // `==` in a code span, of any number of backticks, is not a highlight.
+        let codeRanges = MarkdownCodeRanges.codeSpans(in: source, range: wholeParagraph).map(\.range)
+        let output = NSMutableString(string: paragraph)
+        for match in highlightPattern.matches(in: paragraph, range: wholeParagraph).reversed()
+        where !codeRanges.contains(where: { codeRange in NSIntersectionRange(codeRange, match.range).length > 0 }) {
+            let highlighted = String(ReadingMarkers.highlightStartMarker) + source.substring(with: match.range(at: 1)) + String(ReadingMarkers.highlightEndMarker)
+            output.replaceCharacters(in: match.range, with: highlighted)
+        }
+        return output as String
+    }
+
+    private static let quotePrefixPattern = ReadingInlineMarkingPattern.quotePrefixPattern.compiled()
+    private static let paragraphEndingLinePattern = ReadingInlineMarkingPattern.paragraphEndingLinePattern.compiled()
+    private static let blockOpeningLinePattern = ReadingInlineMarkingPattern.blockOpeningLinePattern.compiled()
+
+    /// Whether `nextLine` goes on with the paragraph of `line`: both hold text at the same depth of quotes, neither is a
+    /// heading, a table row, a callout's title, a formula's `$$` or a rule, and `nextLine` opens no block of its own
+    /// (a list item, a fence, HTML, a footnote). A list item's text goes on over its next lines that are not items.
+    static func continuesParagraph(_ line: String, with nextLine: String) -> Bool {
+        let (lineDepth, lineText) = quotedText(of: line), (nextDepth, nextText) = quotedText(of: nextLine)
+        guard lineDepth == nextDepth, !lineText.isEmpty, !nextText.isEmpty else { return false }
+        func matches(_ pattern: NSRegularExpression, _ text: String) -> Bool {
+            pattern.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)) != nil
+        }
+        return !matches(paragraphEndingLinePattern, lineText) && !matches(paragraphEndingLinePattern, nextText) && !matches(blockOpeningLinePattern, nextText)
+    }
+
+    /// The number of `>` a line is quoted with, and its text after them, without the spaces around it.
+    private static func quotedText(of line: String) -> (depth: Int, text: String) {
+        let source = line as NSString
+        let prefixLength = quotePrefixPattern.firstMatch(in: line, range: NSRange(location: 0, length: source.length))?.range.length ?? 0
+        let prefix = source.substring(to: prefixLength)
+        return (prefix.reduce(0) { depth, character in character == ">" ? depth + 1 : depth },
+                source.substring(from: prefixLength).trimmingCharacters(in: .whitespaces))
     }
 }
 
@@ -128,6 +176,12 @@ enum ReadingInlineMarkingPattern: String, StaticPatternSet {
     /// view writes before highlights are marked (`==see [[Note]]==` becomes `==see [Note](graphite://open?target=Note)==`):
     /// a highlight with a link or a footnote in it showed its `==` (reported 2026-12-13, #412). `\=` is how a formula's
     /// `=` reads here, after `ReadingMathPreparation` protected it.
-    case highlightPattern = #"(?<![=~])==(?![\s=~])((?:[^=\n]|=(?!=))+?)(?<!\s)==(?!=)"#
+    /// The text may hold a line break, of a paragraph's lines (`markingHighlights(in:)`).
+    case highlightPattern = #"(?<![=~])==(?![\s=~])((?:[^=]|=(?!=))+?)(?<!\s)==(?!=)"#
+    case quotePrefixPattern = #"^[ \t]*(?:>[ \t]?)*"#
+    /// A line that is a paragraph of its own: a heading, a table row, a callout's title, a formula's `$$` or a rule.
+    case paragraphEndingLinePattern = #"^(?:#{1,6}(?:\s|$)|\[!|\$\$|(?:[-*_=][ \t]*)+$)|\|"#
+    /// A line that opens a block of its own: a list item, a fence, HTML or a footnote's text.
+    case blockOpeningLinePattern = #"^(?:[-+*][ \t]|\d{1,9}[.)](?:[ \t]|$)|```|~~~|<|\[\^[^\]]+\]:)"#
     case blockIdentifierPattern = #"(?:[ \t]+|^)\^[A-Za-z0-9-]+[ \t]*$"#
 }

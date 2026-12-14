@@ -5,8 +5,8 @@
  * Description: The private-use characters the reading-view rewrite puts into a note's text, and the escape for the note's own.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 02/12/2026
+ * Version: 0.5
+ * Date: 14/12/2026
  */
 
 import Foundation
@@ -44,11 +44,15 @@ package enum ReadingMarkers {
     package static let numberedEquationEndMarker: Character = "\u{E00B}"
     static let numberedEquationStartScalar: Unicode.Scalar = "\u{E00A}"
     static let numberedEquationEndScalar: Unicode.Scalar = "\u{E00B}"
+    /// Beside a `**` or `*` that Obsidian reads as bold or italic but CommonMark does not, as the closing `**` of
+    /// `**Note:**text` (`ReadingEmphasisDelimiters`): framed as punctuation while the Markdown is parsed, it lets the
+    /// delimiter open or close, and it is removed with its frames (`ReadingMarkerPunctuation.removingFrames`).
+    package static let emphasisJoinMarker: Character = "\u{E011}"
 
-    /// The markers, U+E000 to U+E008 and U+E00A to U+E010, and the escape lead, U+E009. A note's own character in
+    /// The markers, U+E000 to U+E008 and U+E00A to U+E011, and the escape lead, U+E009. A note's own character in
     /// this range, such as an icon-font glyph, is escaped, so it is not turned into a checkbox or a color that
     /// deletes the text after it.
-    private static let escapedScalarValues: ClosedRange<UInt32> = 0xE000...0xE010
+    private static let escapedScalarValues: ClosedRange<UInt32> = 0xE000...0xE011
     package static let escapeLead: Unicode.Scalar = "\u{E009}"
     /// A character `escapedScalarValues.lowerBound + n` is written as the lead, then the
     /// scalar `standInOffset` above it, past the last marker. Stand-ins follow a lead only when written here.

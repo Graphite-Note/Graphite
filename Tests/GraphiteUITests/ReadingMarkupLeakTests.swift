@@ -3,10 +3,11 @@
  * ----------------------------------
  * Layer: Tests
  * Description: The reading view draws what a note's marks mean and shows none of them: highlights holding a link, a
- *              footnote or an equals sign, and the HTML tags Obsidian draws, with or without attributes (#412).
+ *              footnote or an equals sign or going on over a paragraph's lines, bold and italic beside punctuation, and
+ *              the HTML tags Obsidian draws, with or without attributes (#412).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 14/12/2026
  */
 
@@ -80,6 +81,53 @@ final class ReadingMarkupLeakTests: XCTestCase {
         XCTAssertEqual(ReadingInlineMarking.markingHighlights(in: "==F = ma== and ==a=b=="), "\(start)F = ma\(end) and \(start)a=b\(end)")
         XCTAssertEqual(ReadingInlineMarking.markingHighlights(in: "x == y and y == z"), "x == y and y == z", "Spaced comparisons are no highlight.")
         XCTAssertEqual(ReadingInlineMarking.markingHighlights(in: "==a== `==b==`"), "\(start)a\(end) `==b==`")
+    }
+
+    /// Obsidian's reading view reads a paragraph's lines as one text, so a highlight goes on over them; the reading view
+    /// marked highlights line by line and showed the `==` of one across lines. A blank line, a heading, a new list item
+    /// or a table row still ends it.
+    func testAHighlightGoesOnOverTheLinesOfItsParagraph() throws {
+        let start = String(ReadingMarkers.highlightStartMarker)
+        let end = String(ReadingMarkers.highlightEndMarker)
+        XCTAssertEqual(ReadingInlineMarking.markingHighlights(in: "==first\nsecond== after"), "\(start)first\nsecond\(end) after")
+        XCTAssertEqual(ReadingInlineMarking.markingHighlights(in: "> ==quoted\n> line=="), "> \(start)quoted\n> line\(end)")
+        XCTAssertEqual(ReadingInlineMarking.markingHighlights(in: "- ==item\n  goes on=="), "- \(start)item\n  goes on\(end)")
+        for separate in ["==a\n\nb==", "- ==a\n- b==", "# ==a\nb==", "| ==a | x |\n| b== | y |", "```\n==a\n```\nb=="] {
+            XCTAssertEqual(ReadingInlineMarking.markingHighlights(in: separate), separate, separate)
+        }
+
+        let drawn = try drawnText("Before ==first line\nsecond line== after.")
+        XCTAssertFalse(String(drawn.characters).contains("="), String(drawn.characters))
+        XCTAssertTrue(highlighted(drawn).hasPrefix("first line"), highlighted(drawn))
+        XCTAssertTrue(highlighted(drawn).hasSuffix("second line"), highlighted(drawn))
+    }
+
+    // MARK: Bold and italic beside punctuation
+
+    /// Obsidian's reading view closes `**` at the next `**`; CommonMark does not close it between punctuation and a
+    /// letter (`**Note:**text`), nor open it between a letter and punctuation (`a**(b)**c`), and the asterisks showed.
+    func testBoldAndItalicBesidePunctuationAreDrawnAsInObsidian() throws {
+        let drawn = try drawnText("**Note:**text, a**(b)**c, *Tip:*here, __Warning!__now and ==**Mark:**==x.")
+        XCTAssertEqual(String(drawn.characters), "Note:text, a(b)c, Tip:here, Warning!now and Mark:x.")
+        func isDrawn(_ text: String, _ intent: InlinePresentationIntent) -> Bool {
+            drawn.runs.contains { run in String(drawn[run.range].characters) == text && run.inlinePresentationIntent?.contains(intent) == true }
+        }
+        for bold in ["Note:", "(b)", "Warning!", "Mark:"] { XCTAssertTrue(isDrawn(bold, .stronglyEmphasized), bold) }
+        XCTAssertTrue(isDrawn("Tip:", .emphasized))
+        XCTAssertFalse(drawn.runs.contains { run in
+            String(drawn[run.range].characters).contains("text") && run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true
+        }, "Only the text between the asterisks is bold.")
+    }
+
+    /// A join goes only beside a delimiter CommonMark would leave as text, never into code, a link's address or an
+    /// escaped asterisk, and not between letters (`a__b__c`, `snake_case`), which Obsidian does not read as bold either.
+    func testJoinsGoOnlyBesideDelimitersAgainstPunctuation() {
+        let join = String(ReadingMarkers.emphasisJoinMarker)
+        XCTAssertEqual(ReadingEmphasisDelimiters.joiningAtPunctuation(in: "**Note:**text"), "**Note:**\(join)text")
+        XCTAssertEqual(ReadingEmphasisDelimiters.joiningAtPunctuation(in: "a**(b)**c"), "a\(join)**(b)**\(join)c")
+        let untouched = ["`**Note:**text`", "[x](https://a.b/**c:**d)", #"\*\*Note:\*\*text"#, "**bold** text", "2 * 3 * 4", "* item",
+                         "snake_case_name", "a__b__c", "***Note:***text", "```\n**Note:**text\n```"]
+        for text in untouched { XCTAssertEqual(ReadingEmphasisDelimiters.joiningAtPunctuation(in: text), text, text) }
     }
 
     // MARK: HTML

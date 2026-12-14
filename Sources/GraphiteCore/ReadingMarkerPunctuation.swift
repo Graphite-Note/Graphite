@@ -6,8 +6,8 @@
  *              and italic beside them open and close as beside the Obsidian syntax they stand for.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 28/11/2026
+ * Version: 0.3
+ * Date: 14/12/2026
  */
 
 import Foundation
@@ -27,12 +27,12 @@ package enum ReadingMarkerPunctuation {
     package static let frame: Unicode.Scalar = "\u{2E31}"
 
     /// The markers that stand inside a line for Obsidian syntax made of punctuation.
-    private static let inlineMarkers: Set<Unicode.Scalar> = Set([
+    static let inlineMarkers: Set<Unicode.Scalar> = Set([
         ReadingMarkers.colorStartMarker, ReadingMarkers.colorHexEndMarker, ReadingMarkers.colorEndMarker,
         ReadingMarkers.highlightStartMarker, ReadingMarkers.highlightEndMarker,
         ReadingMarkers.underlineStartMarker, ReadingMarkers.underlineEndMarker, ReadingMarkers.lineBreakMarker,
         ReadingMarkers.backgroundStartMarker, ReadingMarkers.backgroundEndMarker,
-        ReadingMarkers.fontScaleStartMarker, ReadingMarkers.fontScaleEndMarker,
+        ReadingMarkers.fontScaleStartMarker, ReadingMarkers.fontScaleEndMarker, ReadingMarkers.emphasisJoinMarker,
     ].compactMap { marker in marker.unicodeScalars.first })
 
     /// `markdown` with `frame` before and after each inline marker.
@@ -51,13 +51,20 @@ package enum ReadingMarkerPunctuation {
         return String(framed)
     }
 
+    private static let emphasisJoin: Unicode.Scalar = "\u{E011}"
+
     /// Removes the frames `framing(_:)` put beside the markers of `text`, the text parsed
-    /// from framed Markdown; a note's own `frame` characters stay.
+    /// from framed Markdown, and the emphasis joins, which mean nothing once parsed; a note's own `frame` characters stay.
     package static func removingFrames(from text: inout AttributedString) {
         let scalars = Array(text.unicodeScalars)
-        guard scalars.contains(frame) else { return }
+        guard scalars.contains(frame) || scalars.contains(emphasisJoin) else { return }
         var frameOffsets: [Int] = []
-        for (offset, scalar) in scalars.enumerated() where scalar == frame {
+        for (offset, scalar) in scalars.enumerated() {
+            if scalar == emphasisJoin {
+                frameOffsets.append(offset)
+                continue
+            }
+            guard scalar == frame else { continue }
             let followsMarker = offset > 0 && inlineMarkers.contains(scalars[offset - 1])
             let precedesMarker = offset + 1 < scalars.count && inlineMarkers.contains(scalars[offset + 1])
             if followsMarker || precedesMarker { frameOffsets.append(offset) }

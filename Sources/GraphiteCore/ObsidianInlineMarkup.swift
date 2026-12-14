@@ -5,15 +5,15 @@
  * Description: Rewrites Obsidian's inline syntax for the reading view and Live Preview's rendered blocks.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 01/11/2026
+ * Version: 0.3
+ * Date: 14/12/2026
  */
 
 import Foundation
 
 /// Inline Obsidian syntax that Markdown renderers do not know, rewritten for the reading
 /// view and Live Preview's rendered blocks: the pipeline that runs `ReadingMarkers`,
-/// `ObsidianComments`, `ReadingInlineMarking` and `ReadingMathPreparation` in order.
+/// `ObsidianComments`, `ReadingInlineMarking`, `ReadingMathPreparation` and `ReadingEmphasisDelimiters` in order.
 package enum ObsidianInlineMarkup {
     /// Rewrites color sections, highlights, tasks, math, and comments for display.
     /// - Parameter taskLocation: Where the task on a line of `markdown`, given by its index,
@@ -32,7 +32,8 @@ package enum ObsidianInlineMarkup {
         let protected = ReadingMathPreparation.protectingMathKeepingLineIndices(in: text)
         text = protected.text
         if colorsEnabled { text = ReadingInlineMarking.markingColors(in: text, paletteHexByName: paletteHexByName) }
-        return ReadingInlineMarking.markingTasks(in: ReadingInlineMarking.markingHighlights(in: text),
+        text = ReadingEmphasisDelimiters.joiningAtPunctuation(in: ReadingInlineMarking.markingHighlights(in: text))
+        return ReadingInlineMarking.markingTasks(in: text,
                                                  lineIndices: keepsLines ? protected.lineIndices : nil, taskLocation: taskLocation)
     }
 

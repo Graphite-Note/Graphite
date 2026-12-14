@@ -32,12 +32,12 @@ Last updated: 2026-12-14.
 - **Tests, passing:** hosted `CanvasRecognizersResetHostedTests.testOnlyARecognizerFollowingATouchIsAStrokeUnderWay` on an iPad simulator.
 - **Not checked:** the tester's freeze itself, which was not reproduced, and a real Pencil after a zoom.
 
-## Reading view: highlights with links and HTML tags with attributes: 2026-12-14
+## Reading view: highlights with links or across lines, bold beside punctuation, HTML tags with attributes: 2026-12-14
 
-[Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-418 (issue #412, reported by a tester). A highlight holding a link, a footnote or an `=` showed its `==`; HTML tags with attributes, `<code>`, `<strike>`, `<ins>` and `<a href>` were printed.
+[Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-418 (issue #412, reported by a tester). A highlight holding a link, a footnote or an `=` showed its `==`; HTML tags with attributes, `<code>`, `<strike>`, `<ins>` and `<a href>` were printed. Bold and italic beside punctuation (`**Note:**text`) showed their asterisks, and a highlight over two lines of a paragraph its `==`.
 
-- **Tests, passing:** `ReadingMarkupLeakTests` (4).
-- **Not checked:** `**Note:**text` beside punctuation and highlights across lines, still shown as written.
+- **Tests, passing:** `ReadingMarkupLeakTests` (7), `ReadingEmphasisBesideMarkersTests`.
+- **Not checked:** a highlight going on from a quoted line to an unquoted one (CommonMark's lazy continuation), still marked line by line; Live Preview's editor, which draws such bold as CommonMark does, as Obsidian's Live Preview.
 
 ## Pinching a note's text size previews and sets the size once: 2026-12-14
 
