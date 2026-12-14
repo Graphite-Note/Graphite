@@ -5,8 +5,8 @@
  * Description: Moves and renames that keep links working: plans the link changes, moves, then writes them.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 04/11/2026
+ * Version: 0.8
+ * Date: 14/12/2026
  */
 
 import Foundation
@@ -105,15 +105,19 @@ public struct VaultFileOperations: Sendable {
     /// and those notes are reported as not checked.
     static let maximumNamesSearchedInUnreadNotes = 100
     private static let byteOrderMark = Data([0xEF, 0xBB, 0xBF])
-    /// Whether a file is in the cloud and not on this device.
-    private let isNotDownloaded: @Sendable (URL) -> Bool
+    /// Whether a file is in the cloud and not on this device, and asking for it.
+    private let cloudFileStatus: CloudFileStatus
 
     public init(store: VaultStore, index: VaultIndex) {
-        self.init(store: store, index: index, isNotDownloaded: CloudFileStatus.live.isNotDownloaded)
+        self.init(store: store, index: index, cloudFileStatus: .live)
     }
 
     init(store: VaultStore, index: VaultIndex, isNotDownloaded: @escaping @Sendable (URL) -> Bool) {
-        self.store = store; self.index = index; self.isNotDownloaded = isNotDownloaded
+        self.init(store: store, index: index, cloudFileStatus: CloudFileStatus(isNotDownloaded: isNotDownloaded, isDatalessPlaceholder: isNotDownloaded))
+    }
+
+    init(store: VaultStore, index: VaultIndex, cloudFileStatus: CloudFileStatus) {
+        self.store = store; self.index = index; self.cloudFileStatus = cloudFileStatus
     }
 
     /// The link changes that moving `path` (a file or a folder) to `destination` needs.
@@ -140,19 +144,16 @@ public struct VaultFileOperations: Sendable {
         var nameCounts: [String: Int] = [:]
         var updates: [LinkUpdate] = []
         var notesNotUpdated: [VaultPath: LinkUpdateFailure] = [:]
-        for source in sources.sorted() where Self.holdsLinks(source) {
+        let notesRead = sources.sorted().filter(Self.holdsLinks)
+        requestDownloads(of: notesRead)
+        for source in notesRead {
             let newSource = moves[source] ?? source
             let snapshot: FileSnapshot
-            do {
-                snapshot = try await store.read(source, maximumBytes: Self.maximumRewrittenNoteBytes)
-            } catch GraphiteError.oversized {
-                notesNotUpdated[newSource] = .tooLarge
-                continue
-            } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
-                // The index still lists a note that is gone; it has no links to update.
-                continue
-            } catch {
-                notesNotUpdated[newSource] = .unreadable(error.localizedDescription)
+            switch await readForRewriting(source) {
+            case .read(let readSnapshot): snapshot = readSnapshot
+            case .gone: continue
+            case .notRead(let failure):
+                notesNotUpdated[newSource] = failure
                 continue
             }
             guard let text = String(data: snapshot.data, encoding: .utf8) else {
@@ -185,6 +186,38 @@ public struct VaultFileOperations: Sendable {
                               notesNotChecked: unreadNotes.notChecked.map { note in moves[note] ?? note }.sorted())
     }
 
+    private enum ReadForRewriting {
+        case read(FileSnapshot)
+        /// The index still lists a note that is gone; it has no links to update.
+        case gone
+        case notRead(LinkUpdateFailure)
+    }
+
+    /// A file whose links a move may rewrite, read whole, or why it is not.
+    private func readForRewriting(_ source: VaultPath) async -> ReadForRewriting {
+        do {
+            return .read(try await store.read(source, maximumBytes: Self.maximumRewrittenNoteBytes))
+        } catch GraphiteError.oversized {
+            return .notRead(.tooLarge)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            return .gone
+        } catch {
+            return .notRead(.unreadable(error.localizedDescription))
+        }
+    }
+
+    /// Asks the file provider for every note among `notes` still in the cloud, all at once, before
+    /// they are read one by one: a coordinated read of such a note downloads it and waits, so a
+    /// folder of 107 notes in iCloud Drive took 93 s to plan, one download after another. A note
+    /// whose download cannot be asked for is downloaded by its read, as before.
+    private func requestDownloads(of notes: [VaultPath]) {
+        for note in notes {
+            guard let location = try? note.url(in: store.root), // A path outside the vault is refused by its read, which reports it.
+                  cloudFileStatus.isDatalessPlaceholder(location) else { continue }
+            cloudFileStatus.requestDownload(location)
+        }
+    }
+
     /// Notes and canvases the index holds no links for, because it never read their text:
     /// too large, not UTF-8, or still in the cloud. Those on this device are searched by bytes
     /// for the moved files' names, as unreadable canvases are for their paths, so the plan
@@ -197,9 +230,21 @@ public struct VaultFileOperations: Sendable {
         var notChecked: [VaultPath] = []
         let canSearchBytes = moves.count <= Self.maximumNamesSearchedInUnreadNotes
         let searchedNames: [Data] = canSearchBytes ? Set(moves.keys.flatMap(Self.spellings(ofNameOf:))).map { name in Data(name.utf8) } : []
-        for note in unreadNotes where !sources.contains(note) {
+        for (note, isRecordedInTheCloud) in unreadNotes where !sources.contains(note) {
+            guard canSearchBytes else {
+                notChecked.append(note)
+                continue
+            }
+            // A note the index found in the cloud is asked about with one system call, at its path
+            // under the vault's folder, while it is still a placeholder. Asking the file provider,
+            // at the location the symbolic links on the way lead to, took 1.7 s for 1,900 such
+            // notes at every rename, even of a note nothing links to.
+            if isRecordedInTheCloud, cloudFileStatus.isDatalessPlaceholder(store.root.appendingPathComponent(note.rawValue, isDirectory: false)) {
+                notChecked.append(note)
+                continue
+            }
             guard let location = try? note.url(in: store.root) else { continue } // A path outside the vault names no note.
-            guard !isNotDownloaded(location), canSearchBytes else {
+            guard isRecordedInTheCloud || !cloudFileStatus.isNotDownloaded(location) else {
                 notChecked.append(note)
                 continue
             }
@@ -324,14 +369,15 @@ public struct VaultFileOperations: Sendable {
         try await store.move(path, to: destination)
         var updatedNotes: [VaultPath] = []
         var failures = plan?.notesNotUpdated ?? [:]
-        for update in plan?.updates ?? [] {
-            do {
-                _ = try await store.save(Data(update.updatedText.utf8), at: update.path, expecting: .revision(update.revision))
-                updatedNotes.append(update.path)
-            } catch GraphiteError.conflict {
-                failures[update.path] = .changedSincePlanning
-            } catch {
-                failures[update.path] = .saveFailed(error.localizedDescription)
+        let updates = plan?.updates ?? []
+        let results = await store.saveTogether(updates.map { update in
+            (data: Data(update.updatedText.utf8), path: update.path, expecting: .revision(update.revision))
+        })
+        for (update, result) in zip(updates, results) {
+            switch result {
+            case .success: updatedNotes.append(update.path)
+            case .failure(GraphiteError.conflict): failures[update.path] = .changedSincePlanning
+            case .failure(let error): failures[update.path] = .saveFailed(error.localizedDescription)
             }
         }
         return MoveReport(newPath: destination, moves: moves, updatedNotes: updatedNotes, failures: failures, notesNotChecked: plan?.notesNotChecked ?? [])
@@ -490,13 +536,18 @@ extension VaultIndex {
         }
     }
 
-    /// Notes and canvases whose text the index never read, so that it holds no links of theirs.
-    func notesWithUnreadText() throws -> [VaultPath] {
+    /// Notes and canvases whose text the index never read, so that it holds no links of theirs,
+    /// each with whether the index found it in the cloud.
+    func notesWithUnreadText() throws -> [(path: VaultPath, isRecordedInTheCloud: Bool)] {
         try readThroughTheWriter { database in
-            try String.fetchAll(database, sql: "SELECT path FROM files WHERE contentIndexed IN (?, ?, ?)"
-                                    + " AND (path LIKE '%.md' OR path LIKE '%.markdown' OR path LIKE '%.canvas')",
-                                arguments: [IndexedContentState.notRead.rawValue, IndexedContentState.unreadableAsText.rawValue, IndexedContentState.notDownloaded.rawValue])
-                .map(VaultPath.init).filter { path in Self.holdsLinkText(path) }
+            try Row.fetchAll(database, sql: "SELECT path, contentIndexed FROM files WHERE contentIndexed IN (?, ?, ?)"
+                                + " AND (path LIKE '%.md' OR path LIKE '%.markdown' OR path LIKE '%.canvas')",
+                             arguments: [IndexedContentState.notRead.rawValue, IndexedContentState.unreadableAsText.rawValue, IndexedContentState.notDownloaded.rawValue])
+                .compactMap { row -> (path: VaultPath, isRecordedInTheCloud: Bool)? in
+                    let path = try VaultPath(row["path"] as String)
+                    guard Self.holdsLinkText(path) else { return nil }
+                    return (path, row["contentIndexed"] as Int == IndexedContentState.notDownloaded.rawValue)
+                }
         }
     }
 

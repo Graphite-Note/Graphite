@@ -5,8 +5,8 @@
  * Description: What a scan and a lookup cost, counted in rows written, reads made and questions asked.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 04/11/2026
+ * Version: 0.4
+ * Date: 14/12/2026
  */
 
 import XCTest
@@ -306,7 +306,8 @@ final class VaultIndexWorkCountTests: XCTestCase {
         try write("note", to: "Cloud.md")
         _ = try await index.reconcile(root: vault)
         let unreadNotes = try await index.notesWithUnreadText()
-        XCTAssertEqual(unreadNotes, [try VaultPath("Cloud.md")])
+        XCTAssertEqual(unreadNotes.map(\.path), [try VaultPath("Cloud.md")])
+        XCTAssertEqual(unreadNotes.map(\.isRecordedInTheCloud), [true])
     }
 }
 

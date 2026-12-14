@@ -7,8 +7,8 @@
  *              and every new name written in Unicode's composed form (NFC).
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 28/11/2026
+ * Version: 0.8
+ * Date: 14/12/2026
  */
 
 import Foundation
@@ -158,13 +158,17 @@ public struct AtomicFileWriter: Sendable {
         try appendResult.get()
     }
 
+    /// - Parameter flushesDriveCache: False when the caller flushes the drive's cache itself
+    ///   once after several writes (`flushToPermanentStorage(foldersOf:)`), as a rename's
+    ///   link updates do. The staged bytes are still ordered before the rename either way.
     @discardableResult
-    public func write(_ data: Data, to url: URL, expecting: WriteExpectation) throws -> FileRevision {
-        try replace(url, expecting: expecting) { staging in try data.write(to: staging) }
+    public func write(_ data: Data, to url: URL, expecting: WriteExpectation, flushesDriveCache: Bool = true) throws -> FileRevision {
+        try replace(url, expecting: expecting, flushesDriveCache: flushesDriveCache) { staging in try data.write(to: staging) }
     }
 
     @discardableResult
-    public func replace(_ url: URL, expecting: WriteExpectation, produce: (URL) throws -> Void) throws -> FileRevision {
+    public func replace(_ url: URL, expecting: WriteExpectation, flushesDriveCache: Bool = true,
+                        produce: (URL) throws -> Void) throws -> FileRevision {
         let stagingDirectory = Self.stagingDirectory(for: url)
         let staging = (stagingDirectory ?? url.deletingLastPathComponent()).appendingPathComponent(".\(UUID().uuidString).tmp")
         defer { try? FileManager.default.removeItem(at: stagingDirectory ?? staging) }
@@ -186,7 +190,7 @@ public struct AtomicFileWriter: Sendable {
                 } else {
                     try ComposedFileNames.moveItem(at: staging, to: destination)
                 }
-                Self.flushToPermanentStorage(directoryOf: destination)
+                if flushesDriveCache { Self.flushToPermanentStorage(directoryOf: destination) }
                 recordOwnWrite(at: destination)
             }
         }
@@ -225,6 +229,19 @@ public struct AtomicFileWriter: Sendable {
         guard directoryDescriptor >= 0 else { return }
         _ = fcntl(directoryDescriptor, F_FULLFSYNC)
         close(directoryDescriptor)
+    }
+
+    /// Flushes the drive's cache once for writes made without it (`flushesDriveCache: false`).
+    /// `F_FULLFSYNC` empties the whole drive's cache, so one folder per volume is flushed.
+    public static func flushToPermanentStorage(foldersOf locations: some Sequence<URL>) {
+        var flushedVolumes = Set<String>()
+        for location in locations {
+            let folder = location.deletingLastPathComponent()
+            let volumeIdentifier = try? folder.resourceValues(forKeys: [.volumeIdentifierKey]).volumeIdentifier // Unnamed: told apart by its folder.
+            let volume = volumeIdentifier.map { identifier in String(describing: identifier) } ?? folder.path
+            guard flushedVolumes.insert(volume).inserted else { continue }
+            flushToPermanentStorage(directoryOf: location)
+        }
     }
 }
 

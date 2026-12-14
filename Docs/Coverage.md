@@ -4,6 +4,14 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-14.
 
+## Renaming in iCloud Drive without one download after another: 2026-12-14
+
+[Rename-speed-todo.md](Rename-speed-todo.md) section 3 (issue #418). In a vault in iCloud Drive whose notes were evicted, renaming a folder of 107 notes took 93 to 100 s (each note downloaded by its read, one after another) and renaming any note 2 to 3 s (the file provider asked about each of 1,900 notes in the cloud). A move now asks for all the notes it reads at once (`VaultFileOperations.requestDownloads`), counts a note the index found in the cloud with one `lstat`, and flushes the drive's cache once after its link updates (`VaultStore.saveTogether`): 3.7 to 4.5 s, 28 ms, and 0.58 s instead of 1.6 to 1.8 s for 200 linking notes on this Mac's disk.
+
+- **Package tests, passing on the Mac:** `UnreadNotesInMovesTests` (5, two new, both failing without their change), `VaultStoreSavingTogetherTests` (2), `VaultIndexWorkCountTests`.
+- **Timed** with a package test against a generated vault of 3,415 notes in iCloud Drive on this Mac, notes evicted with `brctl evict`; the vault was removed afterwards. The numbers are in the todo file.
+- **Not checked:** a physical iPad or iPhone, where iOS evicts notes itself, and the freeze as seen on the devices (section 3, open).
+
 ## Renaming without waiting: folder renames and the Mac tree's folder: 2026-12-14
 
 [Rename-speed-todo.md](Rename-speed-todo.md) sections 1 and 2 (issues #416, #417), and section 3's timings (issue #418). Renaming a folder of 3,210 notes in a vault of 32,101 took about 3 minutes before anything moved: the notes linking into it were looked up one moved file at a time and every link of each resolved. They are now read 200 moved files a query, and a note that stays resolves only links whose path, name or alias may name a moved file (`MovedFileNames`). A link from the vault's root keeps its leading slash when rewritten. A rename waiting for this launch's scan says "Moving …" after a second. On the Mac, a folder picked in the tree stays selected as it unfolds, so Return renames it instead of the open note.

@@ -5,8 +5,8 @@
  * Description: The vault's SQLite index of files, text, links, tags and aliases, and how links resolve through it.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 23/11/2026
+ * Version: 0.13
+ * Date: 14/12/2026
  */
 
 import Foundation
@@ -78,10 +78,16 @@ public struct CloudFileStatus: Sendable {
     /// Whether the file system still marks the file as a placeholder without its contents. One
     /// system call per file, which the provider does not hear of.
     let isDatalessPlaceholder: @Sendable (URL) -> Bool
+    /// Asks the file provider to download the file, without waiting for it.
+    let requestDownload: @Sendable (URL) -> Void
 
-    public init(isNotDownloaded: @escaping @Sendable (URL) -> Bool, isDatalessPlaceholder: @escaping @Sendable (URL) -> Bool) {
+    public init(isNotDownloaded: @escaping @Sendable (URL) -> Bool, isDatalessPlaceholder: @escaping @Sendable (URL) -> Bool,
+                requestDownload: @escaping @Sendable (URL) -> Void = { location in
+                    try? FileManager.default.startDownloadingUbiquitousItem(at: location) // A read downloads the file anyway, only later.
+                }) {
         self.isNotDownloaded = isNotDownloaded
         self.isDatalessPlaceholder = isDatalessPlaceholder
+        self.requestDownload = requestDownload
     }
 
     public static let live = CloudFileStatus(isNotDownloaded: { location in
