@@ -8,8 +8,8 @@
  *              are read before and after each switch, in every direction.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 10/12/2026
+ * Version: 0.2
+ * Date: 14/12/2026
  */
 
 #if os(macOS)
@@ -31,8 +31,8 @@ final class ViewModeSwitchPlaceMacTests: XCTestCase {
     /// the reading view's drawings of the same text on the same baseline, and 2.6 for a line of code that Live Preview
     /// and Source draw on the same row of pixels, the boxes the recognition gives differing.
     static let allowedMovePoints: CGFloat = 3
-    /// How far below the pane's top a line's middle must be for the test to read it: a line cut by the top edge is read
-    /// from the half of its letters that shows, a few points off.
+    /// How far below the pane's top a line's middle must be for the test to take it alone as the line read: a line cut by
+    /// the top edge is read from the letters that show, a few points off, and the line below it is checked with it.
     static let cutLineMargin: CGFloat = 8
 
     func testAParagraphPartlyUnderTheTopStaysThrough() async throws {
@@ -89,29 +89,45 @@ final class ViewModeSwitchPlaceMacTests: XCTestCase {
             // table, a callout and code as blocks of their own size, and keeps the text after them still.
             let drawnOtherwise = ViewModeSwitchDemoVault.markersOutsideParagraphs
                 .union(from == .reading || mode == .reading ? ViewModeSwitchDemoVault.markersInCode : [])
-            guard let (marker, yBefore) = before.filter({ marker, y in y >= readTop + Self.cutLineMargin && !drawnOtherwise.contains(marker) })
-                .min(by: { first, second in first.value < second.value }) else {
+            let shownLines = before.filter { marker, y in y >= readTop && !drawnOtherwise.contains(marker) }
+                .sorted { first, second in first.value < second.value }
+            guard let firstShown = shownLines.first else {
                 XCTFail("No line read at the top in \(from)", file: file, line: line)
                 return
             }
+            // A line the top edge cuts by a few points is the line read for the views (NoteViewSwitchPlacement.isRead), which
+            // keep it still, and the line below it then moves by the views' different spacing. For the test, whose place
+            // for it is read off the letters that show, it is the line read or the one below it: one of the two stays.
+            let linesRead = firstShown.value < readTop + Self.cutLineMargin ? Array(shownLines.prefix(2)) : [firstShown]
             window.session.viewMode = mode
             // The first frames the switch draws, then the view settled: half a second without work on the main thread.
-            var samples: [(moment: String, y: CGFloat?)] = []
+            var samples: [(moment: String, positions: [String: CGFloat])] = []
             for (moment, quietSteps) in [("first frames", 3), ("settled", 100)] {
                 try await window.settle(quietSteps: quietSteps)
-                samples.append((moment, try window.markerPositions()[marker]))
+                samples.append((moment, try window.markerPositions()))
             }
-            let report = samples.map { sample in "\(sample.moment): " + (sample.y.map { y in String(format: "%+.1f", y - yBefore) } ?? "not shown") }
-                .joined(separator: ", ")
-            let settled = try XCTUnwrap(samples.last?.y, "\(marker) is shown after \(from) → \(mode) (\(report))", file: file, line: line)
-            XCTAssertEqual(settled, yBefore, accuracy: Self.allowedMovePoints, "\(marker) stays through \(from) → \(mode) (\(report))", file: file, line: line)
-            // A frame before the view settles shows the line where it was, or not at all.
-            for sample in samples.dropLast() {
-                guard let y = sample.y else { continue }
-                XCTAssertEqual(y, yBefore, accuracy: Self.allowedMovePoints, "\(marker) is not seen elsewhere first through \(from) → \(mode) (\(report))",
-                               file: file, line: line)
+            let failures = linesRead.compactMap { marker, yBefore in
+                moveFailure(of: marker, from: yBefore, in: samples, through: "\(from) → \(mode)")
+            }
+            if failures.count == linesRead.count {
+                XCTFail(failures.joined(separator: ", or "), file: file, line: line)
             }
         }
+    }
+
+    /// Why `marker`, at `yBefore` before the switch, did not stay through it, nil when it stayed: shown where it was once
+    /// the view settled, and in a frame before that where it was or not at all.
+    private func moveFailure(of marker: String, from yBefore: CGFloat, in samples: [(moment: String, positions: [String: CGFloat])],
+                             through switchName: String) -> String? {
+        let report = samples.map { sample in
+            "\(sample.moment): " + (sample.positions[marker].map { y in String(format: "%+.1f", y - yBefore) } ?? "not shown")
+        }.joined(separator: ", ")
+        guard let settled = samples.last?.positions[marker] else { return "\(marker) is shown after \(switchName) (\(report))" }
+        guard abs(settled - yBefore) <= Self.allowedMovePoints else { return "\(marker) stays through \(switchName) (\(report))" }
+        let seenElsewhere = samples.dropLast().contains { sample in
+            sample.positions[marker].map { y in abs(y - yBefore) > Self.allowedMovePoints } ?? false
+        }
+        return seenElsewhere ? "\(marker) is not seen elsewhere first through \(switchName) (\(report))" : nil
     }
 }
 
