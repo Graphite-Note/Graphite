@@ -328,6 +328,34 @@ final class FilesAndSavedDataTests: XCTestCase {
         XCTAssertNil(workspace.notice)
     }
 
+    /// A rename asked while this launch's scan runs waits for it, up to 10 s; the item kept its old name meanwhile with
+    /// nothing saying the rename was under way (seen 2026-12-14, `Docs/Rename-speed-todo.md`).
+    func testAMoveWaitingForTheScanSaysItIsMovingThenWhyItStopped() async throws {
+        let clock = ManualClock()
+        let vault = try makeVault(files: ["Lecture.md": "text", "Other.md": ""])
+        let workspace = WorkspaceModel(processServices: processServices, clock: clock)
+        try await workspace.openFolderAsVault(vault)
+        try await waitUntil { workspace.hasCompletedIndexScan }
+        // As in the moments after a launch, the index complete from an earlier launch, before this launch's scan ends.
+        workspace.indexFinishedAnEarlierScan = true
+        workspace.hasCompletedIndexScan = false
+        workspace.isIndexing = true
+        let lecture = try VaultPath("Lecture.md")
+        let renamed = try VaultPath("Renamed.md")
+        let moving = Task { await workspace.move(lecture, to: renamed) }
+        try await waitUntil("the move waits for the scan") {
+            clock.pendingSleepDurations.contains(.seconds(1)) && clock.pendingSleepDurations.contains(.seconds(10))
+        }
+        XCTAssertTrue(workspace.pathsBeingMoved.contains(lecture), "Asking again says it is already moving.")
+        clock.advance(by: .seconds(1))
+        try await waitUntil("the wait says the item is moving") { workspace.notice == "Moving “Lecture.md”…" }
+        clock.advance(by: .seconds(9))
+        let outcome = await moving.value
+        XCTAssertEqual(outcome, .refused(.vaultStillBeingRead(movedName: "Lecture.md")))
+        XCTAssertNil(workspace.notice)
+        XCTAssertTrue(workspace.pathsBeingMoved.isEmpty)
+    }
+
     // MARK: HUNT-101: copies before deleting
 
     /// Pictures used to take up the limit of 500, leaving notes without a copy.

@@ -110,12 +110,9 @@ extension WorkspaceModel {
     /// anything moves (the index records them, `PDFTypedAnnotationText.indexedText`).
     func pdfsLinkingToSections(of moves: [VaultPath: VaultPath]) async -> Set<VaultPath> {
         guard let index else { return [] }
-        var pdfs = Set<VaultPath>()
-        for movedPath in moves.keys where DocumentKind(path: movedPath) == .markdown {
-            let linking = (try? await index.linkingNotes(to: movedPath)) ?? [] // Unanswered: its PDFs stay, as an unfound link does.
-            pdfs.formUnion(linking.filter { source in DocumentKind(path: source) == .pdf })
-        }
-        return pdfs
+        let movedNotes = Set(moves.keys.filter { movedPath in DocumentKind(path: movedPath) == .markdown })
+        let linking = (try? await index.linkingNotes(toAnyOf: movedNotes)) ?? [] // Unanswered: its PDFs stay, as an unfound link does.
+        return linking.filter { source in DocumentKind(path: source) == .pdf }
     }
 
     var fileOperations: VaultFileOperations? {
@@ -175,6 +172,14 @@ extension WorkspaceModel {
             errorMessage = refusal.message
             return .refused(refusal)
         }
+        // The move is shown as under way from here: waiting for the index below can take seconds after a launch,
+        // in which the item kept its old name with no sign that the rename had been taken.
+        pathsBeingMoved.insert(path)
+        let stopShowingProgress = startShowingMoveProgress(of: path)
+        defer {
+            pathsBeingMoved.remove(path)
+            stopShowingProgress()
+        }
         // Notes linking to the item are found through the index. Before a scan this launch
         // finishes, some would be missed and their links silently left broken. An index
         // complete from an earlier launch is checked in moments, so that is waited for.
@@ -182,12 +187,6 @@ extension WorkspaceModel {
             let refusal = FileMoveRefusal.vaultStillBeingRead(movedName: path.name)
             errorMessage = refusal.message
             return .refused(refusal)
-        }
-        pathsBeingMoved.insert(path)
-        let stopShowingProgress = startShowingMoveProgress(of: path)
-        defer {
-            pathsBeingMoved.remove(path)
-            stopShowingProgress()
         }
         return await planAndCompleteMove(of: path, to: destination, through: fileOperations)
     }

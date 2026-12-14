@@ -119,8 +119,7 @@ public struct VaultFileOperations: Sendable {
     /// The link changes that moving `path` (a file or a folder) to `destination` needs.
     public func linkUpdates(forMoving path: VaultPath, to destination: VaultPath) async throws -> LinkUpdatePlan {
         let moves = try await movedFiles(forMoving: path, to: destination)
-        var sources = Set<VaultPath>()
-        for movedPath in moves.keys { sources.formUnion(try await index.linkingNotes(to: movedPath)) }
+        var sources = try await index.linkingNotes(toAnyOf: Set(moves.keys))
         // A moved note's own relative links point somewhere else from its new folder, and
         // so do the links in a moved canvas's text cards.
         for movedPath in moves.keys where Self.holdsLinks(movedPath) { sources.insert(movedPath) }
@@ -137,6 +136,7 @@ public struct VaultFileOperations: Sendable {
         // carried along by a folder move keep theirs.
         let renamedFiles = moves.filter { previousPath, newPath in previousPath.name != newPath.name }
         let canonicalRootPath = try? store.root.resourceValues(forKeys: [.canonicalPathKey]).canonicalPath
+        let movedFileNames = MovedFileNames(moving: moves.keys, foldedAliases: try await index.foldedAliases(ofAnyOf: Set(moves.keys)))
         var nameCounts: [String: Int] = [:]
         var updates: [LinkUpdate] = []
         var notesNotUpdated: [VaultPath: LinkUpdateFailure] = [:]
@@ -159,7 +159,8 @@ public struct VaultFileOperations: Sendable {
                 notesNotUpdated[newSource] = .notText
                 continue
             }
-            let context = LinkRewritingContext(source: source, newSource: newSource, moves: moves, renamedFiles: renamedFiles, canonicalRootPath: canonicalRootPath)
+            let context = LinkRewritingContext(source: source, newSource: newSource, moves: moves, renamedFiles: renamedFiles,
+                                               canonicalRootPath: canonicalRootPath, movedFileNames: movedFileNames)
             if DocumentKind(path: source) == .canvas {
                 switch try await canvasUpdate(of: snapshot, context: context, nameCounts: &nameCounts) {
                 case .unchanged: break
@@ -232,6 +233,13 @@ public struct VaultFileOperations: Sendable {
         let moves: [VaultPath: VaultPath]
         let renamedFiles: [VaultPath: VaultPath]
         let canonicalRootPath: String?
+        let movedFileNames: MovedFileNames
+
+        /// Whether `link` must be resolved: every link of a file that moves, as its relative paths change; in a file that
+        /// stays, only a link that may reach a moved file.
+        func mustResolve(_ link: NoteLink) -> Bool {
+            newSource != source || movedFileNames.mayReach(link, from: source)
+        }
     }
 
     private enum LinkRewrite {
@@ -250,7 +258,7 @@ public struct VaultFileOperations: Sendable {
         var replacements: [(range: NSRange, text: String)] = []
         for link in links {
             let writtenPath = LinkRewriter.writtenPath(of: link)
-            guard !writtenPath.isEmpty, URL(string: writtenPath)?.scheme == nil,
+            guard !writtenPath.isEmpty, URL(string: writtenPath)?.scheme == nil, context.mustResolve(link),
                   let previousTarget = try await resolvedTarget(of: link, from: context.source, canonicalRootPath: context.canonicalRootPath) else { continue }
             let target = context.moves[previousTarget] ?? previousTarget
             guard target != previousTarget || context.newSource != context.source else { continue }
@@ -457,6 +465,29 @@ extension VaultIndex {
     /// Notes with a link, in their text or properties, that reaches `destination`.
     public func linkingNotes(to destination: VaultPath) throws -> [VaultPath] {
         try readThroughTheWriter { database in try Self.backlinkSources(to: destination, includesPropertyLinks: true, in: database) }
+    }
+
+    /// Notes with a link, in their text or properties, that reaches any of `destinations`: the files of a move, read
+    /// together.
+    public func linkingNotes(toAnyOf destinations: Set<VaultPath>) throws -> Set<VaultPath> {
+        guard !destinations.isEmpty else { return [] }
+        return try readThroughTheWriter { database in try Self.backlinkSources(toAnyOf: destinations, includesPropertyLinks: true, in: database) }
+    }
+
+    /// The folded aliases of `paths`, as a Wikilink names them.
+    func foldedAliases(ofAnyOf paths: Set<VaultPath>) throws -> Set<String> {
+        guard !paths.isEmpty else { return [] }
+        return try readThroughTheWriter { database in
+            var aliases = Set<String>()
+            let rawPaths = paths.map(\.rawValue)
+            for start in stride(from: 0, to: rawPaths.count, by: Self.destinationsReadTogether) {
+                let group = Array(rawPaths[start..<min(start + Self.destinationsReadTogether, rawPaths.count)])
+                let placeholders = Array(repeating: "?", count: group.count).joined(separator: ", ")
+                aliases.formUnion(try String.fetchAll(database, sql: "SELECT folded_alias FROM aliases WHERE path IN (\(placeholders)) AND folded_alias IS NOT NULL",
+                                                      arguments: StatementArguments(group)))
+            }
+            return aliases
+        }
     }
 
     /// Notes and canvases whose text the index never read, so that it holds no links of theirs.

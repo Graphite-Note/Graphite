@@ -483,7 +483,9 @@ public enum LinkRewriter {
             if let unchangedName = unchangedName(writtenPath, target: target, previousTarget: previousTarget, isNameUnique: isNameUnique) { return unchangedName }
             return isNameUnique ? finished(target.name) : finished(target.rawValue)
         case .vaultPath:
-            return finished(target.rawValue)
+            // `[[/Folder/Note]]` names the path from the vault's root only; without its slash it would name the end of
+            // any path, and could reach another file.
+            return (writtenPath.hasPrefix("/") ? "/" : "") + finished(target.rawValue)
         case .relative(let hasDotPrefix):
             let relativePath = finished(target.relativePath(from: source.parent))
             return hasDotPrefix && !relativePath.hasPrefix("../") ? "./" + relativePath : relativePath

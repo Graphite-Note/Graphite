@@ -4,6 +4,14 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-14.
 
+## Renaming without waiting: folder renames and the Mac tree's folder: 2026-12-14
+
+[Rename-speed-todo.md](Rename-speed-todo.md) sections 1 and 2 (issues #416, #417), and section 3's timings (issue #418). Renaming a folder of 3,210 notes in a vault of 32,101 took about 3 minutes before anything moved: the notes linking into it were looked up one moved file at a time and every link of each resolved. They are now read 200 moved files a query, and a note that stays resolves only links whose path, name or alias may name a moved file (`MovedFileNames`). A link from the vault's root keeps its leading slash when rewritten. A rename waiting for this launch's scan says "Moving …" after a second. On the Mac, a folder picked in the tree stays selected as it unfolds, so Return renames it instead of the open note.
+
+- **Package tests, passing on the Mac:** `FolderRenamePlanningTests` (3: the notes found together equal those found one file at a time, for every kind of link; links naming no moved file or alias are skipped and every other kind is kept; a folder rename rewrites a root path, a relative Markdown link and a path end), `FileTreeKeysMacTests.testAFolderPickedStaysSelectedWhenItUnfoldsAndReturnRenamesIt` and `FilesAndSavedDataTests.testAMoveWaitingForTheScanSaysItIsMovingThenWhyItStopped`, both failing without their change, and every rename, move and link test of the package.
+- **Timed** in made-up vaults of the real vault's size, on the Mac (package tests, Debug) and an iPad simulator (iPad Pro 11-inch (M5), iOS 27.2, hosted tests): a single note or picture renames in 22 to 113 ms with no main-thread step over 57 ms, in List and Library modes; the numbers are in the todo file.
+- **Not checked:** a vault in iCloud Drive, a physical iPad or iPhone, and the freeze as reported on the devices, which these timings did not reproduce (section 3, open).
+
 ## Map pins section 3: search, base maps, Show on Map, marker menu and dragging: 2026-12-14
 
 [Map-pins-todo.md](Map-pins-todo.md) section 3 (issue #406). Pick on Map searches places by name. A base's map, also embedded in a note, makes a note at a held (iOS) or right-clicked (Mac) place with the name card of the vault's map, the place in the property the map reads. Show on Map opens the vault's map centred on a note from its More menu (the iPhone's View menu) and from a place property's button. A marker's menu has Copy Coordinates and Open in Maps. A marker dragged on the vault's map moves its note's place, with Undo, and moves where it is, the camera kept.

@@ -586,17 +586,7 @@ public actor VaultIndex {
         // A Wikilink relative to its note (`[[../Sub/Target]]`) is kept as written, so it is
         // found by its ending. Targets starting with `.` are a range of the folded index.
         let relativeEndings = Set([destination.name, destination.stem].map(foldedKey)).sorted().map { fileName in "%/" + escapedForLike(fileName) }
-        let targetCondition = "folded_target IN (\(databaseQuestionMarks(count: candidateTargets.count)))"
-            + " OR (folded_target >= '.' AND folded_target < '/' AND (" + relativeEndings.map { _ in "folded_target LIKE ? ESCAPE '\\'" }.joined(separator: " OR ") + "))"
-        let targetArguments = StatementArguments(candidateTargets) + StatementArguments(relativeEndings)
-        var sql = "SELECT DISTINCT source, target, isWiki FROM links WHERE \(targetCondition)"
-        var arguments = targetArguments
-        if includesPropertyLinks {
-            // Property links are resolved as Wikilinks, which also find the written path of
-            // a Markdown link: beside the note, from the vault root, or by name.
-            sql += " UNION SELECT DISTINCT path, target, 1 FROM property_links WHERE \(targetCondition)"
-            arguments += targetArguments
-        }
+        let (sql, arguments) = linkRowsQuery(candidateTargets: candidateTargets, relativeEndings: relativeEndings, includesPropertyLinks: includesPropertyLinks)
         // Every linking row is read: a limit here would drop backlinks without saying so.
         let rows = try Row.fetchAll(database, sql: sql, arguments: arguments)
         var sources: Set<VaultPath> = []

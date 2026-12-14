@@ -121,8 +121,9 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
     private var shownFilter = FilteredFileTree.Filter()
     /// The workspace's latest state while filtering, applied to the tree once the filter is cleared.
     private var stateWhileFiltering: State?
-    /// A folder revealed (`revealFolder`), which stays selected until another file opens.
-    private var revealedFolder: VaultPath?
+    /// A folder revealed (`revealFolder`) or picked in the tree, which stays selected until another file opens, so
+    /// Return, Delete and Copy act on it after it unfolds and the tree lists its rows again.
+    private var folderKeptSelected: VaultPath?
     private(set) var rootNodes: [FileTreeNode] = []
     /// Every node listed, by path, so a listing reuses the nodes already made.
     private(set) var nodesByPath: [VaultPath: FileTreeNode] = [:]
@@ -198,12 +199,12 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
             return
         }
         if filteredTree != nil {
-            if newState.selection != (stateWhileFiltering ?? state).selection { revealedFolder = nil }
+            if newState.selection != (stateWhileFiltering ?? state).selection { folderKeptSelected = nil }
             stateWhileFiltering = newState
             return selectOpenFile()
         }
         guard newState != state, let outlineView else { return }
-        if newState.selection != state.selection { revealedFolder = nil }
+        if newState.selection != state.selection { folderKeptSelected = nil }
         let previousState = state
         state = newState
         isApplyingState = true
@@ -357,8 +358,8 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
         let selection = (stateWhileFiltering ?? state).selection
         let row = selection.flatMap(shownNode(for:)).map { node in outlineView.row(forItem: node) } ?? -1
         guard row != outlineView.selectedRow else { return }
-        // A folder revealed stays selected until another file opens.
-        if let revealedFolder, let revealedNode = shownNode(for: revealedFolder), outlineView.row(forItem: revealedNode) == outlineView.selectedRow { return }
+        // A folder revealed or picked stays selected until another file opens.
+        if let folderKeptSelected, let keptNode = shownNode(for: folderKeptSelected), outlineView.row(forItem: keptNode) == outlineView.selectedRow { return }
         // A folder the person picked stays selected while the open file's row is hidden.
         if row < 0, let selectedNode = outlineView.item(atRow: outlineView.selectedRow) as? FileTreeNode, selectedNode.entry.isDirectory { return }
         let wasApplyingState = isApplyingState
@@ -386,7 +387,7 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
         guard row >= 0 else { return }
         pendingReveal = nil
         if node.entry.isDirectory, path == workspace.fileTreeContents.revealedFolder {
-            revealedFolder = path
+            folderKeptSelected = path
             let wasApplyingState = isApplyingState
             isApplyingState = true
             outlineView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
@@ -540,8 +541,14 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
     func outlineViewSelectionDidChange(_ notification: Notification) {
         publishKeyboardSelection()
         guard !isApplyingState, let outlineView, outlineView.numberOfSelectedRows == 1,
-              let node = outlineView.item(atRow: outlineView.selectedRow) as? FileTreeNode, !node.entry.isDirectory,
-              node.path != workspace.selection else { return }
+              let node = outlineView.item(atRow: outlineView.selectedRow) as? FileTreeNode else { return }
+        // A folder picked stays selected when it unfolds: the tree's next update otherwise put the selection back on
+        // the open note, and Return renamed the note instead of the folder.
+        if node.entry.isDirectory {
+            folderKeptSelected = node.path
+            return
+        }
+        guard node.path != workspace.selection else { return }
         Task { await workspace.open(node.path) }
     }
 

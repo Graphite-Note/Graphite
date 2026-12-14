@@ -2,8 +2,9 @@
  * File: FileTreeKeysMacTests.swift
  * --------------------------------
  * Layer: Tests
- * Description: The Mac file tree answers Finder's keys on its selected row: Return renames in the row, ⌘⌫ moves the
- *              item to the vault's trash at once and Edit › Undo puts it back, and deleting for good still asks first. Rows
+ * Description: The Mac file tree answers Finder's keys on its selected row: Return renames in the row (a folder picked
+ *              stays the row as it unfolds), ⌘⌫ moves the item to the vault's trash at once and Edit › Undo puts it back,
+ *              and deleting for good still asks first. Rows
  *              chosen together are deleted, copied and offered in one menu together. The File menu's file commands act on
  *              the chosen rows while the tree has the keyboard.
  *
@@ -48,6 +49,31 @@ final class FileTreeKeysMacTests: XCTestCase {
         try press(FileTreeKey.returnKeyCode, modifiers: [], onRow: 0, of: outlineView)
         let fieldEditor = try XCTUnwrap(outlineView.window?.firstResponder as? NSTextView, "Return starts the row's name field.")
         XCTAssertEqual(fieldEditor.string, "Lecture")
+    }
+
+    /// Seen 2026-12-14 in a Debug copy of the Mac app: a folder clicked while a note was open, then unfolded, gave the
+    /// selection back to the open note's row as the tree listed the folder, so Return renamed the note, not the folder.
+    func testAFolderPickedStaysSelectedWhenItUnfoldsAndReturnRenamesIt() async throws {
+        let (workspace, _, outlineView) = try await showTree(files: ["Course/Week 1.md", "Notes.md"], folders: ["Course"])
+        await workspace.open(try VaultPath("Notes.md"))
+        try await waitUntil("the open note's row is selected") { outlineView.selectedRow == 1 }
+        // As a click on the folder's row selects it, then a click on its triangle unfolds it.
+        outlineView.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        outlineView.expandItem(outlineView.item(atRow: 0))
+        try await waitUntil("the folder lists its note") { outlineView.numberOfRows == 3 }
+        // The vault changes meanwhile, and the tree lists its open folders again.
+        let course = try VaultPath("Course")
+        await workspace.refreshDirectory()
+        try await waitUntil("the tree is updated with the unfolded folder") { workspace.expandedFolders.contains(course) }
+        // The listing ends on the main actor, and the tree's update with it; waiting until the folder's row is listed
+        // again lets both run.
+        let folderNode = try XCTUnwrap(outlineView.item(atRow: 0) as? FileTreeNode)
+        try await waitUntil("the folder is listed again") { outlineView.numberOfRows == 3 && (folderNode.children?.count ?? 0) == 1 }
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertEqual(outlineView.selectedRow, 0, "The folder stays selected while the note stays open.")
+        try press(FileTreeKey.returnKeyCode, modifiers: [], of: outlineView)
+        let fieldEditor = try XCTUnwrap(outlineView.window?.firstResponder as? NSTextView, "Return starts the row's name field.")
+        XCTAssertEqual(fieldEditor.string, "Course", "Return renames the folder picked, not the open note.")
     }
 
     func testCommandDeleteMovesToTheVaultsTrashAtOnceAndEditUndoPutsItBack() async throws {
@@ -157,8 +183,10 @@ final class FileTreeKeysMacTests: XCTestCase {
         outlineView.keyDown(with: event)
     }
 
-    private func showTree(files: [String]) async throws -> (WorkspaceModel, URL, NSOutlineView) {
+    /// - Parameter folders: Made first, so `files` may be inside them; the tree shows the vault's top level.
+    private func showTree(files: [String], folders: [String] = []) async throws -> (WorkspaceModel, URL, NSOutlineView) {
         let vault = try TemporaryVault.make(prefix: "TreeKeysVault", for: self).root
+        for folder in folders { try FileManager.default.createDirectory(at: vault.appendingPathComponent(folder), withIntermediateDirectories: true) }
         for file in files { try Data("# \(file)\n".utf8).write(to: vault.appendingPathComponent(file)) }
         let workspace = WorkspaceModel()
         workspace.folderAccess = FolderAccess(root: vault)
@@ -173,7 +201,7 @@ final class FileTreeKeysMacTests: XCTestCase {
         var outlineView: NSOutlineView?
         try await waitUntil("the tree lists the files") {
             outlineView = Self.allViews(in: window.contentView).lazy.compactMap { view in view as? FileTreeOutlineView }.first
-            return outlineView?.numberOfRows == files.count
+            return outlineView?.numberOfRows == (folders + files).filter { path in !path.contains("/") }.count
         }
         return (workspace, vault, try XCTUnwrap(outlineView))
     }
