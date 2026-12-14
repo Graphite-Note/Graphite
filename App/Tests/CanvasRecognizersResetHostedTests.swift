@@ -138,5 +138,20 @@ final class CanvasRecognizersResetHostedTests: XCTestCase {
         try await waitUntil("the drawing recognizer is reset and takes the next stroke") { canvas.drawingGestureRecognizer.state == .possible }
         XCTAssertTrue(canvas.drawingGestureRecognizer.isEnabled)
     }
+
+    /// A drawing recognizer left under way with no touch is no stroke under way, so it does not hold back the canvases'
+    /// new scale after a zoom (#413); one that follows a touch, even while still possible, is.
+    func testOnlyARecognizerFollowingATouchIsAStrokeUnderWay() throws {
+        let window = try makeWindow()
+        let view = UIView(frame: window.bounds)
+        window.addSubview(view)
+        let recognizer = UIPanGestureRecognizer(target: nil, action: nil)
+        view.addGestureRecognizer(recognizer)
+        XCTAssertFalse(PDFAnnotationCoordinator.followsATouch(recognizer))
+        recognizer.state = .began
+        XCTAssertEqual(recognizer.state, .began)
+        XCTAssertEqual(recognizer.numberOfTouches, 0)
+        XCTAssertFalse(PDFAnnotationCoordinator.followsATouch(recognizer), "Left under way with no touch.")
+    }
 }
 #endif

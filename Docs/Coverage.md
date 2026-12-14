@@ -4,6 +4,13 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-14.
 
+## A recognizer left under way no longer holds a PDF's new zoom back: 2026-12-14
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-419 (issue #413, reported by a tester). Only a drawing recognizer following a touch counts as a stroke under way, so canvases take a zoom's new scale at once.
+
+- **Tests, passing:** hosted `CanvasRecognizersResetHostedTests.testOnlyARecognizerFollowingATouchIsAStrokeUnderWay` on an iPad simulator.
+- **Not checked:** the tester's freeze itself, which was not reproduced, and a real Pencil after a zoom.
+
 ## Reading view: highlights with links and HTML tags with attributes: 2026-12-14
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-418 (issue #412, reported by a tester). A highlight holding a link, a footnote or an `=` showed its `==`; HTML tags with attributes, `<code>`, `<strike>`, `<ins>` and `<a href>` were printed.

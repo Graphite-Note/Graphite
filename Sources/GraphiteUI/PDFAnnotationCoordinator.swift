@@ -331,14 +331,20 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         }
     }
 
-    /// PencilKit's recognizer stays `.possible` until a stroke has moved a little, so the touches
-    /// it follows count as well.
+    /// A stroke is under way while a canvas's drawing recognizer follows a touch: it stays
+    /// `.possible` until a stroke has moved a little, so its touches count, not its state. A
+    /// recognizer left `.began` or `.changed` with no touch (as UIKit left the page's pan after a
+    /// pinch, c97e8c81), on any page, even one kept off screen, held the new scale back for as
+    /// long as it stayed so: the canvases stayed laid out for the old zoom, their ink magnified
+    /// or soft, until the health monitor reset the recognizer (`PDFPaneHealth.checkStates`), a
+    /// likely part of "zooming freezes pencil" (reported 2026-12-13, #413).
     private var isStrokeUnderWay: Bool {
         PencilActivity.isPencilTouching(at: PencilActivity.now)
-            || canvasesByPage.values.contains { canvas in
-                canvas.drawingGestureRecognizer.state != .possible || canvas.drawingGestureRecognizer.numberOfTouches > 0
-            }
+            || canvasesByPage.values.contains { canvas in Self.followsATouch(canvas.drawingGestureRecognizer) }
     }
+
+    /// Whether `recognizer` follows a touch now, whatever its state says.
+    static func followsATouch(_ recognizer: UIGestureRecognizer) -> Bool { recognizer.numberOfTouches > 0 }
 
     /// The scale a page's canvas draws at for the view's zoom: the zoom, at any zoom.
     private func renderingScale(in view: PDFView) -> CGFloat {
