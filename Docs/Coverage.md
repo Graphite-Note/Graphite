@@ -4,6 +4,13 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-14.
 
+## Reading view: highlights with links and HTML tags with attributes: 2026-12-14
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-418 (issue #412, reported by a tester). A highlight holding a link, a footnote or an `=` showed its `==`; HTML tags with attributes, `<code>`, `<strike>`, `<ins>` and `<a href>` were printed.
+
+- **Tests, passing:** `ReadingMarkupLeakTests` (4).
+- **Not checked:** `**Note:**text` beside punctuation and highlights across lines, still shown as written.
+
 ## Pinching a note's text size previews and sets the size once: 2026-12-14
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-417 (issue #411, reported by a tester). Quick Font Size Adjustment's pinch restyled the whole note at every whole point; over the editor it now draws the text larger or smaller about the fingers and sets the size at the lift.

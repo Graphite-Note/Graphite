@@ -6,16 +6,18 @@
  *              spans that colour their text or its background, tags that make text smaller or larger, and tables.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 02/12/2026
+ * Version: 0.5
+ * Date: 14/12/2026
  */
 
 import Foundation
 
 /// The HTML Obsidian draws in a note: comments are hidden, `<br>` breaks the line (the form
 /// Graphite's own table editor writes in a cell), `<mark>` highlights, `<u>` underlines, `<sub>`
-/// and `<sup>` lower and raise their text, `<kbd>` is code and `<b>`, `<i>` and `<s>` are the
-/// styles their Markdown marks give. A `<span>` colours its text or its background
+/// and `<sup>` lower and raise their text, `<kbd>` and `<code>` are code, `<ins>` underlines,
+/// `<b>`, `<i>`, `<s>` and `<strike>` are the styles their Markdown marks give, with or without
+/// attributes (`<b class="key">`), and `<a href="https://…">` is a link: those were printed as
+/// written (reported 2026-12-13, #412). A `<span>` colours its text or its background
 /// (`markingColorSpans`). `<span>`, `<font>`, `<small>` and `<big>` draw their text
 /// in the size and color they give it (`ReadingInlineHTMLStyle`), and so do `<div>`, `<p>` and
 /// `<center>` opened and closed on one line; their tags are never shown. Such a tag alone on a
@@ -27,18 +29,24 @@ import Foundation
 /// read the result through `ReadingMarkers`.
 enum ReadingInlineHTML {
     private static let tagPattern = ReadingInlineHTMLPattern.tagPattern.compiled()
+    private static let linkTagPattern = ReadingInlineHTMLPattern.linkTagPattern.compiled()
 
     static func prepared(_ writtenMarkdown: String) -> String {
         guard writtenMarkdown.contains("<") else { return writtenMarkdown }
         let markdown = markingColorSpans(in: HTMLTableSyntax.markdownTables(in: writtenMarkdown))
         let source = markdown as NSString
-        let matches = tagPattern.matches(in: markdown, range: NSRange(location: 0, length: source.length))
+        let wholeText = NSRange(location: 0, length: source.length)
+        let matches = tagPattern.matches(in: markdown, range: wholeText)
+        let linkMatches = linkTagPattern.matches(in: markdown, range: wholeText)
         let styleTags = InlineHTMLStyleTags.found(in: source)
         var replacements = styledTagReplacements(styleTags)
-        if !matches.isEmpty {
+        if !matches.isEmpty || !linkMatches.isEmpty {
             let codeRanges = MarkdownCodeRanges.rangeSet(in: source)
             for match in matches where !codeRanges.intersects(match.range) {
                 replacements.append((match.range, replacement(for: match, in: source)))
+            }
+            for match in linkMatches where !codeRanges.intersects(match.range) {
+                replacements.append((match.range, markdownLink(for: match, in: source)))
             }
         }
         guard !replacements.isEmpty else { return markdown }
@@ -120,12 +128,20 @@ enum ReadingInlineHTML {
         let isClosing = tag.hasPrefix("</")
         switch source.substring(with: match.range(at: 4)).lowercased() {
         case "mark": return String(isClosing ? ReadingMarkers.highlightEndMarker : ReadingMarkers.highlightStartMarker)
-        case "u": return String(isClosing ? ReadingMarkers.underlineEndMarker : ReadingMarkers.underlineStartMarker)
-        case "kbd": return "`"
+        case "u", "ins": return String(isClosing ? ReadingMarkers.underlineEndMarker : ReadingMarkers.underlineStartMarker)
+        case "kbd", "code": return "`"
         case "b", "strong": return "**"
         case "i", "em": return "*"
         default: return "~~"
         }
+    }
+
+    /// `<a href="https://…">text</a>` as a Markdown link, whose text is the address when the tag holds none.
+    private static func markdownLink(for match: NSTextCheckingResult, in source: NSString) -> String {
+        let address = source.substring(with: match.range(at: 1))
+        let text = source.substring(with: match.range(at: 2)).trimmingCharacters(in: .whitespaces)
+        let linkText = (text.isEmpty ? address : text).replacingOccurrences(of: "]", with: "\\]")
+        return "[\(linkText)](<\(address)>)"
     }
 
     private static let superscripts: [Character: Character] = [
@@ -154,8 +170,11 @@ enum ReadingInlineHTML {
 /// The constant patterns of `ReadingInlineHTML`; `StaticPatternTests` compiles every case.
 enum ReadingInlineHTMLPattern: String, StaticPatternSet {
     /// A comment, a `<sub>` or `<sup>` pair (groups 1 and 2), `<br>` (group 3), or one tag of the
-    /// simple others (group 4). The tags that size or colour text are `InlineHTMLStyleTags`'.
-    case tagPattern = #"<!--[\s\S]*?-->|<(sub|sup)>([^<\n]*)</\1>|(<br\h*/?>)|</?(mark|u|kbd|b|strong|i|em|s|del)>"#
+    /// simple others, with or without attributes (group 4). The tags that size or colour text are
+    /// `InlineHTMLStyleTags`'.
+    case tagPattern = #"<!--[\s\S]*?-->|<(sub|sup)>([^<\n]*)</\1>|(<br\h*/?>)|</?(mark|u|ins|kbd|code|b|strong|i|em|s|del|strike)(?:\s[^<>\n]*)?>"#
+    /// A link to an address with a scheme: its address and its text (groups 1 and 2).
+    case linkTagPattern = #"<a\s[^<>\n]*?href\s*=\s*["']([a-z][a-z0-9+.-]*:[^"'\s<>]+)["'][^<>\n]*>([^<\n]*)</a>"#
 
     var options: NSRegularExpression.Options { [.caseInsensitive] }
 }

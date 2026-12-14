@@ -124,7 +124,10 @@ enum ReadingInlineMarking {
 
 /// The constant patterns of `ReadingInlineMarking`; `StaticPatternTests` compiles every case.
 enum ReadingInlineMarkingPattern: String, StaticPatternSet {
-    /// `\=` is how a formula's `=` reads here, after `ReadingMathPreparation` protected it.
-    case highlightPattern = #"(?<![=~])==(?![\s=~])((?:[^=\n]|\\=)+?)(?<!\s)==(?!=)"#
+    /// A single `=` inside is text, as in Obsidian (`==F = ma==`), and so is the `=` of a link's address the reading
+    /// view writes before highlights are marked (`==see [[Note]]==` becomes `==see [Note](graphite://open?target=Note)==`):
+    /// a highlight with a link or a footnote in it showed its `==` (reported 2026-12-13, #412). `\=` is how a formula's
+    /// `=` reads here, after `ReadingMathPreparation` protected it.
+    case highlightPattern = #"(?<![=~])==(?![\s=~])((?:[^=\n]|=(?!=))+?)(?<!\s)==(?!=)"#
     case blockIdentifierPattern = #"(?:[ \t]+|^)\^[A-Za-z0-9-]+[ \t]*$"#
 }
