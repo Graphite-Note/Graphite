@@ -7,8 +7,8 @@
  *              chevron shows only while the pointer is over its header.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 09/12/2026
+ * Version: 0.2
+ * Date: 14/12/2026
  */
 
 #if os(macOS)
@@ -69,6 +69,14 @@ final class MacPointerDensityTests: XCTestCase {
         let foldedOne = try XCTUnwrap(editor.textView.subviews.compactMap { subview in subview as? NSButton }.first { button in
             button.accessibilityLabel() == "Unfold One" && button.title != "…" })
         XCTAssertEqual(foldedOne.alphaValue, 1, "A folded section's chevron always shows.")
+    }
+
+    /// Settings › Appearance drew its accent swatches as 32-point discs in 40-point rings, a phone's size, where System
+    /// Settings draws its own at about 16 points (seen 2026-12-14, Docs/Mac-UX-todo.md section 14).
+    func testTheAccentSwatchesAreAMacControlsSizeOnTheMacOnly() {
+        XCTAssertEqual(AccentColorGrid.swatchSide(on: .mac), 20)
+        XCTAssertEqual(AccentColorGrid.swatchSide(on: .pad), 32)
+        XCTAssertEqual(AccentColorGrid.swatchSide(on: .phone), 32)
     }
 }
 #endif

@@ -5,8 +5,8 @@
  * Description: Settings laid out like Obsidian's: a list of options and one page per area or plugin.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.44
- * Date: 04/12/2026
+ * Version: 0.45
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -408,19 +408,26 @@ private struct AppearanceSettingsPage: View {
 }
 
 /// Swatches for the preset accents, like the color choices in Obsidian's Appearance settings.
-private struct AccentColorGrid: View {
+struct AccentColorGrid: View {
     @Binding var selectedHex: String
 
+    /// A swatch's side: a fingertip's on a touch screen, and on the Mac about System Settings' own accent swatches, where
+    /// 32-point discs in 40-point rings looked like a phone's (seen 2026-12-14).
+    static func swatchSide(on device: SettingsDevice) -> CGFloat { device == .mac ? 20 : 32 }
+    private let side = Self.swatchSide(on: .current)
+
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 12)], spacing: 12) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: side + 12), spacing: side * 3 / 8)], spacing: side * 3 / 8) {
             ForEach(GraphiteTheme.accentPresets, id: \.hex) { preset in
                 let isSelected = selectedHex == preset.hex
                 Button { selectedHex = preset.hex } label: {
                     Circle()
                         .fill(Color(graphiteHex: preset.hex) ?? .gray)
-                        .frame(width: 32, height: 32)
-                        .overlay { if isSelected { Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(.white) } }
-                        .padding(4)
+                        .frame(width: side, height: side)
+                        .overlay {
+                            if isSelected { Image(systemName: "checkmark").font(.system(size: side * 3 / 8, weight: .bold)).foregroundStyle(.white) }
+                        }
+                        .padding(side / 8)
                         .overlay { Circle().strokeBorder(isSelected ? Color.primary.opacity(0.5) : .clear, lineWidth: 2) }
                         .contentShape(Circle())
                 }
