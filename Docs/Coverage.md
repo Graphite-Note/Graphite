@@ -4,6 +4,13 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-14.
 
+## The iPad's sidebar keeps its vault switcher at every width: 2026-12-14
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-421 (reported from an iPad in portrait). A narrow iPad sidebar showed the vault's name in its top bar in place of the vault bar at its bottom, and iPadOS left that name out of the bar, so no other vault could be opened. The vault bar now stays at the bottom of an iPad's sidebar at every width; only a phone's file list names the vault in its bar (`VaultSwitcherPlace`).
+
+- **Tests, passing:** `PhoneWelcomeAndHomeTests.testAnIPadSidebarKeepsTheVaultSwitcherAtItsBottomAtEveryWidth`.
+- **Checked:** in an iPad Air 11-inch (M4) simulator, iOS 27.2, in portrait: the vault bar at the bottom of the sidebar over the note switches between two vaults. Not checked on a real iPad.
+
 ## Section pictures on PDF pages drawn at the size they are shown: 2026-12-14
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-420 (issue #414, reported by a tester). A section's picture is opaque and at most 3,600 pixels tall (the test's long section: 1,259 by 10,037 pixels with a mask before, 451 by 3,567 now), and a refreshed one goes through the page picture limits.

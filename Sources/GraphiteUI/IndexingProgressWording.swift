@@ -7,8 +7,8 @@
  *              bottom of the iPhone's file list and of the iPad's sidebar.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -68,12 +68,14 @@ extension VaultSidebar {
         }
     }
 
-    /// The sidebar's bottom bar: the status lines where the device has them, above the vault switcher where there is one (a
-    /// phone switches vaults from the title).
-    func bottomBar(showsStatusBars: Bool, showsVaultSwitcher: Bool, manageVaults: @escaping () -> Void) -> some View {
+    /// The sidebar's bottom bar: the status lines where the device has them, above the vault switcher where it is there (a
+    /// phone's list switches vaults from its bar's title, `VaultSwitcherPlace`).
+    func bottomBar(showsStatusBars: Bool, vaultSwitcherPlace: VaultSwitcherPlace, manageVaults: @escaping () -> Void) -> some View {
         VStack(spacing: 0) {
             if showsStatusBars { fileStatusBars }
-            if showsVaultSwitcher { VaultSwitcherBar(workspace: workspace, showsIndexingProgressAbove: showsStatusBars, manageVaults: manageVaults) }
+            if vaultSwitcherPlace == .bottomOfTheSidebar {
+                VaultSwitcherBar(workspace: workspace, showsIndexingProgressAbove: showsStatusBars, manageVaults: manageVaults)
+            }
         }
     }
 }

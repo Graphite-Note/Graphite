@@ -6,8 +6,8 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.68
- * Date: 12/12/2026
+ * Version: 0.69
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -262,8 +262,8 @@ struct VaultSidebar: View {
                 }
                 .tint(.primary)
             }
-            PhoneVaultTitleToolbarItems(isEnabled: isCompactWidth, vaultName: workspace.store == nil ? nil : workspace.title, barWidth: phoneBarWidth,
-                                        trailingButtonCount: phoneBarTrailingButtonCount, isPadSidebar: !isPhoneList) {
+            PhoneVaultTitleToolbarItems(isEnabled: vaultSwitcherPlace == .titleOfTheBar, vaultName: workspace.store == nil ? nil : workspace.title,
+                                        barWidth: phoneBarWidth, trailingButtonCount: phoneBarTrailingButtonCount) {
                 VaultSwitcherMenuItems(workspace: workspace) { showsVaultManager = true }
             }
             // A phone's search field at the bottom, with New Note beside it as on the note's bar.
@@ -292,7 +292,7 @@ struct VaultSidebar: View {
             #endif
         }
         .sidebarBar(edge: .top, fadesRowsUnderTheBar: isPhoneList) { topBar }
-        .sidebarBar(edge: .bottom) { bottomBar(showsStatusBars: showsFileStatusBars, showsVaultSwitcher: !isCompactWidth) { showsVaultManager = true } }
+        .sidebarBar(edge: .bottom) { bottomBar(showsStatusBars: showsFileStatusBars, vaultSwitcherPlace: vaultSwitcherPlace) { showsVaultManager = true } }
         .modifier(FileUndoWindowHistory(model: workspace.fileUndo) { [weak workspace] in await workspace?.undoLastFileAction() })
     }
 
@@ -431,6 +431,8 @@ struct VaultSidebar: View {
     /// An iPhone's list, with its search field and New Note at the bottom (`FileListPhoneBottomBar`); not an iPad window
     /// as narrow as a phone.
     private var isPhoneList: Bool { isCompactWidth && PencilToolbarStyle.isPhone }
+    /// The phone's bar title, or the bottom of the sidebar.
+    private var vaultSwitcherPlace: VaultSwitcherPlace { .of(isCompactWidth: isCompactWidth, isPhone: PencilToolbarStyle.isPhone) }
 
     /// Whether the graph's button is in the row of the panels (`showsButtonsBesidePanels`); beside Settings, it cut the
     /// vault's name, which switches vaults, to its first letters. The Mac's bar and the phone's have room beside New.

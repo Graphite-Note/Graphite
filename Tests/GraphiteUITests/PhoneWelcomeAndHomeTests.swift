@@ -3,11 +3,12 @@
  * ------------------------------------
  * Layer: Tests
  * Description: The iPhone's own welcome tour, what the phone says about where vaults live, and the words of the phone's
- *              file list when it lists nothing, and the room the vault's name takes in the file list's bar.
+ *              file list when it lists nothing, the room the vault's name takes in the file list's bar, and where the
+ *              vault switcher is on each device.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 11/12/2026
+ * Version: 0.5
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -162,15 +163,13 @@ final class PhoneWelcomeAndHomeTests: XCTestCase {
                        "However narrow the bar, a few letters show.")
     }
 
-    // Second persona review, 2026-12-11: the iPad's narrow sidebar cut "Graphite Guide" (119 points in the headline font) to
-    // "Grap…uide", keeping room for a Settings button its bar does not have.
-    func testTheVaultNameInAnIPadsNarrowSidebarKeepsTheRoomItHas() {
-        typealias TitleButton = PhoneVaultTitleButton<EmptyView>
-        let sidebar = TitleButton.maximumNameWidthInPadSidebar(barWidth: 320)
-        XCTAssertGreaterThanOrEqual(sidebar, 120, "\"Graphite Guide\" fits whole.")
-        // Measured in the simulator: the name's capsule starts at 14 and is 44 wider than the name; ••• starts at 206.
-        XCTAssertLessThanOrEqual(14 + sidebar + 44, 206 - 12, "The capsule stops before the bar's •••.")
-        XCTAssertEqual(TitleButton.maximumNameWidthInPadSidebar(barWidth: 150), TitleButton.minimumNameWidth)
+    // HUNT-421, reported 2026-12-14 from an iPad in portrait: the narrow sidebar's bar dropped the vault's name, which was
+    // the only vault switcher there, so no other vault could be opened. Only a phone's list names the vault in its bar.
+    func testAnIPadSidebarKeepsTheVaultSwitcherAtItsBottomAtEveryWidth() {
+        XCTAssertEqual(VaultSwitcherPlace.of(isCompactWidth: true, isPhone: false), .bottomOfTheSidebar, "A narrow iPad sidebar.")
+        XCTAssertEqual(VaultSwitcherPlace.of(isCompactWidth: false, isPhone: false), .bottomOfTheSidebar, "A wide iPad sidebar, and the Mac.")
+        XCTAssertEqual(VaultSwitcherPlace.of(isCompactWidth: true, isPhone: true), .titleOfTheBar, "A phone's file list.")
+        XCTAssertEqual(VaultSwitcherPlace.of(isCompactWidth: false, isPhone: true), .bottomOfTheSidebar, "A phone as wide as a sidebar.")
     }
 
     func testALongNameIsShortenedToTheRoomItIsGivenAndAShortOneKeepsItsWidth() {

@@ -7,8 +7,8 @@
  *              welcome screen's words on where vaults live.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 11/12/2026
+ * Version: 0.6
+ * Date: 14/12/2026
  */
 
 import Foundation
@@ -75,22 +75,21 @@ struct PhoneVaultTitleButton<MenuItems: View>: View {
         return max(room, minimumNameWidth)
     }
 
-    /// The widest the name may be drawn in the bar of an iPad's narrow sidebar, `barWidth` points wide. That bar has no
-    /// Settings before the name (the system puts Settings in its own ••• there) and ends with two separate circles, that •••
-    /// and Hide Sidebar, 38 points wide, 20 apart and 20 from the bar's edge. With the phone's room, which keeps 44 points
-    /// for Settings, "Graphite Guide" read "Grap…uide" with room to spare (iPad Air 11-inch simulator, second persona review,
-    /// 2026-12-11).
-    static func maximumNameWidthInPadSidebar(barWidth: CGFloat) -> CGFloat {
-        let leadingMargin: CGFloat = 14
-        let trailingCircles: CGFloat = 2 * 38 + 20 + 20
-        let gapBeforeTheCircles: CGFloat = 12
-        let nameCapsuleAroundTheName: CGFloat = 44
-        let margin: CGFloat = 4
-        return max(barWidth - leadingMargin - trailingCircles - gapBeforeTheCircles - nameCapsuleAroundTheName - margin, minimumNameWidth)
-    }
-
     /// The narrowest the name is drawn: a few letters with the ellipsis.
     static var minimumNameWidth: CGFloat { 60 }
+}
+
+/// Where the vault switcher is. A phone's file list fills the screen and names the vault in its bar's title, a button that
+/// switches vaults (`PhoneVaultTitleButton`). Everywhere else, an iPad's sidebar at any width included, it is the vault bar
+/// at the bottom of the sidebar (`VaultSwitcherBar`): moved into the bar of an iPad's narrow sidebar, the name was dropped
+/// from that bar on a tester's iPad in portrait, which left no way to switch vaults (reported 2026-12-14, HUNT-421).
+enum VaultSwitcherPlace: Equatable {
+    case titleOfTheBar
+    case bottomOfTheSidebar
+
+    static func of(isCompactWidth: Bool, isPhone: Bool) -> VaultSwitcherPlace {
+        isCompactWidth && isPhone ? .titleOfTheBar : .bottomOfTheSidebar
+    }
 }
 
 #if canImport(UIKit)
@@ -102,24 +101,15 @@ struct PhoneVaultTitleToolbarItems<MenuItems: View>: ToolbarContent {
     let vaultName: String?
     let barWidth: CGFloat
     let trailingButtonCount: Int
-    /// The bar of an iPad sidebar too narrow for the vault bar at its bottom, not a phone's list.
-    var isPadSidebar = false
     @ViewBuilder let menuItems: () -> MenuItems
 
     private var maximumNameWidth: CGFloat {
-        typealias TitleButton = PhoneVaultTitleButton<MenuItems>
-        return isPadSidebar ? TitleButton.maximumNameWidthInPadSidebar(barWidth: barWidth)
-                            : TitleButton.maximumNameWidth(barWidth: barWidth, trailingButtonCount: trailingButtonCount)
+        PhoneVaultTitleButton<MenuItems>.maximumNameWidth(barWidth: barWidth, trailingButtonCount: trailingButtonCount)
     }
 
     var body: some ToolbarContent {
         if isEnabled {
-            // In an iPad's sidebar the bar's title is removed instead (`VaultSidebar`): an item at the bar's centre, even
-            // an empty one, keeps the leading items to its left half, and a name wider than that took the name's whole
-            // capsule out of the bar (iPad Air 11-inch simulator, 2026-12-11).
-            if !isPadSidebar {
-                ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
-            }
+            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
             ToolbarSpacer(.fixed, placement: .topBarLeading)
             ToolbarItem(placement: .topBarLeading) {
                 PhoneVaultTitleButton(vaultName: vaultName, maximumNameWidth: maximumNameWidth, menuItems: menuItems)
