@@ -742,6 +742,16 @@ struct MarkdownPane: View {
         #endif
     }
 
+    #if os(macOS)
+    /// Rename… (the file tree's row, as its own menu renames) and Share…, which a phone's menu has on its first level.
+    @ViewBuilder private var macRenameAndShareButtons: some View {
+        Button("Rename…", menuSymbol: VaultEntryAction.rename.systemImage) { workspace.perform(.rename, on: session.path) }
+        if let root = workspace.folderAccess?.root, let location = try? session.path.url(in: root) {
+            ShareLink(item: location) { Label("Share…", systemImage: "square.and.arrow.up") }
+        }
+    }
+    #endif
+
     /// "Line Width: Narrow / Wide", Readable Line Length as Settings changes it (HUNT-324): in
     /// the Format menu while the note is written, and in More while it is read, with no Format menu.
     private var lineWidthPicker: some View {
@@ -895,12 +905,17 @@ struct MarkdownPane: View {
         // there, folding and saving are one row of three.
         if isCompactWidth { ControlGroup { foldingAndSavingButtons } } else { foldingAndSavingButtons }
         if !isCompactWidth { localGraphButton; showOnMapButton }
+        #if os(macOS)
+        macRenameAndShareButtons
+        #endif
         // The file's own commands in one submenu: the menu ran to 25 entries, cut off at about 520 points of a
         // phone's screen, and had neither Move nor Delete.
         NoteFileMenu(path: session.path, openingLink: workspace.openingLink(to: session.path), vaultRoot: workspace.folderAccess?.root,
                      showFileRecovery: preferences.isEnabled(.fileRecovery) ? { workspace.fileRecoveryRequest = FileRecoveryRequest(path: session.path) } : nil,
                      rename: isCompactWidth ? renameDocument.map { renameDocument in { renameDocument.rename() } } : nil,
-                     move: { workspace.perform(.moveTo, on: session.path) }, delete: { workspace.perform(.delete, on: session.path) })
+                     move: { workspace.perform(.moveTo, on: session.path) },
+                     deleteTitle: VaultEntryAction.deletionTitle(method: workspace.vaultSettings.deletionMethod),
+                     delete: { workspace.perform(.delete, on: session.path) })
         if preferences.isEnabled(.pageLook) {
             Button("Icon…", menuSymbol: "face.smiling") {
                 noteState.iconPickerRequest = NoteIconPickerRequest(currentIcon: NoteIconEditing.icon(in: session.text))

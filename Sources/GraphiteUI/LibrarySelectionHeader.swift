@@ -86,8 +86,8 @@ struct LibrarySelectionHeader: View {
                 .frame(minHeight: GraphiteChrome.minimumTarget)
             shareControl.labelStyle(.iconOnly).frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget)
                 .help("Share")
-            Button("Make a Copy", systemImage: "plus.square.on.square", action: actions.duplicate)
-                .help("Make a Copy")
+            Button(VaultEntryAction.copyTitle, systemImage: "plus.square.on.square", action: actions.duplicate)
+                .help(VaultEntryAction.copyTitle)
                 .labelStyle(.iconOnly).frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget)
                 .disabled(content.chosenCount == 0)
             Button("Move to…", systemImage: "folder", action: actions.move)
@@ -107,7 +107,7 @@ struct LibrarySelectionHeader: View {
                 .keyboardShortcut("a", modifiers: .command)
             Divider()
             shareControl
-            Button("Make a Copy", systemImage: "plus.square.on.square", action: actions.duplicate).disabled(content.chosenCount == 0)
+            Button(VaultEntryAction.copyTitle, systemImage: "plus.square.on.square", action: actions.duplicate).disabled(content.chosenCount == 0)
             Button("Move to…", systemImage: "folder", action: actions.move).disabled(content.chosenCount == 0)
             Button("Delete", systemImage: "trash", role: .destructive, action: actions.delete).disabled(content.chosenCount == 0)
         } label: {

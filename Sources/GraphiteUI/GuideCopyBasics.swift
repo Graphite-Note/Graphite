@@ -67,7 +67,7 @@ enum GuideBasicsCopy {
             GuideStep(forPlatform(
                 touch: "To read without editing, tap the **pencil** button at the top right of the note (on iPhone, the **book** at the top; " +
                        "the **eye** brings Live Preview back). Tap it again to write. With a keyboard, ⌘E does the same.",
-                mac: "To read without editing, click the **pencil** button at the top right of the note, or press ⌘E (View › Read Note). " +
+                mac: "To read without editing, click the **pencil** button at the top right of the note, or press ⌘E (View › Reading). " +
                      "Do it again to write.")),
             GuideStep("To see the plain Markdown, open the note's **More** menu (…) › **View** › **Source Mode** (on iPhone, tap **</>** " +
                       "at the top of the note). **Live Preview** brings the formatting back."),
@@ -85,7 +85,7 @@ enum GuideBasicsCopy {
             GuideStep("**Rename…** changes its name. If other notes link to it, Graphite offers to update those links."),
             GuideStep("**Move to…** picks another folder. You can also drag the file onto a folder."),
             GuideStep(forPlatform(touch: "**Make a Copy** duplicates it. **Delete** removes it after asking.",
-                                  mac: "**Make a Copy** duplicates it. **Reveal in Finder** shows it in a Finder window. **Delete** removes it after asking.")),
+                                  mac: "**Duplicate** copies it. **Reveal in Finder** shows it in a Finder window. **Move to Trash** removes it.")),
             GuideStep(forPlatform(touch: "To make a folder, choose **New** › **Folder**.",
                                   mac: "To make a folder, open the menu of the **New Note** button › **New Folder**."))
         ],

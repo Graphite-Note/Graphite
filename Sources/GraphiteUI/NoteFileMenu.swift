@@ -25,6 +25,8 @@ struct NoteFileMenu: View {
     /// Nil where the note's toolbar renames it: a phone's menu keeps Rename here to fit its height.
     var rename: (() -> Void)? = nil
     let move: () -> Void
+    /// The deletion's wording on this device (`VaultEntryAction.deletionTitle`): Move to Trash on the Mac.
+    var deleteTitle = VaultEntryAction.delete.title(otherSideTitle: "")
     let delete: () -> Void
 
     var body: some View {
@@ -39,7 +41,7 @@ struct NoteFileMenu: View {
             Divider()
             if let rename { Button("Rename…", menuSymbol: "pencil", action: rename) }
             Button("Move to…", menuSymbol: VaultEntryAction.moveTo.systemImage, action: move)
-            Button("Delete", menuSymbol: VaultEntryAction.delete.systemImage, role: .destructive, action: delete)
+            Button(deleteTitle, menuSymbol: VaultEntryAction.delete.systemImage, role: .destructive, action: delete)
         }
     }
 }

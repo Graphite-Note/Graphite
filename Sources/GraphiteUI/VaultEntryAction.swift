@@ -33,11 +33,30 @@ enum VaultEntryAction: Hashable, Identifiable, CaseIterable {
         case .openOnOtherSide: otherSideTitle
         case .rename: "Rename…"
         case .moveTo: "Move to…"
-        case .makeCopy: "Make a Copy"
+        case .makeCopy: Self.copyTitle
         case .bookmark: Self.bookmarkTitle(isBookmarked: false)
         case .removeBookmark: Self.bookmarkTitle(isBookmarked: true)
         case .delete: "Delete"
         }
+    }
+
+    /// Make a Copy's wording: the Mac's menus say Duplicate, as its File menu does (and Finder), the touch devices Make a Copy.
+    static var copyTitle: String {
+        #if os(macOS)
+        "Duplicate"
+        #else
+        "Make a Copy"
+        #endif
+    }
+
+    /// Delete's wording in the menus of a device: the Mac's File menu and tree menu say Move to Trash (or Delete
+    /// Immediately…), as Finder does; the touch devices say Delete.
+    static func deletionTitle(method: DeletionMethod) -> String {
+        #if os(macOS)
+        macDeletionTitle(method: method)
+        #else
+        VaultEntryAction.delete.title(otherSideTitle: "")
+        #endif
     }
 
     /// The one wording of the command in every menu: the file menu, a note's, canvas's and PDF's More menu,
