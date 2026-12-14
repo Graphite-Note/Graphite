@@ -2,6 +2,17 @@
 
 ## 1.0.3
 
+### 2026-12-14 20:10
+
+- Fixed: Web addresses, Markdown links and links inside text in a note's properties open.
+- Changed: Hold a property's name and drag it to move the property. On the Mac, drag it.
+- Added [iPad, Mac]: A property's icon opens a menu to rename it, change its type, move it, clear its value or remove it. Its name renames it.
+- Fixed [iPad]: Properties can be removed, renamed and retyped in Live Preview. A long press showed only Edit Source.
+- Fixed [iPhone]: Sliding a held finger over a property's name no longer changes its type.
+- Changed [Mac]: A date property shows as a chip like "17 Dec 2026" that opens a calendar.
+- Fixed [Mac]: A tag's text is centred in its chip.
+- Fixed [Mac]: Right-clicking a property opens its menu instead of the block's Edit Source.
+
 ### 2026-12-14 17:45
 
 - Changed [iPhone]: A PDF opens to read: a finger scrolls it. The pencil in its bar starts writing, where a finger draws.

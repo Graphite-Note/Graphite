@@ -5,8 +5,8 @@
  * Description: The items of a list property as chips and links, and the layout that wraps them like words.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.4
- * Date: 11/12/2026
+ * Version: 0.6
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -46,26 +46,24 @@ struct PropertyItems: View {
 
     var body: some View {
         ForEach(Array(items.enumerated()), id: \.offset) { itemIndex, item in
-            // On the Mac an item's × shows while the pointer is over the item, as in Obsidian, and keeps its room meanwhile.
-            if style == .plain, Self.linkTarget(in: item) != nil {
-                PointerRevealing { showsControls in
-                    HStack(spacing: 6) {
-                        PropertyLink(item: item, follow: follow)
-                        removeButton(for: itemIndex, item: item).foregroundStyle(.secondary).opacity(showsControls ? 1 : 0)
-                    }
+            // Each item's × shows whenever the note can be changed, on the Mac too: shown only under the pointer, its
+            // room stayed empty, so a chip's words sat left of its middle (2026-12-14). A read-only chip has no room for it.
+            if style == .plain, Self.linkTarget(in: item) != nil || PropertyTextLinks.containsLink(item) {
+                HStack(spacing: 6) {
+                    // An item that is one `[[link]]` keeps the link's picture; addresses and links in text open too.
+                    if Self.linkTarget(in: item) != nil { PropertyLink(item: item, follow: follow) } else { PropertyLinkedText(text: item, follow: follow) }
+                    removeButton(for: itemIndex, item: item).foregroundStyle(.secondary)
                 }
             } else {
-                PointerRevealing { showsControls in
-                    HStack(spacing: 5) {
-                        Text(style == .tags && item.hasPrefix("#") ? String(item.dropFirst()) : item).lineLimit(1)
-                        removeButton(for: itemIndex, item: item).opacity(showsControls ? 1 : 0)
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(style == .tags ? tagTextStyle : AnyShapeStyle(.primary))
-                    .padding(.horizontal, 9).padding(.vertical, 3)
-                    .background(style == .tags ? AnyShapeStyle(.tint.opacity(Self.tagFillOpacity)) : AnyShapeStyle(Color.secondary.opacity(0.16)),
-                                in: Capsule())
+                HStack(spacing: 5) {
+                    Text(style == .tags && item.hasPrefix("#") ? String(item.dropFirst()) : item).lineLimit(1)
+                    removeButton(for: itemIndex, item: item)
                 }
+                .font(.subheadline)
+                .foregroundStyle(style == .tags ? tagTextStyle : AnyShapeStyle(.primary))
+                .padding(.horizontal, 9).padding(.vertical, 3)
+                .background(style == .tags ? AnyShapeStyle(.tint.opacity(Self.tagFillOpacity)) : AnyShapeStyle(Color.secondary.opacity(0.16)),
+                            in: Capsule())
                 .contextMenu { if style == .tags { tagMenu(for: itemIndex, item: item) } }
             }
         }

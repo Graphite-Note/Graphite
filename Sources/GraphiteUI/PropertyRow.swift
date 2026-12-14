@@ -6,8 +6,8 @@
  *              on Map after a place's value.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.6
- * Date: 12/12/2026
+ * Version: 0.8
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -23,8 +23,10 @@ struct PropertyRow: View {
     let keyColumnWidth: CGFloat
     let follow: ((String, Bool) -> Void)?
     let suggestions: PropertySuggestionLookup?
-    /// The phone's own controls (`PropertyRowPhoneControls`); nil on the iPad and the Mac, and while only shown.
-    var phoneControls: PropertyRowPhoneControls? = nil
+    /// The property's menu and, on the phone, its own controls (`PropertyRowControls`); nil while only shown.
+    var controls: PropertyRowControls? = nil
+    /// The phone's rows: calm until tapped, a date chip, a switch, a + after a list and a sheet to add a property.
+    var usesPhoneEditing = false
     let commit: (PropertyValue) -> Void
     let remove: () -> Void
     @State private var valueSuggestions = PropertySuggestionState()
@@ -58,6 +60,9 @@ struct PropertyRow: View {
         }
     }
 
+    /// The controls the phone's own editors use; nil on the iPad and the Mac.
+    var phoneControls: PropertyRowControls? { usesPhoneEditing ? controls : nil }
+
     /// At the accessibility text sizes a name goes above its value, so neither is cut short.
     private var stacksNameAboveValue: Bool { Self.stacksNameAboveValue(at: dynamicTypeSize) }
 
@@ -68,38 +73,25 @@ struct PropertyRow: View {
         let rowLayout = stacksNameAboveValue
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(alignment: rowAlignment, spacing: 10))
-        HStack(alignment: .center, spacing: 0) {
-            rowLayout {
-                nameColumn.frame(width: stacksNameAboveValue ? nil : keyColumnWidth, alignment: .leading)
-                valueColumn
-            }
-            if let phoneControls, phoneControls.presentation.showsReorderGrip { // After the value: tags wrap first.
-                PropertyRowReorderGrip(key: property.key, controls: phoneControls)
-            }
+        rowLayout {
+            nameColumn.frame(width: stacksNameAboveValue ? nil : keyColumnWidth, alignment: .leading)
+            valueColumn
         }
         .padding(.vertical, 7)
         .contentShape(Rectangle())
         // On the phone a tap anywhere on a calm row opens it, alongside whatever the tap does there.
         // Elsewhere only the tap is off: `.none` would also switch off the gestures of the row's own controls.
         .simultaneousGesture(TapGesture().onEnded { phoneControls?.activate() }, including: phoneControls == nil ? .subviews : .all)
+        #if os(macOS)
+        // The Mac's right click is the property's menu; on the iPhone and the iPad the name's tap opens it and a long
+        // press on the name lifts the property to move it.
         .contextMenu {
-            // On the phone the name's menu is the row's menu, and the grip drags the row (`PropertyRowReorderGrip`).
-            if isEditable, phoneControls == nil {
-                // Nested YAML has no type to change to without losing it. This note's value only; "Type in Every Note"
-                // (the phone's name menu, the sidebar's Properties) is the vault's type.
-                if let currentKind = PropertyValueKind(property.value) {
-                    Menu("Convert Value") {
-                        ForEach(PropertyValueKind.allCases.filter { kind in kind != currentKind }, id: \.self) { kind in
-                            let convertedValue = PropertyValueKind.converted(property.value, to: kind)
-                            Button(kind.title) { if let convertedValue { commit(convertedValue) } }
-                                .disabled(convertedValue == nil)
-                        }
-                    }
-                }
+            if let nameMenuItems {
                 linkMenuButtons
-                Button("Remove Property", systemImage: "trash", role: .destructive) { remove() }
+                nameMenuItems
             }
         }
+        #endif
         .onAppear { draftText = property.value.displayText }
         .onChange(of: property.value) { _, newValue in draftText = newValue.displayText }
         // Leaving a field keeps what was typed, as in Obsidian.
@@ -123,40 +115,83 @@ struct PropertyRow: View {
         .onChange(of: phoneControls?.entry?.valueKey, initial: true) { takeKeyboardIfAsked() }
     }
 
-    /// The type icon and the name. On the phone a tap on them opens the property's menu, and Rename turns the name
-    /// into a field.
-    @ViewBuilder private var nameColumn: some View {
-        let label = HStack(alignment: .firstTextBaseline, spacing: 9) {
-            Image(systemName: typeImage)
-                .foregroundStyle(GraphiteChrome.explanatoryText)
-                .frame(width: scaledIconWidth)
-            // A step smaller than the values, as in Obsidian's Minimal theme.
+    /// The type icon, whose tap opens the property's menu, and the name: a tap renames it, and held and moved (dragged
+    /// on the Mac) it moves the property. No menu opens from the name: a menu shown under a held finger takes the
+    /// finger's slide and release as a choice, so a hold that moved changed the property's type (a list, then a Select,
+    /// on the iPhone, 2026-12-14).
+    private var nameColumn: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 9) {
+            typeIcon
             if isRenaming {
+                // A step smaller than the values, as in Obsidian's Minimal theme.
                 TextField("Name", text: $draftName).font(.subheadline).focused($isNameFocused).literalTextEntry().onSubmit(finishRenaming)
+                    .frame(minHeight: nameMinimumHeight) // The name's own height, so the row keeps its place while it is renamed.
                     .onAppear { isNameFocused = true }
             } else {
-                // Above its value the name wraps; beside it, it shrinks a little before it is shortened.
-                Text(property.key).font(.subheadline).foregroundStyle(GraphiteChrome.explanatoryText).lineLimit(stacksNameAboveValue ? nil : 1)
-                    .minimumScaleFactor(stacksNameAboveValue ? 1 : 0.8)
-                    .fixedSize(horizontal: false, vertical: stacksNameAboveValue)
+                nameHandle
             }
         }
-        if let phoneControls, !isRenaming {
-            PropertyNameMenu(property: property, currentKind: PropertyKind(value: property.value, declaredType: declaredType, choiceStyle: choiceSet?.style),
-                             controls: phoneControls, label: label, commit: commit, remove: remove) {
-                draftName = property.key
-                isRenaming = true
+    }
+
+    @ViewBuilder private var typeIcon: some View {
+        let image = Image(systemName: typeImage)
+            .foregroundStyle(GraphiteChrome.explanatoryText)
+            .frame(width: scaledIconWidth)
+        if let nameMenuItems {
+            Menu { nameMenuItems } label: {
+                // The icon keeps its column; its touch area reaches 44 points.
+                image.contentShape(Rectangle().inset(by: -10))
             }
-            .accessibilityHint("Shows Rename, Change Type and Remove")
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(property.key) menu")
+            .accessibilityHint("Shows Rename, Change Type, Move and Remove")
         } else {
-            label
+            image
         }
+    }
+
+    @ViewBuilder private var nameHandle: some View {
+        // Above its value the name wraps; beside it, it shrinks a little before it is shortened.
+        let name = Text(property.key).font(.subheadline).foregroundStyle(GraphiteChrome.explanatoryText)
+            .lineLimit(stacksNameAboveValue ? nil : 1)
+            .minimumScaleFactor(stacksNameAboveValue ? 1 : 0.8)
+            .fixedSize(horizontal: false, vertical: stacksNameAboveValue)
+        if controls != nil {
+            name
+                .frame(maxWidth: .infinity, minHeight: nameMinimumHeight, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: beginRenaming)
+                .modifier(PropertyRowDragSource(key: property.key, isEnabled: true))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint("Renames the property")
+                .accessibilityAction { beginRenaming() } // A tap gesture is no accessibility action.
+                .accessibilityAction(named: "Move Up") { controls?.moveUp?() }
+                .accessibilityAction(named: "Move Down") { controls?.moveDown?() }
+        } else {
+            name
+        }
+    }
+
+    /// The phone's rows give the name a finger's 44 points, as its menu had; the iPad's and the Mac's keep their height.
+    private var nameMinimumHeight: CGFloat? { usesPhoneEditing ? 44 : nil }
+
+    private func beginRenaming() {
+        draftName = property.key
+        isRenaming = true
+    }
+
+    /// The property's menu; nil while the panel only shows the note.
+    private var nameMenuItems: PropertyNameMenuItems? {
+        guard let controls else { return nil }
+        return PropertyNameMenuItems(property: property, currentKind: PropertyKind(value: property.value, declaredType: declaredType,
+                                                                                    choiceStyle: choiceSet?.style),
+                                     controls: controls, commit: commit, remove: remove, beginRenaming: beginRenaming)
     }
 
     private func finishRenaming() {
         guard isRenaming else { return }
         isRenaming = false
-        phoneControls?.rename(draftName)
+        controls?.rename(draftName)
     }
 
     /// Takes the keyboard when the panel asks for this property's value, as just after its name was chosen.
@@ -205,6 +240,8 @@ struct PropertyRow: View {
             // Only shown, as in the phone's reading view: text rather than a field that cannot be typed in.
             Text(shownText.isEmpty ? "Empty" : shownText)
                 .foregroundStyle(shownText.isEmpty ? AnyShapeStyle(GraphiteChrome.explanatoryText) : AnyShapeStyle(.primary))
+        } else if isEditable, let emptyDateEditor = Self.emptyDateEditor(for: property, declaredType: declaredType, commit: commit) {
+            emptyDateEditor
         } else if phoneControls != nil, let phoneEditor = Self.phoneValueEditor(for: property, declaredType: declaredType, commit: commit) {
             phoneEditor
         } else {
@@ -246,6 +283,9 @@ struct PropertyRow: View {
             // A link reads as a link, as in Obsidian. On the Mac a click follows it and the row's menu changes it; on the
             // iPhone and the iPad a tap opens its own menu, as the row's long press does not reach it on the phone.
             PropertyLink(item: text, follow: follow, findPicture: suggestions?.pictureLocation, editing: linkEditing)
+        case .text(let text) where !isEditingLinkText && PropertyTextLinks.containsLink(text):
+            // Addresses, Markdown links and links inside other text open too (asked for 2026-12-14).
+            PropertyLinkedText(text: text, follow: follow, editText: linkEditing?.editText)
         case .text, .empty:
             textField
         }
@@ -320,6 +360,8 @@ struct PropertyRow: View {
         if case .text(let text) = property.value, PropertyItems.linkTarget(in: text) != nil {
             Button("Change Link", systemImage: "link", action: beginChangingLink)
             Button("Edit Link", systemImage: "pencil") { isEditingLinkText = true; isTextFocused = true }
+        } else if case .text(let text) = property.value, PropertyTextLinks.containsLink(text) {
+            Button("Edit Text", systemImage: "pencil") { isEditingLinkText = true; isTextFocused = true }
         }
     }
 
@@ -378,6 +420,23 @@ struct PropertyRow: View {
     }
 
     @ViewBuilder private func dateEditor(_ dateText: String, includesTime: Bool) -> some View {
+        #if os(macOS)
+        // A chip as on the iPhone ("17 Dec 2026"), opening a calendar with Clear, instead of AppKit's numeric date field.
+        if let parsedDate = PropertyDateText.parse(dateText) {
+            if isEditable {
+                PropertyDateChip(dateText: dateText, includesTime: includesTime, commit: commit)
+            } else {
+                Text(PropertyDateChipText.shown(parsedDate.date, includesTime: parsedDate.hasTime))
+            }
+        } else {
+            textField
+        }
+        #else
+        uikitDateEditor(dateText, includesTime: includesTime)
+        #endif
+    }
+
+    @ViewBuilder private func uikitDateEditor(_ dateText: String, includesTime: Bool) -> some View {
         if let parsedDate = PropertyDateText.parse(dateText) {
             DatePicker(property.key, selection: Binding(get: { parsedDate.date }, set: { pickedDate in
                 commit(PropertyDraftCommit.value(picking: pickedDate, over: parsedDate, includesTime: includesTime))

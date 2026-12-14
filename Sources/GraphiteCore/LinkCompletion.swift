@@ -5,8 +5,8 @@
  * Description: Suggestions for what is being typed as a link or tag, and finding the link around a character.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.9
- * Date: 26/11/2026
+ * Version: 0.10
+ * Date: 14/12/2026
  */
 
 import Foundation
@@ -439,6 +439,30 @@ public enum LinkLocator {
             .map { match in source.substring(to: match.range.location) } ?? written
         guard withoutTitle.hasPrefix("<"), withoutTitle.hasSuffix(">"), withoutTitle.count > 2 else { return withoutTitle }
         return String(withoutTitle.dropFirst().dropLast())
+    }
+}
+
+extension LinkLocator {
+    /// Every link written in `text`, in order: Wikilinks (embeds left out), Markdown links, and the bare web addresses
+    /// outside them, as `link(in:at:includesEnd:)` finds one at a position. A property's text draws them as links.
+    public static func links(in text: String) -> [LocatedLinkInText] {
+        let source = text as NSString
+        let wholeText = NSRange(location: 0, length: source.length)
+        let linksAndEmbeds = linkOrEmbedPattern.matches(in: text, range: wholeText).map(\.range)
+        var links = wikilinkPattern.matches(in: text, range: wholeText).filter { match in match.range(at: 1).length == 0 }.map { match in
+            LocatedLinkInText(link: .note(target: source.substring(with: match.range(at: 2)), isWiki: true), range: match.range)
+        }
+        for match in markdownLinkPattern.matches(in: text, range: wholeText)
+        where !links.contains(where: { wikilink in NSIntersectionRange(wikilink.range, match.range).length > 0 }) {
+            let destination = linkDestination(writtenAs: source.substring(with: match.range(at: 1)))
+            let webLocation = URL(string: destination).flatMap { location in location.scheme == nil ? nil : location }
+            links.append(LocatedLinkInText(link: webLocation.map(LinkInText.web) ?? .note(target: destination, isWiki: false), range: match.range))
+        }
+        for address in WebAddressSyntax.addresses(in: source, range: wholeText)
+        where !linksAndEmbeds.contains(where: { written in NSIntersectionRange(written, address.range).length > 0 }) {
+            links.append(LocatedLinkInText(link: .web(address.location), range: address.range))
+        }
+        return links.sorted { first, second in first.range.location < second.range.location }
     }
 }
 

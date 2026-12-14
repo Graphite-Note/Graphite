@@ -33,4 +33,18 @@ final class LinkLocatorTests: XCTestCase {
         XCTAssertNil(LinkLocator.link(in: line, at: end, includesEnd: false))
         XCTAssertEqual(LinkLocator.link(in: line, at: end, includesEnd: true), .note(target: "Zebra note", isWiki: true))
     }
+
+    /// A property's text lists every link it holds, in order, as the note's text would follow them (asked for
+    /// 2026-12-14: links in properties did not open).
+    func testListsEveryLinkOfATextInOrderWithoutEmbedsOrAddressesInsideLinks() throws {
+        let text = "See [[Welcome|the start]], ![[Diagram.png]], [Apple](https://www.apple.com), [notes](Lab%20notes.md) and https://example.com."
+        let source = text as NSString
+        let links = LinkLocator.links(in: text)
+        XCTAssertEqual(links.map(\.link), [.note(target: "Welcome", isWiki: true), .web(try XCTUnwrap(URL(string: "https://www.apple.com"))),
+                                            .note(target: "Lab%20notes.md", isWiki: false), .web(try XCTUnwrap(URL(string: "https://example.com")))])
+        XCTAssertEqual(links.map { link in source.substring(with: link.range) },
+                       ["[[Welcome|the start]]", "[Apple](https://www.apple.com)", "[notes](Lab%20notes.md)", "https://example.com"],
+                       "The address inside the Markdown link is not a second link, and the sentence's full stop is not part of the last.")
+        XCTAssertTrue(LinkLocator.links(in: "plain words").isEmpty)
+    }
 }

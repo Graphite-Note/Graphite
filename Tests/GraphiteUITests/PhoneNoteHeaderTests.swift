@@ -6,8 +6,8 @@
  *              note, the Properties rows calm until tapped, and the headings held back at the accessibility text sizes.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 02/12/2026
+ * Version: 0.2
+ * Date: 14/12/2026
  */
 
 import XCTest
@@ -130,20 +130,6 @@ final class PhoneNoteHeaderTests: XCTestCase {
         XCTAssertEqual(editingStatus.calmed, .calm)
         XCTAssertTrue(PropertyRowPresentation.editing.showsEditingControls)
         XCTAssertFalse(PropertyRowPresentation.calm.showsEditingControls)
-        XCTAssertFalse(PropertyRowPresentation.calm.showsReorderGrip)
-    }
-
-    func testTheGripsShowOnlyWhileRearrangingUntilDone() {
-        let request = PropertyEntryRequest()
-        request.activateRow("status")
-        request.beginRearranging()
-        XCTAssertEqual(request.rowsMode, .rearranging)
-        XCTAssertTrue(request.rowsMode.presentation(of: "tags").showsReorderGrip)
-        request.activateRow("tags")
-        request.calmRows()
-        XCTAssertEqual(request.rowsMode, .rearranging, "A row touched to be dragged does not end rearranging.")
-        request.endRearranging()
-        XCTAssertEqual(request.rowsMode, .calm)
     }
 
     // MARK: Opening at the top

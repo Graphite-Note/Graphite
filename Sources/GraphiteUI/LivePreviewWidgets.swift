@@ -6,8 +6,8 @@
  *              lines of images.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.61
- * Date: 11/12/2026
+ * Version: 0.62
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -309,11 +309,12 @@ struct LivePreviewWidgetView: View {
                                 rename: environment.renameProperty, entry: environment.propertyEntry, pageLookActions: environment.noteAdditions,
                                 // On the phone and the iPad the note's text comes first; the panel opens from its heading.
                                 startsFolded: PropertiesPanel.startsFoldedWhileEditing(on: SettingsDevice.current))
-                // On the phone a long press drags a property (`PropertyRowReordering`) rather than opening Edit Source.
+                // On the iPhone and the iPad a long press on a property's name lifts it to move it (`PropertyRowReordering`)
+                // and a tap opens its menu, rather than the block's Edit Source, which the editor's Source mode keeps.
+                // On the Mac a right click on a property opens the property's menu (the row's own), not the block's.
                 .onAppear {
-                    if environment.noteAdditions != nil, NoteAdditionActions.offersPhonePropertyEditing(on: SettingsDevice.current) {
-                        menuContext?.opensMenuOnLongPress = false
-                    }
+                    guard environment.updateProperties != nil else { return }
+                    if SettingsDevice.current == .mac { menuContext?.ownsMenuPress = { _ in true } } else { menuContext?.opensMenuOnLongPress = false }
                 }
             } else {
                 Label("These properties are not valid YAML. Edit the source to fix them.", systemImage: "exclamationmark.triangle")

@@ -5,7 +5,7 @@
  * Description: Live Preview's rendered blocks: their hosted views, heights and the environment they are given.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.39
+ * Version: 0.40
  * Date: 14/12/2026
  */
 
@@ -34,8 +34,11 @@ final class RenderedBlockHostingView: NSHostingView<AnyView> {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let point = convert(event.locationInWindow, from: nil)
-        // A base's map answers its own secondary click with New Note Here.
-        if blockMenu?.context.ownsMenuPress?(isFlipped ? point : CGPoint(x: point.x, y: bounds.height - point.y)) == true { return nil }
+        // A view that owns the press answers it itself: a base's map with New Note Here (its own recognizer), the
+        // properties with their SwiftUI context menu, which SwiftUI's hosting view gives as its own menu.
+        if blockMenu?.context.ownsMenuPress?(isFlipped ? point : CGPoint(x: point.x, y: bounds.height - point.y)) == true {
+            return super.menu(for: event)
+        }
         return blockMenu?.makeMenu(at: point, isFlipped: isFlipped, height: bounds.height) ?? super.menu(for: event)
     }
 

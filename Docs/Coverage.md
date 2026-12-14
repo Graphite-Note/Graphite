@@ -957,6 +957,15 @@ Items of [Native-diagrams-todo.md](Native-diagrams-todo.md) (Later, issue #214):
 - **Hosted:** `PDFNoteReadingHostedTests` on an iPad Pro 11-inch (M5) simulator, iOS 27.2 (a finger's tap through UIKit opens the note reading and writing, not beside it; screenshots looked at); `MacPDFMarkupInAppHostedTests` in the running Mac app (the Note button, a note placed and typed, its menu).
 - **Not established:** Preview and Acrobat Reader opening Graphite's notes and Graphite opening theirs; editing notes on the iPad (to be decided).
 
+## Property links and editing on every device: 2026-12-14
+
+[Property-editing-todo.md](Property-editing-todo.md) sections 1 and 2 (issues #421, #422). Links of every kind in property values open; a property is moved by holding its name and dragging it, on every device; one property menu (Rename, Type in Every Note, Move Up and Move Down, Clear Value, Remove) from the type icon on the iPhone, the iPad and the Mac, and the Mac's right click; a tap on the name renames it; an emptied date keeps its chip and icon; the Mac draws a date as the same chip and centres a tag's text.
+
+- **Automated tests, passing on macOS:** `LinkLocatorTests.testListsEveryLinkOfATextInOrderWithoutEmbedsOrAddressesInsideLinks`, `PropertyLinkedTextTests` (3), `PropertyRowMenuTests` (3), `PhoneNoteHeaderTests`, `UiEditorMacPropertiesTests`, `PropertyPhoneEditingTests`, `NoteAdditionsTests`.
+- **Checked in simulators** (iPhone 17 Pro, iPad Pro 11-inch, made-up notes): links drawn and opened, a property dragged by a held finger to the top (the YAML moved), the icon's menu, Rename by a tap, Clear Value on a date then Add Date.
+- **Checked by hand on the Mac** (a Debug copy with its own bundle ID, a made-up vault): a click on a link, the icon's and the right-click menus, Rename by a click, a drag by the name, the date chip and its calendar, centred tag chips.
+- **Not established:** a device.
+
 ## Property names, values and tags suggested while typed: 2026-11-17
 
 [Property-and-tag-completion-todo.md](Property-and-tag-completion-todo.md) sections 1 to 3 (issues #167 to #169). Typing a property's name, a value or a tag suggests what the vault uses: in the frontmatter written as text, in the Properties panel, in the Bases property editor and after `tag:`, `[` and `[name:` in the sidebar's search.

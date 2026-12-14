@@ -1,21 +1,23 @@
 /**
- * File: PropertyRowPhoneControls.swift
- * ------------------------------------
+ * File: PropertyRowControls.swift
+ * -------------------------------
  * Layer: UI
- * Description: The phone's controls of a property row: one menu on its name (Rename, Change Type, Move, Edit Order,
- *              Remove), a date chip that opens a calendar and can clear the date, and Change and Remove on the icon and
- *              the cover; whether the row is calm, open for editing or showing its grip.
+ * Description: The controls of a property row beyond its value: one menu of the property (Rename, its type in every
+ *              note, Move Up and Move Down, Clear Value, Remove), on the type icon's tap and the row's right click on
+ *              the Mac; on the phone also a date chip that opens a calendar and can clear the
+ *              date, Change and Remove on the icon and the cover, and whether the row is calm or open for editing.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 11/12/2026
+ * Version: 0.4
+ * Date: 14/12/2026
  */
 
 import SwiftUI
 import GraphiteCore
 
-/// What a row of the panel needs on the phone, beyond what every row has.
-struct PropertyRowPhoneControls {
+/// What an editable row of the panel needs beyond its value: its menu's actions on every device, and on the phone its
+/// keyboard requests, its calm or open look and the icon's and the cover's Change.
+struct PropertyRowControls {
     /// Where the panel asks a row to take the keyboard for its value.
     let entry: PropertyEntryRequest?
     /// The cover's and the icon's Change; nil leaves those rows as other properties.
@@ -29,12 +31,10 @@ struct PropertyRowPhoneControls {
     /// Move Up and Move Down in the property's menu; nil at the first or last place.
     var moveUp: (() -> Void)? = nil
     var moveDown: (() -> Void)? = nil
-    /// Calm as in Reading, open for editing, or showing its reorder grip (`PropertyRowsMode`).
+    /// Calm as in Reading or open for editing (`PropertyRowsMode`); always open on the iPad and the Mac.
     var presentation = PropertyRowPresentation.editing
     /// Opens this row for editing; the panel's other rows go calm.
     var activate: () -> Void = {}
-    /// Shows every row's reorder grip (Edit Order); nil when there is nothing to reorder.
-    var beginRearranging: (() -> Void)? = nil
     /// Renames the row's property.
     let rename: (String) -> Void
 
@@ -62,49 +62,53 @@ struct PropertyRowPhoneControls {
     }
 }
 
-/// The property's type icon and name, which open its menu with one tap: Rename, its kind in every note with the kinds'
-/// icons in the same menu, Move Up and Move Down, and Remove, which acts at once (Undo takes it back).
-struct PropertyNameMenu<NameLabel: View>: View {
+/// The property's menu: Rename, its kind in every note with the kinds' icons in the same menu, Move Up and Move Down,
+/// Clear Value, and Remove, which acts at once (Undo takes it back). The type icon's tap on every device and the row's
+/// right click on the Mac.
+struct PropertyNameMenuItems: View {
     let property: NoteProperty
     let currentKind: PropertyKind?
-    let controls: PropertyRowPhoneControls
-    let label: NameLabel
+    let controls: PropertyRowControls
     let commit: (PropertyValue) -> Void
     let remove: () -> Void
     let beginRenaming: () -> Void
 
     var body: some View {
-        Menu {
-            Button("Rename", systemImage: "pencil", action: beginRenaming)
-            // Nested YAML has no type to change to without losing it.
-            if let currentKind {
-                Section("Type in Every Note") {
-                    Picker("Type in Every Note", selection: Binding(get: { currentKind }, set: { chosenKind in
-                        // The kind it has already: nothing is written, the vault's choices included.
-                        guard chosenKind != currentKind else { return }
-                        controls.change(property, to: chosenKind, commit: commit)
-                    })) {
-                        ForEach(kinds(from: currentKind)) { kind in Label(kind.title, systemImage: kind.systemImage).tag(kind) }
-                    }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
+        Button("Rename", systemImage: "pencil", action: beginRenaming)
+        // Nested YAML has no type to change to without losing it.
+        if let currentKind {
+            Section("Type in Every Note") {
+                Picker("Type in Every Note", selection: Binding(get: { currentKind }, set: { chosenKind in
+                    // The kind it has already: nothing is written, the vault's choices included.
+                    guard chosenKind != currentKind else { return }
+                    controls.change(property, to: chosenKind, commit: commit)
+                })) {
+                    ForEach(kinds(from: currentKind)) { kind in Label(kind.title, systemImage: kind.systemImage).tag(kind) }
                 }
+                .pickerStyle(.inline)
+                .labelsHidden()
             }
-            if controls.moveUp != nil || controls.moveDown != nil {
-                ControlGroup {
-                    Button("Move Up", systemImage: "arrow.up") { controls.moveUp?() }.disabled(controls.moveUp == nil)
-                    Button("Move Down", systemImage: "arrow.down") { controls.moveDown?() }.disabled(controls.moveDown == nil)
-                }
-                // Every row's grip, to drag several into place, until Done in the panel's heading.
-                if let beginRearranging = controls.beginRearranging {
-                    Button("Edit Order", systemImage: "arrow.up.arrow.down", action: beginRearranging)
-                }
-            }
-            Button("Remove", systemImage: "trash", role: .destructive, action: remove)
-        } label: {
-            label.frame(minHeight: 44).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        if controls.moveUp != nil || controls.moveDown != nil {
+            #if os(macOS)
+            // A control group is a "Move Up / Move Down" submenu on the Mac; plain items there.
+            Divider()
+            moveButtons
+            Divider()
+            #else
+            ControlGroup { moveButtons }
+            #endif
+        }
+        if let clearedValue = property.value.cleared {
+            // The value goes, the property and its type stay: a date picker cannot be emptied otherwise on the iPad and the Mac.
+            Button("Clear Value", systemImage: "eraser") { commit(clearedValue) }
+        }
+        Button("Remove", systemImage: "trash", role: .destructive, action: remove)
+    }
+
+    @ViewBuilder private var moveButtons: some View {
+        Button("Move Up", systemImage: "arrow.up") { controls.moveUp?() }.disabled(controls.moveUp == nil)
+        Button("Move Down", systemImage: "arrow.down") { controls.moveDown?() }.disabled(controls.moveDown == nil)
     }
 
     /// The kinds the value can take without losing it, the current one included; Select and Status only where the
@@ -118,7 +122,20 @@ struct PropertyNameMenu<NameLabel: View>: View {
     }
 }
 
-/// A date as a chip ("14 Mar 2027"), which opens a calendar where the date is changed in place or cleared.
+extension PropertyValue {
+    /// The value with nothing in it and of the same kind where that kind has an empty form (an empty list); nil when
+    /// there is nothing to clear, and for a checkbox and nested YAML, which have no empty form.
+    var cleared: PropertyValue? {
+        switch self {
+        case .list(let items): items.isEmpty ? nil : .list([])
+        case .text, .number, .date, .dateTime: displayText.isEmpty ? nil : .empty
+        case .empty, .checkbox, .unsupported: nil
+        }
+    }
+}
+
+/// A date as a chip ("14 Mar 2027"), which opens a calendar where the date is changed in place or cleared: the phone's
+/// and the Mac's dates (the Mac's date field read "17.12.2026" in a box, 2026-12-14), and an empty date everywhere.
 struct PropertyDateChip: View {
     /// The stored date; nil or empty for a date property without one.
     let dateText: String?
@@ -134,7 +151,7 @@ struct PropertyDateChip: View {
                 .foregroundStyle(parsedDate == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                 .padding(.horizontal, 10).padding(.vertical, 5)
                 .background(Color.secondary.opacity(0.16), in: Capsule())
-                .frame(minHeight: 44)
+                .frame(minHeight: Self.minimumTargetHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -155,11 +172,26 @@ struct PropertyDateChip: View {
                     .disabled(parsedDate == nil)
                 Spacer()
                 Button("Done") { isPicking = false }.fontWeight(.semibold)
+                    .keyboardShortcut(.defaultAction)
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: Self.minimumTargetHeight)
         }
+        #if os(macOS)
+        .padding(12)
+        .fixedSize() // The Mac's calendar is small; the popover fits it rather than a phone's width.
+        #else
         .padding(16)
         .frame(width: 330)
+        #endif
+    }
+
+    /// A finger's 44 points on the iPhone and the iPad; the Mac's rows keep their height.
+    private static var minimumTargetHeight: CGFloat? {
+        #if os(macOS)
+        nil
+        #else
+        44
+        #endif
     }
 }
 
@@ -265,6 +297,9 @@ extension PropertyRow {
         return switch property.value {
         case .list where declaredType == .tags: "tag"
         case .list where declaredType == .aliases: "arrow.turn.up.right"
+        // A date property without its date, as Clear Value leaves it, keeps its icon.
+        case .empty where declaredType == .date: "calendar"
+        case .empty where declaredType == .datetime: "clock"
         case .text, .empty: "text.alignleft"
         case .list: "list.bullet"
         case .number: "number"
@@ -293,8 +328,19 @@ extension PropertyRow {
         }
     }
 
+    /// A date property without its date, when the vault types it as a date: a chip, "Add Date", that opens a calendar,
+    /// on every device, rather than a field to type a date into. Nil for any other value.
+    static func emptyDateEditor(for property: NoteProperty, declaredType: PropertyType?, commit: @escaping (PropertyValue) -> Void) -> PropertyDateChip? {
+        guard case .empty = property.value else { return nil }
+        switch declaredType {
+        case .date: return PropertyDateChip(dateText: nil, includesTime: false, commit: commit)
+        case .datetime: return PropertyDateChip(dateText: nil, includesTime: true, commit: commit)
+        case .text, .multitext, .number, .checkbox, .tags, .aliases, nil: return nil
+        }
+    }
+
     /// The phone's controls for a date and a checkbox: a chip that opens a calendar, which can also clear the date,
-    /// and a switch. A date property without a date gets the chip too, when the vault types it as a date.
+    /// and a switch.
     static func phoneValueEditor(for property: NoteProperty, declaredType: PropertyType?, commit: @escaping (PropertyValue) -> Void) -> AnyView? {
         switch property.value {
         // A date the calendar cannot show, such as `2026-02-30`, stays text to fix.
@@ -302,8 +348,6 @@ extension PropertyRow {
             AnyView(PropertyDateChip(dateText: dateText, includesTime: false, commit: commit))
         case .dateTime(let dateText) where dateText.isEmpty || PropertyDateText.parse(dateText) != nil:
             AnyView(PropertyDateChip(dateText: dateText, includesTime: true, commit: commit))
-        case .empty where declaredType == .date: AnyView(PropertyDateChip(dateText: nil, includesTime: false, commit: commit))
-        case .empty where declaredType == .datetime: AnyView(PropertyDateChip(dateText: nil, includesTime: true, commit: commit))
         case .checkbox(let isChecked):
             AnyView(Toggle(property.key, isOn: Binding(get: { isChecked }, set: { isOn in commit(.checkbox(isOn)) })).labelsHidden())
         case .empty, .text, .list, .number, .date, .dateTime, .unsupported: nil

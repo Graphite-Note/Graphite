@@ -1,0 +1,41 @@
+# Property editing on every device
+
+Asked 2026-12-14: "links in properties should be clickable, fix that"; then "evaluate how easy it is to modify the value of a property, delete the value of a property, delete a property, add a property … move them around … on all platforms", and for the order: "press and hold, and then … move up or move down".
+
+## 1. Links in property values (2026-12-14)
+
+Issue: [#421](https://github.com/Graphite-Note/Graphite/issues/421)
+
+Only a value that was one `[[link]]` opened. A web address, a Markdown link (`[Slides](https://…)`) and a link inside other text ("See [[Signals]] and https://…"), in a text value or a list item, were plain text.
+
+- [x] Web addresses, Markdown links and links inside text open from a property's value and from a list's items, on the iPhone, the iPad and the Mac.
+  Done 2026-12-14: `LinkLocator.links(in:)` finds a text's wiki links (not embeds), Markdown links and bare web addresses in order; `PropertyLinkedText` draws them underlined in the accent, a Markdown link by its words and a wiki link by its alias or name. On the Mac a click opens a link; on the iPhone and the iPad a value with one link opens it with a tap, one with several opens a menu (Open "…" for each, Edit Text); the Mac's right-click menu and the iPad's have Edit Text. A list item with a link draws the same way (`PropertyItems`). Tests: `LinkLocatorTests.testListsEveryLinkOfATextInOrderWithoutEmbedsOrAddressesInsideLinks`, `PropertyLinkedTextTests` (3). Checked in the iPhone 17 Pro and iPad Pro 11-inch simulators with a made-up note: every kind drawn as a link, the menu of a mixed value, Edit Text opening the field, an address opening Safari, a list item's `[[Welcome]]` opening the note; on the Mac in a separate copy of the app the links drawn and a click on `[[Signals]]` opening the note. A bare `mailto:` stays text (an address needs `://`).
+
+## 2. Editing properties on every device (2026-12-14)
+
+Issue: [#422](https://github.com/Graphite-Note/Graphite/issues/422)
+
+Tried on the iPhone and iPad simulators and read in the Mac's code, 2026-12-14:
+
+| | iPhone before | iPad before | Mac before |
+|---|---|---|---|
+| Change a value | tap the row, then the field | the field | the field |
+| Clear a value | the field; a date's chip has Clear | the field; a date could not be emptied | the field; a date could not be emptied |
+| Remove a property | tap the name, Remove | not possible in Live Preview (a long press showed only the block's Edit Source) | right click, Remove Property |
+| Add a property | Add Property sheet | Add Property field | Add Property field |
+| Rename | tap the name, Rename | not possible | not possible |
+| Change the type | tap the name, Type in Every Note | not possible in Live Preview | right click, Convert Value (this note only) |
+| Reorder | tap the name, Edit Order, drag a grip, Done (or Move Up/Down one step) | not possible | not possible |
+
+Found while trying: on the iPhone a press on the name that slid opened its menu under the finger and released on an entry, which changed the property's type (a text became a list, then a Select).
+
+- [x] A property is moved by pressing and holding its name and dragging it onto another row, which takes it at its place, on the iPhone and the iPad; on the Mac the name is dragged at once. The row under the finger is tinted. Edit Order, its grips and Done are gone.
+  Done 2026-12-14: `PropertyRowDragSource` on the name, `PropertyRowReordering` drop targets on every editable panel (the phone's only before), the YAML moved whole as before (`NoteFrontmatterArrangement`). `PropertyRowsMode` lost `.rearranging`, `PropertyEntryRequest` its begin and end, the heading its Done. Checked in the simulators by a held finger: on the iPhone `email` dragged from the last row to the first (the file's YAML in the new order), on the iPad `mixed`, then `source`, to the top with Undo offered. On the Mac, in a separate copy of the app, `mixed` dragged by its name to the top, the row under the pointer tinted.
+- [x] One property menu on every device: Rename, Type in Every Note, Move Up and Move Down, Clear Value and Remove, opened by a tap on the type icon on the iPhone, the iPad and the Mac, and by the row's right click on the Mac. A tap on the name renames it. No menu opens from a held name, so a slide can no longer choose an entry.
+  Done 2026-12-14: `PropertyNameMenuItems` (PropertyRowControls.swift, `PropertyRowPhoneControls` renamed `PropertyRowControls` as every device has it); the iPad's Live Preview no longer opens the block's Edit Source on a long press over the properties (`LivePreviewWidgets`); the Mac's Convert Value gives way to Type in Every Note, as on the phone and in Obsidian; on the Mac Move Up and Move Down are plain entries (a control group there is a submenu), and a right click over the properties goes to their menu instead of the block's Edit Source (`RenderedBlockHostingView` hands an owned press to SwiftUI's menu). Tests: `PropertyRowMenuTests.testMoveUpAndMoveDownGoToTheShownNeighboursPlaces`, `PhoneNoteHeaderTests`, `UiEditorMacPropertiesTests`. Checked in the simulators: the icon's menu on the iPhone and the iPad, Rename by a tap on the name on the iPhone (`website` renamed `homepage` in the file). On the Mac, in a separate copy of the app: the icon's menu, the right-click menu of `mixed` (Move Up greyed as it is first) and of `due` (Date ticked), Rename by a click on the name (`website` renamed `homepage`).
+- [x] Clear Value empties a value and keeps the property: a date on the iPad and the Mac can be emptied, and an emptied date keeps its calendar icon and an Add Date chip on every device (a text field before, outside the phone).
+  Done 2026-12-14: `PropertyValue.cleared` (a list keeps its kind, nothing for a checkbox, nested YAML or an empty value), `PropertyRow.emptyDateEditor`, the icon in `typeImage`. Tests: `PropertyRowMenuTests` (Clear Value per kind; the chip and the icon of an emptied date). Checked in the iPad simulator: `due` cleared from its icon's menu, then shown with Add Date.
+- [x] Check on the Mac by hand, in a separate copy of the app: a click on a property's link, the icon's menu, the right-click menu, Rename by a click on the name, and dragging a property by its name.
+  Done 2026-12-14: each checked as recorded in the items above, in a Debug copy of the Mac app with its own bundle ID and a made-up vault.
+- [x] The Mac draws a date as the chip the iPhone and the iPad use ("17 Dec 2026", a calendar with Clear and Done in a popover) instead of AppKit's boxed "17.12.2026" field, and a tag's text sits centred in its chip.
+  Done 2026-12-14: `PropertyRow.dateEditor` gives the Mac `PropertyDateChip` (read-only: its text; a date that does not parse: the text field); the chip's calendar has Done as the default button and fits its content on the Mac. A tag chip's × is shown whenever the value is editable, on the Mac too: it was kept hidden until the pointer came over it, and its room stayed empty, so the text sat left of centre. Checked in the Mac copy: the chip, its popover and a date picked (with the pointer, under full control; the file's YAML changed), the chips' text centred.

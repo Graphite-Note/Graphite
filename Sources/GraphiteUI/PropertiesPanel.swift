@@ -5,8 +5,8 @@
  * Description: The properties of a note, shown above its text.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.15
- * Date: 09/12/2026
+ * Version: 0.16
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -75,7 +75,7 @@ struct PropertiesPanel: View {
     private var isPhone: Bool { SettingsDevice.current == .phone }
     /// The phone shows no heading over an empty list.
     private var showsOnlyAddProperty: Bool { isPhone && shownProperties.isEmpty }
-    /// The phone's rows: calm until tapped, or showing their grips (`PropertyRowsMode`); without a request, always open.
+    /// The phone's rows: calm until tapped (`PropertyRowsMode`); without a request, always open.
     private var rowsMode: PropertyRowsMode { entry?.rowsMode ?? .calm }
 
     var body: some View {
@@ -122,12 +122,12 @@ struct PropertiesPanel: View {
         ForEach(shownProperties) { property in
             PropertyRow(property: property, declaredType: declaredType(forKey: property.key), isEditable: update != nil,
                         keyColumnWidth: keyColumnWidth, follow: follow, suggestions: suggestions,
-                        phoneControls: phoneControls(for: property)) { newValue in
+                        controls: controls(for: property), usesPhoneEditing: isPhone) { newValue in
                 commit(editing.replacing(property.key, with: newValue, parsedProperties: properties))
             } remove: {
                 commit(editing.removing(property.key, parsedProperties: properties))
             }
-            .modifier(PropertyRowReordering(key: property.key, isEnabled: isPhone && update != nil) { movedKey in
+            .modifier(PropertyRowReordering(key: property.key, isEnabled: update != nil) { movedKey in
                 move(movedKey, toPositionOf: property.key)
             })
         }
@@ -200,20 +200,20 @@ struct PropertiesPanel: View {
         }
     }
 
-    /// The phone's controls of a row: the menu on its name, its own date and list controls, and the cover's and the
-    /// icon's Change and Remove. Nil on the iPad and the Mac, and while the panel only shows the note.
-    private func phoneControls(for property: NoteProperty) -> PropertyRowPhoneControls? {
-        guard isPhone, update != nil else { return nil }
+    /// A row's menu (Rename, Type in Every Note, Move Up and Move Down, Clear Value, Remove) on every device, and on the
+    /// phone its own date and list controls and the cover's and the icon's Change and Remove. Nil while the panel only
+    /// shows the note.
+    private func controls(for property: NoteProperty) -> PropertyRowControls? {
+        guard update != nil else { return nil }
         // The rows shown (the cover's and the icon's are drawn above the title): a property moves to its shown neighbour's place.
         let neighbours = PropertyListEditing.shownNeighbours(of: property.key, in: shownProperties.map(\.key))
-        let canReorder = neighbours.above != nil || neighbours.below != nil
-        return PropertyRowPhoneControls(entry: entry, pageLookActions: pageLookActions, choices: suggestions?.choices,
-                                        setVaultType: suggestions?.setVaultType, vaultValues: suggestions?.values,
-                                        moveUp: neighbours.above.map { above in { move(property.key, toPositionOf: above) } },
-                                        moveDown: neighbours.below.map { below in { move(property.key, toPositionOf: below) } },
-                                        presentation: entry == nil ? .editing : rowsMode.presentation(of: property.key),
-                                        activate: { [entry] in entry?.activateRow(property.key) },
-                                        beginRearranging: canReorder ? { [entry] in entry?.beginRearranging() } : nil) { newName in
+        let phoneEntry = isPhone ? entry : nil
+        return PropertyRowControls(entry: phoneEntry, pageLookActions: isPhone ? pageLookActions : nil, choices: suggestions?.choices,
+                                   setVaultType: suggestions?.setVaultType, vaultValues: suggestions?.values,
+                                   moveUp: neighbours.above.map { above in { move(property.key, toPositionOf: above) } },
+                                   moveDown: neighbours.below.map { below in { move(property.key, toPositionOf: below) } },
+                                   presentation: phoneEntry == nil ? .editing : rowsMode.presentation(of: property.key),
+                                   activate: { [phoneEntry] in phoneEntry?.activateRow(property.key) }) { newName in
             if rename?(property.key, newName) == true {
                 // Renamed in this note only: the old name keeps its choices for the vault's other notes.
                 if let choices = suggestions?.choices { Task { await choices.copy(property.key, newName) } }
@@ -223,21 +223,8 @@ struct PropertiesPanel: View {
         }
     }
 
-    /// The heading, which folds the properties as in Obsidian; on the phone with Done beside it while the rows show their
-    /// grips.
+    /// The heading, which folds the properties as in Obsidian.
     private var heading: some View {
-        HStack(spacing: 8) {
-            foldingHeading
-            if rowsMode == .rearranging, isExpanded {
-                Button("Done") { withAnimation(GraphiteMotion.animation(for: .control)) { entry?.endRearranging() } }
-                    .fontWeight(.semibold)
-                    .frame(minWidth: GraphiteChrome.minimumTarget, minHeight: GraphiteChrome.minimumTarget)
-            }
-        }
-        .padding(.bottom, isExpanded ? 10 : 0)
-    }
-
-    private var foldingHeading: some View {
         Button {
             entry?.calmRows()
             setExpanded(!isExpanded)
@@ -259,6 +246,7 @@ struct PropertiesPanel: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint(isExpanded ? "Hides the properties" : "Shows the properties")
+        .padding(.bottom, isExpanded ? 10 : 0)
     }
 
     /// The note's properties, or the list this panel last committed while the note has not

@@ -4,11 +4,11 @@
  * Layer: UI
  * Description: What the Properties panel of a note is asked to do from outside it or across its own rebuilds: open a
  *              new property's name field (Add Property), then put the keyboard on the value of the property just named;
- *              and on the phone which row is being edited or whether the rows are being rearranged (`PropertyRowsMode`).
+ *              and on the phone which row is being edited (`PropertyRowsMode`).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 02/12/2026
+ * Version: 0.3
+ * Date: 14/12/2026
  */
 
 import Observation
@@ -64,7 +64,7 @@ final class PropertyEntryRequest {
         return true
     }
 
-    /// How the phone's rows show: calm, one being edited, or all with their grips. Kept here so a row stays open while
+    /// How the phone's rows show: calm, or one being edited. Kept here so a row stays open while
     /// the panel is drawn again after each edit of the note.
     private(set) var rowsMode = PropertyRowsMode.calm
 
@@ -73,12 +73,6 @@ final class PropertyEntryRequest {
 
     /// A touch on the note outside the panel: the open row goes calm.
     func calmRows() { setRowsMode(rowsMode.calmed) }
-
-    /// Shows every row's reorder grip (Edit Order in a property's menu).
-    func beginRearranging() { setRowsMode(.rearranging) }
-
-    /// Done: the grips go and every row is calm.
-    func endRearranging() { setRowsMode(.calm) }
 
     /// Sets the mode only when it changes, so touches that change nothing redraw nothing.
     private func setRowsMode(_ mode: PropertyRowsMode) {
