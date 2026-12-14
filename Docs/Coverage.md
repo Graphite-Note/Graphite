@@ -4,6 +4,13 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-14.
 
+## Take Screenshot copies the picture, so Paste pastes it: 2026-12-14
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-416 (issue #410, reported by a tester). Take Screenshot with the lasso put the picture only in the share sheet; it is now copied as a PNG first.
+
+- **Tests, passing:** hosted `InkSelectionTests.testTakeScreenshotCopiesThePictureSoPasteRightAfterPastesIt` on an iPad simulator.
+- **Not checked:** a real iPad with Apple Pencil.
+
 ## The Outline folds headings, and New Note opens the note before naming it: 2026-12-14
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-415 (issue #409, reported by a tester). The Outline's headings fold under a chevron, with Collapse All and Expand All. New Note makes "Untitled" and opens it at once on every device, then names it in its inline title (phone, iPad) or its row of the file tree (Mac).

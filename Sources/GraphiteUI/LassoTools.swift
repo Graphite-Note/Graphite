@@ -310,11 +310,14 @@ enum LassoAreaCapture {
         context.restoreGState()
     }
 
-    /// Offers the picture of an area: the system's share sheet, whose Copy, Save Image and
-    /// sharing need nothing of Graphite's, with Add to Note first when there is a note.
+    /// Copies the picture of an area, as Goodnotes' screenshot does, and offers it in the
+    /// system's share sheet, whose Save Image and sharing need nothing of Graphite's, with Add
+    /// to Note first when there is a note. The share sheet alone left the pasteboard as it was
+    /// unless its Copy was chosen, so Paste after Take Screenshot pasted nothing, or what was
+    /// copied before (reported 2026-12-13, #410).
     static func presentShareSheet(for image: UIImage, name: String, destination: LassoNoteDestination?, from sourceView: UIView, sourceRect: CGRect) {
+        LassoPasteboard.copyScreenshot(image)
         guard let presenter = topmostViewController(from: sourceView) else { return }
-        LassoPasteboard.rememberScreenshot(image)
         let item = LassoCaptureItem(image: image, name: name)
         let activities = destination.map { destination in [AddToNoteActivity(destination: destination, image: image, name: name)] } ?? []
         let shareSheet = UIActivityViewController(activityItems: [item], applicationActivities: activities)
@@ -369,6 +372,14 @@ enum LassoPasteboard {
     /// point would otherwise be pasted at twice its size.
     private static var recentScreenshotSizes: [(pixels: CGSize, points: CGSize)] = []
     private static let rememberedScreenshotCount = 8
+
+    /// Puts a screenshot on the pasteboard as a PNG, in place of what was there, so it is pasted
+    /// as a picture on a page, in a drawing and in a note, at the size of its area.
+    static func copyScreenshot(_ image: UIImage) {
+        rememberScreenshot(image)
+        guard let pngData = image.pngData() else { return }
+        pasteboard.items = [[UTType.png.identifier: pngData]]
+    }
 
     static func rememberScreenshot(_ image: UIImage) {
         let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)

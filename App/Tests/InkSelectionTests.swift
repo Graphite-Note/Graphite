@@ -827,6 +827,46 @@ extension InkSelectionTests {
         XCTAssertNil(selection.shownLoopLayers)
     }
 
+    /// Take Screenshot copies the picture, in place of ink copied before, so Paste right after pastes the screenshot at
+    /// the size of its area, with no Copy chosen in the share sheet (reported 2026-12-13, #410).
+    func testTakeScreenshotCopiesThePictureSoPasteRightAfterPastesIt() async throws {
+        let (session, canvas, page) = try await openPageWithCanvas()
+        try await draw([stroke(from: CGPoint(x: 100, y: 500), to: CGPoint(x: 300, y: 500))], on: canvas, page: page, session: session)
+        canvas.selectsInk = true
+        let selection = canvas.inkSelection
+        // Ink copied before, which a paste preferred to the screenshot when it was not copied.
+        selection.selectContents(enclosedBy: loop(around: CGRect(x: 80, y: 480, width: 240, height: 40)).map { point in canvasPoint(point, on: canvas) })
+        XCTAssertFalse(selection.selectedStrokeIndices.isEmpty)
+        selection.copySelection()
+        XCTAssertTrue(LassoPasteboard.hasInk)
+        selection.clearSelection()
+
+        let area = CGRect(x: 60, y: 60, width: 180, height: 90)
+        selection.selectContents(enclosedBy: loop(around: area).map { point in canvasPoint(point, on: canvas) })
+        XCTAssertTrue(selection.isShowingLassoedArea)
+        let expectedPixels = try XCTUnwrap(selection.captureImage()).pngData().flatMap(UIImage.init(data:))?.size
+        selection.takeScreenshot()
+        let controller = try XCTUnwrap(canvas.window?.rootViewController)
+        try await waitUntil { Self.topmost(controller) is UIActivityViewController }
+        Self.topmost(controller).dismiss(animated: false)
+        try await waitUntil { !(Self.topmost(controller) is UIActivityViewController) }
+
+        XCTAssertFalse(LassoPasteboard.hasInk, "The screenshot takes the copied ink's place.")
+        guard case .image(let copiedData) = LassoPasteboard.content() else { return XCTFail("Take Screenshot copies the picture.") }
+        XCTAssertEqual(UIImage(data: copiedData)?.size, expectedPixels)
+
+        endEvent(of: session.undoManager)
+        selection.paste(at: canvasPoint(CGPoint(x: 300, y: 250), on: canvas))
+        try await waitUntil { session.pictures(on: page).count == 1 }
+        XCTAssertEqual(try XCTUnwrap(canvas.lassoPictures().first).frame.width, area.width, accuracy: 2, "At the size of its area.")
+    }
+
+    private static func topmost(_ controller: UIViewController) -> UIViewController {
+        var shown = controller
+        while let presented = shown.presentedViewController { shown = presented }
+        return shown
+    }
+
     func testAScreenshotDrawsThePageItsPicturesAndInkAtPrintResolutionAtAnyZoom() async throws {
         let (session, canvas, page) = try await openPageWithCanvas()
         try await session.addPicture(imageData: try pictureData(size: CGSize(width: 400, height: 200), color: .red))
@@ -981,6 +1021,10 @@ extension InkSelectionTests {
         controller.dismiss(animated: false)
         try await waitUntil { controller.presentedViewController == nil }
         XCTAssertEqual(selection.selectedPictureIdentifiers.count, 1, "The selection stays to be worked on.")
+        // The screenshot is copied without the share sheet's Copy, so Paste pastes it (#410).
+        guard case .image(let copiedData) = LassoPasteboard.content(),
+              let copied = UIImage(data: copiedData) else { return XCTFail("Take Screenshot copies the picture.") }
+        XCTAssertGreaterThan(copied.size.width, 1)
 
         // Moving moves both, and one undo puts both back.
         endEvent(of: history)
