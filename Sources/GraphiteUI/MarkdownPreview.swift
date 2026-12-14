@@ -5,8 +5,8 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.126
- * Date: 12/12/2026
+ * Version: 0.128
+ * Date: 15/12/2026
  */
 
 import SwiftUI
@@ -1168,6 +1168,7 @@ private struct ReadingViewport: Equatable {
     let maximumVerticalOffset: CGFloat
     let topInset: CGFloat
     var height: CGFloat = 0
+    var width: CGFloat = 0
 }
 
 
@@ -1227,6 +1228,8 @@ struct MarkdownPreview: View {
         theme?.readableColumnWidth(forTextSize: configuration.textSize) ?? ReadingConfiguration.readableColumnWidth(forTextSize: configuration.textSize)
     }
     @State private var hasRestoredPosition = false
+    /// Keeps the view at its top while its width changes (`ReadingTopHold`).
+    @State private var topHold = ReadingTopHold()
     /// Whether the view is placing the text the editor showed, hidden meanwhile, nil until the view knows, while
     /// `startsHidden` says.
     @State private var isPlacingShownText: Bool?
@@ -1328,9 +1331,9 @@ struct MarkdownPreview: View {
             .onScrollGeometryChange(for: ReadingViewport.self) { geometry in
                 ReadingViewport(verticalOffset: max(0, geometry.contentOffset.y + geometry.contentInsets.top),
                                 maximumVerticalOffset: max(0, geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom - geometry.containerSize.height),
-                                topInset: geometry.contentInsets.top, height: geometry.containerSize.height)
+                                topInset: geometry.contentInsets.top, height: geometry.containerSize.height, width: geometry.containerSize.width)
             } action: { _, viewport in
-                readingFollow.viewport = viewport
+                follow(viewport)
                 savedPosition?.visibleHeight = viewport.height - viewport.topInset
                 savedPosition?.recordShownVerticalOffset(viewport.verticalOffset)
                 // Until a saved position is restored, the view's first offsets must not
@@ -1398,6 +1401,8 @@ struct MarkdownPreview: View {
             // asked to scroll before it has built anything to scroll to.
             .task(id: "\(blocks.count)-\(headingScrollRequest?.token.uuidString ?? "")") {
                 guard !blocks.isEmpty else { return }
+                topHold.isPaused = true
+                defer { topHold.isPaused = false }
                 // A jump asked for while the note is already shown scrolls there; one that opens the note starts there.
                 let isNoteShownAlready = hasRestoredPosition
                 // Switched from writing, or opened where it was left: the line that was at the
@@ -1468,15 +1473,13 @@ struct MarkdownPreview: View {
     /// How many times a row is shown again while the lazy stack settles.
     private static let rowScrollAttemptLimit = 10
 
-    /// The anchor that puts the point a fraction down a row at the top of the view. A scroll to
-    /// an anchor lines up the row's point at that fraction of its height with the view's point
-    /// at the same fraction of its own, so the fraction asked for is not the anchor: for the
-    /// row's top to be `fractionDown` of its height above the view's top, the anchor is
-    /// `-fractionDown * rowHeight / (viewHeight - rowHeight)`. Nil for a row as tall as the view,
-    /// which no anchor moves, or before the heights are known.
-    static func anchor(showingAtTop fractionDown: Double, ofRowWithHeight rowHeight: CGFloat, inViewWithHeight viewHeight: CGFloat) -> UnitPoint? {
-        guard rowHeight > 0, viewHeight > 0, abs(viewHeight - rowHeight) > 1 else { return nil }
-        return UnitPoint(x: 0, y: -fractionDown * rowHeight / (viewHeight - rowHeight))
+    /// The reading follow's viewport, and the top held while the width changes, unless the person scrolled meanwhile or
+    /// the view places a saved position or the editor's text.
+    private func follow(_ viewport: ReadingViewport) {
+        readingFollow.viewport = viewport
+        let isHoldingTop = hasRestoredPosition && pendingRestorationOffset == nil && isPlacingShownText != true
+        let widthAndOffset = ReadingWidthAndOffset(width: viewport.width, verticalOffset: viewport.verticalOffset)
+        if topHold.follow(widthAndOffset, isEnabled: isHoldingTop, handScrollCount: readingFollow.handScrollCount) { scrollPosition.scrollTo(y: 0) }
     }
 
     /// Shows a row at the top and keeps it there. The stack places a row it has not built by
@@ -1877,29 +1880,6 @@ final class ReadingBlocksCache {
     var lastBuild: Build?
 
     init() {}
-}
-
-extension MarkdownPreview {
-    /// The audio and video files the blocks embed.
-    static func mediaLocations(in blocks: [RenderedBlock]) -> Set<URL> {
-        blocks.reduce(into: Set<URL>()) { locations, block in
-            switch block {
-            case .video(_, let location), .audio(_, let location, _): locations.insert(location)
-            case .callout(_, _, _, _, let body), .transclusion(_, _, _, let body): locations.formUnion(mediaLocations(in: body))
-            default: break
-            }
-        }
-    }
-
-    static func containsMissingEmbed(_ blocks: [RenderedBlock]) -> Bool {
-        blocks.contains { block in
-            switch block {
-            case .missingEmbed: true
-            case .callout(_, _, _, _, let body), .transclusion(_, _, _, let body): containsMissingEmbed(body)
-            default: false
-            }
-        }
-    }
 }
 
 extension ReadingConfiguration {

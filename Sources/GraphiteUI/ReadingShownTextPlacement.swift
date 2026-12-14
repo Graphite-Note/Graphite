@@ -6,8 +6,8 @@
  *              Live Preview or Source, as its lazy stack lays the blocks out.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/12/2026
+ * Version: 0.2
+ * Date: 14/12/2026
  */
 
 import GraphiteCore
@@ -57,5 +57,18 @@ struct ReadingShownTextPlacement {
             offsetBeforeLastCorrection = position.shownVerticalOffset
             scrollTo(max(0, position.shownVerticalOffset + distance))
         }
+    }
+}
+
+extension MarkdownPreview {
+    /// The anchor that puts the point a fraction down a row at the top of the view. A scroll to
+    /// an anchor lines up the row's point at that fraction of its height with the view's point
+    /// at the same fraction of its own, so the fraction asked for is not the anchor: for the
+    /// row's top to be `fractionDown` of its height above the view's top, the anchor is
+    /// `-fractionDown * rowHeight / (viewHeight - rowHeight)`. Nil for a row as tall as the view,
+    /// which no anchor moves, or before the heights are known.
+    static func anchor(showingAtTop fractionDown: Double, ofRowWithHeight rowHeight: CGFloat, inViewWithHeight viewHeight: CGFloat) -> UnitPoint? {
+        guard rowHeight > 0, viewHeight > 0, abs(viewHeight - rowHeight) > 1 else { return nil }
+        return UnitPoint(x: 0, y: -fractionDown * rowHeight / (viewHeight - rowHeight))
     }
 }
