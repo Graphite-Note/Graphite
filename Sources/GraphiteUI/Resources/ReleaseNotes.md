@@ -8,6 +8,7 @@
 - Added: Insert › Icon… and Insert › Cover add an icon or a cover to a note, from the menu bar, the right-click menu and the slash list. On the Mac the note's ••• menu has Cover beside Icon….
 - Changed: A symbol icon stands below the cover instead of over the picture.
 - Fixed [Mac]: Opening the inspector at the top of a note no longer scrolls the reading view past the note's title.
+- Changed [Mac, iPad, iPhone]: A base's table fills its width, shows each file's kind as a symbol and its name without extension. On the Mac its rows are shorter with lighter lines, as in Obsidian.
 
 ### 2026-12-14 21:35
 

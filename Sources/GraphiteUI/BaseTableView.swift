@@ -2,11 +2,12 @@
  * File: BaseTableView.swift
  * -------------------------
  * Layer: UI
- * Description: The table view of a base: header, rows, groups and column resizing.
+ * Description: The table view of a base: header, rows, groups and column resizing. On the Mac its rows are Obsidian's 30
+ *              points, reach the view's edge, and name each file in the text colour after its kind's symbol.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 01/11/2026
+ * Version: 0.7
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -134,13 +135,24 @@ struct BaseTableView: View {
         case "medium": (58, 2)
         case "tall": (82, 3)
         case "extra", "extra-tall", "extratall", "extra tall", "extra_tall": (120, 5)
-        default: (38, 1)
+        default: (shortRowHeight(on: .current), 1)
         }
+    }
+
+    /// The height of the short rows, the header and the summaries: Obsidian's 30 points on the Mac, where a pointer picks
+    /// a row (38 drew a phone's list there, seen 2026-12-14), and 38 under a finger.
+    static func shortRowHeight(on device: SettingsDevice) -> CGFloat { device == .mac ? 30 : 38 }
+
+    /// The rows' width: the columns', or the whole view where they are narrower, so the rows and their lines reach the
+    /// view's edge as Obsidian's do instead of a column standing beside an empty frame. Paper keeps the columns' width.
+    static func rowWidth(columnsWidth: CGFloat, viewWidth: CGFloat?, isPrinted: Bool) -> CGFloat {
+        guard !isPrinted, let viewWidth, viewWidth.isFinite else { return columnsWidth }
+        return max(columnsWidth, viewWidth)
     }
 
     var body: some View {
         let columnWidths = columnWidths
-        let totalWidth = columnWidths.reduce(0, +)
+        let totalWidth = Self.rowWidth(columnsWidth: columnWidths.reduce(0, +), viewWidth: viewWidth, isPrinted: isPrinted)
         let pinsFirstColumn = columnWidths.first.map { width in BaseTableLayout.pinsFirstColumn(firstColumnWidth: width, viewWidth: viewWidth) } ?? false
         return scrolled {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders, .sectionFooters]) {
@@ -161,7 +173,8 @@ struct BaseTableView: View {
                 }
             }
             .frame(width: totalWidth, alignment: .leading)
-            .padding(.bottom, 12)
+            // Room under the last row for a finger's scroll on the phone; the Mac and the iPad end at the last row.
+            .padding(.bottom, SettingsDevice.current == .phone ? 12 : 0)
         }
         // Rows must not show below the pinned summary row, in the safe area under it.
         .clipped()
@@ -182,11 +195,11 @@ struct BaseTableView: View {
                 } label: {
                     headerLabel(for: column)
                         .padding(.horizontal, Self.horizontalCellPadding)
-                        .frame(width: columnWidths[position], height: 36 * heightScale, alignment: .leading)
+                        .frame(width: columnWidths[position], height: Self.headerHeight * heightScale, alignment: .leading)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .overlay(alignment: .trailing) { Divider() }
+                .overlay(alignment: .trailing) { if position < result.columns.count - 1 { HStack { Divider() } } }
                 .contextMenu {
                     Button("Sort Ascending", systemImage: "arrow.up") { sort(column.property, .ascending) }
                     Button("Sort Descending", systemImage: "arrow.down") { sort(column.property, .descending) }
@@ -201,9 +214,13 @@ struct BaseTableView: View {
                 .pinnedToLeadingEdge(position == 0 && pinsFirstColumn, rowBackground: headerBackground)
             }
         }
+        .frame(width: Self.rowWidth(columnsWidth: columnWidths.reduce(0, +), viewWidth: viewWidth, isPrinted: isPrinted), alignment: .leading)
         .background(headerBackground)
         .overlay(alignment: .bottom) { Divider() }
     }
+
+    /// The header's height: a row's on the Mac, as Obsidian's.
+    private static var headerHeight: CGFloat { SettingsDevice.current == .mac ? shortRowHeight(on: .mac) : 36 }
 
     /// The bar's material on screen; on paper a plain tint, as a material makes the
     /// table's drawing a picture instead of text.
@@ -215,8 +232,8 @@ struct BaseTableView: View {
     private func headerLabel(for column: BaseColumn) -> some View {
         let sortPosition = sortKeys.firstIndex { sortKey in sortKey.property == column.property }
         return HStack(spacing: 4) {
-            Text(column.displayName.isEmpty ? " " : column.displayName)
-                .font(.subheadline.weight(.semibold))
+            Text(Self.headerTitle(for: column))
+                .font(SettingsDevice.current == .mac ? .subheadline : .subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             if let sortPosition {
@@ -229,6 +246,15 @@ struct BaseTableView: View {
             }
             Spacer(minLength: 0)
         }
+    }
+
+    /// A column's title: a configured name and a note property's name as written, a file property's built-in name with a
+    /// capital, as a header's ("File name", not "file name", which read like a row).
+    static func headerTitle(for column: BaseColumn) -> String {
+        guard !column.displayName.isEmpty else { return " " }
+        guard case .file = column.property, column.displayName == column.property.defaultDisplayName,
+              let first = column.displayName.first else { return column.displayName }
+        return first.uppercased() + column.displayName.dropFirst()
     }
 
     // MARK: Resizing columns
@@ -290,10 +316,7 @@ struct BaseTableView: View {
                 let editRequest = actions.editRequest(row.path, column.property, cell)
                 Group {
                     if column.property == .file("name") {
-                        Text(BaseValue.file(row.path).displayText)
-                            .fontWeight(.medium)
-                            .foregroundStyle(.tint)
-                            .lineLimit(rowLayout.lineLimit)
+                        BaseTableFileName(path: row.path, lineLimit: rowLayout.lineLimit)
                     } else {
                         BaseCellView(cell: cell, lineLimit: rowLayout.lineLimit, actions: actions, editRequest: editRequest, holdsTags: column.property.holdsTags)
                     }
@@ -302,7 +325,7 @@ struct BaseTableView: View {
                 .frame(width: columnWidths[position], height: rowLayout.height * heightScale, alignment: .leading)
                 .clipped()
                 .modifier(BaseInPlaceEditingModifier(request: column.property == .file("name") ? nil : editRequest, actions: actions))
-                .overlay(alignment: .trailing) { Divider() }
+                .overlay(alignment: .trailing) { if position < result.columns.count - 1 { HStack { Divider() } } }
                 .pinnedToLeadingEdge(position == 0 && pinsFirstColumn, rowBackground: nil)
                 .contextMenu {
                     Button("Open", systemImage: "arrow.up.forward.square") { actions.openPath(row.path) }
@@ -312,9 +335,11 @@ struct BaseTableView: View {
                 }
             }
         }
+        .frame(width: Self.rowWidth(columnsWidth: columnWidths.reduce(0, +), viewWidth: viewWidth, isPrinted: isPrinted), alignment: .leading)
+        .modifier(BaseTableRowHover())
         .contentShape(Rectangle())
         .onTapGesture { actions.openPath(row.path) }
-        .overlay(alignment: .bottom) { Divider() }
+        .overlay(alignment: .bottom) { Divider().opacity(SettingsDevice.current == .mac ? 0.6 : 1) }
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Open") { actions.openPath(row.path) }
     }
@@ -366,12 +391,44 @@ struct BaseTableView: View {
                     }
                 }
                 .padding(.horizontal, Self.horizontalCellPadding)
-                .frame(width: columnWidths[position], height: 34 * heightScale, alignment: .leading)
+                .frame(width: columnWidths[position], height: (SettingsDevice.current == .mac ? Self.shortRowHeight(on: .mac) : 34) * heightScale,
+                       alignment: .leading)
                 .pinnedToLeadingEdge(position == 0 && pinsFirstColumn, rowBackground: rowBackground)
             }
         }
+        .frame(width: Self.rowWidth(columnsWidth: columnWidths.reduce(0, +), viewWidth: viewWidth, isPrinted: isPrinted), alignment: .leading)
         .background(rowBackground)
         .overlay(alignment: .top) { Divider() }
+    }
+}
+
+/// A row's file: its kind's symbol and its name in the text colour, as Obsidian's table and the file list show a file,
+/// rather than a column of link-blue names (seen on the Mac 2026-12-14). The symbol says the kind, so no name shows an
+/// extension.
+private struct BaseTableFileName: View {
+    let path: VaultPath
+    let lineLimit: Int
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: DocumentKind(path: path).listSymbol(fileExtension: path.fileExtension))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(width: 16)
+                .accessibilityHidden(true)
+            Text(path.stem).lineLimit(lineLimit)
+        }
+    }
+}
+
+/// The row under the pointer tints, as Obsidian's and every Mac list's does; nothing changes under a finger.
+private struct BaseTableRowHover: ViewModifier {
+    @State private var isHovered = false
+
+    func body(content: Content) -> some View {
+        content
+            .background(isHovered ? AnyShapeStyle(Color.primary.opacity(0.05)) : AnyShapeStyle(Color.clear))
+            .onHover { isHovered in self.isHovered = isHovered }
     }
 }
 

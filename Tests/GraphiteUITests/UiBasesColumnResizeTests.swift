@@ -1,6 +1,6 @@
 import XCTest
 import SwiftUI
-import GraphiteCore
+@testable import GraphiteCore
 import GraphiteIndex
 @testable import GraphiteUI
 import GraphiteTestSupport
@@ -162,5 +162,11 @@ final class UiBasesColumnResizeTests: XCTestCase {
         let isSaved = await model.setColumnWidth(183, of: .note("author"))
         XCTAssertFalse(isSaved)
         XCTAssertEqual(try text(at: "Books.base"), booksBase)
+    }
+
+    func testOnlyAFilePropertysBuiltInTitleGainsACapital() {
+        XCTAssertEqual(BaseTableView.headerTitle(for: BaseColumn(property: .file("name"), displayName: "file name")), "File name")
+        XCTAssertEqual(BaseTableView.headerTitle(for: BaseColumn(property: .note("cuisine"), displayName: "cuisine")), "cuisine")
+        XCTAssertEqual(BaseTableView.headerTitle(for: BaseColumn(property: .file("name"), displayName: "title")), "title")
     }
 }

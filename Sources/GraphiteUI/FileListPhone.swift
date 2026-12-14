@@ -7,8 +7,8 @@
  *              flow the list and the bottom bar share, and the list's bottom bar with its search field and New Note.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 11/12/2026
+ * Version: 0.8
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -107,15 +107,21 @@ struct FolderRowAccessibility: ViewModifier {
 extension VaultEntry {
     /// The symbol a phone's list draws before the name of a file or folder that has no icon of its own.
     var listSymbol: String {
-        if isDirectory { return "folder" }
-        switch kind {
-        case .markdown: return "doc.text"
-        case .pdf: return "doc.richtext"
-        case .image: return "photo"
-        case .media: return DocumentKind.videoFileExtensions.contains(path.fileExtension) ? "film" : "waveform"
-        case .base: return "tablecells"
-        case .canvas: return "rectangle.3.group"
-        case .other: return "doc"
+        isDirectory ? "folder" : kind.listSymbol(fileExtension: path.fileExtension)
+    }
+}
+
+extension DocumentKind {
+    /// The symbol drawn before a file's name in a list (the phone's file list, a base's table).
+    func listSymbol(fileExtension: String) -> String {
+        switch self {
+        case .markdown: "doc.text"
+        case .pdf: "doc.richtext"
+        case .image: "photo"
+        case .media: DocumentKind.videoFileExtensions.contains(fileExtension) ? "film" : "waveform"
+        case .base: "tablecells"
+        case .canvas: "rectangle.3.group"
+        case .other: "doc"
         }
     }
 }
