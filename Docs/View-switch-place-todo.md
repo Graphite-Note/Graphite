@@ -35,6 +35,7 @@ Decisions:
 - A run of which less than 14 points shows under the top edge, or a single line more than a third of which is above it, is not the line read: the next one is kept.
 - Text is kept rather than a picture, a formula or a table, which Source draws as its source and the reading view a few points smaller.
 - The Mac test takes a line cut by the top edge and the line below it as the line read, one of which must stay. The line below is the next row of text, not the next token: a paragraph's last line holds several (K148g and K148z), and taking two tokens of one row failed `testTextAroundACalloutAndCodeAtTheTopStaysThrough` every run from 2026-12-14, while the view kept K149, the line below, within 3 points (`ViewModeSwitchPlaceMacTests.markersOfLinesRead`).
+- A code block's fence, ``` or ~~~, is markup, not text kept still: Live Preview draws the opening fence 23 points tall with its baseline at 22 and the closing one 9 points, where Source draws a 17-point line, so keeping a fence still between Live Preview and Source moved the code line 4 points and the paragraph after the block 15.7 (`EditorSwitchSpans.isCodeFence`, 2026-12-14). It showed only when an earlier test of the class had filled the editor's measured block heights, which left the second callout's fence first on screen.
 
 ## 2. Check on a real iPad and iPhone
 

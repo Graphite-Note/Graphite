@@ -4,6 +4,13 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-14.
 
+## A code fence is not the text a switch of view keeps still: 2026-12-14
+
+[View-switch-place-todo.md](View-switch-place-todo.md) section 1 (Decisions). `ViewModeSwitchPlaceMacTests.testTextAroundACalloutAndCodeAtTheTopStaysThrough` failed whenever another test of its class ran before it, and passed alone: the earlier test filled the editor's measured block heights, so the opening scroll left the second callout's code fence first on screen, and the switch between Live Preview and Source kept the fence still. Live Preview draws a fence smaller than Source (the opening one 23 points tall with its baseline at 22, the closing one 9 points, against Source's 17), so the code line moved 4 points and the paragraph after the block 15.7. Each editor now reports a fence as markup, not text (`EditorSwitchSpans.isCodeFence`), and the line next to it is kept. The iPad and the iPhone share `EditorSwitchSpans`.
+
+- **Package tests, passing on the Mac:** `ViewModeSwitchPlaceMacTests` (11, one new: `testACodeFenceIsNotTextTheSwitchKeepsStill`) as a class three times in a row, the callout's test alone, `NoteViewSwitchPlacementTests`.
+- **Not checked:** the iPad and the iPhone hosted `ViewModeSwitchPlaceHostedTests` with this change.
+
 ## The iPad's sidebar keeps its vault switcher at every width: 2026-12-14
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-421 (reported from an iPad in portrait). A narrow iPad sidebar showed the vault's name in its top bar in place of the vault bar at its bottom, and iPadOS left that name out of the bar, so no other vault could be opened. The vault bar now stays at the bottom of an iPad's sidebar at every width; only a phone's file list names the vault in its bar (`VaultSwitcherPlace`).

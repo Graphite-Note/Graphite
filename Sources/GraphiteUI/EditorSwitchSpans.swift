@@ -6,8 +6,8 @@
  *              text still through a switch of view (NoteViewSwitchPlacement). Shared by the iPad's and the Mac's editor.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 10/12/2026
+ * Version: 0.2
+ * Date: 14/12/2026
  */
 
 import CoreGraphics
@@ -125,24 +125,34 @@ struct EditorSwitchSpans {
         let fragmentLocation = contentManager.offset(from: contentManager.documentRange.location, to: fragment.rangeInElement.location)
         let fragmentTop = fragment.layoutFragmentFrame.minY + textTop - viewTop
         let lines = fragment.textLineFragments
+        let paragraphText = (fragment.textElement as? NSTextParagraph)?.attributedString.string
         // A rendered block is drawn in the room below its hidden source. A line of text ends at its last line.
         let isConcealed = lines.allSatisfy { line in line.typographicBounds.height < Self.concealedLineHeight }
+        let isText = !isConcealed && !(paragraphText.map(Self.isCodeFence) ?? false)
         let blockBottom = fragmentTop + fragment.layoutFragmentFrame.height
         switch granularity {
         case .lines:
             return lines.enumerated().map { lineIndex, line in
                 let bottom = isConcealed && lineIndex == lines.count - 1 ? blockBottom : fragmentTop + line.typographicBounds.maxY
                 return NoteViewSpan(location: fragmentLocation + line.characterRange.location, top: fragmentTop + line.typographicBounds.minY, bottom: bottom,
-                                    isText: !isConcealed, firstBaseline: isConcealed ? nil : line.glyphOrigin.y)
+                                    isText: isText, firstBaseline: isConcealed ? nil : line.glyphOrigin.y)
             }
         case .paragraphs:
             // A blank line is the room between paragraphs, which the reading view draws as spacing.
-            guard let firstLine = lines.first, let lastLine = lines.last,
-                  let paragraphText = (fragment.textElement as? NSTextParagraph)?.attributedString.string,
+            guard let firstLine = lines.first, let lastLine = lines.last, let paragraphText,
                   paragraphText.contains(where: { character in !character.isWhitespace }) else { return [] }
             return [NoteViewSpan(location: fragmentLocation, top: fragmentTop + firstLine.typographicBounds.minY,
-                                 bottom: isConcealed ? blockBottom : fragmentTop + lastLine.typographicBounds.maxY, isText: !isConcealed,
+                                 bottom: isConcealed ? blockBottom : fragmentTop + lastLine.typographicBounds.maxY, isText: isText,
                                  firstBaseline: isConcealed ? nil : firstLine.glyphOrigin.y)]
         }
+    }
+
+    /// Whether a paragraph is a code block's opening or closing fence, ``` or ~~~, in a quote or not. It is markup, not
+    /// text the person reads: Live Preview draws it a fraction of Source's line (the opening fence 23 points tall with
+    /// its baseline at 22, the closing one 9 points), so keeping it still through a switch moved the code and the text
+    /// below it by up to 16 points (ViewModeSwitchPlaceMacTests' callout and code, 2026-12-14). The line next to it is kept.
+    nonisolated static func isCodeFence(_ paragraphText: String) -> Bool {
+        let unquoted = paragraphText.drop { character in character == ">" || character == " " || character == "\t" }
+        return unquoted.hasPrefix("```") || unquoted.hasPrefix("~~~")
     }
 }

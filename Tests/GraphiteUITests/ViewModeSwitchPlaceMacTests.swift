@@ -8,7 +8,7 @@
  *              are read before and after each switch, in every direction.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 14/12/2026
  */
 
@@ -140,6 +140,14 @@ final class ViewModeSwitchPlaceMacTests: XCTestCase {
         // A cut line alone on screen is checked alone.
         XCTAssertEqual(Self.markersOfLinesRead(["K148z": cutLine], readTop: readTop).map(\.marker), ["K148z"])
         XCTAssertTrue(Self.markersOfLinesRead([:], readTop: readTop).isEmpty)
+    }
+
+    /// A code block's fences are markup, which Live Preview draws smaller than Source: never the text kept still.
+    func testACodeFenceIsNotTextTheSwitchKeepsStill() {
+        for fence in ["```swift", "```", "~~~", "> ```python", ">  ~~~"] { XCTAssertTrue(EditorSwitchSpans.isCodeFence(fence), fence) }
+        for text in ["let samples = 1", "K151 After the code.", "> K150 Inside the callout", "Use `code` here", "``inline``"] {
+            XCTAssertFalse(EditorSwitchSpans.isCodeFence(text), text)
+        }
     }
 
     /// Why `marker`, at `yBefore` before the switch, did not stay through it, nil when it stayed: shown where it was once
