@@ -7,8 +7,8 @@
  *              the Format menu's Line Width switch changes Readable Line Length.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 18/11/2026
+ * Version: 0.3
+ * Date: 14/12/2026
  */
 
 #if os(macOS)
@@ -157,14 +157,51 @@ final class NoteLineWidthTests: XCTestCase {
                 XCTAssertEqual(columnMinX, MarkdownMacTextView.minimumHorizontalInset + padding, accuracy: 0.5, "Wide: the column starts at the margin")
             }
             let title = try XCTUnwrap(textView.inlineTitleLabel)
-            XCTAssertEqual(title.frame.minX, columnMinX, accuracy: 0.5, "\(lineWidth): the title starts where the text does")
-            XCTAssertEqual(title.frame.maxX, columnMaxX, accuracy: 0.5, "\(lineWidth): the title ends where the text does")
+            // The label draws its text 2 points inside its frame, so its frame stands out by as much.
+            let titleInset = MarkdownMacTextView.inlineTitleTextInset
+            XCTAssertEqual(title.frame.minX + titleInset, columnMinX, accuracy: 0.5, "\(lineWidth): the title's text starts where the text does")
+            XCTAssertEqual(title.frame.maxX - titleInset, columnMaxX, accuracy: 0.5, "\(lineWidth): the title's text ends where the text does")
             for (position, view) in blockViews(in: textView).enumerated() {
                 let room = Self.roomBeside(blockAt: position)
                 XCTAssertEqual(view.frame.minX + room, columnMinX, accuracy: 0.5, "\(lineWidth): block \(position)'s content starts where the text does")
                 XCTAssertEqual(view.frame.maxX - room, columnMaxX, accuracy: 0.5, "\(lineWidth): block \(position)'s content ends where the text does")
             }
         }
+    }
+
+    /// The title's first letter and a line's first letter, drawn at the same column, start at the same pixel: the title
+    /// stood 2 to 3 points right of the text (seen 2026-12-14).
+    func testALabelAtTheTitlesInsetDrawsItsLetterWhereTheTextViewDoes() throws {
+        let font = NSFont.boldSystemFont(ofSize: 30)
+        let label = NSTextField(wrappingLabelWithString: "I")
+        label.font = font
+        label.frame = NSRect(x: 0, y: 0, width: 100, height: 50)
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 50))
+        textView.font = font
+        textView.string = "I"
+        textView.textContainerInset = .zero
+        let padding = try XCTUnwrap(textView.textContainer).lineFragmentPadding
+        let labelInk = try XCTUnwrap(Self.firstInkColumn(of: label))
+        let textInk = try XCTUnwrap(Self.firstInkColumn(of: textView))
+        // The label framed `inlineTitleTextInset` left of the column, the text view's line at its padding.
+        XCTAssertEqual(labelInk - MarkdownMacTextView.inlineTitleTextInset, textInk - padding, accuracy: 0.5)
+    }
+
+    private static func firstInkColumn(of view: NSView) -> CGFloat? {
+        view.appearance = NSAppearance(named: .aqua)
+        if let textView = view as? NSTextView { textView.backgroundColor = .white; textView.textColor = .black }
+        if let field = view as? NSTextField { field.textColor = .black }
+        guard let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: picture)
+        let scale = CGFloat(picture.pixelsWide) / view.bounds.width
+        for column in 0..<picture.pixelsWide {
+            for row in 0..<picture.pixelsHigh {
+                if let color = picture.colorAt(x: column, y: row), color.alphaComponent > 0.5, color.brightnessComponent < 0.5 {
+                    return CGFloat(column) / scale
+                }
+            }
+        }
+        return nil
     }
 
     // MARK: Reading view

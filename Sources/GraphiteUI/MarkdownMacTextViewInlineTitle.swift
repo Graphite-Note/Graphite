@@ -5,8 +5,8 @@
  * Description: The note's name above the text in the Mac's note editor, as on the iPad.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 14/12/2026
  */
 
 #if os(macOS)
@@ -15,6 +15,9 @@ import AppKit
 extension MarkdownMacTextView {
     private static let topInset: CGFloat = 32
     private static let inlineTitleSpacing: CGFloat = 20
+    /// How far a label draws its text inside its frame: AppKit's text field cell leaves 2 points on each side, so a title
+    /// framed at the text's edge stood 2 to 3 points right of the note's first letters (seen 2026-12-14).
+    static let inlineTitleTextInset: CGFloat = 2
 
     func updateInlineTitleLabel() {
         measuredInlineTitle = nil
@@ -36,7 +39,7 @@ extension MarkdownMacTextView {
     func layOutInlineTitle() {
         guard let inlineTitleLabel, frame.width > 0 else { return }
         let padding = textContainer?.lineFragmentPadding ?? 0
-        let width = max(frame.width - 2 * textContainerInset.width - 2 * padding, 1)
+        let width = max(frame.width - 2 * textContainerInset.width - 2 * padding + 2 * Self.inlineTitleTextInset, 1)
         let height: CGFloat
         if let measuredInlineTitle, measuredInlineTitle.width == width {
             height = measuredInlineTitle.height
@@ -45,7 +48,7 @@ extension MarkdownMacTextView {
             height = ceil(inlineTitleLabel.cell?.cellSize(forBounds: measuringBounds).height ?? 0)
             measuredInlineTitle = (width, height)
         }
-        inlineTitleLabel.frame = NSRect(x: textContainerInset.width + padding, y: Self.topInset, width: width, height: height)
+        inlineTitleLabel.frame = NSRect(x: textContainerInset.width + padding - Self.inlineTitleTextInset, y: Self.topInset, width: width, height: height)
         setTopInset(Self.topInset + height + Self.inlineTitleSpacing)
     }
 

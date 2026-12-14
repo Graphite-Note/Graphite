@@ -7,6 +7,7 @@
 - Changed [Mac]: Notes are listed by name, without .md, as on the iPhone and the iPad. Settings › Files and Links › Show File Extensions shows it again.
 - Fixed [Mac]: The reading view no longer leaves a wide gap between a note's properties and its first heading.
 - Fixed [Mac]: An empty tab's More button no longer draws an arrow beside its symbol.
+- Fixed [Mac]: In Live Preview a note's title lines up with its text.
 
 ### 2026-12-14 02:23
 
