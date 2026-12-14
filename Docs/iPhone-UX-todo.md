@@ -793,6 +793,17 @@ Asked 2026-12-11: "moving files around to other folders in the vault is not easy
 - [x] A drag that rests on a folded folder in the file list opens it, as Files and Finder do, so a file can be dropped into a folder inside it (iPhone and iPad).
   Done 2026-12-11: a folder row the drag rests on for 0.7 s opens (`FolderRowDrops`, `FolderSpringLoading`, timed on the workspace's clock). Dropping on any folder of the list had never worked on iOS: `FileListFolderDropInteraction` (FileListFolderDrop.swift) now takes drops on folder rows in front of SwiftUI's list delegate, marks the folder and moves the item in. Tests: FileListFolderDropHostedTests (2). Checked with real drags of a UI test in the iPhone 17 Pro and iPad Pro 11-inch simulators: the folded Projects marked, opened and took the note; on the iPhone a drop on Garden inside Projects moved the note there, and a drag up onto the folded Archive opened it and moved the note in. One drag carried on into a folder that appeared only after its parent opened was not exercised as one gesture.
 
+## 24. PDFs on the iPhone (2026-12-14)
+
+Issue: [#419](https://github.com/Graphite-Note/Graphite/issues/419)
+
+Reported 2026-12-14: "when I open any PDF on the iPhone, which doesn't have an Apple Pencil, by default, I am annotating the PDF by my finger", where a swipe should scroll; and a PDF's Share should be in its bar, not in a menu, "especially on iPhone and iPad". A PDF opened ready to write (`PDFSession.isWriting` was true everywhere, for the Pencil-first iPad), and a phone's finger draws while writing (`SettingsDevice.drawsWithFingerByDefault`, from the persona review of 2026-12-11), so the first swipe drew a stroke. A PDF's More menu had no Share at all: only the file list's menu shared the file. What Share sends for a note, with its embeds, is a question of its own, in `Docs/Note-sharing-todo.md`.
+
+- [x] A PDF opens to read on the iPhone: a finger scrolls and selects text, and the pencil in the bar starts writing, where the finger then draws (two fingers scroll). The iPad and the Mac still open a PDF ready to write.
+  Done 2026-12-14: `SettingsDevice.opensPDFsWriting` (false on a phone) is the default of `PDFSession.isWriting`. Test: DeviceViewDefaultsTests.testAPDFOpensToReadOnThePhoneAndToWriteOnTheIPadAndTheMac. Checked in the iPhone 17 Pro simulator with the Guide's "Week 1 slides": the PDF opened with the pencil off, a finger swipe scrolled two pages, the pencil turned writing on and a finger stroke drew; the iPad simulator still opened it ready to write with the palette. Not checked on a physical iPhone.
+- [x] Share is a button of the PDF's bar on the iPhone and the iPad, beside the pencil, and shares the PDF with the strokes drawn just before (they are saved first).
+  Done 2026-12-14: `PDFShareButton` saves the session, then shows `FileShareSheet` (the system's share sheet, moved out of the drawing editor, which uses it too). The pane's banner moved to `PDFPaneBanner.swift` to keep the pane's size. Checked in the iPhone 17 Pro and iPad Pro 11-inch simulators: Share opened the share sheet with the PDF (Save to Files, Markup, Print, other apps), and Share right after a finger stroke offered the file at 9 KB instead of 4 KB, the stroke saved. No unit test: the button is a save and a system sheet.
+
 ## Later
 
 Issue: [#308](https://github.com/Graphite-Note/Graphite/issues/308)

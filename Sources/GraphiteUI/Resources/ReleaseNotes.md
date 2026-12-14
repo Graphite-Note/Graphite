@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-14 17:45
+
+- Changed [iPhone]: A PDF opens to read: a finger scrolls it. The pencil in its bar starts writing, where a finger draws.
+- Added [iPhone, iPad]: Share in a PDF's bar sends the PDF with the strokes just drawn.
+
 ### 2026-12-14 17:03
 
 - Fixed [iPad, Mac]: Reading a large PDF or notebook no longer closes Graphite when the device runs short of memory while drawing a page.

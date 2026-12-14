@@ -6,8 +6,8 @@
  *              nor a keyboard to speak of.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 12/12/2026
+ * Version: 0.6
+ * Date: 14/12/2026
  */
 
 #if canImport(UIKit)
@@ -35,6 +35,10 @@ enum SettingsDevice {
     /// Pencil, so a finger stroke drew nothing and scrolled the page instead (second persona review, 2026-12-11). The iPad
     /// leaves the finger to scroll and the Pencil to draw; a choice made in a menu is kept on every device.
     var drawsWithFingerByDefault: Bool { self == .phone }
+
+    /// Whether a PDF opens ready to write on: not on a phone, where a finger draws once writing, so a PDF opened to
+    /// write on took the first swipe as a stroke instead of a scroll (reported 2026-12-14). The pencil in the bar starts writing.
+    var opensPDFsWriting: Bool { self != .phone }
 
     /// Settings' words for this device: a phone's text names no Pencil, pointer, sidebar or file of the vault's settings
     /// folder (the iPhone review of 2026-12-01); the iPad and the Mac keep theirs.

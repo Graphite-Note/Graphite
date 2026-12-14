@@ -4,6 +4,13 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-14.
 
+## PDFs on the iPhone open to read, and Share is in a PDF's bar: 2026-12-14
+
+[iPhone-UX-todo.md](iPhone-UX-todo.md) section 24 (issue #419). A PDF opens to read on the iPhone, where a finger scrolls, and ready to write on the iPad and the Mac (`SettingsDevice.opensPDFsWriting`); the pencil in the bar starts writing, where the phone's finger draws. Share in the PDF's bar on the iPhone and the iPad (`PDFShareButton`) saves the strokes not written yet and shows the share sheet (`FileShareSheet`). What a note's Share sends is open in [Note-sharing-todo.md](Note-sharing-todo.md) (issue #420).
+
+- **Package tests:** `DeviceViewDefaultsTests.testAPDFOpensToReadOnThePhoneAndToWriteOnTheIPadAndTheMac`.
+- **Checked by hand** in the iPhone 17 Pro and iPad Pro 11-inch simulators with the Guide's Everyday Electronics PDFs: the iPhone's finger scrolled, the pencil then let it draw, Share opened the share sheet on both, and Share right after a stroke offered the file with the stroke (9 KB, up from 4 KB).
+- **Not checked:** a physical iPhone or iPad.
 ## The Mac view-switch test checks the line below a cut line: 2026-12-14
 
 [View-switch-place-todo.md](View-switch-place-todo.md) section 1 (Decisions). `ViewModeSwitchPlaceMacTests.testTextAroundACalloutAndCodeAtTheTopStaysThrough` failed every run on this Mac, alone too, with K148g and K148z moving 21.5 points through Live Preview → Reading. Scrolled into the second callout, the top edge cut the last line of K148's paragraph by a few points. The views do not read that line (`NoteViewSwitchPlacement.isRead`) and keep K149, the line below, still. The test meant to check the cut line or the line below, but took the first two tokens, both on the cut line, so K149 was never checked. It now takes the first token of the next row (`markersOfLinesRead`). Nothing changes in the app.

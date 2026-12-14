@@ -6,8 +6,8 @@
  *              the toolbar with its More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.41
- * Date: 12/12/2026
+ * Version: 0.42
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -218,7 +218,8 @@ private struct PDFPaneContent: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            statusBanner
+            PDFPaneBanner(session: session, saveSeparateCopy: saveSeparateCopy,
+                          confirmEditingSigned: { showsSignatureConfirmation = true }, confirmReload: { showsReloadConfirmation = true })
             HStack(spacing: 0) {
                 if showsPages && !presentsPagesAsSheet {
                     PDFPagesSidebar(session: session, commands: commands, renderer: thumbnailRenderer)
@@ -406,46 +407,6 @@ private struct PDFPaneContent: View {
         #endif
     }
 
-    @ViewBuilder private var statusBanner: some View {
-        if session.isPasswordProtected && session.errorMessage == nil {
-            HStack(spacing: 10) {
-                Image(systemName: "lock.fill").foregroundStyle(.secondary)
-                Text("This PDF is protected by a password, so Graphite shows it without changing it: ink, markup and page changes are off.")
-                    .font(.callout).foregroundStyle(.secondary)
-                Spacer()
-            }
-            .padding(.horizontal, 20).padding(.vertical, 10)
-            .background(.quaternary.opacity(0.5))
-        } else if session.isProtected && session.errorMessage == nil {
-            HStack(spacing: 10) {
-                Image(systemName: "signature").foregroundStyle(.secondary)
-                Text("This PDF is digitally signed. Changing it would invalidate the signature, so ink, markup and page changes are off.")
-                    .font(.callout).foregroundStyle(.secondary)
-                Spacer()
-                Button("Edit Anyway") { showsSignatureConfirmation = true }
-            }
-            .padding(.horizontal, 20).padding(.vertical, 10)
-            .background(.quaternary.opacity(0.5))
-        } else if session.hasExternalConflict {
-            ExternalChangeBanner(message: "This PDF changed in another app. Your annotations are still here.",
-                                 saveCopy: saveSeparateCopy, useOtherVersion: { showsReloadConfirmation = true })
-        } else if let errorMessage = session.errorMessage {
-            HStack {
-                Label(errorMessage, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(.red)
-                Spacer()
-                // A save that keeps failing would otherwise hold the tab: opening another
-                // file or vault saves first and stops when that fails.
-                if session.hasFailedSave && session.hasUnsavedChanges {
-                    Button("Save a Copy", action: saveSeparateCopy)
-                    Button("Discard Edits") { showsReloadConfirmation = true }
-                }
-                Button("Dismiss", systemImage: "xmark") { session.errorMessage = nil }.labelStyle(.iconOnly).buttonStyle(.borderless).help("Dismiss")
-            }
-            .padding(.horizontal, 20).padding(.vertical, 10)
-            .background(.red.opacity(0.08))
-        }
-    }
-
     /// Writes the PDF with the unsaved edits to a new file beside it and shows that file.
     private func saveSeparateCopy() {
         Task {
@@ -478,6 +439,9 @@ private struct PDFPaneContent: View {
                 Button("Find in PDF", systemImage: "magnifyingglass") { presentFindNavigator() }
                 #endif
             }
+            #if canImport(UIKit)
+            PDFShareButton(session: session)
+            #endif
             if !session.isProtected {
                 if !foldsSecondaryActions {
                     CurrentPageAddPageMenu(session: session, commands: commands)

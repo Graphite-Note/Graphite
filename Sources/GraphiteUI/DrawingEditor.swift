@@ -6,8 +6,8 @@
  *              three-finger tap redoes in the drawing's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.27
- * Date: 11/12/2026
+ * Version: 0.28
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -205,7 +205,7 @@ struct DrawingEditor: View {
                     // With other ways to save offered, the button that saves nothing is Cancel.
                     Button(failedPNGSave || failedBecauseOfConflict ? "Cancel" : "OK", role: .cancel) {}
                 } message: { Text(MessageAlert.parts(of: errorMessage ?? "").detail) }
-                .sheet(item: $sharedFile) { file in ShareSheet(items: [file.location]) }
+                .sheet(item: $sharedFile) { file in FileShareSheet(items: [file.location]) }
                 .photosPicker(isPresented: $showsPhotoPicker, selection: $pickedPhoto, matching: .images)
                 .fileImporter(isPresented: $showsImageFilePicker, allowedContentTypes: [.image]) { pickedFile in
                     if case .success(let location) = pickedFile { Task { await addPicture(fromFileAt: location) } }
@@ -434,17 +434,6 @@ struct DrawingEditor: View {
             try canvasController.addPicture(picture)
         } catch { errorMessage.report(error) }
     }
-}
-
-private struct SharedFile: Identifiable {
-    let location: URL
-    var id: URL { location }
-}
-
-private struct ShareSheet: UIViewControllerRepresentable {
-    let items: [Any]
-    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
 /// A picture placed on a drawing, as the editor moves and resizes it.

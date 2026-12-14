@@ -5,8 +5,8 @@
  * Description: An open PDF: its pages, edits, saving and conflicts.
  *
  * Authors: Bahey Shalash
- * Version: 0.22
- * Date: 18/11/2026
+ * Version: 0.23
+ * Date: 14/12/2026
  */
 
 import Foundation
@@ -370,8 +370,10 @@ final class PDFSession {
     /// the page's coordinates. The view keeps it current; nil means the page's middle.
     @ObservationIgnored var visiblePageCenter: (() -> (pageIndex: Int, center: CGPoint)?)?
     /// Keep the pane's input mode while its view is rebuilt, without modifying the PDF.
-    /// Writing is the default for this Pencil-first workspace; Read restores PDFKit selection.
-    var isWriting = true
+    /// Writing is the default on an iPad and the Mac, Pencil-first; a phone opens a PDF to read, where a
+    /// finger scrolls, as its finger draws once writing (`SettingsDevice.opensPDFsWriting`).
+    /// Read restores PDFKit selection.
+    var isWriting = SettingsDevice.current.opensPDFsWriting
     /// Changes when the PDF's view must be built again, as switching tabs builds it: a view
     /// found to take no touches is replaced (`PDFPaneHealthMonitor`).
     private(set) var viewGeneration = 0

@@ -4,10 +4,10 @@
  * Layer: Tests
  * Description: The choices behind the persona review's fixes (Docs/Persona-review-fixes-todo.md): names that wrap at the
  *              accessibility text sizes, the iPad's folded properties and hidden `.md`, and a phone's canvas opening
- *              where its text can be read, and a finger that draws on a phone.
+ *              where its text can be read, and a finger that draws on a phone, where a PDF opens to read.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 14/12/2026
  */
 
@@ -35,6 +35,14 @@ final class DeviceViewDefaultsTests: XCTestCase {
         XCTAssertTrue(SettingsDevice.phone.drawsWithFingerByDefault)
         XCTAssertFalse(SettingsDevice.pad.drawsWithFingerByDefault)
         XCTAssertFalse(SettingsDevice.mac.drawsWithFingerByDefault)
+    }
+
+    /// A PDF opened on the iPhone was ready to write on, and the phone's finger draws while writing, so the first swipe drew
+    /// a stroke instead of scrolling (reported 2026-12-14). The iPad and the Mac, Pencil-first, still open one to write.
+    func testAPDFOpensToReadOnThePhoneAndToWriteOnTheIPadAndTheMac() {
+        XCTAssertFalse(SettingsDevice.phone.opensPDFsWriting)
+        XCTAssertTrue(SettingsDevice.pad.opensPDFsWriting)
+        XCTAssertTrue(SettingsDevice.mac.opensPDFsWriting)
     }
 
     /// The iPad's open panel took about a quarter of the screen above every note's text.
