@@ -12,6 +12,13 @@
 - Changed [Mac]: A date property shows as a chip like "17 Dec 2026" that opens a calendar.
 - Fixed [Mac]: A tag's text is centred in its chip.
 - Fixed [Mac]: Right-clicking a property opens its menu instead of the block's Edit Source.
+- Added: The Outline's headings fold, with Collapse All and Expand All.
+- Changed [iPad, Mac]: New Note opens the new note at once instead of asking for its name first.
+- Fixed [iPad]: Take Screenshot with the lasso copies the picture, so Paste pastes it.
+- Fixed [iPhone, iPad]: Pinching a note to change its text size no longer lags or jumbles the note.
+- Fixed: The reading view no longer shows the == marks of highlights that hold a link, a footnote or an equals sign.
+- Fixed [iPad]: After zooming a PDF, the Pencil writes again at once.
+- Fixed: Section pictures in a notebook's PDF are much smaller, so the file stays small.
 
 ### 2026-12-14 17:45
 
