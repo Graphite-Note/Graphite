@@ -7,8 +7,8 @@
  *              callout's paragraphs as blocks of their own; lines of an icon and a link stay on one line.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 28/11/2026
+ * Version: 0.7
+ * Date: 14/12/2026
  */
 
 import XCTest
@@ -21,6 +21,16 @@ import GraphiteTestSupport
 
 @MainActor
 final class ReadingCoverTests: XCTestCase {
+    /// A grey symbol over the cover's picture looked cut off at the cover's edge (persona review, 2026-12-14): it stands
+    /// wholly below the cover, where an emoji or a picture keeps Notion's overlap.
+    func testASymbolIconStandsBelowTheCoverWhereAnEmojiOverlapsIt() {
+        let size: CGFloat = 78
+        XCTAssertGreaterThan(ReadingPageHeader.iconTopPadding(for: .symbol(systemName: "water.waves"), hasCover: true, iconSize: size, withoutCover: 0), 0)
+        XCTAssertEqual(ReadingPageHeader.iconTopPadding(for: .emoji("🌊"), hasCover: true, iconSize: size, withoutCover: 0),
+                       -size * ReadingPageHeader.iconOverlapFraction)
+        XCTAssertEqual(ReadingPageHeader.iconTopPadding(for: .symbol(systemName: "water.waves"), hasCover: false, iconSize: size, withoutCover: 20), 20)
+    }
+
     private var vault: URL!
     private var index: VaultIndex!
 

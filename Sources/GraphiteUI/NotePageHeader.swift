@@ -2,14 +2,15 @@
  * File: NotePageHeader.swift
  * --------------------------
  * Layer: UI
- * Description: The phone's and the iPad's cover and icon above a note's title in Live Preview, drawn as the reading view
- *              draws them (the cover across the page, the icon large over its lower edge). A tap on either opens Change
- *              and Remove; the cover's Reposition moves its picture up and down with a finger, written where the cover
- *              plugins read it.
+ * Description: The cover and icon above a note's title in Live Preview, drawn as the reading view draws them (the cover
+ *              across the page, the icon large over its lower edge). A tap on either opens Change and Remove on the
+ *              iPhone and the iPad, the Mac shows Change Cover and Reposition while the pointer is over the cover and
+ *              offers them on a right click. Reposition moves the picture up and down, written where the cover plugins
+ *              read it.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 11/12/2026
+ * Version: 0.4
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -87,7 +88,8 @@ struct NotePageHeader: View {
             if let icon = look.icon {
                 iconMenu(icon)
                     .padding(.leading, layout.columnLeading)
-                    .padding(.top, look.banner == nil ? Self.iconTopPoints : -Self.iconPoints * ReadingPageHeader.iconOverlapFraction)
+                    .padding(.top, ReadingPageHeader.iconTopPadding(for: icon, hasCover: look.banner != nil, iconSize: Self.iconPoints,
+                                                                    withoutCover: Self.iconTopPoints))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -108,7 +110,7 @@ struct NotePageHeader: View {
                 .frame(width: Self.iconPoints, height: Self.iconPoints)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .plainMenuLabel()
         .accessibilityLabel("Icon")
         .accessibilityHint("Shows Change and Remove")
     }
@@ -152,6 +154,8 @@ struct NotePageCover: View {
     @State private var repositionedFocus: Double?
     @State private var focusAtDragStart: Double?
     @State private var savedCount = 0
+    /// The Mac's Change Cover and Reposition, shown while the pointer is over the cover.
+    @State private var showsCoverButtons = false
 
     var body: some View {
         let focus = repositionedFocus ?? banner.verticalFocus
@@ -162,6 +166,10 @@ struct NotePageCover: View {
         .frame(height: height)
         .clipped()
         .overlay { if repositionedFocus == nil { coverMenu } else { repositionControls } }
+        #if os(macOS)
+        .onHover { isHovered in withAnimation(GraphiteMotion.animation(for: .control)) { showsCoverButtons = isHovered } }
+        .contextMenu { if repositionedFocus == nil { coverMenuItems } }
+        #endif
         .sensoryFeedback(HapticMoment.commit.sensoryFeedback, trigger: savedCount)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Cover")
@@ -201,25 +209,51 @@ struct NotePageCover: View {
             .onEnded { _ in focusAtDragStart = nil }
     }
 
-    private var coverMenu: some View {
-        Menu {
-            Section("Change Cover") {
-                ForEach(NoteCoverSource.allCases) { source in
-                    Button(source.title, systemImage: source.systemImage) { actions.addCover(source) }
-                }
+    @ViewBuilder private var coverMenuItems: some View {
+        Section("Change Cover") {
+            ForEach(NoteCoverSource.allCases) { source in
+                Button(source.title, systemImage: source.systemImage) { actions.addCover(source) }
             }
-            Button("Reposition", systemImage: "arrow.up.and.down") {
-                withAnimation(GraphiteMotion.animation(for: .control)) { repositionedFocus = banner.verticalFocus }
-            }
+        }
+        Button("Reposition", systemImage: "arrow.up.and.down", action: beginRepositioning)
             .disabled(image == nil)
-            Button("Remove Cover", systemImage: "trash", role: .destructive, action: actions.removeCover)
-        } label: {
+        Button("Remove Cover", systemImage: "trash", role: .destructive, action: actions.removeCover)
+    }
+
+    private func beginRepositioning() {
+        withAnimation(GraphiteMotion.animation(for: .control)) { repositionedFocus = banner.verticalFocus }
+    }
+
+    #if os(macOS)
+    /// The Mac's cover takes no click: Change Cover and Reposition show at its lower right while the pointer is over it,
+    /// as Notion shows them, and a right click offers them with Remove.
+    @ViewBuilder private var coverMenu: some View {
+        if showsCoverButtons {
+            HStack(spacing: 6) {
+                Menu { coverMenuItems } label: { Text("Change Cover") }
+                    .plainMenuLabel()
+                    .modifier(CoverButtonLook())
+                    .fixedSize()
+                Button("Reposition", action: beginRepositioning)
+                    .buttonStyle(.plain)
+                    .modifier(CoverButtonLook())
+                    .disabled(image == nil)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .transition(.opacity)
+        }
+    }
+    #else
+    private var coverMenu: some View {
+        Menu { coverMenuItems } label: {
             Color.clear.contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Cover")
         .accessibilityHint("Shows Change Cover, Reposition and Remove")
     }
+    #endif
 
     private var repositionControls: some View {
         VStack {
@@ -280,6 +314,59 @@ final class NotePageHeaderHost: UIHostingController<NotePageHeader> {
     private static func header(session: MarkdownSession, actions: NoteAdditionActions, textView: MarkdownTextView) -> NotePageHeader {
         NotePageHeader(session: session, actions: actions, layout: textView.pageHeaderLayout) { [weak textView] height in
             textView?.pageHeaderHeight = height
+        }
+    }
+}
+#endif
+
+/// The small buttons over the Mac's cover: text on a material capsule, readable over any picture.
+private struct CoverButtonLook: ViewModifier {
+    func body(content: Content) -> some View {
+        content.font(.callout.weight(.medium)).padding(.horizontal, 10).padding(.vertical, 4)
+            .background(.regularMaterial, in: Capsule())
+    }
+}
+
+extension View {
+    /// A menu drawn as its label alone, without the Mac's button frame and arrow.
+    func plainMenuLabel() -> some View {
+        #if os(macOS)
+        menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        #else
+        buttonStyle(.plain)
+        #endif
+    }
+}
+
+#if os(macOS)
+import AppKit
+
+/// The header's host on the Mac, a subview of the note's text view laid across its top (`MarkdownMacTextView.pageLookHeader`).
+final class NotePageHeaderMacHost: NSHostingView<NotePageHeader> {
+    static func make(session: MarkdownSession, actions: NoteAdditionActions, textView: MarkdownMacTextView) -> NotePageHeaderMacHost {
+        let host = NotePageHeaderMacHost(rootView: header(session: session, actions: actions, textView: textView))
+        host.sizingOptions = []
+        return host
+    }
+
+    func update(session: MarkdownSession, actions: NoteAdditionActions, textView: MarkdownMacTextView) {
+        rootView = Self.header(session: session, actions: actions, textView: textView)
+    }
+
+    /// The column moved or the editor changed height, which happens without a SwiftUI update: the icon and the cover follow.
+    func follow(_ layout: NotePageHeaderLayout) {
+        guard rootView.layout != layout else { return }
+        rootView = NotePageHeader(session: rootView.session, actions: rootView.actions, layout: layout, reportHeight: rootView.reportHeight)
+    }
+
+    /// The arrow over the cover and the icon, not the text's I-beam.
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .arrow)
+    }
+
+    private static func header(session: MarkdownSession, actions: NoteAdditionActions, textView: MarkdownMacTextView) -> NotePageHeader {
+        NotePageHeader(session: session, actions: actions, layout: textView.pageHeaderLayout) { [weak textView] height in
+            textView?.pageLookHeaderHeight = height
         }
     }
 }

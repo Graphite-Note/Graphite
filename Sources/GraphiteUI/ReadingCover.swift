@@ -7,8 +7,8 @@
  *              a strip for the session from a button on it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 28/11/2026
+ * Version: 0.3
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -92,6 +92,17 @@ struct ReadingPageHeader: View {
     static let iconSizeInEms = 4.9
     /// The part of the icon over the cover, Notion's 42 of 78 points.
     static let iconOverlapFraction = 0.54
+    /// The room between the cover and a symbol icon under it, as a part of the icon's size.
+    static let symbolGapFraction = 0.15
+
+    /// How far the icon stands below what is above it: over the cover's lower edge as Notion's, except a symbol, whose
+    /// grey strokes vanish into the picture so the cover's edge seemed to cut it off (persona review, 2026-12-14),
+    /// which stands wholly below the cover.
+    static func iconTopPadding(for icon: NoteIcon, hasCover: Bool, iconSize: CGFloat, withoutCover: CGFloat) -> CGFloat {
+        guard hasCover else { return withoutCover }
+        if case .symbol = icon { return iconSize * symbolGapFraction }
+        return -iconSize * iconOverlapFraction
+    }
 
     var body: some View {
         if pageLook.cover != nil || pageLook.icon != nil {
@@ -107,7 +118,7 @@ struct ReadingPageHeader: View {
                     let iconSize = CGFloat(textSize * Self.iconSizeInEms)
                     NoteIconImage(icon: icon, pointSize: iconSize)
                         .frame(width: iconSize, height: iconSize)
-                        .padding(.top, pageLook.cover == nil ? 0 : -iconSize * Self.iconOverlapFraction)
+                        .padding(.top, Self.iconTopPadding(for: icon, hasCover: pageLook.cover != nil, iconSize: iconSize, withoutCover: 0))
                 }
             }
             // Where the column starts in the reading view: the header is laid at the column's leading edge.

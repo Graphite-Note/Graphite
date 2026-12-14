@@ -7,8 +7,8 @@
  *              stores a date, a rename in the Properties panel's own list, and the values the panel shows while read-only.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 14/12/2026
  */
 
 import XCTest
@@ -35,11 +35,9 @@ final class NoteAdditionsTests: XCTestCase {
         XCTAssertFalse(NoteTitleAddPropertyOffer.isOffered(noteText: note, selection: NSRange(location: 0, length: 3), isTyping: true))
     }
 
-    /// HUNT-411: the iPad's Live Preview drew neither the cover nor the icon, the actions being the phone's only.
-    func testThePhoneAndTheIPadDrawTheCoverAndTheIconWhileEditingAndOnlyThePhoneAddsPropertiesUnderTheTitle() {
-        XCTAssertTrue(NoteAdditionActions.areOffered(on: .phone))
-        XCTAssertTrue(NoteAdditionActions.areOffered(on: .pad))
-        XCTAssertFalse(NoteAdditionActions.areOffered(on: .mac), "the Mac's text view draws no header, so its panel keeps the rows")
+    /// Every device draws the cover and the icon while editing (the iPad since HUNT-411, the Mac since 2026-12-14); only the
+    /// phone adds properties under the title.
+    func testOnlyThePhoneAddsPropertiesUnderTheTitle() {
         XCTAssertTrue(NoteAdditionActions.offersPhonePropertyEditing(on: .phone))
         XCTAssertFalse(NoteAdditionActions.offersPhonePropertyEditing(on: .pad), "the iPad's panel has its own Add Property and long press")
         XCTAssertFalse(NoteAdditionActions.offersPhonePropertyEditing(on: .mac))

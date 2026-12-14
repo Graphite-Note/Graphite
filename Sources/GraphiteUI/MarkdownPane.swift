@@ -340,12 +340,11 @@ struct MarkdownPane: View {
         return workspace.inlineTitleRenaming(of: session)
     }
 
-    /// The cover and the icon above the title in Live Preview with their Change and Remove, on the phone and the iPad, and
-    /// the phone's Add Property under a new note's title and its Add Property sheet's Icon and Cover, in Live Preview and
-    /// Source mode; nil on the Mac, in the reading view, and while properties or icons are off.
+    /// The cover and the icon above the title in Live Preview with their Change and Remove, on every device since
+    /// 2026-12-14 (the Mac's), and the phone's Add Property under a new note's title and its Add Property sheet's Icon and
+    /// Cover, in Live Preview and Source mode. Nil in the reading view, and while properties or icons are off.
     private var noteAdditions: NoteAdditionActions? {
-        guard NoteAdditionActions.areOffered(on: SettingsDevice.current), isEditing,
-              preferences.isEnabled(.properties), preferences.isEnabled(.pageLook) else { return nil }
+        guard isEditing, preferences.isEnabled(.properties), preferences.isEnabled(.pageLook) else { return nil }
         var actions = NoteAdditionActions(
             addEmoji: { noteState.iconPickerRequest = NoteIconPickerRequest(currentIcon: NoteIconEditing.icon(in: session.text)) },
             addCover: { source in noteState.picturePurpose = .cover; noteState.coverSource = source },
@@ -518,7 +517,7 @@ struct MarkdownPane: View {
                 showTemplatePicker.show()
             }
         }
-        return EditorContextMenuActions(
+        var actions = EditorContextMenuActions(
             run: { command in run(command) },
             noteState: { [session] in (session.text as NSString, session.selection) },
             apply: { [session] edit in session.apply(edit) },
@@ -530,6 +529,11 @@ struct MarkdownPane: View {
             offersBase: preferences.isEnabled(.bases),
             pickOtherColor: preferences.isEnabled(.colors) ? { pickOtherTextColor() } : nil,
             addToFavorites: { [preferences] hex in preferences.colorPalette = FavoriteColorEditing.adding(hex: hex, to: preferences.colorPalette) })
+        // Insert › Icon… and Cover, on every device: the Mac had no way to add either but typing their properties.
+        let pageLook = noteAdditions
+        actions.addIcon = pageLook?.addEmoji
+        actions.addCover = pageLook?.addCover
+        return actions
     }
 
     /// Other Color… of the Color menus: the system colour picker on the text's colour (a sheet on iOS, the colour panel
@@ -887,6 +891,12 @@ struct MarkdownPane: View {
         if preferences.isEnabled(.pageLook) {
             Button("Icon…", menuSymbol: "face.smiling") {
                 noteState.iconPickerRequest = NoteIconPickerRequest(currentIcon: NoteIconEditing.icon(in: session.text))
+            }
+            // Cover beside Icon…, which the Mac's menus lacked (persona review 2026-12-14).
+            Menu("Cover", menuSymbol: PageLookKind.cover.systemImage) {
+                ForEach(NoteCoverSource.allCases, id: \.self) { source in
+                    Button(source.title, menuSymbol: source.systemImage) { noteState.picturePurpose = .cover; noteState.coverSource = source }
+                }
             }
         }
         if preferences.isEnabled(.bookmarks) {

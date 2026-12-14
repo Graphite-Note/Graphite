@@ -2,6 +2,13 @@
 
 ## 1.0.3
 
+### 2026-12-15 00:45
+
+- Added [Mac]: Live Preview shows a note's cover and icon above its title. Move the pointer over the cover to change or reposition it, or right-click it.
+- Added: Insert › Icon… and Insert › Cover add an icon or a cover to a note, from the menu bar, the right-click menu and the slash list. On the Mac the note's ••• menu has Cover beside Icon….
+- Changed: A symbol icon stands below the cover instead of over the picture.
+- Fixed [Mac]: Opening the inspector at the top of a note no longer scrolls the reading view past the note's title.
+
 ### 2026-12-14 21:35
 
 - Fixed [iPhone]: Links in a note's properties open in the reading view too.

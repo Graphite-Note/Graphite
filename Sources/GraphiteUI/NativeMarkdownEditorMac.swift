@@ -5,8 +5,8 @@
  * Description: The Mac's note editor: the NSViewRepresentable and its coordinator.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.9
- * Date: 12/12/2026
+ * Version: 0.11
+ * Date: 15/12/2026
  */
 
 #if os(macOS)
@@ -34,6 +34,8 @@ struct NativeMarkdownEditor: NSViewRepresentable {
     var contextMenu: EditorContextMenuActions?
     /// The vault's editing shortcuts.
     var keyCommandTable: EditorKeyCommandTable
+    /// The cover and the icon above the title and their menus; nil draws neither (`offeringNoteAdditions`).
+    var noteAdditions: NoteAdditionActions?
     @Environment(\.linkPreviews) private var linkPreviews
 
     /// The Mac has no keyboard toolbar: of `actions`, it uses pasting, dropping, following
@@ -161,6 +163,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         (textView as? MarkdownMacTextView)?.offerPasteToPlugins = coordinator.actions.pluginPaste
         (textView as? MarkdownMacTextView)?.convertsPastedHTML = configuration.editingBehavior.convertsPastedHTML
         (textView as? MarkdownMacTextView)?.inlineTitle = inlineTitle
+        if let textView = textView as? MarkdownMacTextView { coordinator.updatePageHeader(of: textView, additions: noteAdditions) }
         if textView.isContinuousSpellCheckingEnabled != configuration.usesSpellChecking {
             textView.isContinuousSpellCheckingEnabled = configuration.usesSpellChecking
         }
@@ -396,8 +399,9 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         func discardRetainedEditor() {
             // Blocks' views are taken out of the text view first: one still in it when the
             // text view goes stays registered with AppKit's notification center, and keeps
-            // its environment, the note's session and the workspace's closures with it.
+            // its environment, the note's session and the workspace's closures with it. The cover and icon's view likewise.
             styling.renderedBlocks.removeAllViews()
+            (scrollView?.documentView as? MarkdownMacTextView)?.pageLookHeader = nil
             scrollView?.removeFromSuperview()
             scrollView = nil
         }

@@ -5,8 +5,8 @@
  * Description: The Mac's note text view: paste and drop, focus, the readable column and link cards.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.7
- * Date: 12/12/2026
+ * Version: 0.8
+ * Date: 14/12/2026
  */
 
 #if os(macOS)
@@ -322,6 +322,15 @@ final class MarkdownMacTextView: NSTextView {
         }
     }
     var inlineTitleLabel: NSTextField?
+    /// The cover and the icon above the title in Live Preview (MarkdownMacTextViewPageHeader.swift); nil draws neither.
+    var pageLookHeader: NSView? { didSet { pageHeaderDidChange(from: oldValue) } }
+    var pageLookHeaderHeight: CGFloat = 0 {
+        didSet {
+            guard abs(pageLookHeaderHeight - oldValue) > 0.5 else { return }
+            layOutInlineTitle()
+            updateRoomBelowTextForVisibleHeight()
+        }
+    }
     /// The label's measured height, by the width it was measured at: the view's frame changes
     /// with every line typed, and only a new width or title measures it again.
     var measuredInlineTitle: (width: CGFloat, height: CGFloat)?

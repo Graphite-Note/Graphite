@@ -2,7 +2,8 @@
  * File: MarkdownMacTextViewInlineTitle.swift
  * ------------------------------------------
  * Layer: UI
- * Description: The note's name above the text in the Mac's note editor, as on the iPad.
+ * Description: The note's name above the text in the Mac's note editor, as on the iPad, below the cover and the icon when
+ *              the note has them.
  *
  * Authors: Bahey Shalash
  * Version: 0.2
@@ -24,7 +25,7 @@ extension MarkdownMacTextView {
         guard let inlineTitle else {
             inlineTitleLabel?.removeFromSuperview()
             inlineTitleLabel = nil
-            setTopInset(Self.topInset)
+            layOutInlineTitle()
             return
         }
         let label = inlineTitleLabel ?? NSTextField(wrappingLabelWithString: inlineTitle.text)
@@ -36,8 +37,11 @@ extension MarkdownMacTextView {
         layOutInlineTitle()
     }
 
+    /// Lays out the cover and icon above the title, then the title, and insets the text below both.
     func layOutInlineTitle() {
-        guard let inlineTitleLabel, frame.width > 0 else { return }
+        let titleTop = placePageHeader(defaultTop: Self.topInset)
+        guard let inlineTitleLabel else { return setTopInset(titleTop) }
+        guard frame.width > 0 else { return }
         let padding = textContainer?.lineFragmentPadding ?? 0
         let width = max(frame.width - 2 * textContainerInset.width - 2 * padding + 2 * Self.inlineTitleTextInset, 1)
         let height: CGFloat
@@ -48,8 +52,8 @@ extension MarkdownMacTextView {
             height = ceil(inlineTitleLabel.cell?.cellSize(forBounds: measuringBounds).height ?? 0)
             measuredInlineTitle = (width, height)
         }
-        inlineTitleLabel.frame = NSRect(x: textContainerInset.width + padding - Self.inlineTitleTextInset, y: Self.topInset, width: width, height: height)
-        setTopInset(Self.topInset + height + Self.inlineTitleSpacing)
+        inlineTitleLabel.frame = NSRect(x: textContainerInset.width + padding - Self.inlineTitleTextInset, y: titleTop, width: width, height: height)
+        setTopInset(titleTop + height + Self.inlineTitleSpacing)
     }
 
     /// AppKit's inset is the same above and below the text, so a title leaves more room below too.

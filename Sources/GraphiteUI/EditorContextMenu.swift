@@ -6,8 +6,8 @@
  *              entries the slash commands list, drawn from the same entries.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 11/12/2026
+ * Version: 0.10
+ * Date: 14/12/2026
  */
 
 import Foundation
@@ -47,6 +47,10 @@ struct EditorContextMenuActions {
     var pickOtherColor: (() -> Void)?
     /// Adds a colour the text has to the favorite colors of Settings › Colors; nil where they cannot change from here.
     var addToFavorites: ((_ hex: String) -> Void)?
+    /// Opens the icon picker for the icon above the note's title; nil while the note's look is off or in the reading view.
+    var addIcon: (() -> Void)?
+    /// Opens a picture picker for the cover above the note's title; nil as `addIcon` is.
+    var addCover: ((NoteCoverSource) -> Void)?
 }
 
 /// One entry of the editor's context menu, described apart from the platform's menu classes
@@ -281,7 +285,7 @@ enum EditorContextMenuContent {
             attachmentEntries.append(.action(NoteAddMenuEntry.drawing.insertMenuTitle, "pencil.tip.crop.circle.badge.plus") { draw() })
         }
         if let template = actions.template { attachmentEntries.append(.action("Template…", "doc.on.doc") { template() }) }
-        return [.group(blockEntries), .group(attachmentEntries)]
+        return [.group(blockEntries), .group(attachmentEntries)] + pageLookEntries(actions: actions)
     }
 
     /// Fetches the address's page, then computes an edit on the note as it is when the page

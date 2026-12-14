@@ -8,8 +8,8 @@
  *              note's title shows.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 14/12/2026
  */
 
 import Foundation
@@ -61,14 +61,6 @@ struct NoteAdditionActions {
 }
 
 extension NoteAdditionActions {
-    /// Whether a device's editing views offer these actions: the cover and the icon drawn above the title in Live Preview
-    /// with their menus (`NotePageHeader`), the Properties panel leaving their rows out, and the icon picker's Picture.
-    /// The phone and the iPad, whose text views host the header; the Mac's text view has none, so its panel keeps the rows.
-    /// The iPad left them out until 2026-12-11, drawing neither the cover nor the icon in Live Preview (HUNT-411).
-    static func areOffered(on device: SettingsDevice) -> Bool {
-        device != .mac
-    }
-
     /// Whether a device shows the quiet Add Property under a new note's title (`NoteTitleAddProperty`) and drags a
     /// property's row instead of opening Edit Source on a long press of the Properties panel: the phone only. The iPad's
     /// panel keeps its own Add Property field and its long press.
