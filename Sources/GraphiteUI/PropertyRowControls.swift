@@ -38,28 +38,13 @@ struct PropertyRowControls {
     /// Renames the row's property.
     let rename: (String) -> Void
 
-    /// Gives the property `kind` in every note of the vault, as Obsidian's type menu does: `.obsidian/types.json` takes
-    /// its type (Obsidian's own, text for a Select or Status), the choices file its choices, and this note's value is
-    /// converted when it can be.
+    /// Gives the property `kind` in every note of the vault (`PropertyKindChange`).
     @MainActor func change(_ property: NoteProperty, to kind: PropertyKind, commit: @escaping (PropertyValue) -> Void) {
-        if !PropertyKind.hasBuiltInType(property.key) { setVaultType?(property.key, kind.vaultType) }
-        if let choices {
-            if let style = kind.choiceStyle {
-                Task {
-                    let used = await vaultValues?(property.key, "", []).map(\.text) ?? []
-                    let current = property.value.displayText
-                    // A set the vault has keeps its choices and colours; nil when it is already this style.
-                    if let set = PropertyChoiceSet.becoming(style, existing: choices.choices(property.key),
-                                                            withValues: (current.isEmpty ? [] : [current]) + used) {
-                        await choices.save(property.key, set)
-                    }
-                }
-            } else if choices.choices(property.key) != nil {
-                Task { await choices.save(property.key, nil) }
-            }
-        }
-        if let convertedValue = PropertyValueKind.converted(property.value, to: kind.valueKind), convertedValue != property.value { commit(convertedValue) }
+        kindChange.apply(property, to: kind, commit: commit)
     }
+
+    /// What changing a kind writes outside the note.
+    var kindChange: PropertyKindChange { PropertyKindChange(choices: choices, setVaultType: setVaultType, vaultValues: vaultValues) }
 }
 
 /// The property's menu: Rename, its kind in every note with the kinds' icons in the same menu, Move Up and Move Down,
@@ -111,14 +96,8 @@ struct PropertyNameMenuItems: View {
         Button("Move Down", systemImage: "arrow.down") { controls.moveDown?() }.disabled(controls.moveDown == nil)
     }
 
-    /// The kinds the value can take without losing it, the current one included; Select and Status only where the
-    /// vault's choices are kept.
     private func kinds(from currentKind: PropertyKind) -> [PropertyKind] {
-        PropertyKind.changeable.filter { kind in
-            if kind == currentKind { return true }
-            if kind.choiceStyle != nil, controls.choices == nil { return false }
-            return PropertyValueKind.converted(property.value, to: kind.valueKind) != nil
-        }
+        controls.kindChange.kinds(of: property, currentKind: currentKind)
     }
 }
 

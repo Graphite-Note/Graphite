@@ -44,6 +44,8 @@ struct PropertiesPanel: View {
     /// Add Property made the frontmatter for the property being named: it goes again if no name is written.
     @State private var removesFrontmatterIfNameIsLeftEmpty = false
     @State private var newPropertyName = ""
+    /// The kind the Mac's name field adds a name new to the note and the vault with (`PropertyNewNameKindMenu`).
+    @State private var newPropertyKind = PropertyKind.text
     @State private var isAddingProperty = false
     /// The phone's Add Property sheet, and what was chosen in it, added once the sheet has gone.
     @State private var showsAddSheet = false
@@ -276,7 +278,7 @@ struct PropertiesPanel: View {
 
     /// Adds a property with the type the vault gives its name, from `.obsidian/types.json` or its other notes.
     private func addPropertyOfTheVaultsType(named name: String) {
-        newPropertyName = ""; isAddingProperty = false
+        newPropertyName = ""; isAddingProperty = false; newPropertyKind = .text
         nameSuggestions.clear()
         Task {
             let kind = await suggestions?.type(name).map(PropertyValueKind.init(type:)) ?? .text
@@ -298,16 +300,30 @@ struct PropertiesPanel: View {
     private func submitNewPropertyName() {
         if let highlighted = nameSuggestions.highlighted { return addSuggestedProperty(highlighted) }
         if newPropertyName.trimmingCharacters(in: .whitespaces).isEmpty { return cancelAddingProperty() }
-        // On the phone a typed name takes its type from the vault too, as a chosen one does.
-        if isPhone { return addPropertyOfTheVaultsType(named: newPropertyName) }
-        addProperty(named: newPropertyName, value: .empty)
-        newPropertyName = ""; isAddingProperty = false
+        // A typed name takes its type from the vault, as a chosen one does; a new name takes the kind chosen beside the field.
+        if !isPhone, isNewPropertyName, newPropertyKind != .text { return addNewProperty(kind: newPropertyKind) }
+        addPropertyOfTheVaultsType(named: newPropertyName)
+    }
+
+    /// Whether the typed name is one neither the note nor the vault has (the Mac offers its kinds beside the field).
+    private var isNewPropertyName: Bool {
+        PropertyAddRows.newName(typed: newPropertyName, vaultNames: nameSuggestions.suggestions.map(\.text), writtenNames: shownProperties.map(\.key)) != nil
+    }
+
+    /// Adds the typed name with `kind`, which the Add button beside the Mac's name field does.
+    private func addNewProperty(kind: PropertyKind) {
+        let name = newPropertyName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return cancelAddingProperty() }
+        chosenAddition = .property(PropertyAddition(name: name, kind: kind))
+        newPropertyName = ""; isAddingProperty = false; newPropertyKind = .text
+        nameSuggestions.clear()
+        addChosenProperty()
     }
 
     /// Leaves the name unwritten. The empty frontmatter Add Property made for it goes too, and only that one: a
     /// frontmatter written empty or with only comments stays as it is.
     private func cancelAddingProperty() {
-        newPropertyName = ""; isAddingProperty = false
+        newPropertyName = ""; isAddingProperty = false; newPropertyKind = .text
         defer { removesFrontmatterIfNameIsLeftEmpty = false }
         if removesFrontmatterIfNameIsLeftEmpty, update != nil, editing.properties(parsedProperties: properties).isEmpty { commit([]) }
     }
@@ -335,6 +351,10 @@ struct PropertiesPanel: View {
                         #endif
                         .propertySuggestionKeys(nameSuggestions, query: newPropertyName, choose: addSuggestedProperty)
                         .onSubmit(submitNewPropertyName)
+                    if !isPhone, isNewPropertyName {
+                        PropertyNewNameKindMenu(kind: $newPropertyKind)
+                        Button("Add") { addNewProperty(kind: newPropertyKind) }
+                    }
                     Button("Cancel", action: cancelAddingProperty).buttonStyle(.borderless)
                 }
                 PropertySuggestionList(state: nameSuggestions, query: newPropertyName, choose: addSuggestedProperty)

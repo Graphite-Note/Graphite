@@ -1,0 +1,56 @@
+/**
+ * File: PropertyKindChange.swift
+ * ------------------------------
+ * Layer: UI
+ * Description: Giving a property a kind in every note of the vault, as the phone's name menu and the Mac's do: the
+ *              vault's type, the Select or Status choices, and this note's value converted when it can be.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 14/12/2026
+ */
+
+import GraphiteCore
+
+/// What changing a property's kind writes outside the note: `.obsidian/types.json` and the vault's choices.
+struct PropertyKindChange {
+    /// The vault's Select and Status choices; nil where none are kept.
+    var choices: PropertyChoiceAccess?
+    /// Gives the property's name a type in every note (`.obsidian/types.json`).
+    var setVaultType: (@MainActor (String, PropertyType) -> Void)?
+    /// The values the vault's notes give a property, which a new Select starts with.
+    var vaultValues: (@MainActor (String, String, [String]) async -> [PropertySuggestions.Suggestion])?
+
+    /// Gives the property `kind` in every note of the vault, as Obsidian's type menu does: `.obsidian/types.json` takes
+    /// its type (Obsidian's own, text for a Select or Status), the choices file its choices, and this note's value is
+    /// converted when it can be.
+    @MainActor func apply(_ property: NoteProperty, to kind: PropertyKind, commit: @escaping (PropertyValue) -> Void) {
+        if !PropertyKind.hasBuiltInType(property.key) { setVaultType?(property.key, kind.vaultType) }
+        if let choices {
+            if let style = kind.choiceStyle {
+                Task {
+                    let used = await vaultValues?(property.key, "", []).map(\.text) ?? []
+                    let current = property.value.displayText
+                    // A set the vault has keeps its choices and colours; nil when it is already this style.
+                    if let set = PropertyChoiceSet.becoming(style, existing: choices.choices(property.key),
+                                                            withValues: (current.isEmpty ? [] : [current]) + used) {
+                        await choices.save(property.key, set)
+                    }
+                }
+            } else if choices.choices(property.key) != nil {
+                Task { await choices.save(property.key, nil) }
+            }
+        }
+        if let convertedValue = PropertyValueKind.converted(property.value, to: kind.valueKind), convertedValue != property.value { commit(convertedValue) }
+    }
+
+    /// The kinds the value can take without losing it, the current one included; Select and Status only where the
+    /// vault's choices are kept.
+    @MainActor func kinds(of property: NoteProperty, currentKind: PropertyKind) -> [PropertyKind] {
+        PropertyKind.changeable.filter { kind in
+            if kind == currentKind { return true }
+            if kind.choiceStyle != nil, choices == nil { return false }
+            return PropertyValueKind.converted(property.value, to: kind.valueKind) != nil
+        }
+    }
+}
