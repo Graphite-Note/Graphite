@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-14 02:58
+
+- Changed [Mac]: Notes are listed by name, without .md, as on the iPhone and the iPad. Settings › Files and Links › Show File Extensions shows it again.
+
 ### 2026-12-14 02:23
 
 - Added [Mac, iPad, iPhone]: A base's map makes notes, also where it is embedded in a note: touch and hold it (right-click on the Mac) and name the note on the card. The place goes in the property the map reads.

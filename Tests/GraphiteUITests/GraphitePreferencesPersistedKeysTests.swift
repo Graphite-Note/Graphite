@@ -6,8 +6,8 @@
  *              which settings saved by earlier builds are read back through.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.12
- * Date: 26/11/2026
+ * Version: 0.13
+ * Date: 14/12/2026
  */
 
 import XCTest
@@ -178,7 +178,8 @@ final class GraphitePreferencesPersistedKeysTests: XCTestCase {
         XCTAssertTrue(preferences.formatsCodeBlocks)
         XCTAssertTrue(preferences.embedsRecordingsInNote)
         XCTAssertTrue(preferences.showsInlineTitle)
-        XCTAssertTrue(preferences.showsFileExtensions)
+        // Notes are listed by name on every device until Settings says otherwise (Docs/Mac-UX-todo.md section 14).
+        XCTAssertFalse(preferences.showsFileExtensions)
         XCTAssertTrue(preferences.drawsOnPencilDoubleTap)
         XCTAssertTrue(preferences.usesVaultTheme)
         XCTAssertTrue(preferences.makesShapesOnHold)
@@ -191,6 +192,8 @@ final class GraphitePreferencesPersistedKeysTests: XCTestCase {
                     "GraphiteMakesShapesOnHold"]
         for key in keys { defaults.set(false, forKey: key) }
         defaults.set(true, forKey: "GraphiteDrawingPaperAppearsInNotes")
+        // Its default is false: a stored true tells that the key is read.
+        defaults.set(true, forKey: "GraphiteShowsFileExtensions")
 
         let preferences = makePreferences()
 
@@ -199,7 +202,7 @@ final class GraphitePreferencesPersistedKeysTests: XCTestCase {
         XCTAssertFalse(preferences.formatsCodeBlocks)
         XCTAssertFalse(preferences.embedsRecordingsInNote)
         XCTAssertFalse(preferences.showsInlineTitle)
-        XCTAssertFalse(preferences.showsFileExtensions)
+        XCTAssertTrue(preferences.showsFileExtensions)
         XCTAssertFalse(preferences.drawsOnPencilDoubleTap)
         XCTAssertFalse(preferences.usesVaultTheme)
         XCTAssertFalse(preferences.makesShapesOnHold)

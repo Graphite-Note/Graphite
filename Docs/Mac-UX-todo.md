@@ -2,7 +2,7 @@
 
 Created: 2026-12-07.
 
-Status: 2026-12-07, review done (a Debug copy of main 945ecad6 under its own bundle identifier, a made-up vault of seven notes, a PDF, a base, a canvas and a picture, driven with the mouse and the keyboard, plus a read of the Mac code). Sections 1 and 2 built 2026-12-07, section 3 on 2026-12-09. Sections 4 to 8 built and checked 2026-12-09, section 9 built the same day with its first item still to be checked in the app, section 10 built and checked the same day, section 11 done the same day with what is left in section 12, whose first item (arranging a canvas on the Mac) was built and checked the same day and the rest on 2026-12-10. On 2026-12-11 a seventh item of section 12 (••• moving between the views) and the switcher's keyboard over a note (section 9) were built and checked in the app, which completes sections 9 and 12. The sections are ordered by how often each fault is met and how much it costs, the most annoying first.
+Status: 2026-12-07, review done (a Debug copy of main 945ecad6 under its own bundle identifier, a made-up vault of seven notes, a PDF, a base, a canvas and a picture, driven with the mouse and the keyboard, plus a read of the Mac code). Sections 1 and 2 built 2026-12-07, section 3 on 2026-12-09. Sections 4 to 8 built and checked 2026-12-09, section 9 built the same day with its first item still to be checked in the app, section 10 built and checked the same day, section 11 done the same day with what is left in section 12, whose first item (arranging a canvas on the Mac) was built and checked the same day and the rest on 2026-12-10. On 2026-12-11 a seventh item of section 12 (••• moving between the views) and the switcher's keyboard over a note (section 9) were built and checked in the app, which completes sections 9 and 12. Section 14 records a pass on 2026-12-14 beside Apple Notes, Obsidian and Xcode in a Release copy of the Mac app. The sections are ordered by how often each fault is met and how much it costs, the most annoying first.
 
 ## Request
 
@@ -199,7 +199,24 @@ Issue: [#408](https://github.com/Graphite-Note/Graphite/issues/408)
 - [x] A window opens with the toolbar's search field holding the keyboard, and its list of search operators opens over the window at launch (seen 2026-12-12). Done 2026-12-12: AppKit gives a new window's first key view the keyboard, the toolbar's search field, and the field now gives it up when its window first becomes key (`ToolbarSearchLaunchFocus`). A search asked for later (⌘F, a click) keeps it. Test: `ToolbarSearchLaunchFocusTests`. Checked in a Release copy of the Mac app: a window opened on a note shows the field empty and no list. The launch where the list was seen was not made again.
 - [x] Settings › General: the Your Name field writes "Your Name" again as its placeholder, centred, beside the label. Done 2026-12-12: the field's own title is hidden (`labelsHidden`), so the row's label names it once and the field shows the Mac account's name as its placeholder. Checked in a Debug copy of the Mac app. No package test.
 
+## 14. A demanding Mac user's pass beside Apple Notes, Obsidian and Xcode
+
+Found 2026-12-14 in a Release copy of the Mac app with the made-up vault, in dark and light appearance, at the default size and at the window's smallest width. Areas covered: the toolbar, the sidebar and the inspector, empty states, window sizes, menus, spacing and alignment, dark and light appearance, and Settings. Not covered: focus rings and right-click menus, as the copy ran in the background, where AppKit draws no focus ring and opens no context menu.
+
+Issue: [#415](https://github.com/Graphite-Note/Graphite/issues/415)
+
+- [x] The file tree, the window's title and its tab end every note's name in a grey `.md`, which Obsidian and Notes never show. The iPhone and the iPad list notes by name since 2026-12-05. Notes are listed by name on the Mac too, until Settings › Files and Links › Show File Extensions says otherwise. Files other than notes keep their extensions. Done 2026-12-14: `GraphitePreferences.showsFileExtensionsByDefault` is false on every device. Tests: `DeviceViewDefaultsTests`, `GraphitePreferencesPersistedKeysTests`. Checked in a Release copy of the Mac app with the made-up vault: the tree and the window's title name notes without `.md`.
+- [ ] With the inspector open, a new tab, a PDF or any file other than a note hides it, and it stays closed when a note comes back: SwiftUI reports the hidden inspector as closed, and the window took that as a request.
+- [ ] The reading view leaves about 60 points between Add Property and a note's first heading, where Live Preview leaves about 24: the properties counted as a block before the heading, so the heading took the room Obsidian leaves above a heading after a paragraph.
+- [ ] An empty tab's More (•••) draws a ▾ beside its symbol, where the note's, the PDF's and the canvas's More draw none.
+- [ ] In Live Preview the note's inline title stands 2 to 3 points right of the text under it: AppKit's label draws its text 2 points inside its frame, and the frame was set at the text's edge.
+- [ ] Settings › Appearance draws the accent colours as 32-point discs in 40-point rings, a phone's size. System Settings draws its own at about 16 points.
+- [ ] File › New Window stands under Reopen Closed Tab, far from New Note and New Tab, as SwiftUI puts it after the File menu's new items and those held every File item.
+
 ## Not changed, with reasons
 
 - Arrowing through the tree opens each note as it is reached. Notes and Mail do the same, and the review found it quick.
 - The toolbar's round glass buttons are macOS 26's own toolbar style, not a Graphite size.
+- With scroll bars shown always (a mouse attached), a short note's text moves about 8 points left when it switches from Reading to Live Preview: Live Preview can always scroll past the note's end, as Obsidian's editor can, so AppKit shows its scroll bar and the column is centred in what is left. Obsidian moves the same way.
+- The Window menu names a note's window with its word count in parentheses: AppKit adds the window's subtitle there, as it does for Mail's.
+- A window with the sidebar shown is at least 900 points wide (260 for the sidebar and 640 for the toolbar's controls),, and the search field folds to a button first.

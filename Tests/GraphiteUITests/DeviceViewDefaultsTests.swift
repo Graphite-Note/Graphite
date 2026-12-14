@@ -7,8 +7,8 @@
  *              where its text can be read, and a finger that draws on a phone.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 14/12/2026
  */
 
 import XCTest
@@ -44,11 +44,13 @@ final class DeviceViewDefaultsTests: XCTestCase {
         XCTAssertFalse(PropertiesPanel.startsFoldedWhileEditing(on: .mac))
     }
 
-    /// The iPad's tree, title and tab ended every note's name in `.md`.
-    func testNotesAreListedWithoutTheirExtensionOnThePhoneAndTheIPadUntilSettingsSaysOtherwise() {
-        XCTAssertFalse(GraphitePreferences.showsFileExtensionsByDefault(on: .phone))
-        XCTAssertFalse(GraphitePreferences.showsFileExtensionsByDefault(on: .pad))
-        XCTAssertTrue(GraphitePreferences.showsFileExtensionsByDefault(on: .mac))
+    /// The iPad's tree, title and tab ended every note's name in `.md`, and the Mac's tree did too, where Obsidian and Notes
+    /// list notes by name.
+    func testNotesAreListedWithoutTheirExtensionOnEveryDeviceUntilSettingsSaysOtherwise() {
+        XCTAssertFalse(GraphitePreferences.showsFileExtensionsByDefault)
+        let defaults = UserDefaults(suiteName: "DeviceViewDefaultsTests.extensions")!
+        defaults.removePersistentDomain(forName: "DeviceViewDefaultsTests.extensions")
+        XCTAssertFalse(GraphitePreferences(defaults: defaults).showsFileExtensions)
     }
 
     /// The phone opens a large board where its cards draw their text, never below the scale that draws them as shapes.
