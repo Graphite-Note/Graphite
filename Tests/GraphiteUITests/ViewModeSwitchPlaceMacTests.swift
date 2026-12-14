@@ -8,7 +8,7 @@
  *              are read before and after each switch, in every direction.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 14/12/2026
  */
 
@@ -89,16 +89,12 @@ final class ViewModeSwitchPlaceMacTests: XCTestCase {
             // table, a callout and code as blocks of their own size, and keeps the text after them still.
             let drawnOtherwise = ViewModeSwitchDemoVault.markersOutsideParagraphs
                 .union(from == .reading || mode == .reading ? ViewModeSwitchDemoVault.markersInCode : [])
-            let shownLines = before.filter { marker, y in y >= readTop && !drawnOtherwise.contains(marker) }
-                .sorted { first, second in first.value < second.value }
-            guard let firstShown = shownLines.first else {
+            let shownMarkers = before.filter { marker, y in y >= readTop && !drawnOtherwise.contains(marker) }
+            let linesRead = Self.markersOfLinesRead(shownMarkers, readTop: readTop)
+            guard !linesRead.isEmpty else {
                 XCTFail("No line read at the top in \(from)", file: file, line: line)
                 return
             }
-            // A line the top edge cuts by a few points is the line read for the views (NoteViewSwitchPlacement.isRead), which
-            // keep it still, and the line below it then moves by the views' different spacing. For the test, whose place
-            // for it is read off the letters that show, it is the line read or the one below it: one of the two stays.
-            let linesRead = firstShown.value < readTop + Self.cutLineMargin ? Array(shownLines.prefix(2)) : [firstShown]
             window.session.viewMode = mode
             // The first frames the switch draws, then the view settled: half a second without work on the main thread.
             var samples: [(moment: String, positions: [String: CGFloat])] = []
@@ -113,6 +109,37 @@ final class ViewModeSwitchPlaceMacTests: XCTestCase {
                 XCTFail(failures.joined(separator: ", or "), file: file, line: line)
             }
         }
+    }
+
+    /// A marker of each line the test takes as the line read at the top, `readTop`, from the markers shown below it by
+    /// the y of their line's middle: the first line, and with it the line below when the top edge cuts the first by a few
+    /// points. The views take a line cut that much as read or not (NoteViewSwitchPlacement.isRead) and keep it or the
+    /// next line still, the other moving by the views' different spacing; the test, whose place for the cut line is read
+    /// off the letters that show, checks that one of the two stays. A line holds several markers on one row (K148g and
+    /// K148z): the line below is the first marker on another row, not the second marker.
+    static func markersOfLinesRead(_ shownMarkers: [String: CGFloat], readTop: CGFloat) -> [(marker: String, y: CGFloat)] {
+        let markers: [(marker: String, y: CGFloat)] = shownMarkers.map { marker, y in (marker: marker, y: y) }
+        let sorted = markers.sorted { (first: (marker: String, y: CGFloat), second: (marker: String, y: CGFloat)) -> Bool in
+            first.y == second.y ? first.marker < second.marker : first.y < second.y
+        }
+        guard let first = sorted.first else { return [] }
+        guard first.y < readTop + cutLineMargin, let lineBelow = sorted.first(where: { marker in marker.y > first.y + allowedMovePoints }) else {
+            return [first]
+        }
+        return [first, lineBelow]
+    }
+
+    func testTheLineBelowACutLineIsTheNextRowNotTheNextMarkerOnTheSameRow() {
+        let readTop: CGFloat = 52
+        let cutLine = readTop + 5
+        let shown: [String: CGFloat] = ["K148g": cutLine, "K148z": cutLine, "K149": cutLine + 53, "K151": cutLine + 285]
+        XCTAssertEqual(Self.markersOfLinesRead(shown, readTop: readTop).map(\.marker), ["K148g", "K149"])
+        // A line well below the top edge is the line read alone.
+        let wellBelow = shown.mapValues { y in y + 2 * Self.cutLineMargin }
+        XCTAssertEqual(Self.markersOfLinesRead(wellBelow, readTop: readTop).map(\.marker), ["K148g"])
+        // A cut line alone on screen is checked alone.
+        XCTAssertEqual(Self.markersOfLinesRead(["K148z": cutLine], readTop: readTop).map(\.marker), ["K148z"])
+        XCTAssertTrue(Self.markersOfLinesRead([:], readTop: readTop).isEmpty)
     }
 
     /// Why `marker`, at `yBefore` before the switch, did not stay through it, nil when it stayed: shown where it was once

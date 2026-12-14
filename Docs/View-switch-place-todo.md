@@ -34,6 +34,7 @@ Decisions:
 - One run is kept still, the first one read below the top edge. The views space paragraphs differently (Source shows the blank lines, the reading view its margins), so lines further down can stand a few points from where they were. Making every line stay would mean the views drawing the same spacing.
 - A run of which less than 14 points shows under the top edge, or a single line more than a third of which is above it, is not the line read: the next one is kept.
 - Text is kept rather than a picture, a formula or a table, which Source draws as its source and the reading view a few points smaller.
+- The Mac test takes a line cut by the top edge and the line below it as the line read, one of which must stay. The line below is the next row of text, not the next token: a paragraph's last line holds several (K148g and K148z), and taking two tokens of one row failed `testTextAroundACalloutAndCodeAtTheTopStaysThrough` every run from 2026-12-14, while the view kept K149, the line below, within 3 points (`ViewModeSwitchPlaceMacTests.markersOfLinesRead`).
 
 ## 2. Check on a real iPad and iPhone
 
