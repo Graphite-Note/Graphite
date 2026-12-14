@@ -23,6 +23,8 @@ struct MarkdownPaneNoteState {
     var showsCamera = false
     var showsDocumentScanner = false
     var showsLinkPicker = false
+    /// The list Insert › Base… opens over the note (`BaseEmbedPicker`).
+    var showsBaseEmbedPicker = false
     /// The Icon… sheet, with the note's icon when it opened.
     var iconPickerRequest: NoteIconPickerRequest?
     /// The picker a cover is being chosen in: Photos, Files or the vault.

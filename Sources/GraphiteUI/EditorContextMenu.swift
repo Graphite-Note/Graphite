@@ -51,6 +51,8 @@ struct EditorContextMenuActions {
     var addIcon: (() -> Void)?
     /// Opens a picture picker for the cover above the note's title; nil as `addIcon` is.
     var addCover: ((NoteCoverSource) -> Void)?
+    /// Opens the list of the vault's bases and their views, whose choice writes an embed of it into the note (Insert › Base…).
+    var chooseBaseEmbed: (() -> Void)?
 }
 
 /// One entry of the editor's context menu, described apart from the platform's menu classes
@@ -263,7 +265,8 @@ enum EditorContextMenuContent {
             .action("Tag", "number") { actions.run(.insertTag) },
         ]
         + (actions.offersBase
-           ? [EditorContextMenuEntry.action(NoteAddMenuEntry.base.insertMenuTitle, "tablecells.badge.ellipsis") { actions.insertBlock(baseBlock) }] : [])
+           ? [EditorContextMenuEntry.action(NoteAddMenuEntry.base.insertMenuTitle, "tablecells.badge.ellipsis") { actions.chooseBaseEmbed?() },
+              EditorContextMenuEntry.action(NoteAddMenuEntry.newInlineBaseTitle, "tablecells.badge.plus") { actions.insertBlock(baseBlock) }] : [])
         var attachmentEntries: [EditorContextMenuEntry] = [
             .action(NoteAddMenuEntry.linkToNote.insertMenuTitle, "link") { actions.linkToNote() },
             .action("Embed", "rectangle.on.rectangle") { actions.insertBlock(embedBlock) },

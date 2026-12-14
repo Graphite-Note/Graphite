@@ -163,6 +163,7 @@ struct CompletionProvider {
             return await tagItems(query: query, replacementRange: replacementRange)
         case .link(let query):
             if let blockQuery = query.blockQuery { return await blockItems(query: query, blockQuery: blockQuery) }
+            if let headingQuery = query.headingQuery, Self.namesABase(query.notePart) { return await baseViewItems(query: query, viewQuery: headingQuery) }
             if let headingQuery = query.headingQuery { return await headingItems(query: query, headingQuery: headingQuery) }
             return await fileItems(query: query)
         case .propertyName(let query, _, let writtenNames):

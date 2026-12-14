@@ -61,6 +61,9 @@ enum NoteAddMenuEntry: CaseIterable, Equatable {
         return [fromOutside, writtenIn].filter { section in !section.isEmpty }
     }
 
+    /// The Insert menu's item that writes a new base into the note as a ```base block, which Base… no longer does.
+    static let newInlineBaseTitle = "New Inline Base"
+
     /// The item of the note's Insert menu that does what this entry does: the phone's `/` list shows this entry, first, in its
     /// place. On a phone the item is named as the Add menu names it, so one action has one name wherever the person meets it
     /// (the Add menu said Photos, Files and Drawing where Insert said Photo Library…, Attachment… and Draw: the iPhone review
@@ -79,7 +82,7 @@ enum NoteAddMenuEntry: CaseIterable, Equatable {
         case .files: "Attachment…"
         case .linkToNote: "Link to Note…"
         case .table: "Table"
-        case .base: "Base"
+        case .base: "Base…"
         case .drawing: "Draw"
         }
     }

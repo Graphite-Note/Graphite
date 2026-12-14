@@ -659,13 +659,19 @@ struct BaseToolbar: View {
     var noteActions: BaseToolbarNoteActions? = nil
     @Environment(\.communityPluginCodeBlocks) private var pluginHost
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.baseEmbedViewChoice) private var embedViewChoice
     let openBase: (VaultPath, String?) -> Void
     let editView: () -> Void
     let deleteView: () -> Void
 
     var body: some View {
         HStack(spacing: 12) {
-            if model.views.count > 1 && !isLockedToNamedView {
+            if let embedViewChoice, isEmbedded, model.views.count > 1 {
+                BaseEmbedViewChoiceMenu(model: model, choice: embedViewChoice) { viewTitle(showsChevron: true) }
+                    .fixedSize(horizontal: horizontalSizeClass != .compact, vertical: true)
+                    .layoutPriority(-1)
+                    .accessibilityLabel("View: \(model.selectedView?.name ?? "")")
+            } else if model.views.count > 1 && !isLockedToNamedView {
                 Menu {
                     ForEach(Array(model.views.enumerated()), id: \.element.id) { viewIndex, view in
                         Button {
@@ -726,6 +732,9 @@ struct BaseToolbar: View {
     private var viewOptions: some View {
         Menu {
             Button("Edit View…", systemImage: "slider.horizontal.3", action: editView)
+            if let embedViewChoice, isEmbedded {
+                Menu("Show in This Note", systemImage: "checklist") { BaseEmbedViewChoiceItems(model: model, choice: embedViewChoice) }
+            }
             BaseNoteMenuEntries(model: model, actions: noteActions)
             if model.sortOverride != nil {
                 Button("Save Sort to View", systemImage: "arrow.up.arrow.down") { Task { await model.saveSortToView() } }

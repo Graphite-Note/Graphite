@@ -113,7 +113,7 @@ final class SlashCommandEditRecorder {
                 recordedEdit = MarkdownSession.menuBlockEdit(block, in: noteState.text, after: NSMaxRange(noteState.selection))
             },
             colors: nil, insertColor: menuActions.insertColor, linkToNote: menuActions.linkToNote, template: menuActions.template,
-            offersBase: menuActions.offersBase)
+            offersBase: menuActions.offersBase, chooseBaseEmbed: menuActions.chooseBaseEmbed)
     }
 
     /// Runs a menu item on `text` with the cursor at `cursor`, and returns the edit it asked

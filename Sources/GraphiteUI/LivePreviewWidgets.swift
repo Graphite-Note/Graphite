@@ -269,6 +269,15 @@ struct LivePreviewWidgetView: View {
         } }
     }
 
+    /// Writes the view an embedded base's menu chose into this embed's link (`BaseEmbedViewEditing`), as one edit of the note.
+    private func chooseBaseView(of embed: EmbedReference) -> ((String) -> Void)? {
+        sourceEditing.map { sourceEditing in { viewName in
+            sourceEditing.replaceSource(ObjectIdentifier(LivePreviewEmbedView.self)) { source in
+                BaseEmbedViewEditing.settingView(viewName, ofEmbedOf: embed.target, in: source)
+            }
+        } }
+    }
+
     /// A callout drawn as a box, its body's tables edited in place.
     @ViewBuilder private var calloutContent: some View {
         if let located = parsedSource.calloutBlock(from: block.markdown), case .callout(let type, let title, let folding, let bodyBlocks) = located.block {
@@ -351,7 +360,8 @@ struct LivePreviewWidgetView: View {
             if let video = WebVideo(embed: embed) {
                 WebVideoCard(video: video, writtenTitle: embed.label, revealSource: revealSource)
             } else {
-                LivePreviewEmbedView(embed: embed, environment: environment, revealSource: revealSource, resizeImage: resizeImage(of: embed))
+                LivePreviewEmbedView(embed: embed, environment: environment, revealSource: revealSource, resizeImage: resizeImage(of: embed),
+                                     chooseBaseView: chooseBaseView(of: embed))
             }
         case .imageLine(let pieces):
             LivePreviewImageLineView(pieces: pieces, environment: environment, revealSource: revealSource,
@@ -629,6 +639,8 @@ struct LivePreviewEmbedView: View {
     /// Writes a width dragged at an image's corner into the embed; nil leaves images as
     /// they are, as in an embedded note.
     var resizeImage: ((Int) -> Void)? = nil
+    /// Writes the view chosen from an embedded base's menu into the embed's link; nil where the link cannot be rewritten.
+    var chooseBaseView: ((String) -> Void)? = nil
     @Environment(\.displayScale) private var displayScale
     @State private var resolution: EmbedResolution = .loading
     /// The `resolutionKey` of the last completed lookup. A lookup's own result changes the
@@ -708,6 +720,7 @@ struct LivePreviewEmbedView: View {
             case .file(let path) where DocumentKind(path: path) == .base:
                 BaseFileEmbedView(path: path, viewName: embed.target.split(separator: "#", maxSplits: 1).dropFirst().first.map(String.init),
                                   context: environment.baseContext, openWithoutContext: environment.open)
+                    .environment(\.baseEmbedViewChoice, chooseBaseView.map(BaseEmbedViewChoice.init))
             case .file(let path) where SettingsDevice.current == .phone && DocumentKind(path: path) == .other:
                 DocumentCard(path: path, location: try? path.url(in: environment.root)) { environment.open(path) } // No location: no size shown.
             case .file(let path):

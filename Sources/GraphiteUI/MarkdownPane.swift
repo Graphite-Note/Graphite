@@ -226,6 +226,8 @@ struct MarkdownPane: View {
         }
         .modifier(attachmentImport)
         .sheet(isPresented: $noteState.showsLinkPicker) { LinkPicker(workspace: workspace, notePath: session.path) { link in session.insert(link) } }
+        .modifier(BaseEmbedPickerPresentation(isPresented: $noteState.showsBaseEmbedPicker,
+                                              source: workspace.baseEmbedPickerSource(notePath: session.path), session: session))
         .modifier(NoteIconPickerPresentation(request: $noteState.iconPickerRequest, setIcon: session.setIcon,
                                              choosePicture: noteAdditions?.chooseIconPicture) { error in workspace.errorMessage.report(error) })
         .modifier(notebookInsertion)
@@ -532,7 +534,8 @@ struct MarkdownPane: View {
             template: openTemplatePicker,
             offersBase: preferences.isEnabled(.bases),
             pickOtherColor: preferences.isEnabled(.colors) ? { pickOtherTextColor() } : nil,
-            addToFavorites: { [preferences] hex in preferences.colorPalette = FavoriteColorEditing.adding(hex: hex, to: preferences.colorPalette) })
+            addToFavorites: { [preferences] hex in preferences.colorPalette = FavoriteColorEditing.adding(hex: hex, to: preferences.colorPalette) },
+            chooseBaseEmbed: { noteState.showsBaseEmbedPicker = true })
         // Insert › Icon… and Cover, on every device: the Mac had no way to add either but typing their properties.
         let pageLook = noteAdditions
         actions.addIcon = pageLook?.addEmoji

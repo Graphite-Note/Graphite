@@ -2,8 +2,8 @@
  * File: InsertBaseTests.swift
  * ---------------------------
  * Layer: Tests
- * Description: Inserting a base into the current note: the command, the Insert menu's entry, the block it writes, and
- *              turning a base block into a base file's embed.
+ * Description: Inserting a base into the current note: the command, the Insert menu's entries (Base… picks a base's view,
+ *              New Inline Base writes a block), the block it writes, and turning a base block into a base file's embed.
  *
  * Authors: Bahey Shalash
  * Version: 0.1
@@ -16,9 +16,17 @@ import GraphiteCore
 
 @MainActor
 final class InsertBaseTests: XCTestCase {
-    private func actions(offersBase: Bool, inserted: @escaping (String) -> Void = { _ in }) -> EditorContextMenuActions {
+    private func actions(offersBase: Bool, inserted: @escaping (String) -> Void = { _ in },
+                         chooseBaseEmbed: (() -> Void)? = nil) -> EditorContextMenuActions {
         EditorContextMenuActions(run: { _ in }, noteState: { ("" as NSString, NSRange()) }, apply: { _ in }, insertBlock: inserted, colors: nil,
-                                 insertColor: { _, _ in }, linkToNote: {}, template: nil, offersBase: offersBase)
+                                 insertColor: { _, _ in }, linkToNote: {}, template: nil, offersBase: offersBase, chooseBaseEmbed: chooseBaseEmbed)
+    }
+
+    private func entry(titled title: String, in entries: [EditorContextMenuEntry]) throws -> EditorContextMenuEntry {
+        try XCTUnwrap(entries.flatMap { entry -> [EditorContextMenuEntry] in
+            if case .group(let inner) = entry.content { return inner }
+            return [entry]
+        }.first { entry in entry.title == title }, title)
     }
 
     private func titles(of entries: [EditorContextMenuEntry]) -> [String] {
@@ -30,22 +38,37 @@ final class InsertBaseTests: XCTestCase {
         }
     }
 
-    func testTheInsertMenuListsBaseAndWritesTheBlock() throws {
+    func testInsertBaseOpensThePickerOfTheVaultsBasesAndWritesNothingItself() throws {
+        var inserted: [String] = []
+        var pickerOpened = 0
+        let entries = EditorContextMenuContent.insertMenuEntries(actions: actions(offersBase: true, inserted: { inserted.append($0) },
+                                                                                   chooseBaseEmbed: { pickerOpened += 1 }), editorActions: EditorActions())
+        XCTAssertTrue(titles(of: entries).contains("Base…"))
+        XCTAssertFalse(titles(of: entries).contains("Base"), "The inline base has its own item.")
+        guard case .action(_, let perform) = try entry(titled: "Base…", in: entries).content else { return XCTFail("Base… is an action") }
+        perform()
+        XCTAssertEqual(pickerOpened, 1)
+        XCTAssertEqual(inserted, [])
+    }
+
+    func testNewInlineBaseWritesTheBlockThatBaseUsedToWrite() throws {
         var inserted: [String] = []
         let entries = EditorContextMenuContent.insertMenuEntries(actions: actions(offersBase: true) { inserted.append($0) }, editorActions: EditorActions())
-        XCTAssertTrue(titles(of: entries).contains("Base"))
-        let base = try XCTUnwrap(entries.flatMap { entry -> [EditorContextMenuEntry] in
-            if case .group(let inner) = entry.content { return inner }
-            return [entry]
-        }.first { entry in entry.title == "Base" })
-        guard case .action(_, let perform) = base.content else { return XCTFail("Base is an action") }
+        guard case .action(_, let perform) = try entry(titled: "New Inline Base", in: entries).content else { return XCTFail("New Inline Base is an action") }
         perform()
         XCTAssertEqual(inserted, [EditorContextMenuContent.baseBlock])
     }
 
+    func testThePhonesSlashListStillLeavesOutTheBaseItsAddMenuHas() {
+        XCTAssertTrue(NoteAddMenuEntry.insertMenuTitlesReplacedOnThePhone.contains("Base…"))
+        XCTAssertTrue(NoteAddMenuEntry.insertMenuTitlesReplacedOnThePhone.contains("Base"))
+        XCTAssertFalse(NoteAddMenuEntry.insertMenuTitlesReplacedOnThePhone.contains("New Inline Base"))
+    }
+
     func testWithoutTheBasesFeatureInsertDoesNotListIt() {
         let entries = EditorContextMenuContent.insertMenuEntries(actions: actions(offersBase: false), editorActions: EditorActions())
-        XCTAssertFalse(titles(of: entries).contains("Base"))
+        XCTAssertFalse(titles(of: entries).contains("Base…"))
+        XCTAssertFalse(titles(of: entries).contains("New Inline Base"))
     }
 
     func testTheBlockIsABaseObsidianReadsAndALoneTableOfEveryNote() throws {
