@@ -5,8 +5,8 @@
  * Description: The sheet that lists a note's saved snapshots, to read, restore or copy.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 01/11/2026
+ * Version: 0.5
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -102,7 +102,7 @@ struct FileRecoverySheet: View {
                     }
                 }
             }
-            .searchable(text: $query, prompt: "Find a note")
+            .sheetSearchable(text: $query, prompt: "Find a note")
             .navigationTitle("File Recovery")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)

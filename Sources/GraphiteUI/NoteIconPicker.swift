@@ -7,8 +7,8 @@
  *              Photos, Files or the vault, and Remove Icon, laid out as the folder popover is.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -93,22 +93,7 @@ struct NoteIconPicker: View {
     }
 
     private var searchField: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Search Icons", text: $searchText)
-                .textFieldStyle(.plain)
-                .autocorrectionDisabled()
-            if !searchText.isEmpty {
-                Button("Clear", systemImage: "xmark.circle.fill") { searchText = "" }
-                    .labelStyle(.iconOnly)
-                    .foregroundStyle(.secondary)
-                    .buttonStyle(.plain)
-                    .help("Clear")
-            }
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+        SheetSearchField(prompt: "Search Icons", text: $searchText)
     }
 
     /// Every group under its title, or the symbols whose names match the search in one grid.

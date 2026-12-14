@@ -5,8 +5,8 @@
  * Description: The sheet that picks a picture from the vault.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 11/12/2026
+ * Version: 0.4
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -70,7 +70,7 @@ struct VaultPicturePicker: View {
                     }
                 }
             }
-            .searchable(text: $query, prompt: "Find a picture in the vault")
+            .sheetSearchable(text: $query, prompt: "Find a picture in the vault")
             .navigationTitle("Picture from Vault")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)

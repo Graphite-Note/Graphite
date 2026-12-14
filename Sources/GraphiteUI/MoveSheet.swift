@@ -7,8 +7,8 @@
  *              folder it makes. A tap on a folder moves at once.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/12/2026
+ * Version: 0.2
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -66,7 +66,7 @@ struct MoveSheet: View {
                 }
             }
             .overlay { placeholder(showingMatches: matches) }
-            .searchable(text: $query, prompt: "Find a folder")
+            .sheetSearchable(text: $query, prompt: "Find a folder")
             .navigationTitle(title)
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)

@@ -10,6 +10,7 @@
 - Fixed [Mac]: Opening the inspector at the top of a note no longer scrolls the reading view past the note's title.
 - Changed [Mac, iPad, iPhone]: A base's table fills its width, shows each file's kind as a symbol and its name without extension. On the Mac its rows are shorter with lighter lines, as in Obsidian.
 - Fixed [Mac]: Opening a note no longer shows the previous note's word count for a moment.
+- Fixed [Mac]: Searching in the Move, File Recovery and From Vault sheets no longer fills the window's Search Notes field.
 
 ### 2026-12-14 21:35
 
