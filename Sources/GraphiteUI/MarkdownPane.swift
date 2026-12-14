@@ -392,6 +392,9 @@ struct MarkdownPane: View {
         }
         #endif
         actions.beginEditing = { [workspace, tabID] in workspace.activateTab(tabID) }
+        if SettingsDevice.current == .mac, preferences.isEnabled(.properties) {
+            actions.addProperty = { [workspace, session] in session.beginAddingProperty(editingMode: workspace.defaultEditingMode) }
+        }
         actions.quickFontSize = quickFontSizeAdjustment
         let pluginHost = workspace.communityPlugins
         if pluginHost.isRuntimeRunning && (pluginHost.hasEditorSuggestions || pluginHost.hasEditorChangeListeners) {
@@ -465,7 +468,8 @@ struct MarkdownPane: View {
     /// What decides whether, and with what, this pane gives the menu bar its Format and Insert menus.
     private var editorMenuRegistrationKey: EditorMenuRegistrationKey {
         EditorMenuRegistrationKey(isEditingInFocusedSide: isFocused && isEditing, session: ObjectIdentifier(session),
-                                  colors: preferences.isEnabled(.colors) ? preferences.colorPalette : nil, offersTemplates: showTemplatePicker != nil)
+                                  colors: preferences.isEnabled(.colors) ? preferences.colorPalette : nil, offersTemplates: showTemplatePicker != nil,
+                                  offersProperties: SettingsDevice.current == .mac && preferences.isEnabled(.properties))
     }
 
     /// The menu bar's Format and Insert menus follow the note being edited in the focused side. They
@@ -844,8 +848,8 @@ struct MarkdownPane: View {
         if workspace.readAloud != nil { readAloudMenu }
         viewChoices
         // The phone's first level: the name field of a new property, with the keyboard (Obsidian's "Add file property").
-        if isCompactWidth, preferences.isEnabled(.properties) {
-            Button("Add Property", menuSymbol: "list.bullet.rectangle") { session.beginAddingProperty(editingMode: workspace.defaultEditingMode) }
+        if isCompactWidth || SettingsDevice.current == .mac, preferences.isEnabled(.properties) {
+            Button("Add Property…", menuSymbol: "list.bullet.rectangle") { session.beginAddingProperty(editingMode: workspace.defaultEditingMode) }
         }
         #if canImport(UIKit)
         if usesPhoneNoteBar {

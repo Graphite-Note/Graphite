@@ -100,4 +100,5 @@ struct EditorMenuRegistrationKey: Equatable {
     var session: ObjectIdentifier
     var colors: [PaletteColor]?
     var offersTemplates: Bool
+    var offersProperties = false
 }

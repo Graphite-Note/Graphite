@@ -95,6 +95,9 @@ struct EditorActions {
     var offersBase = false
     /// Opens the template list for this note; nil while Templates is off.
     var insertTemplate: (() -> Void)?
+    /// Starts a new property's name on the note (Add Property… of the Mac's Insert menu, and the row under the note's title
+    /// in Live Preview); nil while Properties is off and on the devices whose note has its own control.
+    var addProperty: (() -> Void)?
     /// Opens the window's command palette, for the iPhone keyboard bar's Commands button; nil where no palette is offered.
     var openCommandPalette: (() -> Void)?
     /// The vault's palette for the iPhone's Aa panel's text colour, as the editor's Color menu offers it; nil while the

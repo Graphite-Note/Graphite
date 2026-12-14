@@ -40,7 +40,7 @@ extension MarkdownMacTextView {
     /// Lays out the cover and icon above the title, then the title, and insets the text below both.
     func layOutInlineTitle() {
         let titleTop = placePageHeader(defaultTop: Self.topInset)
-        guard let inlineTitleLabel else { return setTopInset(titleTop) }
+        guard let inlineTitleLabel else { return setTopInset(titleTop + layOutAddPropertyRow(top: titleTop)) }
         guard frame.width > 0 else { return }
         let padding = textContainer?.lineFragmentPadding ?? 0
         let width = max(frame.width - 2 * textContainerInset.width - 2 * padding + 2 * Self.inlineTitleTextInset, 1)
@@ -53,7 +53,8 @@ extension MarkdownMacTextView {
             measuredInlineTitle = (width, height)
         }
         inlineTitleLabel.frame = NSRect(x: textContainerInset.width + padding - Self.inlineTitleTextInset, y: titleTop, width: width, height: height)
-        setTopInset(titleTop + height + Self.inlineTitleSpacing)
+        let roomBelowTitle = titleTop + height
+        setTopInset(roomBelowTitle + layOutAddPropertyRow(top: roomBelowTitle) + Self.inlineTitleSpacing)
     }
 
     /// AppKit's inset is the same above and below the text, so a title leaves more room below too.

@@ -285,6 +285,7 @@ enum EditorContextMenuContent {
             attachmentEntries.append(.action(NoteAddMenuEntry.drawing.insertMenuTitle, "pencil.tip.crop.circle.badge.plus") { draw() })
         }
         if let template = actions.template { attachmentEntries.append(.action("Template…", "doc.on.doc") { template() }) }
+        if let addProperty = editorActions.addProperty { attachmentEntries.append(.action("Add Property…", "list.bullet.rectangle") { addProperty() }) }
         return [.group(blockEntries), .group(attachmentEntries)] + pageLookEntries(actions: actions)
     }
 

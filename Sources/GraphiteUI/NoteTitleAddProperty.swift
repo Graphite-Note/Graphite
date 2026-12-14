@@ -18,10 +18,21 @@ import GraphiteCore
 /// the cursor leaves the note's start.
 struct NoteTitleAddProperty: View {
     let session: MarkdownSession
-    let actions: NoteAdditionActions
+    /// Starts the new property's name field (`NoteAdditionActions.addDetails`, or the Mac's `EditorActions.addProperty`).
+    let addProperty: () -> Void
+    /// The Mac offers it under every title that has no Properties panel; the phone only under a new note's title.
+    let isOfferedUnderEveryTitle: Bool
     /// Tells the text view how much room the button takes under the title, zero while it is hidden.
     let reportHeight: (CGFloat) -> Void
     @State private var hasInvited = false
+
+    init(session: MarkdownSession, addProperty: @escaping () -> Void, isOfferedUnderEveryTitle: Bool = false,
+         reportHeight: @escaping (CGFloat) -> Void) {
+        self.session = session
+        self.addProperty = addProperty
+        self.isOfferedUnderEveryTitle = isOfferedUnderEveryTitle
+        self.reportHeight = reportHeight
+    }
 
     /// The button's touch area, Apple's minimum, and the Mac's control size on the Mac.
     static let buttonHeight: CGFloat = GraphiteChrome.minimumTarget
@@ -31,13 +42,13 @@ struct NoteTitleAddProperty: View {
 
     var body: some View {
         let hasFrontmatter = NoteTitleAddPropertyOffer.hasFrontmatter(session.text)
-        let invites = !hasFrontmatter && (hasInvited
+        let invites = !hasFrontmatter && (hasInvited || isOfferedUnderEveryTitle
             || NoteTitleAddPropertyOffer.isOffered(noteText: session.text, selection: session.selection, isTyping: session.isTyping))
         // A view of no height stays while the button is hidden, so its height is reported as zero.
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(height: 0)
             if invites {
-                Button(action: actions.addDetails) {
+                Button(action: addProperty) {
                     Label("Add Property", systemImage: "plus")
                         .font(.subheadline)
                         .foregroundStyle(GraphiteChrome.explanatoryText)
@@ -79,7 +90,7 @@ final class NoteTitleAddPropertyHost: UIHostingController<NoteTitleAddProperty> 
     }
 
     private static func rootView(session: MarkdownSession, actions: NoteAdditionActions, textView: MarkdownTextView) -> NoteTitleAddProperty {
-        NoteTitleAddProperty(session: session, actions: actions) { [weak textView] height in textView?.titleAccessoryHeight = height }
+        NoteTitleAddProperty(session: session, addProperty: actions.addDetails) { [weak textView] height in textView?.titleAccessoryHeight = height }
     }
 }
 #endif

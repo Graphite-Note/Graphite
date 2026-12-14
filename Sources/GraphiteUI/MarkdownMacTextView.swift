@@ -334,6 +334,9 @@ final class MarkdownMacTextView: NSTextView {
     /// The label's measured height, by the width it was measured at: the view's frame changes
     /// with every line typed, and only a new width or title measures it again.
     var measuredInlineTitle: (width: CGFloat, height: CGFloat)?
+    /// The "+ Add Property" row under the title (MarkdownMacTextViewAddPropertyRow.swift) and the height it reports.
+    var addPropertyRowHost: NSHostingView<NoteTitleAddProperty>?
+    var addPropertyRowHeight: CGFloat = 0 { didSet { if addPropertyRowHeight != oldValue { layOutInlineTitle() } } }
 
     // MARK: Plugins' menu items and paste
 
