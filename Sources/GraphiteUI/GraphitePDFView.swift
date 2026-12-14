@@ -71,6 +71,8 @@ struct GraphitePDFView: UIViewRepresentable {
             session.pdfView = keptView
             return keptView
         }
+        // Before any tile is drawn: PDFKit stops the app letting go of a tile it got no surface for (HUNT-414).
+        PDFTileSurfaceReleaseGuard.install()
         let view = GraphitePDFDisplayView()
         view.contentChangeCount = { [weak session] in session?.changeVersion ?? 0 }
         view.displayMode = .singlePageContinuous
@@ -176,6 +178,8 @@ struct GraphitePDFView: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> PDFView {
+        // Before any tile is drawn: PDFKit stops the app letting go of a tile it got no surface for (HUNT-414).
+        PDFTileSurfaceReleaseGuard.install()
         let view = GraphiteMacPDFView()
         view.contentChangeCount = { [weak session] in session?.changeVersion ?? 0 }
         view.documentUndoManager = session.undoManager

@@ -4,6 +4,14 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-14.
 
+## A PDF page tile without a surface no longer stops the app: 2026-12-14
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-414 (section 19, issue #366). A tester's iPad stopped reading a 60 MB notebook (TestFlight crash feedback, build 20261211.2312) in PDFKit: a page tile whose IOSurface the system did not give was released with `CFRelease(NULL)`. `PDFTileSurfaceReleaseGuard` checks before PDFKit's `-[PDFTileSurface releaseSurface]` on the iPad and the Mac and leaves a tile with nothing to release alone.
+
+- **Package tests, passing on the Mac:** `PDFTileSurfaceReleaseGuardTests` (4), on the Mac's own PDFKit, which has the iPad's class and fields.
+- **Reproduced and checked** on an iPad Pro 13-inch (M5) simulator, iOS 27.2, with a made-up 60 MB notebook and lldb making one tile surface in three fail: main 95487984 stopped at the first scroll with the tester's stack; with the fix, 11 of 33 surfaces refused while scrolling and pinching and no stop. A refused tile shows the page's lower-resolution picture until the next zoom.
+- **Not checked:** a physical iPad short of memory, and Graphite's own memory on a large notebook over hours, which may be why the tester's iPad had no surface to give.
+
 ## Renaming in iCloud Drive without one download after another: 2026-12-14
 
 [Rename-speed-todo.md](Rename-speed-todo.md) section 3 (issue #418). In a vault in iCloud Drive whose notes were evicted, renaming a folder of 107 notes took 93 to 100 s (each note downloaded by its read, one after another) and renaming any note 2 to 3 s (the file provider asked about each of 1,900 notes in the cloud). A move now asks for all the notes it reads at once (`VaultFileOperations.requestDownloads`), counts a note the index found in the cloud with one `lstat`, and flushes the drive's cache once after its link updates (`VaultStore.saveTogether`): 3.7 to 4.5 s, 28 ms, and 0.58 s instead of 1.6 to 1.8 s for 200 linking notes on this Mac's disk.
