@@ -5,7 +5,7 @@
  * Description: Moves and renames that keep links working: plans the link changes, moves, then writes them.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
+ * Version: 0.9
  * Date: 14/12/2026
  */
 
@@ -104,7 +104,7 @@ public struct VaultFileOperations: Sendable {
     /// Above this many moved files the bytes of unread notes are not searched for their names,
     /// and those notes are reported as not checked.
     static let maximumNamesSearchedInUnreadNotes = 100
-    private static let byteOrderMark = Data([0xEF, 0xBB, 0xBF])
+    static let byteOrderMark = Data([0xEF, 0xBB, 0xBF])
     /// Whether a file is in the cloud and not on this device, and asking for it.
     private let cloudFileStatus: CloudFileStatus
 
@@ -138,82 +138,28 @@ public struct VaultFileOperations: Sendable {
         sources.formUnion(unreadNotes.mayLink)
         // Only a file whose own name changes alters how many files share a name: files
         // carried along by a folder move keep theirs.
-        let renamedFiles = moves.filter { previousPath, newPath in previousPath.name != newPath.name }
-        let canonicalRootPath = try? store.root.resourceValues(forKeys: [.canonicalPathKey]).canonicalPath
+        let canonicalRootPath = try? store.root.resourceValues(forKeys: [.canonicalPathKey]).canonicalPath // Unknown: spellings are kept.
         let movedFileNames = MovedFileNames(moving: moves.keys, foldedAliases: try await index.foldedAliases(ofAnyOf: Set(moves.keys)))
-        var nameCounts: [String: Int] = [:]
-        var updates: [LinkUpdate] = []
-        var notesNotUpdated: [VaultPath: LinkUpdateFailure] = [:]
+        var planning = MovePlanning(moves: moves, renamedFiles: moves.filter { previousPath, newPath in previousPath.name != newPath.name },
+                                    canonicalRootPath: canonicalRootPath, movedFileNames: movedFileNames)
         let notesRead = sources.sorted().filter(Self.holdsLinks)
         requestDownloads(of: notesRead)
-        for source in notesRead {
-            let newSource = moves[source] ?? source
-            let snapshot: FileSnapshot
-            switch await readForRewriting(source) {
-            case .read(let readSnapshot): snapshot = readSnapshot
-            case .gone: continue
-            case .notRead(let failure):
-                notesNotUpdated[newSource] = failure
-                continue
-            }
-            guard let text = String(data: snapshot.data, encoding: .utf8) else {
-                notesNotUpdated[newSource] = .notText
-                continue
-            }
-            let context = LinkRewritingContext(source: source, newSource: newSource, moves: moves, renamedFiles: renamedFiles,
-                                               canonicalRootPath: canonicalRootPath, movedFileNames: movedFileNames)
-            if DocumentKind(path: source) == .canvas {
-                switch try await canvasUpdate(of: snapshot, context: context, nameCounts: &nameCounts) {
-                case .unchanged: break
-                case .failed(let failure): notesNotUpdated[newSource] = failure
-                case .rewritten(let updatedText, let changedLinkCount):
-                    updates.append(LinkUpdate(path: newSource, revision: snapshot.revision, updatedText: updatedText, changedLinkCount: changedLinkCount))
-                }
-                continue
-            }
-            switch try await rewritingLinks(in: text, context: context, nameCounts: &nameCounts) {
-            case .unchanged: break
-            case .failed(let failure): notesNotUpdated[newSource] = failure
-            case .rewritten(let rewrittenText, let changedLinkCount):
-                // Decoding drops a UTF-8 byte order mark; it is written back so the rest of the
-                // file keeps its bytes (a Windows editor may rely on it).
-                let hasDroppedByteOrderMark = snapshot.data.starts(with: Self.byteOrderMark) && !text.hasPrefix("\u{FEFF}")
-                let updatedText = (hasDroppedByteOrderMark ? "\u{FEFF}" : "") + rewrittenText
-                updates.append(LinkUpdate(path: newSource, revision: snapshot.revision, updatedText: updatedText, changedLinkCount: changedLinkCount))
-            }
+        for groupStart in stride(from: 0, to: notesRead.count, by: Self.notesReadTogether) {
+            try await planUpdates(of: Array(notesRead[groupStart..<min(groupStart + Self.notesReadTogether, notesRead.count)]), planning: &planning)
         }
-        return LinkUpdatePlan(moves: moves, updates: updates, notesNotUpdated: notesNotUpdated,
+        return LinkUpdatePlan(moves: moves, updates: planning.updates, notesNotUpdated: planning.notesNotUpdated,
                               notesNotChecked: unreadNotes.notChecked.map { note in moves[note] ?? note }.sorted())
-    }
-
-    private enum ReadForRewriting {
-        case read(FileSnapshot)
-        /// The index still lists a note that is gone; it has no links to update.
-        case gone
-        case notRead(LinkUpdateFailure)
-    }
-
-    /// A file whose links a move may rewrite, read whole, or why it is not.
-    private func readForRewriting(_ source: VaultPath) async -> ReadForRewriting {
-        do {
-            return .read(try await store.read(source, maximumBytes: Self.maximumRewrittenNoteBytes))
-        } catch GraphiteError.oversized {
-            return .notRead(.tooLarge)
-        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
-            return .gone
-        } catch {
-            return .notRead(.unreadable(error.localizedDescription))
-        }
     }
 
     /// Asks the file provider for every note among `notes` still in the cloud, all at once, before
     /// they are read one by one: a coordinated read of such a note downloads it and waits, so a
     /// folder of 107 notes in iCloud Drive took 93 s to plan, one download after another. A note
     /// whose download cannot be asked for is downloaded by its read, as before.
+    /// A note is looked at with one system call at its path under the vault's folder; only a
+    /// placeholder's path is resolved link by link before it is asked for.
     private func requestDownloads(of notes: [VaultPath]) {
-        for note in notes {
-            guard let location = try? note.url(in: store.root), // A path outside the vault is refused by its read, which reports it.
-                  cloudFileStatus.isDatalessPlaceholder(location) else { continue }
+        for note in notes where cloudFileStatus.isDatalessPlaceholder(store.root.appendingPathComponent(note.rawValue, isDirectory: false)) {
+            guard let location = try? note.url(in: store.root) else { continue } // A path outside the vault is refused by its read, which reports it.
             cloudFileStatus.requestDownload(location)
         }
     }
@@ -271,7 +217,7 @@ public struct VaultFileOperations: Sendable {
     }
 
     /// What decides how the links written in one file change.
-    private struct LinkRewritingContext {
+    struct LinkRewritingContext {
         /// The file the links are written in, before and after the move.
         let source: VaultPath
         let newSource: VaultPath
@@ -287,15 +233,15 @@ public struct VaultFileOperations: Sendable {
         }
     }
 
-    private enum LinkRewrite {
+    enum LinkRewrite {
         case unchanged
         case rewritten(text: String, changedLinkCount: Int)
         case failed(LinkUpdateFailure)
     }
 
     /// Markdown with its links to moved files rewritten: a note's text, or a text card's.
-    private func rewritingLinks(in text: String, context: LinkRewritingContext, nameCounts: inout [String: Int]) async throws -> LinkRewrite {
-        let links = try NoteLinkScanner.links(in: text)
+    func rewritingLinks(in text: String, links: [NoteLink], context: LinkRewritingContext, resolvedTargets: [LinkResolutionKey: VaultPath?],
+                                nameCounts: inout [String: Int]) async throws -> LinkRewrite {
         let noteText = text as NSString
         // A link whose range does not hold that link means the scan misread the note's
         // layout, and other links may be missing too; nothing in it is rewritten.
@@ -303,8 +249,14 @@ public struct VaultFileOperations: Sendable {
         var replacements: [(range: NSRange, text: String)] = []
         for link in links {
             let writtenPath = LinkRewriter.writtenPath(of: link)
-            guard !writtenPath.isEmpty, URL(string: writtenPath)?.scheme == nil, context.mustResolve(link),
-                  let previousTarget = try await resolvedTarget(of: link, from: context.source, canonicalRootPath: context.canonicalRootPath) else { continue }
+            guard Self.mayNeedRewriting(link, context: context) else { continue }
+            let previousTarget: VaultPath?
+            if let key = LinkResolutionKey(link, from: context.source), let resolvedEarlier = resolvedTargets[key] {
+                previousTarget = resolvedEarlier
+            } else {
+                previousTarget = try await resolvedTarget(of: link, from: context.source, canonicalRootPath: context.canonicalRootPath)
+            }
+            guard let previousTarget else { continue }
             let target = context.moves[previousTarget] ?? previousTarget
             guard target != previousTarget || context.newSource != context.source else { continue }
             let isNameUnique = try await nameCount(of: target.name, renamedFiles: context.renamedFiles, cache: &nameCounts) == 1
@@ -332,7 +284,7 @@ public struct VaultFileOperations: Sendable {
     /// following the moved files. A file card names its file by the whole path, so it
     /// changes exactly when that file moves. Only those values are rewritten; the rest of
     /// the canvas keeps its bytes.
-    private func canvasUpdate(of snapshot: FileSnapshot, context: LinkRewritingContext, nameCounts: inout [String: Int]) async throws -> LinkRewrite {
+    func canvasUpdate(of snapshot: FileSnapshot, context: LinkRewritingContext, nameCounts: inout [String: Int]) async throws -> LinkRewrite {
         // A canvas that cannot be read is left alone rather than guessed at.
         guard let canvas = try? CanvasFile(data: snapshot.data) else { return .failed(.linksNotLocated) }
         var replacements: [(source: CanvasLinkSource, newValue: String)] = []
@@ -345,7 +297,8 @@ public struct VaultFileOperations: Sendable {
                 replacements.append((linkSource, target.rawValue))
                 changedLinkCount += 1
             case .text:
-                switch try await rewritingLinks(in: linkSource.value, context: context, nameCounts: &nameCounts) {
+                switch try await rewritingLinks(in: linkSource.value, links: try NoteLinkScanner.links(in: linkSource.value), context: context,
+                                                resolvedTargets: [:], nameCounts: &nameCounts) {
                 case .unchanged: continue
                 case .failed(let failure): return .failed(failure)
                 case .rewritten(let text, let changedCount):
@@ -454,14 +407,27 @@ public struct VaultFileOperations: Sendable {
         return linkText.last == first
     }
 
+    /// Whether `link` is a path a move may change: written, not a web address, and in a file that
+    /// moves or naming a moved file.
+    static func mayNeedRewriting(_ link: NoteLink, context: LinkRewritingContext) -> Bool {
+        let writtenPath = LinkRewriter.writtenPath(of: link)
+        return !writtenPath.isEmpty && URL(string: writtenPath)?.scheme == nil && context.mustResolve(link)
+    }
+
     /// The file a link reaches before anything moves, by the rules every resolver follows.
     private func resolvedTarget(of link: NoteLink, from source: VaultPath, canonicalRootPath: String?) async throws -> VaultPath? {
+        if let fileOnDisk = try await fileNamedDirectly(by: link, from: source, canonicalRootPath: canonicalRootPath) { return fileOnDisk }
+        return try await index.resolve(link.target, from: source, isWiki: link.isWiki).first
+    }
+
+    /// The file on disk a link names by its path, from the vault's root or beside the note.
+    func fileNamedDirectly(by link: NoteLink, from source: VaultPath, canonicalRootPath: String?) async throws -> VaultPath? {
         for candidate in WikiLinkResolver.directCandidates(target: link.target, source: source, isWiki: link.isWiki) {
             // A file: a folder named as the link, beside the note, took the link's place,
             // and the link to the note being renamed was neither rewritten nor reported.
             if try await store.regularFileExists(candidate) { return storedSpelling(of: candidate, canonicalRootPath: canonicalRootPath) }
         }
-        return try await index.resolve(link.target, from: source, isWiki: link.isWiki).first
+        return nil
     }
 
     /// `candidate` spelled as the file system stores it. A case-insensitive volume (the
@@ -533,6 +499,15 @@ extension VaultIndex {
                                                       arguments: StatementArguments(group)))
             }
             return aliases
+        }
+    }
+
+    /// The file each link means from its note, as `resolve` chooses it, all in one read; nil
+    /// where no file answers. In the order of `links`.
+    nonisolated func resolveFirst(_ links: [(target: String, source: VaultPath, isWiki: Bool)]) async throws -> [VaultPath?] {
+        guard !links.isEmpty else { return [] }
+        return try await readOnAReader { database in
+            try links.map { link in try Self.resolvedPaths(link.target, from: link.source, isWiki: link.isWiki, in: database).first }
         }
     }
 

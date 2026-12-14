@@ -3,11 +3,12 @@
  * ---------------------------
  * Layer: Index
  * Description: How the index reads its database: the actor through the writer's connection, which only it uses,
- *              and every other read on a reader at user-initiated priority at least, so no read waits on a slower one.
+ *              and every other read on a reader at user-initiated priority at least, so no read waits on a slower one;
+ *              and the path lookups that run once per link, each prepared once per connection.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/11/2026
+ * Version: 0.2
+ * Date: 14/12/2026
  */
 
 import GRDB
@@ -44,5 +45,14 @@ extension VaultIndex {
         let databasePool = databasePool
         let reading = Task(priority: max(Task.currentPriority, Self.readerPriority)) { try await databasePool.read(lookup) }
         return try await withTaskCancellationHandler { try await reading.value } onCancel: { reading.cancel() }
+    }
+}
+
+extension Database {
+    /// The paths a one-column query finds, its statement prepared once per connection and kept:
+    /// preparing the statements of link resolution again for every link was most of the time a
+    /// rename's plan spent resolving 900 links.
+    func cachedPaths(_ sql: String, arguments: StatementArguments) throws -> [String] {
+        try String.fetchAll(cachedStatement(sql: sql), arguments: arguments)
     }
 }

@@ -496,8 +496,8 @@ public actor VaultIndex {
             // Paths match case-insensitively, through the indexed folded key. Files whose
             // names differ only by case (possible on case-sensitive volumes) prefer the
             // exact spelling, and are otherwise returned together.
-            let paths = try String.fetchAll(database, sql: "SELECT path FROM files WHERE folded_path = ? ORDER BY path LIMIT 50",
-                                            arguments: [foldedKey(candidate.rawValue)])
+            let paths = try database.cachedPaths("SELECT path FROM files WHERE folded_path = ? ORDER BY path LIMIT 50",
+                                                 arguments: [foldedKey(candidate.rawValue)])
             guard !paths.isEmpty else { continue }
             let candidateKey = WikiLinkResolver.comparisonKey(candidate.rawValue)
             if let exactPath = paths.first(where: { path in WikiLinkResolver.comparisonKey(path) == candidateKey }) { return [try VaultPath(exactPath)] }
@@ -513,18 +513,18 @@ public actor VaultIndex {
                 let pathSuffix = foldedKey(fileName.hasPrefix("/") ? String(fileName.drop { character in character == "/" }) : fileName)
                 if fileName.hasPrefix("/") {
                     // From the root only: as a suffix it also matched `Other/Folder/Note.md`.
-                    paths = try String.fetchAll(database, sql: "SELECT path FROM files WHERE folded_path = ? ORDER BY path", arguments: [pathSuffix])
+                    paths = try database.cachedPaths("SELECT path FROM files WHERE folded_path = ? ORDER BY path", arguments: [pathSuffix])
                 } else {
-                    paths = try String.fetchAll(database, sql: "SELECT path FROM files WHERE folded_path = ? OR folded_path LIKE ? ESCAPE '\\' ORDER BY path",
-                                                arguments: [pathSuffix, "%/" + escapedForLike(pathSuffix)])
+                    paths = try database.cachedPaths("SELECT path FROM files WHERE folded_path = ? OR folded_path LIKE ? ESCAPE '\\' ORDER BY path",
+                                                     arguments: [pathSuffix, "%/" + escapedForLike(pathSuffix)])
                 }
             } else {
                 // Every file of the name is read, with no limit: the closest may sort last by path.
-                let namedPaths = try String.fetchAll(database, sql: "SELECT path FROM files WHERE folded_name = ?", arguments: [foldedKey(fileName)])
+                let namedPaths = try database.cachedPaths("SELECT path FROM files WHERE folded_name = ?", arguments: [foldedKey(fileName)])
                 // Aliases are Obsidian's Wikilink names; a Markdown link names a file. A file's
                 // own name goes before another note's alias.
                 let aliasPaths = isWiki
-                    ? try String.fetchAll(database, sql: "SELECT path FROM aliases WHERE folded_alias = ?", arguments: [foldedKey(part)]) : []
+                    ? try database.cachedPaths("SELECT path FROM aliases WHERE folded_alias = ?", arguments: [foldedKey(part)]) : []
                 let namedResolution = WikiLinkResolver.closestFirst(namedPaths, toNoteAt: source)
                 paths = namedResolution + WikiLinkResolver.closestFirst(aliasPaths.filter { path in !namedPaths.contains(path) }, toNoteAt: source)
                 if !paths.isEmpty { return try paths.map(VaultPath.init) }

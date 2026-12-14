@@ -9,7 +9,7 @@
  *              without building every marker again.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 14/12/2026
  */
 
@@ -134,7 +134,8 @@ final class UiMapPinsTests: XCTestCase {
         coordinator.mapView(mapView, annotationView: markerView, didChange: .starting, fromOldState: .none)
         note.coordinate = CLLocationCoordinate2D(latitude: 46.2044, longitude: 6.1432)
         coordinator.mapView(mapView, annotationView: markerView, didChange: .ending, fromOldState: .dragging)
-        try await waitUntil("Lausanne's place is written") { try self.text(at: "Lausanne.md") != self.lausanne }
+        // The Undo offer comes once the save returns, a moment after the file changes.
+        try await waitUntil("Lausanne's place is written and its undo offered") { try self.text(at: "Lausanne.md") != self.lausanne && undo.offer != nil }
         XCTAssertEqual(opened.paths, [], "A drag moves the marker; it does not open the note.")
         let movedText = try text(at: "Lausanne.md")
         XCTAssertTrue(movedText.contains("46.2044"), movedText)

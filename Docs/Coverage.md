@@ -4,6 +4,14 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-14.
 
+## A folder's rename planned 3 to 5 times faster: 2026-12-14
+
+[Rename-speed-todo.md](Rename-speed-todo.md) section 3 (issue #418). Planning the rename of a folder of 107 notes with about 430 notes linking in took 1.06 to 1.26 s with the index idle, a folder of 1,070 notes 8.5 to 14.5 s: each linking note read under its own file coordination, each link resolved by its own index read with statements prepared again. The plan now reads its notes 100 at a time under one coordination, resolves each group's links in one read and once per folder, checks a candidate path link by link only when something is at it, and the index keeps its resolution statements prepared: 0.37 to 0.46 s and 2.3 to 2.45 s.
+
+- **Package tests, passing on the Mac:** `FolderRenamePlanningTests` (4, one new: 231 notes in three folders planned over three groups), `VaultStoreReadingTogetherTests` (2), and every rename, move, link, resolver and index class (226 tests). `UiMapPinsTests.testDraggingAMarkerMovesTheNotesPlaceWithoutOpeningItAndUndoPutsItBack` failed now and then, looking for the Undo offer before the save that makes it returned; it now waits for both (five runs in a row passing).
+- **Timed** with a package test against a generated vault of 3,210 notes on this Mac's disk; the numbers are in the todo file.
+- **Checked:** the full Mac package suite (6,443 tests; Read Aloud, speech, dictation, audio, voice, recording and media classes left out) with three failures: `OversizedNoteTests.testANoteAtTheLimitStillOpensInTheEditor` and `PixelEraserPassTests`' timing passed when run again; `ViewModeSwitchPlaceMacTests.testTextAroundACalloutAndCodeAtTheTopStaysThrough` fails every run on this Mac, on main without this change as well. Also: rules, sizes, test registration, and the iOS simulator and hosted-test build.
+
 ## A PDF page tile without a surface no longer stops the app: 2026-12-14
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-414 (section 19, issue #366). A tester's iPad stopped reading a 60 MB notebook (TestFlight crash feedback, build 20261211.2312) in PDFKit: a page tile whose IOSurface the system did not give was released with `CFRelease(NULL)`. `PDFTileSurfaceReleaseGuard` checks before PDFKit's `-[PDFTileSurface releaseSurface]` on the iPad and the Mac and leaves a tile with nothing to release alone.

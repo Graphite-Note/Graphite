@@ -6,7 +6,7 @@
  *              files are in VaultStoreObsidianSettings.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.15
+ * Version: 0.16
  * Date: 14/12/2026
  */
 
@@ -124,6 +124,20 @@ public actor VaultStore {
         try writer.read(path.url(in: root), maximumBytes: maximumBytes)
     }
 
+    /// Reads several files under one file coordination (`AtomicFileWriter.readTogether`), in the
+    /// order of `paths`; a path outside the vault fails as `read` fails it.
+    public nonisolated func readTogether(_ paths: [VaultPath], maximumBytes: Int? = nil) async -> [Result<FileSnapshot, any Error>] {
+        let locations = paths.map { path in Result { try path.url(in: root) } }
+        let readings = await writer.readTogether(locations.compactMap { location in try? location.get() }, maximumBytes: maximumBytes) // Failures kept below.
+        var remainingReadings = readings.makeIterator()
+        return locations.map { location in
+            switch location {
+            case .success: remainingReadings.next() ?? .failure(CocoaError(.fileReadUnknown)) // One reading per location read: never left out.
+            case .failure(let error): .failure(error)
+            }
+        }
+    }
+
     public func save(_ data: Data, at path: VaultPath, expecting: WriteExpectation) throws -> FileRevision {
         try writer.write(data, to: path.url(in: root), expecting: expecting)
     }
@@ -155,8 +169,14 @@ public actor VaultStore {
         FileManager.default.fileExists(atPath: try path.url(in: root).path)
     }
 
-    /// Whether a file, not a folder, is at `path`: what a link names.
+    /// Whether a file, not a folder, is at `path`: what a link names. A path nothing is at, the
+    /// system following its links, has no file at it wherever they lead, so only a path where
+    /// something is is resolved link by link (`url(in:)`, which keeps it in the vault): most
+    /// paths a rename's plan asks about are names beside a note that nothing has, and resolving
+    /// each took a third of the plan's time.
     public func regularFileExists(_ path: VaultPath) throws -> Bool {
+        var fileStatus = stat()
+        guard stat(root.appendingPathComponent(path.rawValue, isDirectory: false).path, &fileStatus) == 0 else { return false }
         var isDirectory: ObjCBool = false
         return FileManager.default.fileExists(atPath: try path.url(in: root).path, isDirectory: &isDirectory) && !isDirectory.boolValue
     }

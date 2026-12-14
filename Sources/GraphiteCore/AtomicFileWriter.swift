@@ -7,7 +7,7 @@
  *              and every new name written in Unicode's composed form (NFC).
  *
  * Authors: Bahey Shalash
- * Version: 0.8
+ * Version: 0.9
  * Date: 14/12/2026
  */
 
@@ -112,14 +112,37 @@ public struct AtomicFileWriter: Sendable {
     }
 
     public func read(_ url: URL, maximumBytes: Int? = nil) throws -> FileSnapshot {
-        try readingCoordinated(url) { location in
-            if let maximumBytes {
-                let size = try location.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                guard size <= maximumBytes else { throw GraphiteError.oversized("This file exceeds the current editor's memory budget.") }
+        try readingCoordinated(url) { location in try Self.snapshot(at: location, maximumBytes: maximumBytes) }
+    }
+
+    /// Reads files as `read` does, under one file coordination for all of them: a coordination
+    /// per file took about 0.75 ms, most of the time a rename's plan spent reading 430 notes.
+    /// The results are in the order of `urls`. When the coordination as a whole fails, each file
+    /// is read under its own, so one file's failure costs only that file.
+    public func readTogether(_ urls: [URL], maximumBytes: Int? = nil) async -> [Result<FileSnapshot, any Error>] {
+        guard !urls.isEmpty else { return [] }
+        let intents = urls.map { url in NSFileAccessIntent.readingIntent(with: url, options: []) }
+        let queue = OperationQueue()
+        queue.qualityOfService = .userInitiated
+        let coordinatedReadings: [Result<FileSnapshot, any Error>]? = await withCheckedContinuation { continuation in
+            makeCoordinator().coordinate(with: intents, queue: queue) { coordinationError in
+                guard coordinationError == nil else { continuation.resume(returning: nil); return }
+                // Each file is read through its intent's URL, which follows a move reported during coordination.
+                continuation.resume(returning: intents.map { intent in Result { try Self.snapshot(at: intent.url, maximumBytes: maximumBytes) } })
             }
-            let data = try Data(contentsOf: location)
-            return FileSnapshot(data: data, revision: FileRevision.of(data))
         }
+        if let coordinatedReadings { return coordinatedReadings }
+        return urls.map { url in Result { try read(url, maximumBytes: maximumBytes) } }
+    }
+
+    /// The file at `location`, already coordinated, refused when it is larger than `maximumBytes`.
+    private static func snapshot(at location: URL, maximumBytes: Int?) throws -> FileSnapshot {
+        if let maximumBytes {
+            let size = try location.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard size <= maximumBytes else { throw GraphiteError.oversized("This file exceeds the current editor's memory budget.") }
+        }
+        let data = try Data(contentsOf: location)
+        return FileSnapshot(data: data, revision: FileRevision.of(data))
     }
 
     /// Runs `body` on `url` under a coordinated read.

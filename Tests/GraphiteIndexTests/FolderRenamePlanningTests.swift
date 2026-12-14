@@ -3,10 +3,11 @@
  * -------------------------------------
  * Layer: Tests
  * Description: Planning a folder's rename reads the notes linking into it together and resolves only the links that
- *              may reach a moved file, and still rewrites every kind of link to the folder's files.
+ *              may reach a moved file, and still rewrites every kind of link to the folder's files, also when the
+ *              notes are read and their links resolved in several groups.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 14/12/2026
  */
 
@@ -54,6 +55,30 @@ final class FolderRenamePlanningTests: XCTestCase {
 
     private var folderFiles: Set<VaultPath> {
         get throws { Set(try ["Course/Week 1.md", "Course/Week 2.md", "Course/diagram.png", "Course/Sub/Deep.md"].map { path in try VaultPath(path) }) }
+    }
+
+    /// The notes are read in groups of `notesReadTogether` and each group's links resolved in one index read, once per
+    /// folder: every note of every group is rewritten as it would be alone, whatever its folder.
+    func testNotesPlannedInSeveralGroupsAreEachRewrittenAsAlone() async throws {
+        let noteCount = VaultFileOperations.notesReadTogether * 2 + 31
+        var expectedTexts: [String: String] = [:]
+        for number in 0..<noteCount {
+            let folder = ["Folder", "Other", "Deeper/Still"][number % 3]
+            let upward = folder == "Deeper/Still" ? "../../" : "../"
+            let path = "\(folder)/Linker \(number).md"
+            let location = vault.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: location.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("[[/Course/Week 1]] [w](\(upward)Course/Week%201.md) [[Week 2]] [[Elsewhere]]\n".utf8).write(to: location)
+            expectedTexts[path] = "[[/Lectures/Week 1]] [w](\(upward)Lectures/Week%201.md) [[Week 2]] [[Elsewhere]]\n"
+        }
+        _ = try await index.reconcile(root: vault)
+
+        let plan = try await operations.linkUpdates(forMoving: try VaultPath("Course"), to: try VaultPath("Lectures"))
+
+        XCTAssertEqual(plan.notesNotUpdated, [:])
+        let updatedTexts = Dictionary(uniqueKeysWithValues: plan.updates.map { update in (update.path.rawValue, update.updatedText) })
+        for (path, expectedText) in expectedTexts { XCTAssertEqual(updatedTexts[path], expectedText, path) }
+        XCTAssertEqual(updatedTexts["By root path.md"], "[[/Lectures/Week 1]]\n", "The notes from before are rewritten too.")
     }
 
     func testTheNotesLinkingToAFoldersFilesReadTogetherAreThoseEachFileFindsAlone() async throws {
