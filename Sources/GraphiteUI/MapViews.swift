@@ -2,11 +2,13 @@
  * File: MapViews.swift
  * --------------------
  * Layer: UI
- * Description: The open note and the notes it links to, or that link to it, on a map in the right
+ * Description: The open note and the notes it links to, or that link to it, on a map in the right sidebar, and the
+ *              vault's map of every placed note: its new-note pin, Pick on Map for a note, Show on Map, and a marker
+ *              dragged to another place with Undo.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.11
- * Date: 12/12/2026
+ * Version: 0.12
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -132,6 +134,8 @@ struct VaultMapScreen: View {
     @State private var newNotePlace: BaseCoordinate?
     @State private var newNoteCenterRequest = 0
     @State private var placePickerRequest: PlacePickerRequest?
+    /// The last marker dragged to another place, which the map's Undo bar and its window's Undo take back.
+    @State private var pinMoveUndo = FileUndoModel()
 
     private var shownNotes: [PlacedNote]? {
         guard let placedNotes else { return nil }
@@ -168,7 +172,11 @@ struct VaultMapScreen: View {
                 }
             }
         }
-        .task(id: workspace.vaultStructureKey) { placedNotes = await workspace.placedNotes() }
+        .task(id: workspace.vaultStructureKey) {
+            placedNotes = await workspace.placedNotes()
+            placeTheFocusedNoteIfItHasNoPlace()
+        }
+        .onDisappear { workspace.mapFocusPath = nil }
         .modifier(MapNoteIconPicker(request: $iconPickerRequest,
                                     setIcon: { icon, path in Task { await workspace.setIcon(icon, ofNoteAt: path) } },
                                     report: { error in workspace.errorMessage.report(error) }))
@@ -188,10 +196,14 @@ struct VaultMapScreen: View {
                          placeCardPaths = nil
                          newNotePlace = place
                      },
-                     movePin: { path, place in placePickerRequest = PlacePickerRequest(notePath: path, startingPlace: place) })
+                     movePin: { path, place in placePickerRequest = PlacePickerRequest(notePath: path, startingPlace: place) },
+                     focusPath: workspace.mapFocusPath,
+                     dragPin: { path, previousPlace, place in
+                         Task { await workspace.movePlace(ofNoteAt: path, from: previousPlace, to: place, undo: pinMoveUndo) }
+                     })
         .mapLocationRefusalNotice(of: locationControl)
         .overlay(alignment: .top) { if shownNotes.isEmpty, newNotePlace == nil { NotesMapAddPlaceHint() } }
-        .overlay(alignment: .bottomLeading) { if newNotePlace == nil { notesCount(shownNotes.count) } }
+        .overlay(alignment: .bottomLeading) { if newNotePlace == nil, pinMoveUndo.offer == nil { notesCount(shownNotes.count) } }
         .modifier(NotesMapNewNoteCard(place: $newNotePlace, padding: 12) { name, place in
             let failure = await workspace.createNote(named: name, placedAt: place)
             if failure == nil { dismiss() }
@@ -199,6 +211,26 @@ struct VaultMapScreen: View {
         })
         .modifier(NotesMapPlaceCardOverlay(paths: $placeCardPaths, padding: 12, closingWhenChanged: [AnyHashable(searchText)],
                                            open: openFromTheMap))
+        .overlay(alignment: .bottom) { pinMoveUndoBar }
+        .modifier(FileUndoWindowHistory(model: pinMoveUndo) { [workspace, pinMoveUndo] in await workspace.undoLastAction(of: pinMoveUndo) })
+    }
+
+    /// "Moved the pin of …" with Undo, for a few seconds after a marker is dragged, as the file list offers it.
+    @ViewBuilder private var pinMoveUndoBar: some View {
+        if pinMoveUndo.offer != nil {
+            FileUndoBar(model: pinMoveUndo) { Task { await workspace.undoLastAction(of: pinMoveUndo) } }
+                .padding(.vertical, 4)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                .padding(12)
+                .frame(maxWidth: 480)
+        }
+    }
+
+    /// Show on Map for a note with no place opens Pick on Map for it, once.
+    private func placeTheFocusedNoteIfItHasNoPlace() {
+        guard let focusPath = workspace.mapFocusPath, let placedNotes, !placedNotes.contains(where: { note in note.path == focusPath }) else { return }
+        workspace.mapFocusPath = nil
+        placePickerRequest = PlacePickerRequest(notePath: focusPath, startingPlace: nil)
     }
 
     /// Opens a note chosen on the map, or on a place's card, in the window behind the map.

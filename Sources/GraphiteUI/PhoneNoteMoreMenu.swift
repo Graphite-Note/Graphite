@@ -7,8 +7,8 @@
  *              and Settings, and Delete alone at the end.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 11/12/2026
+ * Version: 0.5
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -26,6 +26,8 @@ struct PhoneNoteMenuCommands {
     let foldAll: () -> Void
     let unfoldAll: (() -> Void)?
     let showGraph: (() -> Void)?
+    /// Show on Map; nil where the Map View core plugin is off.
+    let showOnMap: (() -> Void)?
     let rename: () -> Void
     let move: () -> Void
     let makeCopy: () -> Void
@@ -52,6 +54,7 @@ extension WorkspaceModel {
                 NoteLinksInspector.choose(.graph, deviceDefaults: self.deviceDefaults)
                 showLinksSheet()
             } : nil,
+            showOnMap: preferences.isEnabled(.map) ? { self.showOnMap(path) } : nil,
             rename: { if let rename { rename.rename() } else { self.perform(.rename, on: path) } },
             move: { self.perform(.moveTo, on: path) }, makeCopy: { self.perform(.makeCopy, on: path) },
             saveNow: { Task { try? await session.save() } }, // A failed save says so through the session and keeps the text.
@@ -162,7 +165,7 @@ struct PhoneNoteMoreMenu<ReadAloudItems: View>: View {
         }
     }
 
-    /// Folding and the graph, changed rarely on a phone. Narrow and Wide are left out: a phone's screen is narrower than
+    /// Folding, the graph and the note's place on the map, changed rarely on a phone. Narrow and Wide are left out: a phone's screen is narrower than
     /// the narrow page, so they changed nothing there (the iPhone review of 2026-12-02 compared the two pixel by pixel).
     private var viewMenu: some View {
         Menu("View", menuSymbol: "eye") {
@@ -173,6 +176,9 @@ struct PhoneNoteMoreMenu<ReadAloudItems: View>: View {
             }
             if let showGraph = commands.showGraph {
                 Button("Graph", menuSymbol: "point.3.filled.connected.trianglepath.dotted", action: showGraph)
+            }
+            if let showOnMap = commands.showOnMap {
+                Button("Show on Map", menuSymbol: "map", action: showOnMap)
             }
         }
     }

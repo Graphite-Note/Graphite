@@ -2,13 +2,14 @@
  * File: MapPinsHostedTests.swift
  * ------------------------------
  * Layer: Tests
- * Description: Map pins on the iPad (Docs/Map-pins-todo.md sections 1 and 2): the vault's map shown with its hint when no
+ * Description: Map pins on the iPad (Docs/Map-pins-todo.md sections 1 to 3): the vault's map shown with its hint when no
  *              note has a place (seen in its screenshot), a long press installed on the map, the new-note pin dropped at a point away from a
- *              marker with its card, a marker's point keeping the marker's own menu, and Pick on Map's tap installed.
+ *              marker with its card, a marker's point keeping the marker's own menu, a marker lifted and let go elsewhere
+ *              moving its note's place with the Undo bar, and Pick on Map's tap installed.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/12/2026
+ * Version: 0.2
+ * Date: 14/12/2026
  */
 
 #if os(iOS)
@@ -40,8 +41,8 @@ final class MapPinsHostedTests: XCTestCase {
 
         let coordinator = try XCTUnwrap(mapView.delegate as? NotesMapView.Coordinator)
         let point = CGPoint(x: mapView.bounds.midX, y: mapView.bounds.midY)
-        XCTAssertFalse(coordinator.isOnMarker(point, of: mapView))
-        coordinator.dropNewNotePin(at: point, on: mapView)
+        XCTAssertFalse(coordinator.newNotePinController.isOnMarker(point, of: mapView))
+        coordinator.newNotePinController.drop(at: point, on: mapView)
         try await waitUntil("the new-note pin on the map") { mapView.annotations.contains { annotation in annotation is NewNotePinAnnotation } }
         attachScreenshot(of: controller, named: "New-note pin and its card on an empty vault map")
 
@@ -65,10 +66,44 @@ final class MapPinsHostedTests: XCTestCase {
         }
         let markerView = try XCTUnwrap(marker)
         let coordinator = try XCTUnwrap(mapView.delegate as? NotesMapView.Coordinator)
-        XCTAssertTrue(coordinator.isOnMarker(markerView.convert(CGPoint(x: markerView.bounds.midX, y: markerView.bounds.midY), to: mapView), of: mapView),
+        XCTAssertTrue(coordinator.newNotePinController.isOnMarker(markerView.convert(CGPoint(x: markerView.bounds.midX, y: markerView.bounds.midY), to: mapView), of: mapView),
                       "A long press on a marker is the marker's own: \(markerView.frame), hidden \(markerView.isHidden), in \(String(describing: markerView.superview))")
         XCTAssertNotNil(markerView.menuActions?.movePin, "The marker's menu offers Move Pin.")
         XCTAssertTrue(markerView.accessibilityCustomActions?.map(\.name).contains("Move Pin…") == true)
+    }
+
+    func testAMarkerLetGoElsewhereMovesItsNotesPlaceAndOffersUndo() async throws {
+        try PencilBarPlacementHostedTests.setAccessibilityRuntimeEnabled(true) // The Undo bar is found by its button.
+        defer { try? PencilBarPlacementHostedTests.setAccessibilityRuntimeEnabled(false) } // Left on, it slows later tests.
+        let workspace = try await makeWorkspace(files: ["Lausanne.md": "---\ncoordinates: \"46.5197, 6.6323\"\n---\n# Lausanne\n"])
+        let controller = try host(VaultMapScreen(workspace: workspace))
+        let mapView = try await mapView(in: controller)
+        var marker: PlacedNoteMarkerView?
+        try await waitUntil("Lausanne's marker") {
+            marker = mapView.annotations.first { annotation in annotation is PlacedNoteAnnotation }.flatMap { note in mapView.view(for: note) } as? PlacedNoteMarkerView
+            return marker?.window != nil
+        }
+        let markerView = try XCTUnwrap(marker)
+        let dragInteraction = try XCTUnwrap(markerView.interactions.first { interaction in interaction is UIDragInteraction } as? UIDragInteraction)
+        XCTAssertTrue(dragInteraction.isEnabled, "The iPhone turns drags off unless asked.")
+        XCTAssertTrue(mapView.interactions.contains { interaction in interaction is UIDropInteraction })
+        XCTAssertTrue(markerView.interactions.contains { interaction in interaction is UIContextMenuInteraction }, "The marker keeps its menu.")
+
+        let coordinator = try XCTUnwrap(mapView.delegate as? NotesMapView.Coordinator)
+        let path = try VaultPath("Lausanne.md")
+        XCTAssertEqual(coordinator.markerDragging.noteOfMarker(markerView), path)
+        // A real lift needs a finger; the drop is what it ends in.
+        coordinator.markerDragging.drop(path, CGPoint(x: 60, y: mapView.bounds.midY))
+        let root = try XCTUnwrap(workspace.folderAccess?.root)
+        try await waitUntil("the new place is written") {
+            (try? String(contentsOf: root.appendingPathComponent("Lausanne.md"), encoding: .utf8))?.contains("46.5197, 6.6323") == false
+        }
+        try await waitUntil("the Undo bar") {
+            PencilBarPlacementHostedTests.accessibilityElements(in: controller.view).contains { element in
+                element.accessibilityLabel == "Undo" && element.accessibilityTraits.contains(.button)
+            }
+        }
+        attachScreenshot(of: controller, named: "A marker moved, with the Undo bar")
     }
 
     func testThePickersMapTakesATapAndItsPinSetsThePlace() async throws {

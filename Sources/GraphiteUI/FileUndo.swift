@@ -4,13 +4,14 @@
  * Layer: UI
  * Description: What the file list can take back: a deletion (the item comes back from the trash), a move or rename
  *              (the item goes back) and several of these together, the sentence that says it, and the offer, which leaves
- *              after a few seconds or when the list scrolls, as Mail's does. On the iPad the last action is also the
+ *              after a few seconds or when the list scrolls, as Mail's does. The vault's map offers the same Undo for a
+ *              note's marker dragged to another place (the note's place goes back). On the iPad the last action is also the
  *              window's Undo, so Edit > Undo, Command-Z and the three-finger swipe take it back while no note, PDF or
  *              drawing has the keyboard. Deleting asks first only where no Undo is on screen to take it back.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 07/12/2026
+ * Version: 0.5
+ * Date: 14/12/2026
  */
 
 import Foundation
@@ -26,6 +27,8 @@ enum FileUndoAction: Equatable {
     /// Several items were deleted or moved together, as picked in the list; one Undo takes all of them back, the last
     /// first. Oldest first here.
     case batch([FileUndoAction])
+    /// A note's marker was dragged on the vault's map from one place to another (`WorkspaceModel.movePlace`).
+    case placeChange(path: VaultPath, from: BaseCoordinate, to: BaseCoordinate)
 
     /// What the bar says, plainly, as Mail's bar says what was done. A note is named without `.md`, as the list names it.
     var message: String {
@@ -37,6 +40,8 @@ enum FileUndoAction: Equatable {
             return "Moved “\(Self.shownName(of: destination))” to \(Self.folderName(of: destination.parent))"
         case .batch(let actions):
             return Self.message(ofBatch: actions)
+        case .placeChange(let path, _, _):
+            return "Moved the pin of “\(Self.shownName(of: path))”"
         }
     }
 
@@ -52,6 +57,8 @@ enum FileUndoAction: Equatable {
             if actions.allSatisfy(\.isDeletion) { return "Delete \(count) Items" }
             if actions.allSatisfy(\.isMove) { return "Move \(count) Items" }
             return "Change \(count) Items"
+        case .placeChange(let path, _, _):
+            return "Move Pin of “\(Self.shownName(of: path))”"
         }
     }
 

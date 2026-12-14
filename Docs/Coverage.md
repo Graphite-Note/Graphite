@@ -4,6 +4,17 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-14.
 
+## Map pins section 3: search, base maps, Show on Map, marker menu and dragging: 2026-12-14
+
+[Map-pins-todo.md](Map-pins-todo.md) section 3 (issue #406). Pick on Map searches places by name. A base's map, also embedded in a note, makes a note at a held (iOS) or right-clicked (Mac) place with the name card of the vault's map, the place in the property the map reads. Show on Map opens the vault's map centred on a note from its More menu (the iPhone's View menu) and from a place property's button. A marker's menu has Copy Coordinates and Open in Maps. A marker dragged on the vault's map moves its note's place, with Undo, and moves where it is, the camera kept.
+
+- **Package tests, passing on the Mac:** `UiMapPinsTests` (10), `UiMapNoteIconsTests` (10), `UiBasesMapTilesTests` (6), `BaseDocumentModelNewItemTests` (7), `FileUndoOnPadTests` (22).
+- **Full Mac package suite:** 6,403 tests, 33 skipped, 1 failing, `ViewModeSwitchPlaceMacTests.testTextAroundAnEmbeddedNoteAtTheTopStaysThrough`, the order-dependent failure main 8a0149b3 fixes, with this work on main 26a6d53e (Read Aloud, speech, dictation, audio, voice, recording, video, playback, media, neural voice and pronunciation classes left out). On main 8a0149b3, with the search's pause timed by the clock, the map, undo, What's New, rendered block and `ViewModeSwitchPlaceMacTests` classes pass (76 tests).
+- **Hosted tests:** `MapPinsHostedTests` (4, the dragged marker's test waiting for the Undo bar's button) and `MapUserLocationHostedTests` (6) passing on an iPad Pro 11-inch simulator (iOS 27.2).
+- **Checked by hand** on that iPad simulator and an iPhone 17 Pro simulator (iOS 27.2) with a made-up vault of trip notes: a hold on a base map embedded in a note dropping the pin and Create making the named note with its place; Show on Map from the More menu (iPad) and More › View (iPhone); a marker dragged with the camera kept, the Undo bar, and Undo putting the place back (both); search finding Geneva and moving the pin (iPad); Copy Coordinates' text on the pasteboard and Open in Maps showing the note's place in Apple's Maps (iPad).
+- **Not checked by hand:** the Mac app (right-click on a base map, MapKit's marker dragging, search), Show on Map from a property's button, a real device. A hold on a marker then a move toward its open menu chooses a menu entry, as everywhere in iOS; a move away lifts the marker.
+- **Builds and gates:** the Mac package, the iOS simulator and hosted-test builds, every `scripts/check-*.py` and sizes.
+
 ## A plugin's base view in a note opened at launch: 2026-12-14
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-412 (section 19, issue #366). A note open when its window opens, embedding a base of a community plugin's view type, offers to turn plugins on while they are off, instead of saying the type is unsupported: a block's view is drawn again when the window takes the vault's plugins (`LivePreviewWidgetSignature.CommunityPluginsState`).

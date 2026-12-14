@@ -5,8 +5,8 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.88
- * Date: 12/12/2026
+ * Version: 0.89
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -809,6 +809,13 @@ struct MarkdownPane: View {
         }
     }
 
+    /// Show on Map: the vault's map centred on this note, or Pick on Map for it when it has no place.
+    @ViewBuilder private var showOnMapButton: some View {
+        if preferences.isEnabled(.map) {
+            Button("Show on Map", menuSymbol: "map") { workspace.showOnMap(session.path) }
+        }
+    }
+
     @ViewBuilder private var foldingAndSavingButtons: some View {
         Button("Fold All", menuSymbol: "rectangle.compress.vertical") { session.foldAll() }
         Button("Unfold All", menuSymbol: "rectangle.expand.vertical") { session.unfoldAll() }
@@ -863,13 +870,14 @@ struct MarkdownPane: View {
                     // A sheet at this width, not a sidebar: named and drawn as the iPhone's bar shows it.
                     Button("Links and Outline", systemImage: "link") { showsLinksInspector.toggle() }
                     localGraphButton
+                    showOnMapButton
                 }
             }
         }
         // A phone's menu shows about twelve rows before it scrolls, with room left below it (HUNT-277, seen 2026-11-16):
         // there, folding and saving are one row of three.
         if isCompactWidth { ControlGroup { foldingAndSavingButtons } } else { foldingAndSavingButtons }
-        if !isCompactWidth { localGraphButton }
+        if !isCompactWidth { localGraphButton; showOnMapButton }
         // The file's own commands in one submenu: the menu ran to 25 entries, cut off at about 520 points of a
         // phone's screen, and had neither Move nor Delete.
         NoteFileMenu(path: session.path, openingLink: workspace.openingLink(to: session.path), vaultRoot: workspace.folderAccess?.root,

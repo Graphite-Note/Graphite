@@ -2,12 +2,12 @@
  * File: WorkspaceFileUndo.swift
  * -----------------------------
  * Layer: UI
- * Description: Taking back the last deletion, move, rename or batch of them in the file list, deleting at once or asking
- *              first by `FileDeletionPolicy`, and the link a file's menu copies.
+ * Description: Taking back the last deletion, move, rename or batch of them in the file list, and a marker dragged on
+ *              the vault's map, deleting at once or asking first by `FileDeletionPolicy`, and the link a file's menu copies.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 07/12/2026
+ * Version: 0.5
+ * Date: 14/12/2026
  */
 
 import Foundation
@@ -45,10 +45,15 @@ extension WorkspaceModel {
     /// Takes the last deletion, move, rename or batch back, from the bar's Undo or the window's. The bar goes once it is
     /// done; a failure is reported as any file action's is.
     func undoLastFileAction() async {
-        guard let action = fileUndo.lastAction else { return }
-        fileUndo.clear()
-        fileUndo.isUndoing = true
-        defer { fileUndo.isUndoing = false }
+        await undoLastAction(of: fileUndo)
+    }
+
+    /// Takes back the last action `undo` offers, such as the vault map's marker drag (its own `FileUndoModel`).
+    func undoLastAction(of undo: FileUndoModel) async {
+        guard let action = undo.lastAction else { return }
+        undo.clear()
+        undo.isUndoing = true
+        defer { undo.isUndoing = false }
         await reverse(action)
     }
 
@@ -69,6 +74,8 @@ extension WorkspaceModel {
             await move(destination, to: source)
         case .batch(let actions):
             for member in actions.reversed() { await reverse(member) }
+        case .placeChange(let path, let previousPlace, _):
+            await setPlace(previousPlace, ofNoteAt: path)
         }
     }
 

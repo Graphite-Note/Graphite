@@ -2,12 +2,13 @@
  * File: BaseTiledMapView.swift
  * ----------------------------
  * Layer: UI
- * Description: A Bases map drawn over raster tiles in MapKit's map view, and what the MapKit maps share: the map
- *              view that reports its layout, and MapKit's own location control.
+ * Description: A Bases map drawn over raster tiles in MapKit's map view, with New Note Here's pin (a long press or a
+ *              right-click), and what the MapKit maps share: the map view that reports its layout, and MapKit's own
+ *              location control.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 11/12/2026
+ * Version: 0.5
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -275,6 +276,11 @@ struct BaseTiledMapView {
     let deviceLocation: (any DeviceLocation)?
     /// Fetches the tiles.
     var tileSession = BaseMapTileOverlay.tileSession
+    /// The pin a new note starts from, dropped by a long press or a right-click's New Note Here; nil makes no notes.
+    var newNotePin: NotesMapNewNotePin? = nil
+    var accent: Color = .accentColor
+    /// Takes the long presses a note's block hands over for New Note Here (`NewNoteHereOwnsMapPress`).
+    var newNoteDropper: NewNoteHereDropper? = nil
 
     @MainActor
     final class Coordinator: NSObject, MKMapViewDelegate {
@@ -288,6 +294,7 @@ struct BaseTiledMapView {
         var isPositionedByUser = false
         /// Set while the camera is placed from here, so only the person's moves count as theirs.
         var isPlacingCamera = false
+        let newNotePinController = MapNewNotePinController()
 
         init(parent: BaseTiledMapView) { self.parent = parent }
 
@@ -297,6 +304,7 @@ struct BaseTiledMapView {
         }
 
         func mapView(_ mapView: MKMapView, viewFor annotation: any MKAnnotation) -> MKAnnotationView? {
+            if let newNotePin = annotation as? NewNotePinAnnotation { return newNotePinController.pinView(on: mapView, for: newNotePin) }
             guard let marker = annotation as? BaseMapMarkerAnnotation else { return nil }
             let reuseIdentifier = "BaseMapMarker"
             let annotationView = mapView.dequeueReusableAnnotationView(withIdentifier: reuseIdentifier) ?? MKAnnotationView(annotation: marker, reuseIdentifier: reuseIdentifier)
@@ -316,6 +324,11 @@ struct BaseTiledMapView {
             guard let marker = annotationView.annotation as? BaseMapMarkerAnnotation else { return }
             setPin(of: annotationView, for: marker, isSelected: false)
             if marker.stands(for: parent.selectedPath) { parent.selectedPath = nil }
+        }
+
+        func mapView(_ mapView: MKMapView, annotationView view: MKAnnotationView, didChange newState: MKAnnotationView.DragState,
+                     fromOldState oldState: MKAnnotationView.DragState) {
+            newNotePinController.dragStateChanged(of: view, to: newState)
         }
 
         func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) {
@@ -354,6 +367,11 @@ struct BaseTiledMapView {
         mapView.showsScale = true
         #endif
         MapUserTracking.offerControl(on: mapView, isOffered: deviceLocation != nil)
+        coordinator.newNotePinController.addGesture(to: mapView)
+        newNoteDropper?.drop = { [weak mapView, weak coordinator] point in
+            guard let mapView, let controller = coordinator?.newNotePinController, !controller.isOnMarker(point, of: mapView) else { return }
+            controller.drop(at: point, on: mapView)
+        }
         return mapView
     }
 
@@ -396,6 +414,7 @@ struct BaseTiledMapView {
             }
         }
         placeCamera(on: mapView, coordinator: coordinator)
+        coordinator.newNotePinController.show(newNotePin, accent: accent, on: mapView)
     }
 
     /// Places the camera when the configuration changed, or when the layout changed and

@@ -5,11 +5,12 @@
  * Description: Pick on Map after a place property's value in the Properties panel: shown for the properties the vault
  *              places notes by and for any value that reads as a place, it opens the picker and writes the place chosen
  *              in the form the value has. A place property just added opens it at once, as a Select opens its
- *              choices, and a value with no place yet starts on the vault's placed notes.
+ *              choices, and a value with no place yet starts on the vault's placed notes. A value with a place also
+ *              offers Show on Map in the button's menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 12/12/2026
+ * Version: 0.3
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -28,10 +29,27 @@ struct PropertyPlacePickButton: View {
     /// Where the vault's placed notes are, framed when the value holds no place.
     @State private var framedPlaces: [BaseCoordinate] = []
 
+    /// Pick on Map; with a place written, a menu that also offers Show on Map, the tap still picking.
+    @ViewBuilder private var pickButton: some View {
+        if let showOnMap = suggestions?.showOnMap, NotePlaceEditing.isPlace(property.value) {
+            Menu {
+                Button("Pick on Map…", systemImage: "mappin.and.ellipse") { isPicking = true }
+                Button("Show on Map", systemImage: "map", action: showOnMap)
+            } label: {
+                Label("Pick on Map", systemImage: "mappin.and.ellipse")
+            } primaryAction: {
+                isPicking = true
+            }
+            .menuIndicator(.hidden)
+        } else {
+            Button("Pick on Map", systemImage: "mappin.and.ellipse") { isPicking = true }
+        }
+    }
+
     var body: some View {
         Group {
             if isPlaceProperty || isPicking || NotePlaceEditing.isPlace(property.value) {
-                Button("Pick on Map", systemImage: "mappin.and.ellipse") { isPicking = true }
+                pickButton
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
                     .help("Pick on Map")

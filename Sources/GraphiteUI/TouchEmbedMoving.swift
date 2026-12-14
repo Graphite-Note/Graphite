@@ -8,8 +8,8 @@
  *              and letting go moves the embed's line as one edit.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 07/12/2026
+ * Version: 0.5
+ * Date: 14/12/2026
  */
 
 import CoreGraphics
@@ -488,7 +488,11 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
     // MARK: UIDragInteractionDelegate
 
     func dragInteraction(_ interaction: UIDragInteraction, itemsForBeginning session: any UIDragSession) -> [UIDragItem] {
-        guard let view = interaction.view, beginMove(at: session.location(in: view), in: view) else { return [] }
+        guard let view = interaction.view else { return [] }
+        let location = session.location(in: view)
+        // A long press on a base's map drops New Note Here's pin instead of lifting the embed.
+        if RenderedBlockEditSourceMenu.installed(on: view)?.context.takeLongPress?(location) == true { return [] }
+        guard beginMove(at: location, in: view) else { return [] }
         session.localContext = self
         let provider = NSItemProvider()
         provider.registerDataRepresentation(forTypeIdentifier: Self.dragTypeIdentifier, visibility: .ownProcess) { completion in

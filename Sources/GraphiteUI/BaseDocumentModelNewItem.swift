@@ -3,11 +3,12 @@
  * ------------------------------------
  * Layer: UI
  * Description: New in a base view: makes a note in the base's folder with the values the view's filters imply and the
- *              body of the base's template, and opens it.
+ *              body of the base's template, and opens it; on a map, New Note Here adds the place in the property the
+ *              map reads.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 14/12/2026
  */
 
 import Foundation
@@ -21,9 +22,11 @@ extension BaseDocumentModel {
     /// unique in its folder), in the folder and with the properties `BaseNewItemPlanner` and `BaseNewItemNote` decide,
     /// and in a Kanban column with that column's value. Reports a failure in `actionErrorMessage`.
     /// - Parameter groupKey: The Kanban column the note is made in, nil for New in the toolbar.
+    /// - Parameter place: Where New Note Here was asked for on a map, written into the property the map reads.
     /// - Returns: The new note, or nil when none was made.
     @discardableResult
-    func createNewItem(named name: String, inGroup groupKey: BaseCellValue? = nil, services: BaseNoteServices) async -> VaultPath? {
+    func createNewItem(named name: String, inGroup groupKey: BaseCellValue? = nil, placedAt place: BaseCoordinate? = nil,
+                       services: BaseNoteServices) async -> VaultPath? {
         guard let definition, let view = selectedView else { return nil }
         do {
             let request = try await newItemRequest(definition: definition, view: view, groupKey: groupKey, services: services)
@@ -38,14 +41,16 @@ extension BaseDocumentModel {
             let calendar = BaseDateFormatting.displayCalendar
             let plan = request.plan
             let groupProperty = request.groupProperty
+            let placeProperty = place.map { place in Self.placeProperty(place, of: view, declaredTypes: declaredTypes) }
             let noteText = try await Task.detached(priority: .userInitiated) {
                 let linkText: (VaultPath) -> String = { linked in namedLinks[linked] ?? linked.stem }
                 var properties = plan.properties.map { property in
                     NoteProperty(key: property.name, value: BaseNewItemNote.propertyValue(property.value, linkText: linkText, calendar: calendar))
                 }
-                if let groupProperty {
-                    properties.removeAll { property in property.key.caseInsensitiveCompare(groupProperty.key) == .orderedSame }
-                    properties.append(groupProperty)
+                // The group's value, then the place, replace a property of the same name.
+                for added in [groupProperty, placeProperty].compactMap({ property in property }) {
+                    properties.removeAll { property in property.key.caseInsensitiveCompare(added.key) == .orderedSame }
+                    properties.append(added)
                 }
                 return try BaseNewItemNote.text(template: filledTemplate, properties: properties, declaredTypes: declaredTypes)
             }.value
@@ -57,6 +62,23 @@ extension BaseDocumentModel {
             actionErrorMessage.report(error)
             return nil
         }
+    }
+
+    /// New Note Here on a map: makes the note New makes, with the place, and opens it.
+    /// - Returns: Nil, or why the note was not made.
+    func createNote(named name: String, placedAt place: BaseCoordinate, services: BaseNoteServices) async -> String? {
+        actionErrorMessage = nil
+        guard await createNewItem(named: name, placedAt: place, services: services) == nil else { return nil }
+        return actionErrorMessage ?? "The note could not be made."
+    }
+
+    /// The place as the map view reads it: in its `coordinates` property when that is a note property, else in
+    /// `coordinates`, the property the Maps plugin reads by default; a list of two numbers unless the vault types it as text.
+    nonisolated static func placeProperty(_ place: BaseCoordinate, of view: BaseView, declaredTypes: [String: PropertyType]) -> NoteProperty {
+        let name: String
+        if case .note(let propertyName)? = view.map.coordinatesProperty { name = propertyName } else { name = PlacedNote.defaultPropertyNames[0] }
+        let declaredType = declaredTypes.first { entry in entry.key.caseInsensitiveCompare(name) == .orderedSame }?.value
+        return NoteProperty(key: name, value: NotePlaceEditing.value(for: place, replacing: nil, declaredType: declaredType))
     }
 
     /// Whether New can make a note here: a view is shown and the vault offers the services New needs.

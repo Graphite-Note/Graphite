@@ -3,11 +3,11 @@
  * -----------------------------------------
  * Layer: Tests
  * Description: New in a base view, on a vault on disk: the note it makes, its folder, properties and template, a
- *              Kanban column's value, and the failures it reports.
+ *              Kanban column's value, the place New Note Here adds on a map, and the failures it reports.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 14/12/2026
  */
 
 import XCTest
@@ -36,6 +36,11 @@ final class BaseDocumentModelNewItemTests: XCTestCase {
             name: Board
             groupBy:
               property: status
+          - type: map
+            name: Places
+            coordinates: note.location
+          - type: map
+            name: Default places
         """
 
     override func setUp() async throws {
@@ -114,6 +119,24 @@ final class BaseDocumentModelNewItemTests: XCTestCase {
         let created = await model.createNewItem(named: "Card", inGroup: .value(.string("todo")), services: services)
         let path = try XCTUnwrap(created)
         XCTAssertEqual(try properties(at: path.rawValue).first { property in property.key == "status" }?.value, .text("todo"))
+    }
+
+    func testNewNoteHereOnAMapPutsThePlaceInThePropertyTheMapReadsAndOpensTheNote() async throws {
+        let model = try await embeddedModel(viewIndex: 2)
+        let failure = await model.createNote(named: "Field trip", placedAt: try XCTUnwrap(BaseCoordinate(latitude: 30.0444, longitude: 31.2357)), services: services)
+        XCTAssertNil(failure)
+        let path = try VaultPath("Courses/Assignments/Field trip.md")
+        XCTAssertEqual(shownNotes, [path], "The note opens.")
+        XCTAssertEqual(try properties(at: path.rawValue).first { property in property.key == "location" }?.value, .list(["30.0444", "31.2357"]))
+    }
+
+    func testAMapWithoutItsOwnPropertyGetsCoordinatesAndATextTypedPropertyGetsText() throws {
+        let place = try XCTUnwrap(BaseCoordinate(latitude: 46.52, longitude: 6.6323))
+        let definition = try BaseDefinition.parse(Self.assignmentsBase)
+        let defaultPlaces = BaseDocumentModel.placeProperty(place, of: definition.views[3], declaredTypes: [:])
+        XCTAssertEqual(defaultPlaces, NoteProperty(key: "coordinates", value: .list(["46.52", "6.6323"])))
+        let typedAsText = BaseDocumentModel.placeProperty(place, of: definition.views[2], declaredTypes: ["Location": .text])
+        XCTAssertEqual(typedAsText, NoteProperty(key: "location", value: .text("46.52, 6.6323")))
     }
 
     func testAMissingTemplateAndAFolderThatCannotBeMadeAreReportedAndNoNoteIsMade() async throws {

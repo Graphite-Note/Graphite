@@ -2,13 +2,15 @@
  * File: NotesMapView.swift
  * ------------------------
  * Layer: UI
- * Description: Notes on MapKit's map view, each marker drawing its note's icon and offering Open Note and Icon… in its
- *              context menu (and Move Pin), grouped into numbered markers as the map zooms out, with MapKit's own location control
- *              while the device's location is available. Notes at one place open a card that pages through them.
+ * Description: Notes on MapKit's map view, each marker drawing its note's icon and offering Open Note, Icon…, Move Pin…,
+ *              Copy Coordinates and Open in Maps in its context menu, grouped into numbered markers as the map zooms out,
+ *              with MapKit's own location control while the device's location is available. Notes at one place open a
+ *              card that pages through them. A marker can be dragged to another place (MapKit's dragging on the Mac,
+ *              MapMarkerDragging on iOS); Show on Map opens the map centred on one note.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.6
- * Date: 12/12/2026
+ * Version: 0.7
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -44,6 +46,10 @@ struct NotesMapView {
     var newNotePin: NotesMapNewNotePin? = nil
     /// Opens Pick on Map for a note, from its marker's Move Pin; nil offers no Move Pin.
     var movePin: ((VaultPath, BaseCoordinate) -> Void)? = nil
+    /// The note the map first opens centred on (Show on Map) instead of framing every note; Show All frames them all.
+    var focusPath: VaultPath? = nil
+    /// A note's marker was dragged from one place to another; nil keeps the markers where they are.
+    var dragPin: ((_ path: VaultPath, _ from: BaseCoordinate, _ to: BaseCoordinate) -> Void)? = nil
 
     private static let noteReuseIdentifier = "PlacedNote"
     private static let groupReuseIdentifier = "PlacedNoteGroup"
@@ -62,8 +68,14 @@ struct NotesMapView {
         var parent: NotesMapView
         var shownNotes: [PlacedNote] = []
         var placedFitRequest: Int?
-        /// The new-note pin's center request last answered (`NotesMapNewNotePin.centerRequest`).
-        var placedCenterRequest: Int?
+        /// The pin a new note starts from.
+        let newNotePinController = MapNewNotePinController()
+        #if canImport(UIKit)
+        let markerDragging = MapMarkerDragging()
+        #else
+        /// Where the marker being dragged was, which MapKit moves as the mouse does.
+        var dragStartPlace: CLLocationCoordinate2D?
+        #endif
         /// The highlight and accent the markers were last styled for.
         var styledAppearance: (highlightedPath: VaultPath?, accent: Color)?
         /// The notes at each note's place, by file, for the places of more than one note, in the order of their titles.
@@ -87,13 +99,18 @@ struct NotesMapView {
                 groupView.displayPriority = holdsTheHighlightedNote ? .required : .defaultHigh
                 return groupView
             }
-            if let newNotePin = annotation as? NewNotePinAnnotation { return newNotePinView(on: mapView, for: newNotePin) }
+            if let newNotePin = annotation as? NewNotePinAnnotation { return newNotePinController.pinView(on: mapView, for: newNotePin) }
             guard let note = annotation as? PlacedNoteAnnotation else { return nil }
             let noteView = mapView.dequeueReusableAnnotationView(withIdentifier: NotesMapView.noteReuseIdentifier) as? PlacedNoteMarkerView
                 ?? PlacedNoteMarkerView(annotation: note, reuseIdentifier: NotesMapView.noteReuseIdentifier)
             noteView.annotation = note
             noteView.clusteringIdentifier = NotesMapView.clusteringIdentifier
             noteView.titleVisibility = .adaptive
+            #if canImport(UIKit)
+            markerDragging.allowDragging(of: noteView)
+            #else
+            noteView.isDraggable = parent.dragPin != nil
+            #endif
             noteView.menuActions = parent.chooseIcon.map { chooseIcon in
                 PlacedNoteMenuActions(open: { [weak self] path in self?.parent.open(path) }, chooseIcon: chooseIcon, movePin: parent.movePin)
             }
@@ -180,6 +197,23 @@ struct NotesMapView {
 
         /// Gives the markers on the map their notes' new icons, when only icons changed: the notes stay where they
         /// are, grouped as they were, and the camera stays where it is.
+        /// Moves the markers of notes whose place changed, such as a dragged marker's note once its file has the new place
+        /// or that move's Undo, instead of building every marker of the map again for one moved note. Only for the same
+        /// notes in the same order, with no place's group changed; returns false otherwise, and the markers are built again.
+        func moveMarkersInPlace(on mapView: MKMapView, to notes: [PlacedNote], title: (VaultPath) -> String) -> Bool {
+            guard shownNotes.map(\.path) == notes.map(\.path) else { return false }
+            let previousGroups = notesAtPlace
+            groupNotesByPlace(notes, title: title)
+            guard notesAtPlace == previousGroups else { return false }
+            let placesByPath = Dictionary(notes.map { note in (note.path, note.coordinate) }, uniquingKeysWith: { first, _ in first })
+            for case let note as PlacedNoteAnnotation in mapView.annotations {
+                guard let place = placesByPath[note.path], BaseCoordinate(note.coordinate) != place else { continue }
+                note.coordinate = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
+            }
+            updateIcons(on: mapView, to: notes)
+            return true
+        }
+
         func updateIcons(on mapView: MKMapView, to notes: [PlacedNote]) {
             let iconsByPath = Dictionary(notes.map { note in (note.path, note.icon) }, uniquingKeysWith: { first, _ in first })
             for case let note as PlacedNoteAnnotation in mapView.annotations {
@@ -215,7 +249,10 @@ struct NotesMapView {
         mapView.showsScale = true
         #endif
         MapUserTracking.offerControl(on: mapView, isOffered: deviceLocation != nil)
-        context.coordinator.addNewNotePinGesture(to: mapView)
+        context.coordinator.newNotePinController.addGesture(to: mapView)
+        #if canImport(UIKit)
+        coordinator.allowMarkerDrops(on: mapView)
+        #endif
         return mapView
     }
 
@@ -226,13 +263,16 @@ struct NotesMapView {
         if coordinator.shownNotes != notes, PlacedNote.samePlaces(coordinator.shownNotes, notes) {
             coordinator.updateIcons(on: mapView, to: notes)
             coordinator.shownNotes = notes
+        } else if coordinator.shownNotes != notes, coordinator.moveMarkersInPlace(on: mapView, to: notes, title: title) {
+            coordinator.shownNotes = notes
         } else if coordinator.shownNotes != notes {
             mapView.removeAnnotations(MapUserTracking.annotationsBesidesThePerson(on: mapView))
             // Filed by place first: each marker's grouping depends on whether it shares the open note's place.
             coordinator.groupNotesByPlace(notes, title: title)
             mapView.addAnnotations(notes.map { note in PlacedNoteAnnotation(note: note, title: title(note.path)) })
-            // Other notes, such as another note's neighbors or a new filter, are framed again.
-            coordinator.placedFitRequest = nil
+            // Other notes, such as another note's neighbors or a new filter, are framed again; the same notes with places
+            // regrouped keep the camera where the person put it.
+            if Set(coordinator.shownNotes.map(\.path)) != Set(notes.map(\.path)) { coordinator.placedFitRequest = nil }
             coordinator.shownNotes = notes
         }
         // The markers shown are styled again only when what they show changes: each update
@@ -246,7 +286,7 @@ struct NotesMapView {
             }
         }
         placeCamera(on: mapView, coordinator: coordinator)
-        coordinator.showNewNotePin(on: mapView)
+        coordinator.newNotePinController.show(newNotePin, accent: accent, on: mapView)
     }
 
     /// Frames every note once the map has a size, again on each request (Show All, which also
@@ -256,7 +296,12 @@ struct NotesMapView {
         let noteAnnotations = mapView.annotations.filter { annotation in annotation is PlacedNoteAnnotation }
         guard !noteAnnotations.isEmpty else { return }
         MapUserTracking.stopFollowingThePerson(on: mapView)
-        if noteAnnotations.count == 1, let onlyNote = noteAnnotations.first {
+        let focusedNote = coordinator.placedFitRequest == nil
+            ? noteAnnotations.first { annotation in (annotation as? PlacedNoteAnnotation)?.path == focusPath } : nil
+        if let focusedNote {
+            mapView.setRegion(MKCoordinateRegion(center: focusedNote.coordinate, latitudinalMeters: Self.singleNoteSpan,
+                                                 longitudinalMeters: Self.singleNoteSpan), animated: false)
+        } else if noteAnnotations.count == 1, let onlyNote = noteAnnotations.first {
             mapView.setRegion(MKCoordinateRegion(center: onlyNote.coordinate, latitudinalMeters: Self.singleNoteSpan, longitudinalMeters: Self.singleNoteSpan), animated: false)
         } else {
             let notesRectangle = noteAnnotations.reduce(MKMapRect.null) { rectangle, annotation in
@@ -317,7 +362,8 @@ struct PlacedNoteMenuActions {
 /// again for it.
 final class PlacedNoteAnnotation: NSObject, MKAnnotation {
     let path: VaultPath
-    let coordinate: CLLocationCoordinate2D
+    /// Moved by a drag, which the map shows before the note's file has the new place.
+    @objc dynamic var coordinate: CLLocationCoordinate2D
     let title: String?
     var icon: NoteIcon?
 
@@ -364,44 +410,80 @@ final class PlacedNoteMarkerView: MKMarkerAnnotationView {
         movePin(note.path, place)
     }
 
-    #if canImport(UIKit)
-    /// VoiceOver offers the menu's actions on the marker itself.
-    private func describeActionsForAccessibility() {
-        guard let menuActions else { accessibilityCustomActions = nil; return }
-        var actions = [
-            UIAccessibilityCustomAction(name: "Icon…") { [weak self] _ in
-                self?.chooseIcon()
-                return true
-            },
-        ]
+    /// Puts the note's place on the pasteboard as `latitude, longitude`, as a place property writes it as text.
+    func copyCoordinates() {
+        guard let note, let place = BaseCoordinate(note.coordinate) else { return }
+        let text = NotePlaceEditing.text(of: place)
+        #if canImport(UIKit)
+        UIPasteboard.general.string = text
+        #else
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #endif
+    }
+
+    /// Opens Apple's Maps at the note's place, under the note's name.
+    func openInMaps() {
+        guard let note else { return }
+        let mapItem = MKMapItem(location: CLLocation(latitude: note.coordinate.latitude, longitude: note.coordinate.longitude), address: nil)
+        mapItem.name = note.title
+        mapItem.openInMaps()
+    }
+
+    /// One entry of the marker's menu, which the context menu and VoiceOver's actions both list.
+    struct MenuEntry {
+        let title: String
+        let systemImage: String
+        let run: (PlacedNoteMarkerView) -> Void
+    }
+
+    /// The menu's entries, in order; none without menu actions.
+    var menuEntries: [MenuEntry] {
+        guard let menuActions, note != nil else { return [] }
+        var entries = [MenuEntry(title: "Open Note", systemImage: "arrow.up.forward.square") { marker in marker.openNote() },
+                       MenuEntry(title: "Icon…", systemImage: "face.smiling") { marker in marker.chooseIcon() }]
         if menuActions.movePin != nil {
-            actions.append(UIAccessibilityCustomAction(name: "Move Pin…") { [weak self] _ in
-                self?.movePin()
-                return true
-            })
+            entries.append(MenuEntry(title: "Move Pin…", systemImage: "mappin.and.ellipse") { marker in marker.movePin() })
         }
-        accessibilityCustomActions = actions
+        entries.append(MenuEntry(title: "Copy Coordinates", systemImage: "doc.on.doc") { marker in marker.copyCoordinates() })
+        entries.append(MenuEntry(title: "Open in Maps", systemImage: "map") { marker in marker.openInMaps() })
+        return entries
+    }
+
+    #if canImport(UIKit)
+    /// VoiceOver offers the menu's actions on the marker itself, but Open Note, which activating the marker does.
+    private func describeActionsForAccessibility() {
+        let entries = menuEntries.dropFirst()
+        accessibilityCustomActions = entries.isEmpty ? nil : entries.map { entry in
+            UIAccessibilityCustomAction(name: entry.title) { [weak self] _ in
+                guard let self else { return false }
+                entry.run(self)
+                return true
+            }
+        }
     }
     #else
     private func describeActionsForAccessibility() {}
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        guard menuActions != nil, note != nil else { return super.menu(for: event) }
+        let entries = menuEntries
+        guard !entries.isEmpty else { return super.menu(for: event) }
         let menu = NSMenu()
-        var entries = [("Open Note", #selector(openNoteFromMenu(_:))), ("Icon…", #selector(chooseIconFromMenu(_:)))]
-        if menuActions?.movePin != nil { entries.append(("Move Pin…", #selector(movePinFromMenu(_:)))) }
-        for (title, action) in entries {
-            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        for (position, entry) in entries.enumerated() {
+            let item = NSMenuItem(title: entry.title, action: #selector(runMenuEntry(_:)), keyEquivalent: "")
             item.target = self
+            item.tag = position
             menu.addItem(item)
         }
         return menu
     }
 
     // Not named perform(_:), which is NSObject's performSelector: and never reaches a menu's action.
-    @objc private func openNoteFromMenu(_ sender: NSMenuItem) { openNote() }
-    @objc private func chooseIconFromMenu(_ sender: NSMenuItem) { chooseIcon() }
-    @objc private func movePinFromMenu(_ sender: NSMenuItem) { movePin() }
+    @objc private func runMenuEntry(_ sender: NSMenuItem) {
+        let entries = menuEntries
+        guard entries.indices.contains(sender.tag) else { return }
+        entries[sender.tag].run(self)
+    }
     #endif
 }
 
@@ -409,14 +491,12 @@ final class PlacedNoteMarkerView: MKMarkerAnnotationView {
 extension PlacedNoteMarkerView: UIContextMenuInteractionDelegate {
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
                                 configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
-        guard menuActions != nil, note != nil else { return nil }
+        guard !menuEntries.isEmpty else { return nil }
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-            var children = [
-                UIAction(title: "Open Note", image: UIImage(systemName: "arrow.up.forward.square")) { _ in self?.openNote() },
-                UIAction(title: "Icon…", image: UIImage(systemName: "face.smiling")) { _ in self?.chooseIcon() },
-            ]
-            if self?.menuActions?.movePin != nil {
-                children.append(UIAction(title: "Move Pin…", image: UIImage(systemName: "mappin.and.ellipse")) { _ in self?.movePin() })
+            let children = (self?.menuEntries ?? []).map { entry in
+                UIAction(title: entry.title, image: UIImage(systemName: entry.systemImage)) { _ in
+                    if let self { entry.run(self) }
+                }
             }
             return UIMenu(children: children)
         }
@@ -435,15 +515,72 @@ final class NewNotePinAnnotation: NSObject, MKAnnotation {
 }
 
 extension NotesMapView.Coordinator {
-    static let newNotePinReuseIdentifier = "NewNotePin"
+    func mapView(_ mapView: MKMapView, annotationView view: MKAnnotationView, didChange newState: MKAnnotationView.DragState,
+                 fromOldState oldState: MKAnnotationView.DragState) {
+        if newNotePinController.dragStateChanged(of: view, to: newState) { return }
+        #if !canImport(UIKit)
+        guard let note = view.annotation as? PlacedNoteAnnotation else { return }
+        switch newState {
+        case .starting: dragStartPlace = note.coordinate
+        case .ending, .canceling:
+            view.dragState = .none
+            if let dragStartPlace, newState == .ending { markerWasMoved(note, from: dragStartPlace) }
+            dragStartPlace = nil
+        default: break
+        }
+        #endif
+    }
+
+    /// Tells the map's owner that a note's marker now stands at another place.
+    func markerWasMoved(_ note: PlacedNoteAnnotation, from previousCoordinate: CLLocationCoordinate2D) {
+        guard let dragPin = parent.dragPin, let previousPlace = BaseCoordinate(previousCoordinate), let place = BaseCoordinate(note.coordinate),
+              previousPlace != place else { return }
+        dragPin(note.path, previousPlace, place)
+    }
+
+    #if canImport(UIKit)
+    /// A marker lifted by a touch and hold can be let go anywhere on the map, which moves it there.
+    func allowMarkerDrops(on mapView: MKMapView) {
+        markerDragging.noteOfMarker = { [weak self] markerView in
+            guard self?.parent.dragPin != nil else { return nil }
+            return ((markerView as? MKAnnotationView)?.annotation as? PlacedNoteAnnotation)?.path
+        }
+        markerDragging.tipOfMarker = { [weak mapView] markerView in
+            guard let mapView, let note = (markerView as? MKAnnotationView)?.annotation else { return nil }
+            return mapView.convert(note.coordinate, toPointTo: mapView)
+        }
+        markerDragging.drop = { [weak self, weak mapView] path, tip in
+            guard let self, let mapView,
+                  let note = mapView.annotations.first(where: { annotation in (annotation as? PlacedNoteAnnotation)?.path == path }) as? PlacedNoteAnnotation
+            else { return }
+            let previousCoordinate = note.coordinate
+            note.coordinate = mapView.convert(tip, toCoordinateFrom: mapView)
+            markerWasMoved(note, from: previousCoordinate)
+        }
+        markerDragging.acceptDrops(on: mapView)
+    }
+    #endif
+}
+
+/// The new-note pin of a MapKit map view (`NotesMapNewNotePin`): a long press (iOS) or a right-click's New Note Here
+/// (Mac) away from a marker drops it where it was asked for, it can be dragged, and it follows the pin its owner holds.
+/// The notes maps and a base's tiled map share it.
+@MainActor
+final class MapNewNotePinController: NSObject {
+    static let reuseIdentifier = "NewNotePin"
+    /// The pin the map's owner holds; nil makes no notes.
+    var newNotePin: NotesMapNewNotePin?
+    var accent: Color = .accentColor
+    /// The center request last answered (`NotesMapNewNotePin.centerRequest`).
+    private var placedCenterRequest: Int?
 
     /// The accent-coloured, draggable pin of the note being made.
-    func newNotePinView(on mapView: MKMapView, for pin: NewNotePinAnnotation) -> MKAnnotationView {
-        let pinView = mapView.dequeueReusableAnnotationView(withIdentifier: Self.newNotePinReuseIdentifier) as? MKMarkerAnnotationView
-            ?? MKMarkerAnnotationView(annotation: pin, reuseIdentifier: Self.newNotePinReuseIdentifier)
+    func pinView(on mapView: MKMapView, for pin: NewNotePinAnnotation) -> MKAnnotationView {
+        let pinView = mapView.dequeueReusableAnnotationView(withIdentifier: Self.reuseIdentifier) as? MKMarkerAnnotationView
+            ?? MKMarkerAnnotationView(annotation: pin, reuseIdentifier: Self.reuseIdentifier)
         pinView.annotation = pin
         pinView.isDraggable = true
-        pinView.markerTintColor = PlatformMapColor(parent.accent)
+        pinView.markerTintColor = PlatformMapColor(accent)
         pinView.glyphImage = Self.newNoteGlyph
         pinView.displayPriority = .required
         #if canImport(UIKit)
@@ -460,24 +597,32 @@ extension NotesMapView.Coordinator {
     private static let newNoteGlyph = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
     #endif
 
-    func mapView(_ mapView: MKMapView, annotationView view: MKAnnotationView, didChange newState: MKAnnotationView.DragState,
-                 fromOldState oldState: MKAnnotationView.DragState) {
-        guard newState == .ending || newState == .canceling else { return }
+    /// Answers a drag of the new-note pin, whose end drops it there.
+    /// - Returns: Whether the view was the new-note pin's; another annotation's drag is its map's own.
+    @discardableResult
+    func dragStateChanged(of view: MKAnnotationView, to newState: MKAnnotationView.DragState) -> Bool {
+        guard let pin = view.annotation as? NewNotePinAnnotation else { return false }
+        guard newState == .ending || newState == .canceling else { return true }
         view.dragState = .none
-        guard let pin = view.annotation as? NewNotePinAnnotation, let place = BaseCoordinate(pin.coordinate) else { return }
-        parent.newNotePin?.drop(place)
+        if let place = BaseCoordinate(pin.coordinate) { newNotePin?.drop(place) }
+        return true
     }
 
-    /// Shows the pin the map's owner holds, moved to its place, or takes it away; drops one at the middle of the map on
-    /// a new center request.
-    func showNewNotePin(on mapView: MKMapView) {
-        guard let newNotePin = parent.newNotePin else { return }
+    /// Shows the pin the map's owner holds (`newNotePin`), moved to its place, or takes it away; drops one at the middle
+    /// of the map on a new center request.
+    func show(_ newNotePin: NotesMapNewNotePin?, accent: Color, on mapView: MKMapView) {
+        self.newNotePin = newNotePin
+        self.accent = accent
+        let shownPins = mapView.annotations.compactMap { annotation in annotation as? NewNotePinAnnotation }
+        guard let newNotePin else {
+            mapView.removeAnnotations(shownPins)
+            return
+        }
         if placedCenterRequest == nil { placedCenterRequest = newNotePin.centerRequest }
         if placedCenterRequest != newNotePin.centerRequest, mapView.bounds.width > 0 {
             placedCenterRequest = newNotePin.centerRequest
             if let center = BaseCoordinate(mapView.centerCoordinate) { newNotePin.drop(center) }
         }
-        let shownPins = mapView.annotations.compactMap { annotation in annotation as? NewNotePinAnnotation }
         guard let place = newNotePin.place else {
             mapView.removeAnnotations(shownPins)
             return
@@ -500,18 +645,18 @@ extension NotesMapView.Coordinator {
     }
 
     /// Drops the new-note pin at a point of the map.
-    func dropNewNotePin(at point: CGPoint, on mapView: MKMapView) {
+    func drop(at point: CGPoint, on mapView: MKMapView) {
         guard let place = BaseCoordinate(mapView.convert(point, toCoordinateFrom: mapView)) else { return }
-        parent.newNotePin?.drop(place)
+        newNotePin?.drop(place)
     }
 
     #if canImport(UIKit)
     /// A long press on the map, away from a marker, drops the pin where the finger is.
     @objc func mapWasLongPressed(_ recognizer: UILongPressGestureRecognizer) {
-        guard recognizer.state == .began, let mapView = recognizer.view as? MKMapView else { return }
+        guard recognizer.state == .began, newNotePin != nil, let mapView = recognizer.view as? MKMapView else { return }
         let point = recognizer.location(in: mapView)
         guard !isOnMarker(point, of: mapView) else { return }
-        dropNewNotePin(at: point, on: mapView)
+        drop(at: point, on: mapView)
     }
     #else
     /// A right-click on the map, away from a marker, offers New Note Here.
@@ -524,7 +669,7 @@ extension NotesMapView.Coordinator {
 
     /// The right-click menu of a point of the map: New Note Here; nil where the map makes no notes.
     func newNoteMenu(at point: CGPoint, on mapView: MKMapView) -> NSMenu? {
-        guard parent.newNotePin != nil else { return nil }
+        guard newNotePin != nil else { return nil }
         let menu = NSMenu()
         let item = NSMenuItem(title: "New Note Here", action: #selector(newNoteHereFromMenu(_:)), keyEquivalent: "")
         item.target = self
@@ -535,12 +680,12 @@ extension NotesMapView.Coordinator {
 
     @objc private func newNoteHereFromMenu(_ sender: NSMenuItem) {
         guard let menuPoint = sender.representedObject as? NewNoteMenuPoint, let mapView = menuPoint.mapView else { return }
-        dropNewNotePin(at: menuPoint.point, on: mapView)
+        drop(at: menuPoint.point, on: mapView)
     }
     #endif
 
     /// Lets the map drop new-note pins: a long press on iOS, a right-click on the Mac.
-    func addNewNotePinGesture(to mapView: MKMapView) {
+    func addGesture(to mapView: MKMapView) {
         #if canImport(UIKit)
         mapView.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(mapWasLongPressed(_:))))
         #else

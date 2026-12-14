@@ -7,8 +7,8 @@
  *              and the vault's maps drawing a note's icon, offering Icon… and redrawing a changed icon in place.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/12/2026
+ * Version: 0.2
+ * Date: 14/12/2026
  */
 
 #if os(macOS)
@@ -160,7 +160,7 @@ final class UiMapNoteIconsTests: XCTestCase {
         let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
                                                      windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
         let menu = try XCTUnwrap(marker.menu(for: event))
-        XCTAssertEqual(menu.items.map(\.title), ["Open Note", "Icon…", "Move Pin…"])
+        XCTAssertEqual(menu.items.map(\.title), ["Open Note", "Icon…", "Move Pin…", "Copy Coordinates", "Open in Maps"])
         menu.performActionForItem(at: 1)
         try await waitUntil("the icon picker opens") { window.attachedSheet != nil }
     }

@@ -6,8 +6,8 @@
  *              in the editor's suggestion list, and the same suggestions for the Properties panel's fields.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 11/12/2026
+ * Version: 0.4
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -158,6 +158,8 @@ struct PropertySuggestionLookup {
     /// Where the vault's placed notes are, which Pick on Map frames for a value with no place yet; nil starts it on the
     /// default view.
     var placedCoordinates: (@MainActor () async -> [BaseCoordinate])? = nil
+    /// Opens the vault's map centred on the note (Show on Map); nil where the Map View core plugin is off.
+    var showOnMap: (@MainActor () -> Void)? = nil
 
     /// The vault's suggestions, as the editor takes them.
     @MainActor init(suggestions: PropertySuggestions) {

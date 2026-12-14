@@ -2,6 +2,14 @@
 
 ## 1.0.3
 
+### 2026-12-14 02:23
+
+- Added [Mac, iPad, iPhone]: A base's map makes notes, also where it is embedded in a note: touch and hold it (right-click on the Mac) and name the note on the card. The place goes in the property the map reads.
+- Added [Mac, iPad, iPhone]: Pick on Map searches for a place by name and moves the pin to the result chosen.
+- Added [Mac, iPad, iPhone]: Show on Map, in a note's More menu and a place property's map button, opens the map on that note.
+- Added [Mac, iPad, iPhone]: A marker's menu has Copy Coordinates and Open in Maps.
+- Added [Mac, iPad, iPhone]: Dragging a marker on the vault's map moves its note's place, with Undo.
+
 ### 2026-12-14 01:30
 
 - Fixed: A note open when its window opens, embedding a base of a community plugin's view, offers to turn community plugins on while they are off, instead of saying its views aren't supported.

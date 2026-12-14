@@ -3,12 +3,14 @@
  * -----------------------
  * Layer: UI
  * Description: The Maps plugin's map view of a base, drawn with MapKit: a marker per place of files with coordinates,
- *              whose card opens the note or changes its icon and pages through the notes at one place; and Pick on
- *              Map's map of one pin (`PlacePickerMapView`), kept here with the other MapKit code.
+ *              whose card opens the note or changes its icon and pages through the notes at one place, and New Note
+ *              Here (a touch and hold or a right-click drops a pin whose card makes the note New makes, at that place);
+ *              and Pick on Map's map of one pin (`PlacePickerMapView`) and its place search (`PlaceSearch`), kept here
+ *              with the other MapKit code.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 12/12/2026
+ * Version: 0.12
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -33,6 +35,15 @@ struct BaseMapView: View {
     let vaultPlaces: () async -> [BaseCoordinate]
     /// Writes an icon chosen on the map into its note; nil offers no Icon button (a base on paper).
     let markerIconChange: BaseMapMarkerIconChange?
+    /// Makes a note where a long press or a right-click's New Note Here dropped its pin, as New does; nil makes none.
+    let newNote: BaseMapNewNote?
+    /// The pin waiting for its note, with the card that names it.
+    @State private var newNotePlace: BaseCoordinate?
+    /// How far the new-note pin is being dragged on Apple's map.
+    @State private var newNotePinDrag: CGSize = .zero
+    /// Drops the pin when the note's block hands a long press on the map over (`NewNoteHereOwnsMapPress`).
+    @State private var newNoteDropper = NewNoteHereDropper()
+    private static let mapSpace = NamedCoordinateSpace.named("BaseMap")
     @State private var iconPickerRequest: NoteIconPickerRequest?
     @Environment(\.deviceLocation) private var deviceLocation
     @State private var locationControl = MapUserLocationControl()
@@ -89,11 +100,12 @@ struct BaseMapView: View {
     }
 
     init(result: BaseQueryResult, actions: BaseViewActions, vaultPlaces: @escaping () async -> [BaseCoordinate],
-         markerIconChange: BaseMapMarkerIconChange? = nil) {
+         markerIconChange: BaseMapMarkerIconChange? = nil, newNote: BaseMapNewNote? = nil) {
         self.result = result
         self.actions = actions
         self.vaultPlaces = vaultPlaces
         self.markerIconChange = markerIconChange
+        self.newNote = newNote
         markers = result.groups.flatMap(\.rows).compactMap { row in
             row.presentation.coordinate.map { coordinate in
                 let icon = row.presentation.markerIcon.flatMap(MapMarkerGlyph.icon(forMarkerText:))
@@ -126,11 +138,13 @@ struct BaseMapView: View {
                     appleMap(size: geometry.size)
                 }
             }
+            .modifier(NewNoteHereOwnsMapPress(makesNotes: newNote != nil, dropper: newNoteDropper))
             .overlay(alignment: .bottom) {
-                if let selectedPath, let place = places.first(where: { place in place.contains(selectedPath) }) {
+                if newNotePlace == nil, let selectedPath, let place = places.first(where: { place in place.contains(selectedPath) }) {
                     callout(for: place).padding(12)
                 }
             }
+            .modifier(NotesMapNewNoteCard(place: $newNotePlace, padding: 12, create: { name, place in await newNote?.create(name, place) }))
             .overlay(alignment: .topLeading) { notices.padding(10) }
         }
         .task(id: needsOpening) { await readOpening() }
@@ -138,6 +152,37 @@ struct BaseMapView: View {
             guard let notePath = iconPickerRequest?.notePath ?? selectedPath else { return }
             markerIconChange?.change(notePath, icon)
         }, report: { _ in }))
+    }
+
+    // MARK: New Note Here on Apple's map
+
+    /// A pin can be dropped where the map makes notes, away from the markers, whose card a press keeps.
+    private func canDropNewNotePin(at point: CGPoint, with proxy: MapProxy) -> Bool {
+        guard newNote != nil else { return false }
+        return !places.contains { place in
+            guard let markerPoint = proxy.convert(place.first.coordinate, to: Self.mapSpace) else { return false }
+            return hypot(markerPoint.x - point.x, markerPoint.y - point.y) < 22
+        }
+    }
+
+    private func dropNewNotePin(at point: CGPoint, with proxy: MapProxy) {
+        guard let coordinate = proxy.convert(point, from: Self.mapSpace), let place = BaseCoordinate(coordinate) else { return }
+        selectedPath = nil
+        newNotePlace = place
+    }
+
+    /// Dragging the pin moves the point it stands on by the drag.
+    private func newNotePinDragGesture(with proxy: MapProxy) -> some Gesture {
+        DragGesture(coordinateSpace: Self.mapSpace)
+            .onChanged { drag in newNotePinDrag = drag.translation }
+            .onEnded { drag in
+                newNotePinDrag = .zero
+                guard let place = newNotePlace,
+                      let standingPoint = proxy.convert(CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude), to: Self.mapSpace),
+                      let moved = proxy.convert(CGPoint(x: standingPoint.x + drag.translation.width, y: standingPoint.y + drag.translation.height),
+                                                from: Self.mapSpace) else { return }
+                newNotePlace = BaseCoordinate(moved) ?? place
+            }
     }
 
     /// A map with nothing of its own to place its camera reads where to open.
@@ -159,7 +204,18 @@ struct BaseMapView: View {
     }
 
     private func appleMap(size: CGSize) -> some View {
+        MapReader { proxy in appleMap(size: size, proxy: proxy) }
+    }
+
+    private func appleMap(size: CGSize, proxy: MapProxy) -> some View {
         Map(position: $position, bounds: cameraBounds(for: size)) {
+            if let newNotePlace {
+                Annotation("New Note", coordinate: CLLocationCoordinate2D(latitude: newNotePlace.latitude, longitude: newNotePlace.longitude),
+                           anchor: .bottom) {
+                    NewNoteMapPin(accent: accent).offset(newNotePinDrag).highPriorityGesture(newNotePinDragGesture(with: proxy))
+                }
+                .annotationTitles(.hidden)
+            }
             ForEach(places) { place in
                 Annotation(BaseValue.file(place.first.row.path).displayText, coordinate: place.first.coordinate, anchor: .center) {
                     BaseMapPin(place: place, isSelected: place.contains(selectedPath), accent: accent)
@@ -169,6 +225,12 @@ struct BaseMapView: View {
                 .annotationTitles(.hidden)
             }
             if locationControl.showsPerson { UserAnnotation() }
+        }
+        .coordinateSpace(Self.mapSpace)
+        .gesture(NewNoteHerePress(coordinateSpace: Self.mapSpace, canDrop: { point in canDropNewNotePin(at: point, with: proxy) },
+                                  drop: { point in dropNewNotePin(at: point, with: proxy) }))
+        .onAppear {
+            newNoteDropper.drop = { point in if canDropNewNotePin(at: point, with: proxy) { dropNewNotePin(at: point, with: proxy) } }
         }
         .mapControls {
             if deviceLocation != nil { MapUserLocationButton() }
@@ -218,7 +280,14 @@ struct BaseMapView: View {
             selectedPath: $selectedPath,
             pinImage: { path, isSelected in pinImage(for: path, isSelected: isSelected) },
             markerLookSignature: markerLookSignature,
-            locationControl: locationControl, deviceLocation: deviceLocation)
+            locationControl: locationControl, deviceLocation: deviceLocation,
+            newNotePin: newNote.map { _ in
+                NotesMapNewNotePin(place: newNotePlace, centerRequest: 0) { place in
+                    selectedPath = nil
+                    newNotePlace = place
+                }
+            },
+            accent: accent, newNoteDropper: newNoteDropper)
         .overlay(alignment: .bottomTrailing) { tileSourceLabel(tileTemplates).padding(10) }
     }
 
@@ -388,6 +457,8 @@ struct PlacePickerMapView {
     let startingPlace: BaseCoordinate?
     let framedPlaces: [BaseCoordinate]
     let accent: Color
+    /// A place found by search: the pin moves there and the map shows it, once per request.
+    var focus: PlacePickerFocus? = nil
     /// How much of the map a starting place shows around it, in meters.
     private static let startingSpan: CLLocationDistance = 2_000
 
@@ -396,6 +467,7 @@ struct PlacePickerMapView {
         var parent: PlacePickerMapView
         let pin = MKPointAnnotation()
         var hasPlacedCamera = false
+        var shownFocus: PlacePickerFocus?
 
         init(parent: PlacePickerMapView) { self.parent = parent }
 
@@ -482,8 +554,19 @@ struct PlacePickerMapView {
     }
 
     private func update(_ mapView: BaseLaidOutMapView, context: Context) {
-        context.coordinator.parent = self
-        context.coordinator.placeCamera(on: mapView)
+        let coordinator = context.coordinator
+        coordinator.parent = self
+        coordinator.placeCamera(on: mapView)
+        if let focus, coordinator.shownFocus != focus {
+            coordinator.shownFocus = focus
+            coordinator.hasPlacedCamera = true
+            let center = CLLocationCoordinate2D(latitude: focus.place.latitude, longitude: focus.place.longitude)
+            // The picker set its place with the focus; writing the binding again during an update would warn.
+            coordinator.pin.coordinate = center
+            if !mapView.annotations.contains(where: { annotation in annotation === coordinator.pin }) { mapView.addAnnotation(coordinator.pin) }
+            mapView.setRegion(MKCoordinateRegion(center: center, latitudinalMeters: Self.startingSpan, longitudinalMeters: Self.startingSpan),
+                              animated: true)
+        }
     }
 }
 
@@ -500,3 +583,43 @@ extension PlacePickerMapView: NSViewRepresentable {
     func updateNSView(_ mapView: BaseLaidOutMapView, context: Context) { update(mapView, context: context) }
 }
 #endif
+
+// MARK: Pick on Map's search
+
+/// A place found by name, which Pick on Map moves its pin to.
+struct PlacePickerFocus: Equatable {
+    let request: Int
+    let place: BaseCoordinate
+}
+
+/// Pick on Map's search: places and addresses by name, through MapKit's local search, near the map's middle when known.
+enum PlaceSearch {
+    /// The most results listed under the field.
+    static let maximumResults = 8
+
+    struct Result: Identifiable, Hashable {
+        let name: String
+        /// The place's short address, when MapKit has one.
+        let detail: String?
+        let place: BaseCoordinate
+        var id: String { name + "\u{0}" + NotePlaceEditing.text(of: place) }
+    }
+
+    /// Searches for `text`; an empty text, a failed search or no network finds nothing.
+    static func results(for text: String, near place: BaseCoordinate?) async -> [Result] {
+        let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return [] }
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = query
+        request.resultTypes = [.address, .pointOfInterest]
+        if let place {
+            request.region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude),
+                                                latitudinalMeters: 50_000, longitudinalMeters: 50_000)
+        }
+        guard let response = try? await MKLocalSearch(request: request).start() else { return [] } // Nothing found is no error to show.
+        return response.mapItems.prefix(maximumResults).compactMap { mapItem in
+            guard let place = BaseCoordinate(mapItem.location.coordinate) else { return nil }
+            return Result(name: mapItem.name ?? NotePlaceEditing.text(of: place), detail: mapItem.address?.shortAddress, place: place)
+        }
+    }
+}

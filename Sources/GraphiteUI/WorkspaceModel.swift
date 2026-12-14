@@ -5,8 +5,8 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.148
- * Date: 11/12/2026
+ * Version: 0.149
+ * Date: 14/12/2026
  */
 
 import Foundation
@@ -289,6 +289,8 @@ final class WorkspaceModel {
     @ObservationIgnored var placedNotesCache: (index: ObjectIdentifier, structureVersion: Int, propertyNames: [String], notes: [PlacedNote])?
     /// Whether the map view is on screen.
     var isMapPresented = false
+    /// The note the map view opens centred on (Show on Map); nil frames every note.
+    var mapFocusPath: VaultPath?
     /// Whether the vault list is on screen. Settings asks for it too, from its own window on the Mac.
     var isVaultManagerPresented = false
     /// An unfinished recording offered back, one at a time.

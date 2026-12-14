@@ -5,8 +5,8 @@
  * Description: The vault's tags and properties for the sidebar lists, and searching for one.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 11/12/2026
+ * Version: 0.9
+ * Date: 14/12/2026
  */
 
 import Foundation
@@ -97,6 +97,7 @@ extension WorkspaceModel {
         lookup.choices = propertyChoiceAccess
         lookup.placePropertyNames = { [weak self] in await self?.placePropertyNames() ?? PlacedNote.defaultPropertyNames }
         lookup.placedCoordinates = { [weak self] in await self?.placedNotes()?.map(\.coordinate) ?? [] }
+        if preferences.isEnabled(.map) { lookup.showOnMap = { [weak self] in self?.showOnMap(notePath) } }
         lookup.setVaultType = { [weak self] key, type in Task { await self?.setPropertyTypeInEveryNote(type, forKey: key, shownIn: notePath) } }
         lookup.pictureLocation = { [weak self] linkTarget in
             guard let self, let path = await self.resolveLink(linkTarget, from: notePath) else { return nil }

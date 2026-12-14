@@ -5,7 +5,7 @@
  * Description: Live Preview's rendered blocks: their hosted views, heights and the environment they are given.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.38
+ * Version: 0.39
  * Date: 14/12/2026
  */
 
@@ -33,7 +33,10 @@ final class RenderedBlockHostingView: NSHostingView<AnyView> {
     private var pointerTrackingArea: NSTrackingArea?
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        blockMenu?.makeMenu(at: convert(event.locationInWindow, from: nil), isFlipped: isFlipped, height: bounds.height) ?? super.menu(for: event)
+        let point = convert(event.locationInWindow, from: nil)
+        // A base's map answers its own secondary click with New Note Here.
+        if blockMenu?.context.ownsMenuPress?(isFlipped ? point : CGPoint(x: point.x, y: bounds.height - point.y)) == true { return nil }
+        return blockMenu?.makeMenu(at: point, isFlipped: isFlipped, height: bounds.height) ?? super.menu(for: event)
     }
 
     /// The pointer over the block, for a view that follows it (a table's strips and grips): SwiftUI's own hover does not
@@ -821,6 +824,12 @@ final class RenderedBlockMenuContext {
     var dragCursorAtPoint: ((CGPoint) -> DragCursor?)?
     /// False where a long press belongs to the block's own content, as the phone's Properties rows, which it drags.
     var opensMenuOnLongPress = true
+    /// True at a point (top-down, in the block) whose secondary click on the Mac belongs to the block's content, as a
+    /// base's map, which answers it with New Note Here; the block's menu does not open there.
+    var ownsMenuPress: ((CGPoint) -> Bool)?
+    /// Takes a long press (iOS) at a point the block's content owns, as a base's map drops New Note Here's pin; true when
+    /// it did, and neither the block's menu opens nor the embed is lifted (`TouchEmbedMoving`).
+    var takeLongPress: ((CGPoint) -> Bool)?
     /// The pictures the view draws, where a finger lifting one of a row, or letting another go beside one, finds them.
     var drawnPictures: RenderedBlockPictures?
     /// Moves the block's embed past the block after it (true) or before it, as VoiceOver's Move Down and Move Up do;
@@ -935,7 +944,8 @@ private final class RenderedBlockMenuAction: NSObject {
 #if canImport(UIKit)
 extension RenderedBlockEditSourceMenu: UIContextMenuInteractionDelegate {
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
-        guard context.opensMenuOnLongPress else { return nil }
+        // A long press on a base's map drops New Note Here's pin instead of opening the menu.
+        guard context.opensMenuOnLongPress, context.takeLongPress?(location) != true else { return nil }
         // The press's point names the menu, so its preview can be the picture pressed (`RenderedBlockPictureMenu.swift`).
         return UIContextMenuConfiguration(identifier: NSValue(cgPoint: location), previewProvider: nil) { [weak self] _ in self?.makeMenu(at: location) }
     }

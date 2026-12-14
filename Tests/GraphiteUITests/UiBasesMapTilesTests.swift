@@ -1,3 +1,15 @@
+/**
+ * File: UiBasesMapTilesTests.swift
+ * --------------------------------
+ * Layer: Tests
+ * Description: Map tiles from a map view's `mapTiles`: which addresses are fetched, how a tile's download is bounded,
+ *              the MapKit map that draws them, and its right-click New Note Here dropping the draggable new-note pin.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 14/12/2026
+ */
+
 import XCTest
 import SwiftUI
 import MapKit
@@ -86,6 +98,32 @@ final class UiBasesMapTilesTests: XCTestCase {
         XCTAssertEqual(Set(mapView.annotations.compactMap { annotation in (annotation as? BaseMapMarkerAnnotation)?.path.rawValue }), ["Places/Louvre.md", "Places/Orsay.md"])
         XCTAssertEqual(mapView.region.center.latitude, 48.8606, accuracy: 0.01)
         XCTAssertEqual(mapView.cameraZoomRange.minCenterCoordinateDistance, 100, accuracy: 1)
+    }
+
+    func testARightClickOnTheTiledMapOffersNewNoteHereWhichDropsTheDraggablePin() async throws {
+        let templates = [try XCTUnwrap(BaseMapTileTemplate("https://base.example/{z}/{x}/{y}.png"))]
+        let marker = BaseMapMarkerAnnotation(path: try VaultPath("Places/Louvre.md"), coordinate: CLLocationCoordinate2D(latitude: 48.8606, longitude: 2.3376),
+                                             title: "Louvre")
+        var dropped: [BaseCoordinate] = []
+        let mapView = try await hostedMapView(BaseTiledMapView(
+            tileTemplates: templates, annotations: [marker],
+            cameraTarget: .region(MKCoordinateRegion(center: marker.coordinate, latitudinalMeters: 5_000, longitudinalMeters: 5_000)),
+            cameraConfiguration: 1, cameraLayout: 1, cameraDistances: 100...1_000_000,
+            selectedPath: .constant(nil), pinImage: { _, _ in nil }, locationControl: MapUserLocationControl(), deviceLocation: nil,
+            newNotePin: NotesMapNewNotePin(place: BaseCoordinate(latitude: 48.85, longitude: 2.35), centerRequest: 0) { place in dropped.append(place) }))
+        let coordinator = try XCTUnwrap(mapView.delegate as? BaseTiledMapView.Coordinator)
+        let pin = try XCTUnwrap(mapView.annotations.compactMap { annotation in annotation as? NewNotePinAnnotation }.first, "The pin held is shown.")
+        XCTAssertEqual(pin.coordinate.latitude, 48.85, accuracy: 0.000_01)
+        XCTAssertTrue(coordinator.newNotePinController.pinView(on: mapView, for: pin).isDraggable)
+
+        let emptyPoint = CGPoint(x: 40, y: 40)
+        let menu = try XCTUnwrap(coordinator.newNotePinController.newNoteMenu(at: emptyPoint, on: mapView))
+        XCTAssertEqual(menu.items.map(\.title), ["New Note Here"])
+        menu.performActionForItem(at: 0)
+        let expected = mapView.convert(emptyPoint, toCoordinateFrom: mapView)
+        XCTAssertEqual(dropped.count, 1)
+        XCTAssertEqual(dropped.first?.latitude ?? 0, expected.latitude, accuracy: 0.000_01)
+        XCTAssertEqual(dropped.first?.longitude ?? 0, expected.longitude, accuracy: 0.000_01)
     }
 
     private func hostedMapView(_ view: BaseTiledMapView) async throws -> MKMapView {
