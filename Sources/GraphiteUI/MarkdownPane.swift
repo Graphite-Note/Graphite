@@ -1073,6 +1073,8 @@ private struct WordCountDisplay: ViewModifier {
     let isShown: Bool
     let isCompactWidth: Bool
     @State private var counts: NoteTextCounts?
+    /// The note `counts` were made of: another note's are not shown, and its first count does not wait for a pause.
+    @State private var countedPath: VaultPath?
     /// How long typing must pause before the note is counted again.
     private static let typingPause = Duration.milliseconds(300)
 
@@ -1080,7 +1082,7 @@ private struct WordCountDisplay: ViewModifier {
         // The text is read by the counter behind the note, not here: the subtitle set again
         // at every keystroke laid out the window's toolbar again and rebuilt its menus.
         countedContent(content)
-            .background { WordCounter(session: session, isShown: isShown, counts: $counts) }
+            .background { WordCounter(session: session, isShown: isShown, counts: $counts, countedPath: $countedPath) }
     }
 
     /// Counts the note once typing pauses.
@@ -1088,18 +1090,20 @@ private struct WordCountDisplay: ViewModifier {
         let session: MarkdownSession
         let isShown: Bool
         @Binding var counts: NoteTextCounts?
+        @Binding var countedPath: VaultPath?
 
         var body: some View {
             Color.clear.task(id: isShown ? session.text : nil) {
                 guard isShown else { return }
                 // The first count, when the note opens, does not wait for a pause.
-                if counts != nil {
+                if counts != nil, countedPath == session.path {
                     do { try await Task.sleep(for: WordCountDisplay.typingPause) } catch { return }
                 }
                 let textToCount = session.text
                 let newCounts = await Task.detached(priority: .utility) { NoteTextCounts(countingBodyOf: textToCount) }.value
-                guard !Task.isCancelled, newCounts != counts else { return }
-                counts = newCounts
+                guard !Task.isCancelled else { return }
+                if newCounts != counts { counts = newCounts }
+                if countedPath != session.path { countedPath = session.path }
             }
         }
     }
@@ -1108,7 +1112,7 @@ private struct WordCountDisplay: ViewModifier {
         // Always the same view, with an empty subtitle when there is nothing to show:
         // switching between the note with and without a subtitle made SwiftUI build the
         // note's editor again, losing its cursor and revealed markup.
-        let subtitle = isShown ? counts.map(summary(of:)) ?? "" : ""
+        let subtitle = isShown && countedPath == session.path ? counts.map(summary(of:)) ?? "" : ""
         content.navigationSubtitle(Text(subtitle))
             #if os(macOS)
             .background { WindowsMenuTitle(subtitle: subtitle) }
