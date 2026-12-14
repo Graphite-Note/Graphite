@@ -6,8 +6,8 @@
  *              vault's text size. The Mac changes it with ⌘+, ⌘– and ⌘0 only, so the pinch adds nothing there.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/12/2026
+ * Version: 0.2
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -41,6 +41,20 @@ struct QuickFontSizePinchProgress {
         startingSize.map { startingSize in NoteFontSize.size(afterPinchingBy: scale, from: startingSize) }
     }
 
+    /// How much larger the note is drawn while the pinch is under way: the size the pinch would set over the size it
+    /// began at, so the preview steps as the size does and the text set at the lift matches it.
+    func previewScale(forScale scale: CGFloat) -> CGFloat? {
+        guard let startingSize, startingSize > 0, let size = size(forScale: scale) else { return nil }
+        return CGFloat(size) / CGFloat(startingSize)
+    }
+
+    /// The transform that draws a view `previewScale` times larger about `focalPoint`, which stays under the fingers;
+    /// both points are in the view's own coordinates, and a view's transform scales about its middle.
+    static func previewTransform(previewScale: CGFloat, focalPoint: CGPoint, viewMiddle: CGPoint) -> CGAffineTransform {
+        let shift = CGPoint(x: (focalPoint.x - viewMiddle.x) * (1 - previewScale), y: (focalPoint.y - viewMiddle.y) * (1 - previewScale))
+        return CGAffineTransform(translationX: shift.x, y: shift.y).scaledBy(x: previewScale, y: previewScale)
+    }
+
     mutating func end() { startingSize = nil }
 }
 
@@ -71,11 +85,21 @@ enum QuickFontSizePinchPolicy {
 
 /// A pinch over a note that changes the vault's font size. It recognizes alongside
 /// scrolling and never cancels the touches of the views under it.
+///
+/// Over the note's editor the pinch draws the text larger or smaller while the fingers move and sets the size once,
+/// at the lift: setting it at every whole point restyled the whole note, scanned its blocks again and moved it to keep
+/// its top line, several times a second under the fingers, so the note lagged and its text and blocks jumped about
+/// (reported 2026-12-13, #411).
 final class QuickFontSizePinchRecognizer: UIPinchGestureRecognizer, UIGestureRecognizerDelegate {
     var adjustment: QuickFontSizeAdjustment? {
         didSet { isEnabled = adjustment != nil }
     }
     private var progress = QuickFontSizePinchProgress()
+    /// Where the pinch began, in its view, kept under the fingers by the preview.
+    private var focalPoint: CGPoint = .zero
+    /// The view drawn larger or smaller while the pinch is under way: the editor's text view. Elsewhere (the reading
+    /// view, hosted by SwiftUI in a view that may hold the whole window) the size is set as the pinch goes.
+    private var previewedView: UITextView? { view as? UITextView }
 
     init() {
         super.init(target: nil, action: nil)
@@ -92,11 +116,28 @@ final class QuickFontSizePinchRecognizer: UIPinchGestureRecognizer, UIGestureRec
         switch state {
         case .began:
             progress.begin(at: adjustment.currentSize())
+            focalPoint = location(in: view)
         case .changed:
-            if let size = progress.size(forScale: scale), size != adjustment.currentSize() { adjustment.setSize(size) }
+            if let previewedView {
+                guard let previewScale = progress.previewScale(forScale: scale) else { return }
+                previewedView.transform = QuickFontSizePinchProgress.previewTransform(
+                    previewScale: previewScale, focalPoint: focalPoint, viewMiddle: CGPoint(x: previewedView.bounds.midX, y: previewedView.bounds.midY))
+            } else if let size = progress.size(forScale: scale), size != adjustment.currentSize() {
+                adjustment.setSize(size)
+            }
+        case .ended:
+            let size = progress.size(forScale: scale)
+            endPreview()
+            if let size, size != adjustment.currentSize() { adjustment.setSize(size) }
         default:
-            progress.end()
+            // Cancelled or failed: the note is drawn as it was, at the size it had.
+            endPreview()
         }
+    }
+
+    private func endPreview() {
+        progress.end()
+        if let previewedView, previewedView.transform != .identity { previewedView.transform = .identity }
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {

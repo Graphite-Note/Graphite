@@ -4,6 +4,13 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-14.
 
+## Pinching a note's text size previews and sets the size once: 2026-12-14
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-417 (issue #411, reported by a tester). Quick Font Size Adjustment's pinch restyled the whole note at every whole point; over the editor it now draws the text larger or smaller about the fingers and sets the size at the lift.
+
+- **Tests, passing:** `QuickFontSizePinchPreviewTests` (2).
+- **Not checked:** a real pinch on a device, and the reading view, which still sets the size as the pinch goes.
+
 ## Take Screenshot copies the picture, so Paste pastes it: 2026-12-14
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-416 (issue #410, reported by a tester). Take Screenshot with the lasso put the picture only in the share sheet; it is now copied as a PNG first.
