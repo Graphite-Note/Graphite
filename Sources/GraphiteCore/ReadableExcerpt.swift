@@ -6,8 +6,8 @@
  *              the matched words still marked.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 14/12/2026
  */
 
 import Foundation
@@ -18,7 +18,8 @@ extension SearchMatch {
     /// rather than pipes, and emphasis, code, highlight and strikethrough markers, list, quote and heading markers are
     /// gone. A picture's size (`![[Plate.png|360]]`) reads as the picture's name, and a property's quoted value
     /// (`cover: "[[Plate.png]]"`) loses its quotes. A marked word inside a link marks the whole link text. Location and
-    /// length in the note are unchanged.
+    /// length in the note are unchanged. Inline and display math on one line (`$f_s/2$`) shows its source without the
+    /// dollar signs: a search result is plain text, which cannot draw a formula.
     public func readableExcerpt() -> SearchMatch {
         let edits = ReadableExcerptEdits.edits(in: excerpt as NSString)
         guard !edits.isEmpty else { return self }
@@ -44,6 +45,9 @@ struct ReadableExcerptEdit: Equatable {
 
 /// The patterns that find Markdown in an excerpt, in the order they claim characters (`ReadableExcerptEdits`).
 enum ReadableExcerptPattern: String, StaticPatternSet {
+    /// Math on one line, as Obsidian reads it: `$$…$$`, or `$…$` with no space after the first and none before the last
+    /// dollar sign, and no digit after it (`costs $5 and $10` is no math). Group 1 or 2 is the source.
+    case inlineMath = #"(?<![\\$])(?:\$\$([^$\n]+?)\$\$|\$(?=[^\s$])([^$\n]+?)(?<=[^\s\\])\$(?![\d$]))"#
     /// An embed or wikilink, its target, then its alias.
     case wikiLink = #"!?\[\[([^\[\]|]+?)(?:\|([^\[\]]+?))?\]\]"#
     /// The quotes around a property's whole value at the start of a line (`cover: "[[Plate.png]]"`).
@@ -67,6 +71,10 @@ enum ReadableExcerptEdits {
     /// Each pattern with the replacement for its match; a link's own `|` and `*` are the link's, not a table's or
     /// emphasis's, as the link claims them first.
     private static let passes: [(pattern: NSRegularExpression, replacement: @Sendable (NSTextCheckingResult, NSString) -> String)] = [
+        // Math reads as its source, which a formula's own pipes and stars belong to.
+        (ReadableExcerptPattern.inlineMath.compiled(), { match, text in
+            text.substring(with: match.range(at: match.range(at: 1).location != NSNotFound ? 1 : 2))
+        }),
         // The alias, else the target's name without its extension, with " > heading". An embed's alias that is only a
         // size is no text to read: the picture's name is.
         (ReadableExcerptPattern.wikiLink.compiled(), { match, text in

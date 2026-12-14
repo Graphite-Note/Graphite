@@ -6,8 +6,8 @@
  *              Markdown markers or table pipes, the matched words still marked.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 14/12/2026
  */
 
 import XCTest
@@ -66,5 +66,28 @@ final class ReadableExcerptTests: XCTestCase {
     func testPlainTextIsLeftAsItIs() {
         let match = SearchMatch(excerpt: "Plain words about pasta", highlightedRanges: [18..<23], location: 0, length: 5)
         XCTAssertEqual(match.readableExcerpt(), match)
+    }
+
+    func testInlineMathShowsItsSourceWithoutTheDollarSigns() {
+        XCTAssertEqual(readable("Nyquist: $f_s/2$ is the limit", marking: "limit").text, "Nyquist: f_s/2 is the limit")
+        XCTAssertEqual(readable("Nyquist: $f_s/2$ is the limit", marking: "limit").marked, ["limit"], "Marks after the formula move with the text.")
+        XCTAssertEqual(readable("The sum $\\sum_{k=0}^{n} a_k$ and $x^2$", marking: "and").text, "The sum \\sum_{k=0}^{n} a_k and x^2")
+    }
+
+    func testAWordMarkedInsideMathMarksTheWholeFormula() {
+        let result = readable("Take $f_s/2$ here", marking: "f_s")
+        XCTAssertEqual(result.text, "Take f_s/2 here")
+        XCTAssertEqual(result.marked, ["f_s/2"])
+    }
+
+    func testDisplayMathOnOneLineAndMathWithPipesKeepTheirSource() {
+        XCTAssertEqual(readable("$$E = mc^2$$ in a line", marking: "line").text, "E = mc^2 in a line")
+        XCTAssertEqual(readable("| $|x|$ | b |", marking: "b").text, "|x|  ·  b")
+    }
+
+    func testDollarSignsThatAreNoMathStay() {
+        XCTAssertEqual(readable("It costs $5 and $10 today", marking: "today").text, "It costs $5 and $10 today")
+        XCTAssertEqual(readable("A lone $ stays", marking: "stays").text, "A lone $ stays")
+        XCTAssertEqual(readable("Spaced $ a $ stays", marking: "stays").text, "Spaced $ a $ stays")
     }
 }

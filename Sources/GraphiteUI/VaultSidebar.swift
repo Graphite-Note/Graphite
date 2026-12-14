@@ -312,7 +312,7 @@ struct VaultSidebar: View {
     /// The panels' picker and on the iPad the graph's button and New, then the Files panel's filter field under them.
     /// List or Library is chosen in Settings only (2026-12-04).
     @ViewBuilder private var topBar: some View {
-        if showsPanelPicker || showsButtonsBesidePanels || showsOptionsBesidePanels || showsFileTreeFilter {
+        if showsPanelPicker || showsButtonsBesidePanels || showsOptionsBesidePanels || showsFileTreeFilter || showsSearchFieldOverResults {
             VStack(spacing: 0) {
                 if showsNavigatorBar {
                     // The Mac's row: plain icons across the sidebar's width and ••• at its end (`SidebarNavigatorBar`).
@@ -331,6 +331,7 @@ struct VaultSidebar: View {
                     }
                     .padding(.horizontal, 16).padding(.vertical, 6)
                 }
+                SidebarSearchResultsField(query: $workspace.searchQuery, isShown: showsSearchFieldOverResults)
                 if showsFileTreeFilter {
                     HStack(spacing: 4) {
                         FileTreeFilterField(filter: workspace.fileTreeContents.filter)
