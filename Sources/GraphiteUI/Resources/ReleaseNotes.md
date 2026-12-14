@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-14 01:30
+
+- Fixed: A note open when its window opens, embedding a base of a community plugin's view, offers to turn community plugins on while they are off, instead of saying its views aren't supported.
+- Fixed: A community plugin's base view can read every formula of the base, as in Obsidian, not only the formulas shown as the view's columns.
+
 ### 2026-12-12 14:26
 
 - Fixed [Mac]: Hiding or showing the sidebar and switching between Reading and Live Preview no longer stall: the documents area no longer redraws its panes at every frame of the sidebar's slide.

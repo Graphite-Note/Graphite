@@ -5,8 +5,8 @@
  * Description: Live Preview's rendered blocks: their hosted views, heights and the environment they are given.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.37
- * Date: 09/12/2026
+ * Version: 0.38
+ * Date: 14/12/2026
  */
 
 #if canImport(UIKit)
@@ -977,7 +977,24 @@ struct LivePreviewWidgetSignature: Equatable {
         let declaredPropertyTypes: [String: PropertyType]
         let notePath: String
         /// Plugins turned on or off: a base shown meanwhile draws a plugin's view, or offers to turn them on.
-        let drawsPluginCodeBlocks: Bool
+        let communityPlugins: CommunityPluginsState
+    }
+
+    /// What a block's view knows of the vault's community plugins. A window draws its note
+    /// before it takes the vault's plugin host, with neither the host nor the offer to turn
+    /// plugins on, so a base of a plugin's type called it unsupported until it was drawn again:
+    /// plugins off, nothing else changed, and the message stayed.
+    enum CommunityPluginsState: Equatable {
+        /// The window has not taken the vault's plugins yet.
+        case unknown
+        /// Off for the vault: a base offers to turn them on.
+        case off
+        /// On, through this host.
+        case on(host: ObjectIdentifier)
+
+        init(host: CommunityPluginHost?, offersToTurnOn: Bool) {
+            if let host { self = .on(host: ObjectIdentifier(host)) } else { self = offersToTurnOn ? .off : .unknown }
+        }
     }
 
     /// Nil without an environment.
@@ -1000,7 +1017,8 @@ struct LivePreviewWidgetSignature: Equatable {
                                 themeFingerprint: environment.theme?.tokens.fingerprint ?? "", colorsEnabled: environment.colorsEnabled,
                                 paletteHexByName: environment.paletteHexByName, accentHex: accentHex,
                                 updatesProperties: environment.updateProperties != nil, declaredPropertyTypes: environment.declaredPropertyTypes,
-                                notePath: notePath, drawsPluginCodeBlocks: environment.pluginCodeBlocks != nil)
+                                notePath: notePath, communityPlugins: CommunityPluginsState(host: environment.pluginCodeBlocks,
+                                                                                            offersToTurnOn: environment.pluginsTurnOnOffer != nil))
         index = "\(environment.indexVersion)|\(environment.baseContext?.isIndexComplete ?? false)"
     }
 

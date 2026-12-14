@@ -2,7 +2,16 @@
 
 What Graphite does today, how each part is verified, and what is still missing. `OBJECTIVE.md` describes the complete product; this file tracks progress toward it. Update it with every change that adds, removes, or re-verifies behavior.
 
-Last updated: 2026-12-12.
+Last updated: 2026-12-14.
+
+## A plugin's base view in a note opened at launch: 2026-12-14
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-412 (section 19, issue #366). A note open when its window opens, embedding a base of a community plugin's view type, offers to turn plugins on while they are off, instead of saying the type is unsupported: a block's view is drawn again when the window takes the vault's plugins (`LivePreviewWidgetSignature.CommunityPluginsState`).
+
+- **Package tests:** two in `CommunityPluginBasesViewChoiceTests`.
+- **Checked by hand** in a separate Debug copy of the Mac app with a made-up vault and the batikha-jar plugin: the offer with plugins off, and the Jar drawn within 3 s with plugins on.
+- **Not checked:** the reported case with plugins on, which the newest main does not show; it waits for the next TestFlight build.
+- **HUNT-413:** a plugin's view is given every formula of the base, not only its formula columns (`BaseResultRow.otherFormulaCells`), as Obsidian evaluates any formula a plugin asks for. Tests: `BaseQueryTests` and `CommunityPluginBasesViewChoiceTests`, one each. Not checked in the app.
 
 ## Map pins: Pick on Map, and a pin makes a note: 2026-12-12
 

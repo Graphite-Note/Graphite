@@ -6,8 +6,8 @@
  *              view in its own tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.13
- * Date: 09/12/2026
+ * Version: 0.14
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -180,20 +180,19 @@ extension CommunityPluginHost {
             ["key": group.key?.value.map { value in value.displayText as Any } ?? NSNull(), "paths": group.rows.map(\.path.rawValue)]
         }
         // Formulas are evaluated by Graphite, as its own views show them; a plugin's view reads
-        // each file's values of the view's formula columns.
+        // each file's values of every formula of the base, columns or not, as in Obsidian.
         var formulaValues: [String: [String: Any]] = [:]
         let formulaColumns = result.columns.enumerated().filter { _, column in
             if case .formula = column.property { return true }
             return false
         }
-        if !formulaColumns.isEmpty {
-            for row in result.rows {
-                var values: [String: Any] = [:]
-                for (columnIndex, column) in formulaColumns where row.cells.indices.contains(columnIndex) {
-                    values[column.property.rawValue] = row.cells[columnIndex].value.map(pluginValue) ?? ["type": "null"]
-                }
-                formulaValues[row.path.rawValue] = values
+        for row in result.rows where !formulaColumns.isEmpty || !row.otherFormulaCells.isEmpty {
+            var values: [String: Any] = [:]
+            for (columnIndex, column) in formulaColumns where row.cells.indices.contains(columnIndex) {
+                values[column.property.rawValue] = row.cells[columnIndex].value.map(pluginValue) ?? ["type": "null"]
             }
+            for (formula, cell) in row.otherFormulaCells { values[formula.rawValue] = cell.value.map(pluginValue) ?? ["type": "null"] }
+            formulaValues[row.path.rawValue] = values
         }
         let summaryValues = Dictionary(uniqueKeysWithValues: result.summaries.compactMap { property, summary in
             summary.value.value.map { value in (property.rawValue, pluginValue(value)) }

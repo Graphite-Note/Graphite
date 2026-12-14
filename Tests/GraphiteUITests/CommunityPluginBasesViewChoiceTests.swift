@@ -6,8 +6,8 @@
  *              WebKit: drawn when plugins are on, waited for while they start, and offered while they are off.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 05/11/2026
+ * Version: 0.3
+ * Date: 14/12/2026
  */
 
 import XCTest
@@ -89,8 +89,9 @@ final class CommunityPluginBasesViewChoiceTests: XCTestCase {
     }
 
     /// The environment Live Preview gives a note's rendered blocks, with the plugins as they are now.
-    private func livePreviewEnvironment(in workspace: WorkspaceModel) throws -> LivePreviewEnvironment {
-        let plugins = workspace.communityPlugins
+    /// - Parameter plugins: The window's plugin host; the vault's by default.
+    private func livePreviewEnvironment(in workspace: WorkspaceModel, plugins: CommunityPluginHost? = nil) throws -> LivePreviewEnvironment {
+        let plugins = plugins ?? workspace.communityPlugins
         return LivePreviewEnvironment(root: try XCTUnwrap(workspace.folderAccess?.root), textSize: 17, colorsEnabled: true, paletteHexByName: [:], drawingVersion: 0,
                                       resolve: { _, _ in try? VaultPath("Plan.base") }, open: { _ in }, follow: { _, _ in }, updateProperties: nil,
                                       baseContext: workspace.baseEmbedContext(for: try VaultPath("Plan.md")),
@@ -143,6 +144,57 @@ final class CommunityPluginBasesViewChoiceTests: XCTestCase {
         // changes: an embed shown while plugins were off kept no host, and kept the placeholder.
         XCTAssertNotEqual(whileOff, whileOn)
         XCTAssertNotEqual(whileOff.appearance, whileOn.appearance, "Every block is given the new environment, not only those reading the index.")
+    }
+
+    func testANoteDrawnBeforeTheWindowTookTheVaultsPluginsIsDrawnAgainWithTheOfferWhilePluginsStayOff() async throws {
+        // Seen 2026-12-14 in a Debug copy of the Mac app: a note open at launch embedding a
+        // base of a plugin's type said "Views Aren't Supported" with plugins off for the vault.
+        // The window draws the note with the host it starts with, before it takes the vault's:
+        // neither plugins nor the offer to turn them on, so the type is unsupported. Taking the
+        // vault's host left plugins off, so nothing told the block to be drawn again.
+        let workspace = try await testBed.workspaceWithPlugins([("timetable", Self.timetablePlugin)], files: Self.files)
+        let windowsFirstHost = CommunityPluginHost(defaults: try IsolatedDeviceState.make(for: self).preferences)
+        XCTAssertNil(windowsFirstHost.hostWhilePluginsAreOn)
+        XCTAssertNil(windowsFirstHost.turnOnOfferWhilePluginsAreOff, "No vault yet, so no offer either.")
+        XCTAssertEqual(CommunityPluginBasesViewChoice.choose(viewType: Self.viewType, host: nil, turnOnOffer: nil), .unsupported)
+
+        let beforeTheVaultsPlugins = LivePreviewWidgetSignature(environment: try livePreviewEnvironment(in: workspace, plugins: windowsFirstHost),
+                                                                accentHex: "#000000", notePath: "Plan.md")
+        let withTheVaultsPlugins = LivePreviewWidgetSignature(environment: try livePreviewEnvironment(in: workspace), accentHex: "#000000", notePath: "Plan.md")
+        XCTAssertNotNil(workspace.communityPlugins.turnOnOfferWhilePluginsAreOff)
+        XCTAssertNotEqual(beforeTheVaultsPlugins.appearance, withTheVaultsPlugins.appearance,
+                          "Every block is drawn again, so a base of the plugin's type offers to turn plugins on.")
+        XCTAssertEqual(withTheVaultsPlugins.appearance?.communityPlugins, .off)
+    }
+
+    func testABlockIsDrawnAgainWhenTheWindowTakesAnotherPluginHost() throws {
+        let defaults = try IsolatedDeviceState.make(for: self).preferences
+        let first = CommunityPluginHost(defaults: defaults), second = CommunityPluginHost(defaults: defaults)
+        typealias State = LivePreviewWidgetSignature.CommunityPluginsState
+        XCTAssertNotEqual(State(host: first, offersToTurnOn: false), State(host: second, offersToTurnOn: false),
+                          "A view kept with the first host would read the view types of plugins it no longer shows.")
+        XCTAssertEqual(State(host: first, offersToTurnOn: false), State(host: first, offersToTurnOn: true), "With a host, the offer does not count.")
+        XCTAssertEqual(State(host: nil, offersToTurnOn: true), .off)
+        XCTAssertEqual(State(host: nil, offersToTurnOn: false), .unknown)
+    }
+
+    func testAPluginsViewIsSentEveryFormulaOfTheBaseNotOnlyItsFormulaColumns() throws {
+        let definition = try BaseDefinition.parse("""
+            formulas:
+              rating: '(rating_a + rating_b) / 2'
+            views:
+              - type: week-timetable
+                name: Week
+                order:
+                  - file.name
+            """)
+        let record = BaseFileRecord(path: try VaultPath("Soup.md"), size: 1, createdDate: Date(timeIntervalSince1970: 0), modifiedDate: Date(timeIntervalSince1970: 0),
+                                    properties: try XCTUnwrap(BaseFrontmatter.entries(fromYAML: "rating_a: 7\nrating_b: 8")), tags: [], links: [])
+        let result = BaseQueryEngine(definition: definition, environment: BaseEvaluationEnvironment(), thisRecord: nil).run(viewIndex: 0, records: [record])
+        let formulaValues = try XCTUnwrap(CommunityPluginHost.basesMessage(result)["formulaValues"] as? [String: [String: Any]])
+        let rating = try XCTUnwrap(formulaValues["Soup.md"]?["formula.rating"] as? [String: Any], "The plugin's getValue('formula.rating') reads this.")
+        XCTAssertEqual(rating["type"] as? String, "number")
+        XCTAssertEqual(rating["value"] as? Double, 7.5)
     }
 
     func testTheTimetablePluginsManifestLoadsOnTheMacTheIPadAndTheIPhone() throws {

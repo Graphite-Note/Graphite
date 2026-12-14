@@ -5,8 +5,8 @@
  * Description: Reading base definitions and running their views over records in memory.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 05/11/2026
+ * Version: 0.2
+ * Date: 14/12/2026
  */
 
 import XCTest
@@ -570,5 +570,35 @@ final class BaseQueryTests: XCTestCase {
                 XCTAssertEqual(kept.summaries.isEmpty, end < result.displayedCount || result.summaries.isEmpty, "The whole result's summaries go with its last row.")
             }
         }
+    }
+
+    func testAPluginsViewGetsEveryFormulaOfTheBaseAndGraphitesViewsOnlyTheirColumns() throws {
+        // Reported 2026-12-14 with the batikha-jar plugin: its Jar view reads a badge from the
+        // formula a view option names (`getValue('formula.rating')`), and got nothing unless the
+        // formula was one of the view's columns, where Obsidian evaluates any formula of the base.
+        let yaml = """
+            formulas:
+              rating: '(rating_a + rating_b) / 2'
+              kind: '"Main"'
+            views:
+              - type: batikha-jar
+                name: Jar
+                order:
+                  - file.name
+                  - formula.kind
+              - type: table
+                name: Table
+                order:
+                  - file.name
+            """
+        let records = [BaseTestRecords.record("Dinners/Soup.md", yaml: "rating_a: 7\nrating_b: 8")]
+        let jar = try run(yaml, view: 0, records: records)
+        let row = try XCTUnwrap(jar.rows.first)
+        XCTAssertEqual(row.otherFormulaCells[.formula("rating")]?.value, .number(7.5), "Not a column, still evaluated for the plugin.")
+        XCTAssertNil(row.otherFormulaCells[.formula("kind")], "A formula column is in the row's cells already.")
+        XCTAssertEqual(row.cells.count, 2)
+
+        let table = try run(yaml, view: 1, records: records)
+        XCTAssertEqual(table.rows.first?.otherFormulaCells.isEmpty, true, "Graphite's own views evaluate only what they show.")
     }
 }

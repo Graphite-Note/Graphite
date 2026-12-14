@@ -6,8 +6,8 @@
  *              summaries and what each view type needs besides its columns.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 11/12/2026
+ * Version: 0.8
+ * Date: 14/12/2026
  */
 
 import Foundation
@@ -89,6 +89,10 @@ public struct BaseResultRow: Identifiable, Hashable, Sendable {
     /// Aligned with `BaseQueryResult.columns`.
     public let cells: [BaseCellValue]
     public let presentation: BaseRowPresentation
+    /// In a view of a type Graphite does not draw (a community plugin's), every formula of the
+    /// base that is not a column: Obsidian evaluates any formula a plugin asks a row for
+    /// (`getValue('formula.rating')`), such as one a view option names. Empty in other views.
+    public var otherFormulaCells: [BasePropertyIdentifier: BaseCellValue] = [:]
     public var id: VaultPath { path }
 }
 
@@ -178,10 +182,13 @@ public struct BaseQueryEngine {
         let sortKeys = sortOverride ?? view.sort
         let sortedRecords = sort(matchingRecords, by: sortKeys, evaluator: evaluator)
         let limitedRecords = view.limit.map { limit in Array(sortedRecords.prefix(limit)) } ?? sortedRecords
+        let otherFormulas = formulasBesidesColumns(in: view, columns: columns)
         let rows = limitedRecords.map { record in
-            BaseResultRow(path: record.path,
-                          cells: columns.map { column in cell(column.property, for: record, evaluator: evaluator) },
-                          presentation: presentation(for: record, view: view, evaluator: evaluator))
+            var row = BaseResultRow(path: record.path,
+                                    cells: columns.map { column in cell(column.property, for: record, evaluator: evaluator) },
+                                    presentation: presentation(for: record, view: view, evaluator: evaluator))
+            for formula in otherFormulas { row.otherFormulaCells[formula] = cell(formula, for: record, evaluator: evaluator) }
+            return row
         }
         let recordsByPath = Dictionary(limitedRecords.map { record in (record.path, record) }, uniquingKeysWith: { firstRecord, _ in firstRecord })
         let groups = group(rows, view: view, columns: columns, recordsByPath: recordsByPath, evaluator: evaluator)
@@ -208,6 +215,14 @@ public struct BaseQueryEngine {
         }
         filters.forEach(visit)
         return problems
+    }
+
+    /// The base's formulas a plugin's view may read besides its columns; none for the views
+    /// Graphite draws, which show only their columns.
+    private func formulasBesidesColumns(in view: BaseView, columns: [BaseColumn]) -> [BasePropertyIdentifier] {
+        guard case .unsupported = view.type else { return [] }
+        let shownProperties = Set(columns.map(\.property))
+        return definition.formulas.map { formula in BasePropertyIdentifier.formula(formula.name) }.filter { formula in !shownProperties.contains(formula) }
     }
 
     private func cell(_ property: BasePropertyIdentifier, for record: BaseFileRecord, evaluator: BaseEvaluator) -> BaseCellValue {
