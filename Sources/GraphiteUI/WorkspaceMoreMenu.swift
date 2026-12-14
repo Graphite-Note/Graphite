@@ -6,8 +6,8 @@
  *              document's More menu, and the window's More menu for a document without one.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 09/12/2026
+ * Version: 0.4
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -53,6 +53,8 @@ struct WindowMoreMenu: ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             Menu("More", systemImage: "ellipsis") { WorkspaceMoreMenuItems() }
                 .help("More")
+                // No ▾ beside the symbol, as the note's, the PDF's and the canvas's More (seen in an empty tab, 2026-12-14).
+                .menuIndicator(.hidden)
                 .tint(.primary)
         }
         #endif

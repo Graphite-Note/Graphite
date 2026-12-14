@@ -7,8 +7,8 @@
  *              width that sets the window's.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 12/12/2026
+ * Version: 0.6
+ * Date: 14/12/2026
  */
 
 #if os(macOS)
@@ -72,6 +72,27 @@ final class MacWindowToolbarAndSidebarTests: XCTestCase {
             return Self.minX(of: "New Note", in: window).map { x in x >= sidebarWidth } == true
         }
         XCTAssertEqual(Self.labels(in: window).filter { label in label == "New Note" }.count, 1, "One New Note: \(Self.labels(in: window))")
+    }
+
+    /// Seen 2026-12-14: an empty tab's More drew a ▾ beside its symbol, where the note's, the PDF's and the canvas's draw
+    /// none (Docs/Mac-UX-todo.md section 14).
+    func testAnEmptyTabsMoreMenuDrawsNoArrow() async throws {
+        let vault = try TemporaryVault.make(prefix: "MacWindowToolbarEmptyTab", for: self).root
+        try Data("# Note\n".utf8).write(to: vault.appendingPathComponent("Note.md"))
+        let device = try IsolatedWorkspaceDevice.make(for: self)
+        let workspace = device.makeWorkspace()
+        workspace.preferences.library.presentation = .list
+        try await workspace.openFolderAsVault(vault)
+        workspace.openNewTab()
+        let window = try ReleaseVaultWindow.show(GraphiteRootView(workspace: workspace), for: self)
+        window.setContentSize(NSSize(width: 1_200, height: 820))
+        try await waitUntil("More is in the toolbar") {
+            window.layoutIfNeeded()
+            return Self.labels(in: window).contains("More")
+        }
+        let more = try XCTUnwrap(window.toolbar?.items.first { item in item.label == "More" }?.view, "More has a view in the toolbar.")
+        // A round button, as wide as it is tall: the ▾ made it wider.
+        XCTAssertLessThanOrEqual(more.fittingSize.width, more.fittingSize.height + 1, "No arrow beside More's symbol: \(more.fittingSize)")
     }
 
     /// Seen 2026-12-12: Graph View stood at the leading edge, before the sidebar's toggle, and Record Lecture was on every
