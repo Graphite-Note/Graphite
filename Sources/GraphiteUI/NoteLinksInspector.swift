@@ -6,8 +6,8 @@
  *              and map.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.12
- * Date: 12/12/2026
+ * Version: 0.13
+ * Date: 14/12/2026
  */
 
 import SwiftUI
@@ -52,12 +52,12 @@ struct NoteLinksInspector: View {
         let occurrence: Int
     }
 
-    /// Reads the note's links, tags, footnotes and outline away from the main thread, a
-    /// moment after typing pauses. The outline too: a long note's took 25 to 38 ms on the
-    /// main thread at every switch to it, while the inspector was hidden as well.
+    /// Reads the note's links, tags, footnotes and outline away from the main thread (a long note's outline took 25 to
+    /// 38 ms of it at every switch), a moment after typing pauses, and a note just opened at once: at a switch the wait
+    /// left the panel empty for a quarter of a second.
     private func readNoteParts() async {
         do {
-            try await Task.sleep(for: .milliseconds(250))
+            if Self.waitsForTyping(readPath: notePartsReadPath, shownPath: session.path) { try await Task.sleep(for: .milliseconds(250)) }
             let path = session.path
             let parts = try await Self.readParts(of: session.text)
             // A detached task goes on after this one is cancelled, and its result is for the note it was started on.
@@ -69,6 +69,9 @@ struct NoteLinksInspector: View {
         } catch is CancellationError {
         } catch { workspace.errorMessage.report(error) }
     }
+
+    /// Whether a read waits for typing to pause: only when the parts shown are the shown note's, whose text is typed.
+    nonisolated static func waitsForTyping(readPath: VaultPath?, shownPath: VaultPath) -> Bool { readPath == shownPath }
 
     /// What the sidebar lists of a note, all read from its text.
     struct NoteParts: Sendable {

@@ -11,6 +11,7 @@
 - Changed [Mac]: Settings › Appearance shows the accent colours at a Mac control's size.
 - Changed [Mac]: File › New Window stands with New Note and New Tab.
 - Fixed [Mac]: The inspector no longer closes for good when an empty tab or a PDF is in front. It comes back with the next note.
+- Fixed [Mac]: The inspector's outline fills in at once when another note opens.
 
 ### 2026-12-14 02:23
 

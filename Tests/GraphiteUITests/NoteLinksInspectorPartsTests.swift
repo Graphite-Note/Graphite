@@ -6,8 +6,8 @@
  *              thread, as it does at every switch to another note.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 03/12/2026
+ * Version: 0.3
+ * Date: 14/12/2026
  */
 
 import XCTest
@@ -62,5 +62,14 @@ final class NoteLinksInspectorPartsTests: XCTestCase {
         let names = await WorkspaceModel.mentionNames(of: try VaultPath("Courses/Lecture 1.md"), text: text)
         XCTAssertEqual(names, ["Lecture 1", "Lecture one", "VLSI"])
         XCTAssertEqual(WorkspaceModel.names(of: try VaultPath("Plain.md"), inText: "No properties."), ["Plain"])
+    }
+
+    /// A note just opened is read at once, and only typing in the note whose parts are shown waits: at a switch the wait
+    /// left the outline empty for a quarter of a second (seen 2026-12-12 on the Mac).
+    func testOnlyTypingInTheShownNoteWaitsBeforeItsPartsAreRead() throws {
+        let shown = try VaultPath("Courses/Lecture 2.md")
+        XCTAssertTrue(NoteLinksInspector.waitsForTyping(readPath: shown, shownPath: shown))
+        XCTAssertFalse(NoteLinksInspector.waitsForTyping(readPath: try VaultPath("Courses/Lecture 1.md"), shownPath: shown))
+        XCTAssertFalse(NoteLinksInspector.waitsForTyping(readPath: nil, shownPath: shown))
     }
 }
