@@ -1,40 +1,51 @@
 /**
- * File: BasePhoneSheets.swift
- * ---------------------------
+ * File: BaseControlSheets.swift
+ * -----------------------------
  * Layer: UI
- * Description: Shows the sheet the phone's base bar opened (Filter, Sort, Group, Columns, View Settings, the base as
- *              text) at half the screen, so the base behind it shows each change, and the phone's in-place editing.
+ * Description: Shows the sheet the base bar opened (on the phone Filter, Sort, Group and Columns at half the screen, so
+ *              the base behind it shows each change; everywhere View Settings and the base as text), and the phone's
+ *              in-place editing.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 01/12/2026
  */
 
 import SwiftUI
 import GraphiteCore
 
-struct BasePhoneSheets: ViewModifier {
+struct BaseControlSheets: ViewModifier {
     let model: BaseDocumentModel
-    let controls: BasePhoneControls
+    let controls: BaseControls
     let vaultChoices: BaseVaultChoices
     let pluginViews: [String: CommunityPluginBasesViewRegistration]
+    /// The iPad and the Mac show Filter, Sort, Group and Columns in popovers under their buttons (`BaseControlRow`), so
+    /// only the base as text and View Settings come here as sheets.
+    let showsBarPiecesInPopovers: Bool
     @Environment(\.accent) private var accent
 
     func body(content: Content) -> some View {
-        #if os(iOS)
-        content.sheet(item: Binding(get: { controls.openSheet }, set: { sheet in controls.openSheet = sheet })) { sheet in
-            sheetContent(sheet)
+        content.sheet(item: Binding(get: { controls.openSheet.flatMap { sheet in showsBarPiecesInPopovers && sheet.isPieceOfTheBar ? nil : sheet } },
+                                    set: { sheet in controls.openSheet = sheet })) { sheet in
+            BaseControlPanel(sheet: sheet, model: model, controls: controls, vaultChoices: vaultChoices, pluginViews: pluginViews)
+            #if os(iOS)
                 .presentationDetents(sheet == .text || sheet == .viewSettings ? [.large] : [.medium, .large])
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+            #endif
                 .tint(accent)
         }
-        #else
-        content
-        #endif
     }
+}
 
-    #if os(iOS)
-    @ViewBuilder private func sheetContent(_ sheet: BaseControlSheet) -> some View {
+/// The contents of one piece of the base bar, in a sheet or a popover.
+struct BaseControlPanel: View {
+    let sheet: BaseControlSheet
+    let model: BaseDocumentModel
+    let controls: BaseControls
+    let vaultChoices: BaseVaultChoices
+    let pluginViews: [String: CommunityPluginBasesViewRegistration]
+
+    var body: some View {
         switch sheet {
         case .filter: BaseFilterSheet(model: model, controls: controls, vaultChoices: vaultChoices)
         case .sort: BaseSortSheet(model: model, controls: controls, vaultChoices: vaultChoices)
@@ -50,7 +61,6 @@ struct BasePhoneSheets: ViewModifier {
             }
         }
     }
-    #endif
 }
 
 extension BaseDocumentModel {
@@ -69,7 +79,7 @@ extension BaseDocumentModel {
 
     /// What the phone's base edits in place: the save (with its haptic once saved), the value as the note writes it, and
     /// the vault's values for the property.
-    func inPlaceEditing(controls: BasePhoneControls, vaultChoices: BaseVaultChoices) -> BaseInPlaceEditing {
+    func inPlaceEditing(controls: BaseControls, vaultChoices: BaseVaultChoices) -> BaseInPlaceEditing {
         BaseInPlaceEditing(
             save: { [weak self] request, value in
                 guard let self else { return false }

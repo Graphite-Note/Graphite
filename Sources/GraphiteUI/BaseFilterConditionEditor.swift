@@ -10,7 +10,6 @@
  * Date: 04/12/2026
  */
 
-#if os(iOS)
 import SwiftUI
 import GraphiteCore
 
@@ -74,7 +73,7 @@ struct BaseFilterConditionEditor: View {
                     } label: {
                         Label(choice?.title ?? condition.property.defaultDisplayName, systemImage: choice?.systemImage ?? "text.alignleft")
                             .foregroundStyle(Color.primary)
-                            .frame(minHeight: 44)
+                            .frame(minHeight: BaseControlPanelChrome.rowMinimumHeight)
                     }
                 }
                 Section("Condition") {
@@ -88,8 +87,7 @@ struct BaseFilterConditionEditor: View {
                 }
             }
         }
-        .navigationTitle("Condition")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(BaseControlPage(title: "Condition"))
         .onAppear { typedValue = condition?.value.fieldText ?? "" }
         .onDisappear(perform: commitTypedValue)
         .task(id: condition?.property) { await loadValueChoices() }
@@ -118,7 +116,7 @@ struct BaseFilterConditionEditor: View {
                 Spacer()
                 if isChosen { Image(systemName: "checkmark").foregroundStyle(.tint).fontWeight(.semibold) }
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: BaseControlPanelChrome.rowMinimumHeight)
             .contentShape(Rectangle())
         }
         .accessibilityAddTraits(isChosen ? .isSelected : [])
@@ -143,12 +141,11 @@ struct BaseFilterConditionEditor: View {
             Section(kind == .tag ? "Tag" : "Value") {
                 TextField(kind == .tag ? "Tag" : "Value", text: $typedValue)
                     .focused($isValueFocused)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(kind == .number ? .numbersAndPunctuation : .default)
+                    .literalTextEntry()
+                    .numbersKeyboard(kind == .number)
                     .submitLabel(.done)
                     .onSubmit(commitTypedValue)
-                    .frame(minHeight: 44)
+                    .frame(minHeight: BaseControlPanelChrome.rowMinimumHeight)
             }
             if kind != .number && !listedValues.isEmpty {
                 Section(kind == .tag ? "Tags in This Vault" : "Values in This Vault") {
@@ -180,7 +177,7 @@ struct BaseFilterConditionEditor: View {
                 Text(detail).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
                 if isChosen { Image(systemName: "checkmark").foregroundStyle(.tint).fontWeight(.semibold) }
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: BaseControlPanelChrome.rowMinimumHeight)
             .contentShape(Rectangle())
         }
         .accessibilityAddTraits(isChosen ? .isSelected : [])
@@ -257,8 +254,7 @@ struct BaseFilterExpressionEditor: View {
                 TextField("status == \"done\"", text: $text, axis: .vertical)
                     .focused($isTextFocused)
                     .font(.body.monospaced())
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
+                    .literalTextEntry()
                     .lineLimit(2...6)
             } footer: {
                 if let problem { Text(problem).foregroundStyle(.red) } else { Text(Self.syntaxFooter).explanatoryFooterText() }
@@ -281,8 +277,7 @@ struct BaseFilterExpressionEditor: View {
                 }
             }
         }
-        .navigationTitle("Expression")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(BaseControlPage(title: "Expression"))
         .onAppear {
             text = expression ?? ""
             isTextFocused = text.isEmpty
@@ -327,4 +322,14 @@ struct BaseFilterExpressionEditor: View {
         text = String(text.dropLast(typedWord.count)) + BaseFilterCondition.reference(to: choice.property)
     }
 }
-#endif
+
+private extension View {
+    /// The iPhone's and the iPad's keyboard of numbers and punctuation for a number; the Mac's keyboard has them all.
+    @ViewBuilder func numbersKeyboard(_ isNumber: Bool) -> some View {
+        #if os(iOS)
+        keyboardType(isNumber ? .numbersAndPunctuation : .default)
+        #else
+        self
+        #endif
+    }
+}

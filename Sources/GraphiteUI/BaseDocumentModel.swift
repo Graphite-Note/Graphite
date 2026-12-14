@@ -304,6 +304,7 @@ final class BaseDocumentModel {
         let provider = index.baseRecordProvider
         let previouslyLoadedRecords = loadedRecords
         let sourceText = parsedSourceText
+        let ownFile: VaultPath? = if case .file(let basePath) = source { basePath } else { nil }
         // Detached: record lookups through the provider read SQLite synchronously. A
         // detached task does not inherit cancellation, so it is cancelled explicitly.
         let queryTask = Task.detached(priority: .userInitiated) { () throws -> QueryOutcome in
@@ -333,7 +334,9 @@ final class BaseDocumentModel {
             let engine = BaseQueryEngine(definition: definition, environment: environment, thisRecord: thisRecord, provider: provider)
             let propertyKeys = try await index.basePropertyKeys(matching: prefilter, limit: Self.maximumAvailablePropertyKeys)
             let sortedKeys = propertyKeys.sorted { leftKey, rightKey in leftKey.localizedStandardCompare(rightKey) == .orderedAscending }
-            let queryResult = engine.run(viewIndex: viewIndex, records: batch.records, sortOverride: sortOverride)
+            // A base never lists its own file: a new base of every file would otherwise show itself among its notes.
+            let records = ownFile.map { ownFile in batch.records.filter { record in record.path != ownFile } } ?? batch.records
+            let queryResult = engine.run(viewIndex: viewIndex, records: records, sortOverride: sortOverride)
             // The evaluator cannot throw, so a lookup the database failed read as a missing
             // record or link; the rows computed from it are not shown.
             try provider.throwIfLookupFailed()
@@ -508,10 +511,14 @@ final class BaseDocumentModel {
         return await editDefinition(target: BaseViewTarget(view), { editor in try editor.setColumnWidth(width, of: property, forViewAt: viewPosition) }) != nil
     }
 
+    /// Shows the new view at once, with the shown view's properties. The vault's own reload after the save can supersede the edit's reload, so the new
+    /// view is chosen by name for whichever reload reads the saved file, as well as by its position afterwards.
     /// - Parameter viewName: What to call it; a built-in type's usual name otherwise.
     func addView(type: BaseViewType, named viewName: String? = nil) async {
         let name = uniqueViewName(viewName ?? type.defaultViewName)
-        if let newPosition = await editDefinition({ editor in editor.addView(type: type, name: name) }) {
+        // The new view lists the properties the shown one does: a card of a file's name alone says little.
+        let order = selectedView.map { view in view.order.isEmpty ? [.file("name")] : view.order } ?? [.file("name")]
+        if let newPosition = await editDefinition(selectingViewNamed: name, { editor in editor.addView(type: type, name: name, order: order) }) {
             await selectView(atPosition: newPosition)
         }
     }
@@ -520,7 +527,9 @@ final class BaseDocumentModel {
         guard let view = selectedView else { return }
         let viewPosition = view.id
         let name = uniqueViewName(view.name + " copy")
-        if let newPosition = await editDefinition(target: BaseViewTarget(view), { editor in try editor.duplicateView(at: viewPosition, name: name) }) {
+        if let newPosition = await editDefinition(target: BaseViewTarget(view), selectingViewNamed: name, { editor in
+            try editor.duplicateView(at: viewPosition, name: name)
+        }) {
             await selectView(atPosition: newPosition)
         }
     }

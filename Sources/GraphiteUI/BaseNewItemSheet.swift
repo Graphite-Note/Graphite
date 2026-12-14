@@ -22,13 +22,20 @@ struct BaseNewItemRequest: Identifiable {
     let groupTitle: String?
 }
 
+/// Where New's form shows: a sheet (the phone, a Kanban column), or a popover under the base's New button (the iPad and
+/// the Mac), which has no navigation bar for its buttons on the Mac.
+enum BaseNewItemPresentation {
+    case sheet, popover
+}
+
 /// Names the note New makes, prefilled with "Untitled", and makes it on Create. Stays open with the reason when the
 /// note cannot be made.
 struct BaseNewItemSheet: View {
     let request: BaseNewItemRequest
     let viewName: String
-    /// The folder and properties the note will get, in words, shown on the phone; nil shows the sentence instead.
+    /// The folder and properties the note will get, in words; nil shows the sentence instead.
     let preview: (@MainActor () async -> [String])?
+    var presentation = BaseNewItemPresentation.sheet
     /// Makes the note and returns nil, or returns why it was not made.
     let create: (_ name: String, _ groupKey: BaseCellValue?) async -> String?
     @Environment(\.dismiss) private var dismiss
@@ -39,6 +46,50 @@ struct BaseNewItemSheet: View {
     @FocusState private var isNameFocused: Bool
 
     var body: some View {
+        Group {
+            switch presentation {
+            case .sheet: sheetForm
+            case .popover: popoverForm
+            }
+        }
+        .interactiveDismissDisabled(isCreating)
+        .onAppear {
+            // With the note's folder and values shown, the name starts empty, ready to type; left empty, the note is
+            // still called Untitled.
+            if preview != nil { name = "" }
+            isNameFocused = true
+        }
+        .task { previewLines = await preview?() ?? [] }
+    }
+
+    /// The popover's form: the name, where the note goes and the values it gets, and the buttons under them.
+    private var popoverForm: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("New Note").font(.headline)
+            TextField("Name", text: $name, prompt: Text(BaseNewItemNote.untitledName))
+                .textFieldStyle(.roundedBorder)
+                .focused($isNameFocused)
+                .onSubmit(createNote)
+            if previewLines.isEmpty {
+                if preview == nil { Text(footerText).font(.callout).foregroundStyle(.secondary) }
+            } else {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(previewLines, id: \.self) { line in Text(line).font(.callout).foregroundStyle(.secondary) }
+                }
+            }
+            if let failureMessage { Label(failureMessage, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.red) }
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Create", action: createNote).keyboardShortcut(.defaultAction).disabled(isCreating)
+            }
+        }
+        .padding()
+        .frame(width: 300)
+        .presentationCompactAdaptation(.popover)
+    }
+
+    private var sheetForm: some View {
         NavigationStack {
             Form {
                 Section {
@@ -70,13 +121,6 @@ struct BaseNewItemSheet: View {
         #if os(macOS)
         .frame(minWidth: 340, minHeight: 200)
         #endif
-        .interactiveDismissDisabled(isCreating)
-        .onAppear {
-            // On the phone the name starts empty, ready to type; left empty, the note is still called Untitled.
-            if preview != nil { name = "" }
-            isNameFocused = true
-        }
-        .task { previewLines = await preview?() ?? [] }
     }
 
     private var footerText: String {

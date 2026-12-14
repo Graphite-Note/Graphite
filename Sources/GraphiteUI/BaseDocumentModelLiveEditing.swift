@@ -105,6 +105,23 @@ extension BaseDocumentModel {
         return !isSaved ? takeActionErrorMessage(otherwise: "The base was not saved.") : nil
     }
 
+    // MARK: The view menu
+
+    /// Renames the shown view and keeps it shown under its new name. A name another view of the base has is refused,
+    /// as a link to a view (`Books.base#Gallery`) names one view.
+    /// - Returns: Nil when renamed or unchanged, or why the base was not saved.
+    func renameSelectedView(to newName: String) async -> String? {
+        let trimmedName = newName.trimmingCharacters(in: .whitespaces)
+        guard let view = selectedView, !trimmedName.isEmpty, trimmedName != view.name else { return nil }
+        guard !views.contains(where: { otherView in otherView.name == trimmedName }) else { return "Another view is called “\(trimmedName)”." }
+        let viewPosition = view.id
+        let isSaved = await editDefinition(target: BaseViewTarget(view), selectingViewNamed: trimmedName) { editor in
+            try editor.setName(trimmedName, forViewAt: viewPosition)
+            return true
+        } ?? false
+        return isSaved ? nil : takeActionErrorMessage(otherwise: "The base was not saved.")
+    }
+
     // MARK: A new base
 
     /// Whether the base still shows every file of the vault as a new base does, and can be set up from here.

@@ -395,6 +395,8 @@ public struct BaseQueryEngine {
             if let imageProperty = view.cards.imageProperty, let value = try? evaluator.value(of: imageProperty, for: record) {
                 presentation.coverImage = imageReference(for: value, source: record.path, evaluator: evaluator)
             }
+            // A picture's card shows the picture itself when the view's cover property gives it none.
+            if presentation.coverImage == nil, DocumentKind(path: record.path) == .image { presentation.coverImage = .vaultFile(record.path) }
         case .map:
             if let coordinatesProperty = view.map.coordinatesProperty, let value = try? evaluator.value(of: coordinatesProperty, for: record) {
                 presentation.coordinate = BaseCoordinate(value: value)

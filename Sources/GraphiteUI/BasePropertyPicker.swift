@@ -10,7 +10,6 @@
  * Date: 01/12/2026
  */
 
-#if os(iOS)
 import SwiftUI
 import GraphiteCore
 
@@ -35,9 +34,8 @@ struct BasePropertyPicker: View {
             Section {
                 TextField("Find a property", text: $searchText)
                     .focused($isSearchFocused)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .frame(minHeight: 44)
+                    .literalTextEntry()
+                    .frame(minHeight: BaseControlPanelChrome.rowMinimumHeight)
             }
             if listed.recent.isEmpty && listed.sections.isEmpty {
                 Text("No property is called “\(searchText)”.").foregroundStyle(.secondary)
@@ -49,8 +47,7 @@ struct BasePropertyPicker: View {
                 Section(section.title) { ForEach(sectionChoices) { choice in row(choice) } }
             }
         }
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(BaseControlPage(title: title))
     }
 
     private func row(_ choice: BasePropertyChoice) -> some View {
@@ -70,11 +67,10 @@ struct BasePropertyPicker: View {
                     Image(systemName: "checkmark").foregroundStyle(.tint).fontWeight(.semibold)
                 }
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: BaseControlPanelChrome.rowMinimumHeight)
             .contentShape(Rectangle())
         }
         .accessibilityLabel("\(choice.title), \(choice.typeTitle)")
         .accessibilityAddTraits(choice.property == selected ? .isSelected : [])
     }
 }
-#endif

@@ -66,7 +66,8 @@ final class BaseLiveEditingTests: XCTestCase {
     func testANewBaseShowsTheNotesOfTheChosenFolderWithTheDetailsTheyShare() async throws {
         let model = try await loadedModel()
         XCTAssertTrue(model.isUnconfiguredNewBase)
-        XCTAssertEqual(rowNames(model).count, 6, "A new base shows every file, the picture and itself included.")
+        XCTAssertEqual(rowNames(model).count, 5, "A new base shows every file, the picture included, but not itself.")
+        XCTAssertFalse(rowNames(model).contains("Library.base"))
 
         let outcome1 = await model.applyStarterChoice(.folder("Books"))
         XCTAssertTrue(outcome1)

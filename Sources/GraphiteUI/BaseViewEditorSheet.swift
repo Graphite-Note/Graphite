@@ -148,12 +148,16 @@ struct BaseViewEditorSheet: View {
     let showsOnlyLayout: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var editing: BaseViewEditing
+    /// The values the vault's notes give a property, suggested while a filter is typed.
+    private let filterValues: ((String) async -> [String])?
     @State private var isSaving = false
     @State private var failureMessage: String?
 
     init(definition: BaseDefinition, viewIndex: Int, availablePropertyKeys: [String], pluginViews: [String: CommunityPluginBasesViewRegistration] = [:],
-         saveEdit: @escaping (_ draft: BaseViewDraft, _ original: BaseViewDraft, _ viewPosition: Int) async -> String?, showsOnlyLayout: Bool = false) {
+         saveEdit: @escaping (_ draft: BaseViewDraft, _ original: BaseViewDraft, _ viewPosition: Int) async -> String?, showsOnlyLayout: Bool = false,
+         filterValues: ((String) async -> [String])? = nil) {
         self.definition = definition
+        self.filterValues = filterValues
         self.showsOnlyLayout = showsOnlyLayout
         self.viewIndex = viewIndex
         self.availablePropertyKeys = availablePropertyKeys
@@ -387,13 +391,10 @@ struct BaseViewEditorSheet: View {
                 ForEach(Array(expressions.enumerated()), id: \.offset) { position, _ in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            TextField("status == \"done\"", text: Binding(get: { draft.filterExpression(at: position) },
-                                                                         set: { text in draft.setFilterExpression(text, at: position) }))
-                                .font(.body.monospaced())
-                                .autocorrectionDisabled()
-                            #if canImport(UIKit)
-                                .textInputAutocapitalization(.never)
-                            #endif
+                            // The sample is the field's placeholder, not a label beside it, and the typed text starts at the left.
+                            BaseFilterExpressionField(text: Binding(get: { draft.filterExpression(at: position) },
+                                                                    set: { text in draft.setFilterExpression(text, at: position) }),
+                                                      propertyNames: availablePropertyKeys, values: filterValues)
                             Button("Remove Filter", systemImage: "minus.circle", role: .destructive) { draft.filterExpressions?.remove(at: position) }
                                 .help("Remove Filter").labelStyle(.iconOnly)
                                 .buttonStyle(.borderless)

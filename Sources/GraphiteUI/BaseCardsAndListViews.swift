@@ -85,11 +85,12 @@ struct BaseCardsView: View {
 
     private var cards: some View {
         let metrics = metrics
+        let showsCovers = showsCovers
         return LazyVStack(alignment: .leading, spacing: metrics?.isCompact == true ? 14 : 18) {
             ForEach(result.visibleGroups(rowLimit: rowLimit)) { visibleGroup in
                 if result.view.groupBy != nil { BaseGroupHeader(group: visibleGroup.group, result: result, actions: actions) }
                 LazyVGrid(columns: gridColumns(metrics), alignment: .leading, spacing: metrics?.spacing ?? 16) {
-                    ForEach(visibleGroup.rows) { row in card(for: row, isCompact: metrics?.isCompact ?? false) }
+                    ForEach(visibleGroup.rows) { row in card(for: row, isCompact: metrics?.isCompact ?? false, showsCover: showsCovers) }
                 }
             }
         }
@@ -123,9 +124,14 @@ struct BaseCardsView: View {
             .clipped()
     }
 
-    private func card(for row: BaseResultRow, isCompact: Bool) -> some View {
+    /// The cards keep a cover's room when the view names a cover property or shows a picture file, so their rows line up.
+    private var showsCovers: Bool {
+        options.imageProperty != nil || result.rows.contains { row in row.presentation.coverImage != nil }
+    }
+
+    private func card(for row: BaseResultRow, isCompact: Bool, showsCover: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if options.imageProperty != nil { cover(for: row) }
+            if showsCover { cover(for: row) }
             VStack(alignment: .leading, spacing: isCompact ? 6 : 8) {
                 Text(BaseValue.file(row.path).displayText)
                     .font(isCompact ? .subheadline.weight(.semibold) : .headline)

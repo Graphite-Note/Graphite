@@ -2,21 +2,21 @@
  * File: BaseFilterSheet.swift
  * ---------------------------
  * Layer: UI
- * Description: The phone's Filter sheet: which notes a base shows, built from pickers in "all of", "any of" and "none
- *              of" groups, for this view or every view. Each change is saved at once and shows in the base behind it.
+ * Description: The base bar's Filter piece, a sheet on the phone and a popover on the iPad and the Mac: which notes a
+ *              base shows, built from pickers in "all of", "any of" and "none of" groups, for this view or every view.
+ *              Each change is saved at once and shows in the base behind it.
  *
  * Authors: Bahey Shalash
  * Version: 0.2
  * Date: 04/12/2026
  */
 
-#if os(iOS)
 import SwiftUI
 import GraphiteCore
 
 struct BaseFilterSheet: View {
     let model: BaseDocumentModel
-    let controls: BasePhoneControls
+    let controls: BaseControls
     let vaultChoices: BaseVaultChoices
     @Environment(\.dismiss) private var dismiss
     @State private var scope = BaseFilterScopeChoice.thisView
@@ -46,10 +46,8 @@ struct BaseFilterSheet: View {
                     }
                 }
             }
-            .navigationTitle("Filter")
-            .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: BaseFilterRoute.self, destination: destination)
-            .toolbar { BaseSheetToolbar(model: model, controls: controls, afterUndo: readGroup, done: { dismiss() }) }
+            .modifier(BaseControlPanelChrome(title: "Filter", model: model, controls: controls, afterUndo: readGroup, done: { dismiss() }))
         }
         .task { choices = await vaultChoices.properties() }
         .onAppear {
@@ -94,7 +92,7 @@ struct BaseFilterSheet: View {
                                       recentProperties: controls.recentProperties, noteChosen: controls.noteChosen)
         case .group(let itemPath):
             Form { BaseFilterGroupLines(group: nestedGroupBinding(at: itemPath), groupPath: itemPath, choices: choices, path: $path) }
-                .navigationTitle("Group").navigationBarTitleDisplayMode(.inline)
+                .modifier(BaseControlPage(title: "Group"))
         case .expression(let itemPath):
             BaseFilterExpressionEditor(group: $group, path: itemPath, choices: choices)
         }
@@ -122,6 +120,8 @@ struct BaseFilterGroupLines: View {
             }
             ForEach(Array(group.items.enumerated()), id: \.offset) { position, item in
                 NavigationLink(value: route(for: item, at: groupPath + [position])) { BaseFilterLineLabel(item: item, choices: choices) }
+                    // The Mac has no swipe: the line's menu removes it.
+                    .contextMenu { Button("Remove", systemImage: "trash", role: .destructive) { group.items.remove(at: position) } }
             }
             .onDelete { positions in group.items.remove(atOffsets: positions) }
             NavigationLink(value: BaseFilterRoute.addCondition(group: groupPath)) {
@@ -210,4 +210,3 @@ struct BaseFilterConditionText: View {
         }
     }
 }
-#endif

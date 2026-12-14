@@ -10,13 +10,13 @@
  * Date: 04/12/2026
  */
 
-#if os(iOS)
 import SwiftUI
 import GraphiteCore
 
 struct BasePhoneToolbar: View {
     let model: BaseDocumentModel
-    let controls: BasePhoneControls
+    let controls: BaseControls
+    let vaultChoices: BaseVaultChoices
     let isEmbedded: Bool
     /// The embed names its view: no menu to leave it, and nothing to edit the base from here.
     let isLockedToNamedView: Bool
@@ -51,7 +51,9 @@ struct BasePhoneToolbar: View {
                 }
                 moreMenu
             }
-            if canEdit && !model.isUnconfiguredNewBase { controlRow }
+            if canEdit && !model.isUnconfiguredNewBase {
+                BaseControlRow(model: model, controls: controls, vaultChoices: vaultChoices, pluginViews: [:], opensPopovers: false)
+            }
         }
         .buttonStyle(.borderless)
         // A bar, as the system's own: it grows with the text size up to where its controls still fit one line.
@@ -70,9 +72,7 @@ struct BasePhoneToolbar: View {
         }
         if model.views.count > 1 && !isLockedToNamedView {
             Menu {
-                ForEach(Array(model.views.enumerated()), id: \.element.id) { viewIndex, view in
-                    Button(view.name, systemImage: view.type.systemImage) { Task { await model.selectView(viewIndex) } }
-                }
+                BaseViewChoices(model: model)
             } label: {
                 HStack(spacing: 4) {
                     title
@@ -88,9 +88,7 @@ struct BasePhoneToolbar: View {
 
     private var newViewMenu: some View {
         Menu {
-            ForEach([BaseViewType.table, .cards, .list, .kanban, .map, .calendar], id: \.rawValue) { type in
-                Button(type.defaultViewName, systemImage: type.systemImage) { controls.perform { [model] in await model.addView(type: type); return true } }
-            }
+            BaseNewViewEntries(model: model, pluginViews: []) { edit in controls.perform { await edit(); return true } }
         } label: {
             Image(systemName: "plus.square.on.square").frame(minWidth: 44, minHeight: 44)
         }
@@ -107,49 +105,6 @@ struct BasePhoneToolbar: View {
         .font(.subheadline).foregroundStyle(GraphiteChrome.explanatoryText).monospacedDigit().lineLimit(1)
         .opacity(model.result == nil ? 0 : 1)
         .accessibilityLabel(count == 1 ? "1 note" : "\(count.formatted()) notes")
-    }
-
-    // MARK: Filter, Sort, Group, Columns
-
-    private var controlRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                controlButton("Filter", systemImage: "line.3.horizontal.decrease", count: filterCount, sheet: .filter)
-                controlButton("Sort", systemImage: "arrow.up.arrow.down", count: model.selectedView?.sort.count ?? 0, sheet: .sort)
-                controlButton("Group", systemImage: "rectangle.3.group", count: model.selectedView?.groupBy == nil ? 0 : 1, sheet: .group)
-                controlButton(model.selectedView?.type == .table ? "Columns" : "Properties", systemImage: "tablecells", count: 0, sheet: .columns)
-                Button("Undo", systemImage: "arrow.uturn.backward") { controls.perform { [model] in await model.undoNewestEdit() } }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.circle)
-                    .controlSize(.small)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .disabled(!model.editHistory.canUndo)
-            }
-            .padding(.vertical, 4)
-        }
-        .scrollClipDisabled()
-    }
-
-    private var filterCount: Int {
-        (model.filterGroup(scope: .thisView)?.conditionCount ?? 0) + (model.filterGroup(scope: .everyView)?.conditionCount ?? 0)
-    }
-
-    private func controlButton(_ title: String, systemImage: String, count: Int, sheet: BaseControlSheet) -> some View {
-        Button { controls.openSheet = sheet } label: {
-            // The text is the label colour either way, as grey text on the grey fill was about 2.8:1; a chip with something set
-            // shows it by an accent fill and the count in its name.
-            Label(count > 0 ? "\(title) \(count)" : title, systemImage: systemImage)
-                .labelStyle(.titleOnly)
-                .foregroundStyle(Color.primary)
-        }
-        .font(.subheadline)
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.capsule)
-        .controlSize(.small)
-        .tint(count > 0 ? Color.accentColor : Color.secondary)
-        .frame(minHeight: 44)
-        .accessibilityValue(count > 0 ? "\(count) set" : "None set")
     }
 
     // MARK: More
@@ -190,4 +145,3 @@ struct BasePhoneToolbar: View {
         .accessibilityLabel("More")
     }
 }
-#endif

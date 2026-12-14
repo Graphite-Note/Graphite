@@ -2,20 +2,20 @@
  * File: BaseSheetToolbar.swift
  * ----------------------------
  * Layer: UI
- * Description: Undo and Done, the two buttons of every small sheet of the phone's base bar: changes are saved as they
- *              are made, so there is nothing to cancel, and Undo puts back the newest one.
+ * Description: Undo and Done, the two buttons of every piece of the base bar (a sheet on the phone, a popover on the
+ *              iPad and the Mac): changes are saved as they are made, so there is nothing to cancel, and Undo puts back
+ *              the newest one. The Mac's popover shows no navigation bar, so there they stand in a header of its own.
  *
  * Authors: Bahey Shalash
  * Version: 0.1
  * Date: 01/12/2026
  */
 
-#if os(iOS)
 import SwiftUI
 
 struct BaseSheetToolbar: ToolbarContent {
     let model: BaseDocumentModel
-    let controls: BasePhoneControls
+    let controls: BaseControls
     /// Reads the sheet's state again from the base once the undo is saved.
     var afterUndo: @MainActor () -> Void = {}
     let done: () -> Void
@@ -50,4 +50,91 @@ struct BaseSheetErrorSection: View {
         }
     }
 }
-#endif
+
+/// The frame of one piece of the base bar: on the iPhone and the iPad a navigation bar with Undo and Done, on the Mac,
+/// whose popovers show no navigation bar, a header with the title and Undo (a click outside closes the popover).
+struct BaseControlPanelChrome: ViewModifier {
+    /// A finger's row on the iPhone and the iPad; the Mac's pointer needs less, as its own lists have.
+    #if os(macOS)
+    static let rowMinimumHeight: CGFloat = 28
+    #else
+    static let rowMinimumHeight: CGFloat = 44
+    #endif
+
+    let title: String
+    let model: BaseDocumentModel
+    let controls: BaseControls
+    var afterUndo: @MainActor () -> Void = {}
+    let done: () -> Void
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content
+            .navigationTitle(title)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                HStack {
+                    Text(title).font(.headline)
+                    Spacer()
+                    Button("Undo", systemImage: "arrow.uturn.backward") { undo() }
+                        .disabled(!model.editHistory.canUndo)
+                        .help("Undo the newest change to this base")
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(.bar)
+            }
+        #else
+        content
+            .navigationTitle(title)
+            .inlineNavigationTitle()
+            .toolbar { BaseSheetToolbar(model: model, controls: controls, afterUndo: afterUndo, done: done) }
+        #endif
+    }
+
+    private func undo() {
+        controls.perform { [model] in await model.undoNewestEdit() }
+        Task {
+            await controls.finishPendingEdits()
+            afterUndo()
+        }
+    }
+}
+
+/// A page a piece of the base bar goes on to (a property picker, a condition): on the Mac, whose popovers show no
+/// navigation bar, a header with Back and the page's title; elsewhere the navigation bar's.
+struct BaseControlPage: ViewModifier {
+    let title: String
+    @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content
+            .navigationTitle(title)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                HStack {
+                    Button("Back", systemImage: "chevron.backward") { dismiss() }
+                    Text(title).font(.headline)
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(.bar)
+            }
+        #else
+        content
+            .navigationTitle(title)
+            .inlineNavigationTitle()
+        #endif
+    }
+}
+
+extension View {
+    /// The phone's and the iPad's small title of a sheet's page; the Mac has no such bar.
+    func inlineNavigationTitle() -> some View {
+        #if os(iOS)
+        navigationBarTitleDisplayMode(.inline)
+        #else
+        self
+        #endif
+    }
+}

@@ -10,13 +10,12 @@
  * Date: 04/12/2026
  */
 
-#if os(iOS)
 import SwiftUI
 import GraphiteCore
 
 struct BaseSortSheet: View {
     let model: BaseDocumentModel
-    let controls: BasePhoneControls
+    let controls: BaseControls
     let vaultChoices: BaseVaultChoices
     @Environment(\.dismiss) private var dismiss
     @State private var choices: [BasePropertyChoice] = []
@@ -51,9 +50,7 @@ struct BaseSortSheet: View {
                 }
                 headerSortSection
             }
-            .navigationTitle("Sort")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { BaseSheetToolbar(model: model, controls: controls, done: { dismiss() }) }
+            .modifier(BaseControlPanelChrome(title: "Sort", model: model, controls: controls, done: { dismiss() }))
         }
         .task { choices = await vaultChoices.properties() }
         .onAppear { sortKeys = model.selectedView?.sort ?? [] }
@@ -87,7 +84,9 @@ struct BaseSortSheet: View {
             .labelsHidden()
             .fixedSize()
         }
-        .frame(minHeight: 44)
+        .frame(minHeight: BaseControlPanelChrome.rowMinimumHeight)
+        // The Mac has no swipe: the sort's menu removes it.
+        .contextMenu { Button("Remove", systemImage: "trash", role: .destructive) { changeSort { keys in keys.remove(at: position) } } }
     }
 
     private func changeSort(_ change: (inout [BaseSortKey]) -> Void) {
@@ -99,7 +98,7 @@ struct BaseSortSheet: View {
 
 struct BaseGroupSheet: View {
     let model: BaseDocumentModel
-    let controls: BasePhoneControls
+    let controls: BaseControls
     let vaultChoices: BaseVaultChoices
     @Environment(\.dismiss) private var dismiss
     @State private var choices: [BasePropertyChoice] = []
@@ -137,9 +136,7 @@ struct BaseGroupSheet: View {
                     }
                 }
             }
-            .navigationTitle("Group")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { BaseSheetToolbar(model: model, controls: controls, done: { dismiss() }) }
+            .modifier(BaseControlPanelChrome(title: "Group", model: model, controls: controls, done: { dismiss() }))
         }
         .task { choices = await vaultChoices.properties() }
     }
@@ -152,4 +149,3 @@ struct BaseGroupSheet: View {
         controls.perform { [model] in await model.setGrouping(groupBy) }
     }
 }
-#endif

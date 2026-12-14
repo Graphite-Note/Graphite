@@ -10,13 +10,12 @@
  * Date: 04/12/2026
  */
 
-#if os(iOS)
 import SwiftUI
 import GraphiteCore
 
 struct BaseColumnsSheet: View {
     let model: BaseDocumentModel
-    let controls: BasePhoneControls
+    let controls: BaseControls
     let vaultChoices: BaseVaultChoices
     @Environment(\.dismiss) private var dismiss
     @State private var choices: [BasePropertyChoice] = []
@@ -37,9 +36,7 @@ struct BaseColumnsSheet: View {
                 columnsSection
                 limitSection
             }
-            .navigationTitle(isTable ? "Columns" : "Properties")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { BaseSheetToolbar(model: model, controls: controls, done: { dismiss() }) }
+            .modifier(BaseControlPanelChrome(title: isTable ? "Columns" : "Properties", model: model, controls: controls, done: { dismiss() }))
             .alert("Column Name", isPresented: Binding(get: { renamedColumn != nil }, set: { isShown in if !isShown { renamedColumn = nil } })) {
                 TextField("Name", text: $typedName)
                 Button("Rename") { renameColumn() }
@@ -96,7 +93,11 @@ struct BaseColumnsSheet: View {
             if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 8) }
             if isTable { summaryMenu(property, kind: choice?.kind ?? .text) }
         }
-        .frame(minHeight: 44)
+        .frame(minHeight: BaseControlPanelChrome.rowMinimumHeight)
+        // The Mac has no swipe: the column's menu hides it.
+        .contextMenu {
+            Button("Hide", systemImage: "eye.slash") { changeColumns { order in if order.count > 1 { order.removeAll { shown in shown == property } } } }
+        }
     }
 
     /// The summary under the column, as Obsidian computes it.
@@ -120,12 +121,14 @@ struct BaseColumnsSheet: View {
             HStack {
                 Text("Show at Most")
                 TextField("Every Note", text: $typedLimit)
+                #if os(iOS)
                     .keyboardType(.numberPad)
+                #endif
                     .multilineTextAlignment(.trailing)
                     .focused($isLimitFocused)
                     .onSubmit(saveLimit)
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: BaseControlPanelChrome.rowMinimumHeight)
         } footer: {
             Text("A number of notes, or empty to show every note.").explanatoryFooterText()
         }
@@ -151,4 +154,3 @@ struct BaseColumnsSheet: View {
         controls.perform { [model] in await model.changeColumns { _ in newColumns } }
     }
 }
-#endif

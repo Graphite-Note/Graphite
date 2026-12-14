@@ -1,8 +1,8 @@
 /**
- * File: BasePhoneControls.swift
+ * File: BaseControls.swift
  * -----------------------------
  * Layer: UI
- * Description: The state of a base's controls on the iPhone: which small sheet is open, the properties chosen lately,
+ * Description: The state of a base's bar on every device: which piece of it is open, the properties chosen lately,
  *              and the edits waiting their turn, saved one after another so each reads what the previous one saved.
  *
  * Authors: Bahey Shalash
@@ -13,24 +13,32 @@
 import SwiftUI
 import GraphiteCore
 
-/// Whether a base shows the phone's controls: labelled Filter, Sort, Group and Columns buttons, small sheets that save
-/// at once, and cells edited where they are. The iPad and the Mac keep the view editor.
+/// Whether a base shows the phone's bar: its pieces in small sheets that save at once, and cells edited where they are.
+/// The iPad and the Mac show the same pieces in popovers under their buttons, beside their view editor.
 enum BasePhoneLayout {
     static func applies(isPhone: Bool, horizontalSizeClass: UserInterfaceSizeClass?) -> Bool {
         isPhone && horizontalSizeClass == .compact
     }
 }
 
-/// The small sheets of the phone's base bar.
+/// The pieces of the base bar, and the sheets the bar opens.
 enum BaseControlSheet: String, Identifiable {
     case filter, sort, group, columns, viewSettings, text
     var id: String { rawValue }
+
+    /// Filter, Sort, Group and Columns: a button of the bar each, which the iPad and the Mac open in a popover.
+    var isPieceOfTheBar: Bool {
+        switch self {
+        case .filter, .sort, .group, .columns: true
+        case .viewSettings, .text: false
+        }
+    }
 }
 
-/// The phone controls of one shown base. Edits run in order: a base edit reads the file, saves and reloads, and an
+/// The bar of one shown base. Edits run in order: a base edit reads the file, saves and reloads, and an
 /// edit started before the previous one reloaded would find the file changed under it and be refused.
 @MainActor @Observable
-final class BasePhoneControls {
+final class BaseControls {
     static let maximumRecentPropertyCount = 6
 
     var openSheet: BaseControlSheet?

@@ -10,12 +10,11 @@
  * Date: 01/12/2026
  */
 
-#if os(iOS)
 import SwiftUI
 
 struct BaseSourceTextSheet: View {
     let model: BaseDocumentModel
-    let controls: BasePhoneControls
+    let controls: BaseControls
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var problem: String?
@@ -32,12 +31,11 @@ struct BaseSourceTextSheet: View {
                 }
                 TextEditor(text: $text)
                     .font(.callout.monospaced())
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
+                    .literalTextEntry()
                     .padding(.horizontal, 12)
             }
             .navigationTitle("Base as Text")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Done", action: save).fontWeight(.semibold).disabled(isSaving) }
@@ -59,4 +57,3 @@ struct BaseSourceTextSheet: View {
         }
     }
 }
-#endif

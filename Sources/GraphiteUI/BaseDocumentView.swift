@@ -219,8 +219,8 @@ struct BaseContainerView: View {
     /// Rows a base inside a note shows; "Show More" raises it.
     @State private var embeddedRowLimit = Self.embeddedRowLimitStep
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    /// The phone's bar, sheets and in-place editing (`BasePhoneControls`).
-    @State private var phoneControls = BasePhoneControls()
+    /// The phone's bar, sheets and in-place editing (`BaseControls`).
+    @State private var controls = BaseControls()
 
     init(source: BaseSource, contextPath: VaultPath, preferredViewName: String?, store: VaultStore, index: VaultIndex, contentVersion: Int,
         contentChange: BaseContentChange? = nil,
@@ -247,8 +247,8 @@ struct BaseContainerView: View {
 
     private var isEmbedded: Bool { presentation != .document }
     private var usesPhoneControls: Bool { BasePhoneLayout.applies(isPhone: PencilToolbarStyle.isPhone, horizontalSizeClass: horizontalSizeClass) }
-    /// A new base on the phone asks what it shows before it shows every file (`BaseStarterView`).
-    private var asksWhatToShow: Bool { usesPhoneControls && model.isUnconfiguredNewBase && !phoneControls.isStarterDismissed && !isLockedToNamedView }
+    /// A new base asks what it shows before it shows every file (`BaseStarterView`).
+    private var asksWhatToShow: Bool { model.isUnconfiguredNewBase && !controls.isStarterDismissed && !isLockedToNamedView }
     /// Rows a base inside a note shows at first, and how many more each "Show More" adds.
     /// Its rows lengthen the note, so they are all laid out; the limit keeps that bounded.
     private static let embeddedRowLimitStep = 100
@@ -313,10 +313,9 @@ struct BaseContainerView: View {
             // removed, and always keeps Cancel.
             let definition = model.definition ?? editedView.definition
             BaseViewEditorSheet(definition: definition, viewIndex: editedView.viewIndex(in: definition),
-                                availablePropertyKeys: model.availablePropertyKeys, pluginViews: pluginHost?.pluginBasesViews ?? [:]) { draft,
-                                    original, viewPosition in
-                await model.saveViewDraft(draft, original: original, viewPosition: viewPosition)
-            }
+                                availablePropertyKeys: model.availablePropertyKeys, pluginViews: pluginHost?.pluginBasesViews ?? [:], saveEdit: { draft,
+                                    original, viewPosition in await model.saveViewDraft(draft, original: original, viewPosition: viewPosition)
+            }, filterValues: { [model, noteServices] name in await model.vaultChoices(services: noteServices).values(name).map(\.text) })
             .tint(accent)
         }
         .confirmationDialog("Delete the view “\(viewPendingDeletion?.name ?? "")” from this base?",
@@ -353,6 +352,12 @@ struct BaseContainerView: View {
         return basePath
     }
 
+    /// Opens the filters of the shown view (the Filter piece of the base's bar); nil where they cannot be edited here.
+    private var editFilters: (() -> Void)? {
+        guard model.canEditDefinition && !isLockedToNamedView else { return nil }
+        return { [controls] in controls.openSheet = .filter }
+    }
+
     private func beginEditingSelectedView() {
         guard let definition = model.definition, let view = model.selectedView else { return }
         editedView = EditedView(definition: definition, target: BaseViewTarget(view))
@@ -381,8 +386,8 @@ struct BaseContainerView: View {
         }
         .background(.background)
         .modifier(BaseNoteSheets(model: model, services: noteServices, sheet: $noteSheet, phoneChoices: phoneVaultChoices))
-        .modifier(BasePhoneSheets(model: model, controls: phoneControls, vaultChoices: model.vaultChoices(services: noteServices),
-                                  pluginViews: pluginHost?.pluginBasesViews ?? [:]))
+        .modifier(BaseControlSheets(model: model, controls: controls, vaultChoices: model.vaultChoices(services: noteServices),
+                                    pluginViews: pluginHost?.pluginBasesViews ?? [:], showsBarPiecesInPopovers: !usesPhoneControls))
     }
 
     /// The vault's folders, tags and values for the phone's pickers; nil elsewhere.
@@ -390,18 +395,14 @@ struct BaseContainerView: View {
 
     @ViewBuilder private var toolbar: some View {
         let deleteView = { viewPendingDeletion = model.selectedView.map(BaseViewTarget.init) }
-        #if os(iOS)
         if usesPhoneControls {
-            BasePhoneToolbar(model: model, controls: phoneControls, isEmbedded: isEmbedded, isLockedToNamedView: isLockedToNamedView,
-                             noteActions: noteActions, openBase: openBase, deleteView: deleteView)
+            BasePhoneToolbar(model: model, controls: controls, vaultChoices: model.vaultChoices(services: noteServices), isEmbedded: isEmbedded,
+                             isLockedToNamedView: isLockedToNamedView, noteActions: noteActions, openBase: openBase, deleteView: deleteView)
         } else {
-            BaseToolbar(model: model, isEmbedded: isEmbedded, isLockedToNamedView: isLockedToNamedView, noteActions: noteActions, openBase: openBase,
-                        editView: beginEditingSelectedView, deleteView: deleteView)
+            BaseToolbar(model: model, controls: controls, vaultChoices: model.vaultChoices(services: noteServices), isEmbedded: isEmbedded,
+                        isLockedToNamedView: isLockedToNamedView, noteActions: noteActions, openBase: openBase, editView: beginEditingSelectedView,
+                        deleteView: deleteView)
         }
-        #else
-        BaseToolbar(model: model, isEmbedded: isEmbedded, isLockedToNamedView: isLockedToNamedView, noteActions: noteActions, openBase: openBase,
-                    editView: beginEditingSelectedView, deleteView: deleteView)
-        #endif
     }
 
     @ViewBuilder private var banners: some View {
@@ -458,19 +459,13 @@ struct BaseContainerView: View {
                 Button("Try Again") { Task { await model.reload() } }
             }
         } else if asksWhatToShow {
-            #if os(iOS)
-            BaseStarterView(model: model, controls: phoneControls, vaultChoices: model.vaultChoices(services: noteServices))
-            #endif
+            BaseStarterView(model: model, controls: controls, vaultChoices: model.vaultChoices(services: noteServices))
         } else if let view = model.selectedView, case .unsupported(let typeName) = view.type {
             pluginTypeContent(view: view, typeName: typeName)
         } else if let result = model.result, result.view.id == model.selectedView?.id {
             // A map and a calendar are drawn without results: the place or the days still show.
             if result.rows.isEmpty && result.view.type != .map && result.view.type != .calendar {
-                ContentUnavailableView {
-                    Label("No Results", systemImage: result.view.type.systemImage)
-                } description: {
-                    Text(result.problems.isEmpty ? "No files match this view's filters." : "Fix the problem shown above to see results.")
-                }
+                BaseNoResultsView(model: model, result: result, editFilters: editFilters)
             } else {
                 resultView(result)
             }
@@ -581,13 +576,13 @@ struct BaseContainerView: View {
                     editRequest = request
                 }
             },
-            toggleCheckbox: { [phoneControls, usesPhoneControls] request, shownValue in
+            toggleCheckbox: { [controls, usesPhoneControls] request, shownValue in
                 // On the phone the toggle waits its turn among the base's edits, and its haptic follows the save.
                 guard usesPhoneControls else {
                     Task { await model.toggleCheckbox(request, shownValue: shownValue) }
                     return
                 }
-                phoneControls.perform { await model.toggleCheckbox(request, shownValue: shownValue); return true }
+                controls.perform { await model.toggleCheckbox(request, shownValue: shownValue); return true }
             },
             requestedCheckboxValue: { request in model.requestedCheckboxValues[request.id] },
             thumbnails: thumbnails,
@@ -595,7 +590,7 @@ struct BaseContainerView: View {
             contentVersion: contentVersion,
             // Not inside a note: there a tap on a row opens its note, and a value is edited in the base's own tab.
             inPlaceEditing: usesPhoneControls && !isEmbedded
-                ? model.inPlaceEditing(controls: phoneControls, vaultChoices: model.vaultChoices(services: noteServices)) : nil)
+                ? model.inPlaceEditing(controls: controls, vaultChoices: model.vaultChoices(services: noteServices)) : nil)
     }
 
     /// The view the view editor was opened on, with the definition it was read from.
@@ -648,10 +643,13 @@ enum BaseUnsupportedViewWay: Equatable {
     }
 }
 
-/// The row above the view: a view switcher (a menu, like Obsidian's), the result
-/// count, and sorting.
+/// The iPad's and the Mac's rows above the view: a view switcher (a menu, like Obsidian's), the result count and the
+/// base's buttons, then the bar's Filter, Sort, Group and Columns.
 struct BaseToolbar: View {
     @Bindable var model: BaseDocumentModel
+    /// The bar's Filter, Sort, Group and Columns, each in a popover under its button.
+    let controls: BaseControls
+    let vaultChoices: BaseVaultChoices
     let isEmbedded: Bool
     /// The embed names its view: no menu to leave it, and nothing to edit the base from here.
     var isLockedToNamedView = false
@@ -663,23 +661,35 @@ struct BaseToolbar: View {
     let openBase: (VaultPath, String?) -> Void
     let editView: () -> Void
     let deleteView: () -> Void
+    @State private var isRenamingView = false
+
+    private var canEdit: Bool { model.canEditDefinition && !isLockedToNamedView }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            viewRow
+            if canEdit && !model.isUnconfiguredNewBase {
+                BaseControlRow(model: model, controls: controls, vaultChoices: vaultChoices, pluginViews: pluginHost?.pluginBasesViews ?? [:],
+                               opensPopovers: true)
+            }
+        }
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 16)
+        .padding(.vertical, isEmbedded ? 8 : 10)
+    }
+
+    /// The view's name and its menu, the count, and the base's buttons.
+    private var viewRow: some View {
         HStack(spacing: 12) {
             if let embedViewChoice, isEmbedded, model.views.count > 1 {
                 BaseEmbedViewChoiceMenu(model: model, choice: embedViewChoice) { viewTitle(showsChevron: true) }
                     .fixedSize(horizontal: horizontalSizeClass != .compact, vertical: true)
                     .layoutPriority(-1)
                     .accessibilityLabel("View: \(model.selectedView?.name ?? "")")
-            } else if model.views.count > 1 && !isLockedToNamedView {
+            } else if (model.views.count > 1 || canEdit) && !isLockedToNamedView {
                 Menu {
-                    ForEach(Array(model.views.enumerated()), id: \.element.id) { viewIndex, view in
-                        Button {
-                            Task { await model.selectView(viewIndex) }
-                        } label: {
-                            Label(view.name, systemImage: symbol(of: view.type))
-                        }
-                    }
+                    BaseViewMenuEntries(model: model, canEdit: canEdit, pluginViews: pluginViewRegistrations, symbol: symbol(of:),
+                                        renameView: { isRenamingView = true }, deleteView: deleteView)
                 } label: {
                     viewTitle(showsChevron: true)
                 }
@@ -688,6 +698,7 @@ struct BaseToolbar: View {
                 .fixedSize(horizontal: horizontalSizeClass != .compact, vertical: true)
                 .layoutPriority(-1)
                 .accessibilityLabel("View: \(model.selectedView?.name ?? "")")
+                .popover(isPresented: $isRenamingView, arrowEdge: .bottom) { BaseViewRenamePopover(model: model, isPresented: $isRenamingView) }
             } else {
                 viewTitle(showsChevron: false).foregroundStyle(.tint).layoutPriority(-1)
             }
@@ -698,8 +709,8 @@ struct BaseToolbar: View {
             if model.sortOverride != nil {
                 resetSortButton
             }
-            if let noteActions { BaseNewItemButton(actions: noteActions) }
-            if model.canEditDefinition && !isLockedToNamedView { viewOptions }
+            if noteActions != nil { BaseNewItemButton(model: model) }
+            if canEdit { viewOptions }
             if isEmbedded, case .file(let basePath) = model.source {
                 Button("Open Base", systemImage: "arrow.up.forward.square") { openBase(basePath, model.selectedView?.name) }
                     .labelStyle(.iconOnly)
@@ -709,9 +720,6 @@ struct BaseToolbar: View {
                 .labelStyle(.iconOnly)
                 .disabled(model.showsProgress)
         }
-        .buttonStyle(.borderless)
-        .padding(.horizontal, 16)
-        .padding(.vertical, isEmbedded ? 8 : 10)
     }
 
     /// Its title takes room a narrow note's toolbar does not have.
@@ -728,34 +736,21 @@ struct BaseToolbar: View {
         return type.systemImage
     }
 
-    /// Obsidian's view menu: edit, create, duplicate and delete views, and keep a sort.
+    /// Edit View, the note entries and keeping a header's sort; the views themselves are in the view's name menu.
     private var viewOptions: some View {
         Menu {
-            Button("Edit View…", systemImage: "slider.horizontal.3", action: editView)
+            Button("Edit View…", menuSymbol: "slider.horizontal.3", action: editView)
             if let embedViewChoice, isEmbedded {
                 Menu("Show in This Note", systemImage: "checklist") { BaseEmbedViewChoiceItems(model: model, choice: embedViewChoice) }
             }
             BaseNoteMenuEntries(model: model, actions: noteActions)
             if model.sortOverride != nil {
-                Button("Save Sort to View", systemImage: "arrow.up.arrow.down") { Task { await model.saveSortToView() } }
+                Button("Save Sort to View", menuSymbol: "arrow.up.arrow.down") { Task { await model.saveSortToView() } }
             }
-            Menu("New View", systemImage: "plus") {
-                ForEach([BaseViewType.table, .cards, .list, .kanban, .map, .calendar], id: \.rawValue) { type in
-                    Button(type.defaultViewName, systemImage: type.systemImage) { Task { await model.addView(type: type) } }
-                }
-                ForEach(pluginViewRegistrations, id: \.viewType) { registration in
-                    Button(registration.name, systemImage: registration.systemImage) {
-                        Task { await model.addView(type: BaseViewType(rawValue: registration.viewType), named: registration.name) }
-                    }
-                }
-            }
-            Button("Duplicate View", systemImage: "plus.square.on.square") { Task { await model.duplicateSelectedView() } }
-            Button("Delete View…", systemImage: "trash", role: .destructive, action: deleteView)
-                .disabled(model.views.count < 2)
         } label: {
-            Label("View Options", systemImage: "slider.horizontal.3")
+            // Only the button drops its title: a menu's own entries keep their symbols.
+            Label("View Options", systemImage: "slider.horizontal.3").labelStyle(.iconOnly)
         }
-        .labelStyle(.iconOnly)
         .help("View Options")
         .menuIndicator(.hidden)
         .disabled(model.showsProgress)

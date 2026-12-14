@@ -47,15 +47,7 @@ struct BaseNoteSheets: ViewModifier {
         let model = model
         switch shownSheet {
         case .newItem(let request):
-            let preview: (@MainActor () async -> [String])? = phoneChoices != nil && request.groupKey == nil
-                ? services.map { services in { await model.newItemPreview(services: services) } } : nil
-            BaseNewItemSheet(request: request, viewName: model.selectedView?.name ?? "Base", preview: preview) { name, groupKey in
-                guard let services else { return "This base cannot make notes here." }
-                guard await model.createNewItem(named: name, inGroup: groupKey, services: services) != nil else {
-                    return model.takeActionErrorMessage(otherwise: "The note was not made.")
-                }
-                return nil
-            }
+            BaseNewItemSheet(model: model, services: services, request: request, presentation: .sheet)
         case .newItemSettings:
             let choices = phoneChoices.map { choices in BaseNewItemSettingsChoices(folders: choices.folders, notes: services?.searchNotes) }
             BaseNewItemSettingsSheet(folder: model.definition?.newItemFolder ?? "", template: model.definition?.newItemTemplate ?? "",
@@ -118,14 +110,36 @@ struct BaseToolbarNoteActions {
     }
 }
 
-/// New in the base's toolbar row: no row of its own.
+/// New in the base's toolbar row, named as on the iPhone: its form opens in a popover under it, naming the folder the
+/// note goes to and each value it gets, rather than in a sheet in the middle of the window.
 struct BaseNewItemButton: View {
-    let actions: BaseToolbarNoteActions
+    let model: BaseDocumentModel
+    @Environment(\.baseNoteServices) private var services
+    @State private var request: BaseNewItemRequest?
 
     var body: some View {
-        Button("New", systemImage: "plus", action: actions.newItem)
-            .labelStyle(.iconOnly)
+        Button("New", systemImage: "plus") { request = BaseNewItemRequest(groupKey: nil, groupTitle: nil) }
+            .labelStyle(.titleAndIcon)
             .help("New note in this view")
+            .popover(item: $request, arrowEdge: .bottom) { request in
+                BaseNewItemSheet(model: model, services: services, request: request, presentation: .popover)
+            }
+    }
+}
+
+extension BaseNewItemSheet {
+    /// New's form for the shown view of `model`, which makes the note through the vault's services. A note made from
+    /// the toolbar shows the folder it goes to and the value of each property it gets (`newItemPreview`).
+    init(model: BaseDocumentModel, services: BaseNoteServices?, request: BaseNewItemRequest, presentation: BaseNewItemPresentation) {
+        let preview: (@MainActor () async -> [String])? = request.groupKey == nil
+            ? services.map { services in { await model.newItemPreview(services: services) } } : nil
+        self.init(request: request, viewName: model.selectedView?.name ?? "Base", preview: preview, presentation: presentation) { name, groupKey in
+            guard let services else { return "This base cannot make notes here." }
+            guard await model.createNewItem(named: name, inGroup: groupKey, services: services) != nil else {
+                return model.takeActionErrorMessage(otherwise: "The note was not made.")
+            }
+            return nil
+        }
     }
 }
 

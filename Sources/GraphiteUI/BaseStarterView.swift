@@ -2,7 +2,7 @@
  * File: BaseStarterView.swift
  * ---------------------------
  * Layer: UI
- * Description: What a new base asks first on the phone, in place of every file of the vault: the notes in a folder,
+ * Description: What a new base asks first on the iPhone, the iPad and the Mac, in place of every file of the vault: the notes in a folder,
  *              with a tag, with a property, or every note, each chosen from the vault's own.
  *
  * Authors: Bahey Shalash
@@ -10,18 +10,40 @@
  * Date: 01/12/2026
  */
 
-#if os(iOS)
 import SwiftUI
 import GraphiteCore
 
+/// The second step of the starter, after the kind of notes was chosen; nil is the first step.
+enum BaseStarterStep: Hashable {
+    case folder, tag, property
+
+    static func heading(of step: BaseStarterStep?) -> String {
+        switch step {
+        case nil: "What should this base show?"
+        case .folder: "Which folder?"
+        case .tag: "Which tag?"
+        case .property: "Which property?"
+        }
+    }
+
+    /// What the step's choice shows, in the words of that step.
+    static func subheading(of step: BaseStarterStep?) -> String {
+        switch step {
+        case nil: "It starts as a table of those notes and the details they share. Filter changes it later."
+        case .folder: "Notes inside it are shown, subfolders included."
+        case .tag: "Notes with it are shown, nested tags included."
+        case .property: "Notes that have it are shown, whatever its value."
+        }
+    }
+}
+
+/// What a new base asks first on every device, in place of every file of the vault.
 struct BaseStarterView: View {
     let model: BaseDocumentModel
-    let controls: BasePhoneControls
+    let controls: BaseControls
     let vaultChoices: BaseVaultChoices
 
-    private enum Step { case folder, tag, property }
-
-    @State private var step: Step?
+    @State private var step: BaseStarterStep?
     @State private var searchText = ""
     @State private var folders: [BaseFolderChoice] = []
     @State private var tags: [BaseCountedChoice] = []
@@ -31,12 +53,21 @@ struct BaseStarterView: View {
     /// the larger icons run into the names, and a slot as wide as them broke "Property" in two (checked 2026-12-02).
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    /// A finger's row on the phone and the iPad; the Mac's pointer needs less, as its own lists have.
+    #if os(macOS)
+    private static let rowMinimumHeight: CGFloat = 28
+    #else
+    private static let rowMinimumHeight: CGFloat = 44
+    #endif
+    /// On a wide pane the choices keep a reading width rather than stretching across it.
+    private static let maximumWidth: CGFloat = 640
+
     var body: some View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(heading).font(.title3.weight(.semibold))
-                    Text(subheading).font(.subheadline).foregroundStyle(.secondary)
+                    Text(BaseStarterStep.heading(of: step)).font(.title3.weight(.semibold))
+                    Text(BaseStarterStep.subheading(of: step)).font(.subheadline).foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 6)
             }
@@ -47,24 +78,12 @@ struct BaseStarterView: View {
             case .property: propertyChoices
             }
         }
+        .frame(maxWidth: Self.maximumWidth)
+        .frame(maxWidth: .infinity)
         .disabled(isApplying)
         .overlay { if isApplying { ProgressView().controlSize(.large) } }
         .animation(GraphiteMotion.animation(for: .surface), value: step)
         .task(id: step) { await loadChoices() }
-    }
-
-    private var heading: String {
-        switch step {
-        case nil: "What should this base show?"
-        case .folder: "Which folder?"
-        case .tag: "Which tag?"
-        case .property: "Which property?"
-        }
-    }
-
-    private var subheading: String {
-        step == nil ? "It starts as a table of those notes and the details they share. Filter changes it later."
-                    : "Notes inside it are shown, subfolders included."
     }
 
     @ViewBuilder private var firstChoices: some View {
@@ -76,7 +95,7 @@ struct BaseStarterView: View {
         }
         Section {
             Button("Every File, Pictures Included") { controls.isStarterDismissed = true }
-                .frame(minHeight: 44)
+                .frame(minHeight: Self.rowMinimumHeight)
         }
     }
 
@@ -110,14 +129,13 @@ struct BaseStarterView: View {
     private func searchSection(prompt: String) -> some View {
         Section {
             TextField(prompt, text: $searchText)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .frame(minHeight: 44)
+                .literalTextEntry()
+                .frame(minHeight: Self.rowMinimumHeight)
             Button("Back", systemImage: "chevron.backward") {
                 step = nil
                 searchText = ""
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: Self.rowMinimumHeight)
         }
     }
 
@@ -135,7 +153,7 @@ struct BaseStarterView: View {
                 if let detail { Text(detail).font(.footnote).foregroundStyle(.secondary) }
                 Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: Self.rowMinimumHeight)
             .contentShape(Rectangle())
         }
     }
@@ -148,7 +166,7 @@ struct BaseStarterView: View {
                 Spacer()
                 Text(count == 1 ? "1 note" : "\(count.formatted()) notes").font(.footnote).foregroundStyle(.secondary).monospacedDigit()
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: Self.rowMinimumHeight)
             .contentShape(Rectangle())
         }
     }
@@ -172,4 +190,3 @@ struct BaseStarterView: View {
         }
     }
 }
-#endif
