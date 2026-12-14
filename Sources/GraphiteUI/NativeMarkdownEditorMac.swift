@@ -164,7 +164,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         (textView as? MarkdownMacTextView)?.convertsPastedHTML = configuration.editingBehavior.convertsPastedHTML
         (textView as? MarkdownMacTextView)?.inlineTitle = inlineTitle
         if let textView = textView as? MarkdownMacTextView { coordinator.updatePageHeader(of: textView, additions: noteAdditions) }
-        (textView as? MarkdownMacTextView)?.updateAddPropertyRow(session: session, addProperty: configuration.mode == .livePreview ? actions.addProperty : nil)
+        (textView as? MarkdownMacTextView)?.updateAddPropertyRow(session: session, addProperty: actions.addProperty)
         if textView.isContinuousSpellCheckingEnabled != configuration.usesSpellChecking {
             textView.isContinuousSpellCheckingEnabled = configuration.usesSpellChecking
         }

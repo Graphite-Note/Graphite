@@ -312,6 +312,14 @@ struct MarkdownPane: View {
                             inlineTitle: inlineTitle, headingGrowth: headingGrowth)
     }
 
+    /// Add Property for the menus and the row under the title, which keep it after the note's tab closes, so it holds the
+    /// workspace and the session weakly.
+    private var addPropertyAction: () -> Void {
+        { [weak workspace, weak session] in
+            if let workspace, let session { session.beginAddingProperty(editingMode: workspace.defaultEditingMode) }
+        }
+    }
+
     /// Pinching the note changes the vault's font size, when Settings › Appearance › Font ›
     /// Quick Font Size Adjustment is on.
     private var quickFontSizeAdjustment: QuickFontSizeAdjustment? {
@@ -395,7 +403,7 @@ struct MarkdownPane: View {
         #endif
         actions.beginEditing = { [workspace, tabID] in workspace.activateTab(tabID) }
         if SettingsDevice.current == .mac, preferences.isEnabled(.properties) {
-            actions.addProperty = { [workspace, session] in session.beginAddingProperty(editingMode: workspace.defaultEditingMode) }
+            actions.addProperty = addPropertyAction
         }
         actions.quickFontSize = quickFontSizeAdjustment
         let pluginHost = workspace.communityPlugins

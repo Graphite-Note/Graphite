@@ -17,7 +17,8 @@ import GraphiteCore
 /// note has a frontmatter, whose Properties panel then offers Add Property itself, so the text does not move up and down as
 /// the cursor leaves the note's start.
 struct NoteTitleAddProperty: View {
-    let session: MarkdownSession
+    /// Held weakly: the row's hosting view can outlive its editor for a moment, and must not keep the closed note's session.
+    private weak var session: MarkdownSession?
     /// Starts the new property's name field (`NoteAdditionActions.addDetails`, or the Mac's `EditorActions.addProperty`).
     let addProperty: () -> Void
     /// The Mac offers it under every title that has no Properties panel; the phone only under a new note's title.
@@ -41,9 +42,11 @@ struct NoteTitleAddProperty: View {
     static let labelInset: CGFloat = 8
 
     var body: some View {
-        let hasFrontmatter = NoteTitleAddPropertyOffer.hasFrontmatter(session.text)
+        let noteText = session?.text ?? ""
+        let hasFrontmatter = NoteTitleAddPropertyOffer.hasFrontmatter(noteText)
         let invites = !hasFrontmatter && (hasInvited || isOfferedUnderEveryTitle
-            || NoteTitleAddPropertyOffer.isOffered(noteText: session.text, selection: session.selection, isTyping: session.isTyping))
+            || NoteTitleAddPropertyOffer.isOffered(noteText: noteText, selection: session?.selection ?? NSRange(location: 0, length: 0),
+                                                   isTyping: session?.isTyping ?? false))
         // A view of no height stays while the button is hidden, so its height is reported as zero.
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(height: 0)

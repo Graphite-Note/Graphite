@@ -87,7 +87,8 @@ final class ViewSwitchingMacTests: XCTestCase {
         XCTAssertTrue(labels().contains("Format") && labels().contains("Insert"), "\(labels())")
 
         _ = try await quietWatch.measure { session.viewMode = .reading }
-        XCTAssertFalse(labels().contains("Format") || labels().contains("Insert"), "The reading view has no Format or Insert: \(labels())")
+        // Format and Insert keep their places in the reading view, dimmed, so the buttons do not jump between modes.
+        XCTAssertTrue(labels().contains("Format") && labels().contains("Insert"), "The reading view keeps Format and Insert in place: \(labels())")
         let itemsWhileReading = documentItems()
         _ = try await quietWatch.measure { session.viewMode = .livePreview }
         XCTAssertTrue(labels().contains("Format") && labels().contains("Insert"), "\(labels())")

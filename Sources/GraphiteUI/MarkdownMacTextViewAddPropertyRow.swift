@@ -2,8 +2,9 @@
  * File: MarkdownMacTextViewAddPropertyRow.swift
  * ---------------------------------------------
  * Layer: UI
- * Description: The "+ Add Property" row under the title of a note in the Mac's Live Preview, shown while the note has no
- *              Properties panel of its own, as on the iPhone (`NoteTitleAddProperty`); the text starts below it.
+ * Description: The "+ Add Property" row under the title of a note in the Mac's Live Preview and Source mode, shown while
+ *              the note has no Properties panel of its own, as on the iPhone (`NoteTitleAddProperty`); the text starts
+ *              below it. Both modes show it, so a line keeps its place when the mode changes.
  *
  * Authors: Bahey Shalash
  * Version: 0.1
