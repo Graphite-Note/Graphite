@@ -4,6 +4,13 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-14.
 
+## Section pictures on PDF pages drawn at the size they are shown: 2026-12-14
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-420 (issue #414, reported by a tester). A section's picture is opaque and at most 3,600 pixels tall (the test's long section: 1,259 by 10,037 pixels with a mask before, 451 by 3,567 now), and a refreshed one goes through the page picture limits.
+
+- **Tests, passing:** `NotePDFRendererTests.testASectionIsDrawnWholeOnOnePageAsTallAsIt`.
+- **Not checked:** a notebook's size measured in the app; one annotation per stroke is left (HUNT-347).
+
 ## A recognizer left under way no longer holds a PDF's new zoom back: 2026-12-14
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-419 (issue #413, reported by a tester). Only a drawing recognizer following a touch counts as a stroke under way, so canvases take a zoom's new scale at once.

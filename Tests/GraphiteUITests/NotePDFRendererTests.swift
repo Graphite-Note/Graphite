@@ -14,6 +14,7 @@
 import XCTest
 import SwiftUI
 import PDFKit
+import ImageIO
 import GraphiteCore
 import GraphiteIndex
 import GraphiteApple
@@ -228,6 +229,13 @@ final class NotePDFRendererTests: XCTestCase {
         let picture = try XCTUnwrap(SectionPictureRendering.croppedPicture(of: page, pixelsPerPoint: pixelsPerPoint))
         XCTAssertEqual(CGFloat(picture.width) / pixelsPerPoint, options.pagePointSize.width, accuracy: 1)
         XCTAssertGreaterThan(CGFloat(picture.height) / pixelsPerPoint, pageBox.height - 2 * options.margins.points - 1, "The picture holds the whole section")
+        // Shown at most 90% of a page's height, it has no more pixels than that shows, and no transparency, which a PDF
+        // keeps as a mask of its own: this section was 1,259 by 10,037 pixels with a mask, and is 451 by 3,567 (#414).
+        XCTAssertLessThanOrEqual(CGFloat(picture.height), SectionPictureRendering.maximumPixelHeight + 1)
+        XCTAssertTrue([CGImageAlphaInfo.noneSkipLast, .noneSkipFirst, .none].contains(picture.alphaInfo), "\(picture.alphaInfo.rawValue)")
+        let pngData = try ImageEncoding.pngData(from: picture)
+        let encoded = try XCTUnwrap(CGImageSourceCreateWithData(pngData as CFData, nil).flatMap { source in CGImageSourceCopyPropertiesAtIndex(source, 0, nil) } as? [CFString: Any])
+        XCTAssertNotEqual(encoded[kCGImagePropertyHasAlpha] as? Bool, true, "The PNG holds no alpha channel")
         // A picture for a person to look at, when `GRAPHITE_SNAPSHOT_DIRECTORY` names a folder.
         if let directory = ProcessInfo.processInfo.environment["GRAPHITE_SNAPSHOT_DIRECTORY"] {
             try ImageEncoding.pngData(from: picture).write(to: URL(fileURLWithPath: directory).appendingPathComponent("section-whole-trip.png"))

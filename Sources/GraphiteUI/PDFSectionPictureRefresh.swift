@@ -33,12 +33,14 @@ extension PDFSession {
                 guard let address = picture.sectionLinkAddress, let url = URL(string: address), let link = SectionLink(openingURL: url),
                       let digest = await actions.currentDigest(link), digest != picture.sectionTextDigest,
                       let prepared = try? await actions.prepare(link), // A section that cannot be drawn keeps its picture.
-                      let size = PictureNaturalSize.measure(ofImageData: prepared.imageData)?.shownPixelSize, size.width > 0 else { continue }
+                      // Kept within a page picture's pixels and bytes, as a section's first picture is (`addPicture`).
+                      let pagePicture = await Self.pagePicture(from: prepared.imageData),
+                      case let size = pagePicture.pixelSize, size.width > 0 else { continue }
                 // The page may have changed while the section was drawn.
                 guard page.document === document, let currentIndex = Optional(document.index(for: page)), currentIndex != NSNotFound,
                       let current = pictures(on: page).first(where: { candidate in candidate.name == picture.name }) else { continue }
                 var refreshed = current
-                refreshed.imageData = prepared.imageData
+                refreshed.imageData = pagePicture.imageData
                 refreshed.sectionTextDigest = prepared.textDigest
                 let cropBox = page.bounds(for: .cropBox)
                 let shownSize = Self.shownSize(ofPixelSize: size, width: current.bounds.width,
@@ -56,6 +58,16 @@ extension PDFSession {
             }
         }
         return refreshedCount
+    }
+
+    /// The section's new picture as a page keeps it, prepared off the main actor; nil when it cannot be read, and the
+    /// picture on the page stays as it was.
+    private static func pagePicture(from imageData: Data) async -> DrawingPictures.PagePicture? {
+        do {
+            return try await Task.detached(priority: .utility) { try DrawingPictures.pagePicture(from: imageData) }.value
+        } catch {
+            return nil
+        }
     }
 }
 

@@ -7,8 +7,8 @@
  *              as a PNG.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 07/12/2026
+ * Version: 0.3
+ * Date: 14/12/2026
  */
 
 import Foundation
@@ -47,6 +47,12 @@ enum SectionPictureRendering {
     /// per point, which keeps its memory bounded (64 MB while it is drawn); it is shown smaller
     /// on the page anyway (`PDFSession.maximumPictureHeightFraction`).
     static let maximumPixelCount: CGFloat = 16_000_000
+    /// The most pixels a section's picture is tall. It is shown at most 90% of its page's
+    /// height (`PDFSession.maximumPictureHeightFraction`), which is 3 pixels a point shown on a
+    /// page up to about 1,330 points tall (A3 is 1,191): a long section drawn at 3 pixels a
+    /// point of its own was up to 16 a point shown, several MB of pixels in a notebook that
+    /// other readers then decoded (reported 2026-12-13, #414).
+    static let maximumPixelHeight: CGFloat = 3_600
     /// Paper kept below the last line and above the first, in points.
     static let paddingPoints: CGFloat = 12
     /// The frame drawn around the picture, so it reads as a card linked to the note on a white
@@ -78,10 +84,15 @@ enum SectionPictureRendering {
         return SectionPicture(imageData: try ImageEncoding.pngData(from: image), widthInPoints: CGFloat(image.width) / density)
     }
 
-    /// `largestPixelsPerPoint`, or fewer for a page that would have more than `maximumPixelCount`.
+    /// `largestPixelsPerPoint`, or fewer for a page that would have more than `maximumPixelCount`
+    /// or be taller than `maximumPixelHeight`.
     static func pixelsPerPoint(ofPageSize size: CGSize) -> CGFloat {
-        min(largestPixelsPerPoint, (maximumPixelCount / max(size.width * size.height, 1)).squareRoot())
+        min(largestPixelsPerPoint, (maximumPixelCount / max(size.width * size.height, 1)).squareRoot(), maximumPixelHeight / max(size.height, 1))
     }
+
+    /// Opaque pixels, as paper is: a picture without transparency is stored without a mask, a
+    /// quarter of its pixels' bytes less, in the PNG and in the PDF other readers decode.
+    private static let opaqueBitmapInfo = CGImageAlphaInfo.noneSkipLast.rawValue
 
     /// The page drawn on white at `pixelsPerPoint`, cut to the rows that hold something, with
     /// `paddingPoints` of paper above and below.
@@ -91,7 +102,7 @@ enum SectionPictureRendering {
         let height = Int((pageBox.height * pixelsPerPoint).rounded())
         guard width > 0, height > 0, let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: colorSpace,
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+                                      bitmapInfo: opaqueBitmapInfo) else { return nil }
         context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         context.scaleBy(x: pixelsPerPoint, y: pixelsPerPoint)
@@ -109,7 +120,7 @@ enum SectionPictureRendering {
     /// The picture with a thin grey frame along its edges.
     private static func framed(_ image: CGImage, pixelsPerPoint: CGFloat, colorSpace: CGColorSpace) -> CGImage? {
         guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
-                                      space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+                                      space: colorSpace, bitmapInfo: opaqueBitmapInfo) else { return nil }
         let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         context.draw(image, in: bounds)
         let lineWidth = frameWidthPoints * pixelsPerPoint
