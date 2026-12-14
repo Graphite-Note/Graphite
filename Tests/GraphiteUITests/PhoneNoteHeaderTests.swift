@@ -35,13 +35,18 @@ final class PhoneNoteHeaderTests: XCTestCase {
 
     // MARK: New Note
 
-    func testOnlyThePhonesPlainNewNoteIsMadeAtOnceAndNamedInItsTitle() {
-        XCTAssertTrue(NewNoteNaming.namesInTitle(.note, device: .phone))
-        for kind in [CreationKind.notebook, .base, .canvas] {
-            XCTAssertFalse(NewNoteNaming.namesInTitle(kind, device: .phone), "\(kind) keeps its own sheet")
+    /// A plain note is made and opened at once on every device (#409): named in its title on the phone and the iPad, in
+    /// its row on the Mac and on an iPad whose inline title is off. Other kinds keep their sheet.
+    func testAPlainNewNoteIsMadeAtOnceOnEveryDeviceAndNamedInItsTitleOrRow() {
+        XCTAssertEqual(NewNoteNaming.place(for: .note, device: .phone, showsInlineTitle: true), .title)
+        XCTAssertEqual(NewNoteNaming.place(for: .note, device: .pad, showsInlineTitle: true), .title)
+        XCTAssertEqual(NewNoteNaming.place(for: .note, device: .pad, showsInlineTitle: false), .fileTreeRow)
+        XCTAssertEqual(NewNoteNaming.place(for: .note, device: .mac, showsInlineTitle: true), .fileTreeRow)
+        for device in [SettingsDevice.phone, .pad, .mac] {
+            for kind in [CreationKind.notebook, .base, .canvas] {
+                XCTAssertNil(NewNoteNaming.place(for: kind, device: device, showsInlineTitle: true), "\(kind) keeps its own sheet")
+            }
         }
-        XCTAssertFalse(NewNoteNaming.namesInTitle(.note, device: .pad))
-        XCTAssertFalse(NewNoteNaming.namesInTitle(.note, device: .mac))
     }
 
     func testUntitledNotesAreNumberedWhenTheNameIsTakenAndOpenWithTheCursorInTheTitle() async throws {

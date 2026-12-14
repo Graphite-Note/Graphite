@@ -165,6 +165,11 @@ final class FileTreeNameField: NSTextField {
 }
 
 extension FileTreeController: FileTreeNaming {
+    var canNameInRows: Bool {
+        guard let outlineView else { return false }
+        return isOnScreen(outlineView) && !isFiltering
+    }
+
     /// Starts naming in a row: the renamed item's row when it is listed, or a new row in the folder, which opens,
     /// together with the folders above it. False when the tree is not on screen, is filtered, or does not list the item.
     func beginNaming(_ request: FileTreeNamingRequest) -> Bool {

@@ -73,24 +73,48 @@ final class FileTreeRowNamingHostedTests: SettingsHostedTestCase {
         return FileManager.default.fileExists(atPath: vault.appendingPathComponent(path).path)
     }
 
-    /// New Note into a folded folder opens it and puts an empty field hinted "Untitled" in a row of it; Return makes
-    /// the note there, with no sheet.
-    func testANewNoteIsNamedInARowOfItsFolder() async throws {
+    /// New Canvas into a folded folder opens it and puts an empty field hinted "Untitled" in a row of it; Return makes
+    /// the canvas there, with no sheet. (A note is made at once and named in its title, below.)
+    func testANewCanvasIsNamedInARowOfItsFolder() async throws {
         let workspace = try await openWorkspace()
         let controller = try await showWindow(of: workspace)
         let courses = try VaultPath("Courses")
 
-        XCTAssertNil(workspace.creationSheet(.note, in: courses), "The tree names the note, so no sheet is asked for.")
+        XCTAssertNil(workspace.creationSheet(.canvas, in: courses), "The tree names the canvas, so no sheet is asked for.")
         XCTAssertTrue(workspace.expandedFolders.contains(courses))
         let field = try await nameField(in: controller, placeholder: FileTreeNameDraft.untitledName)
         try await waitUntil("the field is the folder's first file") {
             workspace.fileTreeContents.shownRows.map(\.entry.path.rawValue) == ["Courses", "Courses/Week 1.md", "Root.md"]
         }
         field.insertText("Week 2")
-        attachScreenshot(named: "A new note named in its folder's row")
+        attachScreenshot(named: "A new canvas named in its folder's row")
         pressReturn(in: field)
-        try await waitUntil("the note is made in its folder") { self.fileExists("Courses/Week 2.md") }
+        try await waitUntil("the canvas is made in its folder") { self.fileExists("Courses/Week 2.canvas") }
         XCTAssertNil(workspace.fileSheet)
+    }
+
+    /// New Note makes "Untitled" in the folder and opens it at once, the cursor in its inline title with the name
+    /// selected, so the note in front gives way to it while its name is typed (#409).
+    func testNewNoteOpensUntitledAtOnceWithTheCursorInItsTitle() async throws {
+        let workspace = try await openWorkspace()
+        let controller = try await showWindow(of: workspace)
+        await workspace.open(try VaultPath("Root.md"))
+
+        XCTAssertNil(workspace.creationSheet(.note, in: try VaultPath("Courses")), "No sheet and no row: the note is made at once.")
+        try await waitUntil("Untitled is made and open") { workspace.selection == (try? VaultPath("Courses/Untitled.md")) }
+        XCTAssertTrue(fileExists("Courses/Untitled.md"))
+        var title: InlineTitleField?
+        try await waitUntil("the inline title has the keyboard") {
+            title = Self.inlineTitleFields(in: controller.view).first { field in field.window != nil && field.isFirstResponder }
+            return title != nil
+        }
+        XCTAssertEqual(title?.text, "Untitled")
+        XCTAssertEqual(title?.selectedRange, NSRange(location: 0, length: 8), "Typing replaces the whole name.")
+        attachScreenshot(named: "New Note open with its title being named")
+    }
+
+    private static func inlineTitleFields(in view: UIView) -> [InlineTitleField] {
+        (view as? InlineTitleField).map { [$0] } ?? view.subviews.flatMap { subview in inlineTitleFields(in: subview) }
     }
 
     /// Rename turns the item's row into a field holding its name; Return renames the file.

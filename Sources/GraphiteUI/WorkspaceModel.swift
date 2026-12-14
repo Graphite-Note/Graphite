@@ -1218,10 +1218,11 @@ final class WorkspaceModel {
     // MARK: Creation
 
     /// `opens` false makes the note and shows it in the lists without opening it: a name field left by a click on
-    /// another row, whose item is the one that opens. `namesInTitle` opens it with the cursor in its inline title instead
-    /// of its text (the phone's New Note, `createUntitledNote`).
-    func createNote(named name: String, in directory: VaultPath? = nil, opens: Bool = true, namesInTitle: Bool = false) async {
-        guard let store else { return }
+    /// another row, whose item is the one that opens. `focus` is where the cursor waits in it once open (New Note's
+    /// `createUntitledNote` names it). Returns the note made, nil when none was.
+    @discardableResult
+    func createNote(named name: String, in directory: VaultPath? = nil, opens: Bool = true, focus: NewNoteFocus = .text) async -> VaultPath? {
+        guard let store else { return nil }
         do {
             if let problem = FileNameRules.problem(with: name, isNote: true) { throw GraphiteError.unavailable(problem) }
             let directory = newFileDirectory(directory)
@@ -1234,11 +1235,19 @@ final class WorkspaceModel {
                 await open(path)
                 // Ready to type, as in Obsidian: the text, or the name.
                 if let session = openMarkdownSession(at: path) {
-                    if namesInTitle { session.beginNamingInTitle() } else { session.startsEditingWhenShown = true }
+                    switch focus {
+                    case .text: session.startsEditingWhenShown = true
+                    case .title: session.beginNamingInTitle()
+                    case .none: break
+                    }
                 }
             }
             await showInListings(path)
-        } catch { errorMessage.report(error) }
+            return path
+        } catch {
+            errorMessage.report(error)
+            return nil
+        }
     }
 
     /// Shows the block with this `^id` in the tab's note and marks it.

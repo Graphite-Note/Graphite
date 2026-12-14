@@ -4,6 +4,13 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-14.
 
+## The Outline folds headings, and New Note opens the note before naming it: 2026-12-14
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-415 (issue #409, reported by a tester). The Outline's headings fold under a chevron, with Collapse All and Expand All. New Note makes "Untitled" and opens it at once on every device, then names it in its inline title (phone, iPad) or its row of the file tree (Mac).
+
+- **Tests, passing:** `NoteOutlineSectionTests` (5), `PhoneNoteHeaderTests`, `UiFileTreeInlineNamingMacTests` (2 new).
+- **Not checked:** the iPad's inline title naming a new note in the app, by hand.
+
 ## PDFs on the iPhone open to read, and Share is in a PDF's bar: 2026-12-14
 
 [iPhone-UX-todo.md](iPhone-UX-todo.md) section 24 (issue #419). A PDF opens to read on the iPhone, where a finger scrolls, and ready to write on the iPad and the Mac (`SettingsDevice.opensPDFsWriting`); the pencil in the bar starts writing, where the phone's finger draws. Share in the PDF's bar on the iPhone and the iPad (`PDFShareButton`) saves the strokes not written yet and shows the share sheet (`FileShareSheet`). What a note's Share sends is open in [Note-sharing-todo.md](Note-sharing-todo.md) (issue #420).

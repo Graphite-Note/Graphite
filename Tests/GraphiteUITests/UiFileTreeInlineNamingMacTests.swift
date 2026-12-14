@@ -230,6 +230,46 @@ final class UiFileTreeInlineNamingMacTests: XCTestCase {
         try await waitUntil { outlineView.numberOfRows == 2 && !(outlineView.item(atRow: 1) is FileTreeNewItemRow) }
     }
 
+    /// New Note makes "Untitled" and opens it at once, then names it in its row with the name selected, so the note in
+    /// front gives way to the new one while its name is typed (#409); Return renames it and it stays open.
+    func testNewNoteOpensUntitledAtOnceAndNamesItInItsRow() async throws {
+        let (workspace, vault) = try makeWorkspace(files: ["Lecture.md"])
+        // A rename plans its link updates with the index.
+        let indexFolder = try TemporaryVault.make(prefix: "TreeNamingIndex", for: self).root
+        let index = try VaultIndex(databaseURL: indexFolder.appendingPathComponent("index.sqlite"))
+        _ = try await index.reconcile(root: vault)
+        workspace.index = index
+        workspace.hasCompletedIndexScan = true
+        await workspace.refreshDirectory()
+        let outlineView = try await showSidebar(of: workspace)
+        try await waitUntil { outlineView.numberOfRows == 1 }
+        await workspace.open(try VaultPath("Lecture.md"))
+
+        XCTAssertNil(workspace.creationSheet(.note), "No sheet: the note is made at once.")
+        let untitled = try VaultPath("Untitled.md")
+        try await waitUntil { workspace.selection == untitled }
+        XCTAssertEqual(try Data(contentsOf: vault.appendingPathComponent("Untitled.md")), Data())
+        try await waitUntil { (outlineView.window?.firstResponder as? NSTextView)?.string == "Untitled" }
+        let fieldEditor = try typingEditor(in: outlineView)
+        XCTAssertEqual(fieldEditor.selectedRange(), NSRange(location: 0, length: 8), "Typing replaces the whole name.")
+        XCTAssertNil(workspace.fileSheet)
+
+        fieldEditor.insertText("Week 2", replacementRange: fieldEditor.selectedRange())
+        fieldEditor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        try await waitUntil { FileManager.default.fileExists(atPath: vault.appendingPathComponent("Week 2.md").path) }
+        try await waitUntil { workspace.selection == (try? VaultPath("Week 2.md")) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Untitled.md").path))
+    }
+
+    /// Without a tree on screen, New Note still makes and opens "Untitled", and the Rename sheet asks for its name.
+    func testNewNoteWithoutATreeOpensUntitledAndAsksForItsNameInTheRenameSheet() async throws {
+        let (workspace, _) = try makeWorkspace(files: ["Lecture.md"])
+        await workspace.refreshDirectory()
+        XCTAssertNil(workspace.creationSheet(.note))
+        try await waitUntil { workspace.fileSheet?.id == "rename|Untitled.md" }
+        XCTAssertEqual(workspace.selection, try VaultPath("Untitled.md"))
+    }
+
     /// With no tree on screen, Rename and New Folder ask in their sheets, and a notebook always does.
     func testTheSheetsStandInWithoutATree() throws {
         let (workspace, _) = try makeWorkspace(files: ["Lecture.md"])

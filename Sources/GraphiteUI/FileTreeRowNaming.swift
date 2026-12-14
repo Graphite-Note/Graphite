@@ -75,6 +75,11 @@ import UIKit
         self.vault = vault
     }
 
+    var canNameInRows: Bool {
+        guard let contents = vault?.contents else { return false }
+        return isTreeOnScreen() && !contents.filter.isFiltering
+    }
+
     func beginNaming(_ request: FileTreeNamingRequest) -> Bool {
         guard let vault, let contents = vault.contents, isTreeOnScreen(), !contents.filter.isFiltering else { return false }
         switch request {

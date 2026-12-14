@@ -39,6 +39,8 @@ struct NoteLinksInspector: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var outline: [OutlineHeading] = []
+    /// The Outline's folded headings, for the note shown: folding is a way of looking, kept in memory as in Obsidian.
+    @State private var collapsedOutlineHeadings: Set<OutlineHeadingKey> = []
     /// The note whose outline, links, tags and footnotes are read: until they are, the panels say nothing rather than
     /// "No headings", which showed for a moment at every note opened.
     @State private var notePartsReadPath: VaultPath?
@@ -172,7 +174,7 @@ struct NoteLinksInspector: View {
         // Another note's outline, links and mentions are not shown under this one while
         // its own are read.
         .onChange(of: session.path) {
-            outline = []; outgoing = []; tags = []; footnotes = []
+            outline = []; outgoing = []; tags = []; footnotes = []; collapsedOutlineHeadings = []
             linkedMentions = []; unlinkedMentions = []; unlinkedMentionsAreCut = false
         }
     }
@@ -290,21 +292,10 @@ struct NoteLinksInspector: View {
     @ViewBuilder private var panelContent: some View {
         switch selectedPanel {
         case .outline:
-            Section("Outline") {
-                if outline.isEmpty && notePartsAreRead { Text("No headings").foregroundStyle(.secondary) }
-                ForEach(outline) { heading in
-                    InspectorPlainRow(action: {
-                        jump { workspace.headingScrollRequest = HeadingScrollRequest(anchor: heading.anchor, occurrence: heading.occurrence) }
-                    }) {
-                        // Headings read as text, as in Obsidian's outline, not as tinted links, and a coloured heading without its tags.
-                        Text(HTMLColorSpans.textWithoutTags(heading.text)).lineLimit(2)
-                            .interfaceFont(.callout, weight: heading.level == 1 ? .semibold : nil)
-                            .foregroundStyle(heading.level <= 2 ? .primary : .secondary)
-                            .padding(.leading, CGFloat(heading.level - 1) * 14)
-                    }
-                    .contextMenu { headingBookmarkButton(heading) }
-                }
-            }
+            NoteOutlineSection(outline: outline, notePartsAreRead: notePartsAreRead, collapsed: $collapsedOutlineHeadings,
+                               jumpToHeading: { heading in
+                                   jump { workspace.headingScrollRequest = HeadingScrollRequest(anchor: heading.anchor, occurrence: heading.occurrence) }
+                               }, headingMenu: { heading in headingBookmarkButton(heading) })
         case .backlinks:
             Section("Linked Mentions") {
                 if linkedMentions.isEmpty { Text("No other notes link here").foregroundStyle(.secondary) }

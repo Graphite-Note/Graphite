@@ -333,10 +333,10 @@ struct MarkdownPane: View {
         return { [session] properties in session.replaceProperties(properties) }
     }
 
-    /// The phone's inline title renames the note in Live Preview and Source mode, as Obsidian's mobile app does; the
-    /// reading view and the other devices show it as text.
+    /// The inline title renames the note in Live Preview and Source mode on the phone and the iPad, as Obsidian's apps
+    /// do, so New Note names a note there (#409); the reading view and the Mac, whose title is a label, show it as text.
     private var inlineTitleRenaming: InlineTitleRenaming? {
-        guard SettingsDevice.current == .phone, isEditing, inlineTitle != nil else { return nil }
+        guard SettingsDevice.current != .mac, isEditing, inlineTitle != nil else { return nil }
         return workspace.inlineTitleRenaming(of: session)
     }
 

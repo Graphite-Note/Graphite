@@ -52,6 +52,9 @@ enum FileTreeNamingRequest: Equatable {
 @MainActor
 protocol FileTreeNaming: AnyObject {
     func beginNaming(_ request: FileTreeNamingRequest) -> Bool
+    /// Whether rows can be named now (the tree on screen, not filtered), so an item not listed yet, such as a note just
+    /// made, is worth waiting for.
+    var canNameInRows: Bool { get }
 }
 
 /// What a finished name field asks for.

@@ -26,6 +26,8 @@ import GraphiteCore
         renamingPath = path
         return true
     }
+
+    var canNameInRows: Bool { !listedPaths().isEmpty }
 }
 
 extension LibraryTileNaming {
