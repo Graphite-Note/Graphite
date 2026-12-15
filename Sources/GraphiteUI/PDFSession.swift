@@ -5,7 +5,7 @@
  * Description: An open PDF: its pages, edits, saving and conflicts.
  *
  * Authors: Bahey Shalash
- * Version: 0.24
+ * Version: 0.25
  * Date: 15/12/2026
  */
 
@@ -501,6 +501,7 @@ final class PDFSession {
         if edit.changesPageTree { writePendingInkRecords() }
         let changedPage = edit.changedPageIndex.flatMap(document.page(at:))
         try PDFPageManager.apply(edit, to: document)
+        if edit.changesPageLayout { layOutViewsAgain() }
         record(edit)
         if let changedPage {
             appearance(of: changedPage).version += 1

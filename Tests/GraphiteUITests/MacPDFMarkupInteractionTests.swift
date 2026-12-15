@@ -6,7 +6,7 @@
  *              menus of selected text and of a mark, and Delete removing a selected mark, each one undo step.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 16/11/2026
  */
 
@@ -167,8 +167,11 @@ final class MacPDFMarkupInteractionTests: XCTestCase {
         step(in: fixture.session) { PDFSelectionMarking.markSelection(of: fixture.view, in: fixture.session, as: .highlight(.pink)) }
 
         fixture.window.makeFirstResponder(nil)
+        var focusedSideCount = 0
+        fixture.view.focusSide = { focusedSideCount += 1 }
         fixture.view.mouseDown(with: try mouseEvent(.leftMouseDown, on: "bandwidth", in: fixture))
         XCTAssertTrue(fixture.window.firstResponder === fixture.view, "A click on a mark gives the PDF the keyboard, for Delete.")
+        XCTAssertEqual(focusedSideCount, 1, "A click on the PDF focuses its side of the split, which the side's own tap never sees.")
         XCTAssertEqual(fixture.view.currentSelection?.string?.trimmingCharacters(in: .whitespaces), "bandwidth", "The mark shows as its text selected.")
         fixture.interaction.mouseUpFinished()
         XCTAssertEqual(marks(on: fixture.page).count, 1, "Letting go after choosing a mark does not mark it again.")

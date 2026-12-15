@@ -6,7 +6,7 @@
  *              of a PDF share, and Split Right carrying the focused file to the new side.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 15/12/2026
  */
 
@@ -82,6 +82,19 @@ extension WorkspaceModel {
             if let pageIndex { session.prepare(document.pdfViewer, at: PDFPagePlace(pageIndex: pageIndex, fractionFromTop: 0)) }
         }
         return session
+    }
+
+    /// The session a tab that has just read the PDF at `path` shows: another tab's, when that one opened it meanwhile, at
+    /// the place this tab's reading came to. Both sides read the PDF at once when a split with it on both sides comes
+    /// back at launch, and each found no session of another tab before reading; two sessions would share no edits and
+    /// save over each other.
+    func pdfSessionToShow(insteadOf openedSession: PDFSession, at path: VaultPath, in document: TabDocument) -> PDFSession {
+        guard let sharedSession = pdfSessionOfAnotherTab(showing: path, besides: document), sharedSession !== openedSession else {
+            return openedSession
+        }
+        sharedSession.prepare(document.pdfViewer,
+                              at: openedSession.keptPlace ?? PDFPagePlace(pageIndex: openedSession.currentPageIndex, fractionFromTop: 0))
+        return sharedSession
     }
 
     /// The PDF sessions open in the window's tabs, each once: a PDF on both sides is one session in two tabs.

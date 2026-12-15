@@ -5,7 +5,7 @@
  * Description: Each tab's documents and opening a file in a tab.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.36
+ * Version: 0.37
  * Date: 15/12/2026
  */
 
@@ -466,7 +466,7 @@ extension WorkspaceModel {
         do {
             try await document.save()
             let newMarkdown: MarkdownSession?
-            let newPDF: PDFSession?
+            var newPDF: PDFSession?
             var newCanvas: CanvasSession?
             var newOversizedNote: OversizedNoteDocument?
             switch DocumentKind(path: path) {
@@ -514,6 +514,7 @@ extension WorkspaceModel {
                 activateTab(otherTabID)
                 return false
             }
+            if let openedSession = newPDF { newPDF = pdfSessionToShow(insteadOf: openedSession, at: path, in: document) }
             // The file the tab showed until now opens where it was left, when it is opened again.
             if document.loadedPath != nil, document.loadedPath != path { rememberPlaces(of: [document]) }
             document.headingScrollRequest = nil

@@ -3,11 +3,12 @@
  * ---------------------------------------------
  * Layer: Tests
  * Description: Hosted tests of one PDF written on from both sides of a split on the iPad: each side's canvas shows
- *              the ink drawn on the other, a stroke on either side keeps the other side's, and the page's ink
- *              annotations stay hidden while any side's canvas shows them.
+ *              the ink drawn on the other, a stroke on either side keeps the other side's, the page's ink
+ *              annotations stay hidden while any side's canvas shows them, and pages turned, added or removed
+ *              are laid out on both sides.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 15/12/2026
  */
 
@@ -152,6 +153,34 @@ final class SameFileOnBothSidesInkHostedTests: XCTestCase {
         XCTAssertEqual(leftCanvas.drawing.strokes.count, 2)
         try await session.save()
         XCTAssertFalse(session.hasUnsavedChanges)
+    }
+
+    /// Pages turned, added or removed are laid out on both sides. PDFKit tells only the view given the document last of
+    /// these, so the other side kept every page where it was and drew an old page in a new one's place.
+    func testPageChangesAreLaidOutOnBothSides() async throws {
+        let (workspace, session, leftSide, rightSide) = try await splitWorkspace(named: "SameFilePages")
+        let window = try host(workspace)
+        defer { window.isHidden = true }
+        try await waitUntil("both sides' PDFs show") {
+            [leftSide, rightSide].allSatisfy { side in (side.pdfViewer.view as? GraphitePDFDisplayView)?.window === window }
+        }
+        let views = try [leftSide, rightSide].map { side in try XCTUnwrap(side.pdfViewer.view) }
+        /// The height of all the pages as `view` lays them out, for each point of its width: both sides fit the pages to
+        /// their width, which can differ by a point or two. Without the change, the side not told kept the earlier
+        /// pages' layout and so a figure of its own.
+        func laidOutHeightPerWidth(of view: PDFView) throws -> CGFloat {
+            view.layoutIfNeeded()
+            let documentView = try XCTUnwrap(view.documentView)
+            return documentView.frame.height / max(documentView.frame.width, 1)
+        }
+        try session.rotatePages([1], clockwise: true)
+        try session.duplicatePages([1])
+        let afterAdding = try views.map(laidOutHeightPerWidth(of:))
+        XCTAssertEqual(afterAdding[0], afterAdding[1], accuracy: afterAdding[1] * 0.01, "Both sides lay out the five pages alike.")
+
+        try await session.deletePages(at: [1, 2])
+        let afterDeleting = try views.map(laidOutHeightPerWidth(of:))
+        XCTAssertEqual(afterDeleting[0], afterDeleting[1], accuracy: afterDeleting[1] * 0.01, "Both sides lay out the three pages left.")
     }
 }
 #endif

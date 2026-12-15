@@ -6,13 +6,18 @@
  *              show on both sides of a split, each side on a page of its own.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 15/12/2026
  */
 
 import Foundation
 import Observation
 import PDFKit
+#if canImport(UIKit)
+import UIKit
+#else
+import AppKit
+#endif
 import GraphiteCore
 
 /// What one view of a PDF shows: its page, the place it was left at, and the PDFKit view and, on the iPad, the Pencil
@@ -143,4 +148,31 @@ extension PDFSession {
         use(viewer)
         go(to: pageIndex)
     }
+}
+
+extension PDFSession {
+    /// Lays out and draws again every view of the PDF after pages were added, removed, moved or turned. PDFKit tells
+    /// one view of a document of these, the one given the document last: with the PDF on both sides of a split, the
+    /// other side kept the pages where they had been and drew the old page in a new page's place. A PDF shown once
+    /// has nothing to do here.
+    func layOutViewsAgain() {
+        let views = shownViewers.compactMap(\.view)
+        guard views.count > 1 else { return }
+        for view in views {
+            view.layoutDocumentView()
+            if let documentView = view.documentView { Self.drawAgain(documentView) }
+        }
+    }
+
+    #if canImport(UIKit)
+    private static func drawAgain(_ view: UIView) {
+        view.setNeedsDisplay()
+        for subview in view.subviews { drawAgain(subview) }
+    }
+    #else
+    private static func drawAgain(_ view: NSView) {
+        view.needsDisplay = true
+        for subview in view.subviews { drawAgain(subview) }
+    }
+    #endif
 }

@@ -6,7 +6,7 @@
  *              the coordinator they make have files of their own.
  *
  * Authors: Bahey Shalash
- * Version: 0.47
+ * Version: 0.48
  * Date: 15/12/2026
  */
 
@@ -158,7 +158,7 @@ struct GraphitePDFView: NSViewRepresentable {
     var input: PDFAnnotationInput
     var isEmbedded = false
     var initialPageIndex: () -> Int? = { nil }
-    /// The Mac viewer has no Pencil canvases; accepted so both platforms share one call.
+    /// Focuses the view's side of the split when the PDF is clicked (`GraphiteMacPDFView.focusSide`).
     var beginInteraction: (() -> Void)?
     var linkActions: PDFLinkActions?
     /// The Mac has no Apple Pencil; accepted so both platforms share one call.
@@ -242,6 +242,7 @@ struct GraphitePDFView: NSViewRepresentable {
     }
 
     func updateNSView(_ view: PDFView, context: Context) {
+        (view as? GraphiteMacPDFView)?.focusSide = beginInteraction
         context.coordinator.pageObserver?.highlightReading(readingHighlights, followsReading: followsReading, suspendFollowing: suspendReadingFollow)
         if let markupInteraction = context.coordinator.markupInteraction {
             markupInteraction.input = input

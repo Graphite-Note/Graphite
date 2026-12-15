@@ -6,7 +6,7 @@
  *              it unfolds, and draws pictures and ink at the screen's resolution.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 28/11/2026
  */
 
@@ -51,7 +51,12 @@ final class GraphiteMacPDFView: PDFView {
         documentUndoManager.redo()
     }
 
+    /// Focuses the side of the split this view shows, as a click anywhere else on that side does: the side's own
+    /// tap (`TabGroupPane`) never sees a click PDFKit takes, so the toolbar's page commands went to the other side.
+    var focusSide: (() -> Void)?
+
     override func mouseDown(with event: NSEvent) {
+        focusSide?()
         if markupInteraction?.handleMouseDown(event) == true {
             // PDFKit, which the click does not reach, would have taken the keyboard: Delete
             // removes the mark only while the PDF has it.
@@ -65,6 +70,11 @@ final class GraphiteMacPDFView: PDFView {
     }
 
     private static let primaryMouseButtonMask = 1
+
+    override func rightMouseDown(with event: NSEvent) {
+        focusSide?()
+        super.rightMouseDown(with: event)
+    }
 
     override func mouseUp(with event: NSEvent) {
         super.mouseUp(with: event)

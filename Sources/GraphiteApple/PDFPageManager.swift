@@ -5,7 +5,7 @@
  * Description: The edits of a PDF (`PDFEdit`) and how each is applied to a document.
  *
  * Authors: Bahey Shalash
- * Version: 0.21
+ * Version: 0.22
  * Date: 15/12/2026
  */
 import Foundation
@@ -81,6 +81,12 @@ public enum PDFEdit: Sendable {
         case .insert, .duplicate, .delete, .move: true
         default: false
         }
+    }
+
+    /// Changes where pages are laid out: the page tree, or a page's turn.
+    public var changesPageLayout: Bool {
+        if case .rotate = self { return true }
+        return changesPageTree
     }
 
     public var changesOutline: Bool {

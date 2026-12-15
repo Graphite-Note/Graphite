@@ -6,7 +6,7 @@
  *              tab opening a file goes to.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 15/12/2026
  */
 
@@ -83,6 +83,75 @@ final class SameFileOnBothSidesTests: XCTestCase {
         XCTAssertTrue(right.pdfSession === session, "The second side shares the open PDF instead of reading the file again.")
         XCTAssertEqual(workspace.openPDFSessions.count, 1)
         XCTAssertFalse(left.pdfViewer === right.pdfViewer)
+    }
+
+    /// A split restored at launch with the PDF on both sides loads both tabs at once: each read the file before the
+    /// other had a session, so each side had a session of its own, saving over the other's and sharing no edits.
+    func testBothSidesLoadingThePDFAtOnceShareOneSession() async throws {
+        let workspace = try await makeWorkspace()
+        await workspace.open(lecture)
+        workspace.splitRight()
+        let tabs = tabsShowing(lecture, in: workspace)
+        XCTAssertEqual(tabs.count, 2, "Both sides show the PDF.")
+        // As at launch: the layout is there, and neither tab has opened its file yet.
+        workspace.removeTabDocuments(tabs)
+
+        async let leftLoaded: Void = workspace.loadDocumentIfNeeded(for: tabs[0])
+        async let rightLoaded: Void = workspace.loadDocumentIfNeeded(for: tabs[1])
+        _ = await (leftLoaded, rightLoaded)
+
+        let session = try XCTUnwrap(workspace.document(for: tabs[0]).pdfSession)
+        XCTAssertTrue(workspace.document(for: tabs[1]).pdfSession === session, "Both sides show one session of the PDF.")
+        XCTAssertEqual(workspace.openPDFSessions.count, 1)
+        XCTAssertFalse(workspace.document(for: tabs[0]).pdfViewer === workspace.document(for: tabs[1]).pdfViewer)
+    }
+
+    /// Pages turned, added, moved or removed on one side are laid out on the other too. PDFKit tells only the view given
+    /// the document last, so the other side kept every page where it was and drew an old page in a new one's place.
+    func testPageChangesAreLaidOutOnBothSides() async throws {
+        let workspace = try await makeWorkspace(lecturePageCount: 5)
+        await workspace.open(lecture)
+        workspace.splitRight()
+        let tabs = tabsShowing(lecture, in: workspace)
+        await workspace.loadDocumentIfNeeded(for: tabs[1])
+        let left = workspace.document(for: tabs[0])
+        let right = workspace.document(for: tabs[1])
+        let session = try XCTUnwrap(left.pdfSession)
+        session.go(to: 0, in: left.pdfViewer)
+        session.go(to: 3, in: right.pdfViewer)
+
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        let leftView = PDFView(frame: NSRect(x: 0, y: 0, width: 400, height: 600))
+        let rightView = PDFView(frame: NSRect(x: 400, y: 0, width: 400, height: 600))
+        for view in [leftView, rightView] {
+            view.autoScales = false
+            view.scaleFactor = 0.5
+            window.contentView?.addSubview(view)
+            view.document = session.document
+        }
+        left.pdfViewer.view = leftView
+        right.pdfViewer.view = rightView
+        /// Each page's size as `view` lays it out, and the height of all of them.
+        func layout(of view: PDFView) -> (pageSizes: [CGSize], height: CGFloat) {
+            view.layoutSubtreeIfNeeded()
+            let pageSizes = (0..<session.document.pageCount).compactMap(session.document.page(at:)).map { page in
+                view.convert(page.bounds(for: view.displayBox), from: page).size
+            }
+            return (pageSizes, view.documentView?.frame.height ?? 0)
+        }
+        let heightBefore = layout(of: leftView).height
+
+        try session.rotatePages([2], clockwise: true)
+        try session.duplicatePages([2])
+        let leftLayout = layout(of: leftView)
+        let rightLayout = layout(of: rightView)
+        XCTAssertEqual(leftLayout.pageSizes, rightLayout.pageSizes, "Both sides lay out the six pages alike.")
+        XCTAssertEqual(leftLayout.height, rightLayout.height, accuracy: 0.5)
+        XCTAssertGreaterThan(leftLayout.height, heightBefore, "The left side shows the page added on the right.")
+        XCTAssertGreaterThan(leftLayout.pageSizes[3].width, leftLayout.pageSizes[3].height, "The added copy of the turned page lies on its side.")
+
+        try await session.deletePages(at: [3, 4])
+        XCTAssertEqual(layout(of: leftView).height, layout(of: rightView).height, accuracy: 0.5, "Both sides lay out the four pages left.")
     }
 
     /// Each side keeps its own page: going to a page on one side leaves the other where it was, and what each side
