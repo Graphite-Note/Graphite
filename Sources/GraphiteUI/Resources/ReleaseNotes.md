@@ -2,6 +2,15 @@
 
 ## 1.0.3
 
+### 2026-12-15 23:33
+
+- Fixed [iPad]: Ink on a zoomed-in PDF page no longer goes missing for a moment after a fast scroll.
+- Fixed [iPad]: A long first stroke is no longer cut off two seconds after the Pencil touches a page.
+- Fixed [iPad]: A highlighter stroke drawn while other ink arrives no longer stays invisible.
+- Fixed [iPad]: Writing stays smooth while a note saves, and with a PDF open on both sides of a split.
+- Changed: Pictures, PDFs and drawings embedded in a note are drawn again only when their own file changes.
+- Fixed: What's New no longer opens over a note that a link opened Graphite on.
+
 ### 2026-12-15 21:30
 
 - Fixed [iPad]: Ink no longer blinks or briefly disappears while writing, after zooming, when a PDF opens, or on undo and redo.
