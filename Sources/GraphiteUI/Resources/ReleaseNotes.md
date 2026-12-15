@@ -2,6 +2,13 @@
 
 ## 1.0.3
 
+### 2026-12-15 21:30
+
+- Fixed [iPad]: Ink no longer blinks or briefly disappears while writing, after zooming, when a PDF opens, or on undo and redo.
+- Fixed [Mac, iPad]: A PDF open on both sides of a split stays one document after Graphite is relaunched.
+- Fixed [Mac, iPad]: A page rotated, duplicated, moved or removed on one side of a split shows on the other side at once.
+- Fixed [Mac]: Clicking a PDF's page makes its side of the split the one Go to Page moves.
+
 ### 2026-12-15 19:56
 
 - Fixed [iPad]: Monoline strokes in a drawing stay monoline after it is saved and reopened, recovered from its draft, or copied and pasted with the lasso.
