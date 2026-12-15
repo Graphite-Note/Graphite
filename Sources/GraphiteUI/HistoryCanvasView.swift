@@ -5,8 +5,8 @@
  * Description: A PencilKit canvas whose undo history belongs to its document rather than to the canvas.
  *
  * Authors: Bahey Shalash
- * Version: 0.32
- * Date: 04/12/2026
+ * Version: 0.33
+ * Date: 15/12/2026
  */
 #if canImport(UIKit)
 import UIKit
@@ -82,6 +82,8 @@ class HistoryCanvasView: PKCanvasView {
         // Graphite's own selection is positions in the drawing, which undo changes.
         if hasInkSelection { inkSelection.clearSelection() }
         recordedDrawing = drawing
+        // PencilKit draws a drawing it is given anew: the page's ink stays shown meanwhile.
+        coverUntilRendered()
         self.drawing = drawing
     }
 
@@ -205,6 +207,8 @@ class HistoryCanvasView: PKCanvasView {
     func toolUseDidBegin() {
         if window != nil { PencilToolbox.shared.followInkScale(onScreen: Double(screenPointsPerDrawingPoint)) }
         changeFollowsInkingStroke = tool is PKInkingTool
+        // A stroke begun while the canvas is covered shows at once, never under the cover's mask.
+        renderCover.strokeDidBegin()
         PencilWritingTrace.strokeDidBegin(on: self)
     }
 
@@ -783,53 +787,39 @@ class HistoryCanvasView: PKCanvasView {
         showWithoutRecording(drawing)
     }
 
-    /// The canvas as it was, shown in its place while PencilKit draws a new drawing.
-    private var renderCover: UIView?
-    private var renderCoverExpiry: DispatchWorkItem?
-    /// The longest the canvas stays covered, should PencilKit not report the drawing drawn.
-    private static let longestRenderCoverSeconds: TimeInterval = 0.5
+    /// The canvas as it was, shown in its place while PencilKit draws it again (`CanvasRenderCover`).
+    private lazy var renderCover: CanvasRenderCover = {
+        let cover = CanvasRenderCover(canvas: self)
+        cover.makeOpaqueInkPicture = { [weak self] deliver in self?.drawOpaqueInkOnScreen(then: deliver) }
+        return cover
+    }()
 
-    /// Lays a picture of the canvas over it, beside it in its superview, and hides the
-    /// canvas's own content under it with an empty mask. The picture alone shows the canvas
-    /// meanwhile: laid over the canvas still showing, it would darken every translucent
-    /// stroke. A mask does not change what touches reach the canvas, so the next stroke
-    /// begins as always.
-    func coverUntilRendered() {
-        guard window != nil, renderCover == nil, let superview, let canvasAsItWas = snapshotView(afterScreenUpdates: false) else { return }
-        canvasAsItWas.isUserInteractionEnabled = false
-        canvasAsItWas.bounds = CGRect(origin: .zero, size: bounds.size)
-        canvasAsItWas.center = center
-        canvasAsItWas.transform = transform
-        superview.insertSubview(canvasAsItWas, aboveSubview: self)
-        renderCover = canvasAsItWas
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer.mask = CALayer()
-        CATransaction.commit()
-        hideEvenStroke()
-        let expiry = DispatchWorkItem { [weak self] in self?.removeRenderCover() }
-        renderCoverExpiry = expiry
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.longestRenderCoverSeconds, execute: expiry)
+    /// Lays a picture of the canvas as it is over it until PencilKit has drawn it again: before
+    /// the canvas is given a whole new drawing, or a new size or zoom. `whenUncovered` runs once
+    /// the canvas shows its own content again.
+    final func coverUntilRendered(whenUncovered: (@MainActor () -> Void)? = nil) {
+        renderCover.cover(whenUncovered: whenUncovered)
+        if renderCover.isCovering { hideEvenStroke() }
     }
 
     /// PencilKit has drawn the canvas's drawing (`PKCanvasViewDelegate.canvasViewDidFinishRendering`).
     func drawingDidFinishRendering() {
-        removeRenderCover()
+        renderCover.canvasDidFinishRendering()
     }
 
-    private func removeRenderCover() {
-        renderCoverExpiry?.cancel()
-        renderCoverExpiry = nil
-        guard let renderCover else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer.mask = nil
-        renderCover.removeFromSuperview()
-        CATransaction.commit()
-        self.renderCover = nil
-    }
+    var isCoveredWhileRendering: Bool { renderCover.isCovering }
+    /// Whether a picture of the ink lies under the first stroke after a layout (`CanvasRenderCover`).
+    var isUnderlaidWhileRendering: Bool { renderCover.isUnderlaying }
+    /// Whether the picture of the opaque ink for the next stroke is drawn (`CanvasRenderCover`).
+    var hasPictureForTheNextStroke: Bool { renderCover.hasPreparedUnderlay }
 
-    var isCoveredWhileRendering: Bool { renderCover != nil }
+    /// The canvas was laid out at a new size, zoom or part of its page: covered until PencilKit has drawn it again,
+    /// with a picture of the ink under its next stroke.
+    /// Never over a stroke under way: the cover's mask would hide the stroke being drawn.
+    final func laidOutAgain() {
+        if drawingGestureRecognizer.numberOfTouches == 0, !drawing.strokes.isEmpty { coverUntilRendered() }
+        renderCover.canvasWasLaidOutAgain()
+    }
 
     // MARK: The even highlighter's stroke while it is drawn
 

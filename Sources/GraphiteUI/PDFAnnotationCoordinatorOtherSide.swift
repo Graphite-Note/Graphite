@@ -7,7 +7,7 @@
  *              changed it, as a PDF shown on both sides is one session.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 15/12/2026
  */
 
@@ -120,7 +120,12 @@ extension PDFAnnotationCoordinator {
         let drawing = restored?.drawing ?? PKDrawing()
         canvas.inkTracker = tracker
         canvas.recordedDrawing = drawing
-        canvas.showWithoutRecording(drawing)
+        // The other side's pause often changed nothing this canvas shows, as when only the editable record was
+        // written; given anyway, PencilKit drew the whole page again and its ink blinked.
+        if canvas.drawing != drawing {
+            canvas.coverUntilRendered()
+            canvas.showWithoutRecording(drawing)
+        }
         canvas.mayHoldUnrecordedInk = false
         // The annotations of a group the canvas did not hold before are hidden under it now.
         canvas.inkAnnotationsState = nil

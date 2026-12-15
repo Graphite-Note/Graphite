@@ -6,7 +6,7 @@
  *              a two-finger tap undoes and a three-finger tap redoes in the PDF's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.8
+ * Version: 0.9
  * Date: 15/12/2026
  */
 
@@ -922,7 +922,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         canvas.isUserInteractionEnabled = input.isEnabled
         if let page = canvas.page {
             // Hidden while the canvas has the page's ink, shown or kept for scrolling back (`willEndDisplayingOverlayView`).
-            let isHidden = !canvas.isRestoringStoredInk
+            let isHidden = !canvas.isRestoringStoredInk && !canvas.keepsInkAnnotationsUntilDrawn
             let pageEditCount = session.editCount(of: page)
             if canvas.inkAnnotationsState?.isHidden != isHidden || canvas.inkAnnotationsState?.pageEditCount != pageEditCount {
                 setInkAnnotationsHidden(isHidden, on: page, group: canvas.inkTracker.group)

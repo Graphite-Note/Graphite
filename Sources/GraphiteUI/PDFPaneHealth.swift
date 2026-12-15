@@ -6,8 +6,8 @@
  *              page's own, gestures under way or left finished with no touch down, a page's scrolling left finished.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 18/11/2026
+ * Version: 0.3
+ * Date: 15/12/2026
  */
 import Foundation
 import CoreGraphics
@@ -439,12 +439,12 @@ final class PDFPaneHealthMonitor {
         DiagnosticContext.set(String(format: "PDF, %@, zoom %.2f, %d pages", coordinator.isWriting ? "writing" : "reading",
                                      pdfView.scaleFactor, coordinator.session.pageCount), for: "document")
         var repairs = coordinator.repairCanvases(touchIsDown: observer.hasTouchDown)
-        switch repairScrollingLeftFinished(in: pdfView) {
+        let now = ProcessInfo.processInfo.systemUptime
+        switch repairScrollingLeftFinished(in: pdfView, now: now) {
         case .leave: break
         case .resetRecognizers: repairs.append("Reset the recognizers left finished after their gesture, the page's scrolling among them")
         case .buildViewAgain: return
         }
-        let now = ProcessInfo.processInfo.systemUptime
         var seenStuck = Set<ObjectIdentifier>()
         for recognizer in PDFTouchEvidence.recognizers(in: pdfView) where recognizer.isUnderWayWithoutTouches {
             let identifier = ObjectIdentifier(recognizer)
@@ -471,10 +471,11 @@ final class PDFPaneHealthMonitor {
     /// Puts the page's scrolling right when it was left finished after its gesture and cannot
     /// begin again (`FinishedGestureWatch`): resets every finished recognizer of the PDF and
     /// the monitor's own, or, when that did not help, builds the view again.
-    private func repairScrollingLeftFinished(in pdfView: GraphitePDFDisplayView) -> FinishedGestureWatch.Step {
+    private func repairScrollingLeftFinished(in pdfView: GraphitePDFDisplayView, now: TimeInterval) -> FinishedGestureWatch.Step {
         guard let scrollView = mainScrollView else { return .leave }
         let pan = scrollView.panGestureRecognizer
         let isLeftFinished = pan.isEnabled && pan.isFinished && pan.numberOfTouches == 0 && !scrollView.isTracking
+            && !isHandOrPencilOnThePage(of: pdfView, now: now)
         let step = finishedGestureWatch.check(isLeftFinished: isLeftFinished)
         switch step {
         case .leave: break
@@ -488,6 +489,19 @@ final class PDFPaneHealthMonitor {
                                      cause: "The page's scrolling stayed finished after its gesture, also after its recognizers were reset.")
         }
         return step
+    }
+
+    /// Whether a hand or Apple Pencil is on the page, or the Pencil was a moment ago. The page's scrolling waits for
+    /// palm rejection, so a hand resting while the Pencil writes leaves it failed until the hand lifts, as UIKit
+    /// resets a finished recognizer only then: that is no scrolling left finished, and resetting the recognizers,
+    /// then building the view again, made every stroke of the page disappear and come back while writing.
+    /// `now` is on the uptime clock, as the Pencil's activity is.
+    private func isHandOrPencilOnThePage(of pdfView: GraphitePDFDisplayView, now: TimeInterval) -> Bool {
+        if observer.hasTouchDown || now - observer.lastPencilTouchTime < UnansweredGestureCount.pencilQuietSeconds { return true }
+        if PencilActivity.isActive(at: now) || PencilActivity.isPencilTouching(at: now) { return true }
+        return PDFTouchEvidence.recognizers(in: pdfView).contains { recognizer in
+            recognizer is PalmRejectionRecognizer && (recognizer.state == .began || recognizer.state == .changed)
+        }
     }
 
     // MARK: Evidence

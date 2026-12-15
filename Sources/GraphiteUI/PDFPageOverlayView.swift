@@ -7,8 +7,8 @@
  *              ink groups and the objects over the ink.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 19/11/2026
+ * Version: 0.5
+ * Date: 15/12/2026
  */
 #if canImport(UIKit)
 import UIKit
@@ -138,7 +138,12 @@ final class PDFPageOverlayView: UIView {
         let region = wantedRegion()
         shownRegion = region
         let canvasBounds = CGRect(x: 0, y: 0, width: region.width * scale, height: region.height * scale)
-        if canvas.bounds.size != canvasBounds.size || canvas.zoomScale != scale {
+        let contentOffset = CGPoint(x: region.minX * scale, y: region.minY * scale)
+        let changesSize = canvas.bounds.size != canvasBounds.size || canvas.zoomScale != scale
+        // PencilKit draws a canvas laid out at a new size, zoom or part of the page again, and showed none of its ink
+        // meanwhile, and part of it again as the next stroke began: the ink blinked after a zoom (`CanvasRenderCover`).
+        if changesSize || canvas.contentOffset != contentOffset { canvas.laidOutAgain() }
+        if changesSize {
             canvas.transform = .identity
             canvas.bounds = canvasBounds
             canvas.minimumZoomScale = min(scale, canvas.zoomScale)
@@ -160,7 +165,6 @@ final class PDFPageOverlayView: UIView {
             canvas.contentSize = canvasBounds.size
             hasContentSizeForAPart = false
         }
-        let contentOffset = CGPoint(x: region.minX * scale, y: region.minY * scale)
         if canvas.contentOffset != contentOffset { canvas.contentOffset = contentOffset }
         canvas.center = CGPoint(x: region.midX, y: region.midY)
     }

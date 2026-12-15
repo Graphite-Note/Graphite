@@ -5,8 +5,8 @@
  * Description: A PencilKit canvas over one PDF page, drawn as sharp as the page and recorded in the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 15/12/2026
  */
 
 #if canImport(UIKit)
@@ -48,6 +48,9 @@ final class PDFPageCanvasView: HistoryCanvasView {
     /// What the page's ink annotations were last set to, and after how many edits of the page:
     /// setting them walks every annotation, and most configuring changes nothing of them.
     var inkAnnotationsState: (isHidden: Bool, pageEditCount: Int)?
+    /// Whether the page's ink annotations stay shown until PencilKit has drawn the stored ink just given to the
+    /// canvas: hidden in the same turn, the page showed no ink for the frames PencilKit draws nothing.
+    var keepsInkAnnotationsUntilDrawn = false
     /// Whether the canvas may show ink the PDF does not have: set by what can change its drawing,
     /// cleared once that is recorded, so a save compares no strokes of a page nobody touched.
     var mayHoldUnrecordedInk = false

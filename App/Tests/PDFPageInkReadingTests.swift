@@ -7,8 +7,8 @@
  *              drawn while that ink is decoded, which are kept.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 04/11/2026
+ * Version: 0.6
+ * Date: 15/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -102,8 +102,11 @@ final class PDFPageInkReadingTests: XCTestCase {
         let groupReadsPerWalk = Self.strokeCount
 
         pdfView.go(to: page)
-        try await waitUntil("the page's ink is restored") {
-            self.canvases(in: pdfView).first { $0.page === page }.map { canvas in canvas.delegate != nil && !canvas.isRestoringStoredInk && canvas.drawing.strokes.count == Self.strokeCount } ?? false
+        // The annotations show the ink until the canvas has drawn it (HUNT-425), then hide.
+        try await waitUntil("the page's ink is restored and drawn") {
+            self.canvases(in: pdfView).first { $0.page === page }.map { canvas in
+                canvas.delegate != nil && !canvas.isRestoringStoredInk && !canvas.keepsInkAnnotationsUntilDrawn && canvas.drawing.strokes.count == Self.strokeCount
+            } ?? false
         }
         let canvas = try XCTUnwrap(canvases(in: pdfView).first { $0.page === page })
         XCTAssertEqual(CountingInkAnnotation.readsByKey[PDFPageManager.drawingKey.rawValue], 1, "The record is read once")

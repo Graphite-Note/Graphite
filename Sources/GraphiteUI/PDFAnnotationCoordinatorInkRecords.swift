@@ -7,7 +7,7 @@
  *              compares only what was touched.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 15/12/2026
  */
 #if canImport(UIKit)
@@ -110,6 +110,9 @@ extension PDFAnnotationCoordinator {
             // One drawing, set while still restoring, so the delegate records nothing of the stored strokes: they and
             // those drawn meanwhile. Set twice, as until 2026-11-04, PencilKit laid out and drew every stored stroke
             // twice at the end of the first stroke on the page (HUNT-313).
+            // PencilKit shows none of it for a few frames: the page's annotations keep showing the stored ink, and a
+            // picture of the canvas the strokes drawn meanwhile, until it has drawn it (`showStoredInkOnceDrawn`).
+            showStoredInkOnceDrawn(on: canvas)
             canvas.drawing = strokesDrawnMeanwhile.isEmpty ? restored.drawing : PKDrawing(strokes: restored.drawing.strokes + strokesDrawnMeanwhile)
         }
         canvas.isRestoringStoredInk = false
@@ -118,6 +121,18 @@ extension PDFAnnotationCoordinator {
             return
         }
         canvasViewDrawingDidChange(canvas)
+    }
+
+    /// Keeps the page's ink annotations shown, and the canvas as it is covered, until PencilKit has drawn the drawing
+    /// about to be given to it; then hides the annotations under the canvas, in the transaction that shows it.
+    private func showStoredInkOnceDrawn(on canvas: PDFPageCanvasView) {
+        canvas.keepsInkAnnotationsUntilDrawn = true
+        canvas.coverUntilRendered { [weak self, weak canvas] in
+            guard let self, let canvas, canvas.keepsInkAnnotationsUntilDrawn else { return }
+            canvas.keepsInkAnnotationsUntilDrawn = false
+            guard let page = canvas.page, self.canvasesByPage[ObjectIdentifier(page)] === canvas else { return }
+            self.configure(canvas)
+        }
     }
 
     /// The canvas going away while the stored ink is still decoded: strokes drawn meanwhile are
