@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-15 14:40
+
+- Fixed [iPad]: A palm or hand resting on the page while Apple Pencil writes no longer undoes what was written.
+- Added [iPad]: Settings › Pencil Drawings has Double-Tap with Three Fingers to Undo, to turn off iPadOS's three-finger undo gestures in Graphite.
+
 ### 2026-12-15 01:43
 
 - Added [Mac]: A note without properties shows + Add Property under its title, and Add Property… is in the ••• and Insert menus. A new property's name offers a type.
