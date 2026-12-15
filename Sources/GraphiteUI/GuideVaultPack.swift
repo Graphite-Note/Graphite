@@ -20,7 +20,7 @@ import GraphiteCore
 /// against the commit and `GuideVaultContentsTests` against the vault in the checkout, so a change to the vault is
 /// pinned again before it ships.
 enum GuideVaultPack {
-    static let revision = "5c9f3d626145903b5ac8afd92f3f0e75f5360912"
+    static let revision = "38f08b7f5a44c4310a89c009da4dea054a4afc18"
     /// The note the Guide vault opens at when no other is asked for.
     static let startNote = "Start here"
     private static let baseAddress = URL(string: "https://raw.githubusercontent.com/Graphite-Note/Graphite/\(revision)/Guide/Graphite%20Guide")
@@ -53,8 +53,8 @@ enum GuideVaultPack {
                   sha256: "0be660a795d88f6ab90118683adbe68d4eb5622d55f5dc300dcb6b67e1d6c0cf"),
         AddOnFile(name: "1 New to files/Sharing a folder.md", byteCount: 1796,
                   sha256: "1198a26eda581d5dc2106693ca66c27ce9852a243344d8347434079c63250e73"),
-        AddOnFile(name: "1 New to files/What a vault is.md", byteCount: 3084,
-                  sha256: "40521d39fe14cf02167e4f6be861056e6079804ff39862dd6193d929536ad7d6"),
+        AddOnFile(name: "1 New to files/What a vault is.md", byteCount: 3028,
+                  sha256: "1f7b209e1238620dc112dac1551a8742ea5af7f476c465bdee30e3367d71047f"),
         AddOnFile(name: "1 New to files/What the files are.md", byteCount: 2042,
                   sha256: "59d8e6be40396b5bb0600f0b0c6d8cb3c43685f6c6003abf51b32f69530d2b66"),
         AddOnFile(name: "1 New to files/Where a vault can live.md", byteCount: 2039,
@@ -271,10 +271,10 @@ enum GuideVaultPack {
                   sha256: "4db74ef156fce776eaaf23fae69c23fcbea2b01423ec8bd9af7110760dbaa685"),
         AddOnFile(name: "7 Making it yours/Keyboard shortcuts.md", byteCount: 1188,
                   sha256: "d5d396250bb5698af8517aed05cd586df29146e310970aa0f6579247daffb41d"),
-        AddOnFile(name: "7 Making it yours/Library and list.md", byteCount: 2067,
-                  sha256: "a590f57a7d0ad59930434e7347788cc6f65cfc137175a9b1ba99aea71ab9e6f5"),
-        AddOnFile(name: "7 Making it yours/Making it yours.md", byteCount: 679,
-                  sha256: "f29fe1e89642791f44d37ba2b7961982a60c02014eb6c0d269e7da6bac138c9d"),
+        AddOnFile(name: "7 Making it yours/Library and list.md", byteCount: 1981,
+                  sha256: "a150e937a49cb918b42e64cce1fccbc55350d670a04083593cd5c0bc6d64048f"),
+        AddOnFile(name: "7 Making it yours/Making it yours.md", byteCount: 706,
+                  sha256: "3d5669205f71557db63a2ae9ef049a5abb0f5c4301a97b378cd987c4e8e43db1"),
         AddOnFile(name: "7 Making it yours/Plugins.md", byteCount: 1569,
                   sha256: "79004eda1b0fb835ec4b9bfe27509fe42841b00ce8a1a009e6dc97ec509f718e"),
         AddOnFile(name: "7 Making it yours/Themes and snippets.md", byteCount: 1657,
@@ -403,6 +403,8 @@ enum GuideVaultPack {
                   sha256: "23140febb2f7f848f2037f911af630e214f2a3344ad70ba0750b70d51b7cbf1a"),
         AddOnFile(name: "1 New to files/Moving in from Notion.md", byteCount: 4950,
                   sha256: "1f47a0eb5cb4cb4fb758d54dbd2cb15fbd7e21ea2b481f021c4d5d44755f0e72"),
+        AddOnFile(name: "1 New to files/What a vault is.md", byteCount: 3084,
+                  sha256: "40521d39fe14cf02167e4f6be861056e6079804ff39862dd6193d929536ad7d6"),
         AddOnFile(name: "2 Coming from Obsidian/Using both apps.md", byteCount: 1572,
                   sha256: "765d465439056f0b85fe4acb5b4b1112b803b6a0848254fa69c5697d5e4c95ae"),
         AddOnFile(name: "2 Coming from Obsidian/What Graphite adds.md", byteCount: 2510,
@@ -507,6 +509,8 @@ enum GuideVaultPack {
                   sha256: "ff3ef4fc0bb0aa450af94e58df7abe993022093d57c44c30fcaabaebab88554d"),
         AddOnFile(name: "6 Everyday examples/Solar Boat Team/Solar Boat Team.md", byteCount: 1838,
                   sha256: "e2a3ef4ef0cfe0d16f5724e6fc583d12bd52e4bb409d3d94939a0f3eebfe6616"),
+        AddOnFile(name: "7 Making it yours/Library and list.md", byteCount: 2067,
+                  sha256: "a590f57a7d0ad59930434e7347788cc6f65cfc137175a9b1ba99aea71ab9e6f5"),
         AddOnFile(name: "7 Making it yours/Library and list.md", byteCount: 1132,
                   sha256: "803fecc3ab7447aea3e442559cc74987e08c85fad78b12642af33a5d9bc9a515"),
         AddOnFile(name: "7 Making it yours/Library and list.md", byteCount: 1697,
@@ -515,6 +519,8 @@ enum GuideVaultPack {
                   sha256: "2875a484f7fcd066326a3afb8274981b3c20a195a644d1b16b0af56d413a9e49"),
         AddOnFile(name: "7 Making it yours/Making it yours.md", byteCount: 605,
                   sha256: "cac45d4d8d498bc8d716ed451f456c25dd2fd976d0f1bfb7bc9cd399d7deebbb"),
+        AddOnFile(name: "7 Making it yours/Making it yours.md", byteCount: 679,
+                  sha256: "f29fe1e89642791f44d37ba2b7961982a60c02014eb6c0d269e7da6bac138c9d"),
         AddOnFile(name: "7 Making it yours/Plugins.md", byteCount: 1543,
                   sha256: "ba22f0cdf16f6f4053cb28b773694ee019a185148d32c150c3a5c109ed473935"),
         AddOnFile(name: "7 Making it yours/Themes and snippets.md", byteCount: 1648,
