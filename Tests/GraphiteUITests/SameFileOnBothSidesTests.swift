@@ -1,0 +1,274 @@
+/**
+ * File: SameFileOnBothSidesTests.swift
+ * ------------------------------------
+ * Layer: Tests
+ * Description: A note or PDF on both sides of a split: one open document, each side at a place of its own, and which
+ *              tab opening a file goes to.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 15/12/2026
+ */
+
+#if os(macOS)
+import XCTest
+import PDFKit
+import GraphiteCore
+@testable import GraphiteUI
+import GraphiteTestSupport
+
+/// The same file on both sides of a split (Docs/Same-file-on-both-sides-todo.md): two pages of one PDF side by side.
+@MainActor
+final class SameFileOnBothSidesTests: XCTestCase {
+    private var lecture: VaultPath!
+    private var notes: VaultPath!
+    private var picture: VaultPath!
+    private var vault: URL!
+
+    private func makeWorkspace(lecturePageCount: Int = 12) async throws -> WorkspaceModel {
+        lecture = try VaultPath("Lecture.pdf")
+        notes = try VaultPath("Notes.md")
+        picture = try VaultPath("Picture.png")
+        let device = try IsolatedWorkspaceDevice.make(for: self)
+        vault = try TemporaryVault.make(prefix: "SameFileOnBothSides", files: ["Notes.md": "# Notes\n\nFirst line.\n"], for: self).root
+        try writePDF(pageCount: lecturePageCount, to: vault.appendingPathComponent(lecture.rawValue))
+        try writePicture(to: vault.appendingPathComponent(picture.rawValue))
+        let workspace = device.makeWorkspace()
+        try await workspace.openFolderAsVault(vault)
+        return workspace
+    }
+
+    private func writePDF(pageCount: Int, to location: URL) throws {
+        var mediaBox = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let context = try XCTUnwrap(CGContext(location as CFURL, mediaBox: &mediaBox, nil))
+        for pageIndex in 0..<pageCount {
+            context.beginPDFPage(nil)
+            context.fill(CGRect(x: 40 + pageIndex, y: 40, width: 20, height: 20))
+            context.endPDFPage()
+        }
+        context.closePDF()
+    }
+
+    private func writePicture(to location: URL) throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 16,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let image = try XCTUnwrap(context.makeImage())
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(location as CFURL, "public.png" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+    }
+
+    /// The tab an open went to; XCTUnwrap's autoclosure cannot await.
+    private func opened(_ tabID: UUID?, file: StaticString = #filePath, line: UInt = #line) throws -> UUID {
+        try XCTUnwrap(tabID, "The file opened in a tab.", file: file, line: line)
+    }
+
+    /// The tab of each side that shows `path`, left first.
+    private func tabsShowing(_ path: VaultPath, in workspace: WorkspaceModel) -> [UUID] {
+        workspace.layout.groups.compactMap { group in workspace.layout.tabID(showing: path, inGroup: group.id) }
+    }
+
+    /// Split Right on a PDF shows it on the new side: the same session, each side its own viewer.
+    func testSplitRightShowsThePDFOnTheNewSideAsOneSession() async throws {
+        let workspace = try await makeWorkspace()
+        await workspace.open(lecture)
+        workspace.splitRight()
+
+        let tabs = tabsShowing(lecture, in: workspace)
+        XCTAssertEqual(tabs.count, 2, "Both sides show the PDF.")
+        await workspace.loadDocumentIfNeeded(for: tabs[1])
+        let left = workspace.document(for: tabs[0])
+        let right = workspace.document(for: tabs[1])
+        let session = try XCTUnwrap(left.pdfSession)
+        XCTAssertTrue(right.pdfSession === session, "The second side shares the open PDF instead of reading the file again.")
+        XCTAssertEqual(workspace.openPDFSessions.count, 1)
+        XCTAssertFalse(left.pdfViewer === right.pdfViewer)
+    }
+
+    /// Each side keeps its own page: going to a page on one side leaves the other where it was, and what each side
+    /// remembers is its own place.
+    func testEachSideKeepsItsOwnPage() async throws {
+        let workspace = try await makeWorkspace()
+        await workspace.open(lecture)
+        workspace.splitRight()
+        let tabs = tabsShowing(lecture, in: workspace)
+        await workspace.loadDocumentIfNeeded(for: tabs[1])
+        let left = workspace.document(for: tabs[0])
+        let right = workspace.document(for: tabs[1])
+        let session = try XCTUnwrap(left.pdfSession)
+
+        session.go(to: 2, in: left.pdfViewer)
+        session.go(to: 9, in: right.pdfViewer)
+        XCTAssertEqual(left.pdfViewer.pageIndex, 2)
+        XCTAssertEqual(right.pdfViewer.pageIndex, 9)
+        XCTAssertEqual(left.pdfPageIndex, 2)
+        XCTAssertEqual(right.pdfPageIndex, 9)
+        XCTAssertEqual(session.currentPageIndex, 9, "The side used last is the session's page.")
+        session.use(left.pdfViewer)
+        XCTAssertEqual(session.currentPageIndex, 2)
+        XCTAssertEqual(left.pdfPlaceToRemember?.pageIndex, 2)
+        XCTAssertEqual(right.pdfPlaceToRemember?.pageIndex, 9)
+        // Remembered for the next opening, the PDF keeps the place of the side used last, whichever order the tabs are in.
+        workspace.rememberPlacesOfOpenDocuments()
+        XCTAssertEqual(workspace.rememberedPlace(ofPDFAt: lecture, pageCount: 12)?.pageIndex, 2)
+        session.use(right.pdfViewer)
+        workspace.rememberPlaces(of: [right, left])
+        XCTAssertEqual(workspace.rememberedPlace(ofPDFAt: lecture, pageCount: 12)?.pageIndex, 9)
+        session.use(left.pdfViewer)
+
+        // PDFKit's own page, as each view reports it, goes to that view's side.
+        let leftView = PDFView()
+        let rightView = PDFView()
+        left.pdfViewer.view = leftView
+        right.pdfViewer.view = rightView
+        session.setCurrentPageIndex(5, shownBy: rightView)
+        XCTAssertEqual(right.pdfViewer.pageIndex, 5)
+        XCTAssertEqual(left.pdfViewer.pageIndex, 2)
+    }
+
+    /// Opening the PDF to the right at a page, as a link with `#page=10` opened beside it, shows that page there and
+    /// leaves the first side where it was.
+    func testOpeningToTheRightAtAPageLeavesTheFirstSideWhereItIs() async throws {
+        let workspace = try await makeWorkspace()
+        let leftTab = try opened(await workspace.open(lecture))
+        let left = workspace.document(for: leftTab)
+        let session = try XCTUnwrap(left.pdfSession)
+        session.go(to: 3, in: left.pdfViewer)
+
+        let rightTab = try opened(await workspace.open(lecture, placement: .otherGroup, pdfPageIndex: 9))
+        XCTAssertNotEqual(rightTab, leftTab)
+        let right = workspace.document(for: rightTab)
+        XCTAssertTrue(right.pdfSession === session)
+        XCTAssertEqual(right.pdfViewer.pageIndex, 9)
+        XCTAssertEqual(left.pdfViewer.pageIndex, 3)
+
+        // Asked for on the right again, from the left, it goes to the right side's tab, at the page asked for.
+        workspace.activateTab(leftTab)
+        let rightAgain = await workspace.open(lecture, placement: .otherGroup, pdfPageIndex: 6)
+        XCTAssertEqual(rightAgain, rightTab)
+        XCTAssertEqual(right.pdfViewer.pageIndex, 6)
+        XCTAssertEqual(left.pdfViewer.pageIndex, 3)
+        XCTAssertEqual(tabsShowing(lecture, in: workspace).count, 2)
+    }
+
+    /// A link's tap, and a choice into a tab that shows another file, still go to the side that shows the file; an empty
+    /// tab takes it.
+    func testALinkGoesToTheSideThatShowsTheFileAndAnEmptyTabTakesIt() async throws {
+        let workspace = try await makeWorkspace()
+        let notesTab = try opened(await workspace.open(notes))
+        let lectureTab = try opened(await workspace.open(lecture, placement: .otherGroup))
+        workspace.activateTab(notesTab)
+
+        let linked = await workspace.open(lecture, placement: .currentTab, takesFocus: false)
+        XCTAssertEqual(linked, lectureTab, "A link shows the PDF where it is open.")
+        XCTAssertEqual(workspace.layout.tab(withID: notesTab)?.path, notes, "The note stays.")
+        workspace.activateTab(notesTab)
+        let chosen = await workspace.open(lecture)
+        XCTAssertEqual(chosen, lectureTab, "Chosen from a tab that shows a note, it goes to the side that has it.")
+
+        workspace.activateTab(notesTab)
+        workspace.openNewTab()
+        let emptyTab = workspace.layout.activeTab.id
+        let opened = await workspace.open(lecture)
+        XCTAssertEqual(opened, emptyTab, "An empty tab takes the PDF.")
+        XCTAssertEqual(tabsShowing(lecture, in: workspace).count, 2)
+        XCTAssertTrue(workspace.document(for: emptyTab).pdfSession === workspace.document(for: lectureTab).pdfSession)
+    }
+
+    /// Back and Forward in a tab show its own earlier file there, though the other side shows that file too.
+    func testGoingBackShowsTheTabsEarlierFileThoughTheOtherSideShowsIt() async throws {
+        let workspace = try await makeWorkspace()
+        let leftTab = try opened(await workspace.open(notes))
+        await workspace.open(lecture, placement: .currentTab)
+        XCTAssertEqual(workspace.layout.tab(withID: leftTab)?.path, lecture)
+        let rightTab = try opened(await workspace.open(notes, placement: .otherGroup))
+        workspace.activateTab(leftTab)
+
+        await workspace.goBack()
+        XCTAssertEqual(workspace.layout.tab(withID: leftTab)?.path, notes, "Back shows the note in the tab it was in.")
+        XCTAssertEqual(workspace.layout.tab(withID: rightTab)?.path, notes)
+        XCTAssertEqual(tabsShowing(notes, in: workspace), [leftTab, rightTab])
+        await workspace.goForward()
+        XCTAssertEqual(workspace.layout.tab(withID: leftTab)?.path, lecture)
+    }
+
+    /// A note on both sides is one text: typing on one side shows on the other.
+    func testANoteOnBothSidesIsOneText() async throws {
+        let workspace = try await makeWorkspace()
+        await workspace.open(notes)
+        workspace.splitRight()
+        let tabs = tabsShowing(notes, in: workspace)
+        XCTAssertEqual(tabs.count, 2)
+        await workspace.loadDocumentIfNeeded(for: tabs[1])
+        let left = try XCTUnwrap(workspace.document(for: tabs[0]).markdownSession)
+        let right = try XCTUnwrap(workspace.document(for: tabs[1]).markdownSession)
+
+        left.text += "Typed on the left.\n"
+        XCTAssertEqual(right.text, left.text)
+        right.text += "Typed on the right.\n"
+        XCTAssertEqual(left.text, right.text)
+        try await workspace.saveOpenDocuments()
+        let saved = try String(contentsOf: vault.appendingPathComponent(notes.rawValue), encoding: .utf8)
+        XCTAssertTrue(saved.hasSuffix("Typed on the left.\nTyped on the right.\n"), saved)
+    }
+
+    /// A picture keeps one tab per window: asked for on the other side, it goes to the side that shows it, and Split
+    /// Right from it opens an empty side.
+    func testAFileOfAnotherKindKeepsOneTab() async throws {
+        let workspace = try await makeWorkspace()
+        let pictureTab = try opened(await workspace.open(picture))
+        workspace.splitRight()
+        XCTAssertNil(workspace.layout.activeTab.path, "The new side is empty.")
+        let otherSide = await workspace.open(picture, placement: .currentTab)
+        XCTAssertEqual(otherSide, pictureTab)
+        XCTAssertEqual(workspace.layout.tabIDs(showing: picture), [pictureTab])
+    }
+
+    /// The PDF changed by another app is read again once, and both sides show the new session, each at its page.
+    func testAPDFChangedElsewhereIsReadAgainOnBothSides() async throws {
+        let workspace = try await makeWorkspace()
+        let leftTab = try opened(await workspace.open(lecture))
+        let rightTab = try opened(await workspace.open(lecture, placement: .otherGroup, pdfPageIndex: 7))
+        let left = workspace.document(for: leftTab)
+        let right = workspace.document(for: rightTab)
+        let firstSession = try XCTUnwrap(left.pdfSession)
+        firstSession.go(to: 2, in: left.pdfViewer)
+
+        try writePDF(pageCount: 14, to: vault.appendingPathComponent(lecture.rawValue))
+        await workspace.checkOpenDocumentsForExternalChanges(limitedTo: [lecture])
+
+        let reloaded = try XCTUnwrap(left.pdfSession)
+        XCTAssertFalse(reloaded === firstSession)
+        XCTAssertTrue(right.pdfSession === reloaded, "Both sides show the PDF read again, one session.")
+        XCTAssertEqual(reloaded.pageCount, 14)
+        XCTAssertEqual(left.pdfViewer.pageIndex, 2)
+        XCTAssertEqual(right.pdfViewer.pageIndex, 7)
+    }
+
+    /// Closing one side's tab leaves the PDF open on the other, which still saves its edits.
+    func testClosingOneSideLeavesThePDFOnTheOther() async throws {
+        let workspace = try await makeWorkspace()
+        let leftTab = try opened(await workspace.open(lecture))
+        let rightTab = try opened(await workspace.open(lecture, placement: .otherGroup))
+        let session = try XCTUnwrap(workspace.document(for: rightTab).pdfSession)
+        try session.apply(.rotate(page: 0, clockwise: true))
+
+        await workspace.closeTab(rightTab)
+        XCTAssertTrue(workspace.document(for: leftTab).pdfSession === session)
+        try await workspace.saveOpenDocuments()
+        XCTAssertFalse(session.hasUnsavedChanges)
+        XCTAssertEqual(PDFDocument(url: vault.appendingPathComponent(lecture.rawValue))?.page(at: 0)?.rotation, 90)
+    }
+
+    /// A tab moved to the side that already shows its file takes the place of that side's tab of it.
+    func testMovingATabToTheSideThatShowsItsFileLeavesOneTabThere() async throws {
+        let workspace = try await makeWorkspace()
+        let leftTab = try opened(await workspace.open(notes))
+        await workspace.open(lecture, placement: .newTab)
+        _ = try opened(await workspace.open(notes, placement: .otherGroup))
+        workspace.moveTabToOtherGroup(leftTab)
+        XCTAssertEqual(workspace.layout.tabIDs(showing: notes), [leftTab])
+        XCTAssertEqual(workspace.layout.activeTab.id, leftTab)
+    }
+}
+#endif

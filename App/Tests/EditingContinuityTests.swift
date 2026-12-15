@@ -5,8 +5,8 @@
  * Description: Undo and redo across tab switches, tab moves, renames and reading view, in the hosted workspace.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 04/11/2026
+ * Version: 0.13
+ * Date: 15/12/2026
  */
 
 #if os(iOS)
@@ -863,7 +863,7 @@ final class EditingContinuityTests: XCTestCase {
     private func openAndCloseSplit(beside tab: UUID, in workspace: WorkspaceModel, controller: UIViewController, editor: MarkdownTextView,
                                    widthBeforeSplit: CGFloat, beforeClosing: () -> Void = {}) async throws {
         let noteGroup = try XCTUnwrap(workspace.layout.group(containing: tab)?.id)
-        workspace.splitRight()
+        workspace.layout.split(.sideBySide)  // a new empty side, not the note on both sides
         let otherGroup = try XCTUnwrap(workspace.layout.otherGroup(than: noteGroup)?.id)
         if controller.traitCollection.horizontalSizeClass == .regular {
             try await waitUntil { self.editors(in: controller).contains { shownEditor in shownEditor === editor } && editor.bounds.width > 0 && editor.bounds.width < widthBeforeSplit - 1 }

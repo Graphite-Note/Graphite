@@ -6,8 +6,8 @@
  *              a row of its own centered over the PDF.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/11/2026
+ * Version: 0.3
+ * Date: 15/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -920,7 +920,7 @@ final class PicturesAndPaperTests: XCTestCase {
         // Beside a split the tools keep that row, over the focused side's PDF.
         let notebookTab = try XCTUnwrap(workspace.layout.tabID(showing: try VaultPath("Notebook.pdf")))
         let notebookSide = try XCTUnwrap(workspace.layout.group(containing: notebookTab)?.id)
-        workspace.splitRight()
+        workspace.layout.split(.sideBySide)  // a new empty side, not the PDF on both sides
         workspace.focusGroup(notebookSide)
         try await waitUntil("the PDF's side narrows for the split") {
             guard let pdfView = shownPDFView() else { return false }

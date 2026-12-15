@@ -6,8 +6,8 @@
  *              the coordinator they make have files of their own.
  *
  * Authors: Bahey Shalash
- * Version: 0.46
- * Date: 28/11/2026
+ * Version: 0.47
+ * Date: 15/12/2026
  */
 
 import SwiftUI
@@ -21,6 +21,9 @@ import PencilKit
 
 struct GraphitePDFView: UIViewRepresentable {
     let session: PDFSession
+    /// The side of the split this view shows the PDF for (`PDFSessionViewer`); nil for the session's viewer in use, as
+    /// an embed's only view.
+    var viewer: PDFSessionViewer?
     var input: PDFAnnotationInput
     /// Smaller gaps between pages, for the viewer embedded in a note.
     var isEmbedded = false
@@ -55,8 +58,10 @@ struct GraphitePDFView: UIViewRepresentable {
     @Environment(\.hiddenPDFViews) private var hiddenViews
 
     func makeCoordinator() -> PDFAnnotationCoordinator {
-        if !isEmbedded, let keptCoordinator = hiddenViews?.coordinator(for: session) { return keptCoordinator }
-        let coordinator = PDFAnnotationCoordinator(session: session, isEmbedded: isEmbedded)
+        let viewer = viewer ?? session.viewerInUse
+        session.use(viewer)
+        if !isEmbedded, let keptCoordinator = hiddenViews?.coordinator(for: viewer, of: session) { return keptCoordinator }
+        let coordinator = PDFAnnotationCoordinator(session: session, viewer: viewer, isEmbedded: isEmbedded)
         coordinator.viewGeneration = session.viewGeneration
         return coordinator
     }
@@ -66,9 +71,10 @@ struct GraphitePDFView: UIViewRepresentable {
         // their ink, its zoom and place (HUNT-308).
         if !isEmbedded, let keptView = hiddenViews?.takeView(keptWith: context.coordinator) {
             keptView.removeFromSuperview()
+            let viewer = context.coordinator.viewer // In use since `makeCoordinator`.
             context.coordinator.resume()
-            session.livePlace = { [weak keptView] in keptView?.pagePlace }
-            session.pdfView = keptView
+            viewer.livePlace = { [weak keptView] in keptView?.pagePlace }
+            viewer.view = keptView
             return keptView
         }
         // Before any tile is drawn: PDFKit stops the app letting go of a tile it got no surface for (HUNT-414).
@@ -95,10 +101,11 @@ struct GraphitePDFView: UIViewRepresentable {
         // The place the PDF was left at, when there is one: back from another tab, after a
         // reload, or after Graphite quit. It is the page at the top edge, which can be the
         // one before the page PDFKit counts as current, across the view's middle.
-        let keptPlace = session.keptPlace.flatMap { place in place.pageIndex < session.document.pageCount ? place : nil }
+        let viewer = context.coordinator.viewer // In use since `makeCoordinator`.
+        let keptPlace = viewer.keptPlace.flatMap { place in place.pageIndex < session.document.pageCount ? place : nil }
         view.pendingInitialPage = (keptPlace?.pageIndex ?? initialPageIndex()).flatMap(session.document.page(at:))
         view.pendingInitialFractionFromTop = keptPlace.map { place in CGFloat(place.fractionFromTop) }
-        session.livePlace = { [weak view] in view?.pagePlace }
+        viewer.livePlace = { [weak view] in view?.pagePlace }
         // The system find bar (⌘F, or the toolbar's Find), which PDFKit fills with its
         // matches. A PDF embedded in a note leaves ⌘F to the note.
         view.isFindInteractionEnabled = !isEmbedded
@@ -107,7 +114,7 @@ struct GraphitePDFView: UIViewRepresentable {
         context.coordinator.linkActions = linkActions
         context.coordinator.noteDestination = noteDestination ?? linkActions?.noteDestination
         context.coordinator.beginWritingWithPencil = beginWritingWithPencil
-        session.pdfView = view
+        viewer.view = view
         return view
     }
 
@@ -126,9 +133,10 @@ struct GraphitePDFView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ view: GraphitePDFDisplayView, coordinator: PDFAnnotationCoordinator) {
-        // A view made for the PDF again comes back here, unless a newer view of it already shows it.
-        let isNewestView = coordinator.session.pdfView === view || coordinator.session.pdfView == nil
-        if isNewestView, let place = view.pagePlace { coordinator.session.keptPlace = place }
+        // A view made for the PDF again comes back here, unless a newer view of it already shows it on this side.
+        let viewer = coordinator.viewer
+        let isNewestView = viewer.view === view || viewer.view == nil
+        if isNewestView, let place = view.pagePlace { viewer.keptPlace = place }
         // A tab hidden keeps its view, so showing it again builds nothing; a view built again,
         // or one a newer view replaced, goes.
         if isNewestView, !coordinator.isEmbedded, coordinator.session.viewGeneration == coordinator.viewGeneration,
@@ -145,6 +153,8 @@ import AppKit
 
 struct GraphitePDFView: NSViewRepresentable {
     let session: PDFSession
+    /// The side of the split this view shows the PDF for (`PDFSessionViewer`); nil for the session's viewer in use.
+    var viewer: PDFSessionViewer?
     var input: PDFAnnotationInput
     var isEmbedded = false
     var initialPageIndex: () -> Int? = { nil }
@@ -168,6 +178,10 @@ struct GraphitePDFView: NSViewRepresentable {
     final class Coordinator {
         var pageObserver: PDFViewPageObserver?
         weak var session: PDFSession?
+        /// The side this view shows the PDF for.
+        let viewer: PDFSessionViewer
+
+        init(viewer: PDFSessionViewer) { self.viewer = viewer }
         var markupInteraction: MacPDFMarkupInteraction?
         /// Draws each page's ink in one layer (`MacPDFPageInkLayers`); nil when PDFKit draws every stroke.
         var pageInkLayers: MacPDFPageInkLayers?
@@ -175,11 +189,16 @@ struct GraphitePDFView: NSViewRepresentable {
         var linkClicks: PDFLinkClicks?
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeCoordinator() -> Coordinator {
+        let viewer = viewer ?? session.viewerInUse
+        session.use(viewer)
+        return Coordinator(viewer: viewer)
+    }
 
     func makeNSView(context: Context) -> PDFView {
         // Before any tile is drawn: PDFKit stops the app letting go of a tile it got no surface for (HUNT-414).
         PDFTileSurfaceReleaseGuard.install()
+        let viewer = context.coordinator.viewer
         let view = GraphiteMacPDFView()
         view.contentChangeCount = { [weak session] in session?.changeVersion ?? 0 }
         view.documentUndoManager = session.undoManager
@@ -199,15 +218,15 @@ struct GraphitePDFView: NSViewRepresentable {
         // Back where the PDF was left, as on the iPad: from another tab, or after Graphite
         // quit. The Mac went to the top of the current page at best, before the view had
         // a size, which PDFKit can ignore.
-        let keptPlace = session.keptPlace.flatMap { place in place.pageIndex < session.document.pageCount ? place : nil }
+        let keptPlace = viewer.keptPlace.flatMap { place in place.pageIndex < session.document.pageCount ? place : nil }
         view.pendingPlace = keptPlace ?? initialPageIndex().map { pageIndex in PDFPagePlace(pageIndex: pageIndex, fractionFromTop: 0) }
-        session.livePlace = { [weak view] in view?.pagePlace }
+        viewer.livePlace = { [weak view] in view?.pagePlace }
         context.coordinator.session = session
         context.coordinator.pageObserver = PDFViewPageObserver(session: session, view: view)
         let markupInteraction = MacPDFMarkupInteraction(session: session, view: view)
         context.coordinator.markupInteraction = markupInteraction
         view.markupInteraction = markupInteraction
-        session.visiblePageCenter = { [weak view] in view?.visiblePageCenter() }
+        viewer.visiblePageCenter = { [weak view] in view?.visiblePageCenter() }
         if !isEmbedded {
             let pictureDrops = MacPDFPictureDropTarget(session: session, view: view)
             pictureDrops.picturesWerePlaced = { [weak view] in view?.markupInteraction?.toolbar?.choose(.pictures) }
@@ -218,7 +237,7 @@ struct GraphitePDFView: NSViewRepresentable {
         linkClicks.sectionLinks = linkActions?.sectionLinks
         context.coordinator.linkClicks = linkClicks
         view.delegate = linkClicks
-        session.pdfView = view
+        viewer.view = view
         return view
     }
 
@@ -234,9 +253,10 @@ struct GraphitePDFView: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ view: PDFView, coordinator: Coordinator) {
-        if let session = coordinator.session, session.pdfView === view || session.pdfView == nil,
+        let viewer = coordinator.viewer
+        if viewer.view === view || viewer.view == nil,
            let place = (view as? GraphiteMacPDFView)?.pagePlace {
-            session.keptPlace = place
+            viewer.keptPlace = place
         }
         coordinator.pageObserver?.stop()
         coordinator.markupInteraction?.stopObservingSelection()

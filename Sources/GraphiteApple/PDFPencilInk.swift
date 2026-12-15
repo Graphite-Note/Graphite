@@ -5,8 +5,8 @@
  * Description: Identifies a PencilKit stroke's visible state without comparing its points.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 03/12/2026
+ * Version: 0.8
+ * Date: 15/12/2026
  */
 import Foundation
 import PencilKit
@@ -171,8 +171,10 @@ public struct PDFPageInkTracker {
 
     /// The same, with the group's drawing already decoded from its record, so the decode,
     /// which takes tens of milliseconds for a full page, can run away from the main actor.
-    public static func restoring(_ editableGroup: PDFEditableInkGroup, decodedDrawing drawing: PKDrawing) -> (tracker: PDFPageInkTracker, drawing: PKDrawing)? {
+    public static func restoring(_ editableGroup: PDFEditableInkGroup,
+                                 decodedDrawing archivedDrawing: PKDrawing) -> (tracker: PDFPageInkTracker, drawing: PKDrawing)? {
         let record = editableGroup.record
+        let drawing = withMonolineInkAgain(archivedDrawing, strokeNames: record.strokeNames, monolineStrokeNames: editableGroup.monolineStrokeNames)
         var tracker = PDFPageInkTracker(group: editableGroup.group, knowsAnnotationNames: false)
         if editableGroup.hasStrokeNames {
             guard record.strokeNames.count == drawing.strokes.count else { return nil }
@@ -186,6 +188,21 @@ public struct PDFPageInkTracker {
             tracker.knowsAnnotationNames = true
         }
         return (tracker, drawing)
+    }
+
+    /// PencilKit's archive of a drawing gives a monoline stroke back as pen ink (iPadOS 27.2), which draws it otherwise and
+    /// no longer matches the steps of the undo history that recorded it: the strokes whose annotations say they are monoline
+    /// get that ink again, with their path, transform, mask and random seed.
+    static func withMonolineInkAgain(_ drawing: PKDrawing, strokeNames: [String], monolineStrokeNames: Set<String>) -> PKDrawing {
+        guard !monolineStrokeNames.isEmpty, strokeNames.count == drawing.strokes.count else { return drawing }
+        var hasChanged = false
+        let strokes = zip(drawing.strokes, strokeNames).map { stroke, name in
+            guard monolineStrokeNames.contains(name), stroke.ink.inkType != .monoline else { return stroke }
+            hasChanged = true
+            return PKStroke(ink: PKInk(.monoline, color: stroke.ink.color), path: stroke.path, transform: stroke.transform, mask: stroke.mask,
+                            randomSeed: stroke.randomSeed)
+        }
+        return hasChanged ? PKDrawing(strokes: strokes) : drawing
     }
 
     /// A tracker for a group that has no annotations yet.
@@ -304,7 +321,7 @@ public struct PDFPageInkTracker {
         let averageWidth = widths.reduce(0, +) / Double(widths.count)
         return PortableInkStroke(name: name, segments: pageSegments.map { segment in segment.map(\.point) }, width: max(0.5, averageWidth),
                                  red: color.red, green: color.green, blue: color.blue, alpha: color.alpha, outline: outline,
-                                 multipliesOverPage: stroke.ink.inkType == .marker)
+                                 multipliesOverPage: stroke.ink.inkType == .marker, isMonoline: stroke.ink.inkType == .monoline)
     }
 
     /// The appearance outline in page space. A stroke the pixel eraser touched is outlined

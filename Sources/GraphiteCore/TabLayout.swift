@@ -6,8 +6,8 @@
  *              moving them changes the layout.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.10
- * Date: 04/12/2026
+ * Version: 0.11
+ * Date: 15/12/2026
  */
 
 import Foundation
@@ -76,8 +76,9 @@ public enum SplitDirection: String, Sendable {
 /// workspace after "Split right" or "Split down". Only the layout lives here; the documents
 /// open in the tabs belong to the app.
 ///
-/// A file is open in at most one tab, so two editors never save over each other; opening
-/// a file that is already open switches to its tab.
+/// A file is open in at most one tab of each side: opening it again on the side that shows it
+/// switches to its tab. The two sides can show the same file, two views of one open document,
+/// which the app keeps from saving over each other (one text for a note, one session for a PDF).
 public struct TabLayout: Equatable, Sendable {
     public static let maximumGroupCount = 2
     public static let maximumClosedTabCount = 20
@@ -120,11 +121,6 @@ public struct TabLayout: Equatable, Sendable {
 
     public func group(containing tabID: UUID) -> TabGroup? {
         groups.first { group in group.tabs.contains { tab in tab.id == tabID } }
-    }
-
-    /// The tab showing `path`, if one does.
-    public func tabID(showing path: VaultPath) -> UUID? {
-        allTabs.first { tab in tab.path == path }?.id
     }
 
     /// The tab showing a core plugin's view, if one does.
@@ -462,13 +458,13 @@ public struct TabLayout: Equatable, Sendable {
     }
 
     /// Restores a saved layout. Tabs of files that no longer exist are left out, and a
-    /// file is kept in its first tab only.
+    /// file is kept in its first tab of each side only.
     public init(saved: SavedTabLayout, fileExists: (VaultPath) -> Bool) {
         self.init()
-        var seenPaths = Set<VaultPath>()
         var restoredGroups: [TabGroup] = []
         var focusedGroupIndex = 0
         for (savedIndex, savedGroup) in saved.groups.prefix(Self.maximumGroupCount).enumerated() {
+            var seenPaths = Set<VaultPath>()
             var tabs: [WorkspaceTab] = []
             var activeTabID: UUID?
             for (tabIndex, savedTab) in savedGroup.tabs.enumerated() {

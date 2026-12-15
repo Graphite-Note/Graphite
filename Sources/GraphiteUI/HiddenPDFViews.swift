@@ -6,8 +6,8 @@
  *              page at once instead of building the view, decoding every page's ink and fitting the zoom again.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/11/2026
+ * Version: 0.3
+ * Date: 15/12/2026
  */
 
 import SwiftUI
@@ -61,17 +61,20 @@ final class HiddenPDFViews {
 
     /// Keeps the view of a tab being hidden; a view kept before goes beyond `maximumKeptViewCount`.
     func keep(_ view: GraphitePDFDisplayView, coordinator: PDFAnnotationCoordinator) {
-        letGo { keptView in keptView.coordinator.session === coordinator.session }
+        letGo { keptView in keptView.coordinator.viewer === coordinator.viewer }
         coordinator.park()
         keptViews.append(KeptView(view: view, coordinator: coordinator))
         keptViewCount += 1
         while keptViews.count > Self.maximumKeptViewCount { keptViews.removeFirst().coordinator.detach() }
     }
 
-    /// The coordinator of the session's kept view, which still shows the session as it is now, for the view to come
-    /// back with; nil when none is kept, or the kept one is out of date, which then goes.
-    func coordinator(for session: PDFSession) -> PDFAnnotationCoordinator? {
-        guard let keptView = keptViews.first(where: { keptView in keptView.coordinator.session === session }) else { return nil }
+    /// The coordinator of the view kept for this side of the session (`PDFSessionViewer`), which still shows the session
+    /// as it is now, for the view to come back with; nil when none is kept, or the kept one is out of date, which then
+    /// goes. A view kept for the other side of a PDF shown on both stays with its own side.
+    func coordinator(for viewer: PDFSessionViewer, of session: PDFSession) -> PDFAnnotationCoordinator? {
+        guard let keptView = keptViews.first(where: { keptView in
+            keptView.coordinator.session === session && keptView.coordinator.viewer === viewer
+        }) else { return nil }
         guard keptView.coordinator.canShowAgain else {
             letGo { candidate in candidate.coordinator === keptView.coordinator }
             return nil

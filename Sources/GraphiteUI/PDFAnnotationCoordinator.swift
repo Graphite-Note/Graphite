@@ -6,8 +6,8 @@
  *              a two-finger tap undoes and a three-finger tap redoes in the PDF's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 04/12/2026
+ * Version: 0.8
+ * Date: 15/12/2026
  */
 
 #if canImport(UIKit)
@@ -25,7 +25,7 @@ import PencilKit
 /// actor annotations, so the preconcurrency conformance checks isolation at run time.
 @MainActor
 final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayViewProvider, PKCanvasViewDelegate,
-                                      UIGestureRecognizerDelegate, @preconcurrency UIEditMenuInteractionDelegate, PDFInkCanvasProvider {
+                                      UIGestureRecognizerDelegate, @preconcurrency UIEditMenuInteractionDelegate {
     /// Canvases of pages that scrolled away are kept for a while, so scrolling back does
     /// not decode their ink again. Undo does not depend on them: the PDF's history names
     /// pages, not canvases.
@@ -75,7 +75,9 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         self?.updateToolPickerVisibility()
     }
     var canvasesByPage: [ObjectIdentifier: PDFPageCanvasView] = [:]
-    private var displayedPages: Set<ObjectIdentifier> = []
+    /// Ink the other side of a PDF shown on both changed, read again here after a pause (`PDFAnnotationCoordinatorOtherSide.swift`).
+    var otherSideInk = OtherSideInkReading()
+    private(set) var displayedPages: Set<ObjectIdentifier> = []
     private var hiddenCanvasOrder: [ObjectIdentifier] = []
     private var input = PDFAnnotationInput(isEnabled: false, drawsWithFinger: false, showsToolPicker: false)
     private var markupTapRecognizer: UITapGestureRecognizer?
@@ -170,7 +172,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         isParked = false
         hasAppliedInput = false
         // Undo and redo reach the canvases shown again, whichever view of the session was attached meanwhile.
-        session.inkCanvasProvider = self
+        viewer.inkCanvasProvider = self
         if let pdfView { healthMonitor = PDFPaneHealthMonitor(coordinator: self, pdfView: pdfView) }
     }
     /// Watches that the PDF keeps taking touches (`PDFPaneHealthMonitor`).
@@ -189,8 +191,12 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     /// scroll view, and its own settings come back only when the last of them stops.
     private static var enclosingScrollRestrictions: [ObjectIdentifier: EnclosingScrollRestriction] = [:]
 
-    init(session: PDFSession, isEmbedded: Bool) {
+    /// The side of the split this view shows the PDF for (`PDFSessionViewer`).
+    let viewer: PDFSessionViewer
+
+    init(session: PDFSession, viewer: PDFSessionViewer? = nil, isEmbedded: Bool) {
         self.session = session
+        self.viewer = viewer ?? session.viewerInUse
         self.isEmbedded = isEmbedded
         super.init()
     }
@@ -201,7 +207,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         view.documentUndoManager = session.undoManager
         toolPickerHost.documentUndoManager = session.undoManager
         toolPickerHost.canvases = { [weak self] in self.map { coordinator in Array(coordinator.canvasesByPage.values) } ?? [] }
-        session.inkCanvasProvider = self
+        viewer.inkCanvasProvider = self
         view.addSubview(toolPickerHost)
         toolPicker.accessoryItem = paletteAccessoryItem
         if !isEmbedded { toolPicker.addObserver(paletteInsetObserver) }
@@ -235,11 +241,12 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         }
         let pictureSelection = PDFPictureSelectionController(session: session, pdfView: view)
         self.pictureSelection = pictureSelection
-        session.visiblePageCenter = { [weak pictureSelection] in pictureSelection?.visiblePageCenter() }
+        viewer.visiblePageCenter = { [weak pictureSelection] in pictureSelection?.visiblePageCenter() }
         textBoxInteraction = PDFTextBoxInteraction(session: session, pdfView: view)
         if !isEmbedded { pictureDrops = PDFPictureDropInteraction(session: session, pdfView: view) }
         textHighlighter = PDFTextHighlighterInteraction(session: session, pdfView: view)
         textMarkEraser = PDFTextMarkEraser(session: session, pdfView: view)
+        followInkOfOtherSides()
         session.registerPendingInkRecordWriter(for: self, inBackground: { [weak self] in
             await self?.writeDeferredInkRecordsInBackground()
         }) { [weak self] in self?.writeDeferredInkRecords() }
@@ -403,8 +410,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         for canvas in canvasesByPage.values { release(canvas) }
         canvasesByPage.removeAll()
         session.unregisterPendingInkRecordWriter(for: self)
-        // The session's history outlives this view; a later view of the session applies it.
-        if session.inkCanvasProvider === self { session.inkCanvasProvider = nil }
+        stopBeingASideOfTheSession()
         restoreEnclosingScrollViews()
         pageObserver?.stop()
         pictureSelection?.stop()
@@ -611,18 +617,6 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         healthMonitor?.windowDidChange(to: pdfView?.window)
         // SwiftUI settles focus after inserting the view; claim first responder after it.
         Task { @MainActor [weak self] in self?.updateToolPickerVisibility() }
-    }
-
-    // MARK: Undo history
-
-    func editingCanvas(for page: PDFPage) -> PDFPageCanvasView? {
-        guard let canvas = canvasesByPage[ObjectIdentifier(page)], canvas.page === page, canvas.hasRestoredStoredInk,
-              !canvas.isRestoringStoredInk, canvas.delegate != nil else { return nil }
-        return canvas
-    }
-
-    func isDisplaying(_ page: PDFPage) -> Bool {
-        displayedPages.contains(ObjectIdentifier(page))
     }
 
     // MARK: Touch routing
@@ -980,6 +974,9 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     /// While a canvas covers a page, it shows the ink; the ink annotations are hidden so
     /// translucent strokes are not drawn twice.
     private func setInkAnnotationsHidden(_ isHidden: Bool, on page: PDFPage, group: String) {
+        // The annotations are the document's, shared with the other side's view of a PDF shown on both sides: they stay
+        // hidden while either side's canvas shows the page's ink.
+        let isHidden = session.inkSides.canvas(of: self, showsInkOf: page, isHidden)
         var holdsCombinedInk = false
         for annotation in page.annotations where annotation.value(forAnnotationKey: PDFPageManager.groupKey) as? String == group {
             if annotation.shouldDisplay == isHidden { annotation.shouldDisplay = !isHidden }
@@ -1046,7 +1043,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
             let update = appendingUpdate ?? PencilWritingTrace.measure("Ink tracker update") {
                 canvas.inkTracker.update(for: drawing, pageIndex: pageIndex, coordinates: coordinates, defersEditableRecord: true)
             }
-            try PencilWritingTrace.measure("Apply ink update") { try session.apply(.updateInk(update)) }
+            try PencilWritingTrace.measure("Apply ink update") { try applyOwnInk(.updateInk(update)) }
             if let change {
                 PencilWritingTrace.measure("Register undo step") { session.registerInkChange(change, on: page, overlaySize: canvas.drawingSize) }
                 if let appendedStrokeIndex = change.appendedStrokeIndex {

@@ -6,8 +6,8 @@
  *              another file opened in it, within one limit, and the PDF views kept with them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/11/2026
+ * Version: 0.2
+ * Date: 15/12/2026
  */
 
 import Foundation
@@ -43,7 +43,7 @@ extension WorkspaceModel {
             case .tab(let document):
                 guard let session = document.pdfSession, let path = document.loadedPath, !document.isOpening,
                       !session.hasUnsavedChanges, !session.isSaving, !session.hasExternalConflict else { continue }
-                document.releasedPDFPage = (path, session.currentPageIndex)
+                document.releasedPDFPage = (path, document.pdfPageIndex ?? session.currentPageIndex)
                 rememberPlaces(of: [document])
                 document.unload()
             }

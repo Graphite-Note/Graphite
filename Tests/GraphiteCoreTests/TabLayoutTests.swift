@@ -6,8 +6,8 @@
  *              one above the other.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.10
- * Date: 04/12/2026
+ * Version: 0.11
+ * Date: 15/12/2026
  */
 
 import XCTest
@@ -368,7 +368,7 @@ final class TabLayoutTests: XCTestCase {
         XCTAssertEqual(newer.splitDirection, .sideBySide, "A direction saved by a newer build reads as side by side.")
     }
 
-    func testSavedLayoutsRestoreWithoutMissingOrRepeatedFiles() throws {
+    func testSavedLayoutsRestoreWithoutMissingFilesOrAFileRepeatedOnASide() throws {
         var layout = TabLayout()
         let notes = try openHere("Notes.md", in: &layout)
         layout.setPinned(true, tabID: notes)
@@ -381,12 +381,14 @@ final class TabLayoutTests: XCTestCase {
         var saved = layout.saved
         XCTAssertEqual(saved.groups.map { group in group.tabs.map(\.path) }, [["Notes.md", "Gone.md", "Kept.md"], ["Slides.pdf"]])
         saved.groups[0].activeTabIndex = 1
+        // A file may show on each side once: the note on the other side stays, the PDF's second tab on its side goes.
         saved.groups[1].tabs.append(SavedTabLayout.Tab(path: "Notes.md", isPinned: false))
+        saved.groups[1].tabs.append(SavedTabLayout.Tab(path: "Slides.pdf", isPinned: false))
 
         let data = try JSONEncoder().encode(saved)
         let decoded = try JSONDecoder().decode(SavedTabLayout.self, from: data)
         let restored = TabLayout(saved: decoded) { path in path.name != "Gone.md" }
-        XCTAssertEqual(restored.groups.map { group in group.tabs.map { tab in tab.path?.name } }, [["Notes.md", "Kept.md"], ["Slides.pdf"]])
+        XCTAssertEqual(restored.groups.map { group in group.tabs.map { tab in tab.path?.name } }, [["Notes.md", "Kept.md"], ["Slides.pdf", "Notes.md"]])
         XCTAssertEqual(restored.groups[0].activeTab.path?.name, "Notes.md", "The missing active tab's left neighbor becomes active.")
         XCTAssertEqual(restored.groups[0].tabs.first?.isPinned, true)
         XCTAssertEqual(restored.focusedGroupID, restored.groups[0].id)
@@ -498,5 +500,32 @@ final class TabLayoutTests: XCTestCase {
         XCTAssertEqual(layout.splitFraction, TabLayout.splitFractionRange.upperBound)
         layout.splitFraction = 0.1
         XCTAssertEqual(layout.splitFraction, TabLayout.splitFractionRange.lowerBound)
+    }
+
+    /// A file shows at most once on each side: both sides can show it, one side only once, and a saved layout keeps it
+    /// so (Docs/Same-file-on-both-sides-todo.md).
+    func testAFileShowsOnceOnEachSide() throws {
+        var layout = TabLayout()
+        let lecture = try path("Lecture.pdf")
+        let leftTab = try openHere("Lecture.pdf", in: &layout)
+        let leftGroupID = layout.focusedGroupID
+        let rightTab = layout.tabForOpeningInOtherGroup()
+        layout.show(lecture, inTab: rightTab, recordsHistory: true)
+        let rightGroupID = layout.focusedGroupID
+
+        XCTAssertEqual(layout.tabID(showing: lecture, inGroup: leftGroupID), leftTab)
+        XCTAssertEqual(layout.tabID(showing: lecture, inGroup: rightGroupID), rightTab)
+        XCTAssertEqual(layout.tabID(showing: lecture), rightTab, "The focused side's tab comes first.")
+        layout.focus(tabID: leftTab)
+        XCTAssertEqual(layout.tabID(showing: lecture), leftTab)
+        XCTAssertEqual(Set(layout.tabIDs(showing: lecture)), [leftTab, rightTab])
+
+        // A saved layout with the file twice on one side, as an older build could not write, keeps its first tab there.
+        var saved = layout.saved
+        saved.groups[1].tabs.append(SavedTabLayout.Tab(path: lecture.rawValue, isPinned: false, coreView: nil))
+        let restored = TabLayout(saved: saved, fileExists: { _ in true })
+        XCTAssertEqual(restored.groups.count, 2)
+        XCTAssertEqual(restored.groups.map { group in group.tabs.filter { tab in tab.path == lecture }.count }, [1, 1],
+                       "Each side keeps one tab of the file.")
     }
 }

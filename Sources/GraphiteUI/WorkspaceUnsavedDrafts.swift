@@ -7,8 +7,8 @@
  *              tells what an ended app left.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 02/11/2026
+ * Version: 0.3
+ * Date: 15/12/2026
  */
 
 import Foundation
@@ -67,7 +67,8 @@ extension WorkspaceModel {
     /// caller allows that write.
     func keepUnsavedDocumentsBeforeQuitting(writesPDFCopies: Bool) async -> Bool {
         var isEverythingSafe = await keepUnsavedTextInDrafts()
-        for pdf in tabDocuments.values.compactMap(\.pdfSession) where pdf.hasUnsavedChanges {
+        // A PDF on both sides is one session: one copy of its edits.
+        for pdf in openPDFSessions where pdf.hasUnsavedChanges {
             guard writesPDFCopies, (try? await pdf.saveSeparateCopy()) != nil else { // Counted as not safe, which holds quitting.
                 isEverythingSafe = false
                 continue

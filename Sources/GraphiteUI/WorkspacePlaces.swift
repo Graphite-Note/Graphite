@@ -1,3 +1,16 @@
+/**
+ * File: WorkspacePlaces.swift
+ * ---------------------------
+ * Layer: UI
+ * Description: Where each note and PDF was left, remembered per vault on the device: written when a tab is left or
+ *              Graphite goes to the background, read when a document opens; a PDF shown on both sides remembers the
+ *              place of the side used last.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 15/12/2026
+ */
+
 import Foundation
 import GraphiteCore
 
@@ -31,7 +44,9 @@ extension WorkspaceModel {
         var memory = placeMemory
         let now = Date()
         var hasChanged = false
-        for document in documents {
+        // A PDF shown on both sides is remembered at the place of the side used last, written after the other's.
+        func isSideInUse(_ document: TabDocument) -> Bool { document.pdfSession?.viewerInUse === document.pdfViewer }
+        for document in documents.filter({ document in !isSideInUse(document) }) + documents.filter(isSideInUse) {
             guard let path = document.loadedPath, let place = Self.placeToRemember(of: document) else { continue }
             memory.remember(place, of: path, at: now)
             hasChanged = true
@@ -41,7 +56,7 @@ extension WorkspaceModel {
 
     private static func placeToRemember(of document: TabDocument) -> DocumentPlace? {
         if let markdownSession = document.markdownSession { return .note(markdownSession.placeToRemember()) }
-        if let pdfSession = document.pdfSession { return .pdf(pdfSession.placeToRemember()) }
+        if let pdfPlace = document.pdfPlaceToRemember { return .pdf(pdfPlace) }
         return nil
     }
 

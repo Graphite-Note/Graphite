@@ -7,8 +7,8 @@
  *              tab bar, and the document of its active tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.60
- * Date: 12/12/2026
+ * Version: 0.61
+ * Date: 15/12/2026
  */
 
 import SwiftUI
@@ -654,8 +654,8 @@ struct TabDocumentView: View {
             MarkdownPane(session: session, workspace: workspace, document: document, tabID: tab.id, isFocused: isFocused,
                          showsLinksInspector: $showsLinksInspector)
         } else if let session = document.pdfSession {
-            PDFPane(session: session, isFocused: isFocused, focus: { workspace.activateTab(tab.id) }, linkActions: pdfLinkActions(for: path),
-                    readAloud: workspace.readAloud, readAloudNavigator: workspace.readAloudNavigator,
+            PDFPane(session: session, viewer: document.pdfViewer, isFocused: isFocused, focus: { workspace.activateTab(tab.id) },
+                    linkActions: pdfLinkActions(for: path), readAloud: workspace.readAloud, readAloudNavigator: workspace.readAloudNavigator,
                     isRecording: workspace.recording.state.isActive) { location in
                 Task { await workspace.resolvePDFConflict(opening: location, inTab: tab.id) }
             }

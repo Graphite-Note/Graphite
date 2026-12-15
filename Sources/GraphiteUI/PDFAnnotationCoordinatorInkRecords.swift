@@ -7,8 +7,8 @@
  *              compares only what was touched.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 04/11/2026
+ * Version: 0.5
+ * Date: 15/12/2026
  */
 #if canImport(UIKit)
 import PDFKit
@@ -59,7 +59,7 @@ extension PDFAnnotationCoordinator {
     /// The page's stored ink decoded away from the main actor: the record's base64 and names, the drawing and each
     /// stroke's fingerprint grow with the page's strokes. Made there and handed over whole, so nothing of it is shared;
     /// a mask's CGPath is not Sendable.
-    nonisolated private static func decodedInBackground(_ storedInk: PDFStoredInk) async -> (tracker: PDFPageInkTracker, drawing: PKDrawing)? {
+    nonisolated static func decodedInBackground(_ storedInk: PDFStoredInk) async -> (tracker: PDFPageInkTracker, drawing: PKDrawing)? {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 continuation.resume(returning: storedInk.editableGroup().flatMap { editableGroup in PDFPageInkTracker.restoring(editableGroup) })
@@ -227,7 +227,7 @@ extension PDFAnnotationCoordinator {
 
     private func apply(_ update: PDFInkUpdate) {
         do {
-            try session.apply(.updateInk(update))
+            try session.applyInk(.updateInk(update), from: self)
         } catch {
             session.errorMessage.report(error)
         }

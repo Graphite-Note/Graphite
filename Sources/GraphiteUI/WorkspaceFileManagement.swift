@@ -5,8 +5,8 @@
  * Description: File explorer actions: new folders, moves with link updates, moves made elsewhere, copies and deletion.
  *
  * Authors: Bahey Shalash
- * Version: 0.29
- * Date: 09/12/2026
+ * Version: 0.30
+ * Date: 15/12/2026
  */
 
 import Foundation
@@ -268,7 +268,7 @@ extension WorkspaceModel {
     }
 
     func pdfSessionsWithEdits(inside path: VaultPath) -> [PDFSession] {
-        tabDocuments.values.compactMap(\.pdfSession).filter { session in
+        openPDFSessions.filter { session in
             session.hasUnsavedChanges && vaultPath(for: session.location)?.isInside(path) == true
         }
     }

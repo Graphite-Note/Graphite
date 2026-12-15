@@ -6,8 +6,8 @@
  *              sideways, the smallest zoom, a split PDF turned to landscape and back, and the three-dot menu's icons.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 01/12/2026
+ * Version: 0.9
+ * Date: 15/12/2026
  */
 
 #if os(iOS)
@@ -96,7 +96,7 @@ final class LayoutNarrowWindowsHostedTests: XCTestCase {
     func testAPDFKeepsItsPencilToolsWhileTheNewSideBesideItHasTheFocus() async throws {
         let directory = try makeDirectory("SplitTools")
         let (workspace, session) = try await pdfWorkspace(in: directory)
-        workspace.splitRight()
+        workspace.layout.split(.sideBySide)  // a new empty side, not the PDF on both sides
         XCTAssertNotEqual(workspace.layout.focusedGroup.id, workspace.layout.groups.first?.id, "The new empty side has the focus.")
         PencilToolRowForm.lastShown = nil
         let (window, _) = try host(workspace, size: CGSize(width: 834, height: 1194), horizontalSizeClass: .regular)
@@ -306,7 +306,7 @@ final class LayoutNarrowWindowsHostedTests: XCTestCase {
         try await waitUntilSettled("the whole-width PDF has laid out") { measure() }
         XCTAssertLessThan(firstPageTop(), 40, "The first page starts at the top of the whole-width pane.")
 
-        workspace.splitRight()
+        workspace.layout.split(.sideBySide)  // a new empty side, not the PDF on both sides
         try await waitUntil("the split narrows the pane") { (session.pdfView?.window === window) && (session.pdfView?.bounds.width ?? 1_000) < 500 }
         try await waitUntilSettled("the narrowed PDF has laid out") { measure() }
         attachScreenshot(of: window, named: "PDF pane narrowed by a split")
@@ -329,7 +329,7 @@ final class LayoutNarrowWindowsHostedTests: XCTestCase {
             guard let pdfView = session.pdfView, let page = session.document.page(at: 0) else { return .infinity }
             return pdfView.convert(page.bounds(for: .cropBox), from: page).minY
         }
-        workspace.splitRight()
+        workspace.layout.split(.sideBySide)  // a new empty side, not the PDF on both sides
         try await waitUntil("the split narrows the pane") { (session.pdfView?.window === window) && (session.pdfView?.bounds.width ?? 1_000) < 500 }
         try await waitUntilSettled("the narrowed PDF has laid out in portrait") { measure() }
         XCTAssertLessThan(firstPageTop(), 40, "The first page starts at the top of the narrowed pane in portrait.")

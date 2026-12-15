@@ -5,8 +5,8 @@
  * Description: An open PDF: its pages, edits, saving and conflicts.
  *
  * Authors: Bahey Shalash
- * Version: 0.23
- * Date: 14/12/2026
+ * Version: 0.24
+ * Date: 15/12/2026
  */
 
 import Foundation
@@ -301,8 +301,9 @@ final class PDFSession {
     /// reported back as external changes (each one would hash the whole PDF again).
     private let writer: AtomicFileWriter
     private let fileService: PDFFileService
-    /// Times the wait before autosave and how long each save takes; tests move it by hand.
-    private let clock: any ApplicationClock
+    /// Times the wait before autosave, how long each save takes and the other side's wait before reading ink again
+    /// (`PDFAnnotationCoordinator.inkChangedElsewhere`); tests move it by hand.
+    let clock: any ApplicationClock
     /// Called with the file each save wrote: the PDF itself, or a separate copy beside it.
     /// The session's own writes are not reported as external changes, so this is how the
     /// workspace learns of them.
@@ -321,27 +322,32 @@ final class PDFSession {
     /// shapes (`PDFEdit.changesPageObjects`), keyed by the view that draws or arranges them
     /// (`registerPageObjectsChangeObserver`).
     @ObservationIgnored private var pageObjectsChangeObservers: [ObjectIdentifier: () -> Void] = [:]
+    #if canImport(UIKit)
+    /// The views whose Pencil canvases show this PDF's ink, told when another changes a page's ink (`PDFInkSides`).
+    @ObservationIgnored let inkSides = PDFInkSides()
+    #endif
     /// Identifies this session's page drags, so a page dragged from another PDF is refused.
     let identifier = UUID()
 
-    var currentPageIndex = 0
-    /// Where the PDF was shown when its view last went away, or where it was left before
-    /// Graphite quit, so the next view of it comes back to the same place on the page.
-    @ObservationIgnored var keptPlace: PDFPagePlace?
-    /// Set by the view that shows the PDF: where it is shown now, once it has a size.
-    @ObservationIgnored var livePlace: (@MainActor () -> PDFPagePlace?)?
+    /// The view the place, the page commands and undo act on (`PDFSessionViewer`): the only one while the PDF shows
+    /// once; the side last used while it shows on both sides of a split.
+    private(set) var viewerInUse = PDFSessionViewer()
+    /// The viewers that showed this session, held weakly (`PDFSessionViewer.shownSession` tells which still do).
+    @ObservationIgnored let viewers = NSHashTable<PDFSessionViewer>.weakObjects()
 
-    /// Where the PDF is shown, to open it there again after Graphite quits: the view's
-    /// place, or the one kept when it went away, or the top of the page it was on. A place is
-    /// the page at the top edge, which can be the one before `currentPageIndex`, the page
-    /// PDFKit counts as current, across the view's middle.
-    func placeToRemember() -> PDFPagePlace {
-        if let livePlace = livePlace?() {
-            keptPlace = livePlace
-            return livePlace
+    /// Makes `viewer` the one in use: the view the session's place, page commands and undo act on. A viewer showing
+    /// this session for the first time starts where the viewer in use is, as a PDF opened beside itself starts at the
+    /// same place.
+    func use(_ viewer: PDFSessionViewer) {
+        guard viewer !== viewerInUse else { return }
+        if viewer.shownSession !== self {
+            let place = viewerInUse.placeToRemember()
+            viewer.begin(showing: self, at: place.pageIndex < pageCount ? place : nil, pageIndex: min(currentPageIndex, max(pageCount - 1, 0)))
+            viewers.add(viewer)
         }
-        return keptPlace ?? PDFPagePlace(pageIndex: currentPageIndex, fractionFromTop: 0)
+        viewerInUse = viewer
     }
+
     /// The picture being moved or resized, if any; see `PDFSessionPictures.swift`.
     var selectedPicture: PDFPictureSelection? {
         didSet {
@@ -366,9 +372,6 @@ final class PDFSession {
     /// Posted, with the session as its object, when a picture is turned, cropped or
     /// reordered, or a crop begins or ends, for the view that shows the selection's frame.
     static let picturesDidChange = Notification.Name("GraphitePDFSessionPicturesDidChange")
-    /// Where a new picture goes: the middle of what the view shows of the current page, in
-    /// the page's coordinates. The view keeps it current; nil means the page's middle.
-    @ObservationIgnored var visiblePageCenter: (() -> (pageIndex: Int, center: CGPoint)?)?
     /// Keep the pane's input mode while its view is rebuilt, without modifying the PDF.
     /// Writing is the default on an iPad and the Mac, Pencil-first; a phone opens a PDF to read, where a
     /// finger scrolls, as its finger draws once writing (`SettingsDevice.opensPDFsWriting`).
@@ -400,7 +403,6 @@ final class PDFSession {
     private(set) var outlineVersion = 0
     @ObservationIgnored private var cachedOutlineEntries: (version: Int, entries: [PDFOutlineEntry])?
     var errorMessage: String?
-    weak var pdfView: PDFView?
     /// This PDF's undo history: ink, markup, and page changes. It belongs to the session,
     /// not to a view or a page canvas, so it survives the view being rebuilt (switching
     /// tabs) and page canvases being released far from the page shown, and never mixes
@@ -416,11 +418,6 @@ final class PDFSession {
     /// undo or redo puts a new copy of it in the document.
     @ObservationIgnored var historyPages = NSMapTable<PDFPage, PDFHistoryPage>(keyOptions: [.weakMemory, .objectPointerPersonality],
                                                                               valueOptions: .strongMemory)
-    #if canImport(UIKit)
-    /// The view whose Pencil canvases edit this PDF's pages now, which applies undone and
-    /// redone ink to a page's canvas when it has one.
-    @ObservationIgnored weak var inkCanvasProvider: (any PDFInkCanvasProvider)?
-    #endif
 
     var isSaving: Bool { runningSave != nil }
     var hasUnsavedChanges: Bool { changeVersion != savedVersion }
@@ -476,6 +473,8 @@ final class PDFSession {
         structureEntriesLostByPageChanges = loaded.structureEntriesLostByPageChanges
         undoAvailability.follow(undoManager)
         undoManager.beforeHistoryStep = { [weak self] in self?.recordUnrecordedInk() }
+        viewerInUse.shownSession = self
+        viewers.add(viewerInUse)
     }
 
     /// - Parameters:
@@ -514,6 +513,9 @@ final class PDFSession {
         // page would otherwise be redrawn after each stroke.
         if pageCount != document.pageCount { pageCount = document.pageCount }
         if edit.changesPageObjects { for changed in pageObjectsChangeObservers.values { changed() } }
+        #if canImport(UIKit)
+        if let changedPage, edit.changesInk { inkSides.tellOtherViews(of: changedPage) }
+        #endif
         let currentPageIndexInRange = min(currentPageIndex, max(0, pageCount - 1))
         if currentPageIndex != currentPageIndexInRange { currentPageIndex = currentPageIndexInRange }
         changeVersion += 1

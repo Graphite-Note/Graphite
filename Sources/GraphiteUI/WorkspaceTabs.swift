@@ -5,8 +5,8 @@
  * Description: Each tab's documents and opening a file in a tab.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.35
- * Date: 04/12/2026
+ * Version: 0.36
+ * Date: 15/12/2026
  */
 
 import Foundation
@@ -30,6 +30,9 @@ final class TabDocument {
     var loadedPath: VaultPath?
     var markdownSession: MarkdownSession?
     var pdfSession: PDFSession?
+    /// This tab's view of its PDF: its page and place. The PDF's session can be another tab's too, on the other side
+    /// of the split, which keeps a viewer of its own (`PDFSessionViewer`).
+    let pdfViewer = PDFSessionViewer()
     var canvasSession: CanvasSession?
     /// A note too large to edit, shown read-only in place of a session.
     var oversizedNote: OversizedNoteDocument?
@@ -71,6 +74,18 @@ final class TabDocument {
     @ObservationIgnored var replacedPDF: ReplacedPDF?
     /// When the tab was last seen on screen, to keep the most recently hidden PDF open.
     @ObservationIgnored var lastVisibleTime = ContinuousClock.now
+
+    /// Where this tab shows its PDF, to open it there again; nil without a PDF.
+    var pdfPlaceToRemember: PDFPagePlace? {
+        guard let pdfSession else { return nil }
+        return pdfViewer.shownSession === pdfSession ? pdfViewer.placeToRemember() : pdfSession.placeToRemember()
+    }
+
+    /// The page this tab shows of its PDF; nil without a PDF.
+    var pdfPageIndex: Int? {
+        guard let pdfSession else { return nil }
+        return pdfViewer.shownSession === pdfSession ? pdfViewer.pageIndex : pdfSession.currentPageIndex
+    }
 
     var hasUnsavedChanges: Bool {
         markdownSession?.hasUnsavedChanges == true || pdfSession?.hasUnsavedChanges == true || canvasSession?.hasUnsavedChanges == true
@@ -269,13 +284,6 @@ extension WorkspaceModel {
         if layout.activeTab.id != activeTab.id { saveInBackground(activeTab.id) }
     }
 
-    /// Opens an empty side on the right, or turns a split one above the other side by side
-    /// (`TabLayout.split`).
-    func splitRight() { layout.split(.sideBySide) }
-
-    /// Opens an empty side below, or turns a split side by side one above the other.
-    func splitDown() { layout.split(.aboveAndBelow) }
-
     /// Stacks the group's tabs side by side, or unstacks them (Obsidian's "Stack tabs"); the
     /// focused group when none is named.
     func toggleStackedTabs(inGroup groupID: UUID? = nil) {
@@ -291,10 +299,12 @@ extension WorkspaceModel {
 
     func moveTabToOtherGroup(_ tabID: UUID) {
         layout.moveTabToOtherGroup(tabID)
+        closeOtherTabsOfItsSide(showingTheFileOf: tabID)
     }
 
     func moveTab(_ tabID: UUID, toGroup groupID: UUID, at position: Int) {
         layout.moveTab(tabID, toGroup: groupID, at: position)
+        closeOtherTabsOfItsSide(showingTheFileOf: tabID)
     }
 
     // MARK: Closing
@@ -389,11 +399,12 @@ extension WorkspaceModel {
     func goForward() async { await moveInHistory(steps: 1) }
 
     /// Moves through the active tab's history, `steps` entries at once (back when negative), as the phone's back
-    /// button menu does. A file already open in another tab is shown there rather than opened twice.
+    /// button menu does. A file already open in another tab of the same side is shown there rather than opened twice;
+    /// a note or PDF the other side shows opens here too, a view of its own (`opensOnBothSides`).
     func moveInHistory(steps: Int) async {
         let tabID = layout.activeTab.id
         guard let target = layout.historyTarget(ofTab: tabID, steps: steps) else { return }
-        if let otherTabID = layout.tabID(showing: target), otherTabID != tabID {
+        if let otherTabID = tabAlreadyShowing(target, besides: tabID), otherTabID != tabID {
             activateTab(otherTabID)
             return
         }
@@ -473,6 +484,10 @@ extension WorkspaceModel {
                 // A Graphite drawing saved as PDF opens as a drawing, not as a notebook to annotate.
                 if await ImageFileService().isEditableDrawingPDF(at: location) {
                     newPDF = nil
+                } else if let sharedSession = pdfSessionOfAnotherTab(showing: path, besides: document, atPage: pdfPageIndex) {
+                    // The PDF shows on the other side too: one session, one history, one save, and a view of this
+                    // tab's own, at the page a link asked for or beside the other side's place (`PDFSessionViewer`).
+                    newPDF = sharedSession
                 } else if let shownAgain = await replacedPDFToShowAgain(at: path, in: document) {
                     newPDF = shownAgain
                 } else {
@@ -493,8 +508,9 @@ extension WorkspaceModel {
             // with the swap below, so what was typed in the meantime is saved first.
             try await document.saveAllChanges()
             guard document.requestIdentifier == requestIdentifier, layout.tab(withID: tabID) != nil else { return false }
-            // Another tab may have opened the same file in the meantime; it keeps it.
-            if let otherTabID = layout.tabID(showing: path), otherTabID != tabID {
+            // Another tab of this side may have opened the same file in the meantime; it keeps it. So does a tab of the
+            // other side when this file cannot show twice: a drawing, a canvas, a note too large to edit.
+            if let otherTabID = tabKeeping(path, insteadOf: tabID, showsTwice: newMarkdown != nil || newPDF != nil) {
                 activateTab(otherTabID)
                 return false
             }

@@ -5,8 +5,8 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.149
- * Date: 14/12/2026
+ * Version: 0.150
+ * Date: 15/12/2026
  */
 
 import Foundation
@@ -448,7 +448,7 @@ final class WorkspaceModel {
         navigator.startReading = { [weak self] path, resumeLocation in
             Task { @MainActor in await self?.startReadingAloud(path, resumeLocation: resumeLocation) }
         }
-        navigator.visiblePageIndex = { [weak self] in self?.pdfSession?.currentPageIndex }
+        navigator.visiblePageIndex = { [weak self] in self?.activeDocument.pdfPageIndex }
         navigator.vaultRoot = { [weak self] in self?.folderAccess?.root }
         navigator.vaultIdentifier = { [weak self] in self?.currentVaultIdentifier }
         readAloud = reader
@@ -814,7 +814,8 @@ final class WorkspaceModel {
     // MARK: Documents
 
     /// Opens a file. A file already open in a tab is shown there, at the requested page
-    /// for a PDF, rather than opened twice.
+    /// for a PDF, rather than opened twice; a note or PDF the other side shows opens again on
+    /// this side when asked for there (`tabAlreadyShowing(_:placement:takesFocus:)`).
     /// - Parameters:
     ///   - placement: The tab it opens in: the current one, a new one, or one on the other
     ///     side of the split.
@@ -847,12 +848,12 @@ final class WorkspaceModel {
                 return tabDocuments.first(where: { entry in entry.value.pluginViewIdentifier == identifier })?.key
             }
         }
-        if let existingTabID = layout.tabID(showing: path) {
+        if let existingTabID = tabAlreadyShowing(path, placement: placement, takesFocus: takesFocus) {
             if takesFocus { activateTab(existingTabID) } else { revealTab(existingTabID) }
             let document = document(for: existingTabID)
             if document.loadedPath == path {
                 if let pdfPageIndex, let pdfSession = document.pdfSession {
-                    pdfSession.go(to: min(max(pdfPageIndex, 0), max(pdfSession.pageCount - 1, 0)))
+                    pdfSession.go(to: min(max(pdfPageIndex, 0), max(pdfSession.pageCount - 1, 0)), in: document.pdfViewer)
                 }
             } else {
                 await load(path, into: existingTabID, pdfPageIndex: pdfPageIndex, recordsHistory: false)
@@ -886,7 +887,7 @@ final class WorkspaceModel {
         if !didOpen, placement == .otherGroup, layout.groups.contains(where: { group in group.id == previousFocusedGroupID }) {
             layout.focus(groupID: previousFocusedGroupID)
         }
-        return layout.tabID(showing: path)
+        return didOpen ? tabID : layout.tabID(showing: path)
     }
 
     /// Saves every open note and PDF, before files move and when the app leaves the screen.
@@ -1944,13 +1945,16 @@ final class WorkspaceModel {
     ///   to act at the moment the new version is being read, which the old session stays on screen for.
     func checkOpenDocumentsForExternalChanges(limitedTo changedPaths: Set<VaultPath>? = nil,
                                               openChangedPDF: ((URL, String?) async throws -> PDFSession)? = nil) async {
+        // A PDF on both sides is one session in two tabs, read again once.
+        var reloadedPDFSessions = Set<ObjectIdentifier>()
         for document in tabDocuments.values {
             if let changedPaths {
                 guard let loadedPath = document.loadedPath, changedPaths.contains(loadedPath) else { continue }
             }
             await document.markdownSession?.checkExternalChange()
             await document.canvasSession?.checkExternalChange()
-            guard let pdfSession = document.pdfSession else { continue }
+            guard let pdfSession = document.pdfSession, !reloadedPDFSessions.contains(ObjectIdentifier(pdfSession)) else { continue }
+            reloadedPDFSessions.insert(ObjectIdentifier(pdfSession))
             do {
                 guard try await pdfSession.hasChangedExternally(), !pdfSession.hasUnsavedChanges, document.pdfSession === pdfSession else { continue }
                 let password = document.loadedPath.flatMap { path in pdfPasswords[path] }
@@ -1965,11 +1969,11 @@ final class WorkspaceModel {
                     pdfSession.errorMessage = GraphiteError.conflict.localizedDescription
                     continue
                 }
-                // The reader stays on the page it was reading, at the same place on it.
+                // The reader stays on the page it was reading, at the same place on it, on each side that shows it.
                 reloadedSession.currentPageIndex = min(pdfSession.currentPageIndex, max(reloadedSession.pageCount - 1, 0))
                 let placeOnPage = pdfSession.placeToRemember()
                 reloadedSession.keptPlace = placeOnPage.pageIndex < reloadedSession.pageCount ? placeOnPage : nil
-                document.pdfSession = reloadedSession
+                replace(pdfSession, with: reloadedSession)
             } catch { pdfSession.errorMessage.report(error) }
         }
         await openAgainNotesThatChangedSize(limitedTo: changedPaths)
@@ -1984,6 +1988,8 @@ final class WorkspaceModel {
             // user explicitly confirmed discarding the open PDF edits.
             let replacement = try await openPDFSession(at: location, password: pdfPasswords[path])
             let document = document(for: tabID)
+            // The other side of a PDF shown on both conflicted with it too; it shows the same file again.
+            if let conflicted = document.pdfSession, location == conflicted.location { replace(conflicted, with: replacement) }
             document.pdfSession = replacement; document.markdownSession = nil; document.loadedPath = path
             layout.show(path, inTab: tabID, recordsHistory: path != layout.tab(withID: tabID)?.path)
             await showInListings(path)

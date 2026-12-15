@@ -7,8 +7,8 @@
  *              its first stroke, which draws the whole group.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 18/11/2026
+ * Version: 0.2
+ * Date: 15/12/2026
  */
 import Foundation
 
@@ -39,6 +39,7 @@ public enum PDFShownInkCombining {
         public let name: String?
         public let author: String?
         public let multipliesOverPage: Bool
+        public var isMonoline = false
     }
 
     /// A page's ink group shown by its first stroke.
@@ -96,6 +97,7 @@ private struct Planner {
     private static let groupKey = PDFPageManager.groupKey.rawValue
     private static let nameKey = PDFPageManager.annotationNameKey.rawValue
     private static let multipliesKey = PDFPageManager.inkMultipliesKey.rawValue
+    private static let monolineKey = PDFPageManager.inkMonolineKey.rawValue
 
     let bytes: UnsafeRawBufferPointer
     private var offsets: [Int: (offset: Int, generation: Int)] = [:]
@@ -175,7 +177,8 @@ private struct Planner {
                   case .name(Self.inkSubtype)? = dictionary.entries["Subtype"], let group = Self.text(dictionary.entries[Self.groupKey]) else { continue }
             let stroke = PDFShownInkCombining.Stroke(name: Self.text(dictionary.entries[Self.nameKey]) ?? Self.text(dictionary.entries["NM"]),
                                                      author: Self.text(dictionary.entries["T"]),
-                                                     multipliesOverPage: dictionary.entries[Self.multipliesKey] != nil)
+                                                     multipliesOverPage: dictionary.entries[Self.multipliesKey] != nil,
+                                                     isMonoline: dictionary.entries[Self.monolineKey] != nil)
             if var run = runs[group] {
                 if run.lastIndex != index - 1 { run.isContiguous = false }
                 run.lastIndex = index

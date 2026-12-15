@@ -5,8 +5,8 @@
  * Description: Follows the page a PDF view shows and its scrolling, on the iPad, the iPhone and the Mac.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 15/12/2026
  */
 
 import SwiftUI
@@ -143,9 +143,9 @@ final class PDFViewPageObserver: NSObject {
     #endif
 
     func updateCurrentPage() {
-        guard let page = view?.currentPage else { return }
+        guard let view, let page = view.currentPage else { return }
         let pageIndex = session.document.index(for: page)
-        if pageIndex != NSNotFound, session.currentPageIndex != pageIndex { session.currentPageIndex = pageIndex }
+        if pageIndex != NSNotFound { session.setCurrentPageIndex(pageIndex, shownBy: view) }
     }
 
     /// Reads PDFKit's annotations only of the pages that hold form fields (`PDFFormFieldPages`): reading them makes

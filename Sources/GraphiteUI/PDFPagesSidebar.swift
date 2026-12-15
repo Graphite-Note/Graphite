@@ -6,8 +6,8 @@
  *              between the pages.
  *
  * Authors: Bahey Shalash
- * Version: 0.13
- * Date: 11/12/2026
+ * Version: 0.14
+ * Date: 15/12/2026
  */
 
 import SwiftUI
@@ -24,6 +24,8 @@ struct PDFPagesSidebar: View {
     private static let pageListSpace = "PDFPagesSidebar.pageList"
 
     @Bindable var session: PDFSession
+    /// The side of the split whose page the list marks and moves (`PDFSessionViewer`); nil for the viewer in use.
+    var viewer: PDFSessionViewer? = nil
     let commands: PDFPageCommands
     let renderer: PDFThumbnailRenderer
     /// Called after a page is chosen to read, so a sheet that holds the list can close.
@@ -34,6 +36,10 @@ struct PDFPagesSidebar: View {
     @State private var pageListDrop = PDFPageListDropTargeting()
     /// The list's visible height, so a drop below the last page, in the list's empty space, still lands on the list.
     @State private var pageListHeight: CGFloat = 0
+
+    private var shownViewer: PDFSessionViewer { viewer ?? session.viewerInUse }
+    /// The page this side shows.
+    private var shownPageIndex: Int { shownViewer.pageIndex }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -95,7 +101,7 @@ struct PDFPagesSidebar: View {
                 .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.height } action: { height in pageListHeight = height }
                 // Follows the page in view from a view of its own: read here, each page turned
                 // rebuilt every row of the list.
-                .background { PDFCurrentPageFollower(session: session, scrollProxy: scrollProxy) }
+                .background { PDFCurrentPageFollower(session: session, viewer: shownViewer, scrollProxy: scrollProxy) }
             }
             Divider()
             selectionBar
@@ -108,7 +114,7 @@ struct PDFPagesSidebar: View {
             if isSelecting {
                 selectedPages.toggle(page)
             } else {
-                session.go(to: pageIndex)
+                session.go(to: pageIndex, in: shownViewer)
                 didChoosePage?()
             }
         } label: {
@@ -129,10 +135,10 @@ struct PDFPagesSidebar: View {
                                 .padding(6)
                         }
                     }
-                PDFPageRowNumber(session: session, pageIndex: pageIndex)
+                PDFPageRowNumber(viewer: shownViewer, pageIndex: pageIndex)
             }
             .padding(8)
-            .modifier(PDFCurrentPageHighlight(session: session, pageIndex: pageIndex, isSelecting: isSelecting))
+            .modifier(PDFCurrentPageHighlight(viewer: shownViewer, pageIndex: pageIndex, isSelecting: isSelecting))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -192,7 +198,7 @@ struct PDFPagesSidebar: View {
             } else if !session.isProtected {
                 Button("Select") {
                     isSelecting = true
-                    selectedPages = PDFPageSelection(pages: [session.document.page(at: session.currentPageIndex)].compactMap { page in page })
+                    selectedPages = PDFPageSelection(pages: [session.document.page(at: shownPageIndex)].compactMap { page in page })
                 }
                 Spacer()
                 Text(Self.pageCountText(session.pageCount)).font(.caption).foregroundStyle(.secondary)
@@ -216,14 +222,14 @@ struct PDFPagesSidebar: View {
                 Text("Bookmark a page from its menu. Bookmarks are saved in the PDF's outline, which other PDF apps show too.")
             } actions: {
                 if !session.isProtected {
-                    Button("Bookmark This Page") { commands.toggleBookmark(page: session.currentPageIndex) }
+                    Button("Bookmark This Page") { commands.toggleBookmark(page: shownPageIndex) }
                 }
             }
         } else {
             List(entries) { entry in
                 Button {
                     if let pageIndex = entry.pageIndex {
-                        session.go(to: pageIndex)
+                        session.go(to: pageIndex, in: shownViewer)
                         didChoosePage?()
                     }
                 } label: {
@@ -283,6 +289,8 @@ struct PDFPageSelection {
 /// of a quick run through the PDF took most of each page turn's time.
 struct PDFCurrentPageFollower: View {
     let session: PDFSession
+    /// The side whose page is followed; nil for the session's viewer in use.
+    var viewer: PDFSessionViewer? = nil
     let scrollProxy: ScrollViewProxy
     private static let followDelay = Duration.milliseconds(150)
     @State private var hasAppeared = false
@@ -299,7 +307,7 @@ struct PDFCurrentPageFollower: View {
             .onGeometryChange(for: Bool.self) { geometry in geometry.size.height > 0 } action: { hasHeight in
                 if hasHeight { scrollToCurrentPage(animated: false) }
             }
-            .task(id: session.currentPageIndex) {
+            .task(id: shownPageIndex) {
                 guard hasAppeared else { return }
                 do { try await Task.sleep(for: Self.followDelay) } catch { return }
                 scrollToCurrentPage(animated: true)
@@ -308,32 +316,34 @@ struct PDFCurrentPageFollower: View {
 
     private func scrollToCurrentPage(animated: Bool) {
         // A row asks PDFKit for its page only when it shows (`PDFThumbnailListRow`), so a jump does not ask for those on the way.
-        guard session.document.pageCount > session.currentPageIndex else { return }
-        withAnimation(animated ? GraphiteMotion.animation(for: .surface) : nil) { scrollProxy.scrollTo(session.currentPageIndex, anchor: .center) }
+        guard session.document.pageCount > shownPageIndex else { return }
+        withAnimation(animated ? GraphiteMotion.animation(for: .surface) : nil) { scrollProxy.scrollTo(shownPageIndex, anchor: .center) }
     }
+
+    private var shownPageIndex: Int { (viewer ?? session.viewerInUse).pageIndex }
 }
 
 /// A row's page number, in the accent color for the page in view. Each row reads the page
 /// in view itself, so a page turned redraws the rows on screen, not the whole list.
 private struct PDFPageRowNumber: View {
-    let session: PDFSession
+    let viewer: PDFSessionViewer
     let pageIndex: Int
 
     var body: some View {
         Text("\(pageIndex + 1)")
             .font(.caption.monospacedDigit())
-            .foregroundStyle(pageIndex == session.currentPageIndex ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            .foregroundStyle(pageIndex == viewer.pageIndex ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
     }
 }
 
 /// The tinted background behind the row of the page in view, outside Select mode.
 private struct PDFCurrentPageHighlight: ViewModifier {
-    let session: PDFSession
+    let viewer: PDFSessionViewer
     let pageIndex: Int
     let isSelecting: Bool
 
     func body(content: Content) -> some View {
-        content.background(pageIndex == session.currentPageIndex && !isSelecting ? AnyShapeStyle(.tint.opacity(0.14)) : AnyShapeStyle(.clear),
+        content.background(pageIndex == viewer.pageIndex && !isSelecting ? AnyShapeStyle(.tint.opacity(0.14)) : AnyShapeStyle(.clear),
                            in: RoundedRectangle(cornerRadius: 10))
     }
 }

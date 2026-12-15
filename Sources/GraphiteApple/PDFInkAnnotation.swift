@@ -5,8 +5,8 @@
  * Description: Standard PDF ink for one Pencil stroke.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 18/11/2026
+ * Version: 0.8
+ * Date: 15/12/2026
  */
 import Foundation
 import CoreGraphics
@@ -34,10 +34,13 @@ public struct PortableInkStroke: Sendable, Equatable {
     public let outline: [[CGPoint]]?
     /// A highlighter's stroke is multiplied into the page, so what it crosses stays readable.
     public let multipliesOverPage: Bool
+    /// Drawn with monoline ink, which the page's record of the drawing does not keep (`PDFPageManager.inkMonolineKey`).
+    public let isMonoline: Bool
 
     public init(name: String?, segments: [[CGPoint]], width: Double, red: Double, green: Double, blue: Double, alpha: Double, outline: [[CGPoint]]?,
-                multipliesOverPage: Bool = false) {
+                multipliesOverPage: Bool = false, isMonoline: Bool = false) {
         self.multipliesOverPage = multipliesOverPage
+        self.isMonoline = isMonoline
         self.name = name
         self.segments = segments
         self.width = width
@@ -175,6 +178,7 @@ enum PDFInkAnnotationFactory {
         PDFAnnotationAuthor.write(authorName, on: annotation)
         annotation.setValue(group, forAnnotationKey: PDFPageManager.groupKey)
         if stroke.multipliesOverPage { annotation.setValue(NSNumber(value: true), forAnnotationKey: PDFPageManager.inkMultipliesKey) }
+        if stroke.isMonoline { annotation.setValue(NSNumber(value: true), forAnnotationKey: PDFPageManager.inkMonolineKey) }
         if let name = stroke.name { annotation.setPersistentName(name) }
         return annotation
     }
@@ -292,6 +296,8 @@ public struct PDFEditableInkGroup: Sendable, Equatable {
     /// The annotations of the group already multiplied into the page. A highlight saved before
     /// highlights were is rewritten the next time the page's ink is edited (`PDFPageInkTracker`).
     public var multipliedStrokeNames: Set<String> = []
+    /// The annotations of the group drawn with monoline ink, which the record's drawing gives back as pen ink.
+    public var monolineStrokeNames: Set<String> = []
     /// False for files written before stroke names were stored: the first edit then
     /// replaces the whole group, because strokes cannot be matched to annotations.
     public var hasStrokeNames: Bool { !record.strokeNames.isEmpty }
@@ -308,6 +314,7 @@ public struct PDFStoredInk: Sendable {
         let encodedNames: String?
         let annotationNames: [String]
         let multipliedNames: [String]
+        var monolineNames: [String] = []
     }
 
     let candidates: [Candidate]
@@ -334,7 +341,7 @@ public struct PDFStoredInk: Sendable {
             guard !strokeNames.isEmpty, !annotationNames.contains(""), Set(annotationNames).count == annotationNames.count,
                   Set(namedStrokes).count == namedStrokes.count, Set(namedStrokes) == Set(annotationNames) else { continue }
             return PDFEditableInkGroup(group: candidate.group, record: PDFEditableInkRecord(drawingData: drawingData, strokeNames: strokeNames),
-                                       multipliedStrokeNames: Set(candidate.multipliedNames))
+                                       multipliedStrokeNames: Set(candidate.multipliedNames), monolineStrokeNames: Set(candidate.monolineNames))
         }
         return nil
     }
@@ -380,10 +387,12 @@ public enum PDFInkGroups {
             let annotationsOfTheirOwn = combinedStrokes == nil ? groupAnnotations[...] : groupAnnotations.dropFirst()
             let multipliedNames = (combinedStrokes ?? []).filter(\.multipliesOverPage).compactMap(\.name) + annotationsOfTheirOwn.filter
                 { annotation in annotation.value(forAnnotationKey: PDFPageManager.inkMultipliesKey) != nil }.compactMap(\.persistentName)
+            let monolineNames = (combinedStrokes ?? []).filter(\.isMonoline).compactMap(\.name) + annotationsOfTheirOwn.filter
+                { annotation in annotation.value(forAnnotationKey: PDFPageManager.inkMonolineKey) != nil }.compactMap(\.persistentName)
             let annotationNames = (combinedStrokes ?? []).map { stroke in stroke.name ?? "" }
                 + annotationsOfTheirOwn.map { annotation in annotation.persistentName ?? "" }
             candidates.append(PDFStoredInk.Candidate(group: group, encodedDrawing: encodedDrawing, encodedNames: encodedNames,
-                                                     annotationNames: annotationNames, multipliedNames: multipliedNames))
+                                                     annotationNames: annotationNames, multipliedNames: multipliedNames, monolineNames: monolineNames))
         }
         return PDFStoredInk(candidates: candidates, usesDefaultGroup: annotationsByGroup[defaultGroup] != nil)
     }

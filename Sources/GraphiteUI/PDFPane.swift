@@ -6,8 +6,8 @@
  *              the toolbar with its More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.42
- * Date: 14/12/2026
+ * Version: 0.43
+ * Date: 15/12/2026
  */
 
 import SwiftUI
@@ -44,6 +44,9 @@ enum PDFAnnotationPreferenceKey {
 /// thumbnails and page management, with automatic saving.
 struct PDFPane: View {
     let session: PDFSession
+    /// This side's view of the PDF: its page and place, while the other side of the split may show the same PDF
+    /// elsewhere (`PDFSessionViewer`). An embed's or a test's pane without one uses the session's viewer in use.
+    var viewer: PDFSessionViewer?
     /// Whether this PDF's side of the split is focused; only then does the window's
     /// toolbar show its buttons.
     var isFocused = true
@@ -60,7 +63,7 @@ struct PDFPane: View {
     var body: some View {
         // The workspace replaces the session when the file is reloaded. The PDF view, its
         // canvases, and the page commands belong to one session, so they are rebuilt.
-        PDFPaneContent(session: session, isFocused: isFocused, focus: focus, linkActions: linkActions,
+        PDFPaneContent(session: session, viewer: viewer ?? session.viewerInUse, isFocused: isFocused, focus: focus, linkActions: linkActions,
                        readAloud: readAloud, readAloudNavigator: readAloudNavigator, isRecording: isRecording, resolveConflict: resolveConflict)
             .id(ObjectIdentifier(session))
     }
@@ -68,6 +71,7 @@ struct PDFPane: View {
 
 private struct PDFPaneContent: View {
     @Bindable var session: PDFSession
+    let viewer: PDFSessionViewer
     let isFocused: Bool
     let focus: () -> Void
     let linkActions: PDFLinkActions?
@@ -125,9 +129,10 @@ private struct PDFPaneContent: View {
     @State private var textFinder: MacPDFTextFinder
     #endif
 
-    init(session: PDFSession, isFocused: Bool, focus: @escaping () -> Void, linkActions: PDFLinkActions?,
+    init(session: PDFSession, viewer: PDFSessionViewer, isFocused: Bool, focus: @escaping () -> Void, linkActions: PDFLinkActions?,
          readAloud: ReadAloudController?, readAloudNavigator: ReadAloudNavigator?, isRecording: Bool, resolveConflict: @escaping (URL) -> Void) {
         self.session = session
+        self.viewer = viewer
         self.isFocused = isFocused
         self.focus = focus
         self.linkActions = linkActions
@@ -222,16 +227,16 @@ private struct PDFPaneContent: View {
                           confirmEditingSigned: { showsSignatureConfirmation = true }, confirmReload: { showsReloadConfirmation = true })
             HStack(spacing: 0) {
                 if showsPages && !presentsPagesAsSheet {
-                    PDFPagesSidebar(session: session, commands: commands, renderer: thumbnailRenderer)
+                    PDFPagesSidebar(session: session, viewer: viewer, commands: commands, renderer: thumbnailRenderer)
                         .frame(width: 210)
                         .transition(GraphiteMotion.slide(from: .leading))
                     Divider()
                 }
                 // The tool picker belongs to the focused side; it would cover the other one.
                 // A protected PDF is not annotated, so PDFKit's own text selection applies.
-                GraphitePDFView(session: session,
+                GraphitePDFView(session: session, viewer: viewer,
                                 input: annotationInput,
-                                initialPageIndex: { session.currentPageIndex > 0 ? session.currentPageIndex : nil }, beginInteraction: focus,
+                                initialPageIndex: { viewer.pageIndex > 0 ? viewer.pageIndex : nil }, beginInteraction: focus,
                                 linkActions: linkActions,
                                 beginWritingWithPencil: session.isProtected ? nil : { focus(); session.isWriting = true },
                                 readingHighlights: readAloud?.highlights(in: session) ?? [],
@@ -321,6 +326,9 @@ private struct PDFPaneContent: View {
             textFinder.documentTextDidChange()
             #endif
         }
+        // The side focused is the one the toolbar's page commands, Undo and the place to remember act on, when the
+        // PDF shows on both sides (`PDFSessionViewer`).
+        .onChange(of: isFocused, initial: true) { _, isFocused in if isFocused { session.use(viewer) } }
         .onAppear {
             // Maps the snapshot now, before an autosave can replace it, so thumbnails are
             // drawn from the file rather than from the live document.
@@ -338,7 +346,7 @@ private struct PDFPaneContent: View {
         .toolbar { if isFocused { toolbarContent } }
         .sheet(isPresented: Binding(get: { showsPages && presentsPagesAsSheet }, set: { isShown in if !isShown { showsPages = false } })) {
             NavigationStack {
-                PDFPagesSidebar(session: session, commands: commands, renderer: thumbnailRenderer, didChoosePage: { showsPages = false })
+                PDFPagesSidebar(session: session, viewer: viewer, commands: commands, renderer: thumbnailRenderer, didChoosePage: { showsPages = false })
                     .navigationTitle("Pages")
                     #if canImport(UIKit)
                     .navigationBarTitleDisplayMode(.inline)
@@ -360,7 +368,7 @@ private struct PDFPaneContent: View {
                 readAloud?.readPDF(session, firstPageIndex: range.first, lastPageIndex: range.last)
             }
         }) {
-            ReadAloudPDFRangePicker(pageCount: session.pageCount, startingPageIndex: session.currentPageIndex) { first, last in
+            ReadAloudPDFRangePicker(pageCount: session.pageCount, startingPageIndex: viewer.pageIndex) { first, last in
                 pendingReadingPageRange = (first, last)
             }
         }
@@ -376,7 +384,7 @@ private struct PDFPaneContent: View {
         }
         // The page shown sits under the title rather than in the toolbar, which leaves the
         // title room; a phone shows it in More, beside Go to Page.
-        .modifier(PDFPageSubtitle(session: session, isShown: isFocused && !isCompactWidthOnAnyPlatform))
+        .modifier(PDFPageSubtitle(session: session, viewer: viewer, isShown: isFocused && !isCompactWidthOnAnyPlatform))
         .modifier(PDFPageCommandDialogs(commands: commands))
         .modifier(PDFTemplateDraftPresentation(commands: commands))
         .confirmationDialog(session.hasExternalConflict ? "Reload the PDF and discard the unsaved edits in this editor?" : "Discard the edits that could not be saved and reload the PDF?",
@@ -444,7 +452,7 @@ private struct PDFPaneContent: View {
             #endif
             if !session.isProtected {
                 if !foldsSecondaryActions {
-                    CurrentPageAddPageMenu(session: session, commands: commands)
+                    CurrentPageAddPageMenu(session: session, viewer: viewer, commands: commands)
                 }
                 #if canImport(UIKit)
                 if !usesDocumentControlRow {
@@ -491,8 +499,8 @@ private struct PDFPaneContent: View {
                     let first = min(max(0, remembered), max(0, session.pageCount - 1))
                     readAloud.readPDF(session, firstPageIndex: first, lastPageIndex: session.pageCount - 1)
                 }
-                Button("Read This Page") { readAloud.readPDF(session, firstPageIndex: session.currentPageIndex, lastPageIndex: session.currentPageIndex) }
-                Button("Read From This Page") { readAloud.readPDF(session, firstPageIndex: session.currentPageIndex, lastPageIndex: session.pageCount - 1) }
+                Button("Read This Page") { readAloud.readPDF(session, firstPageIndex: viewer.pageIndex, lastPageIndex: viewer.pageIndex) }
+                Button("Read From This Page") { readAloud.readPDF(session, firstPageIndex: viewer.pageIndex, lastPageIndex: session.pageCount - 1) }
                 Button("Choose Page Range…") { showsReadingPageRange = true }
                 Button("Read Section Pages…") { showsReadingSection = true }
                     .disabled(!session.outlineEntries.contains { $0.readingPages(in: session.outlineEntries, pageCount: session.pageCount) != nil })
@@ -530,13 +538,13 @@ private struct PDFPaneContent: View {
                 }
                 #endif
                 if !session.isProtected {
-                    CurrentPageAddPageMenu(session: session, commands: commands)
+                    CurrentPageAddPageMenu(session: session, viewer: viewer, commands: commands)
                 }
                 if let renameDocument { Button("Rename…", systemImage: "pencil") { renameDocument.rename() } }
             }
         }
         if let linkActions {
-            Button("Copy Link to This Page", systemImage: "link") { linkActions.copyLink(session.currentPageIndex) }
+            Button("Copy Link to This Page", systemImage: "link") { linkActions.copyLink(viewer.pageIndex) }
             Divider()
         }
         if !session.isProtected {
@@ -565,7 +573,7 @@ private struct PDFPaneContent: View {
             Divider()
             #endif
             PDFPageInkArrangeMenuItems(session: session)
-            CurrentPageActionsMenuContent(session: session, commands: commands)
+            CurrentPageActionsMenuContent(session: session, viewer: viewer, commands: commands)
         }
         if !foldsSecondaryActions {
             Section { goToPageButton }
@@ -580,7 +588,7 @@ private struct PDFPaneContent: View {
         } label: {
             Label {
                 Text("Go to Page…")
-                PDFPageNumberText(session: session)
+                PDFPageNumberText(session: session, viewer: viewer)
             } icon: {
                 Image(systemName: "number")
             }
@@ -588,8 +596,8 @@ private struct PDFPaneContent: View {
     }
 
     private var pageJumpField: some View {
-        PDFPageJumpField(pageCount: session.pageCount, currentPageNumber: session.currentPageIndex + 1) { pageNumber in
-            session.go(to: pageNumber - 1)
+        PDFPageJumpField(pageCount: session.pageCount, currentPageNumber: viewer.pageIndex + 1) { pageNumber in
+            session.go(to: pageNumber - 1, in: viewer)
             showsPageJump = false
         }
     }
@@ -978,37 +986,41 @@ struct PDFExportDocument: FileDocument {
 /// "Page 3 of 40" under the title, as a PDF shows its page there.
 private struct PDFPageSubtitle: ViewModifier {
     let session: PDFSession
+    let viewer: PDFSessionViewer
     let isShown: Bool
 
     func body(content: Content) -> some View {
-        content.navigationSubtitle(Text(isShown ? "Page \(session.currentPageIndex + 1) of \(session.pageCount)" : ""))
+        content.navigationSubtitle(Text(isShown ? "Page \(viewer.pageIndex + 1) of \(session.pageCount)" : ""))
     }
 }
 
 private struct PDFPageNumberText: View {
     let session: PDFSession
+    let viewer: PDFSessionViewer
 
     var body: some View {
-        Text("Page \(session.currentPageIndex + 1) of \(session.pageCount)")
+        Text("Page \(viewer.pageIndex + 1) of \(session.pageCount)")
     }
 }
 
 private struct CurrentPageAddPageMenu: View {
     let session: PDFSession
+    let viewer: PDFSessionViewer
     let commands: PDFPageCommands
 
     var body: some View {
-        PDFAddPageMenu(commands: commands, insertionIndexAfter: session.currentPageIndex + 1, insertionIndexBefore: session.currentPageIndex)
+        PDFAddPageMenu(commands: commands, insertionIndexAfter: viewer.pageIndex + 1, insertionIndexBefore: viewer.pageIndex)
     }
 }
 
 private struct CurrentPageActionsMenuContent: View {
     let session: PDFSession
+    let viewer: PDFSessionViewer
     let commands: PDFPageCommands
 
     var body: some View {
-        PDFPageActionsMenuContent(commands: commands, pageIndices: [session.currentPageIndex],
-                                  isBookmarked: session.bookmarkedPageIndices.contains(session.currentPageIndex))
+        PDFPageActionsMenuContent(commands: commands, pageIndices: [viewer.pageIndex],
+                                  isBookmarked: session.bookmarkedPageIndices.contains(viewer.pageIndex))
     }
 }
 

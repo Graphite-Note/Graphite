@@ -5,8 +5,8 @@
  * Description: The Guide's words for organizing a vault: folders, links, search, the command palette and bookmarks.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.13
- * Date: 12/12/2026
+ * Version: 0.14
+ * Date: 15/12/2026
  */
 
 import Foundation
@@ -64,6 +64,8 @@ enum GuideOrganizingCopy {
                                          "one above the other. **Close This Side** ends the split.",
                                   mac: "**Split Right** shows two files side by side, **Split Down** one above the other; " +
                                        "**Close This Side** ends the split.")),
+            GuideStep("A note or PDF can show on both sides, each side at its own page: **Split Right** starts with the same " +
+                      "file on the new side. Changes on one side show on the other."),
             GuideStep(forPlatform(touch: "Touch and hold a tab to **Pin** it, close the others, or **Reveal in Sidebar**.",
                                   mac: "Right-click a tab to **Pin** it, close the others, or **Reveal in Sidebar**.")),
             GuideStep("**More** › **Focus** hides the sidebars and tabs. **Exit Focus** brings them back.")

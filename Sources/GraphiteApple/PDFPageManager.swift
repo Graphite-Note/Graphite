@@ -5,8 +5,8 @@
  * Description: The edits of a PDF (`PDFEdit`) and how each is applied to a document.
  *
  * Authors: Bahey Shalash
- * Version: 0.20
- * Date: 21/11/2026
+ * Version: 0.21
+ * Date: 15/12/2026
  */
 import Foundation
 import PDFKit
@@ -126,6 +126,9 @@ public enum PDFPageManager {
     public static let strokeNamesKey = PDFAnnotationKey(rawValue: "GraphiteInkStrokeNamesV1")
     /// On a highlight's annotation whose appearance multiplies it into the page.
     public static let inkMultipliesKey = PDFAnnotationKey(rawValue: "GraphiteInkMultiplies")
+    /// On the annotation of a stroke drawn with PencilKit's monoline ink, which PencilKit's archive of the drawing gives back
+    /// as pen ink (iPadOS 27.2): the stroke is given its monoline ink again when the page's ink is read back.
+    public static let inkMonolineKey = PDFAnnotationKey(rawValue: "GraphiteInkMonoline")
     /// Repeats the annotation's `/NM` name. PDFKit drops `/NM` when a save also changes the
     /// page tree (inserting, deleting, or moving pages), but keeps custom keys.
     public static let annotationNameKey = PDFAnnotationKey(rawValue: "GraphiteAnnotationName")
@@ -431,10 +434,10 @@ public enum PDFPageManager {
     }
 
     /// Graphite's keys of an annotation, and the standard ones PDFKit keeps without reading.
-    static let graphiteAnnotationKeys = [groupKey, drawingKey, strokeNamesKey, inkMultipliesKey, annotationNameKey, pictureKey, turnedPictureKey,
-                                         pictureTurnsKey, pictureRotationKey, pictureWidthKey, pictureHeightKey, textBoxRecordKey, textBoxRichTextKey,
-                                         textBoxLinkOwnerKey, sectionLinkKey, sectionTextDigestKey, sectionLinkOwnerKey,
-                                         defaultStyleKey, rotateKey]
+    static let graphiteAnnotationKeys = [groupKey, drawingKey, strokeNamesKey, inkMultipliesKey, inkMonolineKey, annotationNameKey,
+                                         pictureKey, turnedPictureKey, pictureTurnsKey, pictureRotationKey, pictureWidthKey, pictureHeightKey,
+                                         textBoxRecordKey, textBoxRichTextKey, textBoxLinkOwnerKey, sectionLinkKey, sectionTextDigestKey,
+                                         sectionLinkOwnerKey, defaultStyleKey, rotateKey]
 
     /// When a write also rewrites the page tree, PDFKit drops keys it does not know from
     /// annotations it read from the file, unless they were set again since. Setting

@@ -5,8 +5,8 @@
  * Description: An Obsidian-style PDF embed for `![[lecture.pdf]]` in the reading view: a framed,
  *
  * Authors: Bahey Shalash
- * Version: 0.19
- * Date: 11/12/2026
+ * Version: 0.20
+ * Date: 15/12/2026
  */
 
 import SwiftUI
@@ -716,24 +716,30 @@ final class EmbeddedPDFSessions {
         return vaultSaving.saving
     }
 
+    /// Counts a view showing `session`: once for each, as one PDF can show on both sides of a split and stays shown
+    /// while one of them goes.
     func add(_ session: PDFSession) {
         let key = Self.key(for: session.location)
-        var shownSessions = shownSessionsByLocation[key, default: []].filter { shownSession in shownSession.session != nil }
-        if !shownSessions.contains(where: { shownSession in shownSession.session === session }) { shownSessions.append(ShownSession(session: session)) }
-        shownSessionsByLocation[key] = shownSessions
+        shownSessionsByLocation[key] = shownSessionsByLocation[key, default: []].filter { shownSession in shownSession.session != nil }
+            + [ShownSession(session: session)]
     }
 
+    /// One view showing `session` went; it stops annotating once no view shows it.
     func remove(_ session: PDFSession) {
         let key = Self.key(for: session.location)
-        let shownSessions = shownSessionsByLocation[key, default: []].filter { shownSession in
-            shownSession.session != nil && shownSession.session !== session
-        }
+        var shownSessions = shownSessionsByLocation[key, default: []].filter { shownSession in shownSession.session != nil }
+        if let index = shownSessions.firstIndex(where: { shownSession in shownSession.session === session }) { shownSessions.remove(at: index) }
         shownSessionsByLocation[key] = shownSessions.isEmpty ? nil : shownSessions
-        endAnnotating(session)
+        if !shownSessions.contains(where: { shownSession in shownSession.session === session }) { endAnnotating(session) }
     }
 
     func otherSessions(showing location: URL, besides session: PDFSession) -> [PDFSession] {
-        shownSessionsByLocation[Self.key(for: location), default: []].compactMap(\.session).filter { shownSession in shownSession !== session }
+        var others: [PDFSession] = []
+        for shownSession in shownSessionsByLocation[Self.key(for: location), default: []].compactMap(\.session)
+        where shownSession !== session && !others.contains(where: { other in other === shownSession }) {
+            others.append(shownSession)
+        }
+        return others
     }
 
     func annotatingSession(at location: URL) -> ObjectIdentifier? {
