@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-15 19:56
+
+- Fixed [iPad]: Monoline strokes in a drawing stay monoline after it is saved and reopened, recovered from its draft, or copied and pasted with the lasso.
+
 ### 2026-12-15 16:00
 
 - Added [Mac, iPad]: A note or PDF can be open on both sides of a split, each side at its own page, with one shared document and one undo history.
