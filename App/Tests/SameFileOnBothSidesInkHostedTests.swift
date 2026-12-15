@@ -4,11 +4,11 @@
  * Layer: Tests
  * Description: Hosted tests of one PDF written on from both sides of a split on the iPad: each side's canvas shows
  *              the ink drawn on the other, a stroke on either side keeps the other side's, the page's ink
- *              annotations stay hidden while any side's canvas shows them, and pages turned, added or removed
- *              are laid out on both sides.
+ *              annotations stay hidden while any side's canvas shows them, and pages turned, added, moved or
+ *              removed are laid out and drawn on both sides.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 15/12/2026
  */
 
@@ -227,6 +227,47 @@ final class SameFileOnBothSidesInkHostedTests: XCTestCase {
         try await session.deletePages(at: [1, 2])
         let afterDeleting = try views.map(laidOutHeightPerWidth(of:))
         XCTAssertEqual(afterDeleting[0], afterDeleting[1], accuracy: afterDeleting[1] * 0.01, "Both sides lay out the three pages left.")
+    }
+
+    /// A page deleted, moved or added on one side leaves both sides drawing the PDF's pages in its order: PDFKit kept
+    /// one view's page views on the pages as they were until the view was given the document again.
+    func testBothSidesDrawThePagesAfterPagesAreDeletedMovedOrAdded() async throws {
+        let (workspace, session, leftSide, rightSide) = try await splitWorkspace(named: "SameFilePageOrder")
+        let window = try host(workspace)
+        defer { window.isHidden = true }
+        try await waitUntil("both sides' PDFs show") {
+            [leftSide, rightSide].allSatisfy { side in (side.pdfViewer.view as? GraphitePDFDisplayView)?.window === window }
+        }
+        let views = try [leftSide, rightSide].map { side in try XCTUnwrap(side.pdfViewer.view) }
+        /// The pages `view` draws, top to bottom: PDFKit's page views (made for the pages on screen and near it), read by
+        /// key as they are not public.
+        func pagesDrawn(by view: PDFView) -> [PDFPage] {
+            view.layoutIfNeeded()
+            view.documentView?.layoutIfNeeded()
+            return (view.documentView?.subviews ?? []).sorted { $0.frame.minY < $1.frame.minY }.compactMap { pageView in
+                pageView.responds(to: NSSelectorFromString("page")) ? pageView.value(forKey: "page") as? PDFPage : nil
+            }
+        }
+        /// Whether every side draws pages of the PDF as it is now, one after the other in its order.
+        func bothSidesDrawThePagesInOrder() -> Bool {
+            views.allSatisfy { view in
+                let pageIndices = pagesDrawn(by: view).map(session.document.index(for:))
+                guard let firstPageIndex = pageIndices.first, firstPageIndex != NSNotFound else { return false }
+                return pageIndices == Array(firstPageIndex..<firstPageIndex + pageIndices.count)
+            }
+        }
+        XCTAssertFalse(views.contains { pagesDrawn(by: $0).isEmpty }, "PDFKit's page views name the pages they draw.")
+
+        try await session.deletePages(at: [0])
+        XCTAssertTrue(bothSidesDrawThePagesInOrder(), "No side draws the page deleted.")
+        try session.movePage(from: 0, to: 2)
+        XCTAssertTrue(bothSidesDrawThePagesInOrder(), "Both sides draw the pages in their new order.")
+        try session.duplicatePages([1])
+        XCTAssertTrue(bothSidesDrawThePagesInOrder(), "Both sides draw the page added.")
+        session.undoManager.undo()
+        session.undoManager.undo()
+        XCTAssertTrue(bothSidesDrawThePagesInOrder(), "Undo shows on both sides.")
+        XCTAssertTrue([leftSide, rightSide].allSatisfy { side in side.pdfViewer.view?.window === window }, "Both sides still show the PDF.")
     }
 }
 #endif

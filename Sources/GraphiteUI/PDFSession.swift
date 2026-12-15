@@ -5,7 +5,7 @@
  * Description: An open PDF: its pages, edits, saving and conflicts.
  *
  * Authors: Bahey Shalash
- * Version: 0.26
+ * Version: 0.27
  * Date: 15/12/2026
  */
 
@@ -500,8 +500,9 @@ final class PDFSession {
         // Deferred records name pages by index, which a page-structure change would move.
         if edit.changesPageTree { writePendingInkRecords() }
         let changedPage = edit.changedPageIndex.flatMap(document.page(at:))
+        let placesBeforePageChange = edit.changesPageTree ? placesOfViews() : []
         try PDFPageManager.apply(edit, to: document)
-        if edit.changesPageLayout { layOutViewsAgain() }
+        if edit.changesPageTree { showPagesAgain(at: placesBeforePageChange) } else if edit.changesPageLayout { layOutViewsAgain() }
         record(edit)
         if let changedPage {
             appearance(of: changedPage).version += 1

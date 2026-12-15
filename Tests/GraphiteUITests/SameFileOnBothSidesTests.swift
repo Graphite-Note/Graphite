@@ -6,7 +6,7 @@
  *              tab opening a file goes to.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 15/12/2026
  */
 
@@ -152,6 +152,68 @@ final class SameFileOnBothSidesTests: XCTestCase {
 
         try await session.deletePages(at: [3, 4])
         XCTAssertEqual(layout(of: leftView).height, layout(of: rightView).height, accuracy: 0.5, "Both sides lay out the four pages left.")
+    }
+
+    /// A page deleted, moved or added on one side leaves the other side's pages: PDFKit kept one view's page views on
+    /// the pages as they were, which drew a deleted page and pages in their old order, until the view was given the
+    /// document again. Each side also stays at the page it showed.
+    func testBothSidesDrawThePagesAfterPagesAreDeletedMovedOrAdded() async throws {
+        let workspace = try await makeWorkspace(lecturePageCount: 6)
+        await workspace.open(lecture)
+        workspace.splitRight()
+        let tabs = tabsShowing(lecture, in: workspace)
+        await workspace.loadDocumentIfNeeded(for: tabs[1])
+        let left = workspace.document(for: tabs[0])
+        let right = workspace.document(for: tabs[1])
+        let session = try XCTUnwrap(left.pdfSession)
+        session.go(to: 0, in: left.pdfViewer)
+        session.go(to: 4, in: right.pdfViewer)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        let leftView = PDFView(frame: NSRect(x: 0, y: 0, width: 400, height: 600))
+        let rightView = PDFView(frame: NSRect(x: 400, y: 0, width: 400, height: 600))
+        for view in [leftView, rightView] {
+            view.autoScales = false
+            view.scaleFactor = 0.5
+            window.contentView?.addSubview(view)
+            view.document = session.document
+        }
+        left.pdfViewer.view = leftView
+        right.pdfViewer.view = rightView
+        let pages = (0..<6).compactMap(session.document.page(at:))
+        rightView.go(to: pages[4])
+        /// The pages `view` draws, top to bottom: PDFKit's page views (made for the pages on screen and near it), read by
+        /// key as they are not public.
+        func pagesDrawn(by view: PDFView) -> [PDFPage] {
+            // PDFKit makes its page views as it lays the document out; laying it out again keeps the ones it has.
+            view.layoutDocumentView()
+            view.layoutSubtreeIfNeeded()
+            return (view.documentView?.subviews ?? []).sorted { $0.frame.minY < $1.frame.minY }.compactMap { pageView in
+                pageView.responds(to: NSSelectorFromString("page")) ? pageView.value(forKey: "page") as? PDFPage : nil
+            }
+        }
+        /// Whether `view` draws pages of the PDF as it is now, one after the other in its order.
+        func drawsThePagesInOrder(_ view: PDFView) -> Bool {
+            let pageIndices = pagesDrawn(by: view).map(session.document.index(for:))
+            guard let firstPageIndex = pageIndices.first, firstPageIndex != NSNotFound else { return false }
+            return pageIndices == Array(firstPageIndex..<firstPageIndex + pageIndices.count)
+        }
+        XCTAssertFalse(pagesDrawn(by: leftView).isEmpty, "PDFKit's page views name the pages they draw.")
+        XCTAssertEqual(rightView.currentPage, pages[4])
+
+        try await session.deletePages(at: [0])
+        XCTAssertTrue(drawsThePagesInOrder(leftView), "The left side no longer draws the page deleted.")
+        XCTAssertTrue(drawsThePagesInOrder(rightView))
+        XCTAssertEqual(rightView.currentPage, pages[4], "The right side stays at the page it showed.")
+        try session.movePage(from: 0, to: 2)
+        XCTAssertTrue(drawsThePagesInOrder(leftView), "The left side draws the pages in their new order.")
+        XCTAssertTrue(drawsThePagesInOrder(rightView))
+        try session.duplicatePages([1])
+        XCTAssertTrue(drawsThePagesInOrder(leftView), "The left side draws the page added.")
+        XCTAssertTrue(drawsThePagesInOrder(rightView))
+        XCTAssertTrue(session.undoManager.canUndo)
+        session.undoManager.undo()
+        XCTAssertTrue(drawsThePagesInOrder(leftView), "Undo shows on both sides.")
+        XCTAssertTrue(drawsThePagesInOrder(rightView))
     }
 
     /// Each side keeps its own page: going to a page on one side leaves the other where it was, and what each side

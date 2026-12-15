@@ -6,7 +6,7 @@
  *              show on both sides of a split, each side on a page of its own.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 15/12/2026
  */
 
@@ -150,11 +150,69 @@ extension PDFSession {
     }
 }
 
+/// Where a view of a PDF shows it: the page at its top edge, that page's index, and how far down the page the edge is,
+/// as a fraction of the page's height as shown.
+struct PDFViewPlace {
+    let view: PDFView
+    let page: PDFPage
+    let pageIndex: Int
+    let fractionFromTop: CGFloat
+}
+
 extension PDFSession {
-    /// Lays out and draws again every view of the PDF after pages were added, removed, moved or turned. PDFKit tells
-    /// one view of a document of these, the one given the document last: with the PDF on both sides of a split, the
-    /// other side kept the pages where they had been and drew the old page in a new page's place. A PDF shown once
-    /// has nothing to do here.
+    /// Where each view of the PDF is, taken before pages are added, removed or moved so `showPagesAgain(at:)` can put
+    /// every view back; none for a PDF shown once, which PDFKit keeps right by itself.
+    func placesOfViews() -> [PDFViewPlace] {
+        let views = shownViewers.compactMap(\.view)
+        guard views.count > 1 else { return [] }
+        return views.compactMap { view in
+            #if canImport(UIKit)
+            let topPoint = CGPoint(x: view.bounds.midX, y: view.bounds.minY + 1)
+            #else
+            let topPoint = CGPoint(x: view.bounds.midX, y: view.isFlipped ? view.bounds.minY + 1 : view.bounds.maxY - 1)
+            #endif
+            guard let page = view.page(for: topPoint, nearest: true) else { return nil }
+            let pageRect = view.convert(page.bounds(for: view.displayBox), from: page)
+            guard pageRect.height > 0 else { return nil }
+            #if canImport(UIKit)
+            let distanceFromTop = topPoint.y - pageRect.minY
+            #else
+            let distanceFromTop = view.isFlipped ? topPoint.y - pageRect.minY : pageRect.maxY - topPoint.y
+            #endif
+            return PDFViewPlace(view: view, page: page, pageIndex: document.index(for: page),
+                                fractionFromTop: min(max(distanceFromTop / pageRect.height, -0.2), 1))
+        }
+    }
+
+    /// Shows the pages again in every view after pages were added, removed or moved, each view at the page it showed
+    /// (or, for a page removed, the page now at its place). With the PDF on both sides of a split, PDFKit left one
+    /// side's page views on the pages as they were, a different side from one change to the next: the side drew a page
+    /// deleted on the other side, and pages in their old order. Laying the view out again does not change its page
+    /// views; giving it the document again builds them anew.
+    func showPagesAgain(at places: [PDFViewPlace]) {
+        for place in places {
+            let view = place.view
+            let scaleFactor = view.scaleFactor
+            view.document = nil
+            view.document = document
+            if !view.autoScales { view.scaleFactor = scaleFactor }
+            view.layoutDocumentView()
+            let pageStillThere = document.index(for: place.page) != NSNotFound
+            guard let page = pageStillThere ? place.page : document.page(at: min(max(place.pageIndex, 0), document.pageCount - 1)) else { continue }
+            let pageRect = view.convert(page.bounds(for: view.displayBox), from: page)
+            #if canImport(UIKit)
+            let topY = pageRect.minY + place.fractionFromTop * pageRect.height
+            #else
+            let topY = view.isFlipped ? pageRect.minY + place.fractionFromTop * pageRect.height
+                                      : pageRect.maxY - place.fractionFromTop * pageRect.height
+            #endif
+            view.go(to: PDFDestination(page: page, at: view.convert(CGPoint(x: pageRect.minX, y: topY), to: page)))
+        }
+    }
+
+    /// Lays out and draws again every view of the PDF after pages were turned. PDFKit tells one view of a document of
+    /// it, the one given the document last: with the PDF on both sides of a split, the other side kept the page's old
+    /// size. A PDF shown once has nothing to do here.
     func layOutViewsAgain() {
         let views = shownViewers.compactMap(\.view)
         guard views.count > 1 else { return }
