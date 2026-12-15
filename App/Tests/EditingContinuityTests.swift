@@ -5,7 +5,7 @@
  * Description: Undo and redo across tab switches, tab moves, renames and reading view, in the hosted workspace.
  *
  * Authors: Bahey Shalash
- * Version: 0.13
+ * Version: 0.14
  * Date: 15/12/2026
  */
 
@@ -903,9 +903,14 @@ final class EditingContinuityTests: XCTestCase {
         add(attachment)
     }
 
-    /// The hosted views of Live Preview's rendered blocks shown in a note's text view.
+    /// The hosted views of Live Preview's rendered blocks shown in a note's text view. The text view also hosts the cover
+    /// and icon above the title (`pageHeader`, on every iPad note since HUNT-411, drawing nothing for a note without
+    /// them) and the phone's Add Property row (`titleAccessory`): neither is a rendered block.
     private func renderedBlockViews(in editor: MarkdownTextView) -> [UIView] {
-        editor.subviews.filter { subview in String(describing: Swift.type(of: subview)).contains("HostingView") }
+        let titleViews = [editor.pageHeader?.view, editor.titleAccessory?.view].compactMap { view in view }
+        return editor.subviews.filter { subview in
+            String(describing: Swift.type(of: subview)).contains("HostingView") && !titleViews.contains { titleView in titleView === subview }
+        }
     }
 
     private func descendants<View: UIView>(of parent: UIView, matching type: View.Type) -> [View] {
