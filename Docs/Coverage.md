@@ -2,7 +2,15 @@
 
 What Graphite does today, how each part is verified, and what is still missing. `OBJECTIVE.md` describes the complete product; this file tracks progress toward it. Update it with every change that adds, removes, or re-verifies behavior.
 
-Last updated: 2026-12-15.
+Last updated: 2026-12-16.
+
+## A long note's reading place no longer read as its top: 2026-12-16
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-434. `ReadingViewStartingPlaceTests.testALongNoteSwitchedToReadingStartsAtTheLineTheEditorWasAt` failed in full suite runs since November and was recorded here as failing on main. A long note switched to reading started at the right line, but its place was read as the note's top, so a switch back put the editor at the first line. After the jump to a row 26,073 points down, the scroll view reported again in the same layout as the content's new top, with its old offset of 0, and `ReadingPosition.visibleTop` (the content's top plus that offset) came out 26,073 points above the view. The reports were logged turn by turn: the same build failed in some runs and passed in others. `ReadingPosition` now takes the offset from the content's top, reported as the blocks' frames are, and learns `visibleTop` only from a layout in which both the reported offset and the content's top changed, or the top inset did.
+
+- **Package tests, passing on the Mac:** `ReadingViewStartingPlaceTests.testThePlaceFollowsTheContentWhenTheScrollViewReportsAnOldOffset` (each order of reports, one turn of the main thread per layout: the old offset in the failing layout, no report at all, a report before the content's top, a bar over the top while scrolled, a view that starts under a bar), the long-note test, `UiReadingViewTests`, `ReadingTopThroughWidthChangesTests`, `ViewModeSwitchPlaceMacTests` (11), `NoteViewSwitchPlacementTests`, `ReleaseVaultMacFindingsTests`, `MacMarkdownEditorReadingReturnTests`. The full Mac package suite: 6,566 tests, 0 failures, 33 skipped (Read Aloud, speech, dictation, audio, video, voice, recording, Siri and playback classes left out).
+- **Hosted tests:** `ViewModeSwitchPlaceHostedTests` (4) and `ReadingViewStartHostedTests` passed on an iPad Pro 13-inch (M5) and an iPhone 17 Pro simulator (iOS 27.2), with `ViewSwitchingHostedTests` on the iPad. `TableReadingSwitchHostedTests` failed on the iPad (the guide's Tables note shows a rendered view in Source mode), the same way on the code before this change.
+- **Not established:** the failing order of reports was not brought about on demand; the test feeds it as logged. Not checked by hand in the Mac app or on a device.
 
 ## A recorder of brief freezes for the developer's Mac and iPad: 2026-12-15
 

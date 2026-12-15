@@ -5,8 +5,8 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.129
- * Date: 15/12/2026
+ * Version: 0.130
+ * Date: 16/12/2026
  */
 
 import SwiftUI
@@ -1016,15 +1016,44 @@ final class ReadingPosition {
     var visibleTop: CGFloat = 0
     /// The content's top in the view's coordinates, as last laid out.
     private var contentTop: CGFloat?
+    /// The offset and top inset the scroll view last reported.
+    private var reportedVerticalOffset: CGFloat?
+    private var reportedTopInset: CGFloat?
+    /// What changed in the current turn of the main thread, in which SwiftUI reports one layout's geometry.
+    private var turnChanges = ReadingGeometryTurnChanges()
 
+    /// The content's top moved: the view is scrolled as far as it is from `visibleTop`. The scroll view's own report of
+    /// its offset can lag the content: after a jump to a row 26,073 points down a long note, it reported again with
+    /// its old offset of 0 in the same layout as the content's new top, and the note's place read as its top
+    /// (ReadingViewStartingPlaceTests). The content's top is reported as the blocks' frames are, so the offset follows
+    /// from it, and `visibleTop` is learnt only from a layout in which both the offset and the content's top changed,
+    /// or the top inset did.
     func recordContentTop(_ top: CGFloat) {
+        if top != contentTop { noteTurnChange { changes in changes.contentTop = true } }
         contentTop = top
-        visibleTop = top + shownVerticalOffset
+        learnVisibleTopIfBothChanged()
     }
 
-    func recordShownVerticalOffset(_ offset: CGFloat) {
-        shownVerticalOffset = offset
-        if let contentTop { visibleTop = contentTop + offset }
+    func recordShownVerticalOffset(_ offset: CGFloat, topInset: CGFloat) {
+        let insetChanged = reportedTopInset.map { reported in abs(reported - topInset) > 0.5 } ?? true
+        if insetChanged || offset != reportedVerticalOffset { noteTurnChange { changes in changes.offset = true } }
+        reportedVerticalOffset = offset
+        reportedTopInset = topInset
+        // A new inset moves the top at once, whatever the content's top does in this layout.
+        if insetChanged, let contentTop { visibleTop = contentTop + offset }
+        learnVisibleTopIfBothChanged()
+    }
+
+    private func learnVisibleTopIfBothChanged() {
+        if turnChanges.offset, turnChanges.contentTop, let contentTop, let reportedVerticalOffset { visibleTop = contentTop + reportedVerticalOffset }
+        shownVerticalOffset = contentTop.map { top in visibleTop - top } ?? reportedVerticalOffset ?? 0
+    }
+
+    private func noteTurnChange(_ change: (inout ReadingGeometryTurnChanges) -> Void) {
+        if !turnChanges.offset, !turnChanges.contentTop {
+            DispatchQueue.main.async { [weak self] in self?.turnChanges = ReadingGeometryTurnChanges() }
+        }
+        change(&turnChanges)
     }
     /// Each block's frame in the reading view's coordinates, as last laid out, for the
     /// blocks the lazy stack holds.
@@ -1174,6 +1203,12 @@ final class ReadingPosition {
         guard hasLaidOutBlocks else { return nil }
         return NoteViewSwitchSnapshot(spans: shownSpans(), visibleHeight: visibleHeight, isAtTop: topLocation() == nil)
     }
+}
+
+/// Whether the scroll view's offset and the content's top changed in the current turn of the main thread.
+struct ReadingGeometryTurnChanges {
+    var offset = false
+    var contentTop = false
 }
 
 /// Where a part of a run of Markdown is drawn in its block, and whether it is lines of text (`NoteViewSpan.isText`).
@@ -1367,7 +1402,7 @@ struct MarkdownPreview: View {
             } action: { _, viewport in
                 follow(viewport)
                 savedPosition?.visibleHeight = viewport.height - viewport.topInset
-                savedPosition?.recordShownVerticalOffset(viewport.verticalOffset)
+                savedPosition?.recordShownVerticalOffset(viewport.verticalOffset, topInset: viewport.topInset)
                 // Until a saved position is restored, the view's first offsets must not
                 // replace it. With nothing saved, they are kept aside, and recorded once the
                 // view knows it has nothing to restore. An offset recorded straight away, such

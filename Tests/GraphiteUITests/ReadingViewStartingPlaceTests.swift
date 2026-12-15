@@ -5,8 +5,8 @@
  * Description: The reading view of a long note starts at the line the editor was at when the note switched to reading.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 11/12/2026
+ * Version: 0.4
+ * Date: 15/12/2026
  */
 
 #if os(macOS)
@@ -104,6 +104,49 @@ final class ReadingViewStartingPlaceTests: XCTestCase {
             let between = source.substring(with: NSRange(location: min(place.topLocation, lineStart), length: abs(place.topLocation - lineStart)))
             XCTAssertLessThanOrEqual(between.filter { character in character == "\n" }.count, 1, "\(fraction): the view tells the editor the same line, within one")
         }
+    }
+
+    /// After the jump to the starting row, 26,073 points down the long note, the scroll view reported again with its old
+    /// offset of 0 in the same layout as the content's new top: the place was read as the note's top, and the editor
+    /// went back to the first line (this test's long note failed so in the full suite). Each step is one turn of the
+    /// main thread, in which SwiftUI reports one layout.
+    func testThePlaceFollowsTheContentWhenTheScrollViewReportsAnOldOffset() async {
+        let position = ReadingPosition()
+        func layout(offset: CGFloat? = nil, topInset: CGFloat = 0, contentTop: CGFloat? = nil) async {
+            if let offset { position.recordShownVerticalOffset(offset, topInset: topInset) }
+            if let contentTop { position.recordContentTop(contentTop) }
+            await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
+        }
+        await layout(offset: 0, contentTop: 0)
+        XCTAssertEqual(position.visibleTop, 0)
+
+        await layout(offset: 0, contentTop: -26_073)
+        XCTAssertEqual(position.visibleTop, 0, "An offset that did not change says nothing of the visible top")
+        XCTAssertEqual(position.shownVerticalOffset, 26_073, "The view is scrolled as far as the content moved")
+
+        await layout(contentTop: -26_100)
+        XCTAssertEqual(position.shownVerticalOffset, 26_100, "No report of the offset at all")
+
+        await layout(offset: 30_000, contentTop: -30_000)
+        XCTAssertEqual(position.visibleTop, 0)
+        XCTAssertEqual(position.shownVerticalOffset, 30_000)
+        await layout(offset: 0, contentTop: 0)
+        XCTAssertEqual(position.shownVerticalOffset, 0)
+
+        // A bar comes over the top while the view is scrolled: the content's top at rest moves with the inset.
+        await layout(offset: 1_000, contentTop: -1_000)
+        await layout(offset: 1_000, topInset: 100, contentTop: -900)
+        XCTAssertEqual(position.visibleTop, 100, "Under the bar")
+        XCTAssertEqual(position.shownVerticalOffset, 1_000)
+        await layout(contentTop: -1_400)
+        XCTAssertEqual(position.shownVerticalOffset, 1_500)
+
+        // A view that starts under a bar.
+        let underBar = ReadingPosition()
+        underBar.recordShownVerticalOffset(0, topInset: 100)
+        underBar.recordContentTop(100)
+        XCTAssertEqual(underBar.visibleTop, 100)
+        XCTAssertEqual(underBar.shownVerticalOffset, 0)
     }
 
     func testTheAnchorPutsAPointDownARowAtTheTopOfTheView() throws {
