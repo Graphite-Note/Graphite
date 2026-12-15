@@ -5,8 +5,8 @@
  * Description: Several plugin-drawn base embeds in the app's own panes on the simulator.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 04/11/2026
+ * Version: 0.7
+ * Date: 15/12/2026
  */
 
 import XCTest
@@ -128,7 +128,7 @@ final class CommunityPluginBasesEmbedHostedTests: XCTestCase {
         let model = BaseDocumentModel(source: .file(path), contextPath: path, store: VaultStore(root: vault), index: index)
         await model.reload()
         await model.toggleSort(on: .file("name"))
-        let toolbar = BaseToolbar(model: model, isEmbedded: true, openBase: { _, _ in }, editView: {}, deleteView: {})
+        let toolbar = BaseToolbar(model: model, controls: BaseControls(), vaultChoices: model.vaultChoices(services: nil), isEmbedded: true, openBase: { _, _ in }, editView: {}, deleteView: {})
             .environment(\.horizontalSizeClass, .compact)
         let controller = UIHostingController(rootView: AnyView(toolbar))
         let window = UIWindow(windowScene: try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))

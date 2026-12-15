@@ -2,14 +2,14 @@
 
 What Graphite does today, how each part is verified, and what is still missing. `OBJECTIVE.md` describes the complete product; this file tracks progress toward it. Update it with every change that adds, removes, or re-verifies behavior.
 
-Last updated: 2026-12-14.
+Last updated: 2026-12-15.
 
 ## A code fence is not the text a switch of view keeps still: 2026-12-14
 
 [View-switch-place-todo.md](View-switch-place-todo.md) section 1 (Decisions). `ViewModeSwitchPlaceMacTests.testTextAroundACalloutAndCodeAtTheTopStaysThrough` failed whenever another test of its class ran before it, and passed alone: the earlier test filled the editor's measured block heights, so the opening scroll left the second callout's code fence first on screen, and the switch between Live Preview and Source kept the fence still. Live Preview draws a fence smaller than Source (the opening one 23 points tall with its baseline at 22, the closing one 9 points, against Source's 17), so the code line moved 4 points and the paragraph after the block 15.7. Each editor now reports a fence as markup, not text (`EditorSwitchSpans.isCodeFence`), and the line next to it is kept. The iPad and the iPhone share `EditorSwitchSpans`.
 
 - **Package tests, passing on the Mac:** `ViewModeSwitchPlaceMacTests` (11, one new: `testACodeFenceIsNotTextTheSwitchKeepsStill`) as a class three times in a row, the callout's test alone, `NoteViewSwitchPlacementTests`.
-- **Not checked:** the iPad and the iPhone hosted `ViewModeSwitchPlaceHostedTests` with this change.
+- **Hosted tests, passing on 2026-12-15:** `ViewModeSwitchPlaceHostedTests` (4, the callout and code among them) on iPad Pro 13-inch (M5) and iPhone 17 Pro simulators, iOS 27.2.
 
 ## The iPad's sidebar keeps its vault switcher at every width: 2026-12-14
 
