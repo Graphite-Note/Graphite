@@ -11,6 +11,9 @@
 - Changed [Mac, iPad, iPhone]: A base's table fills its width, shows each file's kind as a symbol and its name without extension. On the Mac its rows are shorter with lighter lines, as in Obsidian.
 - Fixed [Mac]: Opening a note no longer shows the previous note's word count for a moment.
 - Fixed [Mac]: Searching in the Move, File Recovery and From Vault sheets no longer fills the window's Search Notes field.
+- Fixed [iPad]: The sidebar keeps its vault switcher at every width, so another vault can be opened in portrait too.
+- Fixed: The reading view draws bold and italic next to punctuation, as in **Note:**text, and a highlight that runs over two lines.
+- Fixed: Switching between Live Preview and Source no longer moves the text after a code block whose fence is at the top of the screen.
 
 ### 2026-12-14 21:35
 
