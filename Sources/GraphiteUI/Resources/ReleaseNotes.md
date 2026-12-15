@@ -2,6 +2,19 @@
 
 ## 1.0.3
 
+### 2026-12-15 01:43
+
+- Added [Mac]: A note without properties shows + Add Property under its title, and Add Property… is in the ••• and Insert menus. A new property's name offers a type.
+- Changed [Mac]: The View menu lists Reading, Live Preview and Source with a checkmark, and the note toolbar keeps Format and Insert in place in every mode.
+- Changed [Mac]: Duplicate and Move to Trash read the same in every menu, and the ••• menu has Rename… and Share….
+- Added [Mac, iPad]: A new base asks what it should show, and a Filter, Sort, Group and Columns row sits under its toolbar.
+- Added [Mac, iPad]: A base's view name is a menu of its views, with Rename View…, New View, Duplicate and Delete. New opens a popover naming the folder and the values the note gets.
+- Added [Mac]: Edit View's filter suggests property names and their values, and an empty view names the filter that left nothing.
+- Added [Mac]: Insert › Base… embeds one of the vault's bases and views, and an embedded base's title menu switches the view shown in that note.
+- Changed [Mac]: A search shows its query above the results, and snippets show math without dollar signs.
+- Fixed: A picture file's card in a base shows the picture.
+- Fixed [iPhone]: A view added from a base's view bar shows at once, and the view menu checks the current view.
+
 ### 2026-12-15 00:45
 
 - Added [Mac]: Live Preview shows a note's cover and icon above its title. Move the pointer over the cover to change or reposition it, or right-click it.
