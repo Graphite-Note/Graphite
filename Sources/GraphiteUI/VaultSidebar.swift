@@ -6,8 +6,8 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.69
- * Date: 14/12/2026
+ * Version: 0.70
+ * Date: 15/12/2026
  */
 
 import SwiftUI
@@ -255,12 +255,15 @@ struct VaultSidebar: View {
         .toolbar {
             #if canImport(UIKit)
             // On the Mac, Settings is in the app menu (⌘,), as in every Mac app. A phone places it before the vault's name
-            // itself: as `.navigation` the bar moved it beside •••, with the name where Back stands on a note.
-            ToolbarItem(placement: isPhoneList ? .topBarLeading : .navigation) {
-                Button("Settings", systemImage: "gearshape") {
-                    if BackButtonFollowUpTap.isOwnTap(at: workspace.clock.now, listReturnedAt: listReturnedFromNoteTime) { showsSettings = true }
+            // itself: as `.navigation` the bar moved it beside •••, with the name where Back stands on a note. The iPad has
+            // it beside the vault's name at the bottom of the sidebar (`VaultSwitcherBar.openSettings`).
+            if !vaultSwitcherPlace.holdsSettings {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Settings", systemImage: "gearshape") {
+                        if BackButtonFollowUpTap.isOwnTap(at: workspace.clock.now, listReturnedAt: listReturnedFromNoteTime) { showsSettings = true }
+                    }
+                    .tint(.primary)
                 }
-                .tint(.primary)
             }
             PhoneVaultTitleToolbarItems(isEnabled: vaultSwitcherPlace == .titleOfTheBar, vaultName: workspace.store == nil ? nil : workspace.title,
                                         barWidth: phoneBarWidth, trailingButtonCount: phoneBarTrailingButtonCount) {
@@ -271,17 +274,18 @@ struct VaultSidebar: View {
                                    accent: workspace.preferences.accentColor) { workspace.beginNewNote(creation: $creation) }
             #endif
             // Not on the Mac, whose View › Graph View (⇧⌘G) opens the graph (`DocumentsToolbarNewNoteButton`).
-            if workspace.store != nil, showsToolbarButtons, workspace.preferences.isEnabled(.graph), !showsGraphButtonBesidePanels, SettingsDevice.current != .mac {
+            if workspace.store != nil, showsToolbarButtons, workspace.preferences.isEnabled(.graph), SettingsDevice.current != .mac {
                 // An item of its own, kept in view when the sidebar is narrow.
-                ToolbarItem(placement: .primaryAction) { GraphViewButton(showGraph: { workspace.showGraph() }) }
+                ToolbarItem(placement: sidebarButtonsPlacement) { GraphViewButton(showGraph: { workspace.showGraph() }) }
                     .keptInViewWhenNarrow()
             }
             #if canImport(UIKit)
             if workspace.store != nil, showsToolbarButtons {
-                ToolbarItemGroup(placement: .primaryAction) {
-                    // A phone has one New, the New Note at the list's bottom; the other kinds are under ••• › New…. An iPad
-                    // window has it beside the panels (`showsButtonsBesidePanels`).
-                    if !isPhoneList, !showsButtonsBesidePanels {
+                ToolbarItemGroup(placement: sidebarButtonsPlacement) {
+                    // A phone has one New, the New Note at the list's bottom; the other kinds are under ••• › New…. The iPad has
+                    // it in the bar with the graph and •••, one capsule at the bar's start (2026-12-15; from 2026-12-04 it
+                    // was beside the panels, as grey circles, while the bar held Settings).
+                    if !isPhoneList {
                         NewItemButton(firstKind: workspace.preferences.library.firstCreatedKind, isEnabled: workspace.preferences.isEnabled,
                                       actions: newItemActions) { Label("New", systemImage: "square.and.pencil") }
                         .tint(.primary)
@@ -291,8 +295,13 @@ struct VaultSidebar: View {
             }
             #endif
         }
+        // The iPad's bar keeps its background: under the soft edge, scrolled rows showed through the filter field (2026-12-15).
         .sidebarBar(edge: .top, fadesRowsUnderTheBar: isPhoneList) { topBar }
-        .sidebarBar(edge: .bottom) { bottomBar(showsStatusBars: showsFileStatusBars, vaultSwitcherPlace: vaultSwitcherPlace) { showsVaultManager = true } }
+        .sidebarBar(edge: .bottom) {
+            bottomBar(showsStatusBars: showsFileStatusBars, vaultSwitcherPlace: vaultSwitcherPlace, openSettings: settingsBesideVaultName) {
+                showsVaultManager = true
+            }
+        }
         .modifier(FileUndoWindowHistory(model: workspace.fileUndo) { [weak workspace] in await workspace?.undoLastFileAction() })
     }
 
@@ -309,27 +318,23 @@ struct VaultSidebar: View {
         Task { @MainActor in fileToReveal = path }
     }
 
-    /// The panels' picker and on the iPad the graph's button and New, then the Files panel's filter field under them.
+    /// The panels' picker, then the Files panel's filter field under it.
     /// List or Library is chosen in Settings only (2026-12-04).
     @ViewBuilder private var topBar: some View {
-        if showsPanelPicker || showsButtonsBesidePanels || showsOptionsBesidePanels || showsFileTreeFilter || showsSearchFieldOverResults {
+        if showsPanelPicker || showsOptionsBesidePanels || showsFileTreeFilter || showsSearchFieldOverResults {
             VStack(spacing: 0) {
                 if showsNavigatorBar {
                     // The Mac's row: plain icons across the sidebar's width and ••• at its end (`SidebarNavigatorBar`).
                     SidebarNavigatorBar(tabs: showsPanelPicker ? panelTabs : [], selection: pickerChoice) {
                         panelOptionsMenu.besideSidebarPanels()
                     }
-                } else if showsPanelPicker || showsButtonsBesidePanels || showsOptionsBesidePanels {
+                } else if showsPanelPicker || showsOptionsBesidePanels {
                     HStack(spacing: 10) {
                         if showsPanelPicker { panelPicker }
                         if showsOptionsBesidePanels { panelOptionsMenu.besideSidebarPanels() }
-                        if showsButtonsBesidePanels {
-                            SidebarPanelsRowButtons(showsGraph: showsGraphButtonBesidePanels, showGraph: { workspace.showGraph() },
-                                                    firstCreatedKind: workspace.preferences.library.firstCreatedKind,
-                                                    isEnabled: workspace.preferences.isEnabled, newItemActions: newItemActions)
-                        }
                     }
-                    .padding(.horizontal, 16).padding(.vertical, 6)
+                    // The iPad's rows keep one gap under the search field, the tabs and the filter (2026-12-15).
+                    .padding(.horizontal, 16).padding(.top, isPhoneList ? 6 : 0).padding(.bottom, 6)
                 }
                 SidebarSearchResultsField(query: $workspace.searchQuery, isShown: showsSearchFieldOverResults)
                 if showsFileTreeFilter {
@@ -338,8 +343,8 @@ struct VaultSidebar: View {
                         // The sort order one tap away, where the phone's menu had it behind "…" and a submenu.
                         if isCompactWidth { FileSortMenuButton(sortOrder: workspace.fileSortOrderBinding) }
                     }
-                    .padding(.horizontal, showsNavigatorBar ? SidebarNavigatorBarLayout.horizontalInset : 12).padding(.bottom, 6)
-                    .padding(.top, showsPanelPicker || showsButtonsBesidePanels || showsNavigatorBar ? 0 : 6)
+                    .padding(.horizontal, showsNavigatorBar ? SidebarNavigatorBarLayout.horizontalInset : 16).padding(.bottom, showsNavigatorBar ? 6 : 10)
+                    .padding(.top, showsPanelPicker || showsNavigatorBar ? 0 : 6)
                 }
             }
         }
@@ -354,18 +359,6 @@ struct VaultSidebar: View {
 
     private var showsPanelPicker: Bool {
         workspace.store != nil && availablePanels.count + workspace.communityPlugins.sidebarViews.count > 1
-    }
-
-    /// Whether the graph's button and New are in the row of the panels rather than in the sidebar's bar: on the iPad,
-    /// whose sidebar's bar has room for one control on its right, •••, and folded New and the graph into it, two taps
-    /// away (2026-12-04: "new file to create should not be that difficult behind the 3 dots"). A window as narrow as a
-    /// phone keeps them in its bar, the Mac in its toolbar.
-    private var showsButtonsBesidePanels: Bool {
-        #if canImport(UIKit)
-        workspace.store != nil && !isWindowCompact
-        #else
-        false
-        #endif
     }
 
     /// On the Mac the shown panel's options (•••) are in the row of the panels (`SidebarPanelOptionsMenu`).
@@ -426,20 +419,31 @@ struct VaultSidebar: View {
     private var offersSelect: Bool { showsFileStatusBars && !isPhoneList }
     /// The bar's trailing buttons beside the vault's name: Graph View when it is in the bar, New on a narrow iPad, and •••.
     private var phoneBarTrailingButtonCount: Int {
-        workspace.store == nil ? 0 : 1 + (isPhoneList || showsButtonsBesidePanels ? 0 : 1)
-            + (workspace.preferences.isEnabled(.graph) && !showsGraphButtonBesidePanels ? 1 : 0)
+        workspace.store == nil ? 0 : 1 + (isPhoneList ? 0 : 1) + (workspace.preferences.isEnabled(.graph) ? 1 : 0)
     }
     /// An iPhone's list, with its search field and New Note at the bottom (`FileListPhoneBottomBar`); not an iPad window
     /// as narrow as a phone.
     private var isPhoneList: Bool { isCompactWidth && PencilToolbarStyle.isPhone }
+    /// Where the sidebar's bar puts Graph View, New and •••: at its start on the iPad, in line with the search field under it
+    /// and away from Hide Sidebar at its end (2026-12-15: at the end, the capsule left the bar's start empty, "like there's a
+    /// bubble that you just want to put something there"); at the end on a phone, after the vault's name, and on the Mac.
+    private var sidebarButtonsPlacement: ToolbarItemPlacement {
+        #if canImport(UIKit)
+        isPhoneList ? .primaryAction : .topBarLeading
+        #else
+        .primaryAction
+        #endif
+    }
+    /// Settings beside the vault's name at the bottom of the iPad's sidebar; the Mac's is in the app menu, the phone's in its bar.
+    private var settingsBesideVaultName: (() -> Void)? {
+        #if canImport(UIKit)
+        vaultSwitcherPlace.holdsSettings ? { showsSettings = true } : nil
+        #else
+        nil
+        #endif
+    }
     /// The phone's bar title, or the bottom of the sidebar.
     private var vaultSwitcherPlace: VaultSwitcherPlace { .of(isCompactWidth: isCompactWidth, isPhone: PencilToolbarStyle.isPhone) }
-
-    /// Whether the graph's button is in the row of the panels (`showsButtonsBesidePanels`); beside Settings, it cut the
-    /// vault's name, which switches vaults, to its first letters. The Mac's bar and the phone's have room beside New.
-    private var showsGraphButtonBesidePanels: Bool {
-        showsButtonsBesidePanels && workspace.preferences.isEnabled(.graph)
-    }
 
     /// Whether the sidebar's buttons are in the window's toolbar. A hidden sidebar keeps its part of the Mac's toolbar,
     /// which AppKit squeezes beside the window's buttons and empties into the overflow menu (») however wide the window,

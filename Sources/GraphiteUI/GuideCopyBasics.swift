@@ -6,8 +6,8 @@
  *              formatting, links, embeds, lists, tables, callouts, pictures, properties and tags.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/10/2026
+ * Version: 0.4
+ * Date: 15/12/2026
  */
 
 import Foundation
@@ -31,7 +31,7 @@ enum GuideBasicsCopy {
             GuideStep("To use an Obsidian vault, choose **Open Folder as Vault** and pick its folder, for example iCloud Drive › Obsidian › your " +
                       "vault. Graphite changes nothing until you edit."),
             GuideStep(forPlatform(
-                touch: "To switch vaults, tap the vault's name at the top of the sidebar (on iPhone, the title of the file list) and pick " +
+                touch: "To switch vaults, tap the vault's name at the bottom of the sidebar (on iPhone, the title of the file list) and pick " +
                        "another. **Manage Vaults…** adds or removes vaults.",
                 mac: "To switch vaults, click the vault's name at the bottom of the sidebar and pick another. " +
                      "**Manage Vaults…** adds or removes vaults."))

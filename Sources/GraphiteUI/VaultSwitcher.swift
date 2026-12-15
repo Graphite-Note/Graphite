@@ -6,8 +6,8 @@
  *              Reveal Vault in Finder on the Mac) and the vault manager.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.16
- * Date: 12/12/2026
+ * Version: 0.17
+ * Date: 15/12/2026
  */
 
 import SwiftUI
@@ -24,33 +24,29 @@ struct VaultSwitcherBar: View {
     /// Whether the sidebar shows how far the index has come in a line of its own above this bar (the iPad's, with a thin
     /// progress bar), so that this bar does not say it twice while the scan runs.
     var showsIndexingProgressAbove = false
+    /// Settings at the bar's end, as Obsidian puts its gear beside the vault's name: the iPad's (2026-12-15: Settings alone
+    /// at the top of the sidebar, a bar's width from •••, was the first thing wrong with it). Nil where Settings is elsewhere.
+    var openSettings: (() -> Void)?
     let manageVaults: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Menu {
-                VaultSwitcherMenuItems(workspace: workspace, manageVaults: manageVaults, showsIndexingMessage: false)
-            } label: {
-                HStack(spacing: 8) {
-                    // Concrete colors: a menu label's hierarchical styles would take the tint.
-                    Image(systemName: "books.vertical").foregroundStyle(Color.secondary)
-                    Text(workspace.store == nil ? "Choose a Vault" : workspace.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary).lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Color.secondary)
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            // The label alone, with its ⌃⌄: the Mac drew a button around it with a ▾ of its own, two arrows side by side.
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-            .accessibilityLabel(workspace.store == nil ? "Choose a vault" : "Vault \(workspace.title)")
-            .accessibilityHint("Switches to another vault")
-            if workspace.store != nil && (workspace.isIndexing || !workspace.indexingMessage.isEmpty)
-                && !(showsIndexingProgressAbove && workspace.indexingProgress != nil) {
-                HStack(spacing: 6) {
-                    if workspace.isIndexing { ProgressView().controlSize(.mini) }
-                    Text(workspace.indexingMessage).font(.caption).foregroundStyle(GraphiteChrome.explanatoryText).lineLimit(1)
-                }
-                .padding(.leading, 30)
+            vaultMenu
+            indexingLine
+        }
+        .padding(.trailing, openSettings == nil ? 0 : 36)
+        // Centred on the name and the line under it, a 44-point target laid over the bar so it adds no height to it.
+        .overlay(alignment: .trailing) {
+            if let openSettings {
+                Button("Settings", systemImage: "gearshape", action: openSettings)
+                    .labelStyle(.iconOnly)
+                    .font(.body)
+                    .foregroundStyle(Color.secondary)
+                    .buttonStyle(.borderless)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+                    .padding(.trailing, -12)
+                    .help("Settings")
             }
         }
         .padding(.horizontal, 20).padding(.vertical, 10)
@@ -60,6 +56,36 @@ struct VaultSwitcherBar: View {
         #if canImport(UIKit)
         .overlay(alignment: .top) { Hairline() }
         #endif
+    }
+
+    private var vaultMenu: some View {
+        Menu {
+            VaultSwitcherMenuItems(workspace: workspace, manageVaults: manageVaults, showsIndexingMessage: false)
+        } label: {
+            HStack(spacing: 8) {
+                // Concrete colors: a menu label's hierarchical styles would take the tint.
+                Image(systemName: "books.vertical").foregroundStyle(Color.secondary)
+                Text(workspace.store == nil ? "Choose a Vault" : workspace.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary).lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Color.secondary)
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        // The label alone, with its ⌃⌄: the Mac drew a button around it with a ▾ of its own, two arrows side by side.
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .accessibilityLabel(workspace.store == nil ? "Choose a vault" : "Vault \(workspace.title)")
+        .accessibilityHint("Switches to another vault")
+    }
+
+    @ViewBuilder private var indexingLine: some View {
+        if workspace.store != nil && (workspace.isIndexing || !workspace.indexingMessage.isEmpty)
+            && !(showsIndexingProgressAbove && workspace.indexingProgress != nil) {
+            HStack(spacing: 6) {
+                if workspace.isIndexing { ProgressView().controlSize(.mini) }
+                Text(workspace.indexingMessage).font(.caption).foregroundStyle(GraphiteChrome.explanatoryText).lineLimit(1)
+            }
+            .padding(.leading, 30)
+        }
     }
 }
 

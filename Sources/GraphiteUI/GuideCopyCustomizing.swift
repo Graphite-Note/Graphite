@@ -5,8 +5,8 @@
  * Description: The words of the Guide's Making It Yours section, and which words belong to which topic.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/12/2026
+ * Version: 0.2
+ * Date: 15/12/2026
  */
 
 import Foundation
@@ -18,8 +18,8 @@ enum GuideCustomizingCopy {
     }
 
     private static var openSettings: String {
-        forPlatform(touch: "Open Settings with the gear at the top of the sidebar, or on iPhone in the file list or a note's ••• menu " +
-                           "(⌘, with a keyboard).",
+        forPlatform(touch: "Open Settings with the gear beside the vault's name at the bottom of the sidebar, " +
+                           "or on iPhone in the file list or a note's ••• menu (⌘, with a keyboard).",
                     mac: "Open Settings from the Graphite menu, or press ⌘,.")
     }
 

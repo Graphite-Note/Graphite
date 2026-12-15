@@ -5,8 +5,8 @@
  * Description: Settings laid out like Obsidian's: a list of options and one page per area or plugin.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.45
- * Date: 14/12/2026
+ * Version: 0.46
+ * Date: 15/12/2026
  */
 
 import SwiftUI
@@ -287,7 +287,7 @@ private struct GeneralSettingsPage: View {
             } footer: {
                 Text("A vault is an ordinary folder. Graphite edits its files in place, so Obsidian and other apps see the same notes. "
                     + SettingsDevice.current.text(onPhone: "Switch vaults from the vault's name at the top of the file list.",
-                                                  elsewhere: "Switch vaults from the vault name at the top of the sidebar."))
+                                                  elsewhere: "Switch vaults from the vault name at the bottom of the sidebar."))
                     .formFooterAlignment()
             }
             if workspace.store != nil {

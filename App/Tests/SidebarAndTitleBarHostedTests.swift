@@ -2,13 +2,13 @@
  * File: SidebarAndTitleBarHostedTests.swift
  * -----------------------------------------
  * Layer: Tests
- * Description: The iPad's sidebar and window bar in a real window (Docs/Sidebar-and-title-bar-todo.md): New beside the
- *              panels and no List/Library switch in the sidebar, and the file's name at the same place at the start of the
- *              bar in Reading, Live Preview and Source, in landscape and portrait.
+ * Description: The iPad's sidebar and window bar in a real window (Docs/Sidebar-and-title-bar-todo.md): New in the
+ *              sidebar's bar, Settings beside the vault's name and no List/Library switch in the sidebar, and the file's
+ *              name at the same place at the start of the bar in Reading, Live Preview and Source, in landscape and portrait.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 05/12/2026
+ * Version: 0.3
+ * Date: 15/12/2026
  */
 
 #if os(iOS)
@@ -94,9 +94,9 @@ final class SidebarAndTitleBarHostedTests: SettingsHostedTestCase {
         }
     }
 
-    // MARK: Sections 1 and 2: New beside the panels, no List/Library switch
+    // MARK: Sections 1, 2 and 4: New one tap away in the sidebar's bar, Settings beside the vault, no List/Library switch
 
-    func testTheSidebarShowsNewBesideThePanelsAndNoListOrLibrarySwitch() async throws {
+    func testTheSidebarShowsNewInItsBarSettingsBesideTheVaultAndNoListOrLibrarySwitch() async throws {
         guard !isPhone else { return }
         let workspace = try await openNote("Week 1")
         for (size, situation) in [(Self.landscape, "in landscape"), (Self.portrait, "in portrait")] {
@@ -105,12 +105,19 @@ final class SidebarAndTitleBarHostedTests: SettingsHostedTestCase {
             try await waitUntil("the files are listed", timeoutSeconds: 15) {
                 self.find(in: controller) { object in object.accessibilityLabel == "Week 1" } != nil
             }
-            let barViews = Set(navigationBarViews(in: controller.view).map(ObjectIdentifier.init))
-            let new = try await element(in: controller, "New beside the panels") { object in
-                guard object.accessibilityLabel == "New", object.accessibilityTraits.contains(.button) else { return false }
-                // Not the bar's own button: the one in the sidebar's row under the bar.
-                return (object as? UIView).map { view in !barViews.contains(ObjectIdentifier(view)) } ?? true
+            // Section 4 (2026-12-15): New, the graph and ••• share the sidebar's bar, which kept them out of a menu.
+            let new = try await element(in: controller, "New in the sidebar's bar") { object in
+                object.accessibilityLabel == "New" && object.accessibilityTraits.contains(.button)
             }
+            let vaultName = try await element(in: controller, "the vault's name at the bottom of the sidebar") { object in
+                object.accessibilityLabel?.hasPrefix("Vault ") == true
+            }
+            let settings = try await element(in: controller, "Settings beside the vault's name") { object in
+                object.accessibilityLabel == "Settings" && object.accessibilityTraits.contains(.button)
+            }
+            XCTAssertEqual(settings.accessibilityFrame.midY, vaultName.accessibilityFrame.midY, accuracy: 12,
+                           "Settings is on the vault's row at the bottom of the sidebar \(situation), not at its top.")
+            XCTAssertLessThan(new.accessibilityFrame.midY, vaultName.accessibilityFrame.minY, "New is at the top of the sidebar \(situation).")
             XCTAssertTrue(window?.bounds.intersects(new.accessibilityFrame) ?? false, "New is on the screen \(situation).")
             XCTAssertGreaterThanOrEqual(new.accessibilityFrame.height, 28, "New is a button that can be hit \(situation).")
             // The switch's two segments were the buttons List and Library; the tab bar's house button is named Library too.

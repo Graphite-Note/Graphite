@@ -5,8 +5,8 @@
  * Description: The welcome tour's words, page by page.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 21/11/2026
+ * Version: 0.8
+ * Date: 15/12/2026
  */
 
 import Foundation
@@ -34,10 +34,10 @@ enum WelcomeTourCopy {
         points: [
             WelcomeTourPoint(systemImage: "folder.badge.plus", title: .words("Create or open a vault"),
                              detail: "Start a new vault, or open any folder, such as your Obsidian vault in iCloud Drive. " +
-                                     "Switch vaults from the vault name at the top of the sidebar."),
+                                     "Switch vaults from the vault name at the bottom of the sidebar (on iPhone, the title of the file list)."),
             WelcomeTourPoint(systemImage: "square.grid.2x2", title: .words("List or Library"),
                              detail: "See files as a list, as in Obsidian, or as a library of folders and page thumbnails, as in Files. " +
-                                     "Switch with the two buttons at the top of the sidebar, or in Settings › Appearance › Files."),
+                                     "Choose one in Settings › Appearance › Files."),
             WelcomeTourPoint(systemImage: "plus", title: .words("Make something new"), detail: newItemDetail)
         ],
         pointLayout: .list,

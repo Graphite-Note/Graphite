@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-15 16:00
+
+- Changed [iPad]: Settings is the gear beside the vault's name at the bottom of the sidebar, and Graph View, New and ••• share one group at the top.
+- Changed [iPad]: The sidebar's tabs span its width, and the search field, the tabs and the filter line up with even spacing.
+
 ### 2026-12-15 14:40
 
 - Fixed [iPad]: A palm or hand resting on the page while Apple Pencil writes no longer undoes what was written.

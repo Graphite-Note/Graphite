@@ -7,8 +7,8 @@
  *              vault switcher is on each device.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 14/12/2026
+ * Version: 0.6
+ * Date: 15/12/2026
  */
 
 import SwiftUI
@@ -170,6 +170,27 @@ final class PhoneWelcomeAndHomeTests: XCTestCase {
         XCTAssertEqual(VaultSwitcherPlace.of(isCompactWidth: false, isPhone: false), .bottomOfTheSidebar, "A wide iPad sidebar, and the Mac.")
         XCTAssertEqual(VaultSwitcherPlace.of(isCompactWidth: true, isPhone: true), .titleOfTheBar, "A phone's file list.")
         XCTAssertEqual(VaultSwitcherPlace.of(isCompactWidth: false, isPhone: true), .bottomOfTheSidebar, "A phone as wide as a sidebar.")
+    }
+
+    // Reported 2026-12-15 from an iPad in portrait: Settings stood alone at the top of the sidebar, a bar's width from •••.
+    // The iPad has it beside the vault's name at the bottom of the sidebar; a phone's list keeps it in its bar.
+    func testSettingsIsBesideTheVaultsNameWhereTheVaultsBarIsAtTheBottomOfTheSidebar() {
+        XCTAssertTrue(VaultSwitcherPlace.of(isCompactWidth: true, isPhone: false).holdsSettings, "A narrow iPad sidebar.")
+        XCTAssertTrue(VaultSwitcherPlace.of(isCompactWidth: false, isPhone: false).holdsSettings, "A wide iPad sidebar.")
+        XCTAssertFalse(VaultSwitcherPlace.of(isCompactWidth: true, isPhone: true).holdsSettings, "A phone's list has Settings in its bar.")
+    }
+
+    func testSettingsBesideTheVaultsNameAddsNoHeightToTheVaultsBar() {
+        let workspace = WorkspaceModel()
+        func height(openSettings: (() -> Void)?) -> CGFloat {
+            let renderer = ImageRenderer(content: VaultSwitcherBar(workspace: workspace, openSettings: openSettings, manageVaults: {})
+                .frame(width: 320))
+            renderer.proposedSize = .unspecified
+            return renderer.cgImage.map { image in CGFloat(image.height) / renderer.scale } ?? 0
+        }
+        let withoutSettings = height(openSettings: nil)
+        XCTAssertGreaterThan(withoutSettings, 20, "The bar draws the vault's name.")
+        XCTAssertEqual(height(openSettings: {}), withoutSettings, accuracy: 0.5, "The gear's 44-point target does not make the bar taller.")
     }
 
     func testALongNameIsShortenedToTheRoomItIsGivenAndAShortOneKeepsItsWidth() {

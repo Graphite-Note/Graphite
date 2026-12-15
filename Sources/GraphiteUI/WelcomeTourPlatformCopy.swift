@@ -1,3 +1,15 @@
+/**
+ * File: WelcomeTourPlatformCopy.swift
+ * -----------------------------------
+ * Layer: UI
+ * Description: The words of the welcome tour that differ between the iPad, the iPhone and the Mac, or that several of its
+ *              pages share.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 15/12/2026
+ */
+
 import Foundation
 
 /// The parts of the welcome tour's words that differ between iPad and iPhone and the Mac,
@@ -88,7 +100,7 @@ extension WelcomeTourCopy {
         #if os(macOS)
         "Open Settings from the Graphite menu, or with ⌘,. As in Obsidian, every feature is a core plugin you can switch off."
         #else
-        "Settings is the gear at the top of the sidebar, or ⌘, with a keyboard. As in Obsidian, every feature is a core plugin you can switch off."
+        "Settings is the gear beside the vault's name in the sidebar (on iPhone, in the file list), or ⌘, with a keyboard. As in Obsidian, every feature is a core plugin you can switch off."
         #endif
     }
 

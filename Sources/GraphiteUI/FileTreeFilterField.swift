@@ -6,8 +6,8 @@
  *              of a name highlighted in a row.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/11/2026
+ * Version: 0.2
+ * Date: 15/12/2026
  */
 
 import SwiftUI
@@ -53,14 +53,28 @@ struct FileTreeFilterField: View {
             }
         }
         .interfaceFont(.body)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+        .filterFieldBackground()
         // A command asked for the field before it showed (the Files panel was not chosen), or while it shows.
         .onChange(of: filter.focusRequest, initial: true) {
             if filter.takePendingFocus() { isFocused = true }
         }
         .onChange(of: isFocused) { filter.isFieldFocused = isFocused }
+    }
+}
+
+private extension View {
+    /// The Mac's rounded field, and on the iPad a capsule as tall as the panels' tabs above it, so the sidebar's rows read
+    /// as one set (2026-12-15).
+    func filterFieldBackground() -> some View {
+        #if os(macOS)
+        padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+        #else
+        padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(.quaternary.opacity(0.6), in: Capsule())
+        #endif
     }
 }
 

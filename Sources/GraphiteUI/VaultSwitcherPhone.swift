@@ -7,8 +7,8 @@
  *              welcome screen's words on where vaults live.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 14/12/2026
+ * Version: 0.7
+ * Date: 15/12/2026
  */
 
 import Foundation
@@ -90,6 +90,10 @@ enum VaultSwitcherPlace: Equatable {
     static func of(isCompactWidth: Bool, isPhone: Bool) -> VaultSwitcherPlace {
         isCompactWidth && isPhone ? .titleOfTheBar : .bottomOfTheSidebar
     }
+
+    /// Whether Settings is the gear at the end of the vault's bar on the iPhone and the iPad: where that bar is at the bottom
+    /// of the sidebar. A phone's list has Settings before the vault's name in its bar; the Mac's is in the app menu.
+    var holdsSettings: Bool { self == .bottomOfTheSidebar }
 }
 
 #if canImport(UIKit)
