@@ -4,6 +4,8 @@
 
 ### 2026-12-15 16:00
 
+- Added [Mac, iPad]: A note or PDF can be open on both sides of a split, each side at its own page, with one shared document and one undo history.
+- Fixed: Monoline ink on a PDF can be undone after switching tabs and back.
 - Changed [iPad]: Settings is the gear beside the vault's name at the bottom of the sidebar, and Graph View, New and ••• share one group at the top.
 - Changed [iPad]: The sidebar's tabs span its width, and the search field, the tabs and the filter line up with even spacing.
 
