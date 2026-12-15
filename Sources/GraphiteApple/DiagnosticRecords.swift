@@ -61,10 +61,15 @@ public enum DiagnosticRecords {
         writeQueue.sync {}
     }
 
-    private static func removeOldestFiles(in folder: URL) {
-        let keys: [URLResourceKey] = [.contentModificationDateKey]
-        guard let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys),
-              files.count > maximumFileCount else { return }
+    /// Folders in it, such as the responsiveness recorder's (`ResponsivenessLog`), keep their
+    /// own limits and are left alone.
+    static func removeOldestFiles(in folder: URL) {
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .isDirectoryKey]
+        guard let entries = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys) else { return }
+        let files = entries.filter { entry in
+            (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true // unreadable: taken for a file, as before
+        }
+        guard files.count > maximumFileCount else { return }
         let oldestFirst = files.sorted { leftFile, rightFile in
             let leftDate = (try? leftFile.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
             let rightDate = (try? rightFile.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
@@ -92,6 +97,8 @@ public enum DiagnosticRecords {
 /// lock and holds plain strings only.
 public enum DiagnosticContext {
     public static let maximumEventCount = 30
+    /// The key of the kind of file the front tab shows, such as `a .pdf file`.
+    public static let shownFileKey = "shownFile"
 
     private struct State {
         var values: [String: String] = [:]
@@ -112,6 +119,16 @@ public enum DiagnosticContext {
             state.recentEvents.append(line)
             if state.recentEvents.count > maximumEventCount { state.recentEvents.removeFirst(state.recentEvents.count - maximumEventCount) }
         }
+    }
+
+    /// A value set with `set(_:for:)`, such as the kind of file shown.
+    public static func value(for key: String) -> String? {
+        state.withLock { state in state.values[key] }
+    }
+
+    /// The values and the recent events, typed.
+    public static func contents() -> (values: [String: String], recentEvents: [String]) {
+        state.withLock { state in (state.values, state.recentEvents) }
     }
 
     public static func snapshot() -> [String: Any] {

@@ -50,6 +50,7 @@ public struct GraphiteMacScenes: Scene {
             .commands {
                 GraphiteCommands(keyboardShortcutsOutsideFocus: settingsWorkspace.keyboardShortcuts)
                 GuideCommands()
+                ResponsivenessCommands()
             }
         // The Guide in a window of its own, beside the notes it explains.
         Window("Graphite Guide", id: GraphiteMacScenes.guideWindowIdentifier) {

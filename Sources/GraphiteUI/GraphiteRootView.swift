@@ -325,10 +325,8 @@ struct GraphiteRootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in isKeyboardShown = false }
         #endif
         .onOpenURL { url in
-            #if canImport(UIKit)
-            // A request to write down what the PDFs' touches reach, not a link to a note.
-            if PDFTouchCapture.handle(url) { return }
-            #endif
+            // A request to the developer's diagnostics, not a link to a note.
+            if Self.handlesDiagnosticLink(url) { return }
             if isVaultRestored { Task { await workspace.handle(url) } } else { pendingLinks.append(url) }
         }
         // The scene keeps the window's tabs, for its own restoration after a relaunch.
@@ -948,8 +946,21 @@ struct GraphiteRootView: View {
 
     /// A file opened from the list, a link or a search shows on a phone at once; a rename, a move or a deletion that
     /// changes the selection leaves the file list in front.
+    /// Links for the developer's diagnostics: the freeze recorder (`ResponsivenessLink`) and,
+    /// on the iPad, a request to write down what the PDFs' touches reach (`PDFTouchCapture`).
+    private static func handlesDiagnosticLink(_ url: URL) -> Bool {
+        if ResponsivenessLink.handle(url) { return true }
+        #if canImport(UIKit)
+        return PDFTouchCapture.handle(url)
+        #else
+        return false
+        #endif
+    }
+
     private func selectionChanged(to selection: VaultPath?) {
         let followsFileManagement = workspace.takeSelectionChangeFromFileManagement()
+        // The kind of file only, for the freeze records (`ResponsivenessRecorder`): names stay private.
+        DiagnosticContext.set(selection.map { path in "a .\(path.fileExtension) file" } ?? "no file", for: DiagnosticContext.shownFileKey)
         if selection != nil, !followsFileManagement { showDocumentColumn() }
         if selection == nil, !isRestoringVault { showFileListWhenNothingIsOpen() }
         #if os(iOS)

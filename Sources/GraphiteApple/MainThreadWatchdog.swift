@@ -3,10 +3,6 @@ import os
 #if canImport(MetricKit)
 import MetricKit
 #endif
-#if canImport(Darwin)
-import Darwin
-import MachO
-#endif
 
 /// Saves the system's hang and crash diagnostics in `DiagnosticRecords.folder`. iOS delivers
 /// them on a later launch, at most once a day, each as one payload; every payload becomes
@@ -74,11 +70,10 @@ public final class MainThreadWatchdog: @unchecked Sendable {
     private var timer: DispatchSourceTimer?
     #if canImport(Darwin)
     private var mainThreadPort: thread_act_t = 0
-    private var mainStackLowestAddress: UInt = 0
-    private var mainStackHighestAddress: UInt = 0
-    /// Filled while the main thread is suspended, when nothing may be allocated.
-    private let frameBuffer = UnsafeMutablePointer<UInt>.allocate(capacity: MainThreadWatchdog.maximumFrameCount)
+    private var mainStack: ThreadStackBounds?
     #endif
+    /// Used only on `queue`.
+    private let stackReader = ThreadStackReader(capacity: MainThreadWatchdog.maximumFrameCount)
 
     /// Starts watching. Call on the main thread.
     public func start() {
@@ -92,9 +87,7 @@ public final class MainThreadWatchdog: @unchecked Sendable {
         guard shouldStart else { return }
         #if canImport(Darwin)
         mainThreadPort = mach_thread_self()
-        let mainThread = pthread_self()
-        mainStackHighestAddress = UInt(bitPattern: pthread_get_stackaddr_np(mainThread))
-        mainStackLowestAddress = mainStackHighestAddress - UInt(pthread_get_stacksize_np(mainThread))
+        mainStack = ThreadStackBounds(posixThread: pthread_self())
         #endif
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + Self.pingIntervalSeconds, repeating: Self.pingIntervalSeconds, leeway: .milliseconds(100))
@@ -146,8 +139,8 @@ public final class MainThreadWatchdog: @unchecked Sendable {
         ]
         let frames = mainThreadReturnAddresses()
         if !frames.isEmpty {
-            fields["mainThreadFrames"] = frames.map(Self.describe)
-            fields["images"] = Self.imagesDescription(of: frames)
+            fields["mainThreadFrames"] = frames.map(ThreadFrameNames.describe)
+            fields["images"] = ThreadFrameNames.imagesDescription(of: frames)
         }
         DiagnosticRecords.write(kind: "MainThreadStall", fields: fields)
     }
@@ -157,88 +150,12 @@ public final class MainThreadWatchdog: @unchecked Sendable {
     /// The main thread's program counter, link register and the return addresses of its
     /// frame records, read while it is suspended. Empty where this cannot be done.
     private func mainThreadReturnAddresses() -> [UInt] {
-        #if canImport(Darwin) && arch(arm64)
-        guard mainThreadPort != 0, thread_suspend(mainThreadPort) == KERN_SUCCESS else { return [] }
-        // Nothing between suspending and resuming may allocate or take a lock the main
-        // thread could hold: the frames go into a buffer allocated beforehand.
-        var count = 0
-        var threadState = arm_thread_state64_t()
-        var stateCount = mach_msg_type_number_t(MemoryLayout<arm_thread_state64_t>.size / MemoryLayout<natural_t>.size)
-        let result = withUnsafeMutablePointer(to: &threadState) { statePointer in
-            statePointer.withMemoryRebound(to: natural_t.self, capacity: Int(stateCount)) { rawState in
-                thread_get_state(mainThreadPort, ARM_THREAD_STATE64, rawState, &stateCount)
-            }
-        }
-        if result == KERN_SUCCESS {
-            frameBuffer[count] = Self.strippedCodeAddress(UInt(threadState.__pc)); count += 1
-            frameBuffer[count] = Self.strippedCodeAddress(UInt(threadState.__lr)); count += 1
-            var framePointer = UInt(threadState.__fp)
-            while count < Self.maximumFrameCount, framePointer % 8 == 0,
-                  framePointer >= mainStackLowestAddress, framePointer + 16 <= mainStackHighestAddress,
-                  let record = UnsafePointer<UInt>(bitPattern: framePointer) {
-                let returnAddress = Self.strippedCodeAddress(record[1])
-                guard returnAddress != 0 else { break }
-                frameBuffer[count] = returnAddress; count += 1
-                let callerFramePointer = record[0]
-                // Frames go up the stack: a caller's record is above its callee's.
-                guard callerFramePointer > framePointer else { break }
-                framePointer = callerFramePointer
-            }
-        }
-        thread_resume(mainThreadPort)
-        return Array(UnsafeBufferPointer(start: frameBuffer, count: count))
+        #if canImport(Darwin)
+        guard mainThreadPort != 0 else { return [] }
+        return stackReader.returnAddresses(of: mainThreadPort, stack: mainStack)
         #else
         return []
         #endif
-    }
-
-    /// Return addresses saved by system code can carry a pointer authentication code above
-    /// the address bits; code in this process sits well below 2^39.
-    private static func strippedCodeAddress(_ address: UInt) -> UInt {
-        address & 0x0000_007F_FFFF_FFFF
-    }
-
-    /// `image + offset (symbol)` for an address, with the nearest exported symbol, which for
-    /// Graphite's own code is often far off: symbolicate with `atos` and the `images` list.
-    private static func describe(_ address: UInt) -> String {
-        var information = Dl_info()
-        guard dladdr(UnsafeRawPointer(bitPattern: address), &information) != 0, let imagePath = information.dli_fname else {
-            return String(format: "0x%lx", address)
-        }
-        let imageName = (String(cString: imagePath) as NSString).lastPathComponent
-        let offset = address - UInt(bitPattern: information.dli_fbase)
-        let symbol = information.dli_sname.map { String(cString: $0) } ?? "?"
-        return String(format: "0x%lx %@ + 0x%lx (%@)", address, imageName, offset, symbol)
-    }
-
-    /// The images the addresses are in: their load address and UUID, for `atos -l`.
-    private static func imagesDescription(of addresses: [UInt]) -> [[String: String]] {
-        var seenBases = Set<UInt>()
-        var images: [[String: String]] = []
-        for address in addresses {
-            var information = Dl_info()
-            guard dladdr(UnsafeRawPointer(bitPattern: address), &information) != 0, let base = information.dli_fbase,
-                  let imagePath = information.dli_fname, seenBases.insert(UInt(bitPattern: base)).inserted else { continue }
-            images.append(["name": (String(cString: imagePath) as NSString).lastPathComponent,
-                           "loadAddress": String(format: "0x%lx", UInt(bitPattern: base)),
-                           "uuid": imageUUID(at: base) ?? "?"])
-        }
-        return images
-    }
-
-    private static func imageUUID(at base: UnsafeMutableRawPointer) -> String? {
-        let header = base.assumingMemoryBound(to: mach_header_64.self)
-        guard header.pointee.magic == MH_MAGIC_64 else { return nil }
-        var command = UnsafeRawPointer(base).advanced(by: MemoryLayout<mach_header_64>.size)
-        for _ in 0..<header.pointee.ncmds {
-            let loadCommand = command.assumingMemoryBound(to: load_command.self).pointee
-            if loadCommand.cmd == LC_UUID {
-                let uuid = command.assumingMemoryBound(to: uuid_command.self).pointee.uuid
-                return UUID(uuid: uuid).uuidString
-            }
-            command = command.advanced(by: Int(loadCommand.cmdsize))
-        }
-        return nil
     }
 
     /// Whether a debugger is attached, which stops the main thread at breakpoints.

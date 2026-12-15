@@ -16,6 +16,7 @@ Sources/GraphiteApple/CameraCaptureSource.swift        CameraCaptureSource      
 Sources/GraphiteApple/FolderAccess.swift               VaultMonitor             # mutex around the state, immutable callbacks
 Sources/GraphiteApple/MainThreadWatchdog.swift         MetricKitDiagnostics     # no state
 Sources/GraphiteApple/MainThreadWatchdog.swift         MainThreadWatchdog       # lock around the state, set-once fields
+Sources/GraphiteApple/ResponsivenessRecorder.swift     ResponsivenessRecorder   # lock around the pass state; observers on the main thread; the rest on its one queue
 Sources/GraphiteApple/PDFAnnotationDrawingDelegate.swift PDFAnnotationDrawingDelegate # no state
 Sources/GraphiteApple/PDFAnnotationDrawingDelegate.swift PDFWrittenDocumentDelegate # no state
 Sources/GraphiteApple/PDFTextBoxLayout.swift            PDFTextBoxLayout # immutable Core Foundation objects and values

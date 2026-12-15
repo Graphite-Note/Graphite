@@ -45,6 +45,7 @@ struct GraphiteApp: App {
             // (reported 2026-10-13). iPadOS sizes the window itself.
             .commands {
                 GraphiteCommands()
+                ResponsivenessCommands()
             }
             // Read Aloud voices download in a background session that can finish while
             // Graphite is closed; iOS then wakes it to receive the files.

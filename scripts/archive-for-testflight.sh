@@ -8,11 +8,12 @@
 # Xcode must be signed in to the Apple account of team JDP856P5D5 (Xcode > Settings > Accounts).
 #
 # After archiving it checks the app against scripts/app-size-budget.json and stops before the upload if it grew.
+# It keeps the build's dSYMs in ~/Library/Developer/Xcode/Archives/Graphite dSYMs, for the freeze records.
 #
 # Usage: scripts/archive-for-testflight.sh <build folder outside iCloud> [--macos] [--archive-only] [--allow-size-growth]
 #   for example: scripts/archive-for-testflight.sh /tmp/graphite-testflight --macos
 set -euo pipefail
-if [ $# -lt 1 ]; then sed -n '2,13p' "$0"; exit 2; fi
+if [ $# -lt 1 ]; then sed -n '2,14p' "$0"; exit 2; fi
 build_folder=$1
 shift
 platform=iOS
@@ -23,7 +24,7 @@ for option in "$@"; do
     --macos) platform=macOS ;;
     --archive-only) archive_only=yes ;;
     --allow-size-growth) allow_size_growth=yes ;;
-    *) echo "Unknown option $option" >&2; sed -n '2,13p' "$0"; exit 2 ;;
+    *) echo "Unknown option $option" >&2; sed -n '2,14p' "$0"; exit 2 ;;
   esac
 done
 repository_root=$(cd "$(dirname "$0")/.." && pwd)
@@ -48,6 +49,17 @@ xcodebuild archive -project "$repository_root/Graphite.xcodeproj" -scheme Graphi
   -destination "generic/platform=$platform" -archivePath "$archive_path" -derivedDataPath "$build_folder/derived" \
   -allowProvisioningUpdates -skipPackagePluginValidation -skipMacroValidation \
   CURRENT_PROJECT_VERSION="$build_number"
+
+# The build's dSYMs name Graphite's own frames in the freeze records (scripts/responsiveness-report.py), as the app
+# itself is stripped. They go to Xcode's archives folder, outside the build folder, which is often a scratch folder;
+# the newest dsym_keep_count builds of each platform stay.
+dsym_root="$HOME/Library/Developer/Xcode/Archives/Graphite dSYMs"
+dsym_keep_count=10
+if [ -d "$archive_path/dSYMs" ]; then
+  mkdir -p "$dsym_root/$platform-$build_number"
+  cp -R "$archive_path/dSYMs/." "$dsym_root/$platform-$build_number/"
+  ls -dt "$dsym_root/$platform-"* | tail -n +$((dsym_keep_count + 1)) | while read -r old_build; do rm -rf "$old_build"; done
+fi
 
 # Graphite stays a small core: a build that grew past its budget is not uploaded by accident.
 if ! python3 "$repository_root/scripts/app-size-budget.py" "$archive_path"; then
