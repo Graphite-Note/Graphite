@@ -8,8 +8,8 @@
  *              phone's layout in a compact width and the name written as the author of what is added to a PDF.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 04/12/2026
+ * Version: 0.8
+ * Date: 15/12/2026
  */
 
 #if os(iOS)
@@ -275,11 +275,18 @@ final class SettingsPagesHostedTests: SettingsHostedTestCase {
         if isPhone {
             _ = try await element(in: controller, "the Paper section") { $0.accessibilityLabel == "Paper" }
             try await scrollToEnd(in: controller)
-            for pencilOnly in ["Palm Rejection", "Hold to Make a Shape", "Pencil Tools", "Highlighter Ignores Tilt", "Tap with Two Fingers to Undo"] {
+            for pencilOnly in ["Palm Rejection", "Hold to Make a Shape", "Pencil Tools", "Highlighter Ignores Tilt", "Tap with Two Fingers to Undo",
+                                "Double-Tap with Three Fingers to Undo"] {
                 XCTAssertNil(find(in: controller) { object in self.texts(of: object).contains(pencilOnly) }, "\(pencilOnly) has no effect on a phone.")
             }
         } else {
             _ = try await elementScrolling(in: controller, "Palm Rejection") { object in self.texts(of: object).contains("Palm Rejection") }
+            // HUNT-422: the iPadOS gestures have their switch beside the two-finger one.
+            for undoSwitch in ["Tap with Two Fingers to Undo", "Double-Tap with Three Fingers to Undo"] {
+                _ = try await elementScrolling(in: controller, undoSwitch) { object in self.texts(of: object).contains(undoSwitch) }
+            }
+            try await scrollToEnd(in: controller)
+            attachWhatIsOnScreen(in: controller, named: "the undo switches")
         }
     }
 

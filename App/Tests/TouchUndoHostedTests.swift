@@ -9,8 +9,8 @@
  *              from the first responder reaches its history.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 15/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -34,6 +34,7 @@ final class TouchUndoHostedTests: XCTestCase {
         XCTAssertEqual(UIDevice.current.userInterfaceIdiom, .pad, "Undo by touch is the iPad's; the hosted suite runs on an iPad.")
         preferences = UserDefaults(suiteName: "TouchUndoHostedTests-\(UUID().uuidString)")
         PencilActivity.forgetPencil()
+        try await waitUntilThePencilIsAway()
     }
 
     override func tearDown() async throws {
@@ -90,6 +91,7 @@ final class TouchUndoHostedTests: XCTestCase {
         await tap(fingers: 2, around: middle, in: window)
         assertStillDrawn(page, session, "A two-finger tap while the Pencil is down does not undo.")
         liftPencil(pencil)
+        try await waitUntilThePencilIsAway()
 
         // Turned off in Settings.
         preferences.set(false, forKey: TouchUndoPreference.key)
@@ -98,6 +100,34 @@ final class TouchUndoHostedTests: XCTestCase {
 
         // And on again, the same tap undoes.
         preferences.set(true, forKey: TouchUndoPreference.key)
+        await tap(fingers: 2, around: middle, in: window)
+        try await waitUntil("the stroke is undone") { self.inkCount(on: page) == 0 }
+    }
+
+    /// HUNT-422: a palm landing between two strokes, the Pencil just lifted, tapped with two fingers and undid the
+    /// writing. With palm rejection on, fingers then are the writing hand, as they are for the page's scrolling.
+    func testOnAPDFAPalmLandingJustAfterAStrokeDoesNotUndo() async throws {
+        let restorePalmRejection = HostedDevicePreferences.set(true, forKey: PalmRejectionPreference.key)
+        defer { restorePalmRejection() }
+        let (session, pdfView, page) = try await pdfWithOneStroke()
+        let window = try XCTUnwrap(pdfView.window)
+        let middle = visibleMiddle(of: pdfView)
+        try await waitUntilStill(try XCTUnwrap(touchUndoTaps(on: pdfView)))
+
+        // The Pencil lifts from a stroke, and the hand lands and lifts at once.
+        let pencilFollower = PencilActivityRecognizer(target: nil, action: nil)
+        let pencil = StandInTouch(type: .pencil, phase: .began, timestamp: PencilActivity.now)
+        pencilFollower.touchesBegan([pencil], with: UIEvent())
+        pencil.standInPhase = .ended
+        pencil.standInTimestamp = PencilActivity.now
+        pencilFollower.touchesEnded([pencil], with: UIEvent())
+        XCTAssertFalse(PencilActivity.isPencilTouching(at: PencilActivity.now), "The Pencil is off the page.")
+        await tap(fingers: 2, around: middle, in: window)
+        assertStillDrawn(page, session, "A palm landing just after a stroke does not undo.")
+
+        // The Pencil put away, the other hand's two fingers undo.
+        PencilActivity.forgetPencil()
+        try await waitUntilThePencilIsAway()
         await tap(fingers: 2, around: middle, in: window)
         try await waitUntil("the stroke is undone") { self.inkCount(on: page) == 0 }
     }
@@ -322,6 +352,11 @@ final class TouchUndoHostedTests: XCTestCase {
     /// landing are taken to stop it, so the next touches are judged on their own.
     private func waitUntilStill(_ recognizer: TouchUndoTapRecognizer) async throws {
         try await waitUntil("the page is still") { !recognizer.isPageMoving() }
+    }
+
+    /// Until palm rejection's moment after the Pencil left is over: fingers landing before are the writing hand.
+    private func waitUntilThePencilIsAway() async throws {
+        try await waitUntil("the Pencil is away") { !PencilActivity.isActive(at: PencilActivity.now) }
     }
 
     /// Apple Pencil on the screen, as `PencilActivity` hears of it.

@@ -3,12 +3,13 @@
  * -------------------------
  * Layer: UI
  * Description: Undo by touch on the iPad's PDFs, notebooks and drawings: a two-finger tap undoes and a three-finger tap
- *              redoes. What counts as such a tap (fingers, movement, time, the Pencil, a moving page), the wait that
- *              leaves iPadOS's own three-finger double tap to the system, and the setting that turns it off.
+ *              redoes. What counts as such a tap (fingers, movement, time, the hand writing with the Pencil, a moving
+ *              page), the wait that leaves iPadOS's own three-finger double tap to the system, and the setting that turns
+ *              it off.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/12/2026
+ * Version: 0.2
+ * Date: 15/12/2026
  */
 
 import Foundation
@@ -41,15 +42,16 @@ struct FingerTapObservation: Equatable {
     var spreadChange: CGFloat
     /// From the first finger landing to the last lifting, in seconds.
     var durationSeconds: TimeInterval
-    /// Whether Apple Pencil was on the screen at any moment the fingers were checked.
-    var pencilWasTouching: Bool
+    /// Whether the fingers were taken for the hand writing with Apple Pencil at any moment they were checked
+    /// (`TouchUndoTapRule.isWritingHand`).
+    var wasWritingHand: Bool
     /// Whether the page was scrolling, gliding or zooming when the first finger landed: the
     /// fingers stopped it rather than tapped.
     var pageWasMoving: Bool
 }
 
 /// When fingers tapping a page undo or redo. A tap is short and still: a two-finger scroll or
-/// a pinch that ends quickly moves its fingers, and a hand holding the Pencil down is writing.
+/// a pinch that ends quickly moves its fingers, and the hand holding the Pencil is writing.
 enum TouchUndoTapRule {
     /// How far a finger may drift and still tap, in points, as UIKit allows a tap.
     static let maximumFingerMovement: CGFloat = 10
@@ -59,9 +61,17 @@ enum TouchUndoTapRule {
     /// The longest a tap lasts, in seconds, from the first finger down to the last up.
     static let maximumDurationSeconds: TimeInterval = 0.3
 
+    /// Whether fingers on a page are the hand writing with Apple Pencil, never a tap: the Pencil is on the screen, or,
+    /// with palm rejection on, it hovers over the screen or has just left it, when palm rejection takes a hand on the
+    /// page for one resting there to write (`PalmRejection.isHandResting`). A palm landing between two strokes tapped
+    /// with two fingers and undid the writing (HUNT-422).
+    static func isWritingHand(isPencilTouching: Bool, isPalmRejectionOn: Bool, isPencilActive: Bool) -> Bool {
+        isPencilTouching || PalmRejection.isHandResting(isPalmRejectionOn: isPalmRejectionOn, isWriting: true, isPencilActive: isPencilActive)
+    }
+
     /// The step a tap asks for, or none when the touches were not a tap.
     static func command(for observation: FingerTapObservation) -> TouchUndoCommand? {
-        guard !observation.pencilWasTouching, !observation.pageWasMoving,
+        guard !observation.wasWritingHand, !observation.pageWasMoving,
               observation.largestFingerMovement <= maximumFingerMovement,
               observation.spreadChange <= maximumSpreadChange,
               observation.durationSeconds <= maximumDurationSeconds else { return nil }
@@ -88,7 +98,7 @@ struct FingerTapTracker<TouchIdentity: Hashable> {
     private var peakFingerCount = 0
     private var startSpread: CGFloat?
     private var largestSpreadChange: CGFloat = 0
-    private var pencilWasTouching = false
+    private var wasWritingHand = false
     private var pageWasMoving = false
 
     /// Fingers on the screen now.
@@ -97,14 +107,14 @@ struct FingerTapTracker<TouchIdentity: Hashable> {
     var hasEnded: Bool { firstLandingSeconds != nil && fingers.isEmpty }
 
     /// A finger landed at a point, in any fixed coordinate space, at a time in seconds.
-    /// `isPencilTouching` and `isPageMoving` are as they are at that moment.
+    /// `isWritingHand` and `isPageMoving` are as they are at that moment.
     mutating func fingerDidLand(_ identity: TouchIdentity, at point: CGPoint, seconds: TimeInterval,
-                                isPencilTouching: Bool, isPageMoving: Bool) {
+                                isWritingHand: Bool, isPageMoving: Bool) {
         if firstLandingSeconds == nil {
             firstLandingSeconds = seconds
             pageWasMoving = isPageMoving
         }
-        pencilWasTouching = pencilWasTouching || isPencilTouching
+        wasWritingHand = wasWritingHand || isWritingHand
         fingers[identity] = Finger(start: point, location: point)
         peakFingerCount = max(peakFingerCount, fingers.count)
         // The spread is measured from when the most fingers are down.
@@ -119,19 +129,19 @@ struct FingerTapTracker<TouchIdentity: Hashable> {
         }
     }
 
-    /// A finger lifted at a point and time; `isPencilTouching` is as it is then.
-    mutating func fingerDidLift(_ identity: TouchIdentity, at point: CGPoint, seconds: TimeInterval, isPencilTouching: Bool) {
+    /// A finger lifted at a point and time; `isWritingHand` is as it is then.
+    mutating func fingerDidLift(_ identity: TouchIdentity, at point: CGPoint, seconds: TimeInterval, isWritingHand: Bool) {
         fingerDidMove(identity, to: point)
-        pencilWasTouching = pencilWasTouching || isPencilTouching
+        wasWritingHand = wasWritingHand || isWritingHand
         if let finger = fingers.removeValue(forKey: identity) { liftedFingers.append(finger) }
         lastLiftSeconds = seconds
     }
 
     /// Whether the touches so far can still end as a tap: three fingers at most, none gone too
-    /// far, the fingers not pinching, the Pencil not down and the page not moving. A recognizer
+    /// far, the fingers not pinching, not the writing hand and the page not moving. A recognizer
     /// gives up as soon as this is false rather than at the lift.
     var couldStillBeATap: Bool {
-        guard peakFingerCount <= 3, !pencilWasTouching, !pageWasMoving,
+        guard peakFingerCount <= 3, !wasWritingHand, !pageWasMoving,
               largestSpreadChange <= TouchUndoTapRule.maximumSpreadChange else { return false }
         return (Array(fingers.values) + liftedFingers).allSatisfy { finger in
             Self.distance(from: finger.start, to: finger.location) <= TouchUndoTapRule.maximumFingerMovement
@@ -144,7 +154,7 @@ struct FingerTapTracker<TouchIdentity: Hashable> {
         let largestMovement = liftedFingers.map { finger in Self.distance(from: finger.start, to: finger.location) }.max() ?? 0
         return FingerTapObservation(peakFingerCount: peakFingerCount, largestFingerMovement: largestMovement,
                                     spreadChange: largestSpreadChange, durationSeconds: lastLiftSeconds - firstLandingSeconds,
-                                    pencilWasTouching: pencilWasTouching, pageWasMoving: pageWasMoving)
+                                    wasWritingHand: wasWritingHand, pageWasMoving: pageWasMoving)
     }
 
     /// The distance between the two fingers farthest apart, or nil with fewer than two down.

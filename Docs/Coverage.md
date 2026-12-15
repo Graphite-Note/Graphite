@@ -4,6 +4,14 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-15.
 
+## A hand writing with Apple Pencil no longer undoes: 2026-12-15
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-422 (reported from the iPad). Graphite's two-finger tap to undo, and iPadOS's three-finger double tap, swipes and pinches, no longer answer fingers that palm rejection takes for the writing hand: with Palm Rejection on, while Apple Pencil touches, hovers or left the screen within 0.6 s. The note's text view, the PDF view, the drawing canvases, the Pencil's host and the canvas board's responder refuse iPadOS's gestures then through `editingInteractionConfiguration` (`ThreeFingerEditingGestures`); the first responder answers only the setting, as UIKit sends its answer to the system once, as focus changes. Settings › Pencil Drawings › Double-Tap with Three Fingers to Undo (on by default, key `GraphiteThreeFingerEditingGestures`) turns iPadOS's gestures off, beside Tap with Two Fingers to Undo. An other-hand tap while the Pencil hovers or within 0.6 s of a stroke now does nothing.
+
+- **Package tests, passing on the Mac:** `ThreeFingerEditingGesturesTests` (5), `TouchUndoTapsTests`, `PalmRejectionTests`, `PencilPreferenceKeyTests`, `PencilActivityStateTimingTests` and the Settings tests (59).
+- **Hosted tests, passing on 2026-12-15:** `ThreeFingerEditingGesturesHostedTests` (4), `TouchUndoHostedTests` (9, one new: `testOnAPDFAPalmLandingJustAfterAStrokeDoesNotUndo`) and `SettingsPagesHostedTests.testThePencilSectionsAreForTheIPadOnly`, on an iPad Pro 11-inch (M5) simulator, iOS 27.2. The three-finger tests read UIKit's own check (`UIUndoGestureInteraction`), as the simulator makes no three-finger recognizers.
+- **Not checked:** a real palm on a real iPad, and iPadOS's gestures fired by real fingers; Scribble in a note and SwiftUI text fields keep iPadOS's gestures.
+
 ## A code fence is not the text a switch of view keeps still: 2026-12-14
 
 [View-switch-place-todo.md](View-switch-place-todo.md) section 1 (Decisions). `ViewModeSwitchPlaceMacTests.testTextAroundACalloutAndCodeAtTheTopStaysThrough` failed whenever another test of its class ran before it, and passed alone: the earlier test filled the editor's measured block heights, so the opening scroll left the second callout's code fence first on screen, and the switch between Live Preview and Source kept the fence still. Live Preview draws a fence smaller than Source (the opening one 23 points tall with its baseline at 22, the closing one 9 points, against Source's 17), so the code line moved 4 points and the paragraph after the block 15.7. Each editor now reports a fence as markup, not text (`EditorSwitchSpans.isCodeFence`), and the line next to it is kept. The iPad and the iPhone share `EditorSwitchSpans`.

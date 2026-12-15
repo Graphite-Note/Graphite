@@ -7,8 +7,8 @@
  *              double tap, the setting's default and where it is offered.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/12/2026
+ * Version: 0.2
+ * Date: 15/12/2026
  */
 
 import XCTest
@@ -21,12 +21,12 @@ final class TouchUndoTapsTests: XCTestCase {
     /// Fingers that land together at `points`, follow `moves` (one list of points per step, 16 ms
     /// apart), and lift where they are after `durationSeconds` in all.
     private func observation(landingAt points: [CGPoint], moves: [[CGPoint]] = [], durationSeconds: TimeInterval = 0.12,
-                             isPencilTouching: Bool = false, pencilTouchesAtLift: Bool = false,
+                             isWritingHand: Bool = false, writingHandAtLift: Bool = false,
                              isPageMoving: Bool = false) -> FingerTapObservation? {
         var tracker = FingerTapTracker<Int>()
         let start: TimeInterval = 100
         for (fingerIndex, point) in points.enumerated() {
-            tracker.fingerDidLand(fingerIndex, at: point, seconds: start, isPencilTouching: isPencilTouching, isPageMoving: isPageMoving)
+            tracker.fingerDidLand(fingerIndex, at: point, seconds: start, isWritingHand: isWritingHand, isPageMoving: isPageMoving)
         }
         var last = points
         for step in moves {
@@ -34,15 +34,15 @@ final class TouchUndoTapsTests: XCTestCase {
             last = step
         }
         for (fingerIndex, point) in last.enumerated() {
-            tracker.fingerDidLift(fingerIndex, at: point, seconds: start + durationSeconds, isPencilTouching: pencilTouchesAtLift)
+            tracker.fingerDidLift(fingerIndex, at: point, seconds: start + durationSeconds, isWritingHand: writingHandAtLift)
         }
         return tracker.observation
     }
 
     private func command(landingAt points: [CGPoint], moves: [[CGPoint]] = [], durationSeconds: TimeInterval = 0.12,
-                         isPencilTouching: Bool = false, pencilTouchesAtLift: Bool = false, isPageMoving: Bool = false) -> TouchUndoCommand? {
-        observation(landingAt: points, moves: moves, durationSeconds: durationSeconds, isPencilTouching: isPencilTouching,
-                    pencilTouchesAtLift: pencilTouchesAtLift, isPageMoving: isPageMoving).flatMap(TouchUndoTapRule.command(for:))
+                         isWritingHand: Bool = false, writingHandAtLift: Bool = false, isPageMoving: Bool = false) -> TouchUndoCommand? {
+        observation(landingAt: points, moves: moves, durationSeconds: durationSeconds, isWritingHand: isWritingHand,
+                    writingHandAtLift: writingHandAtLift, isPageMoving: isPageMoving).flatMap(TouchUndoTapRule.command(for:))
     }
 
     private let twoFingers = [CGPoint(x: 300, y: 400), CGPoint(x: 370, y: 410)]
@@ -84,10 +84,23 @@ final class TouchUndoTapsTests: XCTestCase {
         XCTAssertNil(command(landingAt: twoFingers, moves: [closed], durationSeconds: 0.15))
     }
 
-    func testATapWhileThePencilIsDownDoesNotUndo() {
-        XCTAssertNil(command(landingAt: twoFingers, isPencilTouching: true), "The Pencil writing in one hand, a hand resting in the other.")
-        XCTAssertNil(command(landingAt: twoFingers, pencilTouchesAtLift: true), "The Pencil came down before the fingers lifted.")
-        XCTAssertNil(command(landingAt: threeFingers, isPencilTouching: true))
+    func testTheHandWritingWithThePencilDoesNotUndo() {
+        XCTAssertNil(command(landingAt: twoFingers, isWritingHand: true), "The Pencil writing in one hand, a hand resting in the other.")
+        XCTAssertNil(command(landingAt: twoFingers, writingHandAtLift: true), "The Pencil came down before the fingers lifted.")
+        XCTAssertNil(command(landingAt: threeFingers, isWritingHand: true))
+    }
+
+    /// HUNT-422: a palm landing between two strokes, with the Pencil just lifted, tapped with two fingers and undid
+    /// the writing. With palm rejection on, the fingers are the writing hand whenever palm rejection takes them for it.
+    func testFingersAreTheWritingHandWheneverPalmRejectionTakesThemForIt() {
+        XCTAssertTrue(TouchUndoTapRule.isWritingHand(isPencilTouching: true, isPalmRejectionOn: false, isPencilActive: true),
+                      "The Pencil on the screen: always.")
+        XCTAssertTrue(TouchUndoTapRule.isWritingHand(isPencilTouching: false, isPalmRejectionOn: true, isPencilActive: true),
+                      "The Pencil hovering or just lifted, with palm rejection on: a hand resting to write.")
+        XCTAssertFalse(TouchUndoTapRule.isWritingHand(isPencilTouching: false, isPalmRejectionOn: false, isPencilActive: true),
+                       "With palm rejection off, a hand is fingers.")
+        XCTAssertFalse(TouchUndoTapRule.isWritingHand(isPencilTouching: false, isPalmRejectionOn: true, isPencilActive: false),
+                       "The Pencil away: the other hand taps.")
     }
 
     func testFingersStoppingAMovingPageDoNotUndo() {
@@ -101,48 +114,48 @@ final class TouchUndoTapsTests: XCTestCase {
 
     func testFingersThatDoNotOverlapAreNotATwoFingerTap() {
         var tracker = FingerTapTracker<Int>()
-        tracker.fingerDidLand(first, at: twoFingers[0], seconds: 10, isPencilTouching: false, isPageMoving: false)
-        tracker.fingerDidLift(first, at: twoFingers[0], seconds: 10.05, isPencilTouching: false)
+        tracker.fingerDidLand(first, at: twoFingers[0], seconds: 10, isWritingHand: false, isPageMoving: false)
+        tracker.fingerDidLift(first, at: twoFingers[0], seconds: 10.05, isWritingHand: false)
         XCTAssertTrue(tracker.hasEnded, "The first finger lifted before the second landed: two taps of one finger.")
         XCTAssertNil(tracker.observation.flatMap(TouchUndoTapRule.command(for:)))
     }
 
     func testTheTrackerGivesUpAsSoonAsTheFingersMoveOrPinch() {
         var tracker = FingerTapTracker<Int>()
-        tracker.fingerDidLand(first, at: twoFingers[0], seconds: 10, isPencilTouching: false, isPageMoving: false)
-        tracker.fingerDidLand(second, at: twoFingers[1], seconds: 10.02, isPencilTouching: false, isPageMoving: false)
+        tracker.fingerDidLand(first, at: twoFingers[0], seconds: 10, isWritingHand: false, isPageMoving: false)
+        tracker.fingerDidLand(second, at: twoFingers[1], seconds: 10.02, isWritingHand: false, isPageMoving: false)
         XCTAssertTrue(tracker.couldStillBeATap)
         tracker.fingerDidMove(first, to: CGPoint(x: twoFingers[0].x - 4, y: twoFingers[0].y))
         tracker.fingerDidMove(second, to: CGPoint(x: twoFingers[1].x + 4, y: twoFingers[1].y))
         XCTAssertFalse(tracker.couldStillBeATap, "Opening 8 points is a pinch, decided before the lift.")
 
         var scrolling = FingerTapTracker<Int>()
-        scrolling.fingerDidLand(first, at: twoFingers[0], seconds: 10, isPencilTouching: false, isPageMoving: false)
-        scrolling.fingerDidLand(second, at: twoFingers[1], seconds: 10, isPencilTouching: false, isPageMoving: false)
+        scrolling.fingerDidLand(first, at: twoFingers[0], seconds: 10, isWritingHand: false, isPageMoving: false)
+        scrolling.fingerDidLand(second, at: twoFingers[1], seconds: 10, isWritingHand: false, isPageMoving: false)
         scrolling.fingerDidMove(first, to: CGPoint(x: twoFingers[0].x, y: twoFingers[0].y - 11))
         XCTAssertFalse(scrolling.couldStillBeATap)
 
         var withPencil = FingerTapTracker<Int>()
-        withPencil.fingerDidLand(first, at: twoFingers[0], seconds: 10, isPencilTouching: true, isPageMoving: false)
+        withPencil.fingerDidLand(first, at: twoFingers[0], seconds: 10, isWritingHand: true, isPageMoving: false)
         XCTAssertFalse(withPencil.couldStillBeATap)
 
         var fourFingers = FingerTapTracker<Int>()
         for (fingerIndex, point) in (threeFingers + [CGPoint(x: 480, y: 420)]).enumerated() {
-            fourFingers.fingerDidLand(fingerIndex, at: point, seconds: 10, isPencilTouching: false, isPageMoving: false)
+            fourFingers.fingerDidLand(fingerIndex, at: point, seconds: 10, isWritingHand: false, isPageMoving: false)
         }
         XCTAssertFalse(fourFingers.couldStillBeATap)
     }
 
     func testFingersLandingOneAfterAnotherStillTap() {
         var tracker = FingerTapTracker<Int>()
-        tracker.fingerDidLand(first, at: threeFingers[0], seconds: 10, isPencilTouching: false, isPageMoving: false)
-        tracker.fingerDidLand(second, at: threeFingers[1], seconds: 10.03, isPencilTouching: false, isPageMoving: false)
-        tracker.fingerDidLand(third, at: threeFingers[2], seconds: 10.05, isPencilTouching: false, isPageMoving: false)
-        tracker.fingerDidLift(second, at: threeFingers[1], seconds: 10.15, isPencilTouching: false)
+        tracker.fingerDidLand(first, at: threeFingers[0], seconds: 10, isWritingHand: false, isPageMoving: false)
+        tracker.fingerDidLand(second, at: threeFingers[1], seconds: 10.03, isWritingHand: false, isPageMoving: false)
+        tracker.fingerDidLand(third, at: threeFingers[2], seconds: 10.05, isWritingHand: false, isPageMoving: false)
+        tracker.fingerDidLift(second, at: threeFingers[1], seconds: 10.15, isWritingHand: false)
         XCTAssertFalse(tracker.hasEnded)
         XCTAssertNil(tracker.observation)
-        tracker.fingerDidLift(first, at: threeFingers[0], seconds: 10.16, isPencilTouching: false)
-        tracker.fingerDidLift(third, at: threeFingers[2], seconds: 10.18, isPencilTouching: false)
+        tracker.fingerDidLift(first, at: threeFingers[0], seconds: 10.16, isWritingHand: false)
+        tracker.fingerDidLift(third, at: threeFingers[2], seconds: 10.18, isWritingHand: false)
         XCTAssertEqual(tracker.observation?.peakFingerCount, 3)
         XCTAssertEqual(tracker.observation?.durationSeconds ?? 0, 0.18, accuracy: 0.0001)
         XCTAssertEqual(tracker.observation.flatMap(TouchUndoTapRule.command(for:)), .redo)

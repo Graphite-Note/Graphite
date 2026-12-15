@@ -6,8 +6,8 @@
  *              with: the pane's history it undoes and redoes, the finger stroke it takes back, and the banner it shows.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/12/2026
+ * Version: 0.2
+ * Date: 15/12/2026
  */
 
 #if canImport(UIKit)
@@ -15,14 +15,19 @@ import UIKit
 import UIKit.UIGestureRecognizerSubclass
 
 /// Recognizes fingers tapping together (`TouchUndoTapRule`) when the last one lifts, and gives
-/// up as soon as they move, pinch, last too long, or the Pencil is down. It never delays,
+/// up as soon as they move, pinch, last too long, or are the hand writing with the Pencil. It never delays,
 /// cancels or prevents a touch or another recognizer: the page's scrolling, zooming and
 /// drawing go on as if it were not there, and it fails whenever they take the touches.
 final class TouchUndoTapRecognizer: UIGestureRecognizer {
     /// Whether the setting is on, asked as the first finger lands.
     var isTurnedOn: @MainActor () -> Bool = { TouchUndoPreference.isOn(device: SettingsDevice.current) }
-    /// Whether Apple Pencil is on the screen, asked as each finger lands and lifts.
-    var isPencilTouching: @MainActor () -> Bool = { PencilActivity.isPencilTouching(at: PencilActivity.now) }
+    /// Whether fingers are the hand writing with Apple Pencil (`TouchUndoTapRule.isWritingHand`), asked as each
+    /// finger lands and lifts.
+    var isWritingHand: @MainActor () -> Bool = {
+        let now = PencilActivity.now
+        return TouchUndoTapRule.isWritingHand(isPencilTouching: PencilActivity.isPencilTouching(at: now), isPalmRejectionOn: PalmRejectionPreference.isOn(),
+                                              isPencilActive: PencilActivity.isActive(at: now))
+    }
     /// Whether the page is scrolling, gliding or zooming, asked as the first finger lands.
     var isPageMoving: @MainActor () -> Bool = { false }
     /// Told how many fingers are down each time one lands, while they can still be a tap.
@@ -49,10 +54,10 @@ final class TouchUndoTapRecognizer: UIGestureRecognizer {
             state = .failed
             return
         }
-        let isPencilDown = isPencilTouching(), isMoving = isPageMoving()
+        let isHandWriting = isWritingHand(), isMoving = isPageMoving()
         for touch in touches {
             tracker.fingerDidLand(ObjectIdentifier(touch), at: touch.location(in: nil), seconds: touch.timestamp,
-                                  isPencilTouching: isPencilDown, isPageMoving: isMoving)
+                                  isWritingHand: isHandWriting, isPageMoving: isMoving)
         }
         guard tracker.couldStillBeATap else {
             state = .failed
@@ -69,9 +74,9 @@ final class TouchUndoTapRecognizer: UIGestureRecognizer {
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
         guard state == .possible else { return }
-        let isPencilDown = isPencilTouching()
+        let isHandWriting = isWritingHand()
         for touch in touches {
-            tracker.fingerDidLift(ObjectIdentifier(touch), at: touch.location(in: nil), seconds: touch.timestamp, isPencilTouching: isPencilDown)
+            tracker.fingerDidLift(ObjectIdentifier(touch), at: touch.location(in: nil), seconds: touch.timestamp, isWritingHand: isHandWriting)
         }
         guard tracker.hasEnded else {
             if !tracker.couldStillBeATap { state = .failed }
