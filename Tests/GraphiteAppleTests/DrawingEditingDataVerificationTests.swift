@@ -25,6 +25,19 @@ final class DrawingEditingDataVerificationTests: XCTestCase {
         }
     }
 
+    /// PencilKit's archive in the record gives monoline strokes back as pen ink; the record keeps which they are.
+    func testAFileKeepsWhichStrokesAreMonolineAndOneThatLostThemIsRefusedInEveryFormat() throws {
+        let withMonoline = DrawingPayload(width: 400, height: 200, background: .white, strokes: intended.strokes, paper: intended.paper,
+                                          monolineStrokeIndexes: [0, 2])
+        for format in DrawingFormat.allCases {
+            let fileData = try encode(format: format, payload: withMonoline)
+            XCTAssertEqual(try DrawingMetadataReader.readMetadata(fileData, format: format).payload?.monolineStrokeIndexes, [0, 2], "\(format)")
+            XCTAssertNoThrow(try DrawingMetadataReader.verifyEditingData(in: fileData, format: format, payload: withMonoline), "\(format)")
+            let withoutMonoline = try encode(format: format, payload: intended)
+            XCTAssertThrowsError(try DrawingMetadataReader.verifyEditingData(in: withoutMonoline, format: format, payload: withMonoline), "\(format)")
+        }
+    }
+
     func testAFileThatLostThePaperIsRefusedInEveryFormat() throws {
         let plainPaper = DrawingPayload(width: 400, height: 200, background: .white, strokes: intended.strokes)
         for format in DrawingFormat.allCases {

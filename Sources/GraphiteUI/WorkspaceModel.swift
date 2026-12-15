@@ -1595,7 +1595,7 @@ final class WorkspaceModel {
                 target: .existingDrawing(path: path, location: location, revision: drawing.revision),
                 title: path.name, initialStrokeData: drawing.payload.strokes, canvasWidth: drawing.payload.width,
                 background: drawing.payload.background, format: drawing.format, backgroundImage: drawing.payload.backgroundImage,
-                pictures: drawing.payload.pictures, paper: drawing.payload.paper)
+                pictures: drawing.payload.pictures, paper: drawing.payload.paper, initialMonolineStrokeIndexes: drawing.payload.monolineStrokeIndexes)
         } catch { errorMessage.report(error) }
     }
 

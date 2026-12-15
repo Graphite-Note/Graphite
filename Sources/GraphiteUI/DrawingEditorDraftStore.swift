@@ -65,7 +65,8 @@ struct RecoveredDrawingDraft: Sendable {
         }
         return DrawingEditorRequest(id: draft.requestIdentifier, target: requestTarget, title: draft.title, initialStrokeData: payload.strokes,
                                     canvasWidth: payload.width, background: payload.background, format: draft.format, isRecoveredDraft: true,
-                                    backgroundImage: payload.backgroundImage, pictures: payload.pictures, paper: payload.paper)
+                                    backgroundImage: payload.backgroundImage, pictures: payload.pictures, paper: payload.paper,
+                                    initialMonolineStrokeIndexes: payload.monolineStrokeIndexes)
     }
 }
 

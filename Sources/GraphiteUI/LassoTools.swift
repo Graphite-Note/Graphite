@@ -354,12 +354,27 @@ enum LassoPasteboard {
 
     static var hasInk: Bool { pasteboard.contains(pasteboardTypes: [PKAppleDrawingTypeIdentifier as String]) }
 
+    /// Beside ink copied in Graphite, which of its strokes are monoline (`StrokeIndexBitmap`): PencilKit's archive of the
+    /// drawing gives them back as pen ink (`PencilDrawingArchive`).
+    private static let monolineStrokesTypeIdentifier = "app.graphite.monoline-strokes"
+
+    /// Copied ink as the pasteboard holds it: PencilKit's drawing, which Notes and other PencilKit canvases paste as
+    /// ink, and which of its strokes are monoline.
+    static func inkRepresentations(of drawing: PKDrawing) -> [String: Data] {
+        var representations = [PKAppleDrawingTypeIdentifier as String: drawing.dataRepresentation()]
+        let monolineStrokeIndexes = PencilDrawingArchive.monolineStrokeIndexes(of: drawing)
+        if !monolineStrokeIndexes.isEmpty { representations[monolineStrokesTypeIdentifier] = StrokeIndexBitmap.bitmap(of: monolineStrokeIndexes) }
+        return representations
+    }
+
     /// The pasteboard's ink, or else its image's own bytes (PNG, JPEG or HEIC as copied), or
     /// an image encoded as PNG.
     static func content(of pasteboard: UIPasteboard = LassoPasteboard.pasteboard, ignoringInk: Bool = false) -> Content? {
         if !ignoringInk, let drawingData = pasteboard.data(forPasteboardType: PKAppleDrawingTypeIdentifier as String),
            let drawing = try? PKDrawing(data: drawingData), !drawing.strokes.isEmpty {
-            return .ink(drawing.strokes)
+            // Ink copied in another app comes without the list: its strokes are as PencilKit reads them.
+            let monolineStrokeIndexes = pasteboard.data(forPasteboardType: monolineStrokesTypeIdentifier).map(StrokeIndexBitmap.strokeIndexes(in:)) ?? []
+            return .ink(PencilDrawingArchive.drawing(drawing, withMonolineInkAt: monolineStrokeIndexes).strokes)
         }
         for imageType in [UTType.png, .jpeg, .heic] {
             if let imageData = pasteboard.data(forPasteboardType: imageType.identifier), !imageData.isEmpty { return .image(imageData) }

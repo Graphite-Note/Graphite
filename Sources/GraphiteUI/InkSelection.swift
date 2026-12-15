@@ -833,8 +833,7 @@ final class InkSelectionController: NSObject, UIGestureRecognizerDelegate, @prec
         let pictures = selectedPictures
         guard !strokes.isEmpty || !pictures.isEmpty else { return }
         let drawing = PKDrawing(strokes: strokes)
-        var pasteboardItem: [String: Any] = [:]
-        if pictures.isEmpty { pasteboardItem[PKAppleDrawingTypeIdentifier as String] = drawing.dataRepresentation() }
+        var pasteboardItem: [String: Any] = pictures.isEmpty ? LassoPasteboard.inkRepresentations(of: drawing) : [:]
         let region = contentBounds(strokes: strokes, pictures: pictures).insetBy(dx: -4, dy: -4)
         let picture = LassoAreaCapture.image(of: region, drawing: drawing, content: pictures.isEmpty ? nil : SelectedPicturesContent(controller: self, pictures: pictures),
                                              screenPixelsPerPoint: 2)

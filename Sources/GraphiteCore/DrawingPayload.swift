@@ -210,7 +210,10 @@ public struct DrawingBackgroundImage: Sendable, Equatable {
 /// turned by any angle. A build that does not know a version treats the file as an
 /// ordinary image, so it never saves the ink without what was under it. A paper pattern
 /// that is only a guide while drawing does not raise the version: a build that does not
-/// know it loses the guide and nothing visible.
+/// know it loses the guide and nothing visible. Neither do the strokes drawn with monoline
+/// ink, which PencilKit's archive in `strokes` gives back as pen ink: a build that does not
+/// know them reads them as pen ink, as every build did before, and loses nothing visible
+/// until the drawing is edited there.
 public struct DrawingPayload: Codable, Sendable, Equatable {
     public let version: Int
     public let width: Double
@@ -231,6 +234,8 @@ public struct DrawingPayload: Codable, Sendable, Equatable {
     private let paperSpacing: DrawingPaperSpacing?
     private let paperLineColor: DrawingPaperLineColor?
     private let paperLineStrength: DrawingPaperLineStrength?
+    /// The strokes of `strokes` drawn with monoline ink (`StrokeIndexBitmap`), written only when there are some.
+    private let monolineStrokeBitmap: Data?
 
     private enum CodingKeys: String, CodingKey {
         case version, width, height, background, strokes
@@ -243,10 +248,12 @@ public struct DrawingPayload: Codable, Sendable, Equatable {
         case paperPattern
         case paperAppearsInSavedDrawing = "paperIsVisible"
         case paperSpacing, paperLineColor, paperLineStrength
+        case monolineStrokeBitmap = "monolineStrokes"
     }
 
     public init(width: Double, height: Double, background: DrawingBackground, strokes: Data, visibleContentDigest: Data = Data(),
-                backgroundImage: DrawingBackgroundImage? = nil, pictures: [DrawingBackgroundImage] = [], paper: DrawingPaper = .plain) {
+                backgroundImage: DrawingBackgroundImage? = nil, pictures: [DrawingBackgroundImage] = [], paper: DrawingPaper = .plain,
+                monolineStrokeIndexes: IndexSet = []) {
         let hasTurnedPictures = pictures.contains { picture in picture.isTurned }
         version = hasTurnedPictures ? 5 : Self.usesVersion4Content(background: background, paper: paper) ? 4
             : !pictures.isEmpty || paper.isVisibleInSavedDrawing ? 3 : backgroundImage == nil ? 1 : 2
@@ -266,6 +273,7 @@ public struct DrawingPayload: Codable, Sendable, Equatable {
         paperSpacing = keepsStyle && paper.spacing != .standard ? paper.spacing : nil
         paperLineColor = keepsStyle && paper.lineColor != .gray ? paper.lineColor : nil
         paperLineStrength = keepsStyle && paper.lineStrength != .standard ? paper.lineStrength : nil
+        monolineStrokeBitmap = monolineStrokeIndexes.isEmpty ? nil : StrokeIndexBitmap.bitmap(of: monolineStrokeIndexes)
     }
 
     /// Version 4 adds paper colors and the spacing, color and strength of a pattern the
@@ -292,6 +300,11 @@ public struct DrawingPayload: Codable, Sendable, Equatable {
         }
     }
 
+    /// The indexes of the strokes of `strokes` drawn with monoline ink, which PencilKit's archive gives back as pen ink.
+    public var monolineStrokeIndexes: IndexSet {
+        monolineStrokeBitmap.map(StrokeIndexBitmap.strokeIndexes(in:)) ?? []
+    }
+
     public var paper: DrawingPaper {
         DrawingPaper(pattern: paperPattern ?? .plain, appearsInSavedDrawing: paperAppearsInSavedDrawing ?? false,
                      spacing: paperSpacing ?? .standard, lineColor: paperLineColor ?? .gray, lineStrength: paperLineStrength ?? .standard)
@@ -299,7 +312,7 @@ public struct DrawingPayload: Codable, Sendable, Equatable {
 
     public func replacingVisibleContentDigest(_ digest: Data) -> DrawingPayload {
         DrawingPayload(width: width, height: height, background: background, strokes: strokes, visibleContentDigest: digest,
-                       backgroundImage: backgroundImage, pictures: pictures, paper: paper)
+                       backgroundImage: backgroundImage, pictures: pictures, paper: paper, monolineStrokeIndexes: monolineStrokeIndexes)
     }
 
     public var hasValidGeometry: Bool {
@@ -329,6 +342,8 @@ public struct DrawingPayload: Codable, Sendable, Equatable {
         return width.isFinite && height.isFinite && width > 0 && height > 0
             && width <= DrawingLimits.maximumCanvasWidth && height <= DrawingLimits.maximumCanvasHeight
             && strokes.count <= DrawingLimits.maximumStrokeBytes
+            // A stroke takes far more than a byte of the archive, so a longer bitmap is not this archive's.
+            && (monolineStrokeBitmap?.count ?? 0) <= strokes.count
             && hasValidBackgroundImage && hasValidPictures && hasValidRotations && pictureBytes <= DrawingLimits.maximumBackgroundImageBytes
             && hasContentOfItsVersion
     }
@@ -353,7 +368,7 @@ public struct DrawingPayload: Codable, Sendable, Equatable {
         return payload
     }
 
-    /// The record is one dictionary of at most sixteen fields, about 38 property list objects,
+    /// The record is one dictionary of at most seventeen fields, about 40 property list objects,
     /// and nine more for each picture placed on the drawing.
     static let maximumPropertyListObjectCount: UInt64 = 64 + 9 * UInt64(DrawingLimits.maximumPictureCount)
 

@@ -23,6 +23,8 @@ import PencilKit
 /// and over any pictures placed on the drawing.
 public struct DrawingContent: Sendable {
     public let strokeData: Data
+    /// The strokes of `strokeData` drawn with monoline ink, which PencilKit's archive gives back as pen ink.
+    public let monolineStrokeIndexes: IndexSet
     public let canvasWidth: Double
     public let background: DrawingBackground
     public let backgroundImage: DrawingBackgroundImage?
@@ -30,8 +32,9 @@ public struct DrawingContent: Sendable {
     public let pictures: [DrawingBackgroundImage]
     public let paper: DrawingPaper
     public init(strokeData: Data, canvasWidth: Double, background: DrawingBackground, backgroundImage: DrawingBackgroundImage? = nil,
-                pictures: [DrawingBackgroundImage] = [], paper: DrawingPaper = .plain) {
+                pictures: [DrawingBackgroundImage] = [], paper: DrawingPaper = .plain, monolineStrokeIndexes: IndexSet = []) {
         self.strokeData = strokeData
+        self.monolineStrokeIndexes = monolineStrokeIndexes
         self.canvasWidth = canvasWidth
         self.background = background
         self.backgroundImage = backgroundImage
@@ -131,7 +134,8 @@ public enum DrawingMetadataReader {
     /// write a drawing whose strokes are lost (invariant M-18).
     static func verifyEditingData(in fileData: Data, format: DrawingFormat, payload: DrawingPayload) throws {
         let reading = try readMetadata(fileData, format: format).payload
-        guard reading?.strokes == payload.strokes, reading?.backgroundImage == payload.backgroundImage,
+        guard reading?.strokes == payload.strokes, reading?.monolineStrokeIndexes == payload.monolineStrokeIndexes,
+              reading?.backgroundImage == payload.backgroundImage,
               reading?.pictures == payload.pictures, reading?.paper == payload.paper else {
             throw GraphiteError.invalidFile("The drawing's editing data could not be verified. Nothing was saved.")
         }
@@ -157,7 +161,7 @@ public actor DrawingFileService {
               content.strokeData.count <= DrawingLimits.maximumStrokeBytes else {
             throw GraphiteError.oversized("This drawing exceeds the supported canvas size. Your strokes are still open.")
         }
-        let originalDrawing = try PKDrawing(data: content.strokeData)
+        let originalDrawing = try PencilDrawingArchive.drawing(fromStrokeData: content.strokeData, monolineStrokeIndexes: content.monolineStrokeIndexes)
         let inkBounds = originalDrawing.strokes.isEmpty ? nil : originalDrawing.bounds
         let allPictures = [content.backgroundImage].compactMap { picture in picture } + content.pictures
         guard allPictures.allSatisfy(\.hasValidGeometry), content.pictures.count <= DrawingLimits.maximumPictureCount,
@@ -177,7 +181,8 @@ public actor DrawingFileService {
         let backgroundImage = content.backgroundImage?.offsetBy(dx: -exportBounds.minX, dy: -exportBounds.minY)
         let pictures = content.pictures.map { picture in picture.offsetBy(dx: -exportBounds.minX, dy: -exportBounds.minY) }
         let payload = DrawingPayload(width: exportBounds.width, height: exportBounds.height, background: content.background,
-                                     strokes: drawing.dataRepresentation(), backgroundImage: backgroundImage, pictures: pictures, paper: content.paper)
+                                     strokes: drawing.dataRepresentation(), backgroundImage: backgroundImage, pictures: pictures, paper: content.paper,
+                                     monolineStrokeIndexes: PencilDrawingArchive.monolineStrokeIndexes(of: drawing))
         let visiblePaper = content.paper.isVisibleInSavedDrawing ? content.paper : DrawingPaper.plain
         switch format {
         case .png:
@@ -219,12 +224,13 @@ public actor DrawingFileService {
     /// an SVG drawing whose metadata holds the strokes, the paper and the pictures, so the
     /// draft reopens exactly. Its visible content shows only the ink.
     public func draftFileData(for content: DrawingContent) throws -> Data {
-        let drawing = try PKDrawing(data: content.strokeData)
+        let drawing = try PencilDrawingArchive.drawing(fromStrokeData: content.strokeData, monolineStrokeIndexes: content.monolineStrokeIndexes)
         let allPictures = [content.backgroundImage].compactMap { picture in picture } + content.pictures
         let height = max(allPictures.map(\.boundingFrame.maxY).max() ?? 0, drawing.strokes.isEmpty ? 0 : drawing.bounds.maxY, DrawingLimits.minimumExportHeight)
         let width = max(content.canvasWidth, allPictures.map(\.boundingFrame.maxX).max() ?? 0)
         let payload = DrawingPayload(width: width, height: height, background: content.background, strokes: drawing.dataRepresentation(),
-                                     backgroundImage: content.backgroundImage, pictures: content.pictures, paper: content.paper)
+                                     backgroundImage: content.backgroundImage, pictures: content.pictures, paper: content.paper,
+                                     monolineStrokeIndexes: PencilDrawingArchive.monolineStrokeIndexes(of: drawing))
         let fileData = try SVGDrawingFile.encode(PencilVectorConverter.vectorDrawing(from: drawing, size: CGSize(width: width, height: height),
                                                                                     background: content.background), payload: payload)
         try DrawingMetadataReader.verifyEditingData(in: fileData, format: .svg, payload: payload)

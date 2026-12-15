@@ -195,14 +195,8 @@ public struct PDFPageInkTracker {
     /// get that ink again, with their path, transform, mask and random seed.
     static func withMonolineInkAgain(_ drawing: PKDrawing, strokeNames: [String], monolineStrokeNames: Set<String>) -> PKDrawing {
         guard !monolineStrokeNames.isEmpty, strokeNames.count == drawing.strokes.count else { return drawing }
-        var hasChanged = false
-        let strokes = zip(drawing.strokes, strokeNames).map { stroke, name in
-            guard monolineStrokeNames.contains(name), stroke.ink.inkType != .monoline else { return stroke }
-            hasChanged = true
-            return PKStroke(ink: PKInk(.monoline, color: stroke.ink.color), path: stroke.path, transform: stroke.transform, mask: stroke.mask,
-                            randomSeed: stroke.randomSeed)
-        }
-        return hasChanged ? PKDrawing(strokes: strokes) : drawing
+        let monolineStrokeIndexes = IndexSet(strokeNames.indices.filter { strokeIndex in monolineStrokeNames.contains(strokeNames[strokeIndex]) })
+        return PencilDrawingArchive.drawing(drawing, withMonolineInkAt: monolineStrokeIndexes)
     }
 
     /// A tracker for a group that has no annotations yet.

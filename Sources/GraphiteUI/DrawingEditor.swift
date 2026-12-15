@@ -37,6 +37,8 @@ struct DrawingEditorRequest: Identifiable {
     /// Pictures placed on the drawing, the lowest first.
     var pictures: [DrawingBackgroundImage] = []
     var paper: DrawingPaper = .plain
+    /// The strokes of `initialStrokeData` drawn with monoline ink, which PencilKit's archive gives back as pen ink.
+    var initialMonolineStrokeIndexes: IndexSet = []
 
     /// The width limit of a Markdown note in reading view, so a new drawing is embedded at
     /// the size it was drawn at, whatever the screen or window it was drawn in.
@@ -153,7 +155,8 @@ struct DrawingEditor: View {
 
     var body: some View {
         NavigationStack {
-            DrawingCanvas(controller: canvasController, initialStrokeData: request.initialStrokeData, canvasWidth: request.resolvedCanvasWidth,
+            DrawingCanvas(controller: canvasController, initialStrokeData: request.initialStrokeData,
+                          initialMonolineStrokeIndexes: request.initialMonolineStrokeIndexes, canvasWidth: request.resolvedCanvasWidth,
                           backgroundImage: request.backgroundImage,
                           drawsWithFinger: drawsWithFinger, drawsShapes: drawsShapes,
                           showsToolPicker: showsToolPicker && !usesFixedToolbar && !canvasController.isArrangingPictures,
@@ -340,8 +343,10 @@ struct DrawingEditor: View {
 
     private var currentContent: DrawingContent? {
         guard canvasController.canvasWidth > 0 else { return nil }
-        return DrawingContent(strokeData: canvasController.strokeData(), canvasWidth: canvasController.canvasWidth, background: canvasController.background,
-                              backgroundImage: request.backgroundImage, pictures: canvasController.pictures.map(\.picture), paper: canvasController.paper)
+        let archivedStrokes = canvasController.archivedStrokes()
+        return DrawingContent(strokeData: archivedStrokes.strokeData, canvasWidth: canvasController.canvasWidth, background: canvasController.background,
+                              backgroundImage: request.backgroundImage, pictures: canvasController.pictures.map(\.picture), paper: canvasController.paper,
+                              monolineStrokeIndexes: archivedStrokes.monolineStrokeIndexes)
     }
 
     private func saveAndClose(as chosenFormat: DrawingFormat) async {
@@ -511,7 +516,11 @@ final class DrawingCanvasController {
     func fitToWidth() {
         canvasView?.fitToWidth()
     }
-    func strokeData() -> Data { canvasView?.drawing.dataRepresentation() ?? Data() }
+    /// The canvas's strokes as they are stored: PencilKit's archive, and the indexes of the monoline strokes it gives back as pen ink.
+    func archivedStrokes() -> (strokeData: Data, monolineStrokeIndexes: IndexSet) {
+        guard let drawing = canvasView?.drawing else { return (Data(), []) }
+        return (drawing.dataRepresentation(), PencilDrawingArchive.monolineStrokeIndexes(of: drawing))
+    }
 
     fileprivate func refreshState() {
         guard let canvasView else { return }
@@ -1217,6 +1226,7 @@ private final class PictureTapGate: NSObject, UIGestureRecognizerDelegate {
 private struct DrawingCanvas: UIViewRepresentable {
     let controller: DrawingCanvasController
     let initialStrokeData: Data
+    let initialMonolineStrokeIndexes: IndexSet
     let canvasWidth: Double
     let backgroundImage: DrawingBackgroundImage?
     let drawsWithFinger: Bool
@@ -1272,7 +1282,7 @@ private struct DrawingCanvas: UIViewRepresentable {
         canvasView.lassoCaptureName = title
         controller.canvasWidth = canvasWidth
         if !initialStrokeData.isEmpty {
-            do { canvasView.drawing = try PKDrawing(data: initialStrokeData) }
+            do { canvasView.drawing = try PencilDrawingArchive.drawing(fromStrokeData: initialStrokeData, monolineStrokeIndexes: initialMonolineStrokeIndexes) }
             catch { controller.loadingError = "The editable strokes could not be read. The original file is unchanged." }
         }
         if let backgroundImage {
