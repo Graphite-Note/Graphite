@@ -7,7 +7,7 @@
  *              ink groups and the objects over the ink.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 15/12/2026
  */
 #if canImport(UIKit)
@@ -118,6 +118,13 @@ final class PDFPageOverlayView: UIView {
                                            scale: renderingScale, screenScale: screenScale, pixelBudget: canvasPixelBudget)
     }
 
+    /// Whether any of the page is on screen: PDFKit can stop displaying a page's view that it keeps on screen, as it
+    /// cycles the views of pages during a zoom.
+    var showsAnyOfThePage: Bool {
+        guard let visibleRegion else { return false }
+        return visibleRegion.intersects(bounds)
+    }
+
     /// What is on screen, in the page's points; nil outside a window.
     private var visibleRegion: CGRect? {
         guard let window else { return nil }
@@ -142,7 +149,9 @@ final class PDFPageOverlayView: UIView {
         let changesSize = canvas.bounds.size != canvasBounds.size || canvas.zoomScale != scale
         // PencilKit draws a canvas laid out at a new size, zoom or part of the page again, and showed none of its ink
         // meanwhile, and part of it again as the next stroke began: the ink blinked after a zoom (`CanvasRenderCover`).
-        if changesSize || canvas.contentOffset != contentOffset { canvas.laidOutAgain() }
+        // The picture is of the part the canvas covered until now: after a fast scroll it may not hold what is on screen,
+        // whose ink then stayed hidden until the cover expired (HUNT-433), so the part on screen goes with it.
+        if changesSize || canvas.contentOffset != contentOffset { canvas.laidOutAgain(showing: visibleRegion?.intersection(bounds)) }
         if changesSize {
             canvas.transform = .identity
             canvas.bounds = canvasBounds

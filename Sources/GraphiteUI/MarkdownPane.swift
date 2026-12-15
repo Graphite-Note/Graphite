@@ -5,8 +5,8 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.89
- * Date: 14/12/2026
+ * Version: 0.90
+ * Date: 15/12/2026
  */
 
 import SwiftUI
@@ -280,7 +280,8 @@ struct MarkdownPane: View {
         ReadingConfiguration(usesReadableLineLength: workspace.usesReadableLineLength, usesStrictLineBreaks: workspace.vaultSettings.usesStrictLineBreaks,
                              colorsEnabled: preferences.isEnabled(.colors), paletteHexByName: paletteHexByName,
                              showsProperties: preferences.isEnabled(.properties), declaredPropertyTypes: session.declaredPropertyTypes, inlineTitle: inlineTitle,
-                             textSize: noteTextSize, drawingVersion: workspace.drawingVersion, indexVersion: workspace.indexVersion,
+                             textSize: noteTextSize, drawingVersion: workspace.drawingVersion,
+                             embeddedFileChangeCounts: workspace.embeddedFileChanges.counts, indexVersion: workspace.indexVersion,
                              mapsReadAloudSourceLocations: workspace.readAloud.map { reader in
                                  reader.sourceIdentifier == session.path.rawValue && (reader.isPreparing || reader.session.document != nil)
                              } ?? false,
@@ -576,6 +577,7 @@ struct MarkdownPane: View {
             calloutFoldNote: (workspace.calloutFolds, notePath.rawValue), drawsCalloutLayouts: preferences.isEnabled(.pageLook),
             root: root, textSize: noteTextSize, typography: workspace.noteTypography, theme: workspace.noteTheme, codeColorTheme: preferences.codeColorTheme,
             colorsEnabled: preferences.isEnabled(.colors), paletteHexByName: paletteHexByName, drawingVersion: workspace.drawingVersion,
+            embeddedFileChanges: workspace.embeddedFileChanges,
             resolve: { [workspace] target, isWiki in await workspace.resolveLink(target, from: notePath, isWiki: isWiki) },
             open: { [workspace] path in Task { await workspace.open(path) } },
             follow: { [workspace] target, isWiki in Task { await workspace.follow(target, from: notePath, isWiki: isWiki) } },
@@ -1077,7 +1079,9 @@ private struct DrawingAtCursorTracker: View {
             noteState.imageAtCursor = nil
             return
         }
-        let key = DrawingCheckKey(target: embed.target, isWiki: embed.isWiki, drawingVersion: workspace.drawingVersion, indexVersion: workspace.indexVersion)
+        let key = DrawingCheckKey(target: embed.target, isWiki: embed.isWiki,
+                                  drawingVersion: workspace.drawingVersion + workspace.embeddedFileChanges.changeCount(ofEmbedTarget: embed.target),
+                                  indexVersion: workspace.indexVersion)
         if let lastCheck, lastCheck.key == key {
             noteState.drawingAtCursor = lastCheck.drawing
             noteState.imageAtCursor = lastCheck.image

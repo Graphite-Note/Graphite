@@ -5,7 +5,7 @@
  * Description: A PencilKit canvas whose undo history belongs to its document rather than to the canvas.
  *
  * Authors: Bahey Shalash
- * Version: 0.33
+ * Version: 0.34
  * Date: 15/12/2026
  */
 #if canImport(UIKit)
@@ -473,6 +473,10 @@ class HistoryCanvasView: PKCanvasView {
     private var arrivingStroke: ArrivingStroke?
     private var arrivingStrokeExpiry: DispatchWorkItem?
 
+    /// Whether the canvas waits for PencilKit to report a stroke that has ended, which is not in its drawing yet and is
+    /// to become what is known about it (a held stroke's shape): only that report may ask for the drawing to record.
+    var awaitsArrivingStroke: Bool { arrivingStroke != nil }
+
     /// How long a stroke may take to arrive. One that never does, as one PencilKit
     /// discarded, leaves nothing waiting for the next stroke.
     private static let strokeArrivalTime: TimeInterval = 1
@@ -536,6 +540,11 @@ class HistoryCanvasView: PKCanvasView {
     /// highlighter ignores tilt; nil when there is no such stroke or the preference is off.
     /// A stroke of the invisible stand-in always takes the highlighter's ink.
     private func drawingWithEvenHighlighterStroke(_ reportedDrawing: PKDrawing) -> PKDrawing? {
+        drawingWithEvenStrokeJustDrawn(reportedDrawing) ?? drawingWithStandInStrokesMadeVisible(reportedDrawing)
+    }
+
+    /// The drawing with the one stroke just drawn made even, or nil when the report is not one highlighter stroke more.
+    private func drawingWithEvenStrokeJustDrawn(_ reportedDrawing: PKDrawing) -> PKDrawing? {
         // Asked at every stroke: the comparison of the whole drawing waits until a
         // highlighter stroke has arrived to be looked at.
         guard let lastStroke = reportedDrawing.strokes.last, evenHighlighterInk != nil || EvenHighlighter.isInvisible(lastStroke.ink),
@@ -547,6 +556,22 @@ class HistoryCanvasView: PKCanvasView {
         var strokes = reportedDrawing.strokes
         strokes[newStrokeIndex] = evenStroke
         return PKDrawing(strokes: strokes)
+    }
+
+    /// The drawing with the strokes of the invisible stand-in among those it reports anew in the highlighter's ink, or
+    /// nil when there are none. When the drawing grew by more than one stroke before PencilKit reported it, the stroke
+    /// just drawn is not told apart, and a stand-in stroke stayed invisible, and was saved so, once the band shown
+    /// while drawing went (HUNT-431). Only the strokes past those recorded are looked at, and always the last.
+    private func drawingWithStandInStrokesMadeVisible(_ reportedDrawing: PKDrawing) -> PKDrawing? {
+        var strokes = reportedDrawing.strokes
+        let newStrokeCount = max(1, strokes.count - recordedDrawing.strokes.count)
+        var madeVisible = false
+        for strokeIndex in strokes.indices.suffix(newStrokeCount) where EvenHighlighter.isInvisible(strokes[strokeIndex].ink) {
+            guard let visibleStroke = evenHighlighterStroke(strokes[strokeIndex]) else { continue }
+            strokes[strokeIndex] = visibleStroke
+            madeVisible = true
+        }
+        return madeVisible ? PKDrawing(strokes: strokes) : nil
     }
 
     /// The ink of the canvas's highlighter, while it is in use and ignores tilt: the real
@@ -796,9 +821,9 @@ class HistoryCanvasView: PKCanvasView {
 
     /// Lays a picture of the canvas as it is over it until PencilKit has drawn it again: before
     /// the canvas is given a whole new drawing, or a new size or zoom. `whenUncovered` runs once
-    /// the canvas shows its own content again.
-    final func coverUntilRendered(whenUncovered: (@MainActor () -> Void)? = nil) {
-        renderCover.cover(whenUncovered: whenUncovered)
+    /// the canvas shows its own content again. `shownArea` is what of the page is on screen (`CanvasRenderCover.cover`).
+    final func coverUntilRendered(showing shownArea: CGRect? = nil, whenUncovered: (@MainActor () -> Void)? = nil) {
+        renderCover.cover(showing: shownArea, whenUncovered: whenUncovered)
         if renderCover.isCovering { hideEvenStroke() }
     }
 
@@ -815,9 +840,10 @@ class HistoryCanvasView: PKCanvasView {
 
     /// The canvas was laid out at a new size, zoom or part of its page: covered until PencilKit has drawn it again,
     /// with a picture of the ink under its next stroke.
-    /// Never over a stroke under way: the cover's mask would hide the stroke being drawn.
-    final func laidOutAgain() {
-        if drawingGestureRecognizer.numberOfTouches == 0, !drawing.strokes.isEmpty { coverUntilRendered() }
+    /// Never over a stroke under way: the cover's mask would hide the stroke being drawn. `shownArea`, in the canvas's
+    /// superview, is what of its page is on screen: a picture that does not hold it is not laid (`CanvasRenderCover`).
+    final func laidOutAgain(showing shownArea: CGRect? = nil) {
+        if drawingGestureRecognizer.numberOfTouches == 0, !drawing.strokes.isEmpty { coverUntilRendered(showing: shownArea) }
         renderCover.canvasWasLaidOutAgain()
     }
 

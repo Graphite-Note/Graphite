@@ -7,7 +7,7 @@
  *              changed it, as a PDF shown on both sides is one session.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 15/12/2026
  */
 
@@ -61,6 +61,37 @@ extension PDFAnnotationCoordinator {
         session.inkSides.register(self) { [weak self] page in self?.inkChangedElsewhere(on: page) }
     }
 
+    /// Stops reading the other side's ink while the view is kept for its hidden tab, off screen: a kept view told of
+    /// each change read the page again at every pause in the other side's writing (HUNT-427). The page's edit counts are
+    /// kept, so that a page changed meanwhile is read again when the view shows again (`followInkAgainAfterParking`);
+    /// a page still waiting to be read keeps none, so it is read then too.
+    func stopFollowingInkWhileParked() {
+        session.inkSides.unregister(self)
+        otherSideInk.read?.cancel()
+        let pagesWaitingToBeRead = otherSideInk.changedPages
+        otherSideInk = OtherSideInkReading()
+        editCountsWhenParked = canvasesByPage.filter { pageIdentifier, _ in !pagesWaitingToBeRead.contains(pageIdentifier) }
+            .compactMapValues { canvas in canvas.page.map { page in session.editCount(of: page) } }
+    }
+
+    /// The kept view shows again: it follows the other views again, reads the pages whose ink changed while it was kept,
+    /// and its canvases say again, on the next turn, whether they show their page's ink.
+    func followInkAgainAfterParking() {
+        followInkOfOtherSides()
+        let editCounts = editCountsWhenParked
+        editCountsWhenParked = [:]
+        for (pageIdentifier, canvas) in canvasesByPage {
+            guard let page = canvas.page else { continue }
+            canvas.inkAnnotationsState = nil
+            if editCounts[pageIdentifier] != session.editCount(of: page) { inkChangedElsewhere(on: page) }
+        }
+        // Shown again in the middle of SwiftUI's update of the view.
+        Task { @MainActor [weak self] in
+            guard let self, !self.isDetached, !self.isParked else { return }
+            for canvas in self.canvasesByPage.values { self.configure(canvas) }
+        }
+    }
+
     /// Stops following the other views and lets go of its side's history, as the view is detached. The session's
     /// history outlives this view; a later view of the session applies it.
     func stopBeingASideOfTheSession() {
@@ -85,8 +116,14 @@ extension PDFAnnotationCoordinator {
     func readInkChangedElsewhere() async {
         let pageIdentifiers = otherSideInk.changedPages
         otherSideInk.changedPages.removeAll()
-        // The other side's strokes are in the page's annotations; their editable record waits until now.
-        session.writePendingInkRecords()
+        // The other side's strokes are in the page's annotations; their editable record waits until now. Archived on the
+        // main actor, it held up the stroke that so often begins right after a pause (HUNT-427).
+        await session.writePendingInkRecordsInBackground()
+        guard !isDetached, !isParked else {
+            // Kept for its hidden tab meanwhile: the pages are read when it shows again.
+            for pageIdentifier in pageIdentifiers { editCountsWhenParked.removeValue(forKey: pageIdentifier) }
+            return
+        }
         for pageIdentifier in pageIdentifiers {
             guard let canvas = canvasesByPage[pageIdentifier] else { continue }
             await readInkAgain(on: canvas)
@@ -97,9 +134,9 @@ extension PDFAnnotationCoordinator {
     /// changed again while decoding, reads it again after the next pause.
     private func readInkAgain(on canvas: PDFPageCanvasView) async {
         guard let page = canvas.page else { return }
-        guard !canvas.hasStrokeUnderWay, canvas.hasRestoredStoredInk, !canvas.isRestoringStoredInk else {
-            // A canvas still reading its first ink reads it as it is now; a stroke here waits for its end.
-            if canvas.hasStrokeUnderWay { inkChangedElsewhere(on: page) }
+        guard !Self.waitsForAStroke(canvas), canvas.hasRestoredStoredInk, !canvas.isRestoringStoredInk else {
+            // A canvas still reading its first ink reads it as it is now; a stroke here waits for its arrival.
+            if Self.waitsForAStroke(canvas) { inkChangedElsewhere(on: page) }
             return
         }
         // This side's own strokes not yet recorded are recorded first, so they are in the ink read again.
@@ -112,7 +149,7 @@ extension PDFAnnotationCoordinator {
         let restored = await Self.decodedInBackground(storedInk)
         guard !isDetached, canvasesByPage[ObjectIdentifier(page)] === canvas, canvas.page === page,
               canvas.storedInkRestoreCount == restoreNumber else { return }
-        guard session.editCount(of: page) == editCountWhenRead, !canvas.hasStrokeUnderWay else {
+        guard session.editCount(of: page) == editCountWhenRead, !Self.waitsForAStroke(canvas) else {
             inkChangedElsewhere(on: page)
             return
         }

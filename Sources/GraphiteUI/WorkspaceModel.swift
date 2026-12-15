@@ -5,7 +5,7 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.150
+ * Version: 0.151
  * Date: 15/12/2026
  */
 
@@ -224,8 +224,11 @@ final class WorkspaceModel {
     var newNoteFromTemplateRequestCount = 0
     /// Moves when a theme or snippet file is added, changed or removed, which no listing shows.
     var styleFilesVersion = 0
-    /// Changes whenever a drawing file is rewritten, so previews reload its image.
+    /// Changes whenever a drawing file is rewritten, or files change that cannot be told by name, so previews reload
+    /// their images; an embed adds its own file's changes (`embeddedFileChanges`).
     var drawingVersion = 0
+    /// How many times each picture, PDF, canvas or media file changed, which an embed of it is drawn again for alone.
+    @ObservationIgnored let embeddedFileChanges = EmbeddedFileChanges()
     /// Changes after the index takes in new file contents, so open bases run again, and the
     /// PostgreSQL Mirror copies the changes.
     var indexVersion = 0 {

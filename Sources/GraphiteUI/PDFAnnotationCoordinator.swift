@@ -6,7 +6,7 @@
  *              a two-finger tap undoes and a three-finger tap redoes in the PDF's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.9
+ * Version: 0.10
  * Date: 15/12/2026
  */
 
@@ -135,6 +135,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     /// For tests: how many decodes of a page's stored ink were begun, and how many of them ran on the main actor.
     var storedInkDecodeCount = 0
     var mainActorDecodeCount = 0
+    /// For tests: how many deferred ink records were archived on the main actor (`writeDeferredInkRecord(of:)`).
+    var mainActorRecordArchiveCount = 0
     /// Held weakly: a recognizer made later at a freed one's address is observed too.
     private let observedScrollRecognizers = NSHashTable<UIGestureRecognizer>.weakObjects()
     /// The scroll views around this embed that it restricts while annotating.
@@ -149,6 +151,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     weak var hiddenViews: HiddenPDFViews?
     /// True while the view is kept for its hidden tab (`HiddenPDFViews`), off screen.
     private(set) var isParked = false
+    /// The edit count of each page with a canvas when the view was kept for its hidden tab, by page.
+    var editCountsWhenParked: [ObjectIdentifier: Int] = [:]
 
     /// Whether the kept view can come back: still its session's newest view, not built again since.
     var canShowAgain: Bool { isParked && !isDetached && pdfView != nil && session.viewGeneration == viewGeneration }
@@ -158,6 +162,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     /// session's saves and undo still reach them.
     func park() {
         for canvas in canvasesByPage.values { recordUnrecordedInk(of: canvas) }
+        stopFollowingInkWhileParked()
         healthMonitor?.stop()
         healthMonitor = nil
         presentedScreenObserver.isObserving = false
@@ -173,6 +178,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         hasAppliedInput = false
         // Undo and redo reach the canvases shown again, whichever view of the session was attached meanwhile.
         viewer.inkCanvasProvider = self
+        followInkAgainAfterParking()
         if let pdfView { healthMonitor = PDFPaneHealthMonitor(coordinator: self, pdfView: pdfView) }
     }
     /// Watches that the PDF keeps taking touches (`PDFPaneHealthMonitor`).
@@ -336,6 +342,12 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
             // The eraser follows the zoom on screen, also past where the canvas's scale stops.
             if canvas.tool is PKEraserTool { canvas.retakeChosenTool() }
         }
+        // A page that left the screen during a stroke or a zoom, kept for scrolling back, is made small now.
+        for (identifier, canvas) in canvasesByPage where !displayedPages.contains(identifier) {
+            guard let keptOverlay = canvas.overlayView, keptOverlay.renderingScale != 1, !keptOverlay.showsAnyOfThePage else { continue }
+            keptOverlay.setRenderingScale(1)
+            keptOverlay.layoutIfNeeded()
+        }
     }
 
     /// A stroke is under way while a canvas's drawing recognizer follows a touch: it stays
@@ -389,9 +401,9 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         hiddenCanvasOrder.removeAll()
         isHoldingCanvasMemory = true
         scaleFactorAtMemoryWarning = pdfView.scaleFactor
-        for identifier in displayedPages {
-            canvasesByPage[identifier]?.overlayView?.canvasPixelBudget = canvasPixelBudget
-        }
+        // Laid out at once with the smaller budget, or after the lift of a stroke under way: left to the next layout
+        // pass, a canvas could change size under a stroke (HUNT-429).
+        updateRenderingScale()
     }
 
     func detach() {
@@ -855,10 +867,16 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         textBoxInteraction?.pageDidDisappear(page)
         hiddenCanvasOrder.append(identifier)
         // A page kept for scrolling back takes no more than a page's memory. It leaves the
-        // screen now, where nothing lays it out by itself.
+        // screen now, where nothing lays it out by itself. Not under a stroke, nor while PDFKit still shows the page, as
+        // it does cycling a page's view during a zoom: the page went to scale 1 under its stroke, or on screen
+        // (HUNT-429); the next update of the scale makes it small once the page has left (`updateRenderingScale`).
         if let keptOverlay = overlayView as? PDFPageOverlayView {
-            keptOverlay.setRenderingScale(1)
-            keptOverlay.layoutIfNeeded()
+            if isStrokeUnderWay || keptOverlay.showsAnyOfThePage {
+                scheduleRenderingScaleUpdate()
+            } else {
+                keptOverlay.setRenderingScale(1)
+                keptOverlay.layoutIfNeeded()
+            }
         }
         while hiddenCanvasOrder.count > Self.retainedHiddenCanvasCount {
             let evictedIdentifier = hiddenCanvasOrder.removeFirst()
@@ -1052,7 +1070,9 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
             }
             canvas.recordedDrawing = drawing
             canvas.mayHoldUnrecordedInk = false
-            if displayedPages.contains(ObjectIdentifier(page)) {
+            // The page's own canvas hides the annotations of its ink, also on a page PDFKit shows without counting it
+            // as shown, whose new strokes' annotations showed beside the canvas's, translucent ink darker (HUNT-429).
+            if canvasesByPage[ObjectIdentifier(page)] === canvas {
                 PencilWritingTrace.measure("Hide ink annotations") {
                     if appendingUpdate != nil {
                         hideInkAnnotations(named: Set(update.addedStrokes.compactMap(\.name)), on: page)
@@ -1095,8 +1115,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
                 needsConfiguring = true
             }
             if !displayedPages.contains(identifier) {
-                displayedPages.insert(identifier)
-                hiddenCanvasOrder.removeAll { hiddenIdentifier in hiddenIdentifier == identifier }
+                countAsShownAgain(overlay, of: identifier, in: pdfView)
                 repairs.append("Page \(pageIndex + 1) was shown but not counted as shown")
                 needsConfiguring = true
             }
@@ -1118,6 +1137,21 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         }
         leftDrawingWatch.keepOnly(Self.overlays(in: pdfView).map(\.canvas))
         return repairs
+    }
+
+    /// Counts a page on screen as shown again, with the scale and the memory of a page on screen, as PDFKit's display
+    /// call gives them (HUNT-429): left at scale 1, its ink stayed soft until the next zoom. Under a stroke the layout waits.
+    private func countAsShownAgain(_ overlay: PDFPageOverlayView, of identifier: ObjectIdentifier, in pdfView: PDFView) {
+        displayedPages.insert(identifier)
+        hiddenCanvasOrder.removeAll { hiddenIdentifier in hiddenIdentifier == identifier }
+        if isStrokeUnderWay {
+            scheduleRenderingScaleUpdate()
+        } else {
+            overlay.canvasPixelBudget = canvasPixelBudget
+            overlay.setRenderingScale(renderingScale(in: pdfView))
+            overlay.layoutIfNeeded()
+            overlay.followVisibleArea()
+        }
     }
 
     /// Resets a canvas left drawing a stroke whose touch has lifted (`CanvasLeftDrawingWatch`), and says so.

@@ -8,7 +8,7 @@
  *              are laid out on both sides.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 15/12/2026
  */
 
@@ -153,6 +153,52 @@ final class SameFileOnBothSidesInkHostedTests: XCTestCase {
         XCTAssertEqual(leftCanvas.drawing.strokes.count, 2)
         try await session.save()
         XCTAssertFalse(session.hasUnsavedChanges)
+    }
+
+    /// HUNT-427: a pause in one side's writing has the other side read the page once, the writing side's record archived
+    /// away from the main actor, and the record written then is no change of ink the other side reads again for; a side
+    /// kept for its hidden tab reads nothing until it shows again, and then what changed meanwhile.
+    func testThePauseAfterAStrokeReadsTheOtherSideOnceArchivesAwayFromTheMainActorAndAKeptSideWaits() async throws {
+        let restoreFingers = SynthesizedStrokes.letFingersDraw()
+        defer { restoreFingers() }
+        let (workspace, session, leftSide, rightSide) = try await splitWorkspace(named: "SameFileInkReads")
+        let window = try host(workspace)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        let (leftCanvas, leftView) = try await shownCanvas(of: leftSide, session: session, in: window, "left")
+        let (rightCanvas, rightView) = try await shownCanvas(of: rightSide, session: session, in: window, "right")
+        let left = try XCTUnwrap(leftView.annotationCoordinator), right = try XCTUnwrap(rightView.annotationCoordinator)
+        let page = try XCTUnwrap(session.document.page(at: 0))
+        leftCanvas.takeTool(from: PKToolPicker(), fixedTool: pen())
+
+        let decodesBefore = right.storedInkDecodeCount
+        let first = try await SynthesizedStrokes.draw(on: leftCanvas, through: line(across: leftView, offset: -60, in: window), in: window)
+        XCTAssertNotNil(first)
+        try await waitUntil("the right side reads the left side's stroke") { rightCanvas.drawing.strokes.count == 1 }
+        // Long enough for a second read, which the record written by the first was announced as.
+        try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 900)
+        XCTAssertEqual(right.storedInkDecodeCount, decodesBefore + 1, "One read of the page for one pause; the record written for it changed no stroke.")
+        XCTAssertEqual(left.mainActorRecordArchiveCount, 0, "The left side's record was archived away from the main actor.")
+        XCTAssertFalse(PDFInkGroups.editableGroup(on: page) == nil, "The record was written for the read.")
+
+        // Kept for its hidden tab, the right side reads nothing; shown again, it reads the stroke drawn meanwhile.
+        right.park()
+        let decodesWhileKept = right.storedInkDecodeCount
+        let second = try await SynthesizedStrokes.draw(on: leftCanvas, through: line(across: leftView, offset: 60, in: window), in: window)
+        XCTAssertNotNil(second)
+        try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 900)
+        XCTAssertEqual(right.storedInkDecodeCount, decodesWhileKept, "A kept side is not told of the other side's ink.")
+        XCTAssertEqual(rightCanvas.drawing.strokes.count, 1)
+        right.resume()
+        try await waitUntil("the right side reads the stroke drawn while it was kept") { rightCanvas.drawing.strokes.count == 2 }
+
+        // Kept while it waits for the pause to read the other side's stroke, it reads that stroke once shown again.
+        let third = try await SynthesizedStrokes.draw(on: leftCanvas, through: line(across: leftView, offset: 0, in: window), in: window)
+        XCTAssertNotNil(third)
+        right.park()
+        try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 600)
+        right.resume()
+        try await waitUntil("the right side reads the stroke it was waiting to read when it was kept") { rightCanvas.drawing.strokes.count == 3 }
+        XCTAssertNil(session.errorMessage)
     }
 
     /// Pages turned, added or removed are laid out on both sides. PDFKit tells only the view given the document last of

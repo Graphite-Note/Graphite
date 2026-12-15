@@ -6,7 +6,7 @@
  *              to tell when a page's ink changes, and whether any of them shows a page's ink.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 15/12/2026
  */
 
@@ -80,10 +80,12 @@ extension PDFSession {
 
 extension PDFEdit {
     /// Whether the edit changes a page's ink strokes or their order, which a Pencil canvas showing the page's ink in
-    /// another view of the PDF reads again.
+    /// another view of the PDF reads again. A deferred record written on its own changes no stroke: announced, the other
+    /// side read the page again after each pause in writing, for nothing it shows (HUNT-427).
     var changesInk: Bool {
         switch self {
-        case .updateInk, .arrangeInk: true
+        case .updateInk(let update): !update.changesOnlyEditableRecord
+        case .arrangeInk: true
         case .insert, .duplicate, .delete, .move, .rotate, .addMarkup, .recolorMarkup, .restoreMarkupColor, .removeAnnotation, .addPicture,
              .movePicture, .replacePicture, .arrange, .arrangeTogether, .placeObjects, .addTextBox, .replaceTextBox, .removeTextBox, .addShape,
              .replaceShape, .bookmark, .removeOutlineItem, .addNote, .replaceNote: false

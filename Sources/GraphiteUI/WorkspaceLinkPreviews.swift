@@ -1,3 +1,14 @@
+/**
+ * File: WorkspaceLinkPreviews.swift
+ * ---------------------------------
+ * Layer: UI
+ * Description: What the core plugin Page Preview reads and opens in the open vault.
+ *
+ * Authors: Félix Chevalier, Bahey Shalash
+ * Version: 0.2
+ * Date: 15/12/2026
+ */
+
 import SwiftUI
 import GraphiteCore
 
@@ -11,7 +22,8 @@ extension WorkspaceModel {
                                                  colorsEnabled: preferences.isEnabled(.colors), paletteHexByName: preferences.colorPaletteHexByName,
                                                  showsProperties: false,
                                                  textSize: GraphitePreferences.noteTextSize(Double(noteBaseFontSize), for: dynamicTypeSize),
-                                                 drawingVersion: drawingVersion, indexVersion: indexVersion, marksUnresolvedLinks: noteTheme != nil)
+                                                 drawingVersion: drawingVersion, embeddedFileChangeCounts: embeddedFileChanges.counts,
+                                                 indexVersion: indexVersion, marksUnresolvedLinks: noteTheme != nil)
         return LinkPreviewReading(vault: vault, configuration: configuration)
     }
 

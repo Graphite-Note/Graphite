@@ -5,8 +5,8 @@
  * Description: What a change in the vault costs the workspace, counted in listings done and versions moved.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 04/12/2026
+ * Version: 0.5
+ * Date: 15/12/2026
  */
 
 import XCTest
@@ -282,9 +282,13 @@ final class WorkspaceListingWorkTests: XCTestCase {
         XCTAssertEqual(workspace.drawingVersion, version + 1, "An embedded note shows in the open note.")
         version = workspace.drawingVersion
 
+        // A picture is drawn again by its own embeds alone (HUNT-426): the open note is not rebuilt for it.
+        let picture = try VaultPath("Picture.png")
         await report("Picture.png")
-        XCTAssertEqual(workspace.drawingVersion, version + 1, "Pictures may show in any open note.")
-        version = workspace.drawingVersion
+        XCTAssertEqual(workspace.drawingVersion, version, "Each embed of the picture is drawn again by its own file's change.")
+        XCTAssertEqual(workspace.embeddedFileChanges.changeCount(of: picture), 1)
+        XCTAssertEqual(workspace.embeddedFileChanges.changeCount(ofEmbedTarget: "Picture.png#page=1"), 1, "Found by the name an embed gives.")
+        XCTAssertEqual(workspace.embeddedFileChanges.changeCount(ofEmbedTarget: "Other.png"), 0)
 
         await report("Bottom.md")
         XCTAssertEqual(workspace.drawingVersion, version, "Not embedded by the open note.")
@@ -292,6 +296,52 @@ final class WorkspaceListingWorkTests: XCTestCase {
         await workspace.open(try VaultPath("Top.md"))
         await report("Bottom.md")
         XCTAssertEqual(workspace.drawingVersion, version + 1, "Embedded through another note, which the index knows.")
+    }
+
+    /// HUNT-426: a picture or PDF changing elsewhere in the vault draws nothing of the open notes again; one an open note
+    /// shows through a note it embeds rebuilds that note, which its embeds' names do not tell.
+    func testAPictureIsDrawnAgainByItsOwnEmbedsAndThroughAnEmbeddedNoteRebuildsTheNote() async throws {
+        let files = ["Open.md": "![[Shown.png]] and ![[Middle]]", "Middle.md": "![[Inside.png]]", "Shown.png": "picture", "Inside.png": "picture",
+                     "Elsewhere.png": "picture", "Lecture.pdf": "not really a PDF"]
+        let (workspace, vault, _) = try await opened(files: files)
+        await workspace.open(try VaultPath("Open.md"))
+        let version = workspace.drawingVersion
+        func report(_ names: [String]) async {
+            await workspace.applyExternalChanges(ExternalChangeRefresh(changedLocations: Set(names.map { name in vault.appendingPathComponent(name) }),
+                                                                       root: vault, maximumFileCount: 200))
+        }
+
+        await report(["Elsewhere.png", "Lecture.pdf"])
+        XCTAssertEqual(workspace.drawingVersion, version, "Shown by no open note: nothing is rebuilt.")
+        await report(["Shown.png"])
+        XCTAssertEqual(workspace.drawingVersion, version, "Embedded by the open note: its embed alone is drawn again.")
+        XCTAssertEqual(workspace.embeddedFileChanges.changeCount(ofEmbedTarget: "Shown.png"), 1)
+        XCTAssertEqual(workspace.embeddedFileChanges.changeCount(ofEmbedTarget: "Lecture.pdf"), 1)
+
+        await report(["Inside.png"])
+        XCTAssertEqual(workspace.drawingVersion, version + 1, "Shown through the embedded note, which the open note's embeds do not name.")
+    }
+
+    /// The reading view builds a note again for a change of a file it embeds, and not for any other file's.
+    func testTheReadingViewsVersionFollowsOnlyTheFilesTheNoteEmbeds() throws {
+        let changes = EmbeddedFileChanges()
+        let targets = ["Folder/Shown%20Picture.png", "Lecture.pdf#page=3", "Note"]
+        var configuration = ReadingConfiguration(drawingVersion: 4, embeddedFileChangeCounts: changes.counts)
+        let versionBefore = configuration.fileVersion(ofEmbedTargets: targets)
+        XCTAssertEqual(versionBefore, 4)
+
+        changes.recordChanges(of: [try VaultPath("Elsewhere.png"), try VaultPath("Other/Note2.md")])
+        configuration.embeddedFileChangeCounts = changes.counts
+        XCTAssertEqual(configuration.fileVersion(ofEmbedTargets: targets), versionBefore, "A file the note does not embed.")
+
+        changes.recordChanges(of: [try VaultPath("Pictures/Shown Picture.png")])
+        configuration.embeddedFileChangeCounts = changes.counts
+        XCTAssertEqual(configuration.fileVersion(ofEmbedTargets: targets), versionBefore + 1, "A Markdown embed's path, its spaces written as %20.")
+        XCTAssertEqual(configuration.fileVersion(of: try VaultPath("Pictures/Shown Picture.png")), 5)
+
+        changes.recordChanges(of: [try VaultPath("Lecture.pdf")])
+        configuration.embeddedFileChangeCounts = changes.counts
+        XCTAssertEqual(configuration.fileVersion(ofEmbedTargets: targets), versionBefore + 2, "An embed of a PDF's page.")
     }
 
     // MARK: HUNT-041

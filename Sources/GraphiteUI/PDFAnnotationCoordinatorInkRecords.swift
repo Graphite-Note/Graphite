@@ -7,7 +7,7 @@
  *              compares only what was touched.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.7
  * Date: 15/12/2026
  */
 #if canImport(UIKit)
@@ -200,15 +200,26 @@ extension PDFAnnotationCoordinator {
     /// `isGoingAway` is for a canvas let go of, whose live stroke is lost anyway and whose
     /// strokes drawn while its ink is decoded are merged at once. Otherwise such strokes wait
     /// on the canvas for the decode under way, which records them when it lands.
+    ///
+    /// A stroke under way, or one ended that PencilKit has not reported yet, is not in the drawing, and its own report
+    /// records it: an autosave during a stroke compared every stroke of the page on the main actor, a hitch in the
+    /// stroke, and recording then used up the shape a stroke held at its end was to become (HUNT-428). The canvas
+    /// stays marked as possibly holding unrecorded ink, so the next save or step of the history compares it.
     func recordUnrecordedInk(of canvas: PDFPageCanvasView, isGoingAway: Bool = false) {
         if isGoingAway { finishRestoringAtOnce(canvas) }
         guard canvas.delegate === self, canvas.hasRestoredStoredInk, !canvas.isRestoringStoredInk else { return }
+        guard isGoingAway || !Self.waitsForAStroke(canvas) else { return }
         everyStrokeComparisonCount += 1
         guard PencilDrawingChange(from: canvas.recordedDrawing, to: canvas.drawing) != nil else {
             canvas.mayHoldUnrecordedInk = false
             return
         }
         canvasViewDrawingDidChange(canvas)
+    }
+
+    /// Whether a stroke is under way on the canvas, or has ended and is still to arrive.
+    static func waitsForAStroke(_ canvas: PDFPageCanvasView) -> Bool {
+        canvas.hasStrokeUnderWay || canvas.awaitsArrivingStroke
     }
 
     /// Before a step of the history: ink a canvas shows that its history has not recorded is recorded now, as a step of
@@ -237,6 +248,7 @@ extension PDFAnnotationCoordinator {
         // A deleted page's ink went with it.
         guard pageIndex != NSNotFound,
               let update = canvas.inkTracker.deferredEditableRecordUpdate(for: canvas.recordedDrawing, pageIndex: pageIndex) else { return }
+        mainActorRecordArchiveCount += 1
         apply(update)
     }
 

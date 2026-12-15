@@ -7,7 +7,7 @@
  *              for the frames PencilKit has not drawn it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 15/12/2026
  */
 #if canImport(UIKit)
@@ -78,9 +78,19 @@ final class CanvasRenderCover {
     /// Lays the picture of the canvas as it is over it. A cover already laid stays, with its picture
     /// and a later expiry: the canvas under it is hidden, so a picture taken now would be empty.
     /// `whenUncovered` runs once the cover goes, or on the next turn when there is none to lay.
-    func cover(whenUncovered: (@MainActor () -> Void)? = nil) {
+    ///
+    /// `shownArea`, in the canvas's superview, is what of the canvas's page is on screen. A picture shows only the
+    /// part of the page the canvas covered when it was taken: when that part does not hold what is on screen, as after a
+    /// fast scroll moved a PDF page's canvas to another part of its page (`PDFCanvasShownRegion`), no cover is laid and
+    /// one already laid goes, so the ink PencilKit draws there is not hidden under the empty mask (HUNT-433).
+    func cover(showing shownArea: CGRect? = nil, whenUncovered: (@MainActor () -> Void)? = nil) {
         if let whenUncovered { actionsWhenUncovered.append(whenUncovered) }
         guard let canvas else { return }
+        if let shownArea, !shownArea.isNull, !shownArea.isEmpty,
+           !(picture?.frame ?? canvas.frame).insetBy(dx: -0.5, dy: -0.5).contains(shownArea) {
+            remove()
+            return
+        }
         if picture != nil {
             scheduleExpiry()
             return

@@ -7,7 +7,7 @@
  *              tab bar, and the document of its active tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.61
+ * Version: 0.62
  * Date: 15/12/2026
  */
 
@@ -697,7 +697,8 @@ struct TabDocumentView: View {
                 .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
             case .image, .pdf:
                 // A PDF reaches here only when it is a Graphite drawing (see WorkspaceModel.load).
-                ImagePane(location: location, path: path, drawingVersion: workspace.drawingVersion, isFocused: isFocused, editDrawing: {
+                // Drawn again when its own file changes, or a file that cannot be told by name (HUNT-426).
+                ImagePane(location: location, path: path, drawingVersion: workspace.fileVersion(of: path), isFocused: isFocused, editDrawing: {
                     #if canImport(UIKit)
                     Task { await workspace.beginEditingDrawing(at: path) }
                     #endif

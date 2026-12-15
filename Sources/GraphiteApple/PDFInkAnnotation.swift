@@ -5,7 +5,7 @@
  * Description: Standard PDF ink for one Pencil stroke.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
+ * Version: 0.9
  * Date: 15/12/2026
  */
 import Foundation
@@ -258,6 +258,13 @@ public struct PDFInkUpdate: Sendable, Equatable {
         self.addedStrokes = addedStrokes
         self.editableRecord = defersEditableRecord ? nil : editableRecord
         self.defersEditableRecord = defersEditableRecord
+    }
+
+    /// Whether the update writes only the group's re-editing record, as a record drawing deferred: no stroke is added
+    /// or removed, so the page's ink looks the same.
+    public var changesOnlyEditableRecord: Bool {
+        guard case .strokes(let removedNames) = removal else { return false }
+        return removedNames.isEmpty && addedStrokes.isEmpty && !defersEditableRecord
     }
 
     /// One update equivalent to applying `self` and then `later`, or nil when they

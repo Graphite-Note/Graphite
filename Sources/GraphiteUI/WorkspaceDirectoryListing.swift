@@ -6,8 +6,8 @@
  *              what another app's reported changes refresh, and what coming back to the front lists.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 04/12/2026
+ * Version: 0.4
+ * Date: 15/12/2026
  */
 
 import Foundation
@@ -140,7 +140,7 @@ extension WorkspaceModel {
             foldersToListAgain.formUnion(folders)
             foldersToListAgain.formUnion(expandedFolders.filter { expandedFolder in folders.contains { folder in expandedFolder.isInside(folder) } })
             await refreshListings(changedItems: files + folders, foldersToListAgain: foldersToListAgain)
-            if await changeShowsInOpenDocuments(files: files, folders: folders) { drawingVersion += 1 }
+            await redrawWhatTheChangesShow(files: files, folders: folders)
             refreshIndex(for: files)
             for folder in folders { startIndexing(.folder(folder)) }
         case .wholeVault:
@@ -224,13 +224,42 @@ extension WorkspaceModel {
 
     // MARK: What a change means for the documents shown
 
-    /// Whether what changed can show in an open document, which is rebuilt with every picture
-    /// in it when it does. A note syncing elsewhere in the vault cannot, unless an open note
-    /// embeds it, directly or through another note, or an open canvas may have a card of it.
-    private func changeShowsInOpenDocuments(files: [VaultPath], folders: [VaultPath]) async -> Bool {
+    /// Draws again what the changes show in the open documents. A changed picture, PDF, canvas or media file is drawn
+    /// again by each embed of it alone (`EmbeddedFileChanges`): every picture of an open note was drawn again whenever
+    /// iCloud reported a change anywhere in the vault (HUNT-426). The open documents are rebuilt whole only for what
+    /// cannot be told by name (`changeShowsInWholeOpenDocuments`).
+    private func redrawWhatTheChangesShow(files: [VaultPath], folders: [VaultPath]) async {
+        let changedContent = files.filter(Self.isShownAsContent)
+        embeddedFileChanges.recordChanges(of: changedContent)
+        if await changeShowsInWholeOpenDocuments(changedNotes: files.filter { path in DocumentKind(path: path) == .markdown },
+                                                 changedContent: changedContent, folders: folders) {
+            drawingVersion += 1
+        }
+    }
+
+    /// Whether what changed shows in an open document in a way its embeds cannot tell by their own file's name, so the
+    /// document is rebuilt with every picture in it: a folder, which may hold anything shown; a note an open note
+    /// embeds, directly or through another note; a picture or PDF an open note shows through an embedded note; or
+    /// anything while a canvas is open, which may have a card of it. A note syncing elsewhere in the vault shows in none.
+    private func changeShowsInWholeOpenDocuments(changedNotes: [VaultPath], changedContent: [VaultPath], folders: [VaultPath]) async -> Bool {
         guard folders.isEmpty else { return true }
-        if files.contains(where: Self.isShownAsContent) { return true }
-        return await changedNotesShow(files.filter { path in DocumentKind(path: path) == .markdown })
+        if await changedNotesShow(changedNotes) { return true }
+        return await changedContentShowsThroughEmbeddedNotes(changedContent)
+    }
+
+    /// Whether an open canvas may show the changed files, or an open note shows them inside a note it embeds.
+    private func changedContentShowsThroughEmbeddedNotes(_ changedContent: [VaultPath]) async -> Bool {
+        guard !changedContent.isEmpty else { return false }
+        let openDocuments = tabDocuments.values
+        if openDocuments.contains(where: { document in document.canvasSession != nil }) { return true }
+        let openNotePaths = Set(openDocuments.compactMap(\.markdownSession).map(\.path))
+        guard !openNotePaths.isEmpty, let index else { return false }
+        // The notes that embed the files, then the open notes that embed those notes.
+        let notesShowingThem = (try? await index.notesEmbedding(changedContent, throughLevels: 1)) ?? [] // Not known: not shown through a note.
+        guard !notesShowingThem.isEmpty else { return false }
+        let notesEmbeddingThose = (try? await index.notesEmbedding(Array(notesShowingThem), // Not known: no note shows them.
+                                                                   throughLevels: EmbeddedNoteNames.levelsFollowed)) ?? []
+        return !notesEmbeddingThose.isDisjoint(with: openNotePaths)
     }
 
     private static func isShownAsContent(_ path: VaultPath) -> Bool {

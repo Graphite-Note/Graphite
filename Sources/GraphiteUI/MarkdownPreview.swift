@@ -5,7 +5,7 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.128
+ * Version: 0.129
  * Date: 15/12/2026
  */
 
@@ -45,7 +45,11 @@ struct ReadingConfiguration: Equatable, Sendable {
     /// The note's name shown as a large title above its content, or nil.
     var inlineTitle: String?
     var textSize: Double = 17
+    /// Changes when files change that cannot be told by name, such as a drawing saved.
     var drawingVersion = 0
+    /// How many times each shown file changed when the configuration was made, which an embed of it adds to
+    /// `drawingVersion` (HUNT-426).
+    var embeddedFileChangeCounts = EmbeddedFileChangeCounts()
     /// Changes when the index takes in new files; a note with links or embeds not found
     /// yet is built again then.
     var indexVersion = 0
@@ -75,6 +79,17 @@ struct ReadingConfiguration: Equatable, Sendable {
     var drawsPageLook = false
     /// The emoji put before links to notes that have one as their icon; none while icons are off.
     var noteIconLinkPrefixes = NoteIconLinkPrefixes.none
+
+    /// The version of a file in the vault to draw its embed for: the changes of files that cannot be told by name and
+    /// its own.
+    func fileVersion(of path: VaultPath) -> Int {
+        drawingVersion + embeddedFileChangeCounts.changeCount(of: path)
+    }
+
+    /// The version of a build that embeds these files: a change of another file of the vault builds nothing again.
+    func fileVersion(ofEmbedTargets embedTargets: [String]) -> Int {
+        embedTargets.reduce(drawingVersion) { version, target in version + embeddedFileChangeCounts.changeCount(ofEmbedTarget: target) }
+    }
 }
 
 /// A reading-view block after links are resolved and files located.
@@ -288,6 +303,9 @@ struct ReadingViewBuild: Sendable {
     var pageLook = ReadingPageLook()
     /// The audio files played inside the note's text rather than as blocks.
     var inlineAudioLocations: Set<URL> = []
+    /// What the note's own embeds name, whose files' changes build it again (HUNT-426). Embeds inside embedded notes are
+    /// not among them: a change of their files builds the open notes again whole (`WorkspaceModel.redrawWhatTheChangesShow`).
+    var embedTargets: [String] = []
 }
 
 /// The keys the reading view folds by, taken from the note as it is written. A heading's
@@ -456,7 +474,13 @@ actor ReadingViewBuilder {
         }
         return ReadingViewBuild(blocks: rendered, hasUnresolvedEmbeds: hasUnresolvedEmbeds, blockLocations: blockLocations,
                                 readingSourceTokensByBlock: readingSourceTokensByBlock, foldKeys: foldKeys, pageLook: pageLook,
-                                inlineAudioLocations: inlineAudioLocations)
+                                inlineAudioLocations: inlineAudioLocations, embedTargets: Self.embedTargets(in: source))
+    }
+
+    /// What the note's embeds name, found as Live Preview's tables find theirs: parsing the whole note would cost about as
+    /// much as building it.
+    private static func embedTargets(in source: String) -> [String] {
+        source.contains("![") ? LivePreviewText.embeds(in: source).map(\.target) : []
     }
 
     private func sourceTokens(_ tokens: [ReadAloudSourceToken], for locatedBlocks: [NotePreviewDocument.LocatedBlock],
@@ -631,7 +655,7 @@ actor ReadingViewBuilder {
             return .transclusion(id: identifier(), path: path, heading: subpath, body: body)
         case .image, .pdf:
             // A PDF reaches here only when it is a Graphite drawing.
-            return .image(id: identifier(), path: path, location: location, displaySize: embed.displaySize, version: configuration.drawingVersion)
+            return .image(id: identifier(), path: path, location: location, displaySize: embed.displaySize, version: configuration.fileVersion(of: path))
         default:
             if configuration.usesPhoneEmbeds, DocumentKind(path: path) == .other { return .documentCard(id: identifier(), path: path, location: location) }
             let imageMarkdown = embed.isWiki ? "![[\(embed.target)]]" : "![](\(embed.target))"
@@ -774,7 +798,7 @@ actor ReadingViewBuilder {
                 if DocumentKind(path: path) == .pdf { isInlineImage = await imageService.isEditableDrawingPDF(at: location) }
                 if isInlineImage {
                     let displaySize = link.label.flatMap(EmbedDisplaySize.parse(label:))
-                    let imageLocation = PreviewImageFragment.url(for: location, displaySize: displaySize, version: configuration.drawingVersion)
+                    let imageLocation = PreviewImageFragment.url(for: location, displaySize: displaySize, version: configuration.fileVersion(of: path))
                     replacement = "![\(Self.escapedLabel(path.stem))](\(GraphiteOpenLink.markdownDestination(imageLocation)))"
                 } else if let player = InlineAudioAttachment.markdown(name: path.name, location: location) {
                     // A player in the line, as Obsidian has inside text and table cells.
@@ -1282,6 +1306,14 @@ struct MarkdownPreview: View {
     @State private var diagramPictures = ReadingDiagramPictures()
     #endif
 
+    /// What builds the note again when it changes: its text, the files its shown build embeds, how it is drawn, and the
+    /// index while an embed is missing.
+    private var buildRequest: ReadingBuildRequest {
+        ReadingBuildRequest(source: source, fileVersion: configuration.fileVersion(ofEmbedTargets: shownBuildKey?.embedTargets ?? []),
+                            renderingHash: configuration.hashValueForReload,
+                            indexVersion: hasMissingEmbeds ? configuration.indexVersion : -1, embeddedNoteTaskEditCount: embeddedNoteTaskEditCount)
+    }
+
     var body: some View {
         ScrollViewReader { scrollProxy in
             ScrollView {
@@ -1433,8 +1465,7 @@ struct MarkdownPreview: View {
                 await scroll(toTarget: request.readingScrollTarget(in: blocks), scrollProxy: scrollProxy, isAnimated: isNoteShownAlready)
             }
         }
-        .task(id: ReadingBuildRequest(source: source, drawingVersion: configuration.drawingVersion, renderingHash: configuration.hashValueForReload,
-                                      indexVersion: hasMissingEmbeds ? configuration.indexVersion : -1, embeddedNoteTaskEditCount: embeddedNoteTaskEditCount)) {
+        .task(id: buildRequest) {
             if let shownBuildKey, shownBuildKey.describesBuild(of: source, path: path, root: root, configuration: configuration) { return }
             if blocks.isEmpty, let cachedBuild = blocksCache?.lastBuild, cachedBuild.key.describesBuild(of: source, path: path, root: root, configuration: configuration) {
                 show(cachedBuild)
@@ -1449,7 +1480,8 @@ struct MarkdownPreview: View {
                 let build = try await ReadingViewBuilder().build(source: source, note: path, root: root, index: index, configuration: configuration)
                 try Task.checkCancellation()
                 let hasMissingEmbeds = Self.containsMissingEmbed(build.blocks) || build.hasUnresolvedEmbeds
-                let key = ReadingBuildKey(source: source, path: path, root: root, configuration: configuration, dependsOnIndex: hasMissingEmbeds)
+                let key = ReadingBuildKey(source: source, path: path, root: root, configuration: configuration, dependsOnIndex: hasMissingEmbeds,
+                                          embedTargets: build.embedTargets)
                 let cachedBuild = ReadingBlocksCache.Build(key: key, blocks: build.blocks, hasMissingEmbeds: hasMissingEmbeds,
                                                           blockLocations: build.blockLocations, readingSourceTokensByBlock: build.readingSourceTokensByBlock,
                                                           foldKeys: build.foldKeys, pageLook: build.pageLook,
@@ -1830,7 +1862,8 @@ private struct ReadingNoteBlocks: View, Equatable {
 /// Graphite (`Character.hashValue` under `MarkdownPreview.body`, the physical iPad, 2026-10-12).
 private struct ReadingBuildRequest: Equatable {
     let source: String
-    let drawingVersion: Int
+    /// `ReadingConfiguration.fileVersion(ofEmbedTargets:)` of the files the shown build embeds.
+    let fileVersion: Int
     let renderingHash: Int
     let indexVersion: Int
     let embeddedNoteTaskEditCount: Int
@@ -1841,22 +1874,26 @@ struct ReadingBuildKey: Equatable {
     let source: String
     let path: VaultPath
     let root: URL
-    let drawingVersion: Int
+    /// What the note's embeds name, whose files' changes build it again; empty where they are not counted.
+    let embedTargets: [String]
+    /// `ReadingConfiguration.fileVersion(ofEmbedTargets:)` of those embeds when it was built.
+    let fileVersion: Int
     let renderingHash: Int
     /// The index version of a build that had embeds it could not find; nil when later
     /// indexing cannot change the build.
     let indexVersion: Int?
 
-    init(source: String, path: VaultPath, root: URL, configuration: ReadingConfiguration, dependsOnIndex: Bool) {
+    init(source: String, path: VaultPath, root: URL, configuration: ReadingConfiguration, dependsOnIndex: Bool, embedTargets: [String] = []) {
         self.source = source; self.path = path; self.root = root
-        drawingVersion = configuration.drawingVersion
+        self.embedTargets = embedTargets
+        fileVersion = configuration.fileVersion(ofEmbedTargets: embedTargets)
         renderingHash = configuration.hashValueForReload
         indexVersion = dependsOnIndex ? configuration.indexVersion : nil
     }
 
     /// Whether building `source` with `configuration` now would give the blocks built for this key.
     func describesBuild(of source: String, path: VaultPath, root: URL, configuration: ReadingConfiguration) -> Bool {
-        self.path == path && self.root == root && drawingVersion == configuration.drawingVersion
+        self.path == path && self.root == root && fileVersion == configuration.fileVersion(ofEmbedTargets: embedTargets)
             && renderingHash == configuration.hashValueForReload && (indexVersion == nil || indexVersion == configuration.indexVersion)
             && self.source == source
     }

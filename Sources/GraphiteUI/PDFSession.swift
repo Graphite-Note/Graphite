@@ -5,7 +5,7 @@
  * Description: An open PDF: its pages, edits, saving and conflicts.
  *
  * Authors: Bahey Shalash
- * Version: 0.25
+ * Version: 0.26
  * Date: 15/12/2026
  */
 
@@ -556,6 +556,13 @@ final class PDFSession {
 
     func writePendingInkRecords() {
         for write in pendingInkRecordWriters.values { write() }
+    }
+
+    /// Writes every view's deferred ink records with each archived away from the main actor, as a save does: the archive
+    /// grows with the page's strokes. A record a stroke deferred again meanwhile is written last, on the main actor.
+    func writePendingInkRecordsInBackground() async {
+        for writeInBackground in Array(backgroundInkRecordWriters.values) { await writeInBackground() }
+        writePendingInkRecords()
     }
 
     /// Registers a view that draws the PDF's text boxes, told after each change of one.

@@ -6,8 +6,8 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.85
- * Date: 14/12/2026
+ * Version: 0.86
+ * Date: 15/12/2026
  */
 
 import SwiftUI
@@ -35,6 +35,9 @@ struct GraphiteRootView: View {
     /// `graphite://` links wait until the last vault has reopened.
     @State private var isVaultRestored = false
     @State private var pendingLinks: [URL] = []
+    /// Whether links launched Graphite: it shows what they opened, and What's New waits for the next launch rather
+    /// than covering it (HUNT-433).
+    @State private var opensLinksOfLaunch = false
     @State private var opensVaultManagerAfterSettings = false
     @State private var creation: CreationRequest?
     @State private var library = LibraryModel()
@@ -167,8 +170,9 @@ struct GraphiteRootView: View {
         .modifier(LinkPreviewLayer(isEnabled: workspace.preferences.isEnabled(.pagePreview), vault: workspace.linkPreviewVault))
         // Once per device, over the reopened vault or the welcome screen.
         .modifier(firstLaunchWelcomeTour)
-        // Once after an update, in the same launches as the welcome tour (never one that hosts tests).
-        .modifier(AfterUpdateWhatsNew(isReadyToShow: presentsWelcomeTour && !isRestoringVault))
+        // Once after an update, in the same launches as the welcome tour (never one that hosts tests), and not over
+        // the file a link that launched Graphite opened.
+        .modifier(AfterUpdateWhatsNew(isReadyToShow: presentsWelcomeTour && !isRestoringVault && !opensLinksOfLaunch))
         // The settings the views keep with `@AppStorage` are read from the preferences the
         // workspace writes to: the standard ones in the app, a private suite in a hosted run.
         .defaultAppStorage(workspace.deviceDefaults)
@@ -295,6 +299,8 @@ struct GraphiteRootView: View {
                                                choose: { files, vault in Task { await workspace.importOpenedFiles(files, into: vault) } }))
         .task {
             if restoresLastVault { await openVaultOfWindow() }
+            // Set with the end of the restoring, so What's New, decided as it ends, waits for a launch without links.
+            opensLinksOfLaunch = !pendingLinks.isEmpty
             isRestoringVault = false
             showFileListWhenNothingIsOpen()
             // Links that arrived while the last vault reopened, as when one launched Graphite.

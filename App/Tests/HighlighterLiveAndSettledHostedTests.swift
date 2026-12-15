@@ -3,11 +3,12 @@
  * ------------------------------------------------
  * Layer: Tests
  * Description: A highlighter stroke on a PDF page looks the same while it is drawn and once the Pencil lifts, over
- *              text and over another highlight, with the even highlighter on and off (HUNT-356).
+ *              text and over another highlight, with the even highlighter on and off (HUNT-356), and the even
+ *              highlighter's stand-in strokes never stay invisible (HUNT-431).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 15/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -108,6 +109,42 @@ final class HighlighterLiveAndSettledHostedTests: XCTestCase {
             try await waitUntil("the long stroke is shown") { canvas.isShowingEvenStroke }
         }
         XCTAssertLessThan(Double(changed), Double(pixelCount) * 0.004, "The stroke looks as it did while it was drawn")
+    }
+
+    /// HUNT-431: when the drawing grew by more than one stroke before PencilKit reported it, the even highlighter's
+    /// invisible stand-in strokes were not told apart from one stroke just drawn, stayed invisible, and were saved so.
+    func testStandInStrokesReportedTogetherTakeTheHighlightersInkAndAreSavedVisible() async throws {
+        let restoreEvenHighlighter = HostedDevicePreferences.set(true, forKey: EvenHighlighterPreference.key)
+        defer { restoreEvenHighlighter() }
+        let (session, canvas, window) = try await hostedPageWithText()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        var preset = InkPreset(ink: .highlighter)
+        preset.width = 18
+        canvas.takeTool(from: PKToolPicker(), fixedTool: PencilToolSelection(kind: .ink, preset: preset, erasesWholeStrokes: true, eraserWidth: 18, isRulerActive: false))
+        let standInInk = try XCTUnwrap(canvas.tool as? PKInkingTool).ink
+        XCTAssertTrue(EvenHighlighter.isInvisible(standInInk), "The even highlighter draws with its invisible stand-in.")
+        func standInStroke(alongY y: CGFloat) -> PKStroke {
+            let points = stride(from: CGFloat(60), through: 400, by: 20).enumerated().map { pointIndex, x in
+                PKStrokePoint(location: CGPoint(x: x, y: y), timeOffset: Double(pointIndex) * 0.016, size: CGSize(width: 18, height: 18),
+                              opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+            }
+            return PKStroke(ink: standInInk, path: PKStrokePath(controlPoints: points, creationDate: Date()))
+        }
+
+        // Two strokes of the stand-in arrive in one report, as when the drawing grew by both before it came.
+        canvas.drawing = PKDrawing(strokes: canvas.drawing.strokes + [standInStroke(alongY: 120), standInStroke(alongY: 180)])
+        try await waitUntil("the canvas records the two strokes") { canvas.recordedDrawing.strokes.count == 2 }
+        XCTAssertTrue(canvas.drawing.strokes.allSatisfy { stroke in !EvenHighlighter.isInvisible(stroke.ink) }, "Both strokes show in the highlighter's ink.")
+        XCTAssertTrue(canvas.recordedDrawing.strokes.allSatisfy { stroke in !EvenHighlighter.isInvisible(stroke.ink) })
+
+        try await session.save()
+        let page = try XCTUnwrap(canvas.page)
+        let saved = try XCTUnwrap(PDFInkGroups.editableGroup(on: page).flatMap(PDFPageInkTracker.restoring)?.drawing)
+        XCTAssertEqual(saved.strokes.count, 2)
+        XCTAssertTrue(saved.strokes.allSatisfy { stroke in !EvenHighlighter.isInvisible(stroke.ink) }, "Saved visible.")
+        let inkAnnotations = page.annotations.filter { annotation in annotation.type == "Ink" }
+        XCTAssertFalse(inkAnnotations.isEmpty)
+        XCTAssertTrue(inkAnnotations.allSatisfy { annotation in annotation.color.cgColor.alpha > 0 }, "The page's ink annotations are visible to other readers.")
     }
 
     /// The window's pixels in a rectangle of window points, RGBA at the screen's scale.

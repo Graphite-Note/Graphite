@@ -7,8 +7,8 @@
  *              a point.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 15/12/2026
  */
 
 import Foundation
@@ -157,11 +157,22 @@ extension PDFSession {
         let historyPage = historyPage(for: page)
         guard let formerPosition = PDFPageManager.inkStackingPosition(on: page),
               PDFPageManager.possibleInkArrangements(on: page).contains(arrangement) else { return }
-        func arrange(in session: PDFSession, _ arrangement: PDFArrangement) throws {
-            try session.apply(.arrangeInk(page: try session.currentIndex(of: historyPage), arrangement))
+        /// `owner` is the view whose menu arranged the ink, which is not told of it; Undo and Redo come from no view.
+        func arrange(in session: PDFSession, _ arrangement: PDFArrangement, from owner: AnyObject? = nil) throws {
+            let edit = PDFEdit.arrangeInk(page: try session.currentIndex(of: historyPage), arrangement)
+            #if canImport(UIKit)
+            if let owner { try session.applyInk(edit, from: owner) } else { try session.apply(edit) }
+            #else
+            try session.apply(edit)
+            #endif
             session.stackingOrderDidChange()
         }
+        // Applied as the view in use's own change: told of it, its canvases read the page's ink again for nothing (HUNT-427).
+        #if canImport(UIKit)
+        try arrange(in: self, arrangement, from: inkCanvasProvider)
+        #else
         try arrange(in: self, arrangement)
+        #endif
         registerStep(named: arrangement.inkTitle) { session in
             try arrange(in: session, .position(formerPosition))
         } redo: { session in

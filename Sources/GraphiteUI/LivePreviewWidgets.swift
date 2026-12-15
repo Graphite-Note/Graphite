@@ -6,8 +6,8 @@
  *              lines of images.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.62
- * Date: 14/12/2026
+ * Version: 0.63
+ * Date: 15/12/2026
  */
 
 import SwiftUI
@@ -61,7 +61,11 @@ struct LivePreviewEnvironment {
     var codeColorTheme = CodeColorTheme.obsidian
     let colorsEnabled: Bool
     let paletteHexByName: [String: String]
+    /// Changes when files change that cannot be told by name, such as a drawing saved; every embed looks its file up again.
     let drawingVersion: Int
+    /// How many times each shown file changed, which an embed of it alone is drawn again for (HUNT-426); nil where
+    /// nothing counts them, as in tests.
+    var embeddedFileChanges: EmbeddedFileChanges? = nil
     let resolve: (String, Bool) async -> VaultPath?
     let open: (VaultPath) -> Void
     let follow: (String, Bool) -> Void
@@ -102,6 +106,19 @@ struct LivePreviewEnvironment {
     /// The widest, in points, the note's column shows an embedded image; nil when the
     /// column is as wide as the window. Images are decoded for this width.
     var embeddedImageColumnWidth: CGFloat? = nil
+
+    /// The version of the file an embed names to draw it for: the changes of files that cannot be told by name and its
+    /// own file's. Read in a view's body, its own file's changes draw that view again.
+    @MainActor
+    func fileVersion(ofEmbedTarget target: String) -> Int {
+        drawingVersion + (embeddedFileChanges?.changeCount(ofEmbedTarget: target) ?? 0)
+    }
+
+    /// The same for a file found in the vault.
+    @MainActor
+    func fileVersion(of path: VaultPath) -> Int {
+        drawingVersion + (embeddedFileChanges?.changeCount(of: path) ?? 0)
+    }
 
     /// The size an embed's `|width` is drawn at: zoomed with the note's text
     /// (`NoteFontSize.zoomScale`), so ⌘+ and ⌘– grow and shrink its pictures too.
@@ -483,7 +500,8 @@ struct RenderedMarkdownBlock: View {
 
     private struct SourceKey: Equatable {
         let text: TextKey
-        let drawingVersion: Int
+        /// `LivePreviewEnvironment.fileVersion(ofEmbedTarget:)` of every embed of the text, added.
+        let fileVersion: Int
     }
 
     private struct PreparationTaskKey: Equatable {
@@ -495,7 +513,15 @@ struct RenderedMarkdownBlock: View {
     /// Everything the prepared text depends on besides the index. After a file changes, the
     /// text is prepared again, and the earlier preparation, which differs at most in its
     /// images, is shown until then rather than the unprepared text.
-    private var sourceKey: SourceKey { SourceKey(text: textKey, drawingVersion: environment.drawingVersion) }
+    private var sourceKey: SourceKey { SourceKey(text: textKey, fileVersion: embeddedFileVersion) }
+
+    /// The changes of the files the text embeds, so that a change elsewhere in the vault prepares nothing again (HUNT-426).
+    private var embeddedFileVersion: Int {
+        guard let embeddedFileChanges = environment.embeddedFileChanges, LivePreviewText.hasWikiEmbed(markdown) else { return environment.drawingVersion }
+        return LivePreviewText.embeds(in: markdown).reduce(environment.drawingVersion) { version, embed in
+            version + embeddedFileChanges.changeCount(ofEmbedTarget: embed.target)
+        }
+    }
 
     /// An embed not found yet (the vault may still be indexing) is looked up again when
     /// the index changes; a table whose embeds were all found is not prepared again.
@@ -568,14 +594,14 @@ enum LivePreviewText {
                 output.replaceCharacters(in: embed.range, with: InlineAudioAttachment.markdown(name: path.name, location: location) ?? link)
                 continue
             }
-            let imageLocation = PreviewImageFragment.url(for: location, displaySize: embed.displaySize, version: environment.drawingVersion)
+            let imageLocation = PreviewImageFragment.url(for: location, displaySize: embed.displaySize, version: environment.fileVersion(of: path))
             output.replaceCharacters(in: embed.range, with: "![\(ReadingViewBuilder.escapedLabel(path.stem))](\(GraphiteOpenLink.markdownDestination(imageLocation)))")
         }
         return (prepared(output as String), hasUnresolvedEmbeds)
     }
 
     /// The Wikilink and Markdown embeds of `markdown` outside code, in order.
-    private static func embeds(in markdown: String) -> [EmbedReference] {
+    static func embeds(in markdown: String) -> [EmbedReference] {
         let source = markdown as NSString
         let codeRanges = MarkdownCodeRanges.rangeSet(in: source)
         let wikiEmbeds = wikiEmbedPattern.matches(in: markdown, range: NSRange(location: 0, length: source.length)).compactMap { match -> EmbedReference? in
@@ -696,7 +722,7 @@ struct LivePreviewEmbedView: View {
                 EmbeddedAudioPlayer(location: location, name: name)
             case .pdf(let path, let location, let options):
                 EmbeddedPDFViewer(location: location, startPageNumber: options.startPageNumber, height: options.height.map { height in CGFloat(height) },
-                                  drawingVersion: environment.drawingVersion) { pageIndex in
+                                  drawingVersion: environment.fileVersion(of: path)) { pageIndex in
                     if let openPDF = environment.openPDF {
                         openPDF(path, pageIndex)
                     } else {
@@ -746,7 +772,7 @@ struct LivePreviewEmbedView: View {
     /// index changes; one found is not reloaded for every save elsewhere. An image is
     /// decoded again when the width it is shown at changes.
     private var resolutionKey: String {
-        "\(embed.target)-\(environment.drawingVersion)-\(isMissing ? environment.indexVersion : -1)-\(displayPixelWidth ?? 0)"
+        "\(embed.target)-\(environment.fileVersion(ofEmbedTarget: embed.target))-\(isMissing ? environment.indexVersion : -1)-\(displayPixelWidth ?? 0)"
     }
 
     private var displayPixelWidth: Int? {

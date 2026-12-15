@@ -6,7 +6,7 @@
  *              page's own, gestures under way or left finished with no touch down, a page's scrolling left finished.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 15/12/2026
  */
 import Foundation
@@ -446,7 +446,7 @@ final class PDFPaneHealthMonitor {
         case .buildViewAgain: return
         }
         var seenStuck = Set<ObjectIdentifier>()
-        for recognizer in PDFTouchEvidence.recognizers(in: pdfView) where recognizer.isUnderWayWithoutTouches {
+        for recognizer in Self.recognizersUnderWayWithoutTouches(among: PDFTouchEvidence.recognizers(in: pdfView)) {
             let identifier = ObjectIdentifier(recognizer)
             seenStuck.insert(identifier)
             let since = gesturesWithoutTouchesSince[identifier] ?? now
@@ -466,6 +466,18 @@ final class PDFPaneHealthMonitor {
         fields["repairs"] = repairs
         fields["recentGestures"] = gestureLog.entries
         DiagnosticRecords.write(kind: "PDFRepaired", fields: fields)
+    }
+
+    /// The recognizers under way with no touch of their own, which the check resets once they stay so. None while the
+    /// Pencil's first touch on a page being read is down: `PencilTouchDownRecognizer` hands its touches to the page
+    /// canvas's drawing recognizer itself, which then draws with no touch counted, and a long first stroke was cut
+    /// off after two seconds (HUNT-432).
+    static func recognizersUnderWayWithoutTouches(among recognizers: [UIGestureRecognizer]) -> [UIGestureRecognizer] {
+        let pencilTouchIsHandedOn = recognizers.contains { recognizer in
+            recognizer is PencilTouchDownRecognizer && (recognizer.state == .began || recognizer.state == .changed) && recognizer.numberOfTouches > 0
+        }
+        guard !pencilTouchIsHandedOn else { return [] }
+        return recognizers.filter(\.isUnderWayWithoutTouches)
     }
 
     /// Puts the page's scrolling right when it was left finished after its gesture and cannot

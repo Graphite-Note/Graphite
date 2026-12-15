@@ -8,7 +8,7 @@
  *              zoom has a picture of the opaque ink under it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 15/12/2026
  */
 #if os(iOS)
@@ -128,6 +128,23 @@ final class InkBlinkHostedTests: XCTestCase {
 
         canvas.toolUseDidBegin()
         XCTAssertFalse(canvas.isUnderlaidWhileRendering, "A stroke after that has none.")
+    }
+
+    /// A canvas covering part of a PDF page, moved to another part by a fast scroll, is not covered by a picture of the
+    /// part it covered before when that does not hold what is on screen, and a cover already laid goes: the empty mask
+    /// hid the ink of the part scrolled to until the cover expired (HUNT-433, a fling to a zoomed page's bottom edge
+    /// showed its ink 0.5 s after the scroll stopped). A part on screen inside the picture keeps the cover.
+    func testACoverWhosePictureMissesWhatIsOnScreenIsNotLaid() async throws {
+        let canvas = try await canvasInAWindow()
+        canvas.laidOutAgain(showing: CGRect(x: 100, y: 100, width: 300, height: 300))
+        XCTAssertTrue(canvas.isCoveredWhileRendering, "What is on screen lies inside the picture: the canvas is covered.")
+
+        canvas.laidOutAgain(showing: CGRect(x: 100, y: 500, width: 300, height: 300))
+        XCTAssertFalse(canvas.isCoveredWhileRendering, "Scrolled past the picture, the cover goes.")
+        XCTAssertNil(canvas.layer.mask, "The canvas shows what PencilKit draws for the part scrolled to.")
+
+        canvas.laidOutAgain(showing: CGRect(x: 100, y: 500, width: 300, height: 300))
+        XCTAssertFalse(canvas.isCoveredWhileRendering, "No cover is laid whose picture misses what is on screen.")
     }
 
     /// Only ink that looks the same drawn twice goes into the picture under the stroke: never the highlighter, the

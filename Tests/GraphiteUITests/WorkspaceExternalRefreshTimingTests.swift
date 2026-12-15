@@ -6,8 +6,8 @@
  *              for
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 01/11/2026
+ * Version: 0.3
+ * Date: 15/12/2026
  */
 
 import XCTest
@@ -37,22 +37,24 @@ final class WorkspaceExternalRefreshTimingTests: XCTestCase {
     func testAReportedChangeRefreshesTheVaultAfterReportsPauseForHalfASecond() async throws {
         let clock = ManualClock()
         let (workspace, vault) = try await openedWorkspace(clock: clock)
-        let versionBeforeTheChange = workspace.drawingVersion
+        let picturePath = try VaultPath("Picture.png")
+        let versionBeforeTheChange = workspace.fileVersion(of: picturePath)
 
         workspace.scheduleExternalRefresh(vault.appendingPathComponent("Picture.png"))
         try await clock.awaitPendingSleepers()
         clock.advance(by: .milliseconds(499))
         await ManualClock.letResumedTasksRun()
-        XCTAssertEqual(workspace.drawingVersion, versionBeforeTheChange)
+        XCTAssertEqual(workspace.fileVersion(of: picturePath), versionBeforeTheChange)
 
         clock.advance(by: .milliseconds(1))
-        try await waitUntil("the vault to be refreshed") { workspace.drawingVersion == versionBeforeTheChange + 1 }
+        try await waitUntil("the vault to be refreshed") { workspace.fileVersion(of: picturePath) == versionBeforeTheChange + 1 }
     }
 
     func testChangesThatKeepComingRefreshTheVaultTwoSecondsAfterTheFirstReport() async throws {
         let clock = ManualClock()
         let (workspace, vault) = try await openedWorkspace(clock: clock)
-        let versionBeforeTheChanges = workspace.drawingVersion
+        let picturePath = try VaultPath("Picture.png")
+        let versionBeforeTheChanges = workspace.fileVersion(of: picturePath)
         let picture = vault.appendingPathComponent("Picture.png")
 
         // A report every 400 ms keeps postponing the 500 ms pause until the 2 s cap.
@@ -67,9 +69,9 @@ final class WorkspaceExternalRefreshTimingTests: XCTestCase {
         XCTAssertEqual(clock.pendingSleepDurations, [.milliseconds(400)])
         clock.advance(by: .milliseconds(399))
         await ManualClock.letResumedTasksRun()
-        XCTAssertEqual(workspace.drawingVersion, versionBeforeTheChanges)
+        XCTAssertEqual(workspace.fileVersion(of: picturePath), versionBeforeTheChanges)
 
         clock.advance(by: .milliseconds(1))
-        try await waitUntil("the vault to be refreshed") { workspace.drawingVersion == versionBeforeTheChanges + 1 }
+        try await waitUntil("the vault to be refreshed") { workspace.fileVersion(of: picturePath) == versionBeforeTheChanges + 1 }
     }
 }
