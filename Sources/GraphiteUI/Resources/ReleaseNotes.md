@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-16 00:10
+
+- Fixed [Mac, iPad]: A page deleted, moved or inserted on one side of a split shows on the other side, which no longer draws the deleted page or the old page order.
+
 ### 2026-12-15 23:33
 
 - Fixed [iPad]: Ink on a zoomed-in PDF page no longer goes missing for a moment after a fast scroll.
