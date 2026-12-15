@@ -927,6 +927,13 @@ struct MarkdownPane: View {
                      move: { workspace.perform(.moveTo, on: session.path) },
                      deleteTitle: VaultEntryAction.deletionTitle(method: workspace.vaultSettings.deletionMethod),
                      delete: { workspace.perform(.delete, on: session.path) })
+        pageLookAndBookmarkMenuItems
+        CommunityPluginFileActionsButton(host: workspace.communityPlugins, path: session.path, source: "more-options")
+        WorkspaceMoreMenuItems()
+    }
+
+    /// Icon…, Cover and Bookmark of the More menu.
+    @ViewBuilder private var pageLookAndBookmarkMenuItems: some View {
         if preferences.isEnabled(.pageLook) {
             Button("Icon…", menuSymbol: "face.smiling") {
                 noteState.iconPickerRequest = NoteIconPickerRequest(currentIcon: NoteIconEditing.icon(in: session.text))
@@ -944,8 +951,6 @@ struct MarkdownPane: View {
                 Task { await workspace.toggleBookmark(session.path) }
             }
         }
-        CommunityPluginFileActionsButton(host: workspace.communityPlugins, path: session.path, source: "more-options")
-        WorkspaceMoreMenuItems()
     }
 
     private func startReading(range: NSRange? = nil, scope: String = "Whole note") {

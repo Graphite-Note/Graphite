@@ -36,7 +36,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
     var keyCommandTable: EditorKeyCommandTable
     /// The cover and the icon above the title and their menus; nil draws neither (`offeringNoteAdditions`).
     var noteAdditions: NoteAdditionActions?
-    @Environment(\.linkPreviews) private var linkPreviews
+    @Environment(\.linkPreviews) var linkPreviews
 
     /// The Mac has no keyboard toolbar: of `actions`, it uses pasting, dropping, following
     /// links elsewhere, and focusing the note's side.
@@ -125,14 +125,6 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         return scrollView
     }
 
-    /// The theme's inline title, else the text font at 1.75 times, semibold, as on the iPad.
-    private var inlineTitle: (text: String, font: NSFont, color: NSColor)? {
-        configuration.inlineTitle.map { title in
-            (title, InlineTitleStyle.font(textSize: configuration.textSize, typography: configuration.typography, theme: configuration.theme),
-             configuration.theme?.inlineTitleColor ?? .labelColor)
-        }
-    }
-
     func updateNSView(_ container: MarkdownEditorContainerView, context: Context) {
         let coordinator = context.coordinator
         guard let scrollView = container.scrollViewShownHere else {
@@ -149,22 +141,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         coordinator.actions = actions
         coordinator.follow = follow
         guard let textView = scrollView.documentView as? NSTextView else { return }
-        (textView as? MarkdownMacTextView)?.readAloudRange = readAloudRange
-        (textView as? MarkdownMacTextView)?.keyCommandTable = keyCommandTable
-        (textView as? MarkdownMacTextView)?.keyCommandOwner = coordinator
-        if coordinator.linkPreviews.use(linkPreviews, sourceNote: session.path) { textView.updateTrackingAreas() }
-        (textView as? MarkdownMacTextView)?.readableColumnWidth = configuration.usesReadableLineLength
-            ? configuration.readableColumnWidth : nil
-        (textView as? MarkdownMacTextView)?.suspendReadingFollow = suspendReadingFollow
-        // Plugins that start, or start listening, after the editor was made reach it here.
-        (textView as? MarkdownMacTextView)?.pluginContextMenuItems = coordinator.actions.pluginContextMenuItems == nil ? nil : { [weak coordinator] in
-            await coordinator?.actions.pluginContextMenuItems?() ?? []
-        }
-        (textView as? MarkdownMacTextView)?.offerPasteToPlugins = coordinator.actions.pluginPaste
-        (textView as? MarkdownMacTextView)?.convertsPastedHTML = configuration.editingBehavior.convertsPastedHTML
-        (textView as? MarkdownMacTextView)?.inlineTitle = inlineTitle
-        if let textView = textView as? MarkdownMacTextView { coordinator.updatePageHeader(of: textView, additions: noteAdditions) }
-        (textView as? MarkdownMacTextView)?.updateAddPropertyRow(session: session, addProperty: actions.addProperty)
+        if let textView = textView as? MarkdownMacTextView { pass(to: textView, coordinator: coordinator) }
         if textView.isContinuousSpellCheckingEnabled != configuration.usesSpellChecking {
             textView.isContinuousSpellCheckingEnabled = configuration.usesSpellChecking
         }
