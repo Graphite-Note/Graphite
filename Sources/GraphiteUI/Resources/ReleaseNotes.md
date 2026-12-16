@@ -2,9 +2,10 @@
 
 ## 1.0.3
 
-### 2026-12-16 00:10
+### 2026-12-16 11:50
 
 - Fixed [Mac, iPad]: A page deleted, moved or inserted on one side of a split shows on the other side, which no longer draws the deleted page or the old page order.
+- Fixed: A long note switched to reading opens at the line the editor was at, and switching back no longer jumps to the note's first line.
 
 ### 2026-12-15 23:33
 
