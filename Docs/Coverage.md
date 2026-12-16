@@ -4,6 +4,14 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-16.
 
+## A PDF written on another device no longer blinks or loses its zoom: 2026-12-16
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-438 (section 19, issue #366). With a PDF open on the iPad and on the Mac, each save of the device written on made the other read the whole PDF again: every page's ink was drawn again, so ink on a page nobody touched blinked, and a page zoomed out past its width zoomed back in. The open PDF now takes only the pages whose annotations changed (`PDFFileComparison`, `PDFPageManager.replacePages`); other changes still read it again whole, at the zoom each side showed.
+
+- **Package tests, passing on the Mac:** `PDFChangedOnAnotherDeviceTests` (10: ink from the other device replaces only its page, the session staying and no longer seeing the file as changed; edits made here afterwards saved with the other device's ink; a file written again with nothing changed replaces no page; page lists follow a page taken while Read Aloud's text version stays; a page added elsewhere reads the PDF again with the zoom kept; the Mac view coming back at a zoom given; two Graphite saves differing only on the page written on; pages turned, moved, deleted or bookmarked and a link added not taken page by page; outline entries and links following a page taken).
+- **Hosted test, iPad simulator:** `PDFChangedOnAnotherDeviceHostedTests` (zoomed out past the width, the first page's canvas, drawing and hidden ink annotations stay and are not decoded again while the second page, written on elsewhere, is taken and shows its stroke; the zoom stays).
+- **Not established:** two real devices syncing over iCloud; whether the iPad's and the Mac's PDFKit write an unchanged annotation alike (one that differs only costs that page being taken); a PDF embedded in a note, which still reads the file again whole.
+
 ## A drag over a PDF's text no longer hangs the Mac app: 2026-12-16
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-436 (section 19, issue #366). PDFKit followed a text drag on the Mac in a loop of its own that returns only on a mouse-up; with the button up and no mouse-up read, it autoscrolled and selected page after page until the app was force-quit. `MacPDFDragLoopRelease` ends the loop with a mouse-up once the button has read up at two checks 0.1 s apart.

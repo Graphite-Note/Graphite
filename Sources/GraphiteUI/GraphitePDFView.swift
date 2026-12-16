@@ -6,8 +6,8 @@
  *              the coordinator they make have files of their own.
  *
  * Authors: Bahey Shalash
- * Version: 0.48
- * Date: 15/12/2026
+ * Version: 0.49
+ * Date: 16/12/2026
  */
 
 import SwiftUI
@@ -105,6 +105,7 @@ struct GraphitePDFView: UIViewRepresentable {
         let keptPlace = viewer.keptPlace.flatMap { place in place.pageIndex < session.document.pageCount ? place : nil }
         view.pendingInitialPage = (keptPlace?.pageIndex ?? initialPageIndex()).flatMap(session.document.page(at:))
         view.pendingInitialFractionFromTop = keptPlace.map { place in CGFloat(place.fractionFromTop) }
+        view.pendingInitialZoom = viewer.takeKeptZoom() // The zoom the PDF was at when it was read again.
         viewer.livePlace = { [weak view] in view?.pagePlace }
         // The system find bar (⌘F, or the toolbar's Find), which PDFKit fills with its
         // matches. A PDF embedded in a note leaves ⌘F to the note.
@@ -219,7 +220,7 @@ struct GraphitePDFView: NSViewRepresentable {
         // quit. The Mac went to the top of the current page at best, before the view had
         // a size, which PDFKit can ignore.
         let keptPlace = viewer.keptPlace.flatMap { place in place.pageIndex < session.document.pageCount ? place : nil }
-        view.pendingPlace = keptPlace ?? initialPageIndex().map { pageIndex in PDFPagePlace(pageIndex: pageIndex, fractionFromTop: 0) }
+        view.comeBack(to: keptPlace, orTopOfPage: initialPageIndex(), zoom: viewer.takeKeptZoom())
         viewer.livePlace = { [weak view] in view?.pagePlace }
         context.coordinator.session = session
         context.coordinator.pageObserver = PDFViewPageObserver(session: session, view: view)

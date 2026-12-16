@@ -5,8 +5,8 @@
  * Description: An open PDF: its pages, edits, saving and conflicts.
  *
  * Authors: Bahey Shalash
- * Version: 0.27
- * Date: 15/12/2026
+ * Version: 0.28
+ * Date: 16/12/2026
  */
 
 import Foundation
@@ -393,12 +393,12 @@ final class PDFSession {
         didSet { readAloudSelection = nil; contentDidChange?() }
     }
     @ObservationIgnored var contentDidChange: (@MainActor () -> Void)?
-    /// Changes when pages are inserted, deleted, or reordered; page lists redraw on it.
+    /// Changes when pages are inserted, deleted, reordered or replaced by another version's; page lists redraw on it.
     private(set) var pageListVersion = 0
     /// Changes only when the pages' text can have changed: pages inserted, deleted, moved or
-    /// turned. Ink, highlights, pictures, lasso moves, erasing and saving leave it alone, so
-    /// Read Aloud reads on while the person writes (`ReadAloudController.pdfContentDidChange`).
-    var readingTextVersion: Int { pageListVersion }
+    /// turned. Ink, highlights, pictures, lasso moves, erasing, saving and pages whose annotations another device changed
+    /// leave it alone, so Read Aloud reads on while the person writes (`ReadAloudController.pdfContentDidChange`).
+    private(set) var readingTextVersion = 0
     /// Changes when bookmarks or the outline change.
     private(set) var outlineVersion = 0
     @ObservationIgnored private var cachedOutlineEntries: (version: Int, entries: [PDFOutlineEntry])?
@@ -509,7 +509,7 @@ final class PDFSession {
             appearance(of: changedPage).editCount += 1
         }
         // Page changes can move or remove the pages outline entries point to.
-        if edit.changesPageTree { pageListVersion += 1 }
+        if edit.changesPageTree { pageListVersion += 1; readingTextVersion += 1 }
         if edit.changesPageTree || edit.changesOutline { outlineVersion += 1 }
         // Assigned only when they change: every view showing the page count or the current
         // page would otherwise be redrawn after each stroke.
@@ -763,6 +763,22 @@ final class PDFSession {
         if !changed, let stamp { unchangedStamp = (stamp, revisionBeforeRead) }
         if changed && hasUnsavedChanges { hasExternalConflict = true; errorMessage = GraphiteError.conflict.localizedDescription }
         return changed
+    }
+
+    /// The private copy of the file this session's saves replay its edits on.
+    var currentBaseline: PDFBaselineSnapshot { baseline }
+
+    /// Makes `reloaded`'s reading of the file this session's own once it took the pages that changed
+    /// (`takePagesChanged(in:change:)`): later saves replay edits on that version and check the file against it.
+    func takeReading(of reloaded: PDFSession, pagesReplaced: Bool) {
+        revision = reloaded.revision
+        baseline = reloaded.baseline
+        unchangedStamp = nil
+        guard pagesReplaced else { return }
+        pageListVersion += 1
+        changeVersion += 1
+        savedVersion = changeVersion
+        for changed in pageObjectsChangeObservers.values { changed() }
     }
 
     /// The file's size and modification date, read before a check, and the revision the

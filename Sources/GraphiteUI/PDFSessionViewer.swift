@@ -6,8 +6,8 @@
  *              show on both sides of a split, each side on a page of its own.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 15/12/2026
+ * Version: 0.4
+ * Date: 16/12/2026
  */
 
 import Foundation
@@ -35,6 +35,15 @@ final class PDFSessionViewer {
     weak var view: PDFView?
     /// Where the PDF was shown when this view last went away, so the next view here comes back to the same place.
     @ObservationIgnored var keptPlace: PDFPagePlace?
+    /// How far the view was zoomed when the PDF, read again, took its place (`WorkspaceModel.replace(_:with:)`): the next
+    /// view here comes back to it once, instead of fitting the width.
+    @ObservationIgnored var keptZoom: PDFViewZoom?
+
+    /// The kept zoom, for the view made now, which alone comes back to it.
+    func takeKeptZoom() -> PDFViewZoom? {
+        defer { keptZoom = nil }
+        return keptZoom
+    }
     /// Set by the view: where it shows the PDF now, once it has a size.
     @ObservationIgnored var livePlace: (@MainActor () -> PDFPagePlace?)?
     /// Where a new picture goes: the middle of what this view shows of its page (`PDFSession.visiblePageCenter`).
@@ -63,6 +72,7 @@ final class PDFSessionViewer {
         shownSession = session
         self.pageIndex = pageIndex
         keptPlace = place
+        keptZoom = nil
         view = nil
         livePlace = nil
         visiblePageCenter = nil
@@ -147,6 +157,31 @@ extension PDFSession {
     func go(to pageIndex: Int, in viewer: PDFSessionViewer) {
         use(viewer)
         go(to: pageIndex)
+    }
+}
+
+/// How far a view of a PDF is zoomed: fitted to its width by PDFKit, or at a scale of its own, larger or smaller.
+struct PDFViewZoom: Equatable {
+    let scaleFactor: CGFloat
+    let fitsWidth: Bool
+
+    init(scaleFactor: CGFloat, fitsWidth: Bool) {
+        self.scaleFactor = scaleFactor
+        self.fitsWidth = fitsWidth
+    }
+
+    init(of view: PDFView) {
+        self.init(scaleFactor: view.scaleFactor, fitsWidth: view.autoScales)
+    }
+
+    /// Zooms `view` so; a scale is kept within the view's limits.
+    func apply(to view: PDFView) {
+        if fitsWidth {
+            if !view.autoScales { view.autoScales = true }
+            return
+        }
+        view.autoScales = false
+        view.scaleFactor = min(max(scaleFactor, view.minScaleFactor), view.maxScaleFactor)
     }
 }
 

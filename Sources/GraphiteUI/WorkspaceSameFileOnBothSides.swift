@@ -6,8 +6,8 @@
  *              of a PDF share, and Split Right carrying the focused file to the new side.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 15/12/2026
+ * Version: 0.3
+ * Date: 16/12/2026
  */
 
 import Foundation
@@ -124,12 +124,16 @@ extension WorkspaceModel {
         layout.focus(tabID: tabID)
     }
 
-    /// Puts `replacement`, the PDF read again, in every tab that held `session`, each side at the place it showed.
+    /// Puts `replacement`, the PDF read again, in every tab that held `session`, each side at the place and zoom it showed.
     func replace(_ session: PDFSession, with replacement: PDFSession) {
         for document in documents(holding: session) {
             if document.pdfViewer.shownSession === session {
                 let place = document.pdfViewer.placeToRemember()
-                if place.pageIndex < replacement.pageCount { replacement.prepare(document.pdfViewer, at: place) }
+                let zoom = document.pdfViewer.view.map(PDFViewZoom.init(of:))
+                if place.pageIndex < replacement.pageCount {
+                    replacement.prepare(document.pdfViewer, at: place)
+                    document.pdfViewer.keptZoom = zoom
+                }
             }
             document.pdfSession = replacement
         }

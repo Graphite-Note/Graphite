@@ -1,0 +1,62 @@
+/**
+ * File: PDFSessionChangedElsewhere.swift
+ * --------------------------------------
+ * Layer: UI
+ * Description: An open PDF taking the pages another device or app changed, page by page, instead of being read again
+ *              whole, so the pages nobody changed, their ink and the zoom stay as they are.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 16/12/2026
+ */
+
+import Foundation
+import PDFKit
+import GraphiteApple
+
+/// A PDF open on two devices (the iPad and the Mac, over iCloud) is saved whole by the device written on, and the other
+/// one read it again whole: a new session and new views, so every page's ink was drawn again (ink on a page nobody
+/// touched blinked at each save of the other device) and the zoom went back to fitting the width. When only some pages'
+/// annotations changed, which is what writing on the other device does, the open session takes those pages from the
+/// version just read and keeps everything else (`PDFFileComparison`, `PDFPageManager.replacePages`).
+extension PDFSession {
+    /// What changed from the version of the file this session edits on to the one `reloaded` read, compared off the
+    /// main actor.
+    func change(toReadingOf reloaded: PDFSession) async -> PDFFileChange {
+        guard !isPasswordProtected, !reloaded.isPasswordProtected else { return .pages }
+        let ownBaseline = currentBaseline
+        let reloadedBaseline = reloaded.currentBaseline
+        return await Task.detached(priority: .userInitiated) {
+            // Both copies are kept until the files are read: a save meanwhile would remove the session's own.
+            withExtendedLifetime((ownBaseline, reloadedBaseline)) {
+                PDFFileComparison.change(from: ownBaseline.location, to: reloadedBaseline.location)
+            }
+        }.value
+    }
+
+    /// Takes from `reloaded` the pages whose annotations changed, and its reading of the file. False when the change is
+    /// more than that, or this session has edits of its own or is saving them; `reloaded` then takes its place whole.
+    func takePagesChanged(in reloaded: PDFSession, change: PDFFileChange) -> Bool {
+        guard case .annotations(let changedPageIndices) = change, !hasUnsavedChanges, !isSaving, !hasExternalConflict,
+              reloaded.document.pageCount == document.pageCount, reloaded.hasDigitalSignatures == hasDigitalSignatures,
+              reloaded.isPasswordProtected == isPasswordProtected, reloaded.formFieldPageNumbers == formFieldPageNumbers,
+              reloaded.structureEntriesLostByPageChanges == structureEntriesLostByPageChanges else { return false }
+        var replacements: [Int: PDFPage] = [:]
+        for pageIndex in changedPageIndices {
+            guard let page = reloaded.document.page(at: pageIndex) else { return false }
+            replacements[pageIndex] = page
+        }
+        if !replacements.isEmpty {
+            let placesBeforeReplacing = placesOfViews()
+            PDFPageManager.replacePages(replacements, in: document)
+            // With the PDF on both sides of a split, PDFKit tells one view of the pages replaced.
+            showPagesAgain(at: placesBeforeReplacing)
+            // A step of the history may name a page replaced, whose ink it would put back over the other device's.
+            undoManager.removeAllActions()
+            undoAvailability.refresh()
+            textBoxesDidChange()
+        }
+        takeReading(of: reloaded, pagesReplaced: !replacements.isEmpty)
+        return true
+    }
+}

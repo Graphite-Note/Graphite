@@ -6,7 +6,7 @@
  *              it unfolds, and draws pictures and ink at the screen's resolution.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 16/12/2026
  */
 
@@ -22,6 +22,15 @@ import GraphiteApple
 final class GraphiteMacPDFView: PDFView {
     /// Where to show the PDF once laid out: PDFKit ignores a place asked for before.
     var pendingPlace: PDFPagePlace?
+    /// The zoom to show once laid out, before the place: the zoom of the view it replaces, as when the PDF was read
+    /// again; nil to fit the width.
+    var pendingZoom: PDFViewZoom?
+
+    /// Shows `place`, or else the top of the page at `pageIndex`, at `zoom` once laid out; a nil zoom fits the width.
+    func comeBack(to place: PDFPagePlace?, orTopOfPage pageIndex: Int?, zoom: PDFViewZoom?) {
+        pendingPlace = place ?? pageIndex.map { pageIndex in PDFPagePlace(pageIndex: pageIndex, fractionFromTop: 0) }
+        pendingZoom = zoom
+    }
     /// The shown document's change count (`PDFSession.changeVersion`).
     var contentChangeCount: () -> Int = { 0 }
     lazy var annotationLayerResolution = PDFAnnotationLayerResolution(view: self) { [weak self] in self?.contentChangeCount() ?? 0 }
@@ -152,6 +161,10 @@ final class GraphiteMacPDFView: PDFView {
     override func layout() {
         super.layout()
         defer { pagesHeldStill.viewDidLayOut() }
+        if let pendingZoom, bounds.width > 0, bounds.height > 0 {
+            self.pendingZoom = nil
+            pendingZoom.apply(to: self)
+        }
         guard let place = pendingPlace, bounds.width > 0, bounds.height > 0, let page = document?.page(at: place.pageIndex) else { return }
         pendingPlace = nil
         go(to: page)

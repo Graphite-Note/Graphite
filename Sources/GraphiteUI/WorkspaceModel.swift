@@ -5,8 +5,8 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.151
- * Date: 15/12/2026
+ * Version: 0.152
+ * Date: 16/12/2026
  */
 
 import Foundation
@@ -1962,6 +1962,7 @@ final class WorkspaceModel {
                 guard try await pdfSession.hasChangedExternally(), !pdfSession.hasUnsavedChanges, document.pdfSession === pdfSession else { continue }
                 let password = document.loadedPath.flatMap { path in pdfPasswords[path] }
                 let reloadedSession = try await (openChangedPDF ?? openPDFSession(at:password:))(pdfSession.location, password)
+                let change = await pdfSession.change(toReadingOf: reloadedSession)
                 // Reading a large PDF takes a while, and the old session stays on screen.
                 // Another file may have opened in the tab by now, and it stays.
                 guard document.pdfSession === pdfSession else { continue }
@@ -1972,6 +1973,8 @@ final class WorkspaceModel {
                     pdfSession.errorMessage = GraphiteError.conflict.localizedDescription
                     continue
                 }
+                // Ink and markup written on another device: the session on screen takes the pages that changed.
+                if pdfSession.takePagesChanged(in: reloadedSession, change: change) { continue }
                 // The reader stays on the page it was reading, at the same place on it, on each side that shows it.
                 reloadedSession.currentPageIndex = min(pdfSession.currentPageIndex, max(reloadedSession.pageCount - 1, 0))
                 let placeOnPage = pdfSession.placeToRemember()

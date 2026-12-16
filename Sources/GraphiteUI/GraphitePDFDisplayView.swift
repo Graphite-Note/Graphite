@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's PDFView: its pages, zoom across resizes, and where touches go.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 28/11/2026
+ * Version: 0.4
+ * Date: 16/12/2026
  */
 
 #if canImport(UIKit)
@@ -34,6 +34,9 @@ final class GraphitePDFDisplayView: PDFView {
     /// How far down `pendingInitialPage` the view's top edge goes then, as a fraction of the
     /// page's height; nil for its top.
     var pendingInitialFractionFromTop: CGFloat?
+    /// The zoom to show once the view has a size, before its first page: the zoom of the view it replaces, as when the
+    /// PDF was read again; nil to fit the width.
+    var pendingInitialZoom: PDFViewZoom?
 
     /// Where the view is: the page at its top edge and how far down that page. Nil before
     /// the view has shown its first page, when it is not yet anywhere.
@@ -193,6 +196,12 @@ final class GraphitePDFDisplayView: PDFView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        if let pendingInitialZoom, bounds.width > 0, bounds.height > 0 {
+            self.pendingInitialZoom = nil
+            // The limits for this width first: a page zoomed out past fitting is kept so (HUNT-266's half).
+            limitZoomingOut()
+            pendingInitialZoom.apply(to: self)
+        }
         if let pendingInitialPage, bounds.width > 0, bounds.height > 0 {
             self.pendingInitialPage = nil
             placeBeforeResize = nil
