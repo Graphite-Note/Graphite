@@ -4,6 +4,14 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-16.
 
+## A drag over a PDF's text no longer hangs the Mac app: 2026-12-16
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-436 (section 19, issue #366). PDFKit followed a text drag on the Mac in a loop of its own that returns only on a mouse-up; with the button up and no mouse-up read, it autoscrolled and selected page after page until the app was force-quit. `MacPDFDragLoopRelease` ends the loop with a mouse-up once the button has read up at two checks 0.1 s apart.
+
+- **Package tests, passing on the Mac:** `MacPDFDragLoopReleaseTests` (3: the lost mouse-up, failing without the guard; the held button; the sent mouse-up taken away or ignored, never the person's), `MacPDFMarkupInteractionTests` (13); the Mac package suite without Read Aloud, speech, dictation, audio, recording and video (GraphiteUITests' 3,530 tests on the final code, the other bundles in a full run of an earlier version of the change); the Mac app build.
+- **Reproduced:** in a small program outside Graphite, with a 300-page text PDF and a PDFView subclass overriding `mouseDown(with:)`: the loop never ended with the button up and no mouse-up, and ended 0.2 s after the button was up with the guard.
+- **Not established:** a drag by hand in the Mac app, a three-finger drag on a trackpad, and why the app's own mouse-up never reached the loop.
+
 ## The release pass no longer takes the title's hosts for blocks in Source mode: 2026-12-16
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-435. The hosted `TableReadingSwitchHostedTests` failed on the iPad: the release pass reported the Guide's Tables note with a rendered view in Source mode. The view was the cover and icon header the iPad's text view keeps on every note since HUNT-411, which draws nothing in Source mode; the app was right. `ReleaseVaultViews.renderedBlockViews` now leaves out the title's hosts (the header and Add Property under the title, on iOS and on the Mac), as `EditingContinuityTests` does since HUNT-423.

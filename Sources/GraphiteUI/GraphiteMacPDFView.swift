@@ -6,8 +6,8 @@
  *              it unfolds, and draws pictures and ink at the screen's resolution.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 28/11/2026
+ * Version: 0.5
+ * Date: 16/12/2026
  */
 
 #if os(macOS)
@@ -63,13 +63,14 @@ final class GraphiteMacPDFView: PDFView {
             window?.makeFirstResponder(self)
             return
         }
-        super.mouseDown(with: event)
         // PDFKit may follow a drag in its own loop until the button is let go, which then
-        // sends no mouse-up to the view.
-        if NSEvent.pressedMouseButtons & Self.primaryMouseButtonMask == 0 { markupInteraction?.mouseUpFinished() }
+        // sends no mouse-up to the view; the loop is ended if it misses the mouse-up (HUNT-436).
+        dragLoopRelease.follow(event, in: window) { super.mouseDown(with: event) }
+        if !dragLoopRelease.isPrimaryButtonDown { markupInteraction?.mouseUpFinished() }
     }
 
-    private static let primaryMouseButtonMask = 1
+    /// Ends PDFKit's drag loop when the button is up but the loop never read the mouse-up.
+    lazy var dragLoopRelease = MacPDFDragLoopRelease()
 
     override func rightMouseDown(with event: NSEvent) {
         focusSide?()
@@ -77,6 +78,8 @@ final class GraphiteMacPDFView: PDFView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        // The drag already ended on it; the button was let go of once.
+        guard !dragLoopRelease.isRelease(event) else { return }
         super.mouseUp(with: event)
         markupInteraction?.mouseUpFinished()
     }
