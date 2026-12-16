@@ -5,8 +5,8 @@
  * Description: Identifies a PencilKit stroke's visible state without comparing its points.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 15/12/2026
+ * Version: 0.9
+ * Date: 16/12/2026
  */
 import Foundation
 import PencilKit
@@ -99,11 +99,18 @@ struct PDFStrokeFingerprint: Hashable {
     /// step once the page's ink was read back from the file (a tab switch, a page scrolled far away) or put back
     /// by Undo or Redo, and Undo said "The ink on this page changed in a way this step does not know". The
     /// bounds of the mask stay within a hundredth or two, and the pieces of one cut lie in different bounds.
+    ///
+    /// PencilKit's stored drawing also gives monoline ink back as pen ink (iPadOS 27.2). A page puts monoline back on the
+    /// strokes whose annotations say they are monoline (`PDFPageInkTracker.withMonolineInkAgain`), but a stroke that shows
+    /// no ink, such as a sliver the pixel eraser left, has no annotation and stays pen. Reported 2026-12-16 from a page
+    /// of monoline handwriting where 6 of 690 strokes were such slivers: once the page's ink was read back, Undo of the
+    /// erase that made them said the ink changed in a way the step does not know. A stroke read as pen therefore
+    /// matches the monoline stroke a step recorded; nothing else about it may differ.
     func isSameStroke(asRecorded recordedFingerprint: Self) -> Bool {
         guard creationDate == recordedFingerprint.creationDate, randomSeed == recordedFingerprint.randomSeed,
               pointCount == recordedFingerprint.pointCount, firstLocation == recordedFingerprint.firstLocation,
               lastLocation == recordedFingerprint.lastLocation, transform == recordedFingerprint.transform,
-              inkType == recordedFingerprint.inkType, red == recordedFingerprint.red, green == recordedFingerprint.green,
+              Self.isSameInk(inkType, asRecorded: recordedFingerprint.inkType), red == recordedFingerprint.red, green == recordedFingerprint.green,
               blue == recordedFingerprint.blue, alpha == recordedFingerprint.alpha else { return false }
         guard let maskPath, let recordedMaskPath = recordedFingerprint.maskPath else {
             return maskPath == nil && recordedFingerprint.maskPath == nil
@@ -113,6 +120,12 @@ struct PDFStrokeFingerprint: Hashable {
         let tolerance = Self.maskBoundsTolerance
         return abs(maskBounds.minX - recordedMaskBounds.minX) <= tolerance && abs(maskBounds.minY - recordedMaskBounds.minY) <= tolerance
             && abs(maskBounds.maxX - recordedMaskBounds.maxX) <= tolerance && abs(maskBounds.maxY - recordedMaskBounds.maxY) <= tolerance
+    }
+
+    /// Whether ink read from a stroke is the ink a step recorded, as PencilKit's stored drawing gives it back: monoline
+    /// ink comes back as pen ink.
+    private static func isSameInk(_ inkType: PKInk.InkType, asRecorded recordedInkType: PKInk.InkType) -> Bool {
+        inkType == recordedInkType || (inkType == .pen && recordedInkType == .monoline)
     }
 
     func hash(into hasher: inout Hasher) {

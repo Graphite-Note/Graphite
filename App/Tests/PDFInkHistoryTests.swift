@@ -6,8 +6,8 @@
  *              view being rebuilt, and never mixes two PDFs.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 03/12/2026
+ * Version: 0.8
+ * Date: 16/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -270,6 +270,59 @@ final class PDFInkHistoryTests: XCTestCase {
         XCTAssertEqual(inkCount(on: firstPage), 2)
     }
 
+    /// Reported 2026-12-16 from a page of monoline handwriting on the iPad: Undo said "The ink on this page changed in a
+    /// way this step does not know". Six of the page's 690 strokes were pieces the pixel eraser left that show no ink, so
+    /// they had no annotation, and a page keeps which strokes are monoline in their annotations: PencilKit's stored drawing
+    /// gives monoline ink back as pen. Read back from the page, as after a tab switch, those pieces were pen strokes the
+    /// step had not recorded.
+    func testAnEraseLeavingAPieceThatShowsNoInkIsUndoneAfterThePageInkIsReadBack() async throws {
+        let session = try await openNotebook(pageCount: 20)
+        let controller = try host(AnyView(NavigationStack { PDFPane(session: session, resolveConflict: { _ in }) }))
+        let firstPage = try XCTUnwrap(session.document.page(at: 0))
+        let canvas = try await editingCanvas(for: firstPage, in: session)
+        canvas.drawing = PKDrawing(strokes: [monolineStroke(atHeight: 100), monolineStroke(atHeight: 140)])
+        try await waitUntil { self.inkCount(on: firstPage) == 2 }
+        endEvent(of: session)
+        // What an eraser can leave of the second stroke, as on the reported page: a piece masked to a tenth of a point
+        // beside its ink, which shows nothing and so has no annotation.
+        let secondStroke = canvas.drawing.strokes[1]
+        let pieceShowingNoInk = PKStroke(ink: secondStroke.ink, path: secondStroke.path, transform: secondStroke.transform,
+                                         mask: UIBezierPath(rect: CGRect(x: 110.76, y: 129.87, width: 0.1, height: 0.1)), randomSeed: secondStroke.randomSeed)
+        canvas.setDrawingMadeByCanvas(PKDrawing(strokes: [canvas.drawing.strokes[0], pieceShowingNoInk]))
+        try await waitUntil { self.inkCount(on: firstPage) == 1 }
+        endEvent(of: session)
+        XCTAssertEqual(canvas.drawing.strokes.count, 2, "The piece stays in the drawing.")
+
+        // Another tab replaces the PDF on screen, and the canvas made when it comes back reads the strokes from the page.
+        controller.rootView = AnyView(Text("Another tab"))
+        try await waitUntil { self.descendants(of: controller.view, matching: PDFPageCanvasView.self).isEmpty }
+        controller.rootView = AnyView(NavigationStack { PDFPane(session: session, resolveConflict: { _ in }) })
+        let newCanvas = try await editingCanvas(for: firstPage, in: session)
+        XCTAssertEqual(newCanvas.drawing.strokes.count, 2)
+        session.undoAvailability.undo()
+        XCTAssertNil(session.errorMessage, "The erase is undone after the page's ink was read back.")
+        try await waitUntil { self.inkCount(on: firstPage) == 2 }
+        XCTAssertEqual(newCanvas.drawing.strokes.map(\.ink.inkType), [.monoline, .monoline], "The whole stroke is back, in its own ink.")
+        XCTAssertNil(newCanvas.drawing.strokes[1].mask)
+        session.undoAvailability.redo()
+        XCTAssertNil(session.errorMessage)
+        try await waitUntil { self.inkCount(on: firstPage) == 1 }
+
+        // Scrolling far enough releases the canvas, and undo changes the page's stored ink itself.
+        for pageIndex in 1..<session.pageCount {
+            session.go(to: pageIndex)
+            try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 60)
+        }
+        let coordinator = try XCTUnwrap((session.pdfView as? GraphitePDFDisplayView)?.annotationCoordinator)
+        try await waitUntil { coordinator.editingCanvas(for: firstPage) == nil }
+        session.undoAvailability.undo()
+        XCTAssertNil(session.errorMessage, "The erase is undone after its page's canvas was released.")
+        XCTAssertEqual(inkCount(on: firstPage), 2)
+        session.undoAvailability.undo()
+        XCTAssertNil(session.errorMessage, "The strokes are undone too.")
+        XCTAssertEqual(inkCount(on: firstPage), 0)
+    }
+
     func testTwoPDFsKeepSeparateHistories() async throws {
         let lectureSession = try await openNotebook(pageCount: 1)
         let slidesSession = try await openNotebook(pageCount: 1)
@@ -492,6 +545,12 @@ final class PDFInkHistoryTests: XCTestCase {
                           size: CGSize(width: 4, height: 4), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
         }
         return PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: points, creationDate: creationDate))
+    }
+
+    /// A stroke of the monoline pen, which PencilKit's stored drawing gives back as pen ink.
+    private func monolineStroke(atHeight height: CGFloat) -> PKStroke {
+        let stroke = coloredStroke(atHeight: height)
+        return PKStroke(ink: PKInk(.monoline, color: stroke.ink.color), path: stroke.path)
     }
 
     /// A stroke as a Pencil draws it, at points between whole numbers, in a color made from a

@@ -3211,6 +3211,19 @@ Checked in iOS 27.0 simulators (iPad Pro 11-inch (M5) and iPhone 17 Pro), Xcode 
 
 Not verified: Undo with real Pencil strokes on the physical iPad after this change.
 
+## PDF ink undo after an erase that leaves a piece showing no ink: 2026-12-16
+
+Reported on the physical iPad (HUNT-437), build 1.0.3 (20261215.2339): Undo after pixel erasing on a page of monoline handwriting answered "The ink on this page changed in a way this step does not know, so it was not undone." again. The reported page, read from the vault: 690 strokes in the page's stored record, 684 ink annotations. The 6 strokes without an annotation are slivers the eraser left, which show no ink; the page keeps which strokes are monoline in their annotations, and PencilKit's stored drawing gives monoline ink back as pen ink (iPadOS 27.2; every other ink type comes back as it was), so those 6 read back as pen. Every stroke of the page matched itself after being built again and after being stored and read back, so the HUNT-402 mask tolerance was not involved.
+
+Fix: `PDFStrokeFingerprint.isSameStroke(asRecorded:)` (GraphiteApple) takes a stroke read as pen for the monoline stroke a step recorded, all else equal; Undo puts the recorded monoline stroke back.
+
+Checked on a dedicated iPad simulator (iPad Pro 13-inch (M5), iOS 27.2):
+
+- `PDFInkHistoryTests.testAnEraseLeavingAPieceThatShowsNoInkIsUndoneAfterThePageInkIsReadBack` draws two monoline strokes, has the canvas cut the second to a sliver that shows no ink (no annotation left for it), switches to another tab and back, undoes and redoes the erase, then scrolls far enough to release the page's canvas and undoes the erase and the strokes. Without the fix it failed with the reported message.
+- With the fix, 104 hosted tests passed on that simulator: `PDFInkHistoryTests`, `ErasedInkStaysErasedHostedTests`, `FinePixelEraserTests`, `PDFUndoAcrossTabsHostedTests`, `PDFCanvasShownAgainTests`, `InkSelectionTests`, `PencilToolsTests`, `SameFileOnBothSidesInkHostedTests`, `InkBlinkHostedTests`, `PDFPageInkReadingTests`, `DrawingMonolineInkHostedTests` and `InkUnderAStrokeHostedTests`. The full Mac package suite ran 6,572 tests (Read Aloud, speech, dictation, audio, video, voice, recording, Siri and playback left out): `PixelEraserPassTests` and `MapPlaceGroupingTests` missed their time limits under the parallel run and passed run alone.
+
+Not verified: Undo after pixel erasing with a real Pencil on the physical iPad.
+
 ## PDF ink undo after pixel erasing: 2026-12-03
 
 Reported on the physical iPad (HUNT-402): on a PDF page erased with the bar's pixel eraser (Pixels), Undo answered "The ink on this page changed in a way this step does not know, so it was not undone." Cause, found by experiment on an iPad simulator (iPadOS 27.2) with Graphite's own eraser and history code: the eraser cuts a stroke by giving it a mask, and PencilKit gives a mask back changed. It keeps the mask's points to a hundredth of a point and rounds them down again when it builds a stroke from its parts and when it stores the drawing (0.02 of a point at most), and building a stroke can begin an outline at another corner, drop a corner that the rounding puts on its neighbour, or split and join the outlines of a stroke cut into many small pieces. A step compared the strokes it takes away with the page's by `PDFStrokeFingerprint`, which compares masks exactly, so it refused once the page's ink was read back from the file (a tab switch, a page scrolled far away) or once Undo or Redo had put a cut stroke back.
