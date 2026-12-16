@@ -6,8 +6,8 @@
  *              not loaded, a freeze), and how it looks: Live Preview's views over its blocks, the reading view's blocks.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 02/12/2026
+ * Version: 0.5
+ * Date: 16/12/2026
  */
 
 import Foundation
@@ -103,9 +103,23 @@ enum ReleaseVaultViews {
         descendants(of: root, ofType: NoteTextView.self).filter(isShown).max { first, second in first.bounds.width < second.bounds.width }
     }
 
-    /// The hosted SwiftUI views Live Preview places in the text view over its blocks.
+    /// The hosted SwiftUI views Live Preview places in the text view over its blocks. The title's hosts are not blocks:
+    /// the cover and icon header, which stays in the text view drawing nothing for a note without them and in Source
+    /// mode, and Add Property under the title, which Source mode shows too.
     static func renderedBlockViews(in textView: NoteTextView) -> [PlatformView] {
-        textView.subviews.filter { subview in !subview.isHidden && String(describing: type(of: subview)).contains("HostingView") }
+        let titleViews = titleHostViews(of: textView)
+        return textView.subviews.filter { subview in
+            !subview.isHidden && String(describing: type(of: subview)).contains("HostingView")
+                && !titleViews.contains { titleView in titleView === subview }
+        }
+    }
+
+    private static func titleHostViews(of textView: NoteTextView) -> [PlatformView] {
+        #if canImport(UIKit)
+        [textView.pageHeader?.view, textView.titleAccessory?.view].compactMap { view in view }
+        #else
+        [textView.pageLookHeader, textView.addPropertyRowHost].compactMap { view in view }
+        #endif
     }
 
     static func visibleRect(of textView: NoteTextView) -> CGRect {
