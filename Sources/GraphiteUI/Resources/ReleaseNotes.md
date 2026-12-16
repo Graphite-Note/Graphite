@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-16 13:09
+
+- Fixed [Mac]: Selecting a PDF's text by dragging past the window's edge no longer leaves the app frozen after the mouse button is let go.
+
 ### 2026-12-16 11:50
 
 - Fixed [Mac, iPad]: A page deleted, moved or inserted on one side of a split shows on the other side, which no longer draws the deleted page or the old page order.
