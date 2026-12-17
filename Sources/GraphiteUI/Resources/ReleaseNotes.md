@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-17 23:13
+
+- Fixed [iPad]: Undo after erasing part of monoline ink with the pixel eraser on a PDF page no longer says the ink changed in a way it does not know, also after switching tabs or scrolling away.
+- Fixed [Mac, iPad]: A PDF open on two devices no longer blinks or loses its zoom on one device each time the other saves it.
+
 ### 2026-12-16 13:09
 
 - Fixed [Mac]: Selecting a PDF's text by dragging past the window's edge no longer leaves the app frozen after the mouse button is let go.
