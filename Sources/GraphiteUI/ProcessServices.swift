@@ -5,8 +5,8 @@
  * Description: What every window of the app shares, built once per process.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.13
- * Date: 26/11/2026
+ * Version: 0.14
+ * Date: 17/12/2026
  */
 
 import Foundation
@@ -71,6 +71,9 @@ public final class ProcessServices {
     let calendar: CalendarServices
     /// The Calendar Copy core plugin's calendar, shared by every window; it makes no event store until a copy runs.
     let calendarCopyStore: any CalendarCopyStore
+    /// The photo library Save All Images to Photos adds a note's pictures to, shared by every window; nil where Graphite
+    /// does not save to it (the Mac). The live library asks for access only at the first save.
+    let photoLibrary: (any PhotoLibrary)?
     /// One community plugin runtime per open vault, shared by its windows.
     let communityPluginHosts: CommunityPluginHosts
     /// Builds a window's Read Aloud controller and its speech: the system voice, the
@@ -81,8 +84,9 @@ public final class ProcessServices {
 
     /// Services over `defaults` and `applicationFolders`.
     /// - Parameter calendarStore: The live store for the app; tests give one that answers for Calendar and Reminders.
+    /// - Parameter photoLibrary: The live library on iOS (`livePhotoLibrary()`); tests give one that answers for it.
     init(defaults: UserDefaults, applicationFolders: ApplicationFolders, minimumSpacingOfSpacedScans: Duration = .seconds(30), calendarStore: any CalendarStore,
-         calendarCopyStore: any CalendarCopyStore = LiveCalendarCopyStore(),
+         calendarCopyStore: any CalendarCopyStore = LiveCalendarCopyStore(), photoLibrary: (any PhotoLibrary)?,
          makeReadAloudController: @escaping @MainActor (_ startRefusal: @escaping @MainActor () -> OtherWindowActivity?) -> ReadAloudController) {
         self.defaults = defaults
         // Before the preferences read the switches: a device that used Read Aloud keeps it on.
@@ -100,12 +104,23 @@ public final class ProcessServices {
         communityPluginHosts = CommunityPluginHosts(defaults: defaults)
         calendar = CalendarServices(store: calendarStore)
         self.calendarCopyStore = calendarCopyStore
+        self.photoLibrary = photoLibrary
         self.makeReadAloudController = makeReadAloudController
+    }
+
+    /// The device's photo library on the iPhone and the iPad; none on the Mac, whose sandbox has no photo-library
+    /// entitlement (`SEC-01`).
+    static func livePhotoLibrary() -> (any PhotoLibrary)? {
+        #if os(iOS)
+        return LivePhotoLibrary()
+        #else
+        return nil
+        #endif
     }
 
     /// The app's own: the standard preferences and the system's folders.
     static func live() -> ProcessServices {
-        ProcessServices(defaults: .standard, applicationFolders: .system, calendarStore: LiveCalendarStore(),
+        ProcessServices(defaults: .standard, applicationFolders: .system, calendarStore: LiveCalendarStore(), photoLibrary: livePhotoLibrary(),
                         makeReadAloudController: ReadAloudVoices.makeController)
     }
 
@@ -124,10 +139,10 @@ public final class ProcessServices {
                 preconditionFailure("The preferences suite \(uniqueName) cannot be made, and a hosted-tests launch must not use the device's preferences.")
             }
             let folderRoot = FileManager.default.temporaryDirectory.appendingPathComponent(uniqueName, isDirectory: true)
-            // The live store, which asks nothing and makes no event store until a calendar feature is used; the hosted
-            // tests of those features give a workspace a store that answers for them.
+            // The live store and library, which ask nothing until a calendar feature or a save to Photos is used; the
+            // hosted tests of those features give a workspace a store and a library that answer for them.
             return ProcessServices(defaults: suite, applicationFolders: .temporary(below: folderRoot), calendarStore: LiveCalendarStore(),
-                                   makeReadAloudController: ReadAloudVoices.makeController)
+                                   photoLibrary: livePhotoLibrary(), makeReadAloudController: ReadAloudVoices.makeController)
         }
     }
 }

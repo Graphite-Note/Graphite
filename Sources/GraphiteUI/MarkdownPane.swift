@@ -5,8 +5,8 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.90
- * Date: 15/12/2026
+ * Version: 0.91
+ * Date: 17/12/2026
  */
 
 import SwiftUI
@@ -925,6 +925,8 @@ struct MarkdownPane: View {
         // phone's screen, and had neither Move nor Delete.
         NoteFileMenu(path: session.path, openingLink: workspace.openingLink(to: session.path), vaultRoot: workspace.folderAccess?.root,
                      showFileRecovery: preferences.isEnabled(.fileRecovery) ? { workspace.fileRecoveryRequest = FileRecoveryRequest(path: session.path) } : nil,
+                     saveImagesToPhotos: workspace.savesImagesToPhotoLibrary
+                        ? { [workspace, session] in Task { await workspace.saveEmbeddedImagesToPhotoLibrary(from: session) } } : nil,
                      rename: isCompactWidth ? renameDocument.map { renameDocument in { renameDocument.rename() } } : nil,
                      move: { workspace.perform(.moveTo, on: session.path) },
                      deleteTitle: VaultEntryAction.deletionTitle(method: workspace.vaultSettings.deletionMethod),

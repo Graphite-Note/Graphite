@@ -255,7 +255,8 @@ final class CalendarLiveStoreHostedTests: XCTestCase {
     /// Graphite started on the device with the vault open, over the simulator's own Calendar and Reminders.
     private func launch(on device: (defaults: UserDefaults, folders: URL), opening vault: URL) async throws -> WorkspaceModel {
         let defaults = device.defaults
-        let services = ProcessServices(defaults: defaults, applicationFolders: .temporary(below: device.folders), calendarStore: LiveCalendarStore()) { startRefusal in
+        let services = ProcessServices(defaults: defaults, applicationFolders: .temporary(below: device.folders), calendarStore: LiveCalendarStore(),
+                                       photoLibrary: nil) { startRefusal in
             ReadAloudController(session: ReadAloudSession(speech: PenTestSpeech(), preferences: defaults), preferences: defaults, startRefusal: startRefusal)
         }
         let workspace = WorkspaceModel(processServices: services, clock: LiveApplicationClock())

@@ -5,8 +5,8 @@
  * Description: The device state of a workspace under test: a preferences suite of its own and temporary
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 26/11/2026
+ * Version: 0.8
+ * Date: 17/12/2026
  */
 
 import XCTest
@@ -33,6 +33,9 @@ struct IsolatedWorkspaceDevice {
     let calendarStore: FakeCalendarStore
     /// The calendar Calendar Copy writes, in memory: no workspace made here writes the calendars of the machine.
     let calendarCopyStore: FakeCalendarCopyStore
+    /// The photo library, in memory: no workspace made here asks for access to the machine's photo library or adds to it.
+    /// A test that needs another answer sets its own before making a workspace.
+    var photoLibrary: FakePhotoLibrary
 
     /// The preferences the workspaces made here write to.
     var defaults: UserDefaults { deviceState.preferences }
@@ -52,6 +55,7 @@ struct IsolatedWorkspaceDevice {
         temporaryFolders = try TemporaryVault(prefix: "WorkspaceDeviceFolders")
         calendarStore = FakeCalendarStore()
         calendarCopyStore = FakeCalendarCopyStore(access: .notAsked)
+        photoLibrary = FakePhotoLibrary(access: .notAsked)
     }
 
     func remove() {
@@ -69,7 +73,7 @@ struct IsolatedWorkspaceDevice {
     func makeServices(makeReadAloudController: (@MainActor () -> ReadAloudController)? = nil) -> ProcessServices {
         let defaults = defaults
         return ProcessServices(defaults: defaults, applicationFolders: applicationFolders, minimumSpacingOfSpacedScans: minimumSpacingOfSpacedScans,
-                               calendarStore: calendarStore, calendarCopyStore: calendarCopyStore) { startRefusal in
+                               calendarStore: calendarStore, calendarCopyStore: calendarCopyStore, photoLibrary: photoLibrary) { startRefusal in
             // A controller a test gives keeps its own rules; the default one refuses as the app's does.
             makeReadAloudController?() ?? ReadAloudController(session: ReadAloudSession(speech: PenTestSpeech(), preferences: defaults),
                                                               preferences: defaults, startRefusal: startRefusal)

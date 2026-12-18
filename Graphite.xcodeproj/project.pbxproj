@@ -135,6 +135,7 @@
 				GraphiteTestSupport/FakeCalendarCopyStore.swift,
 				GraphiteTestSupport/FakeCalendarStore.swift,
 				GraphiteTestSupport/FakeConflictVersionStore.swift,
+				GraphiteTestSupport/FakePhotoLibrary.swift,
 				GraphiteTestSupport/GeneratedCourseVault.swift,
 				GraphiteTestSupport/InvisibleWindow.swift,
 				GraphiteTestSupport/IsolatedDeviceState.swift,

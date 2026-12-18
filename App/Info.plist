@@ -151,7 +151,7 @@
 		<string>com.graphite.study.open-window</string>
 	</array>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Save images you share from Graphite to your photo library.</string>
+	<string>Save the images of a note, and images you share from Graphite, to your photo library.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

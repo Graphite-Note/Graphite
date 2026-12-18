@@ -2,7 +2,15 @@
 
 What Graphite does today, how each part is verified, and what is still missing. `OBJECTIVE.md` describes the complete product; this file tracks progress toward it. Update it with every change that adds, removes, or re-verifies behavior.
 
-Last updated: 2026-12-16.
+Last updated: 2026-12-17.
+
+## Save All Images to Photos, written and not yet run: 2026-12-17
+
+[Save-images-to-Photos-todo.md](Save-images-to-Photos-todo.md), section 1 (no issue opened yet). A note's More › File submenu on the iPhone and the iPad gets Save All Images to Photos: every picture the note embeds goes to the photo library, each file once, with its own bytes and name; SVG files and embeds that name no file are left out and counted, access to add is asked at the first save, and a banner and an alert say what went and what did not. The Mac offers nothing (`SEC-01`). `Architecture.md` describes the parts.
+
+- **Not compiled, not run.** Written in a container without Xcode or a Swift compiler. Checked there: the changed Swift files parse (tree-sitter's Swift grammar, which finds syntax errors only), and `scripts/check-rules.py`, `check-imports.py` (with Photos added to `GraphiteApple`'s row), `size-report.py`, `check-test-registration.py`, `check-invariant-pins.py` and `check-defect-tests.py` pass.
+- **Tests written, not run:** `PhotoLibraryPicturesTests` (4, Core), `PhotoLibraryPictureSavingTests` (4, Apple), `WorkspacePhotoLibraryTests` (4, UI), over `FakePhotoLibrary` (test support, listed in the hosted target's files since `IsolatedWorkspaceDevice` uses it).
+- **Not established:** that it builds for iOS and the Mac; any of it on a simulator or a device, the Photos framework's answers included (add-only access, the original file name kept, HEIC, GIF and WebP taken, a picture iCloud has not downloaded).
 
 ## A PDF written on another device no longer blinks or loses its zoom: 2026-12-16
 

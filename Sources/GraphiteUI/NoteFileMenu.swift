@@ -6,22 +6,24 @@
  *              and delete.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 11/12/2026
+ * Version: 0.5
+ * Date: 17/12/2026
  */
 
 import SwiftUI
 import GraphiteCore
 
 /// The note's own file commands in one submenu of its More menu: where it is (a link to it, Show in Files),
-/// exporting it to PDF, presenting it, its saved versions, moving it and deleting it. The menu ran to 25 entries, cut off at
-/// about 520 points of a phone's screen, and had neither Move nor Delete (HUNT-277).
+/// exporting it to PDF, saving its images to Photos, presenting it, its saved versions, moving it and deleting it.
+/// The menu ran to 25 entries, cut off at about 520 points of a phone's screen, and had neither Move nor Delete (HUNT-277).
 struct NoteFileMenu: View {
     let path: VaultPath
     let openingLink: String
     let vaultRoot: URL?
     /// Nil while the File Recovery core plugin is off.
     let showFileRecovery: (() -> Void)?
+    /// Adds every image the note embeds to the photo library; nil where Graphite does not save to it (the Mac).
+    var saveImagesToPhotos: (() -> Void)? = nil
     /// Nil where the note's toolbar renames it: a phone's menu keeps Rename here to fit its height.
     var rename: (() -> Void)? = nil
     let move: () -> Void
@@ -33,6 +35,9 @@ struct NoteFileMenu: View {
         Menu("File", menuSymbol: "doc") {
             FileLocationMenuItems(path: path, openingLink: openingLink, vaultRoot: vaultRoot)
             NotePDFExportButton()
+            if let saveImagesToPhotos {
+                Button("Save All Images to Photos", menuSymbol: "square.and.arrow.down", action: saveImagesToPhotos)
+            }
             NoteSaveAsTemplateButton()
             NotePresentationButton()
             if let showFileRecovery {

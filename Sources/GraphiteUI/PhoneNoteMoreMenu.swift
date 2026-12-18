@@ -7,8 +7,8 @@
  *              and Settings, and Delete alone at the end.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 14/12/2026
+ * Version: 0.6
+ * Date: 17/12/2026
  */
 
 import SwiftUI
@@ -32,6 +32,8 @@ struct PhoneNoteMenuCommands {
     let move: () -> Void
     let makeCopy: () -> Void
     let saveNow: () -> Void
+    /// Save All Images to Photos; nil where Graphite does not save to the photo library.
+    let saveImagesToPhotos: (() -> Void)?
     let showFileRecovery: (() -> Void)?
     let delete: () -> Void
     let pluginHost: CommunityPluginHost
@@ -58,6 +60,7 @@ extension WorkspaceModel {
             rename: { if let rename { rename.rename() } else { self.perform(.rename, on: path) } },
             move: { self.perform(.moveTo, on: path) }, makeCopy: { self.perform(.makeCopy, on: path) },
             saveNow: { Task { try? await session.save() } }, // A failed save says so through the session and keeps the text.
+            saveImagesToPhotos: savesImagesToPhotoLibrary ? { Task { await self.saveEmbeddedImagesToPhotoLibrary(from: session) } } : nil,
             showFileRecovery: preferences.isEnabled(.fileRecovery) ? { self.fileRecoveryRequest = FileRecoveryRequest(path: path) } : nil,
             delete: { self.perform(.delete, on: path) }, pluginHost: communityPlugins)
     }
@@ -195,6 +198,9 @@ struct PhoneNoteMoreMenu<ReadAloudItems: View>: View {
         Menu {
             Button(VaultEntryAction.makeCopy.title(otherSideTitle: ""), menuSymbol: VaultEntryAction.makeCopy.systemImage, action: commands.makeCopy)
             NotePDFExportButton()
+            if let saveImagesToPhotos = commands.saveImagesToPhotos {
+                Button("Save All Images to Photos", menuSymbol: "square.and.arrow.down", action: saveImagesToPhotos)
+            }
             NoteSaveAsTemplateButton()
             NotePresentationButton()
             if let showFileRecovery = commands.showFileRecovery {
