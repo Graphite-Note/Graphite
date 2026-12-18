@@ -1,3 +1,15 @@
+/**
+ * File: VaultComparisonKeyTests.swift
+ * -----------------------------------
+ * Layer: Tests
+ * Description: The quick switcher's comparison keys: folded and normalized names and paths,
+ *              stored only where they differ from the raw bytes, found either way.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 18/12/2026
+ */
+
 import XCTest
 import GRDB
 import GraphiteCore

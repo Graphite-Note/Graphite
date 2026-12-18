@@ -1,3 +1,15 @@
+/**
+ * File: LocalGraphTests.swift
+ * ---------------------------
+ * Layer: Tests
+ * Description: A note's local graph: depth, link directions, neighbor links and filters,
+ *              and the direct-links-first path giving the whole-vault filter's answer.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 18/12/2026
+ */
+
 import XCTest
 @testable import GraphiteCore
 

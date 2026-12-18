@@ -1,3 +1,15 @@
+/**
+ * File: main.swift
+ * ----------------
+ * Layer: Benchmarks
+ * Description: Times a made-up vault of N notes: indexing, search, the graph read,
+ *              a note's local graph against the whole-vault filter, and the graph layout.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.4
+ * Date: 18/12/2026
+ */
+
 import Foundation
 import GraphiteCore
 import GraphiteIndex
@@ -95,7 +107,7 @@ struct GraphiteBenchmarks {
         let graphStart = clock.now
         let graph = try await index.linkGraph()
         print("Graph: \(graph.nodes.count) nodes, \(graph.edges.count) links in \(graphStart.duration(to: clock.now))")
-        try measureLocalGraph(graph, recordCount: requestedCount)
+        measureLocalGraph(graph, recordCount: requestedCount)
         measureLayout(graph)
         print("This measures an index on this Mac, not iPad/cloud/PDF performance.")
     }
@@ -110,7 +122,7 @@ struct GraphiteBenchmarks {
 
     /// Compare ordered results for five notes spread through the same graph. Exclude
     /// the cost of reading the graph from both measurements.
-    private static func measureLocalGraph(_ graph: LinkGraph, recordCount: Int) throws {
+    private static func measureLocalGraph(_ graph: LinkGraph, recordCount: Int) {
         let filters = GraphFilterOptions(showsTags: true)
         let options = LocalGraphOptions()
         let clock = ContinuousClock()
@@ -124,7 +136,10 @@ struct GraphiteBenchmarks {
             let middle = clock.now
             let local = graph.localGraph(of: center, filters: filters, options: options)
             let end = clock.now
-            guard previous == local else { throw GraphiteError.invalidFile("Different local graph for \(center).") }
+            guard previous == local else {
+                FileHandle.standardError.write(Data("Different local graph for \(center).\n".utf8))
+                exit(EXIT_FAILURE)
+            }
             previousDurations.append(milliseconds(start.duration(to: middle)))
             localDurations.append(milliseconds(middle.duration(to: end)))
         }

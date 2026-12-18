@@ -1,3 +1,15 @@
+/**
+ * File: LocalGraph.swift
+ * ----------------------
+ * Layer: Core
+ * Description: A note's local graph, worked out from its direct links first when filtering
+ *              cannot break a path, as the whole vault's filter would give it.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 18/12/2026
+ */
+
 import Foundation
 
 extension LinkGraph {

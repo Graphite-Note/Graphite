@@ -6,7 +6,7 @@ The branch `performance/graph-and-index-handoff` starts at `6a9b1e2eaf4f8ae72abd
 
 The old sidebar filters the entire graph and builds incoming and outgoing dictionaries while evaluating the view. For a one-hop query centered on a visible note with no search and orphans enabled, every directly reached node has a link to the center. We can restrict the graph to these neighbors before applying the existing filters. Deeper traversals must filter first because a hidden intermediate node may break the path. The optimized path still scans the edges and nodes. It does not eliminate the initial vault graph read.
 
-The sidebar calculates the answer off the main actor, keyed by vault, index identity, structure version, center, filters and traversal options. A canceled or stale task cannot publish a result for a different request. Group coloring still uses the full graph to preserve tag matches.
+The sidebar calculates the answer off the main actor, keyed by vault, index identity, structure version, center, filters and traversal options. A canceled or stale task cannot publish a result for a different request. Until the answer to the newest request arrives, the panel keeps the last answer of the same vault on screen (`LocalGraphRequest.canStandIn(for:)`), so the canvas keeps its node positions and zoom instead of a spinner replacing it at every note or filter change. Another vault's graph never stands in. Group coloring still uses the full graph to preserve tag matches.
 
 ## Index storage
 

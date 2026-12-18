@@ -5,8 +5,8 @@
  * Description: The whole-vault graph, the local graph of a note, and their settings.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.19
- * Date: 04/12/2026
+ * Version: 0.21
+ * Date: 18/12/2026
  */
 
 import SwiftUI
@@ -45,7 +45,10 @@ struct LocalGraphPanel: View {
 
     var body: some View {
         let request = neighborhoodRequest
-        let localGraph = neighborhood?.request == request ? neighborhood?.graph : nil
+        // The last answer stays while the next one is worked out, so the canvas keeps its
+        // places and zoom instead of showing a spinner at every note or filter change.
+        let shown = neighborhood.flatMap { answer in answer.request.canStandIn(for: request) ? answer : nil }
+        let localGraph = shown?.graph
         VStack(spacing: 0) {
             header
             Divider()
@@ -54,7 +57,7 @@ struct LocalGraphPanel: View {
                     ContentUnavailableView("No Links", systemImage: "point.3.connected.trianglepath.dotted",
                                            description: Text(workspace.isIndexUsable ? "This note has no links yet, in either direction." : "Still reading the vault."))
                 } else {
-                    GraphCanvas(graph: localGraph, highlightedIdentifier: session.path.rawValue, alwaysShowsLabels: localGraph.nodes.count <= 60,
+                    GraphCanvas(graph: localGraph, highlightedIdentifier: shown?.request.center ?? session.path.rawValue, alwaysShowsLabels: localGraph.nodes.count <= 60,
                                 open: { node in Task { await workspace.open(node, from: session.path) } }, fitRequest: fitRequest, chosenTag: $chosenTag,
                                 groupColoring: groupColoring)
                 }

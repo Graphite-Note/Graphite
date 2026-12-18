@@ -5,8 +5,8 @@
  * Description: The vault's SQLite index of files, text, links, tags and aliases, and how links resolve through it.
  *
  * Authors: Bahey Shalash
- * Version: 0.13
- * Date: 14/12/2026
+ * Version: 0.14
+ * Date: 18/12/2026
  */
 
 import Foundation
