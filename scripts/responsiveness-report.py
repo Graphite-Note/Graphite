@@ -21,6 +21,7 @@ one file a day; the line kinds are described in ResponsivenessLines.swift. This 
 Usage:
   python3 scripts/responsiveness-report.py --mac --output <folder> [--days 7]
   python3 scripts/responsiveness-report.py --ipad 00008103-001E31220183A01E --output <folder>
+  python3 scripts/responsiveness-report.py --ipad <UDID> --dry-run --output <folder>   (only prints the devicectl command)
   python3 scripts/responsiveness-report.py --input <copied Diagnostics folder> --output <folder> [--dsyms <folder>]
 """
 import argparse
@@ -31,6 +32,7 @@ import glob
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -55,15 +57,23 @@ FRAMES_SHOWN_PER_STACK = 14
 def copy_from_mac(destination):
     if not os.path.isdir(MAC_DIAGNOSTICS):
         sys.exit(f"No diagnostics on this Mac at {MAC_DIAGNOSTICS}: has Graphite run since the recorder was turned on?")
-    shutil.copytree(MAC_DIAGNOSTICS, destination, dirs_exist_ok=True)
+    try:
+        shutil.copytree(MAC_DIAGNOSTICS, destination, dirs_exist_ok=True)
+    except PermissionError:
+        sys.exit(f"The system refused to read {MAC_DIAGNOSTICS}: give the app that runs this script access to other apps' "
+                 "data (System Settings > Privacy & Security > App Management or Full Disk Access), or copy the folder and use --input.")
     return destination
+
+
+def ipad_copy_command(device_identifier, destination):
+    return ["xcrun", "devicectl", "device", "copy", "from", "--device", device_identifier,
+            "--domain-type", "appDataContainer", "--domain-identifier", BUNDLE_IDENTIFIER,
+            "--source", "Library/Diagnostics", "--destination", destination]
 
 
 def copy_from_ipad(device_identifier, destination):
     os.makedirs(destination, exist_ok=True)
-    command = ["xcrun", "devicectl", "device", "copy", "from", "--device", device_identifier,
-               "--domain-type", "appDataContainer", "--domain-identifier", BUNDLE_IDENTIFIER,
-               "--source", "Library/Diagnostics", "--destination", destination]
+    command = ipad_copy_command(device_identifier, destination)
     completed = subprocess.run(command, capture_output=True, text=True)
     if completed.returncode != 0:
         sys.exit("Copying from the iPad failed (is it unlocked and connected?):\n" + completed.stderr)
@@ -476,9 +486,16 @@ def main():
     parser.add_argument("--ipad", metavar="UDID", help="copy the records of Graphite on this iPad")
     parser.add_argument("--input", action="append", default=[], metavar="FOLDER", help="a Diagnostics folder copied before")
     parser.add_argument("--dsyms", action="append", default=[], metavar="FOLDER", help="another folder to search for dSYMs")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="with --ipad: print the devicectl command and stop, touching neither the iPad nor the output")
     parser.add_argument("--output", required=True, metavar="FOLDER")
     parser.add_argument("--days", type=int, default=7, help="days back to include (default 7)")
     arguments = parser.parse_args()
+    if arguments.dry_run:
+        if not arguments.ipad:
+            parser.error("--dry-run goes with --ipad")
+        print(" ".join(shlex.quote(part) for part in ipad_copy_command(arguments.ipad, os.path.join(arguments.output, "copied", "ipad"))))
+        return
     os.makedirs(arguments.output, exist_ok=True)
     sources = []
     if arguments.mac:
