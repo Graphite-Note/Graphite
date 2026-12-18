@@ -3,11 +3,11 @@
  * ----------------------------
  * Layer: Apple
  * Description: The device's photo library through the Photos framework, on the iPhone and the iPad: add-only access, asked
- *              at the first save, and one picture added per change.
+ *              at the first save, and one picture added per change, filed under its date.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/12/2026
+ * Version: 0.2
+ * Date: 18/12/2026
  */
 
 #if os(iOS)
@@ -24,12 +24,15 @@ public struct LivePhotoLibrary: PhotoLibrary {
         Self.access(for: await PHPhotoLibrary.requestAuthorization(for: .addOnly))
     }
 
-    public func addPicture(_ pictureData: Data, fileName: String) async throws {
+    public func addPicture(_ pictureData: Data, fileName: String, creationDate: Date?) async throws {
         do {
             try await PHPhotoLibrary.shared().performChanges {
                 let options = PHAssetResourceCreationOptions()
                 options.originalFilename = fileName
-                PHAssetCreationRequest.forAsset().addResource(with: .photo, data: pictureData, options: options)
+                let request = PHAssetCreationRequest.forAsset()
+                request.addResource(with: .photo, data: pictureData, options: options)
+                // Set only for a picture that records no date: a date set here wins over the one the bytes record.
+                if let creationDate { request.creationDate = creationDate }
             }
         } catch let photosError as PHPhotosError where photosError.code == .accessUserDenied || photosError.code == .accessRestricted {
             // The person refused, or a restriction stops Graphite: no picture can be added until that changes.

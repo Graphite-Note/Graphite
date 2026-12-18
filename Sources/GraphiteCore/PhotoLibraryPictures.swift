@@ -2,12 +2,12 @@
  * File: PhotoLibraryPictures.swift
  * --------------------------------
  * Layer: Core
- * Description: Which of a note's embedded pictures Save All Images to Photos adds to the photo library, and what happened
- *              to each of them.
+ * Description: Which of a note's embedded pictures Save All Images to Photos adds to the photo library, the date a picture
+ *              that records none is filed under, and what happened to each of them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/12/2026
+ * Version: 0.2
+ * Date: 18/12/2026
  */
 
 import Foundation
@@ -40,6 +40,13 @@ public enum PhotoLibraryPictures {
         return Selection(picturesToAdd: distinctPictures.filter(isTakenByPhotoLibrary),
                          unsupportedPictures: distinctPictures.filter { path in !isTakenByPhotoLibrary(path) },
                          missingEmbedCount: resolvedEmbeds.count(where: { path in path == nil }))
+    }
+
+    /// The date the photo library files a picture under when its bytes record none, as a drawing or a screenshot: the
+    /// earlier of the file's creation and its last change, since a copied file is often created after it was last
+    /// changed. Nil when the file system knows neither, which leaves the photo library the moment of saving.
+    public static func fileDate(of entry: VaultEntry) -> Date? {
+        [entry.created, entry.modified].filter { date in date != .distantPast }.min()
     }
 
     private static func isTakenByPhotoLibrary(_ path: VaultPath) -> Bool {

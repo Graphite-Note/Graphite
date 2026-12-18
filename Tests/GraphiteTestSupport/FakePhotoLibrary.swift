@@ -6,8 +6,8 @@
  *              test asks for access to the real library or adds to it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/12/2026
+ * Version: 0.2
+ * Date: 18/12/2026
  */
 
 import Foundation
@@ -20,10 +20,13 @@ public actor FakePhotoLibrary: PhotoLibrary {
     public struct AddedPicture: Equatable, Sendable {
         public let fileName: String
         public let pictureData: Data
+        /// The date the picture was filed under, nil when the library was left to read it from the bytes.
+        public let creationDate: Date?
 
-        public init(fileName: String, pictureData: Data) {
+        public init(fileName: String, pictureData: Data, creationDate: Date? = nil) {
             self.fileName = fileName
             self.pictureData = pictureData
+            self.creationDate = creationDate
         }
     }
 
@@ -51,9 +54,9 @@ public actor FakePhotoLibrary: PhotoLibrary {
         return currentAccess
     }
 
-    public func addPicture(_ pictureData: Data, fileName: String) throws {
+    public func addPicture(_ pictureData: Data, fileName: String, creationDate: Date?) throws {
         guard currentAccess == .granted else { throw PhotoLibraryFailure.accessRefused }
         guard !refusedFileNames.contains(fileName) else { throw PhotoLibraryFailure.notAdded(photosErrorCode: Self.refusalErrorCode) }
-        addedPictures.append(AddedPicture(fileName: fileName, pictureData: pictureData))
+        addedPictures.append(AddedPicture(fileName: fileName, pictureData: pictureData, creationDate: creationDate))
     }
 }

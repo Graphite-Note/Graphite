@@ -2,15 +2,18 @@
  * File: PhotoLibraryPictureSavingTests.swift
  * ------------------------------------------
  * Layer: Tests
- * Description: Adding a note's selected pictures to the photo library: each with its file's bytes and name, and a picture
- *              that cannot be read or that the library refuses reported while the others are still added.
+ * Description: Adding a note's selected pictures to the photo library: each with its file's bytes and name, filed under its
+ *              file's date only when it records none, and a picture that cannot be read or that the library refuses reported
+ *              while the others are still added.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/12/2026
+ * Version: 0.2
+ * Date: 18/12/2026
  */
 
 import XCTest
+import ImageIO
+import UniformTypeIdentifiers
 import GraphiteCore
 @testable import GraphiteApple
 import GraphiteTestSupport
@@ -24,11 +27,11 @@ final class PhotoLibraryPictureSavingTests: XCTestCase {
     private let secondPictureData = Data([0xFF, 0xD8, 0xFF, 0x02])
     private let thirdPictureData = Data([0x47, 0x49, 0x46, 0x03])
 
-    /// Reads the files of `files`, and fails for any other path.
-    private func reading(_ files: [VaultPath: Data]) -> @Sendable (VaultPath) async throws -> Data {
+    /// Reads the files of `files`, each dated `fileDate`, and fails for any other path.
+    private func reading(_ files: [VaultPath: Data], fileDate: Date? = nil) -> @Sendable (VaultPath) async throws -> PhotoLibraryPictureFile {
         { path in
             guard let pictureData = files[path] else { throw UnreadableFile() }
-            return pictureData
+            return PhotoLibraryPictureFile(pictureData: pictureData, fileDate: fileDate)
         }
     }
 
@@ -71,6 +74,23 @@ final class PhotoLibraryPictureSavingTests: XCTestCase {
         XCTAssertEqual(report.addedPictures, [first, third])
         XCTAssertEqual(report.refusedPictures, [refused])
         XCTAssertEqual(report.unreadablePictures, [])
+    }
+
+    func testOnlyAPictureThatRecordsNoDateIsFiledUnderItsFilesDate() async throws {
+        let photo = try VaultPath("camera.jpg"), drawing = try VaultPath("Drawing.png")
+        let library = FakePhotoLibrary(access: .granted)
+        let selection = PhotoLibraryPictures.selection(fromResolvedEmbeds: [photo, drawing])
+        let fileDate = Date(timeIntervalSince1970: 1_600_000_000)
+        let photoData = try PictureCaptureDateTests.picture(.jpeg, properties: [
+            kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: "2019:05:04 13:14:15"]])
+        let drawingData = try PictureCaptureDateTests.picture(.png, properties: [:])
+
+        _ = await PhotoLibraryPictureSaving.add(selection, readingWith: reading([photo: photoData, drawing: drawingData], fileDate: fileDate), to: library)
+
+        let addedPictures = await library.addedPictures
+        XCTAssertEqual(addedPictures, [FakePhotoLibrary.AddedPicture(fileName: "camera.jpg", pictureData: photoData, creationDate: nil),
+                                       FakePhotoLibrary.AddedPicture(fileName: "Drawing.png", pictureData: drawingData, creationDate: fileDate)],
+                       "The photo keeps the date its bytes record, which Photos reads; the drawing takes its file's date.")
     }
 
     func testWhatTheSelectionLeftOutIsInTheReportAndIsNeverRead() async throws {

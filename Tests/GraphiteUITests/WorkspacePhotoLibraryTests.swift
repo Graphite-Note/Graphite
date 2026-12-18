@@ -3,7 +3,7 @@
  * --------------------------------------
  * Layer: Tests
  * Description: Save All Images to Photos in a workspace, over a photo library that answers as each test sets it up: what
- *              goes, what is asked and when, and what the person is told.
+ *              goes and under which date, what is asked and when, and what the person is told.
  *
  * Authors: Bahey Shalash
  * Version: 0.2
@@ -57,13 +57,26 @@ final class WorkspacePhotoLibraryTests: XCTestCase {
         await workspace.saveEmbeddedImagesToPhotoLibrary(from: session)
 
         let addedPictures = await device.photoLibrary.addedPictures
-        XCTAssertEqual(addedPictures, [FakePhotoLibrary.AddedPicture(fileName: "beach.png", pictureData: beachData),
-                                       FakePhotoLibrary.AddedPicture(fileName: "lecture.jpg", pictureData: lectureData)])
+        XCTAssertEqual(addedPictures.map(\.fileName), ["beach.png", "lecture.jpg"])
+        XCTAssertEqual(addedPictures.map(\.pictureData), [beachData, lectureData])
         let questionCount = await device.photoLibrary.questionCount
         XCTAssertEqual(questionCount, 1, "Access is asked at the first save.")
         XCTAssertNotNil(workspace.notice, "A banner says how many images went and what was left out.")
         XCTAssertNil(workspace.errorMessage)
         XCTAssertEqual(try vault.readText(at: "Note.md"), tripNote, "The note is only read.")
+    }
+
+    func testAPictureThatRecordsNoDateIsFiledUnderItsVaultFilesDate() async throws {
+        let (workspace, session, vault) = try await openedNote("![[Attachments/beach.png]]\n")
+        let drawnDate = Date(timeIntervalSince1970: 1_600_000_000), editedDate = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes([.creationDate: drawnDate, .modificationDate: editedDate],
+                                              ofItemAtPath: vault.root.appendingPathComponent("Attachments/beach.png").path)
+
+        await workspace.saveEmbeddedImagesToPhotoLibrary(from: session)
+
+        let addedPictures = await device.photoLibrary.addedPictures
+        XCTAssertEqual(addedPictures.map(\.creationDate), [drawnDate],
+                       "Its bytes record no date, so Photos files it under the day the file was made, not the day it was saved.")
     }
 
     func testANoteWithNoImagePhotosTakesAsksNothing() async throws {

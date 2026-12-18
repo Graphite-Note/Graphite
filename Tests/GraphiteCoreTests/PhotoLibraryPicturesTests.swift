@@ -2,11 +2,12 @@
  * File: PhotoLibraryPicturesTests.swift
  * -------------------------------------
  * Layer: Tests
- * Description: Which of a note's embedded pictures Save All Images to Photos adds to the photo library.
+ * Description: Which of a note's embedded pictures Save All Images to Photos adds to the photo library, and the file date a
+ *              picture that records no date is filed under.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/12/2026
+ * Version: 0.2
+ * Date: 18/12/2026
  */
 
 import XCTest
@@ -37,6 +38,27 @@ final class PhotoLibraryPicturesTests: XCTestCase {
 
     func testEveryPictureFormatOfTheVaultButSVGGoesToThePhotoLibrary() {
         XCTAssertEqual(DocumentKind.imageFileExtensions.subtracting(PhotoLibraryPictures.fileExtensions), ["svg"])
+    }
+
+    func testAPictureIsFiledUnderTheEarlierOfItsFilesCreationAndLastChange() throws {
+        let path = try VaultPath("Drawing.png")
+        let drawnDate = Date(timeIntervalSince1970: 1_600_000_000), editedDate = Date(timeIntervalSince1970: 1_700_000_000)
+
+        XCTAssertEqual(PhotoLibraryPictures.fileDate(of: VaultEntry(path: path, isDirectory: false, size: 1, modified: editedDate, created: drawnDate)),
+                       drawnDate, "A drawing edited later keeps the day it was drawn.")
+        XCTAssertEqual(PhotoLibraryPictures.fileDate(of: VaultEntry(path: path, isDirectory: false, size: 1, modified: drawnDate, created: editedDate)),
+                       drawnDate, "A copied file, created after its last change, keeps the date of its last change.")
+        XCTAssertEqual(PhotoLibraryPictures.fileDate(of: VaultEntry(path: path, isDirectory: false, size: 1, modified: drawnDate)), drawnDate,
+                       "Without a creation date the last change is the date.")
+    }
+
+    func testAFileWhoseDatesAreUnknownGivesNoDate() throws {
+        let path = try VaultPath("Drawing.png")
+        let drawnDate = Date(timeIntervalSince1970: 1_600_000_000)
+
+        XCTAssertNil(PhotoLibraryPictures.fileDate(of: VaultEntry(path: path, isDirectory: false, size: 1, modified: .distantPast)))
+        XCTAssertEqual(PhotoLibraryPictures.fileDate(of: VaultEntry(path: path, isDirectory: false, size: 1, modified: .distantPast, created: drawnDate)),
+                       drawnDate, "An unknown last change does not hide a known creation.")
     }
 
     func testAReportStartsWithWhatTheSelectionLeftOutAndNothingTried() throws {

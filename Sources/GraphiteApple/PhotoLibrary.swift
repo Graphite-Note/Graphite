@@ -3,11 +3,11 @@
  * ------------------------
  * Layer: Apple
  * Description: The person's photo library as Graphite uses it, adding pictures and nothing else: whether it may add, and
- *              adding one picture with its file's bytes.
+ *              adding one picture with its file's bytes and, for a picture that records no date, the date to file it under.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/12/2026
+ * Version: 0.2
+ * Date: 18/12/2026
  */
 
 import Foundation
@@ -39,6 +39,7 @@ public protocol PhotoLibrary: Sendable {
     /// otherwise returns the earlier answer without asking.
     func requestAddAccess() async -> PhotoLibraryAddAccess
     /// Adds one picture with the bytes of its file, under `fileName`, which the library keeps as the original's name.
-    /// Throws `PhotoLibraryFailure`.
-    func addPicture(_ pictureData: Data, fileName: String) async throws
+    /// `creationDate` is the date to file it under. Nil leaves the library to read the date and place the bytes record,
+    /// or to use the moment of saving. Throws `PhotoLibraryFailure`.
+    func addPicture(_ pictureData: Data, fileName: String, creationDate: Date?) async throws
 }

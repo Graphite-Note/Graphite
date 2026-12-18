@@ -2,11 +2,13 @@
 
 Created: 2026-12-17.
 
-Status (2026-12-18): section 1 is built, tested and checked in the iPhone and iPad simulators. Section 2 is checked in the simulators except a picture iCloud has not downloaded and the Mac by hand. Section 3 is for later. Issues: [#433](https://github.com/Graphite-Note/Graphite/issues/433), [#434](https://github.com/Graphite-Note/Graphite/issues/434) and [#435](https://github.com/Graphite-Note/Graphite/issues/435).
+Status (2026-12-18): sections 1 and 4 are built, tested and checked in the iPhone and iPad simulators. Section 2 is checked in the simulators except a picture iCloud has not downloaded and the note's More menu on the Mac by hand. Section 3 is for later. Issues: [#433](https://github.com/Graphite-Note/Graphite/issues/433), [#434](https://github.com/Graphite-Note/Graphite/issues/434), [#435](https://github.com/Graphite-Note/Graphite/issues/435) and [#436](https://github.com/Graphite-Note/Graphite/issues/436).
 
 ## Request
 
 Asked 2026-12-17: "Can you add in the sub menu a feature that's save all to save all images that are embedded to camera roll".
+
+Asked 2026-12-18: "make sure when the image is saved it is saved with its date etc (the metadata)". Section 4.
 
 ## What exists (2026-12-17, main 20a11736)
 
@@ -23,6 +25,7 @@ Asked 2026-12-17: "Can you add in the sub menu a feature that's save all to save
 4. **Access.** Add-only access (`PHAccessLevel.addOnly`), which lets Graphite add without seeing the library, asked at the first save and only when the note has an image to add; never at launch.
 5. **What the person is told.** A banner while saving and after ("Saved 3 images to Photos.", with what was left out); an alert naming the images that could not be read or that Photos did not take; an alert on refused or restricted access saying where to allow it. One picture's failure leaves the others added.
 6. **The vault is only read.** No file is written, moved or renamed.
+7. **Date and place (2026-12-18).** A picture keeps the date and place its bytes record: Photos reads them itself from the bytes Graphite hands over unchanged (Exif's original or digitized time, TIFF's date, GPS), with the time zone the camera wrote. A picture that records no date, as a Graphite drawing or a screenshot, is filed under its file's date, the earlier of the file's creation and its last change (a copied file is often created after it was last changed), instead of the moment of saving. A date set by Graphite would win over the one the bytes record, so Graphite sets one only when the bytes record none.
 
 ## 1. Save All Images to Photos in the File submenu
 
@@ -42,7 +45,7 @@ Issue: [#434](https://github.com/Graphite-Note/Graphite/issues/434)
 - [x] On an iPhone with a vault: a note with a JPEG, a PNG drawing, an SVG, an image embedded twice and a missing one; Save All Images to Photos asks once, the two pictures appear in Photos (Recents) once each with their names, and the banner says what was left out. Done 2026-12-18 in the iPhone 17 Pro simulator (iOS 27.2) with a generated vault, driven by a UI-test probe: one question, two new assets named `Sunset trip.jpg` and `Drawing 2026-12-18.png` (Photos.sqlite), and the banner above. Not checked on a physical iPhone.
 - [x] Refusing access shows the alert; allowing it later in Settings makes the next save work. Done 2026-12-18 in the iPhone simulator: with the permission reset, Don't Allow showed "Graphite may not add images to your photo library. Allow it in Settings › Privacy & Security › Photos › Graphite." and added nothing. After the permission was granted (`xcrun simctl privacy … grant photos-add`, the switch Settings changes, not the Settings screen itself), the next save added both pictures without asking.
 - [ ] A HEIC, a GIF and a WebP picture go to Photos; a picture iCloud has not downloaded is reported or downloaded. In part 2026-12-18: in the iPhone simulator `Harbour.heic`, `Spinner.gif` and `Market.webp` went as public.heic, com.compuserve.gif and org.webmproject.webp with their names ("Saved 3 images to Photos."). Open: a picture iCloud has not downloaded, which needs a device signed in to iCloud.
-- [ ] The same on an iPad, and the command is absent on the Mac. In part 2026-12-18: the iPad Pro 11-inch (M5) simulator showed the command in More › File, asked once, added the same two pictures and showed the same banner. Open: looking at the Mac app's More › File menu by hand (covered by a test, item 1 of section 1).
+- [ ] The same on an iPad, and the command is absent on the Mac. In part 2026-12-18: the iPad Pro 11-inch (M5) simulator showed the command in More › File, asked once, added the same two pictures and showed the same banner. On the Mac, a Debug copy of the app with a note embedding pictures open listed its menu bar's File menu through accessibility: no Save All Images to Photos. Open: the note's own More › File menu on the Mac, by hand (covered by a test, item 1 of section 1).
 
 ## 3. Later
 
@@ -54,3 +57,10 @@ Issue: [#435](https://github.com/Graphite-Note/Graphite/issues/435)
 - [ ] Pictures of embedded notes, if asked for.
 - [ ] A second Save All Images to Photos while one runs adds the images again; the command could be refused, or wait, until the first ends.
 - [ ] The Mac's hosted and package tests give every workspace a fake photo library, so their File submenu shows the command, which the shipping Mac never does; no test checks that submenu's entries.
+
+## 4. Each picture keeps its date and place
+
+Issue: [#436](https://github.com/Graphite-Note/Graphite/issues/436)
+
+- [x] A picture that records no date is filed under its file's date, and one that records a date keeps it (decision 7). Done 2026-12-18: `PictureCaptureDate.isRecorded(in:)` (Apple, ImageIO's metadata for Exif's original and digitized times and TIFF's date, never the pixels), `PhotoLibraryPictures.fileDate(of:)` (Core, the earlier of the file's creation and last change), `PhotoLibraryPictureFile` and the `creationDate` of `PhotoLibrary.addPicture`, set on the `PHAssetCreationRequest` only for a picture that records no date. `WorkspaceModel.saveEmbeddedImagesToPhotoLibrary` reads the file's dates through `VaultStore.entries(at:)`. The place needs nothing: Photos reads GPS from the unchanged bytes. Tests: `PictureCaptureDateTests` (2), `PhotoLibraryPicturesTests` (2 new), `PhotoLibraryPictureSavingTests` (1 new), `WorkspacePhotoLibraryTests` (1 new).
+- [x] Checked in the iPhone simulator: a JPEG recording a 2019 date and a place, and a PNG drawing whose file is dated 2021, land in Photos under those dates, the JPEG at its place. Done 2026-12-18 in the iPhone 17 Pro simulator (iOS 27.2), the app built from this change, driven by a UI-test probe: `Lake photo.jpg` (4 May 2019 13:14:15 +02:00, 46.52 N 6.57 E, in a file dated 2025) showed in Photos on 4 May 2019 at 13:14 at Écublens, and `Drawing 2021-03-10.png` (no date recorded, file created 10 March 2021 and changed 1 January 2022) on 10 March 2021 at 11:00 (Photos.sqlite and the Photos app). Not checked on a physical device.
