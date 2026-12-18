@@ -820,6 +820,8 @@ final class RenderedBlockMenuContext {
     var itemsAtPoint: ((CGPoint) -> [RenderedBlockMenuItem])?
     /// The commands of a picture at the point, before the view's own (`RenderedBlockPictureMenu`).
     var pictureItemsAtPoint: ((CGPoint) -> [RenderedBlockMenuItem])?
+    /// The videos drawn in the block, whose commands come first when the menu opens on one (`EmbeddedVideoMenuPlacement`).
+    let videoMenus = RenderedBlockVideoMenus()
     /// The pointer at a point of the block, in its top-down coordinates, or off the block (nil); told by the Mac's
     /// hosting view, for a view that follows the pointer where SwiftUI's hover does not reach (HUNT-389).
     var pointerMoved: ((CGPoint?) -> Void)?
@@ -841,7 +843,7 @@ final class RenderedBlockMenuContext {
 
     /// Everything the view adds to its menu at `point`.
     func items(at point: CGPoint) -> [RenderedBlockMenuItem] {
-        (pictureItemsAtPoint?(point) ?? []) + (itemsAtPoint?(point) ?? [])
+        videoMenus.items(at: point) + (pictureItemsAtPoint?(point) ?? []) + (itemsAtPoint?(point) ?? [])
     }
 }
 

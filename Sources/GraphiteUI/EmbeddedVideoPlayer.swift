@@ -7,8 +7,8 @@
  *              while it plays.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 09/12/2026
+ * Version: 0.4
+ * Date: 18/12/2026
  */
 
 import AVFoundation
@@ -77,7 +77,7 @@ struct EmbeddedMediaPlayer: View {
                 // The phone's and the iPad's viewer opens from the video's place and closes back into it.
                 .pictureAnchor(path: vaultPath(of: location), shownImage: poster?.image)
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.secondary.opacity(0.3)))
-                .contextMenu { menuItems }
+                .modifier(EmbeddedVideoMenuPlacement(video: location, player: shownPlayer, state: { menuState }, perform: perform))
             } else {
                 unplayableNotice
             }
@@ -179,7 +179,7 @@ struct EmbeddedMediaPlayer: View {
             barButton("Open in Full Screen", systemImage: "arrow.up.left.and.arrow.down.right") { Task { await openFullScreen() } }
                 .disabled(transfer != nil)
             Menu {
-                menuItems
+                EmbeddedVideoMenuItems(state: menuState, perform: perform)
             } label: {
                 Image(systemName: "ellipsis").frame(width: 28, height: 28).contentShape(Rectangle())
             }
@@ -218,32 +218,36 @@ struct EmbeddedMediaPlayer: View {
         .accessibilityLabel("\(title) \(name)")
     }
 
-    /// The video's commands, in its bar's menu and its right-click or long-press menu.
-    @ViewBuilder private var menuItems: some View {
-        Button("Play", systemImage: "play") { Task { await play() } }.disabled(transfer != nil || playback?.plays(location) == true)
-        Button("Open in Full Screen", systemImage: "arrow.up.left.and.arrow.down.right") { Task { await openFullScreen() } }.disabled(transfer != nil)
-        if isInCloud {
-            Divider()
-            if needsDownload {
-                Button("Download", systemImage: "icloud.and.arrow.down") { Task { await download() } }.disabled(transfer != nil)
-            } else {
-                Button("Offload", systemImage: "icloud.and.arrow.up") { Task { await offload() } }.disabled(transfer == .offloading)
-            }
-            if let videoDownloads {
-                Toggle(isOn: Binding(get: { isKeptDownloaded }, set: { isKept in
-                    Task { await keepDownloaded(isKept, videoDownloads: videoDownloads) }
-                })) {
-                    Label("Keep Downloaded", systemImage: "pin")
-                }
-            }
-        }
+    /// What the video's menus offer now.
+    private var menuState: EmbeddedVideoMenuState {
+        EmbeddedVideoMenuState(isInCloud: isInCloud, needsDownload: needsDownload, keepsDownloads: videoDownloads != nil,
+                               isKeptDownloaded: isKeptDownloaded, transfer: transfer, isPlaying: (shownPlayer?.rate ?? 0) != 0)
+    }
+
+    /// The system player shown in place of the poster, whose running or pausing the menus follow.
+    private var shownPlayer: AVPlayer? {
+        playback.flatMap { playback in playback.plays(location) ? playback.player : nil }
     }
 
     // MARK: Actions
 
+    private func perform(_ command: EmbeddedVideoCommand) {
+        Task {
+            switch command {
+            case .play: await play()
+            case .openInFullScreen: await openFullScreen()
+            case .download: await download()
+            case .offload: await offload()
+            case .keepDownloaded:
+                if let videoDownloads { await keepDownloaded(!isKeptDownloaded, videoDownloads: videoDownloads) }
+            }
+        }
+    }
+
     /// Plays the video, downloading it first when only the cloud has it.
     private func play() async {
         guard let newPlayback = await preparedPlayback(downloading: .downloadingToPlay) else { return }
+        newPlayback.startOverIfFinished()
         newPlayback.play()
     }
 
@@ -365,3 +369,4 @@ struct EmbeddedMediaPlayer: View {
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
     }
 }
+

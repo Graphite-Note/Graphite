@@ -8,8 +8,8 @@
  *              through constraint passes (#359).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 09/12/2026
+ * Version: 0.3
+ * Date: 18/12/2026
  */
 
 import AVFoundation
@@ -64,6 +64,23 @@ final class SystemVideoPlayerHostView: NSView {
     override func layout() {
         super.layout()
         if playerView.frame != bounds { playerView.frame = bounds }
+    }
+
+    /// The event being handled, which says whether a point is hit for a secondary click; tests give their own.
+    var currentEvent: () -> NSEvent? = { NSApp.currentEvent }
+
+    /// A secondary click goes past AVKit to the video's menu (its commands, or a Live Preview block's), as it does while
+    /// the video plays: over a paused or finished frame AVKit answered with its own menu (Copy Image, Copy Subject), so a
+    /// video played once could not be offloaded or kept from its menu. The host has no menu, so the click goes on up the
+    /// responder chain. AVKit's own window full screen keeps its menu.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hitView = super.hitTest(point) else { return nil }
+        return Self.isSecondaryClick(currentEvent()) ? self : hitView
+    }
+
+    static func isSecondaryClick(_ event: NSEvent?) -> Bool {
+        guard let event else { return false }
+        return event.type == .rightMouseDown || (event.type == .leftMouseDown && event.modifierFlags.contains(.control))
     }
 }
 
