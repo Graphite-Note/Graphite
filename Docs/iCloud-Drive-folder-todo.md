@@ -2,7 +2,7 @@
 
 Created: 2026-12-03.
 
-Status: 2026-12-03, section 1 done ([#311](https://github.com/Graphite-Note/Graphite/issues/311)); section 2 ([#312](https://github.com/Graphite-Note/Graphite/issues/312)) needs a signed-in iPhone, iPad and Mac.
+Status: 2026-12-03, section 1 done ([#311](https://github.com/Graphite-Note/Graphite/issues/311)); section 2 ([#312](https://github.com/Graphite-Note/Graphite/issues/312)) has the signed-out check done (2026-12-18); the signed-in checks need an iPhone or iPad and a Mac with iCloud.
 
 ## Request
 
@@ -39,5 +39,7 @@ Issue: [#312](https://github.com/Graphite-Note/Graphite/issues/312)
 
 - [x] Signed builds for iOS and the Mac carry the entitlement (the App ID and container registered by automatic signing). Done 2026-12-03: Release builds for a generic iOS device and for the Mac with `-allowProvisioningUpdates`; automatic signing added iCloud to the App ID `com.graphite.study` and the container `iCloud.com.graphite.study` (the iOS profile lists it for Development and Production), and `codesign -d --entitlements` shows the three keys in both apps.
 - [ ] On an iPhone or iPad: Graphite appears in Apps Syncing to iCloud Drive, Files shows iCloud Drive › Graphite, and a vault created there opens.
+  Open: needs an iPhone or iPad signed in to iCloud (a simulator can only be signed in with a personal Apple Account). 2026-12-18, read only on the Mac: the installed app carries the iCloud entitlements and `NSUbiquitousContainers`, and `~/Library/Mobile Documents/iCloud~com~graphite~study` exists (made 2026-12-03, `Documents` empty). Not seen: Settings' Apps Syncing list and Files.
 - [ ] On the Mac: Finder shows iCloud Drive › Graphite, a vault made there opens, and a vault made on the iPad or iPhone is in that folder and opens with Open Folder as Vault.
-- [ ] Signed out of iCloud, or with iCloud Drive off for Graphite: New Vault does not offer the iCloud place, and a vault kept there says why it can't open.
+  Open: Finder's iCloud Drive › Graphite entry and a vault made there were not looked at (computer use was not available). The container folder named above exists on this Mac with nothing in it yet; the iPad/iPhone half needs the item above.
+- [x] Signed out of iCloud, or with iCloud Drive off for Graphite: New Vault does not offer the iCloud place, and a vault kept there says why it can't open. Done 2026-12-18: in new iPhone 17 Pro and iPad Pro 11-inch (M5) simulators (iOS 27.2, signed out of iCloud) New Vault's Location menu lists only On My iPhone › Graphite / On My iPad › Graphite beside Choose Folder…, and a vault saved with the iCloud Drive › Graphite place (`applicationICloudDocuments`, seeded into the app's known vaults) opens to "Graphite couldn't reopen “Demo ICloud”. Graphite can't reach its folder in iCloud Drive. Check that you're signed in to iCloud and that iCloud Drive is on for Graphite in Settings." on both. Screenshots of both alerts and both menus were reviewed. Not driven: the Mac's New Vault form (a Debug copy without iCloud entitlements launched, but its window could not be clicked); the Mac shares the same code path and `NewVaultPlaceTests`.
