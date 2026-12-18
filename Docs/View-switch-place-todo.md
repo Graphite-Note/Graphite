@@ -2,7 +2,7 @@
 
 Created: 2026-12-10.
 
-Status: built and tested 2026-12-11 on the Mac, the iPad simulator and the iPhone simulator, and checked by hand on the iPhone simulator (section 1). The check by hand in a Debug copy of the Mac app and on a real iPad and iPhone are open (sections 1 and 2).
+Status: built and tested 2026-12-11 on the Mac, the iPad simulator and the iPhone simulator, and checked by hand on 2026-12-18 on the iPhone simulator, the iPad simulator and in a separate Debug copy of the Mac app (sections 1 and 2). A real iPad and iPhone are not needed: the simulators decide (owner, 2026-12-18).
 
 ## Request
 
@@ -27,7 +27,7 @@ Issue: [#367](https://github.com/Graphite-Note/Graphite/issues/367)
 - [x] The Mac: the editor measures from the bottom of the window's bar, lays out before it reads its top edge, adds room below the note's end when the other view showed the end higher, and holds the text for a second while rendered blocks measure their height (`EditorShownTextHold`). Done 2026-12-11. Tests: `ViewModeSwitchPlaceMacTests` (9: a paragraph partly under the top, a heading, a list, text under a picture, around a formula, a table, an embedded note, a callout and code, and the note scrolled to its end. Live Preview to Reading and back, to Source and back, Reading to Source and back, read from the window's pixels, 3 points allowed). All 9 fail on the old code (49 failures).
 - [x] The iPad and the iPhone: the same placement in three passes of layout, room added below the note's end, the held text placed again when the phone's bars change the insets. Done 2026-12-11. Tests: hosted `ViewModeSwitchPlaceHostedTests` (4: a paragraph partly under the top, text under a picture, around a callout and code, the note's end), passed on iPad Pro 13-inch (M5) and iPhone 17 Pro simulators, iOS 27.2.
 - [x] Checked by hand on an iPhone 17 Pro simulator (iOS 27.2) with the made-up vault, scrolled to the second part. Done 2026-12-11: Live Preview to Source and back moved nothing on screen, every line on the same pixel row. Live Preview to Reading and back kept the line read at the top on its row, and the lines below it moved by the views' different spacing, the next heading about 23 points (see Decisions).
-- [ ] Checked by hand in a separate Debug copy of the Mac app with a small made-up vault. A copy with its own bundle ID was built, signed ad hoc and opened on the vault on 2026-12-11, but the access to drive it was not answered: the switch was not made by hand there.
+- [x] Checked by hand in a separate Debug copy of the Mac app (own bundle ID, ad hoc signed, the made-up vault `SwitchPlace`, a long note of 12 parts with pictures, formulas, tables, callouts and code). Done 2026-12-18: Live Preview, Reading and Source switched by clicking the toolbar's buttons in every direction, with the note scrolled under a picture, into the middle (Part 05) and to its end; the line at the top stayed on the same row (Live Preview and Source to the pixel, Reading within 2 points; the lines below it moved by the views' spacing, as in Decisions). Pictures of the window before and after each switch were compared. At the note's end the first Live Preview picture was taken right after the scroll bar was set and differed by 6 points from the later ones, which were stable through Live Preview to Reading and back.
 
 Decisions:
 
@@ -41,4 +41,4 @@ Decisions:
 
 Issue: [#368](https://github.com/Graphite-Note/Graphite/issues/368)
 
-- [ ] Switch between the three views on a real iPad and iPhone, in a long note with pictures, formulas and tables, scrolled to its middle and to its end, and see that the line read stays.
+- [x] Switch between the three views on an iPad and an iPhone, in a long note with pictures, formulas and tables, scrolled to its middle and to its end, and see that the line read stays. Done 2026-12-18 in simulators, not on a real device (the owner decided the simulators are enough): iPhone 17 Pro and iPad Pro 13-inch (M5), iOS 27.2, own simulators, the made-up vault, the three views tapped in the note's toolbar in every order, at the middle (Part 05), around a table and a callout (Part 06) and at the end. The line at the top stayed on its row (positions read from the screenshots by text recognition: iPad Reading 2 pixels off at 2.17 pixels per point, Live Preview and Source equal). At the iPad's end, Source to Live Preview kept the code line still (2 pixels) and the paragraph under the code block stood 11 points higher, because Live Preview draws a code block with other spacing than Source; one run is kept (Decisions). Screenshots of each step were sent to the owner.
