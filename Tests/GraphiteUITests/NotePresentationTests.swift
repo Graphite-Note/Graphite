@@ -4,11 +4,12 @@
  * Layer: Tests
  * Description: A note presented as slides: its slides built by the reading view's builder, moves between them,
  *              ending, the note left as it was; the keys, taps and swipes, the time, the slide number, the canvas
- *              mapping of the Pencil's marks, the shrinking of a tall slide and the Mac's screens.
+ *              mapping of the Pencil's marks, a tall slide drawn smaller or in parts, the upright canvas of a
+ *              slide shown alone, and the Mac's screens.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 11/12/2026
+ * Version: 0.4
+ * Date: 18/12/2026
  */
 
 import XCTest
@@ -175,10 +176,77 @@ final class NotePresentationTests: XCTestCase {
         XCTAssertEqual(onDisplay.y / 1_080, (touched.y - device.canvasFrame.minY) / device.canvasFrame.height, accuracy: 0.001)
     }
 
-    func testATallSlideShrinksToTheColumnAndAShortOneDoesNot() {
-        XCTAssertEqual(NoteSlideCanvas.fittingScale(contentHeight: 300, columnHeight: 624), 1)
-        XCTAssertEqual(NoteSlideCanvas.fittingScale(contentHeight: 1_248, columnHeight: 624), 0.5)
-        XCTAssertEqual(NoteSlideCanvas.fittingScale(contentHeight: 0, columnHeight: 624), 1)
+    func testASlideALittleTallIsDrawnSmallerAndATallerOneInPartsThatOverlap() {
+        let short = SlideParts(contentHeight: 300, columnHeight: 624)
+        XCTAssertEqual(short.scale, 1)
+        XCTAssertEqual(short.count, 1)
+        XCTAssertEqual(short.offset(ofPart: 3), 0)
+        XCTAssertEqual(SlideParts(contentHeight: 0, columnHeight: 624).count, 1)
+        // 780 points at 0.8 fill the column: drawn smaller, in one part.
+        let littleTall = SlideParts(contentHeight: 780, columnHeight: 624)
+        XCTAssertEqual(littleTall.scale, 0.8, accuracy: 0.0001)
+        XCTAssertEqual(littleTall.count, 1)
+        // Past the floor, a long note of one slide is shown at full size a column at a time, each part keeping
+        // the overlap of the one before at its top, the last ending at the blocks' foot.
+        XCTAssertEqual(SlideParts(contentHeight: 624 / 0.75, columnHeight: 624).count, 1, "Drawn at 75 %, in one part.")
+        let long = SlideParts(contentHeight: 9_000, columnHeight: 624)
+        XCTAssertEqual(long.scale, 1)
+        let shownHeight: CGFloat = 624
+        let step = shownHeight - SlideParts.overlap
+        XCTAssertEqual(long.count, 1 + Int(((9_000 - shownHeight) / step).rounded(.up)))
+        XCTAssertEqual(long.offset(ofPart: 0), 0)
+        XCTAssertEqual(long.offset(ofPart: 1), step, accuracy: 0.0001)
+        XCTAssertEqual(long.offset(ofPart: long.count - 1), 9_000 - shownHeight, accuracy: 0.0001)
+        XCTAssertEqual(long.offset(ofPart: 999), long.offset(ofPart: long.count - 1), "A part past the end is the last.")
+        XCTAssertLessThanOrEqual(long.offset(ofPart: long.count - 1) - long.offset(ofPart: long.count - 2), step + 0.0001)
+    }
+
+    func testMovesStepThroughTheTallSlidesPartsBeforeTheNextSlide() throws {
+        let presentation = try presentation(of: Self.lecture)
+        let threeParts = SlideParts(contentHeight: 1_600, columnHeight: 624)
+        XCTAssertEqual(threeParts.count, 3)
+        presentation.record(threeParts, ofSlideAt: 0)
+        presentation.record(SlideParts(contentHeight: 5_000, columnHeight: 624), ofSlideAt: 1) // Not the slide shown.
+        XCTAssertEqual(presentation.partCount, 3)
+        XCTAssertTrue(presentation.canMoveForward)
+        XCTAssertFalse(presentation.canMoveBack)
+        presentation.move(.next)
+        presentation.move(.next)
+        XCTAssertEqual(presentation.position.index, 0)
+        XCTAssertEqual(presentation.shownPart, 2)
+        XCTAssertTrue(presentation.canMoveBack)
+        presentation.move(.next)
+        XCTAssertEqual(presentation.position.index, 1, "After the last part, the next slide.")
+        XCTAssertEqual(presentation.shownPart, 0)
+        XCTAssertEqual(presentation.partCount, 1, "The new slide's parts are those its screen records.")
+        presentation.move(.previous)
+        XCTAssertEqual(presentation.position.index, 0)
+        XCTAssertEqual(presentation.shownPart, 2, "Back onto a tall slide shows its last part.")
+        presentation.move(.previous)
+        XCTAssertEqual(presentation.shownPart, 1)
+        presentation.move(.last)
+        presentation.move(.first)
+        XCTAssertEqual(presentation.shownPart, 0, "The first slide from its top.")
+        XCTAssertEqual(presentation.moveCount, 7, "Each part counts as a move, so the number shows after it.")
+    }
+
+    func testAnUprightScreenShowingTheSlideAloneGetsAnUprightCanvas() {
+        let iPhone = CGSize(width: 402, height: 874)
+        XCTAssertEqual(SlideCanvasShape.widescreen.canvasSize(in: iPhone), NotePresentation.canvasSize)
+        let upright = SlideCanvasShape.fitsUprightScreen.canvasSize(in: iPhone)
+        XCTAssertEqual(upright.width, NotePresentation.canvasSize.height)
+        XCTAssertEqual(upright.width / upright.height, iPhone.width / iPhone.height, accuracy: 0.001)
+        XCTAssertEqual(SlideCanvasShape.fitsUprightScreen.canvasSize(in: CGSize(width: 874, height: 402)), NotePresentation.canvasSize,
+                       "Sideways, the slide is 16 by 9.")
+        // Upright, the slide fills the screen at the scale a 16 by 9 slide has on the same screen turned sideways.
+        let mapping = PresentationCanvasMapping(viewSize: iPhone, canvasShape: .fitsUprightScreen)
+        XCTAssertEqual(mapping.canvasFrame.width, iPhone.width, accuracy: 0.5)
+        XCTAssertEqual(mapping.canvasFrame.height, iPhone.height, accuracy: 0.5)
+        XCTAssertEqual(mapping.scale, PresentationCanvasMapping(viewSize: CGSize(width: 874, height: 402)).scale, accuracy: 0.001)
+        let touched = CGPoint(x: 200, y: 700)
+        let roundTrip = mapping.viewPoint(fromCanvasPoint: mapping.canvasPoint(fromViewPoint: touched))
+        XCTAssertEqual(roundTrip.x, touched.x, accuracy: 0.001)
+        XCTAssertEqual(roundTrip.y, touched.y, accuracy: 0.001)
     }
 
     func testThePencilsChoicesAreReadFromTheDevicesPreferences() throws {

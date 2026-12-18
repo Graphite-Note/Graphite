@@ -3,12 +3,13 @@
  * ---------------------------------------
  * Layer: Tests
  * Description: Slides of a presented note drawn as the screen draws them and read back from the pictures: text,
- *              display math, a Mermaid diagram and an image, light and dark, and a slide too tall shrunk to fit.
- *              With GRAPHITE_SLIDE_PICTURES set to a folder, the pictures are also written there to look at.
+ *              display math, a Mermaid diagram and an image, light and dark, a slide a little too tall drawn
+ *              smaller to fit, and one far too tall shown at full size a part at a time. With GRAPHITE_SLIDE_PICTURES set to
+ *              a folder, the pictures are also written there to look at.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 18/12/2026
  */
 
 import XCTest
@@ -87,10 +88,11 @@ final class NoteSlideViewRenderingTests: XCTestCase {
 
     /// The slide drawn at the canvas's size until its drawing stops changing (Textual and the fit settle over
     /// several drawings).
-    private func picture(of content: PresentedSlideContent, root: URL, colorScheme: ColorScheme) async throws -> SlidePicture {
+    private func picture(of content: PresentedSlideContent, root: URL, colorScheme: ColorScheme, part: Int = 0,
+                         recordParts: ((SlideParts) -> Void)? = nil) async throws -> SlidePicture {
         let appearance = PresentationAppearance(noteTheme: nil, typography: .standard, codeColorTheme: .obsidian, accent: .blue, colorScheme: colorScheme)
         let canvasSize = NotePresentation.canvasSize
-        let renderer = ImageRenderer(content: NoteSlideView(content: content, root: root)
+        let renderer = ImageRenderer(content: NoteSlideView(content: content, root: root, part: part, recordParts: recordParts)
             .frame(width: canvasSize.width, height: canvasSize.height)
             .presentationEnvironment(appearance))
         renderer.proposedSize = ProposedViewSize(canvasSize)
@@ -144,15 +146,45 @@ final class NoteSlideViewRenderingTests: XCTestCase {
         }
     }
 
-    func testASlideTallerThanTheScreenIsShrunkUntilItFits() async throws {
-        let lines = (1...40).map { number in "Line \(number) of a slide far too long for one screen." }
+    func testASlideALittleTooTallIsDrawnSmallerToFitTheScreen() async throws {
+        let lines = (1...12).map { number in "Line \(number) of a slide a little too long for one screen." }
         let presentation = try await builtSlides(of: lines.joined(separator: "\n\n") + "\n")
-        let picture = try await picture(of: try XCTUnwrap(presentation.currentSlide), root: vault.root, colorScheme: .light)
-        try keep(picture, named: "Tall slide shrunk")
+        var recorded: SlideParts?
+        let picture = try await picture(of: try XCTUnwrap(presentation.currentSlide), root: vault.root, colorScheme: .light,
+                                        recordParts: { parts in recorded = parts })
+        try keep(picture, named: "Slide a little too tall")
+        let parts = try XCTUnwrap(recorded)
+        XCTAssertGreaterThan(parts.contentHeight, NoteSlideCanvas.columnHeight, "Twelve lines are taller than the column.")
+        XCTAssertEqual(parts.count, 1, "Drawn smaller, in one part: \(parts)")
         let ink = try XCTUnwrap(picture.inkBounds)
         XCTAssertGreaterThanOrEqual(ink.minY, NoteSlideCanvas.verticalMargin - 2, "The first line is on the slide: \(ink)")
         XCTAssertLessThanOrEqual(ink.maxY, NotePresentation.canvasSize.height - NoteSlideCanvas.verticalMargin + 2, "The last line is too: \(ink)")
         XCTAssertGreaterThan(ink.height, NoteSlideCanvas.columnHeight * 0.85, "Shrunk to fill the column, not further: \(ink)")
+    }
+
+    /// A note with no separator, one long slide, as a recipe or a lecture written without slides in mind: it is
+    /// no longer shrunk out of sight, but shown at a readable size a column at a time.
+    func testASlideFarTooTallIsShownAPartAtATimeAtAReadableSize() async throws {
+        let lines = (1...40).map { number in "Line \(number) of a slide far too long for one screen." }
+        let presentation = try await builtSlides(of: lines.joined(separator: "\n\n") + "\n")
+        let content = try XCTUnwrap(presentation.currentSlide)
+        var recorded: SlideParts?
+        let first = try await picture(of: content, root: vault.root, colorScheme: .light, recordParts: { parts in recorded = parts })
+        let parts = try XCTUnwrap(recorded)
+        XCTAssertEqual(parts.scale, 1, "Drawn at full size: \(parts)")
+        XCTAssertGreaterThanOrEqual(parts.count, 3, "\(parts)")
+        let last = try await picture(of: content, root: vault.root, colorScheme: .light, part: parts.count - 1)
+        try keep(first, named: "Slide far too tall, first part")
+        try keep(last, named: "Slide far too tall, last part")
+        for (name, picture) in [("first", first), ("last", last)] {
+            let ink = try XCTUnwrap(picture.inkBounds, "The \(name) part draws its lines.")
+            XCTAssertGreaterThanOrEqual(ink.minY, NoteSlideCanvas.verticalMargin - 2, "The \(name) part stays in the column: \(ink)")
+            XCTAssertLessThanOrEqual(ink.maxY, NotePresentation.canvasSize.height - NoteSlideCanvas.verticalMargin + 2, "\(name): \(ink)")
+            XCTAssertGreaterThan(ink.height, NoteSlideCanvas.columnHeight * 0.85, "The \(name) part fills the column: \(ink)")
+        }
+        XCTAssertEqual(try XCTUnwrap(first.inkBounds).minY, NoteSlideCanvas.verticalMargin, accuracy: 24, "The first part starts at the slide's first line.")
+        XCTAssertEqual(try XCTUnwrap(first.inkBounds).minX, NoteSlideCanvas.horizontalMargin, accuracy: 8, "Full size, from the margin.")
+        XCTAssertNotEqual(first.image.dataProvider?.data as Data?, last.image.dataProvider?.data as Data?, "The last part shows other lines.")
     }
 }
 

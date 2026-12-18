@@ -7,8 +7,8 @@
  *              mirrored as before at other times.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 18/12/2026
  */
 
 import SwiftUI
@@ -106,7 +106,8 @@ struct AudienceSlideView: View {
     let presentation: NotePresentation
 
     var body: some View {
-        NoteSlideView(content: presentation.currentSlide, root: presentation.root)
+        NoteSlideView(content: presentation.currentSlide, root: presentation.root, part: presentation.shownPart,
+                      recordParts: { [presentation, slideIndex = presentation.position.index] parts in presentation.record(parts, ofSlideAt: slideIndex) })
             #if canImport(UIKit)
             .overlay { PresentationMarksLayer(presentation: presentation) }
             #endif

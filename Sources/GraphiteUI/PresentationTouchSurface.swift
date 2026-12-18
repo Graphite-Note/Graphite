@@ -7,8 +7,8 @@
  *              controls drawn over the slide keep their touches.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 27/11/2026
+ * Version: 0.3
+ * Date: 18/12/2026
  */
 
 #if canImport(UIKit)
@@ -23,18 +23,22 @@ struct PresentationTouchSurface: UIViewRepresentable {
     /// Whether a finger draws too, as on PDF pages when Draw with Finger is on: then two fingers swipe.
     let drawsWithFinger: Bool
     let idleClock: any ApplicationClock
+    /// The shape of the slide's canvas, which places the Pencil's marks on it.
+    var canvasShape = SlideCanvasShape.widescreen
     /// Where SwiftUI controls are drawn over the slide, in the window's coordinates: touches there are theirs.
     var controlRegions: [CGRect] = []
 
     func makeUIView(context: Context) -> PresentationTouchSurfaceView {
         let surface = PresentationTouchSurfaceView(idleClock: idleClock)
         surface.attach(to: presentation, drawsWithFinger: drawsWithFinger)
+        surface.canvasShape = canvasShape
         surface.controlRegions = controlRegions
         return surface
     }
 
     func updateUIView(_ surface: PresentationTouchSurfaceView, context: Context) {
         surface.attach(to: presentation, drawsWithFinger: drawsWithFinger)
+        surface.canvasShape = canvasShape
         surface.controlRegions = controlRegions
     }
 
@@ -67,6 +71,10 @@ final class PresentationTouchSurfaceView: UIView, UIGestureRecognizerDelegate {
     /// Where controls are drawn over the slide, in the window's coordinates. A platform view is hit before the
     /// SwiftUI content drawn over it, so without this the slide took the taps meant for End and the Pencil menu.
     var controlRegions: [CGRect] = []
+    /// The shape of the slide's canvas under the surface, which its marks are placed by.
+    var canvasShape = SlideCanvasShape.widescreen {
+        didSet { marksView.canvasShape = canvasShape }
+    }
 
     init(idleClock: any ApplicationClock) {
         marksView = PresentationMarksView(idleClock: idleClock)
@@ -119,7 +127,7 @@ final class PresentationTouchSurfaceView: UIView, UIGestureRecognizerDelegate {
         return recognizer
     }
 
-    private var mapping: PresentationCanvasMapping { PresentationCanvasMapping(viewSize: bounds.size) }
+    private var mapping: PresentationCanvasMapping { PresentationCanvasMapping(viewSize: bounds.size, canvasShape: canvasShape) }
 
     @objc private func handleSwipe(_ recognizer: UISwipeGestureRecognizer) {
         presentation?.move(recognizer.direction == .left ? .next : .previous)

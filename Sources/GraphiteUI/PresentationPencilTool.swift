@@ -7,8 +7,8 @@
  *              slide's canvas.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 11/12/2026
+ * Version: 0.4
+ * Date: 18/12/2026
  */
 
 import SwiftUI
@@ -144,13 +144,14 @@ struct PresentationPencilChoices: Equatable {
 struct PresentationCanvasMapping: Equatable {
     /// Where the canvas is drawn in the view, in the view's points (`NoteSlideView.canvasFrame(in:)`).
     let canvasFrame: CGRect
-
-    init(viewSize: CGSize) {
-        canvasFrame = NoteSlideView.canvasFrame(in: viewSize)
-    }
-
     /// The view's points per canvas point.
-    var scale: CGFloat { NotePresentation.canvasSize.width > 0 ? canvasFrame.width / NotePresentation.canvasSize.width : 1 }
+    let scale: CGFloat
+
+    init(viewSize: CGSize, canvasShape: SlideCanvasShape = .widescreen) {
+        canvasFrame = NoteSlideView.canvasFrame(in: viewSize, shape: canvasShape)
+        let canvasWidth = canvasShape.canvasSize(in: viewSize).width
+        scale = canvasWidth > 0 ? canvasFrame.width / canvasWidth : 1
+    }
 
     func canvasPoint(fromViewPoint viewPoint: CGPoint) -> CGPoint {
         guard scale > 0 else { return viewPoint }

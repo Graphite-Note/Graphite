@@ -6,8 +6,8 @@
  *              screen that shows the slide, each drawing them in a layer over its slide that takes no touches.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 18/12/2026
  */
 
 #if canImport(UIKit)
@@ -86,6 +86,8 @@ final class PresentationMarksView: UIView {
     private var laserView = LaserPointerOverlayView(frame: .zero)
     private let inkView: FadingInkView
     private var laserStyle = LaserPointerStyle.dot
+    /// The shape of the slide's canvas the marks are drawn over.
+    var canvasShape = SlideCanvasShape.widescreen
 
     init(idleClock: any ApplicationClock) {
         inkView = FadingInkView(idleClock: idleClock)
@@ -109,7 +111,7 @@ final class PresentationMarksView: UIView {
         self.laserStyle = laserStyle
     }
 
-    private var mapping: PresentationCanvasMapping { PresentationCanvasMapping(viewSize: bounds.size) }
+    private var mapping: PresentationCanvasMapping { PresentationCanvasMapping(viewSize: bounds.size, canvasShape: canvasShape) }
 
     func draw(_ mark: PresentationMark, tool: PresentationPencilTool, inkColor: PresentationInkColor) {
         switch (tool, mark) {
