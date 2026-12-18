@@ -6,8 +6,8 @@
  *              a two-finger tap undoes and a three-finger tap redoes in the PDF's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 15/12/2026
+ * Version: 0.71
+ * Date: 18/12/2026
  */
 
 #if canImport(UIKit)
@@ -1179,12 +1179,15 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     }
 
     /// Records every canvas's ink, then has the PDF's view built again, as switching tabs
-    /// does. An embedded PDF is not rebuilt: the note around it is.
+    /// does, at the place it showed. An embedded PDF is not rebuilt: the note around it is.
     func rebuildViewAfterRecordingInk() {
         guard !isDetached, !isEmbedded else { return }
         for canvas in canvasesByPage.values { recordUnrecordedInk(of: canvas) }
         writeDeferredInkRecords()
         PencilActivity.forgetPencil()
+        // SwiftUI makes the new view before it takes this one down, which is when a view keeps its place: kept now,
+        // or the new view opened at the first page (seen 2026-12-18 after the health monitor rebuilt a 330-page PDF).
+        _ = viewer.placeToRemember()
         session.rebuildView()
     }
 

@@ -1,0 +1,56 @@
+# Memory and speed on the iPad: TODO
+
+Created: 2026-12-18.
+
+Status: baseline measured 2026-12-18 (below); sections 1 to 3 done, section 4 open. One GitHub issue per finding, opened and closed once the fix is on main, label `memory-and-speed` and `ipad`.
+
+## Request
+
+2026-12-18: the app uses "ridiculous" amounts of memory; make it use far less memory, run faster and feel smoother (Pencil ink and scrolling above all), at least 5x better overall. The iPhone, the iPad and the Mac each have a file; this is the iPad's: PencilKit and ink, PDFs and their page pictures, thumbnails and tiles, the canvas board, notebooks, drawings in notes, split panes and windows. Ink quality and correctness are never traded for memory.
+
+## How it is measured
+
+- A Release build on a simulator of its own (iPad Pro 13-inch (M5), iOS 27.2), with a generated vault: the release test vault (`Tests/ReleaseVault`, no person's notes, no audio or video) plus generated lecture PDFs of 60, 150 and 300 pages with Graphite ink and highlights, a 100-page handwritten notebook, a note embedding eight densely written PDFs and a note of twelve large drawings, all written by Graphite's own ink writers (`DenseHandwritingNotebook`, `GraphitePNG`).
+- `footprint <pid>` (phys_footprint, what iOS holds against the app's memory limit) and its categories; `vmmap` and `heap` to name what holds it; the reference tree of `leaks --traceTree` for what keeps an object alive.
+- In the simulator, pictures drawn by the GPU (PencilKit's tiles, layers' backing stores) live in the simulator's host processes, not the app: heap numbers (Malloc, Untagged) are what the iPad's would be, picture memory is a lower bound. The Mac was under heavy load from other simulators while measuring (load average 250 to 975), so times are not compared across runs.
+
+### Baseline (main 82b8d378, 2026-12-18)
+
+| Moment | Footprint |
+| --- | --- |
+| Launched, no file open | 47 MB |
+| A densely written page open (`PDFs/Dense formula sheet.pdf`, 1,500 strokes) | 120 MB |
+| That PDF's tab closed | 119 MB |
+| `PDFs/Written in Graphite.pdf` open (4 pages, light ink, text boxes, pictures) | 100 MB |
+
+Opening peaks (`vmmap`'s peak footprint, the app relaunched on a small note before each open; the first open of a file also indexes it, so the second is given):
+
+| PDF opened | Peak | Settled |
+| --- | --- | --- |
+| `PDFs/Slides 60 pages.pdf` (19 MB) | 221 MB | about 100 MB |
+| `PDFs/Textbook 150 pages.pdf` (48 MB) | 249 MB | about 110 MB |
+| `PDFs/Lecture 300 pages.pdf` (330 pages, 97 MB) | 420 MB | 122 MB |
+
+At the lecture's peak, `malloc_history -highWaterMark` named 238 MB of 392 MB live as `PDFFormFieldPages` reading every page's dictionaries, 97 MB as `FileRevision.read` and 123 MB as PDFKit's own form detection (below).
+
+## 1. A PDF whose tab closes stays in memory
+
+- [x] Done 2026-12-18: closing a PDF's tab let go of the PDFs no tab holds (`keepOnlyTheViewsOfOpenPDFs`) before SwiftUI took the PDF's view down; taking it down then kept the view in `HiddenPDFViews`, with its coordinator, every page's canvas, every annotation and the second copy of the file that the combined-ink pictures draw from, until another PDF was left or a memory warning came. Found by `leaks --traceTree` on the closed PDF's `PDFDocument`: `HiddenPDFViews.keptViews` → `PDFAnnotationCoordinator` → `PDFCombinedInkPictures` → `PDFPageInkRenderer.SeparateCopy`. The same happened to a hidden tab's PDF let go beyond the limit (PDF-13). `HiddenPDFViews` now remembers the sessions the tabs held at its last `keepOnly`; a session a tab held and none holds any more is not kept again (it is open again once a tab holds it again). Test: `PDFTabSwitchHostedTests.testAPDFWhoseTabClosesIsNotKept`. Checked in a Release build in the simulator: after the dense page's tab closes, `heap` finds no `PDFDocument`, `PDFAnnotationCoordinator` or `PDFPageCanvasView`, and the footprint falls from 136.6 MB to 105.5 MB (it stayed at 119 MB before). The hosted test passes on an iPad Pro 13-inch (M5) simulator (iOS 27.2) and fails with the earlier `HiddenPDFViews`.
+
+## 2. Opening a PDF reads every page's dictionaries for form fields
+
+- [x] Done 2026-12-18: `PDFFormFieldPages.pageNumbers(at:)`, which finds the pages whose fields are made read-only, opened the whole file as one `CGPDFDocument` and read every page's `/Annots`: CoreGraphics keeps every page and object it parsed until the document goes, 238 MB in 5.25 million allocations for the 330-page lecture, all of it at the opening's peak. It now maps the file and first looks for the bytes `/Widget` and `/ObjStm` (a field's annotation names its subtype `/Widget`, which an object stream may compress): a file with neither holds no field and is not read page by page. A file that may hold one is read 16 pages to a `CGPDFDocument`, which goes before the next 16 are read. Tests: `PDFFormFieldPagesTests` (5: a file naming no widget is not read page by page; fields are found on every part of a long file read 16 pages at a time). Opening peak in the simulator: lecture 420 MB → 218 MB, textbook 249 MB → 213 MB; settled 98 MB.
+
+### Left at the opening's peak
+
+- `FileRevision.read` (GraphiteCore) reads the file 1 MB at a time to hash it, and the chunks stay in the autorelease pool until the read returns: as much memory as the file, 97 MB for the lecture. Left to the GraphiteCore work.
+- PDFKit's own form detection, about 123 MB: every `PDFView` turns its document analysis on, and each page shown is analysed on PDFKit's queue by TextRecognition's form-detector model (CoreML through Espresso), unless PDFKit already did, the page is not a candidate for text recognition or it was made by Calendar. No public API turns it off; the private `setDocumentAnalysisEnabled:` would, at the cost of a private call (App Store review) and of PDFKit's fill-in fields on flat scanned forms; not done.
+- Making each shown page's canvas (`PDFPageCanvasView`, 24.6 MB) and `PDFShownDocument` (11 MB).
+
+## 3. A PDF view built again by the health monitor opened at the first page
+
+- [x] Done 2026-12-18. Found while scrolling the 330-page lecture in the simulator: five quick flicks the simulator sent too fast to scroll made the health monitor write `PDFStoppedTakingTouches` and build the PDF's view again, as it should; the new view showed the first page while the title said page 4, and opening it again took the peak from 238 MB to 306 MB. `PDFSession.viewGeneration` makes SwiftUI build the new view before it takes the old one down, and the old view keeps its place only as it is taken down, so the new view found none. `rebuildViewAfterRecordingInk` now keeps the place (`PDFSessionViewer.placeToRemember`) before the view is built again. Test: `PDFTabSwitchHostedTests.testAPDFViewBuiltAgainComesBackAtItsPage` (passes in the simulator). Not yet seen again in the app with fast flicks.
+
+## 4. A PDF opened again in its tab builds a new view
+
+- [ ] `PDFTabSwitchHostedTests.testAPDFOpenedAgainInItsTabIsNotReadAgain` fails on main as with these changes (iPad Pro 13-inch (M5) simulator, iOS 27.2, 2026-12-18): another file opened in a PDF's tab, then the PDF again, reuses the session but builds a new view, so its pages are laid out and drawn and its ink decoded again. Keeping only views of other sides (not one already handed out) did not change it; the cause is not found yet.

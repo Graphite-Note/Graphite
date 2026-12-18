@@ -6,8 +6,8 @@
  *              page at once instead of building the view, decoding every page's ink and fitting the zoom again.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 15/12/2026
+ * Version: 0.6
+ * Date: 18/12/2026
  */
 
 import SwiftUI
@@ -22,7 +22,11 @@ import UIKit
 /// first (HUNT-308). A view kept here comes back as it was left.
 ///
 /// A kept view goes when its session is no longer any tab's (`keepOnly`), when another view is kept, at a memory
-/// warning, and when its session's view is built again (`PDFSession.viewGeneration`).
+/// warning, and when its session's view is built again (`PDFSession.viewGeneration`). A tab closed, or a hidden tab's PDF
+/// let go, runs `keepOnly` before SwiftUI takes the tab's view down, and taking it down asks to keep it: a session that
+/// was a tab's at one `keepOnly` and is no tab's at a later one is not kept again. Kept anyway, a closed PDF stayed in
+/// memory with its canvases, every annotation and a second copy of its file until another PDF was left: 70 MB for a
+/// dense page in the simulator (Docs/Memory-and-speed-iPad-todo.md, section 1).
 @MainActor
 final class HiddenPDFViews {
     /// A view kept for its session, with the coordinator of its canvases.
@@ -40,6 +44,10 @@ final class HiddenPDFViews {
     /// detached its coordinator after SwiftUI had it: the new view then ran on a detached coordinator, whose saves
     /// skipped the ink's records and whose canvases stayed at their zoom.
     private var handedOutViews: [KeptView] = []
+    /// The sessions the window's tabs held at the last `keepOnly`, and those a tab held once and none holds any more,
+    /// whose views are never kept. Weak: a session let go leaves nothing here.
+    private var openSessions: [WeakSession] = []
+    private var closedSessions: [WeakSession] = []
     private let notificationCenter: NotificationCenter
     private var memoryWarningObserver: (any NSObjectProtocol)?
     /// For tests: how many views were kept and how many shown again.
@@ -61,6 +69,10 @@ final class HiddenPDFViews {
 
     /// Keeps the view of a tab being hidden; a view kept before goes beyond `maximumKeptViewCount`.
     func keep(_ view: GraphitePDFDisplayView, coordinator: PDFAnnotationCoordinator) {
+        guard !closedSessions.contains(where: { closed in closed.session === coordinator.session }) else {
+            coordinator.detach()
+            return
+        }
         letGo { keptView in keptView.coordinator.viewer === coordinator.viewer }
         coordinator.park()
         keptViews.append(KeptView(view: view, coordinator: coordinator))
@@ -99,11 +111,23 @@ final class HiddenPDFViews {
     /// Lets go of every kept view whose session is not one of these.
     func keepOnly(sessions: [PDFSession]) {
         let keptSessions = Set(sessions.map(ObjectIdentifier.init))
+        let letGoSessions = openSessions.compactMap(\.session).filter { session in !keptSessions.contains(ObjectIdentifier(session)) }
+        // A session a tab holds again (a PDF opened again in its tab) is open again.
+        closedSessions = (closedSessions + letGoSessions.map(WeakSession.init)).filter { closed in
+            guard let session = closed.session else { return false }
+            return !keptSessions.contains(ObjectIdentifier(session))
+        }
+        openSessions = sessions.map(WeakSession.init)
         letGo { keptView in !keptSessions.contains(ObjectIdentifier(keptView.coordinator.session)) }
     }
 
     func letGoOfAll() {
         letGo { _ in true }
+    }
+
+    /// Whether a view is kept for the session, which a test asks.
+    func keepsView(of session: PDFSession) -> Bool {
+        (keptViews + handedOutViews).contains { keptView in keptView.coordinator.session === session }
     }
 
     private func letGo(where shouldLetGo: (KeptView) -> Bool) {
@@ -112,6 +136,11 @@ final class HiddenPDFViews {
         handedOutViews.removeAll(where: shouldLetGo)
         for keptView in leaving { keptView.coordinator.detach() }
     }
+}
+
+/// A session held without keeping it open.
+private struct WeakSession {
+    weak var session: PDFSession?
 }
 
 extension EnvironmentValues {

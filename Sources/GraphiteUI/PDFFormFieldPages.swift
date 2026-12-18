@@ -3,11 +3,12 @@
  * -----------------------------
  * Layer: UI
  * Description: The pages of a PDF file that hold form fields, read from the file's own page dictionaries off the main
- *              thread, so the shown document's annotations are read only on those pages to make the fields read-only.
+ *              thread, so the shown document's annotations are read only on those pages to make the fields read-only;
+ *              a file whose bytes name no widget is not read at all.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 18/12/2026
  */
 import Foundation
 import CoreGraphics
@@ -23,19 +24,56 @@ import PDFKit
 enum PDFFormFieldPages {
     /// The one-based numbers of the pages of the file at `fileLocation` with a form field; nil when the file cannot be
     /// read, so every page is looked at as before.
+    ///
+    /// Reading a page's `/Annots` makes Core Graphics read every annotation of the page, each stroke's points included,
+    /// and keep them with the document: opening a 330-page lecture with 45,000 Graphite strokes held 238 MB in 5.25
+    /// million allocations at once, most of the opening's peak (Docs/Memory-and-speed-iPad-todo.md, section 2). Most
+    /// PDFs have no field, which the file's bytes tell without reading any page; the others are read a few pages at a
+    /// time, each part from a document of its own that is let go before the next.
     static func pageNumbers(at fileLocation: URL) -> Set<Int>? {
-        guard let pdfDocument = CGPDFDocument(fileLocation as CFURL) else { return nil }
-        // The pages and their dictionaries belong to the document and are freed with it.
-        return withExtendedLifetime(pdfDocument) {
-            var pageNumbers = Set<Int>()
-            guard pdfDocument.numberOfPages > 0 else { return pageNumbers }
-            for pageNumber in 1...pdfDocument.numberOfPages {
-                if let page = pdfDocument.page(at: pageNumber), let dictionary = page.dictionary, hasFormField(inPage: dictionary) {
-                    pageNumbers.insert(pageNumber)
+        guard let fileBytes = try? Data(contentsOf: fileLocation, options: .alwaysMapped) else { return nil } // Unreadable: every page looked at, as before.
+        guard mayHoldFormFields(fileBytes) else { return CGPDFDocument(fileLocation as CFURL) == nil ? nil : [] }
+        return pageNumbersReadFromPages(at: fileLocation)
+    }
+
+    /// The pages read for each document made to look for fields, which bounds what one document holds.
+    static let pagesReadPerDocument = 16
+
+    /// Whether a file's bytes may hold a widget annotation: its subtype's name written out, or objects packed in object
+    /// streams, which are compressed, so their names are not in the bytes. A name may be written with `#` escapes
+    /// (`/Wid#67et`); no writer is known to escape plain letters, and such a file's fields stay editable as in any other app.
+    static func mayHoldFormFields(_ fileBytes: Data) -> Bool {
+        contains("/Widget", in: fileBytes) || contains("/ObjStm", in: fileBytes)
+    }
+
+    private static func contains(_ name: String, in fileBytes: Data) -> Bool {
+        let nameBytes = Array(name.utf8)
+        return fileBytes.withUnsafeBytes { fileBuffer in
+            nameBytes.withUnsafeBytes { nameBuffer in
+                guard let fileStart = fileBuffer.baseAddress, let nameStart = nameBuffer.baseAddress else { return false }
+                return memmem(fileStart, fileBuffer.count, nameStart, nameBuffer.count) != nil
+            }
+        }
+    }
+
+    private static func pageNumbersReadFromPages(at fileLocation: URL) -> Set<Int>? {
+        guard let pageCount = CGPDFDocument(fileLocation as CFURL)?.numberOfPages else { return nil }
+        var pageNumbers = Set<Int>()
+        var firstPageNumber = 1
+        while firstPageNumber <= pageCount {
+            let lastPageNumber = min(pageCount, firstPageNumber + pagesReadPerDocument - 1)
+            // The pages and their dictionaries belong to the document and are freed with it, before the next part.
+            guard let pdfDocument = CGPDFDocument(fileLocation as CFURL) else { return nil }
+            withExtendedLifetime(pdfDocument) {
+                for pageNumber in firstPageNumber...lastPageNumber {
+                    if let page = pdfDocument.page(at: pageNumber), let dictionary = page.dictionary, hasFormField(inPage: dictionary) {
+                        pageNumbers.insert(pageNumber)
+                    }
                 }
             }
-            return pageNumbers
+            firstPageNumber = lastPageNumber + 1
         }
+        return pageNumbers
     }
 
     /// Whether the page dictionary's `/Annots` holds an annotation of subtype `/Widget`.

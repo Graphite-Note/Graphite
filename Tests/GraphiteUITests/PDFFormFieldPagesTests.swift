@@ -3,11 +3,12 @@
  * ----------------------------------
  * Layer: Tests
  * Description: The pages of a PDF file with form fields are found from the file's own page dictionaries, and a page of
- *              another PDF is looked at by its own dictionary, so handwritten pages are not read to find fields.
+ *              another PDF is looked at by its own dictionary, so handwritten pages are not read to find fields; a file
+ *              whose bytes name no widget is not read page by page, and a long one is read a part at a time.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 18/12/2026
  */
 import XCTest
 import PDFKit
@@ -57,10 +58,29 @@ final class PDFFormFieldPagesTests: XCTestCase {
                        "A page put in from another PDF with ink only.")
     }
 
-    /// Three pages, a text field on each of `fieldPageIndices` and forty ink strokes on each of `inkPageIndices`.
-    private func writeWorksheet(named name: String, fieldPageIndices: Set<Int>, inkPageIndices: Set<Int>) throws -> URL {
+    /// Opening a densely written PDF read every stroke of every page to look for fields: 238 MB at once for a lecture
+    /// of 45,000 strokes. A file whose bytes name no widget, nor pack objects into compressed object streams, is not read.
+    func testAFileWhoseBytesNameNoWidgetIsNotReadPageByPage() throws {
+        let handwritten = try writeWorksheet(named: "Handwritten.pdf", fieldPageIndices: [], inkPageIndices: [0, 1, 2])
+        XCTAssertFalse(PDFFormFieldPages.mayHoldFormFields(try Data(contentsOf: handwritten)))
+        let worksheet = try writeWorksheet(named: "Worksheet.pdf", fieldPageIndices: [1], inkPageIndices: [0])
+        XCTAssertTrue(PDFFormFieldPages.mayHoldFormFields(try Data(contentsOf: worksheet)))
+        XCTAssertTrue(PDFFormFieldPages.mayHoldFormFields(Data("%PDF-1.7\n5 0 obj << /Type /ObjStm /N 3 >>".utf8)),
+                      "Objects packed in an object stream are compressed, so their names are not in the bytes: the pages are read.")
+    }
+
+    func testFieldsAreFoundOnEveryPartOfALongFileReadAPartAtATime() throws {
+        let partSize = PDFFormFieldPages.pagesReadPerDocument
+        let fieldPageIndices: Set<Int> = [0, partSize - 1, partSize, 2 * partSize + 3]
+        let location = try writeWorksheet(named: "Long worksheet.pdf", pageCount: 3 * partSize + 5, fieldPageIndices: fieldPageIndices,
+                                          inkPageIndices: [1, partSize + 1])
+        XCTAssertEqual(PDFFormFieldPages.pageNumbers(at: location), Set(fieldPageIndices.map { pageIndex in pageIndex + 1 }))
+    }
+
+    /// `pageCount` pages, a text field on each of `fieldPageIndices` and forty ink strokes on each of `inkPageIndices`.
+    private func writeWorksheet(named name: String, pageCount: Int = 3, fieldPageIndices: Set<Int>, inkPageIndices: Set<Int>) throws -> URL {
         let document = PDFDocument()
-        for pageIndex in 0..<3 {
+        for pageIndex in 0..<pageCount {
             let page = PDFPage()
             if fieldPageIndices.contains(pageIndex) {
                 let field = PDFAnnotation(bounds: CGRect(x: 72, y: 600, width: 200, height: 24), forType: .widget, withProperties: nil)

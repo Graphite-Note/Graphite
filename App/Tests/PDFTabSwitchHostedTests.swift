@@ -3,11 +3,12 @@
  * -----------------------------------
  * Layer: Tests
  * Description: Hosted tests of a PDF shown again: after another tab, and after another file opened in its tab, it comes
- *              back with the same view, canvases, zoom and place, reading, laying out and decoding nothing (HUNT-308).
+ *              back with the same view, canvases, zoom and place, reading, laying out and decoding nothing (HUNT-308); a
+ *              PDF whose tab closes is not kept; a view built again opens at the page the old one showed.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/11/2026
+ * Version: 0.3
+ * Date: 18/12/2026
  */
 
 #if os(iOS)
@@ -136,6 +137,51 @@ final class PDFTabSwitchHostedTests: XCTestCase {
         XCTAssertTrue(workspace.pdfSession === session, "The file is not read again")
         XCTAssertTrue(session.pdfView === pdfView, "The same view")
         XCTAssertEqual(pdfView.scaleFactor, zoom, accuracy: 0.0001, "The zoom it was left at")
+    }
+
+    /// The PDF's tab closed: its view is not kept and its canvases are let go. Closing the tab let go of the PDFs no tab
+    /// holds before SwiftUI took the view down, which then kept it: the closed PDF stayed in memory with its canvases,
+    /// annotations and a second copy of its file until another PDF was left (Docs/Memory-and-speed-iPad-todo.md, 1).
+    /// The view built again, as the health monitor builds it when the PDF stopped taking touches: it opens at the page
+    /// the old view showed, not at the first page, though SwiftUI makes it before it takes the old one down.
+    func testAPDFViewBuiltAgainComesBackAtItsPage() async throws {
+        let workspace = try await workspace(named: "BuiltAgain")
+        let session = try XCTUnwrap(workspace.pdfSession)
+        let window = try host(workspace)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        let pdfView = try await zoomedPDF(session, in: window)
+        let scrollView = try XCTUnwrap(pdfView.pagesScrollView)
+        // Half way down its four pages, as a scroll leaves it.
+        scrollView.contentOffset.y = scrollView.contentSize.height / 2
+        try await waitUntil("the PDF shows a page after its first") { (pdfView.pagePlace?.pageIndex ?? 0) > 0 }
+        let place = try XCTUnwrap(pdfView.pagePlace)
+        let coordinator = try XCTUnwrap(pdfView.annotationCoordinator)
+
+        coordinator.rebuildViewAfterRecordingInk()
+        try await waitUntil("a new view shows the PDF") {
+            guard let newView = session.pdfView as? GraphitePDFDisplayView else { return false }
+            return newView !== pdfView && newView.window === window && newView.pagePlace != nil
+        }
+        let newView = try XCTUnwrap(session.pdfView as? GraphitePDFDisplayView)
+        try await waitUntil("the new view has gone to its page") { newView.pagePlace?.pageIndex == place.pageIndex }
+        XCTAssertEqual(newView.pagePlace?.pageIndex, place.pageIndex, "The page the old view showed")
+    }
+
+    func testAPDFWhoseTabClosesIsNotKept() async throws {
+        let workspace = try await workspace(named: "ClosedTab")
+        let session = try XCTUnwrap(workspace.pdfSession)
+        let window = try host(workspace)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        let pdfView = try await zoomedPDF(session, in: window)
+        let coordinator = try XCTUnwrap(pdfView.annotationCoordinator)
+        XCTAssertFalse(coordinator.canvasesByPage.isEmpty, "The PDF's pages have their canvases")
+
+        let pdfTab = try XCTUnwrap(workspace.layout.tabID(showing: try VaultPath("Q7.pdf")))
+        await workspace.closeTab(pdfTab)
+        try await waitUntil("the PDF's view is taken down and let go") { pdfView.window == nil && coordinator.isDetached }
+
+        XCTAssertFalse(workspace.hiddenPDFViews.keepsView(of: session), "A closed tab's PDF is not kept")
+        XCTAssertTrue(coordinator.canvasesByPage.isEmpty, "Its canvases are let go")
     }
 }
 #endif

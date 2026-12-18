@@ -4,6 +4,14 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-18.
 
+## Memory and speed on the iPad: 2026-12-18
+
+[Memory-and-speed-iPad-todo.md](Memory-and-speed-iPad-todo.md), measured in a Release build on an iPad Pro 13-inch (M5) simulator with a generated vault.
+
+- **A PDF whose tab closes is let go** with its canvases, annotations and ink pictures (section 1). Hosted test `PDFTabSwitchHostedTests.testAPDFWhoseTabClosesIsNotKept`. Checked in the simulator: after the tab of a densely written page closes, the heap holds no `PDFDocument`, coordinator or canvas, and the footprint falls from 136.6 MB to 105.5 MB (it stayed at 119 MB before).
+- **Opening a PDF reads its pages for form fields only when the file may hold one**, and a long file 16 pages at a time (section 2). `PDFFormFieldPagesTests` (5). Opening peak in the simulator: 330-page lecture 420 MB → 218 MB, 150-page textbook 249 MB → 213 MB.
+- **A PDF view built again by the health monitor opens at the page it showed**, not at the first page (section 3). Hosted test `PDFTabSwitchHostedTests.testAPDFViewBuiltAgainComesBackAtItsPage`.
+
 ## Save All Images to Photos keeps each picture's date and place: 2026-12-18
 
 [Save-images-to-Photos-todo.md](Save-images-to-Photos-todo.md), section 4 ([#436](https://github.com/Graphite-Note/Graphite/issues/436)). Photos already reads the date and place a picture's bytes record, which Graphite hands over unchanged. A picture that records no date, as a drawing or a screenshot, was filed under the moment of saving. It is now filed under its file's date, the earlier of the file's creation and its last change. A date set by Graphite wins over the one the bytes record, so it is set only when they record none. `Architecture.md` describes the parts.
