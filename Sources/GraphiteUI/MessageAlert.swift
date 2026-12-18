@@ -1,3 +1,15 @@
+/**
+ * File: MessageAlert.swift
+ * ------------------------
+ * Layer: UI
+ * Description: The alert for an error message, its title the message's first sentence, and the banner for a notice over
+ *              the top of the document.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 18/12/2026
+ */
+
 import SwiftUI
 
 /// An alert for a message such as `WorkspaceModel.errorMessage`. Its first sentence is the
@@ -47,11 +59,21 @@ extension View {
 struct NoticeBanner: View {
     @Binding var notice: String?
 
+    /// The room under the notice's last line. The text lines up with the Dismiss button's baseline, which leaves about this
+    /// much above its first line; the same below its last line keeps a notice of three or four lines off the banner's edge
+    /// (it sat on it, 2026-12-18), and a one-line notice stays inside the button's height, so its banner keeps its size.
+    #if os(macOS)
+    static let textBottomMargin: CGFloat = 6
+    #else
+    static let textBottomMargin: CGFloat = 10
+    #endif
+
     var body: some View {
         if let notice {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Image(systemName: "info.circle").foregroundStyle(.secondary)
                 Text(notice).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, Self.textBottomMargin)
                 Button("Dismiss", systemImage: "xmark") { self.notice = nil }
                     .help("Dismiss")
                     .labelStyle(.iconOnly)

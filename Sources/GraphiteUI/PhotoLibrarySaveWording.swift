@@ -6,8 +6,8 @@
  *              out, which failed, and why Graphite may not add to the photo library.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/12/2026
+ * Version: 0.2
+ * Date: 18/12/2026
  */
 
 import Foundation
@@ -26,7 +26,9 @@ enum PhotoLibrarySaveWording {
 
     /// The banner when the note embeds no image Photos takes.
     static func nothingToSaveNotice(for selection: PhotoLibraryPictures.Selection) -> String {
-        let opening = selection.unsupportedPictures.isEmpty ? "This note embeds no images." : "This note embeds no images Photos takes."
+        // With SVG images only, the sentence on what was left out says why nothing went: "This note embeds no images Photos
+        // takes. Photos takes no SVG images…" said it twice.
+        let opening = selection.unsupportedPictures.isEmpty ? "This note embeds no images." : "Nothing was saved to Photos."
         return sentences(opening, leftOut(unsupportedPictures: selection.unsupportedPictures, missingEmbedCount: selection.missingEmbedCount))
     }
 

@@ -6,8 +6,8 @@
  *              goes, what is asked and when, and what the person is told.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/12/2026
+ * Version: 0.2
+ * Date: 18/12/2026
  */
 
 import XCTest
@@ -87,6 +87,21 @@ final class WorkspacePhotoLibraryTests: XCTestCase {
         let addedPictures = await device.photoLibrary.addedPictures
         XCTAssertEqual(addedPictures, [])
         XCTAssertNotNil(workspace.errorMessage, "An alert says how to allow it.")
+    }
+
+    /// The Mac offers no Save All Images to Photos: its sandbox has no photo-library entitlement (`SEC-01`), so its live
+    /// services carry no photo library, and a workspace without one does not save to it (the File submenu then has no entry).
+    func testTheMacHasNoPhotoLibraryAndAWorkspaceWithoutOneOffersNoSave() {
+        #if os(macOS)
+        XCTAssertNil(ProcessServices.livePhotoLibrary(), "The Mac's live services have no photo library.")
+        #endif
+        XCTAssertTrue(device.makeWorkspace().savesImagesToPhotoLibrary, "A device with a photo library offers the save.")
+        let defaults = device.defaults
+        let servicesWithoutLibrary = ProcessServices(defaults: defaults, applicationFolders: device.applicationFolders, calendarStore: device.calendarStore,
+                                                     photoLibrary: nil) { startRefusal in
+            ReadAloudController(session: ReadAloudSession(speech: PenTestSpeech(), preferences: defaults), preferences: defaults, startRefusal: startRefusal)
+        }
+        XCTAssertFalse(WorkspaceModel(processServices: servicesWithoutLibrary, clock: LiveApplicationClock()).savesImagesToPhotoLibrary)
     }
 
     func testAnImageThePhotoLibraryRefusesIsReportedAndTheOthersStillGo() async throws {
