@@ -3,11 +3,12 @@
  * ----------------------------
  * Layer: UI
  * Description: One note presented as slides: its slides, each built by the reading view's builder off the main
- *              actor, the slide shown, the time since the presentation started, and the Pencil's tool on it.
+ *              actor, the slide shown and the part of it shown when it is taller than the screen, the time since
+ *              the presentation started, and the Pencil's tool on it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 18/12/2026
  */
 
 import SwiftUI
@@ -48,6 +49,11 @@ final class NotePresentation: Identifiable {
     let root: URL
     private(set) var slides: [PresentedSlideContent]
     private(set) var position: SlidePosition
+    /// The part of the slide shown when it is taller than its canvas, from its top (`SlideParts`). `Int.max`
+    /// after a move back: the slide shows its last part, whatever its screen finds that to be.
+    private(set) var requestedPart = 0
+    /// How the shown slide fits its canvas, as its screen last laid it out, and which slide that was.
+    private var recordedParts: (slideIndex: Int, parts: SlideParts)?
     /// When the presentation started, on `clock`.
     let startedAt: Duration
     let clock: any ApplicationClock
@@ -86,12 +92,45 @@ final class NotePresentation: Identifiable {
     var currentSlide: PresentedSlideContent? { slides.indices.contains(position.index) ? slides[position.index] : nil }
     var nextSlide: PresentedSlideContent? { position.nextIndex.map { index in slides[index] } }
 
+    /// How many parts the shown slide is shown in: 1 until its screen has laid it out.
+    var partCount: Int {
+        guard let recordedParts, recordedParts.slideIndex == position.index else { return 1 }
+        return recordedParts.parts.count
+    }
+
+    /// The part of the shown slide that is shown.
+    var shownPart: Int { min(requestedPart, partCount - 1) }
+
+    /// Whether a move forward shows something new: the slide's next part or the next slide.
+    var canMoveForward: Bool { shownPart + 1 < partCount || position.nextIndex != nil }
+
+    /// Whether a move back shows something new: the slide's part before or the slide before.
+    var canMoveBack: Bool { shownPart > 0 || position.index > 0 }
+
+    /// Moves forward or back by a part of a slide taller than its canvas, then by a slide; the first and the
+    /// last slide are shown from their top.
     func move(_ move: SlideMove) {
-        guard !hasEnded, position.apply(move) else { return }
+        guard !hasEnded else { return }
+        let shownPart = shownPart
+        switch move {
+        case .next where shownPart + 1 < partCount:
+            requestedPart = shownPart + 1
+        case .previous where shownPart > 0:
+            requestedPart = shownPart - 1
+        case .next, .previous, .first, .last:
+            guard position.apply(move) else { return }
+            requestedPart = move == .previous ? Int.max : 0
+        }
         moveCount += 1
         #if canImport(UIKit)
         marks.clear()
         #endif
+    }
+
+    /// Records how the slide at `slideIndex` fits its canvas, as a screen showing the slide laid it out.
+    func record(_ parts: SlideParts, ofSlideAt slideIndex: Int) {
+        guard slideIndex == position.index, recordedParts?.slideIndex != slideIndex || recordedParts?.parts != parts else { return }
+        recordedParts = (slideIndex, parts)
     }
 
     /// Records whether another display shows the slide, as displays connect and disconnect.
@@ -108,6 +147,8 @@ final class NotePresentation: Identifiable {
         buildTask = nil
         slides = []
         position = SlidePosition(slideCount: 0)
+        requestedPart = 0
+        recordedParts = nil
         #if canImport(UIKit)
         marks.clear()
         #endif

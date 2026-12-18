@@ -7,8 +7,8 @@
  *              keys and the corner controls that move, choose the Pencil's tool and end.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 11/12/2026
+ * Version: 0.6
+ * Date: 18/12/2026
  */
 
 import SwiftUI
@@ -68,6 +68,7 @@ struct NotePresentationScreen: View {
 struct PresentedSlide: View {
     let presentation: NotePresentation
     let content: PresentedSlideContent?
+    var canvasShape = SlideCanvasShape.widescreen
     /// Where controls are drawn over the slide, in global coordinates: their touches are not the slide's.
     var controlRegions: [CGRect] = []
     #if canImport(UIKit)
@@ -75,11 +76,12 @@ struct PresentedSlide: View {
     #endif
 
     var body: some View {
-        NoteSlideView(content: content, root: presentation.root)
+        NoteSlideView(content: content, root: presentation.root, canvasShape: canvasShape, part: presentation.shownPart,
+                      recordParts: { [presentation, slideIndex = presentation.position.index] parts in presentation.record(parts, ofSlideAt: slideIndex) })
             #if canImport(UIKit)
             .overlay {
                 PresentationTouchSurface(presentation: presentation, drawsWithFinger: drawsWithFinger, idleClock: presentation.clock,
-                                         controlRegions: controlRegions)
+                                         canvasShape: canvasShape, controlRegions: controlRegions)
             }
             #else
             .contentShape(Rectangle())
@@ -89,7 +91,7 @@ struct PresentedSlide: View {
 }
 
 /// The slide full screen, with the slide number shown for a moment after each move and a corner of controls
-/// that stays faint.
+/// that stays faint. With no other display to match, the slide takes an upright screen's shape.
 private struct SlideAloneView: View {
     let presentation: NotePresentation
     let end: () -> Void
@@ -97,7 +99,7 @@ private struct SlideAloneView: View {
     @State private var cornerControlsFrame = CGRect.null
 
     var body: some View {
-        PresentedSlide(presentation: presentation, content: presentation.currentSlide,
+        PresentedSlide(presentation: presentation, content: presentation.currentSlide, canvasShape: .fitsUprightScreen,
                        controlRegions: cornerControlsFrame.isNull ? [] : [cornerControlsFrame.insetBy(dx: -8, dy: -8)])
             .ignoresSafeArea()
             .overlay(alignment: .topTrailing) {
@@ -280,10 +282,10 @@ private struct PresenterButtons: View {
         HStack(spacing: 10) {
             Button("Previous Slide", systemImage: "chevron.left") { presentation.move(.previous) }
                 .help("Previous Slide")
-                .disabled(presentation.position.index == 0)
+                .disabled(!presentation.canMoveBack)
             Button("Next Slide", systemImage: "chevron.right") { presentation.move(.next) }
                 .help("Next Slide")
-                .disabled(presentation.position.nextIndex == nil)
+                .disabled(!presentation.canMoveForward)
             #if os(iOS)
             PresentationPencilMenu(presentation: presentation)
             #endif
