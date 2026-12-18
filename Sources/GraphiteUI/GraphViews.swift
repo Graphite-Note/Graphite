@@ -23,6 +23,7 @@ struct LocalGraphPanel: View {
     @AppStorage(GraphSettingKey.localShowsTags) private var showsTags = GraphSettingDefault.localShowsTags
     @AppStorage(GraphSettingKey.localShowsAttachments) private var showsAttachments = GraphSettingDefault.localShowsAttachments
     @AppStorage(GraphSettingKey.localShowsExistingFilesOnly) private var showsExistingFilesOnly = GraphSettingDefault.localShowsExistingFilesOnly
+    @State private var neighborhood: (request: LocalGraphRequest, graph: LinkGraph)?
     @State private var vaultGraph: LinkGraph?
     @State private var fitRequest = 0
     @State private var chosenTag: String?
@@ -35,14 +36,16 @@ struct LocalGraphPanel: View {
         workspace.currentVaultIdentifier.map(colorGroupStore.groups(ofVault:)) ?? []
     }
 
-    private var localGraph: LinkGraph? {
-        guard let vaultGraph else { return nil }
+    private var neighborhoodRequest: LocalGraphRequest {
         let filters = GraphFilterOptions(showsTags: showsTags, showsAttachments: showsAttachments, showsExistingFilesOnly: showsExistingFilesOnly)
-        let options = LocalGraphOptions(depth: depth, followsIncomingLinks: followsIncomingLinks, followsOutgoingLinks: followsOutgoingLinks, showsNeighborLinks: showsNeighborLinks)
-        return vaultGraph.filtered(by: filters).neighborhood(of: session.path.rawValue, options: options)
+        let options = LocalGraphOptions(depth: depth, followsIncomingLinks: followsIncomingLinks,
+                                        followsOutgoingLinks: followsOutgoingLinks, showsNeighborLinks: showsNeighborLinks)
+        return LocalGraphRequest(structure: workspace.vaultStructureKey, center: session.path.rawValue, filters: filters, options: options)
     }
 
     var body: some View {
+        let request = neighborhoodRequest
+        let localGraph = neighborhood?.request == request ? neighborhood?.graph : nil
         VStack(spacing: 0) {
             header
             Divider()
@@ -62,9 +65,16 @@ struct LocalGraphPanel: View {
         .task(id: workspace.currentVaultIdentifier) {
             if let vaultIdentifier = workspace.currentVaultIdentifier { colorGroupStore.loadGroups(ofVault: vaultIdentifier) }
         }
-        .task(id: workspace.vaultStructureKey) {
-            vaultGraph = await workspace.vaultGraph()
-            recolor()
+        .task(id: request) {
+            guard neighborhood?.request != request else { return }
+            guard let graph = await workspace.vaultGraph(), !Task.isCancelled else { return }
+            let answer = await request.neighborhood(in: graph)
+            guard !Task.isCancelled, request == neighborhoodRequest else { return }
+            if neighborhood?.request.structure != request.structure {
+                vaultGraph = graph
+                recolor()
+            }
+            neighborhood = (request, answer)
         }
         .onChange(of: colorGroups) { recolor() }
     }

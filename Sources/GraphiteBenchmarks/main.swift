@@ -95,11 +95,41 @@ struct GraphiteBenchmarks {
         let graphStart = clock.now
         let graph = try await index.linkGraph()
         print("Graph: \(graph.nodes.count) nodes, \(graph.edges.count) links in \(graphStart.duration(to: clock.now))")
+        try measureLocalGraph(graph, recordCount: requestedCount)
+        measureLayout(graph)
+        print("This measures an index on this Mac, not iPad/cloud/PDF performance.")
+    }
+
+    private static func measureLayout(_ graph: LinkGraph) {
+        let clock = ContinuousClock()
         var layout = GraphLayout(graph: graph)
         let layoutStart = clock.now
         for _ in 0..<10 { layout.step() }
         print("Graph layout: 10 steps in \(layoutStart.duration(to: clock.now))")
-        print("This measures an index on this Mac, not iPad/cloud/PDF performance.")
+    }
+
+    /// Compare ordered results for five notes spread through the same graph. Exclude
+    /// the cost of reading the graph from both measurements.
+    private static func measureLocalGraph(_ graph: LinkGraph, recordCount: Int) throws {
+        let filters = GraphFilterOptions(showsTags: true)
+        let options = LocalGraphOptions()
+        let clock = ContinuousClock()
+        var previousDurations: [Double] = []
+        var localDurations: [Double] = []
+        for sample in 0..<5 {
+            let number = sample * (recordCount - 1) / 4
+            let center = "Course \(number % 100)/Lecture \(number).md"
+            let start = clock.now
+            let previous = graph.filtered(by: filters).neighborhood(of: center, options: options)
+            let middle = clock.now
+            let local = graph.localGraph(of: center, filters: filters, options: options)
+            let end = clock.now
+            guard previous == local else { throw GraphiteError.invalidFile("Different local graph for \(center).") }
+            previousDurations.append(milliseconds(start.duration(to: middle)))
+            localDurations.append(milliseconds(middle.duration(to: end)))
+        }
+        print("Local graph median, whole vault first: \(percentile(50, ofAscending: previousDurations.sorted())) ms")
+        print("Local graph median, direct links first: \(percentile(50, ofAscending: localDurations.sorted())) ms")
     }
 
     /// The record count the arguments ask for: the default without an argument, nil for
