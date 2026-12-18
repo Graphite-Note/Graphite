@@ -10,8 +10,8 @@
  *              Mac the control keeps room at its ends, so the pill sits inside the toolbar's glass with an even gap.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 12/12/2026
+ * Version: 0.8
+ * Date: 18/12/2026
  */
 
 import SwiftUI
@@ -90,6 +90,9 @@ struct NoteViewModeControl: View {
     let choose: (NoteViewMode) -> Void
     @Environment(\.accent) private var accent
     @State private var touch = NoteViewModeControlTouch()
+    /// How many times a segment was chosen by a touch or a key: the haptic follows this, not `mode`, which a switch made
+    /// by a command, a deep link or a restored note also changes.
+    @State private var chosenSegmentCount = 0
 
     /// The width and height of each button: Apple's smallest comfortable touch target, and on the Mac the height of a
     /// toolbar's buttons, as the same control at the pointer's density.
@@ -142,7 +145,7 @@ struct NoteViewModeControl: View {
                 .offset(x: Self.segmentSize * CGFloat(NoteViewModeSegment.all.firstIndex { segment in segment.mode == displayedMode } ?? 0))
         }
         .padding(.horizontal, Self.endInset)
-        .sensoryFeedback(HapticMoment.selection.sensoryFeedback, trigger: mode)
+        .sensoryFeedback(HapticMoment.selection.sensoryFeedback, trigger: chosenSegmentCount)
         .onChange(of: mode) { touch.noteViewModeChanged() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("View")
@@ -151,6 +154,7 @@ struct NoteViewModeControl: View {
 
     private func select(_ newMode: NoteViewMode) {
         guard newMode != mode else { return }
+        chosenSegmentCount += 1
         // Only the pill slides. The note's switch is not animated: inside the pill's animation SwiftUI cross-faded the
         // reading view and the editor, two layouts of the same text that do not line up, so both showed half
         // transparent and offset for the animation's length (seen on the Mac, 2026-12-12).

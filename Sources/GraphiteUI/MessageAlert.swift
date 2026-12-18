@@ -6,7 +6,7 @@
  *              the top of the document.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 18/12/2026
  */
 
@@ -30,6 +30,9 @@ struct MessageAlert: ViewModifier {
         } message: {
             if !parts.detail.isEmpty { Text(parts.detail) }
         }
+        // Something did not happen as asked: a message shown is felt once, as it appears (a message replaced by another
+        // while the alert is up is felt again, one removed is not).
+        .sensoryFeedback(HapticMoment.warning.sensoryFeedback, trigger: message) { _, newMessage in newMessage != nil }
     }
 
     /// The message's first sentence and the sentences after it. A sentence ends at a period,
@@ -69,6 +72,14 @@ struct NoticeBanner: View {
     #endif
 
     var body: some View {
+        // The banner slides in from the top and back out (a fade under Reduce Motion) with the control spring, as a menu
+        // or a fold does, instead of cutting in over the document.
+        ZStack { banner }
+            .animation(GraphiteMotion.animation(for: .control), value: notice)
+    }
+
+    @ViewBuilder
+    private var banner: some View {
         if let notice {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Image(systemName: "info.circle").foregroundStyle(.secondary)
@@ -86,6 +97,7 @@ struct NoticeBanner: View {
             .frame(maxWidth: 560)
             .padding(12)
             .accessibilityElement(children: .contain)
+            .transition(GraphiteMotion.slide(from: .top))
         }
     }
 }

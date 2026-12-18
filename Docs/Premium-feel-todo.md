@@ -30,12 +30,12 @@ The iPhone's items; the first of each line is its ID.
 - [ ] IOS-01 Bug: tap on note/Back/New Note shows nothing for 0.4–0.7 s; row not kept marked
 - [ ] IOS-02 Bug: Links/Outline sheet shows false empty states for 250 ms+ (NoteLinksInspector.swift)
 - [ ] IOS-03 Bug: reading-view pictures 60 pt spinner then jump to full height (MarkdownPreview.swift:4003)
-- [ ] IOS-04 Bug: keyboard avoidance on keyboardDidShow, after the keyboard (FileTreeRowNaming.swift:227, NewTableCellEditing.swift:72)
-- [ ] IOS-05 HapticMoment.warning never played; failures silent
-- [ ] IOS-06 NoticeBanner no transition (MessageAlert.swift:47)
+- [ ] IOS-04 Bug: keyboard avoidance on keyboardDidShow, after the keyboard (FileTreeRowNaming.swift:227, NewTableCellEditing.swift:72) — Looked at 2026-12-18 and left: moving to keyboardWillShow would scroll before the list's keyboard inset exists; needs a simulator check of both sheets first.
+- [ ] IOS-05 HapticMoment.warning never played; failures silent — Built 2026-12-18 (MessageAlert plays HapticMoment.warning when a message appears); Mac package builds; not felt on a device, so open.
+- [ ] IOS-06 NoticeBanner no transition (MessageAlert.swift:47) — Built 2026-12-18 (NoticeBanner slides in from the top under the control spring, a fade under Reduce Motion); Mac package builds; not seen on a device, so open. Auto-dismiss (PAD-12) is not built.
 - [ ] IOS-07 Sheet name fields not focused on open (VaultSwitcher, NewNotebookSheet, BaseViewEditorSheet, MyTemplateDraftSheet)
 - [ ] IOS-09 Delayed spinner pops, launch restore hard cut, Base spinner at once (WorkspacePanes.swift:919, BaseDocumentView.swift:477)
-- [ ] IOS-10 Bug: view-mode haptic fires on programmatic changes (NoteViewModeControl.swift:145)
+- [ ] IOS-10 Bug: view-mode haptic fires on programmatic changes (NoteViewModeControl.swift:145) — Built 2026-12-18 (the haptic follows a count of chosen segments, not the mode); Mac package builds; not felt on a device, so open.
 - [ ] IOS-11 Switcher lookups serial; rows no pressed state (QuickSwitcher.swift:44, QuickPalette.swift:208)
 - [ ] IOS-12 Tab count symbol swaps without transition (TabOverview.swift:415)
 - [ ] IOS-13 Base count and view switch without transition
