@@ -94,6 +94,7 @@ struct VaultSidebar: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     /// Whether the sidebar is shown beside the documents; the root view's column visibility.
     @Environment(\.isSidebarBesideDocuments) private var isSidebarBesideDocuments
+    @Environment(\.vaultNameBeingRestored) private var vaultNameBeingRestored
     /// The vault's interface font, which the Mac's file tree draws names in.
     @Environment(\.noteTypography) private var typography
     @AppStorage(SidebarPanelSettingKey.panel) private var storedPanel = SidebarPanel.files
@@ -265,7 +266,7 @@ struct VaultSidebar: View {
                     .tint(.primary)
                 }
             }
-            PhoneVaultTitleToolbarItems(isEnabled: vaultSwitcherPlace == .titleOfTheBar, vaultName: workspace.store == nil ? nil : workspace.title,
+            PhoneVaultTitleToolbarItems(isEnabled: vaultSwitcherPlace == .titleOfTheBar, vaultName: workspace.store == nil ? vaultNameBeingRestored : workspace.title,
                                         barWidth: phoneBarWidth, trailingButtonCount: phoneBarTrailingButtonCount) {
                 VaultSwitcherMenuItems(workspace: workspace) { showsVaultManager = true }
             }
@@ -595,7 +596,10 @@ struct VaultSidebar: View {
     }
 
     @ViewBuilder private var listContent: some View {
-            if workspace.store == nil {
+            if workspace.store == nil && vaultNameBeingRestored != nil {
+                // The window's vault is reopening at launch: its root is listed next.
+                ProgressView().frame(maxWidth: .infinity)
+            } else if workspace.store == nil {
                 Text("Open a vault to see its files here.").foregroundStyle(.secondary)
             } else if !workspace.searchQuery.isEmpty {
                 SearchNameMatchesSection(filter: workspace.fileTreeContents.searchNameFilter, displayName: workspace.preferences.displayName(for:),

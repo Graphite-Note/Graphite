@@ -215,7 +215,10 @@ public struct GraphiteWindowScene: View {
                     }
                 }
         } else {
-            Color.clear.onAppear { workspace = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock()) }
+            Color.clear
+                // The window's first frame takes Graphite's appearance too, not the system's.
+                .preferredColorScheme(processServices.preferences.appearanceMode.colorScheme)
+                .onAppear { workspace = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock()) }
         }
     }
 

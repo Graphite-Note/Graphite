@@ -145,6 +145,10 @@ final class WorkspaceModel {
     /// The vault `layout` is saved for; nil while a vault is being opened, so the layout
     /// being replaced is not saved over the new vault's.
     var layoutVaultIdentifier: UUID?
+    /// True from the moment a vault opening sets the vault's store until the vault's tabs are
+    /// laid out. The tabs wait for the vault's settings, so the documents column shows its
+    /// progress view meanwhile, rather than one empty tab that the vault's tabs then replace.
+    private(set) var isLayingOutVaultTabs = false
     /// The documents open in the tabs, by tab.
     @ObservationIgnored var tabDocuments: [UUID: TabDocument] = [:]
     /// Files picked together in the file list for plugins' actions on several files
@@ -624,6 +628,7 @@ final class WorkspaceModel {
         let isReopeningWithOwnLayout = identifier != nil && identifier == currentVaultIdentifier && layoutVaultIdentifier == currentVaultIdentifier
         let layoutOfVaultReopened = isReopeningWithOwnLayout ? layout.saved : nil
         forgetStateOfVaultBeingLeft()
+        isLayingOutVaultTabs = true
         folderAccess = access; store = vaultStore; monitor = vaultMonitor
         readAloud?.vaultRoot = access.root
         embeddedPDFSessions.useVault(root: root, saving: embeddedPDFSaving(writer: vaultStore.writer))
@@ -649,6 +654,9 @@ final class WorkspaceModel {
         // A file iCloud has evicted makes its read wait for a download, which the note does not.
         let settingsReading = Task { await reloadVaultSettings() }
         await waitBriefly(for: settingsReading)
+        // Cleared before the tabs below are laid out, with no suspension between, so no frame
+        // shows the column without either.
+        isLayingOutVaultTabs = false
         guard store === vaultStore else { return }
         // Returns to where the user left this vault, as Obsidian restores its workspace. A
         // window opened from another starts empty, and saves its tabs once they change.

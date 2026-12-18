@@ -140,6 +140,7 @@ struct GraphiteRootView: View {
                     }
                 }
                 #endif
+                .environment(\.vaultNameBeingRestored, vaultNameBeingRestored)
         } detail: {
             detailColumn
                 .tint(workspace.preferences.accentColor)
@@ -709,8 +710,20 @@ struct GraphiteRootView: View {
         }
     }
 
+    /// The name of the vault the window is reopening at launch, while it opens: the window's
+    /// own vault, or the vault used last for a window that has none. Nil once it has opened
+    /// or failed to, and for a launch with no vault to reopen.
+    private var vaultNameBeingRestored: String? {
+        guard isRestoringVault, workspace.store == nil else { return nil }
+        let vaultLibrary = workspace.vaultLibrary
+        let windowVault = windowContent?.vaultIdentifier.flatMap { vaultIdentifier in vaultLibrary.vault(withIdentifier: vaultIdentifier) }
+        return (windowVault ?? vaultLibrary.list.mostRecentlyOpened)?.name
+    }
+
     @ViewBuilder private var documentArea: some View {
-        if workspace.store == nil && isRestoringVault && workspace.vaultLibrary.list.mostRecentlyOpened != nil {
+        // While the vault reopens and until its tabs are laid out: the vault manager, or one
+        // empty tab that the vault's tabs then replace, would otherwise flash up first.
+        if vaultNameBeingRestored != nil || workspace.isLayingOutVaultTabs {
             DelayedProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if workspace.store == nil {
             VaultManagerView(workspace: workspace, isPresentedAsSheet: false)

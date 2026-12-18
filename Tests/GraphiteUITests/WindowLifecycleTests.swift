@@ -100,4 +100,38 @@ final class WindowLifecycleTests: XCTestCase {
         XCTAssertNil(WindowTabs.layout(in: firstWindowsTabs, forVault: UUID()), "Tabs kept for another vault are not shown.")
         withExtendedLifetime((firstWindow, secondWindow)) {}
     }
+
+    /// A relaunched window that reopens its vault never shows the vault with one empty tab
+    /// before the vault's tabs: the documents column shows its progress view until the tabs
+    /// are laid out (seen on the physical iPad, 2026-12-18: "No file is open" flashed up).
+    func testAReopenedVaultIsNeverShownWithoutItsTabs() async throws {
+        let vault = try makeVault(note: "Lecture.md")
+        let (firstWindow, _) = try await window(showing: "Lecture.md", in: vault)
+        let vaultIdentifier = try XCTUnwrap(firstWindow.currentVaultIdentifier)
+        let relaunchedWindow = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        var hasOpened = false
+        let opening = Task { @MainActor in
+            await relaunchedWindow.openVaultOfWindow(vaultIdentifier, tabs: .vaultsLast, showing: nil)
+            hasOpened = true
+        }
+
+        // The opening waits for the vault's settings off the main actor; every turn of it
+        // in between is a moment the window could draw.
+        var sawTabsBeingLaidOut = false
+        var sawVaultWithoutItsTabs = false
+        while !hasOpened {
+            if relaunchedWindow.store != nil {
+                if relaunchedWindow.isLayingOutVaultTabs { sawTabsBeingLaidOut = true }
+                else if relaunchedWindow.selection == nil { sawVaultWithoutItsTabs = true }
+            }
+            await Task.yield()
+        }
+        await opening.value
+
+        XCTAssertTrue(sawTabsBeingLaidOut, "The window was seen while its vault's settings were read.")
+        XCTAssertFalse(sawVaultWithoutItsTabs, "The vault showed with no tab before its tabs came back.")
+        XCTAssertFalse(relaunchedWindow.isLayingOutVaultTabs)
+        XCTAssertEqual(relaunchedWindow.selection, try VaultPath("Lecture.md"))
+        withExtendedLifetime(firstWindow) {}
+    }
 }
