@@ -6,8 +6,8 @@
  *              which settings saved by earlier builds are read back through.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.13
- * Date: 14/12/2026
+ * Version: 0.14
+ * Date: 18/12/2026
  */
 
 import XCTest
@@ -166,6 +166,20 @@ final class GraphitePreferencesPersistedKeysTests: XCTestCase {
         ].map { key in defaults.string(forKey: key) }
         XCTAssertEqual(stored, ["svg", "gray", "reading", "source", "light", "front", "modifiedNewestFirst", "ruled", "narrow", "red",
                                 "light", "ivory", "blue", "strong", "fixed", "perVault"])
+    }
+
+    /// The floating palette's Use Fixed Bar stores the style under Settings' key without going through Settings (issues
+    /// #431 and #432): Settings shows it, and a later change in Settings does not write the old style back.
+    func testAToolbarStyleStoredByThePaletteReachesSettings() {
+        let preferences = makePreferences()
+        XCTAssertEqual(preferences.pencilToolbarStyle, .floating)
+
+        defaults.set(PencilToolbarStyle.fixed.rawValue, forKey: PencilToolbarStyle.preferenceKey)
+        preferences.takeValuesOtherViewsStored()
+
+        XCTAssertEqual(preferences.pencilToolbarStyle, .fixed)
+        preferences.defaultNoteView = .reading
+        XCTAssertEqual(defaults.string(forKey: PencilToolbarStyle.preferenceKey), "fixed")
     }
 
     // MARK: Boolean keys

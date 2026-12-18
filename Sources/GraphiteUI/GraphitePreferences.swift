@@ -6,8 +6,8 @@
  *              stores it hands out (the library, new notebooks, Export to PDF).
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.35
- * Date: 14/12/2026
+ * Version: 0.36
+ * Date: 18/12/2026
  */
 
 import Foundation
@@ -154,8 +154,8 @@ final class GraphitePreferences {
     }
 
     private let defaults: UserDefaults
-    /// The observer of `defaults` that keeps the palettes as stored (`followStoredPalettes`).
-    @ObservationIgnored private var storedPalettesObserver: (any NSObjectProtocol)?
+    /// The observer of `defaults` that keeps the values other views also store as stored (`followValuesOtherViewsStore`).
+    @ObservationIgnored private var valuesOtherViewsStoreObserver: (any NSObjectProtocol)?
     /// The library's own settings, kept apart from the rest.
     let library: NotebookLibraryPreferences
     /// The paper and size the next notebook starts with.
@@ -399,30 +399,33 @@ final class GraphitePreferences {
         snapshotIntervalMinutes = (1...60).contains(storedInterval) ? storedInterval : 5
         let storedHistory = defaults.integer(forKey: Key.snapshotHistoryDays)
         snapshotHistoryDays = (1...365).contains(storedHistory) ? storedHistory : 7
-        followStoredPalettes()
+        followValuesOtherViewsStore()
     }
 
     isolated deinit {
-        if let storedPalettesObserver { NotificationCenter.default.removeObserver(storedPalettesObserver) }
+        if let valuesOtherViewsStoreObserver { NotificationCenter.default.removeObserver(valuesOtherViewsStoreObserver) }
     }
 
-    /// Follows the palettes as stored, which the Pencil bar changes too (moving, adding and removing its colors
-    /// through `FavoriteColorEditing`): without it, this copy would be stale, and the next change in Settings › Colors
-    /// would write the stale list back over the bar's.
-    private func followStoredPalettes() {
-        storedPalettesObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: defaults,
-                                                                         queue: .main) { [weak self] _ in
-            Task { @MainActor [weak self] in self?.takeStoredPalettes() }
+    /// Follows the values other views store too: the palettes, which the Pencil bar changes (moving, adding and removing
+    /// its colors through `FavoriteColorEditing`), and where the Pencil tools show, which the floating palette's Use
+    /// Fixed Bar changes (`PencilToolPalette.fixedBarAction`). Without it this copy would be stale, and the next change
+    /// in Settings would write the stale value back over theirs.
+    private func followValuesOtherViewsStore() {
+        valuesOtherViewsStoreObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: defaults,
+                                                                                queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.takeValuesOtherViewsStored() }
         }
     }
 
-    /// Takes the stored palettes where they differ from this copy; the same list is not assigned again, which would
+    /// Takes the stored values where they differ from this copy; the same value is not assigned again, which would
     /// write it back and post another change.
-    private func takeStoredPalettes() {
+    func takeValuesOtherViewsStored() {
         let storedColors = Self.storedColorPalette(in: defaults)
         if storedColors != colorPalette { colorPalette = storedColors }
         let storedHighlighterColors = Self.storedHighlighterPalette(in: defaults)
         if storedHighlighterColors != highlighterPalette { highlighterPalette = storedHighlighterColors }
+        let storedToolbarStyle = defaults.string(forKey: Key.pencilToolbarStyle).flatMap(PencilToolbarStyle.init(rawValue:)) ?? .floating
+        if storedToolbarStyle != pencilToolbarStyle { pencilToolbarStyle = storedToolbarStyle }
     }
 
     func isEnabled(_ plugin: CorePlugin) -> Bool { corePluginSwitches.isEnabled(plugin) }

@@ -3912,6 +3912,14 @@ Since 2026-12-07: one photo of a stack written one under another without blank l
 - **Checked:** by hand on an iPhone 17 Pro simulator with the made-up vault: Live Preview to Source and back moved nothing, Live Preview to Reading and back kept the top line on its pixel row while the lines below moved by the views' different spacing (the next heading about 23 points). The full Mac package suite, rules, imports, test registration, sizes, and the iOS hosted-test build.
 - **Not checked:** by hand in a Debug copy of the Mac app (the access to drive it was not answered), a real iPad and iPhone (section 2, issue #368).
 
+## Use Fixed Bar in the floating palette: 2026-12-18
+
+Issues #431 and #432 (one report filed twice, from build 20261021.1202): "Regular iOS pen selection shown instead of graphite's". The floating palette is the default (decided 2026-12-03 in `Docs/iPad-UX-todo.md`) and the fixed bar was reachable only in Settings › Pencil Tools. On the iPad the palette's Graphite button now ends with Use Fixed Bar, which stores the Fixed Bar choice; every canvas swaps the palette for the bar at once, and Settings shows the new choice (HUNT-440 in `Docs/Bug-hunt-todo.md`).
+
+- **Automated tests:** `PencilToolsTests.testThePalettesMenuEndsWithUseFixedBarWhichChoosesTheFixedBar` (hosted: the iPad's menu ends with the item, a phone's has none, the item stores `fixed` under Settings' key), `GraphitePreferencesPersistedKeysTests.testAToolbarStyleStoredByThePaletteReachesSettings` (Settings takes a style stored elsewhere and does not write the old one back).
+- **Checked:** by hand on an iPad Pro 13-inch (M5) simulator, iOS 27.2, with a PDF of the test vault: the item at the top of the menu as it opens above the docked palette, the palette replaced by the bar at once, and Settings › Pencil Drawings › Pencil Tools showing Fixed Bar. The same report's search problem was not reproduced on main: the sidebar's field, its results in portrait and landscape, opening a result and a line of a note, and `graphite://search` all worked.
+- **Not checked:** a real iPad, and iPadOS 27.1 (the reporter's).
+
 ## Implemented and checked by hand in the iPad simulator
 
 Checked on 2026-09-23 with a copy of a real course vault (653 files) on an iPad Pro 13-inch (M5) simulator:

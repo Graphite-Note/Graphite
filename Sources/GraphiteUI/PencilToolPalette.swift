@@ -4,11 +4,11 @@
  * Layer: UI
  * Description: The system's floating Pencil palette as every canvas uses it, and the menu of Graphite's button at its end:
  *              favorite colors and adding the color in use to them, shapes, Graphite's lasso, the laser pointer, the text
- *              box and the Read Aloud pen.
+ *              box, the Read Aloud pen and, on the iPad, Use Fixed Bar.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 17/11/2026
+ * Version: 0.3
+ * Date: 18/12/2026
  */
 
 #if canImport(UIKit)
@@ -25,8 +25,9 @@ import PencilKit
 /// Format › Color menu uses; Draw Shapes, which turns the shape tool on and off
 /// (`PencilShapes`); Select Ink, which turns on Graphite's lasso (`InkSelectionController`),
 /// with its type, freehand or rectangular; the laser pointer (`LaserPointerController`),
-/// with its dot or line; and, on PDF pages, the Read Aloud pen (`ReadAloudPenController`)
-/// and the text tool (`TextBoxToolController`).
+/// with its dot or line; on PDF pages, the Read Aloud pen (`ReadAloudPenController`)
+/// and the text tool (`TextBoxToolController`); and, on the iPad, Use Fixed Bar, which shows
+/// Graphite's own bar in place of this palette, as Settings › Pencil Tools does.
 @MainActor
 enum PencilToolPalette {
     /// Whether strokes become the shapes they were meant to be; shared by every canvas.
@@ -90,7 +91,8 @@ enum PencilToolPalette {
             UIDeferredMenuElement.uncached { [weak toolPicker, weak button] provideElements in
                 let inkSelection = PaletteInkSelection.of(button?.window?.windowScene)
                 provideElements(toolPicker.map { toolPicker in
-                    menuElements(for: toolPicker, inkSelection: inkSelection, offersReadAloudPen: offersReadAloudPen(), offersTextBoxes: offersTextBoxes)
+                    menuElements(for: toolPicker, inkSelection: inkSelection, offersReadAloudPen: offersReadAloudPen(), offersTextBoxes: offersTextBoxes,
+                                 offersFixedBar: SettingsDevice.current.writesWithApplePencil)
                 } ?? [])
             },
         ])
@@ -117,10 +119,13 @@ enum PencilToolPalette {
     }
 
     /// Favorite colors as a row of swatches, or the highlighter's own colors while the marker
-    /// is in use, then the Draw Shapes switch.
+    /// is in use, then the Draw Shapes switch, Graphite's lasso and laser, the text box and the
+    /// Read Aloud pen where offered, and last Use Fixed Bar where offered (`fixedBarAction`).
+    /// - Parameter offersFixedBar: Whether this device can show Graphite's fixed bar instead: the
+    ///   iPad, where Settings › Pencil Tools offers it too. A phone always shows the palette.
     static func menuElements(for toolPicker: PKToolPicker, inkSelection: PaletteInkSelection, palette: [PaletteColor] = GraphitePreferences.storedColorPalette(),
                              highlighterPalette: [PaletteColor] = GraphitePreferences.storedHighlighterPalette(),
-                             offersReadAloudPen: Bool = false, offersTextBoxes: Bool = false) -> [UIMenuElement] {
+                             offersReadAloudPen: Bool = false, offersTextBoxes: Bool = false, offersFixedBar: Bool = false) -> [UIMenuElement] {
         let shapesAction = UIAction(title: "Draw Shapes", image: UIImage(systemName: "square.on.circle"),
                                     state: drawsShapes ? .on : .off) { _ in
             UserDefaults.standard.set(!drawsShapes, forKey: drawsShapesPreferenceKey)
@@ -160,6 +165,7 @@ enum PencilToolPalette {
             inkSelection.placesTextBoxes.toggle()
         }
         let textMenus: [UIMenuElement] = offersTextBoxes ? [UIMenu(options: .displayInline, children: [textBoxAction])] : []
+        let fixedBarMenus: [UIMenuElement] = offersFixedBar ? [UIMenu(options: .displayInline, children: [fixedBarAction()])] : []
         return [colorsMenu] + addColorMenus + [UIMenu(options: .displayInline, children: [shapesAction]),
                 UIMenu(options: .displayInline, children: [
                     selectionAction,
@@ -172,7 +178,19 @@ enum PencilToolPalette {
                     laserAction,
                     UIMenu(title: "Laser Type", subtitle: LaserPointerStyle.stored.title, image: UIImage(systemName: LaserPointerStyle.stored.symbolName),
                            options: .singleSelection, children: laserStyles),
-                ])] + textMenus + readAloudMenus
+                ])] + textMenus + readAloudMenus + fixedBarMenus
+    }
+
+    /// Shows Graphite's own bar above the page in place of this palette, on every canvas, as
+    /// choosing Fixed Bar in Settings › Pencil Tools does: testers looked for Graphite's tools
+    /// where the palette was and did not find the setting (issues #431 and #432). The canvases
+    /// read the choice from `defaults` and swap the palette for the bar at once; Settings
+    /// follows it (`GraphitePreferences.takeValuesOtherViewsStored`).
+    static func fixedBarAction(defaults: UserDefaults = .standard) -> UIAction {
+        UIAction(title: "Use Fixed Bar", subtitle: "Graphite's tools in a bar above the page",
+                 image: UIImage(systemName: "rectangle.topthird.inset.filled")) { _ in
+            defaults.set(PencilToolbarStyle.fixed.rawValue, forKey: PencilToolbarStyle.preferenceKey)
+        }
     }
 
     /// The Lasso panel's "Included in Selection" switches as the menu's actions; choosing one

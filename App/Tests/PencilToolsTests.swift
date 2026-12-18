@@ -5,8 +5,8 @@
  * Description: The shape tool, pen presets, Pencil double-tap in notes, and drawing on images.
  *
  * Authors: Bahey Shalash
- * Version: 0.24
- * Date: 17/11/2026
+ * Version: 0.25
+ * Date: 18/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -786,6 +786,24 @@ final class PencilToolsTests: XCTestCase {
         UserDefaults.standard.set(true, forKey: PDFAnnotationPreferenceKey.drawsShapes)
         let elementsWithShapesOn = PencilToolPalette.menuElements(for: toolPicker, inkSelection: PaletteInkSelection(), palette: favorites)
         XCTAssertEqual(((elementsWithShapesOn[1] as? UIMenu)?.children.first as? UIAction)?.state, .on)
+    }
+
+    /// On the iPad the palette's menu ends with Use Fixed Bar, which stores the Fixed Bar choice under Settings' key
+    /// (issues #431 and #432: Graphite's own tools were looked for where the palette was); a phone's menu has none.
+    func testThePalettesMenuEndsWithUseFixedBarWhichChoosesTheFixedBar() throws {
+        let toolPicker = PencilToolPalette.makeToolPicker()
+        // The test must not change the tools the simulator's app remembers.
+        toolPicker.stateAutosaveName = nil
+        let phoneElements = PencilToolPalette.menuElements(for: toolPicker, inkSelection: PaletteInkSelection(), palette: [])
+        let padElements = PencilToolPalette.menuElements(for: toolPicker, inkSelection: PaletteInkSelection(), palette: [], offersFixedBar: true)
+        XCTAssertEqual(padElements.count, phoneElements.count + 1)
+        let fixedBarAction = try XCTUnwrap((padElements.last as? UIMenu)?.children.first as? UIAction)
+        XCTAssertEqual(fixedBarAction.title, "Use Fixed Bar")
+        XCTAssertFalse(phoneElements.compactMap { element in element as? UIMenu }.flatMap(\.children).contains { element in element.title == "Use Fixed Bar" })
+
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "PencilToolsTests-\(UUID().uuidString)"))
+        PencilToolPalette.fixedBarAction(defaults: defaults).performWithSender(nil, target: nil)
+        XCTAssertEqual(defaults.string(forKey: PencilToolbarStyle.preferenceKey), PencilToolbarStyle.fixed.rawValue)
     }
 
     func testFavoriteColorGoesToTheToolInUseAndKeepsItsKindWidthAndOpacity() throws {
