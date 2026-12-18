@@ -399,10 +399,12 @@ public actor VaultIndex {
         try databasePool.write { database in
             // Cached statements: every file runs the same few dozen statements, and
             // compiling each one again per file cost more than executing it.
+            // The switcher coalesces absent comparison keys to path (?1) and basename (?2).
+            // NULLIF uses binary comparison, preserving a normalized key when the bytes differ.
             let fileUpsert = try database.cachedStatement(sql: """
                 INSERT INTO files (path, basename, title, size, modified, generation, contentIndexed, created,
                                    path_key, name_key, folded_path, folded_name, sort_name)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ?1), NULLIF(?, ?2), ?, ?, ?)
                 ON CONFLICT(path) DO UPDATE SET basename=excluded.basename, title=excluded.title,
                   size=excluded.size, modified=excluded.modified, generation=excluded.generation,
                   contentIndexed=excluded.contentIndexed, created=excluded.created,
