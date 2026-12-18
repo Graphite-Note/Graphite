@@ -8,8 +8,8 @@
  *              the cover are kinds and names like the others (`PageLookKind`).
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 09/12/2026
+ * Version: 0.4
+ * Date: 18/12/2026
  */
 
 import SwiftUI
@@ -35,7 +35,7 @@ enum PropertyAddRows {
     /// What Return chooses: the icon or the cover when the name typed is theirs and the note can still be given it, else
     /// exactly the name typed; nil for nothing typed or a name the note has already.
     static func submittedChoice(typed: String, writtenNames: [String], pageLooks: [PageLookKind]) -> PropertyAddChoice? {
-        if let kind = pageLooks.first(where: { kind in kind.isNamed(typed) }) { return PropertyAddChoice(kind) }
+        if let pageLook = pageLookChoice(typed: typed, pageLooks: pageLooks, on: .phone) { return pageLook }
         return submitted(typed: typed, writtenNames: writtenNames).map(PropertyAddChoice.property)
     }
 

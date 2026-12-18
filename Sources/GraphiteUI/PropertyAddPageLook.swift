@@ -2,13 +2,14 @@
  * File: PropertyAddPageLook.swift
  * -------------------------------
  * Layer: UI
- * Description: The icon and the cover as kinds of the phone's Add Property sheet, like any other kind: offered while the
- *              note has none, found by their names in the sheet's field, and written where Graphite and the cover plugins
- *              read them (`icon`, `banner`) through the icon picker and the cover's picture pickers.
+ * Description: The icon and the cover as kinds of the phone's Add Property sheet and of the Mac's and the iPad's Add
+ *              Property field, like any other kind: offered while the note has none, found by their names as they are
+ *              typed, and written where Graphite and the cover plugins read them (`icon`, `banner`) through the icon picker
+ *              and the cover's picture pickers.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 09/12/2026
+ * Version: 0.3
+ * Date: 18/12/2026
  */
 
 import SwiftUI
@@ -88,12 +89,28 @@ enum PropertyAddChoice: Equatable {
     /// The picker of `source`, whose picture becomes the note's `banner`.
     case cover(NoteCoverSource)
 
-    /// What choosing `kind` does; a cover from Return, which names no place, comes from Photos, where most covers are.
-    init(_ kind: PageLookKind, coverSource: NoteCoverSource = .photos) {
+    /// What choosing `kind` does; a cover from Return, which names no place, comes from where `device` keeps most pictures.
+    init(_ kind: PageLookKind, coverSource: NoteCoverSource = .chosenByReturn(on: .phone)) {
         switch kind {
         case .icon: self = .icon
         case .cover: self = .cover(coverSource)
         }
+    }
+}
+
+extension NoteCoverSource {
+    /// Where Return on the cover's name looks for its picture: Photos on the phone and the iPad, where most covers are,
+    /// and the Mac's files (an Open panel), where a Mac keeps its pictures.
+    static func chosenByReturn(on device: SettingsDevice) -> NoteCoverSource {
+        device == .mac ? .files : .photos
+    }
+}
+
+extension PropertyAddRows {
+    /// What Return in the Mac's and the iPad's name field chooses before anything else: the icon or the cover whose name was
+    /// typed, while the note can still be given it. Nil leaves Return to the suggestion moved to or the name typed.
+    static func pageLookChoice(typed: String, pageLooks: [PageLookKind], on device: SettingsDevice) -> PropertyAddChoice? {
+        pageLooks.first { kind in kind.isNamed(typed) }.map { kind in PropertyAddChoice(kind, coverSource: .chosenByReturn(on: device)) }
     }
 }
 
@@ -105,11 +122,20 @@ struct PropertyKindChipLabel: View {
     var body: some View {
         Label(title, systemImage: systemImage)
             .font(.subheadline)
-            .padding(.horizontal, 12).frame(minHeight: 36)
+            .padding(.horizontal, Self.horizontalPadding).frame(minHeight: Self.height)
             .background(.quaternary, in: Capsule())
             .frame(minHeight: GraphiteChrome.minimumTarget)
             .contentShape(Rectangle())
     }
+
+    /// A finger's chip on a touch screen; on the Mac, as high as a control beside a field.
+    #if os(macOS)
+    static let height: CGFloat = 22
+    static let horizontalPadding: CGFloat = 9
+    #else
+    static let height: CGFloat = 36
+    static let horizontalPadding: CGFloat = 12
+    #endif
 }
 
 /// The icon's or the cover's chip after the other kinds: the icon opens its picker, the cover a menu of where its
@@ -130,8 +156,25 @@ struct PropertyAddPageLookChip: View {
             } label: {
                 PropertyKindChipLabel(title: kind.title, systemImage: kind.systemImage)
             }
-            .buttonStyle(.plain)
+            .plainMenuLabel()
             .accessibilityLabel("Add a Cover")
+        }
+    }
+}
+
+/// The icon and the cover under the Mac's and the iPad's Add Property field, as the phone's sheet lists them: those the
+/// note can still be given and whose names start with what is typed. The cover's chip opens Photos, Files and From Vault.
+struct PropertyAddPageLookChoices: View {
+    let kinds: [PageLookKind]
+    let choose: (PropertyAddChoice) -> Void
+
+    var body: some View {
+        if !kinds.isEmpty {
+            HStack(spacing: 6) {
+                ForEach(kinds) { kind in PropertyAddPageLookChip(kind: kind, choose: choose) }
+            }
+            .padding(.top, 6)
+            .help("Adds the note's icon or cover, drawn above its title")
         }
     }
 }

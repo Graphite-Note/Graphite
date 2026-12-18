@@ -5,8 +5,8 @@
  * Description: The properties of a note, shown above its text.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.16
- * Date: 14/12/2026
+ * Version: 0.17
+ * Date: 18/12/2026
  */
 
 import SwiftUI
@@ -136,12 +136,16 @@ struct PropertiesPanel: View {
     }
 
     private var addSheet: some View {
-        let written = editing.properties(parsedProperties: properties)
-        // The icon and the cover are kinds like the others where the note draws them (`pageLookActions`).
-        let pageLooks = pageLookActions == nil ? [] : PageLookKind.offered(for: written)
-        return PropertyAddSheet(writtenNames: written.map(\.key), pageLooks: pageLooks, suggestions: suggestions) { choice in
+        PropertyAddSheet(writtenNames: editing.properties(parsedProperties: properties).map(\.key), pageLooks: offeredPageLooks,
+                         suggestions: suggestions) { choice in
             chosenAddition = choice
         }
+    }
+
+    /// The icon and the cover Add Property offers, as kinds like the others, where the note draws them (`pageLookActions`)
+    /// and has none yet.
+    private var offeredPageLooks: [PageLookKind] {
+        pageLookActions == nil ? [] : PageLookKind.offered(for: editing.properties(parsedProperties: properties))
     }
 
     /// The name field under the properties, or on the phone the Add Property sheet, whose list stays above the keyboard.
@@ -296,18 +300,32 @@ struct PropertiesPanel: View {
         commit(updatedProperties)
     }
 
-    /// Return in the name field: the suggestion moved to, or the name typed; nothing typed leaves the name unwritten.
+    /// Return in the name field: the suggestion moved to, the icon or the cover named, or the name typed; nothing typed
+    /// leaves the name unwritten.
     private func submitNewPropertyName() {
         if let highlighted = nameSuggestions.highlighted { return addSuggestedProperty(highlighted) }
+        if let pageLook = PropertyAddRows.pageLookChoice(typed: newPropertyName, pageLooks: offeredPageLooks, on: SettingsDevice.current) {
+            return choosePageLookFromNameField(pageLook)
+        }
         if newPropertyName.trimmingCharacters(in: .whitespaces).isEmpty { return cancelAddingProperty() }
         // A typed name takes its type from the vault, as a chosen one does; a new name takes the kind chosen beside the field.
         if !isPhone, isNewPropertyName, newPropertyKind != .text { return addNewProperty(kind: newPropertyKind) }
         addPropertyOfTheVaultsType(named: newPropertyName)
     }
 
-    /// Whether the typed name is one neither the note nor the vault has (the Mac offers its kinds beside the field).
+    /// Whether the typed name is one neither the note nor the vault has (the Mac offers its kinds beside the field). The
+    /// icon's and the cover's names are not: their chips stand under the field.
     private var isNewPropertyName: Bool {
         PropertyAddRows.newName(typed: newPropertyName, vaultNames: nameSuggestions.suggestions.map(\.text), writtenNames: shownProperties.map(\.key)) != nil
+            && !offeredPageLooks.contains { kind in kind.isNamed(newPropertyName) }
+    }
+
+    /// The icon or the cover chosen under the Mac's and the iPad's name field: the field closes, with the empty frontmatter
+    /// Add Property made, and the picker writes the icon or the cover with a frontmatter of its own, as the phone's sheet does.
+    private func choosePageLookFromNameField(_ choice: PropertyAddChoice) {
+        nameSuggestions.clear()
+        cancelAddingProperty()
+        choosePageLook(choice)
     }
 
     /// Adds the typed name with `kind`, which the Add button beside the Mac's name field does.
@@ -340,35 +358,7 @@ struct PropertiesPanel: View {
 
     @ViewBuilder private var addPropertyControl: some View {
         if isAddingProperty {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 12) {
-                    Image(systemName: "plus").foregroundStyle(GraphiteChrome.explanatoryText).frame(width: PropertyRow.iconWidth)
-                    TextField("Property name", text: $newPropertyName)
-                        .focused($isNewPropertyNameFocused)
-                        .autocorrectionDisabled()
-                        #if canImport(UIKit)
-                        .textInputAutocapitalization(.never)
-                        #endif
-                        .propertySuggestionKeys(nameSuggestions, query: newPropertyName, choose: addSuggestedProperty)
-                        .onSubmit(submitNewPropertyName)
-                    if !isPhone, isNewPropertyName {
-                        PropertyNewNameKindMenu(kind: $newPropertyKind)
-                        Button("Add") { addNewProperty(kind: newPropertyKind) }
-                    }
-                    Button("Cancel", action: cancelAddingProperty).buttonStyle(.borderless)
-                }
-                PropertySuggestionList(state: nameSuggestions, query: newPropertyName, choose: addSuggestedProperty)
-                    .padding(.leading, PropertyRow.iconWidth + 12)
-            }
-            .padding(.top, 8)
-            .onAppear { isNewPropertyNameFocused = true }
-            .onChange(of: isNewPropertyNameFocused) { _, isFocused in nameFieldFocusChanged(isFocused: isFocused) }
-            .task(id: PropertyFieldQuery(text: newPropertyName, isFocused: isNewPropertyNameFocused)) {
-                let writtenNames = shownProperties.map(\.key)
-                await nameSuggestions.update(query: newPropertyName, isFocused: isNewPropertyNameFocused && suggestions != nil) {
-                    await suggestions?.names(newPropertyName, writtenNames) ?? []
-                }
-            }
+            newPropertyNameField
         } else {
             Button(action: beginAddingProperty) {
                 Label("Add Property", systemImage: "plus")
@@ -376,6 +366,47 @@ struct PropertiesPanel: View {
             }
             .buttonStyle(.plain)
             .padding(.top, 8)
+        }
+    }
+
+    /// The name field of the Mac and the iPad, with the vault's names, the kinds of a new name, and the icon and the cover
+    /// under it.
+    private var newPropertyNameField: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                Image(systemName: "plus").foregroundStyle(GraphiteChrome.explanatoryText).frame(width: PropertyRow.iconWidth)
+                TextField("Property name", text: $newPropertyName)
+                    .focused($isNewPropertyNameFocused)
+                    .autocorrectionDisabled()
+                    #if canImport(UIKit)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                    .propertySuggestionKeys(nameSuggestions, query: newPropertyName, choose: addSuggestedProperty)
+                    .onSubmit(submitNewPropertyName)
+                if !isPhone, isNewPropertyName {
+                    PropertyNewNameKindMenu(kind: $newPropertyKind)
+                    Button("Add") { addNewProperty(kind: newPropertyKind) }
+                }
+                Button("Cancel", action: cancelAddingProperty).buttonStyle(.borderless)
+            }
+            PropertySuggestionList(state: nameSuggestions, query: newPropertyName, choose: addSuggestedProperty)
+                .padding(.leading, PropertyRow.iconWidth + 12)
+            // The phone's sheet lists them as kinds; the iPhone had a Cover the Mac lacked (persona review, 2026-12-14).
+            PropertyAddPageLookChoices(kinds: offeredPageLooks.filter { kind in kind.isFound(by: newPropertyName) },
+                                       choose: choosePageLookFromNameField)
+                .padding(.leading, PropertyRow.iconWidth + 12)
+        }
+        .padding(.top, 8)
+        .onAppear { isNewPropertyNameFocused = true }
+        .onChange(of: isNewPropertyNameFocused) { _, isFocused in nameFieldFocusChanged(isFocused: isFocused) }
+        .task(id: PropertyFieldQuery(text: newPropertyName, isFocused: isNewPropertyNameFocused)) {
+            let writtenNames = shownProperties.map(\.key)
+            let pageLooks = offeredPageLooks
+            // The vault's `icon` and `banner` are the chips under the field, which write them as Graphite draws them.
+            await nameSuggestions.update(query: newPropertyName, isFocused: isNewPropertyNameFocused && suggestions != nil) {
+                let names = await suggestions?.names(newPropertyName, writtenNames) ?? []
+                return PropertyAddRows.vaultNames(names, pageLooks: pageLooks)
+            }
         }
     }
 }

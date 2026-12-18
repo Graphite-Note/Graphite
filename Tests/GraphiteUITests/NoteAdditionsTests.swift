@@ -5,10 +5,11 @@
  * Description: When the phone's Add Property under a note's title shows, which devices draw the cover and the icon
  *              above the title while editing, the icon and the cover as kinds of Add Property, how a date chip shows and
  *              stores a date, a rename in the Properties panel's own list, and the values the panel shows while read-only.
+ *              Return on the icon's or the cover's name in the Mac's and the iPad's Add Property field.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 14/12/2026
+ * Version: 0.4
+ * Date: 18/12/2026
  */
 
 import XCTest
@@ -70,6 +71,18 @@ final class NoteAdditionsTests: XCTestCase {
                        .property(PropertyAddition(name: "due", kind: nil)))
         XCTAssertEqual(PropertyAddRows.submittedChoice(typed: "icon", writtenNames: [], pageLooks: []),
                        .property(PropertyAddition(name: "icon", kind: nil)), "where the note does not draw an icon it is a text property")
+    }
+
+    /// The Mac's and the iPad's name field: Return on the cover's name opens the Mac's files, Photos on the iPad; another
+    /// name is left to the field's own Return.
+    func testReturnInTheMacsAndTheIPadsFieldOnTheIconsOrTheCoversNameChoosesThem() {
+        let both: [PageLookKind] = [.icon, .cover]
+        XCTAssertEqual(PropertyAddRows.pageLookChoice(typed: "Cover", pageLooks: both, on: .mac), .cover(.files))
+        XCTAssertEqual(PropertyAddRows.pageLookChoice(typed: "banner", pageLooks: both, on: .pad), .cover(.photos))
+        XCTAssertEqual(PropertyAddRows.pageLookChoice(typed: "emoji", pageLooks: both, on: .mac), .icon)
+        XCTAssertNil(PropertyAddRows.pageLookChoice(typed: "cov", pageLooks: both, on: .mac), "a part of a name adds nothing on Return")
+        XCTAssertNil(PropertyAddRows.pageLookChoice(typed: "cover", pageLooks: [.icon], on: .mac), "a note with a cover is not given another")
+        XCTAssertEqual(PropertyAddRows.submittedChoice(typed: "cover", writtenNames: [], pageLooks: both), .cover(.photos), "the phone's sheet is unchanged")
     }
 
     func testTheVaultsIconAndCoverNamesAreListedAsTheIconAndTheCover() {
