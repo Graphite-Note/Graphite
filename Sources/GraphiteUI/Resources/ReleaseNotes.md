@@ -2,6 +2,17 @@
 
 ## 1.0.3
 
+### 2026-12-18 23:49
+
+- Added [iPad]: The round Graphite button at the end of the floating Pencil palette offers Use Fixed Bar, which shows Graphite's own tool bar above the page in place of the palette.
+- Added [Mac, iPad]: Add Property offers a note's icon and cover while the note has neither, as on the iPhone.
+- Fixed [iPad]: A window that reopens its vault at launch goes straight to its tabs, without showing Choose a Vault or an empty tab first.
+- Fixed: A long press or right-click on a video in a note shows its own commands again (Play, Open in Full Screen, Download), and Play starts a clip that has finished.
+- Fixed [iPad, iPhone]: Save All Images to Photos files a picture that records no date, as a drawing or a screenshot, under its file's date instead of the moment of saving, and a photo keeps the date and place it records.
+- Fixed [iPhone]: A note made from a template opens at its top every time, instead of scrolling down to the cursor.
+- Fixed [iPhone, iPad]: Presenting a long note keeps it readable: a slide taller than the screen is shown at full size a part at a time, and an upright screen showing the slide alone is filled.
+- Changed [iPad, iPhone]: A warning gives a light haptic tap as it appears, and notices slide in from the top of the window.
+
 ### 2026-12-18 11:35
 
 - Added [iPad, iPhone]: Save All Images to Photos, in a note's More › File menu, adds every picture the note embeds to your photo library, each once and with its own name.
