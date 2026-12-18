@@ -1,9 +1,11 @@
 import XCTest
+import os
 import GraphiteTestSupport
 @testable import GraphiteApple
 
 /// The freeze recorder on the test's own main run loop: a main thread held for 400 ms leaves a
-/// `hang` line with where it waited, its minute is counted, and a mark lists the pass.
+/// `hang` line with where it waited, its minute is counted, and a mark lists the pass; a hang past
+/// 3 s is written while it lasts; time the process did not run is left out.
 final class ResponsivenessRecorderTests: XCTestCase {
     func testAHeldMainThreadLeavesAHangLineWithWhereItWaitedAndAMarkListsIt() throws {
         let folder = try TemporaryVault.make(prefix: "ResponsivenessRecorder", for: self).root.appendingPathComponent("Responsiveness")
@@ -48,6 +50,90 @@ final class ResponsivenessRecorderTests: XCTestCase {
         XCTAssertTrue(recentPasses.contains { pass in (pass["milliseconds"] as? Int ?? 0) >= 390 }, "\(recentPasses)")
     }
 
+    func testAHangStillGoingAfterThreeSecondsIsWrittenWhileItLastsAndAgainWhenItEnds() throws {
+        let folder = try TemporaryVault.make(prefix: "ResponsivenessRecorder", for: self).root.appendingPathComponent("Responsiveness")
+        // A test clock four times as fast as real time: the hang passes 3 s in about 0.75 s.
+        let recorder = ResponsivenessRecorder(clock: .fasterThanRealTime(by: 4), startsUnderDebugger: true)
+        recorder.start(folder: folder)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        // The main thread waits until the ongoing line is on disk, at most 10 s.
+        let release = DispatchSemaphore(value: 0)
+        let ongoingLineWritten = OSAllocatedUnfairLock(initialState: false)
+        DispatchQueue.main.async { release.wait() }
+        Self.checkEvery10Milliseconds(until: Date().addingTimeInterval(10), { Self.fileText(in: folder).contains("\"isOngoing\":true") }) { found in
+            ongoingLineWritten.withLock { written in written = found }
+            // Another second on the test clock before the hang ends.
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.25) { release.signal() }
+        }
+        // Returns once the held block is done; the pass ends when the loop next goes to sleep.
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        recorder.stop()
+        recorder.waitForPendingWork()
+
+        XCTAssertTrue(ongoingLineWritten.withLock { written in written }, "Written while the main thread was still held.")
+        let lines = try recordedLines(in: folder)
+        let hangs = lines.filter { line in line["type"] as? String == "hang" && (line["milliseconds"] as? Int ?? 0) >= 3_000 }
+        XCTAssertEqual(hangs.count, 2, "The ongoing line, then the line of the ended hang: \(lines)")
+        let ongoing = try XCTUnwrap(hangs.first)
+        let ended = try XCTUnwrap(hangs.last)
+        XCTAssertEqual(ongoing["isOngoing"] as? Bool, true)
+        XCTAssertNil(ongoing["mode"], "The mode is known when the pass ends.")
+        XCTAssertGreaterThanOrEqual(ongoing["sampleCount"] as? Int ?? 0, 10)
+        XCTAssertNotNil(ongoing["stacks"] as? [[String: Any]])
+        XCTAssertNotNil(ongoing["otherThreads"] as? [[String: Any]], "Every thread, as the main thread waited.")
+        XCTAssertEqual(ended["isOngoing"] as? Bool, false)
+        XCTAssertNotNil(ended["mode"] as? String)
+        XCTAssertGreaterThan(ended["milliseconds"] as? Int ?? 0, (ongoing["milliseconds"] as? Int ?? 0) + 500, "The ended line has the whole length.")
+        let timestamps = ISO8601DateFormatter()
+        timestamps.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let ongoingStart = try XCTUnwrap(timestamps.date(from: ongoing["date"] as? String ?? ""))
+        let endedStart = try XCTUnwrap(timestamps.date(from: ended["date"] as? String ?? ""))
+        XCTAssertEqual(ongoingStart.timeIntervalSince(endedStart), 0, accuracy: 0.3, "Both lines give the hang's start.")
+    }
+
+    func testTimeTheProcessDidNotRunIsNotTakenForAFreeze() throws {
+        let folder = try TemporaryVault.make(prefix: "ResponsivenessRecorder", for: self).root.appendingPathComponent("Responsiveness")
+        // The test moves this clock 30 s ahead at once, as the uptime moves for a process suspended 30 s.
+        let suspendedSeconds = OSAllocatedUnfairLock(initialState: 0.0)
+        let clock = ResponsivenessClock(monotonicSeconds: { ProcessInfo.processInfo.systemUptime + suspendedSeconds.withLock { seconds in seconds } },
+                                        date: { Date().addingTimeInterval(suspendedSeconds.withLock { seconds in seconds }) })
+        let recorder = ResponsivenessRecorder(clock: clock, startsUnderDebugger: true)
+        recorder.start(folder: folder)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        // Suspended in the middle of a 400 ms pass: the watch sees it before the pass ends.
+        holdMainThread(runningSeconds: 0.2, suspendedSeconds: suspendedSeconds, thenRunningSeconds: 0.2)
+        // Suspended at the end of a 400 ms pass: the pass may end before the watch runs again.
+        holdMainThread(runningSeconds: 0.4, suspendedSeconds: suspendedSeconds, thenRunningSeconds: 0)
+        recorder.stop()
+        recorder.waitForPendingWork()
+
+        let lines = try recordedLines(in: folder)
+        let hangs = lines.filter { line in line["type"] as? String == "hang" }
+        XCTAssertFalse(hangs.contains { hang in hang["isOngoing"] as? Bool == true }, "No ongoing line for 30 s not run: \(hangs)")
+        XCTAssertFalse(hangs.contains { hang in (hang["milliseconds"] as? Int ?? 0) >= 10_000 }, "\(hangs)")
+        XCTAssertEqual(hangs.filter { hang in (350...2_000).contains(hang["milliseconds"] as? Int ?? 0) }.count, 2,
+                       "Each pass written with the time it ran: \(hangs)")
+        XCTAssertTrue(hangs.allSatisfy { hang in (hang["watchLateSeconds"] as? Double ?? 0) >= 29 }, "\(hangs)")
+        let minutes = lines.filter { line in line["type"] as? String == "minute" }
+        XCTAssertFalse(minutes.contains { minute in (minute["longestMilliseconds"] as? Int ?? 0) >= 10_000 }, "\(minutes)")
+    }
+
+    /// Holds the main thread on a semaphore, moving the test clock 30 s ahead after `runningSeconds`.
+    private func holdMainThread(runningSeconds: Double, suspendedSeconds: OSAllocatedUnfairLock<Double>, thenRunningSeconds: Double) {
+        let release = DispatchSemaphore(value: 0)
+        DispatchQueue.main.async { release.wait() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + runningSeconds) {
+            suspendedSeconds.withLock { seconds in seconds += 30 }
+            guard thenRunningSeconds > 0 else {
+                release.signal()
+                return
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + thenRunningSeconds) { release.signal() }
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(runningSeconds + thenRunningSeconds + 0.4))
+    }
+
     func testAStoppedRecorderWritesNothing() throws {
         let folder = try TemporaryVault.make(prefix: "ResponsivenessRecorder", for: self).root.appendingPathComponent("Responsiveness")
         let recorder = ResponsivenessRecorder()
@@ -58,6 +144,22 @@ final class ResponsivenessRecorderTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
     }
 
+    /// Off the main thread, checks `condition` every 10 ms until it holds or `deadline`, then calls `done`.
+    private static func checkEvery10Milliseconds(until deadline: Date, _ condition: @escaping @Sendable () -> Bool,
+                                                 done: @escaping @Sendable (Bool) -> Void) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.01) {
+            if condition() { return done(true) }
+            guard Date() < deadline else { return done(false) }
+            checkEvery10Milliseconds(until: deadline, condition, done: done)
+        }
+    }
+
+    private static func fileText(in folder: URL) -> String {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { file in file.pathExtension == "jsonl" }
+            .compactMap { file in try? String(contentsOf: file, encoding: .utf8) }.joined()
+    }
+
     private func recordedLines(in folder: URL) throws -> [[String: Any]] {
         let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
             .filter { file in file.pathExtension == "jsonl" }.sorted { leftFile, rightFile in leftFile.path < rightFile.path }
@@ -66,5 +168,15 @@ final class ResponsivenessRecorderTests: XCTestCase {
                 try XCTUnwrap(JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
             }
         }
+    }
+}
+
+private extension ResponsivenessClock {
+    /// Both clocks run `factor` times as fast as real time from the moment it is made.
+    static func fasterThanRealTime(by factor: Double) -> ResponsivenessClock {
+        let originUptime = ProcessInfo.processInfo.systemUptime
+        let originDate = Date()
+        return ResponsivenessClock(monotonicSeconds: { originUptime + (ProcessInfo.processInfo.systemUptime - originUptime) * factor },
+                                   date: { originDate.addingTimeInterval(Date().timeIntervalSince(originDate) * factor) })
     }
 }

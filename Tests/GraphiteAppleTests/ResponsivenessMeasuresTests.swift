@@ -2,8 +2,8 @@ import XCTest
 import GraphiteTestSupport
 @testable import GraphiteApple
 
-/// What the freeze recorder counts: the ranges of a main run loop pass, a minute's counts, the
-/// stacks of a freeze grouped with their counts, and the files it keeps.
+/// What the freeze recorder counts: the ranges of a main run loop pass, the time the process did
+/// not run, a minute's counts, the stacks of a freeze grouped with their counts, and the files it keeps.
 final class ResponsivenessMeasuresTests: XCTestCase {
     private func makeFolder() throws -> URL {
         try TemporaryVault.make(prefix: "ResponsivenessMeasures", for: self).root
@@ -23,6 +23,30 @@ final class ResponsivenessMeasuresTests: XCTestCase {
         XCTAssertEqual(RunLoopPassRange(seconds: 1), .overOneSecond)
         XCTAssertEqual(RunLoopPassRange(seconds: 3_600), .overOneSecond)
         XCTAssertEqual(RunLoopPassRange.allCases.map(\.recordName), ["50-100ms", "100-250ms", "250-500ms", "500-1000ms", "over1s"])
+    }
+
+    func testTimeTheProcessDidNotRunIsLeftOutOfAPassAndForgottenOnceOver() {
+        var pauses = ProcessPauses()
+        pauses.add(fromUptime: 10, toUptime: 40)
+        pauses.add(fromUptime: 50, toUptime: 50)
+        pauses.add(fromUptime: 60, toUptime: 61)
+        XCTAssertEqual(pauses.pauses, [10...40, 60...61], "An empty pause is not kept.")
+        XCTAssertEqual(pauses.seconds(fromUptime: 9.7, toUptime: 40.3), 30, accuracy: 1e-9, "A pass across the whole pause.")
+        XCTAssertEqual(pauses.seconds(fromUptime: 39, toUptime: 60.5), 1.5, accuracy: 1e-9, "Only the parts inside the pass.")
+        XCTAssertEqual(pauses.seconds(fromUptime: 41, toUptime: 59), 0, "A pass between pauses.")
+
+        var pass = RunLoopPass(serial: 1, startUptime: 9.7, endUptime: 40.3, mode: "kCFRunLoopDefaultMode",
+                               endDate: Date(timeIntervalSince1970: 1_000))
+        pass.notRunningSeconds = pauses.seconds(fromUptime: pass.startUptime, toUptime: pass.endUptime)
+        XCTAssertEqual(pass.seconds, 0.6, accuracy: 1e-9, "The pass ran 0.6 s.")
+        XCTAssertEqual(pass.startDate.timeIntervalSince1970, 1_000 - 30.6, accuracy: 1e-6, "It began 30.6 s before its end.")
+        XCTAssertEqual(RunLoopPassRange(seconds: pass.seconds), .from500To1000Milliseconds)
+
+        pauses.forget(endingBefore: 40)
+        XCTAssertEqual(pauses.pauses, [60...61])
+        for start in 0..<(ProcessPauses.maximumKept + 5) { pauses.add(fromUptime: Double(100 + start), toUptime: Double(100 + start) + 0.5) }
+        XCTAssertEqual(pauses.pauses.count, ProcessPauses.maximumKept, "The oldest go first.")
+        XCTAssertEqual(pauses.pauses.last, Double(100 + ProcessPauses.maximumKept + 4)...Double(100 + ProcessPauses.maximumKept + 4) + 0.5)
     }
 
     func testAMinuteCountsItsPassesByRangeModeAndFileAndWritesOneLine() throws {

@@ -6,8 +6,8 @@
  *              counts them in each minute, and the main thread's stacks sampled during a freeze.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 15/12/2026
+ * Version: 0.2
+ * Date: 18/12/2026
  */
 
 import Foundation
@@ -26,9 +26,39 @@ struct RunLoopPass: Equatable, Sendable {
     let mode: String
     /// The wall-clock time the pass ended.
     let endDate: Date
+    /// The part of the pass the process did not run (`ProcessPauses`), left out of `seconds`.
+    var notRunningSeconds: Double = 0
 
-    var seconds: Double { endUptime - startUptime }
-    var startDate: Date { endDate.addingTimeInterval(-seconds) }
+    /// How long the pass ran: from its start to its end, less the time the process did not run.
+    var seconds: Double { max(0, endUptime - startUptime - notRunningSeconds) }
+    var startDate: Date { endDate.addingTimeInterval(-(endUptime - startUptime)) }
+}
+
+/// The times the process did not run (suspended in the background, stopped, napping), seen as
+/// the recorder's watch coming a second or more late, so that a pass across one is not taken for
+/// a freeze. Uptimes in seconds.
+struct ProcessPauses: Equatable {
+    static let maximumKept = 64
+
+    private(set) var pauses: [ClosedRange<Double>] = []
+
+    mutating func add(fromUptime startUptime: Double, toUptime endUptime: Double) {
+        guard endUptime > startUptime else { return }
+        pauses.append(startUptime...endUptime)
+        if pauses.count > Self.maximumKept { pauses.removeFirst(pauses.count - Self.maximumKept) }
+    }
+
+    /// How much of the time from `startUptime` to `endUptime` the process did not run.
+    func seconds(fromUptime startUptime: Double, toUptime endUptime: Double) -> Double {
+        pauses.reduce(0) { total, pause in
+            total + max(0, min(pause.upperBound, endUptime) - max(pause.lowerBound, startUptime))
+        }
+    }
+
+    /// Forgets the pauses over by `uptime`: no pass that starts later can contain them.
+    mutating func forget(endingBefore uptime: Double) {
+        pauses.removeAll { pause in pause.upperBound <= uptime }
+    }
 }
 
 /// The ranges in which the recorder counts passes. A pass under 50 ms is not counted: at 60
@@ -127,8 +157,8 @@ struct HangSamples {
     var otherThreads: [ThreadSnapshot]?
     /// Whether the part written while the pass was still going on has been written.
     var hasWrittenOngoingLine = false
-    /// The longest the watch came late during the pass, in seconds: the process may not have
-    /// run then (suspended, App Nap) or the watch's thread was starved.
+    /// The longest the watch came late during the pass, in seconds: the process did not run then
+    /// (suspended, App Nap) or the watch's thread was starved.
     var latestWatchDelaySeconds: Double = 0
 
     init(serial: UInt64, startUptime: Double, startProcessorMicroseconds: UInt64?) {

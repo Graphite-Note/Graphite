@@ -6,8 +6,8 @@
  *              stop), as typed values encoded to JSON.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 15/12/2026
+ * Version: 0.2
+ * Date: 18/12/2026
  */
 
 import Foundation
@@ -86,10 +86,12 @@ struct ResponsivenessHangLine: Encodable {
     let type = "hang"
     let date: String
     let milliseconds: Int
-    /// Written while the pass still went on, after 3 seconds; a later line gives its length.
+    /// Written while the pass still went on, after it ran 3 seconds; the line written when it
+    /// ends (`isOngoing` false, the same `date`) gives its length.
     let isOngoing: Bool
     let mode: String?
-    /// How late the watch came, when half a second or more: the process may not have run.
+    /// How late the watch came, when half a second or more: the process may not have run; from a
+    /// second on it did not, and that time is left out of `milliseconds`.
     let watchLateSeconds: Double?
     let conditions: ProcessConditions
     let context: ResponsivenessContext

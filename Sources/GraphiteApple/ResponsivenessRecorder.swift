@@ -6,24 +6,26 @@
  *              was, on the devices where the developer turned it on.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 15/12/2026
+ * Version: 0.2
+ * Date: 18/12/2026
  */
 
 import Foundation
 import os
 import GraphiteCore
 
-/// The clocks the recorder reads: a monotonic clock for lengths, which does not jump when the
-/// time is set (`ApplicationClock`), and the wall clock for the dates written (`WallClock`).
+/// The clocks the recorder reads: for lengths, the uptime clock, which does not jump when the
+/// time is set and stops while the device sleeps (`SuspendingClock`, `mach_absolute_time`), so a
+/// pass across the Mac's sleep is not counted with the sleep; the wall clock for the dates written
+/// (`WallClock`).
 struct ResponsivenessClock: Sendable {
     let monotonicSeconds: @Sendable () -> Double
     let date: @Sendable () -> Date
 
     static let live: ResponsivenessClock = {
-        let monotonicClock = LiveApplicationClock()
+        let origin = SuspendingClock.now
         return ResponsivenessClock(monotonicSeconds: {
-            let components = monotonicClock.now.components
+            let components = origin.duration(to: SuspendingClock.now).components
             return Double(components.seconds) + Double(components.attoseconds) / 1e18
         }, date: WallClock.currentDate)
     }()
@@ -42,8 +44,10 @@ struct ResponsivenessClock: Sendable {
 /// one still going after 3 seconds is written once while it goes on. `mark(note:)` writes the
 /// passes of the last 30 seconds, for slowness the run loop does not show.
 ///
-/// The watch coming late by 5 seconds or more means the process did not run (suspended in the
-/// background): that pass is not a freeze and is dropped.
+/// Time the process did not run is not a freeze. Lengths are on the uptime clock, which stops
+/// while the device sleeps. The watch, or any work on its queue, starting a second or more after
+/// the queue last ran means the process did not run in between (suspended in the background,
+/// stopped, App Nap): that time is kept (`ProcessPauses`) and left out of the pass under way.
 public final class ResponsivenessRecorder: @unchecked Sendable {
     // Unchecked: `passState` is behind its lock; `runLoopObservers` is used on the main thread
     // only; the main thread's port and stack are set on the main thread before the first timer
@@ -56,7 +60,7 @@ public final class ResponsivenessRecorder: @unchecked Sendable {
     static let hangSeconds = 0.25
     static let ongoingHangSeconds = 3.0
     static let lateWatchSeconds = 0.5
-    static let processDidNotRunSeconds = 5.0
+    static let processDidNotRunSeconds = 1.0
     static let maximumSamplesPerHang = 500
     static let keptStacksPerHang = 20
     static let maximumFramesPerSample = 96
@@ -79,7 +83,9 @@ public final class ResponsivenessRecorder: @unchecked Sendable {
     private var mainStack: ThreadStackBounds?
     private var timer: DispatchSourceTimer?
     private var log: ResponsivenessLog?
+    /// When work on the watch queue last started, on the uptime clock.
     private var lastWatchUptime: Double = 0
+    private var pauses = ProcessPauses()
     private var lastConditionsUptime: Double = 0
     private var samples: HangSamples?
     private var minute: ResponsivenessMinute?
@@ -158,6 +164,7 @@ public final class ResponsivenessRecorder: @unchecked Sendable {
             log = nil
             samples = nil
             recentPasses = []
+            pauses = ProcessPauses()
         }
     }
 
@@ -205,12 +212,15 @@ public final class ResponsivenessRecorder: @unchecked Sendable {
 
     // MARK: On the watch queue
 
-    private func passFinished(_ pass: RunLoopPass) {
+    private func passFinished(_ finishedPass: RunLoopPass) {
+        let queueLateSeconds = noteWatchQueueRuns(now: clock.monotonicSeconds())
+        var pass = finishedPass
+        pass.notRunningSeconds = pauses.seconds(fromUptime: pass.startUptime, toUptime: pass.endUptime)
+        pauses.forget(endingBefore: pass.endUptime)
         let passSamples = samples?.serial == pass.serial ? samples : nil
         if passSamples != nil { samples = nil }
-        let watchDelay = max(passSamples?.latestWatchDelaySeconds ?? 0,
-                             clock.monotonicSeconds() - lastWatchUptime - Self.watchIntervalSeconds)
-        guard let log, watchDelay < Self.processDidNotRunSeconds else { return }
+        let watchDelay = max(passSamples?.latestWatchDelaySeconds ?? 0, queueLateSeconds, pass.notRunningSeconds)
+        guard let log, pass.seconds >= RunLoopPassRange.shortestCountedSeconds else { return }
         writeMinute(endingBefore: pass.endDate)
         if minute == nil { minute = ResponsivenessMinute(minuteNumber: ResponsivenessMinute.minuteNumber(of: pass.endDate)) }
         minute?.add(pass, document: DiagnosticContext.value(for: DiagnosticContext.shownFileKey))
@@ -227,16 +237,27 @@ public final class ResponsivenessRecorder: @unchecked Sendable {
 
     private func watch() {
         let now = clock.monotonicSeconds()
-        let watchDelay = now - lastWatchUptime - Self.watchIntervalSeconds
-        lastWatchUptime = now
+        let watchDelay = noteWatchQueueRuns(now: now)
         writeMinute(endingBefore: clock.date())
         writeConditionsIfDue(now: now)
         let busy = passState.withLock { state in state.busySinceUptime.map { uptime in (since: uptime, serial: state.serial) } }
-        guard let busy, now - busy.since >= RunLoopPassRange.shortestCountedSeconds else { return }
-        sampleMainThread(serial: busy.serial, busySinceUptime: busy.since, now: now, watchDelaySeconds: watchDelay)
+        guard let busy else { return }
+        let runningSeconds = now - busy.since - pauses.seconds(fromUptime: busy.since, toUptime: now)
+        guard runningSeconds >= RunLoopPassRange.shortestCountedSeconds else { return }
+        sampleMainThread(serial: busy.serial, busySinceUptime: busy.since, runningSeconds: runningSeconds, watchDelaySeconds: watchDelay)
     }
 
-    private func sampleMainThread(serial: UInt64, busySinceUptime: Double, now: Double, watchDelaySeconds: Double) {
+    /// How late work on the watch queue starts, against when the last work on it started and the
+    /// watch's interval; a second or more late, the process did not run meanwhile, and that time is
+    /// kept. Measured from starts, not ends: a suspension during the work itself is caught too.
+    private func noteWatchQueueRuns(now: Double) -> Double {
+        let lateSeconds = max(0, now - lastWatchUptime - Self.watchIntervalSeconds)
+        lastWatchUptime = now
+        if lateSeconds >= Self.processDidNotRunSeconds { pauses.add(fromUptime: now - lateSeconds, toUptime: now) }
+        return lateSeconds
+    }
+
+    private func sampleMainThread(serial: UInt64, busySinceUptime: Double, runningSeconds: Double, watchDelaySeconds: Double) {
         #if canImport(Darwin)
         let activity = ThreadActivity(of: mainThreadPort)
         var current: HangSamples
@@ -250,18 +271,20 @@ public final class ResponsivenessRecorder: @unchecked Sendable {
             let stack = mainStackReader.returnAddresses(of: mainThreadPort, stack: mainStack)
             current.add(stack: stack, runState: activity?.runState.rawValue ?? ThreadActivity.RunState.unknown.rawValue)
         }
-        let busySeconds = now - busySinceUptime
-        if busySeconds >= Self.hangSeconds, current.otherThreads == nil, activity?.runState != .running {
+        if runningSeconds >= Self.hangSeconds, current.otherThreads == nil, activity?.runState != .running {
             current.otherThreads = otherThreadStacks()
         }
-        let writesOngoingLine = busySeconds >= Self.ongoingHangSeconds && !current.hasWrittenOngoingLine
+        let writesOngoingLine = runningSeconds >= Self.ongoingHangSeconds && !current.hasWrittenOngoingLine
         if writesOngoingLine { current.hasWrittenOngoingLine = true }
         samples = current
         guard writesOngoingLine, let log else { return }
         let date = clock.date()
+        let elapsedSeconds = clock.monotonicSeconds() - busySinceUptime
+        let watchLateSeconds = current.latestWatchDelaySeconds
         log.append(ResponsivenessLines.hang(
-            startDate: date.addingTimeInterval(-busySeconds), milliseconds: busySeconds * 1_000, mode: nil, isOngoing: true,
-            watchLateSeconds: nil, samples: sampleFields(current, includesStacks: !log.isDayFull(date)), conditions: .current()), date: date)
+            startDate: date.addingTimeInterval(-elapsedSeconds), milliseconds: runningSeconds * 1_000, mode: nil, isOngoing: true,
+            watchLateSeconds: watchLateSeconds >= Self.lateWatchSeconds ? watchLateSeconds : nil,
+            samples: sampleFields(current, includesStacks: !log.isDayFull(date)), conditions: .current()), date: date)
         #endif
     }
 
