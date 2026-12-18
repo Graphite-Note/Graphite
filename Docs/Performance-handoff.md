@@ -40,3 +40,9 @@ Section 11 review, by question number
 - 10–12, 16–18, 21, 34 and 36 are untouched.
 
 Before release, verify rapid note switching, filter toggles, switching vaults, and late completions in the running app on Mac and iPad. Check responsive drawing and memory on a physical iPad. The command-line benchmark cannot validate those behaviors.
+
+## Final verification on 2026-12-18
+
+An isolated Release build with the repository's Core, Index and benchmark sources and local dependencies passed all 28 selected XCTest cases (22 Core and 6 Index). These include LocalGraphTests, LinkGraphTests, GraphFilterOperatorsTests, VaultComparisonKeyTests, VaultTagsAndPropertiesTests, VaultGraphTests and GraphLinkResolverTests. The comparison loops exercised 608 combinations of graph inputs. SwiftUI source parsing and the repository size report passed. GraphiteUI was not built or run.
+
+The end-to-end synthetic index benchmark built 100,000 records and a graph of 100,001 nodes and 199,999 links. The median of five neighborhood computations on that graph fell from 734.54 ms to 25.48 ms with identical ordered outputs. The initial full graph read still took 3.38 seconds. These figures describe the local computation on this Mac, not total panel opening time.
