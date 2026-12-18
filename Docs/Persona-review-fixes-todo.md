@@ -215,7 +215,17 @@ Issue: [#401](https://github.com/Graphite-Note/Graphite/issues/401)
 
 - [ ] A two-word title confirmed with Return on a real iPhone keeps both words (section 7), with the keyboard's own
   corrections and predictions on, as the simulator's differ.
-- [ ] A note made from a template always opens at its top (section 13). After the fix it opened scrolled once in ten
+- [x] A note made from a template always opens at its top (section 13). After the fix it opened scrolled once in ten
   runs on the iPhone 17 Pro simulator, the first run of a newly installed build, and not in the nine others, cold starts
   and new installs among them. What scrolled it that once is not known: UIKit's own scroll to the cursor as the note
-  takes the keyboard is the likeliest, and has to be caught in the act before it is changed.
+  takes the keyboard is the likeliest, and has to be caught in the act before it is changed. Done 2026-12-18: caught in
+  the act, it was not UIKit but the editor itself. After filling the empty note it showed the note's top, then kept the
+  cursor in sight (`keepSelectionVisible`) while the new note's blocks were still laid out from estimates. For the
+  first Properties of a text size since launch, the estimate comes from their seven source lines, so the cursor, at the
+  start of the text, seemed to sit at 424 pt, below the 374 pt left above the keyboard, instead of at 212 pt. The view
+  scrolled to it, and a restyle then kept that place. Text that fills an empty note now shows the note's top and
+  leaves the cursor where it is (`NativeMarkdownEditor`, `returnToScrollPlace`). Tested by
+  `NoteFromTemplateOpensAtTopHostedTests` (hosted, iPhone 17 Pro simulator, iOS 27.2): the Recipe template made into a
+  note 30 times, at each text size from 16 to 30 twice. Without the fix, 14 of the 15 first openings at a size came
+  scrolled and none of the later 15. With it, three runs passed all 30. Checked in the iPhone 17 Pro simulator with a
+  small made-up vault, through Find Note › New from Template after fresh launches, at the default size and at 22.

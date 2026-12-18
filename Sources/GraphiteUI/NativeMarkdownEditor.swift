@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.91
- * Date: 11/12/2026
+ * Version: 0.92
+ * Date: 18/12/2026
  */
 
 import SwiftUI
@@ -859,15 +859,19 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             session.markInsertionApplied(insertion)
         }
 
-        /// After an insertion, the place the view had, or the note's top when the insertion filled the empty note.
+        /// After an insertion, the place the view had, with the cursor kept in sight. Text that filled the empty note shows
+        /// the note's top, and the cursor, at the start of the text (`TemplateInsertion.placingCursorAtTextStart`), is not
+        /// followed: the inserted blocks are laid out from estimates until their views are measured, and Properties of a
+        /// text size not measured yet, estimated from their source lines, put the cursor below the screen, so a note made
+        /// from a template opened scrolled past its title (#401).
         private func returnToScrollPlace(_ contentOffset: CGPoint, afterFillingEmptyNote fillsEmptyNote: Bool, in textView: UITextView) {
             textView.layoutIfNeeded()
-            if fillsEmptyNote {
+            guard !fillsEmptyNote else {
                 showsTopWhenOnScreen = textView.window == nil
                 scrollToNoteTop(of: textView)
-            } else {
-                textView.setContentOffset(contentOffset, animated: false)
+                return
             }
+            textView.setContentOffset(contentOffset, animated: false)
             keepSelectionVisible(in: textView)
         }
 

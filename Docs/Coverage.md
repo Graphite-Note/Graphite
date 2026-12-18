@@ -453,6 +453,22 @@ The embed's poster has Play in the middle and a bar: the name, the state, Downlo
   squeeze), the width popover closing on release (synthesized touches do not move a SwiftUI slider), the freeze reported
   after a size change (not reproduced), and a dropped section checked on a device.
 
+## Persona review fixes, Later: 2026-12-18
+
+[Persona-review-fixes-todo.md](Persona-review-fixes-todo.md) section 14 (issue #401). A note made from a template opens
+at its top every time: text that fills an empty note shows the note's top and leaves the cursor at the start of the
+text instead of scrolling to it while the new blocks are still estimated (`NativeMarkdownEditor`, `returnToScrollPlace`).
+
+- **Hosted test on an iPhone 17 Pro simulator (iOS 27.2):** `NoteFromTemplateOpensAtTopHostedTests` (30 notes made
+  from the Recipe template, each text size from 16 to 30 twice). Without the fix, 14 of the 15 first openings at a size
+  came scrolled. With it, three runs passed. `TemplateLibraryHostedTests` passed. In `EditingContinuityTests`, the 23
+  other tests passed. `testLongNoteRestyleCostWithAndWithoutATheme`, a timing test of keystrokes that this change does
+  not reach, measured 26 ms against its 16.7 ms limit while the machine's load average was above 150, also without
+  a theme.
+- **Checked in the simulator:** Find Note › New from Template on an iPhone 17 Pro with a small made-up vault, after
+  fresh launches, at the default text size and at 22.
+- **Not established:** a real iPhone, and the other item of section 14 (a two-word title on a real iPhone's keyboard).
+
 ## Persona review fixes, second review: 2026-12-11
 
 [Persona-review-fixes-todo.md](Persona-review-fixes-todo.md) sections 7 to 13 (issues #391 to #397). A new note's title kept whole on Return (`InlineTitleEditor` types without corrections), a finger drawing by default on the iPhone (`SettingsDevice.drawsWithFingerByDefault`), the iPhone Links panel's tabs by title alone when they do not fit (`NoteLinksInspectorPhone`), the accessibility text sizes in the file list (`FileTreeRowLabel.rowAlignment(at:)`, `rowVerticalPadding(at:)`), a base's gallery (`BaseCardGridMetrics`) and the iPad's tab bar (`TabBar`, `TabBarDocumentControls`), the vault's name in the iPad sidebar (`PhoneVaultTitleButton.maximumNameWidthInPadSidebar(barWidth:)`), search snippets as text on the iPhone and the iPad (`ReadableExcerpt`), and a note made from a template opening at its top (`NativeMarkdownEditor` for text that fills an empty note, `TemplateInsertion.placingCursorAtTextStart`).
