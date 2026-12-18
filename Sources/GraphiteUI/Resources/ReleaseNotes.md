@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-18 11:35
+
+- Added [iPad, iPhone]: Save All Images to Photos, in a note's More › File menu, adds every picture the note embeds to your photo library, each once and with its own name.
+- Fixed: A notice of three or four lines no longer runs onto the lower edge of its banner.
+
 ### 2026-12-17 23:13
 
 - Fixed [iPad]: Undo after erasing part of monoline ink with the pixel eraser on a PDF page no longer says the ink changed in a way it does not know, also after switching tabs or scrolling away.
