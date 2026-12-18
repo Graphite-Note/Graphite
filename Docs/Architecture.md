@@ -695,3 +695,7 @@ Benchmark 10k and 100k Markdown files; 100k mixed file inventory; huge flat fold
 ## Standards references
 
 [PDFKit overlays](https://developer.apple.com/videos/play/wwdc2022/10089/), [PNG specification](https://www.w3.org/TR/png/), [Obsidian attachments](https://help.obsidian.md/attachments), [SOLID](https://en.wikipedia.org/wiki/SOLID).
+
+### Local graph and index storage experiment
+
+The local graph sidebar keys its asynchronous result by vault structure, note and options. For a direct neighborhood of a visible note, `LinkGraph.localGraph` narrows the graph before applying visibility filters. Other queries retain the full filtering and traversal order. The switcher reads normalized comparison keys with its existing fallback to the original path and basename. New writes omit byte-identical copies. See [the performance handoff](Performance-handoff.md).
