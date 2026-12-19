@@ -5,17 +5,19 @@
  * Description: The iPad's window bar and tab bar in a real window: a note's three views in the bar and no Write toggle,
  *              in landscape, in portrait and at the largest text size; Live Preview chosen without the keyboard; tabs
  *              read as buttons with their place and chosen by their button; a tab's preview showing its note; and the Write
- *              toggle's glyph of a PDF and of a canvas.
+ *              toggle's glyph of a PDF and of a canvas; and what the window answers iPadOS as a trackpad's pointer moves
+ *              over a tab or the bar's view segment, a region of that control with the highlight.
  *              Synthesized touches do not reach SwiftUI buttons, so the lift itself is not driven here.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 19/12/2026
  */
 
 #if os(iOS)
 import XCTest
 import SwiftUI
+import ObjectiveC
 import GraphiteCore
 @testable import GraphiteUI
 
@@ -149,6 +151,76 @@ final class IPadViewControlAndTabsHostedTests: SettingsHostedTestCase {
 
         XCTAssertTrue(first.accessibilityActivate(), "VoiceOver's and Full Keyboard Access's press choose the tab.")
         try await waitUntil("the first tab is in use") { workspace.layout.focusedGroup.activeTab.path?.rawValue == "Week 1.md" }
+    }
+
+    // MARK: The pointer
+
+    /// What iPadOS asks as a trackpad's pointer moves over a tab and over the bar's view segment: the pointer
+    /// interaction under the pointer answers with a region of that control, not of the window, and the highlight for
+    /// it, which UIKit then draws. The simulator's pointer draws no effect, so the
+    /// question is asked here as UIKit asks it.
+    func testThePointerOverATabOrTheBarsViewSegmentIsGivenThatControlsRegionWithTheHighlight() async throws {
+        guard !isPhone else { return }
+        let workspace = try await openNotes(["Week 1", "Week 2"])
+        let controller = try host(GraphiteRootView(workspace: workspace), size: Self.landscape, horizontalSizeClass: .regular)
+        let titles = workspace.layout.focusedGroup.tabs.map(workspace.title(ofTab:))
+        let firstTab = try await element(in: controller, "the first tab") { object in object.accessibilityLabel == "\(titles[0]), tab, 1 of 2" }
+        let liveSegment = try await segment("Live Preview", in: controller)
+        let window = try XCTUnwrap(self.window)
+        for (name, control) in [("the first tab", firstTab), ("the Live Preview segment", liveSegment)] {
+            let frame = window.convert(control.accessibilityFrame, from: window.screen.coordinateSpace)
+            let point = CGPoint(x: frame.midX, y: frame.midY)
+            let answer = try XCTUnwrap(try pointerAnswer(at: point, in: window), "No pointer interaction answers over \(name) at \(point).")
+            XCTAssertTrue(answer.regionInWindow.insetBy(dx: -1, dy: -1).contains(point), "The region of \(name) lies under the pointer: \(answer.regionInWindow)")
+            XCTAssertLessThan(answer.regionInWindow.width * answer.regionInWindow.height, 4 * frame.width * frame.height,
+                              "The region is \(name)'s own, \(frame), not a larger view's: \(answer.regionInWindow)")
+            XCTAssertTrue(answer.effectName.contains("Highlight"), "The pointer lights \(name): \(answer.effectName)")
+        }
+    }
+
+    /// The region and style of the first enabled pointer interaction, from the view under `point` up, that answers for it.
+    private func pointerAnswer(at point: CGPoint, in window: UIWindow) throws -> (regionInWindow: CGRect, effectName: String)? {
+        var view = window.hitTest(point, with: nil)
+        while let candidate = view {
+            for interaction in candidate.interactions.compactMap({ interaction in interaction as? UIPointerInteraction }) where interaction.isEnabled {
+                guard let delegate = interaction.delegate else { continue }
+                let request = try pointerRegionRequest(at: candidate.convert(point, from: window))
+                guard let region = delegate.pointerInteraction?(interaction, regionFor: request, defaultRegion: UIPointerRegion(rect: candidate.bounds)) else { continue }
+                let style = delegate.pointerInteraction?(interaction, styleFor: region)
+                return (candidate.convert(region.rect, to: window), style.map(effectName(of:)) ?? "no style")
+            }
+            view = candidate.superview
+        }
+        return nil
+    }
+
+    /// The question UIKit asks as the pointer moves, which UIKit alone makes: its location is set where UIKit keeps it.
+    private func pointerRegionRequest(at location: CGPoint) throws -> UIPointerRegionRequest {
+        let requestClass: AnyClass = try XCTUnwrap(NSClassFromString("UIPointerRegionRequest"))
+        guard class_getInstanceVariable(requestClass, "_location") != nil, let objectClass = requestClass as? NSObject.Type else {
+            throw NSError(domain: "UIPointerRegionRequest", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: "No _location among \(instanceVariableNames(of: requestClass))"])
+        }
+        let request = objectClass.init()
+        request.setValue(NSValue(cgPoint: location), forKey: "location")
+        return try XCTUnwrap(request as? UIPointerRegionRequest)
+    }
+
+    /// The class of a pointer style's effect, as `UIPointerHighlightEffect`.
+    private func effectName(of style: UIPointerStyle) -> String {
+        for name in ["_pointerEffect", "_effect"] {
+            if let instanceVariable = class_getInstanceVariable(type(of: style), name), let effect = object_getIvar(style, instanceVariable) {
+                return String(describing: type(of: effect as AnyObject))
+            }
+        }
+        return "\(style) with \(instanceVariableNames(of: type(of: style)))"
+    }
+
+    private func instanceVariableNames(of objectClass: AnyClass) -> [String] {
+        var count: UInt32 = 0
+        guard let list = class_copyIvarList(objectClass, &count) else { return [] }
+        defer { free(list) }
+        return (0..<Int(count)).compactMap { index in ivar_getName(list[index]).map { name in String(cString: name) } }
     }
 
     func testATabsPreviewShowsItsNote() async throws {

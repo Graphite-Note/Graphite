@@ -4,15 +4,20 @@
  * Layer: Tests
  * Description: Snaps felt in the Apple Pencil Pro, in the running app: turning a picture's frame by its handle or by
  *              two fingers to a quarter turn, and moving a canvas card until it lines up with another, each ask for the
- *              canvas alignment feedback once, from the view that snapped, at the point of the snap.
+ *              canvas alignment feedback once, from the view that snapped, at the point of the snap; and, with the
+ *              device's own player, a quarter turn and a held stroke becoming its shape reach UIKit's canvas feedback
+ *              generator, the call the Apple Pencil Pro is felt through, from that view at that point.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/12/2026
+ * Version: 0.2
+ * Date: 19/12/2026
  */
 #if os(iOS)
 import XCTest
 import SwiftUI
+import PencilKit
+import PDFKit
+import ObjectiveC
 import GraphiteCore
 import GraphiteIndex
 import GraphiteApple
@@ -119,7 +124,113 @@ final class PencilProSnapHostedTests: XCTestCase {
         XCTAssertTrue(alignments.allSatisfy { played in played.view === controller.view })
     }
 
+    // MARK: The device's own player
+
+    /// The frame's own player, not a recorder: the quarter turn reaches `UICanvasFeedbackGenerator.alignmentOccurred(at:)`
+    /// of a generator attached to the frame, which UIKit plays on the Apple Pencil Pro in the hand.
+    func testAQuarterTurnAsksUIKitsCanvasFeedbackForTheAlignmentFromTheFrameAtTheFingers() throws {
+        let (frameView, _) = try framedPicture()
+        let catcher = CanvasFeedbackCatcher()
+        defer { catcher.stop() }
+        let gesture = SelectionFrameTwoFingerGesture(frameView: frameView)
+        let middle = frameView.center
+        gesture.begin(fingersMiddle: middle)
+        // The frame starts square, itself a quarter turn: the fingers turn it free first, then on to a quarter.
+        gesture.change(fingersMiddle: middle, scale: 1, turn: 0.3)
+        gesture.change(fingersMiddle: middle, scale: 1, turn: .pi / 2 - 0.03)
+        gesture.change(fingersMiddle: middle, scale: 1, turn: .pi / 2 + 0.02)
+        gesture.end()
+        XCTAssertEqual(catcher.requests.map(\.selectorName), ["alignmentOccurredAtLocation:"], "One alignment, as the turn snaps.")
+        let request = try XCTUnwrap(catcher.requests.first)
+        XCTAssertTrue(request.view === frameView, "The generator is attached to the frame that snapped.")
+        let expected = frameView.convert(middle, from: frameView.superview)
+        XCTAssertEqual(request.location.x, expected.x, accuracy: 1)
+        XCTAssertEqual(request.location.y, expected.y, accuracy: 1)
+    }
+
+    /// A stroke held at its end becomes its shape: the canvas's own player asks UIKit's canvas feedback for a path
+    /// completed, from the page's canvas, where the Pencil rests.
+    func testAHeldStrokeBecomingItsShapeAsksUIKitsCanvasFeedbackForAPathCompletedWhereThePencilRests() async throws {
+        let canvas = try await writtenPageCanvas()
+        canvas.tool = PKInkingTool(.pen, color: .purple, width: 9.9)
+        let catcher = CanvasFeedbackCatcher()
+        defer { catcher.stop() }
+        let roundPoints = (0...48).map { pointIndex in
+            let angle = (15 + 350 * Double(pointIndex) / 48) * .pi / 180
+            let wobble = 1.5 * sin(Double(pointIndex) * 0.9)
+            return CGPoint(x: 200 + (60 + wobble) * cos(angle), y: 200 + (60 + wobble) * sin(angle))
+        }
+        canvas.strokeTouchDidRest(afterStrokeThrough: roundPoints)
+        XCTAssertTrue(canvas.isShowingShapePreview, "The circle shows over the stroke.")
+        XCTAssertEqual(catcher.requests.map(\.selectorName), ["pathCompletedAtLocation:"], "Felt once, as the stroke snaps to its shape.")
+        let request = try XCTUnwrap(catcher.requests.first)
+        XCTAssertTrue(request.view === canvas, "The generator is attached to the canvas written on.")
+        let resting = try XCTUnwrap(roundPoints.last)
+        XCTAssertEqual(request.location.x, resting.x, accuracy: 0.5)
+        XCTAssertEqual(request.location.y, resting.y, accuracy: 0.5)
+        canvas.strokeTouchDidMove(to: CGPoint(x: 400, y: 400), leftRestingPlace: true)
+        canvas.strokeTouchDidEnd(wasCancelled: false)
+        XCTAssertEqual(catcher.requests.count, 1, "Drawing on past the shape is not felt again.")
+    }
+
     // MARK: Helpers
+
+    /// What UIKit's canvas feedback generator is asked to play, caught in place of the haptic engine: the Apple Pencil
+    /// Pro's feel is UIKit's to give once these calls are made. Each call's generator, its view and its point are kept.
+    @MainActor
+    private final class CanvasFeedbackCatcher {
+        struct Request {
+            let selectorName: String
+            let view: UIView?
+            let location: CGPoint
+        }
+
+        private(set) var requests: [Request] = []
+        private var originalImplementations: [(method: Method, implementation: IMP)] = []
+
+        init() {
+            for selectorName in ["alignmentOccurredAtLocation:", "pathCompletedAtLocation:"] {
+                guard let method = class_getInstanceMethod(UICanvasFeedbackGenerator.self, NSSelectorFromString(selectorName)) else {
+                    XCTFail("UIKit's canvas feedback generator has no \(selectorName)")
+                    continue
+                }
+                let catching: @convention(block) (UICanvasFeedbackGenerator, CGPoint) -> Void = { [weak self] generator, location in
+                    MainActor.assumeIsolated {
+                        self?.requests.append(Request(selectorName: selectorName, view: generator.view, location: location))
+                    }
+                }
+                let original = method_setImplementation(method, imp_implementationWithBlock(catching))
+                originalImplementations.append((method, original))
+            }
+        }
+
+        /// Gives UIKit its own calls back.
+        func stop() {
+            for (method, implementation) in originalImplementations { method_setImplementation(method, implementation) }
+            originalImplementations = []
+        }
+    }
+
+    /// The canvas of a one-page notebook, shown alone and written on.
+    private func writtenPageCanvas() async throws -> HistoryCanvasView {
+        let location = try makeHostedBlankNotebook(named: "PencilProSnapShape", pageCount: 1)
+        locations.append(location)
+        let session = try await PDFSession.open(location)
+        session.isWriting = true
+        let hosting = UIHostingController(rootView: AnyView(NavigationStack { PDFPane(session: session, resolveConflict: { _ in }) }))
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = scene.effectiveGeometry.coordinateSpace.bounds
+        window.rootViewController = hosting
+        window.makeKeyAndVisible()
+        windows.append(window)
+        let page = try XCTUnwrap(session.document.page(at: 0))
+        func coordinator() -> PDFAnnotationCoordinator? { (session.pdfView as? GraphitePDFDisplayView)?.annotationCoordinator }
+        try await waitUntil("the page's canvas") { coordinator()?.editingCanvas(for: page) != nil }
+        let canvas = try XCTUnwrap(coordinator()?.editingCanvas(for: page))
+        try await waitUntil("the canvas is laid out") { canvas.zoomScale > 0 && canvas.window != nil }
+        return canvas
+    }
 
     /// A turnable frame of 200 by 120 points in the middle of a window.
     private func framedPicture() throws -> (SelectionFrameView, UIWindow) {

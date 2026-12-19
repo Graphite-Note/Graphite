@@ -90,10 +90,34 @@ final class SynthesizedTouches {
         }
     }
 
+    // MARK: Two hands
+
+    /// Touches of a kind landing at `points` while the touches already down stay where they are, all sent in one
+    /// event as the screen sends every touch on it: a hand's fingers landing while Apple Pencil writes in the other.
+    func land(at points: [CGPoint], touchType landingType: UITouch.TouchType) {
+        for touch in touches {
+            Private.setPhase(of: touch, to: .stationary)
+            Private.setTimestamp(of: touch)
+        }
+        touches += points.map { point in makeTouch(at: point, touchType: landingType) }
+        send(touches)
+    }
+
+    /// The last `count` touches to land lift, while the others stay down.
+    func lift(last count: Int) {
+        let liftingCount = min(count, touches.count)
+        for (touchIndex, touch) in touches.enumerated() {
+            Private.setPhase(of: touch, to: touchIndex >= touches.count - liftingCount ? .ended : .stationary)
+            Private.setTimestamp(of: touch)
+        }
+        send(touches)
+        touches.removeLast(liftingCount)
+    }
+
     // MARK: Phases
 
     func begin(at points: [CGPoint]) {
-        touches = points.map { point in makeTouch(at: point) }
+        touches = points.map { point in makeTouch(at: point, touchType: touchType) }
         send(touches)
     }
 
@@ -129,7 +153,7 @@ final class SynthesizedTouches {
 
     // MARK: UIKit
 
-    private func makeTouch(at point: CGPoint) -> UITouch {
+    private func makeTouch(at point: CGPoint, touchType: UITouch.TouchType) -> UITouch {
         let touch = UITouch()
         let touchedView = window.hitTest(point, with: nil)
         Private.call(touch, "setWindow:", object: window)

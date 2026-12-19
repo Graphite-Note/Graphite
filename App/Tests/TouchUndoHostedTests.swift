@@ -4,13 +4,14 @@
  * Layer: Tests
  * Description: Undo by touch on the iPad, in the running app: a two-finger tap undoes and a three-finger tap redoes the
  *              last stroke of a PDF and of a drawing, while a short scroll, a quick pinch, a tap with the Pencil down
- *              and a tap with the setting off do nothing; and iPadOS's own undo gestures, which act on the first
- *              responder's undo manager, reach the PDF's, the drawing's and the canvas board's history, and `undo:` sent
- *              from the first responder reaches its history.
+ *              and a tap with the setting off do nothing, and a tap while Apple Pencil writes in the other hand waits
+ *              for the Pencil to lift; and iPadOS's own undo gestures, which act on the first responder's undo
+ *              manager, undo and redo in the note's, the PDF's, the drawing's and the canvas board's history, and
+ *              `undo:` and `redo:` sent from the first responder reach its history.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 15/12/2026
+ * Version: 0.4
+ * Date: 19/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -132,6 +133,44 @@ final class TouchUndoHostedTests: XCTestCase {
         try await waitUntil("the stroke is undone") { self.inkCount(on: page) == 0 }
     }
 
+    /// Two hands, every touch through UIKit's own event path: Apple Pencil's touch stays down on the page while two
+    /// fingers of the other hand land beside it and lift, and nothing is taken back, since fingers landing while the
+    /// Pencil touches are the writing hand; the Pencil lifted and held off the page, the same two fingers undo.
+    func testOnAPDFATwoFingerTapWhileThePencilWritesInTheOtherHandWaitsForThePencilToLift() async throws {
+        guard SynthesizedTouches.canMakePencilTouches else { return XCTFail("UIKit no longer lets a made touch be Apple Pencil's.") }
+        let restorePalmRejection = HostedDevicePreferences.set(false, forKey: PalmRejectionPreference.key)
+        defer { restorePalmRejection() }
+        let (session, pdfView, page) = try await pdfWithOneStroke()
+        let window = try XCTUnwrap(pdfView.window)
+        let middle = visibleMiddle(of: pdfView)
+        try await waitUntilStill(try XCTUnwrap(touchUndoTaps(on: pdfView)))
+
+        // The Pencil writes, left of the middle.
+        let hands = SynthesizedTouches(window: window, touchType: .pencil)
+        let pencilStart = CGPoint(x: middle.x - 160, y: middle.y + 80)
+        hands.begin(at: [pencilStart])
+        await hands.slide(to: [CGPoint(x: pencilStart.x + 30, y: pencilStart.y + 4)], steps: 4)
+        XCTAssertTrue(PencilActivity.isPencilTouching(at: PencilActivity.now), "The page heard the Pencil land.")
+
+        // Two fingers of the other hand land right of the middle and lift, the Pencil still on the page.
+        hands.land(at: [CGPoint(x: middle.x + 90, y: middle.y), CGPoint(x: middle.x + 150, y: middle.y)], touchType: .direct)
+        await hands.hold(seconds: 0.05)
+        hands.lift(last: 2)
+        XCTAssertTrue(PencilActivity.isPencilTouching(at: PencilActivity.now), "The Pencil stayed down through the tap.")
+        assertStillDrawn(page, session, "A two-finger tap while the Pencil writes does not undo.")
+        XCTAssertNil(window.subviews.first { view in view.accessibilityIdentifier == TouchUndoBanner.accessibilityIdentifier }, "No banner.")
+
+        // The Pencil writes on and lifts; held off the page, the other hand's two fingers undo.
+        await hands.slide(to: [CGPoint(x: pencilStart.x + 60, y: pencilStart.y + 8)], steps: 4)
+        hands.end()
+        XCTAssertFalse(PencilActivity.isPencilTouching(at: PencilActivity.now), "The Pencil is off the page.")
+        try await waitUntil("the Pencil's step is closed") { session.undoManager.groupingLevel == 0 }
+        let inkBeforeTheTap = inkCount(on: page)
+        await tap(fingers: 2, around: middle, in: window)
+        try await waitUntil("the last step is undone") { self.inkCount(on: page) == inkBeforeTheTap - 1 }
+        XCTAssertTrue(session.undoAvailability.canRedo)
+    }
+
     func testOnAPDFThePagesScrollingAndZoomingStillTakeTheirFingers() async throws {
         let (_, pdfView, _) = try await pdfWithOneStroke()
         let coordinator = try XCTUnwrap(pdfView.annotationCoordinator)
@@ -193,6 +232,28 @@ final class TouchUndoHostedTests: XCTestCase {
         XCTAssertTrue(responder.undoManager?.canUndo == true)
         responder.undoManager?.undo()
         try await waitUntil("the stroke is undone") { canvas.drawing.strokes.isEmpty }
+        // The three-finger swipe to the right redoes, through the same undo manager.
+        XCTAssertTrue(responder.undoManager?.canRedo == true)
+        responder.undoManager?.redo()
+        try await waitUntil("the stroke is redone") { canvas.drawing.strokes.count == 1 }
+    }
+
+    /// In a note, the first responder is the text view written in, and its undo manager holds the note's typing: the
+    /// three-finger swipe to the left and the double tap undo it, the swipe to the right redoes it.
+    func testTheSystemsUndoGesturesReachTheNotesHistory() async throws {
+        let (editor, session) = try await noteBeingWritten("Week 1")
+        editor.selectedRange = NSRange(location: (editor.text as NSString).length, length: 0)
+        editor.insertText(" reading list")
+        try await waitUntil("the typing is kept") { session.text.hasPrefix("Week 1 reading list") }
+        try await waitUntil("the typing's step is closed") { editor.undoManager?.canUndo == true && editor.undoManager?.groupingLevel == 0 }
+        let responder = try XCTUnwrap(firstResponder())
+        XCTAssertTrue(responder === editor, "The note's text view holds first responder.")
+        XCTAssertEqual(responder.editingInteractionConfiguration, .default, "The system's undo gestures are on.")
+        responder.undoManager?.undo()
+        try await waitUntil("the typing is undone") { !session.text.contains("reading list") }
+        XCTAssertTrue(responder.undoManager?.canRedo == true)
+        responder.undoManager?.redo()
+        try await waitUntil("the typing is redone") { session.text.hasPrefix("Week 1 reading list") }
     }
 
     /// The board had no first responder: the system's gestures reached nothing. A touch on the
@@ -219,6 +280,14 @@ final class TouchUndoHostedTests: XCTestCase {
         // Edit > Undo and Command-Z send undo: from the first responder, which must take it rather than pass it on.
         XCTAssertTrue(UIApplication.shared.sendAction(#selector(HistoryResponderView.undo(_:)), to: nil, from: nil, for: nil))
         XCTAssertEqual(session.file.node(withIdentifier: firstCard.id)?.frame, firstCard.frame, "The system's undo moved the card back.")
+        // The three-finger swipe to the right, Edit > Redo and Shift-Command-Z send redo:.
+        XCTAssertTrue(responder.canPerformAction(#selector(HistoryResponderView.redo(_:)), withSender: nil))
+        XCTAssertTrue(UIApplication.shared.sendAction(#selector(HistoryResponderView.redo(_:)), to: nil, from: nil, for: nil))
+        XCTAssertEqual(session.file.node(withIdentifier: firstCard.id)?.frame, movedFrame, "The system's redo moved the card again.")
+        responder.undoManager?.undo()
+        XCTAssertEqual(session.file.node(withIdentifier: firstCard.id)?.frame, firstCard.frame, "The undo manager the gestures use moves it back.")
+        responder.undoManager?.redo()
+        XCTAssertEqual(session.file.node(withIdentifier: firstCard.id)?.frame, movedFrame)
 
         session.isWriting = false
         XCTAssertFalse(responder.undoManager === session.undoManager, "While reading, the board's history is not offered.")
@@ -282,6 +351,38 @@ final class TouchUndoHostedTests: XCTestCase {
         try await waitUntil("the stroke's step is closed") { host.undoManager?.groupingLevel == 0 }
         try useOwnPreferences(on: canvas)
         return (canvas, host)
+    }
+
+    /// A note shown in the workspace's panes, its text view written in.
+    private func noteBeingWritten(_ text: String) async throws -> (MarkdownTextView, MarkdownSession) {
+        let directory = hostedTemporaryLocation(named: "TouchUndoNote")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        locations.append(directory)
+        try Data(text.utf8).write(to: directory.appendingPathComponent("Note.md"))
+        let workspace = WorkspaceModel()
+        workspace.folderAccess = FolderAccess(root: directory)
+        workspace.store = VaultStore(root: directory)
+        let index = try VaultIndex(databaseURL: directory.appendingPathExtension("index").appendingPathComponent("index.sqlite"))
+        locations.append(directory.appendingPathExtension("index"))
+        _ = try await index.reconcile(root: directory)
+        workspace.index = index
+        workspace.hasCompletedIndexScan = true
+        let path = try VaultPath("Note.md")
+        await workspace.open(path)
+        let tabID = try XCTUnwrap(workspace.layout.tabID(showing: path), workspace.errorMessage ?? "")
+        let session = try XCTUnwrap(workspace.document(for: tabID).markdownSession)
+        let controller = try host(AnyView(NavigationStack {
+            WorkspacePanes(workspace: workspace, showsLinksInspector: .constant(false), create: { _ in }, showQuickSwitcher: {})
+        }))
+        func editor() -> MarkdownTextView? {
+            descendants(of: controller.view, matching: MarkdownTextView.self).first { editor in editor.window != nil && editor.text == session.text }
+        }
+        try await waitUntil("the note's text view") { editor().map { editor in editor.bounds.width > 0 } == true }
+        let shownEditor = try XCTUnwrap(editor())
+        // As a tap in the text does: the text view refuses first responder without a touch.
+        shownEditor.beginEditing()
+        try await waitUntil("the note is written in") { shownEditor.isFirstResponder }
+        return (shownEditor, session)
     }
 
     /// A board of two cards, shown in the workspace's panes.
