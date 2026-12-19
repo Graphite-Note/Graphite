@@ -26,4 +26,17 @@ final class TemplatePickerGroupingTests: XCTestCase {
         let grouped = TemplatePicker.groupedByFolder([try VaultPath("Meta/Note.md")], in: "")
         XCTAssertEqual(grouped.first?.group, "Meta")
     }
+
+    func testTheFoldersOwnTemplatesGetTheFoldersNameWhenThereAreGroups() throws {
+        let templates = try ["Templates/Recipe.md", "Templates/Courses/Lab.md"].map { path in try VaultPath(path) }
+        XCTAssertEqual(TemplatePicker.sectioned(templates, in: "Templates").map { $0.section }, ["Templates", "Courses"])
+        let nested = try ["Meta/Notes Templates/Recipe.md", "Meta/Notes Templates/Courses/Lab.md"].map { path in try VaultPath(path) }
+        XCTAssertEqual(TemplatePicker.sectioned(nested, in: "Meta/Notes Templates").map { $0.section }, ["Notes Templates", "Courses"],
+                       "A nested folder is named by its last part.")
+    }
+
+    func testAListWithoutGroupsHasNoHeading() throws {
+        let templates = try ["Templates/Recipe.md", "Templates/Weekly.md"].map { path in try VaultPath(path) }
+        XCTAssertEqual(TemplatePicker.sectioned(templates, in: "Templates").map { $0.section }, [nil, nil])
+    }
 }

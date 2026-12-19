@@ -544,7 +544,7 @@ struct TemplatePicker: View {
         let folder = workspace.templateSettings.folder
         let trimmedQuery = query.trimmingCharacters(in: .whitespaces)
         if trimmedQuery.isEmpty {
-            return Self.groupedByFolder(templates, in: folder).map { path, group in item(for: path, title: path.stem, sectionTitle: group) }
+            return Self.sectioned(templates, in: folder).map { path, section in item(for: path, title: path.stem, sectionTitle: section) }
         }
         return templates.compactMap { path in
             let name = Self.name(of: path, in: folder)
@@ -559,6 +559,16 @@ struct TemplatePicker: View {
             guard let session = workspace.markdownSession else { return }
             Task { await workspace.insertTemplate(path, into: session) }
         }
+    }
+
+    /// The templates by group as the list shows them: where there is more than one group, the Templates folder's own are under
+    /// the folder's name too, so that on a phone, whose list runs upward from the field, they do not look like the last
+    /// group's.
+    static func sectioned(_ templates: [VaultPath], in folder: String) -> [(path: VaultPath, section: String?)] {
+        let grouped = groupedByFolder(templates, in: folder)
+        guard grouped.contains(where: { entry in entry.group != nil }) else { return grouped.map { entry in (entry.path, nil) } }
+        let ownTitle = folder.split(separator: "/").last.map(String.init) ?? "Vault"
+        return grouped.map { entry in (entry.path, entry.group ?? ownTitle) }
     }
 
     /// The templates with their group (the folders between the Templates folder and the file, joined by " › "; nil at the
