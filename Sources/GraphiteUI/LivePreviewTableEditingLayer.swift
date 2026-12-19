@@ -6,8 +6,8 @@
  *              cells' outline, the "+" strips and the grips, from the table's cells as laid out (`TableCellGrid`).
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 03/12/2026
+ * Version: 0.9
+ * Date: 19/12/2026
  */
 
 import SwiftUI
@@ -26,6 +26,10 @@ struct LivePreviewTableEditingLayer: View {
     @Environment(\.noteTheme) private var theme
     @Environment(\.readingImageActions) private var imageActions
     @State private var isPointerOverStrip = false
+    #if canImport(UIKit)
+    /// The keys held as the last touch on the table began, which a tap on a picture reads for ⌘.
+    @State private var heldKeys = HeldKeysAtTouch()
+    #endif
 
     private var showsAddStrips: Bool { editor.isPointerOverTable || isPointerOverStrip || editor.editingCell != nil }
 
@@ -121,19 +125,25 @@ struct LivePreviewTableEditingLayer: View {
                 .modifier(TableCellSelectionGesture(layout: layout, editor: editor))
                 #if os(macOS)
                 // ⌘-click on a picture opens it in a new tab, as for a link; the gesture waits for ⌘.
-                // SwiftUI gives the iPad no modifier keys on a tap; the table's menu has the command.
                 .highPriorityGesture(SpatialTapGesture(coordinateSpace: .local).modifiers(.command).onEnded { tap in commandClicked(at: tap.location) },
                                      including: imageActions?.tabOpening == nil ? .none : .all)
+                #else
+                // SwiftUI's taps on the iPad carry no modifier keys: the keys held as the touch
+                // began are noted, so a ⌘-tap on a picture with a keyboard opens it in a new tab.
+                .gesture(HeldKeysGesture(heldKeys: heldKeys))
                 #endif
         }
     }
 
-    /// A tap on a picture zooms into it and one on a link follows it, as in Obsidian's Live
-    /// Preview; anywhere else in a cell edits the cell, the caret where the tap was. On the Mac
+    /// A tap on a picture zooms into it (with ⌘ held on the iPad, opens it in a new tab) and one on a link follows it, as in
+    /// Obsidian's Live Preview; anywhere else in a cell edits the cell, the caret where the tap was. On the Mac
     /// a Shift-click selects from the edited cell, a fourth click the table.
     private func tapped(at location: CGPoint) {
-        if let viewImage = imageActions?.viewImage, let picture = editor.pictureFrames.last(where: { picture in picture.frame.contains(pointInBlock(location)) }) {
-            viewImage(picture.path)
+        if let imageActions, let picture = editor.pictureFrames.last(where: { picture in picture.frame.contains(pointInBlock(location)) }) {
+            #if canImport(UIKit)
+            if imageActions.open(picture.path, clickedWith: heldKeys.modifiers) { return }
+            #endif
+            imageActions.viewImage(picture.path)
             return
         }
         if let url = linkAt(location) {

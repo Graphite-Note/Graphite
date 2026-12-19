@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "comment": "Counts of what the rules forbid; they only go down. Lower them with `python3 scripts/check-rules.py --record`. See Docs/solid/rewrite-foundations.md section 12.2.",
-  "recordedOn": "2026-12-14",
-  "recordedAtRevision": "63822c5f plus the working tree",
+  "recordedOn": "2026-12-19",
+  "recordedAtRevision": "d60becf2 plus the working tree",
   "gates": {
     "ambient-time-and-randomness": 61,
     "app-storage-literals": 6,
@@ -21,7 +21,7 @@
     "files-over-1000-code-lines": 6,
     "graphite-error-prose": 283,
     "hash-value-identity": 2,
-    "lines-over-160-characters": 772,
+    "lines-over-160-characters": 771,
     "localized-description-in-tests": 39,
     "localized-description-in-ui": 57,
     "mutable-statics": 0,

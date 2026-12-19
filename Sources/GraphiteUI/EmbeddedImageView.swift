@@ -6,8 +6,8 @@
  *              zooms into it or edits the drawing, and its menu and hover buttons open it in a tab.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 09/12/2026
+ * Version: 0.4
+ * Date: 19/12/2026
  */
 
 import SwiftUI
@@ -15,7 +15,7 @@ import GraphiteCore
 
 /// An image embedded in a note. A Graphite drawing opens for editing when tapped, as in
 /// Goodnotes, and carries an Edit button so that is visible; any other image zooms in over
-/// the window when tapped, and opens in a new tab when ⌘-clicked on the Mac, as a link does. While the
+/// the window when tapped, and opens in a new tab when ⌘-clicked on the Mac or ⌘-tapped with an iPad's keyboard, as a link does. While the
 /// pointer or Apple Pencil rests on it, it shows a magnifier and an "Open in New Tab"
 /// button; its menu has those and the rest.
 struct EmbeddedImageView: View {
@@ -52,6 +52,10 @@ struct EmbeddedImageView: View {
     @State private var decodedImages = DecodedImageCache()
     /// Whether the pointer or Apple Pencil rests over the image, which shows its buttons.
     @State private var isHovered = false
+    #if canImport(UIKit)
+    /// The keys held as the last touch on the picture began, which a tap reads for ⌘.
+    @State private var heldKeys = HeldKeysAtTouch()
+    #endif
     @Environment(\.colorScheme) private var colorScheme
 
     /// A drawing is saved as it looks on white paper, and a drawing without paper of its
@@ -111,11 +115,14 @@ struct EmbeddedImageView: View {
             }
             .contentShape(Rectangle())
             .onHover { isPointerOver in isHovered = isPointerOver }
-            .onTapGesture { (edit ?? view)?() }
+            .onTapGesture(perform: tapped)
             #if os(macOS)
             // ⌘-click opens the picture in a new tab, as for a link; the gesture waits for ⌘.
-            // SwiftUI gives the iPad no modifier keys on a tap; its menu has the command.
             .highPriorityGesture(TapGesture().modifiers(.command).onEnded { open(at: .newTab) }, including: tabbedPicture == nil ? .none : .all)
+            #else
+            // SwiftUI's taps on the iPad carry no modifier keys: the keys held as the touch began
+            // are noted, so a ⌘-tap with a keyboard opens the picture in a new tab, as for a link.
+            .gesture(HeldKeysGesture(heldKeys: heldKeys))
             #endif
             .modifier(PictureMenu(blockPicture: blockPicture) { menuItems })
     }
@@ -171,6 +178,17 @@ struct EmbeddedImageView: View {
         case .openInNewTab: open(at: .newTab)
         case .openOnOtherSide: open(at: .otherGroup)
         }
+    }
+
+    /// A tap zooms into the picture or edits the drawing; on the iPad, one with ⌘ held opens the
+    /// picture where ⌘ opens a link (⌥⌘ the other side, ⇧⌥⌘ a new window), as ⌘-click does on the Mac.
+    private func tapped() {
+        #if canImport(UIKit)
+        if tabbedPicture != nil, let placement = PictureTabOpening.placement(forClickWith: heldKeys.modifiers) {
+            return open(at: placement)
+        }
+        #endif
+        (edit ?? view)?()
     }
 
     private func open(at placement: TabPlacement) {
