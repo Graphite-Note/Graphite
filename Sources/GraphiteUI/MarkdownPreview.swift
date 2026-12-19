@@ -2659,18 +2659,7 @@ struct ObsidianMarkdownParser: MarkupParser {
         Self.applyMarkers(start: ReadingMarkers.underlineStartMarker, hexEnd: nil, end: ReadingMarkers.underlineEndMarker, to: &attributed) { _, range, text in
             text[range].underlineStyle = .single
         }
-        Self.applyMarkers(start: ReadingMarkers.highlightStartMarker, hexEnd: nil, end: ReadingMarkers.highlightEndMarker, to: &attributed) { _, range, text in
-            // Not `backgroundColor`: SwiftUI draws that for a run's text, and a formula in the
-            // highlight is a placeholder image, so the highlight had a gap behind it.
-            guard let themeColors else {
-                text[range][RoundedRunBackgroundAttribute.self] = RoundedRunBackground(color: Color.yellow.opacity(0.35), cornerRadius: 0, horizontalPadding: 0)
-                return
-            }
-            // The theme's highlight, with its rounded ends and text color.
-            text[range][RoundedRunBackgroundAttribute.self] = RoundedRunBackground(
-                color: themeColors.highlight, cornerRadius: NoteThemeStyle.scaled(themeColors.highlightRadius, textSize: textSize), horizontalPadding: 1)
-            if let highlightText = themeColors.highlightText { text[range].foregroundColor = highlightText }
-        }
+        Self.applyHighlightMarkers(to: &attributed, themeColors: themeColors, textSize: textSize)
         // A footnote reference is found by its link, not by markers around its number: the
         // references are added to the note's text before `ReadingMarkers` escapes it,
         // so markers added there would be escaped as the note's own characters.
@@ -2940,6 +2929,31 @@ struct ObsidianMarkdownParser: MarkupParser {
     ///
     /// Markers are single scalars and are found as scalars: a marker followed by a combining
     /// mark, as in `==\u{0301}e==`, is one Character with it.
+    /// Highlights on their colour: a plain one on the theme's (yellow without a theme), with its rounded ends and text colour;
+    /// a coloured one (`==🔴text==`) on its emoji's colour, with the theme's rounded ends.
+    private static func applyHighlightMarkers(to attributed: inout AttributedString, themeColors: ReadingThemeColors?, textSize: Double) {
+        applyMarkers(start: ReadingMarkers.highlightStartMarker, hexEnd: nil, end: ReadingMarkers.highlightEndMarker, to: &attributed) { _, range, text in
+            // Not `backgroundColor`: SwiftUI draws that for a run's text, and a formula in the
+            // highlight is a placeholder image, so the highlight had a gap behind it.
+            guard let themeColors else {
+                text[range][RoundedRunBackgroundAttribute.self] = RoundedRunBackground(color: Color.yellow.opacity(0.35), cornerRadius: 0, horizontalPadding: 0)
+                return
+            }
+            // The theme's highlight, with its rounded ends and text color.
+            text[range][RoundedRunBackgroundAttribute.self] = RoundedRunBackground(
+                color: themeColors.highlight, cornerRadius: NoteThemeStyle.scaled(themeColors.highlightRadius, textSize: textSize), horizontalPadding: 1)
+            if let highlightText = themeColors.highlightText { text[range].foregroundColor = highlightText }
+        }
+        applyMarkers(start: ReadingMarkers.coloredHighlightStartMarker, hexEnd: ReadingMarkers.colorHexEndMarker,
+                     end: ReadingMarkers.coloredHighlightEndMarker, to: &attributed) { colorName, range, text in
+            // The theme's text colour is for its own highlight colour, so the text keeps the note's.
+            guard let color = HighlightColor(rawValue: colorName) else { return }
+            text[range][RoundedRunBackgroundAttribute.self] = RoundedRunBackground(
+                color: Color(color.background), cornerRadius: NoteThemeStyle.scaled(themeColors?.highlightRadius ?? 0, textSize: textSize),
+                horizontalPadding: themeColors == nil ? 0 : 1)
+        }
+    }
+
     private static func applyMarkers(start: Character, hexEnd: Character?, end: Character, to text: inout AttributedString,
                                      apply: (String, Range<AttributedString.Index>, inout AttributedString) -> Void) {
         guard let startMarker = start.unicodeScalars.first, let endMarker = end.unicodeScalars.first else { return }

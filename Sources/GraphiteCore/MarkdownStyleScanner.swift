@@ -23,6 +23,8 @@ public enum MarkdownStyle: Equatable, Hashable, Sendable {
     case emphasis
     case strikethrough
     case highlight
+    /// A highlight's text in the colour of the emoji after its opening `==` (`==🔴text==`), which is part of its marker.
+    case coloredHighlight(HighlightColor)
     case inlineCode
     case codeBlock
     case link
@@ -648,7 +650,7 @@ public enum MarkdownStyleScanner {
             addDelimited(match.range, style: .strikethrough, delimiterLength: 2)
         }
         for match in characters.matches(Patterns.highlight, needing: "=", in: emphasisLine, range: range) {
-            addDelimited(match.range, style: .highlight, delimiterLength: 2)
+            spans.append(contentsOf: highlightSpans(match.range, in: line))
         }
         // A `#ccc` in an HTML tag's attributes (`<iframe style="border:1px solid #ccc">`) is the tag's text, not a tag.
         let htmlTagRanges = !characters.contains("<") ? SortedRangeSet()
@@ -695,6 +697,20 @@ public enum MarkdownStyleScanner {
         func matches(_ pattern: NSRegularExpression, needing character: Unicode.Scalar, in text: String, range: NSRange) -> [NSTextCheckingResult] {
             contains(character) ? pattern.matches(in: text, range: range) : []
         }
+    }
+
+    /// A highlight's markers and text. In `==🔴text==` the emoji goes with the opening `==`, which Live Preview hides with
+    /// it, and the text after it takes the emoji's colour (`HighlightColor`).
+    private static func highlightSpans(_ whole: NSRange, in line: NSString) -> [MarkdownStyleSpan] {
+        let contentStart = whole.location + 2, contentEnd = NSMaxRange(whole) - 2
+        let emoji = HighlightColor.emoji(at: contentStart, in: line).flatMap { emoji in contentStart + emoji.length < contentEnd ? emoji : nil }
+        let textStart = contentStart + (emoji?.length ?? 0)
+        let textStyle: MarkdownStyle = emoji.map { emoji in .coloredHighlight(emoji.color) } ?? .highlight
+        return [
+            MarkdownStyleSpan(range: NSRange(location: whole.location, length: textStart - whole.location), style: .concealableMarker, inlineElementRange: whole),
+            MarkdownStyleSpan(range: NSRange(location: textStart, length: contentEnd - textStart), style: textStyle, inlineElementRange: whole),
+            MarkdownStyleSpan(range: NSRange(location: contentEnd, length: 2), style: .concealableMarker, inlineElementRange: whole),
+        ]
     }
 
     private static func lengthWithoutLineEnding(_ line: NSString) -> Int {

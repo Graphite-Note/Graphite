@@ -482,6 +482,8 @@ public enum MarkdownEditing {
         // The cursor inside a phrase in this markup, `**hello wo|rld**`, takes the markup off
         // the whole phrase, not only the word under the cursor.
         if selection.length == 0, closing == marker, let unwrapped = removingEnclosingMarkup(marker, at: selection.location, in: text) { return unwrapped }
+        // A coloured highlight's opening is `==` and its emoji (`==🔴text==`), which the markers' runs below do not see.
+        if marker == "==", closing == marker, let unwrapped = HighlightColorEditing.removingColoredHighlight(around: selection, in: text) { return unwrapped }
         var range = selection
         if range.length == 0 { range = wordRange(at: range.location, in: text) ?? range }
         let selectedText = text.substring(with: range)

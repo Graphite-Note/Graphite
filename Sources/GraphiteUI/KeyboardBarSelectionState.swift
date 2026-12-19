@@ -31,6 +31,9 @@ struct KeyboardBarSelectionState: Equatable {
     /// The colour of the text the cursor or the whole selection is in (`TextColorEditing.colorHex`), nil for text
     /// without one: the Aa panel's text colour key is then filled.
     var textColorHex: String?
+    /// The colour of the highlight the cursor or the whole selection is in, nil for the theme's own colour or outside a
+    /// highlight (`marks` then holds no highlight): the highlight colour menu ticks it.
+    var highlightColor: HighlightColor?
 
     static let empty = KeyboardBarSelectionState()
 
@@ -61,6 +64,7 @@ struct KeyboardBarSelectionState: Equatable {
             state.marks = marks.intersection(endMarks)
             let scannedSelection = NSRange(location: location - scanned.location, length: min(selection.length, NSMaxRange(scanned) - location))
             state.textColorHex = TextColorEditing.colorHex(around: scannedSelection, in: scannedText, paletteHexByName: paletteHexByName)
+            if state.marks.contains(.highlight) { state.highlightColor = HighlightColorEditing.highlight(around: scannedSelection, in: scannedText)?.color }
         }
         if let link = LinkLocator.link(in: scannedText as String, at: location - scanned.location, includesEnd: true),
            !LivePreviewTapTargets.isInsideCode(location, in: text) {

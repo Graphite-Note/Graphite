@@ -178,6 +178,11 @@ final class EditingComfortHostedTests: XCTestCase {
                 button.sendActions(for: .primaryActionTriggered)
                 button.sendActions(for: .touchDown)
                 button.sendActions(for: .touchCancel)
+            } else if button.menu != nil, button.showsMenuAsPrimaryAction, let row = toolbar as? EditorKeyboardToolbar {
+                // The iPad's Highlight opens its colours, read as the menu opens; Default is the theme's own highlight.
+                let colors = row.highlightMenuElements().compactMap { element in element as? UIAction }
+                let theme = try XCTUnwrap(colors.first { action in action.title == "Default" })
+                theme.performWithSender(nil, target: nil)
             } else {
                 button.sendActions(for: .touchUpInside)
             }

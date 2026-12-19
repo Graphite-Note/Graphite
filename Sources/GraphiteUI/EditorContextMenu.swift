@@ -71,6 +71,8 @@ struct EditorContextMenuEntry {
     let content: Content
     /// The hex of a color entry, drawn as a swatch before its name, as the Aa panel's color menu draws it (`TextColorMenu`).
     var swatchHex: String?
+    /// The colour of a highlight colour entry, drawn as a swatch before its name as `swatchHex` is.
+    var highlightSwatch: HighlightColor?
 
     static func action(_ title: String, _ systemImage: String? = nil, isEnabled: Bool = true,
                        perform: @escaping @MainActor () -> Void) -> EditorContextMenuEntry {
@@ -80,6 +82,11 @@ struct EditorContextMenuEntry {
     /// A color of the palette: its name in title case with its swatch, which `insertColor` colors the text with.
     static func color(_ color: PaletteColor, perform: @escaping @MainActor () -> Void) -> EditorContextMenuEntry {
         EditorContextMenuEntry(title: color.displayName, systemImage: nil, content: .action(isEnabled: true, perform: perform), swatchHex: color.hex)
+    }
+
+    /// A highlight colour with its swatch.
+    static func highlightColor(_ color: HighlightColor, perform: @escaping @MainActor () -> Void) -> EditorContextMenuEntry {
+        EditorContextMenuEntry(title: color.title, systemImage: nil, content: .action(isEnabled: true, perform: perform), highlightSwatch: color)
     }
 
     static func submenu(_ title: String, _ systemImage: String, _ entries: [EditorContextMenuEntry]) -> EditorContextMenuEntry {
@@ -131,6 +138,7 @@ enum EditorContextMenuContent {
     static func entries(actions: EditorContextMenuActions, editorActions: EditorActions) -> [EditorContextMenuEntry] {
         var submenus: [EditorContextMenuEntry] = []
         if let colors = actions.colors { submenus.append(colorMenu(colors: colors, actions: actions, checksColorRemoval: true)) }
+        submenus.append(highlightColorMenu(actions: actions, checksHighlight: true))
         submenus.append(.submenu("Format", "textformat", formatEntries(actions: actions)))
         submenus.append(paragraphMenu(actions: actions))
         submenus.append(.submenu("Insert", "paperclip", insertEntries(actions: actions, editorActions: editorActions)))
@@ -175,6 +183,7 @@ enum EditorContextMenuContent {
     static func formatMenuEntries(actions: EditorContextMenuActions) -> [EditorContextMenuEntry] {
         var submenus: [EditorContextMenuEntry] = []
         if let colors = actions.colors { submenus.append(colorMenu(colors: colors, actions: actions, checksColorRemoval: false)) }
+        submenus.append(highlightColorMenu(actions: actions, checksHighlight: false))
         submenus.append(paragraphMenu(actions: actions))
         return formatEntries(actions: actions) + [.group(submenus)]
     }
@@ -223,6 +232,23 @@ enum EditorContextMenuContent {
         let groups: [EditorContextMenuEntry] = [.group(colorEntries)] + (choiceEntries.isEmpty ? [] : [.group(choiceEntries)]) + [.group([removeEntry])]
         return .submenu("Color", "paintpalette", groups)
     }
+
+    /// Highlight Color: the theme's own highlight colour (Default) and the six colours of `HighlightColor`, which
+    /// highlight the selection or the word, or recolour the highlight the cursor is in; in the context menu also Remove
+    /// Highlight, faded outside a highlight.
+    /// - Parameter checksHighlight: Whether Remove Highlight is offered, which reads the note.
+    private static func highlightColorMenu(actions: EditorContextMenuActions, checksHighlight: Bool) -> EditorContextMenuEntry {
+        let colorEntries: [EditorContextMenuEntry] = [.action("Default", "highlighter") { actions.run(.highlightColor(nil)) }]
+            + HighlightColor.allCases.map { color in .highlightColor(color) { actions.run(.highlightColor(color)) } }
+        guard checksHighlight else { return .submenu(highlightColorTitle, "highlighter", colorEntries) }
+        let noteState = actions.noteState()
+        let isInHighlight = HighlightColorEditing.highlight(around: noteState.selection, in: noteState.text) != nil
+        let removeEntry = EditorContextMenuEntry.action("Remove Highlight", "xmark.circle", isEnabled: isInHighlight) { actions.run(.highlight) }
+        return .submenu(highlightColorTitle, "highlighter", [.group(colorEntries), .group([removeEntry])])
+    }
+
+    /// The highlight colours' submenu's title, which the iPhone's edit menu finds it by.
+    static let highlightColorTitle = "Highlight Color"
 
     private static func formatEntries(actions: EditorContextMenuActions) -> [EditorContextMenuEntry] {
         [
@@ -323,7 +349,7 @@ extension EditorContextMenuContent {
 private extension EditorContextMenuEntry {
     @MainActor
     func menuElement() -> UIMenuElement {
-        let image = systemImage.flatMap { name in UIImage(systemName: name) }
+        let image = highlightSwatch?.swatchImage ?? swatchHex.flatMap(ColorSwatch.uiImage(hex:)) ?? systemImage.flatMap { name in UIImage(systemName: name) }
         switch content {
         case .action(let isEnabled, let perform):
             return UIAction(title: title, image: image, attributes: isEnabled ? [] : .disabled) { _ in perform() }
@@ -414,6 +440,7 @@ extension NSMenu {
         }
         if let systemImage = entry.systemImage { item.image = NSImage(systemSymbolName: systemImage, accessibilityDescription: entry.title) }
         if let swatchHex = entry.swatchHex { item.image = ColorSwatch.nsImage(hex: swatchHex) }
+        if let highlightSwatch = entry.highlightSwatch { item.image = highlightSwatch.swatchImage }
         return item
     }
 }

@@ -138,10 +138,20 @@ enum ReadingInlineMarking {
         let output = NSMutableString(string: paragraph)
         for match in highlightPattern.matches(in: paragraph, range: wholeParagraph).reversed()
         where !codeRanges.contains(where: { codeRange in NSIntersectionRange(codeRange, match.range).length > 0 }) {
-            let highlighted = String(ReadingMarkers.highlightStartMarker) + source.substring(with: match.range(at: 1)) + String(ReadingMarkers.highlightEndMarker)
-            output.replaceCharacters(in: match.range, with: highlighted)
+            output.replaceCharacters(in: match.range, with: markedHighlight(content: match.range(at: 1), in: source))
         }
         return output as String
+    }
+
+    /// A highlight's text between its markers; a colour emoji at its start (`==🔴text==`) becomes the colour's name in
+    /// the coloured highlight's markers, and is not shown.
+    private static func markedHighlight(content: NSRange, in source: NSString) -> String {
+        if let emoji = HighlightColor.emoji(at: content.location, in: source), emoji.length < content.length {
+            let text = source.substring(with: NSRange(location: content.location + emoji.length, length: content.length - emoji.length))
+            return String(ReadingMarkers.coloredHighlightStartMarker) + emoji.color.rawValue + String(ReadingMarkers.colorHexEndMarker)
+                + text + String(ReadingMarkers.coloredHighlightEndMarker)
+        }
+        return String(ReadingMarkers.highlightStartMarker) + source.substring(with: content) + String(ReadingMarkers.highlightEndMarker)
     }
 
     private static let quotePrefixPattern = ReadingInlineMarkingPattern.quotePrefixPattern.compiled()

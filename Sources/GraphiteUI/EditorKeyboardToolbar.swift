@@ -58,6 +58,9 @@ enum EditorCommand {
     /// Colours the selection or the word at the cursor in a palette colour (Obsidian's Colors syntax), or takes its
     /// colour away for nil (`TextColorEditing`); the palette's names find colours written by name.
     case textColor(hex: String?, paletteHexByName: [String: String])
+    /// Highlights the selection or the word at the cursor in a colour, nil for the theme's own, recolours the highlight
+    /// the cursor is in, or takes it away when it has that colour already (`HighlightColorEditing`).
+    case highlightColor(HighlightColor?)
     /// A maths symbol or template written as LaTeX at the cursor (the Aa panel's maths row, `MathSymbol`).
     case insertMath(MathSymbol)
 
@@ -189,7 +192,7 @@ extension MarkdownEditing {
         case .tableCell, .removeLink:
             return contextEdit(for: command, in: text, selection: selection)
         case .quote, .insertCodeBlock, .insertCallout, .insertMathBlock, .insertEmbedBlock, .insertEmbed, .insertFootnote, .deleteBlock, .deleteSelection,
-             .textColor, .insertMath:
+             .textColor, .highlightColor, .insertMath:
             return panelEdit(for: command, in: text, selection: selection)
         case .undo, .redo, .attach, .draw, .find, .findAndReplace, .dismissKeyboard, .followLink, .toggleFold, .key:
             return nil
@@ -206,6 +209,8 @@ import UIKit
 /// scrolling row: the buttons a person reaches for to leave the keyboard are never off the screen.
 final class EditorKeyboardToolbar: UIInputView, UIScrollViewDelegate {
     private let run: (EditorCommand) -> Void
+    /// The note's text and selection, read as the Highlight menu opens to tick the highlight's colour.
+    private let readNote: () -> (text: NSString, selection: NSRange)
     private let scrollView = UIScrollView()
     /// Holds the scrolling row, so a fade can mask its trailing edge: a mask on the scroll view
     /// itself would scroll away with the buttons.
@@ -242,8 +247,10 @@ final class EditorKeyboardToolbar: UIInputView, UIScrollViewDelegate {
         }
     }
 
-    init(actions: EditorActions, run: @escaping (EditorCommand) -> Void) {
+    init(actions: EditorActions, readNote: @escaping () -> (text: NSString, selection: NSRange) = { ("", NSRange(location: 0, length: 0)) },
+         run: @escaping (EditorCommand) -> Void) {
         self.run = run
+        self.readNote = readNote
         builtActions = AvailableActions(actions)
         super.init(frame: CGRect(x: 0, y: 0, width: 0, height: Self.height), inputViewStyle: .keyboard)
         allowsSelfSizing = true
@@ -364,7 +371,7 @@ final class EditorKeyboardToolbar: UIInputView, UIScrollViewDelegate {
         add("Bold", "bold", .bold)
         add("Italic", "italic", .italic)
         add("Strikethrough", "strikethrough", .strikethrough)
-        add("Highlight", "highlighter", .highlight)
+        addHighlightMenu()
         add("Code", "chevron.left.forwardslash.chevron.right", .code)
         add("Inline math", "function", .math)
         addSeparator()
@@ -441,6 +448,28 @@ final class EditorKeyboardToolbar: UIInputView, UIScrollViewDelegate {
         button.menu = UIMenu(title: "Attach", children: items)
         button.showsMenuAsPrimaryAction = true
         stackView.addArrangedSubview(button)
+    }
+
+    /// Highlight opens its colours (`HighlightColorMenu`): Default, the theme's own, the six colours and Remove
+    /// Highlight, read afresh at each opening so the highlight at the cursor has its colour ticked. Each colour highlights
+    /// the selection or the word, recolours the highlight the cursor is in, or takes away one of that colour; ⇧⌘H
+    /// highlights without the menu.
+    private func addHighlightMenu() {
+        let button = makeButton("Highlight", "highlighter")
+        button.menu = UIMenu(title: "Highlight", children: [UIDeferredMenuElement.uncached { [weak self] completion in
+            completion(self?.highlightMenuElements() ?? [])
+        }])
+        button.showsMenuAsPrimaryAction = true
+        stackView.addArrangedSubview(button)
+    }
+
+    func highlightMenuElements() -> [UIMenuElement] {
+        let note = readNote()
+        let highlight = HighlightColorEditing.highlight(around: note.selection, in: note.text)
+        let checked: HighlightColor?? = highlight.map { highlight in highlight.color }
+        return HighlightColorMenu.elements(checked: checked, isInHighlight: highlight != nil,
+                                           apply: { [weak self] color in self?.run(.highlightColor(color)) },
+                                           remove: { [weak self] in self?.run(.highlight) })
     }
 
     private func addHeadingMenu() {

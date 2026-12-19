@@ -65,6 +65,33 @@ final class PhoneKeyboardPanelLookHostedTests: XCTestCase {
         XCTAssertEqual(host.noteText, "Some words here", "The menu's Remove Color.")
     }
 
+    // MARK: Highlight colour
+
+    // Requested 2026-12-19 (#470): "colored text but not colored highlighting", from the keyboard too.
+    func testTheHighlightKeyWritesTheColourChosenLastAndTakesTheHighlightAway() throws {
+        let bar = try host.showBar()
+        host.setNote("Some words here", cursorAfter: "Some wo")
+        bar.togglePanel(.format)
+        let panel = try XCTUnwrap(bar.panels?.formatPanel)
+        let highlight = try host.key("Highlight", in: panel)
+        XCTAssertEqual(try host.key("Highlight Color", in: panel).accessibilityValue, "Default", "The theme's own colour until another is chosen.")
+
+        highlight.sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(host.noteText, "Some ==words== here")
+        XCTAssertTrue(highlight.isSelected)
+
+        bar.applyHighlightColor(.red)
+        XCTAssertEqual(host.noteText, "Some ==🔴words== here", "A colour from the menu recolours the highlight.")
+        XCTAssertEqual(try host.key("Highlight Color", in: panel).accessibilityValue, "Red")
+        XCTAssertEqual(highlight.accessibilityValue, "Red")
+
+        highlight.sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(host.noteText, "Some words here", "The filled key takes the coloured highlight away.")
+        XCTAssertFalse(highlight.isSelected)
+        highlight.sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(host.noteText, "Some ==🔴words== here", "Again in the colour chosen last.")
+    }
+
     private final class PaletteBox { var colors: [PaletteColor] = [] }
 
     // Asked 2026-12-03 from an iPhone: any colour once, or kept with the favorites, as the Pencil bar keeps them.

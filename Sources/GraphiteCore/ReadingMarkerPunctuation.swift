@@ -30,6 +30,7 @@ package enum ReadingMarkerPunctuation {
     static let inlineMarkers: Set<Unicode.Scalar> = Set([
         ReadingMarkers.colorStartMarker, ReadingMarkers.colorHexEndMarker, ReadingMarkers.colorEndMarker,
         ReadingMarkers.highlightStartMarker, ReadingMarkers.highlightEndMarker,
+        ReadingMarkers.coloredHighlightStartMarker, ReadingMarkers.coloredHighlightEndMarker,
         ReadingMarkers.underlineStartMarker, ReadingMarkers.underlineEndMarker, ReadingMarkers.lineBreakMarker,
         ReadingMarkers.backgroundStartMarker, ReadingMarkers.backgroundEndMarker,
         ReadingMarkers.fontScaleStartMarker, ReadingMarkers.fontScaleEndMarker, ReadingMarkers.emphasisJoinMarker,

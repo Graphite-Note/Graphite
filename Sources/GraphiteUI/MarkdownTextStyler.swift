@@ -1043,12 +1043,19 @@ struct MarkdownTextStyler {
             } else if let theme, theme.highlightBackground != nil || theme.highlightRadius != nil {
                 // Drawn by the layout fragment, with the theme's rounded ends; a theme that only
                 // rounds the ends keeps Graphite's color.
-                textStorage.addAttribute(ConcealedReplacement.roundedBackgroundKey,
-                                         value: ThemedTextShape(color: theme.highlightBackground ?? Self.highlightBackgroundColor, cornerRadius: NoteThemeStyle.scaled(theme.highlightRadius ?? 0, textSize: configuration.textSize),
-                                                                borderColor: nil, borderWidth: 0), range: range)
+                addRoundedHighlight(theme.highlightBackground ?? Self.highlightBackgroundColor, cornerRadius: theme.highlightRadius ?? 0,
+                                    to: textStorage, range: range)
                 if let highlightText = theme.highlightTextColor { textStorage.addAttribute(.foregroundColor, value: highlightText, range: range) }
             } else {
                 textStorage.addAttribute(.backgroundColor, value: Self.highlightBackgroundColor, range: range)
+            }
+        case .coloredHighlight(let color):
+            // The colour of the emoji, with the theme's rounded ends where the editor draws shapes; the theme's text
+            // colour is for its own highlight colour, so the text keeps the note's.
+            if let cornerRadius = theme?.highlightRadius, drawsConcealedReplacements {
+                addRoundedHighlight(color.background, cornerRadius: cornerRadius, to: textStorage, range: range)
+            } else {
+                textStorage.addAttribute(.backgroundColor, value: color.background, range: range)
             }
         case .inlineCode, .codeBlock:
             textStorage.addAttribute(.font, value: fonts.codeFont, range: range)
@@ -1092,6 +1099,13 @@ struct MarkdownTextStyler {
         }
     }
 
+    /// A highlight drawn by the layout fragment with rounded ends, the theme's corner radius at the note's text size.
+    private func addRoundedHighlight(_ color: PlatformColor, cornerRadius: Double, to textStorage: NSTextStorage, range: NSRange) {
+        textStorage.addAttribute(ConcealedReplacement.roundedBackgroundKey,
+                                 value: ThemedTextShape(color: color, cornerRadius: NoteThemeStyle.scaled(cornerRadius, textSize: configuration.textSize),
+                                                        borderColor: nil, borderWidth: 0), range: range)
+    }
+
     /// Adds bold or italic to whatever font is already there (for example a heading).
     private func addTrait(bold: Bool, to textStorage: NSTextStorage, range: NSRange, fonts: MarkdownStyleFonts) {
         textStorage.enumerateAttribute(.font, in: range) { existingFont, fontRange, _ in
@@ -1100,7 +1114,9 @@ struct MarkdownTextStyler {
         }
     }
 
-    static let highlightBackgroundColor = PlatformColor.systemYellow.withAlphaComponent(0.3)
+    static let highlightBackgroundColor = PlatformColor.systemYellow.withAlphaComponent(highlightBackgroundOpacity)
+    /// How strong a highlight's colour is behind its text, the plain yellow and each colour of `HighlightColor`.
+    nonisolated static let highlightBackgroundOpacity: CGFloat = 0.3
     #if canImport(UIKit)
     static let primaryTextColor = UIColor.label
     static let secondaryTextColor = UIColor.secondaryLabel

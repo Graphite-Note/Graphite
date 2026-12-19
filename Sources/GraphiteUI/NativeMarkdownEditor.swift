@@ -924,11 +924,14 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                     guard let self, let textView else { return }
                     self.run(command, in: textView)
                 }
-                guard UIDevice.current.userInterfaceIdiom == .phone else { return EditorKeyboardToolbar(actions: toolbarActions, run: run) }
-                let bar = PhoneKeyboardBar(actions: toolbarActions, accent: UIColor.graphiteAccent(hex: buttons.accentHex) ?? .tintColor, readNote: {
+                let readNote: () -> (text: NSString, selection: NSRange) = {
                     guard let self, let textView else { return ("", NSRange(location: 0, length: 0)) }
                     return (self.currentSource(of: textView), textView.selectedRange)
-                }, canRedo: { [weak textView] in textView?.undoManager?.canRedo ?? false },
+                }
+                guard UIDevice.current.userInterfaceIdiom == .phone else { return EditorKeyboardToolbar(actions: toolbarActions, readNote: readNote, run: run) }
+                let accent = UIColor.graphiteAccent(hex: buttons.accentHex) ?? .tintColor
+                let bar = PhoneKeyboardBar(actions: toolbarActions, accent: accent, readNote: readNote,
+                canRedo: { [weak textView] in textView?.undoManager?.canRedo ?? false },
                 presentPanel: { [weak textView] panel in textView?.showKeyboardPanel(panel) }, editedTableCell: {
                     // A table cell's editor inside the note has the keyboard: its table's commands.
                     guard let self, let textView, textView.keyboardPanelTarget !== textView else { return nil }

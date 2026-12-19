@@ -4,7 +4,7 @@
  * Layer: UI
  * Description: The iPhone's Aa panel, the first page of the writing panels: headings H1 to H5 and Body (in a maths span the
  *              maths symbols), the inline
- *              marks, Highlight and the text's colour, the lists with Outdent and Indent, Link, Embed, Math and
+ *              marks, Highlight with its colour and the text's colour, the lists with Outdent and Indent, Link, Embed, Math and
  *              Footnote, Delete and Return, each filled where it applies at the cursor.
  *
  * Authors: Bahey Shalash
@@ -17,8 +17,8 @@ import UIKit
 import GraphiteCore
 
 /// The Aa panel, laid out as Obsidian 1.16's: four rows of 40-point keys centred in the panel. Row one names the line's
-/// level (H6 is still typed as `######`); row two the marks, then Highlight with the text's colour and the colour it
-/// writes; row three the lists, their indentation and Delete; row four links, embeds, math, footnotes and Return. In a
+/// level (H6 is still typed as `######`); row two the marks, then Highlight and the colour it writes, and the text's
+/// colour and the colour it writes; row three the lists, their indentation and Delete; row four links, embeds, math, footnotes and Return. In a
 /// maths span row one holds the maths symbols instead (`KeyboardMathSymbolRow`).
 final class KeyboardFormatPanel: UIView {
     private weak var owner: PhoneKeyboardBar?
@@ -32,6 +32,9 @@ final class KeyboardFormatPanel: UIView {
     private var textColorKey: KeyboardPanelKey!
     private var colorDotKey: KeyboardPanelKey!
     private let textColorBar = UIView()
+    private var highlightKey: KeyboardPanelKey!
+    private var highlightColorDotKey: KeyboardPanelKey!
+    private let highlightColorBar = UIView()
     /// Row one's two faces: the headings, and in a maths span the maths symbols (`KeyboardMathSymbolRow`).
     private var headingsRow: UIStackView?
     private var mathSymbolRow: KeyboardMathSymbolRow?
@@ -43,6 +46,7 @@ final class KeyboardFormatPanel: UIView {
         self.owner = owner
         super.init(frame: .zero)
         configureTextColorKeys()
+        configureHighlightKeys()
         let rows = KeyboardPanelRowStack(arrangedSubviews: [headingsOrMathSymbolsRow(), marksRow(), listsRow(), insertionsRow()])
         rows.axis = .vertical
         rows.distribution = .fillEqually
@@ -76,6 +80,7 @@ final class KeyboardFormatPanel: UIView {
         linkKey?.isApplied = selection.link != nil
         textColorKey.isApplied = selection.textColorHex != nil
         textColorKey.accessibilityValue = selection.textColorHex == nil ? nil : "Colored"
+        highlightKey.accessibilityValue = selection.marks.contains(.highlight) ? (selection.highlightColor?.title ?? "Highlighted") : nil
         // Inside maths the headings give way to the maths symbols, which mean nothing anywhere else.
         let isInMath = selection.marks.contains(.inlineMath)
         mathSymbolRow?.isHidden = !isInMath
@@ -123,8 +128,8 @@ final class KeyboardFormatPanel: UIView {
 
     private func marksRow() -> UIStackView {
         let marks = KeyboardPanelGroup([KeyboardBarMark.bold, .italic, .strikethrough, .code].map(markKey))
-        let highlightAndColor = KeyboardPanelGroup([markKey(.highlight), textColorKey, colorDotKey])
-        return KeyboardPanelRow.make([.weighted(marks, weight: 4), .weighted(highlightAndColor, weight: 3)])
+        let highlightAndColor = KeyboardPanelGroup([highlightKey, highlightColorDotKey, textColorKey, colorDotKey])
+        return KeyboardPanelRow.make([.weighted(marks, weight: 4), .weighted(highlightAndColor, weight: 4)])
     }
 
     private func listsRow() -> UIStackView {
@@ -180,6 +185,55 @@ final class KeyboardFormatPanel: UIView {
         } else if current != level {
             owner?.perform(.heading(level), changesText: true)
         }
+    }
+
+    // MARK: Highlight
+
+    /// The Highlight key, the highlighter over a bar in the colour it writes, and the dot beside it, whose menu lists the
+    /// theme's own colour (Default), the six highlight colours and Remove Highlight (`HighlightColorMenu`), as the text
+    /// colour key and its dot do.
+    private func configureHighlightKeys() {
+        let mark = KeyboardBarMark.highlight
+        highlightKey = KeyboardPanelKey(.symbol(mark.systemImage), label: mark.title, shape: .inGroup) { [weak self] in self?.owner?.toggleHighlight() }
+        highlightKey.accessibilityHint = "Highlights the selection or the word in the colour beside it, or takes the highlight away."
+        markKeys[.highlight] = highlightKey
+        highlightColorBar.isUserInteractionEnabled = false
+        highlightColorBar.layer.cornerRadius = 1.5
+        highlightColorBar.translatesAutoresizingMaskIntoConstraints = false
+        highlightKey.addSubview(highlightColorBar)
+        NSLayoutConstraint.activate([
+            highlightColorBar.centerXAnchor.constraint(equalTo: highlightKey.centerXAnchor),
+            highlightColorBar.centerYAnchor.constraint(equalTo: highlightKey.centerYAnchor, constant: KeyboardPanelMetrics.scaled(12)),
+            highlightColorBar.widthAnchor.constraint(equalToConstant: KeyboardPanelMetrics.scaled(13)),
+            highlightColorBar.heightAnchor.constraint(equalToConstant: 3),
+        ])
+        highlightColorDotKey = KeyboardPanelKey(.symbol("circle.fill"), label: "Highlight Color", shape: .inGroup) {}
+        highlightColorDotKey.accessibilityHint = "Chooses the highlight's color."
+        highlightColorDotKey.showsMenuAsPrimaryAction = true
+        highlightColorDotKey.preferredMenuElementOrder = .fixed
+        highlightColorDotKey.menu = UIMenu(title: HighlightColorMenu.title, children: [UIDeferredMenuElement.uncached { [weak self] completion in
+            completion(self?.highlightColorMenuItems() ?? [])
+        }])
+        showHighlightColor(owner?.chosenHighlightColor)
+    }
+
+    /// The colour the Highlight key writes, on its bar and its dot: the theme's own (Default) in Graphite's yellow.
+    func showHighlightColor(_ color: HighlightColor?) {
+        let swatch = (color ?? .yellow).swatch
+        highlightColorBar.backgroundColor = swatch
+        highlightColorDotKey.tint = swatch
+        highlightColorDotKey.configuration?.image = UIImage(systemName: "circle.fill", withConfiguration: KeyboardPanelMetrics.symbolConfiguration(size: 17))
+        highlightColorDotKey.accessibilityValue = color?.title ?? "Default"
+    }
+
+    /// The highlight colour dot's menu: the highlight's own colour ticked inside one, else the colour the key writes.
+    private func highlightColorMenuItems() -> [UIMenuElement] {
+        guard let owner else { return [] }
+        let selection = shownState?.selection ?? .empty
+        let isInHighlight = selection.marks.contains(.highlight)
+        return HighlightColorMenu.elements(checked: .some(isInHighlight ? selection.highlightColor : owner.chosenHighlightColor), isInHighlight: isInHighlight,
+                                           apply: { [weak owner] color in owner?.applyHighlightColor(color) },
+                                           remove: { [weak owner] in owner?.perform(.highlight, changesText: true) })
     }
 
     // MARK: Text colour

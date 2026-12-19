@@ -214,6 +214,19 @@ extension PhoneKeyboardBar {
         perform(.textColor(hex: hex, paletteHexByName: paletteHexByName), changesText: true)
     }
 
+    /// The Aa panel's Highlight key: the selection or the word at the cursor highlighted in the colour chosen last, or,
+    /// in a highlight, the highlight taken away.
+    func toggleHighlight() {
+        perform(state.marks.contains(.highlight) ? .highlight : .highlightColor(chosenHighlightColor), changesText: true)
+    }
+
+    /// A colour chosen from the highlight colour's menu: remembered for the key, and given to the selection or the word,
+    /// or to the highlight the cursor is in (one of that colour already is taken away).
+    func applyHighlightColor(_ color: HighlightColor?) {
+        chosenHighlightColor = color
+        perform(.highlightColor(color), changesText: true)
+    }
+
     /// The text colour menu's Remove Color.
     func removeTextColor() {
         perform(.textColor(hex: nil, paletteHexByName: paletteHexByName), changesText: true)

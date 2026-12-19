@@ -203,7 +203,7 @@ final class PhoneKeyboardBarHostedTests: XCTestCase {
         XCTAssertFalse(try key("Body", in: panel).isSelected)
         XCTAssertTrue(try key("Bold", in: panel).isSelected)
         XCTAssertFalse(try key("Italic", in: panel).isSelected)
-        for label in ["Heading 1", "Heading 5", "Strikethrough", "Code", "Highlight", "Text Color", "Text Color Choice", "Bulleted List", "Numbered List",
+        for label in ["Heading 1", "Heading 5", "Strikethrough", "Code", "Highlight", "Highlight Color", "Text Color", "Text Color Choice", "Bulleted List", "Numbered List",
                       "Checklist", "Outdent", "Indent", "Delete", "Link", "Embed", "Math", "Footnote", "Return"] {
             XCTAssertNoThrow(try key(label, in: panel), label)
         }

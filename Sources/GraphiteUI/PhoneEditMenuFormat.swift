@@ -34,9 +34,9 @@ enum PhoneEditMenuFormat {
         return elements + extraItems.compactMap(removingFormatMenu)
     }
 
-    /// Format: the marks, Color after Highlight while Colors is on (reported 2026-12-03 from an iPhone: the colour was
-    /// in the Aa panel and in a Color submenu at the far end of the edit menu, never in Format with the other marks),
-    /// then Link to Note and Comment.
+    /// Format: the marks, Highlight Color after Highlight and then Color while Colors is on (reported 2026-12-03 from an
+    /// iPhone: the colour was in the Aa panel and in a Color submenu at the far end of the edit menu, never in Format with
+    /// the other marks), then Link to Note and Comment.
     static func formatMenu(state: KeyboardBarSelectionState, textColor: UIMenu? = nil,
                            run: @escaping @MainActor (EditorCommand) -> Void) -> UIMenu {
         var markActions: [UIMenuElement] = marks.map { mark in
@@ -44,7 +44,10 @@ enum PhoneEditMenuFormat {
                 run(mark.command)
             }
         }
-        if let textColor, let highlightIndex = marks.firstIndex(of: .highlight) { markActions.insert(textColor, at: highlightIndex + 1) }
+        if let highlightIndex = marks.firstIndex(of: .highlight) {
+            markActions.insert(contentsOf: [HighlightColorMenu.menu(state: state, run: run)] + (textColor.map { textColor in [textColor] } ?? []),
+                               at: highlightIndex + 1)
+        }
         let link = UIAction(title: "Link to Note", image: UIImage(systemName: "link")) { _ in run(.insertWikilink) }
         let comment = UIAction(title: "Comment", image: UIImage(systemName: "eye.slash")) { _ in run(.comment) }
         let insertions = UIMenu(options: .displayInline, children: [link, comment])
@@ -58,10 +61,10 @@ enum PhoneEditMenuFormat {
                       children: TextColorMenu.elements(colors: colors, checkedHex: appliedHex, appliedHex: appliedHex, actions: actions))
     }
 
-    /// The element without Graphite's later Format and Color submenus, which the menu above replaces.
+    /// The element without Graphite's later Format, Color and Highlight Color submenus, which the menu above replaces.
     private static func removingFormatMenu(_ element: UIMenuElement) -> UIMenuElement? {
         guard let menu = element as? UIMenu else { return element }
-        if menu.title == "Format" || menu.title == "Color" { return nil }
+        if menu.title == "Format" || menu.title == "Color" || menu.title == HighlightColorMenu.title { return nil }
         guard menu.options.contains(.displayInline) else { return menu }
         return menu.replacingChildren(menu.children.compactMap(removingFormatMenu))
     }

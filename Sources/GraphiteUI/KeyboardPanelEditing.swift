@@ -35,6 +35,7 @@ extension MarkdownEditing {
         case .textColor(let hex, let paletteHexByName):
             guard let hex else { return TextColorEditing.removing(in: text, selection: selection, paletteHexByName: paletteHexByName) }
             return TextColorEditing.coloring(in: text, selection: selection, hex: hex, paletteHexByName: paletteHexByName)
+        case .highlightColor(let color): return HighlightColorEditing.highlighting(in: text, selection: selection, color: color)
         case .undo, .redo, .heading, .wrap, .bulletList, .numberedList, .task, .indent, .outdent, .moveLinesUp, .moveLinesDown,
              .lineBreakInItem, .insertWikilink, .insertTag, .insertMarkdownLink, .insertTable, .insertBase, .attach, .draw, .find, .findAndReplace,
              .dismissKeyboard, .followLink, .tableCell, .removeLink, .toggleFold, .key:

@@ -2,8 +2,9 @@
  * File: TextColorMenuHostedTests.swift
  * ------------------------------------
  * Layer: Tests
- * Description: The iPhone's text colour menus: Color in the edit menu's Format right after Highlight, the same menu as the
- *              Aa panel's colour dot, Other Color… for any colour once, Add to Favorites for a colour the list has not.
+ * Description: The iPhone's text colour menus: Color in the edit menu's Format after Highlight and Highlight Color, the
+ *              same menu as the Aa panel's colour dot, Other Color… for any colour once, Add to Favorites for a colour the
+ *              list has not; and the highlight colour menu (#470).
  *
  * Authors: Bahey Shalash
  * Version: 0.1
@@ -49,7 +50,7 @@ final class TextColorMenuHostedTests: XCTestCase {
         let colorMenu = PhoneEditMenuFormat.colorMenu(colors: palette, appliedHex: nil, actions: actions(Record()))
         let format = PhoneEditMenuFormat.formatMenu(state: .empty, textColor: colorMenu) { _ in }
         let titles = format.children.map(\.title)
-        XCTAssertEqual(Array(titles.prefix(7)), ["Bold", "Italic", "Strikethrough", "Highlight", "Color", "Code", "Math"])
+        XCTAssertEqual(Array(titles.prefix(8)), ["Bold", "Italic", "Strikethrough", "Highlight", "Highlight Color", "Color", "Code", "Math"])
         XCTAssertNil(PhoneEditMenuFormat.colorMenu(colors: [], appliedHex: nil, actions: actions(Record())), "No Color while Colors is off.")
         XCTAssertFalse(PhoneEditMenuFormat.formatMenu(state: .empty) { _ in }.children.map(\.title).contains("Color"))
     }
@@ -62,6 +63,62 @@ final class TextColorMenuHostedTests: XCTestCase {
         let elements = PhoneEditMenuFormat.arranged(suggestedActions: [], extraItems: [laterColor, laterFormat, paragraph], state: .empty,
                                                     textColor: colorMenu) { _ in }
         XCTAssertEqual(elements.map(\.title), ["Format", "Paragraph"])
+        let laterHighlightColor = UIMenu(title: "Highlight Color", children: [UIAction(title: "Red") { _ in }])
+        XCTAssertEqual(PhoneEditMenuFormat.arranged(suggestedActions: [], extraItems: [laterHighlightColor, paragraph], state: .empty) { _ in }.map(\.title),
+                       ["Format", "Paragraph"], "Highlight Color is in Format, not again at the menu's end.")
+    }
+
+    // MARK: Highlight colours
+
+    // Requested 2026-12-19 (#470): highlights in six colours, from the keyboard too.
+    func testTheHighlightColourMenuListsDefaultTheSixColoursAndRemove() throws {
+        var applied: [HighlightColor?] = []
+        var removed = 0
+        let elements = HighlightColorMenu.elements(checked: .some(.green), isInHighlight: true, apply: { color in applied.append(color) },
+                                                   remove: { removed += 1 })
+        XCTAssertEqual(flattened(elements).map(\.title), ["Default", "Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Remove Highlight"])
+        XCTAssertEqual(try action("Green", in: elements).state, .on, "The highlight's own colour is ticked.")
+        XCTAssertEqual(try action("Default", in: elements).state, .off)
+        try action("Red", in: elements).performWithSender(nil, target: nil)
+        try action("Default", in: elements).performWithSender(nil, target: nil)
+        try action("Remove Highlight", in: elements).performWithSender(nil, target: nil)
+        XCTAssertEqual(applied, [.red, nil])
+        XCTAssertEqual(removed, 1)
+        let outside = HighlightColorMenu.elements(checked: .some(nil), isInHighlight: false, apply: { _ in }, remove: {})
+        XCTAssertEqual(try action("Default", in: outside).state, .on, "Outside a highlight the colour the key writes is ticked.")
+        XCTAssertTrue(try action("Remove Highlight", in: outside).attributes.contains(.disabled))
+    }
+
+    /// The iPad's keyboard row reads the note as its Highlight menu opens: the highlight's colour is ticked and Remove
+    /// Highlight takes it away; outside a highlight nothing is ticked and Remove is faded.
+    func testTheIPadRowsHighlightMenuTicksTheHighlightAtTheCursor() throws {
+        var note: (text: NSString, selection: NSRange) = ("a ==🟢word== b", NSRange(location: 8, length: 0))
+        var commands: [String] = []
+        let row = EditorKeyboardToolbar(actions: EditorActions(), readNote: { note }, run: { command in
+            switch command {
+            case .highlightColor(let color): commands.append(color?.title ?? "Default")
+            case .wrap(opening: "==", closing: "=="): commands.append("Remove")
+            default: commands.append("Other")
+            }
+        })
+        let inside = row.highlightMenuElements()
+        XCTAssertEqual(try action("Green", in: inside).state, .on)
+        XCTAssertFalse(try action("Remove Highlight", in: inside).attributes.contains(.disabled))
+        try action("Remove Highlight", in: inside).performWithSender(nil, target: nil)
+        try action("Blue", in: inside).performWithSender(nil, target: nil)
+        XCTAssertEqual(commands, ["Remove", "Blue"])
+        note.selection = NSRange(location: 0, length: 0)
+        let outside = row.highlightMenuElements()
+        let outsideActions = flattened(outside).compactMap { element in element as? UIAction }
+        XCTAssertTrue(outsideActions.allSatisfy { action in action.state == UIMenuElement.State.off }, "Outside a highlight nothing is ticked.")
+        XCTAssertTrue(try action("Remove Highlight", in: outside).attributes.contains(.disabled))
+    }
+
+    func testTheSelectionsHighlightColourIsFound() {
+        let state = KeyboardBarSelectionState.state(in: "Some ==🟣words== here" as NSString, selection: NSRange(location: 9, length: 2))
+        XCTAssertTrue(state.marks.contains(.highlight))
+        XCTAssertEqual(state.highlightColor, .purple)
+        XCTAssertNil(KeyboardBarSelectionState.state(in: "Some ==words== here" as NSString, selection: NSRange(location: 9, length: 0)).highlightColor)
     }
 
     func testTheMenuListsTheColoursThenOtherColorAndRemove() throws {

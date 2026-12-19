@@ -26,7 +26,9 @@ struct EditorMenuEntriesView: View {
             switch entry.content {
             case .action(let isEnabled, let perform):
                 Button(action: perform) {
-                    if let swatchHex = entry.swatchHex {
+                    if let highlightSwatch = entry.highlightSwatch {
+                        Label { Text(entry.title) } icon: { highlightSwatch.swatchSwiftUIImage }
+                    } else if let swatchHex = entry.swatchHex {
                         Label { Text(entry.title) } icon: { ColorSwatch.image(hex: swatchHex) }
                     } else if let systemImage = entry.systemImage {
                         MenuItemLabel(title: entry.title, systemImage: systemImage)

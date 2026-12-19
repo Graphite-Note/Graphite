@@ -62,6 +62,10 @@ final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback {
     var chosenTextColorHex: String? {
         didSet { panels?.formatPanel.showTextColor(textColor) }
     }
+    /// The highlight colour chosen last from the Aa panel's menu, for this bar's note; nil for the theme's own.
+    var chosenHighlightColor: HighlightColor? {
+        didSet { panels?.formatPanel.showHighlightColor(chosenHighlightColor) }
+    }
     /// The range Select Block selected last: while the selection is still that range, the next tap selects all.
     private var lastSelectedBlock: NSRange?
     /// The height of the last keyboard frame seen without a panel, bar included.
