@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-19 02:53
+
+- Fixed [Mac]: A PDF with its own text uses much less memory and processor time while you scroll it; a scanned PDF keeps its selectable text.
+- Added [Mac]: Settings › General › Live Text in Every PDF turns Live Text on for the pictures inside every PDF.
+- Changed [Mac]: The app gives memory it no longer needs back to the system, so it stays lighter after opening PDFs and long notes.
+
 ### 2026-12-19 02:16
 
 - Added [iPad, iPhone]: Hold a button in a note's bars for a moment to see what it does; letting go does not press it.
