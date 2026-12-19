@@ -4,6 +4,14 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-19.
 
+## The iPad's menu bar keeps every group: 2026-12-19
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) HUNT-444. On iPadOS 27 UIKit refused File's new items (New Note, New Tab, Open Quick Switcher, Close Tab and the rest), View's note modes and, while the Graph core plugin is on, the Go menu, because one shortcut of each was already on an item of UIKit's (Open… ⌘O, Use Selection for Find ⌘E, Find Previous ⇧⌘G); ⌘N, ⌘T and ⌘W did nothing. `GraphiteApplicationDelegate` (iOS) puts the refused groups back with public interfaces only (`MenuBarRefusedGroups`), and UIKit's items keep their place without the key. `Architecture.md` describes the parts.
+
+- **Tests:** `MenuBarShortcutsHostedTests` (4, the menu bar UIKit built in the app) and `MenuBarRefusedGroupsHostedTests` (3, over a menu builder made for the test, the swap of the first build's key commands included).
+- **Checked in an iPad Pro 11-inch (M5) simulator, iOS 27.2,** with keys sent as a hardware keyboard and a real pointer: the File menu with all of Graphite's items and their shortcuts, Open… without ⌘O; ⌘T opened a tab, ⌘W closed one, ⌘, opened Settings. With the repair turned off in the running app, the File menu held only Open…, Save, Export as PDF… and Print…, and ⌘T did nothing.
+- **Not established:** a physical iPad, and ⌘E and ⇧⌘G pressed on a keyboard (their items are checked in the built menu bar).
+
 ## The reading view makes each text with less work: 2026-12-19
 
 [Reading-view-speed-todo.md](Reading-view-speed-todo.md), section 2 ([#281](https://github.com/Graphite-Note/Graphite/issues/281)). Textual patch 42 (`Vendor/textual/GRAPHITE-PATCHES.md`): on iOS a selectable text makes one UIKit view for its selection instead of two; a text starts no task to resolve pictures it does not have, follows its container's size only when it has attachments, and reads its layout for the reading highlight only while a word of it is read; code of plain tokens (a fence of `text`) is no longer built and laid out a second time after it scrolls in.
