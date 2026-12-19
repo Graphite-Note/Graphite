@@ -1,3 +1,15 @@
+/**
+ * File: KeyCombinationPresentation.swift
+ * --------------------------------------
+ * Layer: UI
+ * Description: How a keyboard shortcut is shown, how it reaches the platform's menus and key commands, and how a key
+ *              press is read as one.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 19/12/2026
+ */
+
 import SwiftUI
 import GraphiteCore
 #if canImport(UIKit)
@@ -238,6 +250,39 @@ extension KeyCombination {
         if flags.contains(.control) { modifiers.insert(.control) }
         if flags.contains(.shift) { modifiers.insert(.shift) }
         self.init(modifiers, shortcutKey)
+    }
+
+    /// The key press read by the character the key types with ⇧, ⇧ then being part of the
+    /// character, as AppKit's menu bar reads a key equivalent: on the Swiss French layout ⇧⌘7
+    /// types "/" and reads as ⌘/. Nil without ⇧, when ⇧ only makes a letter a capital, and for
+    /// the keys that type no character. A shortcut is first matched as `init(event:)` reads it.
+    init?(characterTypedWithShift event: NSEvent) {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        guard event.type == .keyDown, flags.contains(.shift), Self.namedKeysByCode[event.keyCode] == nil,
+              !Self.functionKeyCodes.contains(event.keyCode),
+              let typedWithShift = event.charactersIgnoringModifiers, let typedAlone = event.characters(byApplyingModifiers: []),
+              typedWithShift.uppercased() != typedAlone.uppercased(),
+              case .character(let character)? = ShortcutKey(typedCharacter: typedWithShift) else { return nil }
+        var modifiers: Modifiers = []
+        if flags.contains(.command) { modifiers.insert(.command) }
+        if flags.contains(.option) { modifiers.insert(.option) }
+        if flags.contains(.control) { modifiers.insert(.control) }
+        self.init(modifiers, .character(character))
+    }
+
+    /// A menu item's key equivalent as AppKit holds it (after macOS fitted it to the keyboard
+    /// layout); nil for an item without one or with a key that types no character. A capital
+    /// letter holds ⇧, as AppKit reads it.
+    init?(menuItemKeyEquivalent keyEquivalent: String, modifierMask: NSEvent.ModifierFlags) {
+        guard let scalar = keyEquivalent.unicodeScalars.first, keyEquivalent.unicodeScalars.count == 1,
+              !(0xF700...0xF8FF).contains(scalar.value), !CharacterSet.controlCharacters.contains(scalar),
+              case .character(let character)? = ShortcutKey(typedCharacter: keyEquivalent) else { return nil }
+        var modifiers: Modifiers = []
+        if modifierMask.contains(.command) { modifiers.insert(.command) }
+        if modifierMask.contains(.option) { modifiers.insert(.option) }
+        if modifierMask.contains(.control) { modifiers.insert(.control) }
+        if modifierMask.contains(.shift) || keyEquivalent != keyEquivalent.lowercased() { modifiers.insert(.shift) }
+        self.init(modifiers, .character(character))
     }
 
     /// Virtual key codes of the keys that type no character (`kVK_…` in Carbon's Events.h).

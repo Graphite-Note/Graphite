@@ -5,8 +5,8 @@
  * Description: The Mac's note text view: paste and drop, focus, the readable column and link cards.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.8
- * Date: 14/12/2026
+ * Version: 0.9
+ * Date: 19/12/2026
  */
 
 #if os(macOS)
@@ -168,10 +168,14 @@ final class MarkdownMacTextView: NSTextView {
     }
 
     /// Runs the editing command the vault gives the key press; false when it gives none, or
-    /// while text is being composed.
+    /// while text is being composed. A press is read by its key and, when that names no
+    /// shortcut, by the character it types with ⇧, as the menu bar reads it: on the Swiss French
+    /// layout ⌘/ is typed ⇧⌘7.
     private func runKeyCommand(for event: NSEvent) -> Bool {
-        guard !hasMarkedText(), let keyCommandOwner, let combination = KeyCombination(event: event),
-              let editorCommand = keyCommandTable.command(matching: combination)?.editorCommand else { return false }
+        guard !hasMarkedText(), let keyCommandOwner else { return false }
+        let combinations = [KeyCombination(event: event), KeyCombination(characterTypedWithShift: event)].compactMap { combination in combination }
+        guard let editorCommand = combinations.lazy.compactMap({ combination in self.keyCommandTable.command(matching: combination)?.editorCommand }).first
+        else { return false }
         return keyCommandOwner.runKeyCommand(editorCommand, in: self)
     }
 

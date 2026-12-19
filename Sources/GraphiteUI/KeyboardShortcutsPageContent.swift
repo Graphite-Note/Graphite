@@ -1,3 +1,14 @@
+/**
+ * File: KeyboardShortcutsPageContent.swift
+ * ----------------------------------------
+ * Layer: UI
+ * Description: The Keyboard Shortcuts page's sections and rows, built from the vault's table when the page shows them.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 19/12/2026
+ */
+
 import Foundation
 import GraphiteCore
 
@@ -16,6 +27,10 @@ struct KeyboardShortcutRow: Identifiable, Equatable {
     /// On the Mac, the shortcut System Settings gives its menu item in place of the vault's;
     /// `.some(nil)` when System Settings takes the menu item's shortcut away.
     let systemSettingsOverride: KeyCombination??
+    /// On the Mac, the shortcut the menu bar answers on this keyboard when macOS gave its menu
+    /// item another key, as it does for punctuation a layout types with ⌥ or ⇧ (⌘[ is ⌘é on
+    /// Swiss French).
+    var keyboardLayoutCombination: KeyCombination?
 }
 
 /// A group of rows: one of Graphite's groups, or one community plugin's commands.
@@ -36,6 +51,8 @@ struct KeyboardShortcutsPageContent {
     let isCorePluginEnabled: (CorePlugin) -> Bool
     /// Shortcuts set for menu items in the Mac's System Settings, by menu title.
     let systemSettingsShortcuts: [String: KeyCombination?]
+    /// On the Mac, the shortcuts the menu bar's items answer, by title (`MenuBarKeyEquivalents`).
+    var menuBarShortcuts: [String: KeyCombination] = [:]
 
     /// The sections whose rows match `query`, by title or by shortcut (symbols or words).
     func sections(matching query: String) -> [KeyboardShortcutSection] {
@@ -85,11 +102,27 @@ struct KeyboardShortcutsPageContent {
                          systemShortcuts: SystemKeyboardShortcuts) -> KeyboardShortcutRow {
         let combinations = table.combinations(for: identifier)
         let override = platform == .macOS ? menuTitles.lazy.compactMap { menuTitle in systemSettingsShortcuts[menuTitle] }.first : nil
+        let menuBarCombination = platform == .macOS ? menuTitles.lazy.compactMap { menuTitle in menuBarShortcuts[menuTitle] }.first : nil
         return KeyboardShortcutRow(
             id: identifier, title: title, combinations: combinations, isChanged: table.isChanged(identifier),
             sharedWithTitles: table.commandIdentifiersSharingShortcuts(with: identifier).map { other in titles[other] ?? other },
             systemShortcuts: combinations.compactMap(systemShortcuts.shortcut(matching:)),
-            systemSettingsOverride: override)
+            systemSettingsOverride: override,
+            keyboardLayoutCombination: override == nil ? Self.keyboardLayoutCombination(of: combinations, menuBarCombination: menuBarCombination) : nil)
+    }
+
+    /// The menu bar's shortcut for a command when it is not one of the command's: macOS fits a
+    /// key equivalent to the keyboard layout only for punctuation (Apple's per-layout table), so
+    /// a command whose shortcuts are all letters, digits or named keys never gets one, and a menu
+    /// item Graphite gives another shortcut for a moment (⌘D while a file is chosen) is not
+    /// taken for the layout's.
+    static func keyboardLayoutCombination(of combinations: [KeyCombination], menuBarCombination: KeyCombination?) -> KeyCombination? {
+        guard let menuBarCombination, !combinations.contains(menuBarCombination) else { return nil }
+        let hasPunctuationKey = combinations.contains { combination in
+            guard case .character(let character) = combination.key else { return false }
+            return character.unicodeScalars.allSatisfy { scalar in !CharacterSet.alphanumerics.contains(scalar) }
+        }
+        return hasPunctuationKey ? menuBarCombination : nil
     }
 }
 

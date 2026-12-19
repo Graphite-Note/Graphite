@@ -5,8 +5,8 @@
  * Description: Settings > Keyboard Shortcuts: the commands with their shortcuts, to record, remove or reset them.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 09/12/2026
+ * Version: 0.5
+ * Date: 19/12/2026
  */
 
 import SwiftUI
@@ -22,6 +22,8 @@ struct KeyboardShortcutsSettingsPage: View {
     let isCorePluginEnabled: (CorePlugin) -> Bool
     /// Shortcuts set in the Mac's System Settings for menu items, by menu title.
     let systemSettingsShortcuts: [String: KeyCombination?]
+    /// The shortcuts the Mac's menu bar answers, by menu title.
+    var menuBarShortcuts: [String: KeyCombination] = [:]
     /// Whether a vault is open: the shortcuts are stored in it, and with none a change would be lost.
     let isVaultOpen: Bool
     let change: (HotkeyChange) async -> Void
@@ -49,7 +51,8 @@ struct KeyboardShortcutsSettingsPage: View {
 
     var body: some View {
         let content = KeyboardShortcutsPageContent(table: table, platform: shortcuts.platform, pluginCommands: pluginCommands, pluginName: pluginName,
-                                                   isCorePluginEnabled: isCorePluginEnabled, systemSettingsShortcuts: systemSettingsShortcuts)
+                                                   isCorePluginEnabled: isCorePluginEnabled, systemSettingsShortcuts: systemSettingsShortcuts,
+                                                   menuBarShortcuts: menuBarShortcuts)
         Form {
             if !isVaultOpen { SettingsNeedAVault(what: "keyboard shortcuts") }
             if let reason = shortcuts.fileReading.unreadableReason { unreadableFileSection(reason) }
@@ -207,6 +210,11 @@ private struct KeyboardShortcutRowView: View {
         if let override = row.systemSettingsOverride {
             Label(override.map { combination in "Set in System Settings: \(combination.symbols)" } ?? "Removed in System Settings", systemImage: "gearshape")
                 .foregroundStyle(.secondary)
+        }
+        if let combination = row.keyboardLayoutCombination {
+            Label("On this keyboard: \(combination.symbols)", systemImage: "keyboard")
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("On this keyboard: \(combination.spokenName)")
         }
     }
 
