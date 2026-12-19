@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-19 16:42
+
+- Fixed: In the Graphite Guide, a link to a part of a note whose heading is in colour now takes you to that part.
+- Fixed: Opening another vault while the last one's community plugins were still starting no longer shows an alert that Graphite could not start them.
+- Fixed: Updating the Graphite Guide removes its folders that no longer hold any page.
+
 ### 2026-12-19 16:05
 
 - Changed: A community plugin's block says the plugin is starting while it starts, and opening a note that uses one of these plugins starts them right away, in any view.
