@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-19 11:07
+
+- Changed [Mac]: Going back from the Library to a note brings the note's toolbar back sooner, and its Format, Insert and More menus open as before.
+
 ### 2026-12-19 09:54
 
 - Fixed [iPad, iPhone]: Opening a PDF takes much less memory: Live Text now reads only scanned PDFs, and Settings › General › Live Text in Every PDF turns it on for every PDF.
