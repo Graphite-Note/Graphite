@@ -5,8 +5,8 @@
  * Description: The command palette's workspace commands: files, tabs, splits, notes and plugins.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.25
- * Date: 11/12/2026
+ * Version: 0.26
+ * Date: 18/12/2026
  */
 
 import SwiftUI
@@ -35,6 +35,8 @@ struct WindowActions {
     var isSidebarShown = true
     /// Whether the note's links and outline are beside it, which names the item Show or Hide Inspector.
     var isLinksInspectorShown = false
+    /// Close Window, on the iPad while another window remains; nil elsewhere.
+    var windowClosing: WindowClosing? = nil
 }
 
 extension WindowActions {
@@ -79,6 +81,9 @@ enum WorkspaceCommandList {
             commands.append(PaletteCommand(id: "forward", command: .goForward, systemImage: "chevron.right") { Task { await workspace.goForward() } })
         }
         commands += tabCommands(for: workspace, window: window, offersSplit: offersSplit)
+        if let windowClosing = window.windowClosing {
+            commands.append(PaletteCommand(id: "close-window", command: .closeWindow, systemImage: "rectangle.badge.xmark", run: windowClosing.closeWindow))
+        }
         if workspace.preferences.isEnabled(.fileRecovery) {
             commands.append(PaletteCommand(id: "file-recovery-all", command: .browseSnapshots, systemImage: "clock.arrow.circlepath") {
                 workspace.fileRecoveryRequest = FileRecoveryRequest(path: nil)

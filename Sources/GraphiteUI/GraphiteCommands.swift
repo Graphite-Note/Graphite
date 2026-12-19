@@ -5,8 +5,8 @@
  * Description: The menu bar's commands and their shortcuts.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.26
- * Date: 14/12/2026
+ * Version: 0.27
+ * Date: 18/12/2026
  */
 
 import SwiftUI
@@ -148,6 +148,12 @@ public struct GraphiteCommands: Commands {
         // Also in front of the Settings window, which has no workspace.
         Button("Close Window") { NSApp.keyWindow?.performClose(nil) }
             .keyboardShortcut("w", modifiers: [.command, .shift])
+        #else
+        // The iPad's, while another window remains: swiping the window in front away in the app switcher quits the app.
+        if let windowClosing = actions?.window.windowClosing {
+            Button("Close Window", action: windowClosing.closeWindow)
+                .keyboardShortcut(shortcut(.closeWindow))
+        }
         #endif
         // Saving is automatic; the shortcut is for people who save out of habit.
         Button("Save") { actions?.save() }

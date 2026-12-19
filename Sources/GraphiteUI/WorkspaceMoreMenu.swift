@@ -2,12 +2,12 @@
  * File: WorkspaceMoreMenu.swift
  * -----------------------------
  * Layer: UI
- * Description: The workspace's own commands (finding a file, the command palette, Focus) as the last section of a
- *              document's More menu, and the window's More menu for a document without one.
+ * Description: The workspace's own commands (finding a file, the command palette, Focus, Close Window) as the last
+ *              sections of a document's More menu, and the window's More menu for a document without one.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 14/12/2026
+ * Version: 0.5
+ * Date: 18/12/2026
  */
 
 import SwiftUI
@@ -27,9 +27,11 @@ extension EnvironmentValues {
     @Entry var workspaceMoreMenuActions: WorkspaceMoreMenuActions? = nil
 }
 
-/// The workspace's commands as the last section of a document's More menu.
+/// The workspace's commands as the last section of a document's More menu, then Close Window while the iPad has another
+/// window, in every width: a window beside another is often compact.
 struct WorkspaceMoreMenuItems: View {
     @Environment(\.workspaceMoreMenuActions) private var actions
+    @Environment(\.windowClosing) private var windowClosing
 
     var body: some View {
         if let actions {
@@ -38,6 +40,11 @@ struct WorkspaceMoreMenuItems: View {
                 Button("Command Palette…", menuSymbol: "command") { actions.showCommandPalette() }
                 Button("Focus", menuSymbol: "arrow.up.left.and.arrow.down.right") { actions.toggleFocusMode() }
                     .help("Hide sidebars and tabs")
+            }
+        }
+        if let windowClosing {
+            Section {
+                Button("Close Window", menuSymbol: "rectangle.badge.xmark", action: windowClosing.closeWindow)
             }
         }
     }

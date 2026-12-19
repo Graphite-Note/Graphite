@@ -2,11 +2,12 @@
  * File: WorkspaceScenePhase.swift
  * -------------------------------
  * Layer: UI
- * Description: What the workspace does when the scene's phase changes: places are remembered as the
+ * Description: What the workspace does when the scene's phase changes, and what it saves before Close Window
+ *              closes its window.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 08/12/2026
+ * Version: 0.9
+ * Date: 18/12/2026
  */
 
 import SwiftUI
@@ -38,5 +39,21 @@ extension WorkspaceModel {
         }
         // Tasks ticked in Reminders meanwhile, or in Graphite before leaving for Reminders (only once Reminders is allowed).
         if phase == .active || previousPhase == .active { Task { await updateLinkedTasksAndReminders() } }
+    }
+
+    /// Close Window (`WindowClosing`): what the window holds is saved as when it leaves the screen, its places, then the
+    /// text kept in drafts, its documents and plugins' views of files. False, with the error shown, when a document
+    /// could not be saved: the window then stays open, so its edits do not go with it.
+    func saveBeforeClosingWindow() async -> Bool {
+        rememberPlacesOfOpenDocuments()
+        _ = await keepUnsavedTextInDrafts()
+        do {
+            try await saveOpenDocuments()
+        } catch {
+            errorMessage.report(error)
+            return false
+        }
+        await communityPlugins.saveOpenFileViews()
+        return true
     }
 }

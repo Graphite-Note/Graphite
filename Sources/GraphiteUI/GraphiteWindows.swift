@@ -2,11 +2,12 @@
  * File: GraphiteWindows.swift
  * ---------------------------
  * Layer: UI
- * Description: Windows of the app: what each opens on, dragging items to open a new one, and presenting a note from one.
+ * Description: Windows of the app: what each opens on, dragging items to open a new one, presenting a note from one, and
+ *              closing one on the iPad.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 14/12/2026
+ * Version: 0.9
+ * Date: 19/12/2026
  */
 
 import SwiftUI
@@ -168,6 +169,10 @@ public struct GraphiteWindowScene: View {
     public var body: some View {
         if let workspace {
             GraphiteRootView(workspace: workspace, launchMode: launchMode, windowContent: $windowContent)
+                // Close Window on the iPad while another window remains: it saves the window, then closes it.
+                .modifier(WindowClosingOffer(processServices: processServices, save: { [weak workspace] in
+                    await workspace?.saveBeforeClosingWindow() ?? false
+                }))
                 // The maps' location control (`MapUserLocationControl`): the map screen, the sidebar's map and bases.
                 .environment(\.deviceLocation, processServices.deviceLocation)
                 // Start Presentation for the note in front or a note in the file list, while the Slides core plugin is on.

@@ -6,8 +6,8 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.86
- * Date: 15/12/2026
+ * Version: 0.87
+ * Date: 18/12/2026
  */
 
 import SwiftUI
@@ -75,6 +75,8 @@ struct GraphiteRootView: View {
     /// True until the remembered vault has opened or failed to, so the welcome screen does
     /// not flash up before the vault appears.
     @State private var isRestoringVault = true
+    /// Close Window, offered by the window's scene (`WindowClosingOffer`).
+    @Environment(\.windowClosing) private var windowClosing
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -768,7 +770,8 @@ struct GraphiteRootView: View {
                       toggleFocusMode: focusModeAction,
                       isFocusModeActive: focusMode.isActive,
                       isSidebarShown: isSidebarBesideDocuments,
-                      isLinksInspectorShown: showsInspector)
+                      isLinksInspectorShown: showsInspector,
+                      windowClosing: windowClosing)
     }
 
     private func showTabOverview() { workspace.presentTabOverview(tabOverview) }

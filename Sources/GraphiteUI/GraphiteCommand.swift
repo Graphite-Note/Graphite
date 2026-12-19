@@ -6,8 +6,8 @@
  *              where its shortcut is listened for.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.15
- * Date: 09/12/2026
+ * Version: 0.16
+ * Date: 18/12/2026
  */
 import Foundation
 import GraphiteCore
@@ -52,6 +52,7 @@ enum GraphiteCommand: String, CaseIterable {
     case newNote = "file-explorer:new-file", newNotebook = "graphite:new-notebook", newBase = "bases:new-file", newCanvas = "canvas:new-file"
     case newFolder = "graphite:new-folder", newTab = "workspace:new-tab", quickSwitcher = "switcher:open"
     case closeTab = "workspace:close", reopenClosedTab = "workspace:undo-close-pane", save = "editor:save-file"
+    case closeWindow = "workspace:close-window"
     case renameFile = "workspace:edit-file-title", moveFile = "file-explorer:move-file", duplicateFile = "file-explorer:duplicate-file"
     case deleteFile = "app:delete-file", revealFile = "file-explorer:reveal-active-file", collapseFolders = "graphite:collapse-all-folders"
     case revealInFinder = "open-with-default-app:show"
@@ -142,7 +143,8 @@ enum GraphiteCommand: String, CaseIterable {
         }
     }
 
-    private static let iPadOnlyCommands: Set<GraphiteCommand> = [.openSettings, .insertDrawing]
+    /// The Mac's File menu closes its windows through AppKit, with ⇧⌘W (`GraphiteCommands`).
+    private static let iPadOnlyCommands: Set<GraphiteCommand> = [.openSettings, .insertDrawing, .closeWindow]
     /// The iPad marks a PDF's text from its selection menu and has no markup row, finds in a PDF with the system's find bar,
     /// and has no Finder.
     private static let macOnlyCommands: Set<GraphiteCommand> = [.toggleMarkupToolbar, .highlightPDFText, .underlinePDFText, .strikethroughPDFText,
@@ -203,6 +205,9 @@ extension GraphiteCommand {
                               binding: .menuBar, macMenuTitles: ["Open Quick Switcher…"])
         case .closeTab:
             return Descriptor(title: "Close current tab", group: .file, defaultCombinations: command("W"), binding: .menuBar, macMenuTitles: ["Close Tab"])
+        // Obsidian's identifier and Mac shortcut; ⌘W closes the tab. Offered while another window remains (`WindowClosing`).
+        case .closeWindow:
+            return Descriptor(title: "Close window", group: .file, defaultCombinations: command("W", [.command, .shift]), binding: .menuBar)
         case .reopenClosedTab:
             return Descriptor(title: "Reopen closed tab", group: .file, defaultCombinations: command("T", [.command, .shift]),
                               binding: .menuBar, macMenuTitles: ["Reopen Closed Tab"])

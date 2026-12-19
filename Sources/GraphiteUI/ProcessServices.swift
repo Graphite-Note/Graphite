@@ -5,8 +5,8 @@
  * Description: What every window of the app shares, built once per process.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.14
- * Date: 17/12/2026
+ * Version: 0.15
+ * Date: 18/12/2026
  */
 
 import Foundation
@@ -57,6 +57,10 @@ public final class ProcessServices {
     let unsavedDrafts: UnsavedDocumentDraftStore
     /// The open windows, for what only one of them may run at a time.
     let openWindows = OpenWindows()
+    #if canImport(UIKit)
+    /// The iPad's windows as UIKit keeps them, for Close Window, which is offered while another window remains.
+    let windowSessions = WindowSessions()
+    #endif
     /// The notes open in every window, so a note open in two windows is one text.
     let openNotes = OpenNoteFiles()
     /// The page Settings was last left on, so it opens there again (`SettingsOpening`).
