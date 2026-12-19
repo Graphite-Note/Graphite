@@ -1,3 +1,15 @@
+/**
+ * File: InfoPropertyListDeclarationsTests.swift
+ * ---------------------------------------------
+ * Layer: Tests
+ * Description: The identifiers, platform declarations and launch environment in App/Info.plist that the code and the
+ *              system rely on.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 19/12/2026
+ */
+
 import XCTest
 import UniformTypeIdentifiers
 import GraphiteVoices
@@ -73,6 +85,8 @@ final class InfoPropertyListDeclarationsTests: XCTestCase {
             "CFBundleDisplayName", "CFBundleDocumentTypes", "CFBundleExecutable", "CFBundleIdentifier", "CFBundleName", "CFBundlePackageType",
             "CFBundleShortVersionString", "CFBundleVersion", "CFBundleURLTypes",
             "ITSAppUsesNonExemptEncryption", "LSApplicationCategoryType", "LSSupportsOpeningDocumentsInPlace",
+            // The Mac app's malloc gives freed memory back (Docs/Memory-and-speed-Mac-todo.md section 2).
+            "LSEnvironment",
             "NSCameraUsageDescription", "NSLocalNetworkUsageDescription", "NSMicrophoneUsageDescription", "NSPhotoLibraryAddUsageDescription",
             // The maps' location control (Docs/Map-view-todo.md section 1): iOS reads the first, the Mac the second.
             "NSLocationWhenInUseUsageDescription", "NSLocationUsageDescription",
@@ -104,6 +118,14 @@ final class InfoPropertyListDeclarationsTests: XCTestCase {
     /// App Store Connect refuses a Mac upload without a category; iOS ignores the key.
     func testTheMacAppHasAnAppStoreCategory() throws {
         XCTAssertEqual(try infoPropertyList()["LSApplicationCategoryType"] as? String, "public.app-category.productivity")
+    }
+
+    /// The Mac app's allocator returns the memory it frees instead of keeping freed blocks for reuse in the app's footprint
+    /// (Docs/Memory-and-speed-Mac-todo.md section 2): 207–219 MB → 132–134 MB with a PDF open, 153–155 → 112–113 MB with
+    /// a long note. Launch Services sets it when the app is opened from the Finder, the Dock or `open`; iOS ignores the key.
+    func testTheMacAppGivesFreedMemoryBack() throws {
+        let environment = try XCTUnwrap(try infoPropertyList()["LSEnvironment"] as? [String: String])
+        XCTAssertEqual(environment, ["MallocLargeCache": "0"])
     }
 
     /// Without this answer every uploaded build waits in App Store Connect for the export compliance question.
