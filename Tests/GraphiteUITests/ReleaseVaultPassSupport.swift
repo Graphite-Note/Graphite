@@ -6,8 +6,8 @@
  *              time, the copy of the vault whose web frames point at the pass's own loopback server, and the Mac's load.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 27/11/2026
+ * Version: 0.5
+ * Date: 19/12/2026
  */
 
 import Foundation
@@ -56,7 +56,7 @@ enum ReleaseVaultWindow {
         }.pngData()
     }
     #else
-    static func show(_ rootView: GraphiteRootView, for testCase: XCTestCase) throws -> NSWindow {
+    static func show<RootView: View>(_ rootView: RootView, for testCase: XCTestCase) throws -> NSWindow {
         // As the app does before its first window.
         MacViewDrawing.drawLargeViewsWithoutTheMetalRenderer()
         let controller = NSHostingController(rootView: rootView)
