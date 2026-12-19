@@ -4,6 +4,14 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-19.
 
+## The reading view makes each text with less work: 2026-12-19
+
+[Reading-view-speed-todo.md](Reading-view-speed-todo.md), section 2 ([#281](https://github.com/Graphite-Note/Graphite/issues/281)). Textual patch 42 (`Vendor/textual/GRAPHITE-PATCHES.md`): on iOS a selectable text makes one UIKit view for its selection instead of two; a text starts no task to resolve pictures it does not have, follows its container's size only when it has attachments, and reads its layout for the reading highlight only while a word of it is read; code of plain tokens (a fence of `text`) is no longer built and laid out a second time after it scrolls in.
+
+- **Measured:** `DiagramNoteScrollingHostedTests` and `ReadingTextBlockCostHostedTests`, Release with testability, an iPad Pro 11-inch (M5) and an iPhone 17 Pro simulator of their own (iOS 27.2), load average 13 to 45, three runs each: the note of code blocks scrolled with 0 of 777 frames late from the main thread's work on the iPhone in every run, and 0, 0 and 1 of 739 on the iPad (1 and 7 before the patch, at load 6 to 44); a heading or paragraph 1.60 to 1.83 ms of the main thread on the iPad and 1.54 to 1.75 ms on the iPhone (2.34 to 2.48 ms before, on the iPad). The tests now report the main thread's processor time next to its awake time.
+- **Automated tests:** `AppProjectTextualPatchTests.testCodeOfPlainTokensOnlyIsNotColoredAgain`; hosted on the iPad simulator `ReadingSelectionOverlayHostedTests` (new: one selection view for a text, a touch on a wide code block reaching its scroll view), `ReadingLinkFollowingTests`, `ReadingTasksAndEquationsTests`, `PagePreviewCardHostedTests`, `PictureZoomAndTabHostedTests`, `LivePreviewTableStripsHostedTests`, `CodeHighlightingTests`; on the Mac the package tests that draw Textual's text, Markdown, links, code, tables, formulas and pictures (2,570 tests, 0 failures; Read Aloud, speech, audio and video classes left out); rules, sizes and test registration.
+- **Not established:** a physical iPad or iPhone; a run of the code note on the iPad with no late frame every time (one frame of 18.4 ms in the third run); a heading or paragraph at four times a plain `Text` on the iPad (4.6 to 7.1 times).
+
 ## Scribble to Erase: 2026-12-19
 
 [Scribble-to-erase-todo.md](Scribble-to-erase-todo.md), section 1 ([#438](https://github.com/Graphite-Note/Graphite/issues/438)). Scribbling quickly back and forth over ink with any ink but the highlighter erases the strokes the scribble mostly covers when the Pencil lifts, as in Goodnotes, on PDF pages, PDFs in notes and drawings; one Undo gives them back without the scribble. A scribble over no ink stays as drawn. Settings › Pencil Drawings › Erasing › Scribble to Erase, on by default. `Architecture.md` describes the parts.

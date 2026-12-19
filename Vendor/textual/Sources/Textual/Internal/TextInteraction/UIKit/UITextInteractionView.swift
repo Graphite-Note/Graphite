@@ -9,7 +9,8 @@
   //
   // The view sits in an overlay above one or more rendered `Text` fragments. It uses
   // `TextSelectionModel` to translate touch locations into URLs and selection ranges, and it
-  // respects `exclusionRects` so embedded scrollable regions can continue to handle gestures.
+  // respects the model's `exclusionRects` so embedded scrollable regions can continue to handle
+  // gestures.
   // Selection UI is provided by `UITextInteraction` configured for non-editable content.
 
   final class UITextInteractionView: UIView {
@@ -18,7 +19,6 @@
     }
 
     var model: TextSelectionModel
-    var exclusionRects: [CGRect]
     var openURL: OpenURLAction
     /// Graphite addition: told when the pointer or Apple Pencil comes onto a link and leaves
     /// it, and when a link is held; while nil, the view follows neither.
@@ -57,11 +57,9 @@
 
     init(
       model: TextSelectionModel,
-      exclusionRects: [CGRect],
       openURL: OpenURLAction
     ) {
       self.model = model
-      self.exclusionRects = exclusionRects
       self.openURL = openURL
 
       super.init(frame: .zero)
@@ -86,7 +84,7 @@
     }
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-      for exclusionRect in exclusionRects {
+      for exclusionRect in model.exclusionRects {
         if exclusionRect.contains(point) {
           return false
         }

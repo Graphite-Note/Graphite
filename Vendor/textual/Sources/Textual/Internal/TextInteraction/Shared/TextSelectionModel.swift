@@ -12,7 +12,7 @@
   // selection stays stable across updates.
   //
   // Graphite patch: the layout collection arrives during a view update
-  // (`PlatformTextLayoutModelUpdater`), which must not change observed state. Reconciling keeps
+  // (`PlatformTextLayoutModelUpdater`, on iOS the selection overlay), which must not change observed state. Reconciling keeps
   // the same text selected, so it updates the stored range without notifying observers; the
   // views that draw the selection read it again with their new layouts, and the platform view
   // is told through `selectionWillChange` and `selectionDidChange`.
@@ -47,6 +47,12 @@
 
     @ObservationIgnored
     private var layoutCollection: any TextLayoutCollection
+
+    /// Graphite patch 42: the frames of the text's scrollable regions and controls, in the text's
+    /// own coordinates, which the iPad's selection overlay leaves to them; read at the moment a
+    /// touch comes, so no view update waits for them.
+    @ObservationIgnored
+    var exclusionRects: [CGRect] = []
 
     @ObservationIgnored
     private weak var coordinator: TextSelectionCoordinator?

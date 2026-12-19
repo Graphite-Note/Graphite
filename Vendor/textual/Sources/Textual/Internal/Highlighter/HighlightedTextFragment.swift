@@ -115,6 +115,12 @@ extension HighlightedTextFragment {
       using theme: StructuredText.HighlighterTheme,
       environment: TextEnvironmentValues
     ) {
+      // Graphite patch 42: code of plain tokens only, as a language no tokenizer knows gives, is
+      // drawn as it was first shown, in the theme's color; colored again, it was laid out again.
+      if tokens.allSatisfy({ token in token.type == .plain }) {
+        if highlightedCode != nil { highlightedCode = nil }
+        return
+      }
       highlightedCode = highlighted(
         tokens: tokens, presentationIntent: presentationIntent, using: theme,
         environment: environment)

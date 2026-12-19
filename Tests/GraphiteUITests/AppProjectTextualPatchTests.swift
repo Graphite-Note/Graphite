@@ -6,8 +6,8 @@
  *              SwiftUIMath.
  *
  * Authors: Bahey Shalash
- * Version: 0.14
- * Date: 17/11/2026
+ * Version: 0.15
+ * Date: 19/12/2026
  */
 
 import XCTest
@@ -1041,6 +1041,24 @@ final class AppProjectTextualPatchTests: XCTestCase {
     /// Live Preview's cell editor takes every tap on a table, so a tap on a link in a cell
     /// edited the cell instead of following the link. The overlay is now given the cells'
     /// links where it is given their layout, in the same coordinates.
+    /// Patch 42: code whose tokens are all plain, as a language no tokenizer knows gives (```text), keeps the text it was
+    /// first shown with; colored again with plain tokens only, each such code block was laid out a second time as it
+    /// scrolled in. Code with colored tokens is still colored.
+    func testCodeOfPlainTokensOnlyIsNotColoredAgain() {
+        let model = HighlightedTextFragment.Model()
+        let environment = TextEnvironmentValues()
+        let theme = StructuredText.HighlighterTheme.default
+        model.highlight(tokens: [CodeToken(content: "flowchart LR\n  A --> B", type: .plain)], presentationIntent: nil, using: theme,
+                        environment: environment)
+        XCTAssertNil(model.highlightedCode, "Plain code keeps the text it was first shown with.")
+        model.highlight(tokens: [CodeToken(content: "let", type: .keyword), CodeToken(content: " answer = 42", type: .plain)],
+                        presentationIntent: nil, using: theme, environment: environment)
+        XCTAssertEqual(model.highlightedCode.map { code in String(code.characters) }, "let answer = 42")
+        model.highlight(tokens: [CodeToken(content: "plain again", type: .plain)], presentationIntent: nil, using: theme,
+                        environment: environment)
+        XCTAssertNil(model.highlightedCode, "Code that became plain drops the colored text of the code before it.")
+    }
+
     func testInteractiveTableOverlayFindsTheLinkUnderAPointOfACell() throws {
         let markdown = "| Name | Where |\n| --- | --- |\n| x | [Other](https://example.com/other) and plain words after it |\n"
         let recorder = InteractiveTableOverlayRecorder()

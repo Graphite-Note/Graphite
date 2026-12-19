@@ -52,17 +52,8 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
     let attachments = content.attachments()
     textBuilder.text
       .customAttribute(TextFragmentAttribute())
-      .onGeometryChange(for: CGSize?.self, of: \.textContainerSize) { size in
-        guard let size, attachmentContainerWidth == nil else { return }
-        builderHolder.builder?.sizeChanged(size, environment: textEnvironment)
-      }
-      .onChange(of: attachmentContainerWidth) { _, newWidth in
-        guard let newWidth else { return }
-        builderHolder.builder?.proposalChanged(
-          ProposedViewSize(width: newWidth, height: nil),
-          environment: textEnvironment
-        )
-      }
+      .modifier(TextFragmentAttachmentSizing(isNeeded: !attachments.isEmpty, builderHolder: builderHolder,
+                                 attachmentContainerWidth: attachmentContainerWidth, textEnvironment: textEnvironment))
       // Graphite patch: each overlay reads the text's layout only where the text has what it
       // draws or takes, so a plain line of text makes none of their geometry readers.
       .modifier(RoundedRunBackgrounds(isNeeded: content.runs.contains { run in run[RoundedRunBackgroundAttribute.self] != nil }))
@@ -93,6 +84,34 @@ extension TextFragment {
       self.builder = builder
       builtContent = content
       return builder
+    }
+  }
+}
+
+// Graphite patch 42: a fragment follows the container's size, which sizes its attachments, only
+// when it has attachments; a line of plain text has nothing to size again.
+struct TextFragmentAttachmentSizing<FragmentContent: AttributedStringProtocol>: ViewModifier {
+  let isNeeded: Bool
+  let builderHolder: TextFragment<FragmentContent>.TextBuilderHolder
+  let attachmentContainerWidth: CGFloat?
+  let textEnvironment: TextEnvironmentValues
+
+  func body(content: Content) -> some View {
+    if isNeeded {
+      content
+        .onGeometryChange(for: CGSize?.self, of: \.textContainerSize) { size in
+          guard let size, attachmentContainerWidth == nil else { return }
+          builderHolder.builder?.sizeChanged(size, environment: textEnvironment)
+        }
+        .onChange(of: attachmentContainerWidth) { _, newWidth in
+          guard let newWidth else { return }
+          builderHolder.builder?.proposalChanged(
+            ProposedViewSize(width: newWidth, height: nil),
+            environment: textEnvironment
+          )
+        }
+    } else {
+      content
     }
   }
 }

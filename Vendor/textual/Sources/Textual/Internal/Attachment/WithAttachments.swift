@@ -31,6 +31,16 @@ struct WithAttachments<Content: View>: View {
   }
 
   var body: some View {
+    // Graphite patch 42: a text without pictures or custom emoji, as most are, starts no task to
+    // resolve them.
+    if !attributedString.containsValues(for: [\.imageURL, \.textual.emojiURL]) {
+      content(attributedString)
+    } else {
+      resolvingContent
+    }
+  }
+
+  private var resolvingContent: some View {
     content(
       model.resolvedAttributedString
         ?? AttachmentResolutionModel.readyResolved(

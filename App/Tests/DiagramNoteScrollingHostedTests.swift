@@ -7,8 +7,8 @@
  *              the late frames in sampled every millisecond.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 24/11/2026
+ * Version: 0.2
+ * Date: 19/12/2026
  */
 // arm64 only, as the main thread's sampler reads arm64 registers (MainThreadSampler).
 #if os(iOS) && arch(arm64)
@@ -160,6 +160,9 @@ private final class DiagramScrollMeasurement: NSObject {
         /// that is late although the main thread worked less than a refresh was lost elsewhere (the render server, the
         /// Mac's load), not to Graphite's work.
         let mainThreadWork: [CFTimeInterval]
+        /// The main thread's processor time in each gap, which a loaded Mac does not stretch while the thread waits for a
+        /// processor, as it stretches its time awake.
+        let mainThreadProcessorTime: [CFTimeInterval]
         /// The offset the frame before each gap left the view at, and which way the scroll was going.
         let offsets: [(offset: CGFloat, goingBack: Bool)]
         /// The functions the main thread was in during the frames over 17.7 ms (`MainThreadSampler`).
@@ -180,6 +183,10 @@ private final class DiagramScrollMeasurement: NSObject {
         var droppedRefreshes: Int { gaps.filter { gap in gap > 0.025 }.count }
         /// Late frames in which the main thread worked more than a refresh.
         var lateWithMainThreadWork: Int { zip(gaps, mainThreadWork).filter { gap, work in gap > 0.0177 && work > 0.0167 }.count }
+        /// Late frames in which the main thread computed for more than a refresh.
+        var lateWithMainThreadProcessorTime: Int {
+            zip(gaps, mainThreadProcessorTime).filter { gap, processorTime in gap > 0.0177 && processorTime > 0.0167 }.count
+        }
         var longestMainThreadWorkMilliseconds: Double { (mainThreadWork.max() ?? 0) * 1_000 }
 
         var summary: String {
@@ -187,13 +194,15 @@ private final class DiagramScrollMeasurement: NSObject {
                 + "\(String(format: "%.1f", percentileMilliseconds(0.95))) ms, 99th \(String(format: "%.1f", percentileMilliseconds(0.99))) ms, "
                 + "longest \(String(format: "%.1f", longestMilliseconds)) ms, \(overOneRefresh) over 17.7 ms, \(droppedRefreshes) over 25 ms, "
                 + "\(lateWithMainThreadWork) late with the main thread working over 16.7 ms, its longest work in a frame "
-                + "\(String(format: "%.1f", longestMainThreadWorkMilliseconds)) ms"
+                + "\(String(format: "%.1f", longestMainThreadWorkMilliseconds)) ms, \(lateWithMainThreadProcessorTime) late with its processor time over 16.7 ms, "
+                + "its longest processor time in a frame \(String(format: "%.1f", (mainThreadProcessorTime.max() ?? 0) * 1_000)) ms"
         }
 
         /// Each frame over 17.7 ms: its length, the main thread's work in it and where the view was.
         var lateFrames: String {
             gaps.indices.filter { index in gaps[index] > 0.0177 }.map { index in
-                "\(String(format: "%.1f", gaps[index] * 1_000)) ms (main thread \(String(format: "%.1f", mainThreadWork[index] * 1_000)) ms) "
+                "\(String(format: "%.1f", gaps[index] * 1_000)) ms (main thread \(String(format: "%.1f", mainThreadWork[index] * 1_000)) ms, "
+                    + "processor \(String(format: "%.1f", mainThreadProcessorTime[index] * 1_000)) ms) "
                     + "at \(Int(offsets[index].offset))\(offsets[index].goingBack ? " up" : " down")"
             }.joined(separator: ", ")
         }
@@ -206,6 +215,8 @@ private final class DiagramScrollMeasurement: NSObject {
     private var gaps: [CFTimeInterval] = []
     private var offsets: [(offset: CGFloat, goingBack: Bool)] = []
     private var mainThreadWork: [CFTimeInterval] = []
+    private var mainThreadProcessorTime: [CFTimeInterval] = []
+    private var processorTimeAtPreviousFrame: CFTimeInterval = 0
     private let workClock = MainThreadWorkClock()
     private var isGoingBack = false
     private var sampler: MainThreadSampler?
@@ -232,13 +243,16 @@ private final class DiagramScrollMeasurement: NSObject {
     @objc private func frame(_ link: CADisplayLink) {
         let now = link.timestamp
         let work = workClock.takeWork()
+        let processorTime = MainThreadProcessorTime.now()
         callbackTimes.append(CACurrentMediaTime())
         if let previousTimestamp {
             gaps.append(now - previousTimestamp)
             mainThreadWork.append(work)
+            mainThreadProcessorTime.append(processorTime - processorTimeAtPreviousFrame)
             offsets.append((scrollView.contentOffset.y, isGoingBack))
         }
         previousTimestamp = now
+        processorTimeAtPreviousFrame = processorTime
         let top = -scrollView.adjustedContentInset.top
         let maximumOffset = max(top, scrollView.contentSize.height + scrollView.adjustedContentInset.bottom - scrollView.bounds.height)
         let next = scrollView.contentOffset.y + (isGoingBack ? -step : step)
@@ -254,7 +268,7 @@ private final class DiagramScrollMeasurement: NSObject {
             // The gap before frame n + 1 ran from callback n to callback n + 1.
             let lateStretches = gaps.indices.filter { index in gaps[index] > 0.0177 }.map { index in callbackTimes[index]...callbackTimes[index + 1] }
             let lateFrameWork = lateStretches.isEmpty ? "no late frame" : sampler?.heaviestFunctions(in: lateStretches) ?? "not sampled"
-            continuation?.resume(returning: Result(gaps: gaps, mainThreadWork: mainThreadWork, offsets: offsets, lateFrameWork: lateFrameWork))
+            continuation?.resume(returning: Result(gaps: gaps, mainThreadWork: mainThreadWork, mainThreadProcessorTime: mainThreadProcessorTime, offsets: offsets, lateFrameWork: lateFrameWork))
             continuation = nil
         } else {
             scrollView.contentOffset.y = next

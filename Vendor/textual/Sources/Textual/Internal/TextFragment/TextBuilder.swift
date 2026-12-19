@@ -22,7 +22,11 @@ extension TextFragment {
     var text: Text
 
     @ObservationIgnored private let content: Content
-    @ObservationIgnored private let cache: NSCache<KeyBox<[AttachmentKey: CGSize]>, Box<Text>>
+    // Graphite patch 42: the cache is made the first time the attachments' sizes change; a text
+    // without attachments, as most are, never needs it.
+    @ObservationIgnored private var madeCache: NSCache<KeyBox<[AttachmentKey: CGSize]>, Box<Text>>?
+    @ObservationIgnored private let builtText: Text
+    @ObservationIgnored private let builtSizes: [AttachmentKey: CGSize]
     // Graphite patch: the attachment sizes `text` was built with. The container's size reported
     // with sizes the text already has set `text` again, which, observed, drew it again.
     @ObservationIgnored private var attachmentSizes: [AttachmentKey: CGSize]
@@ -36,17 +40,26 @@ extension TextFragment {
     ) {
       let attachmentSizes = content.attachmentSizes(for: attachmentProposal, in: environment)
 
-      self.text = Text(
+      let text = Text(
         attributedString: content,
         attachmentSizes: attachmentSizes,
         in: environment
       )
+      self.text = text
       self.content = content
       self.attachmentSizes = attachmentSizes
-      self.cache = NSCache()
-      self.cache.countLimit = 10
+      self.builtText = text
+      self.builtSizes = attachmentSizes
+      self.madeCache = nil
+    }
 
-      self.cache.setObject(Box(self.text), forKey: KeyBox(attachmentSizes))
+    private var cache: NSCache<KeyBox<[AttachmentKey: CGSize]>, Box<Text>> {
+      if let madeCache { return madeCache }
+      let cache = NSCache<KeyBox<[AttachmentKey: CGSize]>, Box<Text>>()
+      cache.countLimit = 10
+      cache.setObject(Box(builtText), forKey: KeyBox(builtSizes))
+      madeCache = cache
+      return cache
     }
 
     func sizeChanged(_ size: CGSize, environment: TextEnvironmentValues) {

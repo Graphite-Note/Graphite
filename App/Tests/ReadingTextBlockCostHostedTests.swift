@@ -7,8 +7,8 @@
  *              change until it is idle.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 24/11/2026
+ * Version: 0.2
+ * Date: 19/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -75,6 +75,9 @@ final class ReadingTextBlockCostHostedTests: XCTestCase {
     }
 
     /// The median work a block of a batch, in seconds.
+    ///
+    /// Each batch is measured twice over: the main thread's time awake, and its processor time, which a loaded Mac does
+    /// not stretch while the thread waits for a processor.
     private func measureTextBlocks(_ kind: TextBlockKind) async throws -> CFTimeInterval {
         let model = BlockBatches()
         try show(TextBlockBatchView(model: model, root: try TemporaryVault.make(prefix: "TextBlockCost", for: self).root, kind: kind))
@@ -82,13 +85,18 @@ final class ReadingTextBlockCostHostedTests: XCTestCase {
         _ = try await mainThreadWork(clock) {}
         let idle = try await mainThreadWork(clock) {}
         var perBlock: [CFTimeInterval] = []
+        var processorTimePerBlock: [CFTimeInterval] = []
         for batch in 1...Self.batches {
             let work = try await mainThreadWork(clock) { model.batch = batch }
-            perBlock.append((work - idle) / Double(Self.blocksPerBatch))
+            perBlock.append((work.awake - idle.awake) / Double(Self.blocksPerBatch))
+            processorTimePerBlock.append((work.processorTime - idle.processorTime) / Double(Self.blocksPerBatch))
         }
         let median = perBlock.sorted()[perBlock.count / 2]
-        print("ReadingTextBlockCostHostedTests: \(kind) \(Self.blocksPerBatch) blocks a batch, idle \(String(format: "%.2f", idle * 1_000)) ms, per block "
-              + perBlock.map { cost in String(format: "%.3f", cost * 1_000) }.joined(separator: ", ") + " ms, median \(String(format: "%.3f", median * 1_000)) ms")
+        let processorTimeMedian = processorTimePerBlock.sorted()[processorTimePerBlock.count / 2]
+        print("ReadingTextBlockCostHostedTests: \(kind) \(Self.blocksPerBatch) blocks a batch, idle \(String(format: "%.2f", idle.awake * 1_000)) ms, per block "
+              + perBlock.map { cost in String(format: "%.3f", cost * 1_000) }.joined(separator: ", ") + " ms, median \(String(format: "%.3f", median * 1_000)) ms; "
+              + "processor time per block " + processorTimePerBlock.map { cost in String(format: "%.3f", cost * 1_000) }.joined(separator: ", ")
+              + " ms, median \(String(format: "%.3f", processorTimeMedian * 1_000)) ms")
         return median
     }
 
@@ -105,22 +113,24 @@ final class ReadingTextBlockCostHostedTests: XCTestCase {
         var costs: [String] = []
         var total: CFTimeInterval = 0
         for index in diagrams.indices {
-            let work = try await mainThreadWork(clock) { model.batch = index + 1 }
-            total += work - idle
-            costs.append("\(DiagramScrollingNote.diagrams[index].title) \(String(format: "%.2f", (work - idle) * 1_000)) ms")
+            let work = try await mainThreadWork(clock) { model.batch = index + 1 }.awake
+            total += work - idle.awake
+            costs.append("\(DiagramScrollingNote.diagrams[index].title) \(String(format: "%.2f", (work - idle.awake) * 1_000)) ms")
         }
-        print("ReadingTextBlockCostHostedTests: diagrams \(paintedAsPictures ? "as pictures" : "as SwiftUI views"), idle \(String(format: "%.2f", idle * 1_000)) ms, "
+        print("ReadingTextBlockCostHostedTests: diagrams \(paintedAsPictures ? "as pictures" : "as SwiftUI views"), idle \(String(format: "%.2f", idle.awake * 1_000)) ms, "
               + "total \(String(format: "%.1f", total * 1_000)) ms: " + costs.joined(separator: "; "))
         return total
     }
 
-    /// The main thread's work from `change` until 400 ms later, when what it showed has long been drawn.
-    private func mainThreadWork(_ clock: MainThreadAwakeClock, _ change: () -> Void) async throws -> CFTimeInterval {
+    /// The main thread's work from `change` until 400 ms later, when what it showed has long been drawn: its time awake
+    /// and its processor time.
+    private func mainThreadWork(_ clock: MainThreadAwakeClock, _ change: () -> Void) async throws -> (awake: CFTimeInterval, processorTime: CFTimeInterval) {
         clock.start()
+        let processorTimeAtStart = MainThreadProcessorTime.now()
         change()
         let end = Date.now.addingTimeInterval(0.4)
         try await waitUntil("400 ms went by") { Date.now >= end }
-        return clock.stop()
+        return (clock.stop(), MainThreadProcessorTime.now() - processorTimeAtStart)
     }
 }
 
@@ -186,6 +196,13 @@ private struct DiagramBatchView: View {
         .environment(\.readingDiagramPictures, paintsPictures ? pictures : nil)
         .padding(32)
         .frame(maxWidth: 760, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+/// The processor time the calling thread has used, in seconds: called on the main thread, the main thread's.
+enum MainThreadProcessorTime {
+    static func now() -> CFTimeInterval {
+        Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1_000_000_000
     }
 }
 

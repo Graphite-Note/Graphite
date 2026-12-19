@@ -99,6 +99,16 @@ struct ReadingHighlight: ViewModifier {
   }
 
   func body(content: Content) -> some View {
+    // Graphite patch 42: a text reads its layout for the highlight only while a word of it is
+    // read; a text no word is read in, as all are but one, makes no reader of its layout.
+    if sourceRange != nil {
+      highlighted(content)
+    } else {
+      content
+    }
+  }
+
+  private func highlighted(_ content: Content) -> some View {
     content.backgroundPreferenceValue(Text.LayoutKey.self) { layouts in
       if let sourceRange, let anchoredLayout = layouts.first {
         GeometryReader { geometry in
