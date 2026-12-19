@@ -5,6 +5,7 @@
 ### 2026-12-19 01:26
 
 - Fixed [iPad, iPhone]: Very long notes open faster, and leaving a note no longer pauses for a moment.
+- Fixed [iPad, iPhone]: A PDF you open again in the same tab after looking at another file comes straight back as you left it, without drawing its pages again.
 
 ### 2026-12-19 01:15
 
