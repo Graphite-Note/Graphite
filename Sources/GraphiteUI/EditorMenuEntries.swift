@@ -57,9 +57,13 @@ struct EditorMenuEntries {
     let insert: [EditorContextMenuEntry]
 
     /// The menus' items with nothing to act on, which the menu bar shows dimmed while no note is being edited.
-    @MainActor static var withoutANote: EditorMenuEntries {
+    @MainActor static var withoutANote: EditorMenuEntries { withoutANote(colors: nil) }
+
+    /// - Parameter colors: The vault's palette while the Colors feature is on, so Format keeps its dimmed Color menu as the
+    ///   Format menu of a note being edited has it; nil while the feature is off, which has no Color menu.
+    @MainActor static func withoutANote(colors: [PaletteColor]?) -> EditorMenuEntries {
         let actions = EditorContextMenuActions(run: { _ in }, noteState: { ("" as NSString, NSRange(location: 0, length: 0)) }, apply: { _ in },
-                                               insertBlock: { _ in }, colors: nil, insertColor: { _, _ in }, linkToNote: {}, template: nil)
+                                               insertBlock: { _ in }, colors: colors, insertColor: { _, _ in }, linkToNote: {}, template: nil)
         return EditorMenuEntries(format: EditorContextMenuContent.formatMenuEntries(actions: actions),
                                  insert: EditorContextMenuContent.insertMenuEntries(actions: actions, editorActions: EditorActions()))
     }

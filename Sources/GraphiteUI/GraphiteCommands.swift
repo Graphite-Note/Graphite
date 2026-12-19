@@ -136,7 +136,9 @@ public struct GraphiteCommands: Commands {
         if let entries = actions?.workspace.editorMenus.entries {
             EditorMenuEntriesView(entries: entries[keyPath: items])
         } else {
-            EditorMenuEntriesView(entries: EditorMenuEntries.withoutANote[keyPath: items])
+            let preferences = actions?.workspace.preferences
+            let colors = preferences?.isEnabled(.colors) == true ? preferences?.colorPalette : nil
+            EditorMenuEntriesView(entries: EditorMenuEntries.withoutANote(colors: colors)[keyPath: items])
                 .disabled(true)
         }
     }

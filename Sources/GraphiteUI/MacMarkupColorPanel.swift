@@ -26,6 +26,9 @@ final class MacMarkupColorPanel: NSObject {
     static let shared = MacMarkupColorPanel()
 
     private var choose: ((NSColor) -> Void)?
+    /// The event being handled while the panel reports a colour; replaced in tests.
+    var currentEvent: () -> NSEvent? = { NSApp.currentEvent }
+    private var lastHandledEvent: NSEvent?
 
     private override init() { super.init() }
 
@@ -45,7 +48,17 @@ final class MacMarkupColorPanel: NSObject {
         panel.makeKeyAndOrderFront(nil)
     }
 
+    /// A text view that is the key view also sets the panel's colour to the colour of its text whenever its typing
+    /// attributes change, and AppKit then sends the panel's action as if a colour had been picked. Taken as a choice, a
+    /// coloured note was coloured again by the colour its own edit had just set, and so on without end (the note grew until
+    /// the app froze). So a colour counts only as the person's choice in the panel: not while an event of another window
+    /// is handled (a click or a key in the note), and once for each event (the edit that follows a choice is made while
+    /// the panel's own last event is still the current one).
     @objc private func colorChosen(_ panel: NSColorPanel) {
+        let event = currentEvent()
+        if let event, event.windowNumber > 0, event.windowNumber != panel.windowNumber { return }
+        if let event, let lastHandledEvent, event === lastHandledEvent { return }
+        lastHandledEvent = event
         choose?(panel.color)
     }
 }

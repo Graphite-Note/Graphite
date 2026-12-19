@@ -95,4 +95,19 @@ final class MenuBarPaletteItemsTests: XCTestCase {
         XCTAssertFalse(entries.format.isEmpty)
         XCTAssertFalse(entries.insert.map(\.title).contains("Available While Editing a Note"))
     }
+
+    func testWithoutANoteTheFormatMenuKeepsItsColorMenuWhileTheColorsFeatureIsOn() {
+        let palette = GraphitePreferences.colorPalette(decoding: nil)
+        let formatTitles = EditorMenuEntries.withoutANote(colors: palette).format.flatMap { entry -> [String] in
+            if case .group(let groupEntries) = entry.content { return groupEntries.map(\.title) }
+            return [entry.title]
+        }
+        XCTAssertTrue(formatTitles.contains("Color"), "The menu bar's Format menu lists Color, dimmed, with no note in front.")
+        XCTAssertTrue(formatTitles.contains("Paragraph"))
+        let withoutColors = EditorMenuEntries.withoutANote(colors: nil).format.flatMap { entry -> [String] in
+            if case .group(let groupEntries) = entry.content { return groupEntries.map(\.title) }
+            return [entry.title]
+        }
+        XCTAssertFalse(withoutColors.contains("Color"), "While the Colors feature is off there is no Color menu.")
+    }
 }
