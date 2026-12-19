@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-19 11:21
+
+- Changed: Community plugins that only show blocks, tables or views, such as Dataview, no longer start when a vault opens; they start the first time a note, view or command needs them, so the vault opens faster and uses far less memory until then.
+
 ### 2026-12-19 11:08
 
 - Fixed [iPad, iPhone]: Several photos or files dragged onto a note from another app land as pictures, in order, where you let go; before, nothing landed.
