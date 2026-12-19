@@ -3,11 +3,12 @@
  * ------------------------------------
  * Layer: Tests
  * Description: A notebook whose pages are written as densely as a formula sheet: thousands of small handwritten strokes a
- *              page, in Graphite's own ink, made in the test so no person's note is needed to measure such a page.
+ *              page, in Graphite's own ink and, after it, as another app writes ink, made in the test so no person's note
+ *              is needed to measure such a page.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.3
+ * Date: 19/12/2026
  */
 
 import Foundation
@@ -51,13 +52,15 @@ public enum DenseHandwritingNotebook {
     }
 
     /// A PDF of `pageCount` such pages, each with `strokesPerPage` strokes, written to `destination` as Graphite writes a
-    /// notebook's ink. Returns the seconds the ink took to be made into annotations and the seconds PDFKit took to write.
+    /// notebook's ink, then `otherAppsStrokesPerPage` more as another app writes ink (Apple's Markup): one `/Ink`
+    /// annotation a stroke with no Graphite key, no group and no re-editing record. Returns the seconds the ink took to be
+    /// made into annotations and the seconds PDFKit took to write.
     /// On the main thread: as it writes, PDFKit makes and frees an AnnotationKit adaptor for every stroke, and one freed off
     /// the main thread ("-[PDFAKAnnotationAdaptor dealloc]: Called from a background thread") stopped the Mac test bundle
     /// with signal 5 in a later test (HUNT-361).
     @MainActor @discardableResult
-    public static func write(pageCount: Int, strokesPerPage: Int, to destination: URL, pageSize: CGSize = pageSize)
-        throws -> (annotatingSeconds: Double, writingSeconds: Double) {
+    public static func write(pageCount: Int, strokesPerPage: Int, otherAppsStrokesPerPage: Int = 0, to destination: URL,
+                             pageSize: CGSize = pageSize) throws -> (annotatingSeconds: Double, writingSeconds: Double) {
         guard let document = PDFDocument(data: try blankPages(count: pageCount, size: pageSize)) else {
             throw GraphiteError.invalidFile("The blank pages could not be read.")
         }
@@ -66,14 +69,36 @@ public enum DenseHandwritingNotebook {
         for pageIndex in 0..<pageCount {
             guard let page = document.page(at: pageIndex) else { continue }
             let coordinates = try PageCoordinates(cropBox: page.bounds(for: .cropBox), overlaySize: pageSize)
-            var tracker = PDFPageInkTracker(group: PDFInkGroups.newGroup(on: page))
-            let update = tracker.update(for: drawing(strokeCount: strokesPerPage, pageSize: pageSize, seed: UInt64(pageIndex + 1)),
-                                        pageIndex: pageIndex, coordinates: coordinates)
-            try PDFPageManager.apply(.updateInk(update), to: document, drawsInkOutlines: true)
+            if strokesPerPage > 0 {
+                var tracker = PDFPageInkTracker(group: PDFInkGroups.newGroup(on: page))
+                let update = tracker.update(for: drawing(strokeCount: strokesPerPage, pageSize: pageSize, seed: UInt64(pageIndex + 1)),
+                                            pageIndex: pageIndex, coordinates: coordinates)
+                try PDFPageManager.apply(.updateInk(update), to: document, drawsInkOutlines: true)
+            }
+            if otherAppsStrokesPerPage > 0 {
+                try writeOtherAppsInk(strokeCount: otherAppsStrokesPerPage, on: page, pageIndex: pageIndex, of: document, coordinates: coordinates,
+                                      pageSize: pageSize)
+            }
         }
         let writingStart = Date()
         guard document.write(to: destination) else { throw GraphiteError.invalidFile("The dense notebook could not be written.") }
         return (writingStart.timeIntervalSince(annotatingStart), Date().timeIntervalSince(writingStart))
+    }
+
+    /// Strokes written after the page's own as Graphite writes ink, then without anything of Graphite's: as another app's.
+    @MainActor
+    private static func writeOtherAppsInk(strokeCount: Int, on page: PDFPage, pageIndex: Int, of document: PDFDocument,
+                                          coordinates: PageCoordinates, pageSize: CGSize) throws {
+        let otherAppsGroup = "OtherAppsInkWrittenByTheTest"
+        var tracker = PDFPageInkTracker(group: otherAppsGroup)
+        let update = tracker.update(for: drawing(strokeCount: strokeCount, pageSize: pageSize, seed: UInt64(1_000 + pageIndex)),
+                                    pageIndex: pageIndex, coordinates: coordinates)
+        try PDFPageManager.apply(.updateInk(update), to: document, drawsInkOutlines: true)
+        let graphiteKeys = [PDFPageManager.groupKey, PDFPageManager.annotationNameKey, PDFPageManager.drawingKey, PDFPageManager.strokeNamesKey,
+                            PDFPageManager.inkMultipliesKey, PDFPageManager.inkMonolineKey]
+        for annotation in page.annotations where annotation.value(forAnnotationKey: PDFPageManager.groupKey) as? String == otherAppsGroup {
+            for key in graphiteKeys { annotation.removeValue(forAnnotationKey: key) }
+        }
     }
 
     /// Empty pages of `size`, made by Core Graphics.

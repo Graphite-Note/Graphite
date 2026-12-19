@@ -2,11 +2,12 @@
  * File: PDFPageInkRenderer.swift
  * ------------------------------
  * Layer: UI
- * Description: Draws a page's Graphite ink, or one of its ink groups, as one picture from a separate copy of the PDF's
- *              file, off the main thread: the Mac's page ink layers and the iPad's combined ink groups show it.
+ * Description: Draws a page's Graphite ink, one of its ink groups or a run of other apps' strokes, as one picture from a
+ *              separate copy of the PDF's file, off the main thread: the Mac's page ink layers and the iPad's combined
+ *              ink groups show it.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 19/12/2026
  */
 import Foundation
@@ -33,6 +34,9 @@ struct PDFPageInkRequest: Sendable {
     /// Only this ink group's strokes, without those named here; every Graphite stroke of the page when nil.
     var group: String? = nil
     var excludedNames: Set<String> = []
+    /// Instead of Graphite's strokes, other apps' strokes at these places among the page's `/Ink` annotations without a
+    /// group (`PDFShownInkCombining.OtherAppsInkRun`).
+    var otherAppsInk: Range<Int>? = nil
     /// Draws the strokes with the page turned and cropped as the request says, rather than refusing a copy whose page
     /// is not (a combined group's picture on the iPad follows the live page, which may have been turned since).
     var adoptsShownGeometry = false
@@ -155,11 +159,7 @@ actor PDFPageInkRenderer {
             if ((page.rotation % 360) + 360) % 360 != request.rotation { page.rotation = request.rotation }
         }
         guard page.bounds(for: .cropBox) == request.cropBox, ((page.rotation % 360) + 360) % 360 == request.rotation else { return .unavailable }
-        let strokes = page.annotations.filter { annotation in
-            guard let group = annotation.value(forAnnotationKey: PDFPageManager.groupKey) as? String, annotation.shouldDisplay else { return false }
-            guard let requestedGroup = request.group else { return true }
-            return group == requestedGroup && !(annotation.persistentName.map(request.excludedNames.contains) ?? false)
-        }
+        guard let strokes = strokes(of: request, on: page) else { return .unavailable }
         guard !strokes.isEmpty else { return .noInk }
         let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
         let surface = request.drawsIntoSurface ? PDFPageInkSurface.make(pixelWidth: request.pixelWidth, pixelHeight: request.pixelHeight,
@@ -181,6 +181,21 @@ actor PDFPageInkRenderer {
         for stroke in strokes { stroke.draw(with: .cropBox, in: context) }
         if let surface { return .surface(surface) }
         return context.makeImage().map(PDFPageInkDrawing.picture) ?? .unavailable
+    }
+
+    /// The strokes the request draws, in the page's order; nil when the page has fewer of other apps' strokes than the
+    /// run asked for, which is then not the page planned.
+    private static func strokes(of request: PDFPageInkRequest, on page: PDFPage) -> [PDFAnnotation]? {
+        if let places = request.otherAppsInk {
+            let otherAppsInk = PDFShownInkCombining.otherAppsInk(of: page.annotations)
+            guard places.upperBound <= otherAppsInk.count else { return nil }
+            return otherAppsInk[places].filter(\.shouldDisplay)
+        }
+        return page.annotations.filter { annotation in
+            guard let group = annotation.value(forAnnotationKey: PDFPageManager.groupKey) as? String, annotation.shouldDisplay else { return false }
+            guard let requestedGroup = request.group else { return true }
+            return group == requestedGroup && !(annotation.persistentName.map(request.excludedNames.contains) ?? false)
+        }
     }
 }
 
@@ -229,7 +244,8 @@ extension PDFPageInkRenderer {
         let request = PDFPageInkRequest(fileData: combinedGroup.fileData, pageNumber: combinedGroup.filePageIndex + 1,
                                         filePageCount: combinedGroup.filePageCount, cropBox: cropBox, rotation: rotation,
                                         pixelWidth: Int(pixelSize.width), pixelHeight: Int(pixelSize.height),
-                                        group: combinedGroup.group, excludedNames: combinedGroup.removedNames, adoptsShownGeometry: true)
+                                        group: combinedGroup.group, excludedNames: combinedGroup.removedNames,
+                                        otherAppsInk: combinedGroup.otherAppsInk?.placesInFile, adoptsShownGeometry: true)
         guard case .picture(let image) = await renderer.draw(request) else { return nil }
         return PDFCombinedInkGroup.Picture(image: image, cropBox: cropBox, rotation: rotation, version: version)
     }

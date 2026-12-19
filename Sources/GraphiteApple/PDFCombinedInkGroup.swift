@@ -2,12 +2,13 @@
  * File: PDFCombinedInkGroup.swift
  * -------------------------------
  * Layer: Apple
- * Description: An ink group a shown page holds as one annotation: its strokes' names, authors and order, the strokes
- *              erased since the file was read, and the picture of the rest the group's one annotation draws.
+ * Description: An ink group, or a run of other apps' strokes, a shown page holds as one annotation: its strokes'
+ *              names, authors and order, the strokes erased since the file was read, and the picture of the rest the
+ *              one annotation draws.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 18/11/2026
+ * Version: 0.2
+ * Date: 19/12/2026
  */
 import Foundation
 import CoreGraphics
@@ -59,19 +60,25 @@ public final class PDFCombinedInkGroup: Sendable {
     public let filePageIndex: Int
     /// Every stroke of the group in the page's order, as the file has them.
     public let strokes: [PDFShownInkCombining.Stroke]
+    /// For a run of other apps' strokes, which have no Graphite group, where they are on the page; nil for a Graphite
+    /// group. Graphite never edits such strokes, so none of them is erased.
+    public let otherAppsInk: PDFShownInkCombining.OtherAppsInkRun?
     private let fields = Mutex(Fields())
 
-    public init(group: String, fileData: Data, filePageCount: Int, filePageIndex: Int, strokes: [PDFShownInkCombining.Stroke]) {
+    public init(group: String, fileData: Data, filePageCount: Int, filePageIndex: Int, strokes: [PDFShownInkCombining.Stroke],
+                otherAppsInk: PDFShownInkCombining.OtherAppsInkRun? = nil) {
         self.group = group
         self.fileData = fileData
         self.filePageCount = filePageCount
         self.filePageIndex = filePageIndex
         self.strokes = strokes
+        self.otherAppsInk = otherAppsInk
     }
 
     /// The same group for another page, as when a page is duplicated, with the same strokes erased.
     public func copy() -> PDFCombinedInkGroup {
-        let copy = PDFCombinedInkGroup(group: group, fileData: fileData, filePageCount: filePageCount, filePageIndex: filePageIndex, strokes: strokes)
+        let copy = PDFCombinedInkGroup(group: group, fileData: fileData, filePageCount: filePageCount, filePageIndex: filePageIndex, strokes: strokes,
+                                       otherAppsInk: otherAppsInk)
         let removedNames = self.removedNames
         copy.fields.withLock { fields in fields.removedNames = removedNames }
         return copy

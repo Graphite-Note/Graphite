@@ -7,8 +7,8 @@
  *              ink groups and the objects over the ink.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 15/12/2026
+ * Version: 0.7
+ * Date: 19/12/2026
  */
 #if canImport(UIKit)
 import UIKit
@@ -75,14 +75,14 @@ final class PDFPageOverlayView: UIView {
 
     required init?(coder: NSCoder) { nil }
 
-    /// Shows the pictures of the page's combined ink groups as the page is shown, over each other, or hides them while
-    /// the canvas shows the page's ink.
-    func showCombinedInk(_ pictures: [CGImage], isShown: Bool) {
-        combinedInkView.show(pictures, isShown: isShown)
+    /// Shows the pictures of the page's combined ink groups as the page is shown, over each other, each hidden while
+    /// `shown` says so (while the canvas shows that ink).
+    func showCombinedInk(_ pictures: [CGImage], shown: [Bool]) {
+        combinedInkView.show(pictures, shown: shown)
     }
 
     /// The pictures shown, which a test asks.
-    var shownCombinedInk: [CGImage] { combinedInkView.isHidden ? [] : combinedInkView.pictures }
+    var shownCombinedInk: [CGImage] { combinedInkView.isHidden ? [] : combinedInkView.shownPictures }
 
     /// Writing guides under the ink, which the page's file never gets.
     var writingGuides: DrawingPaper {
@@ -196,7 +196,7 @@ private final class PDFCombinedInkView: UIView {
 
     required init?(coder: NSCoder) { nil }
 
-    func show(_ pictures: [CGImage], isShown: Bool) {
+    func show(_ pictures: [CGImage], shown: [Bool]) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if pictures.map(ObjectIdentifier.init) != self.pictures.map(ObjectIdentifier.init) {
@@ -211,8 +211,14 @@ private final class PDFCombinedInkView: UIView {
                 layer.addSublayer(pictureLayer)
             }
         }
-        isHidden = !isShown || pictures.isEmpty
+        for (pictureLayer, isShown) in zip(layer.sublayers ?? [], shown) where pictureLayer.isHidden == isShown { pictureLayer.isHidden = !isShown }
+        isHidden = !shown.contains(true)
         CATransaction.commit()
+    }
+
+    /// The pictures whose layers show.
+    var shownPictures: [CGImage] {
+        zip(pictures, layer.sublayers ?? []).compactMap { picture, pictureLayer in pictureLayer.isHidden ? nil : picture }
     }
 
     override func layoutSubviews() {

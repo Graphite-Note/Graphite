@@ -2,15 +2,16 @@
  * File: PDFShownInkCombining.swift
  * --------------------------------
  * Layer: Apple
- * Description: Finds, in a PDF's bytes, the Graphite ink strokes a shown document leaves out of its pages, and the
- *              update, appended to a copy of the file only, that leaves them out: each densely written ink group keeps
- *              its first stroke, which draws the whole group.
+ * Description: Finds, in a PDF's bytes, the ink strokes a shown document leaves out of its pages, and the update,
+ *              appended to a copy of the file only, that leaves them out: each densely written Graphite ink group, and
+ *              each long run of other apps' strokes, keeps its first stroke, which draws them all.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 15/12/2026
+ * Version: 0.3
+ * Date: 19/12/2026
  */
 import Foundation
+import PDFKit
 
 /// The shown document's level of detail for densely written pages (HUNT-015, HUNT-347).
 ///
@@ -28,6 +29,14 @@ import Foundation
 /// everything saving, export and sharing write keep one `/Ink` annotation per stroke: what is combined lives in memory
 /// only (`PDFCombinedInkGroup`).
 ///
+/// Ink other apps wrote (Apple's Markup writes one `/Ink` annotation per stroke) has no Graphite group, and Graphite
+/// never edits it: a run of at least `minimumStrokeCount` such strokes that follow each other in `/Annots` keeps its
+/// first stroke too, which draws the run (`Group.otherAppsInk`). The picture is shown over everything PDFKit draws on
+/// the page, so a run is combined only when nothing after it on the page is drawn by PDFKit: after it come only links,
+/// pop-ups and the strokes of combined groups and runs, drawn in order with it. Such a run held 1,500 strokes a page in
+/// a 100-page notebook, whose layers took the app's settled memory from 165 to 447 MB (Docs/Memory-and-speed-iPad-todo.md
+/// section 8).
+///
 /// Only the single-section, uncompressed cross-reference table PDFKit writes is understood; any other file is shown
 /// as it is, one annotation per stroke.
 public enum PDFShownInkCombining {
@@ -44,10 +53,31 @@ public enum PDFShownInkCombining {
 
     /// A page's ink group shown by its first stroke.
     public struct Group: Sendable, Equatable {
+        /// The Graphite group, or for other apps' ink a name of the run's own (`otherAppsInkGroupPrefix`), which no
+        /// annotation carries.
         public let group: String
         /// Every stroke of the group in the page's order, the first (the one kept on the page) included.
         public let strokes: [Stroke]
+        /// Where a run of other apps' ink is; nil for a Graphite group.
+        public var otherAppsInk: OtherAppsInkRun?
     }
+
+    /// A run of other apps' strokes, which carry no Graphite group, by their places among the page's `/Ink` annotations
+    /// without a group, counted from zero in the page's order.
+    public struct OtherAppsInkRun: Sendable, Equatable {
+        /// The run's strokes among those of the page in the file.
+        public let placesInFile: Range<Int>
+        /// The place of the stroke kept, which draws the run, among those the shown page holds.
+        public let placeOnShownPage: Int
+
+        public init(placesInFile: Range<Int>, placeOnShownPage: Int) {
+            self.placesInFile = placesInFile
+            self.placeOnShownPage = placeOnShownPage
+        }
+    }
+
+    /// Begins the name of a run of other apps' ink (`Group.group`).
+    public static let otherAppsInkGroupPrefix = "OtherAppsInk-"
 
     /// What the shown document leaves out, and the update that leaves it out.
     public struct Plan: Sendable {
@@ -55,6 +85,16 @@ public enum PDFShownInkCombining {
         public let update: Data
         /// The combined groups of each page, by zero-based page index.
         public let groupsByPageIndex: [Int: [Group]]
+        /// How many `/Ink` annotations without a Graphite group the shown page holds, for each page with a combined run
+        /// of them: a page PDFKit reads otherwise is not the page planned.
+        public let otherAppsInkCountsByPageIndex: [Int: Int]
+    }
+
+    /// The `/Ink` annotations of a page that carry no Graphite group (other apps' ink), in the page's order.
+    public static func otherAppsInk(of annotations: [PDFAnnotation]) -> [PDFAnnotation] {
+        annotations.filter { annotation in
+            annotation.type == PDFShownInkAnnotation.annotationTypeName && annotation.value(forAnnotationKey: PDFPageManager.groupKey) == nil
+        }
     }
 
     /// The plan for the file's bytes, or nil when no page has a group to combine or the file is not in the form PDFKit
@@ -93,7 +133,11 @@ private struct Planner {
     private static let maximumPageTreeDepth = 64
     private static let trailerSearchDistance = 4_096
 
-    private static let inkSubtype = "Ink"
+    static let inkSubtype = "Ink"
+    /// Links and pop-ups: PDFKit draws nothing of them on the page.
+    private static let subtypesDrawingNothing: Set<String> = ["Link", "Popup"]
+    /// An annotation's `/F` flags Hidden and NoView.
+    private static let hiddenFlags = 2 | 32
     private static let groupKey = PDFPageManager.groupKey.rawValue
     private static let nameKey = PDFPageManager.annotationNameKey.rawValue
     private static let multipliesKey = PDFPageManager.inkMultipliesKey.rawValue
@@ -124,18 +168,21 @@ private struct Planner {
         guard !pageNumbers.isEmpty else { return nil }
         var replacements: [Replacement] = []
         var groupsByPageIndex: [Int: [PDFShownInkCombining.Group]] = [:]
+        var otherAppsInkCountsByPageIndex: [Int: Int] = [:]
         for (pageIndex, pageNumber) in pageNumbers.enumerated() {
-            guard let (replacement, groups) = combinedPage(pageNumber) else { continue }
+            guard let (replacement, combined) = combinedPage(pageNumber) else { continue }
             replacements.append(replacement)
-            groupsByPageIndex[pageIndex] = groups
+            groupsByPageIndex[pageIndex] = combined.groups
+            if let otherAppsInkCount = combined.otherAppsInkCountOnShownPage { otherAppsInkCountsByPageIndex[pageIndex] = otherAppsInkCount }
         }
         guard !replacements.isEmpty, let trailerText = trailerText(trailer, previousCrossReference: crossReferenceOffset) else { return nil }
-        return PDFShownInkCombining.Plan(update: update(replacements, trailerText: trailerText), groupsByPageIndex: groupsByPageIndex)
+        return PDFShownInkCombining.Plan(update: update(replacements, trailerText: trailerText), groupsByPageIndex: groupsByPageIndex,
+                                         otherAppsInkCountsByPageIndex: otherAppsInkCountsByPageIndex)
     }
 
     /// The page written again without its combined groups' strokes after their first (its `/Annots` array, or the page
     /// object itself when the array is written in it), and those groups; nil when no group of the page is combined.
-    private func combinedPage(_ pageNumber: Int) -> (Replacement, [PDFShownInkCombining.Group])? {
+    private func combinedPage(_ pageNumber: Int) -> (Replacement, CombinedAnnotations)? {
         guard let page = object(pageNumber), case .dictionary(let pageDictionary) = page.value,
               let annotations = pageDictionary.entries["Annots"] else { return nil }
         let elements: [PDFSyntaxValue]
@@ -151,53 +198,147 @@ private struct Planner {
         case .integer, .otherNumber, .boolean, .null, .name, .string, .dictionary:
             return nil
         }
-        guard let (keptElements, groups) = combine(elements) else { return nil }
-        let arrayText = Data(("[ " + keptElements.map(text(of:)).joined(separator: " ") + " ]").utf8)
-        if let arrayObject { return (Replacement(number: arrayObject.number, generation: arrayObject.generation, bytes: arrayText), groups) }
+        guard let combined = combine(elements) else { return nil }
+        let arrayText = Data(("[ " + combined.keptElements.map(text(of:)).joined(separator: " ") + " ]").utf8)
+        if let arrayObject { return (Replacement(number: arrayObject.number, generation: arrayObject.generation, bytes: arrayText), combined) }
         guard let valueRange = pageDictionary.sourceRanges["Annots"], let pageRange = page.valueRange else { return nil }
         var pageText = Data(UnsafeRawBufferPointer(rebasing: bytes[pageRange.lowerBound..<valueRange.lowerBound]))
         pageText.append(arrayText)
         pageText.append(Data(UnsafeRawBufferPointer(rebasing: bytes[valueRange.upperBound..<pageRange.upperBound])))
-        return (Replacement(number: pageNumber, generation: page.generation, bytes: pageText), groups)
+        return (Replacement(number: pageNumber, generation: page.generation, bytes: pageText), combined)
     }
 
-    /// The page's annotations without the combined groups' strokes after their first, and those groups; nil when no
-    /// group of the page is combined.
-    private func combine(_ elements: [PDFSyntaxValue]) -> ([PDFSyntaxValue], [PDFShownInkCombining.Group])? {
-        struct Run {
-            var firstIndex: Int
-            var lastIndex: Int
-            var strokes: [PDFShownInkCombining.Stroke]
-            var isContiguous = true
+    /// A page's annotations as the shown page holds them, and what it combines.
+    private struct CombinedAnnotations {
+        let keptElements: [PDFSyntaxValue]
+        let groups: [PDFShownInkCombining.Group]
+        /// How many of other apps' strokes the shown page holds, when it combines a run of them.
+        let otherAppsInkCountOnShownPage: Int?
+    }
+
+    /// What an element of `/Annots` is, for the order the shown page draws in.
+    private enum AnnotationKind {
+        case graphiteInk(group: String)
+        case otherAppsInk
+        /// A link or a pop-up, which PDFKit draws nothing of on the page.
+        case drawsNothing
+        /// Anything else, or an element not read.
+        case drawn
+    }
+
+    /// Strokes of a group that follow each other, or not, in `/Annots`.
+    private struct Run {
+        var firstIndex: Int
+        var lastIndex: Int
+        var strokes: [PDFShownInkCombining.Stroke]
+        var isContiguous = true
+        /// For other apps' ink: the first stroke's place among the page's strokes without a group.
+        var firstPlace = 0
+
+        /// Adds the group's next stroke, the element at `index`.
+        mutating func append(_ stroke: PDFShownInkCombining.Stroke, at index: Int) {
+            if !strokes.isEmpty, lastIndex != index - 1 { isContiguous = false }
+            lastIndex = index
+            strokes.append(stroke)
         }
+    }
+
+    /// The page's annotations without the combined groups' and runs' strokes after their first, and those; nil when
+    /// nothing of the page is combined.
+    private func combine(_ elements: [PDFSyntaxValue]) -> CombinedAnnotations? {
+        let read = read(elements)
+        // Strokes of another group or other annotations between a group's strokes would be drawn in another order.
+        let combined = read.groupOrder.compactMap { group in
+            read.runs[group].flatMap { run in run.isContiguous && run.strokes.count >= PDFShownInkCombining.minimumStrokeCount ? (group, run) : nil }
+        }
+        let combinedOtherAppsRuns = otherAppsRunsShownInOrder(read.otherAppsRuns, kinds: read.kinds, combinedGroups: Set(combined.map { group, _ in group }))
+        guard !combined.isEmpty || !combinedOtherAppsRuns.isEmpty else { return nil }
+        var leftOut = Set<Int>()
+        for (_, run) in combined { leftOut.formUnion((run.firstIndex + 1)...run.lastIndex) }
+        var otherAppsGroups: [PDFShownInkCombining.Group] = []
+        var otherAppsStrokesLeftOut = 0
+        for run in combinedOtherAppsRuns {
+            leftOut.formUnion((run.firstIndex + 1)...run.lastIndex)
+            let placement = PDFShownInkCombining.OtherAppsInkRun(placesInFile: run.firstPlace..<(run.firstPlace + run.strokes.count),
+                                                                 placeOnShownPage: run.firstPlace - otherAppsStrokesLeftOut)
+            otherAppsGroups.append(PDFShownInkCombining.Group(group: PDFShownInkCombining.otherAppsInkGroupPrefix + String(run.firstPlace),
+                                                              strokes: run.strokes, otherAppsInk: placement))
+            otherAppsStrokesLeftOut += run.strokes.count - 1
+        }
+        let kept = elements.enumerated().compactMap { index, element in leftOut.contains(index) ? nil : element }
+        let graphiteGroups = combined.map { group, run in PDFShownInkCombining.Group(group: group, strokes: run.strokes) }
+        return CombinedAnnotations(keptElements: kept, groups: graphiteGroups + otherAppsGroups,
+                                   otherAppsInkCountOnShownPage: otherAppsGroups.isEmpty ? nil : read.otherAppsInkCount - otherAppsStrokesLeftOut)
+    }
+
+    /// A page's `/Annots` as read: what each element is, Graphite's groups' strokes and other apps' runs.
+    private struct ReadAnnotations {
+        var kinds: [AnnotationKind] = []
         var runs: [String: Run] = [:]
         var groupOrder: [String] = []
+        var otherAppsRuns: [Run] = []
+        var otherAppsInkCount = 0
+    }
+
+    private func read(_ elements: [PDFSyntaxValue]) -> ReadAnnotations {
+        var read = ReadAnnotations()
         for (index, element) in elements.enumerated() {
             guard case .reference(let number) = element, let annotation = object(number), case .dictionary(let dictionary) = annotation.value,
-                  case .name(Self.inkSubtype)? = dictionary.entries["Subtype"], let group = Self.text(dictionary.entries[Self.groupKey]) else { continue }
+                  case .name(let subtype)? = dictionary.entries["Subtype"] else {
+                read.kinds.append(.drawn)
+                continue
+            }
+            guard subtype == Self.inkSubtype else {
+                read.kinds.append(Self.subtypesDrawingNothing.contains(subtype) ? .drawsNothing : .drawn)
+                continue
+            }
             let stroke = PDFShownInkCombining.Stroke(name: Self.text(dictionary.entries[Self.nameKey]) ?? Self.text(dictionary.entries["NM"]),
                                                      author: Self.text(dictionary.entries["T"]),
                                                      multipliesOverPage: dictionary.entries[Self.multipliesKey] != nil,
                                                      isMonoline: dictionary.entries[Self.monolineKey] != nil)
-            if var run = runs[group] {
-                if run.lastIndex != index - 1 { run.isContiguous = false }
-                run.lastIndex = index
-                run.strokes.append(stroke)
-                runs[group] = run
+            guard let group = Self.text(dictionary.entries[Self.groupKey]) else {
+                // A stroke the file hides draws nothing, and a run it began would be hidden with it.
+                let isHidden: Bool = if case .integer(let flags)? = dictionary.entries["F"] { flags & Self.hiddenFlags != 0 } else { false }
+                read.kinds.append(isHidden ? .drawsNothing : .otherAppsInk)
+                defer { read.otherAppsInkCount += 1 }
+                guard !isHidden else { continue }
+                if let last = read.otherAppsRuns.indices.last, read.otherAppsRuns[last].lastIndex == index - 1 {
+                    read.otherAppsRuns[last].lastIndex = index
+                    read.otherAppsRuns[last].strokes.append(stroke)
+                } else {
+                    read.otherAppsRuns.append(Run(firstIndex: index, lastIndex: index, strokes: [stroke], firstPlace: read.otherAppsInkCount))
+                }
+                continue
+            }
+            read.kinds.append(.graphiteInk(group: group))
+            if read.runs[group] == nil { read.groupOrder.append(group) }
+            read.runs[group, default: Run(firstIndex: index, lastIndex: index - 1, strokes: [])].append(stroke, at: index)
+        }
+        return read
+    }
+
+    /// The runs of other apps' strokes long enough to combine whose picture, shown over everything PDFKit draws on the
+    /// page, keeps the page's order: after each come only annotations that draw nothing, and the strokes of combined
+    /// groups and runs, which the overlay draws in order with it. Read from the last run back, as a run not combined is
+    /// drawn by PDFKit under the runs before it.
+    private func otherAppsRunsShownInOrder(_ otherAppsRuns: [Run], kinds: [AnnotationKind], combinedGroups: Set<String>) -> [Run] {
+        guard !otherAppsRuns.isEmpty else { return [] }
+        var lastIndexDrawnByPDFKit = kinds.lastIndex { kind in
+            switch kind {
+            case .drawn: true
+            case .graphiteInk(let group): !combinedGroups.contains(group)
+            case .otherAppsInk, .drawsNothing: false
+            }
+        } ?? -1
+        var shownInOrder: [Run] = []
+        for run in otherAppsRuns.reversed() {
+            if run.strokes.count >= PDFShownInkCombining.minimumStrokeCount, lastIndexDrawnByPDFKit < run.firstIndex {
+                shownInOrder.append(run)
             } else {
-                runs[group] = Run(firstIndex: index, lastIndex: index, strokes: [stroke])
-                groupOrder.append(group)
+                lastIndexDrawnByPDFKit = max(lastIndexDrawnByPDFKit, run.lastIndex)
             }
         }
-        // Strokes of another group or other annotations between a group's strokes would be drawn in another order.
-        let combined = groupOrder.compactMap { group in
-            runs[group].flatMap { run in run.isContiguous && run.strokes.count >= PDFShownInkCombining.minimumStrokeCount ? (group, run) : nil }
-        }
-        guard !combined.isEmpty else { return nil }
-        var leftOut = Set<Int>()
-        for (_, run) in combined { leftOut.formUnion((run.firstIndex + 1)...run.lastIndex) }
-        let kept = elements.enumerated().compactMap { index, element in leftOut.contains(index) ? nil : element }
-        return (kept, combined.map { group, run in PDFShownInkCombining.Group(group: group, strokes: run.strokes) })
+        return shownInOrder.reversed()
     }
 
     private func collectPages(_ number: Int, depth: Int, into pageNumbers: inout [Int], visited: inout Set<Int>) {

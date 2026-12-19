@@ -1,3 +1,14 @@
+/**
+ * File: PDFPageLasso.swift
+ * ------------------------
+ * Layer: UI
+ * Description: What Graphite's lasso takes on a PDF page besides the ink (pictures, text boxes, the page itself for a
+ *              picture of an area), moved, resized and removed as steps of the PDF's history.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.8
+ * Date: 19/12/2026
+ */
 #if canImport(UIKit)
 import UIKit
 import PDFKit
@@ -118,7 +129,8 @@ extension PDFPageCanvasView: LassoCanvasContent {
 
     /// The page as PDFKit draws it, with its pictures and every annotation that shows: white
     /// paper, then the page's content, unturned, in the drawing's coordinates. The ink this
-    /// canvas edits is hidden on the page while the canvas shows it, and is drawn over this.
+    /// canvas edits is hidden on the page while the canvas shows it, and is drawn over this;
+    /// the shown combined ink the page's overlay draws, as other apps' strokes, is drawn here.
     func drawContentUnderInk(in context: CGContext, region: CGRect) {
         guard let page, let coordinates = pageCoordinates else { return }
         let cropBox = coordinates.cropBox
@@ -132,6 +144,9 @@ extension PDFPageCanvasView: LassoCanvasContent {
         let pageToDrawing = CGAffineTransform(a: scaleX, b: 0, c: 0, d: -scaleY, tx: -cropBox.minX * scaleX, ty: cropBox.maxY * scaleY)
         context.concatenate(page.transform(for: .cropBox).inverted().concatenating(pageToDrawing))
         page.draw(with: .cropBox, to: context)
+        for annotation in page.annotations where annotation.shouldDisplay && annotation.drawsCombinedInkOnlyInOverlay {
+            annotation.drawAsShown(with: .cropBox, in: context)
+        }
         context.restoreGState()
         drawObjectsOverInk(in: context, coordinates: coordinates)
     }

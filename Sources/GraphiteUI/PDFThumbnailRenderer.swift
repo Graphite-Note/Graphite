@@ -5,7 +5,7 @@
  * Description: Renders and caches small page images for the pages sidebar.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
+ * Version: 0.11
  * Date: 19/12/2026
  */
 
@@ -194,8 +194,10 @@ final class PDFThumbnailRenderer {
         context.scaleBy(x: pixelsPerPagePoint, y: pixelsPerPagePoint)
         page.draw(with: .cropBox, to: context)
         // Ink under a live Pencil canvas or drawn by its page's ink layer on the Mac, and text
-        // boxes over it, are hidden in the document; draw them here explicitly.
-        for annotation in page.annotations where (!annotation.shouldDisplay || annotation.isDrawnByPageInkLayer) && Self.isHiddenUnderLiveOverlay(annotation) {
+        // boxes over it, are hidden in the document; draw them here explicitly, as the shown
+        // combined groups and runs of other apps' strokes the iPad's page overlay draws.
+        for annotation in page.annotations where ((!annotation.shouldDisplay || annotation.isDrawnByPageInkLayer) && Self.isHiddenUnderLiveOverlay(annotation))
+            || (annotation.shouldDisplay && annotation.drawsCombinedInkOnlyInOverlay) {
             annotation.drawAsShown(with: .cropBox, in: context)
         }
         guard let pageImage = context.makeImage() else { return page.thumbnail(of: outputSize, for: .cropBox) }

@@ -5,8 +5,8 @@
  * Description: An open PDF: its pages, edits, saving and conflicts.
  *
  * Authors: Bahey Shalash
- * Version: 0.28
- * Date: 16/12/2026
+ * Version: 0.34
+ * Date: 19/12/2026
  */
 
 import Foundation
@@ -141,18 +141,26 @@ private actor PDFLoader {
         return document
     }
 
-    /// Gives each combined group's one annotation its group; false when one of them is missing or cannot draw it.
+    /// Gives each combined group's one annotation its group; false when one of them is missing or cannot draw it, or
+    /// when PDFKit read a page's other apps' strokes otherwise than planned, by which their runs are found.
     private static func combineInk(of document: PDFShownDocument, planAt shownCopy: ShownCopy, fileData: Data?) -> Bool {
         guard let fileData else { return false }
         let filePageCount = document.pageCount
         for (pageIndex, groups) in shownCopy.plan.groupsByPageIndex {
             guard let page = document.page(at: pageIndex) else { return false }
             let annotations = page.annotations
+            let otherAppsInk = shownCopy.plan.otherAppsInkCountsByPageIndex[pageIndex] == nil ? [] : PDFShownInkCombining.otherAppsInk(of: annotations)
+            guard otherAppsInk.count == shownCopy.plan.otherAppsInkCountsByPageIndex[pageIndex] ?? 0 else { return false }
             for group in groups {
-                let firstOfGroup = annotations.first { annotation in annotation.value(forAnnotationKey: PDFPageManager.groupKey) as? String == group.group }
+                let firstOfGroup = if let run = group.otherAppsInk {
+                    otherAppsInk.indices.contains(run.placeOnShownPage) ? otherAppsInk[run.placeOnShownPage] : nil
+                } else {
+                    annotations.first { annotation in annotation.value(forAnnotationKey: PDFPageManager.groupKey) as? String == group.group }
+                }
                 guard let annotation = firstOfGroup,
                       annotation.becomeCombinedInk(PDFCombinedInkGroup(group: group.group, fileData: fileData, filePageCount: filePageCount,
-                                                                         filePageIndex: pageIndex, strokes: group.strokes)) else { return false }
+                                                                         filePageIndex: pageIndex, strokes: group.strokes,
+                                                                         otherAppsInk: group.otherAppsInk)) else { return false }
             }
         }
         return true

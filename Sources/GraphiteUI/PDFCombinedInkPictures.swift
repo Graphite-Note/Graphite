@@ -2,12 +2,12 @@
  * File: PDFCombinedInkPictures.swift
  * ----------------------------------
  * Layer: UI
- * Description: On the iPad, keeps the picture of each combined ink group of the pages shown at the screen's
- *              resolution, drawn off the main thread from a separate copy of the file, and drawn again after a zoom or
- *              an erasure.
+ * Description: On the iPad, keeps the picture of each combined ink group, or run of other apps' strokes, of the pages
+ *              shown at the screen's resolution, drawn off the main thread from a separate copy of the file, and drawn
+ *              again after a zoom or an erasure.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 19/12/2026
  */
 #if os(iOS)
@@ -40,14 +40,15 @@ final class PDFCombinedInkPictures {
 
     private weak var view: PDFView?
     private let changeVersion: () -> Int
-    /// Shows a page's pictures in its overlay, `isShown` false while its canvas shows the page's ink.
-    private let showPictures: (_ page: PDFPage, _ pictures: [CGImage], _ isShown: Bool) -> Void
+    /// Shows a page's pictures in its overlay, each shown or hidden as its annotation is (hidden while the page's canvas
+    /// shows that ink).
+    private let showPictures: (_ page: PDFPage, _ pictures: [CGImage], _ shown: [Bool]) -> Void
     private let renderer = PDFPageInkRenderer(clock: LiveApplicationClock())
     private var shownPages: [ObjectIdentifier: ShownPage] = [:]
     private var redrawTimer: Timer?
 
     init(view: PDFView, changeVersion: @escaping () -> Int,
-         showPictures: @escaping (_ page: PDFPage, _ pictures: [CGImage], _ isShown: Bool) -> Void) {
+         showPictures: @escaping (_ page: PDFPage, _ pictures: [CGImage], _ shown: [Bool]) -> Void) {
         self.view = view
         self.changeVersion = changeVersion
         self.showPictures = showPictures
@@ -76,15 +77,22 @@ final class PDFCombinedInkPictures {
         guard let shownPage = shownPages.removeValue(forKey: ObjectIdentifier(page)) else { return }
         shownPage.drawing?.cancel()
         for combinedGroup in Self.combinedGroups(on: page) { combinedGroup.show(nil) }
-        showPictures(page, [], false)
+        showPictures(page, [], [])
     }
 
-    /// Shows or hides the page's pictures as its groups' annotations are shown or hidden under its canvas.
+    /// Shows or hides the page's pictures as its groups' annotations are shown or hidden under its canvas, each by its
+    /// own annotation, as the canvas hides its own group while a run of other apps' strokes stays shown. A hidden picture
+    /// stays in its layer: shown again, as the canvas is let go, it costs no new commit of the picture.
     func updateShownPictures(of page: PDFPage) {
         guard shownPages[ObjectIdentifier(page)] != nil else { return }
-        let holders = page.annotations.filter { annotation in annotation.combinedInkGroup != nil }
-        let pictures = holders.compactMap { annotation in annotation.combinedInkGroup.flatMap(Self.upToDatePicture(of:)) }
-        showPictures(page, pictures, holders.contains(where: \.shouldDisplay))
+        var pictures: [CGImage] = []
+        var shown: [Bool] = []
+        for holder in page.annotations {
+            guard let picture = holder.combinedInkGroup.flatMap(Self.upToDatePicture(of:)) else { continue }
+            pictures.append(picture)
+            shown.append(holder.shouldDisplay)
+        }
+        showPictures(page, pictures, shown)
     }
 
     private static func upToDatePicture(of combinedGroup: PDFCombinedInkGroup) -> CGImage? {

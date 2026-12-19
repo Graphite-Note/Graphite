@@ -7,8 +7,8 @@
  *              stroke that draws its whole combined ink group (`PDFCombinedInkGroup`).
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 19/11/2026
+ * Version: 0.5
+ * Date: 19/12/2026
  */
 import Foundation
 import CoreGraphics
@@ -60,6 +60,16 @@ public extension PDFAnnotation {
     /// The combined ink group this annotation draws (`PDFShownInkCombining`), when it is the one stroke of such a group
     /// a shown page holds.
     var combinedInkGroup: PDFCombinedInkGroup? { (self as? PDFShownInkAnnotation)?.combinedGroup }
+
+    /// Whether the annotation's group is shown by the page's overlay rather than by PDFKit: on the iPad, a combined
+    /// group's one stroke draws nothing on the page, so a drawing of the page made with PDFKit draws it itself.
+    var drawsCombinedInkOnlyInOverlay: Bool {
+        #if os(iOS)
+        combinedInkGroup != nil
+        #else
+        false
+        #endif
+    }
 
     /// Makes this annotation, the first stroke of a group the shown page holds combined, draw the whole group over the
     /// page. Returns false when it is not the shown document's ink. Call before the page is shown.

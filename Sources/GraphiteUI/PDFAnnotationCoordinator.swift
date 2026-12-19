@@ -6,7 +6,7 @@
  *              a two-finger tap undoes and a three-finger tap redoes in the PDF's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.72
+ * Version: 0.73
  * Date: 19/12/2026
  */
 
@@ -849,8 +849,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         guard !isDetached, let pdfView else { return }
         if combinedInkPictures == nil {
             combinedInkPictures = PDFCombinedInkPictures(view: pdfView, changeVersion: { [weak session] in session?.changeVersion ?? 0 },
-                                                         showPictures: { [weak self] page, pictures, isShown in
-                self?.canvasesByPage[ObjectIdentifier(page)]?.overlayView?.showCombinedInk(pictures, isShown: isShown)
+                                                         showPictures: { [weak self] page, pictures, shown in
+                self?.canvasesByPage[ObjectIdentifier(page)]?.overlayView?.showCombinedInk(pictures, shown: shown)
             })
         }
         combinedInkPictures?.pageAppeared(page)
