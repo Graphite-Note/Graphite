@@ -8,8 +8,8 @@
  *              drawn with the mouse at one, two and four times fit.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 27/11/2026
+ * Version: 0.5
+ * Date: 19/12/2026
  */
 import XCTest
 import PDFKit
@@ -155,7 +155,7 @@ final class MacPDFAnnotationSharpnessTests: XCTestCase {
         let pixelsPerPoint: CGFloat = 4.6
         let request = PDFPageInkRequest(fileData: fileData, pageNumber: 1, filePageCount: 1, cropBox: pageBox, rotation: 0,
                                         pixelWidth: Int(pageBox.width * pixelsPerPoint), pixelHeight: Int(pageBox.height * pixelsPerPoint))
-        let renderer = PDFPageInkRenderer()
+        let renderer = PDFPageInkRenderer(clock: LiveApplicationClock())
         _ = await renderer.draw(request)
         let start = ContinuousClock.now
         let drawing = await renderer.draw(request)

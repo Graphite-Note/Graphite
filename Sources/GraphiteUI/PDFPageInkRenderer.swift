@@ -6,14 +6,15 @@
  *              file, off the main thread: the Mac's page ink layers and the iPad's combined ink groups show it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 19/11/2026
+ * Version: 0.3
+ * Date: 19/12/2026
  */
 import Foundation
 import CoreGraphics
 import IOSurface
 import PDFKit
 import Synchronization
+import GraphiteCore
 import GraphiteApple
 
 /// What the renderer needs to draw a page's ink: the file as it was read and the page's place and geometry in it.
@@ -53,13 +54,28 @@ enum PDFPageInkDrawing: Sendable {
 }
 
 /// Draws one PDF's pages' Graphite ink from a separate copy of its file, one page at a time, off the main thread. The
-/// copy is opened again every few pages, so the strokes it read are let go as a scroll goes on.
+/// copy is opened again every few pages, so the strokes it read are let go as a scroll goes on, and let go once no page
+/// has been drawn for `idleTimeBeforeLettingGo`: PDFKit keeps every annotation of a page it read, and a copy of a
+/// one-page PDF was never opened again, so a note of eight densely written PDFs kept 38.6 MB of strokes read only to be
+/// drawn once (Docs/Memory-and-speed-iPad-todo.md section 7).
 ///
 /// PDFKit's annotations must be freed on the main thread: freed here, `PDFAKAnnotationAdaptor` said "Called from a
 /// background thread" for every stroke and the Mac test bundle stopped with signal 5 (HUNT-361). So the copy is kept in a
 /// `Mutex`, from which a copy let go is taken out whole and handed to a main-actor task, the last to hold it.
 actor PDFPageInkRenderer {
     private static let pagesPerSeparateDocument = 16
+
+    /// How long the copy is kept after the last page drawn: drawings that follow each other, a scroll or the end of a
+    /// zoom, read it once.
+    static let idleTimeBeforeLettingGo: Duration = .seconds(3)
+    private let clock: any ApplicationClock
+    /// Counts the pages drawn, so a wait that ends knows whether another page was drawn since it began.
+    private var drawCount = 0
+    private var idleWait: Task<Void, Never>?
+
+    init(clock: any ApplicationClock) {
+        self.clock = clock
+    }
 
     /// The copy of the file, with its annotations, and how many pages were drawn from it.
     private final class SeparateCopy {
@@ -78,15 +94,40 @@ actor PDFPageInkRenderer {
             copy = nil
             return letGo
         })
-        return separateCopy.withLock { copy in
+        let drawing = separateCopy.withLock { copy in
             if copy == nil { copy = SeparateCopy(PDFDocument(data: request.fileData)) }
             copy?.drawnPageCount += 1
-            guard let document = copy?.document else { return .unavailable }
+            guard let document = copy?.document else { return PDFPageInkDrawing.unavailable }
             return Self.draw(request, from: document)
+        }
+        letGoOfTheCopyWhenIdle()
+        return drawing
+    }
+
+    /// Whether the renderer holds a copy of the file now; for tests.
+    var holdsSeparateCopy: Bool { separateCopy.withLock { copy in copy != nil } }
+
+    private func letGoOfTheCopyWhenIdle() {
+        drawCount += 1
+        let drawCountWhenWaitBegan = drawCount
+        idleWait?.cancel()
+        idleWait = Task { [weak self, clock] in
+            guard (try? await clock.sleep(for: Self.idleTimeBeforeLettingGo)) != nil else { return } // Cancelled by a later drawing.
+            await self?.letGoOfTheCopy(ifNoPageDrawnSince: drawCountWhenWaitBegan)
         }
     }
 
+    private func letGoOfTheCopy(ifNoPageDrawnSince drawCountWhenWaitBegan: Int) {
+        guard drawCount == drawCountWhenWaitBegan else { return }
+        Self.freeOnTheMainThread(separateCopy.withLock { copy in
+            let letGo = copy
+            copy = nil
+            return letGo
+        })
+    }
+
     deinit {
+        idleWait?.cancel()
         Self.freeOnTheMainThread(separateCopy.withLock { copy in
             let letGo = copy
             copy = nil

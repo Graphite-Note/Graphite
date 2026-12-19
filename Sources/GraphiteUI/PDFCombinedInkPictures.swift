@@ -7,12 +7,13 @@
  *              an erasure.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 19/11/2026
+ * Version: 0.3
+ * Date: 19/12/2026
  */
 #if os(iOS)
 import UIKit
 import PDFKit
+import GraphiteCore
 import GraphiteApple
 
 /// Draws the pictures of the combined ink groups (`PDFCombinedInkGroup`) of the pages PDFKit shows.
@@ -41,7 +42,7 @@ final class PDFCombinedInkPictures {
     private let changeVersion: () -> Int
     /// Shows a page's pictures in its overlay, `isShown` false while its canvas shows the page's ink.
     private let showPictures: (_ page: PDFPage, _ pictures: [CGImage], _ isShown: Bool) -> Void
-    private let renderer = PDFPageInkRenderer()
+    private let renderer = PDFPageInkRenderer(clock: LiveApplicationClock())
     private var shownPages: [ObjectIdentifier: ShownPage] = [:]
     private var redrawTimer: Timer?
 

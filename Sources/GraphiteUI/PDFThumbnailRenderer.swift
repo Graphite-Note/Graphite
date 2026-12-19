@@ -5,12 +5,13 @@
  * Description: Renders and caches small page images for the pages sidebar.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 18/11/2026
+ * Version: 0.10
+ * Date: 19/12/2026
  */
 
 import SwiftUI
 import PDFKit
+import GraphiteCore
 import GraphiteApple
 #if canImport(UIKit)
 import UIKit
@@ -48,7 +49,7 @@ final class PDFThumbnailRenderer {
     private var cacheKeys: [PDFThumbnailCacheKey.Identity: PDFThumbnailCacheKey] = [:]
     private let contentRenderer = PDFPageContentRenderer()
     /// Draws the combined ink groups of densely written pages (`PDFCombinedInkGroup`) at the thumbnail's size.
-    private let combinedInkRenderer = PDFPageInkRenderer()
+    private let combinedInkRenderer = PDFPageInkRenderer(clock: LiveApplicationClock())
     private weak var mappedDocument: PDFDocument?
     /// The file `mappedDocument` was read from, mapped into memory (see `PDFPageContentSource`).
     private var mappedFileData: NSData?

@@ -6,13 +6,14 @@
  *              file and off the main thread, instead of PDFKit drawing every stroke in a layer of its own.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 19/11/2026
+ * Version: 0.5
+ * Date: 19/12/2026
  */
 #if os(macOS)
 import AppKit
 import IOSurface
 import PDFKit
+import GraphiteCore
 import Synchronization
 import GraphiteApple
 
@@ -50,7 +51,7 @@ final class MacPDFPageInkLayers: NSObject, @preconcurrency PDFPageOverlayViewPro
     private weak var view: PDFView?
     private let document: PDFShownDocument
     private let fileData: Data
-    private let renderer = PDFPageInkRenderer()
+    private let renderer = PDFPageInkRenderer(clock: LiveApplicationClock())
     private var claim: PDFPageInkLayerState.DrawingClaim?
     private var shownPages: [ObjectIdentifier: ShownPage] = [:]
     /// Pages PDFKit draws while they are zoomed in too far for one picture.
