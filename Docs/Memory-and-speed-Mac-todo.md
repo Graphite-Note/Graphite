@@ -108,7 +108,9 @@ Issue: [#447](https://github.com/Graphite-Note/Graphite/issues/447)
 
 ## 5. The note toolbar's menus made on click
 
-- [ ] The Mac note toolbar's Format, Insert and More menus are made when they are opened (`ToolbarMenuMadeOnClick`), not each time the bar shows them.
+Issue: [#459](https://github.com/Graphite-Note/Graphite/issues/459)
+
+- [x] Done 2026-12-19: the Mac note toolbar's Format, Insert and More menus are made when they are opened (`ToolbarMenuMadeOnClick`), not each time the bar shows them, landed in e305954c. Tests: `ToolbarMenuMadeOnClickTests`, `MacNoteMoreMenuCoverTests`. Checked: the full Mac package suite, the iOS hosted-test build and the Mac app build; the menus not yet opened by hand in the installed app.
   - A SwiftUI `Menu` in the Mac toolbar makes an AppKit menu item for each entry as soon as the bar shows it, keeps them while the note is open, and makes them again each time AppKit lays the toolbar out, as when the note's toolbar comes back after the library. With the note open, the Format, Insert and More menus held about 5 MB (a build with them emptied: Malloc Small 81–85 MB against 88–90 MB, section 1).
   - Each is now a SwiftUI toolbar button that makes its menu (`NSHostingMenu`) when clicked and opens it under itself, in the toolbar's environment, so the More menu's entries still reach the workspace, the preferences and the plugins. Folded into the overflow menu (») in a narrow window, the button stays an item of that menu, and choosing it opens its menu at the pointer instead of as a submenu. None of these menus' entries has a keyboard shortcut of its own: the menu bar's commands carry them.
   - In a test program with three toolbar menus of 25 entries (three runs each): footprint 38.5–40.2 MB with SwiftUI's menus against 29.9–30.1 MB, and bringing the toolbar back after a library-like view 101–105 ms against 25–28 ms. The menu opens under its button and draws as SwiftUI's own menu does (captured side by side).
