@@ -2,7 +2,7 @@
 
 Created: 2026-12-18.
 
-Status: baseline measured 2026-12-18 on main 82b8d378; section 1 (whole-note searches when a long note opens) landed in ae1a4d49 on 2026-12-19, issue #445; the plugins' page measured 2026-12-19 (section 2: most of it is the plugins' own indexes; plugins that only draw now wait for their first use, 3a98c0b4, issue #460); the app's size recorded (section 3). The iPad's pen, PDF and drawing work and the Mac's own code are recorded in their own files.
+Status: baseline measured 2026-12-18 on main 82b8d378; section 1 (whole-note searches when a long note opens) landed in ae1a4d49 on 2026-12-19, issue #445; the plugins' page measured 2026-12-19 (section 2: most of it is the plugins' own indexes; plugins that only draw now wait for their first use, 3a98c0b4, issue #460; starting only the plugin a first use needs is chosen and not started); the app's size recorded (section 3). The iPad's pen, PDF and drawing work and the Mac's own code are recorded in their own files.
 
 ## Request
 
@@ -78,6 +78,29 @@ Checked and not a cause: the runtime starts when the vault opens with plugins on
   | 60 s after the vault opens | 1.3 s | 20.7 s and 38.2 s (two runs) |
 
   With Dataview alone, the first use takes 8.1 s (right away) and 10.4 s (after 60 s): most of the wait with both on is Omnisearch indexing the vault in the same page as Dataview. Opened right away, both starts wait for the same start and index; opened later, the start with the vault has already indexed, and the first use waits as long as an opening right away. What changed with the measurement: a plugin's block says "Starting Dataview…" from the moment it shows until the plugin has loaded, then "Dataview is drawing this block…" (`isStartingPlugin(drawingLanguage:)`); and opening a note in any view, Live Preview and source included, starts waiting plugins when it holds one of their code blocks or a Dataview inline query (the prefixes from Dataview's settings, `=` and `$=` by default), rather than when the reading view first draws it (`startForFirstUseIfTheActiveNoteUsesThem`). Tests: `CommunityPluginHostStartOnFirstUseTests` (14: opening a note with the plugin's block starts it before it is drawn and a plain note does not; the note scan; Dataview's prefixes). The trade-off of a long first wait against no page until needed is open: starting only the plugin a first use needs, and the others at their own first use, would leave Dataview's 8–10 s; starting the plugins a little after the vault opens would bring back the page.
+
+- [ ] Start only the plugin a first use needs; the other plugins wait for their own first use. Chosen by the owner on 2026-12-19, after the measurement above, as "Start only what's needed". Not started: nothing of it is in the code yet. Main has the all-or-nothing start (3a98c0b4) and the "Starting …" placeholder with the start on opening a note (0ad0216f). What it takes:
+  - Per-plugin waiting. `CommunityPluginHost.isWaitingForFirstUse`, one Bool for the vault, becomes the set of waiting plugins with their recorded entries. `recordedContributionsIfEveryPluginWaits()` becomes a per-plugin decision: a plugin with no record, changed code or settings, or activities the rule rejects (writes, suggests, shows files, follows the person) starts with the vault as today; the others wait, and no page runs when none must start. With Calendar and Dataview on, Calendar then starts at open and Dataview waits, where today both start.
+  - A first use starts its plugin only. When the page is stopped it starts with that plugin (and its recorded dependencies); when it runs, the plugin loads through the path that loads a plugin enabled while plugins run (`setEnabled(true)`), in the enabled list's order among those loaded together (PL-12). Each caller names its plugin:
+    - a code block: its language's owner;
+    - a section: the waiting plugins that draw sections;
+    - a command, a ribbon button, a settings page, a base view or a link: its plugin.
+
+    The callers are `CommunityPluginShownCodeBlock.draw` and `attachView`, `run(_:)` of commands and ribbon buttons, `showSettings`, `openBasesView`, `viewTypeMayStillArrive`, `openPluginLink` and `startForFirstUseIfTheActiveNoteUsesThem`.
+  - The recorded contributions of waiting plugins stay beside the running plugins' own. `codeBlocks.changed`, `commands.changed`, `ribbon.changed`, `postProcessors.changed`, `basesViews.changed` and `plugin.settingTabChanged` replace the host's lists today, and must keep the waiting plugins' entries.
+  - Plugins that use each other:
+    - In the runtime, `app.plugins.getPlugin(id)` and `app.plugins.plugins[id]` (behind a Proxy) for an enabled plugin not yet loaded note `uses:<id>` for the calling plugin (`runtime.callingPluginIdentifier()`) and ask the host to start it; they return nothing until then, as during Obsidian's own start.
+    - The record keeps the use, and a plugin starts with the plugins it was seen using.
+    - Globals that a plugin's `onload` adds to `window` (`DataviewAPI`, `omnisearch`) are noted in its first run. While it waits, a configurable getter stands in for each: reading it notes the use and starts the plugin, and the plugin's own assignment replaces it.
+  - Omnisearch: its command, ribbon button and search start it, and the command says "Starting Omnisearch…" while its first search waits for its index.
+  - Tests:
+    - two drawing plugins, where drawing one block starts its plugin only;
+    - a plugin asking for a waiting one by name starts it, and next time both start together;
+    - a plugin that starts at open beside a waiting one;
+    - `testAPluginSeenFollowingOpenedNotesStartsTheVaultsPluginsWhenItOpens`, which expects both to start, changes.
+  - To measure (Release, as above):
+    - the dashboard opened 60 s after the vault with Dataview and Omnisearch, expected near Dataview alone's 8.1–10.4 s against 20.7–38.2 s now;
+    - the page before and after Omnisearch's first use.
 
 ## 3. The app's size
 
