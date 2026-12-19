@@ -4,6 +4,16 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-19.
 
+## The Guide's links to its parts, a plugin alert after leaving a vault, and empty guide folders: 2026-12-19
+
+[Guide-vault-todo.md](Guide-vault-todo.md) section 11 ([#452](https://github.com/Graphite-Note/Graphite/issues/452)), found on the owner's iPad.
+
+- **Built:** a heading link finds a heading written in a colour (`## ~={#D9730D}Write by hand=~`): `NotePreviewDocument.headingLinkKey` drops the colour's marker (`TextColorMarkup.openingMarkersAsSpaces`), for Live Preview, the reading view and section embeds alike. A failure of the plugin runtime's start is shown only while that runtime still runs (`CommunityPluginHost.startRuntime`): leaving a large vault while its plugins started showed WebKit's InvalidAccessError over the next vault. `GuideVaultCopyUpdate` removes the guide's folders the current pack no longer has once they are empty, also those an earlier update left.
+- **Automated tests, passing on macOS:** `MarkdownBlockRuleTests.testALinkFindsAHeadingWrittenInAColour`, `GuideVaultTests.testEveryLinkToAHeadingFindsTheHeading` (26 heading links in the guide that was reported, 11 in the one pinned at 41033c5d), `CommunityPluginHostRuntimeTests.testLeavingAVaultWhileItsPluginsStartShowsNoError`, `GuideVaultCopyUpdateTests` (8); each new test but the last folder one failed with the code before the fix. With them, the heading, colour, section link, Guide vault and every CommunityPluginHost class (240 tests on the merge with main).
+- **Checked by hand (an iPad Pro 11-inch (M5) simulator of its own, iOS 27.2):** the guide downloaded by Try the Guide Vault, whose row keeps its place with *N of 259 files* under it; two links of the tour's list followed in Live Preview and in the reading view.
+- **Checked:** every `scripts/check-*.py` (`check-add-on-packs.py` prints the same on main's files outside git), `size-report.py`, the iOS simulator build.
+- **Not established:** a device; the full Mac package suite (not run: it includes classes that play sound); the copy update on a copy made from an earlier pack in a simulator.
+
 ## The Graphite Guide shows the real thing, has fewer boxes, and opens each reader's own device steps: 2026-12-19
 
 [Guide-vault-todo.md](Guide-vault-todo.md) section 10 ([#453](https://github.com/Graphite-Note/Graphite/issues/453)). The guide's pages show tables, formulas, code, a flowchart, a recipe gallery, a map of restaurants and a lecture slide as the notes themselves instead of pictures of them. 22 pictures of notes were removed, and the 25 left show Graphite's own buttons, menus, bars and gestures. 117 callouts became headings or paragraphs with a bold lead (209 → 129 callouts, 45 of them device steps) and multi-column callouts stay only on the dashboard lesson, the Notion page and the example dashboards (15 → 11 notes). The vault is 3.4 MB (4.86 MiB before).

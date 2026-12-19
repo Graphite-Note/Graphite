@@ -2,10 +2,11 @@
  * File: CommunityPluginHostRuntimeTests.swift
  * -------------------------------------------
  * Layer: Tests
- * Description: The plugin host's runtime stopping, starting and reloading, with views and loading kept through it.
+ * Description: The plugin host's runtime stopping, starting and reloading, with views and loading kept through it, and a
+ *              vault left while its plugins start.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 19/12/2026
  */
 import XCTest
@@ -168,6 +169,21 @@ final class CommunityPluginHostRuntimeTests: XCTestCase {
         XCTAssertEqual(host.runtimePhase, .running)
     }
 
+    /// Seen on the owner's iPad on 2026-12-19: switching from a vault of 42,705 files to the Graphite Guide while that
+    /// vault's plugins started showed "Graphite could not start community plugins. The object does not support the
+    /// operation or argument." over the Guide, which runs no plugin. The start was still listing the vault when leaving it
+    /// removed the page's message handler, and WebKit refuses a message to a removed handler with an InvalidAccessError.
+    func testLeavingAVaultWhileItsPluginsStartShowsNoError() async throws {
+        let workspace = try await workspaceWithPlugins([(Self.viewPluginIdentifier, Self.viewPluginSource)], extraNoteCount: 20_000)
+        let host = workspace.communityPlugins
+        let turningOn = Task { @MainActor in await host.setTurnedOnForVault(true) }
+        try await waitUntil("the plugins' page loads", timeoutSeconds: 30) { host.webView.map { webView in !webView.isLoading } ?? false }
+        XCTAssertNotEqual(host.loadStates[Self.viewPluginIdentifier], .loaded, "The vault is left while its 20,000 notes are listed.")
+        await host.vaultWillClose()
+        await turningOn.value // the start's failure, if any, is reported before it returns
+        XCTAssertNil(workspace.errorMessage)
+    }
+
     // MARK: Helpers
 
     private func workspaceWithRunningPlugins(_ plugins: [(identifier: String, source: String)]) async throws -> WorkspaceModel {
@@ -181,10 +197,15 @@ final class CommunityPluginHostRuntimeTests: XCTestCase {
     }
 
     /// A vault with `plugins` installed and enabled, opened, with community plugins still off.
-    private func workspaceWithPlugins(_ plugins: [(identifier: String, source: String)]) async throws -> WorkspaceModel {
+    private func workspaceWithPlugins(_ plugins: [(identifier: String, source: String)], extraNoteCount: Int = 0) async throws -> WorkspaceModel {
         let vault = try TemporaryVault.make(prefix: "PluginRuntimeVault", for: self).root
         try FileManager.default.createDirectory(at: vault.appendingPathComponent(".obsidian"), withIntermediateDirectories: true)
         try Data("Note.\n".utf8).write(to: vault.appendingPathComponent("Note.md"))
+        for noteNumber in 0..<extraNoteCount {
+            let folder = vault.appendingPathComponent("Folder \(noteNumber / 500)")
+            if noteNumber % 500 == 0 { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+            try Data("Note \(noteNumber).\n".utf8).write(to: folder.appendingPathComponent("Note \(noteNumber).md"))
+        }
         for plugin in plugins {
             let folder = vault.appendingPathComponent(".obsidian/plugins/\(plugin.identifier)")
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

@@ -6,8 +6,8 @@
  *              replaced, new pages added, the reader's edits and deletions kept (Docs/Guide-vault-todo.md, section 7).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/11/2026
+ * Version: 0.2
+ * Date: 19/12/2026
  */
 
 import XCTest
@@ -27,6 +27,8 @@ final class GuideVaultCopyUpdateTests: XCTestCase {
         "1 New to files/What a vault is.md": "A folder.",
         "1 New to files/Backups.md": "Copy the folder.",
         "Old page.md": "Dropped later.",
+        "2 Coming from Obsidian/Plugins.md": "Moved later.",
+        "2 Coming from Obsidian/Deeper/Sync.md": "Moved later too.",
         ".obsidian/types.json": "{}",
         "Attachments/Cover.png": "cover one",
     ]
@@ -64,6 +66,34 @@ final class GuideVaultCopyUpdateTests: XCTestCase {
         XCTAssertEqual(changes["Old page.md"], .removed)
         for (name, contents) in newerFiles { XCTAssertEqual(try text(name), contents, name) }
         XCTAssertFalse(FileManager.default.fileExists(atPath: copyFolder.appendingPathComponent("Old page.md").path))
+    }
+
+    /// The guide of 2026-12-19 moved `1 New to files` and `2 Coming from Obsidian`; the owner's updated copy kept both
+    /// folders, empty, in the sidebar.
+    func testAFolderWhosePagesThePackDroppedGoesWithThemUnlessTheReaderKeptSomethingInIt() throws {
+        let changes = try update(previousFileNames: Set(earlierFiles.keys))
+        XCTAssertEqual(changes["2 Coming from Obsidian/Plugins.md"], .removed)
+        XCTAssertEqual(changes["2 Coming from Obsidian/Deeper/Sync.md"], .removed)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copyFolder.appendingPathComponent("2 Coming from Obsidian").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copyFolder.path), "The copy itself stays.")
+
+        try setUpWithError()
+        try Data("Mine.".utf8).write(to: copyFolder.appendingPathComponent("2 Coming from Obsidian/My note.md"))
+        _ = try update(previousFileNames: Set(earlierFiles.keys))
+        XCTAssertEqual(try text("2 Coming from Obsidian/My note.md"), "Mine.")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copyFolder.appendingPathComponent("2 Coming from Obsidian/Deeper").path))
+    }
+
+    /// The owner's copy was brought up to the guide of 2026-12-19 before the update removed folders: the next update
+    /// removes the empty folders left then.
+    func testAnEmptyFolderAnEarlierUpdateLeftIsRemovedByTheNextOne() throws {
+        let folder = copyFolder.appendingPathComponent("2 Coming from Obsidian")
+        try FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("Deeper"), withIntermediateDirectories: true)
+        let changes = try update(previousFileNames: Set(newerFiles.keys))
+        XCTAssertNil(changes["2 Coming from Obsidian/Plugins.md"], "Already gone.")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copyFolder.appendingPathComponent("1 New to files").path), "A folder the pack still has stays.")
     }
 
     func testANoteTheReaderChangedIsKeptWithTheNewVersionBesideIt() throws {

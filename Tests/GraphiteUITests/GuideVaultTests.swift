@@ -6,7 +6,7 @@
  *              reader's copy is made once and again only when asked.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 19/12/2026
  */
 
@@ -71,6 +71,37 @@ final class GuideVaultTests: XCTestCase {
         }
         XCTAssertGreaterThan(linkCount, 200, "The notes link to each other.")
         XCTAssertEqual(unresolved, Self.intendedUnresolvedLinks)
+    }
+
+    /// A link to a heading scrolls to it: `[[#Write by hand]]` found no heading written in a colour (2026-12-19).
+    func testEveryLinkToAHeadingFindsTheHeading() throws {
+        let notes = try vaultFiles().filter { file in file.relativePath.hasSuffix(".md") && !file.relativePath.hasPrefix("Templates/") }
+        var notesByName: [String: URL] = [:]
+        for note in notes {
+            let path = String(note.relativePath.dropLast(3)).lowercased()
+            notesByName[path] = note.location
+            notesByName[(path as NSString).lastPathComponent] = note.location
+        }
+        let linkPattern = try NSRegularExpression(pattern: #"\[\[([^\]]+)\]\]"#)
+        var missingHeadings: [String] = [], headingLinkCount = 0
+        for note in notes {
+            let text = Self.withoutCode(try String(contentsOf: note.location, encoding: .utf8)) as NSString
+            for match in linkPattern.matches(in: text as String, range: NSRange(location: 0, length: text.length)) {
+                let target = String(text.substring(with: match.range(at: 1)).replacingOccurrences(of: "\\|", with: "|")
+                    .split(separator: "|", maxSplits: 1).first ?? "")
+                let parts = target.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+                guard parts.count == 2, !parts[1].hasPrefix("^") else { continue }
+                let name = parts[0].trimmingCharacters(in: .whitespaces).lowercased()
+                guard let linkedNote = name.isEmpty ? note.location : notesByName[name] else { continue } // a missing note is the test above's
+                headingLinkCount += 1
+                let linkedText = try String(contentsOf: linkedNote, encoding: .utf8) as NSString
+                if HeadingLocator.lineLocation(ofHeadingWithAnchor: NotePreviewDocument.anchor(forHeading: parts[1]), in: linkedText) == nil {
+                    missingHeadings.append("\(note.relativePath): [[\(target)]]")
+                }
+            }
+        }
+        XCTAssertGreaterThan(headingLinkCount, 8, "The guide links to sections of its notes.")
+        XCTAssertEqual(missingHeadings, [])
     }
 
     func testEveryWebAddressIsAnHTTPSPageOfAKnownSite() throws {

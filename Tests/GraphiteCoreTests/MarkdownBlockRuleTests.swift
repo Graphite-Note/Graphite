@@ -67,6 +67,19 @@ final class MarkdownBlockRuleTests: XCTestCase {
         XCTAssertNotNil(NoteBlocks.embeddedPart(of: body, subpath: "Step 1: Setup"), "The title as written still finds it.")
     }
 
+    /// The Graphite Guide's tour lists its parts as `[[#Write by hand]]` over `## ~={#D9730D}Write by hand=~`; the
+    /// colour's hex stayed in the heading's key, so no link of the list scrolled to its part.
+    func testALinkFindsAHeadingWrittenInAColour() {
+        let body = "## ~={#D9730D}Write by hand=~\nink\n\n## ~={#448361}Maths, code and diagrams=~\nmaths\n\n## ~={red}Named=~ colour\nn\n"
+        let source = body as NSString
+        XCTAssertEqual(NotePreviewDocument.headingLineLocation(ofHeadingWithAnchor: NotePreviewDocument.anchor(forHeading: "Write by hand"), in: body), 0)
+        XCTAssertEqual(NotePreviewDocument.headingLineLocation(ofHeadingWithAnchor: NotePreviewDocument.anchor(forHeading: "Maths, code and diagrams"), in: body),
+                       source.range(of: "## ~={#448361}").location)
+        XCTAssertEqual(NoteBlocks.embeddedPart(of: body, subpath: "Named colour"), "## ~={red}Named=~ colour\nn\n")
+        XCTAssertNotNil(NoteBlocks.embeddedPart(of: body, subpath: "~={#D9730D}Write by hand=~"), "The heading as written still finds it.")
+        XCTAssertNil(NoteBlocks.embeddedPart(of: body, subpath: "D9730D Write by hand"), "The colour is no part of the heading's name.")
+    }
+
     func testHeadingLinksIgnoreEveryCharacterObsidianStrips() {
         let body = "## Learning C#\nc\n\n## Ratio a|b ^c [d]\nr\n"
         XCTAssertNotNil(NoteBlocks.embeddedPart(of: body, subpath: "Learning C"))

@@ -5,8 +5,8 @@
  * Description: Splits a note into the blocks of its reading view, and finds headings by the text a link names.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.21
- * Date: 16/11/2026
+ * Version: 0.22
+ * Date: 19/12/2026
  */
 
 import Foundation
@@ -256,9 +256,10 @@ public enum NotePreviewDocument {
     /// that a heading link cannot hold (`: # | ^ [ ]` and the other punctuation of
     /// Obsidian's `stripHeadingForLink`) turned into spaces and the spaces collapsed, so `[[Note#Step 1 Setup]]`
     /// finds `## Step 1: Setup`. An anchor of nothing but such characters is its own key.
+    /// A colour's `~={#hex}` goes whole: `[[#Write by hand]]` finds `## ~={#D9730D}Write by hand=~`.
     public static func headingLinkKey(forAnchor anchor: String) -> String {
-        let range = NSRange(location: 0, length: (anchor as NSString).length)
-        let stripped = forbiddenHeadingLinkCharacters.stringByReplacingMatches(in: anchor, range: range, withTemplate: " ")
+        let text = TextColorMarkup.openingMarkersAsSpaces(in: anchor)
+        let stripped = forbiddenHeadingLinkCharacters.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: " ")
         let key = stripped.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return key.isEmpty ? anchor : key
     }
