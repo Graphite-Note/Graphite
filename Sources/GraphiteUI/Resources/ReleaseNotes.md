@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-19 12:19
+
+- Fixed: Renaming a note or folder in an iCloud vault whose notes are not downloaded yet takes seconds instead of minutes, links in every note included.
+
 ### 2026-12-19 11:36
 
 - Fixed: Notes full of handwritten PDFs use less memory once their pages are drawn.
