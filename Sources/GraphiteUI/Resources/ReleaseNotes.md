@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-19 01:15
+
+- Fixed: Long PDFs open using much less memory.
+- Fixed [iPad, iPhone]: Closing a PDF's tab frees the memory it used.
+- Fixed [iPad, iPhone]: A PDF that stops responding to touch and recovers on its own stays on the page it was showing.
+
 ### 2026-12-18 23:49
 
 - Added [iPad]: The round Graphite button at the end of the floating Pencil palette offers Use Fixed Bar, which shows Graphite's own tool bar above the page in place of the palette.
