@@ -6,8 +6,8 @@
  *              the coordinator they make have files of their own.
  *
  * Authors: Bahey Shalash
- * Version: 0.49
- * Date: 16/12/2026
+ * Version: 0.63
+ * Date: 19/12/2026
  */
 
 import SwiftUI
@@ -134,10 +134,13 @@ struct GraphitePDFView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ view: GraphitePDFDisplayView, coordinator: PDFAnnotationCoordinator) {
-        // A view made for the PDF again comes back here, unless a newer view of it already shows it on this side.
+        // A view made for the PDF again comes back here, unless a newer view of it already shows it on this side. A
+        // side shows one file at a time: another file opened in the tab is made before this view goes, and this view
+        // stays the PDF's newest there (Docs/Memory-and-speed-iPad-todo.md, section 4).
         let viewer = coordinator.viewer
-        let isNewestView = viewer.view === view || viewer.view == nil
-        if isNewestView, let place = view.pagePlace { viewer.keptPlace = place }
+        let sideShowsThisPDF = viewer.shownSession === coordinator.session
+        let isNewestView = viewer.view === view || viewer.view == nil || !sideShowsThisPDF
+        if isNewestView, sideShowsThisPDF, let place = view.pagePlace { viewer.keptPlace = place }
         // A tab hidden keeps its view, so showing it again builds nothing; a view built again,
         // or one a newer view replaced, goes.
         if isNewestView, !coordinator.isEmbedded, coordinator.session.viewGeneration == coordinator.viewGeneration,

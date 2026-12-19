@@ -2,7 +2,7 @@
 
 Created: 2026-12-18.
 
-Status: baseline measured 2026-12-18 (below); sections 1 to 3 done, section 4 open. One GitHub issue per finding, opened and closed once the fix is on main, label `memory-and-speed` and `ipad`.
+Status: baseline measured 2026-12-18 (below); sections 1 to 4 done. One GitHub issue per finding, opened and closed once the fix is on main, label `memory-and-speed` and `ipad`.
 
 ## Request
 
@@ -59,4 +59,4 @@ Issue: [#444](https://github.com/Graphite-Note/Graphite/issues/444) (closed)
 
 ## 4. A PDF opened again in its tab builds a new view
 
-- [ ] `PDFTabSwitchHostedTests.testAPDFOpenedAgainInItsTabIsNotReadAgain` fails on main as with these changes (iPad Pro 13-inch (M5) simulator, iOS 27.2, 2026-12-18): another file opened in a PDF's tab, then the PDF again, reuses the session but builds a new view, so its pages are laid out and drawn and its ink decoded again. Keeping only views of other sides (not one already handed out) did not change it; the cause is not found yet.
+- [x] Done 2026-12-19: `PDFTabSwitchHostedTests.testAPDFOpenedAgainInItsTabIsNotReadAgain` failed on main (iPad Pro 13-inch (M5) simulator, iOS 27.2, 2026-12-18): another file opened in a PDF's tab, then the PDF again, reused the session but built a new view, so its pages were laid out and drawn and its ink decoded again. A tab's side has one `PDFSessionViewer` for every file it shows; the other file's view is made before the PDF's view goes, and `makeCoordinator` and `makeUIView` make it the viewer's view, so `GraphitePDFView.dismantleUIView` took the PDF's view for an older view of the same PDF and detached it instead of keeping it. A view whose side now shows another file is the PDF's newest there and is kept (`HiddenPDFViews`, at most one, as before); only a side still showing the PDF keeps the view's place. The PDF opened again shows its kept view, with no page drawn or ink decoded again; that view is the one hidden PDF view the window already allowed for. Tests: the four of `PDFTabSwitchHostedTests` pass, with `PDFInkSafetyTests`, `PDFLinkFollowingTests`, `PDFUndoAcrossTabsHostedTests`, `PDFCanvasShownAgainTests` and `PDFGestureWinsTests` (simulator, 2026-12-19).
