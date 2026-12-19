@@ -1,0 +1,92 @@
+# Memory and speed on the Mac: TODO
+
+Created: 2026-12-18.
+
+Status: baseline measured 2026-12-18 (section 1). Freed memory given back to the system (section 2) and PDFKit's page analysis limited to scanned PDFs, with a setting for every PDF (section 3), built 2026-12-19. PDFKit's tiles (section 4) open.
+
+## Request
+
+Requested 2026-12-18: the app uses far too much memory. It should use much less, run faster, feel smoother and be lighter, about five times better overall. On the Mac the point is to be native, small and light. The work runs in a loop: measure, find the biggest consumer, fix it, test, land, record, measure again. This file covers the Mac (AppKit and `#if os(macOS)` code); the iPhone and the iPad have files of their own.
+
+## 1. Baseline
+
+How it was measured:
+
+- A Release build of main 82b8d378 (arm64), copied with its own bundle identifier and signed ad hoc, opened through Launch Services (`open`).
+- A generated vault with no personal notes: 3,000 notes in 15 folders, 400 nested tags, 80 pictures up to 3000 × 2000, 12 text PDFs of 12 to 120 pages, a 133 KB long note and a note of 40 pictures.
+- A window of 1200 × 820 points on a Retina screen.
+- Read 30 to 40 s after launch with `footprint`: the physical footprint, which Activity Monitor's Memory column shows.
+
+| Scenario | Footprint | Main parts |
+| --- | --- | --- |
+| Vault open, no note | 72–75 MB | Malloc Small 52–54 MB |
+| Long note in Live Preview | 123–155 MB | Malloc Small 80–98 MB, Malloc Large 15 MB, Core Animation 13 MB |
+| Long note in the reading view | about 121 MB | |
+| Note of 40 pictures, Live Preview | 128–145 MB | CG raster data 16 MB |
+| Note of 40 pictures, reading view | 120–127 MB | |
+| A 60-page lecture PDF open | 154–405 MB | Malloc Small 69–105 MB, Malloc Large 37–52 MB, IOSurface 26–34 MB (PDFKit's page tiles), in some runs 139–171 MB of graphics memory owned but not mapped (section 4) |
+
+What is alive with the long note open (malloc stack logging): about 68 MB of live allocations.
+
+- SwiftUI's toolbar: about 13 MB. Of that, the toolbar's Format, Insert and More menus are about 5 MB (a build with those menus emptied: Malloc Small 81–85 MB against 88–90 MB).
+- The main menu made from SwiftUI commands: about 11 MB.
+- The symbol images of the toolbar menus' entries: 2 to 3.4 MB, most of it AppKit's representations of 26 symbol images, asked for again at each drawing.
+- The note editor and its styling: about 3 MB.
+- The file tree: 0.4 MB.
+
+The footprint is about 20 MB above the live allocations, and more after a PDF: memory the app freed but the allocator kept (section 2).
+
+## 2. Freed memory given back to the system
+
+- [ ] Freed memory no longer counts against the app (`App/Info.plist`, `LSEnvironment`).
+  - The allocator keeps large blocks the app freed, and pages of small ones, for reuse. They stay in the app's footprint until the system is short of memory: the window snapshot AppKit takes for window restoration (15 MB), PDFKit's page analysis, the pictures decoded for a note.
+  - `MallocLargeCache=0` returns them when they are freed. The app sets it through `LSEnvironment` in its Info.plist, so it applies when the Mac app is opened from the Finder, the Dock or `open` (not when Xcode runs the executable itself). It applies under the hardened runtime and without the debugging entitlement (checked in a copy signed both ways). iOS has no such setting and ignores the key.
+  - Measured in the copy, two runs each:
+
+    | Scenario | Default | `MallocLargeCache=0` |
+    | --- | --- | --- |
+    | PDF open | 207–219 MB | 132–134 MB |
+    | Long note | 153–155 MB | 112–113 MB |
+    | Pictures note | 145 MB | 119 MB |
+    | Vault open | 74 MB | 67 MB |
+
+  - The cost: a block allocated again is new memory, which the system fills with zeros on first touch. In a C benchmark, allocating, touching and freeing a block took 0.3 ms for 4 MB and 2.8 ms for 16 MB, against microseconds with the cache.
+  - Frames did not get slower. `PerformanceBenchmarkTests` (release build, two rounds of each, three runs per round, load average 13 to 310 from other builds), medians of the rounds:
+
+    | Scenario | Frame median, default → setting | Frame 95th percentile | Peak footprint |
+    | --- | --- | --- | --- |
+    | Long note, scrolling | 22.4–23.5 → 16.7–23.0 ms | 42.0–45.4 → 29.4–40.7 ms | 652–664 → 487–488 MB |
+    | Long note, typing | 18.8–19.8 → 13.5–18.7 ms | 20.6–26.4 → 17.6–24.4 ms | 595–649 → 481–483 MB |
+    | Long note, finger scroll down | 7.6–7.8 → 5.1–7.0 ms | 18.0–18.3 → 11.5–16.3 ms | 594–601 → 475–476 MB |
+    | Long PDF with its pages sidebar, scrolling | 5.5–9.1 → 6.4–10.5 ms | 8.7–12.1 → 9.0–14.5 ms | 560–627 → 524–530 MB |
+    | Switching to a PDF tab | 193–349 → 273–316 ms | | 596–615 → 403–423 MB |
+
+    The benchmark process keeps every scenario's memory, so its footprints are higher than the app's.
+
+## 3. PDFKit's page analysis only in scanned PDFs
+
+- [ ] PDFKit's page analysis runs only in PDFs without their own text, unless Settings asks for every PDF.
+  - PDFKit analyses each page it shows with Vision (`PDFPageAnalyzerV2`): text in pictures (Live Text) and fields to fill in forms that have none. It starts whenever the pages shown change. Embedded PDFs already went without it (HUNT-366).
+  - The cost, in a plain PDF view showing a 60-page lecture PDF scrolled over 30 pages, two runs each:
+    - Malloc Small: 61 MB with the analysis against 14 MB without it.
+    - Footprint after scrolling: 209–227 MB against 90–93 MB.
+    - Processor time: 20 s against 0.8 s.
+    - Peak footprint: 447–529 MB against 337–384 MB.
+    - A single page analysed adds about 40 MB.
+  - Decided 2026-12-18, "Off, plus a setting":
+    - A PDF's own tab on the Mac starts with the analysis off.
+    - It reads up to eight pages spread over the document for their text, off the main thread (about 15 ms for eight lecture pages), from a document of its own.
+    - It turns the analysis on only when a sampled page has no text, as a scan without recognised text has, so a scan keeps its selectable text.
+  - Settings › General › Live Text in Every PDF (`PDFPageAnalysisPreference`) turns the analysis on for every PDF. Open tabs follow the switch:
+    - Turned on, the pages shown are analysed at once, rather than at the next scroll.
+    - Turned off, no page shown from then on is analysed; what was already found stays until the PDF is closed.
+  - The iPad and the iPhone keep the analysis in a PDF's tab.
+
+## 4. PDFKit's page tiles
+
+- [ ] Find what holds the 139–171 MB of graphics memory that some PDF openings leave.
+  - Seen in some runs only: 43 regions of about 4 MB, the size of PDFKit's 1024-pixel page tiles, owned by the app but no longer mapped in it.
+  - PDFKit itself keeps 6 to 8 tile surfaces, and the window's layers hold 6 tiles.
+  - A plain PDF view in a small test program does the same in about half of its openings (108–172 MB), with or without page analysis and with or without `NSViewCanUseGPUAcceleration` off. It stays while the view is left alone (24 s and more), is not given back after a layout, a redraw or a scroll of one point, and is given back once pages scroll by.
+  - The size matches what Core Animation's Metal renderer reserves when it starts (about 170 MB, `MacViewDrawing` in Architecture.md).
+  - PDFKit's shared tile pool keeps 62–102 MB of IOSurface after its view is gone.

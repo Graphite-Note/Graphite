@@ -6,7 +6,7 @@
  *              the coordinator they make have files of their own.
  *
  * Authors: Bahey Shalash
- * Version: 0.63
+ * Version: 0.64
  * Date: 19/12/2026
  */
 
@@ -178,6 +178,8 @@ struct GraphitePDFView: NSViewRepresentable {
     var reportPaletteFrame: ((CGRect?) -> Void)?
     /// The Mac viewer has no lasso; accepted so both platforms share one call.
     var noteDestination: LassoNoteDestination?
+    /// Settings › General › Live Text in Every PDF, read here so a change reaches the PDFs already open.
+    @AppStorage(PDFPageAnalysisPreference.key) private var analysesEveryPDF = false
 
     final class Coordinator {
         var pageObserver: PDFViewPageObserver?
@@ -191,6 +193,8 @@ struct GraphitePDFView: NSViewRepresentable {
         var pageInkLayers: MacPDFPageInkLayers?
         /// The view's delegate for links to addresses, which opens the vault's sections in Graphite.
         var linkClicks: PDFLinkClicks?
+        /// Whether PDFKit analyses the pages shown (`MacPDFPageAnalysis`); nil in an embedded PDF, which never does.
+        var pageAnalysis: MacPDFPageAnalysis?
     }
 
     func makeCoordinator() -> Coordinator {
@@ -211,10 +215,9 @@ struct GraphitePDFView: NSViewRepresentable {
         context.coordinator.pageInkLayers = pageInkLayers
         view.pageInkLayers = pageInkLayers
         view.pageOverlayViewProvider = pageInkLayers
-        if isEmbedded {
-            PDFViewDocumentAnalysis.turnOff(in: view)
-            view.leavesDroppedFilesToTheNote = true
-        }
+        context.coordinator.pageAnalysis = MacPDFPageAnalysis.make(for: view, showing: session.document, isEmbedded: isEmbedded,
+                                                                   analysesEveryPDF: analysesEveryPDF)
+        if isEmbedded { view.leavesDroppedFilesToTheNote = true }
         view.document = session.document
         view.autoScales = true
         view.interpolationQuality = .high
@@ -247,6 +250,7 @@ struct GraphitePDFView: NSViewRepresentable {
 
     func updateNSView(_ view: PDFView, context: Context) {
         (view as? GraphiteMacPDFView)?.focusSide = beginInteraction
+        context.coordinator.pageAnalysis?.update(analysesEveryPDF: analysesEveryPDF)
         context.coordinator.pageObserver?.highlightReading(readingHighlights, followsReading: followsReading, suspendFollowing: suspendReadingFollow)
         if let markupInteraction = context.coordinator.markupInteraction {
             markupInteraction.input = input
@@ -266,6 +270,7 @@ struct GraphitePDFView: NSViewRepresentable {
         coordinator.pageObserver?.stop()
         coordinator.markupInteraction?.stopObservingSelection()
         coordinator.pageInkLayers?.stop()
+        coordinator.pageAnalysis?.stop()
     }
 }
 
