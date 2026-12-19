@@ -7,8 +7,8 @@
  *              even column count over it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/11/2026
+ * Version: 0.3
+ * Date: 19/12/2026
  */
 
 import CoreGraphics
@@ -19,7 +19,10 @@ import CoreGraphics
 /// down the middle of a display held like a book; a band wider than tall is a fold across it.
 public enum DisplayFoldLayout {
     /// The largest part of `container` that no division crosses, or `container` itself when
-    /// none does. Equal parts go to the leading (or top) one, where reading starts.
+    /// none does. Equal parts go to the leading (or top) one, where reading starts, and parts
+    /// within `nearlyEqualLengthPoints` of each other count as equal: a display an odd number of
+    /// points wide leaves one side of a centred fold a point larger, and which side that is says
+    /// nothing about where content belongs.
     public static func largestUndividedRegion(of container: CGRect, divisions: [CGRect]) -> CGRect {
         var regions = [container]
         for division in divisions {
@@ -27,9 +30,16 @@ public enum DisplayFoldLayout {
         }
         return regions.reduce(nil) { (largest: CGRect?, region: CGRect) in
             guard let largest else { return region }
-            return region.width * region.height > largest.width * largest.height ? region : largest
+            // Parts beside one fold share its length, the longer edge of each; the difference of
+            // their areas over it is how much longer one is across the fold.
+            let sharedLengthPoints = max(region.width, region.height, largest.width, largest.height)
+            let areaDifference = region.width * region.height - largest.width * largest.height
+            return areaDifference > nearlyEqualLengthPoints * sharedLengthPoints ? region : largest
         } ?? container
     }
+
+    /// How much longer than another a part beside a fold must be to count as the larger.
+    private static let nearlyEqualLengthPoints: CGFloat = 2
 
     /// The split fraction that centres a divider `dividerThicknessPoints` thick on the first
     /// fold that separates the split's sides: a fold down the middle for sides side by side, a
