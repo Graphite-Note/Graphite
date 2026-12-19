@@ -5,11 +5,12 @@
  * Description: Time, processor and memory use of opening, scrolling and typing in a long note (in a paragraph, a
  *              list item and a callout), of scrolling a note of handwritten PDFs, of switching between open tabs, of
  *              opening and scrolling a long PDF with its pages sidebar, of an embedded PDF while other files change,
- *              and of the map's updates.
+ *              and of the map's updates; callouts of several blocks against callouts of one, scrolled as a finger does;
+ *              the long note scrolled by trackpad gestures on the Mac, with Control held and after a resize.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.10
- * Date: 16/11/2026
+ * Version: 0.16
+ * Date: 19/12/2026
  */
 import XCTest
 import SwiftUI
@@ -227,29 +228,7 @@ final class PerformanceBenchmarkTests: XCTestCase {
     func testScrollingALongNoteAsAFingerDoes() async throws {
         let noteText = Self.longLectureNote(sectionCount: 40)
         for run in 1...Self.runCount {
-            let vault = try makeTemporaryDirectory(named: "FingerScrollBenchmark")
-            let notePath = try VaultPath("Lecture.md")
-            try Data(noteText.utf8).write(to: vault.appendingPathComponent(notePath.rawValue))
-            let workspace = WorkspaceModel()
-            workspace.folderAccess = FolderAccess(root: vault)
-            workspace.store = VaultStore(root: vault)
-            let index = try VaultIndex(databaseURL: vault.appendingPathComponent("index.sqlite"))
-            workspace.index = index
-            _ = try await index.reconcile(root: vault)
-            await workspace.open(notePath, placement: .currentTab)
-            let tab = try XCTUnwrap(workspace.layout.tabID(showing: notePath))
-            let session = try XCTUnwrap(workspace.document(for: tab).markdownSession)
-            session.viewMode = .livePreview
-            let window = try host(NavigationStack {
-                WorkspacePanes(workspace: workspace, showsLinksInspector: .constant(false), create: { _ in }, showQuickSwitcher: {})
-            })
-            let editor = try await waitForValue(timeout: .seconds(20)) { () -> BenchmarkTextView? in
-                self.layOut(window)
-                guard let editor = self.descendants(of: self.contentView(of: window), matching: BenchmarkTextView.self).first,
-                      self.text(of: editor) == session.text, self.visibleBounds(of: editor).width > 0,
-                      !self.blockViews(in: editor).isEmpty else { return nil }
-                return editor
-            }
+            let (workspace, window, editor) = try await openInLivePreview(noteText, directoryName: "FingerScrollBenchmark")
             for direction in [1.0, -1.0] {
                 let name = direction > 0 ? "down" : "up"
                 let scrolling = BenchmarkMeasurement(scenario: "note-finger-scroll-\(name)", run: run)
@@ -282,6 +261,66 @@ final class PerformanceBenchmarkTests: XCTestCase {
         }
     }
 
+    /// Callouts of several blocks against callouts of one: the long note scrolled down as a finger
+    /// does (32 points a frame, the first time, so every block's view is new), once with each
+    /// callout a paragraph and once with a paragraph and a list of two items, which Textual lays
+    /// out as a stack of blocks. The two notes take turns, in both orders, so a load on the
+    /// machine weighs on both alike; the difference between them is the cost of the stack.
+    func testScrollingCalloutsOfSeveralBlocksAsAFingerDoes() async throws {
+        let notes = [("callout-paragraph", Self.longLectureNote(sectionCount: 40)),
+                     ("callout-paragraph-and-list", Self.longLectureNote(sectionCount: 40, calloutsHoldAList: true))]
+        for run in 1...(Self.runCount + 1) {
+            for (name, noteText) in run.isMultiple(of: 2) ? notes.reversed() : notes {
+                let (workspace, window, editor) = try await openInLivePreview(noteText, directoryName: "CalloutScrollBenchmark")
+                let scrolling = BenchmarkMeasurement(scenario: "note-finger-scroll-down-\(name)", run: run)
+                let jumps = ScrollJumpRecord(scenario: "note-finger-jumps-down-\(name)", run: run)
+                var frame = 0
+                while frame < 5_000 {
+                    let viewportHeight = visibleBounds(of: editor).height
+                    let currentOffset = scrollOffset(of: editor)
+                    let nextOffset = min(max(0, documentHeight(of: editor) - viewportHeight), currentOffset + 32)
+                    if abs(nextOffset - currentOffset) < 1 { break }
+                    let anchors = screenAnchors(in: editor)
+                    await scrolling.measureFrame { self.scroll(editor, to: nextOffset) }
+                    recordLargestMove(of: anchors, scrolledBy: nextOffset - currentOffset, in: editor, to: jumps, frame: frame, run: run, way: name)
+                    frame += 1
+                }
+                scrolling.finish()
+                jumps.finish()
+                close(window, of: workspace)
+            }
+        }
+    }
+
+    /// A vault of the one note `noteText`, opened in Live Preview in a window of its own, once its
+    /// editor shows the note and its first blocks.
+    private func openInLivePreview(_ noteText: String, directoryName: String) async throws -> (WorkspaceModel, BenchmarkWindow, BenchmarkTextView) {
+        let vault = try makeTemporaryDirectory(named: directoryName)
+        let notePath = try VaultPath("Lecture.md")
+        try Data(noteText.utf8).write(to: vault.appendingPathComponent(notePath.rawValue))
+        let workspace = WorkspaceModel()
+        workspace.folderAccess = FolderAccess(root: vault)
+        workspace.store = VaultStore(root: vault)
+        let index = try VaultIndex(databaseURL: vault.appendingPathComponent("index.sqlite"))
+        workspace.index = index
+        _ = try await index.reconcile(root: vault)
+        await workspace.open(notePath, placement: .currentTab)
+        let tab = try XCTUnwrap(workspace.layout.tabID(showing: notePath))
+        let session = try XCTUnwrap(workspace.document(for: tab).markdownSession)
+        session.viewMode = .livePreview
+        let window = try host(NavigationStack {
+            WorkspacePanes(workspace: workspace, showsLinksInspector: .constant(false), create: { _ in }, showQuickSwitcher: {})
+        })
+        let editor = try await waitForValue(timeout: .seconds(20)) { () -> BenchmarkTextView? in
+            self.layOut(window)
+            guard let editor = self.descendants(of: self.contentView(of: window), matching: BenchmarkTextView.self).first,
+                  self.text(of: editor) == session.text, self.visibleBounds(of: editor).width > 0,
+                  !self.blockViews(in: editor).isEmpty else { return nil }
+            return editor
+        }
+        return (workspace, window, editor)
+    }
+
     /// Lines at a sixth, a half and five sixths of the screen, and where they show.
     private func screenAnchors(in editor: BenchmarkTextView) -> [ScrollAnchor] {
         guard let textLayoutManager = editor.textLayoutManager else { return [] }
@@ -310,6 +349,168 @@ final class PerformanceBenchmarkTests: XCTestCase {
         }
         print("GRAPHITE-JUMP run=\(run) way=\(way) frame=\(frame) offset=\(Int(scrollOffset(of: editor))) moves=\(described.joined(separator: " | "))")
     }
+
+    #if os(macOS)
+    /// The long note scrolled on the Mac as a trackpad scrolls it: gestures of scroll events
+    /// with their phases (began, changed, ended) and their momentum, put in the
+    /// application's event queue, from which AppKit's responsive scrolling takes them as it takes
+    /// a trackpad's, down to the end and back to the top. Every gesture is timed and three lines
+    /// are followed across it, as in `testScrollingALongNoteAsAFingerDoes`. Then, as a person would check
+    /// by hand: a gesture with Control held scrolls the note and leaves its text size alone
+    /// (the Mac changes the size with ⌘+, ⌘– and ⌘0 only, since 2026-12-12); every gesture
+    /// reaches the text view's own `scrollWheel(with:)`, which closes a link's card; and a
+    /// gesture right after the window narrows or widens stays where it scrolled to once the
+    /// width settles, instead of snapping back to the line held through the resize.
+    func testScrollingALongNoteWithTrackpadGesturesOnTheMac() async throws {
+        let noteText = Self.longLectureNote(sectionCount: 40)
+        for run in 1...Self.runCount {
+            let (workspace, window, editor) = try await openInLivePreview(noteText, directoryName: "TrackpadScrollBenchmark")
+            // On screen for AppKit, which routes a window's scroll events only then, without showing on the developer's screen.
+            window.showInvisibly()
+            layOut(window)
+            let gesturesSeen = GestureCount()
+            let releaseHeldLine = editor.didScrollByWheel
+            editor.didScrollByWheel = {
+                gesturesSeen.count += 1
+                releaseHeldLine?()
+            }
+            // A trackpad's sign depends on the scrolling direction set for the device: the first gesture, sent at the top, finds it.
+            var towardTheEnd: Int32 = -40
+            try await sendTrackpadGesture(towardTheEnd, through: window, to: editor)
+            if scrollOffset(of: editor) < 1 { towardTheEnd = 40 }
+            for (name, delta) in [("down", towardTheEnd), ("up", -towardTheEnd)] {
+                let scrolling = BenchmarkMeasurement(scenario: "note-trackpad-gestures-\(name)", run: run)
+                let jumps = ScrollJumpRecord(scenario: "note-trackpad-jumps-\(name)", run: run)
+                var gesture = 0
+                var gesturesThatDidNotMove: [Int] = []
+                while gesture < 400 {
+                    let offsetBefore = scrollOffset(of: editor)
+                    let end = max(0, documentHeight(of: editor) - visibleBounds(of: editor).height)
+                    if name == "down" ? offsetBefore >= end - 1 : offsetBefore < 1 { break }
+                    try await sendTrackpadGesture(delta, through: window, to: editor, measuring: scrolling, jumps: jumps, run: run, way: name)
+                    if abs(scrollOffset(of: editor) - offsetBefore) < 1 {
+                        gesturesThatDidNotMove.append(Int(offsetBefore))
+                        if gesturesThatDidNotMove.count > 20 { break }
+                    }
+                    gesture += 1
+                }
+                scrolling.finish()
+                jumps.finish()
+                print("GRAPHITE-CHECK platform=Mac scenario=trackpad-gestures-\(name) run=\(run) gestures=\(gesture) did_not_move_at=\(gesturesThatDidNotMove)")
+                XCTAssertTrue(gesturesThatDidNotMove.isEmpty, "Every gesture scrolls the note (\(name)): \(gesturesThatDidNotMove).")
+            }
+            XCTAssertLessThan(scrollOffset(of: editor), 1, "The gestures bring the note back to its top.")
+            let gesturesSentSoFar = gesturesSeen.count
+            XCTAssertGreaterThan(gesturesSentSoFar, 2, "Every gesture reaches the text view's own scrollWheel(with:).")
+
+            let bodyLocation = (text(of: editor) as NSString).range(of: "of an inverter driving a load").location
+            let sizeBefore = try XCTUnwrap(fontSize(at: bodyLocation, in: editor))
+            try await sendTrackpadGesture(towardTheEnd, modifiers: .maskControl, through: window, to: editor)
+            let sizeAfter = try XCTUnwrap(fontSize(at: bodyLocation, in: editor))
+            XCTAssertEqual(sizeAfter, sizeBefore, "Control-scrolling leaves the text size alone.")
+            XCTAssertGreaterThan(scrollOffset(of: editor), 100, "Control-scrolling scrolls the note.")
+
+            for (name, widthChange) in [("narrower", -320.0), ("wider", 320.0)] {
+                for _ in 0..<6 { try await sendTrackpadGesture(towardTheEnd, through: window, to: editor) }
+                window.setContentSize(CGSize(width: window.contentLayoutRect.width + widthChange, height: window.contentLayoutRect.height))
+                layOut(window)
+                try await sendTrackpadGesture(towardTheEnd, through: window, to: editor)
+                // The lines on screen once the gesture stops, and where they are once the width has settled: a snap back
+                // moves them; TextKit measuring the text above again changes the scroll offset and leaves them where they are.
+                let anchors = screenAnchors(in: editor)
+                let scrolledTo = scrollOffset(of: editor)
+                // A snap back came 350 ms after the width settled; a second without a move is past it.
+                try await waitUntilStill(editor, in: window, for: .seconds(1), timeoutSeconds: 10)
+                let moves = anchors.map { anchor in screenPosition(of: anchor.location, in: editor).map { position in position - anchor.screenPosition } ?? .infinity }
+                let largestMove = moves.map(abs).max() ?? .infinity
+                print("GRAPHITE-CHECK platform=Mac scenario=trackpad-after-\(name)-window run=\(run) scrolled_to=\(Int(scrolledTo)) settled_at=\(Int(scrollOffset(of: editor))) lines_moved_pt=\(moves.map { Int($0.rounded()) })")
+                XCTAssertLessThan(largestMove, 2, "A gesture right after the window gets \(name) is not undone once the width settles.")
+            }
+            print("GRAPHITE-CHECK platform=Mac scenario=trackpad-gestures run=\(run) gestures_through_text_view=\(gesturesSeen.count) font_before=\(sizeBefore) font_after_control_scroll=\(sizeAfter)")
+            close(window, of: workspace)
+        }
+    }
+
+    /// Counts the gestures that reached the text view.
+    private final class GestureCount {
+        var count = 0
+    }
+
+    /// One trackpad gesture, as AppKit receives it: may begin, began, 11 changes of `delta`
+    /// points, ended, then 30 momentum events slowing by 5 % each, stamped 16.7 ms apart up to
+    /// now. They go into the application's event queue and are handed to the window as the
+    /// application's loop hands them: once a gesture begins, AppKit's responsive scrolling takes
+    /// the rest of the gesture from the queue itself and scrolls at the display's pace. (Events
+    /// put in the queue one at a time from another thread do not work here: the tracking then
+    /// waits for the window server's own events.) The gesture is over when the note has stood
+    /// still for three frames. With `measuring`, the gesture is one measurement, and the lines
+    /// on screen are followed across it.
+    private func sendTrackpadGesture(_ delta: Int32, modifiers: CGEventFlags = [], through window: NSWindow, to editor: MarkdownMacTextView,
+                                     measuring: BenchmarkMeasurement? = nil, jumps: ScrollJumpRecord? = nil, run: Int = 0, way: String = "") async throws {
+        let visible = visibleBounds(of: editor)
+        let middle = editor.convert(CGPoint(x: visible.midX, y: visible.midY), to: nil)
+        var phases: [(delta: Int32, phase: Int64, momentum: Int64)] = [(0, 128, 0), (delta, 1, 0)]
+        phases += Array(repeating: (delta, 2, 0), count: 11)
+        phases.append((0, 4, 0))
+        var momentum = Double(delta)
+        for step in 0..<30 {
+            momentum *= 0.95
+            phases.append((Int32(momentum.rounded()), 0, step == 0 ? 1 : 2))
+        }
+        phases.append((0, 0, 3))
+        let frameNanoseconds: UInt64 = 16_666_667
+        let firstTimestamp = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - UInt64(phases.count - 1) * frameNanoseconds
+        let events = try phases.enumerated().map { index, step in
+            let scrollEvent = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: step.delta, wheel2: 0, wheel3: 0))
+            // The window sits at the screen's origin, so its points are the screen's (flipped for Core Graphics).
+            scrollEvent.location = CGPoint(x: middle.x, y: (NSScreen.screens.first?.frame.height ?? 0) - middle.y)
+            scrollEvent.timestamp = firstTimestamp + UInt64(index) * frameNanoseconds
+            scrollEvent.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.windowNumber))
+            scrollEvent.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(window.windowNumber))
+            scrollEvent.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+            scrollEvent.setIntegerValueField(.scrollWheelEventScrollPhase, value: step.phase)
+            scrollEvent.setIntegerValueField(.scrollWheelEventMomentumPhase, value: step.momentum)
+            scrollEvent.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: Int64(step.delta))
+            scrollEvent.flags = modifiers
+            return try XCTUnwrap(NSEvent(cgEvent: scrollEvent))
+        }
+        let anchors = jumps == nil ? [] : screenAnchors(in: editor)
+        let offsetBefore = scrollOffset(of: editor)
+        let application = NSApplication.shared
+        let gesture = {
+            for event in events { application.postEvent(event, atStart: false) }
+            while let event = application.nextEvent(matching: .scrollWheel, until: .distantPast, inMode: .default, dequeue: true) {
+                window.sendEvent(event)
+            }
+            try await self.waitUntilStill(editor, in: window, for: Self.frameInterval * 3, timeoutSeconds: 5)
+        }
+        if let measuring { try await measuring.measureFrame(gesture) } else { try await gesture() }
+        if let jumps {
+            recordLargestMove(of: anchors, scrolledBy: scrollOffset(of: editor) - offsetBefore, in: editor, to: jumps,
+                              frame: Int(offsetBefore), run: run, way: way)
+        }
+    }
+
+    /// Lays the window out about once a display frame until the note has not scrolled for `still`.
+    private func waitUntilStill(_ editor: MarkdownMacTextView, in window: NSWindow, for still: Duration, timeoutSeconds: TimeInterval) async throws {
+        var lastOffset = scrollOffset(of: editor)
+        var stillSince = ContinuousClock.now
+        try await waitUntil("the note stands still", timeoutSeconds: timeoutSeconds, pollingIntervalSeconds: 1.0 / 60) {
+            layOut(window)
+            let offset = scrollOffset(of: editor)
+            if abs(offset - lastOffset) >= 0.5 {
+                lastOffset = offset
+                stillSince = .now
+            }
+            return stillSince.duration(to: .now) >= still
+        }
+    }
+
+    private func fontSize(at location: Int, in editor: MarkdownMacTextView) -> CGFloat? {
+        guard let storage = editor.textStorage, location < storage.length else { return nil }
+        return (storage.attribute(.font, at: location, effectiveRange: nil) as? NSFont)?.pointSize
+    }
+    #endif
 
     // MARK: A note of handwritten PDFs
 
@@ -598,12 +799,13 @@ final class PerformanceBenchmarkTests: XCTestCase {
 
     /// A lecture note with properties and, in every section, the elements a lecture has:
     /// headings, emphasis, links, inline and display math, lists, tasks, a callout, code
-    /// and a table.
-    static func longLectureNote(sectionCount: Int) -> String {
+    /// and a table. With `calloutsHoldAList`, each callout holds a list of two items under
+    /// its paragraph, text of several blocks.
+    static func longLectureNote(sectionCount: Int, calloutsHoldAList: Bool = false) -> String {
         var lines = ["---", "title: Inverter delay and sizing", "course: EE-330 Digital IC Design", "lecture: 6", "due: 2026-10-07",
                      "reviewed: false", "score: 8.5", "tags:", "  - lecture", "  - delay", "aliases:", "  - Inverter sizing lecture", "---", ""]
         for section in 1...sectionCount {
-            lines += [
+            var section = [
                 "## Section \(section)", "",
                 "The **propagation delay** of an inverter driving a load of $C_L$ is set by its [[RC model]] and the *effective* resistance $R_{eq}$ of the transistor that switches. Section \(section) works through a chain of inverters sized by logical effort, with `t_p = 0.69 R C`.",
                 "",
@@ -640,6 +842,10 @@ final class PerformanceBenchmarkTests: XCTestCase {
                 "$$",
                 "",
             ]
+            if calloutsHoldAList, let paragraph = section.firstIndex(where: { line in line.hasPrefix("> A fanout of four") }) {
+                section.insert(contentsOf: ["> - Size each stage for the load it drives", "> - Check the last stage against $C_L$"], at: paragraph + 1)
+            }
+            lines += section
         }
         return lines.joined(separator: "\n")
     }

@@ -4,8 +4,8 @@
 # Description: Samples the plugin runtime's web content processes in a simulator while
 #   CommunityPluginRealVaultMeasurementHostedTests holds each phase.
 # Authors: Bahey Shalash
-# Version: 0.1
-# Date: 28/11/2026
+# Version: 0.2
+# Date: 19/12/2026
 #
 # Usage: tools/measure-plugin-runtime.sh <simulator udid> <made-up vault folder> <report file>
 #
@@ -14,11 +14,13 @@
 # processes (on the Mac they are children of the simulator's `launchd_sim`), reads `footprint` of
 # each every two seconds for thirty seconds, while the plugins index the vault in the background,
 # appends the largest and the last reading per process to the report, and writes
-# `<vault>.sampled-<phase>` so the test goes on. It ends after the last phase, `views-shown`.
+# `<vault>.sampled-<phase>` so the test goes on. It ends after the last phase, `views-shown`, or the
+# last of GRAPHITE_PLUGIN_MEASURE_PHASES (space-separated) when that is set: `reopened first-use-blocks-shown`
+# for the vault opened again with plugins that wait for their first use.
 set -u
 setopt null_glob
 udid=$1 vault=$2 report=$3
-phases=(plugins-loaded blocks-shown views-shown)
+phases=(${=GRAPHITE_PLUGIN_MEASURE_PHASES:-plugins-loaded blocks-shown views-shown})
 rm -f "$vault".holding-* "$vault".sampled-*
 for phase in $phases; do
   until [[ -f "$vault.holding-$phase" ]]; do sleep 1; done

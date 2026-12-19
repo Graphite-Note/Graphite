@@ -6,7 +6,7 @@
  *              cells' outline, the "+" strips and the grips, from the table's cells as laid out (`TableCellGrid`).
  *
  * Authors: Bahey Shalash
- * Version: 0.9
+ * Version: 0.10
  * Date: 19/12/2026
  */
 
@@ -169,6 +169,7 @@ struct LivePreviewTableEditingLayer: View {
                                   font: typography.textFont(ofSize: textSize, weight: cell.row == 0 ? .semibold : .regular),
                                   focusRequest: editor.focusRequest, caret: { [editor] in editor.caret }, handleKey: editor.handle,
                                   actions: editor.fieldActions, hidesCaret: editor.hasCellSelection,
+                                  alignment: editor.editingCellAlignment.cellFieldTextAlignment,
                                   focusDidChange: { isFocused in
                                       // Focus going elsewhere, such as a tap in the note's text, closes the editor.
                                       if !isFocused { editor.focusDidLeave() }

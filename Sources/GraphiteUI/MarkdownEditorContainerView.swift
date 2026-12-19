@@ -2,11 +2,12 @@
  * File: MarkdownEditorContainerView.swift
  * ---------------------------------------
  * Layer: UI
- * Description: The view that holds a note's text view on the iPad, the iPhone and the Mac.
+ * Description: The view that holds a note's text view on the iPad, the iPhone and the Mac. On the iPhone and the
+ *              iPad it also hands VoiceOver the note's rendered blocks, which the text view, one element, hides.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 19/12/2026
  */
 
 import SwiftUI
@@ -42,6 +43,26 @@ final class MarkdownEditorContainerView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         if let textView = textViewShownHere, textView.phoneBars.covered != .zero { textView.updatePhoneBarsBottomInset() }
+    }
+
+    /// The text view, then the rendered blocks drawn over it from top to bottom (pictures, PDFs, tables, diagrams):
+    /// the text view is one accessibility element, the note's text, and VoiceOver never goes inside an element, so
+    /// the blocks' own elements, with their actions (Move Up and Move Down, Edit Source, Draw on Image, the picture's
+    /// resize handle), were out of its reach (Docs/Embed-moving-todo.md, Later). Listed here, beside the text view,
+    /// they come after the text; the text view keeps UIKit's own reading and editing of the text.
+    override var accessibilityElements: [Any]? {
+        get {
+            guard let textView = textViewShownHere else { return super.accessibilityElements }
+            return [textView] + Self.accessibleBlockViews(of: textView)
+        }
+        set { super.accessibilityElements = newValue }
+    }
+
+    /// The rendered blocks' views on the text view, each carrying its block's menu, in the order they are drawn.
+    static func accessibleBlockViews(of textView: UITextView) -> [UIView] {
+        textView.subviews
+            .filter { view in !view.isHidden && view.alpha > 0 && view.frame.minX >= 0 && RenderedBlockEditSourceMenu.installed(on: view) != nil }
+            .sorted { first, second in (first.frame.minY, first.frame.minX) < (second.frame.minY, second.frame.minX) }
     }
 }
 #endif

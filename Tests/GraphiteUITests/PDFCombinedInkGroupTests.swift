@@ -4,11 +4,12 @@
  * Layer: Tests
  * Description: A densely written page's ink group is shown as one annotation that draws all of its strokes as PDFKit
  *              draws them, upright and turned; erasing and writing on it, saving, exporting and duplicating the page
- *              keep one `/Ink` annotation per stroke in what is written.
+ *              keep one `/Ink` annotation per stroke in what is written; the renderer of its picture lets go of its copy
+ *              of the file when idle.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 18/11/2026
+ * Version: 0.2
+ * Date: 19/12/2026
  */
 import XCTest
 import PDFKit
@@ -61,7 +62,7 @@ final class PDFCombinedInkGroupTests: XCTestCase {
         let page = try XCTUnwrap(session.document.page(at: 0))
         let combinedGroup = try XCTUnwrap(Self.inkAnnotations(on: page).first?.combinedInkGroup)
         let (width, height) = Self.pixelSize(of: page, width: 900)
-        let picture = await PDFPageInkRenderer.picture(of: combinedGroup, on: page, pixelSize: CGSize(width: width, height: height), with: PDFPageInkRenderer())
+        let picture = await PDFPageInkRenderer.picture(of: combinedGroup, on: page, pixelSize: CGSize(width: width, height: height), with: PDFPageInkRenderer(clock: LiveApplicationClock()))
         combinedGroup.show(try XCTUnwrap(picture))
 
         let shown = try Self.drawing(of: page, width: width, height: height)
@@ -73,6 +74,41 @@ final class PDFCombinedInkGroupTests: XCTestCase {
         // from the copy of the file turned whole rather than stroke by stroke.
         let allowedShare = rotation == 0 ? 0.001 : 0.03
         XCTAssertLessThan(Double(comparison.differingPixels), Double(comparison.inkPixels) * allowedShare, "The group draws its strokes as PDFKit draws them.")
+    }
+
+    /// The renderer keeps its copy of the file, and every stroke PDFKit read from it, only while it draws: once idle it
+    /// lets the copy go, and a later picture, read from a new copy, is the same (Docs/Memory-and-speed-iPad-todo.md
+    /// section 7).
+    func testTheRendererLetsGoOfItsCopyOfTheFileWhenIdleAndDrawsTheSamePictureAgain() async throws {
+        let location = try await makeSavedPDF(strokeCount: 100)
+        let session = try await PDFSession.open(location, combinesDenseInk: true)
+        let page = try XCTUnwrap(session.document.page(at: 0))
+        let combinedGroup = try XCTUnwrap(Self.inkAnnotations(on: page).first?.combinedInkGroup)
+        let (width, height) = Self.pixelSize(of: page, width: 300)
+        let pixelSize = CGSize(width: width, height: height)
+        let clock = ManualClock()
+        let renderer = PDFPageInkRenderer(clock: clock)
+
+        let firstPicture = await PDFPageInkRenderer.picture(of: combinedGroup, on: page, pixelSize: pixelSize, with: renderer)
+        let first = try XCTUnwrap(firstPicture)
+        let holdsTheCopyAfterDrawing = await renderer.holdsSeparateCopy
+        XCTAssertTrue(holdsTheCopyAfterDrawing, "Drawings that follow each other read one copy.")
+        try await clock.awaitPendingSleepers()
+        clock.advance(by: PDFPageInkRenderer.idleTimeBeforeLettingGo - .milliseconds(1))
+        let holdsTheCopyBeforeItsTime = await renderer.holdsSeparateCopy
+        XCTAssertTrue(holdsTheCopyBeforeItsTime)
+        clock.advance(by: .milliseconds(1))
+        try await waitUntil("the renderer lets go of its copy") { await !renderer.holdsSeparateCopy }
+
+        let secondPicture = await PDFPageInkRenderer.picture(of: combinedGroup, on: page, pixelSize: pixelSize, with: renderer)
+        let second = try XCTUnwrap(secondPicture)
+        XCTAssertEqual(Self.pixelBytes(of: second.image), Self.pixelBytes(of: first.image))
+        XCTAssertGreaterThan(Self.pixelBytes(of: first.image).count { byte in byte != 0 }, 1_000, "The picture holds the group's ink.")
+    }
+
+    private static func pixelBytes(of image: CGImage) -> [UInt8] {
+        guard let data = image.dataProvider?.data else { return [] }
+        return Array(data as Data)
     }
 
     /// Erasing strokes of the group and writing new ones, then saving: the file holds one `/Ink` annotation per stroke

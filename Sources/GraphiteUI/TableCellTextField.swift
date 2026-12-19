@@ -5,11 +5,12 @@
  * Description: The native text field of a Live Preview table's cell editor and the keys it gives the table.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 18/11/2026
+ * Version: 0.9
+ * Date: 19/12/2026
  */
 
 import SwiftUI
+import GraphiteCore
 #if canImport(UIKit)
 import UIKit
 #else
@@ -54,6 +55,8 @@ struct TableCellTextField {
     var actions = TableCellFieldActions()
     /// While cells are selected the caret is hidden, as Obsidian's (`.has-selection`).
     var hidesCaret = false
+    /// The column's alignment, so the edited text stays where the cell draws it (`LivePreviewTableEditor.editingCellAlignment`).
+    var alignment = NSTextAlignment.natural
     let focusDidChange: (_ isFocused: Bool) -> Void
 }
 
@@ -119,6 +122,7 @@ extension TableCellTextField: UIViewRepresentable {
         textView.caret = caret
         textView.currentText = { [text = _text] in text.wrappedValue }
         if textView.font != font { textView.font = font }
+        if textView.textAlignment != alignment { textView.textAlignment = alignment }
         textView.tintColor = hidesCaret ? .clear : nil
         if textView.text != text, textView.markedTextRange == nil {
             textView.showCellText(text)
@@ -414,6 +418,7 @@ extension TableCellTextField: NSViewRepresentable {
         textField.handleKey = handleKey
         textField.actions = actions
         if textField.font != font { textField.font = font }
+        if textField.alignment != alignment { textField.alignment = alignment }
         (textField.currentEditor() as? NSTextView)?.insertionPointColor = hidesCaret ? .clear : .textInsertionPointColor
         if textField.stringValue != text, (textField.currentEditor() as? NSTextView)?.hasMarkedText() != true {
             textField.cellUndoManager.removeAllActions()
@@ -497,3 +502,15 @@ private extension NSTextView {
     }
 }
 #endif
+
+extension MarkdownTable.ColumnAlignment {
+    /// Where a cell's field puts its text: where Textual draws the column's cells, header included (`:---:` in the
+    /// middle, `---:` at the right, others at the start).
+    var cellFieldTextAlignment: NSTextAlignment {
+        switch self {
+        case .center: .center
+        case .right: .right
+        case .left, .none: .natural
+        }
+    }
+}

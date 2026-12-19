@@ -5,8 +5,8 @@
  * Description: The command palette's workspace commands: files, tabs, splits, notes and plugins.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.26
- * Date: 18/12/2026
+ * Version: 0.27
+ * Date: 19/12/2026
  */
 
 import SwiftUI
@@ -194,7 +194,7 @@ enum WorkspaceCommandList {
     /// listed only while a note is open for editing, as in Obsidian.
     private static func communityPluginCommands(for workspace: WorkspaceModel) -> [PaletteCommand] {
         let host = workspace.communityPlugins
-        guard host.isRuntimeRunning else { return [] }
+        guard host.isRuntimeRunning || host.isWaitingForFirstUse else { return [] }
         let isEditingNote = workspace.markdownSession.map { session in session.viewMode != .reading } ?? false
         var commands = host.commands.filter { command in !command.needsEditor || isEditingNote }.map { command in
             PaletteCommand(id: "community-plugin:" + command.id, shortcutCommandIdentifier: command.id, title: command.name, systemImage: "puzzlepiece.extension") {

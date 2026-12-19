@@ -5,8 +5,8 @@
  * Description: Obsidian's Workspace, leaves, views and editor for plugins.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.18
- * Date: 01/11/2026
+ * Version: 0.19
+ * Date: 19/12/2026
  */
 
 // Obsidian's workspace for plugins. Graphite's own tabs show notes and PDFs natively; the
@@ -851,6 +851,7 @@
 
         /// Graphite asks for plugins' menu items only while some plugin listens for them.
         on(name, callback, context) {
+            runtime.notePluginActivity('listens:workspace:' + name);
             const eventReference = super.on(name, callback, context);
             if (menuEventNames.has(name)) runtime.menuListenersChanged();
             if (editorEventNames.has(name)) runtime.editorListenersChanged();

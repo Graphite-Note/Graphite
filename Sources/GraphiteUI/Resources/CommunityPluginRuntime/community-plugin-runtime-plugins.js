@@ -5,8 +5,8 @@
  * Description: Plugins, their loading and API, and the messages Graphite sends the runtime.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.22
- * Date: 17/11/2026
+ * Version: 0.23
+ * Date: 19/12/2026
  */
 
 // Loading and running Obsidian community plugins: `App`, `Plugin`, the module loader that
@@ -487,6 +487,7 @@
         /// Files with these extensions open in the plugin's view (Excalidraw's `.excalidraw`,
         /// Fountain's `.fountain`): Graphite opens them in a tab showing the view live.
         registerExtensions(extensions, viewType) {
+            runtime.notePluginActivity('showsFiles', this.manifest.id);
             const registry = this.app.viewRegistry;
             const registered = (extensions || []).map((extension) => String(extension).toLowerCase()).filter((extension) => extension !== 'md');
             for (const extension of registered) registry.typeByExtension[extension] = viewType;
@@ -525,6 +526,7 @@
         }
 
         registerEditorSuggest(editorSuggest) {
+            runtime.notePluginActivity('suggests', this.manifest.id);
             editorSuggest.pluginIdentifier = this.manifest.id;
             runtime.editorSuggests.push(editorSuggest);
             runtime.editorListenersChanged();

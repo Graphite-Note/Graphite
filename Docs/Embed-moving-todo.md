@@ -232,5 +232,27 @@ blank line between them.
 
 Issue: [#347](https://github.com/Graphite-Note/Graphite/issues/347)
 
-- [ ] Checked on a device: an embed lifted and moved with Apple Pencil, Move Up and Move Down with VoiceOver running, a
+- [x] Checked on a device: an embed lifted and moved with Apple Pencil, Move Up and Move Down with VoiceOver running, a
   callout's picture lifted out by touch, and a picture's corner handle still resizing it.
+  Done 2026-12-19, in the iPad Pro 11-inch (M5) simulator (iOS 27.2) instead of a device (decided 2026-12-18), each
+  by the closest route that sends the input itself. Apple Pencil: a long press of touches marked as Apple Pencil's,
+  sent through UIKit's event path, lifts the picture through the embed's own `UIDragInteraction`; the system's drag
+  session follows only the screen's touches, so the move to the place before the last paragraph is driven through
+  the mover while the Pencil is still down, and one Undo restores the note
+  (`EmbedMovingInputHostedTests.testApplePencilLiftsAPictureAndMovesItBetweenBlocks`). VoiceOver: found broken and
+  fixed. The note's text view is one accessibility element and VoiceOver never goes inside an element, so no embed's
+  actions (Move Up, Move Down, Edit Source, Draw on Image, the resize handle) could be reached on the iPhone or the
+  iPad. `MarkdownEditorContainerView` now lists the text view, then the rendered blocks' views from top to bottom, as
+  its accessibility elements. With the accessibility runtime on, a walk of the elements as VoiceOver makes it, stopping
+  at each element, finds the picture's element, and its Move Down and Move Up move it past the next block and back
+  (`testVoiceOverReachesAnEmbedAndItsMoveDownAndMoveUpMoveIt`, which finds no such element without the change); the
+  installed app's accessibility tree, read by XCUITest, lists each picture and its Resize Image after the text view.
+  A callout's picture: a finger's long press lifts that picture alone (`testAFingerLiftsACalloutsPictureOutOntoALineOfItsOwn`),
+  and by real touches (an XCUITest press-and-drag in the installed app with a made-up note) it left the callout for
+  its own line before the paragraph above, one Undo putting it back; a picture moved before the last paragraph the
+  same way, the drop line and the faded picture shown mid-drag. Held for 0.7 s before moving, the press opens the
+  picture's menu and the slide goes onto it, as section 1 decided. The corner handle: a finger's drag widens the
+  picture (`|200` to `|265`) and lifts nothing, in the hosted test (`testAFingerOnAPicturesCornerHandleStillResizesIt`)
+  and by real touches, one Undo giving back its width. Also passing: the 19 `EmbedMovingHostedTests` and
+  `EditingContinuityTests` with the change. Not checked: VoiceOver's own speech and gestures, which the simulator does
+  not run; the iPhone simulator, which shares the change.

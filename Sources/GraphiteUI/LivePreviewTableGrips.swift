@@ -5,8 +5,8 @@
  * Description: A Live Preview table's grips for its rows and columns, the outline of its selected cells, and selecting cells by dragging.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 09/12/2026
+ * Version: 0.6
+ * Date: 19/12/2026
  */
 
 import GraphiteCore
@@ -248,7 +248,9 @@ private struct TableGripTouchArea: UIViewRepresentable {
     func makeUIView(context: Context) -> TableGripTouchView {
         let view = TableGripTouchView()
         view.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:))))
-        view.addGestureRecognizer(UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan(_:))))
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan(_:)))
+        pan.delegate = context.coordinator
+        view.addGestureRecognizer(pan)
         return view
     }
 
@@ -261,7 +263,7 @@ private struct TableGripTouchArea: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(tapped: tapped, changed: changed, ended: ended) }
 
     @MainActor
-    final class Coordinator: NSObject {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var tapped: () -> Void
         var changed: (CGPoint) -> Void
         var ended: () -> Void
@@ -274,10 +276,22 @@ private struct TableGripTouchArea: UIViewRepresentable {
 
         @objc func tap(_ recognizer: UITapGestureRecognizer) { tapped() }
 
+        /// A finger that rests on a grip before it moves still drags it. The block's long-press menu, which also gives the
+        /// grip's own menu, starts lifting after about a quarter second and took the touch: a column or row held that long
+        /// was not moved (seen on the iPad simulator, 2026-12-19). The drag now runs beside it and closes it once the
+        /// finger moves; a press held without moving still opens the menu.
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            true
+        }
+
         /// The finger's place in the grip's own view.
         @objc func pan(_ recognizer: UIPanGestureRecognizer) {
             switch recognizer.state {
-            case .began, .changed: changed(recognizer.location(in: recognizer.view))
+            case .began:
+                Self.dismissContextMenus(around: recognizer.view)
+                changed(recognizer.location(in: recognizer.view))
+            case .changed: changed(recognizer.location(in: recognizer.view))
             case .ended, .cancelled, .failed: ended()
             case .possible: break
             @unknown default: break
@@ -286,6 +300,18 @@ private struct TableGripTouchArea: UIViewRepresentable {
     }
 }
 
-/// The view a table's grip takes touches with on iOS.
+extension TableGripTouchArea.Coordinator {
+    /// Closes the long-press menu of the grip's block, and of any view around it, that a held finger began to lift.
+    static func dismissContextMenus(around view: UIView?) {
+        var current = view
+        while let ancestor = current {
+            for case let interaction as UIContextMenuInteraction in ancestor.interactions { interaction.dismissMenu() }
+            current = ancestor.superview
+        }
+    }
+}
+
+/// The view a table's grip takes touches with on iOS: the note's scrolling and the block handles' long press leave its
+/// touches to it.
 final class TableGripTouchView: UIView {}
 #endif

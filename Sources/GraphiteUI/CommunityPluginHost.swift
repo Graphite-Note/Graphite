@@ -6,7 +6,7 @@
  *              Graphite.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.39
+ * Version: 0.40
  * Date: 19/12/2026
  */
 
@@ -234,6 +234,10 @@ final class CommunityPluginHost {
         }
     }
     private(set) var runtimePhase = RuntimePhase.stopped
+    /// Plugins on for the vault wait for their first use (`CommunityPluginStartOnFirstUse.swift`): every
+    /// enabled one only draws, and what they offered when they last ran stands in for them.
+    private(set) var isWaitingForFirstUse = false
+    @ObservationIgnored var startLearning = CommunityPluginStartLearning()
     /// Whether a runtime exists, from its start until its stop has finished.
     var isRuntimeRunning: Bool { runtimePhase != .stopped }
     /// The host for views that may show what plugins draw, from the moment plugins are on for
@@ -342,6 +346,8 @@ final class CommunityPluginHost {
 
     /// Where the person's consent to run this vault's plugins is kept.
     @ObservationIgnored private let consentDefaults: UserDefaults
+    /// Where what plugins were seen doing is kept, beside the consent.
+    var recordDefaults: UserDefaults { consentDefaults }
 
     /// `defaults` is where consent is kept; the workspace passes its own, and the default
     /// is for the tests written before it could (Phase 2 removes it).
@@ -365,6 +371,7 @@ final class CommunityPluginHost {
         if isTurnedOn {
             await listAndStartPlugins() // not read at vault open while plugins were off
         } else {
+            leaveWaitingForFirstUse(keepingRecordedContributions: false)
             await stopRuntime()
         }
     }
@@ -372,6 +379,7 @@ final class CommunityPluginHost {
     /// Removes what Graphite kept on the device for a vault that left the vault list.
     static func forgetVault(_ vaultIdentifier: UUID, defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: consentKey(for: vaultIdentifier))
+        forgetStartRecord(of: vaultIdentifier, defaults: defaults)
         CommunityPluginSecretStore(vaultIdentifier: vaultIdentifier).removeAllSecrets()
         Task {
             // Removing a store before anything in the app has started WebKit crashes inside
@@ -403,13 +411,55 @@ final class CommunityPluginHost {
         isStartingPlugins = true
         defer { isStartingPlugins = false }
         await reloadInventory()
-        if let workspace { await startIfNeeded(workspace) }
+        guard let workspace else { return }
+        if runtimePhase == .stopped, isTurnedOnForVault, let recorded = await recordedContributionsIfEveryPluginWaits() {
+            waitForFirstUse(offering: recorded)
+            return
+        }
+        await startIfNeeded(workspace)
+    }
+
+    /// Leaves the plugins waiting for their first use, with what they offered when they last ran standing in for them.
+    private func waitForFirstUse(offering recorded: [String: CommunityPluginStartRecord.Plugin]) {
+        isWaitingForFirstUse = true
+        codeBlockLanguageOwners = Self.codeBlockLanguageOwners(from: recorded)
+        codeBlockLanguages = Set(codeBlockLanguageOwners.keys)
+        postProcessingPluginIdentifiers = recorded.keys.sorted().filter { pluginIdentifier in recorded[pluginIdentifier]?.drawsSections == true }
+        startLearning.offeredBasesViewTypes = Set(recorded.values.flatMap(\.basesViewTypes))
+        commands = Self.commands(from: recorded)
+        ribbonActions = Self.ribbonActions(from: recorded)
+        pluginsWithSettings = Set(recorded.filter { _, entry in entry.hasSettingTab }.keys)
+    }
+
+    /// The plugins stop waiting: they start, keeping what stands in for them until their own arrives, or are
+    /// turned off or left, and nothing stands in any more.
+    func leaveWaitingForFirstUse(keepingRecordedContributions: Bool) {
+        guard isWaitingForFirstUse else { return }
+        isWaitingForFirstUse = false
+        startLearning.offeredBasesViewTypes = []
+        guard !keepingRecordedContributions else { return }
+        codeBlockLanguages = []
+        codeBlockLanguageOwners = [:]
+        postProcessingPluginIdentifiers = []
+        commands = []
+        ribbonActions = []
+        pluginsWithSettings = []
+    }
+
+    /// The first use's start: the bases waiting for a plugin's view wait while it runs.
+    func startWaitingPlugins() async {
+        guard let workspace else { return }
+        isStartingPlugins = true
+        await startIfNeeded(workspace)
+        isStartingPlugins = false
+        startLearning.firstUseStart = nil
     }
 
     /// The vault is being left: plugins unload first, as when Obsidian closes a vault.
     func vaultWillClose() async {
         // A start asked for while the runtime stops must not run in the vault being left.
         isTurnedOnForVault = false
+        leaveWaitingForFirstUse(keepingRecordedContributions: false)
         await stopRuntime()
         inventory = CommunityPluginInventory(plugins: [], unreadableFolders: [])
         enabledList = CommunityPluginList()
@@ -463,9 +513,13 @@ final class CommunityPluginHost {
             return
         }
         guard runtimePhase == .stopped else { return }
+        leaveWaitingForFirstUse(keepingRecordedContributions: true)
         runtimePhase = .running
+        startLearning.activities = [:]
+        let codeFingerprints = Task { await Self.fingerprints(of: enabledPlugins, root: root) } // read before the plugins load code and settings
         // The runtime's own presenter: it hears Graphite's saves and other apps' changes,
         // and coordinating the plugins' writes with it keeps them from coming back as changes.
+        // Plugins that waited for their first use read the vault as it is when they start.
         let vaultMonitor = VaultMonitor(root: root, onChange: { [weak self] changedLocation in
             Task { @MainActor in self?.vaultItemDidChange(changedLocation, root: root) }
         })
@@ -527,6 +581,8 @@ final class CommunityPluginHost {
         guard webView === pluginWebView else { return }
         await workspace.restorePluginViews()
         activeDocumentDidChange()
+        startLearning.fingerprints = await codeFingerprints.value // what this run learns is recorded under the code it ran
+        startRecordDidChange()
     }
 
     private func waitForPageLoad() async {
@@ -638,6 +694,8 @@ final class CommunityPluginHost {
 
     private func stopRuntime() async {
         guard runtimePhase == .running else { return }
+        // What the plugins offered is recorded before they unload and take it back.
+        saveStartRecord()
         // Plugins close their views as they unload; the layout keeps those views, so they
         // open again when the plugins do.
         runtimePhase = .stopping(startsAgain: false)
@@ -765,6 +823,10 @@ final class CommunityPluginHost {
             if runtimePhase == .running { await load(plugin, isEnabledByPerson: true) } else { await startIfNeeded(workspace) }
         } else {
             if isRuntimeRunning { _ = try? await send(["operation": "plugin.unload", "pluginIdentifier": plugin.id]) }
+            if isWaitingForFirstUse {
+                if let recorded = await recordedContributionsIfEveryPluginWaits() { waitForFirstUse(offering: recorded) }
+                else { leaveWaitingForFirstUse(keepingRecordedContributions: false) }
+            }
             loadStates[plugin.id] = plugin.compatibility.canLoad ? .notStarted : .notLoadable(Self.describe(plugin.compatibility))
             unsupportedFeatures[plugin.id] = nil
             runtimeProblems[plugin.id] = nil
@@ -806,39 +868,6 @@ final class CommunityPluginHost {
 
     // MARK: Commands, ribbon actions and views
 
-    /// Runs a plugin's command for the focused document, as Obsidian's palette does.
-    func run(_ command: CommunityPluginCommand) async {
-        guard isRuntimeRunning else { return }
-        await waitForQueuedInsertions()
-        do {
-            let answer = try await send(["operation": "command.run", "commandIdentifier": command.id, "activeDocument": activeDocumentDescription(includingEditor: true)])
-            switch answer["outcome"] as? String {
-            case "unavailable": showNotice("“\(command.name)” is not available here.", pluginIdentifier: command.pluginIdentifier)
-            case "failed": showNotice("“\(command.name)” failed: \(answer["message"] as? String ?? "")", pluginIdentifier: command.pluginIdentifier)
-            default: break
-            }
-        } catch {
-            showNotice(error.localizedDescription, pluginIdentifier: command.pluginIdentifier)
-        }
-    }
-
-    func run(_ ribbonAction: CommunityPluginRibbonAction) async {
-        guard isRuntimeRunning else { return }
-        await waitForQueuedInsertions()
-        _ = try? await send(["operation": "workspace.activeDocument", "activeDocument": activeDocumentDescription(includingEditor: true)])
-        _ = try? await send(["operation": "ribbon.run", "ribbonIdentifier": ribbonAction.id])
-    }
-
-    func show(_ pluginView: CommunityPluginView) async {
-        _ = try? await send(["operation": "view.show", "leafIdentifier": pluginView.id])
-    }
-
-    /// Draws a plugin's settings tab on the plugin panel. False when it has none.
-    func showSettings(of pluginIdentifier: String) async -> Bool {
-        guard isRuntimeRunning, let answer = try? await send(["operation": "settings.show", "pluginIdentifier": pluginIdentifier]) else { return false }
-        return answer["hasSettingTab"] as? Bool == true
-    }
-
     /// Returns the web view to the window's parking place when no panel shows it.
     func parkWebViewIfDetached() {
         CommunityPluginWebViewPlacement.parkIfDetached(webView, in: parkingView)
@@ -856,14 +885,6 @@ final class CommunityPluginHost {
     }
 
     // MARK: The focused document
-
-    /// Waits a moment for insertions the note's editor has not applied yet (a paste, a
-    /// recording's link), so a plugin's editor starts from the note as the person sees it.
-    /// Otherwise the plugin's change would be refused for a note that changed meanwhile.
-    private func waitForQueuedInsertions() async {
-        guard let session = workspace?.markdownSession else { return }
-        for _ in 0..<50 where session.pendingInsertion != nil { try? await Task.sleep(for: .milliseconds(10)) }
-    }
 
     /// Tells plugins which file is focused (`file-open`, `getActiveFile`, the active
     /// `MarkdownView`), with the note's text for its editor.
@@ -1154,6 +1175,8 @@ final class CommunityPluginHost {
             if let pluginIdentifier {
                 if message["hasSettingTab"] as? Bool == true { pluginsWithSettings.insert(pluginIdentifier) } else { pluginsWithSettings.remove(pluginIdentifier) }
             }
+        case "plugin.activity":
+            if let pluginIdentifier, let activity = message["activity"] as? String { pluginDid(activity, pluginIdentifier: pluginIdentifier) }
         case "plugin.unsupportedFeature":
             guard let featureName = message["featureName"] as? String else { return }
             let owner = pluginIdentifier ?? "unknown"
@@ -1202,6 +1225,7 @@ final class CommunityPluginHost {
         default:
             break
         }
+        if CommunityPluginStartRecord.changingNotifications.contains(operation) { startRecordDidChange() }
     }
 
     private func receive(_ viewTypes: CommunityPluginBasesViewTypes) {
@@ -1231,6 +1255,7 @@ final class CommunityPluginHost {
     /// Hands a link's action to the plugin that registered it (`registerObsidianProtocolHandler`),
     /// starting the plugins first when the vault has them on; false when no plugin took it.
     func openPluginLink(action: String, parameters: [String: String]) async -> Bool {
+        await startForFirstUse()
         if runtimePhase != .running, let workspace { await startIfNeeded(workspace) }
         guard runtimePhase == .running else { return false }
         let answer = try? await send(["operation": "protocol.open", "action": action, "parameters": parameters], timeout: .seconds(10))
@@ -1261,14 +1286,6 @@ final class CommunityPluginHost {
         guard !menuItems.isEmpty else { return nil }
         return await withCheckedContinuation { continuation in
             pendingMenu = CommunityPluginMenuRequest(title: title, items: menuItems, continuation: continuation)
-        }
-    }
-
-    static func menuItems(_ items: [[String: Any]]) -> [CommunityPluginMenuRequest.Item] {
-        items.compactMap { item -> CommunityPluginMenuRequest.Item? in
-            guard let position = item["position"] as? Int else { return nil }
-            return CommunityPluginMenuRequest.Item(id: position, title: item["title"] as? String ?? "", isDisabled: item["isDisabled"] as? Bool == true,
-                                                   isWarning: item["isWarning"] as? Bool == true, isChecked: item["isChecked"] as? Bool == true)
         }
     }
 

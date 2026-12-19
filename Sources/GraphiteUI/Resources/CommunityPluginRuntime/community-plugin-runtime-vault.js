@@ -5,8 +5,8 @@
  * Description: Obsidian's Vault, DataAdapter and FileManager for plugins, over Graphite's vault bridge.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 27/11/2026
+ * Version: 0.12
+ * Date: 19/12/2026
  */
 
 // Obsidian's vault for plugins: the file tree (`TFile`, `TFolder`), `Vault`, the low-level
@@ -222,6 +222,7 @@
         /// write follows an `await`, after which the stack no longer shows the plugin's code.
         async writeData(path, payload, expectation, isReportingConflict = true, pluginIdentifier = runtime.callingPluginIdentifier()) {
             let response;
+            runtime.notePluginWrite(path, pluginIdentifier);
             try {
                 response = await hostBridge.send('vault.write', Object.assign({ path, expectation }, payload));
             } catch (error) {
@@ -405,6 +406,10 @@
     // MARK: Vault
 
     class Vault extends Events {
+        on(name, callback, context) {
+            runtime.notePluginActivity('listens:vault:' + name);
+            return super.on(name, callback, context);
+        }
         constructor() {
             super();
             this.vaultName = '';

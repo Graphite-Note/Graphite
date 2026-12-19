@@ -2,6 +2,31 @@
 
 ## 1.0.3
 
+### 2026-12-19 11:36
+
+- Fixed: Notes full of handwritten PDFs use less memory once their pages are drawn.
+
+### 2026-12-19 11:21
+
+- Changed: Community plugins that only show blocks, tables or views, such as Dataview, no longer start when a vault opens; they start the first time a note, view or command needs them, so the vault opens faster and uses far less memory until then.
+
+### 2026-12-19 11:08
+
+- Fixed [iPad, iPhone]: Several photos or files dragged onto a note from another app land as pictures, in order, where you let go; before, nothing landed.
+- Fixed: In a very large vault the whole graph opens and settles about twice as fast, and pinching it stays smooth.
+- Fixed [iPad, iPhone]: The reading view scrolls notes of headings, paragraphs and code blocks more smoothly.
+- Fixed: A recording inside text, as in a table cell, turns back to Play when it ends, so one tap plays it again.
+- Fixed [iPad, iPhone]: VoiceOver reaches a note's pictures, PDFs and tables, so Move Up, Move Down, Edit Source and Resize Image work with VoiceOver on.
+- Fixed [iPad]: Holding a table's grip for a moment before moving it drags its row or column, and the cell being edited keeps its column's alignment.
+- Fixed [iPad]: The menu bar keeps Graphite's File items, the View menu's modes and the Go menu.
+- Fixed [Mac]: On the Swiss French keyboard layout, Toggle Comment is typed ⇧⌘7, and Settings › Keyboard Shortcuts shows the keys that layout uses.
+- Fixed [iPhone]: On a partly folded iPhone Duo, the notice banner and the Read Aloud player sit on the leading side of the fold.
+- Changed [iPad, iPhone]: The keyboard bar's buttons play a light haptic when they change the note.
+
+### 2026-12-19 11:07
+
+- Changed [Mac]: Going back from the Library to a note brings the note's toolbar back sooner, and its Format, Insert and More menus open as before.
+
 ### 2026-12-19 09:54
 
 - Fixed [iPad, iPhone]: Opening a PDF takes much less memory: Live Text now reads only scanned PDFs, and Settings › General › Live Text in Every PDF turns it on for every PDF.

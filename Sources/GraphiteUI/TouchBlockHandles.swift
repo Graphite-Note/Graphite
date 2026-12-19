@@ -6,8 +6,8 @@
  *              lifts the block beside it, a drag moves it, and lifting without moving opens the block's menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 07/12/2026
+ * Version: 0.4
+ * Date: 19/12/2026
  */
 
 #if canImport(UIKit)
@@ -84,6 +84,8 @@ final class TouchBlockHandles: NSObject, UIGestureRecognizerDelegate, @preconcur
     /// Only a touch in the left margin, beside a block, in Live Preview.
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard let textView, touch.type == .direct, noteState() != nil else { return false }
+        // A table's row grip sits in the margin too: a finger held on it drags the row, not the table's block.
+        if touch.view is TableGripTouchView { return false }
         let point = touch.location(in: textView)
         guard point.x < textView.textContainerInset.left + textView.textContainer.lineFragmentPadding else { return false }
         touchDownPoint = point

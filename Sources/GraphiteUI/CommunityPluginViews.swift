@@ -6,8 +6,8 @@
  *              view in its own tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.14
- * Date: 14/12/2026
+ * Version: 0.15
+ * Date: 19/12/2026
  */
 
 import SwiftUI
@@ -142,6 +142,7 @@ extension CommunityPluginHost {
     ///   base's own tab, shown live.
     func openBasesView(type viewType: String, viewName: String, viewIndex: Int, source: BaseSource, result: BaseQueryResult,
         embedWidth: CGFloat? = nil) async -> String? {
+        await startForFirstUse()
         guard isRuntimeRunning, pluginBasesViews[viewType] != nil else { return nil }
         let openingIdentifier = UUID().uuidString
         var message = Self.basesMessage(result)
@@ -337,6 +338,7 @@ extension WorkspaceModel {
     func takePluginViewsToRestore(from saved: SavedTabLayout) {
         for (tabID, pluginView) in layout.pluginViewsToRestore { document(for: tabID).restorablePluginView = pluginView }
         restorableSidebarPluginViews = (saved.sidebarPluginViews ?? [], saved.shownSidebarPluginViewType)
+        if hasPluginViewsToRestore { communityPlugins.startForFirstUseSoon() } // plugins waiting for their first use
     }
 
     /// Opens the plugin views Graphite showed when it last closed, once the plugins have

@@ -1,0 +1,59 @@
+/**
+ * File: CommunityPluginHostCommands.swift
+ * ---------------------------------------
+ * Layer: UI
+ * Description: What a person runs in community plugins from Graphite: their commands, ribbon buttons, views
+ *              and settings pages, each starting plugins that wait for their first use.
+ *
+ * Authors: Bahey Shalash, Félix Chevalier
+ * Version: 0.1
+ * Date: 19/12/2026
+ */
+
+import Foundation
+
+extension CommunityPluginHost {
+    /// Runs a plugin's command for the focused document, as Obsidian's palette does.
+    func run(_ command: CommunityPluginCommand) async {
+        await startForFirstUse()
+        guard isRuntimeRunning else { return }
+        await waitForQueuedInsertions()
+        do {
+            let answer = try await send(["operation": "command.run", "commandIdentifier": command.id, "activeDocument": activeDocumentDescription(includingEditor: true)])
+            switch answer["outcome"] as? String {
+            case "unavailable": showNotice("“\(command.name)” is not available here.", pluginIdentifier: command.pluginIdentifier)
+            case "failed": showNotice("“\(command.name)” failed: \(answer["message"] as? String ?? "")", pluginIdentifier: command.pluginIdentifier)
+            default: break
+            }
+        } catch {
+            showNotice(error.localizedDescription, pluginIdentifier: command.pluginIdentifier)
+        }
+    }
+
+    func run(_ ribbonAction: CommunityPluginRibbonAction) async {
+        await startForFirstUse()
+        guard isRuntimeRunning, let ribbonAction = runningRibbonAction(for: ribbonAction) else { return }
+        await waitForQueuedInsertions()
+        _ = try? await send(["operation": "workspace.activeDocument", "activeDocument": activeDocumentDescription(includingEditor: true)])
+        _ = try? await send(["operation": "ribbon.run", "ribbonIdentifier": ribbonAction.id])
+    }
+
+    func show(_ pluginView: CommunityPluginView) async {
+        _ = try? await send(["operation": "view.show", "leafIdentifier": pluginView.id])
+    }
+
+    /// Draws a plugin's settings tab on the plugin panel. False when it has none.
+    func showSettings(of pluginIdentifier: String) async -> Bool {
+        await startForFirstUse()
+        guard isRuntimeRunning, let answer = try? await send(["operation": "settings.show", "pluginIdentifier": pluginIdentifier]) else { return false }
+        return answer["hasSettingTab"] as? Bool == true
+    }
+
+    /// Waits a moment for insertions the note's editor has not applied yet (a paste, a
+    /// recording's link), so a plugin's editor starts from the note as the person sees it.
+    /// Otherwise the plugin's change would be refused for a note that changed meanwhile.
+    func waitForQueuedInsertions() async {
+        guard let session = workspace?.markdownSession else { return }
+        for _ in 0..<50 where session.pendingInsertion != nil { try? await Task.sleep(for: .milliseconds(10)) }
+    }
+}

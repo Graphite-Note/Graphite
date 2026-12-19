@@ -5,8 +5,8 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.91
- * Date: 17/12/2026
+ * Version: 0.92
+ * Date: 19/12/2026
  */
 
 import SwiftUI
@@ -682,14 +682,16 @@ struct MarkdownPane: View {
         // and goes made SwiftUI make the items and the menus' items again (`Docs/View-switching-speed-todo.md` section 2).
         if !isCompactWidth {
             ToolbarItemGroup(placement: .primaryAction) { Group {
-                Menu("Format", systemImage: "textformat") {
+                // Made when opened: SwiftUI's menus made all their entries each time the bar came back (section 5 of
+                // Docs/Memory-and-speed-Mac-todo.md).
+                ToolbarMenuMadeOnClick(title: "Format", systemImage: "textformat") {
                     formatMenuItems
                     Divider()
                     lineWidthPicker
                 }
                 .help("Format")
                 .disabled(!isEditing)
-                Menu("Insert", systemImage: "paperclip") { insertMenuItems }
+                ToolbarMenuMadeOnClick(title: "Insert", systemImage: "paperclip") { insertMenuItems }
                     .help("Insert")
                     .disabled(!isEditing)
             }.tint(.primary)
@@ -726,10 +728,9 @@ struct MarkdownPane: View {
                 }
                 #endif
             }
-            #if !os(iOS)
-            Menu("More", systemImage: "ellipsis") { moreMenuItems }
+            #if os(macOS)
+            ToolbarMenuMadeOnClick(title: "More", systemImage: "ellipsis") { moreMenuItems }
                 .help("More")
-                .menuIndicator(.hidden)
             #endif
         }.tint(.primary) }
         // In every view and on every platform, so the view control beside it never moves (the iPhone review of

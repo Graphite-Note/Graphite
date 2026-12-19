@@ -5,8 +5,8 @@
  * Description: Measures the community plugin runtime's start-up and memory in a vault of a real vault's size on the iPad and the iPhone.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/11/2026
+ * Version: 0.3
+ * Date: 19/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -58,11 +58,12 @@ final class CommunityPluginRealVaultMeasurementHostedTests: XCTestCase {
         openedVaultIdentifier = nil
     }
 
-    func testThePluginsStartAndDrawTheirBlocksAndViewsInARealSizedVault() async throws {
+    /// A copy of the made-up vault with the measured plugins installed and enabled; nil when not asked for.
+    private func preparedVault() throws -> URL? {
         let environment = ProcessInfo.processInfo.environment
-        // Returns rather than skipping: the suites' skip count may not rise (FR-93), and this is not a missing capability.
         guard let sourceVault = environment["GRAPHITE_PLUGIN_MEASURE_VAULT"] else {
-            return print("Not run: the plugin runtime is measured on demand, with GRAPHITE_PLUGIN_MEASURE_VAULT naming a made-up vault.")
+            print("Not run: the plugin runtime is measured on demand, with GRAPHITE_PLUGIN_MEASURE_VAULT naming a made-up vault.")
+            return nil
         }
         self.sourceVault = sourceVault
         let builtPlugins = URL(fileURLWithPath: try XCTUnwrap(environment["GRAPHITE_RUNTIME_TESTS_FOLDER"])).appendingPathComponent("compatibility/built")
@@ -83,6 +84,12 @@ final class CommunityPluginRealVaultMeasurementHostedTests: XCTestCase {
         try enabledList.write(to: vault.appendingPathComponent(".obsidian/community-plugins.json"))
         try FileManager.default.createDirectory(at: vault.appendingPathComponent(".graphite"), withIntermediateDirectories: true)
         try enabledList.write(to: vault.appendingPathComponent(CommunityPluginList.graphiteConfigurationPath))
+        return vault
+    }
+
+    func testThePluginsStartAndDrawTheirBlocksAndViewsInARealSizedVault() async throws {
+        // Returns rather than skipping: the suites' skip count may not rise (FR-93), and this is not a missing capability.
+        guard let vault = try preparedVault() else { return }
 
         let opening = ContinuousClock.now
         let workspace = WorkspaceModel()
@@ -146,6 +153,74 @@ final class CommunityPluginRealVaultMeasurementHostedTests: XCTestCase {
         report("views-shown", since: opensViews)
         attachScreenshot(named: "Dashboard beside the plugin views")
         try await hold("views-shown")
+    }
+
+    /// The vault opened a second time, when every measured plugin only draws: no plugins' page until the dashboard's
+    /// blocks need it, then the page as at the first open. Run with `GRAPHITE_PLUGIN_MEASURE_LEAVE_OUT` naming the
+    /// plugins that follow the person (Tasks, Calendar, Recent Files, Highlightr, Natural Language Dates, Templater).
+    func testDrawingPluginsWaitForTheDashboardWhenTheVaultOpensAgain() async throws {
+        guard ProcessInfo.processInfo.environment["GRAPHITE_PLUGIN_MEASURE_OPEN_AGAIN"] != nil, let vault = try preparedVault() else {
+            return print("Not run: measured on demand, with GRAPHITE_PLUGIN_MEASURE_OPEN_AGAIN and GRAPHITE_PLUGIN_MEASURE_VAULT.")
+        }
+        let firstWorkspace = WorkspaceModel()
+        workspace = firstWorkspace
+        try await firstWorkspace.openFolderAsVault(vault)
+        let vaultIdentifier = try XCTUnwrap(firstWorkspace.currentVaultIdentifier)
+        openedVaultIdentifier = vaultIdentifier
+        let firstHost = firstWorkspace.communityPlugins
+        await firstHost.reloadInventory()
+        try await waitUntil { Set(firstHost.inventory.plugins.map(\.id)).isSuperset(of: Self.pluginIdentifiers) }
+        await firstHost.setTurnedOnForVault(true)
+        try await waitUntil("every plugin loads", timeoutSeconds: 180, pollingIntervalSeconds: 0.05) {
+            Self.pluginIdentifiers.allSatisfy { plugin in firstHost.loadStates[plugin] == .loaded }
+        }
+        try await waitUntil("what the plugins did is recorded", timeoutSeconds: 30) {
+            Set(firstHost.startRecord(for: vaultIdentifier).plugins.keys).isSuperset(of: Self.pluginIdentifiers)
+        }
+        let recorded = firstHost.startRecord(for: vaultIdentifier).plugins.sorted { first, second in first.key < second.key }
+        print("GRAPHITE-PLUGIN-MEASURE recorded " + recorded.map { plugin, entry in "\(plugin)=\(entry.activities.sorted())" }.joined(separator: " "))
+
+        // Opened again in its window, the vault's plugins unload and a new host lists them, as after a relaunch.
+        let workspace = firstWorkspace
+        var (host, opening) = try await openAgain(vault, in: workspace)
+        XCTAssertFalse(host === firstHost)
+        if !host.isWaitingForFirstUse {
+            // A plugin's first run wrote its settings (Omnisearch writes its own at its first start): the plugins
+            // start with the vault and are learnt again, and the next open waits.
+            report("learnt-again", since: opening)
+            let learningHost = host
+            try await waitUntil("every plugin loads and is learnt again", timeoutSeconds: 180, pollingIntervalSeconds: 0.05) {
+                Self.pluginIdentifiers.allSatisfy { plugin in learningHost.loadStates[plugin] == .loaded } && !learningHost.startLearning.fingerprints.isEmpty
+            }
+            (host, opening) = try await openAgain(vault, in: workspace)
+        }
+        report("reopened", since: opening, detail: "waiting=\(host.isWaitingForFirstUse) page=\(host.webView != nil) viewsToRestore=\(workspace.hasPluginViewsToRestore)")
+        XCTAssertTrue(host.isWaitingForFirstUse, "Plugins that only draw wait for their first use.")
+        try await hold("reopened")
+
+        let drawing = ContinuousClock.now
+        let tab = try await openTab("Dashboard.md", in: workspace)
+        workspace.document(for: tab).markdownSession?.viewMode = .reading
+        func rowCount(_ html: String) -> Int { html.components(separatedBy: "<tr").count - 1 }
+        try await waitUntil("the first table shows its 30 results", timeoutSeconds: 180, pollingIntervalSeconds: 0.05) {
+            host.lastCodeBlockCopies.values.contains { copy in rowCount(copy.html) >= 31 && copy.height > 100 }
+        }
+        report("first-use-blocks-shown", since: drawing, detail: Self.pluginIdentifiers.map { plugin in "\(plugin)=\(String(describing: host.loadStates[plugin]))" }.joined(separator: " "))
+        attachScreenshot(named: "Dashboard drawn on the plugins' first use")
+        try await hold("first-use-blocks-shown")
+    }
+
+    /// Opens `vault` again in `workspace`'s window and waits until its new host has listed the plugins and
+    /// started them or left them waiting; returns the host and when the opening began.
+    private func openAgain(_ vault: URL, in workspace: WorkspaceModel) async throws -> (CommunityPluginHost, ContinuousClock.Instant) {
+        let opening = ContinuousClock.now
+        try await workspace.openFolderAsVault(vault)
+        try host(workspace)
+        let host = workspace.communityPlugins
+        try await waitUntil("the plugins are listed and started or left waiting", timeoutSeconds: 60, pollingIntervalSeconds: 0.05) {
+            !host.isStartingPlugins && !host.inventory.plugins.isEmpty
+        }
+        return (host, opening)
     }
 
     // MARK: Measuring
