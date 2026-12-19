@@ -21,6 +21,8 @@ struct GraphiteApp: App {
         processServices = ProcessServices.make(for: launchMode)
         // Hang and crash reports, and a record of any freeze, in Library/Diagnostics.
         if launchMode.startsDiagnostics { GraphiteDiagnostics.start() }
+        // The getting-started tour's popovers (TipKit); a launch that hosts tests shows none.
+        if launchMode == .normal { GettingStartedTour.configure() }
         #if os(macOS)
         // Before the first window draws: opening a note no longer reserves 170 MB.
         MacViewDrawing.drawLargeViewsWithoutTheMetalRenderer()

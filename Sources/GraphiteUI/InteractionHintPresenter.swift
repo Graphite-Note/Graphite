@@ -55,7 +55,8 @@ final class InteractionHints {
     /// rules, a screen presented over the window, or a hint already shown say no.
     @discardableResult
     func show(_ hint: InteractionHint, pencilActions: InteractionHintPencilActions? = nil, anchor: CGRect?, in window: UIWindow) -> Bool {
-        guard isEnabled, card == nil, window.rootViewController?.presentedViewController == nil, coordinator.canShow(hint) else { return false }
+        guard isEnabled, card == nil, window.rootViewController?.presentedViewController == nil, !GettingStartedTour.isRunning,
+              coordinator.canShow(hint) else { return false }
         let hintCard = InteractionHintCardView(title: hint.title, message: hint.message(pencilActions: pencilActions ?? Self.currentPencilActions),
                                                onGotIt: { [weak self] in self?.dismiss() })
         let container = window.bounds

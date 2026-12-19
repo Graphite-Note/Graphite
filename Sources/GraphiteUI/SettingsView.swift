@@ -225,6 +225,10 @@ struct SettingsView: View {
             GeneralSettingsPage(workspace: workspace, manageVaults: { dismiss(); manageVaults() }, openGuideVault: {
                 dismiss()
                 if let link = VaultURI.guideLink(to: nil, freshCopy: false) { openURL(link) }
+            }, startGettingStartedTour: {
+                // Settings closes first: the tour points at the note's buttons, which Settings covers.
+                dismiss()
+                GettingStartedTour.showAgainOnceSettingsClose(on: SettingsDevice.current)
             })
         case .editor: EditorSettingsPage(workspace: workspace, preferences: workspace.preferences, vaultSettingsChanges: vaultSettingsChanges)
         case .filesAndLinks: FilesAndLinksSettingsPage(workspace: workspace, vaultSettingsChanges: vaultSettingsChanges)
@@ -259,6 +263,7 @@ private struct GeneralSettingsPage: View {
     @Bindable var workspace: WorkspaceModel
     let manageVaults: () -> Void
     let openGuideVault: () -> Void
+    let startGettingStartedTour: () -> Void
     @State private var showsWelcomeTour = false
     @State private var showsWhatsNew = false
     @State private var showsGuide = false
@@ -323,6 +328,7 @@ private struct GeneralSettingsPage: View {
             LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Development build")
             Button("What’s New", systemImage: "gift") { showsWhatsNew = true }
             Button("Welcome Tour", systemImage: "sparkles") { showsWelcomeTour = true }
+            GettingStartedTourButton(start: startGettingStartedTour)
             Button("Guide", systemImage: "book") { showsGuide = true }
             #if canImport(UIKit)
             if SettingsDevice.current == .pad { ShowHintsAgainButton() }

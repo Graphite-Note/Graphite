@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-19 02:16
+
+- Added [iPad, iPhone]: Hold a button in a note's bars for a moment to see what it does; letting go does not press it.
+- Added [iPad, iPhone]: A short getting-started tour points at the real buttons the first time a note opens, starting with Reading, Live Preview and Source; Settings › General › About › Getting Started Tour shows it again.
+- Changed [Mac]: Resting the pointer on the note's view buttons now says what each one does, not only its name.
+
 ### 2026-12-19 01:26
 
 - Fixed [iPad, iPhone]: Very long notes open faster, and leaving a note no longer pauses for a moment.

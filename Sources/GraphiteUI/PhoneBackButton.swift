@@ -174,6 +174,8 @@ struct PhoneHomeButton: View {
         .contentShape(Rectangle())
         .tint(.primary)
         .accessibilityLabel("Home")
+        // Its long press shows its menu, so it keeps that and gets the hint alone.
+        .explained(.home, showsOnLongPress: false)
         .accessibilityIdentifier("phoneHomeButton")
     }
 }

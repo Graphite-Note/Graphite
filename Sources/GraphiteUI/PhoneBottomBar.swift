@@ -83,7 +83,7 @@ struct PhoneBottomBar: View {
                     .buttonStyle(.plain)
                     .glassEffect(.regular.interactive(), in: Circle())
                     .accessibilityLabel("Links and Outline")
-                    .accessibilityHint("Shows the notes that link here, and the outline")
+                    .explained(.linksAndOutline)
                     .accessibilityIdentifier("phoneBottomBarLinks")
                     // The bar keeps its size at the accessibility text sizes; a long press shows the button large, as the system's bars do.
                     .accessibilityShowsLargeContentViewer { Label("Links and Outline", systemImage: "link") }
@@ -99,6 +99,8 @@ struct PhoneBottomBar: View {
                 .buttonStyle(.plain)
                 .glassEffect(.regular.tint(accent).interactive(), in: Circle())
                 .accessibilityLabel("New Note")
+                .explained(.newNote)
+                .gettingStartedTip(.newNote, arrowEdge: .bottom)
                 .accessibilityIdentifier("phoneBottomBarNewNote")
                 .accessibilityShowsLargeContentViewer { Label("New Note", systemImage: "square.and.pencil") }
             }
@@ -131,7 +133,8 @@ struct PhoneBottomBar: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Find Note")
-            .accessibilityHint("Finds a note by its name. Type > for commands")
+            .explained(.findNote)
+            .gettingStartedTip(.findNote, arrowEdge: .bottom)
             .accessibilityIdentifier("phoneBottomBarFind")
             .accessibilityShowsLargeContentViewer { Label("Find Note", systemImage: "magnifyingglass") }
             if tabCount > 1 {
@@ -145,6 +148,7 @@ struct PhoneBottomBar: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Show All Tabs")
                 .accessibilityValue("\(tabCount) open")
+                .explained(.allTabs)
                 .accessibilityIdentifier("phoneBottomBarTabs")
                 .accessibilityShowsLargeContentViewer { Label("\(tabCount) Tabs", systemImage: "square.on.square") }
                 .transition(.opacity.combined(with: .scale(scale: 0.6)))

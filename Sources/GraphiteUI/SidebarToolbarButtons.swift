@@ -128,6 +128,9 @@ struct LinksInspectorToolbarButton: View {
 
     var body: some View {
         Button(Self.title, systemImage: "sidebar.right") { isShown.toggle() }
+            // The system draws it in the bar, where no bubble can be pointed: the VoiceOver hint alone, and its own tooltip,
+            // which names the keyboard shortcut.
+            .explained(.inspector, showsOnLongPress: false, setsHelp: false)
             .help(Self.help(isShown: isShown), command: .toggleRightSidebar)
     }
 
