@@ -3,11 +3,12 @@
  * -----------------------------------
  * Layer: Tests
  * Description: The switches of views found slow, timed in a vault of the reported size on the Mac and the iPad:
- *              Library and List, the note's three views, another tab, and the sidebar's panels.
+ *              Library and List, the note's three views, another tab, and the sidebar's panels. The Mac's file tree is
+ *              found once and its rows counted on it, so the count costs the main thread nothing the watch sees.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 19/12/2026
  */
 import XCTest
 import SwiftUI
@@ -99,12 +100,21 @@ extension PerformanceBenchmarkTests {
         return fileTreeRowCount(in: window)
     }
 
+    #if os(macOS)
+    /// The file tree last found in the benchmark's window. Walking the window's views for it took 5 to 10 ms, which with
+    /// the watch's 5 ms poll made every poll longer than its 12 ms busy step: the watch never saw the main thread quiet,
+    /// and each switch back to the file tree ended at the watch's 60 s timeout.
+    private static weak var countedFileTree: FileTreeOutlineView?
+    #endif
+
     private static func fileTreeRowCount(in window: MainThreadQuietWatch.Window) -> Int {
         #if os(macOS)
+        if let countedFileTree, countedFileTree.window === window { return countedFileTree.numberOfRows }
         func fileTree(in view: NSView) -> FileTreeOutlineView? {
             (view as? FileTreeOutlineView) ?? view.subviews.lazy.compactMap(fileTree).first
         }
-        return window.contentView.flatMap(fileTree)?.numberOfRows ?? 0
+        countedFileTree = window.contentView.flatMap(fileTree)
+        return countedFileTree?.numberOfRows ?? 0
         #else
         return 0
         #endif
