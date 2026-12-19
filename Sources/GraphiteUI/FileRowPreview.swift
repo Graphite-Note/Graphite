@@ -6,8 +6,8 @@
  *              one: the note as the reading view draws it, a picture, or the file's name and kind for any other file.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/12/2026
+ * Version: 0.2
+ * Date: 19/12/2026
  */
 
 import SwiftUI
@@ -90,6 +90,11 @@ struct FileRowContextMenu: ViewModifier {
     let menu: VaultEntryMenu
     /// The vault's notes as a preview reads them at a text size (`WorkspaceModel.linkPreviewReading(at:)`).
     let reading: @MainActor (DynamicTypeSize) -> LinkPreviewReading?
+    // The menu's preview is drawn outside the window's views and gets none of the values the window sets
+    // (`PageLookLayer`): without them a `[!multi-column]` callout showed as a box titled Multi-column.
+    @Environment(\.drawsCalloutLayouts) private var drawsCalloutLayouts
+    @Environment(\.noteIcons) private var noteIcons
+    @Environment(\.vaultRoot) private var vaultRoot
 
     func body(content: Content) -> some View {
         #if canImport(UIKit)
@@ -98,6 +103,9 @@ struct FileRowContextMenu: ViewModifier {
         } else {
             content.contextMenu { menu } preview: {
                 FileRowPreview(path: entry.path, displayName: displayName, symbol: entry.listSymbol, reading: reading)
+                    .environment(\.drawsCalloutLayouts, drawsCalloutLayouts)
+                    .environment(\.noteIcons, noteIcons)
+                    .environment(\.vaultRoot, vaultRoot)
             }
         }
         #else

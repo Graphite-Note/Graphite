@@ -28,10 +28,12 @@ Every note in this part shows the Markdown in a grey box (**Copy this**), then w
 | [[Footnotes and comments]] | footnotes, and text only you see |
 | [[Pictures and embeds]] | pictures at any size, side by side, and other notes shown inside a note |
 | [[Web pages in notes]] | a web page inside a note |
+| [[Editing faster]] | typing `/` to insert anything, moving blocks by their handle, find and replace, sorting tables |
+| [[Presenting and exporting]] | a note as slides, as a PDF, on paper, its pictures in Photos |
 | [[Building a dashboard]] | a page like Notion's, built step by step: cover, icon, columns, links with icons, colours, a base, folds |
 
 > [!tip] Three ways to see a note
-> **Live Preview** shows the formatting while you write, and reveals the characters only around the cursor. The **reading view** (the **pencil** button, ⌘E) shows the finished note. **Source Mode** (**More** › **View**) shows the plain text. On iPhone the navigation bar has a button for each: a book for the reading view, a page with a pen for Live Preview and `</>` for Source Mode. Try all three on this note.
+> **Live Preview** shows the formatting while you write, and reveals the characters only around the cursor. The **reading view** shows the finished note. **Source** shows the plain text. The **View** control at the top of every note has a button for each, on iPad, iPhone and the Mac: a book for Reading, a page with a pen for Live Preview and `</>` for Source (on the Mac, ⌘E also switches to Reading and back). Try all three on this note.
 
 ![[iPad - Switching views.gif|460]]
 

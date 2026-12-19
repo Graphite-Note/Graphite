@@ -1,5 +1,6 @@
 import XCTest
 import CryptoKit
+import os
 import GraphiteCore
 import GraphiteTestSupport
 @testable import GraphiteApple
@@ -75,7 +76,75 @@ final class AddOnPackStoreTests: XCTestCase {
 
         XCTAssertFalse(store.isInstalled(pictures))
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.folder(of: pictures).path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: store.stagingFolder(of: pictures).path), "No half-downloaded folder is left.")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.stagingFolder(of: pictures).appendingPathComponent("two.jpg").path),
+                       "A damaged file is never kept.")
+    }
+
+    /// A download cut off keeps the files that arrived whole, and the next try fetches only the rest.
+    func testADownloadThatStoppedGoesOnFromTheFilesThatArrived() async throws {
+        let good = try serve("one.jpg", "first picture")
+        let second = try serve("two.jpg", "second picture")
+        let damaged = AddOnFile(name: second.name, byteCount: second.byteCount, sha256: String(repeating: "0", count: 64))
+        do {
+            try await store.install(pack(files: [good, damaged]), using: session)
+            XCTFail("A damaged file must stop the install.")
+        } catch is AddOnPackStore.InstallError {}
+        try FileManager.default.removeItem(at: server.appendingPathComponent("one.jpg"))
+
+        try await store.install(pack(files: [good, second]), using: session)
+
+        let location = try XCTUnwrap(store.location(of: good, in: pack(files: [good, second])))
+        XCTAssertEqual(try String(contentsOf: location, encoding: .utf8), "first picture", "Taken from what the first try left.")
+    }
+
+    /// A new revision fetches only the files it changed: the others are taken from the revision on the device.
+    func testANewRevisionTakesItsUnchangedFilesFromTheDevice() async throws {
+        let unchanged = try serve("Notes/one.md", "the same note")
+        let first = pack(revision: "first", files: [unchanged, try serve("two.md", "old note")])
+        try await store.install(first, using: session)
+        let second = pack(revision: "second", files: [unchanged, try serve("two.md", "new note")])
+        try FileManager.default.removeItem(at: server.appendingPathComponent("Notes/one.md"))
+        let counts = ProgressCounts()
+
+        try await store.install(second, using: session) { filesReady, fileCount in counts.append(filesReady, fileCount) }
+
+        XCTAssertTrue(store.isInstalled(second))
+        XCTAssertEqual(try String(contentsOf: try XCTUnwrap(store.location(of: unchanged, in: second)), encoding: .utf8), "the same note")
+        XCTAssertEqual(try String(contentsOf: try XCTUnwrap(store.location(of: second.files[1], in: second)), encoding: .utf8), "new note")
+        XCTAssertEqual(counts.values.first?.filesReady, 1, "The unchanged file counts as in before anything is fetched.")
+        XCTAssertEqual(counts.values.last, ProgressCounts.Value(filesReady: 2, fileCount: 2))
+    }
+
+    func testProgressCountsEveryFileOnceAndOnlyForward() async throws {
+        let files = try (1...20).map { number in try serve("Pictures/\(number).jpg", "picture \(number)") }
+        let counts = ProgressCounts()
+
+        try await store.install(pack(files: files), using: session) { filesReady, fileCount in counts.append(filesReady, fileCount) }
+
+        XCTAssertEqual(counts.values.map(\.filesReady), Array(0...20))
+        XCTAssertEqual(Set(counts.values.map(\.fileCount)), [20])
+    }
+
+    /// A stray file in the staging folder (from another revision) is not moved into place with the pack.
+    func testAFileThatIsNotThePacksIsLeftOut() async throws {
+        let pictures = pack(files: [try serve("one.jpg", "first picture")])
+        let stray = store.stagingFolder(of: pictures).appendingPathComponent("Old/stray.jpg")
+        try FileManager.default.createDirectory(at: stray.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("old".utf8).write(to: stray)
+
+        try await store.install(pictures, using: session)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.folder(of: pictures).appendingPathComponent("Old/stray.jpg").path))
+    }
+
+    func testOnlyErrorsThatCanGoAwayAreAskedAgain() {
+        XCTAssertTrue(AddOnPackStore.isWorthAskingAgain(URLError(.timedOut)))
+        XCTAssertTrue(AddOnPackStore.isWorthAskingAgain(URLError(.networkConnectionLost)))
+        XCTAssertTrue(AddOnPackStore.isWorthAskingAgain(AddOnPackStore.InstallError.unexpectedResponse(fileName: "a", statusCode: 503)))
+        XCTAssertFalse(AddOnPackStore.isWorthAskingAgain(URLError(.notConnectedToInternet)))
+        XCTAssertFalse(AddOnPackStore.isWorthAskingAgain(URLError(.cancelled)))
+        XCTAssertFalse(AddOnPackStore.isWorthAskingAgain(AddOnPackStore.InstallError.unexpectedResponse(fileName: "a", statusCode: 404)))
+        XCTAssertFalse(AddOnPackStore.isWorthAskingAgain(AddOnPackStore.InstallError.fileDoesNotMatch(fileName: "a")))
     }
 
     func testANewRevisionIsDownloadedAgainAndReplacesTheOldFiles() async throws {
@@ -106,5 +175,21 @@ final class AddOnPackStoreTests: XCTestCase {
         let applicationSupport = URL(fileURLWithPath: "/tmp/Application Support", isDirectory: true)
         let store = try AddOnPackStore.inApplicationSupport(applicationSupport)
         XCTAssertEqual(store.packsFolder.path, "/tmp/Application Support/Graphite/Add-ons")
+    }
+}
+
+/// The counts an install reports, in the order it reports them.
+private final class ProgressCounts: Sendable {
+    struct Value: Equatable {
+        let filesReady: Int
+        let fileCount: Int
+    }
+
+    private let recorded = OSAllocatedUnfairLock(initialState: [Value]())
+
+    var values: [Value] { recorded.withLock { values in values } }
+
+    func append(_ filesReady: Int, _ fileCount: Int) {
+        recorded.withLock { values in values.append(Value(filesReady: filesReady, fileCount: fileCount)) }
     }
 }

@@ -1,0 +1,40 @@
+filters:
+  and:
+    - file.hasTag("order")
+    - file.inFolder("6 Everyday examples/Small business/Orders")
+properties:
+  file.name:
+    displayName: Order
+  note.customer:
+    displayName: Customer
+  note.due:
+    displayName: Due
+  note.amount:
+    displayName: Price
+  note.stage:
+    displayName: Stage
+views:
+  - type: kanban
+    name: Board
+    groupBy:
+      property: stage
+      direction: ASC
+    order:
+      - file.name
+      - due
+      - customer
+  - type: table
+    name: Takings
+    order:
+      - file.name
+      - customer
+      - due
+      - amount
+    sort:
+      - property: due
+        direction: ASC
+    summaries:
+      amount: Sum
+  - type: calendar
+    name: Calendar
+    startDate: note.due

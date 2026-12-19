@@ -18,6 +18,7 @@ Both use the same tools: [[Pencil tools]].
 | [[Notebooks and paper]] | New notebooks, paper templates, pages, bookmarks |
 | [[Writing on slides]] | Ink, highlights and text boxes on any PDF, slides in notes, sections of notes on slides |
 | [[Recording a lecture]] | Audio or video while you write |
+| [[Read aloud]] | Notes and PDFs read to you, each word highlighted |
 | [[PDF markup on the Mac]] | Highlight, draw, text boxes, signatures and shapes with a mouse or trackpad |
 
 On the Mac there is no Pencil, but everything written on the iPad shows there, and PDFs have their own [[PDF markup on the Mac|markup row]].

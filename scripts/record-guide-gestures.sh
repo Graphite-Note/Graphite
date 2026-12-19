@@ -6,8 +6,8 @@
 #              simulator's screen is recorded, each gesture on its own, and made into a small looping GIF with no sound in the
 #              vault's Attachments/Screenshots folder.
 # Authors: Bahey Shalash
-# Version: 0.1
-# Date: 16/11/2026
+# Version: 0.2
+# Date: 19/12/2026
 #
 # The simulator must be one of your own, and the hosted tests built for it with build-for-testing into the derived data
 # folder given. The test runs through run-hosted-suite-silently.sh, which stops it if the simulator's audio output opens.
@@ -55,18 +55,19 @@ pkill -P "$listener" 2>/dev/null; kill "$listener" 2>/dev/null || true
 for pid_file in "$work"/*.pid(N); do kill -INT "$(cat "$pid_file")" 2>/dev/null || true; done
 if [ -n "${test_status:-}" ]; then echo "The test failed ($test_status): no pictures made." >&2; exit "$test_status"; fi
 
-# gesture name|picture name|the part of the screen shown (an ffmpeg crop, the whole screen when empty)|width
+# gesture name|picture name|the part of the screen shown (an ffmpeg crop, the whole screen when empty)|width|colours|frames a second
+# The lasso moves the whole selection over the ruled paper, so every frame changes: fewer colours and frames keep it small.
 pictures=(
-  "switching-views|iPad - Switching views||560"
-  "drawing|iPad - Writing on a page||560"
-  "lasso|iPad - The lasso||560"
-  "pen-colors|iPad - Choosing and arranging colours|crop=iw:ih*0.72:0:0,|640"
+  "switching-views|iPad - Switching views||560|96|10"
+  "drawing|iPad - Writing on a page||560|96|10"
+  "lasso|iPad - The lasso||560|48|8"
+  "pen-colors|iPad - Choosing and arranging colours|crop=iw:ih*0.72:0:0,|640|96|10"
 )
 for picture in "${pictures[@]}"; do
-  IFS='|' read -r gesture name crop width <<< "$picture"
+  IFS='|' read -r gesture name crop width colours rate <<< "$picture"
   gif="$output/$name.gif"
   ffmpeg -loglevel error -y -an -i "$work/$gesture.mov" \
-    -vf "${crop}tpad=stop_mode=clone:stop_duration=1.5,fps=10,scale=${width}:-1:flags=lanczos,split[frames][again];[again]palettegen=max_colors=96:stats_mode=diff[palette];[frames][palette]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" \
+    -vf "${crop}tpad=stop_mode=clone:stop_duration=1.5,fps=${rate},scale=${width}:-1:flags=lanczos,split[frames][again];[again]palettegen=max_colors=${colours}:stats_mode=diff[palette];[frames][palette]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" \
     -loop 0 "$gif"
   print "$gif: $(( $(stat -f %z "$gif") / 1024 )) KB"
 done

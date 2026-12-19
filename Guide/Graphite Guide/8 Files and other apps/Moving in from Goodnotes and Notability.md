@@ -41,7 +41,7 @@ Graphite shows the import's progress and, at the end, a short report of each not
 | --- | --- |
 | The library of notebooks | The sidebar's **Library** view, with page thumbnails, or the **List** view (see [[Library and list]]) |
 | A new notebook | **New** › **Notebook** (see [[Notebooks and paper]]) |
-| Writing on slides | Open the PDF and tap the **pencil** button (see [[Writing on slides]]) |
+| Writing on slides | Open the PDF and tap **Write**, the pencil tip in a circle (see [[Writing on slides]]) |
 | Typed notes beside handwriting | A Markdown note with drawings inside it (see [[Drawings in notes]]) |
 | Recording a lecture | The **microphone** button (see [[Recording a lecture]]) |
 | Search | Search reads every note and the text boxes on PDF pages; inside one open PDF, **Find** reads its printed text. Handwriting is not searched yet |

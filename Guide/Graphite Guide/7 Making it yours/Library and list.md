@@ -25,3 +25,19 @@ Several files can be open in tabs. **Split Right** shows two side by side, such 
 *Split Down on an iPad held upright: the course's slides above the lecture note, each side with its own tabs and tools.*
 
 On iPhone, one side shows at a time.
+
+## Pinned tabs, stacked tabs and all your tabs
+
+Touch and hold a tab (on the Mac, right-click it) to **Pin** it, so it stays first and is not closed by mistake, to move it to the other side of a split, or to **Open in New Window**. **Stack Tabs** in the tab group's menu stacks the group's tabs, as Obsidian's *Stack tabs* does. On the Mac, View › **Show All Tabs** (⇧⌘\) shows all your tabs at once; on iPhone, **Show All Tabs** is in the bottom bar once two notes are open.
+
+## Several windows
+
+On iPad and the Mac, File › **New Window** (⌥⌘N) opens another window, on the same vault or another one: a PDF in one window and your notes in the other, or one vault on each screen.
+
+## Bigger or smaller text
+
+On the Mac, View › **Make Text Bigger** (⌘+), **Make Text Smaller** (⌘–) and **Default Text Size** (⌘0). On iPad and iPhone, pinch the note, once Settings › Appearance › Font › **Quick Font Size Adjustment** is on.
+
+## Focus
+
+**More** › **Focus** (on the Mac, View › **Enter Focus Mode**) hides the sidebars and tabs, so only the page is left. Do it again to bring them back.

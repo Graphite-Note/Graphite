@@ -38,6 +38,8 @@ The lasso drawn round a formula and its resistor, which then move together:
 
 ![[iPad - The lasso.gif|460]]
 
+Tap the lasso a second time for its options: **Lasso Type** draws a **Freehand** loop or a **Rectangle**, and **Included in Selection** chooses what it picks up (handwriting, pictures, and on PDF pages, text boxes). Over a selection, a bar offers its colours, **Cut**, **Copy**, **Duplicate** and **Delete**, and first of all **Take Screenshot**, which shares a picture of the area or adds it to a note. Under **…**, **Straighten** levels a slanted line of writing and **Smooth** evens out shaky strokes. A loop around nothing still marks the area, so you can screenshot part of a slide.
+
 ## Your colours, arranged by dragging
 
 The fixed bar has a row of colours, as Apple's markup has:

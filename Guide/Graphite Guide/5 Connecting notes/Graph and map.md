@@ -40,8 +40,14 @@ The live map, drawn from the notes as they are now:
 
 ![[Restaurants.base#Map]]
 
-- On iPad, run **Map view: Open map view** in the Command Palette; on iPhone, tap **Find**, type `>` and run **Map View**; on the Mac, View › **Map View**.
+- On iPad, run **Map view: Open map view** in the Command Palette; on iPhone, tap **Find Note**, type `>` and run **Map View**; on the Mac, View › **Map View**.
 - The right sidebar's **Map** panel shows the open note's places.
 - The map can centre on where you are, once you allow it.
+
+### Pick a place on the map
+
+You do not need to know a place's coordinates. A place property has a pin button after its value: **Pick on Map…** opens a map with a search field, where a tap (on the Mac, a click) drops the pin and a drag moves it. **Done** writes the coordinates for you.
+
+On the map itself, a marker's menu has **Open Note**, **Icon…**, **Move Pin…**, **Copy Coordinates** and **Open in Maps**. To make a note at a spot, touch and hold the map (on the Mac, right-click › **New Note Here**), or use **New Note Here** in the map's bar, then name the note: it starts with that place. A note without a place shows **Place This Note…** in the right sidebar's **Map** panel.
 
 Next: [[Canvas]].

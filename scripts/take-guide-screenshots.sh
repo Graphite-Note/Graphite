@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Take the pictures of the app that the Graphite Guide vault shows (Docs/Guide-vault-todo.md, section 2), in an iPad or
+# Take the pictures of the app that the Graphite Guide vault shows (Docs/Guide-vault-todo.md, sections 2 and 9), in an iPad or
 # iPhone simulator, from the guide vault itself.
 #
 # The simulator gets a copy of Guide/Graphite Guide as its only vault. For each picture the app is quit, told which file
@@ -28,7 +28,8 @@ output="$vault_source/Attachments/Screenshots"
 bundle="com.graphite.study"
 vault_name="Graphite Guide"
 vault_identifier="6B1E7C2A-2F4D-4C51-9E0A-6C0F5D7A1B11"
-width=$([[ "$family" == "iPhone" ]] && print 640 || print 1200)
+# 900 pixels is twice the widest an iPad picture is shown in the guide (450 points); the phone's 640 likewise.
+width=$([[ "$family" == "iPhone" ]] && print 640 || print 900)
 mkdir -p "$output"
 
 xcrun simctl boot "$device" 2>/dev/null || true
@@ -39,9 +40,12 @@ xcrun simctl launch "$device" "$bundle" >/dev/null; sleep 3; xcrun simctl termin
 container="$(xcrun simctl get_app_container "$device" "$bundle" data)"
 rm -rf "$container/Documents/$vault_name"
 cp -R "$vault_source" "$container/Documents/$vault_name"
-rm -rf "$container/Documents/$vault_name/Attachments/Screenshots"
+# The pictures stay: Start here and the lessons show pictures of the app, so take those last, once the pictures they show
+# are new. No note shows its own picture.
 # A checkout below a hidden folder on the iCloud Desktop marks every file hidden, which Graphite would leave out.
 chflags -R nohidden "$container/Documents/$vault_name"
+# A drawing left open in an earlier run is reopened at launch from its draft and would cover every picture.
+rm -rf "$container/Library/Application Support/Drawing Drafts"
 preferences="$container/Library/Preferences/$bundle"
 
 # shot name, file in the vault, view (reading or editing), appearance (light or dark)
@@ -59,12 +63,17 @@ shots=(
   "Reading list|6 Everyday examples/Reading list/Reading list.base|reading|dark"
   "Slides|6 Everyday examples/Everyday Electronics/Week 1 slides.pdf|reading|light"
   "Lisbon weekend|6 Everyday examples/Trip/Lisbon weekend.md|reading|light"
-  "Diagram colours|4 Making notes look good/Diagrams.md|reading|light|top=## Your own colours;crop=0:0.68"
-  "Diagram colours from a snippet|4 Making notes look good/Diagrams.md|reading|light|top=## A timeline;snippet=Diagram colours;crop=0:0.62"
+  "Diagram colours|4 Making notes look good/Diagrams.md|reading|light|top=## Your own colours;crop=0:0.88"
+  "Diagram colours from a snippet|4 Making notes look good/Diagrams.md|reading|light|top=## A timeline;snippet=Diagram colours;crop=0:0.73"
   "Diagrams in a split, dark|4 Making notes look good/Diagrams.md|reading|dark|top=**What you see**;split=right:6 Everyday examples/Everyday Electronics/Week 1 - Voltage and current.md;crop=0:0.72"
   "A PDF above its note|6 Everyday examples/Everyday Electronics/Week 1 slides.pdf|reading|light|split=down:6 Everyday examples/Everyday Electronics/Week 1 - Voltage and current.md"
+  # The lessons of 1 Learn Graphite (section 9)
+  "The screen|1 Learn Graphite/Practice/Practice note.md|editing|light"
+  "Properties|6 Everyday examples/Reading list/The Quiet Harbour.md|reading|light|crop=0:0.44"
+  "A note|6 Everyday examples/Signals and Sound/Week 1 - Sampling.md|reading|light"
 )
 
+build="$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$app/Info.plist")"
 hex_of() { print -rn -- "$1" | xxd -p | tr -d '\n'; }
 appearance_file="$container/Documents/$vault_name/.obsidian/appearance.json"
 appearance_original="$(cat "$appearance_file")"
@@ -100,6 +109,10 @@ for shot in "${shots[@]}"; do
   xcrun simctl spawn "$device" defaults delete "$preferences" "GraphiteTabLayout.$vault_identifier" 2>/dev/null || true
   xcrun simctl spawn "$device" defaults delete "$preferences" "GraphiteNoteViews.$vault_identifier" 2>/dev/null || true
   xcrun simctl spawn "$device" defaults write "$preferences" GraphiteWelcomeTourShown -bool true
+  # What's New opens once after an update: the build installed is recorded as shown, so it covers no picture.
+  xcrun simctl spawn "$device" defaults write "$preferences" GraphiteWhatsNewLastShownBuild "$build"
+  # The one-time hints (Keyboard shortcuts, Just write and the others) count as shown, so none floats over a picture.
+  xcrun simctl spawn "$device" defaults write "$preferences" GraphiteInteractionHintsShown -array pencilDrawsHere pencilWritesOnPages pointerPreviewsLinks keyboardShortcuts
   xcrun simctl spawn "$device" defaults write "$preferences" GraphiteDefaultNoteView "$view"
   xcrun simctl spawn "$device" defaults delete "$preferences" "GraphiteDocumentPlaces.$vault_identifier" 2>/dev/null || true
   xcrun simctl spawn "$device" defaults delete "$preferences" GraphiteUsesVaultTheme 2>/dev/null || true
@@ -118,15 +131,20 @@ for shot in "${shots[@]}"; do
   fi
   xcrun simctl ui "$device" appearance "$appearance"
   xcrun simctl launch "$device" "$bundle" >/dev/null
+  # The first launch on a fresh copy indexes the vault: until it has, pictures and bases show as missing or empty.
+  if [[ -z "${indexed:-}" ]]; then
+    sleep 45; indexed=1
+    xcrun simctl terminate "$device" "$bundle" 2>/dev/null || true
+    xcrun simctl launch "$device" "$bundle" >/dev/null
+  fi
   sleep 9
   raw="$output/.raw.png"
   xcrun simctl io "$device" screenshot "$raw" >/dev/null 2>&1
   picture="$output/$family - $name.jpg"
   if [[ -n "$crop" ]]; then
-    raw_height=$(sips -g pixelHeight "$raw" | awk '/pixelHeight/ { print $2 }'); raw_width=$(sips -g pixelWidth "$raw" | awk '/pixelWidth/ { print $2 }')
-    crop_top=$(awk -v from="${crop%%:*}" -v height="$raw_height" 'BEGIN { printf "%d", from * height }')
-    crop_height=$(awk -v from="${crop%%:*}" -v to="${crop#*:}" -v height="$raw_height" 'BEGIN { printf "%d", (to - from) * height }')
-    sips --cropToHeightWidth "$crop_height" "$raw_width" --cropOffset "$crop_top" 0 "$raw" >/dev/null
+    # sips centres a crop whatever offset it is given, so ffmpeg cuts the band from the fraction `from` to `to` of the height.
+    ffmpeg -loglevel error -y -i "$raw" -vf "crop=iw:trunc(ih*(${crop#*:}-${crop%%:*})/2)*2:0:trunc(ih*${crop%%:*})" "$output/.cropped.png"
+    mv "$output/.cropped.png" "$raw"
   fi
   sips -s format jpeg -s formatOptions 62 --resampleWidth "$width" "$raw" --out "$picture" >/dev/null
   rm -f "$raw"

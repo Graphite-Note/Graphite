@@ -6,8 +6,8 @@
  *              reader's copy is made once and again only when asked.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 19/12/2026
  */
 
 import XCTest
@@ -62,7 +62,9 @@ final class GuideVaultTests: XCTestCase {
             let text = Self.withoutCode(try String(contentsOf: file.location, encoding: .utf8)) as NSString
             for match in linkPattern.matches(in: text as String, range: NSRange(location: 0, length: text.length)) {
                 let target = text.substring(with: match.range(at: 1)).replacingOccurrences(of: "\\|", with: "|")
-                let name = String(target.split(separator: "|", maxSplits: 1).first ?? "").split(separator: "#", maxSplits: 1).first.map(String.init) ?? ""
+                // A link to a heading of the same note, `[[#Heading]]`, names no file: what is before its `#` is empty.
+                let name = String(target.split(separator: "|", maxSplits: 1).first ?? "")
+                    .split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
                 linkCount += 1
                 if !name.isEmpty, !known.contains(name.trimmingCharacters(in: .whitespaces).lowercased()) { unresolved.insert(name) }
             }

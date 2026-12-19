@@ -3,6 +3,11 @@ destination: Lisbon
 start: 2026-10-02
 end: 2026-10-05
 budget: 405
+coordinates:
+  - "38.7139"
+  - "-9.1394"
+cover: "[[Lisbon weekend.png]]"
+with: Sam
 tags:
   - trip
 ---

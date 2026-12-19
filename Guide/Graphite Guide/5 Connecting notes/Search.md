@@ -25,8 +25,8 @@ A few words narrow it down. The search field suggests them as you type.
 
 ## The other ways to find things
 
-- **Quick Switcher** (⌘O): opens a note as you type part of its name. If none matches, it offers to make one. On iPhone it is **Find** in the bottom bar; before you type, it lists **Today's Note**, **New from Template** and your pinned and recent notes.
-- **Command Palette** (⌘P on iPad, ⇧⌘P on the Mac): runs any command by name, such as *Insert table* or *Open graph view*. On iPhone, type `>` in **Find** first.
+- **Quick Switcher** (⌘O): opens a note as you type part of its name. If none matches, it offers to make one. On iPhone it is the **Find Note** pill in the bottom bar; before you type, it lists **Today's Note**, **New from Template** and your pinned and recent notes.
+- **Command Palette** (⌘P on iPad, ⇧⌘P on the Mac): runs any command by name, such as *Insert table* or *Open graph view*. On iPhone, type `>` in **Find Note** first.
 - **Filter** at the top of the file list (⌥⌘J): keeps only the files and folders whose names match. On iPhone the search field does this too: its **Names** come before the text of notes.
 - In the open note, **Find** (⌘F; on iPhone **Commands** in the bar above the keyboard › **Find in Note**).
 

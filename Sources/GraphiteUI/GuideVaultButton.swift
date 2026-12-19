@@ -5,8 +5,8 @@
  * Description: The Guide's buttons that open the Graphite Guide vault at a note, downloading it first if it is not here.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 04/12/2026
+ * Version: 0.4
+ * Date: 19/12/2026
  */
 
 import SwiftUI
@@ -23,6 +23,9 @@ struct GuideVaultButton: View {
     var freshCopy = false
     /// The button spans the width it is offered (the tour's last page lists it with two other choices of that width).
     var fillsWidth = false
+    /// Drawn as a row of the vault list, with its icon at the left and the download's size or count under its title,
+    /// as the list's Create New Vault and Open Folder as Vault rows are.
+    var isListRow = false
     var didOpen: () -> Void = {}
     @Environment(AddOnLibrary.self) private var addOns: AddOnLibrary?
     @Environment(\.openURL) private var openURL
@@ -33,6 +36,46 @@ struct GuideVaultButton: View {
     private var state: AddOnPackState { pack.flatMap { pack in addOns?.state(of: pack) } ?? .notDownloaded }
 
     var body: some View {
+        Group {
+            if isListRow { listRow } else { standalone }
+        }
+        .onChange(of: state) { _, newState in
+            guard opensWhenDownloaded, newState == .downloaded else { return }
+            opensWhenDownloaded = false
+            open()
+        }
+    }
+
+    private var listRow: some View {
+        Button(action: press) {
+            HStack(spacing: 14) {
+                Group {
+                    if showsDownload { ProgressView() } else { Image(systemName: "books.vertical").font(.title2) }
+                }
+                .frame(width: 32)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(showsDownload ? "Downloading the Guide Vault…" : title).font(.body.weight(.medium))
+                    if let rowDetail {
+                        Text(rowDetail).font(.caption).foregroundStyle(GraphiteChrome.explanatoryText).monospacedDigit()
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .disabled(isFetching || pack == nil || addOns == nil)
+    }
+
+    /// The row's line under its title: the files in so far while it downloads, else the download's size or why it failed.
+    private var rowDetail: String? {
+        if showsDownload, let progress = pack.flatMap({ pack in addOns?.progress(of: pack) }) {
+            return "\(progress.filesReady) of \(progress.fileCount) files"
+        }
+        return footnote
+    }
+
+    private var standalone: some View {
         VStack(alignment: .leading, spacing: 6) {
             Button(action: press) {
                 Label {
@@ -43,14 +86,16 @@ struct GuideVaultButton: View {
                 .frame(maxWidth: fillsWidth ? .infinity : nil)
             }
             .disabled(isFetching || pack == nil || addOns == nil)
+            if showsDownload, let progress = pack.flatMap({ pack in addOns?.progress(of: pack) }) {
+                ProgressView(value: Double(progress.filesReady), total: Double(max(progress.fileCount, 1))) {
+                    Text("\(progress.filesReady) of \(progress.fileCount) files")
+                        .font(.footnote).foregroundStyle(GraphiteChrome.explanatoryText).monospacedDigit()
+                }
+                .frame(maxWidth: 260)
+            }
             if let footnote {
                 Text(footnote).font(.footnote).foregroundStyle(GraphiteChrome.explanatoryText).fixedSize(horizontal: false, vertical: true)
             }
-        }
-        .onChange(of: state) { _, newState in
-            guard opensWhenDownloaded, newState == .downloaded else { return }
-            opensWhenDownloaded = false
-            open()
         }
     }
 

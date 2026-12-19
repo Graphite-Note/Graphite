@@ -5,8 +5,8 @@
  * Description: Settings › General › Add-ons: each pack, its size and state, with Download, Open and Delete.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 17/11/2026
+ * Version: 0.3
+ * Date: 19/12/2026
  */
 
 import SwiftUI
@@ -100,7 +100,12 @@ private struct AddOnPackRow: View {
         switch state {
         case .notDownloaded: "\(size), not downloaded"
         case .checking: size
-        case .downloading: "Downloading \(size)…"
+        case .downloading:
+            if let progress = library.progress(of: pack) {
+                "Downloading \(size)… \(progress.filesReady) of \(progress.fileCount) files"
+            } else {
+                "Downloading \(size)…"
+            }
         case .downloaded: "\(size) on this device"
         case .failed(let reason): reason.explanation
         }

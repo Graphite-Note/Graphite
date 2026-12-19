@@ -21,5 +21,5 @@ One recipe on iPad and on iPhone, in the dark:
 
 New recipes start from the [[Recipe]] template: **Insert** › **Template…** › *Recipe*.
 
-> [!example] Share this folder
-> A family could share just this folder through iCloud Drive and all add to it. See [[Sharing a folder]].
+> [!example] 👨‍👩‍👧 A recipe book the whole family writes
+> Every recipe here is a plain file in the **Recipes** folder. Put that folder in iCloud Drive and share it with your family or friends: each of them adds their own recipes from their own phone, and the gallery above grows with every one. Nobody needs a new account, and the files stay readable in any app. See [[Sharing a folder]], and more ideas in [[Ideas for cooking and eating out]].

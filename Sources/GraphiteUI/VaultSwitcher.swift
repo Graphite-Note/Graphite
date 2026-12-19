@@ -6,8 +6,8 @@
  *              Reveal Vault in Finder on the Mac) and the vault manager.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.17
- * Date: 15/12/2026
+ * Version: 0.18
+ * Date: 19/12/2026
  */
 
 import SwiftUI
@@ -230,7 +230,7 @@ struct VaultManagerView: View {
             }
         }
         Section {
-            GuideVaultButton(title: "Try the Guide Vault", note: nil, fillsWidth: true) { if isPresentedAsSheet { dismiss() } }
+            GuideVaultButton(title: "Try the Guide Vault", note: nil, isListRow: true) { if isPresentedAsSheet { dismiss() } }
             Button { showsNewVaultForm = true } label: {
                 VaultActionLabel(title: "Create New Vault", detail: "Start a vault in a new, empty folder.", systemImage: "plus.rectangle.on.folder")
             }

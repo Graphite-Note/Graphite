@@ -11,7 +11,7 @@ This note builds [[Signals and Sound]], the example course's page, in eight step
 The guide has four finished dashboards to take apart: [[Signals and Sound]] (a course), [[Solar Boat Team]] (a team's wiki), [[Campus Courier]] (a student paper's wiki) and [[Balcony Garden]] (a project at home).
 
 > [!tip] 💡
-> The cover, the large icon and the icons before links are drawn in the **reading view**: tap the **pencil** button at the top right on iPad (on the Mac, ⌘E; on iPhone, the book in the navigation bar). Live Preview, where you write, shows the columns, colours and callouts, and lists the cover and icon as properties; on iPhone it draws them too.
+> The cover, the large icon and the icons before links are drawn in the **reading view**: tap the book in the note's **View** control (on the Mac, also ⌘E). Live Preview, where you write, shows the columns, colours and callouts, and lists the cover and icon as properties; on iPhone it draws them too.
 
 ## 1. A cover and an icon
 
@@ -256,7 +256,7 @@ $$
 4. Lay out the links in columns with coloured headings (steps 3 to 5).
 5. Add a base for anything with a date or a status (step 6), and fold what is rarely read (step 7).
 
-To see a finished page as plain text, open it and choose **More** › **View** › **Source Mode** (on iPhone, tap `</>`).
+To see a finished page as plain text, open it and tap `</>` (**Source**) in the note's **View** control.
 
 > [!info] 📥
 > Coming from Notion? **Import from Notion…** writes exactly this Markdown: covers, icons, columns, link lists with icons, coloured text, callouts and databases as bases. An imported Notion page and a dashboard built by hand are the same kind of note. See [[Moving in from Notion]].

@@ -4,8 +4,8 @@
 The guide's notes are written by hand; this script makes the files that are better made than written, so they can be
 made again the same way:
 
-- the pictures of the everyday examples: dishes seen from above for the recipes, book covers for the reading list and a
-  banner for the trip, drawn as flat shapes (no photo, no person);
+- the pictures of the everyday examples: dishes seen from above for the recipes, book covers for the reading list, a
+  banner for the trip and the travel journal's landscapes, drawn as flat shapes (no photo, no person);
 - the covers of the dashboards (`banner`) and the Solar Boat Team's picture icon (`icon`), an SVG;
 - the slides of the example course, a PDF with an outline, drawn with the release vault's PDF writer;
 - copies of files Graphite's own writers made for the release test vault (Tests/ReleaseVault): a drawing of every Pencil
@@ -198,6 +198,64 @@ def trip_banner():
     return picture.circle(320, 252, 6, (60, 60, 60)).circle(380, 252, 6, (60, 60, 60))
 
 
+# The travel journal's photos: made-up places drawn as flat landscapes, two per trip so a note's pictures can be swiped.
+
+TRAVEL_WIDTH, TRAVEL_HEIGHT = 800, 560
+
+
+def vertical(top_color, bottom_color, height=TRAVEL_HEIGHT):
+    return lambda x, y: RELEASE.mix(top_color, bottom_color, min(max(y / height, 0), 1))
+
+
+def alpine_lake(evening):
+    sky = vertical((246, 170, 120), (250, 214, 180)) if evening else vertical((120, 180, 236), (214, 234, 250))
+    picture = FlatPicture(TRAVEL_WIDTH, TRAVEL_HEIGHT, sky)
+    picture.circle(620, 120, 46, (255, 226, 150) if evening else (255, 246, 200))
+    picture.polygon([(0, 360), (170, 140), (300, 300), (430, 110), (620, 330), (800, 200), (800, 400), (0, 400)], (110, 124, 150))
+    picture.polygon([(170, 140), (215, 196), (130, 196)], (250, 250, 252)).polygon([(430, 110), (480, 172), (380, 172)], (250, 250, 252))
+    picture.polygon([(0, 380), (800, 360), (800, 400), (0, 400)], (70, 120, 80))
+    picture.rectangle(0, 400, 800, 560, (70, 140, 170) if not evening else (150, 120, 150))
+    for left in (60, 120, 690, 740):
+        picture.polygon([(left, 400), (left + 22, 330), (left + 44, 400)], (40, 90, 60))
+    if evening:
+        picture.rectangle(330, 440, 450, 452, (90, 70, 60), 4).polygon([(340, 440), (390, 400), (390, 440)], (246, 240, 230))
+    return picture
+
+
+def coast(boats):
+    picture = FlatPicture(TRAVEL_WIDTH, TRAVEL_HEIGHT, vertical((140, 200, 240), (220, 238, 250)))
+    picture.circle(150, 110, 40, (255, 240, 180))
+    picture.rectangle(0, 300, 800, 560, (40, 130, 180))
+    picture.polygon([(480, 300), (560, 210), (680, 190), (800, 230), (800, 560), (600, 560)], (220, 196, 150))
+    picture.polygon([(0, 470), (800, 440), (800, 560), (0, 560)], (240, 220, 170))
+    if boats:
+        for left in (140, 300):
+            picture.polygon([(left, 360), (left + 90, 360), (left + 76, 384), (left + 14, 384)], (250, 250, 250))
+            picture.polygon([(left + 44, 356), (left + 44, 290), (left + 84, 356)], (230, 90, 70))
+    else:
+        picture.rectangle(640, 150, 660, 210, (250, 250, 250)).polygon([(632, 150), (650, 128), (668, 150)], (200, 70, 60))
+        picture.circle(220, 500, 30, (236, 90, 80)).rectangle(218, 470, 222, 540, (120, 90, 60))
+    return picture
+
+
+def old_town(night):
+    sky = vertical((40, 50, 100), (110, 90, 150)) if night else vertical((150, 196, 236), (236, 232, 220))
+    picture = FlatPicture(TRAVEL_WIDTH, TRAVEL_HEIGHT, sky)
+    if night:
+        picture.circle(640, 100, 30, (250, 246, 220))
+    colors = ((232, 190, 140), (214, 120, 100), (240, 220, 170), (180, 150, 200), (236, 200, 120), (200, 220, 200))
+    for index, color in enumerate(colors):
+        left = index * 134
+        top = 210 + (index % 3) * 40
+        picture.rectangle(left, top, left + 130, 470, color).polygon([(left - 4, top), (left + 65, top - 50), (left + 134, top)], (170, 80, 60))
+        for row in range(2):
+            for column in range(2):
+                window = (255, 214, 120) if night else (90, 120, 160)
+                picture.rectangle(left + 20 + column * 56, top + 40 + row * 80, left + 54 + column * 56, top + 90 + row * 80, window)
+    picture.rectangle(0, 470, 800, 560, (150, 140, 130))
+    return picture
+
+
 # The dashboards' covers: wide, so the reading view can crop them to any window, and mostly flat, so they stay small.
 
 COVER_WIDTH, COVER_HEIGHT = 1200, 300
@@ -300,6 +358,12 @@ PICTURES = {
     "Attachments/Cover - Maps of Small Places.png": lambda: book_cover((54, 110, 84), (232, 236, 220), "mountain"),
     "Attachments/Cover - The Patient Gardener.png": lambda: book_cover((120, 60, 96), (246, 214, 230), "squares"),
     "Attachments/Lisbon weekend.png": trip_banner,
+    "Attachments/Travels - Lake Varn, morning.png": lambda: alpine_lake(False),
+    "Attachments/Travels - Lake Varn, evening.png": lambda: alpine_lake(True),
+    "Attachments/Travels - Salt Bay, harbour.png": lambda: coast(True),
+    "Attachments/Travels - Salt Bay, lighthouse.png": lambda: coast(False),
+    "Attachments/Travels - Old Brennick, by day.png": lambda: old_town(False),
+    "Attachments/Travels - Old Brennick, by night.png": lambda: old_town(True),
     "Attachments/Cover - Signals and Sound.png": signals_cover,
     "Attachments/Cover - Solar Boat Team.png": solar_boat_cover,
     "Attachments/Cover - Balcony Garden.png": balcony_garden_cover,

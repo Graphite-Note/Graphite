@@ -14,6 +14,7 @@ A folder of notes becomes much more useful once the notes point at each other. A
 | [[Graph and map]] | every note and its links as a picture; notes with a place on a map |
 | [[Canvas]] | a board of cards you arrange and connect |
 | [[Daily notes and templates]] | a note for each day, notes started from a template, and the calendar |
+| [[Quick capture and calendar]] | a line added to today's note from Siri, your calendar and reminders in notes |
 | [[Search]] | finding anything, with words that narrow it down |
 
 The [[Everyday examples]] use all of these. Open [[Lisbon weekend]] and follow its links to see how they fit.

@@ -44,6 +44,6 @@ final class GuideVaultPassTests: XCTestCase {
 
 /// The guide's top-level folders and files in two halves, one test each, so each stays within the hosted tests' time.
 enum GuideVaultPassHalf {
-    static let firstHalf: Set<String> = ["Start here.md", "1 New to files", "2 Coming from Obsidian", "3 Handwriting and PDFs", "4 Making notes look good"]
-    static let secondHalf: Set<String> = ["5 Connecting notes", "6 Everyday examples", "7 Making it yours", "Templates", "Attachments"]
+    static let firstHalf: Set<String> = ["Start here.md", "1 Learn Graphite", "2 What Graphite can do", "3 Handwriting and PDFs", "4 Making notes look good"]
+    static let secondHalf: Set<String> = ["5 Connecting notes", "6 Everyday examples", "7 Making it yours", "8 Files and other apps", "Templates", "Attachments"]
 }

@@ -6,8 +6,8 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.87
- * Date: 18/12/2026
+ * Version: 0.88
+ * Date: 19/12/2026
  */
 
 import SwiftUI
@@ -731,6 +731,10 @@ struct GraphiteRootView: View {
             VaultManagerView(workspace: workspace, isPresentedAsSheet: false)
                 .frame(maxWidth: 600)
                 .frame(maxWidth: .infinity)
+                #if os(iOS)
+                // The list's grouped grey reaches the window's edges, not only the 600 points of the list.
+                .background(Color(uiColor: .systemGroupedBackground))
+                #endif
         } else {
             WorkspacePanes(workspace: workspace, showsLinksInspector: $showsInspector,
                            create: { request in creation = workspace.creationSheet(for: request) },

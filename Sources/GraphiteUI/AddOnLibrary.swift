@@ -5,8 +5,8 @@
  * Description: The add-on packs on this device, those that came with the app included, and their downloads.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 17/11/2026
+ * Version: 0.6
+ * Date: 19/12/2026
  */
 
 import Foundation
@@ -23,6 +23,12 @@ enum AddOnPackState: Equatable {
     case downloaded
     /// The last download or removal failed, for this reason.
     case failed(AddOnFailure)
+}
+
+/// How far a pack's download has come: the files on the device out of the pack's files.
+struct AddOnDownloadProgress: Equatable {
+    let filesReady: Int
+    let fileCount: Int
 }
 
 /// Why a pack could not be downloaded or removed, in terms the person can act on.
@@ -53,6 +59,8 @@ final class AddOnLibrary {
     /// Every pack this build knows, in the order Settings lists them.
     let packs: [AddOnPack]
     private(set) var states: [AddOnPack.ID: AddOnPackState] = [:]
+    /// The files in so far of each pack downloading now.
+    private(set) var downloadProgress: [AddOnPack.ID: AddOnDownloadProgress] = [:]
     @ObservationIgnored private let store: AddOnPackStore?
     @ObservationIgnored private let session: URLSession
     @ObservationIgnored private let includedCopies: AddOnIncludedCopies
@@ -80,6 +88,8 @@ final class AddOnLibrary {
     }
 
     func state(of pack: AddOnPack) -> AddOnPackState { states[pack.id] ?? .notDownloaded }
+
+    func progress(of pack: AddOnPack) -> AddOnDownloadProgress? { downloadProgress[pack.id] }
 
     /// Reads again which packs are complete on the device, and looks whether the tags installed with the app that
     /// the person did not remove are still there.
@@ -161,7 +171,9 @@ final class AddOnLibrary {
         guard let store, !Task.isCancelled else { return .notDownloaded }
         states[pack.id] = .downloading
         do {
-            try await store.install(pack, using: session)
+            try await store.install(pack, using: session) { [weak self] filesReady, fileCount in
+                Task { @MainActor in self?.noteProgress(of: pack, filesReady: filesReady, fileCount: fileCount) }
+            }
             return .downloaded
         } catch is CancellationError {
             return .notDownloaded
@@ -177,8 +189,15 @@ final class AddOnLibrary {
         if askedForDuringCheck.remove(pack.id) != nil, !isOnDevice { download(pack) }
     }
 
+    /// Counts only forward: the counts hop to the main actor one by one and may arrive out of order.
+    private func noteProgress(of pack: AddOnPack, filesReady: Int, fileCount: Int) {
+        guard fetches[pack.id] != nil, filesReady > (downloadProgress[pack.id]?.filesReady ?? -1) else { return }
+        downloadProgress[pack.id] = AddOnDownloadProgress(filesReady: filesReady, fileCount: fileCount)
+    }
+
     private func finishFetch(of pack: AddOnPack, with outcome: AddOnPackState) {
         fetches[pack.id] = nil
+        downloadProgress[pack.id] = nil
         states[pack.id] = outcome
     }
 
