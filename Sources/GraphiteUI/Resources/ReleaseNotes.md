@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-19 16:05
+
+- Changed: A community plugin's block says the plugin is starting while it starts, and opening a note that uses one of these plugins starts them right away, in any view.
+
 ### 2026-12-19 12:52
 
 - Changed: The Graphite Guide shows its tables, formulas, diagrams, slides, recipe gallery and restaurant map as real notes you can tap and change instead of pictures of them, with fewer boxes, and its download is about a third smaller.
