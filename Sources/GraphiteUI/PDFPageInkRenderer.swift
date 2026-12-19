@@ -6,7 +6,7 @@
  *              file, off the main thread: the Mac's page ink layers and the iPad's combined ink groups show it.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 19/12/2026
  */
 import Foundation
@@ -61,7 +61,9 @@ enum PDFPageInkDrawing: Sendable {
 ///
 /// PDFKit's annotations must be freed on the main thread: freed here, `PDFAKAnnotationAdaptor` said "Called from a
 /// background thread" for every stroke and the Mac test bundle stopped with signal 5 (HUNT-361). So the copy is kept in a
-/// `Mutex`, from which a copy let go is taken out whole and handed to a main-actor task, the last to hold it.
+/// `Mutex`, from which a copy let go is taken out whole; the annotations of the pages drawn from it are handed to the
+/// main thread, which frees them a few hundred at a time (`PDFAnnotationGradualRelease`), and the document itself is
+/// freed here: freed whole on the main thread, a copy holding 9 pages of 6,000 strokes took a 300 ms frame.
 actor PDFPageInkRenderer {
     private static let pagesPerSeparateDocument = 16
 
@@ -77,10 +79,11 @@ actor PDFPageInkRenderer {
         self.clock = clock
     }
 
-    /// The copy of the file, with its annotations, and how many pages were drawn from it.
+    /// The copy of the file, with its annotations, and the pages drawn from it, whose annotations PDFKit read.
     private final class SeparateCopy {
         let document: PDFDocument?
         var drawnPageCount = 0
+        var drawnPageIndexes = Set<Int>()
         init(_ document: PDFDocument?) { self.document = document }
     }
 
@@ -88,7 +91,7 @@ actor PDFPageInkRenderer {
 
     func draw(_ request: PDFPageInkRequest) -> PDFPageInkDrawing {
         guard !Task.isCancelled else { return .unavailable }
-        Self.freeOnTheMainThread(separateCopy.withLock { copy in
+        free(separateCopy.withLock { copy in
             guard let current = copy, current.drawnPageCount >= Self.pagesPerSeparateDocument else { return nil }
             let letGo = copy
             copy = nil
@@ -97,6 +100,7 @@ actor PDFPageInkRenderer {
         let drawing = separateCopy.withLock { copy in
             if copy == nil { copy = SeparateCopy(PDFDocument(data: request.fileData)) }
             copy?.drawnPageCount += 1
+            copy?.drawnPageIndexes.insert(request.pageNumber - 1)
             guard let document = copy?.document else { return PDFPageInkDrawing.unavailable }
             return Self.draw(request, from: document)
         }
@@ -119,7 +123,7 @@ actor PDFPageInkRenderer {
 
     private func letGoOfTheCopy(ifNoPageDrawnSince drawCountWhenWaitBegan: Int) {
         guard drawCount == drawCountWhenWaitBegan else { return }
-        Self.freeOnTheMainThread(separateCopy.withLock { copy in
+        free(separateCopy.withLock { copy in
             let letGo = copy
             copy = nil
             return letGo
@@ -128,17 +132,19 @@ actor PDFPageInkRenderer {
 
     deinit {
         idleWait?.cancel()
-        Self.freeOnTheMainThread(separateCopy.withLock { copy in
+        free(separateCopy.withLock { copy in
             let letGo = copy
             copy = nil
             return letGo
         })
     }
 
-    /// Frees a copy let go, and the annotations PDFKit made for it, on the main thread.
-    private static func freeOnTheMainThread(_ letGo: sending SeparateCopy?) {
+    /// Frees a copy let go: the annotations PDFKit read for its pages drawn, gradually on the main thread, and the
+    /// document, once they are taken out, here.
+    private nonisolated func free(_ letGo: sending SeparateCopy?) {
         guard let letGo else { return }
-        Task { @MainActor in withExtendedLifetime(letGo) {} }
+        let annotations = letGo.drawnPageIndexes.sorted().flatMap { pageIndex in letGo.document?.page(at: pageIndex)?.annotations ?? [] }
+        Task { @MainActor [clock] in PDFAnnotationGradualRelease.release(annotations, waitingWith: clock) }
     }
 
     private static func draw(_ request: PDFPageInkRequest, from document: PDFDocument) -> PDFPageInkDrawing {
