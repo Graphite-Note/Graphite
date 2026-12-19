@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-19 18:14
+
+- Fixed: A base now shows a note made on another device without you having to open that note first, even while iCloud has not downloaded it yet.
+- Changed: A note with several bases loads them side by side, so it fills in faster, also while the vault is being indexed.
+
 ### 2026-12-19 17:10
 
 - Changed [Mac]: The Mac app is about half its size: it is now built only for Macs with Apple silicon, so Macs with an Intel processor are no longer supported.
