@@ -6,10 +6,11 @@
  *              nor a keyboard to speak of.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 14/12/2026
+ * Version: 0.7
+ * Date: 19/12/2026
  */
 
+import GraphiteCore
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -26,6 +27,15 @@ enum SettingsDevice {
         #else
         UIDevice.current.userInterfaceIdiom == .phone ? .phone : .pad
         #endif
+    }
+
+    /// The device callouts written for one device name (`> [!iphone]-`): those for this one start open.
+    var calloutDevice: CalloutDevice {
+        switch self {
+        case .mac: .mac
+        case .pad: .ipad
+        case .phone: .iphone
+        }
     }
 
     /// Apple Pencil writes on an iPad only, so the Pencil's own options are the iPad's.

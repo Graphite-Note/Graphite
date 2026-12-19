@@ -286,14 +286,14 @@ final class ReadAloudControllerTests: XCTestCase {
         let (reader, speech) = try makeReader()
         let path = try VaultPath("Folds.md")
         let note = "Opening line.\n\n> [!note]- Hidden derivation\n> The long hidden proof.\n\nClosing line."
-        let collapsed = ReadAloudFolding.hiddenRanges(in: note, foldedKeys: [], calloutExpansion: [:])
+        let collapsed = ReadAloudFolding.hiddenRanges(in: note, foldedKeys: [], calloutExpansion: [:], device: .ipad)
         reader.readMarkdown(note, path: path, hiddenRanges: collapsed)
         try await waitForPreparation(reader)
         XCTAssertEqual(reader.session.document?.passages.map(\.text), ["Opening line.", "Hidden derivation", "Closing line."])
         reader.session.play()
         XCTAssertEqual(speech.requests.last?.text, "Opening line.")
         let expanded = ReadAloudFolding.hiddenRanges(in: note, foldedKeys: [],
-                                                     calloutExpansion: [ReadAloudFolding.calloutKey(type: "note", title: "Hidden derivation"): true])
+                                                     calloutExpansion: [ReadAloudFolding.calloutKey(type: "note", title: "Hidden derivation"): true], device: .ipad)
         reader.foldsDidChange(in: path, hiddenRanges: expanded)
         let deadline = ContinuousClock.now + .seconds(5)
         while reader.session.document?.passages.count != 4, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
@@ -309,7 +309,7 @@ final class ReadAloudControllerTests: XCTestCase {
         let path = try VaultPath("Folds.md")
         let opening = "Opening line has several words."
         let note = opening + "\n\n> [!note]- Hidden derivation\n> The long hidden proof.\n\nClosing line."
-        reader.readMarkdown(note, path: path, hiddenRanges: ReadAloudFolding.hiddenRanges(in: note, foldedKeys: [], calloutExpansion: [:]))
+        reader.readMarkdown(note, path: path, hiddenRanges: ReadAloudFolding.hiddenRanges(in: note, foldedKeys: [], calloutExpansion: [:], device: .ipad))
         try await waitForPreparation(reader)
         reader.session.play()
         let request = try XCTUnwrap(speech.requests.last)
@@ -318,7 +318,7 @@ final class ReadAloudControllerTests: XCTestCase {
         speech.eventHandler?(.spoken(request.identifier, wordReached))
         XCTAssertEqual(reader.session.currentOffset, wordReached.location)
         let expanded = ReadAloudFolding.hiddenRanges(in: note, foldedKeys: [],
-                                                     calloutExpansion: [ReadAloudFolding.calloutKey(type: "note", title: "Hidden derivation"): true])
+                                                     calloutExpansion: [ReadAloudFolding.calloutKey(type: "note", title: "Hidden derivation"): true], device: .ipad)
 
         reader.foldsDidChange(in: path, hiddenRanges: expanded)
         try await waitUntil("the note is prepared again with the unfolded callout", timeoutSeconds: 10) {

@@ -107,12 +107,12 @@ final class ReadAloudNavigatorStopTests: XCTestCase {
         let navigator = ReadAloudNavigator(reader: reader, preferences: preferences)
         let path = try VaultPath("Folds.md")
         let note = "Opening line.\n\n> [!note]- Hidden derivation\n> The long hidden proof.\n\nClosing line."
-        reader.readMarkdown(note, path: path, hiddenRanges: ReadAloudFolding.hiddenRanges(in: note, foldedKeys: [], calloutExpansion: [:]))
+        reader.readMarkdown(note, path: path, hiddenRanges: ReadAloudFolding.hiddenRanges(in: note, foldedKeys: [], calloutExpansion: [:], device: .ipad))
         await finishPreparing(reader)
         session.play()
         XCTAssertEqual(speech.requests.map(\.text), ["Opening line."])
         let expanded = ReadAloudFolding.hiddenRanges(in: note, foldedKeys: [],
-                                                     calloutExpansion: [ReadAloudFolding.calloutKey(type: "note", title: "Hidden derivation"): true])
+                                                     calloutExpansion: [ReadAloudFolding.calloutKey(type: "note", title: "Hidden derivation"): true], device: .ipad)
 
         reader.foldsDidChange(in: path, hiddenRanges: expanded)
         navigator.stopAndRewind()

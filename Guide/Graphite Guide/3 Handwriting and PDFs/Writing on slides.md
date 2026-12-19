@@ -29,9 +29,7 @@ A note can show one page of a PDF, at the height you choose. The page scrolls an
 
 ![[Week 1 slides.pdf#page=2&height=380]]
 
-In the example course's lecture note, on iPad and on the Mac:
-
-![[iPad - A slide in a lecture note.jpg|380]] ![[Mac - A slide in a lecture note.jpg|560]]
+The example course's lecture note, [[Week 1 - Voltage and current]], holds two of its slides this way, between the typed notes.
 
 A plain link to a page opens the PDF there, and when the PDF is open on the other side of a split, follows it on that side so your note stays where it is:
 

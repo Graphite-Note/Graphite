@@ -25,7 +25,7 @@ final class ReadAloudFoldingTests: XCTestCase {
     """
 
     private func spoken(foldedKeys: Set<String> = [], expansion: [String: Bool] = [:]) throws -> [String] {
-        let hidden = ReadAloudFolding.hiddenRanges(in: note, foldedKeys: foldedKeys, calloutExpansion: expansion)
+        let hidden = ReadAloudFolding.hiddenRanges(in: note, foldedKeys: foldedKeys, calloutExpansion: expansion, device: .ipad)
         return try ReadAloudDocument.markdown(note, hiddenRanges: hidden).passages.map(\.text)
     }
 

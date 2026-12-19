@@ -2,8 +2,7 @@
 
 > Every trip in one place: the photos, the places, the people, on a map.
 
-> [!tip] 💡 Kept together with whoever you travelled with
-> This folder can be shared. Put it in iCloud Drive, share it with your travel partner, and you both add photos and notes from your own phones: the journal fills up from both sides. [[Sharing a folder]] shows how.
+**Kept together with whoever you travelled with.** This folder can be shared. Put it in iCloud Drive, share it with your travel partner, and you both add photos and notes from your own phones: the journal fills up from both sides. [[Sharing a folder]] shows how.
 
 ## ~={#337EA9}Where we have been=~
 

@@ -5,8 +5,8 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.152
- * Date: 16/12/2026
+ * Version: 0.153
+ * Date: 19/12/2026
  */
 
 import Foundation
@@ -2018,7 +2018,8 @@ extension WorkspaceModel {
         await open(path)
         if let session = markdownSession, session.path == path {
             let hidden = ReadAloudFolding.hiddenRanges(in: session.text, foldedKeys: session.foldedKeys,
-                                                       calloutExpansion: calloutFolds.expansion(for: path.rawValue))
+                                                       calloutExpansion: calloutFolds.expansion(for: path.rawValue),
+                                                       device: SettingsDevice.current.calloutDevice)
             readAloud.readMarkdown(session.text, path: path, hiddenRanges: hidden)
             readAloudNavigator.resumeWhenPrepared(at: resumeLocation)
         } else if let pdf = pdfSession, pdf.location.lastPathComponent == path.name {

@@ -6,8 +6,8 @@
  *              through, which one shows, and opening and closing the folds of the note that hide one.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 09/12/2026
+ * Version: 0.5
+ * Date: 19/12/2026
  */
 
 import Foundation
@@ -136,7 +136,8 @@ struct PictureNoteFolds {
             guard let session else { return Unfolded() }
             let foldedBefore = session.foldedKeys
             session.unfold(toShow: HeadingScrollRequest(anchor: "", textRange: NSRange(location: location, length: 0)))
-            let calloutKeys = ReadAloudFolding.collapsedCalloutKeys(hiding: location, in: session.text, calloutExpansion: calloutFolds.expansion(for: notePath))
+            let calloutKeys = ReadAloudFolding.collapsedCalloutKeys(hiding: location, in: session.text, calloutExpansion: calloutFolds.expansion(for: notePath),
+                                                                    device: SettingsDevice.current.calloutDevice)
             for key in calloutKeys { calloutFolds.setExpanded(true, notePath: notePath, key: key) }
             return Unfolded(headingKeys: foldedBefore.subtracting(session.foldedKeys), calloutKeys: calloutKeys)
         }, refold: { [weak session] unfolded in

@@ -5,9 +5,9 @@ tags:
 ---
 # Lesson 11: Your own vault
 
-> [!info] In this lesson
-> **You will learn** to make a vault for your own notes, choose where it lives, switch between vaults, and keep your notes safe.
-> **Time:** about 5 minutes. **You need:** nothing. This is the last lesson.
+**You will learn** to make a vault for your own notes, choose where it lives, switch between vaults, and keep your notes safe.
+
+**Time:** about 5 minutes. **You need:** nothing. This is the last lesson.
 
 ## What a vault is
 

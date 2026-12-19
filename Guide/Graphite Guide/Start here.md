@@ -9,43 +9,20 @@ aliases:
 
 This guide is itself a set of notes opened in Graphite. Everything in it works: tap a link, tick a box, write on a slide, change a recipe. It is your own copy, so nothing you do here can break anything, and the Guide can always give you a fresh one.
 
-> [!multi-column]
-> > [!tip] 🎓 Learn Graphite
-> > **New to Graphite, or to notes apps?** Eleven short lessons, about five minutes each, from your first note to your own vault. Do them in order, and tick each one off as you go.
-> >
-> > **[[Learn Graphite|Start the first lesson →]]**
->
-> > [!example] ✨ See what Graphite can do
-> > **Want the big picture first?** A tour of everything Graphite does, with pictures: handwriting, PDFs, beautiful notes, links, tables of notes, the graph, recording and more.
-> >
-> > **[[What Graphite can do|Take the tour →]]**
+The guide has two parts:
 
-![[iPad - A slide in a lecture note.jpg|600]]
+- **New to Graphite, or to notes apps?** [[Learn Graphite]] has eleven short lessons, about five minutes each, from your first note to your own vault. Do them in order, and tick each one off as you go.
+- **Want the big picture first?** [[What Graphite can do]] shows everything Graphite does: handwriting, PDFs, notes that look good, links, tables of notes, the graph, recording and more.
 
-*A lecture note on iPad: typed notes, the slide they are about with the ink on it, and the maths.*
+![[Week 1 slides.pdf#page=2&height=380]]
+
+*A slide from the guide's own lecture course. It is the real PDF, not a picture of it: open it and write on it.*
 
 ## What will you keep in it?
 
 People use Graphite for very different things. Pick what sounds like you: each page has ideas, and a finished example in this guide to open and change.
 
-> [!multi-column]
-> > [!blank]
-> > 🎓 [[Ideas for students|Students]]  
-> > 🍳 [[Ideas for cooking and eating out|Cooking and eating out]]  
-> > 🧳 [[Ideas for travel|Travel]]  
-> > 💼 [[Ideas for work and paperwork|Work and paperwork]]
->
-> > [!blank]
-> > 🥐 [[Ideas for a small business|A small business]]  
-> > 💶 [[Ideas for your money|Your money]]  
-> > 🏠 [[Ideas for home and family|Home and family]]
->
-> > [!blank]
-> > 📚 [[Ideas for research and writing|Research and writing]]  
-> > 🧑‍🏫 [[Ideas for teaching|Teaching]]  
-> > 🎨 [[Ideas for hobbies and clubs|Hobbies and clubs]]
-
-**[[Ideas for you|All the ideas →]]**
+[[Ideas for students|Students]] · [[Ideas for cooking and eating out|Cooking and eating out]] · [[Ideas for travel|Travel]] · [[Ideas for work and paperwork|Work and paperwork]] · [[Ideas for a small business|A small business]] · [[Ideas for your money|Your money]] · [[Ideas for home and family|Home and family]] · [[Ideas for research and writing|Research and writing]] · [[Ideas for teaching|Teaching]] · [[Ideas for hobbies and clubs|Hobbies and clubs]] · **[[Ideas for you|All the ideas]]**
 
 ## Looking for one thing?
 
@@ -64,18 +41,9 @@ People use Graphite for very different things. Pick what sounds like you: each p
 
 ## Coming from another app?
 
-> [!multi-column]
-> > [!blank]
-> > ### ~={#D9730D}Goodnotes or Notability=~
-> > Your notebooks come over as PDFs you keep writing on. Start with [[What a vault is]], then [[Moving in from Goodnotes and Notability]].
->
-> > [!blank]
-> > ### ~={#337EA9}Notion=~
-> > Your pages come over with their covers, icons, columns and databases: [[Moving in from Notion]].
->
-> > [!blank]
-> > ### ~={#9065B0}Obsidian=~
-> > Your vault opens as it is. [[What Graphite opens]], [[What Graphite adds]], [[What differs]].
+- **Goodnotes or Notability:** your notebooks come over as PDFs you keep writing on. Start with [[What a vault is]], then [[Moving in from Goodnotes and Notability]].
+- **Notion:** your pages come over with their covers, icons, columns and databases: [[Moving in from Notion]].
+- **Obsidian:** your vault opens as it is. [[What Graphite opens]], [[What Graphite adds]], [[What differs]].
 
 ## What is in this guide
 
@@ -90,7 +58,6 @@ People use Graphite for very different things. Pick what sounds like you: each p
 | **[[Making it yours\|7 Making it yours]]** | Themes, features you turn on and off, keyboard shortcuts, the library and tabs |
 | **[[Your files and other apps\|8 Files and other apps]]** | Where your notes live, sharing, backups, and moving in from other apps |
 
-> [!info] Reading or writing
-> Graphite opens notes ready for writing. To read without changing anything by accident, use the **View** control at the top of the note: a book for **Reading**, a page with a pen for **Live Preview**, where you write, and `</>` for **Source**, the plain text. On the Mac, ⌘E switches between reading and writing. [[Lesson 3 - Making text look good]] explains the three.
+**Reading or writing.** Graphite opens notes ready for writing. To read without changing anything by accident, use the **View** control at the top of the note: a book for **Reading**, a page with a pen for **Live Preview**, where you write, and `</>` for **Source**, the plain text. On the Mac, ⌘E switches between reading and writing. [[Lesson 3 - Making text look good]] explains the three.
 
 The short how-to topics are in the app too: in Settings › General › **Guide** and on the welcome screen, and on the Mac in Help › **Graphite Guide**. Each topic has a button that opens the matching page here.

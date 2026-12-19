@@ -49,8 +49,7 @@ Press Return at the end of an item and the next one starts by itself. Tab moves 
 
 Tap (on the Mac, click) a box to tick it, while writing, while reading, and even inside an embedded note. With a keyboard, ⌘L ticks the task the cursor is on.
 
-> [!tip] Find every open task
-> Search for `task-todo:` to list every unticked task in the vault, or `task-todo: Lisbon` for the ones about the trip.
+**Find every open task.** Search for `task-todo:` to list every unticked task in the vault, or `task-todo: Lisbon` for the ones about the trip.
 
 ## Folding
 

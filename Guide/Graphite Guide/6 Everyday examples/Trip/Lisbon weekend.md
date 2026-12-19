@@ -56,5 +56,4 @@ timeline
 | Museums | 30 |
 | **Total** | **405** |
 
-> [!success] Back home
-> Cooked the [[Tomato soup]] the week after. Close enough.
+**Back home.** Cooked the [[Tomato soup]] the week after. Close enough.

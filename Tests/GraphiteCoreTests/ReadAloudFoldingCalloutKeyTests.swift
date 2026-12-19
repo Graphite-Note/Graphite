@@ -28,16 +28,16 @@ final class ReadAloudFoldingCalloutKeyTests: XCTestCase {
     func testWithoutAnEntryTheMarkerDecidesWhetherReadAloudSkipsTheBody() throws {
         let text = "> [!NOTE]-  Title \n> body\n\n> [!tip]+ Open\n> advice\n\n> [!quote] Plain\n> words\n"
         let source = text as NSString
-        let hidden = ReadAloudFolding.hiddenRanges(in: text, foldedKeys: [], calloutExpansion: [:])
+        let hidden = ReadAloudFolding.hiddenRanges(in: text, foldedKeys: [], calloutExpansion: [:], device: .ipad)
         XCTAssertEqual(hidden, [source.range(of: "> body\n")], "Only the body of the '-' callout is skipped.")
     }
 
     func testAnEntryUnderTheKeyOverridesTheMarker() throws {
         let text = "> [!NOTE]-  Title \n> body\n\n> [!tip]+ Open\n> advice\n"
         let source = text as NSString
-        let expanded = ReadAloudFolding.hiddenRanges(in: text, foldedKeys: [], calloutExpansion: ["note|Title": true])
+        let expanded = ReadAloudFolding.hiddenRanges(in: text, foldedKeys: [], calloutExpansion: ["note|Title": true], device: .ipad)
         XCTAssertEqual(expanded, [], "The person expanded the '-' callout, so Read Aloud reads its body.")
-        let collapsed = ReadAloudFolding.hiddenRanges(in: text, foldedKeys: [], calloutExpansion: ["note|Title": false, "tip|Open": false])
+        let collapsed = ReadAloudFolding.hiddenRanges(in: text, foldedKeys: [], calloutExpansion: ["note|Title": false, "tip|Open": false], device: .ipad)
         XCTAssertEqual(collapsed, [source.range(of: "> body\n"), source.range(of: "> advice\n")])
     }
 
@@ -45,7 +45,7 @@ final class ReadAloudFoldingCalloutKeyTests: XCTestCase {
         let text = "> [!NOTE]-  Title \n> body\n"
         let source = text as NSString
         for wrongKey in ["NOTE|Title", "note|Title ", "note|title", "note| Title", "Note|Title"] {
-            XCTAssertEqual(ReadAloudFolding.hiddenRanges(in: text, foldedKeys: [], calloutExpansion: [wrongKey: true]), [source.range(of: "> body\n")], wrongKey)
+            XCTAssertEqual(ReadAloudFolding.hiddenRanges(in: text, foldedKeys: [], calloutExpansion: [wrongKey: true], device: .ipad), [source.range(of: "> body\n")], wrongKey)
         }
     }
 }

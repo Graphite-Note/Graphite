@@ -35,8 +35,8 @@ final class CalloutFoldStoreTests: XCTestCase {
     func testTheStoresExpansionDrivesReadAloudsHiddenRanges() {
         let store = CalloutFoldStore()
         let text = "> [!NOTE]-  Title \n> body\n"
-        XCTAssertEqual(ReadAloudFolding.hiddenRanges(in: text, foldedKeys: [], calloutExpansion: store.expansion(for: "A.md")).count, 1)
+        XCTAssertEqual(ReadAloudFolding.hiddenRanges(in: text, foldedKeys: [], calloutExpansion: store.expansion(for: "A.md"), device: .ipad).count, 1)
         store.setExpanded(true, notePath: "A.md", key: ReadAloudFolding.calloutKey(type: "note", title: "Title"))
-        XCTAssertEqual(ReadAloudFolding.hiddenRanges(in: text, foldedKeys: [], calloutExpansion: store.expansion(for: "A.md")), [])
+        XCTAssertEqual(ReadAloudFolding.hiddenRanges(in: text, foldedKeys: [], calloutExpansion: store.expansion(for: "A.md"), device: .ipad), [])
     }
 }

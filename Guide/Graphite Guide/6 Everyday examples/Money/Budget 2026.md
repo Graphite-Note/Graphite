@@ -2,8 +2,7 @@
 
 > Where the money goes, month by month, without a spreadsheet.
 
-> [!tip] 💡 How it works
-> Each month is a note with a few numbers at the top: rent, food, transport, going out, and what was saved. The table below reads them and adds them up. Change a number in a month's note and the totals follow.
+**How it works.** Each month is a note with a few numbers at the top: rent, food, transport, going out, and what was saved. The table below reads them and adds them up. Change a number in a month's note and the totals follow.
 
 ## ~={#337EA9}Month by month=~
 

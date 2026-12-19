@@ -22,8 +22,7 @@ Graphite has no account and no sync service of its own. **Your vault syncs the w
 2. On each other device, choose **Open Folder as Vault** and pick the same folder.
 3. That is all. A note changed on the iPad appears on the Mac a few moments later.
 
-> [!tip] Already using Obsidian with iCloud?
-> Obsidian keeps its vaults in iCloud Drive › **Obsidian**. Open that folder's vault in Graphite with **Open Folder as Vault**, and both apps read and write the same files. See [[Using both apps]].
+**Already using Obsidian with iCloud?** Obsidian keeps its vaults in iCloud Drive › **Obsidian**. Open that folder's vault in Graphite with **Open Folder as Vault**, and both apps read and write the same files. See [[Using both apps]].
 
 > [!warning] If a note changes in two places at once
 > Two devices editing the same note while offline can both win. Graphite notices when that happens and shows both versions rather than overwriting one, so you can keep the right one.

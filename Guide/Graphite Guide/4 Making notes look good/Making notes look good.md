@@ -32,8 +32,7 @@ Every note in this part shows the Markdown in a grey box (**Copy this**), then w
 | [[Presenting and exporting]] | a note as slides, as a PDF, on paper, its pictures in Photos |
 | [[Building a dashboard]] | a page like Notion's, built step by step: cover, icon, columns, links with icons, colours, a base, folds |
 
-> [!tip] Three ways to see a note
-> **Live Preview** shows the formatting while you write, and reveals the characters only around the cursor. The **reading view** shows the finished note. **Source** shows the plain text. The **View** control at the top of every note has a button for each, on iPad, iPhone and the Mac: a book for Reading, a page with a pen for Live Preview and `</>` for Source (on the Mac, ⌘E also switches to Reading and back). Try all three on this note.
+**Three ways to see a note.** **Live Preview** shows the formatting while you write, and reveals the characters only around the cursor. The **reading view** shows the finished note. **Source** shows the plain text. The **View** control at the top of every note has a button for each, on iPad, iPhone and the Mac: a book for Reading, a page with a pen for Live Preview and `</>` for Source (on the Mac, ⌘E also switches to Reading and back). Try all three on this note.
 
 ![[iPad - Switching views.gif|460]]
 

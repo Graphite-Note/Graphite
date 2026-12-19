@@ -43,6 +43,6 @@ Links, **bold**, `code`, math such as $V = IR$, and small pictures:
 
 A wide table scrolls sideways rather than squeezing its columns.
 
-## On iPad, while writing
+## While writing
 
-![[iPad - Tables.jpg|420]]
+Switch this note to **Live Preview** and the tables above are edited in place: tap a cell and type, and Tab moves to the next cell.

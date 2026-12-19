@@ -5,8 +5,8 @@
  * Description: The reading-view and Live Preview rules Core decides: footnotes, heading links, callouts, embeds, block identifiers, reference links, raw HTML.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 19/12/2026
  */
 
 import XCTest
@@ -297,7 +297,7 @@ final class MarkdownBlockRuleTests: XCTestCase {
     func testOpeningOneOfSeveralEqualCalloutsHidesTheOthersOnly() {
         let text = "> [!question]- Answer\n> one\n\n> [!question]- Answer\n> two\n"
         let expansion = [ReadAloudFolding.calloutKey(type: "question", title: "Answer", occurrence: 1): true]
-        let hidden = ReadAloudFolding.hiddenRanges(in: text, foldedKeys: [], calloutExpansion: expansion)
+        let hidden = ReadAloudFolding.hiddenRanges(in: text, foldedKeys: [], calloutExpansion: expansion, device: .ipad)
         XCTAssertEqual(hidden.count, 1)
         XCTAssertTrue((text as NSString).substring(with: hidden[0]).contains("one"), "The first is still folded.")
         XCTAssertFalse((text as NSString).substring(with: hidden[0]).contains("two"), "The second was opened.")

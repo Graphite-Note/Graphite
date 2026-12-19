@@ -121,10 +121,6 @@ The same colours can be given on one line before the diagram, `%%{init: {"themeV
 
 Write each colour as `#` and its hex digits. Other theme variables, such as a chart's title colour, change nothing in Obsidian's diagrams, so they change nothing here either.
 
-![[iPad - Diagram colours.jpg|460]]
-
-*The pie chart above with its own colours, on iPad.*
-
 ## In a narrow column
 
 A diagram wider than the column it is in is laid out again to fit it, as Obsidian lays it out: a flowchart, a timeline, a state, class or entity relationship diagram turns to run down the page, a pie chart's legend moves under the pie, a mind map becomes an outline and a user journey a column of cards. It happens by itself, in one side of a split, on an iPad held upright and on a phone. A diagram that still does not fit scrolls sideways.
@@ -148,14 +144,5 @@ body {
 }
 ```
 
-![[iPad - Diagram colours from a snippet.jpg|460]]
-
-*The timeline and the first pie chart with the snippet turned on, on iPad.*
-
 See [[Themes and snippets]] for more on snippets.
 
-## On iPad and the Mac
-
-![[iPad - Diagrams.jpg|380]] ![[Mac - Diagrams.jpg|560]]
-
-*This note in the reading view: on iPad in the dark, on the Mac in the light.*

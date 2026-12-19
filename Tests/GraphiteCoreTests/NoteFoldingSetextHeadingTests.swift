@@ -35,7 +35,7 @@ final class NoteFoldingSetextHeadingTests: XCTestCase {
 
     func testReadAloudLeavesOutAFoldedSetextSection() {
         let text = "Title\n=====\nHidden text\nNext\n=====\nShown text\n"
-        let hiddenRanges = ReadAloudFolding.hiddenRanges(in: text, foldedKeys: ["h1|Title|0"], calloutExpansion: [:])
+        let hiddenRanges = ReadAloudFolding.hiddenRanges(in: text, foldedKeys: ["h1|Title|0"], calloutExpansion: [:], device: .ipad)
         XCTAssertEqual(hiddenRanges.map { range in (text as NSString).substring(with: range) }, ["\n=====\nHidden text"])
     }
 

@@ -5,8 +5,8 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.130
- * Date: 16/12/2026
+ * Version: 0.131
+ * Date: 19/12/2026
  */
 
 import SwiftUI
@@ -3428,11 +3428,13 @@ struct CalloutView<Body: View>: View {
     init(type: String, title: String, folding: CalloutFolding, root: URL, textSize: Double, navigate: @escaping (String, Bool) -> Void,
          scrollToHeading: ((String) -> Void)? = nil, sourceTokens: [ReadAloudSourceToken]? = nil,
          automaticallyExpandsForReading: Bool = false, foldKeyTitle: String? = nil, foldOccurrence: Int = 0, @ViewBuilder content: @escaping () -> Body) {
-        self.type = type; self.title = title; self.folding = folding; self.root = root; self.textSize = textSize; self.navigate = navigate
+        // A callout written for one device (`> [!iphone]-`) starts open on that device and folded on the others.
+        let startingFolding = CalloutFolding.starting(type: type, written: folding, on: SettingsDevice.current.calloutDevice)
+        self.type = type; self.title = title; self.folding = startingFolding; self.root = root; self.textSize = textSize; self.navigate = navigate
         self.scrollToHeading = scrollToHeading; self.content = content
         self.sourceTokens = sourceTokens
         self.automaticallyExpandsForReading = automaticallyExpandsForReading
-        _localIsExpanded = State(initialValue: folding != .collapsed)
+        _localIsExpanded = State(initialValue: startingFolding != .collapsed)
         self.foldKeyTitle = foldKeyTitle ?? title
         self.foldOccurrence = foldOccurrence
     }
@@ -3547,6 +3549,10 @@ struct CalloutAppearance {
         case "bug": (systemColor, systemImage) = (.systemRed, "ladybug")
         case "example": (systemColor, systemImage) = (.systemPurple, "list.bullet")
         case "quote", "cite": (systemColor, systemImage) = (.systemGray, "quote.opening")
+        // The steps for one device (`DeviceCallouts`).
+        case "iphone": (systemColor, systemImage) = (.systemGray, "iphone")
+        case "ipad": (systemColor, systemImage) = (.systemGray, "ipad")
+        case "mac": (systemColor, systemImage) = (.systemGray, "laptopcomputer")
         default: (systemColor, systemImage) = (.systemBlue, "pencil")
         }
         color = Color(systemColor)

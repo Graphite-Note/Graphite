@@ -5,32 +5,33 @@ tags:
 ---
 # Lesson 1: Finding your way around
 
-> [!info] In this lesson
-> **You will learn** the parts of Graphite's screen, how to open a note and how to go back.
-> **Time:** about 5 minutes. **You need:** this guide open in Graphite, nothing else.
+**You will learn** the parts of Graphite's screen, how to open a note and how to go back.
+
+**Time:** about 5 minutes. **You need:** this guide open in Graphite, nothing else.
 
 ## The parts of the screen
 
-![[iPad - The screen.jpg|600]]
+Graphite shows your **files** and the **note** you are reading. The steps for the device you are using are open below. Tap another device's name to see its steps.
 
-*Graphite on iPad: the files on the left, the open note on the right.*
-
-Graphite shows two things side by side: your **files** and the **note** you are reading.
-
-1. **The file list** shows every note, notebook and folder of the vault you have open. A *vault* is just the folder your notes live in. This guide is one.
-2. **New** (a square with a pen) makes a note, a notebook, a folder and more.
-3. **Search Notes** finds a word in every note.
-4. **The vault's name** and **Settings** (a gear) sit at the bottom of the file list.
-5. **The tabs** show the notes you have open, as in a web browser.
-6. **View** switches the note between reading and writing (the next lessons use it).
-7. **Inspector**, at the top right, opens a panel about the open note: its headings, and the notes that link to it.
-
-> [!example]- On iPhone
+> [!iphone]- iPhone
 > ![[iPhone - The file list.jpg|240]] ![[iPhone - A note.jpg|240]]
 >
 > The iPhone shows one screen at a time. The **file list** comes first, with **Settings** (the gear) at the top left and the vault's name as its title. Tap a note to open it: it covers the list. At the bottom of a note are **Links and Outline**, the **Find Note** pill, and **New Note** (the coloured circle). To go back to the file list, tap the **house** at the top left, or swipe in from the left edge of the screen.
 
-> [!example]- On the Mac
+> [!ipad]- iPad
+> ![[iPad - The screen.jpg|600]]
+>
+> *Graphite on iPad: the files on the left, the open note on the right.*
+>
+> 1. **The file list** shows every note, notebook and folder of the vault you have open. A *vault* is just the folder your notes live in. This guide is one.
+> 2. **New** (a square with a pen) makes a note, a notebook, a folder and more.
+> 3. **Search Notes** finds a word in every note.
+> 4. **The vault's name** and **Settings** (a gear) sit at the bottom of the file list.
+> 5. **The tabs** show the notes you have open, as in a web browser.
+> 6. **View** switches the note between reading and writing (the next lessons use it).
+> 7. **Inspector**, at the top right, opens a panel about the open note: its headings, and the notes that link to it.
+
+> [!mac]- Mac
 > The Mac's window looks like the iPad's: files on the left, the note on the right. **New Note** is in the toolbar at the top, **Search Notes** at the top right. Graphite's menus are in the menu bar at the top of the screen, as in every Mac app.
 
 ## Open a note
@@ -41,8 +42,14 @@ Tap a link in a note, like this one: [[Practice note]]. The note it names opens.
 
 ## Go back
 
-- **iPad and the Mac:** the **‹** arrow at the top of the note goes back to the note you were reading before, like a web browser's back button. **›** goes forward again.
-- **iPhone:** **‹** at the top left goes back to the note before. The **house** next to it goes to the file list.
+> [!iphone]- iPhone
+> **‹** at the top left goes back to the note before. The **house** next to it goes to the file list.
+
+> [!ipad]- iPad
+> The **‹** arrow at the top of the note goes back to the note you were reading before, like a web browser's back button. **›** goes forward again.
+
+> [!mac]- Mac
+> The **‹** arrow at the top of the note goes back to the note you were reading before, like a web browser's back button. **›** goes forward again.
 
 ## Hide the file list
 

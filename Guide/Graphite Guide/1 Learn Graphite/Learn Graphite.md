@@ -6,10 +6,11 @@ tags:
 
 > Eleven short lessons, from your first note to your own vault. No experience needed.
 
-Each lesson takes about five minutes. It says what you will learn, walks you through it step by step on iPad, iPhone and the Mac, and ends with a short **Try it** list you can tick off right in the note. Do them in order: each one builds on the one before.
+Each lesson takes about five minutes. It says what you will learn, walks you through it step by step, and ends with a short **Try it** list you can tick off right in the note. Do them in order: each one builds on the one before.
 
-> [!tip] 💡 Tick as you go
-> Tap the box in front of a lesson when you have done it. The tick is saved in this note, so you always know where you stopped.
+Where the steps differ by device, the ones for the device you are using are open and the others are folded: tap **iPad**, **iPhone** or **Mac** to see theirs.
+
+**Tick as you go.** Tap the box in front of a lesson when you have done it. The tick is saved in this note, so you always know where you stopped.
 
 ## ~={#337EA9}The basics=~
 
@@ -42,5 +43,4 @@ You know enough to use Graphite every day. From here:
 - [[Everything you can learn]] finds the page for one particular task.
 - [[Everyday examples]] shows how real collections of notes fit together: recipes, a course, a trip, a team's wiki.
 
-> [!question] Where do I practise?
-> The lessons use the [[Practice note]] in the *Practice* folder. Write anything there: it is yours to fill, change and delete.
+**Where do I practise?** The lessons use the [[Practice note]] in the *Practice* folder. Write anything there: it is yours to fill, change and delete.

@@ -22,8 +22,7 @@ Open the note's **•••** menu › **Read Aloud**:
 
 The PDF's **•••** menu › **Read Aloud** has **Read Document** (from where you stopped last time), **Read This Page**, **Read From This Page**, **Choose Page Range…** and **Read Section Pages…**, which reads a chapter from the PDF's outline.
 
-> [!tip] 💡 With Apple Pencil
-> The **Read Aloud Pen** in the Pencil palette starts reading at the word you tap, and stops at the next word you tap.
+**With Apple Pencil.** The **Read Aloud Pen** in the Pencil palette starts reading at the word you tap, and stops at the next word you tap.
 
 ## The player
 

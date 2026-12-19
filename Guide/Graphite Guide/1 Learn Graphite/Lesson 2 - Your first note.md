@@ -5,19 +5,24 @@ tags:
 ---
 # Lesson 2: Your first note
 
-> [!info] In this lesson
-> **You will learn** to make a note, write in it, and find it again.
-> **Time:** about 5 minutes. **You need:** to know the parts of the screen ([[Lesson 1 - Finding your way around|lesson 1]]).
+**You will learn** to make a note, write in it, and find it again.
+
+**Time:** about 5 minutes. **You need:** to know the parts of the screen ([[Lesson 1 - Finding your way around|lesson 1]]).
 
 ## Make a note
 
-![[iPad - The New menu.jpg|420]]
+> [!iphone]- iPhone
+> Tap **New Note**, the coloured circle at the bottom of the screen.
 
-*The New menu on iPad: Note and Notebook first, then everything else you can make.*
+> [!ipad]- iPad
+> Tap **New** (the square with a pen) at the top of the file list, then **Note**.
+>
+> ![[iPad - The New menu.jpg|420]]
+>
+> *The New menu: Note and Notebook first, then everything else you can make.*
 
-- **iPad:** tap **New** (the square with a pen) at the top of the file list, then **Note**.
-- **iPhone:** tap **New Note**, the coloured circle at the bottom of the screen.
-- **Mac:** click **New Note** in the toolbar, or press ⌘N.
+> [!mac]- Mac
+> Click **New Note** in the toolbar, or press ⌘N.
 
 The note opens at once, called *Untitled*, with its name selected.
 
@@ -25,15 +30,13 @@ The note opens at once, called *Untitled*, with its name selected.
 
 Type a name, such as *My first note*. On iPad and iPhone you type it in the note's title, at the top of the note. On the Mac you type it in the note's row of the file list. Press Return when you are done.
 
-> [!tip] 💡 You can rename it any time
-> [[Lesson 4 - Folders and files|Lesson 4]] shows how.
+**You can rename it any time.** [[Lesson 4 - Folders and files|Lesson 4]] shows how.
 
 ## Write
 
 Tap below the title and type. Write anything: a shopping list, an idea, a sentence about your day.
 
-> [!success] There is no Save button
-> Graphite saves every word as you type. Close the app, open it tomorrow: your note is there.
+**There is no Save button.** Graphite saves every word as you type. Close the app, open it tomorrow: your note is there.
 
 ## Find it again
 

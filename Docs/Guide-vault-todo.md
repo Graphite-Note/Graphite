@@ -2,7 +2,7 @@
 
 Created: 2026-11-16.
 
-Status: sections 1 to 3 and 6 to 8 built and ticked; section 5 written and checked 2026-11-23, its pack pin waiting for the commit on main; section 4 has a read-through in simulators and waits for a read on the physical devices; section 9 (a guide in two parts, the capabilities and lessons for beginners) opened 2026-12-18 (main 25c7e2d1, 87e47d93, ec9ba141, 4650d948, 751c4cd4, e929a078, and the commits of the gestures' pictures). Issues: [#190](https://github.com/Graphite-Note/Graphite/issues/190), [#191](https://github.com/Graphite-Note/Graphite/issues/191), [#192](https://github.com/Graphite-Note/Graphite/issues/192), [#193](https://github.com/Graphite-Note/Graphite/issues/193), [#224](https://github.com/Graphite-Note/Graphite/issues/224), [#288](https://github.com/Graphite-Note/Graphite/issues/288), [#289](https://github.com/Graphite-Note/Graphite/issues/289), [#290](https://github.com/Graphite-Note/Graphite/issues/290), [#441](https://github.com/Graphite-Note/Graphite/issues/441), one per section.
+Status: sections 1 to 3 and 6 to 8 built and ticked; section 5 written and checked 2026-11-23, its pack pin waiting for the commit on main; section 4 has a read-through in simulators and waits for a read on the physical devices; section 9 (a guide in two parts, the capabilities and lessons for beginners) built 2026-12-19; section 10 (the real thing instead of pictures, fewer callouts, device callouts) opened 2026-12-19. Section 9 was opened 2026-12-18 (main 25c7e2d1, 87e47d93, ec9ba141, 4650d948, 751c4cd4, e929a078, and the commits of the gestures' pictures). Issues: [#190](https://github.com/Graphite-Note/Graphite/issues/190), [#191](https://github.com/Graphite-Note/Graphite/issues/191), [#192](https://github.com/Graphite-Note/Graphite/issues/192), [#193](https://github.com/Graphite-Note/Graphite/issues/193), [#224](https://github.com/Graphite-Note/Graphite/issues/224), [#288](https://github.com/Graphite-Note/Graphite/issues/288), [#289](https://github.com/Graphite-Note/Graphite/issues/289), [#290](https://github.com/Graphite-Note/Graphite/issues/290), [#441](https://github.com/Graphite-Note/Graphite/issues/441), [#453](https://github.com/Graphite-Note/Graphite/issues/453), one per section.
 
 ## Request
 
@@ -219,3 +219,25 @@ Added 2026-12-19: "also the old photos or screenshots with the old graphite UI a
 
 - [x] Every picture of the app in `Attachments/Screenshots` taken again from the app as it is now: the iPad and iPhone pictures with `take-guide-screenshots.sh`, the animated ones with `record-guide-gestures.sh`, the Mac's with `GuideMacScreenshotsTests` (now the light ones too) and the hosted Mac tests that took the markup row and the section link, and the iPad's section link on a slide with a real drag; each looked at.
   Done 2026-12-19: all 47 pictures are new (32 on iPad with the 4 animated ones, 7 on iPhone, 8 on the Mac, 14 of them new to the guide), each looked at. A note's file preview drew a `[!multi-column]` callout as a box titled Multi-column, found in `iPad - A file's menu` and fixed before it was taken again (`FileRowContextMenu`).
+
+## 10. The real thing instead of pictures, fewer callouts, and each reader's own device first
+
+Issue: [#453](https://github.com/Graphite-Note/Graphite/issues/453)
+
+Requested 2026-12-19, after section 9 landed:
+
+- "too many >[!something] and you overused the multicolumn"
+- "Why do you take screenshots rather than than showing them what it can look like? Show them what it can look like, not take screenshot of what it can look like."
+- "rather than having on the iPhone, on the Mac, on the iPad versions of the guide vault, like you have to click on them. If you are on the iPhone, you should be able to [...] primarily see already loaded, and you don't have to click on like the iPhone version, and you can click to see the other iPad and Mac versions."
+
+Decisions (2026-12-19):
+
+- The guide is opened in Graphite, so a page shows a table, a formula, a diagram, a base, a PDF page or a drawing as the thing itself, which the reader can tap and change. A picture of the app stays only where a note cannot hold what it shows: Graphite's own buttons, menus, bars, the split view, the Mac's markup row, a canvas, and the four animated gestures.
+- Callouts stay where they are the point: the page that teaches them, the example dashboards made like Notion pages, real warnings, and answers folded until tapped. Ideas become plain headings, and tips and notes become paragraphs with a bold lead. Columns stay only on the dashboard lesson, the Notion page and the example dashboards.
+- Steps that differ by device are written as one callout per device, of type `iphone`, `ipad` or `mac`. Graphite starts the one for the device in hand open and the others folded to one line. Obsidian, which does not know the device, shows all three folded, as their `-` says. The rule is one function in Core (`CalloutFolding.starting(type:written:on:)`), used by the callout view of the reading view and Live Preview and by Read Aloud, so Read Aloud reads only the open steps.
+
+- [ ] Note content shown live instead of as pictures: the screenshots of notes, bases, slides, tables, formulas, diagrams and drawings removed and replaced by the real thing on the page; `take-guide-screenshots.sh` and `GuideMacScreenshotsTests` take only the pictures of Graphite's controls.
+- [ ] Fewer callouts and columns: ideas as headings, tips as paragraphs, columns only where a page is about columns.
+- [ ] Device callouts: `iphone`, `ipad` and `mac` callouts open on their device and folded on the others, in the reading view, Live Preview and Read Aloud, with icons of the device; the lessons' and reference pages' device steps written with them, and the callouts page teaching them.
+- [ ] Checked by eye in the iPhone and iPad simulators and on the Mac: the lessons open on the device's own steps, the live tables, bases, slides and diagrams draw.
+- [ ] The guide pack pinned to the commit on main with these notes.

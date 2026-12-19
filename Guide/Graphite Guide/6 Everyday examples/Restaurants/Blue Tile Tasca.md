@@ -16,5 +16,4 @@ A small room with blue tiles on every wall, eight tables, and a menu written on 
 
 **Order**: the roasted tomato soup (it became [[Tomato soup]]), grilled fish, and whatever the cake of the day is.
 
-> [!tip] Book ahead
-> It fills up by eight. Call in the afternoon.
+**Book ahead.** It fills up by eight. Call in the afternoon.

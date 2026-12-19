@@ -16,8 +16,14 @@ It is the **Slash Commands** feature, on by default (Settings › Core Plugins, 
 
 In Live Preview, every paragraph, heading, list item, table and picture is a block with a handle:
 
-- **Mac:** move the pointer to the left of a block: a ⋮⋮ handle appears.
-- **iPad and iPhone:** touch and hold the left margin beside the block with a finger.
+> [!iphone]- iPhone
+> Touch and hold the left margin beside the block with a finger.
+
+> [!ipad]- iPad
+> Touch and hold the left margin beside the block with a finger.
+
+> [!mac]- Mac
+> Move the pointer to the left of a block: a ⋮⋮ handle appears.
 
 **Drag** the handle to move the block. A heading takes its whole section with it. **Tap** the handle (on the Mac, click it) for its menu:
 

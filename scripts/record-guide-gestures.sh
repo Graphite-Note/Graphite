@@ -6,7 +6,7 @@
 #              simulator's screen is recorded, each gesture on its own, and made into a small looping GIF with no sound in the
 #              vault's Attachments/Screenshots folder.
 # Authors: Bahey Shalash
-# Version: 0.2
+# Version: 0.3
 # Date: 19/12/2026
 #
 # The simulator must be one of your own, and the hosted tests built for it with build-for-testing into the derived data
@@ -66,8 +66,9 @@ pictures=(
 for picture in "${pictures[@]}"; do
   IFS='|' read -r gesture name crop width colours rate <<< "$picture"
   gif="$output/$name.gif"
+  # The recording's first frame can come before the screen is drawn (seen blank in Switching views): it is left out.
   ffmpeg -loglevel error -y -an -i "$work/$gesture.mov" \
-    -vf "${crop}tpad=stop_mode=clone:stop_duration=1.5,fps=${rate},scale=${width}:-1:flags=lanczos,split[frames][again];[again]palettegen=max_colors=${colours}:stats_mode=diff[palette];[frames][palette]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" \
+    -vf "${crop}trim=start_frame=1,setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=1.5,fps=${rate},scale=${width}:-1:flags=lanczos,split[frames][again];[again]palettegen=max_colors=${colours}:stats_mode=diff[palette];[frames][palette]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" \
     -loop 0 "$gif"
   print "$gif: $(( $(stat -f %z "$gif") / 1024 )) KB"
 done
