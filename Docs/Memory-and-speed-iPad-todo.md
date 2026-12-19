@@ -2,7 +2,7 @@
 
 Created: 2026-12-18.
 
-Status: baseline measured 2026-12-18 (below); sections 1 to 4 done. One GitHub issue per finding, opened and closed once the fix is on main, label `memory-and-speed` and `ipad`.
+Status: baseline measured 2026-12-18 (below); sections 1 to 5 done. One GitHub issue per finding, opened and closed once the fix is on main, label `memory-and-speed` and `ipad`.
 
 ## Request
 
@@ -47,8 +47,8 @@ Issue: [#443](https://github.com/Graphite-Note/Graphite/issues/443) (closed)
 
 ### Left at the opening's peak
 
-- `FileRevision.read` (GraphiteCore) reads the file 1 MB at a time to hash it, and the chunks stay in the autorelease pool until the read returns: as much memory as the file, 97 MB for the lecture. Left to the GraphiteCore work.
-- PDFKit's own form detection, about 123 MB: every `PDFView` turns its document analysis on, and each page shown is analysed on PDFKit's queue by TextRecognition's form-detector model (CoreML through Espresso), unless PDFKit already did, the page is not a candidate for text recognition or it was made by Calendar. No public API turns it off; the private `setDocumentAnalysisEnabled:` would, at the cost of a private call (App Store review) and of PDFKit's fill-in fields on flat scanned forms; not done.
+- `FileRevision.read`: section 5.
+- PDFKit's own form detection, about 123 MB: every `PDFView` turns its document analysis on, and each page shown is analysed on PDFKit's queue by TextRecognition's form-detector model (CoreML through Espresso), unless PDFKit already did, the page is not a candidate for text recognition or it was made by Calendar. No public API turns it off. Decided 2026-12-19 for every platform: off for PDFs with a text layer, on for scanned ones, with a switch in Settings to turn it back on (`PDFViewDocumentAnalysis`); built for the Mac in 56bfc23a (`MacPDFPageAnalysis`), not yet for the iPad and the iPhone.
 - Making each shown page's canvas (`PDFPageCanvasView`, 24.6 MB) and `PDFShownDocument` (11 MB).
 
 ## 3. A PDF view built again by the health monitor opened at the first page
@@ -59,4 +59,10 @@ Issue: [#444](https://github.com/Graphite-Note/Graphite/issues/444) (closed)
 
 ## 4. A PDF opened again in its tab builds a new view
 
+Issue: [#446](https://github.com/Graphite-Note/Graphite/issues/446) (closed)
+
 - [x] Done 2026-12-19: `PDFTabSwitchHostedTests.testAPDFOpenedAgainInItsTabIsNotReadAgain` failed on main (iPad Pro 13-inch (M5) simulator, iOS 27.2, 2026-12-18): another file opened in a PDF's tab, then the PDF again, reused the session but built a new view, so its pages were laid out and drawn and its ink decoded again. A tab's side has one `PDFSessionViewer` for every file it shows; the other file's view is made before the PDF's view goes, and `makeCoordinator` and `makeUIView` make it the viewer's view, so `GraphitePDFView.dismantleUIView` took the PDF's view for an older view of the same PDF and detached it instead of keeping it. A view whose side now shows another file is the PDF's newest there and is kept (`HiddenPDFViews`, at most one, as before); only a side still showing the PDF keeps the view's place. The PDF opened again shows its kept view, with no page drawn or ink decoded again; that view is the one hidden PDF view the window already allowed for. Tests: the four of `PDFTabSwitchHostedTests` pass, with `PDFInkSafetyTests`, `PDFLinkFollowingTests`, `PDFUndoAcrossTabsHostedTests`, `PDFCanvasShownAgainTests` and `PDFGestureWinsTests` (simulator, 2026-12-19).
+
+## 5. Reading a file's revision holds the whole file
+
+- [x] Done 2026-12-19: `FileRevision.read` (GraphiteCore) hashes a file a megabyte at a time; `FileHandle.read(upToCount:)` returns each part autoreleased, and the parts stayed until the caller's autorelease pool drained, after the read returned: as much memory as the file. `malloc_history -highWaterMark` named it at the opening of the 330-page lecture: 93 allocations, 96.7 MB. Each part is now let go in an autorelease pool of its own. All 8 callers read through this one function: opening a PDF, saving a PDF and checking it changed on disk, the whole-or-nothing writer's staging and replacement checks, a community plugin's write, large files of the vault and unsaved drafts. Tests: `FileRevisionReadTests` (3: a file of several parts and files of one part and of no bytes have the revision of their bytes; reading a 48 MB file inside an undrained pool leaves memory in use under 4 MB larger). The same measurement outside Graphite: 48 MB held after the read before, 0 MB after. In the Release app on the simulator (2026-12-19), the high water mark at the lecture's opening holds no part of the read (237.9 MB live in all, 392.3 MB before sections 1 and 5); the footprint sampled every 0.3 s while the lecture opens peaks at 266 MB, 495 MB before sections 1 to 5. The PDF page analysis left at that peak stays on the iPad and the iPhone: the Mac's change (`MacPDFPageAnalysis`) covers the Mac only.

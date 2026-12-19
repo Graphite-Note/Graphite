@@ -27,6 +27,7 @@ Last updated: 2026-12-19.
 - **Opening a PDF reads its pages for form fields only when the file may hold one**, and a long file 16 pages at a time (section 2). `PDFFormFieldPagesTests` (5). Opening peak in the simulator: 330-page lecture 420 MB → 218 MB, 150-page textbook 249 MB → 213 MB.
 - **A PDF view built again by the health monitor opens at the page it showed**, not at the first page (section 3). Hosted test `PDFTabSwitchHostedTests.testAPDFViewBuiltAgainComesBackAtItsPage`.
 - **A PDF opened again in its tab comes back with its kept view** instead of a new one: no page drawn or ink decoded again (section 4). Hosted test `PDFTabSwitchHostedTests.testAPDFOpenedAgainInItsTabIsNotReadAgain`, failing on main until 2026-12-19.
+- **Reading a file's revision keeps at most one megabyte of it** instead of the whole file until the caller's autorelease pool drains (section 5), for all 8 callers of `FileRevision.read`. `FileRevisionReadTests` (3: the revision of a file of several parts, of one part and of no bytes; a 48 MB file read inside an undrained pool leaves memory in use under 4 MB larger). In the simulator, the high water mark at the 330-page lecture's opening holds no part of the read (96.7 MB before).
 
 ## Save All Images to Photos keeps each picture's date and place: 2026-12-18
 

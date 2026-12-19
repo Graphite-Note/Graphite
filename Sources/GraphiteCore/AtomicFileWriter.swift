@@ -7,8 +7,8 @@
  *              and every new name written in Unicode's composed form (NFC).
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 14/12/2026
+ * Version: 0.10
+ * Date: 19/12/2026
  */
 
 import Foundation
@@ -20,14 +20,22 @@ public struct FileRevision: Codable, Equatable, Sendable {
     public static func of(_ data: Data) -> Self {
         Self(digest: SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(), size: UInt64(data.count))
     }
+    /// The revision of the file at `url`, read a megabyte at a time. Each part read is autoreleased, so each is let go
+    /// in a pool of its own: left to the caller's pool, they all stayed until the read returned, as much memory as the
+    /// file (97 MB more while a 97 MB PDF opened, Docs/Memory-and-speed-iPad-todo.md section 5).
     public static func read(_ url: URL) throws -> Self {
         let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
+        defer { try? handle.close() } // Closing a file only read loses nothing.
         var hash = SHA256()
         var size: UInt64 = 0
-        while let bytes = try handle.read(upToCount: 1_048_576), !bytes.isEmpty {
-            hash.update(data: bytes)
-            size += UInt64(bytes.count)
+        while true {
+            let partSize = try autoreleasepool { () throws -> Int in
+                guard let bytes = try handle.read(upToCount: 1_048_576), !bytes.isEmpty else { return 0 }
+                hash.update(data: bytes)
+                return bytes.count
+            }
+            guard partSize > 0 else { break }
+            size += UInt64(partSize)
         }
         return Self(digest: hash.finalize().map { String(format: "%02x", $0) }.joined(), size: size)
     }
