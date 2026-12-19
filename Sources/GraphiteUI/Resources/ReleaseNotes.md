@@ -5,6 +5,8 @@
 ### 2026-12-19 16:05
 
 - Changed: A community plugin's block says the plugin is starting while it starts, and opening a note that uses one of these plugins starts them right away, in any view.
+- Fixed [iPad, iPhone]: Scrolling a densely handwritten PDF no longer stops for a moment as you move through its pages.
+- Fixed [iPad]: PDFs annotated in other apps, such as Markup, use far less memory, however many strokes a page has.
 
 ### 2026-12-19 12:52
 
