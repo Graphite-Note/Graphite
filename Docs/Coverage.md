@@ -4,6 +4,16 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-19.
 
+## The Guide's links to its parts, a plugin alert after leaving a vault, and empty guide folders: 2026-12-19
+
+[Guide-vault-todo.md](Guide-vault-todo.md) section 10 ([#452](https://github.com/Graphite-Note/Graphite/issues/452)), found on the owner's iPad.
+
+- **Built:** a heading link finds a heading written in a colour (`## ~={#D9730D}Write by hand=~`): `NotePreviewDocument.headingLinkKey` drops the colour's marker (`TextColorMarkup.openingMarkersAsSpaces`), for Live Preview, the reading view and section embeds alike. A failure of the plugin runtime's start is shown only while that runtime still runs (`CommunityPluginHost.startRuntime`): leaving a large vault while its plugins started showed WebKit's InvalidAccessError over the next vault. `GuideVaultCopyUpdate` removes the guide's folders the current pack no longer has once they are empty, also those an earlier update left.
+- **Automated tests, passing on macOS:** `MarkdownBlockRuleTests.testALinkFindsAHeadingWrittenInAColour`, `GuideVaultTests.testEveryLinkToAHeadingFindsTheHeading` (26 heading links), `CommunityPluginHostRuntimeTests.testLeavingAVaultWhileItsPluginsStartShowsNoError`, `GuideVaultCopyUpdateTests` (8); each new test but the last folder one failed with the code before the fix. With them, the heading, colour, section link, Guide vault and plugin runtime classes (182 tests).
+- **Checked by hand (an iPad Pro 11-inch (M5) simulator of its own, iOS 27.2):** the guide downloaded by Try the Guide Vault, whose row keeps its place with *N of 259 files* under it; two links of the tour's list followed in Live Preview and in the reading view.
+- **Checked:** every `scripts/check-*.py` (`check-add-on-packs.py` prints the same on main's files outside git), `size-report.py`, the iOS simulator build.
+- **Not established:** a device; the full Mac package suite (not run: it includes classes that play sound); the copy update on a copy made from an earlier pack in a simulator.
+
 ## A graph of 100,000 notes drawn from one picture: 2026-12-19
 
 [Graph-view-todo.md](Graph-view-todo.md), section 6 ([#276](https://github.com/Graphite-Note/Graphite/issues/276)). From 10,000 nodes the graph's links, arrows and nodes are painted away from the main thread into one picture of the view and a 96-point margin (`GraphPicturePainter`, `GraphPictureMaker`); each frame draws it, moved and scaled to the view, with the open note, the focused node and its links, and the names over it. Its memory is the view's pixels whatever the number of nodes, about 23 MB on an iPad Pro 11-inch.

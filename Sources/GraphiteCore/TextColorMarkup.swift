@@ -1,3 +1,14 @@
+/**
+ * File: TextColorMarkup.swift
+ * ---------------------------
+ * Layer: Core
+ * Description: Reads and removes text colour written with the Colors plugin's syntax, `~={#e93147}text=~`.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 19/12/2026
+ */
+
 import Foundation
 
 /// A colored section written with the Colors plugin syntax: `~={#e93147}text=~`.
@@ -87,6 +98,13 @@ public enum TextColorMarkup {
         let contentStart = NSMaxRange(openSection.openingRange)
         sections.append(TextColorSection(openingMarkerRange: openSection.openingRange, closingMarkerRange: closingRange,
                                          contentRange: NSRange(location: contentStart, length: max(0, end - contentStart)), hexColor: hexColor, depth: depth))
+    }
+
+    /// `text` with each `~={token}` turned into a space, which heading links compare without (the colour's hex is no
+    /// part of a heading's name).
+    public static func openingMarkersAsSpaces(in text: String) -> String {
+        guard text.contains("~={") else { return text }
+        return openingMarkerPattern.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length), withTemplate: " ")
     }
 
     // MARK: Removing color

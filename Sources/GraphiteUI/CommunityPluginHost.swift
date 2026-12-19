@@ -6,8 +6,8 @@
  *              Graphite.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.38
- * Date: 07/11/2026
+ * Version: 0.39
+ * Date: 19/12/2026
  */
 
 import Foundation
@@ -517,7 +517,7 @@ final class CommunityPluginHost {
             await stopRuntime()
             return
         }
-        await startRuntime(in: workspace)
+        await startRuntime(in: workspace, webView: pluginWebView)
         for plugin in enabledPlugins {
             guard webView === pluginWebView else { return }
             await load(plugin, isEnabledByPerson: false)
@@ -573,7 +573,10 @@ final class CommunityPluginHost {
         return secrets
     }
 
-    private func startRuntime(in workspace: WorkspaceModel) async {
+    /// Sends the vault to `startedWebView`'s runtime. A failure is shown only while that runtime still runs: leaving
+    /// the vault during a long start (a vault of 40,000 files) removes the page's message handler, and the start then
+    /// fails with WebKit's InvalidAccessError, which is no failure of the vault the window now shows.
+    private func startRuntime(in workspace: WorkspaceModel, webView startedWebView: WKWebView) async {
         guard let vaultIdentifier = workspace.currentVaultIdentifier else { return }
         let vault: [String: Any] = [
             "name": workspace.title,
@@ -599,7 +602,10 @@ final class CommunityPluginHost {
                 "recentFiles": workspace.recentFiles.paths.prefix(50).map(\.rawValue),
                 "styles": styles,
             ])
-        } catch { workspace.errorMessage = "Graphite could not start community plugins. " + error.localizedDescription }
+        } catch {
+            guard webView === startedWebView, runtimePhase == .running else { return }
+            workspace.errorMessage = "Graphite could not start community plugins. " + error.localizedDescription
+        }
     }
 
     /// `.obsidian/app.json` as a JSON object, for `vault.getConfig`.

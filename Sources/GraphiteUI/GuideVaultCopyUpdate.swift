@@ -5,8 +5,8 @@
  * Description: Brings the reader's copy of the Graphite Guide vault up to a newer pack without losing what they wrote.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/11/2026
+ * Version: 0.2
+ * Date: 19/12/2026
  */
 
 import Foundation
@@ -19,7 +19,9 @@ import GraphiteApple
 /// section 7).
 ///
 /// - A file new in the pack is added. A file the reader deleted from the copy is not brought back.
-/// - An unchanged file the pack changed is replaced; an unchanged file the pack no longer has is removed.
+/// - An unchanged file the pack changed is replaced; an unchanged file the pack no longer has is removed, and so is a
+///   folder of an earlier pack that is empty, also one an update before 2026-12-19 left (the guide of that day moved
+///   `1 New to files` into `8 Files and other apps`, and the update kept the folder).
 /// - A note the reader changed is kept, and the pack's version is written beside it ("Name (Guide update).md").
 /// - The reader's own files, and settings in `.obsidian` the reader changed, are left as they are.
 struct GuideVaultCopyUpdate {
@@ -81,7 +83,23 @@ struct GuideVaultCopyUpdate {
             try fileManager.removeItem(at: location)
             changes[earlier.name] = .removed
         }
+        let currentFolders = Set(files.map { file in (file.name as NSString).deletingLastPathComponent })
+        let droppedFolders = Set(earlierFiles.map { file in (file.name as NSString).deletingLastPathComponent }).subtracting(currentFolders)
+        for folder in droppedFolders.sorted() { removeEmptyFolders(from: copyFolder.appendingPathComponent(folder, isDirectory: true)) }
         return changes
+    }
+
+    /// Removes `start` when it holds nothing, then each folder above it left empty, up to the copy itself. A folder with
+    /// anything in it, the reader's own notes or a hidden file, stays.
+    private func removeEmptyFolders(from start: URL) {
+        let fileManager = FileManager.default
+        let copyPath = copyFolder.standardizedFileURL.path
+        var folder = start.standardizedFileURL
+        // A folder that cannot be listed or removed stays, as an empty folder in the sidebar at worst.
+        while folder.path.hasPrefix(copyPath + "/"), (try? fileManager.contentsOfDirectory(atPath: folder.path))?.isEmpty == true { // see above
+            guard (try? fileManager.removeItem(at: folder)) != nil else { return } // see above
+            folder = folder.deletingLastPathComponent()
+        }
     }
 
     /// Copies the pack's file over `destination` in one step: written beside it first, then swapped in.
