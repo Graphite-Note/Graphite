@@ -6,8 +6,8 @@
  *              puts its layer over the table.
  *
  * Authors: Bahey Shalash
- * Version: 0.13
- * Date: 03/12/2026
+ * Version: 0.14
+ * Date: 19/12/2026
  */
 
 import SwiftUI
@@ -76,6 +76,9 @@ final class LivePreviewTableEditor {
     private static let commitDelay: Duration = .milliseconds(400)
 
     private(set) var editingCell: TableCellPosition?
+    /// The table's column alignments, which the edited cell's field follows (`editingCellAlignment`); set by
+    /// `followColumnAlignments` only.
+    var columnAlignments: [MarkdownTable.ColumnAlignment] = []
     /// Whether the pointer, or an Apple Pencil held over the screen, is over the table: its "+" strips show then.
     var isPointerOverTable = false
     /// The cell under the pointer, whose row and column show their grips.
@@ -138,6 +141,7 @@ final class LivePreviewTableEditor {
             tableSource = source
             table = MarkdownTable.parse(source)
             reloadDraftIfTheCellChangedElsewhere()
+            followColumnAlignments()
         }
         self.textSize = textSize
         self.sourceEditing = sourceEditing

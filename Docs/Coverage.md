@@ -4036,6 +4036,15 @@ Issues #431 and #432 (one report filed twice, from build 20261021.1202): "Regula
 - **Checked:** by finger in an iPhone 17 Pro and an iPad simulator (iOS 27.2) with the Guide vault: the six iPhone steps and the iPad's four with Next, Done and the close button ending the tour, the tour not shown again after a relaunch, Settings' button closing Settings and starting the tour on the note; holding Source, Reading, New Note and the keyboard bar's Format showing the bubble and changing nothing, a tap still switching the view; the bubble in light and dark.
 - **Not checked:** the Mac (its tour is off until its popovers in the window's toolbar are looked at; the tooltips are on), a real device, and a hosted test of the press (synthesized touches do not reach SwiftUI buttons).
 
+## Obsidian's table editor checked again on the iPad simulator: 2026-12-19
+
+`Docs/Table-editing-todo.md` section 8 (issue #272). Sections 1, 2, 4, 5 and 6 were checked on an iPad simulator (iPad Pro 13-inch (M5), iOS 27.2) with a made-up note of tables, taps, long presses, drags and keys sent from a scratch XCUITest bundle; this stands for the physical iPad, as ruled on 2026-12-18.
+
+- **Fixed:** a table's grip held about a quarter second before it moved did nothing, as the block's long-press menu took the touch (`TableGripTouchArea`, `TouchBlockHandles`); the edited cell's text sat at the left of a right- or centre-aligned column (`TableCellTextField.alignment`, `LivePreviewTableEditor.editingCellAlignment`).
+- **Automated tests:** hosted on the iPad simulator `LivePreviewTableGripHoldHostedTests` (new, 3), `LivePreviewTableStripsHostedTests`, `LivePreviewTableCommandsHostedTests`, `LivePreviewCalloutTableHostedTests`; on the Mac `TableCellFieldAlignmentTests` (new, 3) and the table classes.
+- **Checked by hand (iPad simulator):** every item of sections 1, 2, 4, 5 and 6 named in the todo's Done line, and both fixes in the app.
+- **Not established:** Apple Pencil hover over a table (no route sends a Pencil's hover in the simulator: XCUITest's `hover()` showed nothing and injected stylus HID events never arrived), Backspace and ⌘ keys on a cell selection from the XCUITest bundle (checked on 2026-11-18), and a physical iPad.
+
 ## Implemented and checked by hand in the iPad simulator
 
 Checked on 2026-09-23 with a copy of a real course vault (653 files) on an iPad Pro 13-inch (M5) simulator:
