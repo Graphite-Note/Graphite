@@ -21,7 +21,8 @@ Request of 2026-12-19: short videos for the Graphite Guide, each showing one sma
 - Not chosen: YouTube (ads can be shown on any video, viewers are tracked, other videos are suggested at the end, Graphite's card leaves the app), Git LFS (10 GiB of storage and of downloads a month, not served by Pages), release assets (sent as downloads, streaming untested), Cloudflare Stream and Bunny Stream (paid accounts for clips this small), HLS (adaptive streaming is more than clips under a minute need).
 - Decided 2026-12-19: silent videos, with no voice and no sound track. The lesson's text beside the video gives the same steps, so a reader without a connection, or with VoiceOver, misses nothing, and nothing needs translating or re-recording per language. Nothing plays sound on the development Mac while recording or checking.
 - Decided 2026-12-19: the light appearance only, one clip per topic and device.
-- Open: the player of the first version (section 3). The default, until decided otherwise: one small page per topic on GitHub Pages, shown in the lesson with `<iframe>`, which picks the reader's device and offers the other two. It needs no change to Graphite and works in Obsidian. The alternative, Graphite's own player for `<video src="https://…">`, is decided once the first clips exist.
+- Decided 2026-12-19, with the guide's lessons ([Docs/Guide-vault-todo.md](Guide-vault-todo.md) section 10): each lesson's device steps are callouts of type `iphone`, `ipad` and `mac`, in that order, and Graphite opens the one for the device in hand and folds the others. Each clip goes inside its own device's callout, so the guide itself chooses the device, and no page has to guess it.
+- Open: how a callout shows its clip, decided once the first clips exist. The default: `<iframe>` with the clip's own small page on GitHub Pages, which Graphite and Obsidian already show. The alternative: Graphite's own player for `<video src="https://…">`.
 - Clips: MP4, H.264, `faststart`, no audio track, 30 frames a second, at most about 60 seconds and 2 MB each. Phone clips about 720 pixels wide, iPad and Mac clips about 1280. A poster picture (JPEG) per clip.
 
 ## 1. The videos' home on GitHub Pages
@@ -29,7 +30,7 @@ Request of 2026-12-19: short videos for the Graphite Guide, each showing one sma
 Issue: [#454](https://github.com/Graphite-Note/Graphite/issues/454)
 
 - [ ] `Graphite-Note/GuideVideos`: a public repository with a README (what the clips are, how they are made, the licence of the recordings) and GitHub Pages turned on.
-- [ ] Layout: `<topic>/<device>.mp4` and `<topic>/<device>.jpg` (device `ipad`, `iphone` or `mac`), `<topic>/index.html` (the topic's page, section 3) and `videos.json` (every clip with its topic, device, length, size, and the Graphite commit it was recorded on).
+- [ ] Layout: `<topic>/<device>.mp4`, `<topic>/<device>.jpg` (its poster) and `<topic>/<device>.html` (the clip's page, section 3), device `ipad`, `iphone` or `mac`, and `videos.json` (every clip with its topic, device, length, size, and the Graphite commit it was recorded on).
 - [ ] Checked: a clip plays from its Pages address in Graphite's web frame on the iPad and iPhone simulators and on the Mac, starts before it has fully downloaded (range requests), and the total stays far below Pages' limits.
 - [ ] The repository's history stays small: the published branch holds only the current clips (replaced, not added to, when clips are recorded again).
 
@@ -47,11 +48,12 @@ Issue: [#455](https://github.com/Graphite-Note/Graphite/issues/455)
 
 Issue: [#456](https://github.com/Graphite-Note/Graphite/issues/456)
 
-- [ ] Decide the player once the first clips exist: the topic page in an `<iframe>` (the default above), or Graphite's own player for `<video src="https://…">` choosing the device itself.
-- [ ] The topic page (`<topic>/index.html`): plays the reader's device's clip, iPad told apart from the Mac by its touch screen (`navigator.maxTouchPoints`), iPhone by its width, with iPad, iPhone and Mac buttons to switch, a poster before playing, no script or request to any other site.
-- [ ] In each lesson, the video right under the title, with one line saying how long it is and that the steps follow below. The lesson's text stays complete without it.
+- [ ] Decide how a callout shows its clip once the first clips exist: the clip's page in an `<iframe>` (the default above), or Graphite's own player for `<video src="https://…">`.
+- [ ] The clip's page (`<topic>/<device>.html`): the clip with the system's controls and its poster, fitted to the frame, no script or request to any other site.
+- [ ] In each lesson, each clip first in its device's callout (`iphone`, `ipad`, `mac`), with one line giving its length and saying the steps follow. The welcome video in the same three callouts in `Start here` and `Learn Graphite`. The lesson's text stays complete without it.
+- [ ] A frame in a folded callout loads nothing until the callout is opened, so a lesson starts no web view and downloads no clip for the two other devices (checked on the iPad and iPhone simulators and on the Mac).
 - [ ] Offline: the frame's "You're offline" and the lesson's text, checked in a simulator with the network off.
-- [ ] Obsidian shows the same lessons with the video (checked in Obsidian on the Mac).
+- [ ] Obsidian shows the same lessons with the clips, the device callouts drawn as its plain callouts (checked in Obsidian on the Mac).
 - [ ] The guide pack pinned again with the lessons' embeds (`scripts/make-guide-vault.py --pack-revision`), together with the guide's own pins, and `GuideVaultTests` passing.
 
 ## 4. The first videos, one per lesson
@@ -79,5 +81,5 @@ Issue: [#458](https://github.com/Graphite-Note/Graphite/issues/458)
 
 - [ ] One command records every clip again from the current main, compares each with the published one frame by frame, and lists those that changed. Only changed clips are published again, under the same names, so every copy of the guide shows the newest.
 - [ ] `videos.json` names the commit each clip was recorded on. A check lists the clips recorded before the last change to the files their scene touches, as candidates for recording again.
-- [ ] A check that every video address in the guide vault names a clip and a topic page that exist in `GuideVideos` (part of `scripts/check-add-on-packs.py` or a script of its own).
+- [ ] A check that every video address in the guide vault names a clip and a clip's page that exist in `GuideVideos` (part of `scripts/check-add-on-packs.py` or a script of its own).
 - [ ] Recording again is part of re-pinning the guide pack whenever a lesson's screens changed.
