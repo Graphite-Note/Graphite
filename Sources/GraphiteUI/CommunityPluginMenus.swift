@@ -1,3 +1,14 @@
+/**
+ * File: CommunityPluginMenus.swift
+ * --------------------------------
+ * Layer: UI
+ * Description: Plugins' items in Graphite's file and editor menus, and the menus plugins show.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 19/12/2026
+ */
+
 import SwiftUI
 import GraphiteCore
 #if canImport(UIKit)
@@ -20,6 +31,15 @@ final class CommunityPluginMenuItemAction: NSObject {
 extension CommunityPluginHost {
     /// How long Graphite waits for plugins to fill a menu before showing it without them.
     static let menuTimeout: Duration = .seconds(2)
+
+    /// A menu's items as the runtime sends them; an item without a position is left out.
+    static func menuItems(_ items: [[String: Any]]) -> [CommunityPluginMenuRequest.Item] {
+        items.compactMap { item -> CommunityPluginMenuRequest.Item? in
+            guard let position = item["position"] as? Int else { return nil }
+            return CommunityPluginMenuRequest.Item(id: position, title: item["title"] as? String ?? "", isDisabled: item["isDisabled"] as? Bool == true,
+                                                   isWarning: item["isWarning"] as? Bool == true, isChecked: item["isChecked"] as? Bool == true)
+        }
+    }
 
     /// A menu's items, kept in the runtime until one is chosen or the menu is dismissed.
     struct PluginMenu {

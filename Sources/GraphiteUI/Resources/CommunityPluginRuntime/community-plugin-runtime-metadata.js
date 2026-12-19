@@ -6,8 +6,8 @@
  *              plugin that needs it.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 26/11/2026
+ * Version: 0.10
+ * Date: 19/12/2026
  */
 
 // Obsidian's `MetadataCache` for plugins: the headings, links, embeds, tags, sections,
@@ -457,6 +457,7 @@
         /// Plugins that wait for `resolved` want every note read, so asking for it starts the
         /// pass over the vault.
         on(eventName, callback, context) {
+            runtime.notePluginActivity('listens:metadataCache:' + eventName);
             if (eventName === 'resolved' || eventName === 'resolve') this.requestWholeVaultRead();
             return super.on(eventName, callback, context);
         }

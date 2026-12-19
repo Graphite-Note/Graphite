@@ -5,8 +5,8 @@
  * Description: Settings > Community Plugins: turning plugins on for the vault, installing, browsing and removing them.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.10
- * Date: 04/12/2026
+ * Version: 0.11
+ * Date: 19/12/2026
  */
 
 import SwiftUI
@@ -215,7 +215,10 @@ private struct InstalledCommunityPluginRow: View {
 
     private var statusText: String? {
         switch state {
-        case .notStarted: host.enabledList.isEnabled(plugin.id) ? "Starts when community plugins run." : nil
+        case .notStarted:
+            if !host.enabledList.isEnabled(plugin.id) { nil }
+            else if host.isWaitingForFirstUse { "Starts when first used." }
+            else { "Starts when community plugins run." }
         case .loading: "Starting…"
         case .loaded: "Running"
         case .notLoadable(let reason): plugin.compatibility.blockers.contains(.desktopOnly) ? nil : reason

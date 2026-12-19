@@ -6,8 +6,8 @@
  *              several show at once, with the leaves kept while embeds are scrolled away.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 19/12/2026
  */
 
 import SwiftUI
@@ -322,8 +322,10 @@ struct CommunityPluginBasesViewRegistration: Decodable, Equatable {
     /// A Lucide name, as Obsidian gives it.
     let icon: String
     let options: [Option]
+    /// The plugin that registered the view, which its start record keeps.
+    let pluginIdentifier: String?
 
-    private enum CodingKeys: String, CodingKey { case viewType, name, icon, options }
+    private enum CodingKeys: String, CodingKey { case viewType, name, icon, options, pluginIdentifier }
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -331,6 +333,7 @@ struct CommunityPluginBasesViewRegistration: Decodable, Equatable {
         name = try container.decodeIfPresent(String.self, forKey: .name) ?? viewType
         icon = try container.decodeIfPresent(String.self, forKey: .icon) ?? ""
         options = try container.decodeIfPresent([Option].self, forKey: .options) ?? []
+        pluginIdentifier = try container.decodeIfPresent(String.self, forKey: .pluginIdentifier)
     }
 
     var systemImage: String { CommunityPluginViewSymbol.systemImage(forIcon: icon) }
@@ -427,6 +430,11 @@ extension CommunityPluginHost {
     /// Whether plugins are still on their way, so a view type none has registered yet may
     /// still be one a plugin draws.
     func viewTypeMayStillArrive(_ viewType: String) -> Bool {
-        pluginBasesViews[viewType] == nil && isStartingPlugins
+        guard pluginBasesViews[viewType] == nil else { return false }
+        if waitingPluginOffersBasesView(viewType) {
+            startForFirstUseSoon()
+            return true
+        }
+        return isStartingPlugins
     }
 }

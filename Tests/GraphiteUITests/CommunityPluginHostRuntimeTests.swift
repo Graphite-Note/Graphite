@@ -1,3 +1,13 @@
+/**
+ * File: CommunityPluginHostRuntimeTests.swift
+ * -------------------------------------------
+ * Layer: Tests
+ * Description: The plugin host's runtime stopping, starting and reloading, with views and loading kept through it.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 19/12/2026
+ */
 import XCTest
 import GraphiteCore
 @testable import GraphiteUI
@@ -149,6 +159,8 @@ final class CommunityPluginHostRuntimeTests: XCTestCase {
         let turningOff = Task { @MainActor in await host.setTurnedOnForVault(false) }
         await Task.yield()
         try XCTSkipUnless(host.runtimePhase.isStopping, "The plugins stopped before the test could turn them on again.")
+        // The stop recorded this plugin as one that only draws, which would wait for its first use; this is about a start asked for meanwhile.
+        CommunityPluginHost.forgetStartRecord(of: try XCTUnwrap(workspace.currentVaultIdentifier), defaults: workspace.deviceDefaults)
         await host.setTurnedOnForVault(true)
         await turningOff.value
 

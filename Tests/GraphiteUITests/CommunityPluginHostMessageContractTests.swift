@@ -5,8 +5,8 @@
  * Description: The messages between CommunityPluginHost and the runtime, name by name.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.5
- * Date: 01/11/2026
+ * Version: 0.6
+ * Date: 19/12/2026
  */
 
 import XCTest
@@ -133,6 +133,9 @@ final class CommunityPluginHostMessageContractTests: XCTestCase {
 
         for _ in 0..<2 { _ = await host.deliver(["operation": "plugin.unsupportedFeature", "pluginIdentifier": "p", "featureName": "Feature"]) }
         XCTAssertEqual(host.unsupportedFeatures, ["p": ["Feature"]], "A feature is recorded once for a plugin.")
+
+        _ = await host.deliver(["operation": "plugin.activity", "pluginIdentifier": "p", "activity": "listens:workspace:file-open"])
+        XCTAssertEqual(host.startLearning.activities, ["p": ["listens:workspace:file-open"]], "What a plugin does is learnt for its start record.")
 
         _ = await host.deliver(["operation": "plugin.failure", "pluginIdentifier": "p", "message": "boom"])
         XCTAssertEqual(host.runtimeProblems, ["p": ["boom"]])

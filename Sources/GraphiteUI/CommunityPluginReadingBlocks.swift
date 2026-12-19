@@ -6,8 +6,8 @@
  *              and taps sent back.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.15
- * Date: 09/12/2026
+ * Version: 0.16
+ * Date: 19/12/2026
  */
 
 import SwiftUI
@@ -98,6 +98,16 @@ final class CommunityPluginShownCodeBlock {
     /// The vault's folder, whose files a block's pictures load from.
     var vaultRoot: URL? { host?.workspace?.folderAccess?.root }
 
+    /// Shows the block's last copy, at its height, while the plugin draws it again; otherwise that it is being drawn.
+    private func showLastCopy(of request: CommunityPluginReadingBlockRequest?, in host: CommunityPluginHost) {
+        if let request, let lastCopy = host.lastCodeBlockCopies[request] {
+            appearance = .drawn(html: lastCopy.html)
+            height = lastCopy.height
+        } else {
+            appearance = .drawing
+        }
+    }
+
     /// Asks the plugin to draw the block, showing the last copy meanwhile.
     func draw(_ request: CommunityPluginReadingBlockRequest, width: CGFloat) async {
         guard let host else { return }
@@ -107,12 +117,7 @@ final class CommunityPluginShownCodeBlock {
         drawingNumber += 1
         let thisDrawing = drawingNumber
         host.shownCodeBlocks[blockIdentifier] = self
-        if let lastCopy = host.lastCodeBlockCopies[request] {
-            appearance = .drawn(html: lastCopy.html)
-            height = lastCopy.height
-        } else {
-            appearance = .drawing
-        }
+        showLastCopy(of: request, in: host)
         var message: [String: Any] = [
             "operation": "codeBlock.render", "blockIdentifier": blockIdentifier, "source": request.source,
             "sourcePath": request.note.rawValue, "lineCount": request.lineCount, "width": Double(max(width, 200)),
@@ -123,6 +128,7 @@ final class CommunityPluginShownCodeBlock {
         case .view, .embeddedBasesView: return
         }
         message.merge(host.sectionInformation(for: request)) { _, new in new }
+        await host.startForFirstUse()
         do {
             let answer = try await host.send(message, timeout: Self.drawingTimeout)
             guard self.request == request, drawingNumber == thisDrawing else { return }
@@ -150,12 +156,8 @@ final class CommunityPluginShownCodeBlock {
         request = embeddedRequest ?? CommunityPluginReadingBlockRequest(kind: .view(identifier: viewIdentifier), source: "", note: .root,
             firstLine: nil, lineCount: 0)
         host.shownCodeBlocks[blockIdentifier] = self
-        if let embeddedRequest, let lastCopy = host.lastCodeBlockCopies[embeddedRequest] {
-            appearance = .drawn(html: lastCopy.html)
-            height = lastCopy.height
-        } else {
-            appearance = .drawing
-        }
+        showLastCopy(of: embeddedRequest, in: host)
+        await host.startForFirstUse()
         do {
             let answer = try await host.send(["operation": "view.attach", "blockIdentifier": blockIdentifier, "leafIdentifier": viewIdentifier,
                                               "isEmbedded": embeddedRequest != nil, "width": Double(size.width), "height": Double(size.height)],

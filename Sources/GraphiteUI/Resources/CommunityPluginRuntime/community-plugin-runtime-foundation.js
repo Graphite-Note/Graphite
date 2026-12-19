@@ -6,8 +6,8 @@
  *              and the utility functions and library loaders the obsidian module exports.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 26/11/2026
+ * Version: 0.10
+ * Date: 19/12/2026
  */
 
 // The base of Graphite's runtime for Obsidian community plugins: the channel to the
@@ -41,10 +41,14 @@
 
     /// Calls Graphite. `transport` is set by the page: in the app it posts to the web
     /// view's message handler, in tests it answers from a folder on disk.
+    /// The vault operations that change files, besides `vault.write`.
+    const changingVaultOperations = new Set(['vault.append', 'vault.createFolder', 'vault.remove', 'vault.rename', 'vault.copy']);
     runtime.hostBridge = {
         transport: null,
         async send(operation, parameters) {
             if (!this.transport) throw new HostOperationError('unavailable', 'Graphite is not connected to this plugin runtime.');
+            // `vault.write` names its plugin itself (`writeData`), as it runs after an `await`.
+            if (changingVaultOperations.has(operation) && parameters) runtime.notePluginWrite(parameters.path);
             const response = await this.transport(Object.assign({ operation }, parameters || {}));
             if (response && response.failure) {
                 const error = new HostOperationError(response.failure.kind, response.failure.message);
@@ -77,6 +81,30 @@
     /// evaluated with the source name `plugin:<id>`, so its frames carry its identifier.
     runtime.callingPluginIdentifier = function callingPluginIdentifier() {
         return runtime.pluginIdentifierInStack(new Error().stack || '');
+    };
+
+    /// What a plugin did that decides whether Graphite starts it with the vault or at its first
+    /// use (`CommunityPluginStartOnFirstUse.swift`): `listens:<object>:<event>` for a listener on
+    /// the vault, the metadata cache or the workspace, `writes` for a change to a file outside the
+    /// plugin's own folder, `suggests` for an editor suggest, `showsFiles` for a view of file types.
+    /// Graphite hears each once per plugin; the runtime's own code names no plugin and is not told.
+    const toldPluginActivities = new Set();
+    runtime.notePluginActivity = function notePluginActivity(activity, pluginIdentifier) {
+        const identifier = pluginIdentifier || runtime.callingPluginIdentifier();
+        if (!identifier) return;
+        const key = identifier + '\n' + activity;
+        if (toldPluginActivities.has(key)) return;
+        toldPluginActivities.add(key);
+        runtime.hostBridge.notify('plugin.activity', { pluginIdentifier: identifier, activity });
+    };
+    /// A change to `path` by a plugin, told unless the path is in the plugin's own folder
+    /// (its settings, `data.json`, and files it keeps for itself).
+    runtime.notePluginWrite = function notePluginWrite(path, pluginIdentifier) {
+        const identifier = pluginIdentifier || runtime.callingPluginIdentifier();
+        if (!identifier) return;
+        const configurationDirectory = (runtime.app && runtime.app.vault && runtime.app.vault.configDir) || '.obsidian';
+        if (String(path || '').startsWith(configurationDirectory + '/plugins/' + identifier + '/')) return;
+        runtime.notePluginActivity('writes', identifier);
     };
 
     /// The source each plugin's code was loaded from in WebKit, whose stacks do not show the
