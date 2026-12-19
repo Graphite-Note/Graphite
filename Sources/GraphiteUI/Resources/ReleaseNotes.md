@@ -2,6 +2,15 @@
 
 ## 1.0.3
 
+### 2026-12-19 06:20
+
+- Added [iPad, iPhone]: Scribble to Erase: scribble quickly back and forth over ink with a pen or pencil and lift to erase the strokes under the scribble; one Undo brings them back.
+- Fixed [Mac]: Choosing a colour in the colour panel for a note's text no longer freezes the app, and the menu bar's Format menu keeps its Color menu while no note is in front.
+- Fixed: A PDF embedded in a note no longer blinks or zooms back in when another device saves it.
+- Fixed [iPad]: A ⌘-tap on a picture in Live Preview opens it in a new tab, as in the reading view, instead of zooming it.
+- Fixed: The local graph keeps showing its last graph while the next one is worked out, instead of a spinner at every note switch or filter change.
+- Changed [iPad, iPhone]: An error message plays the warning haptic, and the view-mode control ticks only when you tap another segment.
+
 ### 2026-12-19 02:53
 
 - Fixed [Mac]: A PDF with its own text uses much less memory and processor time while you scroll it; a scanned PDF keeps its selectable text.
