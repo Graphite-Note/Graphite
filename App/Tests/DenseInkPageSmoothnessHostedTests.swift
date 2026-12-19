@@ -6,8 +6,8 @@
  *              takes a lasso's move within its frame budget, and its pages' ink stays hidden under their canvases.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 17/11/2026
+ * Version: 0.6
+ * Date: 19/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -160,9 +160,12 @@ final class DenseInkPageSmoothnessHostedTests: XCTestCase {
         return (session, try XCTUnwrap(session.pdfView as? GraphitePDFDisplayView))
     }
 
+    /// The page's canvas once it shows the stored ink: decoded, and drawn by PencilKit, after which the annotations under
+    /// it are hidden (`keepsInkAnnotationsUntilDrawn`, HUNT-425).
     private func restoredCanvas(of page: PDFPage, in view: UIView, strokeCount: Int) -> PDFPageCanvasView? {
         canvases(in: view).first { canvas in
-            canvas.page === page && canvas.window != nil && !canvas.isRestoringStoredInk && canvas.drawing.strokes.count == strokeCount
+            canvas.page === page && canvas.window != nil && !canvas.isRestoringStoredInk && !canvas.keepsInkAnnotationsUntilDrawn
+                && canvas.drawing.strokes.count == strokeCount
         }
     }
 
