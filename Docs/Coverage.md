@@ -476,7 +476,15 @@ text instead of scrolling to it while the new blocks are still estimated (`Nativ
   a theme.
 - **Checked in the simulator:** Find Note › New from Template on an iPhone 17 Pro with a small made-up vault, after
   fresh launches, at the default text size and at 22.
-- **Not established:** a real iPhone, and the other item of section 14 (a two-word title on a real iPhone's keyboard).
+- **Mac package test:** `NoteFromTemplateOpensAtTopMacTests` makes the note from the Recipe template at each text size
+  from 16 to 30 in the window's root view, 520 points tall, and finds it at its top each time. It passed (2026-12-19).
+  The Mac's editor needed no change: it keeps the line at the top through the insertion, and the cursor, after the
+  Properties, is on screen.
+- **Checked in simulators, 2026-12-19:** on an iPhone 17 Pro and an iPad Pro 11-inch (iOS 27.2) with a small made-up
+  vault, driven through their real controls. New from Template (iPhone) and New › Note from Template (iPad) opened
+  the Recipe note at its top. New Note, "Shopping list", Return, "Milk" made `Shopping list.md` holding Milk on both,
+  closing section 14's other item, which asked for a real iPhone; the simulators now decide.
+- **Not established:** a real iPhone or iPad, whose keyboard corrects differently from the simulator's.
 
 ## Persona review fixes, second review: 2026-12-11
 
