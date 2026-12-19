@@ -2,7 +2,7 @@
 
 Created: 2026-12-18.
 
-Status: baseline measured 2026-12-18 (below); sections 1 to 6 done. One GitHub issue per finding, opened and closed once the fix is on main, label `memory-and-speed` and `ipad`.
+Status: baseline measured 2026-12-18 (below); sections 1 to 9 done, section 10 open. One GitHub issue per finding, opened and closed once the fix is on main, label `memory-and-speed` and `ipad`.
 
 ## Request
 
@@ -93,3 +93,25 @@ Issue: [#462](https://github.com/Graphite-Note/Graphite/issues/462)
 Issue: [#465](https://github.com/Graphite-Note/Graphite/issues/465)
 
 - [x] Done 2026-12-19: ink another app wrote (Apple's Markup writes one `/Ink` annotation a stroke) has no Graphite group, and only Graphite's groups were combined into one annotation (`PDFShownInkCombining`, HUNT-347), so PDFKit gave each of its strokes a layer of its own: in a 100-page notebook of 1,500 such strokes a page, 3,090 IOSurfaces and 49.5 MB of Core Animation's memory. Graphite never edits such strokes (the lasso, the erasers and the Mac's Draw tool only take Graphite's own ink), so a run of at least 64 of them that follow each other in a page's `/Annots` is now held by its first stroke too, which draws the run's picture in the page's overlay (`PDFShownInkCombining.OtherAppsInkRun`, found by the strokes' places among the page's ink without a group and checked against the page PDFKit read; a page read otherwise is shown stroke by stroke). The overlay draws over everything PDFKit draws on the page, so a run is combined only when nothing after it on the page is drawn by PDFKit (links, pop-ups and combined groups and runs may follow), and a stroke the file hides begins no run. The overlay now shows or hides each combined picture's layer by its own annotation's visibility, a hidden picture kept in its layer to be shown again without being drawn: it showed all of a page's pictures or none, so a page with a Graphite group under its canvas and another app's run would have shown the group's picture under the canvas too. Thumbnails drawn page by page and the lasso's picture of the page draw the shown runs. Saving, export and sharing replay edits on the file as read, one annotation per stroke. Before → after in the Release app on the simulator, the same build with the same strokes kept stroke by stroke by a mark after them on each page: the 100-page notebook opening peak 422 to 423 MB → 244 to 261 MB, settled 293 to 295 MB → 137 to 138 MB (the same notebook with Graphite's groups: 136.5 MB); the note of 8 five-page homework PDFs settled 348 MB → 102 to 103 MB, Core Animation 143.6 MB → 5.4 MB; the ink looked the same. Tests: `PDFOtherAppsInkCombiningTests` (7: a run of 200 strokes is one annotation drawing them as PDFKit does, two runs between links, a mark after a run and a short run after a long one keep them stroke by stroke, a hidden first stroke begins no run, a Graphite group and a run after it both combined with the group still editable, saving keeps every stroke), hosted `PDFOtherAppsInkHostedTests` (the overlay shows the run's picture and not the group under the canvas), with `PDFCombinedInkGroupTests` and the thumbnail, page ink layer, sharpness, stacking and duplication tests (61), and hosted `PDFInkOnTheDeviceHostedTests` (4), `DenseInkPageSmoothnessHostedTests` (3), `PDFCanvasShownAgainTests` (3), `PDFInkSafetyTests` (5) and `PDFTabSwitchHostedTests` (4), 20 hosted in all (iPad Pro 13-inch (M5) simulator, iOS 27.2, 2026-12-19). Not done: the Mac, which does not combine ink and draws only Graphite's ink in its page ink layers, keeps a layer per stroke of other apps' ink.
+
+## 10. A PDF embed holds about three times the pixels it shows
+
+Issue: [#466](https://github.com/Graphite-Note/Graphite/issues/466)
+
+Measured 2026-12-19 in the Release app on the simulator (main 13fbc8c4), footprint settled and `vmmap`'s IOSurface regions (resident on a device):
+
+| Note or file | Footprint | IOSurface |
+| --- | --- | --- |
+| A note without embeds | 63.7 MB | none |
+| A note with one embed of `Written in Graphite.pdf` (4 pages, page 1 on screen) | 88.5 MB | 48.1 MB in 18 surfaces: 8 of 4.1 MB, 4 of 3.3 MB |
+| The same embed 150 lines below the screen | 65.4 MB | none: an embed off screen is not built |
+| `Written in Graphite.pdf` in a tab of its own | 100.5 MB | 61.6 MB in 31 surfaces: 8 of 4.1 MB, 15 of 1.7 MB |
+| `Embeds/PDFs in every form` (11 embeds, 2 on screen) | 140 MB | 112 MB in 39 surfaces |
+| `Homework/Homework 1` (8 PDF embeds) | 103 MB, peak 205 MB | 33 MB in 8 surfaces |
+
+The embed shows about 1,060 × 880 points, 15 MB of pixels at the screen's scale, and holds 48 MB of surfaces.
+
+- [ ] Name the 8 surfaces of 4.1 MB, in an embed and in a tab: PDFKit's tiles of the page on screen and, it seems, of the next page. If the next page is tiled before it is scrolled to, find whether PDFKit can be kept from doing so without a blank page while scrolling.
+- [ ] Name the embed's 4 surfaces of 3.3 MB for a 4-page PDF showing one page, which may be the canvases of its pages off screen inside the embed, and let go of those that are.
+- [ ] Name what makes the opening peak of a note of 8 PDF embeds twice its settled footprint (205 against 103 MB), with `malloc_history -highWaterMark` (`MallocStackLogging=full`).
+- [ ] Measure two panes: two PDFs side by side, and a note with embeds beside a PDF.
