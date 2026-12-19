@@ -3955,6 +3955,10 @@ Issues #431 and #432 (one report filed twice, from build 20261021.1202): "Regula
 - **Checked:** by hand on an iPad Pro 13-inch (M5) simulator, iOS 27.2, with a PDF of the test vault: the item at the top of the menu as it opens above the docked palette, the palette replaced by the bar at once, and Settings › Pencil Drawings › Pencil Tools showing Fixed Bar. The same report's search problem was not reproduced on main: the sidebar's field, its results in portrait and landscape, opening a result and a line of a note, and `graphite://search` all worked.
 - **Not checked:** a real iPad, and iPadOS 27.1 (the reporter's).
 
+## Whole-note searches when a long note opens: 2026-12-18
+
+[Memory-and-speed-iPhone-todo.md](Memory-and-speed-iPhone-todo.md) section 1. The colour-marker check reads a note once instead of once per marker, the block scan checks `![` and `<` by bytes, and the style scanner runs a line's patterns only when the line holds the character each needs (`ASCIIMarkerSearch`, `InlineMarkerCharacters`). Tests: `ASCIIMarkerSearchTests` (5: agreement with Foundation's searches on made-up lines and notes, markers across chunk boundaries, case folding outside ASCII), with `MarkdownStyleScannerTests`, `LivePreviewBlockTests`, `WebFrameEmbedTests` and the full package suite. Leaving a note no longer makes UIKit build its keyboard to dismiss a find bar never shown: the hosted `NoteEditorPlaceAndGuardHostedTests.testLeavingTheWindowEndsAFindSessionAndLeavesTheInteractionAloneWithoutOne` (a live find session still ends off screen; without one the interaction stays on). In the Release app on the simulator, opening a 288 KB note takes 439 ms of main thread instead of 522.
+
 ## Implemented and checked by hand in the iPad simulator
 
 Checked on 2026-09-23 with a copy of a real course vault (653 files) on an iPad Pro 13-inch (M5) simulator:

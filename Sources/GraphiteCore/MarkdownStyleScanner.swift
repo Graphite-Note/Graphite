@@ -5,8 +5,8 @@
  * Description: The line-oriented scanner that finds what the editor styles, and the block state from line to line.
  *
  * Authors: Bahey Shalash
- * Version: 0.15
- * Date: 16/11/2026
+ * Version: 0.16
+ * Date: 18/12/2026
  */
 
 import Foundation
@@ -551,31 +551,34 @@ public enum MarkdownStyleScanner {
             add(NSRange(location: NSMaxRange(whole) - delimiterLength, length: delimiterLength), .concealableMarker, in: whole)
         }
         let lineString = line as String
+        // Each pattern below needs an ASCII character most lines lack (`[`, `$`, `*`, `#`…): one read of the line says
+        // which patterns can match, and the others are not run.
+        let characters = InlineMarkerCharacters(in: line, range: range)
         for codeSpan in MarkdownCodeRanges.codeSpans(in: line, range: range) {
             addDelimited(codeSpan.range, style: .inlineCode, delimiterLength: codeSpan.delimiterLength)
             claimedRanges.insert(codeSpan.range)
         }
         // A block's `^id` at the end of its line hides away from the cursor, as in Obsidian.
-        for match in Patterns.blockIdentifier.matches(in: lineString, range: range) where isUnclaimed(match.range) {
+        for match in characters.matches(Patterns.blockIdentifier, needing: "^", in: lineString, range: range) where isUnclaimed(match.range) {
             spans.append(MarkdownStyleSpan(range: match.range, style: .concealableMarker))
             claimedRanges.insert(match.range)
         }
-        for match in Patterns.inlineDisplayMath.matches(in: lineString, range: range) where isUnclaimed(match.range) {
+        for match in characters.matches(Patterns.inlineDisplayMath, needing: "$", in: lineString, range: range) where isUnclaimed(match.range) {
             add(match.range, .math, in: match.range)
             claimedRanges.insert(match.range)
         }
-        for formula in MarkdownInlineMathSyntax.formulas(in: lineString, range: range) where isUnclaimed(formula.range) {
+        for formula in characters.contains("$") ? MarkdownInlineMathSyntax.formulas(in: lineString, range: range) : [] where isUnclaimed(formula.range) {
             add(formula.range, .math, in: formula.range)
             claimedRanges.insert(formula.range)
         }
         // A footnote definition's `[^label]:` at the start of its line reads as a label.
-        for match in Patterns.footnoteDefinition.matches(in: lineString, range: range) where isUnclaimed(match.range) {
+        for match in characters.matches(Patterns.footnoteDefinition, needing: "^", in: lineString, range: range) where isUnclaimed(match.range) {
             spans.append(MarkdownStyleSpan(range: match.range, style: .syntaxMarker))
             claimedRanges.insert(match.range)
         }
         // `[^label]` and `^[text]` show their label or text, small and raised.
         for pattern in [Footnotes.referencePattern, Footnotes.inlinePattern] {
-            for match in pattern.matches(in: lineString, range: range) where isUnclaimed(match.range) {
+            for match in characters.matches(pattern, needing: "^", in: lineString, range: range) where isUnclaimed(match.range) {
                 let content = match.range(at: 1)
                 add(NSRange(location: match.range.location, length: content.location - match.range.location), .concealableMarker, in: match.range)
                 add(content, .footnote, in: match.range)
@@ -583,7 +586,7 @@ public enum MarkdownStyleScanner {
                 claimedRanges.insert(match.range)
             }
         }
-        for match in Patterns.wikilink.matches(in: lineString, range: range) where isUnclaimed(match.range) {
+        for match in characters.matches(Patterns.wikilink, needing: "[", in: lineString, range: range) where isUnclaimed(match.range) {
             let isEmbed = match.range(at: 1).length > 0
             let openingLength = isEmbed ? 3 : 2
             let contentRange = NSRange(location: match.range.location + openingLength, length: match.range.length - openingLength - 2)
@@ -609,7 +612,7 @@ public enum MarkdownStyleScanner {
             add(NSRange(location: NSMaxRange(match.range) - 2, length: 2), .concealableMarker, in: match.range)
             claimedRanges.insert(match.range)
         }
-        for match in Patterns.markdownLink.matches(in: lineString, range: range) where isUnclaimed(match.range) {
+        for match in characters.matches(Patterns.markdownLink, needing: "[", in: lineString, range: range) where isUnclaimed(match.range) {
             let isEmbed = match.range(at: 1).length > 0
             let labelRange = match.range(at: 2)
             add(NSRange(location: match.range.location, length: labelRange.location - match.range.location), .concealableMarker, in: match.range)
@@ -634,31 +637,64 @@ public enum MarkdownStyleScanner {
             }
             emphasisLine = placeholderLine as String
         }
-        for match in Patterns.strong.matches(in: emphasisLine, range: range) {
+        let mayHoldEmphasis = characters.contains("*") || characters.contains("_")
+        for match in mayHoldEmphasis ? Patterns.strong.matches(in: emphasisLine, range: range) : [] {
             addDelimited(match.range, style: .strong, delimiterLength: 2)
         }
-        for match in Patterns.emphasis.matches(in: emphasisLine, range: range) {
+        for match in mayHoldEmphasis ? Patterns.emphasis.matches(in: emphasisLine, range: range) : [] {
             addDelimited(match.range, style: .emphasis, delimiterLength: 1)
         }
-        for match in Patterns.strikethrough.matches(in: emphasisLine, range: range) {
+        for match in characters.matches(Patterns.strikethrough, needing: "~", in: emphasisLine, range: range) {
             addDelimited(match.range, style: .strikethrough, delimiterLength: 2)
         }
-        for match in Patterns.highlight.matches(in: emphasisLine, range: range) {
+        for match in characters.matches(Patterns.highlight, needing: "=", in: emphasisLine, range: range) {
             addDelimited(match.range, style: .highlight, delimiterLength: 2)
         }
         // A `#ccc` in an HTML tag's attributes (`<iframe style="border:1px solid #ccc">`) is the tag's text, not a tag.
-        let htmlTagRanges = line.range(of: "<", options: .literal, range: range).location == NSNotFound ? SortedRangeSet()
+        let htmlTagRanges = !characters.contains("<") ? SortedRangeSet()
             : SortedRangeSet(Patterns.htmlTag.matches(in: lineString, range: range).map(\.range))
-        for match in TagSyntax.pattern.matches(in: lineString, range: range) where isUnclaimed(match.range) && !htmlTagRanges.intersects(match.range) {
+        let tagMatches = characters.matches(TagSyntax.pattern, needing: "#", in: lineString, range: range)
+        for match in tagMatches where isUnclaimed(match.range) && !htmlTagRanges.intersects(match.range) {
             add(match.range, .tag, in: match.range)
         }
         // `\*` reads as a star: only the backslash is markup.
-        if line.range(of: "\\", options: .literal, range: range).location != NSNotFound {
+        if characters.contains("\\") {
             for match in Patterns.backslashEscape.matches(in: lineString, range: range) where isUnclaimed(match.range) {
                 add(NSRange(location: match.range.location, length: 1), .concealableMarker, in: match.range)
             }
         }
         return spans
+    }
+
+    /// The ASCII characters of a line's range, read once, so a pattern that needs one of them is run only on a line
+    /// that has it. Each pattern given a character here matches only text holding that character literally.
+    private struct InlineMarkerCharacters {
+        private var charactersBelow64: UInt64 = 0
+        private var characters64To127: UInt64 = 0
+
+        init(in line: NSString, range: NSRange) {
+            var lowBits: UInt64 = 0
+            var highBits: UInt64 = 0
+            withUnsafeTemporaryAllocation(of: unichar.self, capacity: range.length) { units in
+                line.getCharacters(units.baseAddress!, range: range)
+                for unit in units where unit < 128 {
+                    if unit < 64 { lowBits |= 1 << UInt64(unit) } else { highBits |= 1 << UInt64(unit - 64) }
+                }
+            }
+            charactersBelow64 = lowBits
+            characters64To127 = highBits
+        }
+
+        func contains(_ character: Unicode.Scalar) -> Bool {
+            let code = character.value
+            guard code < 128 else { return true }
+            return code < 64 ? charactersBelow64 & (1 << UInt64(code)) != 0 : characters64To127 & (1 << UInt64(code - 64)) != 0
+        }
+
+        /// The pattern's matches, none when the line lacks `character`, which every match of the pattern holds.
+        func matches(_ pattern: NSRegularExpression, needing character: Unicode.Scalar, in text: String, range: NSRange) -> [NSTextCheckingResult] {
+            contains(character) ? pattern.matches(in: text, range: range) : []
+        }
     }
 
     private static func lengthWithoutLineEnding(_ line: NSString) -> Int {

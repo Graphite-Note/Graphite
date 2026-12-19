@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's note text view: paste and drop, focus, the readable column and Read Aloud's highlight.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.8
- * Date: 11/12/2026
+ * Version: 0.9
+ * Date: 19/12/2026
  */
 
 #if canImport(UIKit)
@@ -306,9 +306,11 @@ final class MarkdownTextView: UITextView {
         // The find session's highlights ask this view for previews as they lay out; once it
         // is off screen (another tab, reading view, a closed tab), UIKit raises instead.
         // Dismissing the find bar leaves the session alive; only turning the interaction
-        // off ends it.
-        if newWindow == nil {
-            if findInteraction?.isFindNavigatorVisible == true { findInteraction?.dismissFindNavigator() }
+        // off ends it. Without a session there is nothing to end, and turning it off would
+        // make UIKit dismiss a find bar never shown, which builds its keyboard first (about
+        // 35 ms the first time a note is left before the keyboard has shown).
+        if newWindow == nil, let findInteraction, findInteraction.isFindNavigatorVisible || findInteraction.activeFindSession != nil {
+            if findInteraction.isFindNavigatorVisible { findInteraction.dismissFindNavigator() }
             isFindInteractionEnabled = false
         }
         super.willMove(toWindow: newWindow)

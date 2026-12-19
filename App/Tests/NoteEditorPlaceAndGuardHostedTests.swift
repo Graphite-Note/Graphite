@@ -5,8 +5,8 @@
  * Description: The iPad's note editor keeps its place through mode, width, fold and appearance changes, and its edits leave properties and folds whole.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 04/12/2026
+ * Version: 0.9
+ * Date: 19/12/2026
  */
 
 #if os(iOS)
@@ -266,6 +266,26 @@ final class NoteEditorPlaceAndGuardHostedTests: XCTestCase {
         interaction.findNext()
         try await waitUntil { !session.foldedKeys.contains(where: { key in key.hasPrefix("h1|# One") }) }
         interaction.dismissFindNavigator()
+    }
+
+    /// Leaving the window ends a find session, whose highlights would ask the view for previews off screen; without
+    /// one the interaction stays on, since turning it off makes UIKit build its keyboard to dismiss a find bar never
+    /// shown (Docs/Memory-and-speed-iPhone-todo.md section 1).
+    func testLeavingTheWindowEndsAFindSessionAndLeavesTheInteractionAloneWithoutOne() async throws {
+        let (editor, _) = try await openNote("# One\nsome word\n")
+        let container = try XCTUnwrap(editor.superview)
+        editor.removeFromSuperview()
+        XCTAssertTrue(editor.isFindInteractionEnabled, "no find session: the interaction is left on")
+        container.addSubview(editor)
+        XCTAssertNotNil(editor.window)
+        let interaction = try XCTUnwrap(editor.findInteraction)
+        interaction.presentFindNavigator(showingReplace: false)
+        try await waitUntil { interaction.activeFindSession != nil }
+        editor.removeFromSuperview()
+        XCTAssertFalse(editor.isFindInteractionEnabled, "a find session ends when the view leaves the window")
+        XCTAssertNil(editor.findInteraction?.activeFindSession)
+        container.addSubview(editor)
+        XCTAssertTrue(editor.isFindInteractionEnabled, "back in a window, find is on again")
     }
 
     // MARK: HUNT-063

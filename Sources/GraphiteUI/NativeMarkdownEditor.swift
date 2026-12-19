@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.92
- * Date: 18/12/2026
+ * Version: 0.93
+ * Date: 19/12/2026
  */
 
 import SwiftUI
@@ -519,7 +519,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             session.isEditorAttached = false
             stopObservingCharacterEdits()
             stopObservingMemoryWarnings()
-            textView.findInteraction?.dismissFindNavigator()
+            // Dismissing a find bar that is not shown still makes UIKit build its keyboard (about 34 ms the first time).
+            if textView.findInteraction?.isFindNavigatorVisible == true { textView.findInteraction?.dismissFindNavigator() }
             recordScrollLocation(of: textView)
             session.recordEditorPlace = nil
             session.editorSwitchSnapshot = nil

@@ -6,8 +6,8 @@
  *              the note, and whether the note may hold a colour or a size (`~={`, `<span`, `<small`…), so a note without one never looks for it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 02/12/2026
+ * Version: 0.3
+ * Date: 18/12/2026
  */
 
 import Foundation
@@ -83,7 +83,7 @@ final class MarkdownBlockContextCheckpoints: NSObject {
     func mayContainColorMarker(in textStorage: NSTextStorage, source: NSString) -> Bool {
         observe(textStorage)
         if let mayContainColorMarker { return mayContainColorMarker }
-        let containsMarker = Self.colorOpeningMarkerStarts.contains { marker in source.range(of: marker, options: .caseInsensitive).location != NSNotFound }
+        let containsMarker = ASCIIMarkerSearch.mayContainAnyCaseInsensitively(Self.colorOpeningMarkerStarts, in: source)
         mayContainColorMarker = containsMarker
         return containsMarker
     }

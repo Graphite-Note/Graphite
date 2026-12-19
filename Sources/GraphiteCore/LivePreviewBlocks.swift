@@ -5,8 +5,8 @@
  * Description: Finds the regions of note source that Live Preview draws as rendered blocks.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.22
- * Date: 03/12/2026
+ * Version: 0.23
+ * Date: 18/12/2026
  */
 
 import Foundation
@@ -256,7 +256,8 @@ public enum LivePreviewBlockScanner {
     /// item (`imageLinePieces(ofListItem:followsListItem:)`), a quote, a table row or indented
     /// code keeps its own drawing, its images inline.
     static func imageLinePieces(ofParagraphLine line: String) -> [ImageLinePiece]? {
-        guard line.contains("!["), MarkdownHeadingSyntax.level(of: line) == nil, !MarkdownListSyntax.isListItem(line) else { return nil }
+        guard ASCIIMarkerSearch.contains("![", inLine: line), MarkdownHeadingSyntax.level(of: line) == nil,
+              !MarkdownListSyntax.isListItem(line) else { return nil }
         var indentationColumns = 0
         for character in line {
             guard character == " " || character == "\t" else { break }
@@ -272,7 +273,7 @@ public enum LivePreviewBlockScanner {
     /// pictures among the line's text; the editor does the same with these embeds, their ranges counted in `line`.
     /// Empty for any other line, and for a line with no picture of the vault.
     public static func pictureEmbedsKeptAsText(onLine line: String) -> [EmbedReference] {
-        guard line.contains("![") else { return [] }
+        guard ASCIIMarkerSearch.contains("![", inLine: line) else { return [] }
         let firstCharacter = line.first { character in character != " " && character != "\t" }
         let isQuote = firstCharacter == ">"
         let isTask = !isQuote && MarkdownListSyntax.listLine(line).map { listLine in listLine.isListItem && listLine.taskStatus != nil } == true
@@ -289,7 +290,7 @@ public enum LivePreviewBlockScanner {
     /// number with the pictures beside it. A task keeps its text, so its checkbox can still be
     /// ticked there, and so does an item in a quote, which a callout draws.
     private static func imageLinePieces(ofListItem line: String, followsListItem: Bool) -> [ImageLinePiece]? {
-        guard line.contains("!["), let listLine = MarkdownListSyntax.listLine(line), listLine.isListItem,
+        guard ASCIIMarkerSearch.contains("![", inLine: line), let listLine = MarkdownListSyntax.listLine(line), listLine.isListItem,
               listLine.quotePrefix.isEmpty, listLine.taskStatus == nil else { return nil }
         let indentationColumns = listLine.indentation.reduce(0) { columns, character in character == "\t" ? columns + 4 - columns % 4 : columns + 1 }
         guard indentationColumns < 4 || followsListItem else { return nil }

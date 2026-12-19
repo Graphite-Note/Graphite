@@ -5,8 +5,8 @@
  * Description: A web page a note shows in a frame (`<iframe>`): its address, size and look, read from the tag as written.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 16/11/2026
+ * Version: 0.3
+ * Date: 18/12/2026
  */
 
 import Foundation
@@ -102,7 +102,7 @@ public enum WebFrameSyntax {
     /// A blank line ends an HTML block, so a tag is not looked for past one.
     public static func frame(startingAt firstLineIndex: Int, lineCount: Int, line: (Int) -> String) -> (frame: WebFrameEmbed, lastLineIndex: Int)? {
         let firstLine = line(firstLineIndex)
-        guard firstLine.contains("<"), let tagStart = tagStart(onFirstLine: firstLine) else { return nil }
+        guard ASCIIMarkerSearch.contains("<", inLine: firstLine), let tagStart = tagStart(onFirstLine: firstLine) else { return nil }
         let marker = firstLine[..<tagStart].trimmingCharacters(in: .whitespaces)
         var text = String(firstLine[tagStart...])
         var lineIndex = firstLineIndex
