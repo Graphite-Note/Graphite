@@ -66,7 +66,8 @@ final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback {
     private var lastSelectedBlock: NSRange?
     /// The height of the last keyboard frame seen without a panel, bar included.
     private(set) var keyboardFrameHeight: CGFloat?
-    private lazy var hapticPlayer = HapticPlayer(view: self, currentSeconds: { MarkdownTextView.currentUptime })
+    /// Plays the light commit haptic of a tap that changes the note; a test gives one that records.
+    lazy var hapticPlayer = HapticPlayer(view: self, currentSeconds: { MarkdownTextView.currentUptime })
 
     var enableInputClicksWhenVisible: Bool { true }
 

@@ -1,0 +1,125 @@
+/**
+ * File: MarkdownTextViewDrops.swift
+ * ---------------------------------
+ * Layer: UI
+ * Description: What a drop on the note's text inserts on the iPad and the iPhone: pictures and files saved in the vault
+ *              and embedded in the order they were dragged, a photo Messages offers by its file's address included,
+ *              vault items linked, and text and web links left to the text view; plugins that listen for drops hear
+ *              of them first.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 19/12/2026
+ */
+
+#if canImport(UIKit)
+import UIKit
+import UniformTypeIdentifiers
+import GraphiteCore
+
+extension MarkdownTextView {
+    /// Plugins that listen for drops hear of the files first, by name and type; what none takes is inserted.
+    func insertDroppedItemsUnlessAPluginTakesThem(_ itemProviders: [NSItemProvider], request: InsertionRequest) {
+        guard let offerDropToPlugins else { return insertDroppedItems(itemProviders, dropRequest: request) }
+        let files = itemProviders.map { provider -> (name: String, type: String) in
+            let mimeType = provider.registeredTypeIdentifiers.first.flatMap { identifier in UTType(identifier)?.preferredMIMEType }
+            return (name: provider.suggestedName ?? "", type: mimeType ?? "")
+        }
+        Task { [weak self] in
+            guard !(await offerDropToPlugins(files, nil)), let self else { return }
+            self.insertDroppedItems(itemProviders, dropRequest: request)
+        }
+    }
+
+    /// Inserts what a paste or drop carries. What no file can be made of, such as a selection of
+    /// text or a web link dragged from Safari, is text: the text view inserts it itself. Pictures
+    /// and files, a photo Messages offers by its file's address included, are saved in the vault
+    /// in the items' order and embedded one after another (`PastedContentClassifier`).
+    func insertDroppedItems(_ itemProviders: [NSItemProvider], dropRequest: InsertionRequest) {
+        let kinds = itemProviders.map(PastedContentClassifier.kind(of:))
+        let textProviders = zip(itemProviders, kinds).filter { _, kind in kind == .text }.map { provider, _ in provider }
+        if !textProviders.isEmpty { super.paste(itemProviders: textProviders) }
+        for (provider, kind) in zip(itemProviders, kinds) where kind == .vaultItem { insertLink(toVaultItemOf: provider, request: dropRequest) }
+        let attachmentItems = zip(itemProviders, kinds).filter { _, kind in kind.isAttachment }
+        guard !attachmentItems.isEmpty, insertAttachment != nil else { return }
+        Task { [weak self] in
+            let attachments = await PastedContentImporter.attachments(of: attachmentItems.map(\.0), kinds: attachmentItems.map(\.1))
+            guard let self else { return }
+            for attachment in attachments.compactMap({ attachment in attachment }) {
+                self.insertAttachment?(attachment.data, attachment.stem, attachment.fileExtension, dropRequest)
+            }
+            if attachments.contains(where: { attachment in attachment == nil }) { self.reportUnreadableItem?() }
+            if attachments.contains(where: { attachment in attachment != nil }) { self.playInsertionHaptic() }
+        }
+    }
+
+    /// An item UIKit's own paste or drop is about to insert (the paste delegate's `transform`): a drop of
+    /// photos from Photos or Messages, or of files from Files, reaches the note here, one item at a time.
+    /// A picture or a file is saved and embedded, never left to UIKit, which would put an image in the
+    /// text that no Markdown holds. An address goes in as text only when it is a web address: the file at
+    /// a file's address is saved and embedded instead, so the address of a file never lands in the note.
+    func transformPastedItem(_ item: any UITextPasteItem) {
+        let provider = item.itemProvider
+        let length = textStorage.length
+        let request = insertionRequest(at: incomingDropLocation.map { location in NSRange(location: min(location, length), length: 0) } ?? selectedRange)
+        let kind = PastedContentClassifier.kind(of: provider)
+        if kind.isAttachment {
+            item.setNoResult()
+            gatherDroppedAttachment(provider, request: request)
+            return
+        }
+        guard kind == .text, provider.registeredContentTypes.contains(where: { type in type.conforms(to: .url) }) else {
+            item.setDefaultResult()
+            return
+        }
+        Task { [weak self] in
+            guard let location = await PastedContentImporter.address(of: provider), location.isFileURL, let self else {
+                item.setDefaultResult()
+                return
+            }
+            item.setNoResult()
+            guard let attachment = await PastedContentImporter.attachment(atFileAddress: location, suggestedStem: nil) else {
+                self.reportUnreadableItem?()
+                return
+            }
+            self.insertAttachment?(attachment.data, attachment.stem, attachment.fileExtension, request)
+            self.playInsertionHaptic()
+        }
+    }
+
+    /// UIKit hands a drop's items over one after another in one turn of the main queue: they are gathered there and
+    /// inserted together on the next turn, in their order, where the drop was let go.
+    private func gatherDroppedAttachment(_ provider: NSItemProvider, request: InsertionRequest) {
+        if var awaiting = droppedAttachmentsAwaiting {
+            awaiting.providers.append(provider)
+            droppedAttachmentsAwaiting = awaiting
+            return
+        }
+        droppedAttachmentsAwaiting = (providers: [provider], request: request)
+        Task { @MainActor [weak self] in
+            guard let self, let awaiting = self.droppedAttachmentsAwaiting else { return }
+            self.droppedAttachmentsAwaiting = nil
+            self.insertDroppedItemsUnlessAPluginTakesThem(awaiting.providers, request: awaiting.request)
+        }
+    }
+
+    /// A file or folder dragged from the sidebar or the library is linked where it was let go.
+    private func insertLink(toVaultItemOf provider: NSItemProvider, request: InsertionRequest) {
+        // Read here, on the main actor: the item arrives on another thread.
+        let vaultRoot = currentVaultRoot
+        _ = provider.loadTransferable(type: VaultItemTransfer.self) { [weak self] result in
+            guard case .success(let item) = result, let path = item.path(inVaultAt: vaultRoot) else {
+                Task { @MainActor in self?.reportUnreadableItem?() }
+                return
+            }
+            Task { @MainActor in self?.insertLinkToVaultFile?(path, request) }
+        }
+    }
+
+    /// The light tap of something added to the note, from where the cursor is.
+    func playInsertionHaptic() {
+        let caret = selectedTextRange.map { range in caretRect(for: range.end) } ?? .zero
+        HapticPlayer(view: self, currentSeconds: { Self.currentUptime }).play(.commit, at: CGPoint(x: caret.midX, y: caret.midY))
+    }
+}
+#endif

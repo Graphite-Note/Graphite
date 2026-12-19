@@ -3,11 +3,12 @@
  * ----------------------------------
  * Layer: UI
  * Description: Text dragged within a note's editor on the iPad and let go elsewhere in the note moves as one step of
- *              the note's history, to the place it was let go.
+ *              the note's history, to the place it was let go; pictures and files dropped from elsewhere are embedded
+ *              where they were let go.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 01/12/2026
+ * Version: 0.3
+ * Date: 19/12/2026
  */
 
 #if canImport(UIKit)
@@ -46,9 +47,19 @@ extension NativeMarkdownEditor.Coordinator: UITextDropDelegate, UITextPasteDeleg
         return proposal
     }
 
+    /// Notes where the drop lands: the note's own text moves there; pictures and files from elsewhere are embedded there.
     func textDroppableView(_ textDroppableView: any UIView & UITextDroppable, willPerformDrop drop: any UITextDropRequest) {
-        guard drop.isSameView, textDraggedWithinNote != nil, let textView else { return }
-        textDraggedWithinNote?.dropLocation = textView.offset(from: textView.beginningOfDocument, to: drop.dropPosition)
+        guard let textView else { return }
+        let location = textView.offset(from: textView.beginningOfDocument, to: drop.dropPosition)
+        if drop.isSameView, textDraggedWithinNote != nil {
+            textDraggedWithinNote?.dropLocation = location
+        } else {
+            textView.incomingDropLocation = location
+        }
+    }
+
+    func textDroppableView(_ textDroppableView: any UIView & UITextDroppable, dropSessionDidEnd session: any UIDropSession) {
+        textView?.incomingDropLocation = nil
     }
 
     /// The note's own text let go over it is moved by the editor, and UIKit inserts no copy of

@@ -513,6 +513,10 @@ def build_gates():
              lambda tree: oversized_file_hits(production(tree))),
         Gate("lines-over-160-characters", "CC 17, FR-76", "production lines over 160 characters",
              lambda tree: overlong_line_hits(production(tree))),
+        # Haptics follow Settings › Sounds & Haptics › System Haptics (Docs/iPhone-UX-todo.md section 1)
+        Gate("haptics-past-system-setting", "iPhone UX 1", "Core Haptics, `AudioServicesPlay…` or `kSystemSoundID_Vibrate` in production code "
+             "(haptics go through `sensoryFeedback` and the UIKit feedback generators, which System Haptics turns off; HapticMoment.swift)",
+             lambda tree: pattern_hits(production(tree), r"\bimport\s+CoreHaptics\b|\bCHHaptic\w*|\bAudioServicesPlay\w*|\bkSystemSoundID_Vibrate\b")),
         # Tests (testing.md section 6)
         Gate("wait-until-copies", "CC 31, FR-85", "`func waitUntil` declarations in Tests and App/Tests (one shared helper)",
              lambda tree: pattern_hits(tests(tree), r"\bfunc\s+waitUntil\b")),

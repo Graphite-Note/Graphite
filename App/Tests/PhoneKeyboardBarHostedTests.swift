@@ -5,11 +5,12 @@
  * Description: The iPhone's keyboard bar and writing panels in a window: seven fixed buttons in a glass capsule with
  *              Hide Keyboard apart, Redo faded with nothing to redo, the block button naming the block, the panels in
  *              the keyboard's place, the Aa panel's headings and marks, the block pad's moves, selection mode and a
- *              table's commands, Link to Note's menu on a link, and the keyboard's click on each tap.
+ *              table's commands, Link to Note's menu on a link, the keyboard's click on each tap and the commit haptic
+ *              on each tap that changes the note.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 03/12/2026
+ * Version: 0.3
+ * Date: 19/12/2026
  */
 
 #if os(iOS)
@@ -337,6 +338,43 @@ final class PhoneKeyboardBarHostedTests: XCTestCase {
         guard case .dismissKeyboard = ranCommands.last else { return XCTFail("Ran \(ranCommands)") }
     }
 
+    /// The light commit haptic plays for a tap that changes the note and for none that only moves, shows or hides;
+    /// the player is the bar's own, with a clock that lets every tap through the 25-a-second pacing.
+    func testATapThatChangesTheNotePlaysTheCommitHapticAndOtherTapsPlayNone() throws {
+        let bar = try showBar(width: 402, playsHaptics: true)
+        var played: [HapticFeedbackKind] = []
+        var seconds: Double = 0
+        bar.hapticPlayer = HapticPlayer(view: bar, currentSeconds: {
+            seconds += 1
+            return seconds
+        }, output: { kind, view, _ in
+            XCTAssertTrue(view === bar, "Played from the bar.")
+            played.append(kind)
+        })
+        try button("Undo", in: bar).sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(played, [.lightImpact], "Undo changes the note.")
+        try button("Format", in: bar).sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(played.count, 1, "Showing the Aa panel changes nothing.")
+        try key("Bold", in: XCTUnwrap(bar.panels?.formatPanel)).sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(played, [.lightImpact, .lightImpact], "Bold changes the note.")
+        try button("Blocks", in: bar).sendActions(for: .primaryActionTriggered)
+        XCTAssertTrue(try key("Cursor Left", in: XCTUnwrap(bar.panels?.blockPad)).accessibilityActivate())
+        guard case .key(.moveCursor(.left)) = ranCommands.last else { return XCTFail("Ran \(ranCommands)") }
+        XCTAssertEqual(played.count, 2, "Moving the cursor changes nothing.")
+        try button("Hide Keyboard", in: bar).sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(played.count, 2, "Hiding the keyboard changes nothing.")
+        XCTAssertEqual(clickCount, 6, "Each tap still clicks.")
+    }
+
+    func testWithoutHapticsTheBarPlaysNoneAndStillClicks() throws {
+        let bar = try showBar(width: 402)
+        var played = 0
+        bar.hapticPlayer = HapticPlayer(view: bar, currentSeconds: { Double(played + 1) }, output: { _, _, _ in played += 1 })
+        try button("Undo", in: bar).sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(played, 0, "A bar made without haptics, as the tests' and previews' are, plays none.")
+        XCTAssertEqual(clickCount, 1)
+    }
+
     // MARK: Hosting
 
     private var onRun: ((EditorCommand) -> Void)?
@@ -363,10 +401,10 @@ final class PhoneKeyboardBarHostedTests: XCTestCase {
     }
 
     private func showBar(width: CGFloat, style: UIUserInterfaceStyle = .light, actions: EditorActions = EditorActions(),
-                         canRedo: @escaping () -> Bool = { true }) throws -> PhoneKeyboardBar {
+                         playsHaptics: Bool = false, canRedo: @escaping () -> Bool = { true }) throws -> PhoneKeyboardBar {
         let window = try makeWindow(width: width, style: style)
         let view = try XCTUnwrap(window.rootViewController?.view)
-        let feedback = KeyboardBarFeedback(click: { [weak self] in self?.clickCount += 1 }, playsHaptics: false)
+        let feedback = KeyboardBarFeedback(click: { [weak self] in self?.clickCount += 1 }, playsHaptics: playsHaptics)
         let bar = PhoneKeyboardBar(actions: actions, feedback: feedback, readNote: { [unowned self] in (self.noteText, self.noteSelection) },
                                    canRedo: canRedo, presentPanel: { [weak self, weak view] panel in
                                        self?.presentedPanels.append(panel)

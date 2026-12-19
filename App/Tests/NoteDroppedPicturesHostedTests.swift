@@ -7,8 +7,8 @@
  *              workspace.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 19/12/2026
  */
 
 #if os(iOS)
@@ -22,8 +22,8 @@ import GraphiteIndex
 
 /// The drag from Messages that put `file:///private/var/mobile/…` into a note. The drag itself
 /// is the system's and is not synthesized: the test hands the editor the item providers a drop
-/// delivers (`paste(itemProviders:)`, where UIKit sends a drop the note's paste configuration
-/// accepts), and pastes several pictures through the general pasteboard.
+/// delivers, through the paste delegate's `transform` as UIKit's text drop does and through
+/// `paste(itemProviders:)`, and pastes several pictures through the general pasteboard.
 @MainActor
 final class NoteDroppedPicturesHostedTests: XCTestCase {
     private var window: UIWindow?
@@ -64,6 +64,40 @@ final class NoteDroppedPicturesHostedTests: XCTestCase {
         }
     }
 
+    /// A real drop on the note's text goes through UIKit's text drop, which hands each item to the paste delegate's
+    /// `transform` one after another (seen with three photos dragged from Photos on an iPad simulator, 2026-12-19:
+    /// nothing landed, as each picture was left to UIKit's default, which no Markdown holds). They land where the drop
+    /// delegate saw them let go (`incomingDropLocation`), not at the cursor: the same drag, once the pictures landed, put
+    /// them above the note's title, where the cursor of a note never tapped is.
+    func testPhotosDroppedThroughUIKitsTextDropLandAsPicturesInTheirOrderWhereLetGo() async throws {
+        let (session, editor) = try await openEditor(noteText: "Trip\nEnd\n")
+        let photos = try [(UIColor.systemRed, "IMG_0004"), (.systemGreen, "IMG_0005"), (.systemBlue, "IMG_0006")].map { color, name in
+            let data = try XCTUnwrap(picture(color: color).jpegData(compressionQuality: 0.8))
+            let provider = NSItemProvider()
+            provider.registerDataRepresentation(forTypeIdentifier: UTType.jpeg.identifier, visibility: .all) { completion in
+                completion(data, nil)
+                return nil
+            }
+            provider.suggestedName = name
+            return (provider: provider, data: data)
+        }
+        editor.selectedRange = NSRange(location: 0, length: 0)
+        editor.incomingDropLocation = ("Trip\n" as NSString).length
+        let pasteDelegate = try XCTUnwrap(editor.pasteDelegate)
+        let items = photos.map { photo in DroppedTextItem(photo.provider) }
+        for item in items { pasteDelegate.textPasteConfigurationSupporting?(editor, transform: item) }
+
+        XCTAssertEqual(items.map(\.result), Array(repeating: .noResult, count: 3), "UIKit inserts nothing of its own for a picture.")
+        try await waitUntil("three embeds in the note") { session.text.components(separatedBy: "![[").count == 4 }
+        let embedded = embeddedNames(in: session.text)
+        XCTAssertEqual(embedded, ["IMG_0004.jpg", "IMG_0005.jpg", "IMG_0006.jpg"], "In the order dragged.")
+        XCTAssertEqual(embedded.compactMap { name in try? Data(contentsOf: vaultRoot.appendingPathComponent(name)) }, photos.map(\.data))
+        let text = session.text
+        XCTAssertTrue(text.hasPrefix("Trip\n"), "Not at the cursor, at the start: \(text)")
+        let lastEmbed = try XCTUnwrap(text.range(of: "![[", options: .backwards))
+        XCTAssertLessThan(lastEmbed.lowerBound, try XCTUnwrap(text.range(of: "End")).lowerBound, "Between the lines the drop was let go: \(text)")
+    }
+
     func testSeveralCopiedPhotosPasteAsSeveralPictures() async throws {
         let (session, editor) = try await openEditor(noteText: "Board\n")
         let first = try XCTUnwrap(picture(color: .systemOrange).pngData())
@@ -91,6 +125,26 @@ final class NoteDroppedPicturesHostedTests: XCTestCase {
     }
 
     // MARK: Fixtures
+
+    /// An item of a drop as UIKit's text drop hands it to the paste delegate, which records what it was told to insert.
+    private final class DroppedTextItem: NSObject, UITextPasteItem {
+        enum Result: Equatable { case none, string, attributedString, attachment, noResult, defaultResult }
+
+        let itemProvider: NSItemProvider
+        private(set) var result = Result.none
+        var localObject: Any? { nil }
+        var defaultAttributes: [NSAttributedString.Key: Any] { [:] }
+
+        init(_ provider: NSItemProvider) {
+            itemProvider = provider
+        }
+
+        func setResult(string: String) { result = .string }
+        func setResult(attributedString: NSAttributedString) { result = .attributedString }
+        func setResult(attachment: NSTextAttachment) { result = .attachment }
+        func setNoResult() { result = .noResult }
+        func setDefaultResult() { result = .defaultResult }
+    }
 
     private func fileAddressProvider(_ location: URL) -> NSItemProvider {
         let provider = NSItemProvider()
