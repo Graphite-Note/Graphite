@@ -1,3 +1,15 @@
+/**
+ * File: GraphCanvasModel.swift
+ * ----------------------------
+ * Layer: UI
+ * Description: The graph canvas's nodes and where the layout has them, the layout run away from the main thread,
+ *              and the picture of a graph too large to draw node by node.
+ *
+ * Authors: Bahey Shalash, Félix Chevalier
+ * Version: 0.8
+ * Date: 19/12/2026
+ */
+
 import Foundation
 import Observation
 import GraphiteCore
@@ -80,6 +92,19 @@ final class GraphCanvasModel {
     @ObservationIgnored private var loadCount = 0
     @ObservationIgnored private var simulator: GraphSimulator?
     @ObservationIgnored private var runTask: Task<Void, Never>?
+    /// The picture the canvas draws instead of a path per node, for a graph of
+    /// `pictureNodeCountThreshold` nodes or more.
+    let pictures = GraphPictureMaker()
+
+    /// From this many nodes the links and nodes are painted into one picture away from the main thread
+    /// rather than drawn one path each every frame: at 100,000 nodes a frame drawn path by path took about
+    /// 180 ms in the iPad simulator, and one path per color, which drew faster, kept up to 1 GB
+    /// (`Docs/Graph-view-todo.md` sections 4 and 6). A vault of the real one's size, 4,700 notes and its
+    /// tags, stays drawn path by path, within a frame.
+    static let pictureNodeCountThreshold = 10_000
+
+    /// Whether the canvas draws the picture of the links and nodes (`pictures`) rather than each of them.
+    var drawsNodesAsPicture: Bool { graph.nodes.count >= Self.pictureNodeCountThreshold }
 
     /// Shows a graph. Nodes with a known place start there and the layout adjusts on screen;
     /// a graph laid out from nothing is first calmed off the main thread, so it appears in
@@ -99,9 +124,11 @@ final class GraphCanvasModel {
         let contents = await GraphCanvasContents.made(from: graph, forces: forces, previousPositions: previousPositions,
                                                       shownNodes: self.graph.nodes, shownPositions: positions)
         guard loadCount == load, !Task.isCancelled else { return }
+        pictures.clear()
         self.graph = graph
         measuredNameSizes = Array(repeating: nil, count: graph.nodes.count)
-        colorNodes(by: groupIndexByIdentifier)
+        // Not through `colorNodes(by:)`: the positions are still the graph's before until shown below.
+        groupIndexes = graph.nodes.map { node in groupIndexByIdentifier[node.id] }
         indexByIdentifier = contents.indexByIdentifier
         edgeIndexes = contents.edgeIndexes
         neighborIndexes = contents.neighborIndexes
@@ -112,7 +139,7 @@ final class GraphCanvasModel {
         self.simulator = simulator
         guard contents.startsFromNothing, !graph.nodes.isEmpty else {
             isCalming = false
-            positions = contents.layout.positions
+            show(contents.layout.positions)
             run()
             return
         }
@@ -121,7 +148,7 @@ final class GraphCanvasModel {
         let calmedPositions = await simulator.calm()
         guard self.simulator === simulator, !Task.isCancelled else { return }
         isCalming = false
-        positions = calmedPositions
+        show(calmedPositions)
         run()
     }
 
@@ -167,6 +194,19 @@ final class GraphCanvasModel {
     /// Takes the groups' coloring of the files, as after a group's search changes.
     func colorNodes(by groupIndexByIdentifier: [String: Int]) {
         groupIndexes = graph.nodes.map { node in groupIndexByIdentifier[node.id] }
+        showPictureContents()
+    }
+
+    /// Shows the layout's positions, and hands them to the picture when the graph is drawn as one.
+    private func show(_ newPositions: [SIMD2<Double>]) {
+        positions = newPositions
+        showPictureContents()
+    }
+
+    private func showPictureContents() {
+        guard drawsNodesAsPicture, positions.count == graph.nodes.count else { return }
+        pictures.show(GraphPictureContents(nodes: graph.nodes, positions: positions, radii: radii, groupIndexes: groupIndexes,
+                                           edgeIndexes: edgeIndexes, neighborIndexes: neighborIndexes))
     }
 
     /// What a tap does: on a tag, chooses it or lets it go, so its notes stand out rather
@@ -181,7 +221,11 @@ final class GraphCanvasModel {
 
     func pin(_ identifier: String, at position: SIMD2<Double>) {
         guard let simulator else { return }
-        if let index = indexByIdentifier[identifier], positions.indices.contains(index) { positions[index] = position }
+        if let index = indexByIdentifier[identifier], positions.indices.contains(index) {
+            var pinnedPositions = positions
+            pinnedPositions[index] = position
+            show(pinnedPositions)
+        }
         Task {
             await simulator.pin(identifier, at: position)
             run()
@@ -230,7 +274,7 @@ final class GraphCanvasModel {
             while !Task.isCancelled {
                 let (positions, isSettled) = await simulator.advance(steps: stepsPerUpdate)
                 guard let self, !Task.isCancelled else { return }
-                self.positions = positions
+                self.show(positions)
                 if isSettled {
                     self.isSettled = true
                     self.runTask = nil

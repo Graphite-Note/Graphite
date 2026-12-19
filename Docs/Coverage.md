@@ -4,6 +4,13 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-19.
 
+## A graph of 100,000 notes drawn from one picture: 2026-12-19
+
+[Graph-view-todo.md](Graph-view-todo.md), section 6 ([#276](https://github.com/Graphite-Note/Graphite/issues/276)). From 10,000 nodes the graph's links, arrows and nodes are painted away from the main thread into one picture of the view and a 96-point margin (`GraphPicturePainter`, `GraphPictureMaker`); each frame draws it, moved and scaled to the view, with the open note, the focused node and its links, and the names over it. Its memory is the view's pixels whatever the number of nodes, about 23 MB on an iPad Pro 11-inch.
+
+- **Automated tests, passing on macOS (`swift test --filter`):** `GraphNodePictureTests` (7: colours and places, the open and focused nodes left to the canvas, the nodes that step back, the links, the picture following the view, a short pan keeping it, the bytes of 100,000 nodes equal to those of 1,000 with nothing kept after four paintings, and a frame of 100,000 nodes costing the main thread what one of 10,000 does), with the graph's other classes (`GraphCanvasModelTests`, `GraphTagsTests`, `WorkspaceGraphTabTests`, `GraphCanvasRendererTests`).
+- **Checked in an iPad Pro 11-inch (M5) simulator, iOS 27.2, Release build:** `GraphBenchmarkTests` at 100,000 notes, tags on and off, before and after: first drawing 1.2 to 2.0 s → 0.66 to 0.80 s, settled 9.4 to 11.7 s → 4.9 to 6.3 s, pinching 92 to 104 ms → 14 to 15 ms at the 95th percentile, the worst frame while settling 166 to 177 ms → 21 to 22 ms; panning's median 8 to 12 ms → 3.5 to 4 ms, its 95th percentile 9 to 13 ms → 14 to 17 ms; memory at its peak 13 to 17 MB more. `GraphTabHostedTests` (3) passed on the same build. Not checked on a device.
+
 ## The Graphite Guide in two parts, ideas for every reader, and a smoother download: 2026-12-19
 
 [Guide-vault-todo.md](Guide-vault-todo.md) section 9 ([#441](https://github.com/Graphite-Note/Graphite/issues/441)). The guide vault now has eleven lessons for readers who have never used a notes app (`1 Learn Graphite`), a tour of what Graphite can do with ten ideas pages, one per kind of reader, and a page that leads to them (`2 What Graphite can do`), an index of everything it teaches (`Everything you can learn`), new examples (paperwork, a small business, a budget, a travel journal on a map), four new reference notes, and `1 New to files` and `2 Coming from Obsidian` moved to `8 Files and other apps`. Every picture of the app was taken again from the app as it is now: 47 pictures (32 on iPad with 4 animated, 7 on iPhone, 8 on the Mac), 4.86 MiB for the whole vault.

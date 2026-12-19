@@ -1,3 +1,15 @@
+/**
+ * File: GraphCanvas.swift
+ * -----------------------
+ * Layer: UI
+ * Description: The graph view's canvas: draws the graph, follows its layout, and takes pans, pinches, drags, taps
+ *              and the pointer's hover.
+ *
+ * Authors: Bahey Shalash, Félix Chevalier
+ * Version: 0.20
+ * Date: 19/12/2026
+ */
+
 import SwiftUI
 import GraphiteCore
 
@@ -55,6 +67,7 @@ struct GraphCanvas: View {
     private static let minimumFingerReachPoints = 22.0
     @Environment(\.accent) private var accent
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
     var body: some View {
         GeometryReader { geometry in
             TimelineView(.animation(paused: panGlide?.isMoving != true)) { timeline in
@@ -65,12 +78,7 @@ struct GraphCanvas: View {
                 .gesture(dragGesture(in: geometry.size))
                 .simultaneousGesture(magnifyGesture(in: geometry.size))
                 .onTapGesture { location in tap(at: location, in: geometry.size) }
-                .onContinuousHover { phase in
-                    switch phase {
-                    case .active(let location): hoveredIndex = nodeIndex(at: location, in: geometry.size)
-                    case .ended: hoveredIndex = nil
-                    }
-                }
+                .onContinuousHover { phase in hover(phase, in: geometry.size) }
                 .onChange(of: model.positions) { followLayout(in: geometry.size) }
                 .onChange(of: geometry.size) { followLayout(in: geometry.size) }
                 .onChange(of: fitRequest) {
@@ -78,6 +86,7 @@ struct GraphCanvas: View {
                     fit(in: geometry.size, animated: !GraphiteMotion.isReduced)
                 }
                 .onChange(of: centerRequest) { follow(centerRequest, in: geometry.size) }
+                .onChange(of: pictureFrame(in: geometry.size), initial: true) { _, frame in showPicture(for: frame) }
         }
         .clipped()
         .overlay {
@@ -117,6 +126,8 @@ struct GraphCanvas: View {
         keepPositions?(model.positionsByIdentifier)
         keptPlace.wrappedValue = GraphCanvasPlace(viewport: viewport, framing: framing, servedCenterRequest: servedCenterRequest)
         model.stop()
+        // The picture is painted again when the graph is shown again (`show(_:)` loads it).
+        model.pictures.clear()
     }
 
     private func follow(_ centerRequest: GraphCenterRequest?, in size: CGSize) {
@@ -134,11 +145,32 @@ struct GraphCanvas: View {
     }
 
     private func draw(in context: inout GraphicsContext, size: CGSize) {
-        let emphasis = GraphEmphasis(focusedIndex: focusedIndex, openIndex: highlightedIdentifier.flatMap(model.index(of:)),
-                                     neighborIndexes: model.neighborIndexes)
-        let look = GraphCanvasLook(display: display, palette: palette(in: context.environment), accent: accent, groupColoring: groupColoring,
-                                   showsArrows: showsArrows, alwaysShowsNames: alwaysShowsLabels)
-        GraphCanvasRenderer(model: model, viewport: viewport, emphasis: emphasis, look: look).draw(in: &context, size: size)
+        GraphCanvasRenderer(model: model, viewport: viewport, emphasis: emphasis, look: look(in: context.environment)).draw(in: &context, size: size)
+    }
+
+    private var emphasis: GraphEmphasis {
+        GraphEmphasis(focusedIndex: focusedIndex, openIndex: highlightedIdentifier.flatMap(model.index(of:)), neighborIndexes: model.neighborIndexes)
+    }
+
+    private func look(in environment: EnvironmentValues) -> GraphCanvasLook {
+        GraphCanvasLook(display: display, palette: palette(in: environment), accent: accent, groupColoring: groupColoring,
+                        showsArrows: showsArrows, alwaysShowsNames: alwaysShowsLabels)
+    }
+
+    private func showPicture(for frame: GraphPictureFrame?) {
+        if let frame { model.pictures.show(frame) }
+    }
+
+    /// What the picture of a very large graph is painted for, as the view and its style are now;
+    /// nil for a graph drawn node by node. Reading the picture here also redraws the canvas when one lands.
+    private func pictureFrame(in size: CGSize) -> GraphPictureFrame? {
+        guard model.drawsNodesAsPicture else { return nil }
+        // Read in the body so the canvas is drawn again when a new picture lands.
+        _ = model.pictures.picture
+        var environment = EnvironmentValues()
+        environment.colorScheme = colorScheme
+        return GraphPictureFrame(viewport: viewport, size: size, displayScale: displayScale,
+                                 style: GraphPictureStyle(look: look(in: environment), emphasis: emphasis, environment: environment))
     }
 
     /// The graph's colors for this appearance, against the accent as it is drawn here.
@@ -149,6 +181,13 @@ struct GraphCanvas: View {
     }
 
     // MARK: Interaction
+
+    private func hover(_ phase: HoverPhase, in size: CGSize) {
+        switch phase {
+        case .active(let location): hoveredIndex = nodeIndex(at: location, in: size)
+        case .ended: hoveredIndex = nil
+        }
+    }
 
     private func tap(at location: CGPoint, in size: CGSize) {
         switch model.tap(nodeAt: nodeIndex(at: location, in: size), chosenTag: chosenTag.wrappedValue) {

@@ -1,3 +1,15 @@
+/**
+ * File: GraphCanvasRenderer.swift
+ * -------------------------------
+ * Layer: UI
+ * Description: Draws one frame of the graph: its links, nodes, the open note's halo, names and arrows, or, for a
+ *              very large graph, its picture with the open and focused nodes and the names over it.
+ *
+ * Authors: Bahey Shalash, Félix Chevalier
+ * Version: 0.3
+ * Date: 19/12/2026
+ */
+
 import SwiftUI
 import GraphiteCore
 
@@ -15,6 +27,9 @@ struct GraphCanvasLook {
 /// Draws one frame of the graph from the values the canvas hands it: the links, the nodes,
 /// the open note's halo, the names and the arrows. It is made for each frame and keeps
 /// nothing; the only thing it remembers across frames is the names' sizes, in the model.
+/// A graph of `GraphCanvasModel.pictureNodeCountThreshold` nodes or more is drawn from its
+/// picture (`GraphPictureMaker`), with the open and focused nodes, the focused node's links
+/// and the names drawn over it here, so a frame's work does not grow with the nodes.
 @MainActor
 struct GraphCanvasRenderer {
     let model: GraphCanvasModel
@@ -22,20 +37,20 @@ struct GraphCanvasRenderer {
     let emphasis: GraphEmphasis
     let look: GraphCanvasLook
 
-    private static let arrowOpacity = 0.6
+    nonisolated static let arrowOpacity = 0.6
     /// An arrow's length and its half width as a share of it, in points.
-    private static let arrowLengthPoints = 5.0
-    private static let arrowHalfWidthRatio = 0.6
+    nonisolated static let arrowLengthPoints = 5.0
+    nonisolated static let arrowHalfWidthRatio = 0.6
     /// The links of the focused node, in the accent at this strength.
     private static let focusedLinkOpacity = 0.8
     /// A node that steps back keeps this much of its color.
-    private static let dimmedNodeOpacity = 0.25
+    nonisolated static let dimmedNodeOpacity = 0.25
     /// A name drawn in full, and one whose node steps back.
     private static let nameOpacity = 0.85
     private static let dimmedNameOpacity = 0.4
     /// A link target without a file is a dashed ring of this width, with dashes this long.
-    private static let hollowNodeLinePoints = 1.5
-    private static let hollowNodeDashPoints = 2.5
+    nonisolated static let hollowNodeLinePoints = 1.5
+    nonisolated static let hollowNodeDashPoints = 2.5
     /// The open note's ring sits this far outside the node.
     private static let haloRingGapPoints = 3.0
     /// Far out, where a node is a dot, the ring keeps this radius.
@@ -47,7 +62,7 @@ struct GraphCanvasRenderer {
     /// The glow's strength at the node's edge, fading to nothing at its rim.
     private static let haloGlowOpacity = 0.35
     /// Nodes this far outside the view are still drawn, so a node and its name slide in whole.
-    private static let offScreenMarginPoints = 40.0
+    nonisolated static let offScreenMarginPoints = 40.0
     /// The room between a node and its name.
     private static let nameGapPoints = 2.0
     /// The room a name keeps around it, which no other name may take.
@@ -59,22 +74,85 @@ struct GraphCanvasRenderer {
     func draw(in context: inout GraphicsContext, size: CGSize) {
         let positions = model.positions
         guard positions.count == model.graph.nodes.count, !positions.isEmpty else { return }
+        guard !model.drawsNodesAsPicture else {
+            drawFromPicture(in: &context, size: size)
+            return
+        }
         let points = positions.map { position in viewport.screenPoint(position, in: size) }
         drawLinks(in: &context, points: points)
         if look.showsArrows { drawArrows(in: &context, points: points) }
-        let visible = CGRect(origin: .zero, size: size).insetBy(dx: -Self.offScreenMarginPoints, dy: -Self.offScreenMarginPoints)
+        let visible = visibleRect(in: size)
         let visibleIndexes = points.indices.filter { index in visible.contains(points[index]) }
         // The open note goes last, over its halo and over the nodes around it.
-        let openIndex = emphasis.openIndex.flatMap { openIndex in visibleIndexes.contains(openIndex) ? openIndex : nil }
+        let openIndex = emphasis.openIndex.flatMap { openIndex in points.indices.contains(openIndex) && visible.contains(points[openIndex]) ? openIndex : nil }
         for index in visibleIndexes where index != openIndex {
-            drawNode(at: index, in: &context, points: points)
+            drawNode(at: index, in: &context, at: points[index])
         }
-        if let openIndex {
-            drawHalo(in: &context, at: points[openIndex], nodeRadius: screenRadius(ofNodeAt: openIndex))
-            drawNode(at: openIndex, in: &context, points: points)
-        }
-        drawNames(in: &context, points: points, indexes: visibleIndexes)
+        if let openIndex { drawOpenNote(openIndex, in: &context, at: points[openIndex]) }
+        drawNames(in: &context, indexes: visibleIndexes) { index in points[index] }
     }
+
+    private func visibleRect(in size: CGSize) -> CGRect {
+        CGRect(origin: .zero, size: size).insetBy(dx: -Self.offScreenMarginPoints, dy: -Self.offScreenMarginPoints)
+    }
+
+    private func drawOpenNote(_ openIndex: Int, in context: inout GraphicsContext, at point: CGPoint) {
+        drawHalo(in: &context, at: point, nodeRadius: screenRadius(ofNodeAt: openIndex))
+        drawNode(at: openIndex, in: &context, at: point)
+    }
+
+    // MARK: A very large graph
+
+    /// The picture of the links and the other nodes, moved and scaled to this view when it was
+    /// painted for another; then the focused node's links and the focused node, in the accent,
+    /// the open note with its halo, and the names. Far out, where no name shows by the zoom, only
+    /// the names of the open note, the focused node and its neighbors are looked at.
+    private func drawFromPicture(in context: inout GraphicsContext, size: CGSize) {
+        if let picture = model.pictures.picture { draw(picture, in: &context, size: size) }
+        let positions = model.positions
+        func point(at index: Int) -> CGPoint { viewport.screenPoint(positions[index], in: size) }
+        let visible = visibleRect(in: size)
+        if let focusedIndex = emphasis.focusedIndex, model.neighborIndexes.indices.contains(focusedIndex) {
+            var focusedLinks = Path()
+            for neighborIndex in model.neighborIndexes[focusedIndex] {
+                focusedLinks.move(to: point(at: focusedIndex)); focusedLinks.addLine(to: point(at: neighborIndex))
+            }
+            context.stroke(focusedLinks, with: .color(look.accent.opacity(Self.focusedLinkOpacity)),
+                           lineWidth: viewport.linkWidth(isFocused: true) * look.display.linkThicknessMultiplier)
+            if focusedIndex != emphasis.openIndex, visible.contains(point(at: focusedIndex)) {
+                drawNode(at: focusedIndex, in: &context, at: point(at: focusedIndex))
+            }
+        }
+        if let openIndex = emphasis.openIndex, positions.indices.contains(openIndex), visible.contains(point(at: openIndex)) {
+            drawOpenNote(openIndex, in: &context, at: point(at: openIndex))
+        }
+        let nameIndexes: [Int]
+        if look.alwaysShowsNames || viewport.scale >= Self.lowestNameFadeStartScale(look.display) {
+            nameIndexes = positions.indices.filter { index in visible.contains(point(at: index)) }
+        } else {
+            var importantIndexes = Set([emphasis.openIndex, emphasis.focusedIndex].compactMap { index in index })
+            if let focusedIndex = emphasis.focusedIndex, model.neighborIndexes.indices.contains(focusedIndex) {
+                importantIndexes.formUnion(model.neighborIndexes[focusedIndex])
+            }
+            nameIndexes = importantIndexes.sorted().filter { index in positions.indices.contains(index) && visible.contains(point(at: index)) }
+        }
+        drawNames(in: &context, indexes: nameIndexes, point: point(at:))
+    }
+
+    /// The zoom below which no node shows its name by the zoom alone.
+    static func lowestNameFadeStartScale(_ display: GraphDisplayOptions) -> Double {
+        [GraphNode.Kind.note, .attachment, .tag, .unresolved].map(display.nameFadeStartScale(of:)).min() ?? 0
+    }
+
+    private func draw(_ picture: GraphNodePicture, in context: inout GraphicsContext, size: CGSize) {
+        let placement = picture.placement(for: viewport, in: size)
+        var pictureContext = context
+        pictureContext.translateBy(x: placement.translation.x, y: placement.translation.y)
+        pictureContext.scaleBy(x: placement.scale, y: placement.scale)
+        pictureContext.draw(Image(decorative: picture.image, scale: picture.frame.displayScale), in: GraphNodePicture.paintedRect(for: picture.frame.size))
+    }
+
+    // MARK: Parts
 
     /// The open note's ring, just outside the node, and its glow, which reaches beyond the
     /// ring; both keep a size that can be seen when the node is a dot.
@@ -103,9 +181,9 @@ struct GraphCanvasRenderer {
         context.stroke(focusedLinks, with: .color(look.accent.opacity(Self.focusedLinkOpacity)), lineWidth: viewport.linkWidth(isFocused: true) * thickness)
     }
 
-    private func drawNode(at index: Int, in context: inout GraphicsContext, points: [CGPoint]) {
+    private func drawNode(at index: Int, in context: inout GraphicsContext, at point: CGPoint) {
         let radius = screenRadius(ofNodeAt: index)
-        let circle = Path(ellipseIn: CGRect(x: points[index].x - radius, y: points[index].y - radius, width: radius * 2, height: radius * 2))
+        let circle = Path(ellipseIn: CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2))
         let color = nodeColor(at: index).opacity(emphasis.isDimmed(index) ? Self.dimmedNodeOpacity : 1)
         if GraphPalette.isDrawnHollow(model.graph.nodes[index].kind) {
             context.stroke(circle, with: .color(color),
@@ -136,7 +214,7 @@ struct GraphCanvasRenderer {
     /// The names at this zoom, over the nodes: fading in as the zoom nears the name zoom, and
     /// whole for the open note, the focused node and its neighbors. A name that would cover
     /// one placed before it is left out at this zoom (`GraphNamePlacement`).
-    private func drawNames(in context: inout GraphicsContext, points: [CGPoint], indexes: [Int]) {
+    private func drawNames(in context: inout GraphicsContext, indexes: [Int], point: (Int) -> CGPoint) {
         var candidates: [GraphNamePlacement.Candidate] = []
         var opacities: [Int: Double] = [:]
         for index in indexes {
@@ -144,7 +222,7 @@ struct GraphCanvasRenderer {
             let zoomOpacity = look.alwaysShowsNames ? 1 : look.display.nameOpacity(of: model.graph.nodes[index].kind, atScale: viewport.scale)
             guard importance > 0 || zoomOpacity > 0 else { continue }
             let nameSize = measuredNameSize(at: index, isOpenNote: index == emphasis.openIndex, in: context)
-            let top = nameTop(at: index, points: points)
+            let top = nameTop(at: index, point: point(index))
             let frame = CGRect(x: top.x - nameSize.width / 2, y: top.y, width: nameSize.width, height: nameSize.height)
             candidates.append(GraphNamePlacement.Candidate(nodeIndex: index, frame: frame.insetBy(dx: -Self.nameMarginPoints, dy: -Self.nameMarginPoints),
                                                            importance: importance, nodeRadius: screenRadius(ofNodeAt: index)))
@@ -153,7 +231,7 @@ struct GraphCanvasRenderer {
         for index in GraphNamePlacement.placedNames(candidates) {
             let color = emphasis.isDimmed(index) ? Color.secondary.opacity(Self.dimmedNameOpacity) : Color.primary.opacity(Self.nameOpacity)
             let name = nameText(of: index, isOpenNote: index == emphasis.openIndex).foregroundStyle(color.opacity(opacities[index] ?? 1))
-            context.draw(name, at: nameTop(at: index, points: points), anchor: .top)
+            context.draw(name, at: nameTop(at: index, point: point(index)), anchor: .top)
         }
     }
 
@@ -166,8 +244,8 @@ struct GraphCanvasRenderer {
     }
 
     /// Where a node's name is drawn: centered under it.
-    private func nameTop(at index: Int, points: [CGPoint]) -> CGPoint {
-        CGPoint(x: points[index].x, y: points[index].y + screenRadius(ofNodeAt: index) + Self.nameGapPoints)
+    private func nameTop(at index: Int, point: CGPoint) -> CGPoint {
+        CGPoint(x: point.x, y: point.y + screenRadius(ofNodeAt: index) + Self.nameGapPoints)
     }
 
     /// A node's name; a link target without a file is named in italics, as it is not a note.

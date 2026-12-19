@@ -7,8 +7,8 @@
  *              dragging a node.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/11/2026
+ * Version: 0.3
+ * Date: 19/12/2026
  */
 import XCTest
 import SwiftUI
@@ -257,8 +257,10 @@ final class GraphBenchmarkStage {
     @ObservationIgnored var followsTheWholeGraph = true
     @ObservationIgnored private(set) var firstDrawingTime: ContinuousClock.Instant?
 
+    /// The first drawing that shows the nodes: of a graph drawn as a picture, the first with its picture.
     func recordDrawing() {
-        if firstDrawingTime == nil, !model.positions.isEmpty { firstDrawingTime = .now }
+        guard firstDrawingTime == nil, !model.positions.isEmpty, !model.drawsNodesAsPicture || model.pictures.picture != nil else { return }
+        firstDrawingTime = .now
     }
 }
 
@@ -266,16 +268,31 @@ final class GraphBenchmarkStage {
 /// moves until the benchmark pinches or pans.
 struct GraphBenchmarkCanvas: View {
     let stage: GraphBenchmarkStage
+    @Environment(\.displayScale) private var displayScale
+
+    private var emphasis: GraphEmphasis {
+        GraphEmphasis(focusedIndex: nil, openIndex: stage.model.graph.nodes.isEmpty ? nil : 0, neighborIndexes: stage.model.neighborIndexes)
+    }
+
+    private let look = GraphCanvasLook(display: GraphDisplayOptions(), palette: GraphPalette(appearance: .light, accent: ThemeColor(red: 0.3, green: 0.4, blue: 0.9)),
+                                       accent: .blue, groupColoring: GraphGroupColoring(), showsArrows: false, alwaysShowsNames: false)
+
+    /// The picture's frame, as `GraphCanvas` hands it over; read here so the canvas is drawn again when a picture lands.
+    private func pictureFrame(in size: CGSize) -> GraphPictureFrame? {
+        guard stage.model.drawsNodesAsPicture else { return nil }
+        _ = stage.model.pictures.picture
+        return GraphPictureFrame(viewport: stage.viewport, size: size, displayScale: displayScale,
+                                 style: GraphPictureStyle(look: look, emphasis: emphasis, environment: EnvironmentValues()))
+    }
 
     var body: some View {
         GeometryReader { geometry in
             Canvas { context, size in
-                let model = stage.model
-                let emphasis = GraphEmphasis(focusedIndex: nil, openIndex: model.graph.nodes.isEmpty ? nil : 0, neighborIndexes: model.neighborIndexes)
-                let look = GraphCanvasLook(display: GraphDisplayOptions(), palette: GraphPalette(appearance: .light, accent: ThemeColor(red: 0.3, green: 0.4, blue: 0.9)),
-                                           accent: .blue, groupColoring: GraphGroupColoring(), showsArrows: false, alwaysShowsNames: false)
-                GraphCanvasRenderer(model: model, viewport: stage.viewport, emphasis: emphasis, look: look).draw(in: &context, size: size)
+                GraphCanvasRenderer(model: stage.model, viewport: stage.viewport, emphasis: emphasis, look: look).draw(in: &context, size: size)
                 stage.recordDrawing()
+            }
+            .onChange(of: pictureFrame(in: geometry.size), initial: true) { _, frame in
+                if let frame { stage.model.pictures.show(frame) }
             }
             .onChange(of: stage.model.positions) {
                 guard stage.followsTheWholeGraph else { return }
