@@ -4,11 +4,12 @@
  * Layer: UI
  * Description: The player of an embedded recording, on a line of its own or inside a line of text. A recording
  *              only iCloud holds shows "In iCloud" and is downloaded when Play is pressed, then played; one
- *              that cannot be played says so, in the same space.
+ *              that cannot be played says so, in the same space. The button follows the player through KVO,
+ *              so it turns back to Play when the recording ends.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 09/12/2026
+ * Version: 0.3
+ * Date: 18/12/2026
  */
 
 import SwiftUI
@@ -247,11 +248,24 @@ struct EmbeddedAudioPlayer: View {
         // The button follows the player, which stops by itself at the end of the
         // recording or when a call or another app interrupts it.
         // The player is asked rather than the reported status, which may be older than a tap.
-        for await _ in audioPlayer.publisher(for: \.timeControlStatus).values {
+        for await _ in Self.playStatusChanges(of: audioPlayer) {
             guard isPlaying, audioPlayer.rate == 0 else { continue }
             isPlaying = false
             let currentSeconds = audioPlayer.currentTime().seconds
             hasFinished = durationSeconds > 0 && currentSeconds >= durationSeconds - Self.endToleranceSeconds
+        }
+    }
+
+    /// The player's `timeControlStatus`, the present one first and then each change, until the reading task ends.
+    /// Observed by KVO itself, not through Combine's `publisher(for:).values`, which on macOS and iOS 27 hands over
+    /// its first value only: the button never heard the player stop at the end of a recording and kept showing
+    /// Pause (HUNT-439). Only the newest status is kept, as the reader asks the player for its rate anyway.
+    static func playStatusChanges(of player: AVPlayer) -> AsyncStream<AVPlayer.TimeControlStatus> {
+        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            let statusObservation = player.observe(\.timeControlStatus, options: [.initial, .new]) { observedPlayer, _ in
+                continuation.yield(observedPlayer.timeControlStatus)
+            }
+            continuation.onTermination = { _ in statusObservation.invalidate() }
         }
     }
 

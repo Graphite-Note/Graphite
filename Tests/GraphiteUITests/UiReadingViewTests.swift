@@ -5,12 +5,13 @@
  * Description: The reading view's build and drawing of a note: properties, links, embeds, tasks, math and the rest.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 11/12/2026
+ * Version: 0.6
+ * Date: 18/12/2026
  */
 
 import XCTest
 import AppKit
+import AVFoundation
 import SwiftUI
 import ImageIO
 import UniformTypeIdentifiers
@@ -569,11 +570,54 @@ final class UiReadingViewTests: XCTestCase {
         XCTAssertEqual(editor.editingCell, TableCellPosition(row: 1, column: 1))
     }
 
-    /// A table whose cell holds the player of `du.mp3`, hosted in a window that takes clicks.
-    private func hostedAudioTable(tableEditor: LivePreviewTableEditor?, besideTheRecording text: String = "") throws -> HostedAudioTable {
-        try write("", to: "du.mp3")
-        let recording = vault.appendingPathComponent("du.mp3")
-        let markdown = "| Word | Swiss |\n| --- | --- |\n| du | ![du.mp3](\(GraphiteOpenLink.markdownDestination(recording))) \(text) |\n"
+    /// HUNT-439: a recording in a table cell played to its end turns its button back to Play, so one click plays it
+    /// again; the button kept showing Pause, and the first click only turned it back. In reading view and in Live
+    /// Preview's table. The clip has a picture track and no sound, and tests mute players, so nothing is heard.
+    func testARecordingInATableCellPlayedToItsEndPlaysAgainWithOneClick() async throws {
+        try await Self.writeOneSecondClipWithoutSound(to: vault.appendingPathComponent("du.m4a"))
+        for tableEditor in [nil, LivePreviewTableEditor()] {
+            let view = tableEditor == nil ? "reading view" : "Live Preview"
+            let table = try hostedAudioTable(tableEditor: tableEditor, recordingName: "du.m4a")
+            defer { table.close() }
+            try await table.click(at: table.playButtonPoint, until: { (table.players.existingPlayback(for: table.recording)?.player.rate ?? 0) != 0 })
+            let player = try XCTUnwrap(table.players.existingPlayback(for: table.recording)?.player, "\(view): Play started the recording")
+            try await waitUntil("the recording played to its end in \(view)", timeoutSeconds: 10) {
+                player.rate == 0 && player.currentTime().seconds >= 0.9
+            }
+            try table.clickOnce(at: table.playButtonPoint)
+            try await waitUntil("one click played the recording again in \(view)", timeoutSeconds: 3) { player.rate != 0 }
+            player.pause()
+        }
+    }
+
+    /// A clip of one second with a picture track and no sound track, in an MPEG-4 file AVFoundation plays as it plays
+    /// a recording, whatever the file's name.
+    private static func writeOneSecondClipWithoutSound(to location: URL) async throws {
+        let writer = try AVAssetWriter(outputURL: location, fileType: .mp4)
+        let pictureInput = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264,
+                                                                                    AVVideoWidthKey: 16, AVVideoHeightKey: 16])
+        let pictureAdaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: pictureInput, sourcePixelBufferAttributes: nil)
+        writer.add(pictureInput)
+        XCTAssertTrue(writer.startWriting())
+        writer.startSession(atSourceTime: .zero)
+        for frameIndex in 0..<10 {
+            try await waitUntil("the writer takes a frame", timeoutSeconds: 5, pollingIntervalSeconds: 0.005) { pictureInput.isReadyForMoreMediaData }
+            var pixelBuffer: CVPixelBuffer?
+            CVPixelBufferCreate(nil, 16, 16, kCVPixelFormatType_32BGRA, nil, &pixelBuffer)
+            XCTAssertTrue(pictureAdaptor.append(try XCTUnwrap(pixelBuffer), withPresentationTime: CMTime(value: CMTimeValue(frameIndex), timescale: 10)))
+        }
+        pictureInput.markAsFinished()
+        await writer.finishWriting()
+        XCTAssertEqual(writer.status, .completed, String(describing: writer.error))
+    }
+
+    /// A table whose cell holds the player of `recordingName` (an empty file unless the test wrote one), hosted in a
+    /// window that takes clicks.
+    private func hostedAudioTable(tableEditor: LivePreviewTableEditor?, besideTheRecording text: String = "",
+                                  recordingName: String = "du.mp3") throws -> HostedAudioTable {
+        let recording = vault.appendingPathComponent(recordingName)
+        if !FileManager.default.fileExists(atPath: recording.path) { try write("", to: recordingName) }
+        let markdown = "| Word | Swiss |\n| --- | --- |\n| du | ![\(recordingName)](\(GraphiteOpenLink.markdownDestination(recording))) \(text) |\n"
         tableEditor?.update(source: markdown, textSize: 17,
                             sourceEditing: RenderedBlockSourceEditing(replaceSource: { _, _ in }, setIsEditingInView: { _, _ in }))
         let note = ObsidianMarkdownText(markdown: markdown, root: vault, textSize: 17, navigate: { _, _ in }, scrollToHeading: { _ in })
@@ -807,13 +851,18 @@ private struct HostedAudioTable {
         XCTAssertEqual(playerFrame.height, InlineAudioAttachment.height, accuracy: 1, "the player is drawn in the cell")
         try await waitUntil("the click is taken", timeoutSeconds: 3, pollingIntervalSeconds: 0.05) {
             if isDone() { return true }
-            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: hostingView.convert(point(), to: nil), modifierFlags: [],
-                                                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                                                             context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-                window.sendEvent(event)
-            }
+            try clickOnce(at: point())
             return isDone()
+        }
+    }
+
+    /// One click at `point`, sent once: the second of two clicks would hide a button that needed two.
+    func clickOnce(at point: CGPoint) throws {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: hostingView.convert(point, to: nil), modifierFlags: [],
+                                                         timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                         context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            window.sendEvent(event)
         }
     }
 

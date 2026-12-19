@@ -2,12 +2,13 @@
  * File: EmbeddedAudioPlayerTests.swift
  * ------------------------------------
  * Layer: Tests
- * Description: An embedded recording's player reads the recording's length, and takes a file AVFoundation cannot play
- *              for one it cannot play instead of showing a player that stays at 0:00.
+ * Description: An embedded recording's player reads the recording's length, takes a file AVFoundation cannot play
+ *              for one it cannot play instead of showing a player that stays at 0:00, and hears its player stop,
+ *              so its button turns back to Play when a recording ends.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 03/12/2026
+ * Version: 0.2
+ * Date: 18/12/2026
  */
 
 import AVFoundation
@@ -38,5 +39,40 @@ final class EmbeddedAudioPlayerTests: XCTestCase {
         XCTAssertNil(missingDuration)
         let noAssetDuration = await EmbeddedAudioPlayer.playableDuration(of: nil)
         XCTAssertNil(noAssetDuration)
+    }
+
+    /// HUNT-439: the button kept showing Pause after a recording ended, as it read the player's status through
+    /// Combine's `publisher(for:).values`, which handed over the first status only. The note's own player, muted on a
+    /// test run, given a file that is not there, starts and stops as one playing a recording does, and nothing is heard.
+    @MainActor
+    func testThePlayersStatusChangesTellThatItStartedAndThenStopped() async {
+        let nothingToPlay = URL(fileURLWithPath: "/\(UUID().uuidString)/recording.m4a")
+        let playback = EmbeddedMediaPlayback(location: nothingToPlay)
+        let player = playback.player
+        XCTAssertTrue(player.isMuted)
+        let firstStatusRead = expectation(description: "The present status is told")
+        let startReported = expectation(description: "The start is told")
+        let stopReported = expectation(description: "The stop after the start is told")
+        let statusReader = Task { @MainActor in
+            var hasStarted = false
+            var hasReadAStatus = false
+            for await status in EmbeddedAudioPlayer.playStatusChanges(of: player) {
+                if !hasReadAStatus { hasReadAStatus = true; firstStatusRead.fulfill() }
+                if status != .paused, !hasStarted {
+                    hasStarted = true
+                    startReported.fulfill()
+                } else if status == .paused, hasStarted {
+                    stopReported.fulfill()
+                }
+            }
+        }
+        await fulfillment(of: [firstStatusRead], timeout: 5)
+        player.play()
+        await fulfillment(of: [startReported], timeout: 5)
+        player.pause()
+        await fulfillment(of: [stopReported], timeout: 5)
+        // The stream ends with the task that reads it, as the player's row goes, and lets go of its observation.
+        statusReader.cancel()
+        await statusReader.value
     }
 }
