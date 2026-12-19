@@ -2,6 +2,13 @@
 
 ## 1.0.3
 
+### 2026-12-19 12:52
+
+- Changed: The Graphite Guide shows its tables, formulas, diagrams, slides, recipe gallery and restaurant map as real notes you can tap and change instead of pictures of them, with fewer boxes, and its download is about a third smaller.
+- Changed: In the Guide's lessons, the steps for the device you are using are open and the other devices' steps are folded to one line. Tap one to see it.
+- Added: A callout of type iphone, ipad or mac starts open on that device and folded on the others, so one note can hold the steps for each device.
+- Fixed: The Guide's animation of switching views no longer starts on a blank page.
+
 ### 2026-12-19 12:19
 
 - Fixed: Renaming a note or folder in an iCloud vault whose notes are not downloaded yet takes seconds instead of minutes, links in every note included.
