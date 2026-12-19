@@ -2,7 +2,7 @@
 
 Created: 2026-12-18.
 
-Status: baseline measured 2026-12-18 (section 1). Freed memory given back to the system (section 2) and PDFKit's page analysis limited to scanned PDFs, with a setting for every PDF (section 3), built 2026-12-19. PDFKit's tiles (section 4) open.
+Status: baseline measured 2026-12-18 (section 1). Freed memory given back to the system (section 2) and PDFKit's page analysis limited to scanned PDFs, with a setting for every PDF (section 3), landed 2026-12-19 (624150ee, 56bfc23a). PDFKit's tiles (section 4) open.
 
 ## Request
 
@@ -38,7 +38,9 @@ The footprint is about 20 MB above the live allocations, and more after a PDF: m
 
 ## 2. Freed memory given back to the system
 
-- [ ] Freed memory no longer counts against the app (`App/Info.plist`, `LSEnvironment`).
+Issue: [#448](https://github.com/Graphite-Note/Graphite/issues/448)
+
+- [x] Done 2026-12-19: freed memory no longer counts against the app (`App/Info.plist`, `LSEnvironment`), landed in 624150ee. Test: `InfoPropertyListDeclarationsTests.testTheMacAppGivesFreedMemoryBack`. Checked in a Release copy of the Mac app (numbers below), the full Mac package suite, the iOS hosted-test build and the Mac Release app build.
   - The allocator keeps large blocks the app freed, and pages of small ones, for reuse. They stay in the app's footprint until the system is short of memory: the window snapshot AppKit takes for window restoration (15 MB), PDFKit's page analysis, the pictures decoded for a note.
   - `MallocLargeCache=0` returns them when they are freed. The app sets it through `LSEnvironment` in its Info.plist, so it applies when the Mac app is opened from the Finder, the Dock or `open` (not when Xcode runs the executable itself). It applies under the hardened runtime and without the debugging entitlement (checked in a copy signed both ways). iOS has no such setting and ignores the key.
   - Measured in the copy, two runs each:
@@ -65,7 +67,9 @@ The footprint is about 20 MB above the live allocations, and more after a PDF: m
 
 ## 3. PDFKit's page analysis only in scanned PDFs
 
-- [ ] PDFKit's page analysis runs only in PDFs without their own text, unless Settings asks for every PDF.
+Issue: [#447](https://github.com/Graphite-Note/Graphite/issues/447)
+
+- [x] Done 2026-12-19: PDFKit's page analysis runs only in PDFs without their own text, unless Settings asks for every PDF, landed in 56bfc23a. Tests: `PDFViewDocumentAnalysisTests` (8). Checked in a plain PDF view and in a Release copy of the Mac app (numbers below), the full Mac package suite, the iOS hosted-test build and the Mac Release app build. Not looked at by eye: the Settings switch.
   - PDFKit analyses each page it shows with Vision (`PDFPageAnalyzerV2`): text in pictures (Live Text) and fields to fill in forms that have none. It starts whenever the pages shown change. Embedded PDFs already went without it (HUNT-366).
   - The cost, in a plain PDF view showing a 60-page lecture PDF scrolled over 30 pages, two runs each:
     - Malloc Small: 61 MB with the analysis against 14 MB without it.

@@ -2,7 +2,14 @@
 
 What Graphite does today, how each part is verified, and what is still missing. `OBJECTIVE.md` describes the complete product; this file tracks progress toward it. Update it with every change that adds, removes, or re-verifies behavior.
 
-Last updated: 2026-12-18.
+Last updated: 2026-12-19.
+
+## Memory and speed on the Mac: 2026-12-19
+
+[Memory-and-speed-Mac-todo.md](Memory-and-speed-Mac-todo.md), measured in a Release copy of the Mac app with its own bundle identifier and a generated vault (section 1).
+
+- **Memory the app frees is given back to the system** (section 2, [#448](https://github.com/Graphite-Note/Graphite/issues/448)): `App/Info.plist` sets `MallocLargeCache=0` through `LSEnvironment`. `InfoPropertyListDeclarationsTests.testTheMacAppGivesFreedMemoryBack`. Measured in the copy: a 60-page PDF open 207–219 → 132–134 MB, a long note 153–155 → 112–113 MB, a note of 40 pictures 145 → 119 MB; `PerformanceBenchmarkTests` frames no slower. Not established: the key's effect in an App Store build (the TestFlight upload's validation).
+- **A Mac PDF tab has PDFKit analyse its pages only in a scanned PDF** (section 3, [#447](https://github.com/Graphite-Note/Graphite/issues/447)), unless Settings › General › Live Text in Every PDF is on; open tabs follow the switch. `PDFViewDocumentAnalysisTests` (8). Measured in a plain PDF view: Malloc Small 61 → 14 MB, processor time 20 s → 0.8 s over 30 pages; in the copy a PDF open 204–333 → 123–141 MB with both changes. Not established: the Settings switch looked at in the app.
 
 ## Memory and speed on the iPad: 2026-12-18
 
