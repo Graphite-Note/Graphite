@@ -7,6 +7,9 @@ struct GraphiteApp: App {
     #if os(macOS)
     /// Saves what is open before Graphite quits.
     @NSApplicationDelegateAdaptor(GraphiteApplicationDelegate.self) private var applicationDelegate
+    #else
+    /// Puts back the menu bar's groups UIKit refuses over a shortcut of its own (`MenuBarRefusedGroups`).
+    @UIApplicationDelegateAdaptor(GraphiteApplicationDelegate.self) private var applicationDelegate
     #endif
 
     /// How this launch was asked to run, read here once from the process and passed on from

@@ -5,8 +5,8 @@
  * Description: What Settings › Keyboard Shortcuts lists: groups, search, clashes and the system's notes.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 09/12/2026
+ * Version: 0.5
+ * Date: 19/12/2026
  */
 import XCTest
 import GraphiteCore
@@ -19,12 +19,14 @@ final class KeyboardShortcutsPageContentTests: XCTestCase {
                                                        defaultCombinations: [KeyCombination([.command, .shift], .character("Q"))])
 
     private func content(file: HotkeyFile = HotkeyFile(), platform: ShortcutPlatform = .macOS, enabled: Set<CorePlugin> = Set(CorePlugin.allCases),
-                         systemSettingsShortcuts: [String: KeyCombination?] = [:]) -> KeyboardShortcutsPageContent {
+                         systemSettingsShortcuts: [String: KeyCombination?] = [:],
+                         menuBarShortcuts: [String: KeyCombination] = [:]) -> KeyboardShortcutsPageContent {
         let commands = GraphiteCommand.available(on: platform).map(\.defaults)
             + [ShortcutCommandDefaults(identifier: pluginCommand.id, defaultCombinations: pluginCommand.defaultCombinations)]
         return KeyboardShortcutsPageContent(table: KeyboardShortcutTable(commands: commands, file: file), platform: platform, pluginCommands: [pluginCommand],
                                             pluginName: { identifier in identifier == "quick-add" ? "QuickAdd" : nil },
-                                            isCorePluginEnabled: { plugin in enabled.contains(plugin) }, systemSettingsShortcuts: systemSettingsShortcuts)
+                                            isCorePluginEnabled: { plugin in enabled.contains(plugin) }, systemSettingsShortcuts: systemSettingsShortcuts,
+                                            menuBarShortcuts: menuBarShortcuts)
     }
 
     private func row(_ identifier: String, in content: KeyboardShortcutsPageContent) throws -> KeyboardShortcutRow {
@@ -106,6 +108,22 @@ final class KeyboardShortcutsPageContentTests: XCTestCase {
         XCTAssertEqual(try row(GraphiteCommand.newNote.identifier, in: page).systemSettingsOverride, .some(override))
         XCTAssertEqual(try row(GraphiteCommand.closeTab.identifier, in: page).systemSettingsOverride, .some(nil))
         XCTAssertEqual(try row(GraphiteCommand.newTab.identifier, in: page).systemSettingsOverride, nil as KeyCombination??)
+    }
+
+    /// On Swiss French macOS gives Back's ⌘[ the key ⌘é and Forward's ⌘] the key ⌘à (Apple's table of
+    /// the layout, read on macOS 27 on 2026-12-19); the row says which key works.
+    func testShowsTheKeyTheMacsMenuBarAnswersOnThisKeyboardLayout() throws {
+        let commandEAcute = KeyCombination(.command, .character("É"))
+        let page = content(menuBarShortcuts: ["Back": commandEAcute, "Forward": KeyCombination(.command, .character("]")),
+                                              "New Note": KeyCombination([.command, .option], .character("N"))])
+
+        XCTAssertEqual(try row(GraphiteCommand.goBack.identifier, in: page).keyboardLayoutCombination, commandEAcute)
+        XCTAssertNil(try row(GraphiteCommand.goForward.identifier, in: page).keyboardLayoutCombination, "The menu bar answers the row's own ⌘].")
+        XCTAssertNil(try row(GraphiteCommand.newNote.identifier, in: page).keyboardLayoutCombination,
+                     "A letter is never fitted to the layout, so another key on its item is not the layout's.")
+        XCTAssertNil(try row(GraphiteCommand.goBack.identifier, in: content(platform: .iPadOS, menuBarShortcuts: ["Back": commandEAcute])).keyboardLayoutCombination)
+        let overridden = content(systemSettingsShortcuts: ["Back": KeyCombination([.command, .control], .character("B"))], menuBarShortcuts: ["Back": commandEAcute])
+        XCTAssertNil(try row(GraphiteCommand.goBack.identifier, in: overridden).keyboardLayoutCombination, "System Settings' shortcut is shown instead.")
     }
 
     func testCommandsOfACorePluginThatIsOffAreNotListedAndTheIPadKeepsItsOwnCommands() {
