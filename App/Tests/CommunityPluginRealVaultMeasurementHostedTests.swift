@@ -5,7 +5,7 @@
  * Description: Measures the community plugin runtime's start-up and memory in a vault of a real vault's size on the iPad and the iPhone.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 19/12/2026
  */
 #if os(iOS)
@@ -208,6 +208,63 @@ final class CommunityPluginRealVaultMeasurementHostedTests: XCTestCase {
         report("first-use-blocks-shown", since: drawing, detail: Self.pluginIdentifiers.map { plugin in "\(plugin)=\(String(describing: host.loadStates[plugin]))" }.joined(separator: " "))
         attachScreenshot(named: "Dashboard drawn on the plugins' first use")
         try await hold("first-use-blocks-shown")
+    }
+
+    /// How long the dashboard's first table takes when the vault's plugins start with the vault and when they wait for
+    /// their first use, the dashboard opened right after the vault or a while later. Run with
+    /// `GRAPHITE_PLUGIN_MEASURE_START` (`vault-open` or `first-use`), `GRAPHITE_PLUGIN_MEASURE_DASHBOARD_DELAY` (seconds
+    /// after the vault opens) and `GRAPHITE_PLUGIN_MEASURE_LEAVE_OUT` as for the reopening measurement. The vault is opened
+    /// and its plugins learnt twice first (Omnisearch writes its settings at its first start), so both starts follow the
+    /// same history; for `vault-open` the record is then forgotten, which starts the plugins with the vault as before.
+    func testTheDashboardsFirstTableWithTheStartAtVaultOpenOrAtFirstUse() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let start = environment["GRAPHITE_PLUGIN_MEASURE_START"], let vault = try preparedVault() else {
+            return print("Not run: measured on demand, with GRAPHITE_PLUGIN_MEASURE_START and GRAPHITE_PLUGIN_MEASURE_VAULT.")
+        }
+        let delay = Double(environment["GRAPHITE_PLUGIN_MEASURE_DASHBOARD_DELAY"] ?? "0") ?? 0
+        let workspace = WorkspaceModel()
+        self.workspace = workspace
+        try await workspace.openFolderAsVault(vault)
+        let vaultIdentifier = try XCTUnwrap(workspace.currentVaultIdentifier)
+        openedVaultIdentifier = vaultIdentifier
+        let firstHost = workspace.communityPlugins
+        await firstHost.reloadInventory()
+        try await waitUntil { Set(firstHost.inventory.plugins.map(\.id)).isSuperset(of: Self.pluginIdentifiers) }
+        await firstHost.setTurnedOnForVault(true)
+        try await waitUntilLearnt(firstHost)
+        var (host, _) = try await openAgain(vault, in: workspace)
+        if !host.isWaitingForFirstUse {
+            try await waitUntilLearnt(host)
+            (host, _) = try await openAgain(vault, in: workspace)
+        }
+        XCTAssertTrue(host.isWaitingForFirstUse, "The plugins only draw, and wait from the third open on.")
+        if start == "vault-open" { CommunityPluginHost.forgetStartRecord(of: vaultIdentifier, defaults: host.recordDefaults) }
+
+        let (measuredHost, opening) = try await openAgain(vault, in: workspace)
+        host = measuredHost
+        report("measured-open", since: opening, detail: "start=\(start) waiting=\(host.isWaitingForFirstUse) page=\(host.webView != nil)")
+        try await waitUntil("the dashboard's moment comes", timeoutSeconds: delay + 30, pollingIntervalSeconds: 0.1) {
+            ContinuousClock.now - opening >= .seconds(delay)
+        }
+        let drawing = ContinuousClock.now
+        let tab = try await openTab("Dashboard.md", in: workspace)
+        workspace.document(for: tab).markdownSession?.viewMode = .reading
+        func rowCount(_ html: String) -> Int { html.components(separatedBy: "<tr").count - 1 }
+        try await waitUntil("the first table shows its 30 results", timeoutSeconds: 240, pollingIntervalSeconds: 0.05) {
+            measuredHost.lastCodeBlockCopies.values.contains { copy in rowCount(copy.html) >= 31 && copy.height > 100 }
+        }
+        report("first-table", since: drawing, detail: "start=\(start) delay=\(Int(delay)) since-vault-open-ms=\(Self.milliseconds(ContinuousClock.now - opening))")
+    }
+
+    /// Waits until every measured plugin of `host` loaded and what they did is recorded.
+    private func waitUntilLearnt(_ host: CommunityPluginHost) async throws {
+        try await waitUntil("every plugin loads and is learnt", timeoutSeconds: 240, pollingIntervalSeconds: 0.05) {
+            Self.pluginIdentifiers.allSatisfy { plugin in host.loadStates[plugin] == .loaded } && !host.startLearning.fingerprints.isEmpty
+        }
+    }
+
+    private static func milliseconds(_ duration: Duration) -> Int64 {
+        duration.components.seconds * 1000 + duration.components.attoseconds / 1_000_000_000_000_000
     }
 
     /// Opens `vault` again in `workspace`'s window and waits until its new host has listed the plugins and

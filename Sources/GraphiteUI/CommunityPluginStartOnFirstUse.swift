@@ -6,7 +6,7 @@
  *              enabled plugin only draws, by what each plugin was seen doing in earlier runs.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 19/12/2026
  */
 
@@ -72,6 +72,31 @@ struct CommunityPluginStartRecord: Codable, Equatable {
         }
     }
 
+    /// Whether a note's text uses a waiting plugin: a fenced code block of one of `languages`, or inline code that starts
+    /// with one of `inlineQueryPrefixes` (Dataview's inline queries, `= …` and `$= …`). Opening such a note starts the
+    /// plugins before the note is drawn; a false match only starts them a little early.
+    static func noteUsesWaitingPlugins(_ text: String, languages: Set<String>, inlineQueryPrefixes: [String]) -> Bool {
+        if inlineQueryPrefixes.contains(where: { prefix in text.contains("`" + prefix) }) { return true }
+        guard !languages.isEmpty, text.contains("```") || text.contains("~~~") else { return false }
+        for line in text.split(whereSeparator: \.isNewline) {
+            let trimmed = line.drop { character in character == " " || character == "\t" || character == ">" }
+            guard trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") else { continue }
+            let language = trimmed.drop { character in character == "`" || character == "~" }.prefix { character in !character.isWhitespace && character != "{" }
+            if languages.contains(String(language).lowercased()) { return true }
+        }
+        return false
+    }
+
+    /// Dataview's inline query prefixes from its settings (`data.json`), its defaults when it has none.
+    static func dataviewInlineQueryPrefixes(settings: Data?) -> [String] {
+        struct InlineQuerySettings: Decodable {
+            let inlineQueryPrefix: String?
+            let inlineJsQueryPrefix: String?
+        }
+        let values = settings.flatMap { data in try? JSONDecoder().decode(InlineQuerySettings.self, from: data) } // unreadable: the defaults
+        return [values?.inlineQueryPrefix ?? "=", values?.inlineJsQueryPrefix ?? "$="].filter { prefix in !prefix.isEmpty }
+    }
+
     /// The fingerprint of a plugin's code and settings: its version, its `main.js` size and modification time, and a
     /// digest of its `data.json` (`settings`, nil without one). Settings saved again unchanged, as Omnisearch saves
     /// its own at each start, keep the fingerprint; settings changed by the person or another device change it.
@@ -89,6 +114,8 @@ struct CommunityPluginStartLearning {
     var activities: [String: Set<String>] = [:]
     /// The base view types the waiting plugins offered, whose bases start them.
     var offeredBasesViewTypes: Set<String> = []
+    /// The inline query prefixes of a waiting Dataview, whose notes start it when they open.
+    var inlineQueryPrefixes: [String] = []
     var firstUseStart: Task<Void, Never>?
 }
 
@@ -135,6 +162,12 @@ extension CommunityPluginHost {
                   CommunityPluginStartRecord.waitsForFirstUse(entry.activities) else { return nil }
             recorded[plugin.id] = entry
         }
+        if recorded["dataview"]?.drawsSections == true {
+            let settings = root.appendingPathComponent(".obsidian/plugins/dataview/data.json")
+            startLearning.inlineQueryPrefixes = await Task.detached {
+                CommunityPluginStartRecord.dataviewInlineQueryPrefixes(settings: try? Data(contentsOf: settings)) // none: its defaults
+            }.value
+        }
         return recorded
     }
 
@@ -146,6 +179,15 @@ extension CommunityPluginHost {
             startLearning.firstUseStart = Task { await startWaitingPlugins() }
         }
         await startLearning.firstUseStart?.value
+    }
+
+    /// The focused note changed while the plugins wait: a note with one of their blocks or an inline query starts them
+    /// as it opens, in any view, rather than when it is first drawn.
+    func startForFirstUseIfTheActiveNoteUsesThem() {
+        guard isWaitingForFirstUse, let text = workspace?.markdownSession?.text,
+              CommunityPluginStartRecord.noteUsesWaitingPlugins(text, languages: codeBlockLanguages, inlineQueryPrefixes: startLearning.inlineQueryPrefixes)
+        else { return }
+        startForFirstUseSoon()
     }
 
     /// Asks for the first-use start from a place that cannot wait for it (a view deciding what it shows).

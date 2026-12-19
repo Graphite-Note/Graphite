@@ -6,7 +6,7 @@
  *              and taps sent back.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.16
+ * Version: 0.17
  * Date: 19/12/2026
  */
 
@@ -296,6 +296,12 @@ extension CommunityPluginHost {
         codeBlockLanguageOwners[language].flatMap(pluginName(of:))
     }
 
+    /// Whether the plugin that draws `language` has yet to load: it waits for its first use or is starting.
+    func isStartingPlugin(drawingLanguage language: String) -> Bool {
+        guard let owner = codeBlockLanguageOwners[language] else { return false }
+        return isWaitingForFirstUse || loadStates[owner] != .loaded
+    }
+
     /// Whether plugins change how notes read, so the reading view offers sections to them.
     var runsMarkdownPostProcessors: Bool { !postProcessingPluginIdentifiers.isEmpty }
 }
@@ -378,8 +384,10 @@ struct CommunityPluginCodeBlockView: View {
     }
 
     private var drawingDescription: String {
-        if case .codeBlock(let language) = request.kind, let pluginName = host.pluginName(drawingLanguage: language) { return "\(pluginName) is drawing this block…" }
-        return "Drawing this block…"
+        guard case .codeBlock(let language) = request.kind, let pluginName = host.pluginName(drawingLanguage: language) else { return "Drawing this block…" }
+        // Until the plugin has loaded (it starts with the vault, or at its first use), the wait is its start.
+        if host.isStartingPlugin(drawingLanguage: language) { return "Starting \(pluginName)…" }
+        return "\(pluginName) is drawing this block…"
     }
 }
 

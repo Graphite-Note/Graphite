@@ -7,7 +7,7 @@
  *              with the vault.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 19/12/2026
  */
 import XCTest
@@ -159,6 +159,41 @@ final class CommunityPluginHostStartOnFirstUseTests: XCTestCase {
         XCTAssertFalse(host.isWaitingForFirstUse)
         XCTAssertEqual(host.loadStates["greeter"], .loaded)
         block.release()
+    }
+
+    func testOpeningANoteWithAWaitingPluginsBlockStartsItBeforeTheNoteIsDrawn() async throws {
+        let vault = try testBed.makeVault(plugins: [Self.drawingPlugin], files: ["Note.md": Self.note, "Plain.md": "Plain.\n"])
+        let workspace = try await runOnce(vault, plugins: [Self.drawingPlugin]) { record in record.plugins["greeter"]?.codeBlockLanguages == ["greeting"] }
+
+        let host = try await reopen(vault, in: workspace, pluginCount: 1)
+        await workspace.open(try VaultPath("Plain.md"), placement: .currentTab)
+        host.activeDocumentDidChange() // as the window does when the focused note changes
+        XCTAssertTrue(host.isWaitingForFirstUse, "A note without the plugin's blocks leaves it waiting.")
+        XCTAssertTrue(host.isStartingPlugin(drawingLanguage: "greeting"), "Its block would say the plugin is starting.")
+
+        await workspace.open(try VaultPath("Note.md"), placement: .currentTab)
+        host.activeDocumentDidChange()
+        try await waitUntil("opening the note starts the plugin", timeoutSeconds: 30) { host.loadStates["greeter"] == .loaded }
+        XCTAssertFalse(host.isWaitingForFirstUse)
+        XCTAssertFalse(host.isStartingPlugin(drawingLanguage: "greeting"))
+    }
+
+    func testANoteUsesTheWaitingPluginsThroughItsBlocksOrItsInlineQueries() {
+        let languages: Set<String> = ["dataview", "greeting"]
+        let prefixes = ["=", "$="]
+        XCTAssertTrue(CommunityPluginStartRecord.noteUsesWaitingPlugins("Intro\n```dataview\nLIST\n```\n", languages: languages, inlineQueryPrefixes: []))
+        XCTAssertTrue(CommunityPluginStartRecord.noteUsesWaitingPlugins("> ~~~Greeting {.wide}\n> world\n> ~~~\n", languages: languages, inlineQueryPrefixes: []))
+        XCTAssertTrue(CommunityPluginStartRecord.noteUsesWaitingPlugins("Total: `= this.count`\n", languages: [], inlineQueryPrefixes: prefixes))
+        XCTAssertTrue(CommunityPluginStartRecord.noteUsesWaitingPlugins("Total: `$= dv.pages().length`\n", languages: [], inlineQueryPrefixes: prefixes))
+        XCTAssertFalse(CommunityPluginStartRecord.noteUsesWaitingPlugins("```swift\nlet a = 1\n```\n`code`\n", languages: languages, inlineQueryPrefixes: prefixes))
+        XCTAssertFalse(CommunityPluginStartRecord.noteUsesWaitingPlugins("Total: `= this.count`\n", languages: languages, inlineQueryPrefixes: []))
+    }
+
+    func testDataviewsInlineQueryPrefixesComeFromItsSettingsOrItsDefaults() {
+        XCTAssertEqual(CommunityPluginStartRecord.dataviewInlineQueryPrefixes(settings: nil), ["=", "$="])
+        XCTAssertEqual(CommunityPluginStartRecord.dataviewInlineQueryPrefixes(settings: Data("{\"refreshInterval\": 2500}".utf8)), ["=", "$="])
+        XCTAssertEqual(CommunityPluginStartRecord.dataviewInlineQueryPrefixes(settings: Data("{\"inlineQueryPrefix\": \"dv:\", \"inlineJsQueryPrefix\": \"\"}".utf8)), ["dv:"])
+        XCTAssertEqual(CommunityPluginStartRecord.dataviewInlineQueryPrefixes(settings: Data("not json".utf8)), ["=", "$="])
     }
 
     func testARecordedCommandStartsTheWaitingPluginAndRuns() async throws {

@@ -6,7 +6,7 @@
  *              Graphite.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.39
+ * Version: 0.40
  * Date: 19/12/2026
  */
 
@@ -883,6 +883,7 @@ final class CommunityPluginHost {
     /// Tells plugins which file is focused (`file-open`, `getActiveFile`, the active
     /// `MarkdownView`), with the note's text for its editor.
     func activeDocumentDidChange() {
+        startForFirstUseIfTheActiveNoteUsesThem()
         guard isRuntimeRunning else { return }
         let description = activeDocumentDescription(includingEditor: true)
         Task { _ = try? await send(["operation": "workspace.activeDocument", "activeDocument": description, "recentFiles": workspace?.recentFiles.paths.prefix(50).map(\.rawValue) ?? []]) }
