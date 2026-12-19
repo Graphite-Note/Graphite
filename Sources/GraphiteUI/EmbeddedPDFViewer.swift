@@ -5,8 +5,8 @@
  * Description: An Obsidian-style PDF embed for `![[lecture.pdf]]` in the reading view: a framed,
  *
  * Authors: Bahey Shalash
- * Version: 0.20
- * Date: 15/12/2026
+ * Version: 0.21
+ * Date: 19/12/2026
  */
 
 import SwiftUI
@@ -52,6 +52,10 @@ struct EmbeddedPDFViewer: View {
     /// Where the viewer was when its file was read again, as when a sync replaced the PDF
     /// with one annotated on another device; the new version opens there, not at its start.
     @State private var placeKeptThroughReload: PDFPagePlace?
+    /// How far the viewer was zoomed when its file was read again; the new version's view comes back to it.
+    @State private var zoomKeptThroughReload: PDFViewZoom?
+    /// The version saved elsewhere, already read to compare it with the one shown, which the next load shows.
+    @State private var sessionReadAgain: PDFSession?
     @State private var isAnnotating = false
     /// Other embeds of the PDF are saved, and a stale copy refreshed, before annotating starts.
     @State private var isPreparingToAnnotate = false
@@ -144,7 +148,7 @@ struct EmbeddedPDFViewer: View {
             Task {
                 do {
                     if phase == .active {
-                        if try await session.hasChangedExternally(), !session.hasUnsavedChanges { reload() }
+                        try await showVersionSavedElsewhere(of: session)
                     } else {
                         try await Self.withBackgroundTime { try await session.save() }
                     }
@@ -158,7 +162,7 @@ struct EmbeddedPDFViewer: View {
             guard let session else { return }
             Task {
                 do {
-                    if try await session.hasChangedExternally(), !session.hasUnsavedChanges { reload() }
+                    try await showVersionSavedElsewhere(of: session)
                 } catch {
                     session.errorMessage.report(error)
                 }
@@ -494,8 +498,24 @@ struct EmbeddedPDFViewer: View {
         }
     }
 
-    private func reload() {
+    /// Shows the PDF as saved elsewhere (its tab, another window, another device) when the embed has no edits of its own.
+    /// Ink and markup written elsewhere replace only the pages they are on, so the other pages, their ink and the zoom
+    /// stay as they are; any other change reads the PDF again whole, at the same place and zoom.
+    private func showVersionSavedElsewhere(of shownSession: PDFSession) async throws {
+        guard try await shownSession.hasChangedExternally(), !shownSession.hasUnsavedChanges else { return }
+        let readSession = try await sessions.openSession(at: shownSession.location)
+        let change = await shownSession.change(toReadingOf: readSession)
+        // Released, replaced or written on meanwhile: what the embed shows now stays.
+        guard session === shownSession, !shownSession.hasUnsavedChanges else { return }
+        if shownSession.takePagesChanged(in: readSession, change: change) { return }
+        reload(showing: readSession)
+    }
+
+    /// Reads the PDF again, or shows `readSession`, the version just read, at the place and zoom shown now.
+    private func reload(showing readSession: PDFSession? = nil) {
         placeKeptThroughReload = session?.placeToRemember()
+        zoomKeptThroughReload = session?.pdfView.map(PDFViewZoom.init(of:))
+        sessionReadAgain = readSession
         if let session { sessions.remove(session) }
         stopAnnotating()
         session = nil
@@ -548,10 +568,15 @@ struct EmbeddedPDFViewer: View {
             return
         }
         do {
-            let openedSession = try await sessions.openSession(at: location)
+            let readSession = sessionReadAgain
+            sessionReadAgain = nil
+            let openedSession = if let readSession { readSession } else { try await sessions.openSession(at: location) }
             guard !Task.isCancelled, isVisible, session == nil else { return }
             let keptPlace = Self.place(keptThroughReload: placeKeptThroughReload, pageCount: openedSession.pageCount)
+            // The zoom comes back with the place, on a page the new version still has.
+            if keptPlace != nil { openedSession.viewerInUse.keptZoom = zoomKeptThroughReload }
             placeKeptThroughReload = nil
+            zoomKeptThroughReload = nil
             let initialPage = keptPlace?.pageIndex
                 ?? startPageNumber.map { pageNumber in min(max(0, pageNumber - 1), max(0, openedSession.pageCount - 1)) } ?? 0
             openedSession.currentPageIndex = initialPage
@@ -589,6 +614,8 @@ struct EmbeddedPDFViewer: View {
     /// new one loads, as when the embed is first shown.
     private func showAnotherPDF() {
         placeKeptThroughReload = nil
+        zoomKeptThroughReload = nil
+        sessionReadAgain = nil
         stopAnnotating()
         conflictNotice = nil
         loadingError = nil
@@ -657,143 +684,6 @@ private final class PDFSaveBackgroundTime {
     }
 }
 #endif
-
-extension EnvironmentValues {
-    /// The window's registry of embedded PDFs, set by its root view; nil outside a window.
-    @Entry var embeddedPDFSessions: EmbeddedPDFSessions? = nil
-}
-
-/// The PDF sessions of the embeds in one window's notes, by file.
-///
-/// Embeds are created by separate notes and reading views that share no owner, so the
-/// window's workspace owns this registry and its views read it from the environment
-/// (`embeddedPDFSessions`). It keeps two embeds of one PDF from editing it from separate
-/// copies, and it keeps a session whose closing save failed, with its unsaved edits, until
-/// an embed of that PDF shows it again. Another window has a registry of its own: a PDF
-/// annotated there reaches this window as a change on disk, reloaded when it has no edits
-/// here (decided 2026-10-21).
-@MainActor @Observable
-final class EmbeddedPDFSessions {
-    private struct ShownSession {
-        weak var session: PDFSession?
-    }
-
-    /// How sessions of one vault's PDFs save. The writer coordinates with the vault's
-    /// file presenter, so the embeds' own saves do not come back as external changes;
-    /// `didSave` tells the workspace instead, which refreshes the index and open tabs.
-    struct VaultSaving {
-        let writer: AtomicFileWriter
-        let didSave: @MainActor (URL) -> Void
-    }
-
-    /// Embeds are drawn by reading views and Live Preview widgets that have no workspace
-    /// to ask, so the window's workspace registers its open vault here, by root folder.
-    @ObservationIgnored private var vaultSaving: (rootPath: String, saving: VaultSaving)?
-    @ObservationIgnored private var shownSessionsByLocation: [URL: [ShownSession]] = [:]
-    @ObservationIgnored private var keptSessionsByLocation: [URL: [PDFSession]] = [:]
-    /// The session of the one embed annotating each PDF.
-    private var annotatingSessionsByLocation: [URL: ObjectIdentifier] = [:]
-
-    private static func key(for location: URL) -> URL { location.standardizedFileURL }
-
-    /// Makes PDFs inside `root` save through `saving`, replacing the vault registered
-    /// before, as when the window switches vaults.
-    func useVault(root: URL, saving: VaultSaving) {
-        vaultSaving = (WorkspaceModel.comparablePath(of: root), saving)
-    }
-
-    /// Opens a PDF for an embed, saving through its vault's writer when a workspace has
-    /// that vault open.
-    func openSession(at location: URL) async throws -> PDFSession {
-        let saving = vaultSaving(containing: location)
-        let session = try await PDFSession.open(location, writer: saving?.writer ?? AtomicFileWriter())
-        session.didSave = saving?.didSave
-        return session
-    }
-
-    private func vaultSaving(containing location: URL) -> VaultSaving? {
-        guard let vaultSaving, WorkspaceModel.comparablePath(of: location).hasPrefix(vaultSaving.rootPath + "/") else { return nil }
-        return vaultSaving.saving
-    }
-
-    /// Counts a view showing `session`: once for each, as one PDF can show on both sides of a split and stays shown
-    /// while one of them goes.
-    func add(_ session: PDFSession) {
-        let key = Self.key(for: session.location)
-        shownSessionsByLocation[key] = shownSessionsByLocation[key, default: []].filter { shownSession in shownSession.session != nil }
-            + [ShownSession(session: session)]
-    }
-
-    /// One view showing `session` went; it stops annotating once no view shows it.
-    func remove(_ session: PDFSession) {
-        let key = Self.key(for: session.location)
-        var shownSessions = shownSessionsByLocation[key, default: []].filter { shownSession in shownSession.session != nil }
-        if let index = shownSessions.firstIndex(where: { shownSession in shownSession.session === session }) { shownSessions.remove(at: index) }
-        shownSessionsByLocation[key] = shownSessions.isEmpty ? nil : shownSessions
-        if !shownSessions.contains(where: { shownSession in shownSession.session === session }) { endAnnotating(session) }
-    }
-
-    func otherSessions(showing location: URL, besides session: PDFSession) -> [PDFSession] {
-        var others: [PDFSession] = []
-        for shownSession in shownSessionsByLocation[Self.key(for: location), default: []].compactMap(\.session)
-        where shownSession !== session && !others.contains(where: { other in other === shownSession }) {
-            others.append(shownSession)
-        }
-        return others
-    }
-
-    func annotatingSession(at location: URL) -> ObjectIdentifier? {
-        annotatingSessionsByLocation[Self.key(for: location)]
-    }
-
-    /// Other embeds of the PDF stop annotating when they see this change.
-    func beginAnnotating(_ session: PDFSession) {
-        annotatingSessionsByLocation[Self.key(for: session.location)] = ObjectIdentifier(session)
-    }
-
-    func endAnnotating(_ session: PDFSession) {
-        let key = Self.key(for: session.location)
-        if annotatingSessionsByLocation[key] == ObjectIdentifier(session) { annotatingSessionsByLocation[key] = nil }
-    }
-
-    /// Makes `session` the one that annotates its PDF, and returns the session to annotate.
-    ///
-    /// Separate copies of one PDF would each refuse the other's save as a change made
-    /// outside Graphite. So the other embeds of the PDF stop annotating and are saved
-    /// first, and a session without edits is replaced by a fresh one, on the same page,
-    /// when they (or the PDF view) changed the file since it was read.
-    func prepareToAnnotate(_ session: PDFSession) async throws -> PDFSession {
-        beginAnnotating(session)
-        do {
-            for otherSession in otherSessions(showing: session.location, besides: session) {
-                try await otherSession.saveBeforeClosing()
-            }
-            guard !session.hasUnsavedChanges, try await session.hasChangedExternally() else { return session }
-            let refreshedSession = try await openSession(at: session.location)
-            refreshedSession.currentPageIndex = min(session.currentPageIndex, max(0, refreshedSession.pageCount - 1))
-            let isStillClaimed = annotatingSession(at: session.location) == ObjectIdentifier(session)
-            remove(session)
-            add(refreshedSession)
-            if isStillClaimed { beginAnnotating(refreshedSession) }
-            return refreshedSession
-        } catch {
-            endAnnotating(session)
-            throw error
-        }
-    }
-
-    func keep(_ session: PDFSession) {
-        keptSessionsByLocation[Self.key(for: session.location), default: []].append(session)
-    }
-
-    func takeKeptSession(at location: URL) -> PDFSession? {
-        let key = Self.key(for: location)
-        guard var keptSessions = keptSessionsByLocation[key], !keptSessions.isEmpty else { return nil }
-        let keptSession = keptSessions.removeFirst()
-        keptSessionsByLocation[key] = keptSessions.isEmpty ? nil : keptSessions
-        return keptSession
-    }
-}
 
 #if canImport(UIKit)
 /// `PDFPictureAdding` for a viewer whose PDF may not be loaded yet.

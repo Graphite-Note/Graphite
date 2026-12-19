@@ -383,7 +383,7 @@ The tables list every "What to keep" row of the twelve area audits and the archi
 | Page identity by object, not index, for selection, rows and drags; drag payload tied to its session | Inserting or moving pages never moves a selection onto other pages. | [PDFPagesSidebar.swift:205-231](../../Sources/GraphiteUI/PDFPagesSidebar.swift#L205-L231) |
 | Pictures as standard stamps whose appearance is the picture; bytes under a prefixed key; upright pictures stay under the key older builds read | Every reader shows the picture; older builds keep working on upright ones. | [PDFPicture.swift:7-12](../../Sources/GraphiteApple/PDFPicture.swift#L7-L12) |
 | The display-only delegate makes stamps draw smoothly without changing the file; written documents never get it | Display quality without writing anything. | [PDFPicture.swift:278-295](../../Sources/GraphiteApple/PDFPicture.swift#L278-L295) |
-| One embed annotates a PDF at a time; other copies are saved first and a stale clean copy is refreshed | Two copies never refuse each other's saves as external changes. | [EmbeddedPDFViewer.swift:644-668](../../Sources/GraphiteUI/EmbeddedPDFViewer.swift#L644-L668) |
+| One embed annotates a PDF at a time; other copies are saved first and a stale clean copy is refreshed | Two copies never refuse each other's saves as external changes. | [EmbeddedPDFSessions.swift:123-143](../../Sources/GraphiteUI/EmbeddedPDFSessions.swift#L123-L143) |
 | Autosave back-off as a pure static function | Slow saves do not rewrite a textbook after every pause; testable with numbers alone. | [PDFSession.swift:479-487](../../Sources/GraphiteUI/PDFSession.swift#L479-L487) |
 
 ### 2.10 VOICE (17 rows; full evidence in [VOICE](areas/voice.md), section 6)
