@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-19 09:54
+
+- Fixed [iPad, iPhone]: Opening a PDF takes much less memory: Live Text now reads only scanned PDFs, and Settings › General › Live Text in Every PDF turns it on for every PDF.
+- Fixed: Opening and saving large PDFs and files takes less memory.
+- Changed [Mac]: A slide deck with a few full-picture slides counts as a PDF with its own text, so it is no longer read with Live Text page by page.
+
 ### 2026-12-19 08:33
 
 - Added: A new Guide Vault, opened from the welcome screen or the Guide: eleven lessons for a first-time user, from finding your way around to your own vault, a page that lists everything you can learn, and ideas pages for students, professionals, cooks, travellers and anyone running a business or their money, each with pictures of the app as it looks today.
