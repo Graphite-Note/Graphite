@@ -6,8 +6,8 @@
  *              files are in VaultStoreObsidianSettings.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.16
- * Date: 14/12/2026
+ * Version: 0.17
+ * Date: 19/12/2026
  */
 
 import Foundation
@@ -118,6 +118,13 @@ public actor VaultStore {
     public init(root: URL, filePresenter: (any NSFilePresenter & Sendable)? = nil) {
         self.root = root
         writer = AtomicFileWriter(filePresenter: filePresenter)
+    }
+
+    /// A store whose coordinated reads get a file's bytes through `readContents`, as a test's file
+    /// provider gives them (`AtomicFileWriter.readContents`).
+    init(root: URL, readContents: @escaping @Sendable (URL) throws -> Data) {
+        self.root = root
+        writer = AtomicFileWriter(filePresenter: nil, readContents: readContents)
     }
 
     public func read(_ path: VaultPath, maximumBytes: Int? = nil) throws -> FileSnapshot {

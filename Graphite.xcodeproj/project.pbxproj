@@ -130,6 +130,7 @@
 				GraphiteAppleTests/VideoRecordingTests.swift,
 				GraphiteAppleTests/VideoRecordingTestSupport.swift,
 				GraphiteFixtures/FixtureFolders.swift,
+				GraphiteIndexTests/CloudDownloadsInMovesTests.swift,
 				GraphiteTestSupport/AnsweringDeviceLocation.swift,
 				GraphiteTestSupport/DenseHandwritingNotebook.swift,
 				GraphiteTestSupport/FakeCalendarCopyStore.swift,
