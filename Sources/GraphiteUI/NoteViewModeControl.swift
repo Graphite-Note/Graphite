@@ -157,8 +157,12 @@ struct NoteViewModeControl: View {
         .startsGettingStartedTour()
     }
 
+    /// Whether tapping the segment of `newMode` while the note shows `shownMode` is a choice, felt as a tick: the segment
+    /// already marked is not, and a mode set by a command, a link or a restored note is never chosen here at all.
+    static func isChoice(of newMode: NoteViewMode, whileShowing shownMode: NoteViewMode) -> Bool { newMode != shownMode }
+
     private func select(_ newMode: NoteViewMode) {
-        guard newMode != mode else { return }
+        guard Self.isChoice(of: newMode, whileShowing: mode) else { return }
         chosenSegmentCount += 1
         // Only the pill slides. The note's switch is not animated: inside the pill's animation SwiftUI cross-faded the
         // reading view and the editor, two layouts of the same text that do not line up, so both showed half

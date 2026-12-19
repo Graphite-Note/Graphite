@@ -32,7 +32,15 @@ struct MessageAlert: ViewModifier {
         }
         // Something did not happen as asked: a message shown is felt once, as it appears (a message replaced by another
         // while the alert is up is felt again, one removed is not).
-        .sensoryFeedback(HapticMoment.warning.sensoryFeedback, trigger: message) { _, newMessage in newMessage != nil }
+        .sensoryFeedback(HapticMoment.warning.sensoryFeedback, trigger: message) { previousMessage, newMessage in
+            Self.playsWarning(from: previousMessage, to: newMessage)
+        }
+    }
+
+    /// Whether the warning haptic plays as the message goes from `previousMessage` to `newMessage`: when one appears or
+    /// another replaces it, not when it is dismissed or set again to the same words.
+    static func playsWarning(from previousMessage: String?, to newMessage: String?) -> Bool {
+        newMessage != nil && newMessage != previousMessage
     }
 
     /// The message's first sentence and the sentences after it. A sentence ends at a period,
