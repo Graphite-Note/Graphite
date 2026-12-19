@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-19 11:36
+
+- Fixed: Notes full of handwritten PDFs use less memory once their pages are drawn.
+
 ### 2026-12-19 11:21
 
 - Changed: Community plugins that only show blocks, tables or views, such as Dataview, no longer start when a vault opens; they start the first time a note, view or command needs them, so the vault opens faster and uses far less memory until then.
