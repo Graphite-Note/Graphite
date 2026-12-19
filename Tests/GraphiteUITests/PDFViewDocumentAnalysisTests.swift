@@ -2,12 +2,12 @@
  * File: PDFViewDocumentAnalysisTests.swift
  * ----------------------------------------
  * Layer: Tests
- * Description: The switch that keeps PDFKit's page analysis out of embedded PDF views (HUNT-366), and on the Mac out of
- *              PDFs that have their text unless Settings asks for it in every PDF.
+ * Description: The switch that keeps PDFKit's page analysis out of embedded PDF views (HUNT-366), and out of PDFs
+ *              that have their text unless Settings asks for it in every PDF.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 18/12/2026
+ * Version: 0.3
+ * Date: 19/12/2026
  */
 
 import XCTest
@@ -47,7 +47,17 @@ final class PDFViewDocumentAnalysisTests: XCTestCase {
         XCTAssertFalse(PDFViewDocumentAnalysis.hasTextLayer(document))
     }
 
-    func testTheRuleOfTheMacPDFTab() {
+    /// Slides with a picture as a whole page still have their text: one sampled page in eight without text is not a scan.
+    func testTypedSlidesWithAPictureAsAWholePageHaveTheirText() throws {
+        let slides: [GeneratedPage] = (0..<8).map { pageIndex in pageIndex == 3 ? .picture : .typed }
+        let document = try XCTUnwrap(PDFDocument(url: try makePDF(named: "slides", pages: slides)))
+        XCTAssertTrue(PDFViewDocumentAnalysis.hasTextLayer(document))
+        let halfPictures: [GeneratedPage] = (0..<8).map { pageIndex in pageIndex.isMultiple(of: 2) ? .picture : .typed }
+        let halfScanned = try XCTUnwrap(PDFDocument(url: try makePDF(named: "half", pages: halfPictures)))
+        XCTAssertFalse(PDFViewDocumentAnalysis.hasTextLayer(halfScanned), "half the pages without text is a scan")
+    }
+
+    func testTheRuleOfAPDFTab() {
         XCTAssertFalse(PDFViewDocumentAnalysis.analysesPages(inEveryPDF: false, documentHasTextLayer: nil), "off until the pages are read")
         XCTAssertFalse(PDFViewDocumentAnalysis.analysesPages(inEveryPDF: false, documentHasTextLayer: true))
         XCTAssertTrue(PDFViewDocumentAnalysis.analysesPages(inEveryPDF: false, documentHasTextLayer: false))
@@ -55,14 +65,13 @@ final class PDFViewDocumentAnalysisTests: XCTestCase {
         XCTAssertTrue(PDFViewDocumentAnalysis.analysesPages(inEveryPDF: true, documentHasTextLayer: nil))
     }
 
-    #if os(macOS)
-    func testAMacPDFTabOfATypedPDFDoesNotAnalyseItsPages() async throws {
+    func testAPDFTabOfATypedPDFDoesNotAnalyseItsPages() async throws {
         let (view, analysis) = try await openTab(of: makePDF(named: "typed", pages: Array(repeating: .typed, count: 4)), analysesEveryPDF: false)
         XCTAssertEqual(analysis.documentHasTextLayer, true)
         XCTAssertEqual(PDFViewDocumentAnalysis.isOn(in: view), false)
     }
 
-    func testAMacPDFTabOfAScanAnalysesItsPages() async throws {
+    func testAPDFTabOfAScanAnalysesItsPages() async throws {
         let (view, analysis) = try await openTab(of: makePDF(named: "scanned", pages: Array(repeating: .picture, count: 4)), analysesEveryPDF: false)
         XCTAssertEqual(analysis.documentHasTextLayer, false)
         XCTAssertEqual(PDFViewDocumentAnalysis.isOn(in: view), true)
@@ -86,21 +95,20 @@ final class PDFViewDocumentAnalysisTests: XCTestCase {
     func testTheAnalysisIsOffBeforeTheDocumentIsShown() throws {
         let document = try XCTUnwrap(PDFDocument(url: try makePDF(named: "scanned", pages: [.picture])))
         let view = PDFView(frame: CGRect(x: 0, y: 0, width: 300, height: 400))
-        let analysis = MacPDFPageAnalysis(view: view, document: document, analysesEveryPDF: false)
+        let analysis = PDFPageAnalysis(view: view, document: document, analysesEveryPDF: false)
         XCTAssertNil(analysis.documentHasTextLayer)
         XCTAssertEqual(PDFViewDocumentAnalysis.isOn(in: view), false)
         analysis.stop()
     }
 
-    private func openTab(of address: URL, analysesEveryPDF: Bool) async throws -> (PDFView, MacPDFPageAnalysis) {
+    private func openTab(of address: URL, analysesEveryPDF: Bool) async throws -> (PDFView, PDFPageAnalysis) {
         let document = try XCTUnwrap(PDFDocument(url: address))
         let view = PDFView(frame: CGRect(x: 0, y: 0, width: 300, height: 400))
-        let analysis = MacPDFPageAnalysis(view: view, document: document, analysesEveryPDF: analysesEveryPDF)
+        let analysis = PDFPageAnalysis(view: view, document: document, analysesEveryPDF: analysesEveryPDF)
         view.document = document
         await analysis.waitForTextLayerCheck()
         return (view, analysis)
     }
-    #endif
 
     // MARK: Generated PDFs
 

@@ -80,7 +80,7 @@ Issue: [#447](https://github.com/Graphite-Note/Graphite/issues/447)
   - Decided 2026-12-18, "Off, plus a setting":
     - A PDF's own tab on the Mac starts with the analysis off.
     - It reads up to eight pages spread over the document for their text, off the main thread (about 15 ms for eight lecture pages), from a document of its own.
-    - It turns the analysis on only when a sampled page has no text, as a scan without recognised text has, so a scan keeps its selectable text.
+    - It turns the analysis on only when at least half the sampled pages have no text, as a scan without recognised text has, so a scan keeps its selectable text (from 2026-12-19; before, any sampled page without text did, which took slides with a picture as a whole page for a scan, `Docs/Memory-and-speed-iPad-todo.md` section 6).
   - Settings › General › Live Text in Every PDF (`PDFPageAnalysisPreference`) turns the analysis on for every PDF. Open tabs follow the switch:
     - Turned on, the pages shown are analysed at once, rather than at the next scroll.
     - Turned off, no page shown from then on is analysed; what was already found stays until the PDF is closed.

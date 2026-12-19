@@ -6,7 +6,7 @@
  *              the coordinator they make have files of their own.
  *
  * Authors: Bahey Shalash
- * Version: 0.64
+ * Version: 0.65
  * Date: 19/12/2026
  */
 
@@ -56,6 +56,8 @@ struct GraphitePDFView: UIViewRepresentable {
     /// Where the view is kept while its tab is hidden, to come back as it was; nil outside a
     /// window, where it goes. An embed's view always goes with its note.
     @Environment(\.hiddenPDFViews) private var hiddenViews
+    /// Settings › General › Live Text in Every PDF, read here so a change reaches the PDFs already open.
+    @AppStorage(PDFPageAnalysisPreference.key) private var analysesEveryPDF = false
 
     func makeCoordinator() -> PDFAnnotationCoordinator {
         let viewer = viewer ?? session.viewerInUse
@@ -92,8 +94,10 @@ struct GraphitePDFView: UIViewRepresentable {
         if isEmbedded {
             let margin = PDFEmbedFitting.pageMargin
             view.pageBreakMargins = UIEdgeInsets(top: margin, left: margin, bottom: margin, right: margin)
-            PDFViewDocumentAnalysis.turnOff(in: view)
         }
+        // Off before the document is set, so no page is analysed before its text is known.
+        context.coordinator.pageAnalysis = PDFPageAnalysis.make(for: view, showing: session.document, isEmbedded: isEmbedded,
+                                                                analysesEveryPDF: analysesEveryPDF)
         // PDFKit asks for page overlays only when it creates page views, so the provider
         // must be in place before the document is.
         view.pageOverlayViewProvider = context.coordinator
@@ -121,6 +125,7 @@ struct GraphitePDFView: UIViewRepresentable {
 
     func updateUIView(_ view: GraphitePDFDisplayView, context: Context) {
         context.coordinator.hiddenViews = isEmbedded ? nil : hiddenViews
+        context.coordinator.pageAnalysis?.update(analysesEveryPDF: analysesEveryPDF)
         context.coordinator.beginInteraction = beginInteraction
         context.coordinator.linkActions = linkActions
         context.coordinator.noteDestination = noteDestination ?? linkActions?.noteDestination
@@ -193,8 +198,8 @@ struct GraphitePDFView: NSViewRepresentable {
         var pageInkLayers: MacPDFPageInkLayers?
         /// The view's delegate for links to addresses, which opens the vault's sections in Graphite.
         var linkClicks: PDFLinkClicks?
-        /// Whether PDFKit analyses the pages shown (`MacPDFPageAnalysis`); nil in an embedded PDF, which never does.
-        var pageAnalysis: MacPDFPageAnalysis?
+        /// Whether PDFKit analyses the pages shown (`PDFPageAnalysis`); nil in an embedded PDF, which never does.
+        var pageAnalysis: PDFPageAnalysis?
     }
 
     func makeCoordinator() -> Coordinator {
@@ -215,7 +220,7 @@ struct GraphitePDFView: NSViewRepresentable {
         context.coordinator.pageInkLayers = pageInkLayers
         view.pageInkLayers = pageInkLayers
         view.pageOverlayViewProvider = pageInkLayers
-        context.coordinator.pageAnalysis = MacPDFPageAnalysis.make(for: view, showing: session.document, isEmbedded: isEmbedded,
+        context.coordinator.pageAnalysis = PDFPageAnalysis.make(for: view, showing: session.document, isEmbedded: isEmbedded,
                                                                    analysesEveryPDF: analysesEveryPDF)
         if isEmbedded { view.leavesDroppedFilesToTheNote = true }
         view.document = session.document

@@ -3,12 +3,12 @@
  * -----------------------------------
  * Layer: UI
  * Description: Keeps PDFKit's own analysis of the pages shown, Vision's text and form recognition, out of the PDF
- *              views embedded in a note (HUNT-366), and on the Mac out of PDFs that already have their text, unless
- *              Settings asks for it in every PDF.
+ *              views embedded in a note (HUNT-366), and out of PDFs that already have their text, unless Settings
+ *              asks for it in every PDF.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 18/12/2026
+ * Version: 0.3
+ * Date: 19/12/2026
  */
 
 import Foundation
@@ -39,7 +39,9 @@ enum PDFViewDocumentAnalysis {
 
     /// Whether the document's pages have their text, as a PDF made by an app has, rather than being pictures of pages, as
     /// a scan without recognised text is. Reads up to `sampledPageCount` pages spread over the document (about 15 ms for
-    /// eight lecture pages): every one must have text, so a scan with a few typed pages keeps its analysis.
+    /// eight lecture pages): most must have text. A scan with a few typed pages keeps its analysis, and slides with a few
+    /// pictures as whole pages, as lecture slides often have, are not taken for a scan (1 of the 8 pages read from a
+    /// generated 330-page lecture was a picture, and the whole lecture was analysed for it).
     static func hasTextLayer(_ document: PDFDocument) -> Bool {
         let pageCount = document.pageCount
         guard pageCount > 0, !document.isLocked else { return false }
@@ -47,10 +49,11 @@ enum PDFViewDocumentAnalysis {
         let sampledPageIndexes = Set((0..<sampleCount).map { position in
             sampleCount == 1 ? 0 : position * (pageCount - 1) / (sampleCount - 1)
         })
-        return sampledPageIndexes.allSatisfy { pageIndex in (document.page(at: pageIndex)?.numberOfCharacters ?? 0) > 0 }
+        let pagesWithoutText = sampledPageIndexes.count(where: { pageIndex in (document.page(at: pageIndex)?.numberOfCharacters ?? 0) == 0 })
+        return pagesWithoutText * 2 < sampledPageIndexes.count
     }
 
-    /// Whether a PDF's own tab on the Mac analyses its pages: always when Settings asks for every PDF, otherwise only a
+    /// Whether a PDF's own tab analyses its pages: always when Settings asks for every PDF, otherwise only a
     /// PDF found to have no text of its own, whose text the analysis makes selectable. Off while that is not yet known.
     static func analysesPages(inEveryPDF analysesEveryPDF: Bool, documentHasTextLayer: Bool?) -> Bool {
         analysesEveryPDF || documentHasTextLayer == false
@@ -65,7 +68,7 @@ enum PDFViewDocumentAnalysis {
     }
 }
 
-/// Settings › General › Live Text in Every PDF: PDFKit's page analysis in every PDF on the Mac, not only in scanned ones.
+/// Settings › General › Live Text in Every PDF: PDFKit's page analysis in every PDF, not only in scanned ones.
 enum PDFPageAnalysisPreference {
     static let key = "GraphitePDFPageAnalysisInEveryPDF"
     static let title = "Live Text in Every PDF"
@@ -75,14 +78,14 @@ enum PDFPageAnalysisPreference {
     static func isOn(in defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: key) }
 }
 
-#if os(macOS)
-/// The page analysis of one PDF view in a PDF's own tab on the Mac. The analysis keeps about 40 MB more memory once
-/// it has run, and takes most of a processor while pages scroll by (2026-12-18, a 60-page lecture PDF scrolled over
-/// 30 pages: 61 MB of small allocations against 14 MB without it, 20 s of processor time against 0.8 s), for text the
-/// pages of most PDFs already have. So it is off from the start, the document's pages are read off the main thread
-/// for their text, and it is turned on for a PDF without text, or for every PDF when Settings asks.
+/// The page analysis of one PDF view in a PDF's own tab. On the Mac the analysis keeps about 40 MB more memory once it
+/// has run, and takes most of a processor while pages scroll by (2026-12-18, a 60-page lecture PDF scrolled over 30
+/// pages: 61 MB of small allocations against 14 MB without it, 20 s of processor time against 0.8 s); on the iPad its
+/// form detector, a CoreML model, holds about 123 MB at a PDF's opening (Docs/Memory-and-speed-iPad-todo.md section
+/// 6). It finds text the pages of most PDFs already have. So it is off from the start, the document's pages are read
+/// off the main thread for their text, and it is turned on for a PDF without text, or for every PDF when Settings asks.
 @MainActor
-final class MacPDFPageAnalysis {
+final class PDFPageAnalysis {
     private weak var view: PDFView?
     private var analysesEveryPDF: Bool
     /// Whether the PDF has its text; nil until its pages have been read.
@@ -115,12 +118,12 @@ final class MacPDFPageAnalysis {
 
     /// The analysis of a PDF view about to show `document`: none for a PDF embedded in a note, whose view never analyses its
     /// pages (HUNT-366).
-    static func make(for view: PDFView, showing document: PDFDocument, isEmbedded: Bool, analysesEveryPDF: Bool) -> MacPDFPageAnalysis? {
+    static func make(for view: PDFView, showing document: PDFDocument, isEmbedded: Bool, analysesEveryPDF: Bool) -> PDFPageAnalysis? {
         guard !isEmbedded else {
             PDFViewDocumentAnalysis.turnOff(in: view)
             return nil
         }
-        return MacPDFPageAnalysis(view: view, document: document, analysesEveryPDF: analysesEveryPDF)
+        return PDFPageAnalysis(view: view, document: document, analysesEveryPDF: analysesEveryPDF)
     }
 
     /// Follows the setting as it changes, in PDFs already open.
@@ -144,4 +147,3 @@ final class MacPDFPageAnalysis {
         PDFViewDocumentAnalysis.set(analysesPages, in: view)
     }
 }
-#endif

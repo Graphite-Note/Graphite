@@ -2,12 +2,12 @@
  * File: PDFEmbedDocumentAnalysisHostedTests.swift
  * -----------------------------------------------
  * Layer: Tests
- * Description: A PDF embedded in a note is shown without PDFKit's page analysis, and the PDF opened in its own tab keeps
- *              it (HUNT-366).
+ * Description: A PDF embedded in a note is shown without PDFKit's page analysis (HUNT-366); the PDF opened in its own
+ *              tab has it only when it is a scan or Settings asks for it in every PDF.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/11/2026
+ * Version: 0.2
+ * Date: 19/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -23,7 +23,7 @@ import GraphiteIndex
 /// a layer the main thread was committing. Embedded PDF views now leave the analysis off (`PDFViewDocumentAnalysis`).
 @MainActor
 final class PDFEmbedDocumentAnalysisHostedTests: XCTestCase {
-    func testAnEmbeddedPDFIsNotAnalysedAndThePDFInItsOwnTabIs() async throws {
+    func testAnEmbeddedPDFIsNotAnalysedAndATypedPDFInItsOwnTabOnlyWhenSettingsAsks() async throws {
         let directory = try TemporaryVault.make(prefix: "PDFEmbedAnalysis", for: self).root
         try Self.threePagePDF().write(to: directory.appendingPathComponent("Slides.pdf"))
         try Data("# Week 1\n\n![[Slides.pdf]]\n\nThe end.\n".utf8).write(to: directory.appendingPathComponent("Week 1.md"))
@@ -36,7 +36,8 @@ final class PDFEmbedDocumentAnalysisHostedTests: XCTestCase {
         _ = try await index.reconcile(root: directory)
         await workspace.open(try VaultPath("Week 1.md"), placement: .currentTab)
         let session = try XCTUnwrap(workspace.markdownSession)
-        let window = try show(workspace)
+        let preferences = try IsolatedDeviceState.make(prefix: "PDFEmbedAnalysis", for: self).preferences
+        let window = try show(workspace, preferences: preferences)
         defer { window.isHidden = true; window.rootViewController = nil }
 
         for viewMode in [NoteViewMode.livePreview, .reading] {
@@ -58,17 +59,52 @@ final class PDFEmbedDocumentAnalysisHostedTests: XCTestCase {
             window.layoutIfNeeded()
             return pdfSession.pdfView != nil
         }
-        let tabView = try XCTUnwrap(pdfSession.pdfView)
-        XCTAssertEqual(PDFViewDocumentAnalysis.isOn(in: tabView), true, "The PDF's own tab keeps PDFKit's analysis (Live Text on scans)")
+        let tabView = try XCTUnwrap(pdfSession.pdfView as? GraphitePDFDisplayView)
+        let pageAnalysis = try XCTUnwrap(tabView.annotationCoordinator?.pageAnalysis)
+        await pageAnalysis.waitForTextLayerCheck()
+        XCTAssertEqual(pageAnalysis.documentHasTextLayer, true)
+        XCTAssertEqual(PDFViewDocumentAnalysis.isOn(in: tabView), false, "A PDF with its own text is not analysed in its tab")
+
+        // Settings › General › Live Text in Every PDF reaches the open tab, and turned off again, leaves it.
+        preferences.set(true, forKey: PDFPageAnalysisPreference.key)
+        try await waitUntil("the open tab analyses its pages") {
+            window.layoutIfNeeded()
+            return PDFViewDocumentAnalysis.isOn(in: tabView) == true
+        }
+        preferences.removeObject(forKey: PDFPageAnalysisPreference.key)
+        try await waitUntil("the open tab stops analysing its pages") {
+            window.layoutIfNeeded()
+            return PDFViewDocumentAnalysis.isOn(in: tabView) == false
+        }
     }
 
-    private func show(_ workspace: WorkspaceModel) throws -> UIWindow {
+    /// A scan has no text of its own: its tab keeps the analysis that makes the text of its pictures selectable.
+    func testAScannedPDFInItsOwnTabIsAnalysed() async throws {
+        let directory = try TemporaryVault.make(prefix: "PDFScanAnalysis", for: self).root
+        try Self.scannedPDF().write(to: directory.appendingPathComponent("Scan.pdf"))
+        let workspace = WorkspaceModel()
+        workspace.folderAccess = FolderAccess(root: directory)
+        workspace.store = VaultStore(root: directory)
+        await workspace.open(try VaultPath("Scan.pdf"), placement: .currentTab)
+        let pdfSession = try XCTUnwrap(workspace.pdfSession)
+        let window = try show(workspace, preferences: try IsolatedDeviceState.make(prefix: "PDFScanAnalysis", for: self).preferences)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        try await waitUntil("the scan's tab shows it") {
+            window.layoutIfNeeded()
+            return pdfSession.pdfView != nil
+        }
+        let tabView = try XCTUnwrap(pdfSession.pdfView)
+        try await waitUntil("the scan's tab analyses its pages") { PDFViewDocumentAnalysis.isOn(in: tabView) == true }
+    }
+
+    /// Shows the workspace with `preferences` as the settings its views read (`@AppStorage`).
+    private func show(_ workspace: WorkspaceModel, preferences: UserDefaults) throws -> UIWindow {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { scene in scene as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = scene.effectiveGeometry.coordinateSpace.bounds
         window.rootViewController = UIHostingController(rootView: AnyView(NavigationStack {
             WorkspacePanes(workspace: workspace, showsLinksInspector: .constant(false), create: { _ in }, showQuickSwitcher: {})
-        }))
+        }.defaultAppStorage(preferences)))
         window.makeKeyAndVisible()
         return window
     }
@@ -78,6 +114,22 @@ final class PDFEmbedDocumentAnalysisHostedTests: XCTestCase {
             for pageNumber in 1...3 {
                 context.beginPage()
                 ("Page \(pageNumber)" as NSString).draw(at: CGPoint(x: 72, y: 72), withAttributes: [.font: UIFont.systemFont(ofSize: 36)])
+            }
+        }
+    }
+
+    /// Pages that are only pictures, as a scanner without text recognition makes.
+    private static func scannedPDF() -> Data {
+        let pagePicture = UIGraphicsImageRenderer(size: CGSize(width: 60, height: 80)).image { context in
+            UIColor(white: 0.9, alpha: 1).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 60, height: 80))
+            UIColor(white: 0.2, alpha: 1).setFill()
+            for row in 0..<10 { context.fill(CGRect(x: 8, y: 8 + row * 7, width: 44, height: 2)) }
+        }
+        return UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842)).pdfData { context in
+            for _ in 1...3 {
+                context.beginPage()
+                pagePicture.draw(in: CGRect(x: 0, y: 0, width: 595, height: 842))
             }
         }
     }

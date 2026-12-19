@@ -2,7 +2,7 @@
 
 Created: 2026-12-18.
 
-Status: baseline measured 2026-12-18 (below); sections 1 to 5 done. One GitHub issue per finding, opened and closed once the fix is on main, label `memory-and-speed` and `ipad`.
+Status: baseline measured 2026-12-18 (below); sections 1 to 6 done. One GitHub issue per finding, opened and closed once the fix is on main, label `memory-and-speed` and `ipad`.
 
 ## Request
 
@@ -48,7 +48,7 @@ Issue: [#443](https://github.com/Graphite-Note/Graphite/issues/443) (closed)
 ### Left at the opening's peak
 
 - `FileRevision.read`: section 5.
-- PDFKit's own form detection, about 123 MB: every `PDFView` turns its document analysis on, and each page shown is analysed on PDFKit's queue by TextRecognition's form-detector model (CoreML through Espresso), unless PDFKit already did, the page is not a candidate for text recognition or it was made by Calendar. No public API turns it off. Decided 2026-12-19 for every platform: off for PDFs with a text layer, on for scanned ones, with a switch in Settings to turn it back on (`PDFViewDocumentAnalysis`); built for the Mac in 56bfc23a (`MacPDFPageAnalysis`), not yet for the iPad and the iPhone.
+- PDFKit's own form detection, about 123 MB: section 6.
 - Making each shown page's canvas (`PDFPageCanvasView`, 24.6 MB) and `PDFShownDocument` (11 MB).
 
 ## 3. A PDF view built again by the health monitor opened at the first page
@@ -65,4 +65,10 @@ Issue: [#446](https://github.com/Graphite-Note/Graphite/issues/446) (closed)
 
 ## 5. Reading a file's revision holds the whole file
 
+Issue: [#449](https://github.com/Graphite-Note/Graphite/issues/449) (closed)
+
 - [x] Done 2026-12-19: `FileRevision.read` (GraphiteCore) hashes a file a megabyte at a time; `FileHandle.read(upToCount:)` returns each part autoreleased, and the parts stayed until the caller's autorelease pool drained, after the read returned: as much memory as the file. `malloc_history -highWaterMark` named it at the opening of the 330-page lecture: 93 allocations, 96.7 MB. Each part is now let go in an autorelease pool of its own. All 8 callers read through this one function: opening a PDF, saving a PDF and checking it changed on disk, the whole-or-nothing writer's staging and replacement checks, a community plugin's write, large files of the vault and unsaved drafts. Tests: `FileRevisionReadTests` (3: a file of several parts and files of one part and of no bytes have the revision of their bytes; reading a 48 MB file inside an undrained pool leaves memory in use under 4 MB larger). The same measurement outside Graphite: 48 MB held after the read before, 0 MB after. In the Release app on the simulator (2026-12-19), the high water mark at the lecture's opening holds no part of the read (237.9 MB live in all, 392.3 MB before sections 1 and 5); the footprint sampled every 0.3 s while the lecture opens peaks at 266 MB, 495 MB before sections 1 to 5. The PDF page analysis left at that peak stays on the iPad and the iPhone: the Mac's change (`MacPDFPageAnalysis`) covers the Mac only.
+
+## 6. PDFKit analyses every page shown in a PDF's tab
+
+- [x] Done 2026-12-19: every `PDFView` analyses the pages it shows with Vision (Live Text in pictures, fields in flat forms), and on the iPad its form detector, a CoreML model run through Espresso, held about 140 MB of the 238 MB high water mark at the 330-page lecture's opening (`malloc_history`, stacks through PDFKit's page analyser, TextRecognition or Espresso). Decided 2026-12-19 for every platform: off for PDFs with their own text, on for scans, and Settings › General › Live Text in Every PDF turns it on for every PDF. The Mac had it from 56bfc23a; its `MacPDFPageAnalysis` is now `PDFPageAnalysis` on every platform, owned on the iPad and the iPhone by `PDFAnnotationCoordinator` (made in `GraphitePDFView.makeUIView` before the document is set, kept with a hidden tab's view, stopped when the view goes), and `updateUIView` passes the switch to open tabs. The Settings row shows on iOS too. Found while measuring: a PDF counted as a scan if any of the 8 pages read had no text, and the generated lecture has a picture as a whole page among them, as lecture slides often have; a PDF is now a scan when at least half the pages read have no text. Before → after in the Release app on the simulator, the same build with the switch on (as before) and off (the default), two runs each: the lecture's opening peak 209 → 98 MB, the 150-page textbook's 207 → 94 MB, settled footprint about 89 → 86 MB; a one-page scan still turns the analysis on (its text recognised and selectable). Tests: `PDFViewDocumentAnalysisTests` (9, among them slides with one picture page have their text and half picture pages are a scan), `PDFEmbedDocumentAnalysisHostedTests` (2: a typed PDF's tab is not analysed until the switch is turned on, and stops when it is turned off; a scan's tab is analysed), `PDFTabSwitchHostedTests` (4). Checked in the simulator: the switch in Settings › General on the iPad.

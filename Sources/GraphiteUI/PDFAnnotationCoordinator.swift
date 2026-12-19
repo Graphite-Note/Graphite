@@ -6,8 +6,8 @@
  *              a two-finger tap undoes and a three-finger tap redoes in the PDF's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.71
- * Date: 18/12/2026
+ * Version: 0.72
+ * Date: 19/12/2026
  */
 
 #if canImport(UIKit)
@@ -149,6 +149,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     var viewGeneration = 0
     /// The window's kept PDF views, where this view goes while its tab is hidden.
     weak var hiddenViews: HiddenPDFViews?
+    /// Whether PDFKit analyses the pages shown (`PDFPageAnalysis`); nil in an embedded PDF, which never does.
+    var pageAnalysis: PDFPageAnalysis?
     /// True while the view is kept for its hidden tab (`HiddenPDFViews`), off screen.
     private(set) var isParked = false
     /// The edit count of each page with a canvas when the view was kept for its hidden tab, by page.
@@ -408,6 +410,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
 
     func detach() {
         isDetached = true
+        pageAnalysis?.stop()
         paletteFrameFollowing?.cancel()
         paletteFrameFollowing = nil
         combinedInkPictures?.stop()

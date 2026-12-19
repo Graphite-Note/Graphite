@@ -5,8 +5,8 @@
  * Description: Settings laid out like Obsidian's: a list of options and one page per area or plugin.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.47
- * Date: 18/12/2026
+ * Version: 0.62
+ * Date: 19/12/2026
  */
 
 import SwiftUI
@@ -274,9 +274,7 @@ private struct GeneralSettingsPage: View {
         Form {
             // The name written into PDF annotations is rarely changed: last on a phone rather than first.
             if !isPhone { AnnotationAuthorSettingsSection(preferences: workspace.preferences) }
-            #if os(macOS)
             PDFPageAnalysisSettingsSection()
-            #endif
             Section {
                 if let identifier = workspace.currentVaultIdentifier, let vault = workspace.vaultLibrary.vault(withIdentifier: identifier) {
                     LabeledContent("Vault", value: vault.name)
@@ -702,7 +700,6 @@ final class VaultSettingsChanges {
     }
 }
 
-#if os(macOS)
 /// Whether every PDF is read for text in its pictures and fields in its forms, or only scanned ones
 /// (`PDFPageAnalysisPreference`). Open PDFs follow the switch at once.
 private struct PDFPageAnalysisSettingsSection: View {
@@ -717,4 +714,3 @@ private struct PDFPageAnalysisSettingsSection: View {
         }
     }
 }
-#endif
