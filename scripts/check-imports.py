@@ -94,7 +94,8 @@ MODULE_ROWS = {
         "folders": ["Sources/GraphiteUI"],
         "modules": {"GraphiteCore", "GraphiteIndex", "GraphiteApple", "GraphiteVoices", "GraphitePostgreSQLMirror"},
         "frameworks": {"SwiftUI", "UIKit", "AppKit", "Textual", "PDFKit", "PencilKit", "WebKit", "MapKit", "AVFoundation", "MediaPlayer",
-                       "VisionKit", "PhotosUI", "UniformTypeIdentifiers", "IOSurface", "GameController"},
+                       "VisionKit", "PhotosUI", "UniformTypeIdentifiers", "IOSurface", "GameController",
+                       "TipKit"},  # TipKit: the getting-started tour's popovers (GettingStartedTour.swift).
         "allows_runtime": True,
     },
     "GraphiteBenchmarks": {

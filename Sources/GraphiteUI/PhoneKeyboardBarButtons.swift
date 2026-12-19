@@ -42,6 +42,19 @@ enum PhoneKeyboardBarButton: CaseIterable {
         }
     }
 
+    /// What a long press on the button says, and its VoiceOver hint.
+    var explanation: ControlExplanation {
+        switch self {
+        case .attach: .add
+        case .commands: .commands
+        case .linkToNote: .linkToNote
+        case .undo: .undo
+        case .redo: .redo
+        case .format: .format
+        case .blocks: .blocks
+        }
+    }
+
     /// The panel page the button shows, for Aa and the block button.
     var panelPage: KeyboardPanelPage? {
         switch self {
@@ -87,9 +100,11 @@ extension PhoneKeyboardBar {
 
     func makeButton(_ button: PhoneKeyboardBarButton) -> UIButton {
         let view = Self.makeBarButton(title: button.title, systemImage: button.systemImage, accent: accent)
+        // A held button shows what it does and is not pressed; one whose long press opens a menu (Attach, Undo, Redo, Link
+        // to Note on a link) keeps its menu.
+        ControlExplanations.shared.explain(view, with: button.explanation)
         switch button {
         case .attach:
-            view.accessibilityHint = "Adds photos, files, a scan, a link, a table, a base or a drawing."
             view.showsMenuAsPrimaryAction = true
             // Photos stays at the top, as listed, though the menu opens upwards from the keyboard.
             view.preferredMenuElementOrder = .fixed

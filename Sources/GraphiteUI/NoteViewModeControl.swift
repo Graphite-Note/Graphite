@@ -128,7 +128,9 @@ struct NoteViewModeControl: View {
                 })
                 .pointerHoverHighlight(in: Capsule())
                 .accessibilityLabel(segment.title)
-                .help(segment.title)
+                // Its sentence as the tooltip and the VoiceOver hint, and a bubble while a finger holds it.
+                .explained(ControlExplanation.viewMode(segment.mode))
+                .gettingStartedTip(GettingStartedStep.viewMode(segment.mode), arrowEdge: .top)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .accessibilityIdentifier("noteViewMode.\(segment.title)")
                 // The navigation bar keeps its size at the accessibility text sizes; a long press shows the choice large.
@@ -150,6 +152,9 @@ struct NoteViewModeControl: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("View")
         .accessibilityIdentifier("noteViewModeControl")
+        // The tour starts here, the first time a note shows, and ends here saying that a held button explains itself.
+        .gettingStartedTip(.holdForHelp, arrowEdge: .top)
+        .startsGettingStartedTour()
     }
 
     private func select(_ newMode: NoteViewMode) {

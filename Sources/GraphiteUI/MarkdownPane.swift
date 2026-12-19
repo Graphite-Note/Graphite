@@ -714,7 +714,8 @@ struct MarkdownPane: View {
             #if canImport(UIKit)
             // On an iPad the keyboard's toolbar formats and inserts while typing, so
             // Format and Insert wait in More, as on a phone; the Mac has no such toolbar.
-            if isEditing && !isCompactWidth { drawButton }
+            // Drawn by the system in the bar: its tooltip and hint, no bubble (see LinksInspectorToolbarButton).
+            if isEditing && !isCompactWidth { drawButton.explained(.draw, showsOnLongPress: false) }
             #endif
             if !usesDocumentControlRow {
                 #if canImport(UIKit)
