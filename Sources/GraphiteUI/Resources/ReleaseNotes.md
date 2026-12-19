@@ -2,6 +2,13 @@
 
 ## 1.0.3
 
+### 2026-12-19 08:33
+
+- Added: A new Guide Vault, opened from the welcome screen or the Guide: eleven lessons for a first-time user, from finding your way around to your own vault, a page that lists everything you can learn, and ideas pages for students, professionals, cooks, travellers and anyone running a business or their money, each with pictures of the app as it looks today.
+- Changed: Downloading the guide and other add-ons is faster, shows how many files are left, keeps the files it already has and tries again by itself after a dropped connection.
+- Fixed [iPad]: The vault list's Try the Guide Vault row lines up with the rows under it, and its grey background reaches the screen's edges.
+- Fixed [iPad]: A note's preview in a file's menu shows multi-column callouts as columns and draws note icons and pictures from the vault.
+
 ### 2026-12-19 06:20
 
 - Added [iPad, iPhone]: Scribble to Erase: scribble quickly back and forth over ink with a pen or pencil and lift to erase the strokes under the scribble; one Undo brings them back.

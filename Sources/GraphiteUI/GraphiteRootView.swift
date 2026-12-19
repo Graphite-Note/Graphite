@@ -728,13 +728,7 @@ struct GraphiteRootView: View {
         if vaultNameBeingRestored != nil || workspace.isLayingOutVaultTabs {
             DelayedProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if workspace.store == nil {
-            VaultManagerView(workspace: workspace, isPresentedAsSheet: false)
-                .frame(maxWidth: 600)
-                .frame(maxWidth: .infinity)
-                #if os(iOS)
-                // The list's grouped grey reaches the window's edges, not only the 600 points of the list.
-                .background(Color(uiColor: .systemGroupedBackground))
-                #endif
+            VaultManagerView(workspace: workspace, isPresentedAsSheet: false).centredInEmptyWindow()
         } else {
             WorkspacePanes(workspace: workspace, showsLinksInspector: $showsInspector,
                            create: { request in creation = workspace.creationSheet(for: request) },

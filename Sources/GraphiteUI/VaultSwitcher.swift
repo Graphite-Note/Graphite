@@ -450,6 +450,19 @@ struct NewVaultForm: View {
     }
 }
 
+extension VaultManagerView {
+    /// The vault manager in a window with no vault open: 600 points wide in the middle, with the list's grouped
+    /// grey reaching the window's edges on iOS instead of stopping at the list's sides.
+    func centredInEmptyWindow() -> some View {
+        let centred = frame(maxWidth: 600).frame(maxWidth: .infinity)
+        #if os(iOS)
+        return centred.background(Color(uiColor: .systemGroupedBackground))
+        #else
+        return centred
+        #endif
+    }
+}
+
 extension View {
     /// An alert for an error that belongs to this view, such as one inside a sheet.
     func errorAlert(_ errorMessage: Binding<String?>) -> some View {
