@@ -63,10 +63,11 @@ extension VaultIndex {
     /// The same batch as `baseRecords(matching:contents:)`, reusing the records in
     /// `previousRecords` whose files have not changed in the index since.
     /// - Returns: The batch, and the loaded records to pass to the next query.
-    public func baseRecords(matching prefilter: BaseRecordPrefilter, contents: BaseRecordContents = .everything,
-                            reusing previousRecords: LoadedBaseRecords) throws -> (batch: BaseRecordBatch, loadedRecords: LoadedBaseRecords) {
+    /// On a reader, outside the actor (`baseRecords(matching:contents:)`).
+    public nonisolated func baseRecords(matching prefilter: BaseRecordPrefilter, contents: BaseRecordContents = .everything,
+                                        reusing previousRecords: LoadedBaseRecords) async throws -> (batch: BaseRecordBatch, loadedRecords: LoadedBaseRecords) {
         let reusableRecords = previousRecords.contents == contents ? previousRecords.recordsByPath : [:]
-        return try readThroughTheWriter { database in
+        return try await readOnAReader { database in
             let (whereClause, arguments) = try Self.sqlCondition(for: prefilter, in: database)
             let rows = try Row.fetchAll(database, sql: "SELECT path, size, modified, created, contentIndexed FROM files WHERE \(whereClause) ORDER BY path",
                                         arguments: arguments)

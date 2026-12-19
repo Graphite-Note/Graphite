@@ -401,6 +401,8 @@ final class WorkspaceModel {
     /// Hears the scans of the open vault's index, whichever window asked for them; ended
     /// with the lease, so a scan of a vault left reports nothing into the next.
     @ObservationIgnored private var indexEventsTask: Task<Void, Never>?
+    /// Reads notes iCloud is downloading into the index as they arrive (`WorkspaceCloudNotes.swift`).
+    @ObservationIgnored var cloudNoteReading: Task<Void, Never>?
     /// Notes the last scan found but could not read yet, such as cloud files not downloaded.
     private var pendingContentFileCount = 0
     private var externalChangeTask: Task<Void, Never>?
@@ -962,6 +964,7 @@ final class WorkspaceModel {
             // vault as the index has it changes nothing shown.
             if report.changedAnything { await indexScanFoundChanges() }
             isIndexing = isAnotherScanQueued
+            if !isAnotherScanQueued { startReadingNotesInTheCloud() }
             indexingProgress = nil
         case .scanCancelled:
             indexingMessage = "Indexing paused"; isIndexing = false
@@ -984,6 +987,7 @@ final class WorkspaceModel {
     private func stopIndexing() {
         endRunningScanWaits()
         indexEventsTask?.cancel(); indexEventsTask = nil
+        cloudNoteReading?.cancel(); cloudNoteReading = nil
         indexLease?.end(); indexLease = nil
         isIndexing = false
     }

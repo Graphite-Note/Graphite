@@ -6,8 +6,8 @@
  *              what another app's reported changes refresh, and what coming back to the front lists.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 15/12/2026
+ * Version: 0.5
+ * Date: 19/12/2026
  */
 
 import Foundation
@@ -141,7 +141,13 @@ extension WorkspaceModel {
             foldersToListAgain.formUnion(expandedFolders.filter { expandedFolder in folders.contains { folder in expandedFolder.isInside(folder) } })
             await refreshListings(changedItems: files + folders, foldersToListAgain: foldersToListAgain)
             await redrawWhatTheChangesShow(files: files, folders: folders)
-            refreshIndex(for: files)
+            // A note another device made or changed may still be in the cloud: once the index has the report, it is asked for.
+            if !files.isEmpty {
+                Task(priority: .utility) {
+                    await refreshIndexAndRecordChange(for: files)
+                    startReadingNotesInTheCloud()
+                }
+            }
             for folder in folders { startIndexing(.folder(folder)) }
         case .wholeVault:
             await checkOpenDocumentsForExternalChanges()

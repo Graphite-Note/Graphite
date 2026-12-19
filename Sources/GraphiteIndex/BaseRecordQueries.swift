@@ -26,9 +26,10 @@ extension VaultIndex {
 
     /// Every file that can match a base, in path order, with what `contents` keeps of its
     /// properties, tags and links. There is no cap: the pre-filter narrows the files, and
-    /// the evaluator checks every one loaded.
-    public func baseRecords(matching prefilter: BaseRecordPrefilter, contents: BaseRecordContents = .everything) throws -> BaseRecordBatch {
-        try readThroughTheWriter { database in
+    /// the evaluator checks every one loaded. On a reader, outside the actor, as every base read is: the bases of a
+    /// note load side by side, and none waits for a scan's writes or a save's refresh.
+    public nonisolated func baseRecords(matching prefilter: BaseRecordPrefilter, contents: BaseRecordContents = .everything) async throws -> BaseRecordBatch {
+        try await readOnAReader { database in
             let (whereClause, arguments) = try Self.sqlCondition(for: prefilter, in: database)
             let fileRows = try Row.fetchAll(database, sql: "SELECT path, size, modified, created FROM files WHERE \(whereClause) ORDER BY path", arguments: arguments)
                 .map(IndexedFileRow.init)
@@ -38,8 +39,8 @@ extension VaultIndex {
 
     /// The property names of files that can match a base, at most `limit`, for the view
     /// editor's list of columns.
-    public func basePropertyKeys(matching prefilter: BaseRecordPrefilter, limit: Int) throws -> [String] {
-        try readThroughTheWriter { database in
+    public nonisolated func basePropertyKeys(matching prefilter: BaseRecordPrefilter, limit: Int) async throws -> [String] {
+        try await readOnAReader { database in
             let (whereClause, arguments) = try Self.sqlCondition(for: prefilter, in: database)
             return try String.fetchAll(database, sql: "SELECT DISTINCT key FROM properties WHERE path IN (SELECT path FROM files WHERE \(whereClause)) LIMIT ?",
                                        arguments: arguments + [max(limit, 0)])
@@ -47,8 +48,8 @@ extension VaultIndex {
     }
 
     /// One file's record, for `this` or a file outside the query.
-    public func baseRecord(at path: VaultPath) throws -> BaseFileRecord? {
-        try readThroughTheWriter { database in try Self.records(forPaths: [path.rawValue], in: database).first }
+    public nonisolated func baseRecord(at path: VaultPath) async throws -> BaseFileRecord? {
+        try await readOnAReader { database in try Self.records(forPaths: [path.rawValue], in: database).first }
     }
 
     /// A provider for the evaluator. It reads the database synchronously, so use it

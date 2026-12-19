@@ -115,7 +115,7 @@ public actor VaultIndex {
     /// One writer and concurrent readers. Internal so the base record queries in
     /// `BaseRecordQueries.swift` share it.
     nonisolated let databasePool: DatabasePool
-    private let cloudFileStatus: CloudFileStatus
+    nonisolated let cloudFileStatus: CloudFileStatus
     private var isScanning = false
     /// The generation of the scan in progress, which the rows it writes carry.
     private var activeScanGeneration: String?
