@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-19 17:10
+
+- Changed [Mac]: The Mac app is about half its size: it is now built only for Macs with Apple silicon, so Macs with an Intel processor are no longer supported.
+
 ### 2026-12-19 16:42
 
 - Fixed: In the Graphite Guide, a link to a part of a note whose heading is in colour now takes you to that part.
