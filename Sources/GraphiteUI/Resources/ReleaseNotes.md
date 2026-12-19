@@ -2,6 +2,13 @@
 
 ## 1.0.3
 
+### 2026-12-19 19:05
+
+- Added: Highlights come in six colours: red, orange, yellow, green, blue and purple. The colour is a colour emoji right after the opening ==, such as ==🔴Important==, so the note stays plain Markdown.
+- Added [iPhone]: The Aa panel's Highlight key highlights in the colour you chose last, and the dot beside it chooses the colour or removes the highlight.
+- Added [iPad]: The keyboard row's Highlight button opens the highlight colours, with the highlight's own colour ticked and Remove Highlight.
+- Added [Mac, iPad]: The Format menu and the right-click menu have Highlight Color, next to Color.
+
 ### 2026-12-19 18:14
 
 - Fixed: A base now shows a note made on another device without you having to open that note first, even while iCloud has not downloaded it yet.
