@@ -34,6 +34,8 @@ enum GuidePencilCopy {
             GuideStep("Tap the tool in use again to change its width, opacity or color."),
             GuideStep("**Hold to Make a Shape**: draw a line, circle, triangle or rectangle and keep the Pencil still at the end. " +
                       "It becomes a clean shape."),
+            GuideStep("**Scribble to Erase**: scribble back and forth over ink with a pen or pencil and lift. The strokes under the " +
+                      "scribble go; Undo brings them back."),
             GuideStep("**Palm Rejection** keeps a hand resting on the page from scrolling, zooming or tapping while Apple Pencil writes."),
             GuideStep("**Double-Tap or Squeeze to Draw in Notes** starts a drawing from a note where the cursor is.")
         ],

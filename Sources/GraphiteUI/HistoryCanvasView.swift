@@ -5,8 +5,8 @@
  * Description: A PencilKit canvas whose undo history belongs to its document rather than to the canvas.
  *
  * Authors: Bahey Shalash
- * Version: 0.34
- * Date: 15/12/2026
+ * Version: 0.35
+ * Date: 18/12/2026
  */
 #if canImport(UIKit)
 import UIKit
@@ -187,7 +187,7 @@ class HistoryCanvasView: PKCanvasView {
 
     /// How large a point of the drawing is on screen, through the canvas's zoom and whatever
     /// scales the canvas itself, as a PDF view scales its pages.
-    private var screenPointsPerDrawingPoint: CGFloat {
+    var screenPointsPerDrawingPoint: CGFloat {
         guard window != nil else { return zoomScale }
         return zoomScale * convert(CGRect(x: 0, y: 0, width: 1, height: 1), to: nil).width
     }
@@ -505,6 +505,8 @@ class HistoryCanvasView: PKCanvasView {
         if case .awaitsItsShape(let shape) = expectation { shapeShownAtHold = shape }
         let strokeWasHeld = shapeShownAtHold != nil
         if strokeWasHeld { removeShapePreview() }
+        // A scribble over ink takes the ink away with it, before a shape is looked for in it.
+        if !strokeWasHeld, let erasedDrawing = drawingErasingScribble(reportedDrawing) { return erasedDrawing }
         let evenDrawing = drawingWithEvenHighlighterStroke(reportedDrawing)
         let drawnDrawing = evenDrawing ?? reportedDrawing
         // One stroke more than before is, nearly always, a stroke just drawn. An even
@@ -533,8 +535,8 @@ class HistoryCanvasView: PKCanvasView {
         return shapedDrawing
     }
 
-    /// Plays a stroke becoming its shape where it is, through `HapticMoment`'s pace.
-    private lazy var shapeHaptics = HapticPlayer(view: self, currentSeconds: { CACurrentMediaTime() })
+    /// Plays a stroke becoming its shape, or a scribble erasing, where it is, through `HapticMoment`'s pace.
+    lazy var shapeHaptics = HapticPlayer(view: self, currentSeconds: { CACurrentMediaTime() })
 
     /// The drawing with the marker stroke just drawn at one width, the tool's, when the
     /// highlighter ignores tilt; nil when there is no such stroke or the preference is off.
@@ -803,11 +805,11 @@ class HistoryCanvasView: PKCanvasView {
 
     // MARK: Replacing the stroke just drawn without a gap
 
-    /// Shows the drawing the stroke just drawn became, its shape or its even form. PencilKit
+    /// Shows the drawing the stroke just drawn became, its shape, its even form or what its scribble erased. PencilKit
     /// draws a drawing it is given anew, and showed neither the stroke nor what replaced it
     /// for about 30 milliseconds (two to four frames, seen in simulator recordings). The
     /// canvas as it was stays over it until PencilKit has drawn the new drawing.
-    private func showReplacingStrokeJustDrawn(_ drawing: PKDrawing) {
+    func showReplacingStrokeJustDrawn(_ drawing: PKDrawing) {
         coverUntilRendered()
         showWithoutRecording(drawing)
     }

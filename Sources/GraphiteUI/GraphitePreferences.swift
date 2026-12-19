@@ -132,6 +132,7 @@ final class GraphitePreferences {
         static let notebookLineColor = "GraphiteNotebookLineColor"
         static let notebookLineStrength = "GraphiteNotebookLineStrength"
         static let makesShapesOnHold = StrokeHoldPreference.key
+        static let erasesByScribbling = ScribbleErasePreference.key
         static let pencilToolbarStyle = PencilToolbarStyle.preferenceKey
         static let usesVaultTheme = "GraphiteUsesVaultTheme"
         static let annotationAuthorName = PDFAnnotationAuthor.preferenceKey
@@ -343,6 +344,8 @@ final class GraphitePreferences {
     }
     /// Resting the Pencil at the end of a stroke turns the stroke into its shape.
     var makesShapesOnHold: Bool { didSet { defaults.set(makesShapesOnHold, forKey: Key.makesShapesOnHold) } }
+    /// Scribbling over ink with a drawing tool erases it.
+    var erasesByScribbling: Bool { didSet { defaults.set(erasesByScribbling, forKey: Key.erasesByScribbling) } }
     /// The floating palette of the system, or a bar fixed above the page. Views read the
     /// same key with `AppStorage`.
     var pencilToolbarStyle: PencilToolbarStyle { didSet { defaults.set(pencilToolbarStyle.rawValue, forKey: Key.pencilToolbarStyle) } }
@@ -370,6 +373,7 @@ final class GraphitePreferences {
         notebookLineColor = storedNotebookPaper.lineColor
         notebookLineStrength = storedNotebookPaper.lineStrength
         makesShapesOnHold = StrokeHoldPreference.isOn(in: defaults)
+        erasesByScribbling = ScribbleErasePreference.isOn(in: defaults)
         pencilToolbarStyle = defaults.string(forKey: Key.pencilToolbarStyle).flatMap(PencilToolbarStyle.init(rawValue:)) ?? .floating
         usesReadableLineLength = defaults.object(forKey: Key.usesReadableLineLength) as? Bool ?? true
         corePluginSwitches = CorePluginSwitches(storedIn: defaults)

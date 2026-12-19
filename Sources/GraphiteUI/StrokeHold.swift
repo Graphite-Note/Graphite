@@ -6,8 +6,8 @@
  *              rest, the preference, and the recognizer that follows the stroke's touch on a canvas.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 18/11/2026
+ * Version: 0.3
+ * Date: 18/12/2026
  */
 import Foundation
 import CoreGraphics
@@ -49,6 +49,13 @@ struct StrokeRest: Equatable {
 enum StrokeHoldPreference {
     static let key = "GraphiteMakesShapesOnHold"
     /// On unless turned off in Settings.
+    static func isOn(in defaults: UserDefaults = .standard) -> Bool { defaults.object(forKey: key) as? Bool ?? true }
+}
+
+/// The preference for scribbling over ink to erase it (`PencilScribbleErase`).
+enum ScribbleErasePreference {
+    static let key = "GraphiteErasesByScribbling"
+    /// On unless turned off in Settings, as Goodnotes has it.
     static func isOn(in defaults: UserDefaults = .standard) -> Bool { defaults.object(forKey: key) as? Bool ?? true }
 }
 

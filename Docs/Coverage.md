@@ -4,6 +4,14 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-19.
 
+## Scribble to Erase: 2026-12-19
+
+[Scribble-to-erase-todo.md](Scribble-to-erase-todo.md), section 1 ([#438](https://github.com/Graphite-Note/Graphite/issues/438)). Scribbling quickly back and forth over ink with any ink but the highlighter erases the strokes the scribble mostly covers when the Pencil lifts, as in Goodnotes, on PDF pages, PDFs in notes and drawings; one Undo gives them back without the scribble. A scribble over no ink stays as drawn. Settings › Pencil Drawings › Erasing › Scribble to Erase, on by default. `Architecture.md` describes the parts.
+
+- **Tests:** `ScribbleEraseRecognizerTests` (10, Core: zigzags across, up and down and diagonal, the same scribble at zooms 0.25 to 4, lines, circles, spirals, a check mark, a W, a tremor, cursive loops and a wave not taken, the area and its margin), `PencilScribbleEraseTests` (7, Apple: the word and the scribble go and the other strokes keep their order, one change that reverts whole, a scribble beside a word or on empty paper and a highlighter scribble erase nothing, only a stroke just added after the others erases, a stroke moved by its transform, a zoomed-in scribble over a small word, a page of 2,000 strokes: 15 ms for a scribble, 0.24 ms for an ordinary stroke, debug build on a loaded Mac), `GraphitePreferencesPersistedKeysTests` and `GuideContentTests` (Mac), hosted `HistoryCanvasScribbleEraseHostedTests` (2, the canvas records one change that erases the word and undoes whole, the preference; passed on an iPad Pro 11-inch (M5) simulator, iOS 27.2). Rules, sizes, imports and test registration pass; the iOS app and the hosted tests built.
+- **Checked in an iPad Pro 11-inch (M5) simulator** with a made-up vault, by finger: a word on a PDF page scribbled out and gone at the lift with the line under it kept, one Undo, a zigzag on empty paper kept, the erase kept after closing and reopening the PDF; a circle scribbled out in a new drawing and Undo; the setting off leaving a scribble and the line under it.
+- **Not established:** a real Apple Pencil on a physical iPad, the haptic on Apple Pencil Pro, handwriting with sharp turns (such as "mmm") written over other ink, and the full Mac package suite, which was not run for this change.
+
 ## Memory and speed on the Mac: 2026-12-19
 
 [Memory-and-speed-Mac-todo.md](Memory-and-speed-Mac-todo.md), measured in a Release copy of the Mac app with its own bundle identifier and a generated vault (section 1).

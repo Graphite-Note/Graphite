@@ -10,8 +10,8 @@
  *              Apple Pencil Pro, which only a generator tied to a view and a point reaches.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 18/12/2026
  */
 
 import SwiftUI
@@ -38,6 +38,8 @@ enum HapticMoment {
     case alignment
     /// A stroke became the shape it was meant to be.
     case shapeRecognized
+    /// A scribble erased the strokes under it.
+    case scribbleErased
 
     /// The SwiftUI feedback for the moment.
     var sensoryFeedback: SensoryFeedback {
@@ -47,7 +49,7 @@ enum HapticMoment {
         case .selection: .selection
         case .warning: .warning
         case .alignment: .alignment
-        case .shapeRecognized: .pathComplete
+        case .shapeRecognized, .scribbleErased: .pathComplete
         }
     }
 
@@ -61,7 +63,7 @@ enum HapticMoment {
         case .selection: .selectionTick
         case .warning: .warning
         case .alignment: onPhone ? .selectionTick : .canvasAlignment
-        case .shapeRecognized: .canvasPathCompleted
+        case .shapeRecognized, .scribbleErased: .canvasPathCompleted
         }
     }
 }

@@ -6,7 +6,7 @@
  *              which settings saved by earlier builds are read back through.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.14
+ * Version: 0.15
  * Date: 18/12/2026
  */
 
@@ -197,13 +197,14 @@ final class GraphitePreferencesPersistedKeysTests: XCTestCase {
         XCTAssertTrue(preferences.drawsOnPencilDoubleTap)
         XCTAssertTrue(preferences.usesVaultTheme)
         XCTAssertTrue(preferences.makesShapesOnHold)
+        XCTAssertTrue(preferences.erasesByScribbling)
         XCTAssertFalse(preferences.drawingPaperAppearsInNotes)
     }
 
     func testEachBooleanKeyReadsAStoredValueUnderItsExactName() {
         let keys = ["GraphiteUsesReadableLineLength", "GraphiteUsesSpellChecking", "GraphiteFormatsCodeBlocks", "GraphiteEmbedsRecordingsInNote",
                     "GraphiteShowsInlineTitle", "GraphiteShowsFileExtensions", "GraphiteDrawsOnPencilDoubleTap", "GraphiteUsesVaultTheme",
-                    "GraphiteMakesShapesOnHold"]
+                    "GraphiteMakesShapesOnHold", "GraphiteErasesByScribbling"]
         for key in keys { defaults.set(false, forKey: key) }
         defaults.set(true, forKey: "GraphiteDrawingPaperAppearsInNotes")
         // Its default is false: a stored true tells that the key is read.
@@ -220,6 +221,7 @@ final class GraphitePreferencesPersistedKeysTests: XCTestCase {
         XCTAssertFalse(preferences.drawsOnPencilDoubleTap)
         XCTAssertFalse(preferences.usesVaultTheme)
         XCTAssertFalse(preferences.makesShapesOnHold)
+        XCTAssertFalse(preferences.erasesByScribbling)
         XCTAssertTrue(preferences.drawingPaperAppearsInNotes)
     }
 
@@ -235,12 +237,13 @@ final class GraphitePreferencesPersistedKeysTests: XCTestCase {
         preferences.drawsOnPencilDoubleTap = false
         preferences.usesVaultTheme = false
         preferences.makesShapesOnHold = false
+        preferences.erasesByScribbling = false
         preferences.drawingPaperAppearsInNotes = true
 
         let keys = ["GraphiteUsesReadableLineLength", "GraphiteUsesSpellChecking", "GraphiteFormatsCodeBlocks", "GraphiteEmbedsRecordingsInNote",
                     "GraphiteShowsInlineTitle", "GraphiteShowsFileExtensions", "GraphiteDrawsOnPencilDoubleTap", "GraphiteUsesVaultTheme",
-                    "GraphiteMakesShapesOnHold", "GraphiteDrawingPaperAppearsInNotes"]
-        XCTAssertEqual(keys.map { key in defaults.object(forKey: key) as? Bool }, [false, false, false, false, false, false, false, false, false, true])
+                    "GraphiteMakesShapesOnHold", "GraphiteErasesByScribbling", "GraphiteDrawingPaperAppearsInNotes"]
+        XCTAssertEqual(keys.map { key in defaults.object(forKey: key) as? Bool }, [false, false, false, false, false, false, false, false, false, false, true])
     }
 
     // MARK: Numeric keys

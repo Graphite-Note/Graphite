@@ -536,6 +536,14 @@ private struct DrawingsSettingsPage: View {
                         .formFooterAlignment()
                 }
                 Section {
+                    Toggle("Scribble to Erase", isOn: $preferences.erasesByScribbling)
+                } header: {
+                    Text("Erasing")
+                } footer: {
+                    Text("Scribble back and forth over ink with a pen or pencil and lift: the strokes under it go. Undo brings them back.")
+                        .formFooterAlignment()
+                }
+                Section {
                     Toggle("Highlighter Ignores Tilt", isOn: $highlighterIgnoresTilt)
                 } header: {
                     Text("Highlighter")
