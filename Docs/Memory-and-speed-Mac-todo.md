@@ -126,3 +126,19 @@ Issue: [#463](https://github.com/Graphite-Note/Graphite/issues/463)
 Measured on 2026-12-19 in a Release copy of 39672775 (section 1's method): the long note in Live Preview at 107–109 MB (Malloc Small 68–70 MB), against 123–155 MB at the baseline. With malloc stack logging, 59 MB of live allocations, of which the menu bar made from SwiftUI commands holds 11.4 MB and the window's toolbar about 6 MB; the symbol images of the menu bar's Format and Insert entries (`MenuItemLabel`) are 2.6–2.9 MB of the menu bar's part.
 
 - [ ] ~~Keep each menu symbol's image once, or draw it once into a small bitmap, so the menu bar holds less symbol data.~~ Dropped 2026-12-19, no gain: in a test program with 60 symbol entries in two menu bar menus, rebuilt 20 times, 5.1 MB of symbol data stays live (about 85 KB a symbol) whether each entry makes its image or one image per symbol is kept, and 5.2 MB with each symbol drawn once into a template bitmap and the symbol image let go (footprint 37 MB against 30 MB). AppKit keeps a symbol's data once it has been drawn, so only showing fewer symbols would lower it.
+
+## 7. The Mac app's size
+
+Issue: [#464](https://github.com/Graphite-Note/Graphite/issues/464)
+
+The Mac app is 179.5 MB in the latest upload against its 61.5 MB budget (`scripts/app-size-budget.json`; 68 MB in October). The only Mac archive kept, Graphite-macOS-20261211.2226 (168 MB), breaks down as follows (no October archive is kept to compare with):
+
+- The executable is 153 MB, and it is universal: x86_64 80.6 MB, arm64 72.7 MB. It is stripped (8,550 symbols). In the arm64 slice, `__text` is 56 MB of a 67.5 MB `__TEXT` segment.
+- Resources are 15 MB: SwiftUIMath 7.3 MB, Cmlx 2.4 MB, Assets.car 2.0 MB, GraphiteUI 1.6 MB, GraphiteApple 1.3 MB. There are no frameworks or plug-ins.
+- The large code linked in: MLX (mlx-audio-swift with mlx-swift, swift-transformers, swift-jinja), which runs the downloadable Read Aloud voices, and PostgresNIO (swift-nio, swift-nio-ssl, BoringSSL in swift-crypto) for the PostgreSQL mirror.
+- `MACOSX_DEPLOYMENT_TARGET` is 26.0, which still runs on Intel Macs, so the x86_64 slice cannot go without dropping those Macs.
+
+- [ ] Measure each package's share of the arm64 slice with a linker map of a Release build (`-Xlinker -map`), and record the October to December growth by package.
+- [ ] Ask whether Intel Macs stay supported: an arm64-only build saves about 80 MB, or the minimum becomes macOS 27, which runs only on Apple silicon.
+- [ ] Record the MLX voice runtime and the PostgreSQL mirror as downloadable add-ons under the lean-core rule (features stay, the code leaves the core app), with the size each would save.
+- [ ] Check the resources: SwiftUIMath's 7.3 MB of fonts, and Cmlx's Metal library on the Mac, which only the voices use.
