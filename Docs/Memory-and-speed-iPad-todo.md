@@ -35,9 +35,13 @@ At the lecture's peak, `malloc_history -highWaterMark` named 238 MB of 392 MB li
 
 ## 1. A PDF whose tab closes stays in memory
 
+Issue: [#442](https://github.com/Graphite-Note/Graphite/issues/442) (closed)
+
 - [x] Done 2026-12-18: closing a PDF's tab let go of the PDFs no tab holds (`keepOnlyTheViewsOfOpenPDFs`) before SwiftUI took the PDF's view down; taking it down then kept the view in `HiddenPDFViews`, with its coordinator, every page's canvas, every annotation and the second copy of the file that the combined-ink pictures draw from, until another PDF was left or a memory warning came. Found by `leaks --traceTree` on the closed PDF's `PDFDocument`: `HiddenPDFViews.keptViews` → `PDFAnnotationCoordinator` → `PDFCombinedInkPictures` → `PDFPageInkRenderer.SeparateCopy`. The same happened to a hidden tab's PDF let go beyond the limit (PDF-13). `HiddenPDFViews` now remembers the sessions the tabs held at its last `keepOnly`; a session a tab held and none holds any more is not kept again (it is open again once a tab holds it again). Test: `PDFTabSwitchHostedTests.testAPDFWhoseTabClosesIsNotKept`. Checked in a Release build in the simulator: after the dense page's tab closes, `heap` finds no `PDFDocument`, `PDFAnnotationCoordinator` or `PDFPageCanvasView`, and the footprint falls from 136.6 MB to 105.5 MB (it stayed at 119 MB before). The hosted test passes on an iPad Pro 13-inch (M5) simulator (iOS 27.2) and fails with the earlier `HiddenPDFViews`.
 
 ## 2. Opening a PDF reads every page's dictionaries for form fields
+
+Issue: [#443](https://github.com/Graphite-Note/Graphite/issues/443) (closed)
 
 - [x] Done 2026-12-18: `PDFFormFieldPages.pageNumbers(at:)`, which finds the pages whose fields are made read-only, opened the whole file as one `CGPDFDocument` and read every page's `/Annots`: CoreGraphics keeps every page and object it parsed until the document goes, 238 MB in 5.25 million allocations for the 330-page lecture, all of it at the opening's peak. It now maps the file and first looks for the bytes `/Widget` and `/ObjStm` (a field's annotation names its subtype `/Widget`, which an object stream may compress): a file with neither holds no field and is not read page by page. A file that may hold one is read 16 pages to a `CGPDFDocument`, which goes before the next 16 are read. Tests: `PDFFormFieldPagesTests` (5: a file naming no widget is not read page by page; fields are found on every part of a long file read 16 pages at a time). Opening peak in the simulator: lecture 420 MB → 218 MB, textbook 249 MB → 213 MB; settled 98 MB.
 
@@ -48,6 +52,8 @@ At the lecture's peak, `malloc_history -highWaterMark` named 238 MB of 392 MB li
 - Making each shown page's canvas (`PDFPageCanvasView`, 24.6 MB) and `PDFShownDocument` (11 MB).
 
 ## 3. A PDF view built again by the health monitor opened at the first page
+
+Issue: [#444](https://github.com/Graphite-Note/Graphite/issues/444) (closed)
 
 - [x] Done 2026-12-18. Found while scrolling the 330-page lecture in the simulator: five quick flicks the simulator sent too fast to scroll made the health monitor write `PDFStoppedTakingTouches` and build the PDF's view again, as it should; the new view showed the first page while the title said page 4, and opening it again took the peak from 238 MB to 306 MB. `PDFSession.viewGeneration` makes SwiftUI build the new view before it takes the old one down, and the old view keeps its place only as it is taken down, so the new view found none. `rebuildViewAfterRecordingInk` now keeps the place (`PDFSessionViewer.placeToRemember`) before the view is built again. Test: `PDFTabSwitchHostedTests.testAPDFViewBuiltAgainComesBackAtItsPage` (passes in the simulator). Not yet seen again in the app with fast flicks.
 
