@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-19 01:26
+
+- Fixed [iPad, iPhone]: Very long notes open faster, and leaving a note no longer pauses for a moment.
+
 ### 2026-12-19 01:15
 
 - Fixed: Long PDFs open using much less memory.
