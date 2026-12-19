@@ -6,13 +6,18 @@
  *              was, on the devices where the developer turned it on.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 18/12/2026
  */
 
 import Foundation
 import os
 import GraphiteCore
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 /// The clocks the recorder reads: for lengths, the uptime clock, which does not jump when the
 /// time is set and stops while the device sleeps (`SuspendingClock`, `mach_absolute_time`), so a
@@ -29,6 +34,27 @@ struct ResponsivenessClock: Sendable {
             return Double(components.seconds) + Double(components.attoseconds) / 1e18
         }, date: WallClock.currentDate)
     }()
+}
+
+/// What the app says of its state, for the recorder: off screen from here on, back on screen, and
+/// possibly ended without another word.
+struct ApplicationStateNotifications {
+    /// The iPad and the iPhone; nil on the Mac, whose windows stay on screen.
+    let wentToBackground: Notification.Name?
+    let cameToForeground: Notification.Name?
+    /// The app may not run again after this: the iPad and the iPhone end an app in the background
+    /// without telling it, and the Mac's quits.
+    let mayEnd: Notification.Name
+
+    static var live: ApplicationStateNotifications {
+        #if canImport(UIKit)
+        ApplicationStateNotifications(wentToBackground: UIApplication.didEnterBackgroundNotification,
+                                      cameToForeground: UIApplication.willEnterForegroundNotification,
+                                      mayEnd: UIApplication.didEnterBackgroundNotification)
+        #elseif canImport(AppKit)
+        ApplicationStateNotifications(wentToBackground: nil, cameToForeground: nil, mayEnd: NSApplication.willTerminateNotification)
+        #endif
+    }
 }
 
 /// Records each time Graphite stopped answering for a moment, down to 50 ms, for the developer,
@@ -48,9 +74,13 @@ struct ResponsivenessClock: Sendable {
 /// while the device sleeps. The watch, or any work on its queue, starting a second or more after
 /// the queue last ran means the process did not run in between (suspended in the background,
 /// stopped, App Nap): that time is kept (`ProcessPauses`) and left out of the pass under way.
+/// On the iPad and the iPhone, a pass that ends while the app is in the background is off screen
+/// and not a freeze either (going to the background runs the app's observers and the app
+/// switcher's snapshot, often for a second or more): it is not counted or sampled. The minute
+/// under way is written as the app goes to the background or quits, as it may not run again.
 public final class ResponsivenessRecorder: @unchecked Sendable {
-    // Unchecked: `passState` is behind its lock; `runLoopObservers` is used on the main thread
-    // only; the main thread's port and stack are set on the main thread before the first timer
+    // Unchecked: `passState` is behind its lock; `runLoopObservers` and `applicationStateObservers` are used
+    // on the main thread only; the main thread's port and stack are set on the main thread before the first timer
     // that reads them is scheduled, and never change; everything else is used on `watchQueue`.
     public static let shared = ResponsivenessRecorder()
 
@@ -72,11 +102,14 @@ public final class ResponsivenessRecorder: @unchecked Sendable {
     private struct PassState {
         var busySinceUptime: Double?
         var serial: UInt64 = 0
+        var isInBackground = false
     }
 
     private let passState = OSAllocatedUnfairLock(initialState: PassState())
     private let watchQueue = DispatchQueue(label: "com.graphite.study.responsiveness", qos: .userInitiated)
     private var runLoopObservers: [CFRunLoopObserver] = []
+    /// The app's state (`ApplicationStateNotifications`). Main thread only.
+    private var applicationStateObservers: [any NSObjectProtocol] = []
     #if canImport(Darwin)
     private var mainThreadPort: thread_act_t = 0
     #endif
@@ -94,11 +127,18 @@ public final class ResponsivenessRecorder: @unchecked Sendable {
     private let otherStackReader = ThreadStackReader(capacity: ResponsivenessRecorder.framesPerOtherThread)
     private let clock: ResponsivenessClock
     private let startsUnderDebugger: Bool
+    private let notificationCenter: NotificationCenter
+    private let applicationStateNotifications: ApplicationStateNotifications
 
-    /// - Parameter startsUnderDebugger: For tests, which hold the main thread on purpose.
-    init(clock: ResponsivenessClock = .live, startsUnderDebugger: Bool = false) {
+    /// - Parameters:
+    ///   - startsUnderDebugger: For tests, which hold the main thread on purpose.
+    ///   - notificationCenter, applicationStateNotifications: Where and how the app says its state; for tests.
+    init(clock: ResponsivenessClock = .live, startsUnderDebugger: Bool = false, notificationCenter: NotificationCenter = .default,
+         applicationStateNotifications: ApplicationStateNotifications = .live) {
         self.clock = clock
         self.startsUnderDebugger = startsUnderDebugger
+        self.notificationCenter = notificationCenter
+        self.applicationStateNotifications = applicationStateNotifications
     }
 
     /// Whether the recorder runs. Main thread only.
@@ -131,6 +171,7 @@ public final class ResponsivenessRecorder: @unchecked Sendable {
         ) { [weak self] _, _ in self?.passEnded() }
         runLoopObservers = [beginObserver, endObserver].compactMap { observer in observer }
         for observer in runLoopObservers { CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes) }
+        observeApplicationState()
         // Called during a pass: it is measured from here.
         passMayHaveBegun()
         let startUptime = clock.monotonicSeconds()
@@ -154,7 +195,12 @@ public final class ResponsivenessRecorder: @unchecked Sendable {
         guard !runLoopObservers.isEmpty else { return }
         for observer in runLoopObservers { CFRunLoopObserverInvalidate(observer) }
         runLoopObservers = []
-        passState.withLock { state in state.busySinceUptime = nil }
+        for observer in applicationStateObservers { notificationCenter.removeObserver(observer) }
+        applicationStateObservers = []
+        passState.withLock { state in
+            state.busySinceUptime = nil
+            state.isInBackground = false
+        }
         watchQueue.async { [self] in
             timer?.cancel()
             timer = nil
@@ -182,6 +228,32 @@ public final class ResponsivenessRecorder: @unchecked Sendable {
         }
     }
 
+    /// Notes when the app goes to the background and comes back, and writes the minute under way
+    /// when the app may end. Main thread only.
+    private func observeApplicationState() {
+        let notifications = applicationStateNotifications
+        if let wentToBackground = notifications.wentToBackground {
+            applicationStateObservers.append(notificationCenter.addObserver(forName: wentToBackground, object: nil, queue: nil) { [weak self] _ in
+                self?.passState.withLock { state in state.isInBackground = true }
+            })
+        }
+        if let cameToForeground = notifications.cameToForeground {
+            applicationStateObservers.append(notificationCenter.addObserver(forName: cameToForeground, object: nil, queue: nil) { [weak self] _ in
+                self?.passState.withLock { state in state.isInBackground = false }
+            })
+        }
+        applicationStateObservers.append(notificationCenter.addObserver(forName: notifications.mayEnd, object: nil, queue: nil) { [weak self] _ in
+            self?.writeMinuteUnderWay()
+        })
+    }
+
+    /// Writes the minute under way at once, and waits until it is written: the minute would
+    /// otherwise be written only once it is over, and the app may not run again. A later pass of
+    /// the same minute goes to a second line for that minute.
+    private func writeMinuteUnderWay() {
+        watchQueue.sync { writeMinute(endingBefore: nil) }
+    }
+
     /// Waits until what was asked of the recorder so far is done and written; for tests.
     func waitForPendingWork() {
         watchQueue.sync {}
@@ -202,6 +274,8 @@ public final class ResponsivenessRecorder: @unchecked Sendable {
         let now = clock.monotonicSeconds()
         let began: (uptime: Double, serial: UInt64)? = passState.withLock { state in
             defer { state.busySinceUptime = nil }
+            // Ended off screen: not a freeze.
+            guard !state.isInBackground else { return nil }
             return state.busySinceUptime.map { uptime in (uptime, state.serial) }
         }
         guard let began, now - began.uptime >= RunLoopPassRange.shortestCountedSeconds else { return }
@@ -240,7 +314,9 @@ public final class ResponsivenessRecorder: @unchecked Sendable {
         let watchDelay = noteWatchQueueRuns(now: now)
         writeMinute(endingBefore: clock.date())
         writeConditionsIfDue(now: now)
-        let busy = passState.withLock { state in state.busySinceUptime.map { uptime in (since: uptime, serial: state.serial) } }
+        let busy = passState.withLock { state in
+            state.isInBackground ? nil : state.busySinceUptime.map { uptime in (since: uptime, serial: state.serial) }
+        }
         guard let busy else { return }
         let runningSeconds = now - busy.since - pauses.seconds(fromUptime: busy.since, toUptime: now)
         guard runningSeconds >= RunLoopPassRange.shortestCountedSeconds else { return }

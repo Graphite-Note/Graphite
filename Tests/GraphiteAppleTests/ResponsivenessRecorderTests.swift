@@ -5,7 +5,8 @@ import GraphiteTestSupport
 
 /// The freeze recorder on the test's own main run loop: a main thread held for 400 ms leaves a
 /// `hang` line with where it waited, its minute is counted, and a mark lists the pass; a hang past
-/// 3 s is written while it lasts; time the process did not run is left out.
+/// 3 s is written while it lasts; time the process did not run is left out; a pass in the
+/// background is not a freeze, and the minute under way is written as the app may end.
 final class ResponsivenessRecorderTests: XCTestCase {
     func testAHeldMainThreadLeavesAHangLineWithWhereItWaitedAndAMarkListsIt() throws {
         let folder = try TemporaryVault.make(prefix: "ResponsivenessRecorder", for: self).root.appendingPathComponent("Responsiveness")
@@ -132,6 +133,57 @@ final class ResponsivenessRecorderTests: XCTestCase {
             DispatchQueue.global().asyncAfter(deadline: .now() + thenRunningSeconds) { release.signal() }
         }
         RunLoop.main.run(until: Date().addingTimeInterval(runningSeconds + thenRunningSeconds + 0.4))
+    }
+
+    func testAPassInTheBackgroundIsNotAFreezeAndTheMinuteIsWrittenAsTheAppMayEnd() throws {
+        let folder = try TemporaryVault.make(prefix: "ResponsivenessRecorder", for: self).root.appendingPathComponent("Responsiveness")
+        let notificationCenter = NotificationCenter()
+        let wentToBackground = Notification.Name("TestWentToBackground")
+        let cameToForeground = Notification.Name("TestCameToForeground")
+        // As on the iPad and the iPhone, where going to the background is also when the app may end.
+        let recorder = ResponsivenessRecorder(
+            startsUnderDebugger: true, notificationCenter: notificationCenter,
+            applicationStateNotifications: ApplicationStateNotifications(wentToBackground: wentToBackground, cameToForeground: cameToForeground,
+                                                                         mayEnd: wentToBackground))
+        recorder.start(folder: folder)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        holdMainThread(seconds: 0.15)
+        recorder.waitForPendingWork()
+
+        notificationCenter.post(name: wentToBackground, object: nil)
+        let countedAsTheAppLeft = try countedPasses(in: folder)
+        XCTAssertGreaterThanOrEqual(countedAsTheAppLeft["100-250ms"] ?? 0, 1, "The held pass's minute, written before it is over.")
+        // Off screen: the app switcher's snapshot, the app's observers.
+        holdMainThread(seconds: 0.4)
+        recorder.waitForPendingWork()
+        XCTAssertEqual(try countedPasses(in: folder), countedAsTheAppLeft)
+        XCTAssertFalse(try recordedLines(in: folder).contains { line in line["type"] as? String == "hang" }, "Off screen is not a freeze.")
+
+        notificationCenter.post(name: cameToForeground, object: nil)
+        holdMainThread(seconds: 0.4)
+        recorder.stop()
+        recorder.waitForPendingWork()
+        let hangs = try recordedLines(in: folder).filter { line in line["type"] as? String == "hang" }
+        XCTAssertEqual(hangs.count, 1, "Back on screen, a held pass is a freeze again: \(hangs)")
+        let counted = try countedPasses(in: folder)
+        XCTAssertEqual(counted["100-250ms"], countedAsTheAppLeft["100-250ms"], "Nothing counted twice: \(counted)")
+        XCTAssertGreaterThanOrEqual(counted["250-500ms"] ?? 0, 1, "\(counted)")
+    }
+
+    /// Holds the main thread on a semaphore for `seconds`, then lets its run loop go to sleep.
+    private func holdMainThread(seconds: Double) {
+        let release = DispatchSemaphore(value: 0)
+        DispatchQueue.main.async { release.wait() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { release.signal() }
+        RunLoop.main.run(until: Date().addingTimeInterval(seconds + 0.35))
+    }
+
+    /// Every `minute` line's counts, added up by range.
+    private func countedPasses(in folder: URL) throws -> [String: Int] {
+        try recordedLines(in: folder).filter { line in line["type"] as? String == "minute" }
+            .reduce(into: [String: Int]()) { totals, minute in
+                for (range, count) in minute["counts"] as? [String: Int] ?? [:] { totals[range, default: 0] += count }
+            }
     }
 
     func testAStoppedRecorderWritesNothing() throws {
