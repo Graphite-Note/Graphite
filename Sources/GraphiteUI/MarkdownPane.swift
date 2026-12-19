@@ -5,7 +5,7 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.92
+ * Version: 0.93
  * Date: 19/12/2026
  */
 
@@ -999,7 +999,8 @@ struct MarkdownPane: View {
     /// What the person folded away in this note, which Read Aloud does not read.
     private var foldedRanges: [NSRange] {
         ReadAloudFolding.hiddenRanges(in: session.text, foldedKeys: session.foldedKeys,
-                                      calloutExpansion: workspace.calloutFolds.expansion(for: session.path.rawValue))
+                                      calloutExpansion: workspace.calloutFolds.expansion(for: session.path.rawValue),
+                                      device: SettingsDevice.current.calloutDevice)
     }
 
     private var usesDocumentControlRow: Bool {

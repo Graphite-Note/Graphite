@@ -5,9 +5,9 @@ tags:
 ---
 # Lesson 10: Tags and properties
 
-> [!info] In this lesson
-> **You will learn** to group notes with tags, and to give a note facts such as a date, a rating or a status.
-> **Time:** about 5 minutes. **You need:** a note of your own.
+**You will learn** to group notes with tags, and to give a note facts such as a date, a rating or a status.
+
+**Time:** about 5 minutes. **You need:** a note of your own.
 
 ## Tags: groups that cross folders
 
@@ -19,9 +19,7 @@ To see your tags, open the **Tags** panel: the file list has buttons at the top 
 
 ## Properties: facts about a note
 
-![[iPad - Properties.jpg|560]]
-
-*A book of the reading list, with its author, pages, status and rating.*
+This lesson has properties of its own: they are at the very top of this page, above its title (*lesson* and *tags*). The books of the reading list have more, such as [[The Quiet Harbour]] with its author, pages, status and rating.
 
 Properties are short facts kept at the top of a note: a date, a rating, a status, a link. Graphite shows them as a panel you can fill in without touching the text.
 
@@ -43,7 +41,7 @@ Properties are short facts kept at the top of a note: a date, a rating, a status
 
 Because Graphite can then show your notes as a table, a gallery, a board or a calendar, sorted and filtered by those facts. That is a **base**, and the [[Reading list]] is one: every book with its cover, rating and status, built from the books' properties.
 
-![[iPad - Reading list.jpg|420]]
+![[Reading list.base#By status]]
 
 ## Try it
 

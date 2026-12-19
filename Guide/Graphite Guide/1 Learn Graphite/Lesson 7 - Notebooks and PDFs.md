@@ -5,9 +5,9 @@ tags:
 ---
 # Lesson 7: Notebooks and PDFs
 
-> [!info] In this lesson
-> **You will learn** to make a notebook with real paper, bring in a PDF, write on it and highlight it.
-> **Time:** about 5 minutes. **You need:** an iPad (best with Apple Pencil) or an iPhone. On the Mac, see [[PDF markup on the Mac]].
+**You will learn** to make a notebook with real paper, bring in a PDF, write on it and highlight it.
+
+**Time:** about 5 minutes. **You need:** an iPad (best with Apple Pencil) or an iPhone. On the Mac, see [[PDF markup on the Mac]].
 
 ## A notebook is a PDF with paper
 

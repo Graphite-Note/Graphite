@@ -18,9 +18,7 @@ In the note it is just one line:
 
 The `|480` is its width on the page. Without it, the drawing is as wide as the note.
 
-This is how the lecture note that holds it looks on iPad, with the drawing's **Edit** button, and on the Mac in the dark appearance:
-
-![[iPad - A drawing in a note.jpg|420]] ![[Mac - A drawing in a note, dark.jpg|560]]
+The drawing above is the real one, in the lecture note [[Week 2 - Capacitors]] too. Tap it, then its **Edit** button, and it opens again stroke by stroke.
 
 ## Draw one
 

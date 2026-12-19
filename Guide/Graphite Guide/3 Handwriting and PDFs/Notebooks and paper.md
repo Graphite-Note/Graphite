@@ -47,7 +47,6 @@ A cover of your own fills the first page as it is designed; the notebook's name 
 - **Bookmark This Page** marks a page; the bookmarked filter in **Show Pages** lists only those.
 - **Go to Page…** jumps to a page by number.
 
-> [!tip] Paper settings
-> Settings › Pencil Drawings › **Notebook Paper** sets the line spacing and the colours of new notebooks' paper.
+**Paper settings.** Settings › Pencil Drawings › **Notebook Paper** sets the line spacing and the colours of new notebooks' paper.
 
 Next: [[Writing on slides]].

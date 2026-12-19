@@ -12,13 +12,9 @@ A base shows notes as a table, cards, a list, a board or a map, built from their
 | [[Restaurants.base]] | the restaurants | a map, and a table sorted by rating |
 | [[Reading list.base]] | the books | covers, a table grouped by status, and a list |
 
-![[iPad - Recipes gallery.jpg|380]] ![[iPad - Reading list.jpg|380]]
+![[Recipes.base#Gallery]]
 
-*The recipes as a gallery, and the reading list's covers in the dark, on iPad.*
-
-![[Mac - Recipes gallery, dark.jpg|620]]
-
-*The same gallery on the Mac, in the dark appearance.*
+*The recipes as a gallery: this is the base itself. Tap a card to open the recipe.*
 
 ## A base inside a note
 

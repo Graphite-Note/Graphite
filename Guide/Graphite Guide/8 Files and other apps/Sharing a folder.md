@@ -6,9 +6,8 @@ tags:
 
 You do not share a vault through Graphite; you share it the way you share any folder. Because a vault is a folder of ordinary files, you can share **one folder of it**, not the whole thing.
 
-> [!example] Two ideas
-> - A *Recipes* folder you share with your family, so everyone adds the dishes they cook. Look at [[Recipes]] for what it could hold.
-> - A *Physics 101* folder you share with two classmates, with the slides, the lecture notes and everybody's solutions.
+**Two ideas.** - A *Recipes* folder you share with your family, so everyone adds the dishes they cook. Look at [[Recipes]] for what it could hold.
+- A *Physics 101* folder you share with two classmates, with the slides, the lecture notes and everybody's solutions.
 
 ## With iCloud Drive
 

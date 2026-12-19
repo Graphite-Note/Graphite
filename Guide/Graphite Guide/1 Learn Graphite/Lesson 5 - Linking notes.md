@@ -5,9 +5,9 @@ tags:
 ---
 # Lesson 5: Linking notes
 
-> [!info] In this lesson
-> **You will learn** to link one note to another, and to see which notes link back.
-> **Time:** about 5 minutes. **You need:** two notes of your own, or the [[Practice note]].
+**You will learn** to link one note to another, and to see which notes link back.
+
+**Time:** about 5 minutes. **You need:** two notes of your own, or the [[Practice note]].
 
 ## Why link?
 
@@ -23,18 +23,26 @@ I made [[Pancakes]] for breakfast.
 
 It looks like this: I made [[Pancakes]] for breakfast. Tap it to open the note.
 
-- **iPhone:** **Link to Note** in the bar above the keyboard does the same without typing the brackets.
-- **iPad:** **Link to note** in the bar above the keyboard.
+> [!iphone]- iPhone
+> **Link to Note** in the bar above the keyboard does the same without typing the brackets.
 
-> [!tip] 💡 Link to a note that does not exist yet
-> Type a name no note has, such as `[[Holiday ideas]]`. Tapping the link makes that note. It is a quick way to start a note while you write another.
+> [!ipad]- iPad
+> **Link to note** in the bar above the keyboard.
+
+**Link to a note that does not exist yet.** Type a name no note has, such as `[[Holiday ideas]]`. Tapping the link makes that note. It is a quick way to start a note while you write another.
 
 ## See what links back
 
 Every link works both ways. Open [[Pancakes]], then:
 
-- **iPad and the Mac:** tap **Inspector** at the top right and choose **Backlinks** (the arrow that turns back).
-- **iPhone:** tap **Links and Outline** at the bottom left.
+> [!iphone]- iPhone
+> Tap **Links and Outline** at the bottom left.
+
+> [!ipad]- iPad
+> Tap **Inspector** at the top right and choose **Backlinks** (the arrow that turns back).
+
+> [!mac]- Mac
+> Click **Inspector** at the top right and choose **Backlinks** (the arrow that turns back).
 
 ![[iPad - Backlinks.jpg|560]]
 

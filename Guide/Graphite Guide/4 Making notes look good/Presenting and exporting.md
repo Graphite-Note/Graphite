@@ -26,13 +26,18 @@ $$V = IR$$
 ## Questions?
 ```
 
-- **iPad and iPhone:** the note's **•••** menu › **File** › **Start Presentation**, or ⌥⌘P with a keyboard.
-- **Mac:** View › **Start Presentation**, or ⌥⌘P.
+> [!iphone]- iPhone
+> The note's **•••** menu › **File** › **Start Presentation**, or ⌥⌘P with a keyboard.
+
+> [!ipad]- iPad
+> The note's **•••** menu › **File** › **Start Presentation**, or ⌥⌘P with a keyboard.
+
+> [!mac]- Mac
+> View › **Start Presentation**, or ⌥⌘P.
 
 Move between slides with the arrow keys, Space or Return, by swiping left and right, or by tapping (the left quarter of the screen goes back, anywhere else goes forward; on the Mac a click goes forward). Esc or **End Presentation** ends it. The slide number shows for a moment after each move.
 
-> [!tip] 💡 With a second screen
-> Connect a display, a projector or AirPlay, and the slides go there while your device shows the presenter's view: this slide, the next one, the number and the time, with **Previous Slide**, **Next Slide** and **End**.
+**With a second screen.** Connect a display, a projector or AirPlay, and the slides go there while your device shows the presenter's view: this slide, the next one, the number and the time, with **Previous Slide**, **Next Slide** and **End**.
 
 On iPad, the Pencil menu of a presentation turns Apple Pencil into a **Laser Pointer** or **Fading Ink**, in red, blue, green, orange or any colour. The ink fades a few seconds after you stop, and nothing is saved in the note. A slide taller than an iPhone's screen is shown a part at a time.
 
@@ -40,8 +45,14 @@ Presenting is the **Slides** feature, on by default (Settings › Core Plugins, 
 
 ## Make a PDF of a note
 
-- **iPad and iPhone:** **•••** › **File** › **Export to PDF…**, or the note's menu in the file list. With a keyboard, ⇧⌘E.
-- **Mac:** File › **Export as PDF…** (⇧⌘E).
+> [!iphone]- iPhone
+> **•••** › **File** › **Export to PDF…**, or the note's menu in the file list. With a keyboard, ⇧⌘E.
+
+> [!ipad]- iPad
+> **•••** › **File** › **Export to PDF…**, or the note's menu in the file list. With a keyboard, ⇧⌘E.
+
+> [!mac]- Mac
+> File › **Export as PDF…** (⇧⌘E).
 
 A preview shows the first pages. Choose the **Page Size** (A4, Letter, A5, A3, Legal or Tabloid), **Orientation**, **Margins** and **Downscale**, whether to **Include File Name as Title** and **Include Properties**, then **Export**. The PDF looks like the reading view, on white pages: text you can select, links you can click, an outline from the headings, and folded callouts shown open. Your choices are remembered.
 

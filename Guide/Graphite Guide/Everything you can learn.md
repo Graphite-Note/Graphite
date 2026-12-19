@@ -11,11 +11,9 @@ Every task this guide teaches, in plain words, grouped by what you are trying to
 - **All the details**: everything about it, with the syntax and every option.
 - **Try it**: a finished example in this guide that already uses it.
 
-> [!tip] 💡 Faster than scrolling
-> Search this page for a word: on iPad and the Mac press ⌘F, and on iPhone tap **Commands** in the bar above the keyboard › **Find in Note**. Or search the whole guide: [[Lesson 9 - Finding anything]].
+**Faster than scrolling.** Search this page for a word: on iPad and the Mac press ⌘F, and on iPhone tap **Commands** in the bar above the keyboard › **Find in Note**. Or search the whole guide: [[Lesson 9 - Finding anything]].
 
-> [!example] 💡 Not sure what to use it for yet?
-> Start from who you are: [[Ideas for you]] has ideas and finished examples for students, cooks, travellers, small businesses, families and more.
+**Not sure what to use it for yet?** Start from who you are: [[Ideas for you]] has ideas and finished examples for students, cooks, travellers, small businesses, families and more.
 
 ## ~={#337EA9}Getting started=~
 

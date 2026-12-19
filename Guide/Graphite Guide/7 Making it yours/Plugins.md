@@ -20,5 +20,4 @@ Graphite can install and run many of Obsidian's community plugins, from the vaul
 
 Plugins that Obsidian already installed in the vault show up there too. Community plugins are off until you turn them on, in each vault.
 
-> [!info] What works
-> The repository keeps a dated list of the plugins tried and how well each works: `Docs/Community-plugins.md` on [github.com/Graphite-Note/Graphite](https://github.com/Graphite-Note/Graphite).
+**What works.** The repository keeps a dated list of the plugins tried and how well each works: `Docs/Community-plugins.md` on [github.com/Graphite-Note/Graphite](https://github.com/Graphite-Note/Graphite).

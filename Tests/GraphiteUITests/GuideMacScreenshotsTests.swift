@@ -6,7 +6,7 @@
  *              Graphite's window as the release pass shows it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 19/12/2026
  */
 
@@ -36,10 +36,6 @@ final class GuideMacScreenshotsTests: XCTestCase {
     }
 
     private let shots = [
-        Shot(name: "Mac - A drawing in a note, dark", file: "6 Everyday examples/Everyday Electronics/Week 2 - Capacitors.md", view: .livePreview, appearance: .dark),
-        Shot(name: "Mac - Recipes gallery, dark", file: "6 Everyday examples/Recipes/Recipes.base", view: nil, appearance: .dark),
-        Shot(name: "Mac - Diagrams", file: "4 Making notes look good/Diagrams.md", view: .reading, appearance: .light),
-        Shot(name: "Mac - A slide in a lecture note", file: "6 Everyday examples/Everyday Electronics/Week 1 - Voltage and current.md", view: .livePreview, appearance: .light),
         Shot(name: "Mac - Course map canvas", file: "5 Connecting notes/Course map.canvas", view: nil, appearance: .light),
     ]
 

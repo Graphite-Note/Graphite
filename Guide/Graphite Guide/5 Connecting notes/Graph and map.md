@@ -30,13 +30,7 @@ coordinates:
 ---
 ```
 
-The restaurants of the examples have one. Their base has a map view:
-
-![[iPad - Restaurants map.jpg|380]] ![[iPhone - Restaurants map.jpg|190]]
-
-*The restaurants' map on iPad and iPhone: each marker is a note.*
-
-The live map, drawn from the notes as they are now:
+The restaurants of the examples have one. Their base has a map view, drawn from the notes as they are now. Each marker is a note: tap one to open it.
 
 ![[Restaurants.base#Map]]
 

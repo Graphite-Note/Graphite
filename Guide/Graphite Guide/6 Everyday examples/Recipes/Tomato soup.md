@@ -31,5 +31,4 @@ A thick, sweet soup of roasted tomatoes, the way it was served at [[Blue Tile Ta
 3. Blend with the hot stock until smooth. Season.
 4. Serve with a spoon of cream and torn basil.
 
-> [!tip] Make it a meal
-> Serve it with bread and finish with [[Lemon cake]].
+**Make it a meal.** Serve it with bread and finish with [[Lemon cake]].

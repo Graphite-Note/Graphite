@@ -25,7 +25,6 @@ Every idea below is made of the same few pieces: notes, handwriting, PDFs, pictu
 | 🧑‍🏫 teaching | [[Ideas for teaching]] | [[Week 1 - Voltage and current]] |
 | 🎨 into a hobby, sport or club | [[Ideas for hobbies and clubs]] | [[Solar Boat Team]], [[Campus Courier]] |
 
-> [!tip] 💡 The one trick behind most of these
-> **A folder you share is a collection that grows.** Your notes are ordinary files in a folder. Put a folder in iCloud Drive (or another drive) and share it, and everyone you share it with adds to it from their own device: recipes from the whole family, restaurants from a group of friends, photos from both people on a trip, orders from both bakers. Nobody needs an account anywhere but their own. [[Sharing a folder]] shows how.
+**The one trick behind most of these.** **A folder you share is a collection that grows.** Your notes are ordinary files in a folder. Put a folder in iCloud Drive (or another drive) and share it, and everyone you share it with adds to it from their own device: recipes from the whole family, restaurants from a group of friends, photos from both people on a trip, orders from both bakers. Nobody needs an account anywhere but their own. [[Sharing a folder]] shows how.
 
 Start small: one folder, a few notes, one table. It grows with you.

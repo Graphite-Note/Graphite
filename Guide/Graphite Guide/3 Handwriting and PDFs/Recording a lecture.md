@@ -17,10 +17,8 @@ To have it embedded in the note when you stop, turn on Settings › Audio Record
 ![[Week 1 lecture 2026-11-16 10.15.m4a]]
 ```
 
-> [!info] Why this guide has no recording
-> This guide holds no audio or video, so nothing in it can make a sound by surprise.
+**Why this guide has no recording.** This guide holds no audio or video, so nothing in it can make a sound by surprise.
 
-> [!tip] Safe if something goes wrong
-> A recording survives Graphite being closed or the device restarting: what was recorded is offered back the next time Graphite opens.
+**Safe if something goes wrong.** A recording survives Graphite being closed or the device restarting: what was recorded is offered back the next time Graphite opens.
 
 Next: [[PDF markup on the Mac]].

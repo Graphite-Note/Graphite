@@ -8,12 +8,7 @@ In Goodnotes or Notability, your notebooks live *inside the app*. You see them i
 
 Graphite works the other way round. **A vault is an ordinary folder.** Every note, notebook, drawing and PDF in it is a file you can see in the Files app on iPad and iPhone, or in the Finder on the Mac. Graphite opens the folder and edits the files where they are.
 
-> [!example] This guide is a vault
-> The notes you are reading are files in a folder called *Graphite Guide*. On iPad, open the **Files** app › **On My iPad** › **Graphite** and you will find it, with a file for every note you see in the sidebar.
-
-![[iPhone - Start here.jpg|190]] ![[iPad - Start here.jpg|380]]
-
-*This guide's first note, on iPhone and iPad.*
+**This guide is a vault.** The notes you are reading are files in a folder called *Graphite Guide*. On iPad, open the **Files** app › **On My iPad** › **Graphite** and you will find it, with a file for every note you see in the sidebar.
 
 ## Why it is good for you
 

@@ -5,19 +5,24 @@ tags:
 ---
 # Lesson 3: Making text look good
 
-> [!info] In this lesson
-> **You will learn** to make headings, bold text, lists and checklists, and the three ways to look at a note.
-> **Time:** about 5 minutes. **You need:** a note to write in, such as the one you made in [[Lesson 2 - Your first note|lesson 2]], or the [[Practice note]].
+**You will learn** to make headings, bold text, lists and checklists, and the three ways to look at a note.
+
+**Time:** about 5 minutes. **You need:** a note to write in, such as the one you made in [[Lesson 2 - Your first note|lesson 2]], or the [[Practice note]].
 
 ## With buttons
 
 Select a word (double-tap it), then tap a button above the keyboard.
 
-![[iPhone - The keyboard bar.jpg|300]]
+> [!iphone]- iPhone
+> Tap **Aa** in the bar above the keyboard. It opens a panel with headings (H1 to H5), **Bold**, **Italic**, **Highlight**, **Text Color**, **Bulleted List**, **Numbered List** and **Checklist**.
+>
+> ![[iPhone - The keyboard bar.jpg|300]]
 
-- **iPad:** the bar above the keyboard has **Heading**, **Bold**, **Italic**, **Strikethrough**, **Highlight**, then the lists: **Bulleted list**, **Numbered list** and **Task** (a checkbox).
-- **iPhone:** tap **Aa** in the bar above the keyboard. It opens a panel with headings (H1 to H5), **Bold**, **Italic**, **Highlight**, **Text Color**, **Bulleted List**, **Numbered List** and **Checklist**.
-- **Mac:** use the **Format** menu in the note's toolbar, or right-click the selected words.
+> [!ipad]- iPad
+> The bar above the keyboard has **Heading**, **Bold**, **Italic**, **Strikethrough**, **Highlight**, then the lists: **Bulleted list**, **Numbered list** and **Task** (a checkbox).
+
+> [!mac]- Mac
+> Use the **Format** menu in the note's toolbar, or right-click the selected words.
 
 With a keyboard on iPad or the Mac: ⌘B for bold, ⌘I for italic, ⇧⌘H to highlight.
 
@@ -52,8 +57,7 @@ The **View** control at the top of a note has three buttons:
 
 On the Mac, ⌘E switches between Reading and writing.
 
-> [!tip] 💡 See how any page of this guide is made
-> Switch a page to **Source** to see its marks, then back to **Live Preview**. Try it on [[Tomato soup]].
+**See how any page of this guide is made.** Switch a page to **Source** to see its marks, then back to **Live Preview**. Try it on [[Tomato soup]].
 
 ## Try it
 

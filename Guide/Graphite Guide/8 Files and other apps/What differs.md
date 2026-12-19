@@ -17,7 +17,6 @@ Graphite aims to read every vault exactly as Obsidian does. Where it does not ye
 
 The note composer, random note, workspaces (saved layouts), the format converter, Templater syntax, and search embedded in a note (`query` blocks). Obsidian Sync and Publish are Obsidian's own paid services: keep the vault in iCloud Drive or another drive instead (see [[Where a vault can live]]).
 
-> [!info] The full list
-> The repository keeps the full, dated list of what is and is not built: `Docs/Obsidian-mobile-gaps.md` and `Docs/Coverage.md` on [github.com/Graphite-Note/Graphite](https://github.com/Graphite-Note/Graphite).
+**The full list.** The repository keeps the full, dated list of what is and is not built: `Docs/Obsidian-mobile-gaps.md` and `Docs/Coverage.md` on [github.com/Graphite-Note/Graphite](https://github.com/Graphite-Note/Graphite).
 
 Next: [[Using both apps]].

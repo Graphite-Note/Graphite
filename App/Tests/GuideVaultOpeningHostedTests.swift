@@ -6,8 +6,8 @@
  *              opened at a note, and copied afresh beside the old copy when asked.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 19/12/2026
  */
 
 #if os(iOS)
@@ -48,7 +48,7 @@ final class GuideVaultOpeningHostedTests: XCTestCase {
         XCTAssertTrue(firstCopy.lastPathComponent.hasPrefix(GuideVaultCopy.folderName))
         try await waitUntil("the note is open", timeoutSeconds: 30) { workspace.activeDocument.loadedPath?.rawValue == "5 Connecting notes/Bases.md" }
         XCTAssertFalse(FileManager.default.fileExists(atPath: firstCopy.appendingPathComponent(GuideVaultCopy.packMarkerFileName).path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: firstCopy.appendingPathComponent("Attachments/Screenshots/iPad - Start here.jpg").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: firstCopy.appendingPathComponent("Attachments/Screenshots/iPad - The screen.jpg").path))
 
         await workspace.handle(try XCTUnwrap(VaultURI.guideLink(to: nil)))
         XCTAssertEqual(workspace.folderAccess?.root.standardizedFileURL, firstCopy.standardizedFileURL, "The same copy opens again.")

@@ -48,6 +48,36 @@ A `-` after the type starts the callout folded, to hide an answer until you tap 
 > [!question]- What is 230 V × 8.7 A?
 > About 2,000 W: a kettle.
 
+## Steps for one device
+
+When the steps differ between iPhone, iPad and the Mac, write one callout per device, of type `iphone`, `ipad` or `mac`. Graphite opens the one for the device you are using and folds the others to a single line, so you read your own steps first and tap another device's name to see its steps. This guide's lessons are written this way.
+
+**Copy this**
+
+```markdown
+> [!iphone]- iPhone
+> Tap **New Note**, the coloured circle at the bottom of the screen.
+
+> [!ipad]- iPad
+> Tap **New**, then **Note**.
+
+> [!mac]- Mac
+> Press ⌘N.
+```
+
+**What you see**
+
+> [!iphone]- iPhone
+> Tap **New Note**, the coloured circle at the bottom of the screen.
+
+> [!ipad]- iPad
+> Tap **New**, then **Note**.
+
+> [!mac]- Mac
+> Press ⌘N.
+
+Write the `-`: Obsidian, which does not know which device you are on, then shows all three folded.
+
 ## Every type
 
 > [!note] note
@@ -106,6 +136,3 @@ A `-` after the type starts the callout folded, to hide an answer until you tap 
 
 To make one without typing, use **Format** › **Callout**.
 
-## On iPad, in the dark
-
-![[iPad - Callouts.jpg|420]]

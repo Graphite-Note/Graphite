@@ -37,7 +37,6 @@ Drag a heading from a note in the reading view onto a page, or select text while
 
 Try it on [[Week 1 slides.pdf]].
 
-> [!info] Where signatures are kept
-> Your signatures are kept by Graphite on this Mac, outside the vault, and are never written into a note.
+**Where signatures are kept.** Your signatures are kept by Graphite on this Mac, outside the vault, and are never written into a note.
 
 Back to [[Handwriting and PDFs]].

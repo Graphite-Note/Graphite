@@ -48,28 +48,14 @@ chflags -R nohidden "$container/Documents/$vault_name"
 rm -rf "$container/Library/Application Support/Drawing Drafts"
 preferences="$container/Library/Preferences/$bundle"
 
-# shot name, file in the vault, view (reading or editing), appearance (light or dark)
+# shot name, file in the vault, view (reading or editing), appearance (light or dark). Only Graphite's own controls and
+# layouts are pictured: a note's content is shown in the guide itself, live, not as a picture of it.
 shots=(
-  "Start here|Start here.md|reading|light"
-  "A drawing in a note|6 Everyday examples/Everyday Electronics/Week 2 - Capacitors.md|reading|light"
-  "A slide in a lecture note|6 Everyday examples/Everyday Electronics/Week 1 - Voltage and current.md|editing|light"
-  "Callouts|4 Making notes look good/Quotes and callouts.md|reading|dark"
-  "Math|4 Making notes look good/Math.md|reading|light"
-  "Diagrams|4 Making notes look good/Diagrams.md|reading|dark"
-  "Tables|4 Making notes look good/Tables.md|editing|light"
-  "Recipes gallery|6 Everyday examples/Recipes/Recipes.base|reading|light"
-  "Restaurants map|6 Everyday examples/Restaurants/Restaurants.base|reading|light"
-  "A recipe|6 Everyday examples/Recipes/Tomato soup.md|reading|dark"
-  "Reading list|6 Everyday examples/Reading list/Reading list.base|reading|dark"
   "Slides|6 Everyday examples/Everyday Electronics/Week 1 slides.pdf|reading|light"
-  "Lisbon weekend|6 Everyday examples/Trip/Lisbon weekend.md|reading|light"
-  "Diagram colours|4 Making notes look good/Diagrams.md|reading|light|top=## Your own colours;crop=0:0.88"
-  "Diagram colours from a snippet|4 Making notes look good/Diagrams.md|reading|light|top=## A timeline;snippet=Diagram colours;crop=0:0.73"
   "Diagrams in a split, dark|4 Making notes look good/Diagrams.md|reading|dark|top=**What you see**;split=right:6 Everyday examples/Everyday Electronics/Week 1 - Voltage and current.md;crop=0:0.72"
   "A PDF above its note|6 Everyday examples/Everyday Electronics/Week 1 slides.pdf|reading|light|split=down:6 Everyday examples/Everyday Electronics/Week 1 - Voltage and current.md"
   # The lessons of 1 Learn Graphite (section 9)
   "The screen|1 Learn Graphite/Practice/Practice note.md|editing|light"
-  "Properties|6 Everyday examples/Reading list/The Quiet Harbour.md|reading|light|crop=0:0.44"
   "A note|6 Everyday examples/Signals and Sound/Week 1 - Sampling.md|reading|light"
 )
 

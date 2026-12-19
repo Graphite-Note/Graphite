@@ -8,30 +8,9 @@ tags:
 
 This page is a tour. Each part shows one thing Graphite does, says what it is for, and links to two places: **See it** opens an example in this guide that already uses it, and **Learn how** opens the page with every step. New to Graphite? The lessons in [[Learn Graphite]] teach the everyday parts one at a time.
 
-> [!tip] 💡 Wondering what you would use it for?
-> [[Ideas for you]] has ideas for students, cooks, travellers, small businesses, families, researchers, teachers and more, each with a finished example to open.
+Wondering what you would use it for? [[Ideas for you]] has ideas for students, cooks, travellers, small businesses, families, researchers, teachers and more, each with a finished example to open.
 
-> [!multi-column]
-> > [!blank]
-> > **[[#Write by hand]]**  
-> > [[#Write on PDFs and slides]]  
-> > [[#Notes that look good]]  
-> > [[#Dashboards like Notion pages]]  
-> > [[#Maths, code and diagrams]]
->
-> > [!blank]
-> > [[#Links between notes]]  
-> > [[#Tables, galleries and boards of notes]]  
-> > [[#Maps, the graph and canvases]]  
-> > [[#Find anything]]  
-> > [[#Daily notes, templates and quick capture]]
->
-> > [!blank]
-> > [[#Record and listen]]  
-> > [[#Present, export and print]]  
-> > [[#Work your way]]  
-> > [[#Your files, your choice]]  
-> > [[#Every device]]
+Nothing on this page is a picture of a note: the tables, formulas, diagrams, slides and maps below are the real thing, made the same way you would make them. The few pictures show Graphite's own buttons and gestures.
 
 ## ~={#D9730D}Write by hand=~
 
@@ -39,13 +18,11 @@ This page is a tour. Each part shows one thing Graphite does, says what it is fo
 
 Write and draw with Apple Pencil as on paper, inside a typed note or on a page of its own. Pens, pencils, highlighters and markers in colours you arrange yourself, an eraser that rubs out whole strokes or just a part, a lasso that moves, resizes and recolours what you wrote, and shapes that straighten themselves when you hold the Pencil still. A hand resting on the screen is ignored while you write. On iPhone, draw with a finger.
 
-![[iPad - The lasso.gif|420]] ![[iPad - Choosing and arranging colours.gif|420]]
-
 **See it:** [[Week 2 - Capacitors]] · **Learn how:** [[Lesson 6 - Writing by hand]], [[Drawings in notes]], [[Pencil tools]]
 
 ## ~={#D44C47}Write on PDFs and slides=~
 
-![[iPad - Slides.jpg|560]]
+![[Week 1 slides.pdf#page=2&height=380]]
 
 Open lecture slides, papers and textbooks and write straight on them. Highlight, underline or strike through text, add text boxes, bookmark pages, and add blank, lined, squared or Cornell pages anywhere. Your ink is saved inside the PDF itself, so every PDF app shows it. A notebook is simply a PDF with paper on its pages.
 
@@ -59,13 +36,21 @@ Drag a heading of a note onto a slide, and the slide gets a picture of that sect
 
 ## ~={#337EA9}Notes that look good=~
 
-![[iPad - Callouts.jpg|560]]
+> [!tip] A callout
+> A coloured box for a tip, a warning or a question, with a checklist inside:
+> - [x] Write the note
+> - [ ] Make it ==look good==
+
+| Day | Dish | Done |
+| --- | --- | :---: |
+| Monday | [[Tomato soup]] | ✓ |
+| Tuesday | [[Pancakes]] | |
 
 Notes are written in Markdown, a few simple marks that Graphite turns into headings, bold text, lists, checklists, quotes and coloured boxes as you type. Tables are edited in place, cell by cell. Type `/` to insert anything from a list, and drag a paragraph by its handle to move it.
 
-![[iPad - Switching views.gif|420]] ![[iPad - Tables.jpg|420]]
+![[iPad - Switching views.gif|420]]
 
-*The same note while writing, while reading and as plain text, and a table.*
+*The same note while writing, while reading and as plain text.*
 
 **See it:** [[Tomato soup]], [[Soil and pots]] · **Learn how:** [[Lesson 3 - Making text look good]], [[Making notes look good]], [[Editing faster]]
 
@@ -79,7 +64,21 @@ Give a page a cover and an icon, lay its links out in columns, colour its headin
 
 ## ~={#448361}Maths, code and diagrams=~
 
-![[iPad - Math.jpg|420]] ![[iPad - Diagrams.jpg|420]]
+$$
+V = I \times R \qquad P = V \times I
+$$
+
+```python
+def power(voltage, current):
+    return voltage * current
+```
+
+```mermaid
+flowchart LR
+    A[Hungry?] --> B{Time to cook?}
+    B -- yes --> C[Pick a recipe]
+    B -- no --> D[Pick a restaurant]
+```
 
 Write formulas in LaTeX and see them typeset. Code is coloured by language. Flowcharts, timelines, pie charts, mind maps and more are drawn from a few lines of text, and redrawn when you change the text.
 
@@ -93,7 +92,7 @@ Put a note's name in double brackets, `[[like this]]`, and it becomes a link. Ev
 
 ## ~={#D9730D}Tables, galleries and boards of notes=~
 
-![[iPad - Recipes gallery.jpg|420]] ![[iPad - Reading list.jpg|420]]
+![[Recipes.base#Gallery]]
 
 A base shows notes as a table, a gallery of cards, a list, a board with columns, a calendar or a map, built from facts you give each note, such as a rating, a date or a status. Sort, group and filter them, link notes of two bases together, and show a base inside any note.
 
@@ -101,7 +100,7 @@ A base shows notes as a table, a gallery of cards, a list, a board with columns,
 
 ## ~={#448361}Maps, the graph and canvases=~
 
-![[iPad - Restaurants map.jpg|420]] ![[Mac - Course map canvas.jpg|420]]
+![[Restaurants.base#Map]]
 
 Give a note a place and it appears on a map, or pick the place on the map itself. The graph draws all your notes and the links between them, coloured by course or tag. A canvas is a board where you lay out notes, pictures and cards and draw arrows between them.
 
@@ -146,8 +145,6 @@ Every note is a Markdown file, every notebook a PDF, every drawing a picture, in
 **Learn how:** [[Lesson 11 - Your own vault]], [[Your files and other apps]]
 
 ## ~={#787774}Every device=~
-
-![[iPad - A recipe.jpg|420]] ![[iPhone - A recipe.jpg|190]]
 
 - **iPad** is made for Apple Pencil first: writing, drawing and PDFs, with a keyboard when you want one.
 - **iPhone** is for reading, writing and finding notes on the go, with the tools in reach of your thumb.

@@ -29,11 +29,9 @@ There are three ways, and they all do the same thing:
 
 Graphite shows the import's progress and, at the end, a short report of each notebook: how many pages, and anything it could not bring across.
 
-> [!tip] A whole library at once
-> Export your whole Goodnotes library as one ZIP and import that. Graphite unpacks it and keeps its folders, so your subjects stay in their folders.
+**A whole library at once.** Export your whole Goodnotes library as one ZIP and import that. Graphite unpacks it and keeps its folders, so your subjects stay in their folders.
 
-> [!info] Turn it off to copy as is
-> The conversion is a feature you can switch off in Settings › Core Plugins (on iPhone, Features) › **Goodnotes and Notability Import**. Off, the files are copied without being converted.
+**Turn it off to copy as is.** The conversion is a feature you can switch off in Settings › Core Plugins (on iPhone, Features) › **Goodnotes and Notability Import**. Off, the files are copied without being converted.
 
 ## What changes in your habits
 

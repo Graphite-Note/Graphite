@@ -5,8 +5,8 @@
  * Description: The pictures of a note the phone's picture viewer swipes through, and the callouts that hide one.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 09/12/2026
+ * Version: 0.3
+ * Date: 19/12/2026
  */
 
 import XCTest
@@ -105,22 +105,22 @@ final class CollapsedCalloutKeysTests: XCTestCase {
     private func location(of fragment: String) -> Int { (text as NSString).range(of: fragment).location }
 
     func testEveryCollapsedCalloutAroundAPlaceIsListedOutermostFirst() {
-        XCTAssertEqual(ReadAloudFolding.collapsedCalloutKeys(hiding: location(of: "![[deep.png]]"), in: text, calloutExpansion: [:]),
+        XCTAssertEqual(ReadAloudFolding.collapsedCalloutKeys(hiding: location(of: "![[deep.png]]"), in: text, calloutExpansion: [:], device: .ipad),
                        ["note|Outer", "tip|Inner"])
     }
 
     func testAnOpenCalloutAndOneTheReaderOpenedAreNotListed() {
-        XCTAssertEqual(ReadAloudFolding.collapsedCalloutKeys(hiding: location(of: "![[shown.png]]"), in: text, calloutExpansion: [:]), [])
-        XCTAssertEqual(ReadAloudFolding.collapsedCalloutKeys(hiding: location(of: "![[deep.png]]"), in: text, calloutExpansion: ["note|Outer": true]),
+        XCTAssertEqual(ReadAloudFolding.collapsedCalloutKeys(hiding: location(of: "![[shown.png]]"), in: text, calloutExpansion: [:], device: .ipad), [])
+        XCTAssertEqual(ReadAloudFolding.collapsedCalloutKeys(hiding: location(of: "![[deep.png]]"), in: text, calloutExpansion: ["note|Outer": true], device: .ipad),
                        ["tip|Inner"])
     }
 
     func testACalloutLikeAnEarlierOneHasItsOwnKey() {
-        XCTAssertEqual(ReadAloudFolding.collapsedCalloutKeys(hiding: location(of: "![[second.png]]"), in: text, calloutExpansion: [:]),
+        XCTAssertEqual(ReadAloudFolding.collapsedCalloutKeys(hiding: location(of: "![[second.png]]"), in: text, calloutExpansion: [:], device: .ipad),
                        ["note|Outer|1"])
     }
 
     func testAPlaceOutsideEveryCalloutListsNone() {
-        XCTAssertEqual(ReadAloudFolding.collapsedCalloutKeys(hiding: 0, in: text, calloutExpansion: [:]), [])
+        XCTAssertEqual(ReadAloudFolding.collapsedCalloutKeys(hiding: 0, in: text, calloutExpansion: [:], device: .ipad), [])
     }
 }

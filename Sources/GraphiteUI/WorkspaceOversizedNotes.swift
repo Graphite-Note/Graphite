@@ -6,8 +6,8 @@
  *              for editing when the person asks, and opened again as its file changes.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 02/11/2026
+ * Version: 0.3
+ * Date: 19/12/2026
  */
 
 import Foundation
@@ -31,7 +31,8 @@ extension WorkspaceModel {
             guard let self, let session else { return }
             readAloud?.noteTextDidChange(path: session.path, text: session.text,
                 hiddenRanges: ReadAloudFolding.hiddenRanges(in: session.text, foldedKeys: session.foldedKeys,
-                                                            calloutExpansion: calloutFolds.expansion(for: session.path.rawValue)))
+                                                            calloutExpansion: calloutFolds.expansion(for: session.path.rawValue),
+                                                            device: SettingsDevice.current.calloutDevice))
         }
         await restoreUnsavedDraft(into: session)
         restoreViewMode(of: session); restoreFolds(of: session)

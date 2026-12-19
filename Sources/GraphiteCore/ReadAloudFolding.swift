@@ -5,8 +5,8 @@
  * Description: What Read Aloud leaves out because it is folded, and the keys callouts are remembered by.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 01/11/2026
+ * Version: 0.4
+ * Date: 19/12/2026
  */
 
 import Foundation
@@ -42,8 +42,10 @@ public enum ReadAloudFolding {
     }
 
     /// The source ranges to leave out of narration. `calloutExpansion` holds the person's
-    /// own expansions by `calloutKey`; a callout not in it starts as its marker says.
-    public static func hiddenRanges(in text: String, foldedKeys: Set<String>, calloutExpansion: [String: Bool]) -> [NSRange] {
+    /// own expansions by `calloutKey`; a callout not in it starts as its marker says, or, written for one
+    /// device, open on `device` only (`CalloutFolding.starting(type:written:on:)`).
+    public static func hiddenRanges(in text: String, foldedKeys: Set<String>, calloutExpansion: [String: Bool],
+                                    device: CalloutDevice) -> [NSRange] {
         let hidden = NoteFolding.foldedRegions(in: NoteFolding.regions(in: text), foldedKeys: foldedKeys).map(\.hiddenRange)
         var countsByKey: [String: Int] = [:]
         var hiddenByCallouts: [NSRange] = []
@@ -52,7 +54,7 @@ public enum ReadAloudFolding {
             let occurrence = countsByKey[baseKey, default: 0]
             countsByKey[baseKey] = occurrence + 1
             let isExpanded = calloutExpansion[calloutKey(type: callout.header.type, title: callout.header.title,
-                occurrence: occurrence)] ?? (callout.header.folding != .collapsed)
+                occurrence: occurrence)] ?? callout.startsExpanded(on: device)
             // A callout inside a folded one is left out with it already.
             if !isExpanded, let bodyRange = callout.bodyRange, !hiddenByCallouts.contains(where: { range in NSIntersectionRange(range,
                 bodyRange).length == bodyRange.length }) {
@@ -64,8 +66,9 @@ public enum ReadAloudFolding {
 
     /// The keys of the collapsed callouts whose bodies hold `location`, outermost first: the
     /// callouts to expand so a picture or a line inside them shows. `calloutExpansion` is as in
-    /// `hiddenRanges(in:foldedKeys:calloutExpansion:)`.
-    public static func collapsedCalloutKeys(hiding location: Int, in text: String, calloutExpansion: [String: Bool]) -> [String] {
+    /// `hiddenRanges(in:foldedKeys:calloutExpansion:device:)`.
+    public static func collapsedCalloutKeys(hiding location: Int, in text: String, calloutExpansion: [String: Bool],
+                                            device: CalloutDevice) -> [String] {
         var countsByKey: [String: Int] = [:]
         var keys: [String] = []
         for callout in callouts(in: text) {
@@ -74,7 +77,7 @@ public enum ReadAloudFolding {
             countsByKey[baseKey] = occurrence + 1
             guard let bodyRange = callout.bodyRange, NSLocationInRange(location, bodyRange) else { continue }
             let key = calloutKey(type: callout.header.type, title: callout.header.title, occurrence: occurrence)
-            if !(calloutExpansion[key] ?? (callout.header.folding != .collapsed)) { keys.append(key) }
+            if !(calloutExpansion[key] ?? callout.startsExpanded(on: device)) { keys.append(key) }
         }
         return keys
     }
@@ -84,6 +87,11 @@ public enum ReadAloudFolding {
         let header: (type: String, title: String, folding: CalloutFolding, metadata: String)
         /// The lines of the body, nil when it has none.
         let bodyRange: NSRange?
+
+        /// Whether it is open before the person folds or unfolds it, on `device`.
+        func startsExpanded(on device: CalloutDevice) -> Bool {
+            CalloutFolding.starting(type: header.type, written: header.folding, on: device) != .collapsed
+        }
     }
 
     /// The callouts of `text` in document order, a callout before the ones in its body: found

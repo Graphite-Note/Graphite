@@ -5,21 +5,26 @@ tags:
 ---
 # Lesson 8: Photos and pictures
 
-> [!info] In this lesson
-> **You will learn** to put photos, scans and other files in a note, and to change a picture's size.
-> **Time:** about 5 minutes. **You need:** a note to write in, and a photo or two on your device.
+**You will learn** to put photos, scans and other files in a note, and to change a picture's size.
+
+**Time:** about 5 minutes. **You need:** a note to write in, and a photo or two on your device.
 
 ## Add a picture
 
 Put the cursor where the picture should go, then:
 
-- **iPhone:** tap **Attach** (the paperclip) in the bar above the keyboard: **Photos**, **Take Photo**, **Scan Document** or **Files**. You can pick several photos at once.
-- **iPad:** tap **Attach** in the bar above the keyboard: **Take Photo**, **Scan Document**, **Photo Library** or **Choose File**. Without a keyboard on screen, use **Insert** (the paperclip) in the note's toolbar.
-- **Mac:** **Insert** › **Photo Library…** or **Attachment…** in the note's toolbar.
+> [!iphone]- iPhone
+> Tap **Attach** (the paperclip) in the bar above the keyboard: **Photos**, **Take Photo**, **Scan Document** or **Files**. You can pick several photos at once.
+>
+> ![[iPhone - The attach menu.jpg|300]]
+>
+> *The Attach menu. **Take Photo** and **Scan Document** join it on a device with a camera.*
 
-![[iPhone - The attach menu.jpg|300]]
+> [!ipad]- iPad
+> Tap **Attach** in the bar above the keyboard: **Take Photo**, **Scan Document**, **Photo Library** or **Choose File**. Without a keyboard on screen, use **Insert** (the paperclip) in the note's toolbar.
 
-*The iPhone's Attach menu. **Take Photo** and **Scan Document** join it on a device with a camera.*
+> [!mac]- Mac
+> **Insert** › **Photo Library…** or **Attachment…** in the note's toolbar.
 
 You can also paste a picture you copied, or drag one in from Photos, Safari or the Finder.
 
