@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-21 21:49
+
+- Added: A Genmoji, sticker or Memoji can be a note's icon or a folder's picture: tap Emoji where you choose the icon and pick one from the keyboard, or from the Character Viewer on the Mac. A note's is saved as an ordinary picture beside its attachments.
+- Fixed: New in a base finds its template and folder when the base's folder is opened as part of a larger vault, or on its own.
+
 ### 2026-12-21 01:33
 
 - Added: When you drop a pin for a new note on a map, a search field lists places as you type, restaurants and addresses included, the way Apple Maps does. Choosing one moves the pin and the map there and names the note after the place.
