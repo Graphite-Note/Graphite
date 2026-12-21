@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-21 01:33
+
+- Added: When you drop a pin for a new note on a map, a search field lists places as you type, restaurants and addresses included, the way Apple Maps does. Choosing one moves the pin and the map there and names the note after the place.
+- Changed: Pick on Map shows the places as you type too, instead of waiting for you to stop.
+
 ### 2026-12-19 19:05
 
 - Added: Highlights come in six colours: red, orange, yellow, green, blue and purple. The colour is a colour emoji right after the opening ==, such as ==🔴Important==, so the note stays plain Markdown.
