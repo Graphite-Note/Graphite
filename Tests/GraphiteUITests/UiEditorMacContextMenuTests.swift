@@ -5,7 +5,7 @@ import GraphiteCore
 @testable import GraphiteUI
 
 /// The note editor's right-click menu starts with Obsidian's Add Link and Add External Link,
-/// then its Color, Format, Paragraph and Insert submenus, before the system's items; the
+/// then its Color, Highlight Color, Format, Paragraph and Insert submenus, before the system's items; the
 /// system's Font submenu, which does nothing for Markdown, is left out.
 @MainActor
 final class UiEditorMacContextMenuTests: XCTestCase {
@@ -45,8 +45,8 @@ final class UiEditorMacContextMenuTests: XCTestCase {
         let textView = try makeTextView(text: "Some text\n", colors: PaletteColor.defaultPalette)
         let menu = try rightClickMenu(on: textView)
         let titles = menu.items.map(\.title)
-        XCTAssertEqual(Array(titles.prefix(6)), ["Add Link", "Add External Link", "", "Color", "Format", "Paragraph"])
-        XCTAssertEqual(titles[6], "Insert")
+        XCTAssertEqual(Array(titles.prefix(7)), ["Add Link", "Add External Link", "", "Color", "Highlight Color", "Format", "Paragraph"])
+        XCTAssertEqual(titles[7], "Insert")
         XCTAssertFalse(menu.items.contains { item in item.submenu?.items.contains { subitem in subitem.action == NSSelectorFromString("orderFrontFontPanel:") } ?? false },
                        "The system's Font submenu is gone")
         let colorTitles = try XCTUnwrap(menu.items.first { item in item.title == "Color" }?.submenu).items.map(\.title)

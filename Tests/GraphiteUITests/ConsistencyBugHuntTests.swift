@@ -175,7 +175,7 @@ final class ConsistencyBugHuntTests: XCTestCase {
         XCTAssertFalse(contextFormat.isEmpty)
         XCTAssertEqual(titles(of: contextFormat), ["Bold", "Italic", "Strikethrough", "Highlight", "Code", "Inline Math", "Comment"])
         let submenuTitles = titles(of: formatMenu).filter { title in title.hasSuffix("›") }
-        XCTAssertEqual(submenuTitles, ["Color ›", "Paragraph ›"])
+        XCTAssertEqual(submenuTitles, ["Color ›", "Highlight Color ›", "Paragraph ›"])
         XCTAssertEqual(titles(of: submenuEntries(named: "Paragraph", in: formatMenu)), titles(of: submenuEntries(named: "Paragraph", in: contextEntries)))
         let headings = titles(of: submenuEntries(named: "Paragraph", in: formatMenu)).filter { title in title.hasPrefix("Heading") }
         XCTAssertEqual(headings, (1...6).map { level in "Heading \(level)" })
