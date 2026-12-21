@@ -2,11 +2,12 @@
  * File: FolderCustomizationPopover.swift
  * --------------------------------------
  * Layer: UI
- * Description: The popover that gives a folder a color, a symbol, an emoji or a picture, with a live preview.
+ * Description: The popover that gives a folder a color, a symbol, an emoji (a Genmoji or sticker among them) or a
+ *              picture, with a live preview.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 01/11/2026
+ * Version: 0.8
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -71,7 +72,7 @@ struct FolderCustomizationPopover: View {
                 }
                     .disabled(draft.isPlain)
                 pictureMenu
-                EmojiInputButton(currentEmoji: currentEmoji) { emoji in change { style in style.mark = .emoji(emoji) } }
+                EmojiInputButton(currentEmoji: currentEmoji, chooseSticker: applySticker) { emoji in change { style in style.mark = .emoji(emoji) } }
             }
             .buttonStyle(.plain)
         }
@@ -115,6 +116,27 @@ struct FolderCustomizationPopover: View {
             guard let style = await pictureActions.applyPicture(framedPicture, layout, color) else { return }
             draft = style
         }
+    }
+
+    private func applySticker(_ sticker: StickerPicture) {
+        let actions = pictureActions
+        let color = draft.color
+        Task {
+            do {
+                guard let style = try await Self.applySticker(sticker, color: color, actions: actions) else { return }
+                draft = style
+            } catch {
+                pictureFailure = .unreadable
+            }
+        }
+    }
+
+    /// A Genmoji, sticker or Memoji is drawn on the folder as an emoji is: its picture, centred on a transparent square
+    /// off the main actor, saved as the folder's picture placed on the folder (Folder (Center)) in `color`. Returns the
+    /// new look, nil when the library could not save it (it reports why); throws when the sticker holds no picture.
+    static func applySticker(_ sticker: StickerPicture, color: FolderColor?, actions: FolderPictureActions) async throws -> FolderStyle? {
+        let square = try await Task.detached(priority: .userInitiated) { try sticker.squarePicture() }.value
+        return await actions.applyPicture(square, .onFolder, color)
     }
 
     private var currentEmoji: String? {

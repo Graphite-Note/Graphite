@@ -7,7 +7,7 @@
  *              note, Show on Map, and a marker dragged to another place with Undo.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.13
+ * Version: 0.14
  * Date: 21/12/2026
  */
 
@@ -73,6 +73,7 @@ struct LocalMapPanel: View {
         }
         .modifier(MapNoteIconPicker(request: $iconPickerRequest,
                                     setIcon: { icon, path in Task { await workspace.setIcon(icon, ofNoteAt: path) } },
+                                    saveSticker: { sticker, path in Task { await workspace.saveStickerIcon(sticker, forNoteAt: path) } },
                                     report: { error in workspace.errorMessage.report(error) }))
         .modifier(MapNotePlacePicker(request: $placePickerRequest, placedNotes: placedNotes) { place, path in
             Task { await workspace.setPlace(place, ofNoteAt: path) }
@@ -183,6 +184,7 @@ struct VaultMapScreen: View {
         .onDisappear { workspace.mapFocusPath = nil }
         .modifier(MapNoteIconPicker(request: $iconPickerRequest,
                                     setIcon: { icon, path in Task { await workspace.setIcon(icon, ofNoteAt: path) } },
+                                    saveSticker: { sticker, path in Task { await workspace.saveStickerIcon(sticker, forNoteAt: path) } },
                                     report: { error in workspace.errorMessage.report(error) }))
         .modifier(MapNotePlacePicker(request: $placePickerRequest, placedNotes: placedNotes) { place, path in
             Task { await workspace.setPlace(place, ofNoteAt: path) }
@@ -258,12 +260,17 @@ struct VaultMapScreen: View {
 private struct MapNoteIconPicker: ViewModifier {
     @Binding var request: NoteIconPickerRequest?
     let setIcon: (NoteIcon?, VaultPath) -> Void
+    /// Saves a Genmoji, sticker or Memoji as that note's picture icon.
+    let saveSticker: (StickerPicture, VaultPath) -> Void
     let report: (any Error) -> Void
 
     func body(content: Content) -> some View {
         content.modifier(NoteIconPickerPresentation(request: $request, setIcon: { icon in
             guard let notePath = request?.notePath else { return }
             setIcon(icon, notePath)
+        }, saveSticker: { sticker, shownRequest in
+            guard let notePath = shownRequest.notePath else { return }
+            saveSticker(sticker, notePath)
         }, report: report))
     }
 }

@@ -5,8 +5,8 @@
  * Description: A look chosen in Graphite on the Mac is written where Finder reads it, so the tile
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 28/11/2026
+ * Version: 0.17
+ * Date: 21/12/2026
  */
 
 import XCTest
@@ -143,6 +143,51 @@ final class LibraryModelTests: XCTestCase {
         // On the Mac the picture becomes Finder's custom icon, so the tile is the system's icon.
         XCTAssertEqual(library.folderLooks.shownLook(of: courses.path), .drawnByFinder(try XCTUnwrap(style)))
         try await waitUntil("the tile has its picture", timeoutSeconds: 5) { library.folderLooks.tileImages[courses.path] != nil }
+    }
+
+    /// A Genmoji or sticker chosen with the folder popover's Emoji button is the folder's picture, placed on the folder:
+    /// a 512-pixel square PNG in the vault, transparent around the sticker (Docs/Genmoji-icons-todo.md).
+    func testAStickerFromTheEmojiButtonIsSavedAsAPictureOnTheFolder() async throws {
+        let library = LibraryModel()
+        await library.reload(source: source(), sortOrder: .alphabetical)
+        let courses = try VaultPath("Courses")
+        let actions = FolderPictureActions(findVaultPictures: { _ in [] }, readVaultPicture: { _ in Data() },
+                                           applyPicture: { picture, layout, color in await library.setPicture(picture, layout: layout, color: color, for: courses) },
+                                           drawPreview: { _ in nil }, drawFolderArt: { _ in nil })
+        let sticker = StickerPicture(imageContent: TestStickerContent.heic(sides: [40, 160]), contentDescription: "red disc")
+
+        let style = try await FolderCustomizationPopover.applySticker(sticker, color: .red, actions: actions)
+
+        XCTAssertNil(library.failure)
+        let picture = try XCTUnwrap(style?.picture)
+        XCTAssertEqual(picture.layout, .onFolder)
+        XCTAssertEqual(style?.color, .red)
+        let saved = try XCTUnwrap(FolderIconRenderer.decodedPicture(from: Data(contentsOf: try picture.path.url(in: vault))))
+        XCTAssertEqual(saved.width, FolderIconRenderer.outputPixels)
+        XCTAssertEqual(saved.height, FolderIconRenderer.outputPixels)
+        let context = try XCTUnwrap(CGContext(data: nil, width: saved.width, height: saved.height, bitsPerComponent: 8, bytesPerRow: saved.width * 4,
+                                              space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(saved, in: CGRect(x: 0, y: 0, width: saved.width, height: saved.height))
+        let bytes = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        XCTAssertEqual(bytes[3], 0, "The corner outside the sticker stays transparent on the folder")
+        XCTAssertEqual(bytes[(256 * saved.width + 256) * 4 + 3], 255)
+    }
+
+    func testAStickerWithoutAPictureLeavesTheFolderAsItWas() async throws {
+        let library = LibraryModel()
+        await library.reload(source: source(), sortOrder: .alphabetical)
+        var appliedCount = 0
+        let actions = FolderPictureActions(findVaultPictures: { _ in [] }, readVaultPicture: { _ in Data() },
+                                           applyPicture: { _, _, _ in appliedCount += 1; return nil },
+                                           drawPreview: { _ in nil }, drawFolderArt: { _ in nil })
+        do {
+            _ = try await FolderCustomizationPopover.applySticker(StickerPicture(imageContent: Data("none".utf8), contentDescription: ""),
+                                                                  color: nil, actions: actions)
+            XCTFail("A sticker without a picture is refused")
+        } catch {
+            XCTAssertEqual(error as? StickerPicture.Failure, .noPicture)
+        }
+        XCTAssertEqual(appliedCount, 0)
     }
 
     /// The reported bug of 2026-10-21: looks chosen before Graphite wrote folder attributes

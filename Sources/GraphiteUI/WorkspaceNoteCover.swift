@@ -4,15 +4,16 @@
  * Layer: UI
  * Description: Giving a note a cover or a picture icon: a picture from Photos or Files is saved in the note's attachment
  *              folder, as an attachment is, and a picture of the vault is used where it is; it becomes the note's `banner`
- *              or its `icon`.
+ *              or its `icon`. A Genmoji, sticker or Memoji is saved there as a PNG and becomes the icon.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 import Foundation
 import GraphiteCore
+import GraphiteApple
 
 extension WorkspaceModel {
     /// Where the cover pickers of `session`'s note hand the picture chosen, which becomes its cover or its icon.
@@ -51,6 +52,20 @@ extension WorkspaceModel {
             _ = try await Task.detached { try writer.copy(from: source, to: destination, expecting: .absent) }.value
             refreshIndex(for: [path])
             usePicture(path, for: session, purpose: purpose)
+        } catch { errorMessage.report(error) }
+    }
+
+    /// Saves a Genmoji, sticker or Memoji as a PNG of its largest size in the note's attachment folder, named as a picked
+    /// icon is ("Trip to Lisbon icon.png"), and makes it the note's icon (`icon: "[[picture]]"`): through the note's
+    /// editor when it is open, so it can be undone there (`setIcon(_:ofNoteAt:)`).
+    func saveStickerIcon(_ sticker: StickerPicture, forNoteAt note: VaultPath) async {
+        guard let store else { return }
+        do {
+            let pngData = try await Task.detached(priority: .userInitiated) { try sticker.pngData() }.value
+            let directory = try await attachmentDirectory(for: note, store: store)
+            let path = try await saveUnderFreeName(pngData, in: directory, stem: Self.iconStem(for: note), fileExtension: "png", store: store)
+            refreshIndex(for: [path])
+            await setIcon(.picture(.vaultFile(linkTarget: path.rawValue)), ofNoteAt: note)
         } catch { errorMessage.report(error) }
     }
 

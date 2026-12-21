@@ -3,16 +3,18 @@
  * --------------------------
  * Layer: UI
  * Description: The note's Icon… sheet: the symbols that have a Lucide twin for Obsidian, in named groups with a
- *              search field, the system's emoji picker (its search and recent emoji), on the phone a picture from
- *              Photos, Files or the vault, and Remove Icon, laid out as the folder popover is.
+ *              search field, the system's emoji picker (its search and recent emoji, Genmoji, stickers and Memoji),
+ *              on the phone a picture from Photos, Files or the vault, and Remove Icon, laid out as the folder
+ *              popover is.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 14/12/2026
+ * Version: 0.4
+ * Date: 21/12/2026
  */
 
 import SwiftUI
 import GraphiteCore
+import GraphiteApple
 
 /// What the Icon… sheet starts from: the note's icon when the sheet opened, and the note, where a map asks for another
 /// note's icon than the open one.
@@ -29,12 +31,16 @@ struct NoteIconPickerPresentation: ViewModifier {
     let setIcon: (NoteIcon?) throws -> Void
     /// Opens the picker of a picture icon's source, once the sheet has gone; nil offers no picture.
     var choosePicture: ((NoteCoverSource) -> Void)? = nil
+    /// Saves a Genmoji, sticker or Memoji chosen in the emoji keyboard as the note's picture icon; nil offers plain
+    /// emoji only.
+    var saveSticker: ((StickerPicture, NoteIconPickerRequest) -> Void)? = nil
     let report: (any Error) -> Void
     @State private var pictureSource: NoteCoverSource?
 
     func body(content: Content) -> some View {
         content.sheet(item: $request, onDismiss: openPicturePicker) { shownRequest in
-            NoteIconPicker(currentIcon: shownRequest.currentIcon, choosePicture: choosePicture.map { _ in { source in pictureSource = source } }) { icon in
+            NoteIconPicker(currentIcon: shownRequest.currentIcon, choosePicture: choosePicture.map { _ in { source in pictureSource = source } },
+                           chooseSticker: saveSticker.map { save in { sticker in save(sticker, shownRequest) } }) { icon in
                 do { try setIcon(icon) } catch { report(error) }
             }
         }
@@ -53,6 +59,8 @@ struct NoteIconPicker: View {
     let currentIcon: NoteIcon?
     /// Where a picture icon comes from: the sheet closes, then that picker opens. Nil offers no picture.
     var choosePicture: ((NoteCoverSource) -> Void)? = nil
+    /// Takes a Genmoji, sticker or Memoji inserted from the emoji keyboard; the sheet closes. Nil offers plain emoji only.
+    var chooseSticker: ((StickerPicture) -> Void)? = nil
     let choose: (NoteIcon?) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var searchText = ""
@@ -74,7 +82,8 @@ struct NoteIconPicker: View {
                     Text("Remove Icon").foregroundStyle(currentIcon == nil ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary)).bottomButtonLabel()
                 }
                 .disabled(currentIcon == nil)
-                EmojiInputButton(currentEmoji: currentEmoji) { emoji in pick(.emoji(emoji)) }
+                EmojiInputButton(currentEmoji: currentEmoji,
+                                 chooseSticker: chooseSticker.map { take in { sticker in take(sticker); dismiss() } }) { emoji in pick(.emoji(emoji)) }
                 if let choosePicture {
                     Menu {
                         ForEach(NoteCoverSource.allCases) { source in

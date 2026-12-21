@@ -2,7 +2,18 @@
 
 What Graphite does today, how each part is verified, and what is still missing. `OBJECTIVE.md` describes the complete product; this file tracks progress toward it. Update it with every change that adds, removes, or re-verifies behavior.
 
-Last updated: 2026-12-19.
+Last updated: 2026-12-21.
+
+## Genmoji, stickers and Memoji as note and folder icons: 2026-12-21
+
+[Genmoji-icons-todo.md](Genmoji-icons-todo.md) ([#471](https://github.com/Graphite-Note/Graphite/issues/471)).
+
+- **Built:** the Emoji button of a note's Icon… sheet and of a folder's look popover takes adaptive image glyphs (`EmojiInputField`), so the emoji keyboard and the Mac's Character Viewer offer stickers, Memoji and Genmoji there. A note's is saved as "<note> icon.png" (the largest size, at most 512 px, `StickerPicture`) in its attachment folder and written as `icon: "[[path]]"` (`WorkspaceModel.saveStickerIcon`), also from the vault's and the sidebar's maps; a folder's becomes its picture placed on the folder.
+- **Automated tests, passing on macOS:** `StickerPictureTests` (5), `EmojiInputFieldTests` (6, a test Genmoji inserted through the Mac's field editor), `StickerIconSavingTests` (4), `LibraryModelTests` (2 new), with the icon, folder, page-look and map-icon classes around them (61 and 53 tests).
+- **Hosted tests, passing on an iPad Pro 11-inch (M5) simulator (iOS 27.2):** `EmojiInputFieldHostedTests` (2: a Genmoji inserted through UITextInput, a typed emoji).
+- **Checked by eye** on that simulator with a throwaway XCUITest probe: the sheet's Emoji button brings up the emoji keyboard with its Stickers panel (the search field's has none), and a note whose icon is a sticker PNG shows it above the title and in its tab.
+- **Not established:** a real sticker or Genmoji inserted from the keyboard (the simulator has neither stickers nor Apple Intelligence), the Mac's Character Viewer, a folder tile with a sticker by eye, a real device.
+- **Checked:** `check-rules.py`, `size-report.py`, `check-test-registration.py`, `check-defect-tests.py`, `check-invariant-pins.py`, the iOS app and hosted-test builds. `check-imports.py` fails on main without this change (18 GraphiteUI files import GraphiteIndex, baseline 17).
 
 ## Highlights in six colours: 2026-12-19
 

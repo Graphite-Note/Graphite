@@ -5,8 +5,8 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.93
- * Date: 19/12/2026
+ * Version: 0.94
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -229,7 +229,10 @@ struct MarkdownPane: View {
         .modifier(BaseEmbedPickerPresentation(isPresented: $noteState.showsBaseEmbedPicker,
                                               source: workspace.baseEmbedPickerSource(notePath: session.path), session: session))
         .modifier(NoteIconPickerPresentation(request: $noteState.iconPickerRequest, setIcon: session.setIcon,
-                                             choosePicture: noteAdditions?.chooseIconPicture) { error in workspace.errorMessage.report(error) })
+                                             choosePicture: noteAdditions?.chooseIconPicture,
+                                             saveSticker: { [workspace, path = session.path] sticker, _ in
+                                                 Task { await workspace.saveStickerIcon(sticker, forNoteAt: path) }
+                                             }) { error in workspace.errorMessage.report(error) })
         .modifier(notebookInsertion)
     }
 
