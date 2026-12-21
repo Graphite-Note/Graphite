@@ -105,6 +105,7 @@ extension BaseDocumentModel {
     func newItemRequest(definition: BaseDefinition, view: BaseView, groupKey: BaseCellValue?,
                                 services: BaseNoteServices) async throws -> NewItemRequest {
         let templatePath = try await newItemTemplatePath(definition)
+        let newItemFolder = try await resolvedNewItemFolder(definition)
         var templateText: String?
         if let templatePath { templateText = try await readTemplate(templatePath) }
         let vaultTypes = await services.vaultPropertyTypes()
@@ -114,7 +115,7 @@ extension BaseDocumentModel {
         let contextPath = contextPath
         let viewIndex = selectedViewIndex
         let environment = BaseEvaluationEnvironment(now: .now, calendar: BaseDateFormatting.displayCalendar, declaredTypes: declaredTypes)
-        let provisionalFolder = BaseNewItemNote.folder(newItemFolder: definition.newItemFolder, filterFolder: nil, templatePath: nil,
+        let provisionalFolder = BaseNewItemNote.folder(newItemFolder: newItemFolder, filterFolder: nil, templatePath: nil,
                                                        newNoteLocation: services.newNoteLocation, currentFile: contextPath)
         let plan = try await evaluatingWithIndexRecords { indexedRecord, provider in
             let thisRecord = indexedRecord ?? BaseFileRecord(path: contextPath, size: 0, createdDate: environment.now, modifiedDate: environment.now)
@@ -125,7 +126,7 @@ extension BaseDocumentModel {
             return BaseNewItemPlanner.plan(definition: definition, viewIndex: viewIndex, evaluator: evaluator, newNote: newNote,
                                            isListProperty: { name in listNames.contains(name.lowercased()) })
         }
-        let folder = BaseNewItemNote.folder(newItemFolder: definition.newItemFolder, filterFolder: plan.filterFolder, templatePath: templatePath,
+        let folder = BaseNewItemNote.folder(newItemFolder: newItemFolder, filterFolder: plan.filterFolder, templatePath: templatePath,
                                             newNoteLocation: services.newNoteLocation, currentFile: contextPath)
         let column = Self.column(groupKey, groupedBy: view.groupBy)
         return NewItemRequest(plan: plan, folder: column.folder ?? folder, templateText: templateText, groupProperty: column.property)
@@ -146,13 +147,33 @@ extension BaseDocumentModel {
         }
     }
 
-    /// The template the base names, as Obsidian finds it by its vault path; a path without `.md` is tried with it.
+    /// The template the base names: by its vault path as Obsidian finds it, else from the vault root the base was
+    /// written from (`BaseNewItemPathCandidates`); each path without `.md` is also tried with it.
     private func newItemTemplatePath(_ definition: BaseDefinition) async throws -> VaultPath? {
         guard let written = definition.newItemTemplate else { return nil }
-        let normalized = BaseEvaluator.normalizedFolderPath(written)
-        let candidates = [normalized, normalized + ".md"].compactMap { text in try? VaultPath(text) } // A path no file can have: not the template.
-        for candidate in candidates where try await store.fileExists(candidate) { return candidate }
+        for candidate in BaseNewItemPathCandidates.candidates(written: written, baseFile: baseFilePath) {
+            let withExtension = try? VaultPath(candidate.rawValue + ".md") // Always valid: a vault path with a suffix.
+            for path in [candidate, withExtension].compactMap({ path in path }) where try await store.fileExists(path) { return path }
+        }
         throw BaseNewItemError.missingTemplate(written)
+    }
+
+    /// The folder the base names for new notes: its vault path when a folder is there, else the first folder found
+    /// from the vault root the base was written from (`BaseNewItemPathCandidates`), else the path as written, which
+    /// New then makes.
+    private func resolvedNewItemFolder(_ definition: BaseDefinition) async throws -> String? {
+        guard let written = definition.newItemFolder else { return nil }
+        for candidate in BaseNewItemPathCandidates.candidates(written: written, baseFile: baseFilePath) {
+            guard try await store.fileExists(candidate) else { continue }
+            if try await !store.regularFileExists(candidate) { return candidate.rawValue }
+        }
+        return written
+    }
+
+    /// The `.base` file, or the note whose code block holds the base: where the base's own paths were written from.
+    private var baseFilePath: VaultPath {
+        if case .file(let path) = source { return path }
+        return contextPath
     }
 
     private func readTemplate(_ path: VaultPath) async throws -> String {

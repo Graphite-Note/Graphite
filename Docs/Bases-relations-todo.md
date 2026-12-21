@@ -115,3 +115,18 @@ Issue: [#255](https://github.com/Graphite-Note/Graphite/issues/255)
   Done 2026-11-26: an iPad Pro 11-inch (M5) simulator of its own, iOS 27.2, a Debug build: New › Course made Digital Design with the starter, an assignment was added from its page, set done on disk, and Percent done went to 100. The Mac: in the running Mac app (Debug, unsigned, bundle `com.graphite.study.repro`), `MacCourseDashboardInAppHostedTests` with `TEST_RUNNER_GRAPHITE_MAC_COURSES`, its pictures looked at, the same steps through the workspace and the model.
 - [x] `Docs/Architecture.md` and `Docs/Coverage.md` describe what was built and how it was checked.
   Done 2026-11-26: `Docs/Architecture.md` (Markdown views, Relations, rollups and new notes in Bases) and `Docs/Coverage.md` (2026-11-26 entry).
+
+## 5. New from a base opened under another vault root
+
+Issue: not opened yet.
+
+A folder is often opened both inside a larger vault and as a vault of its own (a phone vault of one section, say). `newItemTemplate` and `newItemFolder` are vault paths, so they name the right file from only one of those roots: from the larger vault New reports the template missing, and from a subfolder vault New would make the folder the base names at the vault's root.
+
+Decision: the path as written is tried first, so a base that works today works the same. When nothing is there, the same path is tried under each folder above the base file, nearest first, and then at the vault root with its leading folders dropped one by one. The first file (template) or folder (`newItemFolder`) found is used. When none is found the template is reported missing as before, and `newItemFolder` is used as written, as before. Obsidian has no such lookup, so a base Graphite resolves this way still names its paths from the root it was written in.
+
+- [x] A Core planner of the paths a written `newItemTemplate` or `newItemFolder` can mean, from the base file's place, with tests from plain values for the larger vault, the vault of one section and the vault of one subfolder.
+  Done 2026-12-21: `BaseNewItemPathCandidates.candidates(written:baseFile:)`. Tests: `BaseNewItemPathCandidatesTests` (4).
+- [x] New uses the first candidate that exists for the template and the folder, with model tests of a base opened from a larger vault and from a subfolder vault.
+  Done 2026-12-21: `BaseDocumentModel.newItemTemplatePath` and `resolvedNewItemFolder` (`BaseDocumentModelNewItem.swift`), from the base file's own path. Tests: `BaseDocumentModelNewItemTests` (3 new: the larger vault, the subfolder vault, and a base whose paths resolve as written keeping them; the 7 earlier ones still pass, the folder that cannot be made among them).
+- [x] Checked in the running Mac app with a base opened from a larger vault.
+  Done 2026-12-21: a Mac Debug copy (unsigned, bundle `com.graphite.study.repro`) with a vault holding a section folder whose base names its template and folder from the section's root: New showed the section's folder with no error, and Create wrote the note there from the template, with no folder made at the vault root. Before the change the same base reported its template missing.

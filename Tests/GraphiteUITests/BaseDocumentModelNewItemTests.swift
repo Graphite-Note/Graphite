@@ -157,6 +157,65 @@ final class BaseDocumentModelNewItemTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("Blocked"), encoding: .utf8), "not a folder")
         XCTAssertTrue(shownNotes.isEmpty)
     }
+
+    /// A base whose New settings were written from a vault of its own section, `Plans/`.
+    private static let sectionBase = """
+        views:
+          - type: table
+            name: Places
+        newItemFolder: Plans/places
+        newItemTemplate: Plans/places/_Template place.md
+        """
+
+    private static let placeTemplate = "---\ntype: place\n---\n# {{title}}\n"
+
+    /// Replaces the test's vault with one holding `files`, and opens the base at `basePath` on its own.
+    private func standaloneModel(files: [String: String], basePath: String) async throws -> BaseDocumentModel {
+        vault = try TemporaryVault.make(prefix: "BaseNewItemRootVault", files: files, for: self).root
+        store = VaultStore(root: vault)
+        _ = try await index.reconcile(root: vault)
+        let base = try VaultPath(basePath)
+        let model = BaseDocumentModel(source: .file(base), contextPath: base, store: store, index: index)
+        await model.reload()
+        XCTAssertNil(model.loadErrorMessage)
+        return model
+    }
+
+    func testNewFindsTheTemplateAndFolderOfABaseWrittenFromASectionVaultWhenTheLargerVaultIsOpen() async throws {
+        let model = try await standaloneModel(files: [
+            "Life/Plans/Plans.base": Self.sectionBase,
+            "Life/Plans/places/_Template place.md": Self.placeTemplate,
+        ], basePath: "Life/Plans/Plans.base")
+        let created = await model.createNewItem(named: "Museum", services: services)
+        let path = try XCTUnwrap(created, String(describing: model.actionErrorMessage))
+        XCTAssertEqual(path.rawValue, "Life/Plans/places/Museum.md")
+        let text = try String(contentsOf: vault.appendingPathComponent(path.rawValue), encoding: .utf8)
+        XCTAssertEqual(text, "---\ntype: place\n---\n# Museum\n")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Plans").path), "No folder is made at the vault's root.")
+    }
+
+    func testNewFindsTheTemplateAndFolderOfABaseWrittenFromASectionVaultWhenOnlyItsFolderIsOpen() async throws {
+        let model = try await standaloneModel(files: [
+            "Plans.base": Self.sectionBase,
+            "places/_Template place.md": Self.placeTemplate,
+        ], basePath: "Plans.base")
+        let created = await model.createNewItem(named: "Museum", services: services)
+        let path = try XCTUnwrap(created, String(describing: model.actionErrorMessage))
+        XCTAssertEqual(path.rawValue, "places/Museum.md")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Plans").path), "No folder is made from the written path.")
+    }
+
+    func testABaseWhosePathsResolveAsWrittenKeepsThemWhenAnotherRootAlsoHasThem() async throws {
+        let model = try await standaloneModel(files: [
+            "Life/Plans/Plans.base": Self.sectionBase,
+            "Life/Plans/places/_Template place.md": "---\ntype: elsewhere\n---\n",
+            "Plans/places/_Template place.md": Self.placeTemplate,
+        ], basePath: "Life/Plans/Plans.base")
+        let created = await model.createNewItem(named: "Museum", services: services)
+        XCTAssertEqual(created?.rawValue, "Plans/places/Museum.md")
+        let text = try String(contentsOf: vault.appendingPathComponent("Plans/places/Museum.md"), encoding: .utf8)
+        XCTAssertEqual(text, "---\ntype: place\n---\n# Museum\n")
+    }
 }
 
 private extension URL {
