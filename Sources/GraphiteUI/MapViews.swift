@@ -3,12 +3,12 @@
  * --------------------
  * Layer: UI
  * Description: The open note and the notes it links to, or that link to it, on a map in the right sidebar, and the
- *              vault's map of every placed note: its new-note pin, Pick on Map for a note, Show on Map, and a marker
- *              dragged to another place with Undo.
+ *              vault's map of every placed note: its new-note pin with a search for a place by name, Pick on Map for a
+ *              note, Show on Map, and a marker dragged to another place with Undo.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.12
- * Date: 14/12/2026
+ * Version: 0.13
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -31,6 +31,8 @@ struct LocalMapPanel: View {
     @State private var placeCardPaths: [VaultPath]?
     @State private var newNotePlace: BaseCoordinate?
     @State private var newNoteCenterRequest = 0
+    /// A place found by name in the new-note card, which the map shows.
+    @State private var newNoteFocus: PlaceSearchFocus?
     @State private var placePickerRequest: PlacePickerRequest?
 
     /// The open note's place and its linked notes' places.
@@ -84,13 +86,13 @@ struct LocalMapPanel: View {
                      locationControl: locationControl, deviceLocation: deviceLocation,
                      chooseIcon: { path, icon in iconPickerRequest = NoteIconPickerRequest(currentIcon: icon, notePath: path) },
                      showPlace: { paths in placeCardPaths = paths },
-                     newNotePin: NotesMapNewNotePin(place: newNotePlace, centerRequest: newNoteCenterRequest) { place in
+                     newNotePin: NotesMapNewNotePin(place: newNotePlace, centerRequest: newNoteCenterRequest, focus: newNoteFocus) { place in
                          placeCardPaths = nil
                          newNotePlace = place
                      },
                      movePin: { path, place in placePickerRequest = PlacePickerRequest(notePath: path, startingPlace: place) })
         .mapLocationRefusalNotice(of: locationControl)
-        .modifier(NotesMapNewNoteCard(place: $newNotePlace, padding: 8) { name, place in
+        .modifier(NotesMapNewNoteCard(place: $newNotePlace, focus: $newNoteFocus, padding: 8) { name, place in
             await workspace.createNote(named: name, placedAt: place)
         })
         .modifier(NotesMapPlaceCardOverlay(paths: $placeCardPaths, padding: 8,
@@ -133,6 +135,8 @@ struct VaultMapScreen: View {
     @State private var placeCardPaths: [VaultPath]?
     @State private var newNotePlace: BaseCoordinate?
     @State private var newNoteCenterRequest = 0
+    /// A place found by name in the new-note card, which the map shows.
+    @State private var newNoteFocus: PlaceSearchFocus?
     @State private var placePickerRequest: PlacePickerRequest?
     /// The last marker dragged to another place, which the map's Undo bar and its window's Undo take back.
     @State private var pinMoveUndo = FileUndoModel()
@@ -192,7 +196,7 @@ struct VaultMapScreen: View {
                      fitRequest: fitRequest, locationControl: locationControl, deviceLocation: deviceLocation,
                      chooseIcon: { path, icon in iconPickerRequest = NoteIconPickerRequest(currentIcon: icon, notePath: path) },
                      showPlace: { paths in placeCardPaths = paths },
-                     newNotePin: NotesMapNewNotePin(place: newNotePlace, centerRequest: newNoteCenterRequest) { place in
+                     newNotePin: NotesMapNewNotePin(place: newNotePlace, centerRequest: newNoteCenterRequest, focus: newNoteFocus) { place in
                          placeCardPaths = nil
                          newNotePlace = place
                      },
@@ -204,7 +208,7 @@ struct VaultMapScreen: View {
         .mapLocationRefusalNotice(of: locationControl)
         .overlay(alignment: .top) { if shownNotes.isEmpty, newNotePlace == nil { NotesMapAddPlaceHint() } }
         .overlay(alignment: .bottomLeading) { if newNotePlace == nil, pinMoveUndo.offer == nil { notesCount(shownNotes.count) } }
-        .modifier(NotesMapNewNoteCard(place: $newNotePlace, padding: 12) { name, place in
+        .modifier(NotesMapNewNoteCard(place: $newNotePlace, focus: $newNoteFocus, padding: 12) { name, place in
             let failure = await workspace.createNote(named: name, placedAt: place)
             if failure == nil { dismiss() }
             return failure

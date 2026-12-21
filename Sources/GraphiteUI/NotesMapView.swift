@@ -6,11 +6,12 @@
  *              Copy Coordinates and Open in Maps in its context menu, grouped into numbered markers as the map zooms out,
  *              with MapKit's own location control while the device's location is available. Notes at one place open a
  *              card that pages through them. A marker can be dragged to another place (MapKit's dragging on the Mac,
- *              MapMarkerDragging on iOS); Show on Map opens the map centred on one note.
+ *              MapMarkerDragging on iOS); Show on Map opens the map centred on one note. The new-note pin follows a place
+ *              found by name in its card, and the map centres on it.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.7
- * Date: 14/12/2026
+ * Version: 0.8
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -573,6 +574,8 @@ final class MapNewNotePinController: NSObject {
     var accent: Color = .accentColor
     /// The center request last answered (`NotesMapNewNotePin.centerRequest`).
     private var placedCenterRequest: Int?
+    /// The place found by name last shown (`NotesMapNewNotePin.focus`).
+    private var shownFocus: PlaceSearchFocus?
 
     /// The accent-coloured, draggable pin of the note being made.
     func pinView(on mapView: MKMapView, for pin: NewNotePinAnnotation) -> MKAnnotationView {
@@ -616,6 +619,7 @@ final class MapNewNotePinController: NSObject {
         let shownPins = mapView.annotations.compactMap { annotation in annotation as? NewNotePinAnnotation }
         guard let newNotePin else {
             mapView.removeAnnotations(shownPins)
+            shownFocus = nil
             return
         }
         if placedCenterRequest == nil { placedCenterRequest = newNotePin.centerRequest }
@@ -633,6 +637,17 @@ final class MapNewNotePinController: NSObject {
         } else {
             mapView.addAnnotation(NewNotePinAnnotation(coordinate: coordinate))
         }
+        showFocus(of: newNotePin, on: mapView)
+    }
+
+    /// Centres the map once on a place found by name, a few streets around it.
+    private func showFocus(of newNotePin: NotesMapNewNotePin, on mapView: MKMapView) {
+        guard newNotePin.focus != shownFocus else { return }
+        shownFocus = newNotePin.focus
+        guard let focus = newNotePin.focus else { return }
+        let center = CLLocationCoordinate2D(latitude: focus.place.latitude, longitude: focus.place.longitude)
+        mapView.setRegion(MKCoordinateRegion(center: center, latitudinalMeters: PlaceSearchFocus.shownSpanMeters,
+                                             longitudinalMeters: PlaceSearchFocus.shownSpanMeters), animated: true)
     }
 
     /// Whether `point` of the map is on a marker or a group, whose own menu and gestures it keeps.

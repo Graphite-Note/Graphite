@@ -4,13 +4,14 @@
  * Layer: Tests
  * Description: Map pins on the Mac (Docs/Map-pins-todo.md sections 1 to 3): a place written into a closed and an open
  *              note, a note made at a place, a marker's menu, the map's right-click New Note Here dropping the
- *              new-note pin, the picker's pin setting the place chosen and moving to a place found by search, Show on
- *              Map centring on a note, a marker dragged to another place with Undo, and a moved place moving its marker
- *              without building every marker again.
+ *              new-note pin, the picker's pin setting the place chosen and moving to a place found by search, the
+ *              new-note pin moving to a place found in its card with the map showing it once, Show on Map centring on a
+ *              note, a marker dragged to another place with Undo, and a moved place moving its marker without building
+ *              every marker again.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 14/12/2026
+ * Version: 0.4
+ * Date: 21/12/2026
  */
 
 #if os(macOS)
@@ -202,7 +203,7 @@ final class UiMapPinsTests: XCTestCase {
         let (mapView, _) = try await show(PickerHost(chosen: chosen, startingPlace: tower, focus: focus))
         try await waitUntil("the pin is at the starting place") { mapView.annotations.contains { annotation in annotation is MKPointAnnotation } }
         let cairo = try XCTUnwrap(BaseCoordinate(latitude: 30.0444, longitude: 31.2357))
-        focus.value = PlacePickerFocus(request: 1, place: cairo)
+        focus.value = PlaceSearchFocus(request: 1, place: cairo)
         try await waitUntil("the map shows Cairo") {
             abs(mapView.region.center.latitude - cairo.latitude) < 0.01 && abs(mapView.region.center.longitude - cairo.longitude) < 0.01
         }
@@ -210,6 +211,35 @@ final class UiMapPinsTests: XCTestCase {
         XCTAssertEqual(pins.count, 1, "One pin, moved.")
         XCTAssertEqual(pins.first.flatMap { pin in BaseCoordinate(pin.coordinate) }, cairo)
         XCTAssertNil(chosen.place, "The picker sets its own place with the focus; the map does not write it again.")
+    }
+
+    func testAPlaceFoundInTheNewNoteCardMovesThePinAndShowsItOnce() async throws {
+        let pin = NewNotePinState()
+        pin.place = tower
+        let (mapView, _) = try await show(NewNotePinHost(pin: pin))
+        try await waitUntil("the new-note pin is at the tower") {
+            mapView.annotations.contains { annotation in annotation is NewNotePinAnnotation && BaseCoordinate(annotation.coordinate) == self.tower }
+        }
+        let cairo = try XCTUnwrap(BaseCoordinate(latitude: 30.0444, longitude: 31.2357))
+        pin.place = cairo
+        pin.focus = .showing(cairo, after: pin.focus)
+        XCTAssertEqual(pin.focus?.request, 1)
+        try await waitUntil("the map shows Cairo around the pin") {
+            abs(mapView.region.center.latitude - cairo.latitude) < 0.01 && abs(mapView.region.center.longitude - cairo.longitude) < 0.01
+        }
+        let pins = mapView.annotations.filter { annotation in annotation is NewNotePinAnnotation }
+        XCTAssertEqual(pins.count, 1, "One pin, moved.")
+        XCTAssertEqual(pins.first.flatMap { shownPin in BaseCoordinate(shownPin.coordinate) }, cairo)
+        XCTAssertLessThan(mapView.region.span.latitudeDelta, 0.1, "A place found shows a few streets around it.")
+
+        mapView.setRegion(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: tower.latitude, longitude: tower.longitude),
+                                             latitudinalMeters: 5_000, longitudinalMeters: 5_000), animated: false)
+        let nearCairo = try XCTUnwrap(BaseCoordinate(latitude: 30.05, longitude: 31.24))
+        pin.place = nearCairo
+        try await waitUntil("the dragged pin moves") {
+            mapView.annotations.contains { annotation in annotation is NewNotePinAnnotation && BaseCoordinate(annotation.coordinate) == nearCairo }
+        }
+        XCTAssertEqual(mapView.region.center.latitude, tower.latitude, accuracy: 0.01, "The place found is shown once; the camera stays after.")
     }
 
     func testAPickerWithNoPlaceFramesThePlacedNotesThatComeLaterAndOneShowsItsSurroundings() async throws {
@@ -230,7 +260,21 @@ final class UiMapPinsTests: XCTestCase {
     @Observable final class FitRequest { var value = 0 }
     @Observable final class ShownNotes { var notes: [PlacedNote] = [] }
     final class OpenedPaths { var paths: [VaultPath] = [] }
-    @Observable final class SearchFocus { var value: PlacePickerFocus? }
+    @Observable final class SearchFocus { var value: PlaceSearchFocus? }
+    @Observable final class NewNotePinState {
+        var place: BaseCoordinate?
+        var focus: PlaceSearchFocus?
+    }
+
+    /// A map whose new-note pin and found place the test sets.
+    private struct NewNotePinHost: View {
+        let pin: NewNotePinState
+        var body: some View {
+            NotesMapView(notes: [], title: { path in path.stem }, highlightedPath: nil, accent: .blue, open: { _ in },
+                         fitRequest: 0, locationControl: MapUserLocationControl(), deviceLocation: nil,
+                         newNotePin: NotesMapNewNotePin(place: pin.place, centerRequest: 0, focus: pin.focus) { place in pin.place = place })
+        }
+    }
 
     private struct FocusedMapHost: View {
         let notes: [PlacedNote]

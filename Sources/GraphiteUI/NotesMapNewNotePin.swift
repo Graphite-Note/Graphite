@@ -2,14 +2,15 @@
  * File: NotesMapNewNotePin.swift
  * ------------------------------
  * Layer: UI
- * Description: The pin a new note starts from on the vault's and the sidebar's maps, and the card at the bottom of the
- *              map that names the note and makes it. The pin itself (dropped by a long press on iOS and iPadOS, by New
- *              Note Here in a right-click menu on the Mac or at the middle of the map) is drawn in NotesMapView.swift,
- *              among the MapKit code of the map.
+ * Description: The pin a new note starts from on the vault's, the sidebar's and a base's maps, and the card at the
+ *              bottom of the map that names the note and makes it, with a field that finds a place by name and moves the
+ *              pin and the map there. The pin itself (dropped by a long press on iOS and iPadOS, by New Note Here in a
+ *              right-click menu on the Mac or at the middle of the map) is drawn in NotesMapView.swift, among the MapKit
+ *              code of the map.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/12/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -21,15 +22,20 @@ struct NotesMapNewNotePin {
     let place: BaseCoordinate?
     /// Changes to drop the pin at the middle of the map.
     let centerRequest: Int
+    /// A place found by name, which the map shows once around the pin.
+    var focus: PlaceSearchFocus? = nil
     /// Drops or moves the pin to a place.
     let drop: (BaseCoordinate) -> Void
 }
 
-/// The card at the bottom of the map while a new-note pin waits: the note's name, its place, Create and Cancel.
+/// The card at the bottom of the map while a new-note pin waits: a search for a place by name, the note's name, its
+/// place, Create and Cancel.
 struct NewNoteAtPlaceCard: View {
     let place: BaseCoordinate
     /// Makes the note and returns nil, or returns why it was not made.
     let create: (String) async -> String?
+    /// Moves the pin to a place found by name.
+    let movePin: (FoundPlace) -> Void
     let cancel: () -> Void
     @State private var name = ""
     @State private var isCreating = false
@@ -38,6 +44,11 @@ struct NewNoteAtPlaceCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            PlaceSearchField(near: place, resultsEdge: .above) { result in
+                if name.trimmingCharacters(in: .whitespaces).isEmpty { name = result.name } // A name typed first stays.
+                movePin(result)
+            }
+            .zIndex(1)
             HStack(spacing: 8) {
                 Image(systemName: "mappin.and.ellipse").foregroundStyle(.tint)
                 TextField("Note name", text: $name, prompt: Text(NewNoteNaming.untitledName))
@@ -70,9 +81,11 @@ struct NewNoteAtPlaceCard: View {
     }
 }
 
-/// Holds the new-note pin of a map's screen and shows its card over the map.
+/// Holds the new-note pin of a map's screen and shows its card over the map. A place found by name moves the pin and
+/// sets `focus`, which the map's pin carries (`NotesMapNewNotePin.focus`) so the map shows it; the focus goes with the pin.
 struct NotesMapNewNoteCard: ViewModifier {
     @Binding var place: BaseCoordinate?
+    @Binding var focus: PlaceSearchFocus?
     let padding: CGFloat
     let create: (String, BaseCoordinate) async -> String?
 
@@ -83,11 +96,15 @@ struct NotesMapNewNoteCard: ViewModifier {
                     let failure = await create(name, place)
                     if failure == nil { self.place = nil }
                     return failure
+                }, movePin: { result in
+                    self.place = result.place
+                    focus = .showing(result.place, after: focus)
                 }, cancel: { self.place = nil })
                 .frame(maxWidth: 460)
                 .padding(padding)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .onChange(of: place == nil) { _, hasNoPin in if hasNoPin { focus = nil } }
     }
 }

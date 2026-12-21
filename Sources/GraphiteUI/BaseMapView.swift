@@ -4,13 +4,13 @@
  * Layer: UI
  * Description: The Maps plugin's map view of a base, drawn with MapKit: a marker per place of files with coordinates,
  *              whose card opens the note or changes its icon and pages through the notes at one place, and New Note
- *              Here (a touch and hold or a right-click drops a pin whose card makes the note New makes, at that place);
- *              and Pick on Map's map of one pin (`PlacePickerMapView`) and its place search (`PlaceSearch`), kept here
- *              with the other MapKit code.
+ *              Here (a touch and hold or a right-click drops a pin whose card makes the note New makes, at that place,
+ *              and finds a place by name to move the pin to); and Pick on Map's map of one pin (`PlacePickerMapView`)
+ *              and the place suggestions of both (`PlaceSuggestions`), kept here with the other MapKit code.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 14/12/2026
+ * Version: 0.13
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -39,6 +39,8 @@ struct BaseMapView: View {
     let newNote: BaseMapNewNote?
     /// The pin waiting for its note, with the card that names it.
     @State private var newNotePlace: BaseCoordinate?
+    /// A place found by name in the new-note card, which the map shows.
+    @State private var newNoteFocus: PlaceSearchFocus?
     /// How far the new-note pin is being dragged on Apple's map.
     @State private var newNotePinDrag: CGSize = .zero
     /// Drops the pin when the note's block hands a long press on the map over (`NewNoteHereOwnsMapPress`).
@@ -144,7 +146,8 @@ struct BaseMapView: View {
                     callout(for: place).padding(12)
                 }
             }
-            .modifier(NotesMapNewNoteCard(place: $newNotePlace, padding: 12, create: { name, place in await newNote?.create(name, place) }))
+            .modifier(NotesMapNewNoteCard(place: $newNotePlace, focus: $newNoteFocus, padding: 12,
+                                          create: { name, place in await newNote?.create(name, place) }))
             .overlay(alignment: .topLeading) { notices.padding(10) }
         }
         .task(id: needsOpening) { await readOpening() }
@@ -245,6 +248,16 @@ struct BaseMapView: View {
                                width: Int(size.width), height: Int(size.height))) {
             positionCamera(size: size)
         }
+        .onChange(of: newNoteFocus) { _, focus in if let focus { show(focus) } }
+    }
+
+    /// Moves the camera to a place found by name in the new-note card, a few streets around it.
+    private func show(_ focus: PlaceSearchFocus) {
+        let center = CLLocationCoordinate2D(latitude: focus.place.latitude, longitude: focus.place.longitude)
+        withAnimation {
+            position = .region(MKCoordinateRegion(center: center, latitudinalMeters: PlaceSearchFocus.shownSpanMeters,
+                                                  longitudinalMeters: PlaceSearchFocus.shownSpanMeters))
+        }
     }
 
     /// Asks for access the first time; granted, the map follows the person, refused, the camera
@@ -282,7 +295,7 @@ struct BaseMapView: View {
             markerLookSignature: markerLookSignature,
             locationControl: locationControl, deviceLocation: deviceLocation,
             newNotePin: newNote.map { _ in
-                NotesMapNewNotePin(place: newNotePlace, centerRequest: 0) { place in
+                NotesMapNewNotePin(place: newNotePlace, centerRequest: 0, focus: newNoteFocus) { place in
                     selectedPath = nil
                     newNotePlace = place
                 }
@@ -458,7 +471,7 @@ struct PlacePickerMapView {
     let framedPlaces: [BaseCoordinate]
     let accent: Color
     /// A place found by search: the pin moves there and the map shows it, once per request.
-    var focus: PlacePickerFocus? = nil
+    var focus: PlaceSearchFocus? = nil
     /// How much of the map a starting place shows around it, in meters.
     private static let startingSpan: CLLocationDistance = 2_000
 
@@ -467,7 +480,7 @@ struct PlacePickerMapView {
         var parent: PlacePickerMapView
         let pin = MKPointAnnotation()
         var hasPlacedCamera = false
-        var shownFocus: PlacePickerFocus?
+        var shownFocus: PlaceSearchFocus?
 
         init(parent: PlacePickerMapView) { self.parent = parent }
 
@@ -584,42 +597,80 @@ extension PlacePickerMapView: NSViewRepresentable {
 }
 #endif
 
-// MARK: Pick on Map's search
+// MARK: The place search (PlaceSearchField)
 
-/// A place found by name, which Pick on Map moves its pin to.
-struct PlacePickerFocus: Equatable {
-    let request: Int
-    let place: BaseCoordinate
-}
-
-/// Pick on Map's search: places and addresses by name, through MapKit's local search, near the map's middle when known.
-enum PlaceSearch {
-    /// The most results listed under the field.
-    static let maximumResults = 8
-
-    struct Result: Identifiable, Hashable {
-        let name: String
-        /// The place's short address, when MapKit has one.
+/// The places Apple's Maps suggests as a name is typed, in Pick on Map and the new-note card: businesses such as
+/// restaurants, landmarks and addresses, near the map's place first. MapKit's completer answers each change of the text
+/// at once, as the search field of the Maps app does; a suggestion chosen is then looked up for its exact place.
+@MainActor @Observable
+final class PlaceSuggestions: NSObject, MKLocalSearchCompleterDelegate {
+    /// One suggestion: its name and, when MapKit has one, its address or area.
+    struct Suggestion: Identifiable, Hashable {
+        let title: String
         let detail: String?
-        let place: BaseCoordinate
-        var id: String { name + "\u{0}" + NotePlaceEditing.text(of: place) }
+        var id: String { title + "\u{0}" + (detail ?? "") }
     }
 
-    /// Searches for `text`; an empty text, a failed search or no network finds nothing.
-    static func results(for text: String, near place: BaseCoordinate?) async -> [Result] {
+    /// The most suggestions listed next to the field.
+    static let maximumSuggestions = 8
+    /// How far around the map's place suggestions are looked for first, in meters.
+    private static let nearbySpanMeters: CLLocationDistance = 50_000
+
+    private(set) var suggestions: [Suggestion] = []
+    @ObservationIgnored private let completer = MKLocalSearchCompleter()
+    /// MapKit's completions behind the suggestions shown, by suggestion.
+    @ObservationIgnored private var completions: [String: MKLocalSearchCompletion] = [:]
+
+    override init() {
+        super.init()
+        completer.delegate = self
+        completer.resultTypes = [.pointOfInterest, .address]
+    }
+
+    /// Suggests places for `text`, near `place` first; an empty text suggests nothing.
+    func suggest(for text: String, near place: BaseCoordinate?) {
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return [] }
-        let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = query
-        request.resultTypes = [.address, .pointOfInterest]
+        guard !query.isEmpty else { return clear() }
         if let place {
-            request.region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude),
-                                                latitudinalMeters: 50_000, longitudinalMeters: 50_000)
+            completer.region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude),
+                                                  latitudinalMeters: Self.nearbySpanMeters, longitudinalMeters: Self.nearbySpanMeters)
         }
-        guard let response = try? await MKLocalSearch(request: request).start() else { return [] } // Nothing found is no error to show.
-        return response.mapItems.prefix(maximumResults).compactMap { mapItem in
-            guard let place = BaseCoordinate(mapItem.location.coordinate) else { return nil }
-            return Result(name: mapItem.name ?? NotePlaceEditing.text(of: place), detail: mapItem.address?.shortAddress, place: place)
+        completer.queryFragment = query
+    }
+
+    /// Takes the suggestions away and stops the search under way.
+    func clear() {
+        completer.cancel()
+        completions = [:]
+        suggestions = []
+    }
+
+    /// The place of `suggestion`; nil when it is no longer listed, or when the lookup fails or there is no network.
+    func place(of suggestion: Suggestion) async -> FoundPlace? {
+        guard let completion = completions[suggestion.id] else { return nil }
+        let response = try? await MKLocalSearch(request: MKLocalSearch.Request(completion: completion)).start() // Failing leaves the list to try again.
+        guard let mapItem = response?.mapItems.first, let place = BaseCoordinate(mapItem.location.coordinate) else { return nil }
+        return FoundPlace(name: mapItem.name ?? suggestion.title, place: place)
+    }
+
+    nonisolated func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
+        // MapKit calls its delegate on the queue the completer was used on: the main one. The results are read from
+        // this object's own completer there, which is the one calling.
+        MainActor.assumeIsolated { show(self.completer.results) }
+    }
+
+    nonisolated func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: any Error) {
+        // No network or nothing found: no error to show, the list just stays empty.
+        MainActor.assumeIsolated { show([]) }
+    }
+
+    private func show(_ results: [MKLocalSearchCompletion]) {
+        completions = [:]
+        suggestions = results.prefix(Self.maximumSuggestions).compactMap { completion in
+            let suggestion = Suggestion(title: completion.title, detail: completion.subtitle.isEmpty ? nil : completion.subtitle)
+            guard completions[suggestion.id] == nil else { return nil } // The same name and address twice is listed once.
+            completions[suggestion.id] = completion
+            return suggestion
         }
     }
 }
