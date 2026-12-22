@@ -6,8 +6,8 @@
  *              with the vertical position both plugins keep, read once into a value the reading view draws.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 28/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -96,7 +96,7 @@ public struct NoteBanner: Hashable, Sendable {
     private static func text(of value: PropertyValue) -> String? {
         switch value {
         case .text(let text): text
-        case .unsupported(let yaml): (try? Yams.load(yaml: yaml) as? [[String]]).flatMap(unquotedWikiLinkText(ofNestedList:)) // Other YAML is no banner.
+        case .unsupported(let yaml): (try? BoundedYAML.composed(yaml)?.any as? [[String]]).flatMap(unquotedWikiLinkText(ofNestedList:)) // Other YAML: none.
         case .list, .empty, .number, .checkbox, .date, .dateTime: nil
         }
     }

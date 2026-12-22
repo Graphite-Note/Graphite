@@ -5,8 +5,8 @@
  * Description: The part of a base's filters the index can answer, as a tree of conditions the index turns into SQL.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 05/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -16,6 +16,12 @@ public enum BaseLinkDestination: Hashable, Sendable {
     case path(VaultPath)
     /// A written link target, resolved by the index.
     case target(String)
+}
+
+/// A time the index keeps of a file.
+public enum BaseFileTime: Hashable, Sendable {
+    case created
+    case modified
 }
 
 /// A condition every matching file must satisfy, cheap enough for the index to check
@@ -33,6 +39,11 @@ public enum BasePrefilterRequirement: Hashable, Sendable {
     case hasAnyFileName([String])
     /// `file.basename == "Name"`.
     case hasAnyBasename([String])
+    /// The file's path holds one of the texts, from `file.name.contains("text")` and the like: a file's name, folder and
+    /// extension are parts of its path.
+    case pathContainsAny([String])
+    /// The file was created or changed between two times, in seconds since 1970, from `file.mtime > now() - "7d"`.
+    case hasTime(BaseFileTime, from: Double?, through: Double?)
 }
 
 /// The part of a base's filters the index can answer, kept as the filters combine them.
@@ -252,6 +263,7 @@ public struct BaseRecordPrefilter: Hashable, Sendable {
             return tags.isEmpty || tags.contains(where: \.isEmpty) ? nil : (.hasAnyTag(tags), false)
         case .binary(let binaryOperator, let leftExpression, let rightExpression):
             guard [.equal, .less, .lessOrEqual, .greater, .greaterOrEqual].contains(binaryOperator) else { return nil }
+            if let timeRequirement = timeRequirement(binaryOperator, leftExpression, rightExpression, evaluator: evaluator) { return (timeRequirement, false) }
             for (propertyExpression, otherExpression) in [(leftExpression, rightExpression), (rightExpression, leftExpression)] {
                 if binaryOperator == .equal, case .member(.identifier("file"), let fieldName) = propertyExpression,
                    ["ext", "folder", "name", "basename"].contains(fieldName) {
@@ -274,12 +286,58 @@ public struct BaseRecordPrefilter: Hashable, Sendable {
                 }
             }
             return nil
-        case .methodCall(let receiver, let name, _):
+        case .methodCall(let receiver, let name, let arguments):
+            if let field = fileTextField(receiver) { return pathRequirement(name, of: field, arguments: arguments, evaluator: evaluator) }
             // These give nothing for an empty receiver, so the property must exist.
             guard ["contains", "containsAll", "containsAny", "startsWith", "endsWith"].contains(name), let propertyName = notePropertyName(receiver) else { return nil }
             return (.hasAnyProperty([propertyName]), false)
         default:
             return nil
+        }
+    }
+
+    /// Room for the rounding of a time on its way into the index and back.
+    private static let timeTolerance = 1.0
+
+    /// The times between which `file.mtime` or `file.ctime` must be to compare so with a date that does not depend on the row.
+    private static func timeRequirement(_ binaryOperator: BaseBinaryOperator, _ leftExpression: BaseExpression, _ rightExpression: BaseExpression,
+                                        evaluator: BaseEvaluator) -> BasePrefilterRequirement? {
+        guard [.less, .lessOrEqual, .greater, .greaterOrEqual].contains(binaryOperator) else { return nil }
+        for (timeExpression, otherExpression, isTimeFirst) in [(leftExpression, rightExpression, true), (rightExpression, leftExpression, false)] {
+            guard case .member(.identifier("file"), let field) = timeExpression, let time = ["ctime": BaseFileTime.created, "mtime": .modified][field],
+                  case .date(let date)? = constantValue(otherExpression, evaluator: evaluator) else { continue }
+            let limit = date.date.timeIntervalSince1970
+            let isTheTimeLater = [.greater, .greaterOrEqual].contains(binaryOperator) == isTimeFirst
+            return isTheTimeLater ? .hasTime(time, from: limit - timeTolerance, through: nil) : .hasTime(time, from: nil, through: limit + timeTolerance)
+        }
+        return nil
+    }
+
+    /// The part of its path an expression reads as text (`file.name`, `file.folder.lower()`), if any.
+    private static func fileTextField(_ expression: BaseExpression) -> String? {
+        if case .methodCall(let receiver, "lower", let arguments) = expression, arguments.isEmpty { return fileTextField(receiver) }
+        guard case .member(.identifier("file"), let field) = expression,
+              ["name", "fullname", "basename", "path", "folder", "ext"].contains(field) else { return nil }
+        return field
+    }
+
+    /// The texts of which the path must hold one for `contains`, `startsWith` and the like to find them in `field`.
+    private static func pathRequirement(_ method: String, of field: String, arguments: [BaseExpression],
+                                        evaluator: BaseEvaluator) -> (BasePrefilterRequirement, Bool)? {
+        var texts: [String] = []
+        for argument in arguments {
+            // The vault's root reads as the folder `/`, which is no part of its files' paths.
+            guard case .string(let text)? = constantValue(argument, evaluator: evaluator), !text.isEmpty,
+                  field != "folder" || text != "/" else { return nil }
+            texts.append(text)
+        }
+        guard let first = texts.first else { return nil }
+        switch method {
+        case "contains", "startsWith", "endsWith": return (.pathContainsAny([first]), false)
+        case "containsAny": return (.pathContainsAny(texts), false)
+        // All of them must be there; the evaluator asks for the others.
+        case "containsAll": return (.pathContainsAny([texts.max { text, other in text.count < other.count } ?? first]), false)
+        default: return nil
         }
     }
 

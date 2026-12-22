@@ -57,6 +57,14 @@ final class ParserNestingLimitsTests: XCTestCase {
         XCTAssertFalse(YAMLNesting.exceedsSafeDepth("key: x # " + String(repeating: "[", count: 40)))
     }
 
+    /// More brackets than the limit in all, and long runs of dashes inside a line, are looked at closely and are not deep.
+    func testYAMLWithManyShallowBracketsAndLongRulesIsNotDeep() {
+        XCTAssertFalse(YAMLNesting.exceedsSafeDepth(Array(repeating: "tags: [a, b]", count: 100).joined(separator: "\n")))
+        XCTAssertFalse(YAMLNesting.exceedsSafeDepth("key: x" + String(repeating: " -", count: 100)))
+        XCTAssertFalse(YAMLNesting.exceedsSafeDepth("text: |\n" + String(repeating: " ", count: 80) + "a block of text may be indented"))
+        XCTAssertTrue(YAMLNesting.exceedsSafeDepth("a: 1\r\nb:\r\n" + String(repeating: "- ", count: 33) + "x"))
+    }
+
     func testYAMLBlockIndentationIsTooDeepOnlyBeyondSixtyFourColumns() {
         XCTAssertFalse(YAMLNesting.exceedsSafeDepth(String(repeating: " ", count: 64) + "key: 1"))
         XCTAssertTrue(YAMLNesting.exceedsSafeDepth(String(repeating: " ", count: 65) + "key: 1"))

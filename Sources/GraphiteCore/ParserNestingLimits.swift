@@ -1,3 +1,14 @@
+/**
+ * File: ParserNestingLimits.swift
+ * -------------------------------
+ * Layer: Core
+ * Description: Finds notes and YAML nested too deeply for the recursive parsers, before they are parsed.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
+
 import Foundation
 
 /// swift-markdown converts its parse tree recursively, so a note nested deeply enough
@@ -89,6 +100,7 @@ public enum YAMLNesting {
     /// counted; for block style, every column of indentation may be a level, except in
     /// the content of block scalars (`|` and `>`), which is text.
     public static func exceedsSafeDepth(_ yaml: String) -> Bool {
+        guard mayExceedSafeDepth(yaml) else { return false }
         var flowDepth = 0
         var blockScalarParentIndentation: Int?
         for line in yaml.split(omittingEmptySubsequences: false, whereSeparator: { character in character == "\n" || character == "\r\n" || character == "\r" }) {
@@ -118,6 +130,31 @@ public enum YAMLNesting {
                 previous = character
             }
             if flowDepth == 0, startsBlockScalar(content) { blockScalarParentIndentation = indentation }
+        }
+        return false
+    }
+
+    /// A pass over the bytes that settles nearly every note: false only when the YAML has too few opening brackets to nest
+    /// too deeply, and no line starts with enough spaces and compact indicators.
+    private static func mayExceedSafeDepth(_ yaml: String) -> Bool {
+        var openingBracketCount = 0
+        var leadingColumns = 0
+        var isLineStart = true
+        for byte in yaml.utf8 {
+            switch byte {
+            case UInt8(ascii: "\n"), UInt8(ascii: "\r"):
+                leadingColumns = 0
+                isLineStart = true
+            case UInt8(ascii: " "), UInt8(ascii: "\t"), UInt8(ascii: "-"), UInt8(ascii: "?"), UInt8(ascii: ":"):
+                guard isLineStart else { continue }
+                leadingColumns += 1
+                if leadingColumns > maximumBlockIndentation { return true }
+            case UInt8(ascii: "["), UInt8(ascii: "{"):
+                isLineStart = false
+                openingBracketCount += 1
+                if openingBracketCount > maximumFlowDepth { return true }
+            default: isLineStart = false
+            }
         }
         return false
     }

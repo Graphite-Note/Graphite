@@ -6,7 +6,7 @@
  *              matching file is loaded however many there are, and bases over a 32,000-file index stay fast.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 22/12/2026
  */
 
@@ -76,8 +76,10 @@ final class BasePrefilterPushdownTests: XCTestCase {
             if noteNumber % 40 == 0 { markdown += "État: \(noteNumber % 80 == 0 ? "reading" : "neuf")\n" }
             if noteNumber % 5 == 0 { markdown += "Rating: \(noteNumber % 10)\n" }
             markdown += "---\n" + tags.map { tag in "#\(tag)" }.joined(separator: " ") + "\n"
-            files.append(IndexedFile(path: try VaultPath(folder.isEmpty ? name : folder + "/" + name), size: 1, modified: .now,
-                                     markdown: fileExtension == "md" ? markdown : ""))
+            files.append(IndexedFile(path: try VaultPath(folder.isEmpty ? name : folder + "/" + name), size: 1,
+                                     // One a day into the past; every third note was created five years before it changed.
+                                     modified: Date.now.addingTimeInterval(-Double(noteNumber) * 86_400),
+                                     created: noteNumber % 3 == 0 ? Date.now.addingTimeInterval(-Double(noteNumber + 1_800) * 86_400) : nil, markdown: fileExtension == "md" ? markdown : ""))
         }
         fileCount = files.count
         try await index.update(files, generation: "pushdown")
@@ -118,6 +120,26 @@ final class BasePrefilterPushdownTests: XCTestCase {
         ("filters: '!(file.hasTag(\"recipe\") && status == \"done\")'", false),
         ("filters:\n  not:\n    - status == \"done\"", false),
         ("filters:\n  or:\n    - file.hasTag(\"recipe\")\n    - status.contains(\"ead\")", true),
+        ("filters: file.name.contains(\"note 0001\")", true),
+        ("filters: file.name.contains(\"canvas\")", true),
+        ("filters: file.name.contains(\"CAFÉ\") || file.folder.contains(\"café\")", false),
+        ("filters: file.name.containsAny(\"00012\", \"00013\")", true),
+        ("filters: file.name.containsAll(\"note\", \"00012\")", true),
+        ("filters: file.basename.startsWith(\"Note 0002\")", true),
+        ("filters: file.name.lower().startsWith(\"note 0002\")", true),
+        ("filters: file.path.endsWith(\"7.md\")", true),
+        ("filters: file.ext.contains(\"canv\")", true),
+        ("filters: file.folder.contains(\"recipes/dess\")", true),
+        ("filters: file.folder.startsWith(\"/\")", false),
+        ("filters: '!file.folder.contains(\"recipes\")'", false),
+        ("filters: 'file.inFolder(\"Recipes\") && !file.name.contains(\"0001\")'", true),
+        ("filters: file.mtime > now() - \"100 days\"", true),
+        ("filters: file.mtime >= today() - \"30 days\"", true),
+        ("filters: file.mtime < now() - \"100 days\"", true),
+        ("filters: now() - \"100 days\" < file.mtime", true),
+        ("filters: file.ctime > now() - \"1000 days\"", true),
+        ("filters: file.ctime <= now() - \"1000 days\"", true),
+        ("filters: 'file.mtime > now() - \"200 days\" && file.mtime < now() - \"100 days\"'", true),
         ("filters:\n  or:\n    - file.hasTag(\"recipe\")\n    - file.mtime > now() - \"1 day\"", false),
     ]
 

@@ -1,3 +1,14 @@
+/**
+ * File: MarkdownSemantics.swift
+ * -----------------------------
+ * Layer: Core
+ * Description: Reads a note's links, headings, tags, aliases and properties, with where each link is written.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
+
 import Foundation
 import Markdown
 import Yams
@@ -61,9 +72,12 @@ public enum MarkdownSemantics {
         let sourceString = source as NSString
         if let match = frontmatterPattern.firstMatch(in: source, range: NSRange(location: 0, length: sourceString.length)) {
             let yamlRange = match.range(at: 1)
-            let yaml = yamlRange.location == NSNotFound ? "" : sourceString.substring(with: yamlRange)
+            var yaml = yamlRange.location == NSNotFound ? "" : sourceString.substring(with: yamlRange)
+            yaml.makeContiguousUTF8()
             frontmatter = yaml; prefixCount = match.range.length
             body = sourceString.substring(from: prefixCount)
+            // As `yaml` above: a part of an `NSString` is otherwise read one character at a time through it.
+            body.makeContiguousUTF8()
             // Invalid properties do not make the note body unsearchable. The
             // original YAML remains untouched for correction in the source editor.
             (aliases, tags) = aliasesAndTags(inFrontmatter: yaml)
@@ -84,23 +98,19 @@ public enum MarkdownSemantics {
         /// The places of the tables under a paragraph the parser gives no place: it gives the table the paragraph's lines too.
         var rangesOfTablesUnderText: [SourceRange] = []
         var currentContainerIndex: Int?
-        var stack: [(node: any Markup, followsLineBreak: Bool)] = document.map { document in [(document, false)] } ?? []
-        while let (node, followsLineBreak) = stack.popLast() {
-            if node is Paragraph || node is Heading {
+        var nodeTypes = MarkdownNodeTypes()
+        var stack: [(node: any Markup, traits: MarkdownNodeTypes.Traits, followsLineBreak: Bool)] = document.map { document in
+            [(document, nodeTypes.traits(of: document), false)]
+        } ?? []
+        while let (node, traits, followsLineBreak) = stack.popLast() {
+            if traits.holdsInlineText {
                 currentContainerIndex = locationConverter.addInlineContainer(node)
-            } else if !(node is InlineMarkup) {
+            } else if !traits.isInline {
                 currentContainerIndex = nil
             }
-            let role: SourceRangeRole? = switch node {
-            case is CodeBlock, is HTMLBlock: .codeBlock
-            case is InlineCode: .inlineCode
-            case is InlineHTML: .inlineHTML
-            case let link as Link: link.destination.map { destination in .link(target: destination, label: link.plainText, isEmbed: false) }
-            case let image as Markdown.Image: image.source.map { destination in .link(target: destination, label: image.plainText, isEmbed: true) }
-            default: nil
-            }
+            let role = traits.hasRole ? SourceRangeRole(of: node) : nil
             if let range = node.range {
-                if let currentContainerIndex, node is InlineMarkup {
+                if let currentContainerIndex, traits.isInline {
                     locationConverter.recordInlineRange(range, of: role, startsLineText: followsLineBreak, inContainer: currentContainerIndex)
                 }
                 if let role { pendingRanges.append((role, range, currentContainerIndex)) }
@@ -108,18 +118,22 @@ public enum MarkdownSemantics {
                 unplacedLinkIndexes.append(links.count)
                 links.append(NoteLink(target: target, label: label, isEmbed: isEmbed, isWiki: false, location: prefixCount, length: 0))
             }
-            if node is CodeBlock || node is InlineCode || node is HTMLBlock || node is InlineHTML { continue }
-            if let heading = node as? Heading { headings.append(heading.plainText) }
-            let children = Array(node.children)
-            func isLineBreak(at childIndex: Int) -> Bool { childIndex >= 0 && (children[childIndex] is SoftBreak || children[childIndex] is LineBreak) }
-            for (childIndex, child) in children.enumerated().reversed() {
+            // Before the look at the children: a line holding only `#` is a heading without any.
+            if traits.holdsInlineText, let heading = node as? Heading { headings.append(heading.plainText) }
+            if traits.isCodeOrHTML || node.childCount == 0 { continue }
+            let firstChildIndex = stack.count
+            var isAfterBreak = false, isAfterBreakBeforeThat = false
+            var previousChild: (any Markup)?
+            for child in node.children {
+                let childTraits = nodeTypes.traits(of: child)
                 // A break right after another is a line holding only a backslash hard
                 // break, so the node after it does not start the first break's line.
-                stack.append((child, isLineBreak(at: childIndex - 1) && !isLineBreak(at: childIndex - 2)))
-                if child is Markdown.Table, childIndex > 0, children[childIndex - 1].range == nil, let range = child.range {
-                    rangesOfTablesUnderText.append(range)
-                }
+                stack.append((child, childTraits, isAfterBreak && !isAfterBreakBeforeThat))
+                (isAfterBreakBeforeThat, isAfterBreak) = (isAfterBreak, childTraits.isLineBreak)
+                if childTraits.isTable, let previousChild, previousChild.range == nil, let range = child.range { rangesOfTablesUnderText.append(range) }
+                previousChild = child
             }
+            stack[firstChildIndex...].reverse()
         }
         locationConverter.resolveInlineLines()
         // A range that does not hold the syntax of its node was misplaced (see
@@ -275,6 +289,34 @@ public enum MarkdownSemantics {
     }
 }
 
+/// What reading a note asks of a node's type, found once for each type: asking every node whether it is one of a dozen
+/// types was a fifth of the time of reading a note.
+private struct MarkdownNodeTypes {
+    struct Traits {
+        /// A paragraph or heading.
+        let holdsInlineText: Bool
+        let isInline: Bool
+        let isLineBreak: Bool
+        let isTable: Bool
+        let isCodeOrHTML: Bool
+        /// Its place in the note is used (`SourceRangeRole`).
+        let hasRole: Bool
+    }
+
+    private var traitsByType: [ObjectIdentifier: Traits] = [:]
+
+    mutating func traits(of node: any Markup) -> Traits {
+        let type = ObjectIdentifier(type(of: node))
+        if let traits = traitsByType[type] { return traits }
+        let isCodeOrHTML = node is CodeBlock || node is InlineCode || node is HTMLBlock || node is InlineHTML
+        let traits = Traits(holdsInlineText: node is Paragraph || node is Heading, isInline: node is InlineMarkup,
+                            isLineBreak: node is SoftBreak || node is LineBreak, isTable: node is Markdown.Table,
+                            isCodeOrHTML: isCodeOrHTML, hasRole: isCodeOrHTML || node is Link || node is Markdown.Image)
+        traitsByType[type] = traits
+        return traits
+    }
+}
+
 /// What a Markdown node's source range is used for.
 enum SourceRangeRole: Equatable {
     /// A code or HTML block, where wikilinks and tags are text.
@@ -283,6 +325,21 @@ enum SourceRangeRole: Equatable {
     case inlineCode, inlineHTML
     /// A Markdown link or image; its text is not searched for wikilinks or tags either.
     case link(target: String, label: String, isEmbed: Bool)
+
+    init?(of node: any Markup) {
+        switch node {
+        case is CodeBlock, is HTMLBlock: self = .codeBlock
+        case is InlineCode: self = .inlineCode
+        case is InlineHTML: self = .inlineHTML
+        case let link as Link:
+            guard let destination = link.destination else { return nil }
+            self = .link(target: destination, label: link.plainText, isEmbed: false)
+        case let image as Markdown.Image:
+            guard let source = image.source else { return nil }
+            self = .link(target: source, label: image.plainText, isEmbed: true)
+        default: return nil
+        }
+    }
 }
 
 /// How a misplaced range is recognized: a Markdown link's source text has the shape of

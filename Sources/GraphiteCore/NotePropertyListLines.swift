@@ -6,7 +6,7 @@
  *              date, a comment and the quotes used are left as written, and only a new item is written anew.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 22/12/2026
  */
 
@@ -139,7 +139,7 @@ enum NotePropertyListLines {
         }
 
         private static func isWholeYAML(_ lines: ArraySlice<String>) -> Bool {
-            (try? Yams.compose(yaml: lines.joined(separator: "\n"))) != nil // Quotes left open are none, which is the question here.
+            (try? BoundedYAML.composed(lines.joined(separator: "\n"))) != nil // Quotes left open are none, which is the question here.
         }
 
         private static func isCommentOrBlank(_ line: String) -> Bool {

@@ -171,7 +171,7 @@ public enum PropertyRenaming {
 
     /// The key a YAML parser reads from `keyText`, quotes and escapes resolved.
     private static func decodedKey(_ keyText: String) -> String? {
-        (try? Yams.compose(yaml: keyText + ": 0"))?.mapping?.first?.key.string
+        (try? BoundedYAML.composed(keyText + ": 0"))?.mapping?.first?.key.string
     }
 }
 

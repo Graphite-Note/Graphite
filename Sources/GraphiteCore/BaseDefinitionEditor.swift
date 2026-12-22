@@ -5,8 +5,8 @@
  * Description: Edits a .base file's views, leaving the rest of the file as written.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 26/11/2026
+ * Version: 0.7
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -44,7 +44,7 @@ public struct BaseDefinitionEditor {
         let parser: Yams.Parser
         let rootNode: Node?
         do {
-            parser = try Yams.Parser(yaml: yaml)
+            parser = try Yams.Parser(yaml: yaml, encoding: .utf8)
             rootNode = try parser.singleRoot()
         } catch { throw BaseDefinitionError.invalidYAML(String(describing: error)) }
         if let rootNode, YAMLAliasExpansion.exceedsLimits(rootNode, sourceByteCount: yaml.utf8.count) {
@@ -97,7 +97,7 @@ public struct BaseDefinitionEditor {
 
     /// Whether `yaml` is a mapping that means exactly what `editedTree` means.
     fileprivate static func reads(_ yaml: String, as editedTree: WrittenYAMLNode) -> Bool {
-        guard let readBack = try? Yams.compose(yaml: yaml), let readBackMapping = readBack.mapping else { return false }
+        guard let readBack = try? BoundedYAML.composed(yaml), let readBackMapping = readBack.mapping else { return false }
         return WrittenYAMLNode(.mapping(readBackMapping), sourceLines: nil).hasSameMeaning(as: editedTree)
     }
 

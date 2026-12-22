@@ -5,8 +5,8 @@
  * Description: Reads a .base file: its filters, formulas, properties, summaries and views.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 11/12/2026
+ * Version: 0.7
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -313,7 +313,7 @@ public struct BaseDefinition: Hashable, Sendable {
         guard !YAMLAliasExpansion.exceedsAnchorCount(yaml) else { throw BaseDefinitionError.invalidYAML(BaseDefinitionError.aliasesExpandTooFarReason) }
         var definition = BaseDefinition()
         let rootNode: Node?
-        do { rootNode = try Yams.compose(yaml: yaml) }
+        do { rootNode = try BoundedYAML.composed(yaml) }
         catch { throw BaseDefinitionError.invalidYAML(Self.describe(error)) }
         if let rootNode {
             guard !YAMLAliasExpansion.exceedsLimits(rootNode, sourceByteCount: yaml.utf8.count) else {

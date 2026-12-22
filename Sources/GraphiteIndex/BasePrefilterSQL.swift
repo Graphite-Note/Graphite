@@ -5,7 +5,7 @@
  * Description: Turns the part of a base's filters the index can answer into SQL over its tables.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 22/12/2026
  */
 
@@ -61,6 +61,37 @@ enum BasePrefilterSQL {
             return Bounds(superset: joined(negatedSubsets, by: "AND"),
                           subset: isExact ? joined(childBounds.compactMap(\.superset).map(negated), by: "AND") : nil)
         }
+    }
+
+    /// Files with one of the names, written in ASCII.
+    static func nameCondition(_ names: [String], isWithoutExtension: Bool) -> Fragment? {
+        guard !names.isEmpty, VaultIndex.isSafeForCaseInsensitiveSQL(names) else { return nil }
+        // A basename is the file name without its last extension.
+        let endings = isWithoutExtension ? ["", ".%"] : [""]
+        var patterns: [String] = []
+        for name in names.map(VaultIndex.likePattern(escaping:)) {
+            for ending in endings { patterns += [name + ending, "%/" + name + ending] }
+        }
+        return pathCondition(matchingAny: patterns)
+    }
+
+    /// Files whose path holds one of the texts, written in ASCII.
+    static func pathCondition(containingAny texts: [String]) -> Fragment? {
+        guard !texts.isEmpty, VaultIndex.isSafeForCaseInsensitiveSQL(texts) else { return nil }
+        return pathCondition(matchingAny: texts.map { text in "%" + VaultIndex.likePattern(escaping: text) + "%" })
+    }
+
+    private static func pathCondition(matchingAny patterns: [String]) -> Fragment {
+        let comparisons = Array(repeating: "path LIKE ? ESCAPE '\\'", count: patterns.count).joined(separator: " OR ")
+        return Fragment(text: "(\(comparisons) OR \(VaultIndex.storedTextIsNotASCII("path")))", arguments: StatementArguments(patterns))
+    }
+
+    static func timeCondition(_ time: BaseFileTime, from earliest: Double?, through latest: Double?) -> Fragment? {
+        // As a record reads it: a file without a creation date has its modification date.
+        let column = time == .modified ? "modified" : "COALESCE(created, modified)"
+        let bounds = [(sql: "\(column) >= ?", limit: earliest), (sql: "\(column) <= ?", limit: latest)].filter { bound in bound.limit != nil }
+        guard !bounds.isEmpty else { return nil }
+        return Fragment(text: "(" + bounds.map(\.sql).joined(separator: " AND ") + ")", arguments: StatementArguments(bounds.compactMap(\.limit)))
     }
 
     private static func joined(_ fragments: [Fragment], by connective: String) -> Fragment? {

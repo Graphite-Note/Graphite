@@ -5,7 +5,7 @@
  * Description: Answers bases' questions about files from the index.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
+ * Version: 0.10
  * Date: 22/12/2026
  */
 
@@ -70,7 +70,7 @@ extension VaultIndex {
 
     // MARK: SQL
 
-    private static func likePattern(escaping text: String) -> String {
+    static func likePattern(escaping text: String) -> String {
         text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "%", with: "\\%").replacingOccurrences(of: "_", with: "\\_")
     }
 
@@ -80,13 +80,13 @@ extension VaultIndex {
     /// some stored non-ASCII text into ASCII (`straße` matches `strasse`, the Kelvin sign
     /// matches `k`), so each condition also lets through rows whose stored text is not
     /// ASCII (`storedTextIsNotASCII`).
-    private static func isSafeForCaseInsensitiveSQL(_ texts: [String]) -> Bool {
+    static func isSafeForCaseInsensitiveSQL(_ texts: [String]) -> Bool {
         texts.allSatisfy { text in text.unicodeScalars.allSatisfy(\.isASCII) }
     }
 
     /// True for a row whose `column` holds a character outside ASCII: its UTF-8 byte
     /// length then exceeds its character length.
-    private static func storedTextIsNotASCII(_ column: String) -> String {
+    static func storedTextIsNotASCII(_ column: String) -> String {
         "length(CAST(\(column) AS BLOB)) <> length(\(column))"
     }
 
@@ -129,17 +129,10 @@ extension VaultIndex {
             let folderPattern = likePattern(escaping: folder) + "/%"
             return .init(text: "((path LIKE ? ESCAPE '\\' AND path NOT LIKE ? ESCAPE '\\') OR \(storedTextIsNotASCII("path")))",
                          arguments: [folderPattern, folderPattern + "/%"])
-        case .hasAnyFileName(let names), .hasAnyBasename(let names):
-            guard !names.isEmpty, isSafeForCaseInsensitiveSQL(names) else { return nil }
-            var patterns: [String] = []
-            for name in names {
-                let escapedName = likePattern(escaping: name)
-                patterns += [escapedName, "%/" + escapedName]
-                // A basename is the file name without its last extension.
-                if case .hasAnyBasename = requirement { patterns += [escapedName + ".%", "%/" + escapedName + ".%"] }
-            }
-            return .init(text: "(" + patterns.map { _ in "path LIKE ? ESCAPE '\\'" }.joined(separator: " OR ") + " OR \(storedTextIsNotASCII("path")))",
-                         arguments: StatementArguments(patterns))
+        case .hasAnyFileName(let names): return BasePrefilterSQL.nameCondition(names, isWithoutExtension: false)
+        case .hasAnyBasename(let names): return BasePrefilterSQL.nameCondition(names, isWithoutExtension: true)
+        case .hasTime(let time, let earliest, let latest): return BasePrefilterSQL.timeCondition(time, from: earliest, through: latest)
+        case .pathContainsAny(let texts): return BasePrefilterSQL.pathCondition(containingAny: texts)
         }
     }
 
@@ -185,7 +178,7 @@ extension VaultIndex {
             let tagConditions = tags.map { _ in "tag = ? COLLATE NOCASE OR tag LIKE ? ESCAPE '\\'" }.joined(separator: " OR ")
             return .init(text: "path IN (SELECT path FROM tags WHERE (\(tagConditions)) AND \(storedTextIsASCII("tag")))",
                          arguments: StatementArguments(tags.flatMap { tag in [tag, likePattern(escaping: tag) + "/%"] }))
-        case .hasAnyExtension, .hasAnyProperty, .linksTo, .inExactFolder, .hasAnyFileName, .hasAnyBasename:
+        case .hasAnyExtension, .hasAnyProperty, .linksTo, .inExactFolder, .hasAnyFileName, .hasAnyBasename, .pathContainsAny, .hasTime:
             return nil
         }
     }

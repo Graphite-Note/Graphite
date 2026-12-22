@@ -1,3 +1,14 @@
+/**
+ * File: BoundedYAML.swift
+ * -----------------------
+ * Layer: Core
+ * Description: Loads a note's properties with bounded work, whatever their aliases expand to.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
+
 import Foundation
 import Yams
 
@@ -10,8 +21,14 @@ enum BoundedYAML {
     /// bounds a plain document; the allowance leaves room for ordinary alias reuse.
     private static let aliasExpansionAllowance = 10_000
 
+    /// The first document of `yaml` as a tree. The encoding is named because Yams otherwise reads the app's whole environment
+    /// for one at each call, which took most of the time of reading a note's properties.
+    static func composed(_ yaml: String) throws -> Node? {
+        try Yams.compose(yaml: yaml, .default, .default, .utf8)
+    }
+
     static func load(_ yaml: String) -> Any? {
-        guard !YAMLNesting.exceedsSafeDepth(yaml), !YAMLAliasExpansion.exceedsAnchorCount(yaml), let root = try? Yams.compose(yaml: yaml),
+        guard !YAMLNesting.exceedsSafeDepth(yaml), !YAMLAliasExpansion.exceedsAnchorCount(yaml), let root = try? composed(yaml),
               !YAMLAliasExpansion.exceedsLimits(root, sourceByteCount: yaml.utf8.count),
               isWithinExpansionBudget(root, yamlByteCount: yaml.utf8.count), hasOnlyScalarKeys(root) else { return nil }
         return root.any

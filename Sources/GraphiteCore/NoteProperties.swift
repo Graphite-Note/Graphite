@@ -143,7 +143,7 @@ public enum NoteProperties {
         if yaml.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return [] }
         guard !YAMLNesting.exceedsSafeDepth(yaml), !YAMLAliasExpansion.exceedsAnchorCount(yaml) else { return nil }
         let rootNode: Node?
-        do { rootNode = try Yams.compose(yaml: yaml) } catch { return nil }
+        do { rootNode = try BoundedYAML.composed(yaml) } catch { return nil }
         // Yams composes no document at all from YAML that holds only comments.
         guard let rootNode else { return [] }
         guard !YAMLAliasExpansion.exceedsLimits(rootNode, sourceByteCount: yaml.utf8.count), let mapping = rootNode.mapping else { return nil }

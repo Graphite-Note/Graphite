@@ -1,3 +1,14 @@
+/**
+ * File: YAMLAliasExpansionLimits.swift
+ * ------------------------------------
+ * Layer: Core
+ * Description: Finds YAML whose anchors and aliases stand for far more, or far deeper, than its text.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
+
 import Foundation
 import Yams
 
@@ -30,6 +41,8 @@ public enum YAMLAliasExpansion {
     /// would miss real anchors. A comment is skipped only on a line without quotes,
     /// where its `#` cannot be inside a quoted scalar that ends before an anchor.
     public static func exceedsAnchorCount(_ yaml: String) -> Bool {
+        // Hardly a note has that many `&` of any kind.
+        guard yaml.utf8.count(where: { byte in byte == UInt8(ascii: "&") }) > maximumAnchorCount else { return false }
         let lineBreaks: Set<Unicode.Scalar> = ["\n", "\r", "\u{85}", "\u{2028}", "\u{2029}"]
         let charactersBeforeNodeStart: Set<Unicode.Scalar> = [" ", "\t", "[", "{", ",", ":", "\u{FEFF}"]
         var anchorCount = 0

@@ -6,7 +6,7 @@
  *              of a note, a save, and the reads behind links, tags and properties, over notes with properties and links.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 22/12/2026
  */
 
@@ -72,8 +72,12 @@ struct VaultWorkBenchmark {
 
     /// The rows of one run of a base of one folder, with a column answered by `formula`.
     private func runBase(folderNumber: Int, formula: String) async throws -> Int {
+        try await runBase(filter: "file.inFolder(\"Folder \(folderNumber)\")", formula: formula)
+    }
+
+    private func runBase(filter: String, formula: String) async throws -> Int {
         let definition = try BaseDefinition.parse("""
-            filters: file.inFolder("Folder \(folderNumber)")
+            filters: \(filter)
             formulas:
               answer: \(formula)
             views:
@@ -120,6 +124,9 @@ struct VaultWorkBenchmark {
         print("Vault work, \(noteCount) notes with properties and links")
         try await measure("Base, no links") { try await runBases(count: 1, formula: "note.rating + 1") }
         try await measure("Base, backlinks column") { try await runBases(count: 1, formula: "file.backlinks.length") }
+        for filter in ["file.name.contains(\"Note 77\")", "file.mtime < now() - \"7 days\""] {
+            try await measure("Base, \(filter)") { _ = try await runBase(filter: filter, formula: "note.rating + 1") }
+        }
         try await measure("\(Self.embeddedBaseCount) bases, no links") { try await runBases(count: Self.embeddedBaseCount, formula: "note.rating + 1") }
         try await measure("\(Self.embeddedBaseCount) bases, backlinks column") {
             try await runBases(count: Self.embeddedBaseCount, formula: "file.backlinks.length")

@@ -5,7 +5,7 @@
  * Description: What a base knows of a file, and the provider that answers from records held in memory.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 22/12/2026
  */
 
@@ -42,7 +42,7 @@ public enum BaseFrontmatter {
         if yaml.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return [] }
         guard !YAMLNesting.exceedsSafeDepth(yaml), !YAMLAliasExpansion.exceedsAnchorCount(yaml) else { return nil }
         let composedNode: Node?
-        do { composedNode = try Yams.compose(yaml: yaml) } catch { return nil }
+        do { composedNode = try BoundedYAML.composed(yaml) } catch { return nil }
         // Yams composes no document at all from YAML that holds only comments, which is
         // valid, empty frontmatter.
         guard let rootNode = composedNode else { return [] }
