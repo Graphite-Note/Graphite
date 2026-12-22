@@ -6,7 +6,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.23
- * Date: 16/12/2026
+ * Date: 21/12/2026
  */
 import Foundation
 import PDFKit
@@ -25,6 +25,9 @@ public enum PDFEdit: Sendable {
     case duplicate(page: Int)
     case delete(pages: [Int])
     case move(from: Int, to: Int)
+    /// Puts the first page of each PDF in the place of the page at its index, as when a page gets other paper: outline
+    /// entries and links to the page stay on it, and so do the page's own links (`PDFPageManager.replacePages(data:)`).
+    case replacePages(data: [Int: Data])
     case rotate(page: Int, clockwise: Bool)
     case updateInk(PDFInkUpdate)
     case addMarkup(page: Int, markup: PDFMarkup)
@@ -78,7 +81,7 @@ public enum PDFEdit: Sendable {
     /// Inserting, deleting, or reordering pages makes PDFKit rewrite the page tree.
     public var changesPageTree: Bool {
         switch self {
-        case .insert, .duplicate, .delete, .move: true
+        case .insert, .duplicate, .delete, .move, .replacePages: true
         default: false
         }
     }
@@ -102,7 +105,7 @@ public enum PDFEdit: Sendable {
         switch self {
         case .addPicture, .movePicture, .replacePicture, .arrange, .arrangeInk, .arrangeTogether, .placeObjects, .addTextBox, .replaceTextBox,
              .removeTextBox, .addShape, .replaceShape, .removeAnnotation: true
-        case .insert, .duplicate, .delete, .move, .rotate, .updateInk, .addMarkup, .recolorMarkup, .restoreMarkupColor, .bookmark,
+        case .insert, .duplicate, .delete, .move, .replacePages, .rotate, .updateInk, .addMarkup, .recolorMarkup, .restoreMarkupColor, .bookmark,
              .removeOutlineItem, .addNote, .replaceNote: false
         }
     }
@@ -190,21 +193,13 @@ public enum PDFPageManager {
     ///   edit makes again, as when a picture or a text box is moved or changed, keeps the author it had.
     public static func apply(_ edit: PDFEdit, to document: PDFDocument, drawsInkOutlines: Bool = false,
                              author: PDFAnnotationAuthor = PDFAnnotationAuthor()) throws {
-        func page(at index: Int) throws -> PDFPage {
-            guard index >= 0, index < document.pageCount, let page = document.page(at: index) else { throw GraphiteError.invalidFile("Page no longer exists.") }
-            return page
-        }
+        func page(at index: Int) throws -> PDFPage { try existingPage(at: index, in: document) }
         defer { synchronizeSectionLinks(after: edit, in: document) }
         switch edit {
         case .insert(let data, let insertionIndex):
-            guard insertionIndex >= 0, insertionIndex <= document.pageCount,
-                  let incoming = PDFDocument(data: data), !incoming.isLocked else { throw GraphiteError.invalidFile("Cannot import these PDF pages.") }
-            // Pages put back by undo carry Graphite's pictures and text boxes; a shown
-            // document draws them, and a written one draws the boxes' appearance.
-            if drawsInkOutlines { prepareForWriting(incoming) } else { prepareForDisplay(incoming) }
-            for pageIndex in 0..<incoming.pageCount {
-                guard let importedPage = incoming.page(at: pageIndex)?.copy() as? PDFPage else { throw GraphiteError.invalidFile("Cannot copy imported page.") }
-                document.insert(importedPage, at: insertionIndex + pageIndex)
+            guard insertionIndex >= 0, insertionIndex <= document.pageCount else { throw unreadablePages }
+            for (offset, importedPage) in try importedPages(from: data, isForWrittenDocument: drawsInkOutlines).enumerated() {
+                document.insert(importedPage, at: insertionIndex + offset)
             }
         case .duplicate(let pageIndex):
             try duplicate(try page(at: pageIndex), at: pageIndex, in: document)
@@ -221,6 +216,7 @@ public enum PDFPageManager {
             let outlineDestinations = ResolvedDestinations(in: document, includesOutline: true, includesLinks: false)
             document.removePage(at: sourceIndex); document.insert(movedPage, at: destinationIndex)
             outlineDestinations.restore(in: document)
+        case .replacePages(let pagesData): try replacePages(data: pagesData, in: document, isForWrittenDocument: drawsInkOutlines)
         case .rotate(let pageIndex, let clockwise):
             let targetPage = try page(at: pageIndex)
             targetPage.rotation = (targetPage.rotation + (clockwise ? 90 : 270)) % 360
@@ -475,8 +471,13 @@ public enum PDFPageManager {
         // be written do it; the displayed document's links are not saved. Outline entries
         // are resolved by each page removal, as in the displayed document, so both keep
         // the same outline and later outline paths name the same entries.
-        let linkDestinations = rewritesPageTree ? ResolvedDestinations(in: document, includesOutline: false, includesLinks: true) : nil
-        for edit in edits { try apply(edit, to: document, drawsInkOutlines: true) }
+        var linkDestinations = rewritesPageTree ? ResolvedDestinations(in: document, includesOutline: false, includesLinks: true) : nil
+        for edit in edits {
+            // Replacing pages moves the links to them onto the new ones, which the destinations read before do not know.
+            if edit.replacesPages { linkDestinations?.restore(in: document) }
+            try apply(edit, to: document, drawsInkOutlines: true)
+            if edit.replacesPages { linkDestinations = ResolvedDestinations(in: document, includesOutline: false, includesLinks: true) }
+        }
         // PDFKit writes a changed outline only together with a rewritten page tree, so an
         // outline change alone takes the first page out and puts it back.
         if changesOutline, !rewritesPageTree, let firstPage = document.page(at: 0) {

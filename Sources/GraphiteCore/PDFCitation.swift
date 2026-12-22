@@ -1,20 +1,58 @@
+/**
+ * File: PDFCitation.swift
+ * -----------------------
+ * Layer: Core
+ * Description: Links to a page of a PDF or a place on it, and quotes from a PDF, as Obsidian writes them.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 21/12/2026
+ */
+
 import Foundation
 
 /// Links to a PDF page and quotes from a PDF, written as Obsidian writes them: a link shows
 /// the file and page (`[[Paper.pdf#page=3|Paper, p.3]]`) and a quote is a Markdown quote
 /// followed by that link.
 public enum PDFCitation {
+    /// The most characters of a passage's text its link shows.
+    private static let maximumLabelLength = 80
+
     /// The link text a note gets for a page of a PDF.
     /// - Parameters:
     ///   - linkTarget: The PDF as the vault's link format names it (see `LinkCompletion.linkTarget`).
     ///   - displayName: The PDF's name without extension, shown in the link.
     ///   - pageNumber: One-based.
     public static func pageLink(linkTarget: String, displayName: String, pageNumber: Int, usesWikilinks: Bool) -> String {
-        let label = "\(displayName), p.\(pageNumber)"
-        if usesWikilinks { return "[[\(linkTarget)#page=\(pageNumber)|\(label)]]" }
+        link(linkTarget: linkTarget, fragment: "page=\(pageNumber)", label: "\(displayName), p.\(pageNumber)", usesWikilinks: usesWikilinks)
+    }
+
+    /// The link text a note gets for a place on a page, showing the text there, or the file
+    /// and page without any (a mark on a scanned page, or the link under a quote).
+    public static func placeLink(linkTarget: String, displayName: String, place: PDFLinkPlace, quotedText: String?, usesWikilinks: Bool) -> String {
+        let label = quotedText.flatMap(label(quoting:)) ?? "\(displayName), p.\(place.pageNumber)"
+        return link(linkTarget: linkTarget, fragment: place.fragment, label: label, usesWikilinks: usesWikilinks)
+    }
+
+    private static func link(linkTarget: String, fragment: String, label: String, usesWikilinks: Bool) -> String {
+        if usesWikilinks { return "[[\(linkTarget)#\(fragment)|\(label)]]" }
         let unreserved = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~/")
         let destination = linkTarget.addingPercentEncoding(withAllowedCharacters: unreserved) ?? linkTarget
-        return "[\(escapedLabel(label))](\(destination)#page=\(pageNumber))"
+        return "[\(escapedLabel(label))](\(destination)#\(fragment))"
+    }
+
+    /// A passage as a link shows it: one line, cut at a word, without the characters that
+    /// end or divide a Wikilink. Nil when nothing readable is left.
+    private static func label(quoting text: String) -> String? {
+        let replacements: [Character: Character] = ["[": "(", "]": ")", "|": " "]
+        let singleLine = readableParagraphs(of: text).joined(separator: " ")
+        let words = String(singleLine.map { character in replacements[character] ?? character }).split(separator: " ")
+        guard var label = words.first.map(String.init) else { return nil }
+        for word in words.dropFirst() {
+            guard label.count + 1 + word.count <= maximumLabelLength else { return label + "…" }
+            label += " " + word
+        }
+        return label.count <= maximumLabelLength ? label : label.prefix(maximumLabelLength) + "…"
     }
 
     /// Selected PDF text as a Markdown quote, followed by the link to its page.

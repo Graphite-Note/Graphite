@@ -1,4 +1,17 @@
+/**
+ * File: PDFEmbedOptions.swift
+ * ---------------------------
+ * Layer: Apple
+ * Description: What the part of a PDF link or embed after `#` asks for: the page, the viewer's height, and the place
+ *              within the page (`PDFLinkPlace`).
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 21/12/2026
+ */
+
 import Foundation
+import GraphiteCore
 
 /// Options Obsidian reads from a PDF embed's fragment, such as `![[slides.pdf#page=3]]`,
 /// `![[slides.pdf#height=400]]` or `![[slides.pdf#page=3&height=400]]`.
@@ -7,15 +20,19 @@ public struct PDFEmbedOptions: Sendable, Equatable {
     public let startPageNumber: Int?
     /// Viewer height in points. Nil uses the viewer's default height.
     public let height: Double?
+    /// The rectangle, annotation or point within the page a link names, such as a highlight;
+    /// nil for a page alone.
+    public let place: PDFLinkPlace?
 
     public static let minimumHeight = 160.0
     public static let maximumHeight = 4_000.0
 
-    public init(startPageNumber: Int? = nil, height: Double? = nil) {
+    public init(startPageNumber: Int? = nil, height: Double? = nil, place: PDFLinkPlace? = nil) {
         self.startPageNumber = startPageNumber.flatMap { pageNumber in pageNumber >= 1 ? pageNumber : nil }
         self.height = height.flatMap { requestedHeight in
             requestedHeight.isFinite && requestedHeight > 0 ? min(max(requestedHeight, Self.minimumHeight), Self.maximumHeight) : nil
         }
+        self.place = place
     }
 
     /// Reads the options from the part of a link after `#`, such as `page=3` in
@@ -37,7 +54,7 @@ public struct PDFEmbedOptions: Sendable, Equatable {
             default: continue
             }
         }
-        self.init(startPageNumber: pageNumber, height: height)
+        self.init(startPageNumber: pageNumber, height: height, place: PDFLinkPlace(fragment: fragment))
     }
 
     /// Digits with an optional fraction, such as `400` or `320.5`. `Double(_:)` would
