@@ -138,7 +138,24 @@ The Mac app is 179.5 MB in the latest upload against its 61.5 MB budget (`script
 - The large code linked in: MLX (mlx-audio-swift with mlx-swift, swift-transformers, swift-jinja), which runs the downloadable Read Aloud voices, and PostgresNIO (swift-nio, swift-nio-ssl, BoringSSL in swift-crypto) for the PostgreSQL mirror.
 - `MACOSX_DEPLOYMENT_TARGET` is 26.0, which still runs on Intel Macs, so the x86_64 slice cannot go without dropping those Macs.
 
-- [ ] Measure each package's share of the arm64 slice with a linker map of a Release build (`-Xlinker -map`), and record the October to December growth by package.
+- [x] Measure each package's share of the arm64 slice with a linker map of a Release build (`-Xlinker -map`), and record the October to December growth by package.
+  Done 2026-12-22: measured in the archive Graphite-macOS-20261222.0221 from the addresses of the 373 MB dSYM's symbols instead of a linker map, so no further build was needed (code and data of named symbols; the executable is 76 MB stripped):
+
+  | Part | Size | Largest modules |
+  | --- | --- | --- |
+  | Graphite's own code | 22.8 MB | GraphiteUI 16.9, GraphiteCore 4.2, GraphiteApple 1.3, GraphiteIndex 0.5 |
+  | Read Aloud's voice runtime | 16.0 MB | MLX's C++ core 7.9, MLXLLM 1.7, MLXLMCommon 1.7, HuggingFace 1.2, MLXAudioTTS 0.7, MLX 0.5, MLXAudioCodecs 0.5, Jinja 0.5 |
+  | The PostgreSQL mirror's client | 5.6 MB | SwiftNIO 1.7, AsyncAlgorithms 0.9, BoringSSL 0.9, PostgresNIO 0.6, the connection pool 0.5 |
+  | MermaidDiagrams | 5.4 MB | |
+  | Reading view and Markdown | 1.7 MB | Textual 0.9, swift-markdown 0.5, SwiftUIMath 0.3 |
+  | GRDB | 1.6 MB | |
+  | Importers | 1.4 MB | NotionImport 0.6, NotebookImport 0.5, ImporterCore 0.2 |
+  | Pictures and YAML | 0.9 MB | SwiftDraw 0.7, Yams 0.2 |
+  | Not named by module | 19.4 MB | Swift generics 5.2, C functions 4.9, other C++ 2.1, strings 1.9, SwiftUI 1.4, unwinding tables 1.9 |
+
+  October to December: the Mac binary was 60.1 MB on 2026-10-23 (`App-size-todo.md`) and is 77.8 MB. No October archive or dSYM is kept, so growth by package is only known where October named it: MermaidDiagrams from 1.3 to 5.4 MB is the largest; the voice runtime and the mirror's client were linked in October already.
 - [x] Ask whether Intel Macs stay supported: an arm64-only build saves about 80 MB, or the minimum becomes macOS 27, which runs only on Apple silicon. Done 2026-12-19: the owner chose to drop Intel. The project builds the Mac app and its packages for arm64 only (`"ARCHS[sdk=macosx*]" = arm64` in both project configurations); the iOS builds and `MACOSX_DEPLOYMENT_TARGET` 26.0 are unchanged, so the app still runs on macOS 26, on Apple silicon only. Checked: a Release build of the Mac app (942a215f with the change) succeeded and its executable is arm64 only (`lipo -info`): 78.99 MB once stripped (`strip -rSTx`), against 153 MB universal in the archive of 2026-12-11, with 15 MB of resources. The uploaded archive of bc68bb25 (Mac build 20261219.1718) measures 93.2 MB for the app and 78.2 MB for the executable, against 179.8 MB and 164.7 MB for the archive of f803214b; the budget is 61.5 MB and 46.6 MB.
-- [ ] Record the MLX voice runtime and the PostgreSQL mirror as downloadable add-ons under the lean-core rule (features stay, the code leaves the core app), with the size each would save.
-- [ ] Check the resources: SwiftUIMath's 7.3 MB of fonts, and Cmlx's Metal library on the Mac, which only the voices use.
+- [x] Record the MLX voice runtime and the PostgreSQL mirror as downloadable add-ons under the lean-core rule (features stay, the code leaves the core app), with the size each would save.
+  Done 2026-12-22: recorded in `App-size-todo.md` section 3 ([#216](https://github.com/Graphite-Note/Graphite/issues/216)), which decides what becomes a download. On the Mac the voice runtime would save about 14.3 MB of code (without MLXLLM, no longer linked) and the 2.4 MB Metal library, the PostgreSQL mirror's client about 5.6 MB.
+- [x] Check the resources: SwiftUIMath's 7.3 MB of fonts, and Cmlx's Metal library on the Mac, which only the voices use.
+  Done 2026-12-22: formulas are drawn in Latin Modern everywhere and no setting offers another font, so the eleven other math fonts of SwiftUIMath are no longer bundled: 6.55 MB less in the Mac app, and in the iPad and iPhone app too. Nothing imports MLXLLM, the language models that came with the voices' text-to-speech target, so it is no longer linked (1.7 MB of code). Cmlx's Metal library (2.4 MB) is needed by the voices only and goes with them (#216).

@@ -8,7 +8,7 @@ Graphite uses it to run Read Aloud's downloadable voices on the device with MLX.
 - Models: `PocketTTS`, `Qwen3TTS`, `Chatterbox`, `Dia`. All other models were removed.
 - Codecs: `Mimi`, `Descript`, `BigVGAN` (used by Descript), `S3`, `S3Gen`. All other codecs were removed.
 - `TTSModel.swift` (the loader that picks a model by repository name and downloads from Hugging Face) was removed: Graphite loads each model from a folder it downloaded and verified itself (`NeuralSpeechEngine`).
-- Dependencies are pinned to exact versions: mlx-swift 0.32.3, mlx-swift-lm 3.32.3, swift-transformers 1.3.4, swift-huggingface 0.12.0 (the versions upstream resolved at that commit).
+- Dependencies are pinned to exact versions: mlx-swift 0.32.3, mlx-swift-lm 3.32.3, swift-transformers 1.3.4, swift-huggingface 0.12.0 (the versions upstream resolved at that commit). `MLXAudioTTS` no longer depends on mlx-swift-lm's `MLXLLM`: no kept file imports it.
 
 ## Changes to the kept code
 

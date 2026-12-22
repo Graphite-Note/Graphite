@@ -204,35 +204,35 @@ extension Math {
 #Preview("Text Style") {
   Math("\\int_0^1 x^2\\,dx = \\frac{1}{3}")
     .mathTypesettingStyle(.text)
-    .mathFont(Math.Font(name: .libertinus, size: 20))
+    .mathFont(Math.Font(name: .latinModern, size: 20))
     .padding()
 }
 
 #Preview("Large Operators") {
   Math("\\lim_{n\\to\\infty}\\sum_{k=1}^{n}\\frac{1}{k^2}=\\frac{\\pi^2}{6}")
     .mathTypesettingStyle(.display)
-    .mathFont(Math.Font(name: .xits, size: 22))
+    .mathFont(Math.Font(name: .latinModern, size: 22))
     .padding()
 }
 
 #Preview("Matrix") {
   Math("A=\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}")
     .mathTypesettingStyle(.display)
-    .mathFont(Math.Font(name: .asana, size: 22))
+    .mathFont(Math.Font(name: .latinModern, size: 22))
     .padding()
 }
 
 #Preview("Cases") {
   Math("\\begin{cases} x + y = 5 \\\\ 2x - y = 1 \\end{cases}")
     .mathTypesettingStyle(.display)
-    .mathFont(Math.Font(name: .termes, size: 22))
+    .mathFont(Math.Font(name: .latinModern, size: 22))
     .padding()
 }
 
 #Preview("Accents And Scripts") {
   Math("\\hat{x}+\\bar{y}+\\vec{z}+a_{i}^{2}")
     .mathTypesettingStyle(.text)
-    .mathFont(Math.Font(name: .euler, size: 22))
+    .mathFont(Math.Font(name: .latinModern, size: 22))
     .padding()
 }
 
@@ -247,6 +247,6 @@ extension Math {
 #Preview("Multicolor 2") {
   Math("\\textcolor{#ff8800}{\\int_0^1 x^2\\,dx}=\\textcolor{#0088ff}{\\frac{1}{3}}")
     .mathRenderingMode(.multicolor)
-    .mathFont(Math.Font(name: .libertinus, size: 20))
+    .mathFont(Math.Font(name: .latinModern, size: 20))
     .padding()
 }

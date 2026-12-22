@@ -35,28 +35,7 @@ extension Math {
 extension Math.Font.Name {
   /// Latin Modern Math.
   public static let latinModern: Self = "latinmodern-math"
-  /// KpMath Light.
-  public static let kpMathLight: Self = "KpMath-Light"
-  /// KpMath Sans.
-  public static let kpMathSans: Self = "KpMath-Sans"
-  /// XITS Math.
-  public static let xits: Self = "xits-math"
-  /// TeX Gyre Termes Math.
-  public static let termes: Self = "texgyretermes-math"
-  /// Asana Math.
-  public static let asana: Self = "Asana-Math"
-  /// Euler Math.
-  public static let euler: Self = "Euler-Math"
-  /// Fira Math.
-  public static let fira: Self = "FiraMath-Regular"
-  /// Noto Sans Math.
-  public static let notoSans: Self = "NotoSansMath-Regular"
-  /// Libertinus Math.
-  public static let libertinus: Self = "LibertinusMath-Regular"
-  /// Garamond Math.
-  public static let garamond: Self = "Garamond-Math"
-  /// Lete Sans Math.
-  public static let leteSans: Self = "LeteSansMath"
+  // GRAPHITE PATCH 25: the other eleven fonts are not bundled.
 }
 
 extension View {

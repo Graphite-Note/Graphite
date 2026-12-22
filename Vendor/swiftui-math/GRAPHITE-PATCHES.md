@@ -1,6 +1,6 @@
 # Graphite changes to SwiftUIMath 0.1.0
 
-Upstream: https://github.com/gonzalezreal/swiftui-math at tag 0.1.0 (commit 0b5c2cfaaec8d6193db206f675048eeb5ce95f71). License: MIT (see LICENSE); the math fonts in `Sources/SwiftUIMath/mathFonts.bundle` carry their own licenses (`OFL.txt`, `GUST-FONT-LICENSE.txt`, `LICENSE` there). Upstream tests, snapshots and the demo images are not vendored, so the manifest has no test target and no SnapshotTesting dependency. Graphite reaches this package only through its vendored Textual (`Vendor/textual/Package.swift`).
+Upstream: https://github.com/gonzalezreal/swiftui-math at tag 0.1.0 (commit 0b5c2cfaaec8d6193db206f675048eeb5ce95f71). License: MIT (see LICENSE); the math font in `Sources/SwiftUIMath/mathFonts.bundle` carries its own license (`GUST-FONT-LICENSE.txt`, and `LICENSE` for its table). Upstream tests, snapshots and the demo images are not vendored, so the manifest has no test target and no SnapshotTesting dependency. Graphite reaches this package only through its vendored Textual (`Vendor/textual/Package.swift`).
 
 ## 1. A formula is not broken into lines by its rounded frame
 
@@ -175,3 +175,7 @@ Regression test: `AppProjectTextualPatchTests.testTheDegreeOfARootStandsAtTheRoo
 - `dcases` and `drcases` set their cells in display style with a third of a `\jot` more between rows; `rcases` has its brace at the right.
 
 Regression tests: `AppProjectTextualPatchTests.testGeneralFractionsOperatorsAndCasesAreDrawnAsWhatTheyStandFor`, `testABoxHasItsRoomItsLineAndItsBackground`.
+
+## 25. Only Latin Modern is bundled
+
+`Sources/SwiftUIMath/mathFonts.bundle`, `Font.swift`, the previews in `Math.swift`: the other eleven fonts (Asana, Euler, Fira, Garamond, KpMath Light and Sans, Lete Sans, Libertinus, Noto Sans, TeX Gyre Termes, XITS), their tables, their names in `Math.Font.Name` and the STIX font license are left out, 6.55 MB. Graphite draws every formula in Latin Modern. To bring one back, copy its `.otf` and `.plist` from upstream with its license and add its name to `Math.Font.Name` and to Textual's `MathProperties.FontName`.
