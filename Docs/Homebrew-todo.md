@@ -2,7 +2,7 @@
 
 Created: 2026-12-22.
 
-Status, 2026-12-22: the script, the cask and the documents are written, and the install, upgrade and removal were tried with a stand-in app. Nothing is published. The next step is the Developer ID certificate (section 1).
+Status, 2026-12-22: the script, the cask and the documents are on `main`. Signing and notarizing work, tried with a stand-in app, and need no setup. Nothing is published. The next steps are a complete run with Graphite itself (section 2) and the tap (section 3).
 
 ## Request
 
@@ -14,9 +14,11 @@ Requested 2026-12-22: people choose freely between the App Store and Homebrew fo
 
 Issue: [#512](https://github.com/Graphite-Note/Graphite/issues/512)
 
-- [ ] A Developer ID Application certificate of team JDP856P5D5 in the keychain of the Mac that releases, with a backup. Only the Account Holder can make it (`Homebrew.md`, "Once: the certificate").
-- [ ] Notary credentials saved in the keychain as `graphite-notary`.
-- [ ] A build signed with Developer ID keeps every entitlement of `App/Graphite.entitlements`, iCloud Drive's included, and `spctl -a -vv` and `stapler validate` accept it. The script checks all of this, but the checks have not met a Developer ID build yet.
+- [x] A Developer ID Application certificate of team JDP856P5D5.
+  Done 2026-12-22: Apple manages it in the cloud and made it at the first export (`Homebrew.md`, "Signing and notarizing"). There is no private key to back up.
+- ~~Notary credentials saved in the keychain as `graphite-notary`.~~ Dropped 2026-12-22: Xcode's sign-in notarizes, see Decisions.
+- [x] A build signed with Developer ID keeps every entitlement of `App/Graphite.entitlements`, iCloud Drive's included, and `spctl -a -vv` and `stapler validate` accept it.
+  Done 2026-12-22 with a stand-in: an empty program with Graphite's bundle identifier and entitlements, signed, notarized and stapled by the script. `spctl` answers "accepted, source=Notarized Developer ID". Graphite itself follows in section 2.
 - [ ] The notarized app opens, and its iCloud Drive folder works.
 
 ### 2. The release script and the cask
@@ -71,6 +73,7 @@ Issue: [#517](https://github.com/Graphite-Note/Graphite/issues/517)
 
 ## Decisions
 
+- 2026-12-22, signing and notarizing with Xcode's sign-in: the first plan was a certificate in the keychain and an app-specific password for `notarytool`. `xcodebuild` does both with the account the TestFlight uploads already use and a certificate Apple keeps, so there is no key and no password to store. A Mac that releases needs Xcode signed in as the Account Holder.
 - 2026-12-22, one command instead of two: the plan was `brew tap graphite-note/tap` and then `brew install --cask graphite`. Since version 6, Homebrew refuses to load a cask from a tap that is not trusted ([Tap Trust](https://docs.brew.sh/Tap-Trust)), and this was seen with Homebrew 7.0.22: "Refusing to load cask graphite-note/tap/graphite from untrusted tap". `brew install --cask graphite-note/tap/graphite` adds the tap and trusts this cask alone. With two commands, a `brew trust --cask graphite-note/tap/graphite` between them is needed.
 - 2026-12-22, the size of the first release: the bigger app is accepted for that release alone. The Mac app has 87.9 MB against a budget of 61.5 MB. The exception is one use of `--allow-size-growth` in `scripts/release-mac-homebrew.sh`, up to 88.8 MB (the accepted size and the 1 % the budget check tolerates). A larger signed app needs a new decision. Later releases must fit the budget again. `scripts/app-size-budget.json` and TestFlight's check stay as they are.
 - 2026-12-22, an own tap: Homebrew's list asks for 75 stars, 30 forks or 30 watchers, and 225, 90 or 90 when the author submits ([policy](https://docs.brew.sh/Package-Acceptance-Policy)). The repository has 21 stars and 2 forks.
