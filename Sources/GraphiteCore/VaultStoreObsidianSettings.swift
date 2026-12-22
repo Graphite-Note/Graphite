@@ -6,8 +6,8 @@
  *              Daily notes and appearance, each read as Obsidian writes it and saved by merging only what changed.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -15,8 +15,8 @@ import Foundation
 /// The vault's Obsidian settings files. Each save reads the file again and fails instead of overwriting when it changes
 /// meanwhile, so a setting Obsidian changed since Graphite read it is kept.
 extension VaultStore {
-    static let applicationConfigurationPath = ".obsidian/app.json"
-    private static let maximumConfigurationBytes = 1_048_576
+    public static let applicationConfigurationPath = ".obsidian/app.json"
+    public static let maximumConfigurationBytes = 1_048_576
 
     /// - Parameter updatesLinksWhenKeyIsAbsent: The value of "Automatically update internal links" while the file does not
     ///   say; see `ObsidianSettings.init(applicationConfigurationData:updatesLinksWhenKeyIsAbsent:)`.
@@ -37,8 +37,13 @@ extension VaultStore {
     /// files mean no assignments, and types are then inferred from values.
     public func propertyTypes() -> [String: PropertyType] {
         guard let path = try? VaultPath(Self.propertyTypesPath), (try? fileExists(path)) == true,
-              let snapshot = try? read(path, maximumBytes: Self.maximumConfigurationBytes),
-              let configuration = try? JSONSerialization.jsonObject(with: snapshot.data) as? [String: Any],
+              let snapshot = try? read(path, maximumBytes: Self.maximumConfigurationBytes) else { return [:] }
+        return Self.propertyTypes(inConfiguration: snapshot.data)
+    }
+
+    /// The property types the contents of `.obsidian/types.json` assign.
+    public static func propertyTypes(inConfiguration data: Data) -> [String: PropertyType] {
+        guard let configuration = try? JSONSerialization.jsonObject(with: data) as? [String: Any], // Damaged, it assigns nothing, as in Obsidian.
               let assignedTypes = configuration["types"] as? [String: Any] else { return [:] }
         // One assignment that is not a name, as another program may write, leaves the others their types.
         return assignedTypes.compactMapValues { assignedType in (assignedType as? String).flatMap(PropertyType.init(rawValue:)) }
@@ -62,7 +67,7 @@ extension VaultStore {
         }
     }
 
-    private static var propertyTypesPath: String { ".obsidian/types.json" }
+    public static var propertyTypesPath: String { ".obsidian/types.json" }
 
     /// Changes the property type assignments of `.obsidian/types.json` and keeps the rest of the file; unchanged
     /// assignments leave the file as it was.

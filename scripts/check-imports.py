@@ -2,7 +2,7 @@
 """The import rules of Docs/solid/rewrite-foundations.md section 3.2 and 3.3, applied to today's module folders.
 
 Today's modules are the folders under Sources/ (GraphiteCore, GraphiteIndex, GraphiteApple, GraphiteVoices,
-GraphitePostgreSQLMirror, GraphiteUI, GraphiteBenchmarks) and the app target (App/*.swift). Each module has a row below, taken from the section 3.2 table:
+GraphitePostgreSQLMirror, GraphiteUI, GraphiteBenchmarks, GraphiteCommandLine) and the app target (App/*.swift). Each module has a row below, taken from the section 3.2 table:
 the Graphite modules it may import and the frameworks it may import. The script reads the `import` lines of every Swift
 file (comments and strings removed) and reports:
 
@@ -102,6 +102,13 @@ MODULE_ROWS = {
         "folders": ["Sources/GraphiteBenchmarks"],
         "modules": {"GraphiteCore", "GraphiteIndex", "GraphiteVoices"},
         "frameworks": set(),
+        "allows_runtime": True,
+    },
+    "GraphiteCommandLine": {
+        # The `graphite` command (Docs/Agent-CLI.md): never GraphiteUI, so it stays a small download (section 3.2, added 2026-12-22).
+        "folders": ["Sources/GraphiteCommandLine"],
+        "modules": {"GraphiteCore", "GraphiteIndex", "GraphiteApple"},
+        "frameworks": {"PDFKit"},  # PDFKit: opens the PDF whose pages `graphite pdf` changes (PDFCommand.swift).
         "allows_runtime": True,
     },
     "App": {

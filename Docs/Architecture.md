@@ -84,7 +84,12 @@ Sources/
                              Resources/CommunityPluginRuntime, the web runtime that
                              runs Obsidian community plugins
   GraphiteBenchmarks/        repeatable synthetic index workloads
-Tests/                      core, index, Apple-framework integration;
+  GraphiteCommandLine/       the `graphite` command (Docs/Agent-CLI.md): checks a vault,
+                             moves files with their links, attaches files and changes PDF
+                             pages, for scripts and agents; on Core, Index and Apple,
+                             never on GraphiteUI
+AgentSkills/                the skill and the Claude Code hook that use the command
+Tests/                      core, index, Apple-framework integration, the command;
                              CommunityPluginRuntimeTests, the plugin runtime in Node;
                              GraphiteTestSupport (fakes, temporary vaults, isolated
                              preferences, ManualClock, the one waitUntil) and

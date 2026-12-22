@@ -526,6 +526,7 @@ Direction runs one way: a module imports only modules listed in its row. Every r
 | `GraphiteShell` | `WorkspaceModel` as router, `OpenVault`, `TabWorkspace`, sidebar, command catalogue, `PresentationRouter`, root view, document-kind composition | every module above | SwiftUI |
 | App target | Composition root: `LaunchMode`, the live, hosted-test and voice-benchmark compositions, the feature registration list, scenes, the App Shortcut that adds to today's note | every module above | SwiftUI, AppIntents |
 | `GraphiteBenchmarks` (executable) | Index and voice measuring tools; no code from the app imports it | Core, Index, Voices | none |
+| `GraphiteCommandLine` (executable `graphite`) | The command that checks and changes a vault for scripts and agents ([Agent-CLI.md](../Agent-CLI.md)); no code from the app imports it, and it never imports the interface | Core, Index, Apple | PDFKit |
 | `GraphiteFixtures` (test-only) | In-memory and failing fakes, builders, `ManualClock`, value fixtures; no XCTest, so previews may import it under `#if DEBUG` | Core, Storage, Index, Apple | Foundation |
 | `GraphiteTestSupport` (test-only) | `TemporaryVault`, `IsolatedDeviceState`, `awaitCondition`, hosted windows and touch synthesis, contract suites | Fixtures, every module under test | XCTest |
 

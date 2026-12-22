@@ -74,10 +74,10 @@ public struct IndexingReport: Sendable {
 public struct CloudFileStatus: Sendable {
     /// Whether the file is in the cloud and not downloaded; asked of the file provider, which
     /// inspects the item. Reading such a file would start a download.
-    let isNotDownloaded: @Sendable (URL) -> Bool
+    public let isNotDownloaded: @Sendable (URL) -> Bool
     /// Whether the file system still marks the file as a placeholder without its contents. One
     /// system call per file, which the provider does not hear of.
-    let isDatalessPlaceholder: @Sendable (URL) -> Bool
+    public let isDatalessPlaceholder: @Sendable (URL) -> Bool
     /// Asks the file provider to download the file, without waiting for it.
     let requestDownload: @Sendable (URL) -> Void
 
