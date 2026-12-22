@@ -10,7 +10,7 @@ Each section says when it can reach everyone who has Graphite: *now*, or in *spr
 
 The user asks Siri an ordinary question, with Graphite closed and without naming the app: "who approves a production deploy", "how long does the lasagne go in the oven", "what did I pay for the washing machine", "what did we decide on Tuesday", "find me the note about caches". When the vault holds the answer, Siri answers from the notes and links to the note in Graphite. When it does not, Siri answers the way it normally would. It is an optional core feature; a bigger vault should mean better answers. Apple Private Cloud Compute is acceptable.
 
-Requested 2026-12-22: it has to work for any vault, whatever is in it (team documentation, recipes, receipts, a journal, course notes) and however it is organised. So nothing in the sections marked *now* may depend on a folder name, a file naming scheme, a tag, a template, a property name or a language. Lectures are one example among others.
+Requested 2026-12-22: it has to work for any vault, whatever is in it (team documentation, recipes, receipts, a journal, course notes) and however it is organised. So no section, *now* or *spring*, may depend on a folder name, a file naming scheme, a tag, a template, a property name or a language, and no feature is built for one use of a vault. Course notes have to work as well as any other vault, as one example among others. Decided the same day: "Start a lecture by voice" became the general section [Start a note and a recording by voice](#start-a-note-and-a-recording-by-voice), and "Quiz me" and "Read a note aloud by voice" were dropped.
 
 ## How Apple supports it (iOS, iPadOS and macOS 27)
 
@@ -89,18 +89,19 @@ When: now.
 - [ ] Checked in a build given to external testers, not only one run from Xcode, since Xcode builds also get the Developer Preview.
 - [ ] Tests: the annotation follows a change of tab, a rename and a delete.
 
-## Start a lecture by voice
+## Start a note and a recording by voice
 
 Issue: [#477](https://github.com/Graphite-Note/Graphite/issues/477)
 
 When: spring. No schema domain covers starting a recording or opening a note beside a PDF, so this has to be a custom action. Custom actions and content are only in Apple's [Siri AI Developer Preview](https://developer.apple.com/documentation/appintents/siri-ai-developer-preview): they work in development builds and for internal TestFlight testers on 27.3. For external TestFlight testers, which is how Graphite is handed out, and on the App Store, Siri AI handles only Apple's [schema domains](https://developer.apple.com/documentation/appintents/app-schema-domains). Apple says App Store submission opens "in the spring" ([Apple, 2026-11-03](https://developer.apple.com/news?id=gdk2umrf)), so spring 2027; it has given no exact date.
 
-"I'm starting my DSD lecture" makes the note from its template in the course's folder, opens the slides beside it and starts recording. One intent does all of it in a fixed order: Apple says app skills cannot enforce deterministic behaviour.
+"Start recording a note called Budget meeting", "record an interview with Dana" or "start a new note and record" makes the note, opens it and starts recording. It is the same action for a meeting, an interview, a voice memo or a lecture. One intent does all of it in a fixed order: Apple says app skills cannot enforce deterministic behaviour.
 
-- [ ] `StartLectureIntent`: the course from its folder, the note from its template, the slides beside it, then the recording through `RecordingController`. Graphite comes to the front, and recording is always visible.
+- [ ] `StartRecordingNoteIntent`: every parameter is optional. Without a name, the note gets the name any new note gets; without a folder, it goes where the person's new notes go; a template is used only when one is named or is already set for that folder. An existing note can be named instead of a new one. Recording then starts through `RecordingController`, with Graphite in front and the recording always visible.
+- [ ] A file to open beside the note (a PDF, a picture, another note) only when the person names it. Nothing is guessed from folder or file names; when several files match, Siri asks which one.
 - [ ] `StopRecordingIntent`, and what Siri says when a recording is already running or microphone access is off.
 - [ ] Add to Today's Note becomes a custom action in the same release: [adding any custom action makes an app's App Shortcuts unavailable to Siri](https://developer.apple.com/documentation/appintents/bringing-custom-actions-and-content-to-siri).
-- [ ] Tests: each step's failure leaves the earlier ones usable (no slides found still records). On an iPad, an iPhone and a Mac by voice.
+- [ ] Tests: a vault with no folders and no templates; a name already taken; a named file that is not found still records; each step's failure leaves the earlier ones usable. On an iPad, an iPhone and a Mac by voice, with the made-up test vaults of the Scope section.
 
 ## PDFs in Siri's answers
 
@@ -108,37 +109,37 @@ Issue: [#478](https://github.com/Graphite-Note/Graphite/issues/478)
 
 When: spring. The Notes domain describes notes, and no domain Siri AI reads describes a PDF or its pages (Files is for Shortcuts only), so a page has to be custom content. Custom actions and content are only in Apple's [Siri AI Developer Preview](https://developer.apple.com/documentation/appintents/siri-ai-developer-preview): they work in development builds and for internal TestFlight testers on 27.3. For external TestFlight testers, which is how Graphite is handed out, and on the App Store, Siri AI handles only Apple's [schema domains](https://developer.apple.com/documentation/appintents/app-schema-domains). Apple says App Store submission opens "in the spring" ([Apple, 2026-11-03](https://developer.apple.com/news?id=gdk2umrf)), so spring 2027; it has given no exact date.
 
-"Which slide has the setup-time diagram?" opens the PDF at that page. Text in scanned pages uses the Vision recognition Graphite already has. Handwriting is left out: Graphite has no handwriting recognition.
+"Which page of the washing machine manual covers the drain filter?", "where does the lease mention the notice period" or "which slide has the timeline" opens the PDF at that page, for any PDF in the vault, wherever it is and whether or not a note links to it. Text in scanned pages uses the Vision recognition Graphite already has. Handwriting is left out: Graphite has no handwriting recognition.
 
 - [ ] A `PDFPageEntity` (file, page, page text) in the Spotlight index, under the same core plugin and excluded folders as notes.
 - [ ] Text comes from the PDF first and Vision only for scanned pages, in the background, within limits measured on a vault of large PDFs.
 - [ ] Opening an answer goes to the page through the existing links to a place in a PDF.
-- [ ] Tests: a changed, renamed or deleted PDF updates its pages. On a device: a question answered by the right slide.
+- [ ] Tests: a changed, renamed or deleted PDF updates its pages. On a device: a question answered by the right page for a manual, a contract, a scanned document and a slide deck.
 
 ## Quiz me
 
 Issue: [#479](https://github.com/Graphite-Note/Graphite/issues/479)
 
-When: spring. A quiz takes several steps, which Apple does with [app skills](https://developer.apple.com/documentation/appintents/orchestrating-complex-actions-with-app-skills). Skills guide custom actions, so they are part of the Developer Preview too. Custom actions and content are only in Apple's [Siri AI Developer Preview](https://developer.apple.com/documentation/appintents/siri-ai-developer-preview): they work in development builds and for internal TestFlight testers on 27.3. For external TestFlight testers, which is how Graphite is handed out, and on the App Store, Siri AI handles only Apple's [schema domains](https://developer.apple.com/documentation/appintents/app-schema-domains). Apple says App Store submission opens "in the spring" ([Apple, 2026-11-03](https://developer.apple.com/news?id=gdk2umrf)), so spring 2027; it has given no exact date.
+Dropped 2026-12-22: it serves studying only, and the plan is for any vault. Questions to the notes themselves are answered by the Scope section.
 
 "Quiz me on chapter 3": Siri asks questions from the notes, one at a time, and says which note the answer is in.
 
-- [ ] A custom action that returns the notes or headings of a chapter, a folder or a tag, within a size limit.
-- [ ] A `quiz` skill in the app's one `.skillsbundle`: asks one question at a time, uses only the notes, and links each answer to its note.
-- [ ] Nothing is written to the vault unless the person asks for the results to be saved.
-- [ ] Checked with Apple's Siri Evaluations framework on a made-up vault, then by voice on a device.
+- ~~A custom action that returns the notes or headings of a chapter, a folder or a tag, within a size limit.~~
+- ~~A `quiz` skill in the app's one `.skillsbundle`: asks one question at a time, uses only the notes, and links each answer to its note.~~
+- ~~Nothing is written to the vault unless the person asks for the results to be saved.~~
+- ~~Checked with Apple's Siri Evaluations framework on a made-up vault, then by voice on a device.~~
 
 ## Read a note aloud by voice
 
 Issue: [#480](https://github.com/Graphite-Note/Graphite/issues/480)
 
-When: spring. No schema domain covers reading a document aloud: the Audio domain is for songs, podcasts, audiobooks and the like. It has to be a custom action. Custom actions and content are only in Apple's [Siri AI Developer Preview](https://developer.apple.com/documentation/appintents/siri-ai-developer-preview): they work in development builds and for internal TestFlight testers on 27.3. For external TestFlight testers, which is how Graphite is handed out, and on the App Store, Siri AI handles only Apple's [schema domains](https://developer.apple.com/documentation/appintents/app-schema-domains). Apple says App Store submission opens "in the spring" ([Apple, 2026-11-03](https://developer.apple.com/news?id=gdk2umrf)), so spring 2027; it has given no exact date.
+Dropped 2026-12-22: Read Aloud itself is not planned for now (decided the same day).
 
 "Read me today's lecture notes" starts Read Aloud, spoken mathematics included, with the screen off.
 
-- [ ] `ReadNoteAloudIntent` (a note, today's daily note, or a heading) through the existing `ReadAloudSession`, with its voice and pronunciations.
-- [ ] Pause, resume and stop from the Lock Screen and headphones when started by Siri with Graphite in the background.
-- [ ] Tests: a missing note and an empty note say so. On a locked iPhone with headphones.
+- ~~`ReadNoteAloudIntent` (a note, today's daily note, or a heading) through the existing `ReadAloudSession`, with its voice and pronunciations.~~
+- ~~Pause, resume and stop from the Lock Screen and headphones when started by Siri with Graphite in the background.~~
+- ~~Tests: a missing note and an empty note say so. On a locked iPhone with headphones.~~
 
 ## Storage rules
 
