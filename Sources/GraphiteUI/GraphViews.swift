@@ -52,12 +52,13 @@ struct LocalGraphPanel: View {
         VStack(spacing: 0) {
             header
             Divider()
-            if let localGraph {
+            if let shown, let localGraph {
                 if localGraph.nodes.count <= 1 {
                     ContentUnavailableView("No Links", systemImage: "point.3.connected.trianglepath.dotted",
                                            description: Text(workspace.isIndexUsable ? "This note has no links yet, in either direction." : "Still reading the vault."))
                 } else {
-                    GraphCanvas(graph: localGraph, highlightedIdentifier: shown?.request.center ?? session.path.rawValue, alwaysShowsLabels: localGraph.nodes.count <= 60,
+                    GraphCanvas(graph: localGraph, subject: shown.request.subject, highlightedIdentifier: shown.request.center,
+                                alwaysShowsLabels: localGraph.nodes.count <= 60,
                                 open: { node in Task { await workspace.open(node, from: session.path) } }, fitRequest: fitRequest, chosenTag: $chosenTag,
                                 groupColoring: groupColoring)
                 }
@@ -137,6 +138,8 @@ struct VaultGraphView: View {
     @State private var shownGraph: LinkGraph?
     /// What the corner says the shown graph holds, counted with it.
     @State private var shownGraphSummary = ""
+    /// The vault and the filters the shown graph was made with.
+    @State private var shownSubject = GraphCanvasSubject()
     @State private var showsSettings = false
     @State private var fitRequest = 0
     @State private var groupColoring = GraphGroupColoring()
@@ -170,8 +173,8 @@ struct VaultGraphView: View {
                                            description: Text(filterText.isEmpty ? "The graph shows notes once the vault is read." : "No file matches “\(filterText)”."))
                 } else {
                     // The file opened last keeps its highlight, so the graph shows where the person is.
-                    GraphCanvas(graph: shownGraph, highlightedIdentifier: workspace.recentFiles.paths.first?.rawValue, forces: forces, showsArrows: showsArrows,
-                                alwaysShowsLabels: shownGraph.nodes.count <= 40, previousPositions: workspace.graphPositions,
+                    GraphCanvas(graph: shownGraph, subject: shownSubject, highlightedIdentifier: workspace.recentFiles.paths.first?.rawValue, forces: forces,
+                                showsArrows: showsArrows, alwaysShowsLabels: shownGraph.nodes.count <= 40, previousPositions: workspace.graphPositions,
                                 open: { node in Task { await workspace.open(node, fromGraphTab: tabID) } },
                                 keepPositions: { positions in workspace.graphPositions.merge(positions) { _, newPosition in newPosition } },
                                 fitRequest: fitRequest, centerRequest: document.graphCenterRequest, chosenTag: $document.graphChosenTag,
@@ -192,7 +195,10 @@ struct VaultGraphView: View {
             if let vaultIdentifier = workspace.currentVaultIdentifier { colorGroupStore.loadGroups(ofVault: vaultIdentifier) }
         }
         .task(id: workspace.vaultStructureKey) {
-            vaultGraph = await workspace.vaultGraph()
+            let readGraph = await workspace.vaultGraph()
+            // Stopped because the files changed again: the graph shown stays until the next read, which has begun, ends.
+            guard !Task.isCancelled else { return }
+            vaultGraph = readGraph
             await showFilteredGraph()
             recolor()
         }
@@ -214,6 +220,7 @@ struct VaultGraphView: View {
         guard !Task.isCancelled, filters == self.filters, vaultGraph == self.vaultGraph else { return }
         shownGraph = filtered
         shownGraphSummary = summary
+        shownSubject = GraphCanvasSubject(vaultIdentifier: workspace.currentVaultIdentifier, filters: filters)
     }
 
     /// Colors the files as the vault's groups match them, over the whole vault's graph.

@@ -176,8 +176,7 @@ struct BasePropertyEditorSheet: View {
 
     /// The list's other lines, which are not suggested again.
     private var otherListItems: [String] {
-        guard request.kind == .list else { return [] }
-        return draft.text.split(whereSeparator: \.isNewline).dropLast().map { line in line.trimmingCharacters(in: .whitespaces) }
+        request.kind == .list ? BasePropertyDraft.listItems(beforeLastLineOf: draft.text) : []
     }
 
     private func findSuggestions() async {
@@ -300,6 +299,12 @@ struct BasePropertyDraft: Equatable {
     func needsSaving(comparedTo loadedDraft: BasePropertyDraft) -> Bool {
         if !hasDate && !loadedDraft.hasDate { return false }
         return self != loadedDraft
+    }
+
+    /// A list's items above the line being typed. After a chosen suggestion that line is empty, and every item counts.
+    static func listItems(beforeLastLineOf text: String) -> [String] {
+        text.split(separator: "\n", omittingEmptySubsequences: false).dropLast()
+            .map { line in line.trimmingCharacters(in: .whitespaces) }.filter { item in !item.isEmpty }
     }
 
     /// Nil when the input cannot be saved (an invalid number); `.some(.empty)` clears.

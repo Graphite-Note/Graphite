@@ -46,6 +46,12 @@ public final class NeuralVoiceDownloader: NSObject, URLSessionDownloadDelegate, 
     private var receivedBytes: [String: [String: Int64]] = [:]
     private var retryCounts: [String: Int] = [:]
     private var pausedVoices: Set<String> = []
+    /// Voices cancelled or deleted since their last download: a task may still send what it had before its cancelling is
+    /// taken in, and nothing of that is kept.
+    private var removedVoices: Set<String> = []
+    /// Files that had arrived before this launch, by voice identifier then file path. Only their size was looked at, so
+    /// their checksum is read before the voice is installed.
+    private var filesOfEarlierLaunches: [String: Set<String>] = [:]
     /// Why a file of each voice failed, by voice identifier: reported again instead of Paused once
     /// the voice's other files finish, until the voice is downloaded again or removed.
     private var failureReasons: [String: String] = [:]
@@ -61,6 +67,7 @@ public final class NeuralVoiceDownloader: NSObject, URLSessionDownloadDelegate, 
         delegateQueue.maxConcurrentOperationCount = 1
         delegateQueue.name = "graphite.voice-downloads"
         super.init()
+        countFilesOfEarlierLaunches()
         let sessionConfiguration = configuration ?? {
             let background = URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier)
             background.isDiscretionary = false
@@ -76,10 +83,28 @@ public final class NeuralVoiceDownloader: NSObject, URLSessionDownloadDelegate, 
             guard let self else { return }
             self.delegateQueue.addOperation {
                 for task in tasks {
-                    guard let target = self.target(of: task) else { continue }
+                    // A file that arrived whole since the tasks were asked for keeps its size.
+                    guard let target = self.target(of: task),
+                          self.receivedBytes[target.voice.id]?[target.file.localPath] != target.file.byteCount else { continue }
                     self.receivedBytes[target.voice.id, default: [:]][target.file.localPath] = task.countOfBytesReceived
                 }
                 for voiceIdentifier in Set(tasks.compactMap { task in self.target(of: task)?.voice.id }) { self.reportProgress(of: voiceIdentifier) }
+            }
+        }
+    }
+
+    /// Counts the files that had arrived when Graphite was last closed. Without them a voice whose last file arrives while
+    /// Graphite is closed, or after it opened again, would never count as complete.
+    private func countFilesOfEarlierLaunches() {
+        for voice in manifest.voices {
+            let staging = installation.stagingFolder(of: voice)
+            guard FileManager.default.fileExists(atPath: staging.path) else { continue }
+            for file in voice.files {
+                // A file that is not there, or cannot be read, has not arrived.
+                let size = try? staging.appendingPathComponent(file.localPath).resourceValues(forKeys: [.fileSizeKey]).fileSize
+                guard let size, Int64(size) == file.byteCount else { continue }
+                receivedBytes[voice.id, default: [:]][file.localPath] = file.byteCount
+                filesOfEarlierLaunches[voice.id, default: []].insert(file.localPath)
             }
         }
     }
@@ -91,6 +116,7 @@ public final class NeuralVoiceDownloader: NSObject, URLSessionDownloadDelegate, 
     public func download(_ voice: NeuralVoiceDescription) {
         delegateQueue.addOperation { [self] in
             pausedVoices.remove(voice.id)
+            removedVoices.remove(voice.id)
             failureReasons[voice.id] = nil
             let staging = installation.stagingFolder(of: voice)
             try? FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -105,6 +131,7 @@ public final class NeuralVoiceDownloader: NSObject, URLSessionDownloadDelegate, 
                             let stagedFile = staging.appendingPathComponent(file.localPath)
                             if FileManager.default.fileExists(atPath: stagedFile.path), NeuralVoiceInstallation.verify(stagedFile, against: file) {
                                 self.receivedBytes[voice.id, default: [:]][file.localPath] = file.byteCount
+                                self.filesOfEarlierLaunches[voice.id]?.remove(file.localPath)
                                 continue
                             }
                             let task: URLSessionDownloadTask
@@ -147,10 +174,12 @@ public final class NeuralVoiceDownloader: NSObject, URLSessionDownloadDelegate, 
     public func remove(_ voice: NeuralVoiceDescription) {
         delegateQueue.addOperation { [self] in
             pausedVoices.insert(voice.id)
+            removedVoices.insert(voice.id)
             session.getAllTasks { tasks in
                 for task in tasks where self.target(of: task)?.voice.id == voice.id { task.cancel() }
                 self.delegateQueue.addOperation {
                     self.receivedBytes[voice.id] = nil
+                    self.filesOfEarlierLaunches[voice.id] = nil
                     self.failureReasons[voice.id] = nil
                     do {
                         try self.installation.remove(voice)
@@ -158,7 +187,6 @@ public final class NeuralVoiceDownloader: NSObject, URLSessionDownloadDelegate, 
                     } catch {
                         self.report(voice.id, .failed("The voice could not be deleted: \(error.localizedDescription)"))
                     }
-                    self.pausedVoices.remove(voice.id)
                 }
             }
         }
@@ -168,13 +196,14 @@ public final class NeuralVoiceDownloader: NSObject, URLSessionDownloadDelegate, 
 
     public func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                            totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        guard let target = target(of: downloadTask) else { return }
+        // A stopped task may still send its progress, which would show the voice as downloading with nothing downloading it.
+        guard let target = target(of: downloadTask), !pausedVoices.contains(target.voice.id) else { return }
         receivedBytes[target.voice.id, default: [:]][target.file.localPath] = totalBytesWritten
         reportProgress(of: target.voice.id)
     }
 
     public func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        guard let target = target(of: downloadTask) else { return }
+        guard let target = target(of: downloadTask), !removedVoices.contains(target.voice.id) else { return }
         if let response = downloadTask.response as? HTTPURLResponse, !(200..<300).contains(response.statusCode) {
             reportFailure("The download server answered \(response.statusCode). Try again later.", of: target.voice.id)
             return
@@ -192,12 +221,11 @@ public final class NeuralVoiceDownloader: NSObject, URLSessionDownloadDelegate, 
         }
         try? FileManager.default.removeItem(at: resumeDataFile(for: target.file, of: target.voice))
         guard NeuralVoiceInstallation.verify(stagedFile, against: target.file) else {
-            try? FileManager.default.removeItem(at: stagedFile)
-            receivedBytes[target.voice.id]?[target.file.localPath] = 0
-            reportFailure("\(target.file.path) did not match its published checksum, so it was discarded. Download again.", of: target.voice.id)
+            discard(stagedFile, target.file, of: target.voice)
             return
         }
         receivedBytes[target.voice.id, default: [:]][target.file.localPath] = target.file.byteCount
+        filesOfEarlierLaunches[target.voice.id]?.remove(target.file.localPath)
     }
 
     public func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
@@ -211,6 +239,10 @@ public final class NeuralVoiceDownloader: NSObject, URLSessionDownloadDelegate, 
             saveResumeData(resumeData, for: target.file, of: target.voice)
         }
         guard !pausedVoices.contains(target.voice.id), nsError.code != NSURLErrorCancelled else { return }
+        if let reason = Self.storageFailure(nsError) {
+            reportFailure(reason, of: target.voice.id)
+            return
+        }
         let retryKey = target.voice.id + "/" + target.file.localPath
         let retries = retryCounts[retryKey, default: 0]
         if retries < Self.automaticRetryLimit {
@@ -240,6 +272,20 @@ public final class NeuralVoiceDownloader: NSObject, URLSessionDownloadDelegate, 
 
     // MARK: Helpers
 
+    /// Why this device could not keep what it downloaded, in words for the person, or nil when the connection failed: that
+    /// may pass by itself and is tried again, a full disk is not.
+    private static func storageFailure(_ error: NSError) -> String? {
+        let isDiskFull = [error, error.userInfo[NSUnderlyingErrorKey] as? NSError].compactMap { cause in cause }.contains { cause in
+            (cause.domain == NSPOSIXErrorDomain && cause.code == Int(ENOSPC))
+                || (cause.domain == NSCocoaErrorDomain && cause.code == CocoaError.Code.fileWriteOutOfSpace.rawValue)
+        }
+        if isDiskFull { return "There is not enough free space for this voice. Free some space, then try again." }
+        let fileErrorCodes = [NSURLErrorCannotCreateFile, NSURLErrorCannotOpenFile, NSURLErrorCannotCloseFile, NSURLErrorCannotWriteToFile,
+                              NSURLErrorCannotRemoveFile, NSURLErrorCannotMoveFile]
+        guard error.domain == NSURLErrorDomain, fileErrorCodes.contains(error.code) else { return nil }
+        return "The voice could not be saved. Check that there is enough free space, then try again."
+    }
+
     private static func taskDescription(voice: NeuralVoiceDescription, file: NeuralVoiceFile) -> String {
         voice.id + "\n" + file.localPath
     }
@@ -268,6 +314,7 @@ public final class NeuralVoiceDownloader: NSObject, URLSessionDownloadDelegate, 
     }
 
     private func saveResumeData(_ resumeData: Data, for file: NeuralVoiceFile, of voice: NeuralVoiceDescription) {
+        guard !removedVoices.contains(voice.id) else { return }
         let destination = resumeDataFile(for: file, of: voice)
         try? FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? resumeData.write(to: destination, options: .atomic)
@@ -277,6 +324,13 @@ public final class NeuralVoiceDownloader: NSObject, URLSessionDownloadDelegate, 
         guard let voice = manifest.voice(identifier: voiceIdentifier) else { return nil }
         let received = voice.files.reduce(Int64(0)) { sum, file in sum + min(file.byteCount, receivedBytes[voiceIdentifier]?[file.localPath] ?? 0) }
         return (received, voice.byteCount)
+    }
+
+    /// Drops a file that is not the published one, and says so.
+    private func discard(_ stagedFile: URL, _ file: NeuralVoiceFile, of voice: NeuralVoiceDescription) {
+        try? FileManager.default.removeItem(at: stagedFile) // Best effort: one that stays fails its checksum again before it is used.
+        receivedBytes[voice.id]?[file.localPath] = 0
+        reportFailure("\(file.path) did not match its published checksum, so it was discarded. Download again.", of: voice.id)
     }
 
     private func reportProgress(of voiceIdentifier: String) {
@@ -317,6 +371,12 @@ public final class NeuralVoiceDownloader: NSObject, URLSessionDownloadDelegate, 
             return
         }
         report(voice.id, .verifying)
+        for file in voice.files where filesOfEarlierLaunches[voice.id]?.remove(file.localPath) != nil {
+            let stagedFile = staging.appendingPathComponent(file.localPath)
+            guard !NeuralVoiceInstallation.verify(stagedFile, against: file) else { continue }
+            discard(stagedFile, file, of: voice)
+            return
+        }
         do {
             try installation.finishInstalling(voice)
             receivedBytes[voice.id] = nil

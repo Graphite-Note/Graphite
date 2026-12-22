@@ -142,14 +142,16 @@ struct FlattenedFileTree {
     /// A view reading them in its body would run for every folder tapped.
     func follow(rootEntries: @escaping @MainActor () -> [VaultEntry], expandedFolders: @escaping @MainActor () -> Set<VaultPath>) async {
         while !Task.isCancelled {
-            await withCheckedContinuation { (changed: CheckedContinuation<Void, Never>) in
-                let (listedEntries, openFolders) = withObservationTracking {
-                    (rootEntries(), expandedFolders())
-                } onChange: {
-                    changed.resume()
-                }
-                apply(rootEntries: listedEntries, expandedFolders: openFolders)
+            // A stream's wait ends with the task: one that ended only with a change held a closed window's workspace,
+            // whose lists never change again, and all it had open.
+            let (nextChange, changed) = AsyncStream.makeStream(of: Void.self)
+            let (listedEntries, openFolders) = withObservationTracking {
+                (rootEntries(), expandedFolders())
+            } onChange: {
+                changed.finish()
             }
+            apply(rootEntries: listedEntries, expandedFolders: openFolders)
+            for await _ in nextChange {}
         }
     }
 

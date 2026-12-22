@@ -28,6 +28,8 @@ struct NoteLinksInspector: View {
     @AppStorage(NoteLinksInspector.panelSettingKey) private var selectedPanel: InspectorPanel = .outline
     @State private var outgoing: [OutgoingLink] = []
     @State private var linkedMentions: [MentionGroup] = []
+    /// How many notes link here, those past the limit of `linkedMentions` included.
+    @State private var linkingNoteCount = 0
     @State private var unlinkedMentions: [MentionGroup] = []
     /// Whether there are more notes that mention this one than are listed.
     @State private var unlinkedMentionsAreCut = false
@@ -163,7 +165,7 @@ struct NoteLinksInspector: View {
         .onAppear { selectAvailablePanel() }
         // Settings can turn off the shown panel's plugin while the sidebar stays open.
         .onChange(of: availablePanels) { selectAvailablePanel() }
-        .task(id: session.text) { await readNoteParts() }
+        .task(id: NoteTextSource(path: session.path, text: session.text)) { await readNoteParts() }
         // Mentions are in other notes: they change when the index takes in new contents of
         // another note, or this note's name or aliases change, not as this note is typed.
         .task(id: "\(selectedPanel)-\(workspace.indexChangeLog.newestVersionAffectingBacklinks(of: session.path))-\(session.path.rawValue)") {
@@ -178,7 +180,7 @@ struct NoteLinksInspector: View {
         // its own are read.
         .onChange(of: session.path) {
             outline = []; outgoing = []; tags = []; footnotes = []; collapsedOutlineHeadings = []
-            linkedMentions = []; unlinkedMentions = []; unlinkedMentionsAreCut = false
+            linkedMentions = []; linkingNoteCount = 0; unlinkedMentions = []; unlinkedMentionsAreCut = false
         }
     }
 
@@ -209,9 +211,10 @@ struct NoteLinksInspector: View {
         let path = session.path
         let names = await WorkspaceModel.mentionNames(of: path, text: session.text)
         guard !Task.isCancelled else { return }
-        let groups = await workspace.linkedMentions(of: path, names: names)
+        let result = await workspace.linkedMentions(of: path, names: names)
         guard !Task.isCancelled, session.path == path else { return }
-        linkedMentions = groups
+        linkedMentions = result.groups
+        linkingNoteCount = result.linkingNoteCount
         linkedMentionsReadPath = path
     }
 
@@ -313,6 +316,10 @@ struct NoteLinksInspector: View {
                 mentionsStandIn(MentionsStandIn(isEmpty: linkedMentions.isEmpty, readPath: linkedMentionsReadPath, shownPath: session.path),
                                 none: "No other notes link here")
                 ForEach(linkedMentions) { group in mentionGroup(group, linksMentions: false) }
+                if linkingNoteCount > linkedMentions.count {
+                    Text("Showing \(linkedMentions.count.formatted()) of the \(linkingNoteCount.formatted()) notes that link here.")
+                        .foregroundStyle(.secondary).interfaceFont(.caption)
+                }
             }
             Section {
                 DisclosureGroup(isExpanded: $showsUnlinkedMentions) {

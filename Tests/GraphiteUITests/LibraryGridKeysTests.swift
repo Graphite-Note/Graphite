@@ -10,6 +10,7 @@
  * Date: 09/12/2026
  */
 
+import SwiftUI
 import XCTest
 import GraphiteCore
 @testable import GraphiteUI
@@ -78,5 +79,38 @@ final class LibraryGridKeysTests: XCTestCase {
         XCTAssertNil(selection.focusPath)
         selection.move(.right, extending: false, among: Array(shown[0...1]), columnCount: 3)
         XCTAssertEqual(selection.chosenPaths, [shown[0]], "A moved or deleted tile leaves the keys to start over.")
+    }
+
+    func testReturnRenamesTheOneChosenTileNotTheOneJustTakenOutOfTheChoice() throws {
+        let shown = try paths("A.md", "B.md", "C.md")
+        var selection = LibrarySelection()
+        XCTAssertNil(selection.onlyChosenPath(in: shown))
+        selection.apply(.replace, to: shown[0], among: shown)
+        selection.apply(.toggle, to: shown[1], among: shown)
+        XCTAssertNil(selection.onlyChosenPath(in: shown), "Two tiles are not renamed at once.")
+        selection.apply(.toggle, to: shown[1], among: shown)
+
+        XCTAssertEqual(selection.focusPath, shown[1], "The keys go on from the tile clicked last.")
+        XCTAssertEqual(selection.onlyChosenPath(in: shown), shown[0])
+        XCTAssertNil(selection.onlyChosenPath(in: Array(shown[1...2])), "A tile not listed has no name to edit.")
+    }
+
+    /// HUNT-630: with Caps Lock on, Return did not rename and letters found nothing; nor did the number pad's digits.
+    func testCapsLockAndTheNumberPadAreNoModifierKeysHeldDown() {
+        XCTAssertTrue(EventModifiers.capsLock.heldModifierKeys.isEmpty)
+        XCTAssertTrue(EventModifiers.numericPad.heldModifierKeys.isEmpty)
+        XCTAssertEqual(EventModifiers([.capsLock, .shift, .command]).heldModifierKeys, [.shift, .command])
+    }
+
+    @MainActor func testARenameEndsWithItsTileSoTheKeysWorkInTheNextFolder() throws {
+        let naming = LibraryTileNaming()
+        let lecture = try VaultPath("Course/Lecture.md"), exercises = try VaultPath("Course/Exercises.md")
+        naming.renamingPath = lecture
+        naming.keepListed([exercises, lecture])
+        XCTAssertEqual(naming.renamingPath, lecture, "A new listing with the file leaves its name being edited.")
+
+        naming.keepListed([])
+
+        XCTAssertNil(naming.renamingPath, "The folder was left: no field is open any more.")
     }
 }

@@ -21,10 +21,11 @@ extension Formatter.InlineNode {
       return children.renderPlainText()
     case .strikethrough(let children):
       return children.renderPlainText()
-    case .link(_, let children):
+    case .link(_, let children), .noteLink(_, let children):
       return children.renderPlainText()
     case .lineBreak:
-      return " "
+      // Graphite patch: a line break of the text is one in the copy too; it was a space.
+      return "\n"
     case .attachment(let attachment):
       return attachment.description
     }

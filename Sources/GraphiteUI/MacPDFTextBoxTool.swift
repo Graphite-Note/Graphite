@@ -60,7 +60,6 @@ final class MacPDFTextBoxTool: NSObject {
         center.addObserver(self, selector: #selector(historyWillStep), name: .NSUndoManagerWillUndoChange, object: session.undoManager)
         center.addObserver(self, selector: #selector(historyWillStep), name: .NSUndoManagerWillRedoChange, object: session.undoManager)
         session.registerTextBoxChangeObserver(for: self) { [weak self] in self?.textBoxesDidChange() }
-        session.applyTextBoxFormat = { [weak self] change in self?.applyFormat(change) }
     }
 
     /// Ends typing and what the tool observes; called when the PDF view is taken down.
@@ -68,15 +67,15 @@ final class MacPDFTextBoxTool: NSObject {
         toolWasPutDown()
         NotificationCenter.default.removeObserver(self)
         session.unregisterTextBoxChangeObserver(for: self)
-        session.applyTextBoxFormat = nil
+        session.endFormattingTextBoxes(with: self)
     }
 
     /// Another tool was chosen: typing ends and no box stays selected.
     func toolWasPutDown() {
         endEditing()
         drag = nil
-        session.textBoxActivity = .idle
-        showFormat(nil)
+        // A box selected or typed in on the other side of the split stays so.
+        if session.formatsTextBoxes(with: self) { deselect() }
         surface?.needsDisplay = true
     }
 
@@ -148,8 +147,9 @@ final class MacPDFTextBoxTool: NSObject {
     /// Delete removes the selected box, Return types in it, Escape lets it go, ⌘D duplicates
     /// it and the arrow keys move it, a point at a time or ten with Shift.
     func handleKeyDown(_ event: NSEvent) -> Bool {
-        guard editor == nil, session.textBoxActivity.selection != nil, let key = event.charactersIgnoringModifiers?.unicodeScalars.first else { return false }
-        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        guard editor == nil, session.textBoxActivity.selection != nil,
+              let key = event.charactersIgnoringModifiers?.lowercased().unicodeScalars.first else { return false }
+        let modifiers = event.heldModifierKeys
         switch Int(key.value) {
         case NSBackspaceCharacter, NSDeleteCharacter, NSDeleteFunctionKey:
             perform { try session.deleteSelectedTextBox() }
@@ -244,7 +244,12 @@ final class MacPDFTextBoxTool: NSObject {
         return (CGPoint(x: middle.x - along.dx, y: middle.y - along.dy), CGPoint(x: middle.x + along.dx, y: middle.y + along.dy))
     }
 
+    private func takeFormatting() {
+        session.formatTextBoxes(with: self) { [weak self] change in self?.applyFormat(change) }
+    }
+
     private func select(_ box: PDFTextBox, on page: PDFPage) {
+        takeFormatting()
         session.textBoxActivity = .selected(PDFTextBoxSelection(boxName: box.name, page: session.historyPage(for: page)))
         showFormat(PDFTextBoxDefaults(box: box))
     }
@@ -284,6 +289,7 @@ final class MacPDFTextBoxTool: NSObject {
         let step = PDFTextBoxEditStep(before: isNew ? nil : box, page: historyPage)
         let editor = MacPDFTextBoxEditor(session: session, pdfView: pdfView, box: named, step: step, typingLooks: typingLooks, owner: self)
         self.editor = editor
+        takeFormatting()
         session.textBoxActivity = .editing(PDFTextBoxSelection(boxName: named.name, page: historyPage))
         editor.begin(caretAt: viewPoint)
         editedBoxDidChange()

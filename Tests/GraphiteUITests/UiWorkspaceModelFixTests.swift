@@ -202,6 +202,25 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         XCTAssertNotNil(workspace.drawingEditorRequest)
     }
 
+    /// HUNT-615: A vault made in Graphite is found by its name inside the folder chosen for it, so a new name
+    /// given in the Finder used to leave it unfindable, and opening it again made it a different vault.
+    func testAVaultMadeInGraphiteStaysTheSameVaultWhenItsFolderIsRenamed() async throws {
+        let parentFolder = try makeVault()
+        let workspace = try await openedWorkspace(try makeVault())
+        try await workspace.createVault(named: "Fresh", in: .pickedFolder(parentFolder))
+        let vaultIdentifier = try XCTUnwrap(workspace.currentVaultIdentifier)
+        let renamedFolder = parentFolder.appendingPathComponent("Renamed", isDirectory: true)
+        try FileManager.default.moveItem(at: parentFolder.appendingPathComponent("Fresh", isDirectory: true), to: renamedFolder)
+
+        await workspace.vaultFolderDidMove(to: renamedFolder)
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(workspace.currentVaultIdentifier, vaultIdentifier)
+        XCTAssertEqual(workspace.folderAccess?.root.lastPathComponent, "Renamed")
+        let knownVault = try XCTUnwrap(workspace.vaultLibrary.list.vaults.first { knownVault in knownVault.id == vaultIdentifier })
+        XCTAssertEqual(knownVault.location.relativePath, "Renamed", "The next launch finds the vault under its new name.")
+    }
+
     /// BUG-ARCH-04: Text typed while the vault being left unloads its plugins, whose last save then fails,
     /// is never let go with its session: the switch is refused and the text stays open.
     func testFailedLastSaveOfAVaultSwitchKeepsTheVaultAndTheTypedText() async throws {

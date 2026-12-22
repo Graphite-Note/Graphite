@@ -48,4 +48,12 @@ final class PropertyLinkedTextTests: XCTestCase {
         XCTAssertEqual(addresses.map { address in PropertyLinkOpening.linkIndex(of: address) }, [0, 1])
         XCTAssertNil(PropertyLinkOpening.linkIndex(of: try XCTUnwrap(URL(string: "https://b.example"))), "A web address is not one of the drawn links.")
     }
+
+    /// HUNT-574: `[[A]], [[B]]` starts and ends with link brackets, and was drawn as one link to a note `A]], [[B`.
+    @MainActor
+    func testTwoLinksInOneValueAreNotTakenForOne() {
+        XCTAssertNil(PropertyItems.linkTarget(in: "[[Anna]], [[Ben]]"))
+        XCTAssertEqual(PropertyTextLinks("[[Anna]], [[Ben]]").links.map(\.label), ["Anna", "Ben"])
+        XCTAssertEqual(PropertyItems.linkTarget(in: "[[Anna|A]]"), "Anna")
+    }
 }

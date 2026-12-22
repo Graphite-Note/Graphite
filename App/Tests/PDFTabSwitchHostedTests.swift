@@ -137,6 +137,15 @@ final class PDFTabSwitchHostedTests: XCTestCase {
         XCTAssertTrue(workspace.pdfSession === session, "The file is not read again")
         XCTAssertTrue(session.pdfView === pdfView, "The same view")
         XCTAssertEqual(pdfView.scaleFactor, zoom, accuracy: 0.0001, "The zoom it was left at")
+
+        // HUNT-569: a link to one of its pages shows that page, not where the view was left.
+        await workspace.open(try VaultPath("Q8.pdf"))
+        try await waitUntil("Q8 shows in the tab again") { workspace.pdfSession?.location.lastPathComponent == "Q8.pdf" && pdfView.window == nil }
+        await workspace.open(try VaultPath("Q7.pdf"), pdfPageIndex: 3)
+        try await waitUntil("Q7 shows the page asked for") {
+            session.pdfView === pdfView && pdfView.window === window && pdfView.currentPage === session.document.page(at: 3)
+        }
+        XCTAssertEqual(workspace.activeDocument.pdfPageIndex, 3)
     }
 
     /// The PDF's tab closed: its view is not kept and its canvases are let go. Closing the tab let go of the PDFs no tab

@@ -25,6 +25,37 @@ final class CommunityPluginHostTypingTests: XCTestCase {
         await testBed.tearDown()
     }
 
+    private static let stampingPluginSource = """
+    'use strict';
+    const { Plugin } = require('obsidian');
+    module.exports = class StampingPlugin extends Plugin {
+        onload() {
+            this.addCommand({ id: 'stamp', name: 'Stamp', callback: async () => {
+                const file = this.app.workspace.getActiveFile();
+                await this.app.fileManager.processFrontMatter(file, (properties) => { properties.status = 'done'; });
+            } });
+        }
+    };
+    """
+
+    /// A command that writes the note's file, run right after typing, left the typed text in conflict with it (HUNT-606).
+    func testACommandThatWritesTheNotesFileTakesInWhatWasJustTyped() async throws {
+        let workspace = try await testBed.workspaceWithRunningPlugins([("stamper", Self.stampingPluginSource)])
+        let notePath = try VaultPath("Note.md")
+        await workspace.open(notePath)
+        let session = try XCTUnwrap(workspace.openMarkdownSession(at: notePath))
+        session.text = "Note.\nTyped just now.\n"
+
+        try await testBed.runCommand("stamp", of: "stamper", in: workspace)
+
+        let file = try XCTUnwrap(workspace.folderAccess).root.appendingPathComponent("Note.md")
+        try await waitUntil("the file has the property and the typed line") {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            return text.contains("status: done") && text.contains("Typed just now.")
+        }
+        XCTAssertFalse(session.hasExternalConflict)
+    }
+
     /// Suggests the first line of the note followed by "!". The answer for the line "one" waits
     /// until the test releases it, and every question and answer is recorded in order.
     private static let suggestingPluginSource = """

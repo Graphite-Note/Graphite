@@ -112,6 +112,28 @@ final class UiReadingViewTests: XCTestCase {
         XCTAssertEqual(resolvedPaths, ["Other.md", "Sub/Embedded.md", "Sub/Embedded.md", "Sub/C# notes.md"])
     }
 
+    /// The embedded note's `[^1]` stayed as written and its definition stood in it as a paragraph.
+    func testAnEmbeddedNotesFootnotesAreListedUnderItAndLinkedApartFromTheNotesOwn() async throws {
+        try write("## Results\nMeasured twice[^1].\n\n## Notes\n[^1]: In the lab.\n", to: "Study.md")
+        for embed in ["![[Study]]", "![[Study#Results]]"] {
+            let build = try await build("Own claim[^1].\n\n\(embed)\n\n[^1]: Own source.\n", note: "Essay.md")
+            let embedded = try XCTUnwrap(build.blocks.compactMap { block -> [RenderedBlock]? in
+                if case .transclusion(_, _, _, let body) = block { body } else { nil }
+            }.first, embed)
+            guard case .footnotes(_, let notes)? = embedded.last else { return XCTFail("\(embed) lists the footnotes it refers to") }
+            XCTAssertEqual(notes.map(\.number), [1], embed)
+            XCTAssertEqual(notes.map { footnote in footnote.text.trimmingCharacters(in: .whitespaces) }, ["In the lab."], embed)
+            XCTAssertFalse(markdownTexts(embedded).joined().contains("[^1]"), embed)
+            guard case .footnotes(_, let ownNotes)? = build.blocks.last else { return XCTFail("The note's own footnotes") }
+            XCTAssertEqual(ownNotes.map { footnote in footnote.text.trimmingCharacters(in: .whitespaces) }, ["Own source."], embed)
+            // Each reference goes to the footnote of its own note.
+            let referencingText = try XCTUnwrap(markdownTexts(embedded).first { text in text.contains("Measured twice") }, embed)
+            let location = try XCTUnwrap(links(in: referencingText).first, embed).location
+            XCTAssertEqual(follow(location).scrolled, notes.map { footnote in RenderedFootnote.anchor(for: footnote.linkNumber) }, embed)
+            XCTAssertNotEqual(notes.map(\.linkNumber), ownNotes.map(\.linkNumber), embed)
+        }
+    }
+
     func testDestinationIsFoundAfterTheLabelAndBeforeTheTitle() async throws {
         let build = try await build("[Plan.md](Plan.md \"Plan.md\") and [see (Plan.md)](<Plan.md>)\n", note: "Folder/Note.md")
         let renderedLinks = try links(in: markdownTexts(build.blocks).joined(separator: "\n"))
@@ -150,6 +172,30 @@ final class UiReadingViewTests: XCTestCase {
         let renderedLinks = try links(in: markdownTexts(build.blocks).joined())
         XCTAssertEqual(renderedLinks.map(\.text), ["Notes\\"])
         XCTAssertEqual(renderedLinks.first.flatMap { link in GraphiteOpenLink.target(of: link.location)?.target }, "Notes\\")
+    }
+
+    /// `[[__init__ notes]]` was a bold "init" without its underscores.
+    func testAWikilinkShowsItsNameAndAliasAsWritten() async throws {
+        let source = "[[__init__ notes]] and [[Plan|a *b* ~~d~~ ==e== R&D x < y]] and [[IMG_3599_b]]\n"
+        let build = try await build(source, note: "Note.md")
+        let expectedLabels = ["__init__ notes", "a *b* ~~d~~ ==e== R&D x < y", "IMG_3599_b"]
+        XCTAssertEqual(try links(in: markdownTexts(build.blocks).joined()).map(\.text), expectedLabels)
+        XCTAssertEqual(try links(in: LivePreviewText.prepared(source, colorsEnabled: false, paletteHexByName: [:])).map(\.text), expectedLabels, "In a drawn block")
+    }
+
+    /// The Markdown parser drops the styles inside a link's text.
+    func testAMarkdownLinksTextKeepsItsStyles() async throws {
+        let build = try await build("See [**Bold** and *it*, ~~old~~ `sort(*)` text](https://example.com/a_b_c) and `[a *b*](c)`\n", note: "Note.md")
+        let attributed = try ObsidianMarkdownParser(baseURL: vault, textSize: 17).attributedString(for: markdownTexts(build.blocks).joined())
+        func text(with intent: InlinePresentationIntent) -> [String] {
+            attributed.runs.filter { run in run.link != nil && run.inlinePresentationIntent?.contains(intent) == true }
+                .map { run in String(attributed[run.range].characters) }
+        }
+        XCTAssertEqual(text(with: .stronglyEmphasized), ["Bold"])
+        XCTAssertEqual(text(with: .emphasized), ["it"])
+        XCTAssertEqual(text(with: .strikethrough), ["old"])
+        XCTAssertEqual(text(with: .code), ["sort(*)"])
+        XCTAssertEqual(String(attributed.characters), "See Bold and it, old sort(*) text and [a *b*](c)")
     }
 
     func testImageNameWithAnUnbalancedParenthesisKeepsItsWholeLocation() async throws {
@@ -218,6 +264,41 @@ final class UiReadingViewTests: XCTestCase {
         let checkboxRuns = attributed.runs.filter { run in run[AttributeScopes.TextualAttributes.AttachmentAttribute.self] != nil }
         XCTAssertEqual(checkboxRuns.count, 3)
         XCTAssertTrue(checkboxRuns.allSatisfy { run in run.strikethroughStyle == nil })
+    }
+
+    // MARK: Tags
+
+    /// A tag's colour is part of the parsed text, which was kept when the accent changed.
+    func testATagOnScreenFollowsTheAccent() async throws {
+        func text(accent: Color) -> AnyView {
+            AnyView(ObsidianMarkdownText(markdown: "#exam #lecture", root: vault, textSize: 40, navigate: { _, _ in }, scrollToHeading: { _ in })
+                .environment(\.accent, accent).environment(\.colorScheme, .light).frame(width: 400, height: 100))
+        }
+        let hosting = NSHostingView(rootView: text(accent: Color(red: 1, green: 0, blue: 0)))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 100), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = hosting
+        window.showInvisibly()
+        defer { window.contentView = nil; window.orderOut(nil) }
+        /// How many pixels of the tags are clearly red, and how many clearly blue.
+        func drawnColors() -> (red: Int, blue: Int) {
+            hosting.layoutSubtreeIfNeeded()
+            guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return (0, 0) }
+            hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+            var counts = (red: 0, blue: 0)
+            for row in 0..<bitmap.pixelsHigh {
+                for column in 0..<bitmap.pixelsWide {
+                    guard let color = bitmap.colorAt(x: column, y: row)?.usingColorSpace(.deviceRGB), color.alphaComponent > 0.5 else { continue }
+                    if color.redComponent > color.blueComponent + 0.4 { counts.red += 1 }
+                    if color.blueComponent > color.redComponent + 0.4 { counts.blue += 1 }
+                }
+            }
+            return counts
+        }
+        try await waitUntil("red tags") { drawnColors().red > 50 }
+        hosting.rootView = text(accent: Color(red: 0, green: 0, blue: 1))
+        try await waitUntil("blue tags") { drawnColors().blue > 50 }
+        XCTAssertEqual(drawnColors().red, 0)
     }
 
     // MARK: Private-use characters (F538)

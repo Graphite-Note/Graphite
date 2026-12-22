@@ -403,15 +403,28 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             // Each request remembers the text revision it was made at: the content saves
             // asynchronously while the note may change, and the items of one paste or drop
             // all ask for the same place.
-            textView.insertAttachment = { [weak self] data, stem, fileExtension, range in
-                guard let self, let insertAttachment = self.actions.insertAttachment else { return }
-                self.pendingInsertionRequests.remember(InsertionRequest(range: range, revision: self.textState.history.revision))
-                insertAttachment(data, stem, fileExtension, range)
+            textView.insertAttachment = { [weak self, weak textView] data, stem, fileExtension, range in
+                guard let self, let textView, let insertAttachment = self.actions.insertAttachment else { return }
+                let request = self.rememberInsertionRequest(at: range, in: textView)
+                insertAttachment(data, stem, fileExtension, request.range)
             }
-            textView.insertLinkToVaultFile = { [weak self] path, range in
-                guard let self, let insertLinkToVaultFile = self.actions.insertLinkToVaultFile else { return }
-                self.pendingInsertionRequests.remember(InsertionRequest(range: range, revision: self.textState.history.revision))
-                insertLinkToVaultFile(path, range)
+            textView.followPlace = { [weak self, weak textView] range in
+                let revision = self?.textState.history.revision ?? 0
+                return { [weak self, weak textView] in
+                    guard let self, let textView else { return range }
+                    // Too many edits to follow, or the note's text replaced: the cursor is the best place left.
+                    return self.textState.history.insertionTarget(range, requestedAt: revision)
+                        ?? NSRange(location: textView.selectedRange().location, length: 0)
+                }
+            }
+            textView.placeBesideDrawnBlock = { [weak self, weak textView] characterIndex in
+                guard let self, let textView else { return nil }
+                return self.placeBesideDrawnBlock(at: characterIndex, in: textView)
+            }
+            textView.insertLinkToVaultFile = { [weak self, weak textView] path, range in
+                guard let self, let textView, let insertLinkToVaultFile = self.actions.insertLinkToVaultFile else { return }
+                let request = self.rememberInsertionRequest(at: range, in: textView)
+                insertLinkToVaultFile(path, request.range)
             }
             textView.reportUnreadableItem = { [weak self] in self?.session.errorMessage = NativeMarkdownEditor.unreadableItemMessage }
             textView.currentVaultRoot = session.vaultRoot
@@ -642,6 +655,13 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             return true
         }
 
+        /// Remembers where a paste or drop asks its content to go, and answers with the request as it was remembered.
+        private func rememberInsertionRequest(at range: NSRange, in textView: NSTextView) -> InsertionRequest {
+            let request = InsertionRequest(range: range, revision: textState.history.revision).belowProperties(of: currentSource(of: textView))
+            pendingInsertionRequests.remember(request)
+            return request
+        }
+
         /// Applies every insertion waiting in the session, in order, and tells whether there
         /// was any. Several can be queued between updates, such as images dropped together;
         /// each apply removes its insertion from the queue.
@@ -675,9 +695,12 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             // note scrolled without a click is still at its start, and restyling the whole note
             // re-estimates TextKit's layout. The line at the top stays there, as on the iPad.
             let topLineBeforeInsertion = topLine(of: textView)
-            // insertText leaves the cursor after the inserted text, where the iPad leaves it.
+            // insertText leaves the cursor after the inserted text, where the iPad leaves it. AppKit takes it for typing,
+            // which it would join with the typing before and after it into one step of Undo.
             textView.setSelectedRange(replacedRange)
+            textView.breakUndoCoalescing()
             textView.insertText(insertionText, replacementRange: replacedRange)
+            textView.breakUndoCoalescing()
             let insertedRange = NSRange(location: safeLocation, length: (insertionText as NSString).length)
             if let pendingRequest {
                 pendingInsertionRequests.placeRemainingItems(of: pendingRequest, after: NSMaxRange(insertedRange), at: textState.history.revision)

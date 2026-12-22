@@ -20,6 +20,7 @@ extension CommunityPluginHost {
         if let pluginIdentifier = command.pluginIdentifier { await startForFirstUse(of: [pluginIdentifier]) }
         guard isRuntimeRunning else { return }
         await waitForQueuedInsertions()
+        await saveFocusedNote()
         do {
             let answer = try await send(["operation": "command.run", "commandIdentifier": command.id, "activeDocument": activeDocumentDescription(includingEditor: true)])
             switch answer["outcome"] as? String {
@@ -38,6 +39,7 @@ extension CommunityPluginHost {
         await startForFirstUse(of: [ribbonAction.pluginIdentifier])
         guard isRuntimeRunning, let ribbonAction = loadedContributions.ownRibbonAction(for: ribbonAction) else { return }
         await waitForQueuedInsertions()
+        await saveFocusedNote()
         _ = try? await send(["operation": "workspace.activeDocument", "activeDocument": activeDocumentDescription(includingEditor: true)])
         _ = try? await send(["operation": "ribbon.run", "ribbonIdentifier": ribbonAction.id])
     }
@@ -51,6 +53,13 @@ extension CommunityPluginHost {
         await startForFirstUse(of: [pluginIdentifier])
         guard isRuntimeRunning, let answer = try? await send(["operation": "settings.show", "pluginIdentifier": pluginIdentifier]) else { return false }
         return answer["hasSettingTab"] as? Bool == true
+    }
+
+    /// Writes what was just typed in the focused note before a plugin acts on it: a plugin that changes the note's file
+    /// (its properties, a line at its end) reads that text too, and the change is no conflict with it.
+    func saveFocusedNote() async {
+        guard let session = workspace?.markdownSession, session.hasUnsavedChanges else { return }
+        try? await session.save() // Refused: the note itself says why, and its text stays in it.
     }
 
     /// Waits a moment for insertions the note's editor has not applied yet (a paste, a

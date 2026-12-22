@@ -72,4 +72,12 @@ final class NoteLinksInspectorPartsTests: XCTestCase {
         XCTAssertFalse(NoteLinksInspector.waitsForTyping(readPath: try VaultPath("Courses/Lecture 1.md"), shownPath: shown))
         XCTAssertFalse(NoteLinksInspector.waitsForTyping(readPath: nil, shownPath: shown))
     }
+
+    /// The parts are cleared when the note's path changes, so they are read again for it even when the text is the same:
+    /// after a rename, and at a switch between a note and its copy, the panels stayed empty until something was typed.
+    func testThePartsAreReadAgainForARenamedNoteOrACopyWithTheSameText() throws {
+        let source = NoteTextSource(path: try VaultPath("Lecture.md"), text: note)
+        XCTAssertNotEqual(source, NoteTextSource(path: try VaultPath("Lecture 1.md"), text: note))
+        XCTAssertEqual(source, NoteTextSource(path: try VaultPath("Lecture.md"), text: note))
+    }
 }

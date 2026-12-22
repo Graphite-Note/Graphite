@@ -111,6 +111,13 @@ struct LibrarySelection: Equatable {
         orderedPaths.filter(chosenPaths.contains)
     }
 
+    /// The one chosen tile, which Return renames; nil with none or several chosen, or when it is not listed. The tile the
+    /// keys move from (`focusPath`) can be another: a ⌘-click that takes a tile out of the choice leaves the keys there.
+    func onlyChosenPath(in orderedPaths: [VaultPath]) -> VaultPath? {
+        guard chosenPaths.count == 1, let chosenPath = chosenPaths.first, orderedPaths.contains(chosenPath) else { return nil }
+        return chosenPath
+    }
+
     /// Whether every listed tile is chosen: the Select All button then offers to clear the choice.
     /// The choice only holds listed tiles (`keepListed`), so counting is enough.
     func hasChosenAll(listedCount: Int) -> Bool {

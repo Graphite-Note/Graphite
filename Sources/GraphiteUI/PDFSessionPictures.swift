@@ -112,7 +112,9 @@ extension PDFSession {
             try session.apply(.movePicture(reference, to: targetBounds))
         }
         try move(in: self, from: previousBounds, to: bounds)
-        registerStep(named: "Move Image") { session in
+        // Converted from the view, a move's size can differ by a rounding.
+        let isResized = abs(bounds.width - previousBounds.width) > 0.01 || abs(bounds.height - previousBounds.height) > 0.01
+        registerStep(named: isResized ? "Resize Image" : "Move Image") { session in
             try move(in: session, from: bounds, to: previousBounds)
         } redo: { session in
             try move(in: session, from: previousBounds, to: bounds)

@@ -87,6 +87,12 @@ struct LibraryGridKeyboardInputs {
     let open: (VaultEntry) -> Void
 }
 
+extension EventModifiers {
+    /// The modifier keys held down. A key press also tells that Caps Lock is on and that the key is one of the number pad:
+    /// neither makes Return or a typed letter another key.
+    var heldModifierKeys: EventModifiers { intersection([.command, .option, .control, .shift]) }
+}
+
 /// The library's grid with the keyboard, as the Finder's icon view. The grid takes the keyboard when the library shows, when
 /// a tile is clicked and when another folder shows, so the keys work as soon as the Finder's would. While it has the
 /// keyboard it hands its highlight to the File menu (`LibraryActions.showKeyboardSelection`), and the library renames in
@@ -144,8 +150,8 @@ struct LibraryGridKeyboard: ViewModifier {
         case .rightArrow: move(.right, extending: shift)
         case .upArrow: move(.up, extending: shift)
         case .downArrow: move(.down, extending: shift)
-        case .return where press.modifiers.isEmpty:
-            if selection.chosenCount == 1, let path = selection.focusPath { inputs.naming.renamingPath = path }
+        case .return where press.modifiers.heldModifierKeys.isEmpty:
+            if let path = selection.onlyChosenPath(in: orderedPaths) { inputs.naming.renamingPath = path }
         case .escape: if selection.isSelecting { selection.end() } else { selection.deselectAll() }
         default: return .ignored
         }
@@ -171,7 +177,7 @@ struct LibraryGridKeyboard: ViewModifier {
 
     /// Letters, digits and spaces with no modifier but ⇧ find a name; everything else is left to the menus.
     private func findByName(_ press: KeyPress) -> KeyPress.Result {
-        guard inputs.naming.renamingPath == nil, press.modifiers.subtracting(.shift).isEmpty, !press.characters.isEmpty,
+        guard inputs.naming.renamingPath == nil, press.modifiers.heldModifierKeys.subtracting(.shift).isEmpty, !press.characters.isEmpty,
               press.characters.unicodeScalars.allSatisfy({ scalar in
                   CharacterSet.alphanumerics.contains(scalar) || CharacterSet.punctuationCharacters.contains(scalar) || scalar == " "
               })

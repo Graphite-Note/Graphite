@@ -134,6 +134,26 @@ final class UnsavedDocumentDraftTests: XCTestCase {
         XCTAssertEqual(draftsAfterUndo, [])
     }
 
+    /// Leaving the window while an autosave runs: the save ends first, and the draft written after it goes too. Left
+    /// there, it came back as text that could not be saved once another device had changed the note.
+    func testADraftWrittenWhileTheSaveEndsIsCleared() async throws {
+        let vault = try makeVault(["Lecture.md": "saved"])
+        let (window, note) = try await window(showing: "Lecture.md", in: vault)
+        let vaultIdentifier = try XCTUnwrap(window.currentVaultIdentifier)
+        let unsavedDrafts = processServices.unsavedDrafts
+        note.text = "typed"
+        // A large draft ahead of it in the queue: the note's own is written only after the save ended.
+        let largeDraft = UnsavedDocumentDraft(path: try VaultPath("Other.md"), contents: Data(count: 64 * 1_048_576), baseRevision: note.revision, date: .now)
+        let keepingLargeDraft = Task { await unsavedDrafts.keep(largeDraft, inVault: vaultIdentifier) }
+        let keepingNote = Task { await note.keepUnsavedTextInDraft() }
+        try await note.save()
+        let isSafe = await keepingNote.value
+        XCTAssertTrue(isSafe)
+        _ = await keepingLargeDraft.value
+        let drafts = await unsavedDrafts.drafts(inVault: vaultIdentifier)
+        XCTAssertEqual(drafts.map(\.path.rawValue), ["Other.md"])
+    }
+
     /// A draft whose text is what the file holds has nothing to bring back and goes.
     func testADraftEqualToTheFileIsRemovedOnReopen() async throws {
         let vault = try makeVault(["Lecture.md": "saved"])
@@ -191,6 +211,30 @@ final class UnsavedDocumentDraftTests: XCTestCase {
         XCTAssertEqual(laterCanvas.file.data, editedBytes)
         XCTAssertTrue(laterCanvas.hasExternalConflict)
         XCTAssertEqual(try text(of: "Board.canvas", in: vault), other, "The newer file is not touched.")
+    }
+
+    /// A save that failed left a draft; the edit was then undone, so there is nothing for the draft to bring back.
+    func testUndoingWhatCouldNotBeSavedClearsTheCanvasDraft() async throws {
+        let original = #"{"nodes":[],"edges":[]}"#
+        let vault = try makeVault(["Folder/Board.canvas": original])
+        let folder = vault.appendingPathComponent("Folder")
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+        let window = try await openWindow(on: vault)
+        await window.open(try VaultPath("Folder/Board.canvas"))
+        let canvas = try XCTUnwrap(window.tabDocuments.values.compactMap(\.canvasSession).first)
+        canvas.isWriting = true
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        XCTAssertNotNil(canvas.addGroup())
+        do { try await canvas.save(); XCTFail("A read-only folder takes no save.") } catch {}
+        let vaultIdentifier = try XCTUnwrap(window.currentVaultIdentifier)
+        let draftsAfterFailure = await processServices.unsavedDrafts.drafts(inVault: vaultIdentifier)
+        XCTAssertEqual(draftsAfterFailure.count, 1)
+
+        canvas.undoAvailability.undo()
+        XCTAssertEqual(canvas.file.data, Data(original.utf8))
+        try await canvas.save()
+        let draftsAfterUndo = await processServices.unsavedDrafts.drafts(inVault: vaultIdentifier)
+        XCTAssertEqual(draftsAfterUndo.map(\.contents), [], "The group would come back the next time the canvas opens.")
     }
 
     // MARK: Files that moved or went

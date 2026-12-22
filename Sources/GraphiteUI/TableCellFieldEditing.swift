@@ -3,7 +3,8 @@
  * ---------------------------------
  * Layer: UI
  * Description: A Live Preview table cell's undo manager, which undoes the note, and on the Mac its own field editor, which takes the
- *              Edit menu's clipboard items and a fourth click to the table.
+ *              Edit menu's clipboard items and a fourth click to the table, and the Format and Insert menus' commands on the
+ *              cell's text.
  *
  * Authors: Bahey Shalash
  * Version: 0.1
@@ -13,6 +14,8 @@
 import Foundation
 #if os(macOS)
 import AppKit
+import GraphiteCore
+import SwiftUI
 #endif
 
 /// A table cell's undo manager: it records no typing, and its undo and redo are the note's
@@ -80,6 +83,97 @@ final class TableCellFieldEditor: NSTextView {
         let clipboardActions: [Selector] = [#selector(copy(_:)), #selector(cut(_:)), #selector(paste(_:))]
         if let action = item.action, clipboardActions.contains(action), tableField?.actions.hasCellSelection() == true { return true }
         return super.validateUserInterfaceItem(item)
+    }
+
+    /// Runs a formatting command on the cell's text, as typing changes it. False for a command for whole lines or
+    /// blocks, which a cell does not hold.
+    @discardableResult
+    func runInCell(_ command: EditorCommand) -> Bool {
+        switch command {
+        case .wrap, .highlightColor, .textColor, .insertWikilink, .insertMarkdownLink, .insertTag, .insertMath: break
+        default: return false
+        }
+        if let edit = MarkdownEditing.edit(for: command, in: string as NSString, selection: selectedRange(), indentUnit: "") { applyInCell(edit) }
+        return true
+    }
+
+    /// Writes the cell's text in a palette colour, or the colour's name when no text is selected, as the note's Color menu does.
+    func insertColorInCell(hex: String, placeholder: String) {
+        let text = string as NSString, selection = selectedRange()
+        if let recolored = HTMLColorSpans.recoloring(in: text, selection: selection, hex: hex) { return applyInCell(recolored) }
+        let replacement = "~={\(hex)}\(selection.length > 0 ? text.substring(with: selection) : placeholder)=~"
+        applyInCell(MarkdownTextEdit(range: selection, replacement: replacement,
+                                     selectionAfter: NSRange(location: selection.location + replacement.utf16.count, length: 0)))
+    }
+
+    /// Selected cells are not typed into, and text being composed is the input method's.
+    private func applyInCell(_ edit: MarkdownTextEdit) {
+        guard !hasMarkedText(), tableField?.actions.hasCellSelection() == false else { return }
+        insertText(edit.replacement, replacementRange: edit.range)
+        setSelectedRange(edit.selectionAfter)
+    }
+}
+
+extension EditorContextMenuActions {
+    /// These actions for the menu bar's and the toolbar's Format and Insert menus, which are open to a table's cell too.
+    /// The note keeps the cursor it had before the cell was edited, often out of sight, and the menus wrote there: while
+    /// one of the note's cells has the keyboard, formatting goes to the cell's text, a command for whole paragraphs does
+    /// nothing, and what cannot go in a cell goes below the table.
+    @MainActor
+    func followingEditedTableCell(in blockViews: RenderedBlockViewsOfNote, paletteHexByName: [String: String],
+                                  firstResponder: @escaping @MainActor () -> NSResponder? = { NSApp?.keyWindow?.firstResponder }) -> EditorContextMenuActions {
+        let editedCell: @MainActor () -> (text: TableCellFieldEditor, table: LivePreviewTableEditor)? = { [weak blockViews] in
+            guard let table = blockViews?.tableCellCommandTarget?.editor, table.editingCell != nil,
+                  let text = firstResponder() as? TableCellFieldEditor else { return nil }
+            return (text, table)
+        }
+        let noteActions = self
+        var insertTemplate: (() -> Void)?
+        if let template {
+            insertTemplate = {
+                editedCell()?.table.leaveTable(.after)
+                template()
+            }
+        }
+        var actions = EditorContextMenuActions(
+            run: { command in
+                guard let cell = editedCell() else { return noteActions.run(command) }
+                cell.text.runInCell(command)
+            },
+            noteState: noteState,
+            apply: { edit in if editedCell() == nil { noteActions.apply(edit) } },
+            insertBlock: { block in
+                editedCell()?.table.leaveTable(.after)
+                noteActions.insertBlock(block)
+            },
+            colors: colors,
+            insertColor: { hex, placeholder in
+                guard let cell = editedCell() else { return noteActions.insertColor(hex, placeholder) }
+                cell.text.insertColorInCell(hex: hex, placeholder: placeholder)
+            },
+            linkToNote: {
+                editedCell()?.table.leaveTable(.after)
+                noteActions.linkToNote()
+            },
+            template: insertTemplate,
+            offersBase: offersBase, addToFavorites: addToFavorites, addIcon: addIcon, addCover: addCover)
+        if let pickOtherColor {
+            actions.pickOtherColor = {
+                guard let cell = editedCell() else { return pickOtherColor() }
+                MacMarkupColorPanel.shared.open(with: .gray) { [weak text = cell.text] chosen in
+                    // The colour panel stays open; a cell no longer edited is not coloured.
+                    guard let text, text.tableField?.currentEditor() === text, let hex = Color(nsColor: chosen).sRGBHex else { return }
+                    text.runInCell(.textColor(hex: hex, paletteHexByName: paletteHexByName))
+                }
+            }
+        }
+        if let chooseBaseEmbed {
+            actions.chooseBaseEmbed = {
+                editedCell()?.table.leaveTable(.after)
+                chooseBaseEmbed()
+            }
+        }
+        return actions
     }
 }
 #endif

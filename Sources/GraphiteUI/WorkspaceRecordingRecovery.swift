@@ -23,6 +23,16 @@ extension WorkspaceModel {
         }
     }
 
+    /// The window is closing: a recording it runs is stopped and saved with its embed, as Stop and Save does, since the
+    /// window held the only control that could stop it.
+    func saveRecordingBeforeWindowCloses() async {
+        guard recording.state.isActive else { return }
+        let earlierRecording = recording.lastCompletedURL
+        await recording.stopAndSave()
+        guard let location = recording.lastCompletedURL, location != earlierRecording else { return }
+        await recordingDidFinish(at: location)
+    }
+
     /// Looks for unfinished recordings, as after the app stopped while recording.
     func checkForUnfinishedRecordings() {
         // Another window's recording in progress is not unfinished.

@@ -49,6 +49,7 @@ struct PropertyRow: View {
     @FocusState private var isListItemFocused: Bool
     @FocusState private var isNameFocused: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.noteBlockViews) private var noteBlockViews
     /// The type symbol's column, which grows with the symbol at larger text sizes.
     @ScaledMetric(relativeTo: .subheadline) private var scaledIconWidth = PropertyRow.iconWidth
 
@@ -73,6 +74,9 @@ struct PropertyRow: View {
         let rowLayout = stacksNameAboveValue
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(alignment: rowAlignment, spacing: 10))
+        // Given again with each change of the row, so it writes over the note's properties as they are now.
+        let _ = noteBlockViews?.setOpenFieldCommit(isTextFocused || isListItemFocused || isRenaming ? commitOpenField : nil,
+                                                     ofProperty: property.key)
         rowLayout {
             nameColumn.frame(width: stacksNameAboveValue ? nil : keyColumnWidth, alignment: .leading)
             valueColumn
@@ -102,7 +106,7 @@ struct PropertyRow: View {
         }
         .onChange(of: isListItemFocused) { _, isFocused in
             guard !isFocused else { phoneControls?.activate(); return }
-            let hadTypedItem = !draftListItem.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let hadTypedItem = !PropertyLinkTyping.writtenListItem(ofDraft: draftListItem).isEmpty
             commitDraftListItem()
             if keepsListItemField {
                 keepsListItemField = false; isListItemFocused = true
@@ -110,6 +114,11 @@ struct PropertyRow: View {
                 isAddingListItem = false
                 if case .list(let items) = property.value { removeIfLeftEmptyAfterAdding(isEmpty: items.isEmpty && !hadTypedItem) }
             }
+        }
+        // A row that goes with its note, or with the view of it, is not told that its field was left.
+        .onDisappear {
+            commitOpenField()
+            noteBlockViews?.setOpenFieldCommit(nil, ofProperty: property.key)
         }
         .onChange(of: isNameFocused) { _, isFocused in if !isFocused { finishRenaming() } }
         .onChange(of: phoneControls?.entry?.valueKey, initial: true) { takeKeyboardIfAsked() }
@@ -404,6 +413,13 @@ struct PropertyRow: View {
         commit(.list(items + [chosen]))
     }
 
+    /// Writes what is typed in the field that has the keyboard, a value's or the name's, if one has.
+    private func commitOpenField() {
+        if isTextFocused { commitDraftText() }
+        if isListItemFocused { commitDraftListItem() }
+        finishRenaming()
+    }
+
     private func commitDraftText() {
         let outcome = PropertyDraftCommit.outcome(of: draftText, for: property.value, linkBeforeChanging: linkTextBeforeChanging)
         linkTextBeforeChanging = nil
@@ -414,7 +430,7 @@ struct PropertyRow: View {
     /// Leaving the field keeps a typed item, as leaving a text field does.
     private func commitDraftListItem() {
         guard case .list(let items) = property.value else { return }
-        let item = draftListItem.trimmingCharacters(in: .whitespacesAndNewlines)
+        let item = PropertyLinkTyping.writtenListItem(ofDraft: draftListItem)
         draftListItem = ""
         if !item.isEmpty { commit(.list(items + [item])) }
     }

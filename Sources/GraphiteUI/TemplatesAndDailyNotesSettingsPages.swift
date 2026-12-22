@@ -20,13 +20,34 @@ enum DateFormatExplanation {
         + "and mm the minutes."
 }
 
+/// Where a page's draft of a vault's settings came from. A page that kept the draft it opened with wrote one vault's
+/// settings into another when the window in front, or its vault, changed under the Mac's Settings window, and wrote over
+/// what Obsidian had changed meanwhile.
+struct SettingsDraftSource<VaultSettings: Equatable> {
+    private var stored: VaultSettings?
+    private(set) var vaultStore: VaultStore?
+
+    /// Takes the vault's settings into `draft`, unless the person changed the draft of this same vault. A change made for
+    /// the vault shown before is saved first, into `vaultStore(ofChangeIn:)`.
+    mutating func refresh(_ draft: inout VaultSettings, from vaultsSettings: VaultSettings, of vaultStore: VaultStore?) {
+        if stored == nil || draft == stored || vaultStore !== self.vaultStore { draft = vaultsSettings }
+        stored = vaultsSettings
+        self.vaultStore = vaultStore
+    }
+
+    /// The vault to save `draft` into: the one its settings were read from, which may have been left since. Nil when
+    /// nothing was changed.
+    func vaultStore(ofChangeIn draft: VaultSettings) -> VaultStore? {
+        stored == nil || draft == stored ? nil : vaultStore
+    }
+}
+
 /// Obsidian's Templates options, kept in the vault's `.obsidian/templates.json`.
 struct TemplatesSettingsPage: View {
     @Bindable var workspace: WorkspaceModel
     @State private var draft = TemplateSettings()
-    /// The settings are read once per opening of the page: coming back from the folder picker must not read them over the
-    /// folder just chosen, which is still being saved.
-    @State private var hasLoaded = false
+    /// Coming back from the folder picker must not read the settings over the folder just chosen, which is still being saved.
+    @State private var source = SettingsDraftSource<TemplateSettings>()
 
     private var isPhone: Bool { SettingsDevice.current == .phone }
 
@@ -56,10 +77,9 @@ struct TemplatesSettingsPage: View {
         }
         .disabled(workspace.store == nil)
         .navigationTitle("Templates")
-        .onAppear {
-            if !hasLoaded { draft = workspace.templateSettings }
-            hasLoaded = true
-        }
+        .onAppear(perform: refreshDraft)
+        .onChange(of: workspace.currentVaultIdentifier, refreshDraft)
+        .onChange(of: workspace.templateSettings, refreshDraft)
         .onDisappear(perform: save)
     }
 
@@ -86,12 +106,18 @@ struct TemplatesSettingsPage: View {
         return isFolder ? "Templates come from “\(folder)”." : "There is no folder “\(folder)” in this vault yet."
     }
 
+    private func refreshDraft() {
+        if workspace.store !== source.vaultStore { save() }
+        source.refresh(&draft, from: workspace.templateSettings, of: workspace.store)
+    }
+
     private func save() {
+        guard let vaultStore = source.vaultStore(ofChangeIn: draft) else { return }
         var settings = draft
         settings.folder = settings.folder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
         if settings.dateFormat.trimmingCharacters(in: .whitespaces).isEmpty { settings.dateFormat = MomentDateFormat.defaultDateFormat }
         if settings.timeFormat.trimmingCharacters(in: .whitespaces).isEmpty { settings.timeFormat = MomentDateFormat.defaultTimeFormat }
-        Task { await workspace.updateTemplateSettings(settings) }
+        Task { await workspace.updateTemplateSettings(settings, in: vaultStore) }
     }
 }
 
@@ -99,7 +125,7 @@ struct TemplatesSettingsPage: View {
 struct DailyNotesSettingsPage: View {
     @Bindable var workspace: WorkspaceModel
     @State private var draft = DailyNoteSettings()
-    @State private var hasLoaded = false
+    @State private var source = SettingsDraftSource<DailyNoteSettings>()
 
     private var isPhone: Bool { SettingsDevice.current == .phone }
 
@@ -138,10 +164,9 @@ struct DailyNotesSettingsPage: View {
         }
         .disabled(workspace.store == nil)
         .navigationTitle("Daily Notes")
-        .onAppear {
-            if !hasLoaded { draft = workspace.dailyNoteSettings }
-            hasLoaded = true
-        }
+        .onAppear(perform: refreshDraft)
+        .onChange(of: workspace.currentVaultIdentifier, refreshDraft)
+        .onChange(of: workspace.dailyNoteSettings, refreshDraft)
         .onDisappear(perform: save)
     }
 
@@ -160,11 +185,17 @@ struct DailyNotesSettingsPage: View {
         return footer
     }
 
+    private func refreshDraft() {
+        if workspace.store !== source.vaultStore { save() }
+        source.refresh(&draft, from: workspace.dailyNoteSettings, of: workspace.store)
+    }
+
     private func save() {
+        guard let vaultStore = source.vaultStore(ofChangeIn: draft) else { return }
         var settings = draft
         if settings.format.trimmingCharacters(in: .whitespaces).isEmpty { settings.format = MomentDateFormat.defaultDateFormat }
         settings.folder = settings.folder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
         settings.template = settings.template.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
-        Task { await workspace.updateDailyNoteSettings(settings) }
+        Task { await workspace.updateDailyNoteSettings(settings, in: vaultStore) }
     }
 }

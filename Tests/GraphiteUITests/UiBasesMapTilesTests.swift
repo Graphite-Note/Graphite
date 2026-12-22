@@ -14,6 +14,9 @@ import XCTest
 import SwiftUI
 import MapKit
 import GraphiteCore
+#if canImport(GraphiteTestSupport)
+import GraphiteTestSupport
+#endif
 @testable import GraphiteUI
 
 /// Map tiles from a map view's `mapTiles`: which addresses are fetched, how a tile's
@@ -126,7 +129,23 @@ final class UiBasesMapTilesTests: XCTestCase {
         XCTAssertEqual(dropped.first?.longitude ?? 0, expected.longitude, accuracy: 0.000_01)
     }
 
-    private func hostedMapView(_ view: BaseTiledMapView) async throws -> MKMapView {
+    func testAMarkerMovesWhenItsNotesCoordinatesChange() async throws {
+        let place = MovingPlace()
+        let mapView = try await hostedMapView(MovingMarkerMap(place: place, path: try VaultPath("Places/Louvre.md"),
+                                                              tileTemplate: try XCTUnwrap(BaseMapTileTemplate("https://base.example/{z}/{x}/{y}.png"))))
+        func markerLatitudes() -> [Double] {
+            mapView.annotations.compactMap { annotation in (annotation as? BaseMapMarkerAnnotation)?.coordinate.latitude }
+        }
+        XCTAssertEqual(markerLatitudes(), [48.8606])
+
+        place.latitude = 45.764
+        try await waitUntil("the marker is at the note's new place") {
+            windows.last?.contentView?.layoutSubtreeIfNeeded()
+            return markerLatitudes() == [45.764]
+        }
+    }
+
+    private func hostedMapView(_ view: some View) async throws -> MKMapView {
         let hostingView = NSHostingView(rootView: view.frame(width: 600, height: 400))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = hostingView
@@ -142,6 +161,28 @@ final class UiBasesMapTilesTests: XCTestCase {
     private static func descendant(of view: NSView) -> MKMapView? {
         if let mapView = view as? MKMapView { return mapView }
         return view.subviews.lazy.compactMap(descendant(of:)).first
+    }
+}
+
+/// The latitude of a note's place, which a test changes as an edited property does.
+@MainActor @Observable
+private final class MovingPlace {
+    var latitude = 48.8606
+}
+
+/// A tiled map with one note's marker, at the place's latitude.
+private struct MovingMarkerMap: View {
+    let place: MovingPlace
+    let path: VaultPath
+    let tileTemplate: BaseMapTileTemplate
+
+    var body: some View {
+        let coordinate = CLLocationCoordinate2D(latitude: place.latitude, longitude: 2.3376)
+        BaseTiledMapView(
+            tileTemplates: [tileTemplate], annotations: [BaseMapMarkerAnnotation(path: path, coordinate: coordinate, title: "Louvre")],
+            cameraTarget: .region(MKCoordinateRegion(center: coordinate, latitudinalMeters: 5_000, longitudinalMeters: 5_000)),
+            cameraConfiguration: 1, cameraLayout: 1, cameraDistances: 100...1_000_000,
+            selectedPath: .constant(nil), pinImage: { _, _ in nil }, locationControl: MapUserLocationControl(), deviceLocation: nil)
     }
 }
 

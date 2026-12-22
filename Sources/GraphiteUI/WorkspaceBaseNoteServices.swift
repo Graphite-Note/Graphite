@@ -50,6 +50,14 @@ extension WorkspaceModel {
             makeBaseFile: { [weak self] yaml, note in
                 guard let self else { return "The vault is closed." }
                 return await self.makeBaseFile(fromBlockWithYAML: yaml, in: note)
-            })
+            },
+            saveOpenNote: { [weak self] note in await self?.saveOpenNote(note) })
+    }
+
+    /// Writes what is typed and not saved yet in the note, in whichever window it is open.
+    private func saveOpenNote(_ note: VaultPath) async {
+        guard let root = folderAccess?.root, let location = try? note.url(in: root) else { return } // Outside the vault: not open.
+        let openSession = processServices.openNotes.sessions(ofFile: OpenNoteFiles.key(for: location)).first
+        try? await openSession?.save() // Refused: the note itself says why, and its text stays in it.
     }
 }

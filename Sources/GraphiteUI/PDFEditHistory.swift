@@ -292,7 +292,7 @@ extension PDFSession {
         guard sortedIndices.count < pageCount else { throw GraphiteError.invalidFile("A PDF must keep at least one page.") }
         // Boxes, not indices: pages can move while the copy is made.
         let deletedPages = try sortedIndices.map { pageIndex in try historyPage(atIndex: pageIndex) }
-        var copiedRuns: [PDFRemovedPageRun]?
+        var undoCopy: (runs: [PDFRemovedPageRun], destinations: PDFRemovedPageDestinations)?
         // Ink a canvas has not recorded yet is recorded now: the copy would record it, and
         // the change of version made every first attempt after writing fail.
         writePendingInkRecords()
@@ -300,26 +300,28 @@ extension PDFSession {
             let versionBeforeCopy = changeVersion
             let currentIndices = try deletedPages.map { deletedPage in try currentIndex(of: deletedPage) }
             let runs = Self.consecutiveRuns(of: currentIndices)
-            let runData = try await export(pageRuns: runs)
+            let (runData, destinations) = try await copyForUndo(pageRuns: runs)
             guard changeVersion == versionBeforeCopy else { continue }
             var pagesByIndex: [Int: PDFHistoryPage] = [:]
             for (pageIndex, deletedPage) in zip(currentIndices, deletedPages) { pagesByIndex[pageIndex] = deletedPage }
-            copiedRuns = try zip(runs, runData).map { run, data in
+            let copiedRuns = try zip(runs, runData).map { run, data in
                 PDFRemovedPageRun(startIndex: run[0], pages: run.compactMap { pageIndex in pagesByIndex[pageIndex] },
                                   content: try PDFHistoryPageContent(data: data))
             }
+            undoCopy = (copiedRuns, destinations)
             break
         }
         // Pages are never deleted without the copy Undo puts back.
-        guard let copiedRuns else {
+        guard let undoCopy else {
             throw GraphiteError.unavailable("The pages kept changing while they were copied for Undo, so they were not deleted. Try again.")
         }
         let indicesToDelete = try deletedPages.map { deletedPage in try currentIndex(of: deletedPage) }
         try apply(.delete(pages: indicesToDelete))
         registerStep(named: deletedPages.count == 1 ? "Delete Page" : "Delete Pages") { session in
-            try session.putBack(copiedRuns)
+            try session.putBack(undoCopy.runs)
+            if !undoCopy.destinations.isEmpty { try session.apply(.restoreDestinations(undoCopy.destinations)) }
         } redo: { session in
-            try session.removePages(copiedRuns.flatMap(\.pages))
+            try session.removePages(undoCopy.runs.flatMap(\.pages))
         }
     }
 

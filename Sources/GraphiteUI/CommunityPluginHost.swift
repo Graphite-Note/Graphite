@@ -208,6 +208,9 @@ final class CommunityPluginHost {
     var pendingMenu: CommunityPluginMenuRequest?
     /// The plugin panel as a sheet over the workspace.
     var isPanelPresented = false
+    /// The window the panel or a menu was asked for in: the one in front at that moment. Every window on the vault shares
+    /// this host and its one web view, so only that window shows them.
+    var interfaceWindow: ObjectIdentifier?
     private(set) var panelTitle = ""
     /// The plugin view the sidebar should show, as a plugin asked (`revealLeaf`).
     var sidebarViewRequest: CommunityPluginSidebarRequest?
@@ -346,7 +349,9 @@ final class CommunityPluginHost {
     /// The text each editor snapshot sent to the runtime was taken from, by identifier.
     @ObservationIgnored var editorSnapshots: [String: (path: VaultPath, text: String)] = [:]
     @ObservationIgnored var editorSnapshotOrder: [String] = []
-    @ObservationIgnored private var pendingVaultChanges: Set<String> = []
+    /// The changes reported to the running plugins' monitor, on their way to the main actor.
+    @ObservationIgnored private var reportedVaultChanges: ReportedVaultChanges?
+    @ObservationIgnored private var pendingVaultChanges: Set<URL> = []
     @ObservationIgnored private var vaultChangeTask: Task<Void, Never>?
     /// Set while a settings page shows the plugin panel inline, so a plugin's modal opens there.
     @ObservationIgnored var isPanelShownInline = false
@@ -565,8 +570,15 @@ final class CommunityPluginHost {
         // The runtime's own presenter: it hears Graphite's saves and other apps' changes,
         // and coordinating the plugins' writes with it keeps them from coming back as changes.
         // Plugins that waited for their first use read the vault as it is when they start.
+        let reportedChanges = ReportedVaultChanges()
+        reportedVaultChanges = reportedChanges
         let vaultMonitor = VaultMonitor(root: root, onChange: { [weak self] changedLocation in
-            Task { @MainActor in self?.vaultItemDidChange(changedLocation, root: root) }
+            guard reportedChanges.add(changedLocation) else { return }
+            Task { @MainActor in
+                // Reports still under way when the plugins stopped are not the next run's.
+                guard let self, self.reportedVaultChanges === reportedChanges else { return }
+                self.vaultItemsDidChange(reportedChanges.takeAll(), root: root)
+            }
         })
         monitor = vaultMonitor
         let pluginStore = VaultStore(root: store.root, filePresenter: vaultMonitor)
@@ -761,7 +773,9 @@ final class CommunityPluginHost {
         monitor?.stop()
         monitor = nil
         bridge = nil
+        reportedVaultChanges = nil
         vaultChangeTask?.cancel()
+        vaultChangeTask = nil
         pendingVaultChanges = []
         editorSnapshots = [:]
         editorSnapshotOrder = []
@@ -959,22 +973,24 @@ final class CommunityPluginHost {
 
     // MARK: Vault changes
 
-    private func vaultItemDidChange(_ changedLocation: URL?, root: URL) {
-        guard let changedLocation else { return }
-        let rootComponents = root.standardizedFileURL.resolvingSymlinksInPath().pathComponents
-        let components = changedLocation.standardizedFileURL.resolvingSymlinksInPath().pathComponents
-        guard components.count > rootComponents.count, Array(components.prefix(rootComponents.count)) == rootComponents else { return }
-        pendingVaultChanges.insert(components.dropFirst(rootComponents.count).joined(separator: "/"))
-        vaultChangeTask?.cancel()
+    /// Tells the plugins what changed 300 ms after the first report. A later report joins those waiting and does not
+    /// start the wait again: during a sync, which pauses for no longer than that, the plugins would hear of nothing.
+    func vaultItemsDidChange(_ changedLocations: Set<URL>, root: URL) {
+        pendingVaultChanges.formUnion(changedLocations)
+        guard vaultChangeTask == nil, !pendingVaultChanges.isEmpty else { return }
         vaultChangeTask = Task {
-            try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled, isRuntimeRunning else { return }
-            let changedPaths = pendingVaultChanges
+            try? await Task.sleep(for: .milliseconds(300)) // Cancelled: the plugins stopped, which the guard finds.
+            guard !Task.isCancelled else { return }
+            vaultChangeTask = nil
+            let changedLocations = pendingVaultChanges
             pendingVaultChanges = []
-            let changes = changedPaths.sorted().map { path -> [String: Any] in ["path": path, "isReloadNeeded": true] }
-            _ = try? await send(["operation": "vault.changes", "changes": changes])
-            if changedPaths.contains(where: { path in path == ".obsidian/app.json" }) {
-                _ = try? await send(["operation": "vault.configuration", "configuration": await applicationConfiguration()])
+            // Finding where thousands of reported files are touches the disk for each folder of each path.
+            let changedPaths = await Task.detached(priority: .utility) { Self.pathsPluginsHearOf(changedLocations, root: root) }.value
+            guard isRuntimeRunning, !changedPaths.isEmpty else { return }
+            let changes = changedPaths.map { path -> [String: Any] in ["path": path, "isReloadNeeded": true] }
+            _ = try? await send(["operation": "vault.changes", "changes": changes]) // Plugins that stopped meanwhile hear nothing.
+            if changedPaths.contains(".obsidian/app.json") {
+                _ = try? await send(["operation": "vault.configuration", "configuration": await applicationConfiguration()]) // The same.
             }
         }
     }
@@ -1255,6 +1271,7 @@ final class CommunityPluginHost {
         case "notice.hide":
             notices.removeAll { notice in notice.id == message["noticeIdentifier"] as? String }
         case "surface.present":
+            showInterfaceInFrontWindow()
             panelTitle = message["title"] as? String ?? ""
             if !isPanelShownInline { isPanelPresented = true }
         case "surface.dismiss":

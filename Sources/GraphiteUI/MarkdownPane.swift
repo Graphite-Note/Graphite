@@ -123,6 +123,7 @@ struct MarkdownPane: View {
                     follow(target, isWiki: isWiki, placement: placement)
                 })
                 .environment(\.readingMediaPlayers, session.mediaPlayers)
+                .environment(\.noteBlockViews, session.blockViews)
                 .environment(\.communityPluginCodeBlocks, workspace.communityPlugins.hostWhilePluginsAreOn)
                 .environment(\.communityPluginsTurnOnOffer, workspace.communityPlugins.turnOnOfferWhilePluginsAreOff)
                 .environment(\.readingTagSearch, tagSearch)
@@ -498,7 +499,7 @@ struct MarkdownPane: View {
             workspace.editorMenus.unregister(tabID: tabID)
             return
         }
-        let menuActions = editorContextMenuActions, paneActions = editorActions
+        let menuActions = menuBarAndToolbarActions, paneActions = editorActions
         workspace.editorMenus.register(tabID: tabID) {
             EditorMenuEntries(format: EditorContextMenuContent.formatMenuEntries(actions: menuActions),
                               insert: EditorContextMenuContent.insertMenuEntries(actions: menuActions, editorActions: paneActions))
@@ -560,6 +561,15 @@ struct MarkdownPane: View {
         return actions
     }
 
+    /// What the Format and Insert menus outside the text do: on the Mac they also act on a table's cell being edited.
+    private var menuBarAndToolbarActions: EditorContextMenuActions {
+        #if os(macOS)
+        editorContextMenuActions.followingEditedTableCell(in: session.blockViews, paletteHexByName: paletteHexByName)
+        #else
+        editorContextMenuActions
+        #endif
+    }
+
     /// Other Color… of the Color menus: the system colour picker on the text's colour (a sheet on iOS, the colour panel
     /// on the Mac), which colours the selection, or the word at the cursor, in the colour chosen, as the Aa panel's does.
     private func pickOtherTextColor() {
@@ -598,7 +608,8 @@ struct MarkdownPane: View {
             updateProperties: preferences.isEnabled(.properties) ? { [session] properties in session.replaceProperties(properties) } : nil,
             declaredPropertyTypes: session.declaredPropertyTypes,
             propertySuggestions: preferences.isEnabled(.properties) ? workspace.propertySuggestionLookup(linkingFrom: session.path) : nil,
-            renameProperty: { [session] key, newName in session.renameProperty(key, to: newName) }, propertyEntry: session.propertyEntry,
+            renameProperty: { [session] key, newName in session.renameProperty(key, to: newName) },
+            propertyEntry: session.propertyEntry, blockViews: session.blockViews,
             noteAdditions: noteAdditions,
             baseContext: workspace.baseEmbedContext(for: notePath),
             viewImage: viewImage, viewVideo: viewVideo, saveImageToPhotos: workspace.savePictureToPhotos, editDrawing: drawingEditor, drawOnImage: imageDrawing,
@@ -787,11 +798,11 @@ struct MarkdownPane: View {
     /// The Format and Insert menus are the context menu's items, the Mac menu bar's too
     /// (`EditorContextMenuContent`): they never differ.
     @ViewBuilder private var formatMenuItems: some View {
-        EditorMenuEntriesView(entries: EditorContextMenuContent.formatMenuEntries(actions: editorContextMenuActions))
+        EditorMenuEntriesView(entries: EditorContextMenuContent.formatMenuEntries(actions: menuBarAndToolbarActions))
     }
 
     @ViewBuilder private var insertMenuItems: some View {
-        EditorMenuEntriesView(entries: EditorContextMenuContent.insertMenuEntries(actions: editorContextMenuActions, editorActions: editorActions))
+        EditorMenuEntriesView(entries: EditorContextMenuContent.insertMenuEntries(actions: menuBarAndToolbarActions, editorActions: editorActions))
     }
 
     #if canImport(UIKit)
@@ -1157,7 +1168,7 @@ private struct WordCountDisplay: ViewModifier {
         @Binding var countedPath: VaultPath?
 
         var body: some View {
-            Color.clear.task(id: isShown ? session.text : nil) {
+            Color.clear.task(id: isShown ? NoteTextSource(path: session.path, text: session.text) : nil) {
                 guard isShown else { return }
                 // The first count, when the note opens, does not wait for a pause.
                 if counts != nil, countedPath == session.path {
@@ -1188,6 +1199,13 @@ private struct WordCountDisplay: ViewModifier {
         let characters = counts.characterCount == 1 ? "1 character" : "\(counts.characterCount.formatted()) characters"
         return isCompactWidth ? words : "\(words) · \(characters)"
     }
+}
+
+/// What a note's counts, or the outline and links beside it, were read from. The path belongs to it: what was read is shown
+/// for the path it was read of, so a renamed note, or a copy with the same text, has to be read again.
+struct NoteTextSource: Equatable {
+    let path: VaultPath
+    let text: String
 }
 
 /// A note's words and characters as Obsidian's status bar counts them: after the frontmatter,

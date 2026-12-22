@@ -75,6 +75,36 @@ final class CommunityPluginHostRuntimeTests: XCTestCase {
         openedVaultIdentifiers = []
     }
 
+    /// HUNT-580: each report started the wait again, so during a sync plugins heard of no change until it paused.
+    func testPluginsHearOfAChangeWhileReportsKeepComing() async throws {
+        let listeningPluginSource = """
+        'use strict';
+        const { Plugin } = require('obsidian');
+        module.exports = class ListeningPlugin extends Plugin {
+            onload() {
+                this.registerEvent(this.app.vault.on('modify', (file) => this.addCommand({ id: 'heard', name: 'Heard ' + file.path, callback: () => {} })));
+            }
+        };
+        """
+        let workspace = try await workspaceWithRunningPlugins([("listening-plugin", listeningPluginSource)])
+        let host = workspace.communityPlugins
+        let root = try XCTUnwrap(workspace.folderAccess?.root)
+
+        // Every look reports the note again, long before 300 ms have passed since the last report.
+        try await waitUntil("the plugin hears of the change", timeoutSeconds: 10) {
+            host.vaultItemsDidChange([root.appendingPathComponent("Note.md")], root: root)
+            return host.commands.contains { command in command.id == "listening-plugin:heard" }
+        }
+    }
+
+    func testPluginsHearOfHiddenFilesOnlyInTheConfigurationFolder() {
+        let root = URL(fileURLWithPath: "/Vault", isDirectory: true)
+        let changedPaths = [".git/index", "Notes/.build/output.o", ".obsidian/app.json", "Notes/A.md", "../Elsewhere.md", ""]
+        let changedLocations = Set(changedPaths.map { path in root.appendingPathComponent(path) })
+
+        XCTAssertEqual(CommunityPluginHost.pathsPluginsHearOf(changedLocations, root: root), [".obsidian/app.json", "Notes/A.md"])
+    }
+
     func testAPluginViewOpenInATabIsRestoredAfterPluginsReload() async throws {
         let workspace = try await workspaceWithRunningPlugins([(Self.viewPluginIdentifier, Self.viewPluginSource)])
         let host = workspace.communityPlugins

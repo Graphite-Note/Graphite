@@ -62,6 +62,19 @@ final class VaultKeyboardShortcutsTests: XCTestCase {
         }
     }
 
+    /// HUNT-654: ⌘D on a file chosen in the tree, or in the note beside a canvas, duplicated the canvas's selected cards.
+    func testACanvasLeavesItsKeysToTheFilesChosenAndToTheOtherSideOfASplit() async throws {
+        let (workspace, _) = try await openedWorkspace(hotkeysFile: nil)
+        let shortcuts = workspace.keyboardShortcuts
+        let answered = CanvasSelectionShortcuts.answered(as: shortcuts, isFocusedSide: true, areFilesChosen: false)
+        XCTAssertEqual(answered.duplicateSelection, KeyboardShortcut("d", modifiers: .command))
+        XCTAssertEqual(answered.deleteSelection, KeyboardShortcut(.delete, modifiers: []))
+
+        XCTAssertEqual(CanvasSelectionShortcuts.answered(as: shortcuts, isFocusedSide: false, areFilesChosen: false), CanvasSelectionShortcuts())
+        XCTAssertEqual(CanvasSelectionShortcuts.answered(as: shortcuts, isFocusedSide: true, areFilesChosen: true), CanvasSelectionShortcuts(),
+                       "⌘D is File › Duplicate's while the tree has the keyboard.")
+    }
+
     func testWhileAShortcutIsRecordedTheMenuBarGivesUpItsShortcuts() async throws {
         let (workspace, _) = try await openedWorkspace(hotkeysFile: nil)
         let shortcuts = workspace.keyboardShortcuts

@@ -56,4 +56,18 @@ final class DraggedTextMoveTests: XCTestCase {
         let edit = try XCTUnwrap(DraggedTextMove.edit(moving: dragged, to: text.length, in: text))
         XCTAssertEqual(applying(edit, to: text as String), "One two🧪 ")
     }
+
+    func testTextMovedBesideABlockStandsOnLinesOfItsOwn() throws {
+        let text = "Alpha beta.\n\n> [!note]\n> Body\nLater words.\n"
+        let source = text as NSString
+        let calloutEnd = NSMaxRange(source.range(of: "Body"))
+        let earlier = try XCTUnwrap(DraggedTextMove.edit(dropping: "Alpha ", takenFrom: source.range(of: "Alpha "), onLinesOfItsOwnAt: calloutEnd, in: source))
+        XCTAssertEqual(applying(earlier, to: text), "beta.\n\n> [!note]\n> Body\n\nAlpha \n\nLater words.\n")
+        XCTAssertEqual(earlier.selectionAfter.length, 0)
+        let later = try XCTUnwrap(DraggedTextMove.edit(dropping: "words", takenFrom: source.range(of: "words"), onLinesOfItsOwnAt: calloutEnd, in: source))
+        XCTAssertEqual(applying(later, to: text), "Alpha beta.\n\n> [!note]\n> Body\n\nwords\n\nLater .\n")
+        let copied = try XCTUnwrap(DraggedTextMove.edit(dropping: "New", takenFrom: nil, onLinesOfItsOwnAt: calloutEnd, in: source))
+        XCTAssertEqual(applying(copied, to: text), "Alpha beta.\n\n> [!note]\n> Body\n\nNew\n\nLater words.\n")
+        XCTAssertNil(DraggedTextMove.edit(dropping: "Body", takenFrom: source.range(of: "Body"), onLinesOfItsOwnAt: calloutEnd, in: source))
+    }
 }

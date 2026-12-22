@@ -63,6 +63,32 @@ final class MacMarkdownEditorUndoStepTests: XCTestCase {
         XCTAssertFalse(undoManager.canUndo)
     }
 
+    /// A picture, a template or a command's text inserted at the cursor while writing is taken back alone.
+    func testAnInsertionIsNotOneUndoStepWithTheTypingAroundIt() async throws {
+        let fixture = try await makeFixture(text: "")
+        fixture.coordinator.resume(fixture.scrollView)
+        let textView = fixture.textView
+        func type(_ text: String) {
+            for character in text { textView.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0)) }
+        }
+        type("Before")
+        await waitForTheNextTurn()
+        fixture.session.insert(" inserted ")
+        XCTAssertTrue(fixture.coordinator.applyPendingInsertions(to: textView))
+        await waitForTheNextTurn()
+        type("after")
+        await waitForTheNextTurn()
+        XCTAssertEqual(textView.string, "Before inserted after")
+
+        let undoManager = fixture.coordinator.noteUndoManager
+        undoManager.undo()
+        XCTAssertEqual(textView.string, "Before inserted ")
+        undoManager.undo()
+        XCTAssertEqual(textView.string, "Before", "The insertion alone is taken back.")
+        undoManager.undo()
+        XCTAssertEqual(textView.string, "")
+    }
+
     func testFormattingACodeBlockIsOneUndoableStepThatPutsTheCodeBack() async throws {
         let original = "Intro\n```c\nint main(){\nreturn 0;\n}\n```\nAfter\n"
         let fixture = try await makeFixture(text: original)

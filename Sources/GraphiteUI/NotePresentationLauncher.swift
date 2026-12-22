@@ -69,11 +69,13 @@ extension ReadingConfiguration {
 }
 
 /// Starts and shows a window's presentation. The note in front is presented as it is now, edits not yet saved
-/// included; another note is read from its file. Nothing is written into the vault.
+/// included, and so is another open note; any other is read from its file. Nothing is written into the vault.
 struct NotePresentationLauncher: ViewModifier {
     /// The Slides core plugin's switch: off, the menus offer no Start Presentation.
     let isEnabled: Bool
     let focusedNote: MarkdownSession?
+    /// The note at a path when a tab has it open, whose text may be ahead of its file.
+    var openNote: @MainActor (VaultPath) -> MarkdownSession? = { _ in nil }
     let vault: ReadingVault?
     /// The vault's reading settings slides are built with (line breaks, colours, property types).
     let readingConfiguration: ReadingConfiguration
@@ -114,7 +116,7 @@ struct NotePresentationLauncher: ViewModifier {
     private func start(_ path: VaultPath?) async {
         guard let vault, presentation == nil else { return }
         do {
-            let note = try await NotePDFExportPresentation.printedNote(at: path, in: vault, focusedNote: focusedNote)
+            let note = try await NotePDFExportPresentation.printedNote(at: path, in: vault, focusedNote: focusedNote, openNote: openNote)
             var configuration = readingConfiguration
             configuration.declaredPropertyTypes = note.declaredPropertyTypes
             let source = NotePresentationSource(text: note.text, path: note.path, vault: vault, configuration: configuration)

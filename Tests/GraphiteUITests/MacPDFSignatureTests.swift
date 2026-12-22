@@ -119,6 +119,23 @@ final class MacPDFSignatureTests: XCTestCase {
                        PDFSignatureInk.narrowestWidthPoints, accuracy: 0.01)
     }
 
+    /// The part left of a signature the iPad's pixel eraser went over stayed where it was, so the signature moved lost its ink (HUNT-567).
+    func testAPartlyErasedSignatureKeepsItsErasedPartsWhereItIsMoved() throws {
+        let creationDate = Date(timeIntervalSince1970: 7)
+        let points = (0...10).map { index in
+            PKStrokePoint(location: CGPoint(x: Double(index) * 10, y: 10), timeOffset: Double(index) / 60, size: CGSize(width: 6, height: 6), opacity: 1,
+                          force: 1, azimuth: 0, altitude: .pi / 2)
+        }
+        let halfErased = PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: points, creationDate: creationDate),
+                                  transform: .identity, mask: NSBezierPath(rect: CGRect(x: 0, y: 0, width: 50, height: 20)))
+        let moved = PDFSignatureInk.drawing(PKDrawing(strokes: [halfErased]), movingStrokesCreatedAt: creationDate,
+                                            from: CGRect(x: 0, y: 0, width: 100, height: 20), to: CGRect(x: 200, y: 300, width: 200, height: 40))
+        let visibleArea = try XCTUnwrap(PencilStrokeSampler.visibleArea(of: try XCTUnwrap(moved.strokes.first))).boundingBox
+        XCTAssertEqual(visibleArea.maxX, 300, accuracy: 6, "Its second half stays erased.")
+        XCTAssertGreaterThan(visibleArea.minX, 190)
+        XCTAssertGreaterThan(visibleArea.minY, 290)
+    }
+
     // MARK: The Sign tool
 
     func testAChosenSignatureIsPlacedAsTheIPadsEditableInkInOneStep() throws {

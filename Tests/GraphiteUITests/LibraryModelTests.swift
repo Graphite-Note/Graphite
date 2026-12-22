@@ -119,6 +119,29 @@ final class LibraryModelTests: XCTestCase {
         await library.setStyle(nil, for: courses)
         XCTAssertEqual(library.folderLooks.shownLook(of: courses), .plain)
     }
+
+    /// Writing a picture draws Finder's icon first, which took longer than Clear, chosen right after it: the picture came
+    /// back on the folder (HUNT-638).
+    func testTheLastLookChosenStaysWhenAnEarlierOneTakesLongerToWrite() async throws {
+        let library = LibraryModel()
+        await library.reload(source: source(), sortOrder: .alphabetical)
+        let courses = try VaultPath("Courses")
+        let context = try XCTUnwrap(CGContext(data: nil, width: 40, height: 40, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let framedPicture = try XCTUnwrap(context.makeImage())
+        let chosenPicture = await library.setPicture(framedPicture, layout: .onFolder, color: nil, for: courses)
+        var pictureInRed = try XCTUnwrap(chosenPicture)
+        pictureInRed.color = .red
+
+        let folderLooks = library.folderLooks
+        let slowChoice = Task { [pictureInRed] in await folderLooks.writeFinderLook(pictureInRed, of: courses) }
+        let lastChoice = Task { await folderLooks.writeFinderLook(nil, of: courses) }
+        let areWritten = await [slowChoice.value, lastChoice.value]
+
+        XCTAssertEqual(areWritten, [true, true])
+        XCTAssertEqual(FinderFolderAttributes(root: vault).look(of: courses), .plain)
+        XCTAssertEqual(folderLooks.finderLooks[courses], .plain)
+    }
     #endif
 
     /// A folder's picture is saved in the vault and drawn on the folder's tile while it is on screen.
@@ -547,6 +570,50 @@ extension LibraryModelTests {
         XCTAssertEqual(library.items.map(\.path.name), ["Photos", "Summary.md", "Week 1.pdf"])
     }
 
+    /// HUNT-631: two listings of a folder run side by side, and the older one, ending last, brought back the older contents.
+    func testAnOlderListingThatEndsLastDoesNotTakeTheNewerOnesPlace() async throws {
+        let identifier = UUID()
+        let library = LibraryModel()
+        let held = HeldListing()
+        library.listChildren = { store, folder, sortOrder in
+            let entries = try await store.children(of: folder, sortedBy: sortOrder)
+            await held.waitIfFirst()
+            return entries
+        }
+        let olderListing = Task { await library.reload(source: source(identifier: identifier), sortOrder: .alphabetical) }
+        try await waitUntil("the first listing has read the folder") { held.isHolding }
+        try Data("x".utf8).write(to: vault.appendingPathComponent("New.md"))
+        await library.reload(source: source(identifier: identifier), sortOrder: .alphabetical)
+        XCTAssertEqual(library.items.map(\.path.rawValue), ["Courses", "Inbox.md", "New.md"])
+
+        held.release()
+        await olderListing.value
+
+        XCTAssertEqual(library.items.map(\.path.rawValue), ["Courses", "Inbox.md", "New.md"])
+    }
+
+    /// HUNT-631: with two vaults open one after the other, the first one's root could come last and show in the second.
+    func testAListingOfTheVaultLeftDoesNotShowInTheNextOne() async throws {
+        let otherVault = try TemporaryVault.make(prefix: "OtherLibrary", files: ["Other.md": "x"], for: self).root
+        let library = LibraryModel()
+        let held = HeldListing()
+        library.listChildren = { store, folder, sortOrder in
+            let entries = try await store.children(of: folder, sortedBy: sortOrder)
+            await held.waitIfFirst()
+            return entries
+        }
+        let firstVaultListing = Task { await library.reload(source: source(), sortOrder: .alphabetical) }
+        try await waitUntil("the first vault's root was read") { held.isHolding }
+        let otherSource = LibraryModel.Source(vaultIdentifier: UUID(), store: VaultStore(root: otherVault),
+                                              finderAttributes: FinderFolderAttributes(root: otherVault)) { _, _ in .kindIcon }
+        await library.reload(source: otherSource, sortOrder: .alphabetical)
+
+        held.release()
+        await firstVaultListing.value
+
+        XCTAssertEqual(library.items.map(\.path.rawValue), ["Other.md"])
+    }
+
     /// HUNT-215: an empty folder, once listed, is empty and no longer "being listed".
     func testAnEmptyFolderIsListedAsEmpty() async throws {
         try FileManager.default.createDirectory(at: vault.appendingPathComponent("Empty"), withIntermediateDirectories: true)
@@ -555,5 +622,27 @@ extension LibraryModelTests {
         await library.show(try VaultPath("Empty"))
         XCTAssertTrue(library.items.isEmpty)
         XCTAssertTrue(library.hasListedFolder)
+    }
+}
+
+/// Holds the first listing asked for after it has read its folder, until the test lets it go.
+@MainActor
+private final class HeldListing {
+    private(set) var isHolding = false
+    private var hasHeld = false
+    private var continuation: CheckedContinuation<Void, Never>?
+
+    func waitIfFirst() async {
+        guard !hasHeld else { return }
+        hasHeld = true
+        await withCheckedContinuation { waiting in
+            continuation = waiting
+            isHolding = true
+        }
+    }
+
+    func release() {
+        continuation?.resume()
+        continuation = nil
     }
 }

@@ -30,6 +30,8 @@
     var linkInteractions: TextLinkInteractions? {
       didSet { enableLinkGestures() }
     }
+    /// Graphite addition: what a copy or a share writes for a link; its address when nil.
+    var copiedLinkResolver: TextCopiedLink.Resolver?
 
     weak var inputDelegate: (any UITextInputDelegate)?
 
@@ -107,7 +109,7 @@
       }
 
       let attributedText = model.attributedText(in: selectedRange)
-      let formatter = Formatter(attributedText)
+      let formatter = Formatter(attributedText, copiedLink: copiedLinkResolver)
 
       UIPasteboard.general.setItems(
         [
@@ -231,7 +233,7 @@
       }
 
       let attributedText = model.attributedText(in: selectedRange)
-      let itemSource = TextActivityItemSource(attributedString: attributedText)
+      let itemSource = TextActivityItemSource(attributedString: attributedText, copiedLink: copiedLinkResolver)
 
       let activityViewController = UIActivityViewController(
         activityItems: [itemSource],

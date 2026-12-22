@@ -232,6 +232,24 @@ final class IndexSearchFixTests: XCTestCase {
         XCTAssertFalse(checkedByLine.contains("Media/photo.jpg"))
     }
 
+    /// HUNT-570: `^` and `$` are the ends of the line, block, section or task looked at, wherever it stands in the note.
+    func testAPatternWithinALineFindsLinesFurtherDownTheNote() async throws {
+        try await index.update([
+            try note("Notes/Bill.md", "Groceries\nTotal: 40\nPaid"),
+            try note("Notes/Other.md", "Groceries\nThe Total: 40 is wrong"),
+            try note("Notes/Tasks.md", "Plan\n\n- [ ] call Ada\n- [ ] then call Bob"),
+        ], generation: "test")
+        let startOfLine = try await index.search("line:/^Total/")
+        XCTAssertEqual(startOfLine.results.map(\.path.rawValue), ["Notes/Bill.md"])
+        XCTAssertEqual(startOfLine.results.first?.matches.map(\.excerpt), ["Total: 40"])
+        let endOfLine = try await paths("line:/total: 40$/")
+        XCTAssertEqual(endOfLine, ["Notes/Bill.md"])
+        let task = try await paths("task-todo:/^call Ada$/")
+        XCTAssertEqual(task, ["Notes/Tasks.md"])
+        let wholeContent = try await paths("content:/^Total/")
+        XCTAssertEqual(wholeContent, [])
+    }
+
     /// BUG-VAULT-03: a canvas has no searchable text (`PreparedFile.searchableText`), so a pattern
     /// that matches empty text finds it only by its name, as the matcher decides.
     func testPatternsMatchingEmptyTextSkipCanvases() async throws {

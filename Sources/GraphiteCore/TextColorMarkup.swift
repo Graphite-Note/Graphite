@@ -414,6 +414,10 @@ public enum TextColorMarkup {
                 // Indented further past its list item's text (or the margin), a fence line
                 // continues the paragraph.
                 fencedBlock = (lineRange.location, fence, quoteDepth)
+            } else if indentation <= (listContentIndentation ?? 0) + MarkdownFenceSyntax.maximumIndentation,
+                      let (fence, _) = MarkdownFenceSyntax.openingAfterListMarker(content), let listItemMarker {
+                fencedBlock = (lineRange.location, fence, quoteDepth)
+                listContentIndentation = listContentIndentation ?? NSMaxRange(listItemMarker) + 1
             } else if trimmedLine.hasPrefix("$$") && !trimmedLine.dropFirst(2).contains("$$") {
                 // A line such as "$$E=mc^2$$ is famous" holds its whole formula.
                 fencedBlock = (lineRange.location, "$$", quoteDepth)

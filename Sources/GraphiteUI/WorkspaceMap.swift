@@ -71,10 +71,11 @@ extension WorkspaceModel {
     }
 
     /// A note's marker was dragged on the vault's map: writes the new place (`setPlace`) and offers to take it back with
-    /// `undo`, the map's Undo bar and its window's Undo.
-    func movePlace(ofNoteAt path: VaultPath, from previousPlace: BaseCoordinate, to place: BaseCoordinate, undo: FileUndoModel) async {
-        guard await setPlace(place, ofNoteAt: path) else { return }
+    /// `undo`, the map's Undo bar and its window's Undo. Returns whether the place was written.
+    func movePlace(ofNoteAt path: VaultPath, from previousPlace: BaseCoordinate, to place: BaseCoordinate, undo: FileUndoModel) async -> Bool {
+        guard await setPlace(place, ofNoteAt: path) else { return false }
         undo.present(.placeChange(path: path, from: previousPlace, to: place))
+        return true
     }
 
     /// Makes a note named `name` ("Untitled" when empty, numbered when taken) in the vault's folder for new notes, with
@@ -89,7 +90,8 @@ extension WorkspaceModel {
             let directory = newFileDirectory(nil)
             try await store.createDirectory(directory)
             let path = try await store.uniquePath(directory: directory, stem: stem, extension: "md")
-            let text = NotePlaceEditing.newNoteText(placedAt: coordinate, placePropertyNames: propertyNames)
+            let text = NotePlaceEditing.newNoteText(placedAt: coordinate, placePropertyNames: propertyNames,
+                                                    declaredTypes: await store.propertyTypes())
             _ = try await store.save(Data(text.utf8), at: path, expecting: .absent)
             refreshIndex(for: [path])
             await open(path)

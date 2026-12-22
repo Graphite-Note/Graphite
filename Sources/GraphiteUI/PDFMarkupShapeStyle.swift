@@ -66,8 +66,12 @@ struct PDFMarkupShapeStyle: Hashable, Sendable, RawRepresentable {
 
     /// `shape` with this style's colours and width; its kind and place stay.
     func restyling(_ shape: PDFShape) -> PDFShape {
-        PDFShape(name: shape.name, kind: shape.kind, start: shape.start, end: shape.end, borderColor: borderColor, fillColor: fillColor,
-                 lineWidth: width.points, author: shape.author)
+        var lineEndings = shape.lineEndings
+        // An arrow's filled head has the colour of its line, and keeps it.
+        if lineEndings?.fillColor == shape.borderColor { lineEndings?.fillColor = borderColor }
+        return PDFShape(name: shape.name, kind: shape.kind, start: shape.start, end: shape.end, borderColor: borderColor, fillColor: fillColor,
+                        lineWidth: width.points, author: shape.author, contents: shape.contents, dashLengths: shape.dashLengths,
+                        lineEndings: lineEndings)
     }
 }
 

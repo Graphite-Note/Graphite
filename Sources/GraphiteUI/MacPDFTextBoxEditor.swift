@@ -60,6 +60,10 @@ final class MacPDFTextBoxEditor: NSObject, NSTextViewDelegate {
         textView.layer?.borderColor = NSColor.controlAccentColor.cgColor
         textView.layer?.borderWidth = 1
         textView.setAccessibilityLabel("Text box")
+        // The text view tells its delegate of typing only: Undo and Redo change its text without `textDidChange`.
+        for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
+            NotificationCenter.default.addObserver(self, selector: #selector(typingHistoryDidStep), name: name, object: typingUndoManager)
+        }
     }
 
     // MARK: Showing
@@ -115,8 +119,18 @@ final class MacPDFTextBoxEditor: NSObject, NSTextViewDelegate {
     // MARK: Typing
 
     func textDidChange(_ notification: Notification) {
+        takeInText()
+    }
+
+    @objc private func typingHistoryDidStep() {
+        takeInText()
+    }
+
+    /// Gives the box the text and looks the text view holds.
+    private func takeInText() {
         guard let textStorage = textView.textStorage else { return }
         box.runs = PDFTextBoxTextConversion.runs(of: textStorage, scale: scale, typingDefaults: typingLooks)
+        if PDFTextBoxTextConversion.holdsText(of: textStorage, setAtAnotherScaleThan: scale) { showText() }
         let fittedHeight = PDFTextBoxLayout(box: box).fittedHeight
         if abs(fittedHeight - box.height) > 0.01 {
             box.height = fittedHeight
@@ -167,7 +181,7 @@ final class MacPDFTextBoxEditor: NSObject, NSTextViewDelegate {
         }
         typingLooks = change.applied(to: currentLooks)
         textView.typingAttributes = PDFTextBoxTextConversion.textAttributes(of: typingLooks, style: box.style, scale: scale)
-        textDidChange(Notification(name: NSText.didChangeNotification))
+        takeInText()
     }
 
     // MARK: Ending

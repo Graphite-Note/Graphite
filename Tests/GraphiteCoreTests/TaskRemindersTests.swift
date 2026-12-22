@@ -50,6 +50,14 @@ final class TaskRemindersTests: XCTestCase {
         XCTAssertNil(MarkdownTaskLine.line(withBlockIdentifier: "reminder-aaaa", in: text), "A shorter ID is another ID.")
     }
 
+    func testATaskIsFoundAgainByItsWordsClosestToWhereItWas() throws {
+        let text = "- [ ] Milk ^reminder-aaaa1111\n- [ ] Milk\nBread\n- [ ] Milk 📅 2026-11-20\n"
+
+        XCTAssertEqual(MarkdownTaskLine.unlinkedLine(withDescription: "Milk", closestTo: 0, in: text)?.range.location, 30, "The first is linked already.")
+        XCTAssertEqual(MarkdownTaskLine.unlinkedLine(withDescription: "Milk", closestTo: 45, in: text)?.range.location, 47)
+        XCTAssertNil(MarkdownTaskLine.unlinkedLine(withDescription: "Bread", closestTo: 0, in: text))
+    }
+
     // MARK: Editing a task
 
     func testLinkingATaskAddsTheBlockIdentifierAtTheEndOnceAndKeepsAnExistingOne() throws {

@@ -282,6 +282,18 @@ final class SameFileOnBothSidesTests: XCTestCase {
         XCTAssertEqual(tabsShowing(lecture, in: workspace).count, 2)
     }
 
+    /// HUNT-579: a bookmark of a PDF's page, which Obsidian makes of a dragged `[[Lecture.pdf#page=10]]`, opens that page.
+    func testABookmarkOfAPageOpensThePDFAtThatPage() async throws {
+        let workspace = try await makeWorkspace()
+        await workspace.open(Bookmark.file(lecture, subpath: "#page=10"))
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(workspace.selection, lecture)
+        XCTAssertEqual(workspace.activeDocument.pdfPageIndex, 9)
+        XCTAssertNil(workspace.activeDocument.headingScrollRequest, "The page is no heading.")
+        await workspace.open(Bookmark.file(lecture, subpath: "#page=3"))
+        XCTAssertEqual(workspace.activeDocument.pdfPageIndex, 2, "The same PDF, already open, goes to the other page.")
+    }
+
     /// A link's tap, and a choice into a tab that shows another file, still go to the side that shows the file; an empty
     /// tab takes it.
     func testALinkGoesToTheSideThatShowsTheFileAndAnEmptyTabTakesIt() async throws {
@@ -321,6 +333,91 @@ final class SameFileOnBothSidesTests: XCTestCase {
         XCTAssertEqual(tabsShowing(notes, in: workspace), [leftTab, rightTab])
         await workspace.goForward()
         XCTAssertEqual(workspace.layout.tab(withID: leftTab)?.path, lecture)
+    }
+
+    /// HUNT-569: a PDF replaced in its tab by a note is shown again as it was, and a link to one of its pages then opened
+    /// it where it was left instead of at that page.
+    func testALinkToAPageOfThePDFTheTabShowedBeforeOpensThatPage() async throws {
+        let workspace = try await makeWorkspace()
+        let tab = try opened(await workspace.open(lecture))
+        let document = workspace.document(for: tab)
+        let session = try XCTUnwrap(document.pdfSession)
+        session.go(to: 3, in: document.pdfViewer)
+        await workspace.open(notes, placement: .currentTab)
+        XCTAssertNil(document.pdfSession)
+
+        await workspace.open(lecture, placement: .currentTab, pdfPageIndex: 8)
+        XCTAssertTrue(document.pdfSession === session, "The PDF is shown again, not read again.")
+        XCTAssertEqual(document.pdfPageIndex, 8)
+        XCTAssertNil(document.pdfViewer.keptPlace, "At the top of the page asked for.")
+    }
+
+    /// HUNT-569: Back to a PDF from another PDF opened in the same tab showed it at the other one's page.
+    func testBackFromAnotherPDFShowsThePDFAtItsOwnPlaceAndZoom() async throws {
+        let workspace = try await makeWorkspace()
+        let exercises = try VaultPath("Exercises.pdf")
+        try writePDF(pageCount: 4, to: vault.appendingPathComponent(exercises.rawValue))
+        let tab = try opened(await workspace.open(lecture))
+        let document = workspace.document(for: tab)
+        let viewer = document.pdfViewer
+        let session = try XCTUnwrap(document.pdfSession)
+        // The tab's view, as its pane makes it (`GraphitePDFView.makeCoordinator`).
+        session.use(viewer)
+        let view = PDFView(frame: CGRect(x: 0, y: 0, width: 600, height: 800))
+        view.document = session.document
+        view.autoScales = false
+        view.scaleFactor = 0.42
+        viewer.view = view
+        viewer.livePlace = { PDFPagePlace(pageIndex: 7, fractionFromTop: 0.5) }
+
+        await workspace.open(exercises, placement: .currentTab)
+        let otherSession = try XCTUnwrap(document.pdfSession)
+        XCTAssertFalse(otherSession === session)
+        otherSession.go(to: 2, in: viewer)
+        XCTAssertTrue(viewer.shownSession === otherSession)
+
+        await workspace.goBack()
+        XCTAssertTrue(document.pdfSession === session, "The PDF is shown again, not read again.")
+        XCTAssertTrue(viewer.shownSession === session)
+        XCTAssertEqual(document.pdfPageIndex, 7)
+        XCTAssertEqual(viewer.keptPlace, PDFPagePlace(pageIndex: 7, fractionFromTop: 0.5))
+        XCTAssertEqual(viewer.keptZoom, PDFViewZoom(scaleFactor: 0.42, fitsWidth: false))
+
+        // A link to one of its pages, from the other PDF, goes there.
+        await workspace.goForward()
+        try XCTUnwrap(document.pdfSession).go(to: 2, in: viewer)
+        await workspace.open(lecture, placement: .currentTab, pdfPageIndex: 9)
+        XCTAssertTrue(document.pdfSession === session)
+        XCTAssertEqual(document.pdfPageIndex, 9)
+        XCTAssertNil(viewer.keptPlace)
+    }
+
+    /// HUNT-569: the Mac's view of a PDF goes as its tab is hidden, and the next one fitted the width again. A view that
+    /// goes after another PDF opened in its tab leaves that PDF's place alone.
+    func testAMacPDFViewLeavesItsZoomToTheNextOneAndNothingToAnotherPDF() async throws {
+        let workspace = try await makeWorkspace()
+        await workspace.open(lecture)
+        let viewer = workspace.activeDocument.pdfViewer
+        let session = try XCTUnwrap(workspace.pdfSession)
+        session.use(viewer)
+        let view = GraphiteMacPDFView(frame: CGRect(x: 0, y: 0, width: 600, height: 800))
+        view.document = session.document
+        view.autoScales = false
+        view.scaleFactor = 0.42
+        viewer.view = view
+        let coordinator = GraphitePDFView.Coordinator(viewer: viewer)
+        coordinator.session = session
+
+        GraphitePDFView.dismantleNSView(view, coordinator: coordinator)
+        XCTAssertEqual(viewer.takeKeptZoom(), PDFViewZoom(scaleFactor: 0.42, fitsWidth: false))
+
+        let otherLocation = vault.appendingPathComponent("Exercises.pdf")
+        try writePDF(pageCount: 4, to: otherLocation)
+        let otherSession = try await PDFSession.open(otherLocation)
+        otherSession.prepare(viewer, at: PDFPagePlace(pageIndex: 2, fractionFromTop: 0.25))
+        GraphitePDFView.dismantleNSView(view, coordinator: coordinator)
+        XCTAssertEqual(viewer.keptPlace, PDFPagePlace(pageIndex: 2, fractionFromTop: 0.25))
+        XCTAssertNil(viewer.keptZoom)
     }
 
     /// A note on both sides is one text: typing on one side shows on the other.

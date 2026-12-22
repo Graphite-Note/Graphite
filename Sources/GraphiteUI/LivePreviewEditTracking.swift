@@ -131,6 +131,15 @@ struct CharacterEditHistory {
 struct InsertionRequest: Equatable {
     let range: NSRange
     let revision: Int
+
+    /// The same request with its place kept below the note's properties, where the block for it is prepared
+    /// (`MarkdownSession.insertBlock`). Files let go on the title asked for the note's start, no block answered
+    /// their requests, and each went above the one before.
+    func belowProperties(of source: NSString) -> InsertionRequest {
+        let start = max(range.location, FrontmatterLocator.length(in: source))
+        guard start != range.location else { return self }
+        return InsertionRequest(range: NSRange(location: start, length: max(NSMaxRange(range) - start, 0)), revision: revision)
+    }
 }
 
 /// Pastes and drops whose content is still loading or saving, oldest first. The pane
@@ -400,6 +409,14 @@ struct UnstyledEdit {
             editedRange = NSUnionRange(editedRange, blockRange)
         }
         var ranges = [Self.extended(editedRange, toBlocks: candidateBlocks)]
+        // A block far from the edit can appear or disappear, as a table does when a `%%` above it
+        // opens or closes a comment: its source shows or hides with it.
+        if blockRangesBeforeEdit != blockRanges {
+            let restyledRange = ranges[0]
+            let changedBlockRanges = Set(blockRangesBeforeEdit).symmetricDifference(blockRanges)
+                .filter { blockRange in NSIntersectionRange(blockRange, restyledRange) != blockRange }
+            ranges += changedBlockRanges.sorted { firstRange, secondRange in firstRange.location < secondRange.location }
+        }
         // An element at the start of the line after the revealed lines shows too while the
         // selection ends there, so when the edit moved the revealed lines, as an undo far
         // from the cursor does, the line after each is restyled with them.
@@ -471,9 +488,13 @@ enum LivePreviewBlockShifting {
               NSMaxRange(replacedRange) <= sourceBeforeEdit.length, NSMaxRange(edit.editedRange) <= source.length,
               !containsLineBreak(sourceBeforeEdit, in: replacedRange), !containsLineBreak(source, in: edit.editedRange) else { return nil }
         let lineBeforeEdit = sourceBeforeEdit.lineRange(for: replacedRange)
+        let lineAfterEdit = source.lineRange(for: edit.editedRange)
         guard !entries.contains(where: { entry in NSIntersectionRange(entry.range, lineBeforeEdit).length > 0 }),
               isOrdinaryLine(sourceBeforeEdit, lineRange: lineBeforeEdit),
-              isOrdinaryLine(source, lineRange: source.lineRange(for: edit.editedRange)) else { return nil }
+              isOrdinaryLine(source, lineRange: lineAfterEdit),
+              !holdsBlockMarkup(sourceBeforeEdit, lineRange: lineBeforeEdit), !holdsBlockMarkup(source, lineRange: lineAfterEdit),
+              UnstyledEdit.displayMathEffects(sourceBeforeEdit, in: lineBeforeEdit) == UnstyledEdit.displayMathEffects(source, in: lineAfterEdit),
+              isHeadingOfRuleBelow(sourceBeforeEdit, lineRange: lineBeforeEdit) == isHeadingOfRuleBelow(source, lineRange: lineAfterEdit) else { return nil }
         return entries.map { entry in
             guard entry.range.location >= NSMaxRange(lineBeforeEdit) else { return entry }
             var movedEntry = entry
@@ -488,8 +509,8 @@ enum LivePreviewBlockShifting {
     ///
     /// Typing in a callout or formula scanned the whole note on every keystroke, which in a
     /// long note cost more than the rest of the keystroke. A body line that starts with `>`
-    /// before and after the edit, and holds no `` ` ``, `~` or `$` that could open code or
-    /// math, keeps the callout's lines and cannot change the blocks around it; a math line
+    /// before and after the edit, and holds no `` ` ``, `~`, `$` or `%%` that could open code,
+    /// math or a comment, keeps the callout's lines and cannot change the blocks around it; a math line
     /// that opens and closes what it did keeps the formula's. The block found again in its
     /// lines must cover all of them, or the note is scanned.
     static func entriesFindingEditedCalloutAgain(_ entries: [LivePreviewBlockEntry], across edit: CharacterEdit, sourceBeforeEdit: NSString, source: NSString,
@@ -546,6 +567,7 @@ enum LivePreviewBlockShifting {
     private static func isCalloutBodyLine(_ text: NSString, lineRange: NSRange) -> Bool {
         lineRange.length > 0 && text.character(at: lineRange.location) == UInt16(UInt8(ascii: ">"))
             && text.rangeOfCharacter(from: codeAndMathCharacters, options: [], range: lineRange).location == NSNotFound
+            && !holdsCommentMarker(text, lineRange: lineRange)
     }
 
     /// Characters on a list item that could make it a table's row, or open code or math.
@@ -565,6 +587,41 @@ enum LivePreviewBlockShifting {
         return !canJoinABlock(text.substring(with: content))
     }
 
+    /// Whether a line holds, after its first character, what can still make it or lines below it a block, or
+    /// take one away: a picture among its text, a comment's `%%`, HTML (a table, a web frame), or
+    /// a pipe beside another line with one, a table written without its outer pipes.
+    private static func holdsBlockMarkup(_ text: NSString, lineRange: NSRange) -> Bool {
+        if holdsCommentMarker(text, lineRange: lineRange) || contains("</", in: text, range: lineRange) { return true }
+        let firstCharacter = text.rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.inverted, options: [], range: lineRange)
+        guard firstCharacter.location != NSNotFound else { return false }
+        let first = text.character(at: firstCharacter.location)
+        if first == UInt16(UInt8(ascii: "<")) { return true }
+        // A quote keeps its text with its pictures drawn in it, and never becomes a block for them.
+        if first != UInt16(UInt8(ascii: ">")), contains("![", in: text, range: lineRange) { return true }
+        guard contains("|", in: text, range: lineRange) else { return false }
+        let lineAbove = lineRange.location > 0 ? text.lineRange(for: NSRange(location: lineRange.location - 1, length: 0)) : NSRange(location: 0, length: 0)
+        let lineBelow = text.lineRange(for: NSRange(location: NSMaxRange(lineRange), length: 0))
+        return contains("|", in: text, range: lineAbove) || (lineBelow != lineRange && contains("|", in: text, range: lineBelow))
+    }
+
+    private static func holdsCommentMarker(_ text: NSString, lineRange: NSRange) -> Bool {
+        contains("%%", in: text, range: lineRange)
+    }
+
+    private static func contains(_ marker: String, in text: NSString, range: NSRange) -> Bool {
+        text.range(of: marker, options: .literal, range: range).location != NSNotFound
+    }
+
+    /// Whether the `---` on the line below underlines this line as a heading's text, instead of
+    /// drawing a rule: a `#` or `- ` written before the text turns it into a rule.
+    private static func isHeadingOfRuleBelow(_ text: NSString, lineRange: NSRange) -> Bool {
+        let nextLineStart = NSMaxRange(lineRange)
+        guard nextLineStart < text.length else { return false }
+        let lineBelow = text.substring(with: text.lineRange(for: NSRange(location: nextLineStart, length: 0))).trimmingCharacters(in: .newlines)
+        guard MarkdownListSyntax.isThematicBreak(lineBelow) else { return false }
+        return MarkdownHeadingSyntax.setextHeadingLevel(ofLine: text.substring(with: lineRange).trimmingCharacters(in: .newlines), nextLine: lineBelow) != nil
+    }
+
     /// Whether a line, without its indentation, can start, end, or join a block: fences of
     /// three or more, `$$`, a callout or a quoted block, table rows and delimiter rows,
     /// embeds, rules, and frontmatter's `---` and `...`. The first character alone said so
@@ -573,6 +630,8 @@ enum LivePreviewBlockShifting {
     private static func canJoinABlock(_ line: String) -> Bool {
         let content = line.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let first = content.first else { return true }
+        // Code a list item opens on its own line.
+        if MarkdownFenceSyntax.openingAfterListMarker(content) != nil { return true }
         switch first {
         case "`", "~": return content.hasPrefix(String(repeating: first, count: 3))
         case "$": return content.hasPrefix("$$")

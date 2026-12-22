@@ -563,6 +563,18 @@ public final class ReadAloudSession {
         speech.eventHandler = { [weak self] event in self?.receive(event) }
     }
 
+    /// Takes the voice, speed and highlighting chosen last on this device, which may have been chosen in another
+    /// window, whose session is another one. Called as a passage is loaded and as the choices are shown.
+    public func followStoredChoices() {
+        let storedVoice = ReadAloudVoiceChoice.stored(in: preferences, key: Self.voiceChoiceKey)?.identifier
+        if storedVoice != chosenVoiceIdentifier { chosenVoiceIdentifier = storedVoice }
+        if let storedMode = preferences.string(forKey: Self.highlightModeKey).flatMap(ReadAloudHighlightMode.init(rawValue:)), storedMode != highlightMode {
+            highlightMode = storedMode
+        }
+        let storedSpeed = preferences.double(forKey: Self.speedPreferenceKey)
+        if Self.speedRange.contains(storedSpeed), storedSpeed != speed { speed = storedSpeed }
+    }
+
     public var currentPassage: ReadAloudPassage? {
         guard let document, document.passages.indices.contains(passageIndex) else { return nil }
         return document.passages[passageIndex]
@@ -642,6 +654,7 @@ public final class ReadAloudSession {
 
     public func load(_ document: ReadAloudDocument) {
         resetPlayback()
+        followStoredChoices()
         if self.document?.passages.map(\.text) != document.passages.map(\.text) { speech.cancelPreparation() }
         self.document = document
         readingLanguage = ReadAloudLanguage.language(of: document) ?? ReadAloudLanguage.deviceLanguage

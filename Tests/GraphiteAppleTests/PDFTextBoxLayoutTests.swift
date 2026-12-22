@@ -54,6 +54,25 @@ final class PDFTextBoxLayoutTests: XCTestCase {
         XCTAssertLessThan(underline.rectangle.maxY, link.rectangle.midY)
     }
 
+    /// The space a line wrapped at was underlined and part of the link, past the last word and out of a right-aligned box (HUNT-647).
+    func testUnderlinesAndLinksOfAWrappedLineEndWithItsLastWord() throws {
+        var linked = PDFTextAttributes(fontFamily: "Helvetica", fontSize: 20, color: .black)
+        linked.isUnderlined = true
+        linked.link = URL(string: "https://example.com")
+        let made = PDFTextBoxLayout.fitted(PDFTextBox(name: "wrapped", runs: [PDFTextRun(text: "Underlined words that wrap over lines", attributes: linked)],
+                                                      origin: CGPoint(x: 0, y: 500), width: 160, height: 1))
+        let layout = PDFTextBoxLayout(box: made)
+        XCTAssertGreaterThan(layout.lines.count, 1)
+        let underlines = layout.underlines().map(\.rectangle), links = layout.linkAreas().map(\.rectangle)
+        XCTAssertEqual(underlines.count, layout.lines.count)
+        XCTAssertEqual(links.count, layout.lines.count)
+        for (lineIndex, line) in layout.lines.enumerated() {
+            let endOfWords = layout.lineOrigins[lineIndex].x + CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line)
+            XCTAssertEqual(underlines[lineIndex].maxX, endOfWords, accuracy: 0.05)
+            XCTAssertEqual(links[lineIndex].maxX, endOfWords, accuracy: 0.05)
+        }
+    }
+
     func testTheOutlinesOfTheTextAreInsideTheBoxAndOnePathForEachColor() throws {
         let red = PDFTextAttributes(fontFamily: "Georgia", fontSize: 20, color: PDFTextColor(red: 1, green: 0, blue: 0))
         let made = PDFTextBoxLayout.fitted(PDFTextBox(name: "outlines", runs: [PDFTextRun(text: "Black ", attributes: .plain), PDFTextRun(text: "Red", attributes: red),

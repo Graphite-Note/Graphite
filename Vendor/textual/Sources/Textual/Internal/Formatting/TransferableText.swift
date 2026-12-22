@@ -6,9 +6,9 @@ final class TransferableText: NSObject {
 
   private let formatter: Formatter
 
-  init(attributedString: NSAttributedString) {
+  init(attributedString: NSAttributedString, copiedLink: TextCopiedLink.Resolver? = nil) {
     self.attributedString = attributedString
-    self.formatter = Formatter(attributedString)
+    self.formatter = Formatter(attributedString, copiedLink: copiedLink)
     super.init()
   }
 }

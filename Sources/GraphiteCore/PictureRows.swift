@@ -71,7 +71,7 @@ public enum PictureRows {
         guard lines.count == lineStartOffsets.count else { return nil }
         var parts: [NotePreviewDocument.LocatedBlock] = []
         var pendingLines: [Int] = []
-        var isInFence = false
+        var fenceTracker = CodeFenceTracker()
         var foundRow = false
         func flush() {
             let text = pendingLines.map { index in lines[index] }.joined(separator: "\n")
@@ -82,9 +82,8 @@ public enum PictureRows {
             pendingLines.removeAll()
         }
         for (index, line) in lines.enumerated() {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") { isInFence.toggle() }
-            if !isInFence, index == 0 || startsNewParagraph(after: lines[index - 1]), let pictures = pictures(onLine: line) {
+            let isCode = fenceTracker.isCodeLine(untrimmedLine: line)
+            if !isCode, index == 0 || startsNewParagraph(after: lines[index - 1]), let pictures = pictures(onLine: line) {
                 flush()
                 parts.append(NotePreviewDocument.LocatedBlock(block: .pictureRow(pictures), startOffset: lineStartOffsets[index],
                                                               lineStartOffsets: [], body: []))

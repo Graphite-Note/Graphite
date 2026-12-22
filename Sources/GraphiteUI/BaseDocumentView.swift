@@ -284,7 +284,10 @@ struct BaseContainerView: View {
             await model.followVaultChange(to: contentVersion, change: contentChange)
             modelCache?.modelDidLoad()
         }
-        .onAppear { model.startKeepingLoadedRecords() }
+        .onAppear {
+            model.startKeepingLoadedRecords()
+            model.saveOpenNote = noteServices?.saveOpenNote
+        }
         .onDisappear { if modelCache != nil { model.releaseLoadedRecords() } }
         .onChange(of: preferredViewName) { _, viewName in
             guard let viewName else { return }

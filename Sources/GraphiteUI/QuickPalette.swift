@@ -34,6 +34,28 @@ struct PaletteItem: Identifiable {
     let run: () -> Void
 }
 
+/// Return pressed in a palette, and where it opens the chosen file: nil as Return does, else as ⌘Return or ⌥⌘Return do.
+struct PaletteSubmission: Equatable {
+    let placement: TabPlacement?
+}
+
+/// A submission made while the results are still for an earlier query: it waits for those of what was typed.
+struct PaletteSubmissionQueue {
+    private var waiting: PaletteSubmission?
+
+    /// Returns what to carry out now; nil when it waits for the results.
+    mutating func submit(_ submission: PaletteSubmission, isUpdating: Bool) -> PaletteSubmission? {
+        waiting = isUpdating ? submission : nil
+        return isUpdating ? nil : submission
+    }
+
+    /// Returns what waited for the results that have arrived, once.
+    mutating func takeWaiting() -> PaletteSubmission? {
+        defer { waiting = nil }
+        return waiting
+    }
+}
+
 /// Obsidian's quick switcher and command palette: a field, then results to pick with a
 /// tap, or with the arrow keys and Return on a keyboard.
 struct QuickPalette: View {
@@ -53,7 +75,7 @@ struct QuickPalette: View {
     var fitsItsRows = false
     let close: () -> Void
     @State private var selectedIndex = 0
-    @State private var isSubmitPending = false
+    @State private var submissions = PaletteSubmissionQueue()
     /// Set when the arrow keys moved the selection, so Return chooses exactly that item.
     @State private var hasMovedSelection = false
     @State private var resultsHeight: CGFloat = 0
@@ -155,7 +177,7 @@ struct QuickPalette: View {
                                                             rowCount: items.count)
         }
         .onChange(of: isUpdating) { _, isStillUpdating in
-            if !isStillUpdating && isSubmitPending { isSubmitPending = false; runSelected() }
+            if !isStillUpdating, let submission = submissions.takeWaiting() { runSelected(placement: submission.placement) }
         }
         .onChange(of: rows.count) { _, count in selectedIndex = min(selectedIndex, max(count - 1, 0)) }
     }
@@ -353,7 +375,7 @@ struct QuickPalette: View {
     /// Runs the selected item, or opens its file elsewhere for ⌘Return and ⌥⌘Return.
     private func runSelected(placement: TabPlacement? = nil) {
         // Return pressed right after typing picks from the results for what was typed.
-        if isUpdating { isSubmitPending = placement == nil; return }
+        guard submissions.submit(PaletteSubmission(placement: placement), isUpdating: isUpdating) != nil else { return }
         guard rows.indices.contains(selectedIndex) else { return }
         let item = items[selectedIndex]
         if item.requiresExplicitChoice && !hasMovedSelection { return }

@@ -14,9 +14,13 @@ import PDFKit
 import GraphiteCore
 
 extension PDFEdit {
-    /// Whether links to a page must be read again after the edit, because they lead to the page put in its place.
-    var replacesPages: Bool {
-        if case .replacePages = self { true } else { false }
+    /// Whether links must be read again after the edit, because they lead to the page put in a replaced one's place, or
+    /// to a page an Undo put back.
+    var givesLinksOtherPages: Bool {
+        switch self {
+        case .replacePages, .restoreDestinations: true
+        default: false
+        }
     }
 }
 

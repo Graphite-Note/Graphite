@@ -16,11 +16,33 @@ import UIKit
 #elseif canImport(AppKit)
 import AppKit
 
-/// Runs a plugin's menu item chosen in an AppKit menu.
-final class CommunityPluginMenuItemAction: NSObject {
+/// Runs a plugin's menu item chosen in an AppKit menu. Its method is not named `perform(_:)`: that is NSObject's
+/// `performSelector:`, which takes the menu item for a selector.
+@MainActor
+final class CommunityPluginMenuItemAction: NSObject, NSMenuItemValidation {
+    private let isEnabled: Bool
     private let run: () -> Void
-    init(_ run: @escaping () -> Void) { self.run = run }
-    @objc func perform(_ sender: Any?) { run() }
+
+    private init(isEnabled: Bool, run: @escaping () -> Void) {
+        self.isEnabled = isEnabled
+        self.run = run
+    }
+
+    static func menuItem(for item: CommunityPluginMenuRequest.Item, run: @escaping () -> Void) -> NSMenuItem {
+        let action = CommunityPluginMenuItemAction(isEnabled: !item.isDisabled, run: run)
+        let menuItem = NSMenuItem(title: item.title, action: #selector(runPluginMenuItem(_:)), keyEquivalent: "")
+        menuItem.target = action
+        // The item keeps its action alive; a menu item holds its target weakly.
+        menuItem.representedObject = action
+        menuItem.isEnabled = !item.isDisabled
+        menuItem.state = item.isChecked ? .on : .off
+        return menuItem
+    }
+
+    @objc func runPluginMenuItem(_ sender: Any?) { run() }
+
+    /// The text view's menu enables its items itself, by asking their targets.
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool { isEnabled }
 }
 #endif
 
@@ -37,6 +59,7 @@ extension CommunityPluginHost {
         pendingMenu?.finish(choosing: nil)
         let menuItems = Self.menuItems(items)
         guard !menuItems.isEmpty else { return nil }
+        showInterfaceInFrontWindow()
         return await withCheckedContinuation { continuation in
             pendingMenu = CommunityPluginMenuRequest(title: title, items: menuItems, continuation: continuation)
         }
@@ -85,6 +108,7 @@ extension CommunityPluginHost {
     /// Runs the chosen item of a menu the runtime is keeping.
     func choose(_ item: CommunityPluginMenuRequest.Item, in menu: PluginMenu) {
         Task {
+            await saveFocusedNote()
             guard let answer = try? await send(["operation": "menu.choose", "menuIdentifier": menu.identifier, "position": item.id], timeout: .seconds(5)) else { return }
             if answer["outcome"] as? String == "failed" { showNotice("“\(item.title)” failed: \(answer["message"] as? String ?? "")", pluginIdentifier: nil) }
         }
@@ -145,14 +169,7 @@ extension CommunityPluginHost {
     func editorMenuItems() async -> [NSMenuItem] {
         guard let menu = await editorMenu() else { return [] }
         return menu.items.map { item in
-            let action = CommunityPluginMenuItemAction { [weak self] in self?.choose(item, in: menu) }
-            let menuItem = NSMenuItem(title: item.title, action: #selector(CommunityPluginMenuItemAction.perform(_:)), keyEquivalent: "")
-            menuItem.target = action
-            // The item keeps its action alive; a menu item holds its target weakly.
-            menuItem.representedObject = action
-            menuItem.isEnabled = !item.isDisabled
-            menuItem.state = item.isChecked ? .on : .off
-            return menuItem
+            CommunityPluginMenuItemAction.menuItem(for: item) { [weak self] in self?.choose(item, in: menu) }
         }
     }
     #endif

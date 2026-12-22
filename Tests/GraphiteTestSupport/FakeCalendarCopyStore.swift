@@ -64,6 +64,12 @@ public actor FakeCalendarCopyStore: CalendarCopyStore {
         return report
     }
 
+    public func copy(_ events: [CopiedEvent], ownedLinkPrefix: String, inCalendar calendarIdentifier: String,
+                     during window: DateInterval) -> CalendarCopyReport {
+        let existing = self.events(inCalendar: calendarIdentifier, during: window)
+        return apply(CalendarCopyPlan.plan(copying: events, over: existing, ownedLinkPrefix: ownedLinkPrefix), inCalendar: calendarIdentifier)
+    }
+
     public func removeCalendarIfEmpty(_ calendarIdentifier: String) -> Bool {
         guard calendarExists, events.isEmpty else { return false }
         calendarExists = false

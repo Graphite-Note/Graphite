@@ -20,18 +20,25 @@ final class Formatter {
   lazy var blockNodes: [BlockNode] = makeBlockNodes()
 
   private let attributedString: AttributedString
+  /// Graphite addition: what is written for each link; its address when nil.
+  private let copiedLink: TextCopiedLink.Resolver?
 
-  convenience init(_ nsAttributedString: NSAttributedString) {
+  convenience init(
+    _ nsAttributedString: NSAttributedString,
+    copiedLink: TextCopiedLink.Resolver? = nil
+  ) {
     self.init(
       (try? AttributedString(
         nsAttributedString,
         including: \.textual
-      )) ?? .init()
+      )) ?? .init(),
+      copiedLink: copiedLink
     )
   }
 
-  init(_ attributedString: AttributedString) {
+  init(_ attributedString: AttributedString, copiedLink: TextCopiedLink.Resolver? = nil) {
     self.attributedString = attributedString
+    self.copiedLink = copiedLink
   }
 }
 
@@ -39,7 +46,8 @@ final class Formatter {
 
 extension Formatter {
   fileprivate func makeBlockNodes() -> [BlockNode] {
-    attributedString.blockNodes
+    guard let copiedLink else { return attributedString.blockNodes }
+    return attributedString.writingLinks(copiedLink).blockNodes
   }
 
   enum InlineNode: Hashable {
@@ -49,6 +57,7 @@ extension Formatter {
     case emphasized(children: [InlineNode])
     case strikethrough(children: [InlineNode])
     case link(url: URL, children: [InlineNode])
+    case noteLink(target: String, children: [InlineNode])
     case lineBreak
     case attachment(AnyAttachment)
   }
@@ -364,11 +373,48 @@ extension Formatter.InlineNode {
       node = .strikethrough(children: [node])
     }
 
-    if let url = attributedString.link {
+    if let target = attributedString[CopiedNoteLinkAttribute.self] {
+      node = .noteLink(target: target, children: [node])
+    } else if let url = attributedString.link {
       node = .link(url: url, children: [node])
     }
 
     self = node
+  }
+}
+
+// MARK: - Links as a host copies them
+
+/// Graphite addition: the note a run links to in the copy.
+private enum CopiedNoteLinkAttribute: AttributedStringKey {
+  typealias Value = String
+  static let name = "Textual.CopiedNoteLink"
+}
+
+extension AttributedString {
+  /// Graphite addition: the text with each link as ``TextCopiedLink`` says.
+  fileprivate func writingLinks(_ copiedLink: TextCopiedLink.Resolver) -> AttributedString {
+    var written = AttributedString()
+    for (link, range) in runs[\.link] {
+      var linkedText = AttributedString(self[range])
+      if let link {
+        switch copiedLink(link) {
+        case .address(let url):
+          linkedText.link = url
+        case .note(let target):
+          linkedText.link = nil
+          linkedText[CopiedNoteLinkAttribute.self] = target
+        case .unlinked:
+          linkedText.link = nil
+        case .text(let text):
+          var attributes = linkedText.runs.first?.attributes ?? .init()
+          attributes.link = nil
+          linkedText = AttributedString(text, attributes: attributes)
+        }
+      }
+      written.append(linkedText)
+    }
+    return written
   }
 }
 

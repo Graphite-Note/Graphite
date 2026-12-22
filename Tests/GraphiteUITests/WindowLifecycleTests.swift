@@ -1,5 +1,7 @@
 import XCTest
 import GraphiteCore
+import GraphiteIndex
+import GraphitePostgreSQLMirror
 @testable import GraphiteUI
 #if canImport(GraphiteTestSupport)
 import GraphiteTestSupport
@@ -68,6 +70,44 @@ final class WindowLifecycleTests: XCTestCase {
         XCTAssertTrue(processServices.openWindows.all.isEmpty)
     }
 
+    func testAClosedWindowNoLongerLooksForVideosOrTriesItsDatabaseAgain() async throws {
+        let vault = try makeVault(note: "Lecture.md")
+        let (closingWindow, _) = try await window(showing: "Lecture.md", in: vault)
+        let index = try VaultIndex(databaseURL: try TemporaryVault.make(prefix: "MirrorIndex", for: self).root.appendingPathComponent("index.sqlite"))
+        let closedPort = PostgreSQLMirrorConfiguration(host: "127.0.0.1", port: 1, databaseName: "graphite", userName: "graphite",
+                                                       schemaName: "graphite", transportSecurity: .off)
+        closingWindow.postgreSQLMirror.readPassword = { "unused" }
+        closingWindow.postgreSQLMirror.copyNow(PostgreSQLMirrorSource(vaultName: "Closing", index: index, store: VaultStore(root: vault),
+                                                                      vaultRoot: vault, configuration: closedPort))
+        try await waitUntil("the copy to fail") { closingWindow.postgreSQLMirror.isRetryScheduled }
+        let videoOffloadPasses = Task {}
+        closingWindow.videoOffloadPasses = videoOffloadPasses
+
+        closingWindow.windowDidClose()
+
+        XCTAssertFalse(closingWindow.postgreSQLMirror.isRetryScheduled)
+        XCTAssertNil(closingWindow.videoOffloadPasses)
+    }
+
+    func testAWindowClosedWhileItsVaultOpensLetsGoOfTheVault() async throws {
+        let vault = try makeVault(note: "Lecture.md")
+        let closingWindow = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        var hasOpened = false
+        let opening = Task { @MainActor in
+            defer { hasOpened = true }
+            try await closingWindow.openFolderAsVault(vault)
+        }
+        while closingWindow.store == nil, !hasOpened { await Task.yield() }
+        XCTAssertFalse(hasOpened, "The window closes while the vault's settings are read.")
+
+        closingWindow.windowDidClose()
+        try await opening.value
+
+        let vaultIdentifier = try XCTUnwrap(closingWindow.currentVaultIdentifier)
+        XCTAssertFalse(processServices.vaultIndexes.isOpen(vaultIdentifier), "No window has the vault open.")
+        XCTAssertNil(closingWindow.videoOffloadPasses)
+    }
+
     func testNewWindowContentOpensTheVaultWithAnEmptyTabAndKeepsTheVaultsTabs() async throws {
         let vault = try makeVault(note: "Lecture.md")
         let (firstWindow, _) = try await window(showing: "Lecture.md", in: vault)
@@ -82,6 +122,28 @@ final class WindowLifecycleTests: XCTestCase {
         let laterLaunch = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
         await laterLaunch.openVaultOfWindow(vaultIdentifier, tabs: .vaultsLast, showing: nil)
         XCTAssertEqual(laterLaunch.selection, try VaultPath("Lecture.md"), "The vault's remembered tabs were not replaced by the empty window's.")
+    }
+
+    /// With Open Daily Note on Startup, today's note opens with the vault's first window only.
+    func testTheDailyNoteOnStartupOpensInTheVaultsFirstWindowOnly() async throws {
+        let vault = try makeVault(note: "Lecture.md")
+        let settingsFolder = vault.appendingPathComponent(".obsidian")
+        try FileManager.default.createDirectory(at: settingsFolder, withIntermediateDirectories: true)
+        try Data(#"{"folder": "", "autorun": true}"#.utf8).write(to: settingsFolder.appendingPathComponent("daily-notes.json"))
+        let firstWindow = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        try await firstWindow.openFolderAsVault(vault)
+        XCTAssertNotNil(firstWindow.selection, "Today's note opened with the vault.")
+        let vaultIdentifier = try XCTUnwrap(firstWindow.currentVaultIdentifier)
+
+        let emptyWindow = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        await emptyWindow.openVaultOfWindow(vaultIdentifier, tabs: .none, showing: nil)
+        let windowOnAFile = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        await windowOnAFile.openVaultOfWindow(vaultIdentifier, tabs: .none, showing: try VaultPath("Lecture.md"))
+
+        XCTAssertNil(emptyWindow.selection, "New Window starts with an empty tab.")
+        XCTAssertEqual(windowOnAFile.selection, try VaultPath("Lecture.md"))
+        XCTAssertFalse(windowOnAFile.layout.activeTab.history.canGoBack, "Back does not lead to a daily note nobody opened there.")
+        withExtendedLifetime(firstWindow) {}
     }
 
     func testEachWindowRestoresItsOwnTabsAfterARelaunch() async throws {

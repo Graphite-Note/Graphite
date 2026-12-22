@@ -73,10 +73,11 @@ final class MacPDFPointerInkTool {
         }
     }
 
-    /// Drops the stroke under way, as when another tool is chosen while the mouse is down.
+    /// Drops the stroke under way, as when another tool is chosen while the mouse is down. What the eraser's pass took
+    /// is off the page already, so the pass ends as one step of the history.
     func cancelStroke() {
         strokeUnderWay = nil
-        erasing = nil
+        endErasing()
         surface?.needsDisplay = true
     }
 

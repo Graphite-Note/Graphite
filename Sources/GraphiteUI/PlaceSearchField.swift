@@ -36,6 +36,30 @@ struct PlaceSearchFocus: Equatable {
     }
 }
 
+/// The lookup of the suggestion chosen last. A lookup asks Apple's Maps over the network, so another choice, other text or
+/// the field going away can come before its answer, which then moves no pin.
+@MainActor
+final class LatestPlaceLookup {
+    private var lookup: Task<Void, Never>?
+
+    /// Hands the place `find` gives to `found`, unless another lookup or `cancel()` came first.
+    @discardableResult
+    func start(_ find: @escaping @MainActor () async -> FoundPlace?, found: @escaping @MainActor (FoundPlace) -> Void) -> Task<Void, Never> {
+        lookup?.cancel()
+        let started = Task {
+            guard let place = await find(), !Task.isCancelled else { return }
+            found(place)
+        }
+        lookup = started
+        return started
+    }
+
+    func cancel() {
+        lookup?.cancel()
+        lookup = nil
+    }
+}
+
 /// Lists the places Apple's Maps suggests as a name is typed; a tap, or Return for the first, chooses one. The list
 /// stands outside the field's frame, so the field's owner draws it above the views next to it (`zIndex`).
 struct PlaceSearchField: View {
@@ -51,6 +75,7 @@ struct PlaceSearchField: View {
     let choose: (FoundPlace) -> Void
     @State private var searchText = ""
     @State private var suggestions = PlaceSuggestions()
+    @State private var lookup = LatestPlaceLookup()
 
     var body: some View {
         TextField("Search for a Place", text: $searchText)
@@ -64,7 +89,11 @@ struct PlaceSearchField: View {
                     .frame(height: 0, alignment: resultsEdge == .below ? .top : .bottom)
                     .offset(y: resultsEdge == .below ? Self.resultsGap : -Self.resultsGap)
             }
-            .onChange(of: searchText) { _, text in suggestions.suggest(for: text, near: near) }
+            .onChange(of: searchText) { _, text in
+                lookup.cancel()
+                suggestions.suggest(for: text, near: near)
+            }
+            .onDisappear { lookup.cancel() }
     }
 
     /// The places suggested for the search text, next to the field until one is chosen or the text is cleared.
@@ -100,8 +129,7 @@ struct PlaceSearchField: View {
 
     /// Looks up the place of `suggestion`, hands it to the owner and puts the list away, keeping the text in the field.
     private func pick(_ suggestion: PlaceSuggestions.Suggestion) {
-        Task {
-            guard let found = await suggestions.place(of: suggestion) else { return }
+        lookup.start { await suggestions.place(of: suggestion) } found: { found in
             choose(found)
             suggestions.clear()
         }

@@ -137,6 +137,30 @@ final class PDFEditHistoryTests: XCTestCase {
         XCTAssertEqual(markupNames(onPage: 2, of: saved), ["Result"])
     }
 
+    func testADeletedPageComesBackWithItsBookmark() async throws {
+        let (session, location) = try await openSession(pageWidths: [300, 310, 320])
+        try session.addBookmark(pageIndex: 0)
+        try session.addBookmark(pageIndex: 1)
+        try session.addBookmark(pageIndex: 2)
+        let entriesBefore = session.outlineEntries
+        try await step(in: session) { try await session.deletePages(at: [1]) }
+        XCTAssertEqual(session.outlineEntries.count, 2)
+        // The deletion reaches the file before it is undone, as autosave makes it.
+        try await session.save()
+
+        session.undoAvailability.undo()
+        XCTAssertNil(session.errorMessage)
+        XCTAssertEqual(session.outlineEntries, entriesBefore)
+        XCTAssertEqual(session.bookmarkedPageIndices, [0, 1, 2])
+
+        session.undoAvailability.redo()
+        XCTAssertEqual(session.outlineEntries.count, 2)
+        session.undoAvailability.undo()
+        try await session.save()
+        let reopened = try await PDFSession.open(location)
+        XCTAssertEqual(reopened.outlineEntries, entriesBefore, "The file has the bookmark again.")
+    }
+
     func testUndoingAnInsertionThenEditingElsewhereClearsRedoAndKeepsTheFileConsistent() async throws {
         let (session, location) = try await openSession(pageWidths: [300, 310])
         let paperData = try Data(contentsOf: try makePDF(named: "Paper.pdf", pageWidths: [400, 410]))

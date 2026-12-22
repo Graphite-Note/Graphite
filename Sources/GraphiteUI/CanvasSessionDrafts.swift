@@ -24,6 +24,8 @@ extension CanvasSession {
         let versionToKeep = changeVersion
         guard await draftKeeper.keep(file.data, madeOver: revision) else { return false }
         draftChangeVersion = versionToKeep
+        // Saved while the draft was written, as for a note.
+        if !hasUnsavedChanges { discardDraft() }
         return true
     }
 

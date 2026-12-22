@@ -133,6 +133,14 @@ public enum NoteBlocks {
             } else if MarkdownListSyntax.isListItem(line) {
                 kind = .listItem
                 if !isInsideList { listStartLineIndex = lineIndex }
+                // Code the item opens on its first line (```` - ```js ````) is the item's, to its closing fence.
+                if let (fence, _) = MarkdownFenceSyntax.openingAfterListMarker(line) {
+                    endIndex += 1
+                    while endIndex < lines.count, !MarkdownFenceSyntax.closes(fence, lines[endIndex].content.trimmingCharacters(in: .whitespaces)) {
+                        endIndex += 1
+                    }
+                    endIndex = min(endIndex, lines.count - 1)
+                }
                 // Continuation lines indented under the item belong to it. A fenced code block
                 // or display math under the item is a block of its own, so its content (which
                 // can hold blank lines and `^word` text) never becomes part of the item's text.

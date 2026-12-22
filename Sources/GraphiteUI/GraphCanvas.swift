@@ -17,6 +17,8 @@ import GraphiteCore
 /// zoom, drag a node to move it, tap one to open it.
 struct GraphCanvas: View {
     let graph: LinkGraph
+    /// What the graph shows of the vault, which decides whether another graph is fitted afresh.
+    let subject: GraphCanvasSubject
     /// The note shown in the editor, drawn in the accent color.
     var highlightedIdentifier: String?
     var forces = GraphLayout.Forces()
@@ -55,12 +57,13 @@ struct GraphCanvas: View {
     /// When the glide was last moved on, to measure the time between frames.
     @State private var lastGlideFrame: Date?
     @State private var draggedIdentifier: String?
-    @State private var hoveredIndex: Int?
     /// What the view keeps in sight while the layout settles. Once the person moves or
     /// zooms, the view no longer follows the layout.
     @State private var framing = GraphCanvasPlace.Framing.allNodes
     /// The last center request followed, kept with the place.
     @State private var servedCenterRequest: GraphCenterRequest?
+    /// The subject of the graph shown last.
+    @State private var shownSubject: GraphCanvasSubject?
     /// A touch this far outside a node still takes it.
     private static let nodeReachMarginPoints = 6.0
     /// A finger needs room: a touch this close to a small node's center takes it.
@@ -108,11 +111,13 @@ struct GraphCanvas: View {
     // MARK: Showing and keeping the graph
 
     /// Shows the graph's nodes: the first time from the place the graph was left at, after
-    /// the nodes change (as after a filter) all of them again; a center request not followed
-    /// yet wins over both.
+    /// another filter or note all of them again, and after a change in the vault's files from
+    /// where the view is; a center request not followed yet wins over all three.
     private func show(_ graph: LinkGraph) async {
         let isFirstLoad = model.graph.nodes.isEmpty
-        let kept = isFirstLoad ? keptPlace.wrappedValue : GraphCanvasPlace(viewport: viewport, framing: .allNodes, servedCenterRequest: servedCenterRequest)
+        let shownPlace = GraphCanvasPlace(viewport: viewport, framing: framing, servedCenterRequest: servedCenterRequest)
+        let kept = isFirstLoad ? keptPlace.wrappedValue : shownPlace.whenTheGraphChanges(from: shownSubject, to: subject)
+        shownSubject = subject
         let start = GraphCanvasPlace.starting(from: kept, centerRequest: centerRequest)
         viewport = start.viewport
         framing = start.framing
@@ -141,7 +146,7 @@ struct GraphCanvas: View {
 
     /// The node the drag or hover is on, else the chosen tag, whose links stand out.
     private var focusedIndex: Int? {
-        draggedIdentifier.flatMap(model.index(of:)) ?? hoveredIndex ?? chosenTag.wrappedValue.flatMap(model.index(of:))
+        draggedIdentifier.flatMap(model.index(of:)) ?? model.hoveredIndex ?? chosenTag.wrappedValue.flatMap(model.index(of:))
     }
 
     private func draw(in context: inout GraphicsContext, size: CGSize) {
@@ -183,10 +188,12 @@ struct GraphCanvas: View {
     // MARK: Interaction
 
     private func hover(_ phase: HoverPhase, in size: CGSize) {
-        switch phase {
-        case .active(let location): hoveredIndex = nodeIndex(at: location, in: size)
-        case .ended: hoveredIndex = nil
+        let hoveredIndex: Int? = switch phase {
+        case .active(let location): nodeIndex(at: location, in: size)
+        case .ended: nil
         }
+        // Set only when it changes, so the pointer's moves over one node do not draw the graph again.
+        if model.hoveredIndex != hoveredIndex { model.hoveredIndex = hoveredIndex }
     }
 
     private func tap(at location: CGPoint, in size: CGSize) {

@@ -350,7 +350,7 @@ public struct TabLayout: Equatable, Sendable {
     /// reopening, and one deleted elsewhere cannot be reopened.
     public mutating func popClosedPath(fileExists: (VaultPath) -> Bool) -> VaultPath? {
         while let path = closedPaths.popLast() {
-            if tabID(showing: path) == nil, fileExists(path) { return path }
+            if !isOpenWhereReopened(path), fileExists(path) { return path }
         }
         return nil
     }
@@ -358,7 +358,7 @@ public struct TabLayout: Equatable, Sendable {
     /// Whether a closed tab's file can be reopened: some closed file is not open again. Whether
     /// it still exists is found out when it is reopened.
     public var canReopenClosedTab: Bool {
-        closedPaths.contains { path in tabID(showing: path) == nil }
+        closedPaths.contains { path in !isOpenWhereReopened(path) }
     }
 
     /// The tabs a window shows at once: each side's active tab, and every tab of a side whose
@@ -472,8 +472,10 @@ public struct TabLayout: Equatable, Sendable {
                 if savedTab.path != nil {
                     guard let path, fileExists(path), seenPaths.insert(path).inserted else { continue }
                 }
-                let tab = WorkspaceTab(path: path, isPinned: savedTab.isPinned && path != nil,
-                                       coreView: savedTab.coreView.flatMap(WorkspaceTab.CoreView.init(rawValue:)))
+                let coreView = savedTab.coreView.flatMap(WorkspaceTab.CoreView.init(rawValue:))
+                // A pin keeps what a tab shows: a tab left with nothing to show is not pinned.
+                let showsSomething = path != nil || coreView != nil || savedTab.pluginView != nil
+                let tab = WorkspaceTab(path: path, isPinned: savedTab.isPinned && showsSomething, coreView: coreView)
                 tabs.append(tab)
                 if path == nil, let pluginView = savedTab.pluginView { pluginViewsToRestore[tab.id] = pluginView }
                 if tabIndex <= savedGroup.activeTabIndex || activeTabID == nil { activeTabID = tab.id }

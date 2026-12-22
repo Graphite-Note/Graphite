@@ -125,16 +125,17 @@ final class WorkspaceModel {
             if activeCoreView != layout.activeTab.coreView { activeCoreView = layout.activeTab.coreView }
             if openTabCount != layout.allTabs.count { openTabCount = layout.allTabs.count }
             // Histories are not saved, so moving through them writes nothing.
-            if layout.saved != oldValue.saved {
-                savedLayoutChangeCount += 1
-                saveTabLayout()
-            }
+            if layout.saved != oldValue.saved { saveTabLayout() }
         }
     }
-    /// How many times the tabs that are saved (`layout.saved`) have changed, for views that
-    /// act on such a change without reading `layout`, which would redraw them with every
-    /// move of focus, history step and edit of a background tab.
+    /// How many times the tabs that are saved (`layout.saved`, with the plugins' views they show)
+    /// have changed, for views that act on such a change without reading `layout`, which would
+    /// redraw them with every move of focus, history step and edit of a background tab.
     private(set) var savedLayoutChangeCount = 0
+
+    /// The window has other tabs to keep for its relaunch (`windowTabsToKeep`).
+    func tabsToKeepDidChange() { savedLayoutChangeCount += 1 }
+
     /// Set when a rename, a move or a deletion changed `selection`, until `GraphiteRootView`
     /// takes it (`takeSelectionChangeFromFileManagement`): on a phone the file list stays
     /// in front while the person manages files, and only opening a file shows the document.
@@ -381,6 +382,8 @@ final class WorkspaceModel {
     #endif
     /// Takes turns for opening vaults, so a second pick while the first opens does not interleave with it.
     private let vaultSwitches = VaultSwitchQueue()
+    /// The window closed while a vault was opening in it, which is let go of again once it has opened.
+    @ObservationIgnored private var closedDuringVaultOpening = false
     /// This window among the process's windows (`OpenWindows`), for what one window runs at a time.
     @ObservationIgnored private(set) lazy var openWindow = OpenWindow(
         name: { [weak self] in self?.windowName ?? "" },
@@ -393,7 +396,10 @@ final class WorkspaceModel {
             try await self?.saveOpenDocuments()
         },
         keepUnsavedDocuments: { [weak self] writesPDFCopies in await self?.keepUnsavedDocumentsBeforeQuitting(writesPDFCopies: writesPDFCopies) ?? true },
-        presentProblem: { [weak self] problem in self?.errorMessage = problem })
+        presentProblem: { [weak self] problem in self?.errorMessage = problem },
+        hasVaultOpen: { [weak self] url in self?.hasVaultOpen(of: url) ?? false },
+        follow: { [weak self] url in await self?.handle(url) },
+        corePluginDidSwitch: { [weak self] plugin, isEnabled in self?.runCorePlugin(plugin, isEnabled) })
     /// Set by indexing when a scan of the whole vault finishes; tests that fill the index
     /// themselves set it too.
     var hasCompletedIndexScan = false
@@ -443,11 +449,17 @@ final class WorkspaceModel {
         processServices.openWindows.add(openWindow)
     }
 
-    /// Turns a core plugin on or off, and starts or ends what it runs, with no relaunch:
+    /// Turns a core plugin on or off, and starts or ends what it runs in every window, with no relaunch:
     /// Read Aloud's speech is built when it is turned on, and stopped and dropped when it is
     /// turned off. Its voices, prepared audio, pronunciations and places are kept.
     func setCorePluginEnabled(_ plugin: CorePlugin, _ isEnabled: Bool) {
         preferences.setEnabled(plugin, isEnabled)
+        runCorePlugin(plugin, isEnabled)
+        for window in processServices.openWindows.all where window !== openWindow { window.corePluginDidSwitch(plugin, isEnabled) }
+    }
+
+    /// This window's part of a core plugin's switch.
+    private func runCorePlugin(_ plugin: CorePlugin, _ isEnabled: Bool) {
         if plugin == .readAloud {
             if isEnabled { startReadAloud() } else { endReadAloud() }
         } else if plugin == .postgreSQLMirror {
@@ -591,14 +603,19 @@ final class WorkspaceModel {
     private func openVault(identifier: UUID?, location: VaultLocation, tabs: WindowTabsToRestore = .vaultsLast) async throws {
         // Only the latest of several picks opens; the earlier ones wait their turn and are skipped.
         guard await vaultSwitches.begin() else { return }
-        defer { vaultSwitches.end() }
+        defer {
+            vaultSwitches.end()
+            if closedDuringVaultOpening { letGoOfVaultOfClosedWindow() }
+        }
         try await prepareToLeaveCurrentVault(isReopeningCurrentVault: identifier != nil && identifier == currentVaultIdentifier)
         let (access, refreshedLocation) = try await VaultLocator.accessInBackground(location)
         let root = access.root
         // Known before anything is recorded, so the index can be named after it.
         let vaultIdentifier = vaultLibrary.existingIdentifier(identifier: identifier, root: root, location: refreshedLocation ?? location) ?? UUID()
+        let reportedChanges = ReportedVaultChanges()
         let vaultMonitor = VaultMonitor(root: root, onChange: { [weak self] changedLocation in
-            Task { @MainActor in self?.scheduleExternalRefresh(changedLocation) }
+            guard reportedChanges.add(changedLocation) else { return }
+            Task { @MainActor in self?.scheduleExternalRefresh(reportedChanges.takeAll()) }
         }, onVaultMove: { [weak self] newLocation in
             Task { @MainActor in await self?.vaultFolderDidMove(to: newLocation) }
         }, onItemMove: { [weak self] oldLocation, newLocation in
@@ -677,15 +694,21 @@ final class WorkspaceModel {
         switch tabs {
         case .vaultsLast: restoreTabLayout(layoutOfVaultReopened)
         case .window(let windowLayout): restoreTabLayout(windowLayout)
-        case .none: layoutVaultIdentifier = currentVaultIdentifier
+        case .none:
+            layoutVaultIdentifier = currentVaultIdentifier
+            // Kept with the window even if nothing opens in it: a relaunch showed the vault's last tabs in a window left empty.
+            tabsToKeepDidChange()
         }
         showFrontFilePlaceInFileTree()
         await fillInVaultBehindDocuments(vaultIdentifier: vaultIdentifier, root: root, vaultStore: vaultStore, settingsReading: settingsReading)
         guard store === vaultStore else { return }
         checkForUnfinishedRecordings()
         await recoverDraftsLeftBehind()
-        joinVaultsPlugins()
-        if preferences.isEnabled(.dailyNotes), dailyNoteSettings.opensOnStartup { await openDailyNote() }
+        let isFirstWindowOnVault = joinVaultsPlugins()
+        // Once as the vault opens, as in Obsidian: a further window on it keeps its own tabs, or
+        // the empty tab or the file it was opened for, and a vault whose folder moved its tabs.
+        let isVaultStartingUp = isFirstWindowOnVault && tabs != .none && !isReopeningWithOwnLayout
+        if isVaultStartingUp, preferences.isEnabled(.dailyNotes), dailyNoteSettings.opensOnStartup { await openDailyNote() }
         // Tasks ticked in Reminders while Graphite was closed; nothing is asked or read without Reminders access.
         await updateLinkedTasksAndReminders()
     }
@@ -756,11 +779,11 @@ final class WorkspaceModel {
 
     /// The open vault's folder was moved, renamed, or deleted in another app. Its files,
     /// index and editors still use the old path, so the vault is opened again from its
-    /// saved location, whose bookmark follows the folder.
+    /// saved location, whose bookmark follows the folder, or whose path is brought up to it.
     /// - Parameter newLocation: Where the folder is now; nil when it was deleted.
     func vaultFolderDidMove(to newLocation: URL?) async {
         let reopeningAdvice = "Open it again with Open Folder as Vault."
-        guard newLocation != nil, let vaultIdentifier = currentVaultIdentifier,
+        guard let newLocation, let vaultIdentifier = currentVaultIdentifier,
               let vault = vaultLibrary.list.vaults.first(where: { knownVault in knownVault.id == vaultIdentifier }) else {
             errorMessage = "The vault folder was moved or deleted in another app. " + reopeningAdvice
             return
@@ -769,8 +792,13 @@ final class WorkspaceModel {
             errorMessage = "The vault folder was moved in another app. When the recording is finished, open the vault again from the vault list."
             return
         }
+        let savedLocation = vault.location
+        let movedLocation = await Task.detached(priority: .userInitiated) {
+            // Without a place of its own to write down, the saved one is tried, and says why it does not open.
+            (try? VaultLocator.location(savedLocation, afterMoveTo: newLocation)) ?? savedLocation
+        }.value
         do {
-            try await openVault(identifier: vaultIdentifier, location: vault.location)
+            try await openVault(identifier: vaultIdentifier, location: movedLocation)
         } catch {
             errorMessage = "The vault folder was moved in another app, and Graphite couldn't open it at its new place. " + reopeningAdvice + " " + error.localizedDescription
         }
@@ -1013,13 +1041,12 @@ final class WorkspaceModel {
         isIndexing = false
     }
 
-    /// The window closed: it stops hearing the vault and lets go of its index, which closes
-    /// unless another window has the vault open.
-    /// The window is closing: everything open in it is saved. A document whose save fails
+    /// The window is closing: a recording is stopped and saved, then everything open in it is saved. A document whose save fails
     /// keeps its edits in a copy beside it ("… Graphite edits"), since the window that held
     /// them goes; the names of those copies, and of documents not even a copy took, are
     /// returned for another window to show.
     func saveBeforeWindowCloses() async -> (copied: [String], notCopied: [String]) {
+        await saveRecordingBeforeWindowCloses()
         await communityPlugins.saveOpenFileViews()
         do {
             try await saveOpenDocuments()
@@ -1043,8 +1070,18 @@ final class WorkspaceModel {
         return (copied, notCopied)
     }
 
+    /// The window closed: it stops reading aloud, hearing the vault and what it does again after a while, and lets go of
+    /// the vault's index, which closes unless another window has the vault open.
     func windowDidClose() {
+        closedDuringVaultOpening = vaultSwitches.isBusy
+        letGoOfVaultOfClosedWindow()
+    }
+
+    private func letGoOfVaultOfClosedWindow() {
         markdownEditorRetention.stopKeepingEditors()
+        readAloud?.clearAndLeaveNowPlaying()
+        stopVideoOffloadPasses()
+        postgreSQLMirror.stop()
         monitor?.stop(); monitor = nil
         externalChangeTask?.cancel()
         stopIndexing()
@@ -1060,14 +1097,17 @@ final class WorkspaceModel {
 
     /// Takes the open vault's plugin host, shared with its other windows; the first window on
     /// the vault loads the plugins.
-    private func joinVaultsPlugins() {
-        guard let currentVaultIdentifier else { return }
+    /// - Returns: Whether this is the first window on the vault.
+    @discardableResult
+    private func joinVaultsPlugins() -> Bool {
+        guard let currentVaultIdentifier else { return false }
         let joined = processServices.communityPluginHosts.join(vault: currentVaultIdentifier, window: ObjectIdentifier(self)) { [weak self] in
             guard let self else { return }
             communityPlugins.vaultDidOpen(self, loadsPlugins: false)
         }
         communityPlugins = joined.host
         joined.host.vaultDidOpen(self, loadsPlugins: joined.isFirstWindow)
+        return joined.isFirstWindow
     }
 
     /// Leaves the open vault's plugins to its other windows, or unloads them with the last.
@@ -1219,6 +1259,12 @@ final class WorkspaceModel {
             // A plain tap shows a file already open on the other side there, and the note
             // keeps focus, so a lecture's page links can be followed one after another.
             let takesFocus = placement != .currentTab
+            if placement == .newWindow {
+                let fragment = parts.count == 2 ? parts[1] : nil
+                let isEncodedViewName = !isWiki && DocumentKind(path: path) == .base
+                await open(path, atFragment: isEncodedViewName ? fragment?.removingPercentEncoding ?? fragment : fragment, placement: placement)
+                return
+            }
             if DocumentKind(path: path) == .pdf {
                 // `#page=3` in a PDF link is a page, not a heading.
                 await openPDF(path, atLinkFragment: parts.count == 2 ? parts[1] : nil, placement: placement, takesFocus: takesFocus)
@@ -1805,10 +1851,11 @@ final class WorkspaceModel {
             return
         }
         refreshIndex(for: [path])
-        guard preferences.embedsRecordingsInNote, let notePath = recordingNotePath, let session = openMarkdownSession(at: notePath),
-              let settings = try? await store?.settings() else { return }
-        session.insertBlock(await embed(for: path, in: session.path, settings: settings))
+        guard preferences.embedsRecordingsInNote, let notePath = recordingNotePath, let session = openMarkdownSession(at: notePath) else { return }
+        // Before waiting for the settings: a closing window and its view may both report the recording, which is embedded once.
         recordingNotePath = nil
+        guard let settings = try? await store?.settings() else { return } // Unreadable: the recording is in the vault, without its embed.
+        session.insertBlock(await embed(for: path, in: session.path, settings: settings))
     }
 
     // MARK: Navigation
@@ -1851,7 +1898,14 @@ final class WorkspaceModel {
     /// Records a change another app made at `changedLocation` (nil: somewhere in the vault) and
     /// refreshes the vault once reports settle (`externalRefreshDeadline`).
     func scheduleExternalRefresh(_ changedLocation: URL?) {
-        if let changedLocation { pendingExternalChanges.insert(changedLocation) }
+        var changedLocations: Set<URL> = []
+        if let changedLocation { changedLocations.insert(changedLocation) }
+        scheduleExternalRefresh(changedLocations)
+    }
+
+    /// The same for changes reported together; none named is a change somewhere in the vault.
+    func scheduleExternalRefresh(_ changedLocations: Set<URL>) {
+        pendingExternalChanges.formUnion(changedLocations)
         let now = clock.now
         let firstReport = firstPendingExternalChangeTime ?? now
         firstPendingExternalChangeTime = firstReport
@@ -1859,6 +1913,11 @@ final class WorkspaceModel {
         externalChangeTask?.cancel()
         externalChangeTask = Task { [clock] in
             do { try await clock.sleep(for: deadline - now) } catch { return }
+            // A report that came just as the wait ended waits for these changes too.
+            guard !Task.isCancelled else { return }
+            // The changes taken here are this task's alone: a report that comes while they are looked at starts a wait
+            // of its own. Cancelling this task would end the index's answers early, and an embed would keep its old text.
+            externalChangeTask = nil
             let changedLocations = pendingExternalChanges
             pendingExternalChanges.removeAll(); firstPendingExternalChangeTime = nil
             guard let root = folderAccess?.root, let refreshedStore = store else { return }

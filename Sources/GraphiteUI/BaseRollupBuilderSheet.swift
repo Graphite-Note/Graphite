@@ -88,6 +88,10 @@ struct BaseRollupBuilderSheet: View {
             Picker("Notes", selection: $direction) {
                 ForEach(availableDirections) { direction in Text(direction.title).tag(direction) }
             }
+            .onChange(of: direction) { _, newDirection in
+                let offeredNames = newDirection == .linkingHere ? vaultPropertyNames : rowPropertyNames
+                relationProperty = Self.propertyKept(relationProperty, offeredNames: offeredNames)
+            }
             switch direction {
             case .linkingHere:
                 propertyPicker("Through Their Property", selection: $relationProperty, names: vaultPropertyNames)
@@ -123,6 +127,12 @@ struct BaseRollupBuilderSheet: View {
 
     private var availableDirections: [BaseRollupDirection] {
         noteFormulaNames.isEmpty ? [.linkingHere, .linkedBy] : BaseRollupDirection.allCases
+    }
+
+    /// The property still chosen once the picker offers other names: one it does not offer would show as an empty
+    /// picker while Save still wrote it.
+    static func propertyKept(_ property: String, offeredNames: [String]) -> String {
+        offeredNames.contains(property) ? property : ""
     }
 
     private var relationFooter: String {

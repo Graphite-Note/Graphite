@@ -28,6 +28,12 @@ import GraphiteCore
     }
 
     var canNameInRows: Bool { !listedPaths().isEmpty }
+
+    /// Ends a rename whose tile is no longer listed: another folder shows, or the file went meanwhile. Its field left with
+    /// the tile and says nothing, and the grid's keys would keep waiting for it.
+    func keepListed(_ orderedPaths: [VaultPath]) {
+        if let renamingPath, !orderedPaths.contains(renamingPath) { self.renamingPath = nil }
+    }
 }
 
 extension LibraryTileNaming {

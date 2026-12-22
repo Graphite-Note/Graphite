@@ -87,6 +87,8 @@ struct LivePreviewEnvironment {
     var renameProperty: ((String, String) -> Bool)? = nil
     /// Where Add Property asks the Properties panel for a new property's name.
     var propertyEntry: PropertyEntryRequest? = nil
+    /// Where the Properties panel leaves what is typed in a field, for a save that lets the note go.
+    var blockViews: RenderedBlockViewsOfNote? = nil
     /// The phone's Change and Remove on the icon's and the cover's rows; nil elsewhere.
     var noteAdditions: NoteAdditionActions? = nil
     /// Nil when Bases are turned off: base blocks then show their YAML.
@@ -337,6 +339,7 @@ struct LivePreviewWidgetView: View {
                                 rename: environment.renameProperty, entry: environment.propertyEntry, pageLookActions: environment.noteAdditions,
                                 // On the phone and the iPad the note's text comes first; the panel opens from its heading.
                                 startsFolded: PropertiesPanel.startsFoldedWhileEditing(on: SettingsDevice.current))
+                .environment(\.noteBlockViews, environment.blockViews)
                 // On the iPhone and the iPad a long press on a property's name lifts it to move it (`PropertyRowReordering`)
                 // and a tap opens its menu, rather than the block's Edit Source, which the editor's Source mode keeps.
                 // On the Mac a right click on a property opens the property's menu (the row's own), not the block's.

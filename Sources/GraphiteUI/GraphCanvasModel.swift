@@ -82,6 +82,9 @@ final class GraphCanvasModel {
     private(set) var counts = LinkGraph.Counts()
     /// The group that colors each node, by the node's index; nil where no group does.
     private(set) var groupIndexes: [Int?] = []
+    /// The node under the pointer, by index; none once another graph is shown, whose nodes have other indexes, until the
+    /// pointer moves again.
+    var hoveredIndex: Int?
     @ObservationIgnored private var indexByIdentifier: [String: Int] = [:]
     /// Each node's name as measured at the names' font, filled as the names are drawn, which
     /// needs their sizes every frame to keep them apart; as long as the graph's nodes.
@@ -126,6 +129,7 @@ final class GraphCanvasModel {
         guard loadCount == load, !Task.isCancelled else { return }
         pictures.clear()
         self.graph = graph
+        hoveredIndex = nil
         measuredNameSizes = Array(repeating: nil, count: graph.nodes.count)
         // Not through `colorNodes(by:)`: the positions are still the graph's before until shown below.
         groupIndexes = graph.nodes.map { node in groupIndexByIdentifier[node.id] }

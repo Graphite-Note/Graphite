@@ -140,15 +140,26 @@ struct TabOverview: View {
                 Button("Close", systemImage: "xmark") { actions.closeTab(tab.id) }
                 Button("Close Other Tabs", systemImage: "xmark.square") { actions.closeOtherTabs(tab.id) }
                     .disabled(section.tabCount == 1)
-                closeAllTabsButton(tabCount: section.tabCount)
+                closeAllTabsButton
                 Button(tab.isPinned ? "Unpin" : "Pin", systemImage: tab.isPinned ? "pin.slash" : "pin") { actions.togglePin(tab.id) }
                 if let path = tab.path { OpenInNewWindowButton { actions.openInNewWindow(path) } }
             }
             .modifier(TabCardReordering(tabID: tab.id, moveTab: actions.moveTab))
     }
 
-    private func closeAllTabsButton(tabCount: Int) -> some View {
-        Button(tabCount == 1 ? "Close Tab" : "Close All \(tabCount) Tabs", systemImage: "xmark.square.fill", role: .destructive, action: actions.closeAllTabs)
+    private var closeAllTabsButton: some View {
+        let layout = actions.layout()
+        return Button(Self.closeAllTabsTitle(in: layout), systemImage: "xmark.square.fill", role: .destructive, action: actions.closeAllTabs)
+            .disabled(layout.allTabs.allSatisfy(\.isPinned))
+    }
+
+    /// Names how many tabs Close All Tabs closes: those of both sides of a split, and no pinned one.
+    static func closeAllTabsTitle(in layout: TabLayout) -> String {
+        let tabs = layout.allTabs
+        let unpinnedTabCount = tabs.filter { tab in !tab.isPinned }.count
+        if unpinnedTabCount == 0 { return "Close All Tabs" }
+        if unpinnedTabCount == tabs.count { return tabs.count == 1 ? "Close Tab" : "Close All \(tabs.count) Tabs" }
+        return unpinnedTabCount == 1 ? "Close 1 Unpinned Tab" : "Close \(unpinnedTabCount) Unpinned Tabs"
     }
 
     // MARK: Bar
@@ -188,7 +199,7 @@ struct TabOverview: View {
                 .accessibilityShowsLargeContentViewer { Label("New Tab", systemImage: "plus") }
                 .help("New Tab", command: .newTab)
                 searchField(tabCount: tabCount)
-                doneButton(tabCount: tabCount)
+                doneButton
             }
             .frame(maxWidth: 600)
         }
@@ -201,7 +212,7 @@ struct TabOverview: View {
     }
 
     /// Done leaves the overview; on a touch screen a long press on it offers Close All Tabs, as Safari's Done does.
-    @ViewBuilder private func doneButton(tabCount: Int) -> some View {
+    @ViewBuilder private var doneButton: some View {
         let label = Text("Done")
             .font(.body.weight(.semibold))
             .foregroundStyle(.white)
@@ -209,7 +220,7 @@ struct TabOverview: View {
             .frame(height: 44)
             .contentShape(Capsule())
         if isTouchScreen {
-            Menu { closeAllTabsButton(tabCount: tabCount) } label: { label } primaryAction: { model.dismiss() }
+            Menu { closeAllTabsButton } label: { label } primaryAction: { model.dismiss() }
                 .menuStyle(.button)
                 .buttonStyle(.plain)
                 .tabOverviewGlass(in: Capsule(), tint: accent, isInteractive: true)

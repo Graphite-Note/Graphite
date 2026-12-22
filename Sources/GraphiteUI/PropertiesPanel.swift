@@ -112,7 +112,7 @@ struct PropertiesPanel: View {
         .datePickerStyle(.compact)
         #endif
         .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.width } action: { width in panelWidth = width }
-        .onChange(of: properties) { editing.parsedPropertiesChanged() }
+        .onChange(of: properties) { editing.parsedPropertiesChanged(to: properties) }
         .onChange(of: entry?.nameRequest, initial: true) { _, nameRequest in
             guard nameRequest != nil, update != nil, let request = entry?.takeNameRequest() else { return }
             removesFrontmatterIfNameIsLeftEmpty = request.madeFrontmatter

@@ -32,6 +32,9 @@ public struct BaseNoteServices {
     /// Turns a ```base block of a note (its YAML, and the note) into a base file beside the note, and the block into its
     /// embed; returns what went wrong in words, or nil. Nil where the note cannot be edited from here.
     var makeBaseFile: (@MainActor (_ yaml: String, _ note: VaultPath) async -> String?)?
+    /// Saves what is typed in the note's editor and not in its file yet, in whichever window shows it, before a base
+    /// writes a property into that file.
+    var saveOpenNote: (@MainActor (VaultPath) async -> Void)?
 }
 
 extension BaseNoteServices {

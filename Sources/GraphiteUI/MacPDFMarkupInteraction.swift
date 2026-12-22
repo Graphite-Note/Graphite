@@ -120,11 +120,11 @@ final class MacPDFMarkupInteraction: NSObject {
         mouseDownChoseMark = false
         selectedMark = nil
         // A note's icon opens the note, as Preview does whatever tool is chosen; PDFKit would only select the page there.
-        if event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty, let pressed = note(at: event) {
+        if event.heldModifierKeys.isEmpty, let pressed = note(at: event) {
             openNote(pressed.annotation, on: pressed.page)
             return true
         }
-        guard event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty, event.clickCount == 1,
+        guard event.heldModifierKeys.isEmpty, event.clickCount == 1,
               let view, let mark = mark(at: event) else { return false }
         mouseDownChoseMark = true
         selectedMarkText = PDFLinkedText.selection(of: mark.annotation, on: mark.page)

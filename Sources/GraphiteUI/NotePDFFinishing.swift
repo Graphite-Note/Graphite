@@ -108,16 +108,16 @@ enum NotePDFFinishing {
         }
     }
 
-    /// Every place `text` is written in the page's text, in reading order.
+    /// Every place `text` is written in the page's text, in reading order, also where a line ends inside it: PDFKit reads
+    /// a line break in place of a space there, and between two letters of a long address.
     private static func occurrences(of text: String, in pageText: NSString) -> [NSRange] {
-        guard !text.isEmpty else { return [] }
-        var ranges: [NSRange] = []
-        var searchRange = NSRange(location: 0, length: pageText.length)
-        while true {
-            let found = pageText.range(of: text, options: .literal, range: searchRange)
-            guard found.location != NSNotFound else { return ranges }
-            ranges.append(found)
-            searchRange = NSRange(location: NSMaxRange(found), length: pageText.length - NSMaxRange(found))
-        }
+        let words = text.split(whereSeparator: \.isWhitespace)
+        guard !words.isEmpty else { return [] }
+        let pattern = words.map { word in
+            word.map { character in NSRegularExpression.escapedPattern(for: String(character)) }.joined(separator: "\\n?")
+        }.joined(separator: "\\s+")
+        do {
+            return try NSRegularExpression(pattern: pattern).matches(in: pageText as String, range: NSRange(location: 0, length: pageText.length)).map(\.range)
+        } catch { return [] } // Escaped letters with whitespace between them always make a pattern.
     }
 }

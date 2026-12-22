@@ -125,6 +125,26 @@ final class VaultIndexWorkCountTests: XCTestCase {
         XCTAssertEqual(targets, ["Later"])
     }
 
+    /// HUNT-591: a scan does not look inside an app or an RTFD document, so a report of a file in one leaves it out too.
+    func testAReportOfAFileInsideAPackageLeavesItOutAsAScanDoes() async throws {
+        try write("words", to: "Tools/Reader.app/Docs/Read me.md")
+        try write("words", to: "Version 1.2/Note.md")
+        let paths = [try VaultPath("Tools/Reader.app/Docs/Read me.md"), try VaultPath("Version 1.2/Note.md")]
+
+        try await index.refresh(paths: paths, root: vault)
+        let pathsAfterReport = try await indexedPaths()
+        _ = try await index.reconcile(root: vault)
+        let pathsAfterScan = try await indexedPaths()
+
+        XCTAssertEqual(pathsAfterReport, ["Version 1.2/Note.md"])
+        XCTAssertEqual(pathsAfterScan, pathsAfterReport)
+
+        // An app or an RTFD document imported as a folder is scanned on its own (HUNT-540).
+        _ = try await index.reconcile(root: vault, inside: try VaultPath("Tools/Reader.app"))
+        let pathsAfterFolderScan = try await indexedPaths()
+        XCTAssertEqual(pathsAfterFolderScan, pathsAfterReport)
+    }
+
     // MARK: HUNT-042
 
     func testAFolderScanReadsAndPrunesOnlyThatFolder() async throws {

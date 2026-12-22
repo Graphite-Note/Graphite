@@ -10,6 +10,7 @@
  */
 
 import Foundation
+import GraphiteApple
 import GraphiteCore
 
 /// Obsidian's Bookmarks core plugin, kept in the vault's `.obsidian/bookmarks.json` so the
@@ -80,10 +81,13 @@ extension WorkspaceModel {
         case "file":
             guard let path = bookmark.vaultPath else { return }
             guard isInVault(path) else { errorMessage = "“\(bookmark.displayTitle)” is no longer in this vault."; return }
-            guard let tabID = await open(path, placement: placement, takesFocus: true) else { return }
-            guard let subpath = bookmark.subpath, let target = subpath.split(separator: "#").last.map(String.init) else { return }
-            if target.hasPrefix("^") { showBlock(String(target.dropFirst()), inTab: tabID) }
-            else { document(for: tabID).headingScrollRequest = HeadingScrollRequest(anchor: NotePreviewDocument.anchor(forHeading: target)) }
+            // A link dragged into Obsidian's Bookmarks keeps its `#page=3` or its base's view, neither of which is a heading.
+            let fragment: String? = switch DocumentKind(path: path) {
+            case .pdf, .base: bookmark.subpath.map { subpath in String(subpath.drop { character in character == "#" }) }
+            // `#Chapter#Section` names the section.
+            case .markdown, .image, .media, .canvas, .other: bookmark.subpath?.split(separator: "#").last.map(String.init)
+            }
+            await open(path, atFragment: fragment, placement: placement)
         case "folder":
             guard let path = bookmark.vaultPath else { return }
             guard isInVault(path) else { errorMessage = "The folder “\(bookmark.displayTitle)” is no longer in this vault."; return }

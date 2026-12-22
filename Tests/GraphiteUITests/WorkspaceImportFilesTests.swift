@@ -61,6 +61,57 @@ final class WorkspaceImportFilesTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("Notes 1.md"), encoding: .utf8), "from text")
     }
 
+    /// With the notebook import on, as it is at first, a folder of notes went to it whole: nothing was copied, and a report
+    /// said that the folder has no notebooks (HUNT-544).
+    func testAFolderWithoutNotebooksIsCopiedWhole() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: ["Courses/Existing.md": "x"])
+        XCTAssertNotNil(workspace.notebookFileImporter, "The notebook import is on.")
+        let sources = try TemporaryVault.make(prefix: "ImportedFolderSources", files: ["Biology/Cells.md": "membrane", "Biology/Figures/Cell.png": "png"],
+                                              for: self).root
+        let folder = sources.appendingPathComponent("Biology", isDirectory: true)
+
+        let importedPaths = await workspace.importFiles(from: [folder], into: try VaultPath("Courses"))
+
+        XCTAssertEqual(importedPaths, [try VaultPath("Courses/Biology")])
+        XCTAssertNil(workspace.notebookImport, "No notebook import starts for it.")
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("Courses/Biology/Cells.md"), encoding: .utf8), "membrane")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Courses/Biology/Figures/Cell.png").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.path), "The source is copied, never moved.")
+    }
+
+    func testAFolderThatHoldsTheVaultIsNotCopiedIntoIt() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: ["Existing.md": "x"])
+        await workspace.importFiles(from: [vault], into: .root)
+        XCTAssertEqual(workspace.errorMessage, "Could not import “\(vault.lastPathComponent)”.")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: vault.path), ["Existing.md"])
+    }
+
+    /// The folder was listed with its notes, but search, links and the quick switcher did not find them (HUNT-540).
+    func testTheNotesOfAnImportedFolderAreFoundBySearch() async throws {
+        var device = try IsolatedWorkspaceDevice.make(for: self)
+        // No scan of the whole vault comes to the test's help.
+        device.minimumSpacingOfSpacedScans = .seconds(3_600)
+        let vault = try TemporaryVault.make(prefix: "ImportedFolderVault", files: ["Existing.md": "x"], for: self).root.resolvingSymlinksInPath()
+        let sources = try TemporaryVault.make(prefix: "ImportedFolderSources", files: ["Thermodynamics/Week 1/Entropy.md": "disorder"], for: self).root
+        let workspace = device.makeWorkspace()
+        try await workspace.openFolderAsVault(vault)
+        try await waitUntil("the vault is indexed") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        let index = try XCTUnwrap(workspace.index)
+
+        let importedPaths = await workspace.importFiles(from: [sources.appendingPathComponent("Thermodynamics", isDirectory: true)], into: .root)
+
+        XCTAssertNil(workspace.errorMessage)
+        let folder = try VaultPath("Thermodynamics")
+        XCTAssertEqual(importedPaths, [folder])
+        try await waitUntil("the folder is indexed") { !workspace.isIndexing }
+        let indexedPaths = try await index.paths(inside: folder)
+        XCTAssertEqual(indexedPaths.map(\.rawValue), ["Thermodynamics/Week 1/Entropy.md"])
+        workspace.searchQuery = "disorder"
+        await workspace.search()
+        XCTAssertEqual(workspace.searchResults.map(\.path.rawValue), ["Thermodynamics/Week 1/Entropy.md"])
+    }
+
     // MARK: Drops on a note in the reading view
 
     /// The reading view has no cursor: a file from another app is saved as an attachment and
@@ -123,8 +174,26 @@ final class WorkspaceImportFilesTests: XCTestCase {
         return provider
     }
 
-    // MARK: Notebooks dragged in from another app
+    /// HUNT-594: tiles dropped together on a folder of the library offered an Undo each, and only the last could be taken back.
+    func testVaultItemsDroppedTogetherMoveWithOneUndo() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: ["Courses/Existing.md": "x", "Lecture.md": "a", "Notes.md": "b"])
+        let providers = [try vaultItemProvider(path: "Lecture.md"), try vaultItemProvider(path: "Notes.md")]
+        XCTAssertTrue(workspace.receiveDrop(providers, into: try VaultPath("Courses")))
+        try await waitUntil("one Undo stands for both moves") { workspace.fileUndo.lastAction?.message == "Moved 2 items to Courses" }
+        for name in ["Lecture.md", "Notes.md"] {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Courses/" + name).path), name)
+        }
+    }
 
+    /// A photo its app could not write, such as one it failed to download, left the file list as it was without a word.
+    func testADropWhoseFilesNeverCameSaysSo() async throws {
+        let (workspace, _) = try await makeWorkspace(files: ["Courses/Existing.md": "x"])
+        let importedPaths = await workspace.importFiles(from: [], into: try VaultPath("Courses"), stagedCopies: DroppedFileBatch(files: []))
+        XCTAssertEqual(importedPaths, [])
+        XCTAssertEqual(workspace.errorMessage, "The dropped files could not be read, so nothing was added.")
+    }
+
+    // MARK: Notebooks dragged in from another app
     private func waitForNotebookImportToEnd(_ workspace: WorkspaceModel) async throws -> NotebookImportSummary {
         try await waitUntil("the notebook import has ended", timeoutSeconds: 30) {
             if case .finished = workspace.notebookImport?.state { true } else { false }

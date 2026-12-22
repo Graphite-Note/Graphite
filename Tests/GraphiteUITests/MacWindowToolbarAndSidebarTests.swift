@@ -74,6 +74,34 @@ final class MacWindowToolbarAndSidebarTests: XCTestCase {
         XCTAssertEqual(Self.labels(in: window).filter { label in label == "New Note" }.count, 1, "One New Note: \(Self.labels(in: window))")
     }
 
+    /// The word count under the title went when the note was renamed, and came back only once something was typed.
+    func testTheWordCountStaysUnderTheTitleOfARenamedNote() async throws {
+        let vault = try TemporaryVault.make(prefix: "MacWordCount", for: self).root
+        try Data("Two words\n".utf8).write(to: vault.appendingPathComponent("Note.md"))
+        let device = try IsolatedWorkspaceDevice.make(for: self)
+        let workspace = device.makeWorkspace()
+        try await workspace.openFolderAsVault(vault)
+        await workspace.open(try VaultPath("Note.md"), placement: .currentTab)
+        let window = try ReleaseVaultWindow.show(GraphiteRootView(workspace: workspace), for: self)
+        try await waitUntil("the count is under the note's title") {
+            window.layoutIfNeeded()
+            return window.title.hasPrefix("Note") && window.subtitle.contains("2 words")
+        }
+
+        await workspace.rename(try VaultPath("Note.md"), to: "Renamed")
+        XCTAssertNil(workspace.errorMessage)
+
+        try await waitUntil("the window has the new title") {
+            window.layoutIfNeeded()
+            return window.title.hasPrefix("Renamed")
+        }
+        try await waitUntil("the count is under the new title") {
+            window.layoutIfNeeded()
+            return window.subtitle.contains("2 words")
+        }
+        XCTAssertEqual(workspace.selection?.rawValue, "Renamed.md", "The window shows “\(window.title)” and “\(window.subtitle)”.")
+    }
+
     /// Seen 2026-12-14: an empty tab's More drew a ▾ beside its symbol, where the note's, the PDF's and the canvas's draw
     /// none (Docs/Mac-UX-todo.md section 14).
     func testAnEmptyTabsMoreMenuDrawsNoArrow() async throws {

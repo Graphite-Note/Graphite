@@ -118,7 +118,13 @@ extension WorkspaceModel {
             if try await !store.fileExists(path) {
                 let content = try await newDailyNoteContent(at: path, date: date, settings: settings, store: store)
                 try await store.createDirectory(path.parent)
-                _ = try await store.save(Data(content.utf8), at: path, expecting: .absent)
+                do {
+                    _ = try await store.save(Data(content.utf8), at: path, expecting: .absent)
+                } catch GraphiteError.conflict {
+                    // Made meanwhile, as when Daily Note is pressed twice: that note opens.
+                    await open(path, placement: placement)
+                    return
+                }
                 refreshIndex(for: [path])
                 await open(path, placement: placement)
                 await showInListings(path)
@@ -155,6 +161,13 @@ extension WorkspaceModel {
         let day = CalendarDay(date, in: personalCalendar)
         do {
             let existingPath = try await existingDailyNote(for: date, settings: settings, store: store)
+            let expectedPath = try existingPath ?? settings.notePath(for: date, language: preferences.dateNames.language)
+            // An open note takes the line in its own text: written into the file under it, its next save would find the
+            // file changed, and what is typed and not saved yet would be a conflict.
+            if let session = openMarkdownSession(at: expectedPath) {
+                try await captureLine(text, at: date, into: session)
+                return true
+            }
             let path = try await DailyNoteCapture.append(text, to: store, date: date, dailyNotes: settings, templates: templateSettings,
                                                          language: preferences.dateNames.language, path: existingPath) { [weak self] rendered, path in
                 await self?.fillingCalendarEvents(in: rendered, on: day, note: path) ?? rendered
@@ -165,6 +178,21 @@ extension WorkspaceModel {
         } catch {
             errorMessage.report(error)
             return false
+        }
+    }
+
+    /// The captured line at the end of an open daily note, whose cursor stays where it is.
+    private func captureLine(_ text: String, at date: Date, into session: MarkdownSession) async throws {
+        guard let line = DailyNoteCapture.line(for: text, at: date, timeFormat: templateSettings.timeFormat,
+                                               language: preferences.dateNames.language) else { throw DailyNoteCaptureError.nothingToAdd }
+        let (noteText, _) = session.insertionTarget(for: nil)
+        let addedText = (DailyNoteCapture.text(appending: line, to: noteText as String) as NSString).substring(from: noteText.length)
+        session.apply(MarkdownTextEdit(range: NSRange(location: (session.text as NSString).length, length: 0), replacement: addedText,
+                                       selectionAfter: session.selection))
+        // An editor autosaves the edit like typing; a tab out of sight has none. A save refused leaves the line in the
+        // note, so it is told and the line not asked for again.
+        if !session.isEditorAttached {
+            do { try await session.save() } catch { errorMessage.report(error) }
         }
     }
 
@@ -229,19 +257,21 @@ extension WorkspaceModel {
         templateSettingsReading = await Self.settingsReading { try await store.templateSettings() }
     }
 
-    func updateTemplateSettings(_ settings: TemplateSettings) async {
-        guard let store, settings != templateSettings else { return }
+    /// `vaultStore` is of the vault the settings were typed for, which may have been left since.
+    func updateTemplateSettings(_ settings: TemplateSettings, in vaultStore: VaultStore) async {
+        guard vaultStore !== store || settings != templateSettings else { return }
         do {
-            try await store.saveTemplateSettings(settings)
-            templateSettingsReading = .read(settings)
+            try await vaultStore.saveTemplateSettings(settings)
+            if vaultStore === store { templateSettingsReading = .read(settings) }
         } catch { errorMessage.report(error) }
     }
 
-    func updateDailyNoteSettings(_ settings: DailyNoteSettings) async {
-        guard let store, settings != dailyNoteSettings else { return }
+    /// `vaultStore` is of the vault the settings were typed for, which may have been left since.
+    func updateDailyNoteSettings(_ settings: DailyNoteSettings, in vaultStore: VaultStore) async {
+        guard vaultStore !== store || settings != dailyNoteSettings else { return }
         do {
-            try await store.saveDailyNoteSettings(settings)
-            dailyNoteSettingsReading = .read(settings)
+            try await vaultStore.saveDailyNoteSettings(settings)
+            if vaultStore === store { dailyNoteSettingsReading = .read(settings) }
         } catch { errorMessage.report(error) }
     }
 }

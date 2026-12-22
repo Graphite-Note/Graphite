@@ -69,7 +69,7 @@ public struct NotePreviewSummary: Equatable, Sendable {
 
         mutating func read(_ sourceLine: String) {
             let trimmed = sourceLine.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
+            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") || codeLines == nil && MarkdownFenceSyntax.openingAfterListMarker(sourceLine) != nil {
                 if codeLines == nil { codeLines = [] } else { finishCodeBlock() }
                 return
             }

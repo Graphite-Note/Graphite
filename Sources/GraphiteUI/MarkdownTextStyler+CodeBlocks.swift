@@ -116,6 +116,7 @@ extension MarkdownTextStyler {
             var firstVisible = lineRange.location
             while firstVisible < NSMaxRange(lineRange), source.character(at: firstVisible) == space { firstVisible += 1 }
             let mayBeFence = firstVisible < NSMaxRange(lineRange) && fenceCharacters.contains(source.character(at: firstVisible))
+                || MarkdownFenceSyntax.openingAfterListMarker(source.substring(with: lineRange)) != nil
             let context = blockContextCheckpoints?.blockContext(atLineStart: lineRange.location, in: textStorage, source: source)
                 ?? MarkdownStyleScanner.blockContext(atLineContaining: lineRange.location, in: source)
             guard mayBeFence || context == .fencedCode else { continue }

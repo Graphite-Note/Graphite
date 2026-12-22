@@ -171,6 +171,18 @@ public enum BaseCalendarRescheduling {
         return BaseDate(date: movedDate, hasTime: date.hasTime)
     }
 
+    /// `date` moved by `dayOffset` days, written as `writtenText`, the note's own text of it, with only its day changed:
+    /// a space before the time, the seconds and an offset (`2026-12-03 14:00:30+02:00`) stay. Without such a text, or
+    /// when the note was changed since the view read it, the form is `writtenValue`'s.
+    public static func movedValue(of date: BaseDate, writtenAs writtenText: String?, byDays dayOffset: Int, calendar: Calendar) -> PropertyValue {
+        let trimmedText = writtenText?.trimmingCharacters(in: .whitespaces) ?? ""
+        guard let writtenDay = CalendarDay(isoText: String(trimmedText.prefix(10))), BaseDateParsing.date(from: trimmedText, calendar: calendar) == date else {
+            return writtenValue(moved(date, byDays: dayOffset, calendar: calendar), calendar: calendar)
+        }
+        let movedText = writtenDay.adding(days: dayOffset, in: calendar).isoText + String(trimmedText.dropFirst(10))
+        return date.hasTime ? .dateTime(movedText) : .date(movedText)
+    }
+
     /// The value written back: `2026-12-03` for a date, `2026-12-03T14:00` for a time on the minute (the form
     /// Obsidian's date and time property writes), with the seconds otherwise.
     public static func writtenValue(_ date: BaseDate, calendar: Calendar) -> PropertyValue {

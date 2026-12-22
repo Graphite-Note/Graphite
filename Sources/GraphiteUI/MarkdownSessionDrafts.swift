@@ -63,6 +63,9 @@ extension MarkdownSession {
         let contents = NoteTextEncoding.encode(text, hasByteOrderMark: hasByteOrderMark)
         guard await draftKeeper.keep(contents, madeOver: revision) else { return false }
         draftEditVersion = versionToKeep
+        // A save that ended while the draft was written found no draft to clear: left there, it would come back as text
+        // that could not be saved.
+        if !hasUnsavedChanges { discardDraft() }
         return true
     }
 

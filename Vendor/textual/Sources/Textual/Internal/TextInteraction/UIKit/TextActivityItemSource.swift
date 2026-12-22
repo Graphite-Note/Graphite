@@ -5,8 +5,8 @@
   final class TextActivityItemSource: NSObject, UIActivityItemSource {
     let transferableText: TransferableText
 
-    init(attributedString: NSAttributedString) {
-      self.transferableText = TransferableText(attributedString: attributedString)
+    init(attributedString: NSAttributedString, copiedLink: TextCopiedLink.Resolver? = nil) {
+      self.transferableText = TransferableText(attributedString: attributedString, copiedLink: copiedLink)
       super.init()
     }
 

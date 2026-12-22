@@ -82,6 +82,39 @@ final class WorkspaceModelLoadingTabsTests: XCTestCase {
         XCTAssertEqual(workspace.layout.tab(withID: loadingTabID)?.path?.rawValue, "Mine.md")
     }
 
+    func testBackPressedAgainBeforeTheFirstFileLoadedGoesBackTwoFilesInTheHistoryToo() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["First.md": "First.", "Second.md": "Second.", "Third.md": "Third."])
+        for path in ["First.md", "Second.md", "Third.md"] { try await testBed.open(path, in: workspace) }
+
+        // Each runs up to its first wait, so the second press comes while the first one's file is read.
+        let firstPress = Task.immediate { @MainActor in await workspace.goBack() }
+        let secondPress = Task.immediate { @MainActor in await workspace.goBack() }
+        await firstPress.value
+        await secondPress.value
+
+        XCTAssertEqual(workspace.selection?.rawValue, "First.md")
+        XCTAssertEqual(workspace.history.current?.rawValue, "First.md")
+        XCTAssertFalse(workspace.history.canGoBack)
+        await workspace.goForward()
+        XCTAssertEqual(workspace.selection?.rawValue, "Second.md", "Forward skips no file.")
+    }
+
+    func testAFileOpenedWhileBackLoadsIsVisitedFromTheFileThatWasShown() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["First.md": "First.", "Second.md": "Second.", "Third.md": "Third."])
+        for path in ["First.md", "Second.md"] { try await testBed.open(path, in: workspace) }
+        let tabID = workspace.layout.activeTab.id
+        let thirdPath = try VaultPath("Third.md")
+
+        let press = Task.immediate { @MainActor in await workspace.goBack() }
+        let opening = Task.immediate { @MainActor in await workspace.load(thirdPath, into: tabID, pdfPageIndex: nil, recordsHistory: true) }
+        await press.value
+        _ = await opening.value
+
+        XCTAssertEqual(workspace.selection?.rawValue, "Third.md")
+        XCTAssertEqual(workspace.history.entries.map(\.rawValue), ["First.md", "Second.md", "Third.md"])
+        XCTAssertEqual(workspace.history.current?.rawValue, "Third.md")
+    }
+
     func testAFileThatCannotBeOpenedRaisesAnAlertAndTheTabShowsTheFailure() async throws {
         let (workspace, _) = try await testBed.openedWorkspace(files: ["Note.md": "Note."])
         let tabID = workspace.layout.activeTab.id

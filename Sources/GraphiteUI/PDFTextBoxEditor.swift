@@ -116,6 +116,7 @@ final class PDFTextBoxEditor: NSObject, UITextViewDelegate {
 
     func textViewDidChange(_ textView: UITextView) {
         box.runs = PDFTextBoxTextConversion.runs(of: textView.attributedText, scale: scale, typingDefaults: typingLooks)
+        if PDFTextBoxTextConversion.holdsText(of: textView.attributedText, setAtAnotherScaleThan: scale) { showText() }
         let fittedHeight = PDFTextBoxLayout(box: box).fittedHeight
         if abs(fittedHeight - box.height) > 0.01 {
             box.height = fittedHeight

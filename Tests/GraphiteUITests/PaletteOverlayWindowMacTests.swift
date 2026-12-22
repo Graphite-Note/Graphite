@@ -27,5 +27,21 @@ final class PaletteOverlayWindowMacTests: XCTestCase {
         XCTAssertFalse(PaletteOverlayWindow.closesPalette(windowWas: .active, windowIs: .key))
         XCTAssertFalse(PaletteOverlayWindow.closesPalette(windowWas: .active, windowIs: .inactive), "Only leaving the keys closes it.")
     }
+
+    func testCommandReturnPressedRightAfterTypingWaitsForTheResultsAsReturnDoes() {
+        let placements: [GraphiteUI.TabPlacement?] = [nil, .newTab, .otherGroup]
+        for placement in placements {
+            var submissions = PaletteSubmissionQueue()
+            XCTAssertNil(submissions.submit(PaletteSubmission(placement: placement), isUpdating: true), "The results are for what was typed before.")
+            XCTAssertEqual(submissions.takeWaiting(), PaletteSubmission(placement: placement))
+            XCTAssertNil(submissions.takeWaiting(), "It is carried out once.")
+        }
+    }
+
+    func testASubmissionWithItsResultsShownIsCarriedOutAtOnce() {
+        var submissions = PaletteSubmissionQueue()
+        XCTAssertEqual(submissions.submit(PaletteSubmission(placement: .newTab), isUpdating: false), PaletteSubmission(placement: .newTab))
+        XCTAssertNil(submissions.takeWaiting())
+    }
 }
 #endif

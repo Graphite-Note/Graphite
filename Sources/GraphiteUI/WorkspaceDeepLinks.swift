@@ -15,6 +15,7 @@ import GraphiteCore
 /// `graphite://` links from other apps, with Obsidian's actions (see `VaultURI`).
 extension WorkspaceModel {
     func handle(_ url: URL) async {
+        if await followInWindowWithItsVault(url) { return }
         // A file another app opened in Graphite, which arrives the way a link does.
         if url.isFileURL { return await importOpenedFile(url) }
         guard let link = VaultURI(url: url) else {
@@ -244,8 +245,9 @@ extension WorkspaceModel {
             return
         }
         let snapshot = try await store.read(path, maximumBytes: MarkdownSession.maximumEditableBytes)
-        guard let existing = String(data: snapshot.data, encoding: .utf8) else { throw GraphiteError.invalidFile("“\(path.name)” is not UTF-8 text.") }
-        if keepingCopy, let fileRecovery { _ = try? fileRecovery.takeSnapshot(of: existing, for: path, minimumInterval: 0) }
-        _ = try await store.save(Data(change(existing).utf8), at: path, expecting: .revision(snapshot.revision))
+        guard let existing = NoteTextEncoding.decode(snapshot.data) else { throw GraphiteError.invalidFile("“\(path.name)” is not UTF-8 text.") }
+        if keepingCopy, let fileRecovery { _ = try? fileRecovery.takeSnapshot(of: existing.text, for: path, minimumInterval: 0) }
+        _ = try await store.save(NoteTextEncoding.encode(change(existing.text), hasByteOrderMark: existing.hasByteOrderMark), at: path,
+                                 expecting: .revision(snapshot.revision))
     }
 }

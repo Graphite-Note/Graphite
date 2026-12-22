@@ -68,6 +68,26 @@ final class NotionImportWorkspaceTests: XCTestCase {
         XCTAssertNil(workspace.notionImport)
     }
 
+    func testAnOpenNoteShowsWhatAnUpdateFromNotionWrote() async throws {
+        let (workspace, _) = try await makeWorkspace()
+        var notion = NotionTestWorkspace()
+        XCTAssertTrue(workspace.importFromNotionAPI(token: "", into: .root, updating: nil, transport: notion))
+        try await waitUntil("the first import has ended") { if case .finished = workspace.notionImport?.state { true } else { false } }
+        workspace.endNotionImport()
+        await workspace.open(try VaultPath("Notion/Course.md"))
+        let session = try XCTUnwrap(workspace.markdownSession)
+        XCTAssertTrue(session.text.contains("Welcome to the course."))
+
+        notion.courseText = "The exam is in June."
+        XCTAssertTrue(workspace.importFromNotionAPI(token: "", into: .root, updating: try VaultPath("Notion"), transport: notion))
+        try await waitUntil("the update has ended") { if case .finished = workspace.notionImport?.state { true } else { false } }
+        workspace.endNotionImport()
+        try await waitUntil("the open note shows the update") { session.text.contains("The exam is in June.") }
+        session.text += "\nBring a calculator.\n"
+        try await session.save()
+        XCTAssertFalse(session.hasExternalConflict)
+    }
+
     func testASecondImportWaitsAndTheVaultIsKeptWhileOneRuns() async throws {
         let (workspace, vault) = try await makeWorkspace()
         let export = try NotionImportRunTests.writeExport(in: try TemporaryVault.make(prefix: "NotionExport", for: self))

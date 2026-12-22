@@ -42,4 +42,22 @@ final class FootnoteTests: XCTestCase {
         let source = text as NSString
         XCTAssertEqual(listed.map(\.location), [source.range(of: "^[first]").location, source.range(of: "[^b]").location, source.range(of: "[^z]:").location])
     }
+
+    func testAReferenceBeforeAColonIsAReference() {
+        let text = "Two reasons[^why]: speed and size.\n> Quoted[^why]: too.\n\n[^why]: Measured.\n"
+        let (prepared, notes) = Footnotes.preparedForReading(text) { number in "{\(number)}" }
+        XCTAssertEqual(prepared, "Two reasons{1}: speed and size.\n> Quoted{1}: too.\n\n")
+        XCTAssertEqual(notes, [Footnotes.Note(number: 1, text: "Measured.")])
+        XCTAssertTrue(Footnotes.parse("> [^quoted]: A definition in a quote is no reference.").references.isEmpty)
+    }
+
+    func testAnEmbeddedPartTakesTheDefinitionsItRefersToFromItsNote() {
+        let body = "Before[^a].\n\n## Part\nHere[^b] and here[^missing].\n\n## End\n[^a]: Alpha\n[^b]: Beta\n    More.\n"
+        let part = "## Part\nHere[^b] and here[^missing].\n"
+        let prepared = Footnotes.preparedForReadingKeepingOffsets(embeddedPart: part, of: body) { number in "{\(number)}" }
+        XCTAssertEqual(prepared.text.trimmingCharacters(in: .newlines), "## Part\nHere{1} and here[^missing].")
+        XCTAssertEqual(prepared.notes, [Footnotes.Note(number: 1, text: "Beta\nMore.")])
+        let whereAnd = (prepared.text as NSString).range(of: "and").location
+        XCTAssertEqual(prepared.offsets.originalOffset(of: whereAnd), (part as NSString).range(of: "and").location)
+    }
 }

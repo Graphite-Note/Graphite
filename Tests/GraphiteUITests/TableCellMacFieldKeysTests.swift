@@ -26,6 +26,8 @@ final class TableCellMacFieldKeysTests: XCTestCase {
     private var caretSides: [RenderedBlockSide] = []
     private let editor = LivePreviewTableEditor()
     private var host: NSHostingView<AnyView>?
+    /// The note's text around the cell's field, for a test of what the note's text view does with a key.
+    private var noteScrollView: NSScrollView?
 
     private static let note = "Intro\n\n| Name | Value |\n| ---- | :---: |\n| alpha | 1 |\n| beta | 2 |\n\nAfter\n"
 
@@ -40,6 +42,7 @@ final class TableCellMacFieldKeysTests: XCTestCase {
         window?.orderOut(nil)
         window?.contentView = nil
         window = nil
+        noteScrollView = nil
         try await super.tearDown()
     }
 
@@ -69,7 +72,11 @@ final class TableCellMacFieldKeysTests: XCTestCase {
             let host = NSHostingView(rootView: AnyView(view))
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 240, height: 80), styleMask: [.titled], backing: .buffered, defer: true)
             window.isReleasedWhenClosed = false
-            window.contentView = host
+            window.contentView = noteScrollView ?? host
+            if let noteTextView = noteScrollView?.documentView {
+                host.frame = NSRect(x: 0, y: 0, width: 240, height: 80)
+                noteTextView.addSubview(host)
+            }
             self.window = window
             self.host = host
         }
@@ -88,7 +95,8 @@ final class TableCellMacFieldKeysTests: XCTestCase {
         @Bindable var editor: LivePreviewTableEditor
         var body: some View {
             TableCellTextField(text: $editor.draftText, font: .systemFont(ofSize: 16), focusRequest: editor.focusRequest, caret: { [editor] in editor.caret },
-                               handleKey: editor.handle, actions: editor.fieldActions, hidesCaret: editor.hasCellSelection, focusDidChange: { _ in })
+                               handleKey: editor.handle, actions: editor.fieldActions, hidesCaret: editor.hasCellSelection,
+                               focusDidChange: { [editor] isFocused in if !isFocused { editor.focusDidLeave() } })
         }
     }
 
@@ -161,10 +169,32 @@ final class TableCellMacFieldKeysTests: XCTestCase {
         let (field, fieldEditor) = try await fieldEditor(editing: TableCellPosition(row: 2, column: 0))
         fieldEditor.insertText("!", replacementRange: NSRange(location: 4, length: 0))
         XCTAssertEqual(editor.draftText, "beta!")
-        XCTAssertTrue(field.performKeyEquivalent(with: try keyEquivalent("z", .command)))
+        XCTAssertTrue(field.performKeyEquivalent(with: try keyEquivalent("z", [.command, .capsLock])), "Caps Lock is no key held down (HUNT-564).")
         XCTAssertTrue(note.contains("| beta! | 2 |"), "The typing is in the note before the note's undo.")
         XCTAssertTrue(field.performKeyEquivalent(with: try keyEquivalent("z", [.command, .shift])))
         XCTAssertEqual(undos, [false, true])
+    }
+
+    /// An input method's text, not confirmed yet, is what AppKit still marks as the field ends its editing.
+    func testTextBeingComposedIsKeptWhenTheFieldLosesTheKeyboard() async throws {
+        let (_, fieldEditor) = try await fieldEditor(editing: TableCellPosition(row: 2, column: 0))
+        fieldEditor.setSelectedRange(NSRange(location: 4, length: 0))
+        fieldEditor.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertEqual(editor.draftText, "beta", "Text being composed is not the cell's yet.")
+        window?.makeFirstResponder(nil)
+        XCTAssertNil(editor.editingCell)
+        XCTAssertTrue(note.contains("| betani | 2 |"), note)
+    }
+
+    /// The field stays the same one as the editor goes to another cell, and with it what was being composed.
+    func testTextBeingComposedStaysInItsCellWhenAnotherCellIsClicked() async throws {
+        let (_, composingEditor) = try await fieldEditor(editing: TableCellPosition(row: 2, column: 0))
+        composingEditor.setSelectedRange(NSRange(location: 4, length: 0))
+        composingEditor.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        let (_, fieldEditor) = try await fieldEditor(editing: TableCellPosition(row: 1, column: 0))
+        XCTAssertFalse(fieldEditor.hasMarkedText())
+        XCTAssertEqual(fieldEditor.string, "alpha")
+        XCTAssertTrue(note.contains("| alpha | 1 |\n| betani | 2 |"), note)
     }
 
     func testCommandCXAndVCopyCutAndPasteSelectedCells() async throws {
@@ -178,6 +208,67 @@ final class TableCellMacFieldKeysTests: XCTestCase {
         XCTAssertTrue(field.performKeyEquivalent(with: try keyEquivalent("v", .command)))
         let cells = try XCTUnwrap(MarkdownTable.parse(editor.tableSource ?? "")).rows.map { $0.map(\.source) }
         XCTAssertEqual(cells, [["Name", "Value"], ["", "alpha"], ["", "beta"]], "⌘V writes the copied cells from the edited one.")
+    }
+
+    // MARK: The Format and Insert menus
+
+    /// What the menus did to the note, at the cursor it had before the cell was edited.
+    private final class NoteChanges {
+        var commands = 0, edits = 0, colors = 0
+        var blocks: [String] = []
+    }
+
+    /// The menu bar's actions on a note whose table is this test's; `firstResponder` has the window's keyboard.
+    private func menuActions(changing changes: NoteChanges, firstResponder: NSResponder?, blockViews: RenderedBlockViewsOfNote) -> EditorContextMenuActions {
+        EditorContextMenuActions(run: { _ in changes.commands += 1 }, noteState: { ("", NSRange(location: 0, length: 0)) },
+                                 apply: { _ in changes.edits += 1 }, insertBlock: { block in changes.blocks.append(block) }, colors: nil,
+                                 insertColor: { _, _ in changes.colors += 1 }, linkToNote: {}, template: nil)
+            .followingEditedTableCell(in: blockViews, paletteHexByName: [:], firstResponder: { [weak firstResponder] in firstResponder })
+    }
+
+    func testTheFormatMenuFormatsTheCellBeingEditedNotTheNotesCursor() async throws {
+        let (_, fieldEditor) = try await fieldEditor(editing: TableCellPosition(row: 1, column: 0))
+        let blockViews = RenderedBlockViewsOfNote(), changes = NoteChanges()
+        blockViews.takeTableCellCommands(TableCellCommandTarget(editor: editor))
+        let actions = menuActions(changing: changes, firstResponder: fieldEditor, blockViews: blockViews)
+        fieldEditor.setSelectedRange(NSRange(location: 0, length: 5))
+        actions.run(.bold)
+        XCTAssertEqual(editor.draftText, "**alpha**")
+        actions.run(.bold)
+        XCTAssertEqual(editor.draftText, "alpha", "Bold again takes it away: the text is still selected.")
+        fieldEditor.setSelectedRange(NSRange(location: 0, length: 5))
+        actions.insertColor("#e93147", "Red")
+        XCTAssertEqual(editor.draftText, "~={#e93147}alpha=~")
+        actions.run(.heading(1))
+        actions.apply(MarkdownTextEdit(range: NSRange(location: 0, length: 0), replacement: "> ", selectionAfter: NSRange(location: 2, length: 0)))
+        XCTAssertEqual(editor.draftText, "~={#e93147}alpha=~", "A cell holds no heading and no quote.")
+        XCTAssertEqual([changes.commands, changes.edits, changes.colors], [0, 0, 0], "Nothing was written at the note's own cursor.")
+        editor.endEditing()
+        actions.run(.bold)
+        XCTAssertEqual(changes.commands, 1, "With no cell edited the menu acts on the note's text.")
+    }
+
+    func testABlockInsertedWhileACellIsEditedGoesBelowTheTable() async throws {
+        let (_, fieldEditor) = try await fieldEditor(editing: TableCellPosition(row: 1, column: 0))
+        let blockViews = RenderedBlockViewsOfNote(), changes = NoteChanges()
+        blockViews.takeTableCellCommands(TableCellCommandTarget(editor: editor))
+        menuActions(changing: changes, firstResponder: fieldEditor, blockViews: blockViews).insertBlock("---")
+        XCTAssertEqual(caretSides, [.after])
+        XCTAssertNil(editor.editingCell)
+        XCTAssertEqual(changes.blocks, ["---"])
+    }
+
+    func testCommandBFormatsTheCellBeingEdited() async throws {
+        let scrollView = MarkdownMacTextView.makeScrollableTextView()
+        noteScrollView = scrollView
+        let noteTextView = try XCTUnwrap(scrollView.documentView as? MarkdownMacTextView)
+        let (_, fieldEditor) = try await fieldEditor(editing: TableCellPosition(row: 1, column: 0))
+        fieldEditor.setSelectedRange(NSRange(location: 0, length: 5))
+        let commandB = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                                                      windowNumber: window?.windowNumber ?? 0, context: nil, characters: "b",
+                                                      charactersIgnoringModifiers: "b", isARepeat: false, keyCode: 11))
+        XCTAssertTrue(noteTextView.performKeyEquivalent(with: commandB))
+        XCTAssertEqual(editor.draftText, "**alpha**")
     }
 }
 

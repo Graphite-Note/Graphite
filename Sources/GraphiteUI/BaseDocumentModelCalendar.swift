@@ -50,12 +50,20 @@ extension BaseDocumentModel {
         guard canReschedule(path), let view = selectedView, let startProperty = view.calendar.startDateProperty,
               let row = result?.rows.first(where: { row in row.path == path }), let start = row.presentation.calendarStart else { return false }
         let calendar = BaseCalendarLayout.calendar(weekStartDay: view.calendar.weekStartDay)
-        var writes = [BasePropertyWrite(property: startProperty, value: BaseCalendarRescheduling.writtenValue(
-            BaseCalendarRescheduling.moved(start, byDays: dayOffset, calendar: calendar), calendar: calendar))]
+        let writtenStart = await writtenText(of: startProperty, of: path)
+        var writes = [BasePropertyWrite(property: startProperty, value: BaseCalendarRescheduling.movedValue(
+            of: start, writtenAs: writtenStart, byDays: dayOffset, calendar: calendar))]
         if let endProperty = view.calendar.endDateProperty, let end = row.presentation.calendarEnd {
-            writes.append(BasePropertyWrite(property: endProperty, value: BaseCalendarRescheduling.writtenValue(
-                BaseCalendarRescheduling.moved(end, byDays: dayOffset, calendar: calendar), calendar: calendar)))
+            let writtenEnd = await writtenText(of: endProperty, of: path)
+            writes.append(BasePropertyWrite(property: endProperty, value: BaseCalendarRescheduling.movedValue(
+                of: end, writtenAs: writtenEnd, byDays: dayOffset, calendar: calendar)))
         }
         return await setProperties(writes, of: path)
+    }
+
+    /// The text of a property as the note writes it; nil for a list or nested values.
+    private func writtenText(of property: BasePropertyIdentifier, of path: VaultPath) async -> String? {
+        guard case .scalar(let text, _) = await writtenPropertyNode(property, of: path) else { return nil }
+        return text
     }
 }

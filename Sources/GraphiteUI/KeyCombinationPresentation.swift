@@ -228,6 +228,12 @@ extension ShortcutKey {
     ]
 }
 #else
+extension NSEvent {
+    /// The modifier keys held down. `modifierFlags` also tells that Caps Lock is on, and marks the keys of the number pad
+    /// and the function keys: a comparison with the exact keys of a shortcut fails for those.
+    var heldModifierKeys: ModifierFlags { modifierFlags.intersection([.command, .option, .control, .shift]) }
+}
+
 extension KeyCombination {
     /// A key press as AppKit reports it, by the key typed without modifiers; nil for a
     /// modifier key alone.

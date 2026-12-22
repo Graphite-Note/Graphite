@@ -11,13 +11,15 @@
 
 import Foundation
 import GraphiteCore
+import GraphiteApple
 
 extension WorkspaceModel {
     /// Copies files chosen outside the vault into `directory`, each under a free name, as
     /// Goodnotes' Import does. The originals stay where they are. A file or folder an importer
     /// takes goes to it: Goodnotes and Notability notebooks and folders of them to the notebook
-    /// import (while its core plugin is on), ZIP archives to their unpacking (`archiveFileImporter`),
-    /// then the importers of `DroppedFileImporters`; a text file becomes a note. A file that fails is
+    /// import (while its core plugin is on; a folder without a notebook in it is copied whole), ZIP
+    /// archives to their unpacking (`archiveFileImporter`), then the importers of
+    /// `DroppedFileImporters`; a text file becomes a note. A file that fails is
     /// reported; the others are still copied.
     /// - Parameter stagedCopies: Temporary copies of dropped files that `chosenSources` point into. Each is removed when
     ///   the import is done with it: when its importer returns, at the end of this call, or, for a notebook being
@@ -34,22 +36,50 @@ extension WorkspaceModel {
         var copiesThisCallRemoves = stagedCopies ?? DroppedFileBatch(files: [])
         defer { copiesThisCallRemoves.discard() }
         guard store != nil, folderAccess?.root != nil else { return [] }
+        // A drop whose files never came.
+        if let stagedCopies, stagedCopies.files.isEmpty, chosenSources.isEmpty {
+            errorMessage = "The dropped files could not be read, so nothing was added."
+            return []
+        }
         let ownImporters = [notebookFileImporter, zipArchives.unpacksArchives ? archiveFileImporter : nil].compactMap(\.self)
-        let routing = DroppedFileImporters.route(chosenSources, through: ownImporters + importers)
+        let foldersToCopy = await foldersWithoutNotebooks(among: chosenSources)
+        let routing = DroppedFileImporters.route(chosenSources.filter { source in !foldersToCopy.contains(source) }, through: ownImporters + importers)
         for routed in routing.routed {
             let copies = copiesThisCallRemoves.split(at: routed.files)
             copiesThisCallRemoves = copies.others
             await routed.importer.importFiles(routed.files, directory, copies.atLocations).discard()
         }
-        let copied = await copyIntoVault(routing.remaining, into: directory)
+        let copied = await copyIntoVault(foldersToCopy + routing.remaining, into: directory)
         if !copied.importedPaths.isEmpty {
-            refreshIndex(for: copied.importedPaths)
+            // Refreshing a folder's own path indexes nothing: a scan of the folder reads the files that came with it.
+            let importedFolders = copied.importedPaths.filter { path in isDirectory(path) }
+            refreshIndex(for: copied.importedPaths.filter { path in !importedFolders.contains(path) })
+            for folder in importedFolders { startIndexing(.folder(folder)) }
             await refreshDirectory()
         }
         if !copied.failedNames.isEmpty {
             errorMessage = "Could not import " + copied.failedNames.map { name in "“\(name)”" }.joined(separator: ", ") + "."
         }
         return copied.importedPaths
+    }
+
+    /// The chosen folders with no Goodnotes or Notability notebook in them, such as a folder of notes, which the notebook
+    /// import would leave out whole. Nothing is asked while that import is off: every folder is then copied.
+    private func foldersWithoutNotebooks(among sources: [URL]) async -> [URL] {
+        guard let notebookFileImporter else { return [] }
+        // A notebook that is a package is a folder on the disk, and a notebook all the same.
+        let folders = sources.filter { source in
+            source.hasDirectoryPath && !notebookFileImporter.fileExtensions.contains(source.pathExtension.lowercased())
+        }
+        guard !folders.isEmpty else { return [] }
+        return await Task.detached(priority: .userInitiated) {
+            folders.filter { folder in
+                let hasAccess = folder.startAccessingSecurityScopedResource()
+                defer { if hasAccess { folder.stopAccessingSecurityScopedResource() } }
+                guard let listing = try? NotebookLibraryListing.list(folder) else { return false } // Unreadable: the notebook import says so.
+                return listing.notebooks.isEmpty
+            }
+        }.value
     }
 
     /// Copies each source into `directory` under a free name, a text file as a note, without refreshing the index or
@@ -67,8 +97,17 @@ extension WorkspaceModel {
                 let fileExtension = ImportedFileName.fileExtension(forSourceExtension: source.pathExtension)
                 let path = try await store.uniquePath(directory: directory, stem: stem, extension: fileExtension)
                 let destination = try path.url(in: root)
+                // A folder that holds this vault would be copied into itself.
+                let destinationPath = Self.comparablePath(of: root) + "/" + path.rawValue
+                guard !destinationPath.hasPrefix(Self.comparablePath(of: source) + "/") else { throw GraphiteError.invalidPath(source.lastPathComponent) }
                 let writer = store.writer
-                _ = try await Task.detached { try writer.copy(from: source, to: destination, expecting: .absent) }.value
+                try await Task.detached {
+                    if try source.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true {
+                        try writer.copyFolder(from: source, to: destination)
+                    } else {
+                        _ = try writer.copy(from: source, to: destination, expecting: .absent)
+                    }
+                }.value
                 importedPaths.append(path)
             } catch {
                 failedNames.append(source.lastPathComponent)

@@ -220,17 +220,20 @@ struct CommunityPluginPresentation: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
 
     private var host: CommunityPluginHost { workspace.communityPlugins }
+    private var showsInterface: Bool { host.showsInterface(in: ObjectIdentifier(workspace)) }
 
     func body(content: Content) -> some View {
         content
             .background { CommunityPluginWebViewParking(host: host) }
             .overlay(alignment: .top) { CommunityPluginNoticeStack(host: host) }
-            .sheet(isPresented: Binding(get: { host.isPanelPresented }, set: { isPresented in if !isPresented { host.panelDidClose() } })) {
+            .sheet(isPresented: Binding(get: { host.isPanelPresented && showsInterface }, set: { isPresented in
+                if !isPresented, showsInterface { host.panelDidClose() }
+            })) {
                 CommunityPluginPanel(host: host)
                     .tint(workspace.preferences.accentColor)
             }
-            .confirmationDialog(Text(host.pendingMenu?.title ?? ""), isPresented: Binding(get: { host.pendingMenu != nil }, set: { isPresented in
-                guard !isPresented, let menu = host.pendingMenu else { return }
+            .confirmationDialog(Text(host.pendingMenu?.title ?? ""), isPresented: Binding(get: { host.pendingMenu != nil && showsInterface }, set: { isPresented in
+                guard !isPresented, showsInterface, let menu = host.pendingMenu else { return }
                 host.pendingMenu = nil
                 // SwiftUI closes the dialog before a button's action runs; the dismissal's
                 // answer waits, so a chosen item answers first.

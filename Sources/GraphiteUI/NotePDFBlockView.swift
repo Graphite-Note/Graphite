@@ -127,6 +127,7 @@ struct NotePDFPrintedBlock: View {
         NotePDFBlockView(block: block, units: units, root: root, layoutWidth: layoutWidth, typography: appearance.typography)
             .printedNoteEnvironment(appearance, layoutWidth: layoutWidth)
             .environment(\.printedNestedBases, block.nestedBases)
+            .environment(\.printedNestedEmbeds, block.nestedEmbeds)
     }
 }
 

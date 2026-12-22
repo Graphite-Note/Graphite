@@ -27,6 +27,9 @@ struct CalendarPanelActions {
     let opensDailyNotes: Bool
     /// Adds text as a line to today's daily note without opening it; true when the line was written.
     var captureIntoTodaysNote: @MainActor (String) async -> Bool = { _ in false }
+    /// Calls the closure after each change in Calendar, until `stopFollowingCalendar` is given the same follower.
+    var followCalendar: @MainActor (_ follower: AnyObject, _ changed: @escaping @MainActor () async -> Void) -> Void = { _, _ in }
+    var stopFollowingCalendar: @MainActor (_ follower: AnyObject) -> Void = { _ in }
 }
 
 /// The chosen day's events, as far as Graphite may read them.
@@ -44,6 +47,8 @@ enum CalendarPanelEvents: Equatable {
 /// they were when the person comes back to the panel.
 @MainActor @Observable
 final class CalendarPanelModel {
+    /// The day the grid marks as today and the Today button goes to.
+    private(set) var today: CalendarDay
     private(set) var shownMonth: CalendarMonth
     private(set) var selectedDay: CalendarDay
     private(set) var daysWithNotes: Set<CalendarDay> = []
@@ -65,8 +70,15 @@ final class CalendarPanelModel {
     }
 
     init(today: CalendarDay) {
+        self.today = today
         shownMonth = CalendarMonth(containing: today)
         selectedDay = today
+    }
+
+    /// Keeps `today` right while the panel shows, past midnight too: nothing else draws a window left open overnight again.
+    func followToday(reading currentDay: @MainActor () -> CalendarDay) async {
+        today = currentDay()
+        for await _ in NotificationCenter.default.notifications(named: .NSCalendarDayChanged) { today = currentDay() }
     }
 
     func showMonth(offsetBy offset: Int) {
@@ -80,12 +92,16 @@ final class CalendarPanelModel {
         await loadEvents(actions: actions)
     }
 
-    /// Chooses `day`, opens its daily note (made from the template when missing) and reads its events. A day of the
-    /// month before or after shows that month.
+    /// Chooses `day`, reads its events and opens its daily note (made from the template when missing). A day of the
+    /// month before or after shows that month. The events come first, so the day before's never show under the new day's
+    /// name while its note is made; making the note may ask for calendar access, so events not read yet are read after it.
     func choose(_ day: CalendarDay, actions: CalendarPanelActions) async {
         selectedDay = day
         if !shownMonth.contains(day) { shownMonth = CalendarMonth(containing: day) }
-        if actions.opensDailyNotes { await actions.openDailyNote(day) }
+        await loadEvents(actions: actions)
+        guard actions.opensDailyNotes else { return }
+        await actions.openDailyNote(day)
+        if case .loaded = events { return }
         await loadEvents(actions: actions)
     }
 
@@ -106,6 +122,27 @@ final class CalendarPanelModel {
 
     func loadDaysWithNotes(actions: CalendarPanelActions) async {
         daysWithNotes = await actions.dailyNoteDays()
+    }
+
+    /// Whether the panel reads the chosen day's events, which it does once the person allowed it.
+    var readsEvents: Bool {
+        switch events {
+        case .loading, .loaded, .failed: true
+        case .notAsked, .unavailable: false
+        }
+    }
+
+    /// Reads the chosen day's events again after each change in Calendar, for as long as the panel shows: an event added
+    /// on another device or in Calendar appears by itself. Nothing is listened to until the person allowed the events.
+    func followCalendar(actions: CalendarPanelActions) async {
+        guard readsEvents else { return }
+        // One change of a calendar can be told several times: those told while the events are read count as one.
+        let (changes, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        // A follower of this showing of the panel, so an earlier one that ends late does not take it away.
+        let follower = NSObject()
+        actions.followCalendar(follower) { _ = continuation.yield() }
+        for await _ in changes { await loadEvents(actions: actions) }
+        actions.stopFollowingCalendar(follower)
     }
 
     /// Reads the chosen day's events when Graphite may; never asks.
@@ -132,6 +169,7 @@ final class CalendarPanelModel {
                 events = .loaded(dayEvents)
             } catch is CancellationError {
             } catch {
+                guard day == selectedDay else { return }
                 events = .failed(CalendarFailureWording.words(for: error, doing: .readingEvents))
             }
         }

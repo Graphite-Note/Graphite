@@ -61,6 +61,16 @@ final class ReadingEmphasisBesideMarkersTests: XCTestCase {
         XCTAssertEqual(words.replacingOccurrences(of: "\\", with: ""), "If $x$ is small")
     }
 
+    /// The names of a coloured highlight's colour and of a background's were written before the heading's words (HUNT-645).
+    func testThePDFOutlineLeavesOutTheColoursOfHighlightsAndBackgrounds() async throws {
+        let headings = ["==🔴Exam== topics", "<span style=\"background-color:#ffcc00\">Exam</span> topics", "<small>Exam</small> topics"]
+        for heading in headings {
+            let prepared = ObsidianInlineMarkup.preparedForReading(heading, colorsEnabled: true, paletteHexByName: [:])
+            let words = await NotePDFTextScan.plainText(of: prepared, root: URL(fileURLWithPath: "/vault", isDirectory: true)) // Nothing is read from the root.
+            XCTAssertEqual(words, "Exam topics", heading)
+        }
+    }
+
     private func reading(_ markdown: String) throws -> AttributedString {
         let prepared = ObsidianInlineMarkup.preparedForReading(markdown, colorsEnabled: true, paletteHexByName: [:])
         return try ObsidianMarkdownParser(baseURL: nil, textSize: 17).attributedString(for: prepared)

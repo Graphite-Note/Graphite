@@ -16,7 +16,7 @@ extension MarkdownEditing {
     /// completed and a closing fence goes on the line below, with the cursor after the opening
     /// fence, where the block's language is typed; Return then opens the line between. A fence
     /// in a quote or callout, or indented, gets a closing line with the same `>` markers and
-    /// indentation.
+    /// indentation, and one after a list item's marker a closing line under the item's text.
     ///
     /// Obsidian, with "Auto pair Markdown syntax" on, puts the closing fence on the same line
     /// (```` ```|``` ````); it was requested below, where it is already where it belongs.
@@ -31,15 +31,24 @@ extension MarkdownEditing {
         let beforeCursor = text.substring(with: NSRange(location: lineStart, length: selection.location - lineStart))
         guard beforeCursor.hasSuffix("``") else { return nil }
         let prefix = String(beforeCursor.dropLast(2))
-        guard prefix.allSatisfy({ character in character == " " || character == "\t" || character == ">" }) else { return nil }
+        guard let closingPrefix = closingFencePrefix(underOpeningAfter: prefix) else { return nil }
         let afterCursor = text.substring(with: NSRange(location: selection.location, length: contentsEnd - selection.location))
         guard afterCursor.allSatisfy({ character in character == " " || character == "\t" }) else { return nil }
         // Inside code or the properties, the fence being typed closes a block instead of opening one.
         guard codeQuoteDepth(lineStart: lineStart, in: text) == nil, !leavesAFenceOpen(text, from: lineEnd) else { return nil }
         let lineBreak = lineBreakForNewLine(lineStart: lineStart, lineEnd: lineEnd, contentsEnd: contentsEnd, in: text)
         return MarkdownTextEdit(range: NSRange(location: selection.location, length: contentsEnd - selection.location),
-                                replacement: typed + lineBreak + prefix + "```",
+                                replacement: typed + lineBreak + closingPrefix + "```",
                                 selectionAfter: NSRange(location: selection.location + 1, length: 0))
+    }
+
+    /// What stands before the closing fence of a fence typed after `prefix`; nil when text before it makes it no fence.
+    private static func closingFencePrefix(underOpeningAfter prefix: String) -> String? {
+        let quoteAndIndentation = prefix.prefix { character in character == " " || character == "\t" || character == ">" }
+        let listMarker = prefix.dropFirst(quoteAndIndentation.count)
+        guard !listMarker.isEmpty else { return prefix }
+        guard MarkdownFenceSyntax.openingAfterListMarker(String(listMarker) + "```") != nil else { return nil }
+        return String(quoteAndIndentation) + listMarker.map { character in character == "\t" ? "\t" : " " }.joined()
     }
 
     /// Whether the lines from `start` on, read by themselves, leave a fence open: then one of

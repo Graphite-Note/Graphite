@@ -52,11 +52,21 @@ package enum ReadingMarkers {
     /// value) and `colorHexEndMarker`, and the end. A highlight without a colour keeps `highlightStartMarker`.
     package static let coloredHighlightStartMarker: Character = "\u{E012}"
     package static let coloredHighlightEndMarker: Character = "\u{E013}"
+    /// Around bold, italic, struck-through and code text inside a link, which the parser would read as plain text
+    /// (`ReadingLinkTextStyles`).
+    static let linkBoldStartMarker: Character = "\u{E014}"
+    static let linkBoldEndMarker: Character = "\u{E015}"
+    static let linkItalicStartMarker: Character = "\u{E016}"
+    static let linkItalicEndMarker: Character = "\u{E017}"
+    static let linkStrikethroughStartMarker: Character = "\u{E018}"
+    static let linkStrikethroughEndMarker: Character = "\u{E019}"
+    static let linkCodeStartMarker: Character = "\u{E01A}"
+    static let linkCodeEndMarker: Character = "\u{E01B}"
 
-    /// The markers, U+E000 to U+E008 and U+E00A to U+E013, and the escape lead, U+E009. A note's own character in
+    /// The markers, U+E000 to U+E008 and U+E00A to U+E01B, and the escape lead, U+E009. A note's own character in
     /// this range, such as an icon-font glyph, is escaped, so it is not turned into a checkbox or a color that
     /// deletes the text after it.
-    private static let escapedScalarValues: ClosedRange<UInt32> = 0xE000...0xE013
+    private static let escapedScalarValues: ClosedRange<UInt32> = 0xE000...0xE01B
     package static let escapeLead: Unicode.Scalar = "\u{E009}"
     /// A character `escapedScalarValues.lowerBound + n` is written as the lead, then the
     /// scalar `standInOffset` above it, past the last marker. Stand-ins follow a lead only when written here.

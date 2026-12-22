@@ -226,7 +226,8 @@ struct GraphiteRootView: View {
         // The template sheets and New Note from Template's palette: not on the detail column, which a phone's file list hides.
         .overlay { paletteOverlay }.modifier(noteTemplatePresentation)
         // Export to PDF and Print for the note in front or a note in the file list.
-        .notePDFExport(note: workspace.markdownSession, vault: ReadingVault(workspace.folderAccess?.root, workspace.index, store: workspace.store),
+        .notePDFExport(note: workspace.markdownSession, openNote: { [weak workspace] path in workspace?.openMarkdownSession(at: path) },
+                       vault: ReadingVault(workspace.folderAccess?.root, workspace.index, store: workspace.store),
                        preferences: workspace.preferences,
                        usesStrictLineBreaks: workspace.vaultSettings.usesStrictLineBreaks,
                        appearance: workspace.notePDFAppearance)
@@ -301,7 +302,11 @@ struct GraphiteRootView: View {
         #endif
         // A picture zoomed in over the window, as Obsidian zooms: the note stays behind it.
         .overlay { imageZoom }
+        #if os(macOS)
+        .modifier(ProblemAlertOfOneWindow(window: ObjectIdentifier(workspace), problem: $workspace.errorMessage, isSettings: false))
+        #else
         .messageAlert($workspace.errorMessage)
+        #endif
         .modifier(OpenedFilesVaultChoiceDialog(waiting: $workspace.openedFilesAwaitingVault, vaults: workspace.vaultLibrary.vaults,
                                                choose: { files, vault in Task { await workspace.importOpenedFiles(files, into: vault) } }))
         .task {
@@ -348,6 +353,7 @@ struct GraphiteRootView: View {
             tabOverview.thumbnails.keepThumbnails(of: workspace.layout.allTabs)
         }
         #if os(macOS)
+        .background { WindowBroughtToFront(openWindow: workspace.openWindow).accessibilityHidden(true) }
         .onChange(of: controlActiveState, initial: true) { _, state in
             if state == .key { frontmostWindow?.workspace = workspace; workspace.windowCameToFront() }
         }
@@ -384,7 +390,7 @@ struct GraphiteRootView: View {
         if let windowContent, let vaultIdentifier = windowContent.vaultIdentifier {
             let tabs: WindowTabsToRestore = windowContent.opensFreshTabs ? .none
                 : WindowTabs.layout(in: keptWindowTabs, forVault: vaultIdentifier).map(WindowTabsToRestore.window) ?? .vaultsLast
-            await workspace.openVaultOfWindow(vaultIdentifier, tabs: tabs, showing: windowContent.file)
+            await workspace.openVaultOfWindow(vaultIdentifier, tabs: tabs, showing: windowContent.file, atFragment: windowContent.fragment)
         } else {
             await workspace.restoreVault()
         }

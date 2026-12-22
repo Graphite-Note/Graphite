@@ -106,6 +106,14 @@ final class PropertyPhoneEditingTests: XCTestCase {
         XCTAssertEqual(PropertyLinkTyping.writtenText(ofDraft: "plain"), "plain")
     }
 
+    /// HUNT-593: `[[` typed in a list's field and left there became an item of the list.
+    func testALinkStartedInAListAndLeftAddsNoItem() {
+        XCTAssertEqual(PropertyLinkTyping.writtenListItem(ofDraft: "[["), "")
+        XCTAssertEqual(PropertyLinkTyping.writtenListItem(ofDraft: " [[ \n"), "")
+        XCTAssertEqual(PropertyLinkTyping.writtenListItem(ofDraft: " [[Trip]] "), "[[Trip]]")
+        XCTAssertEqual(PropertyLinkTyping.writtenListItem(ofDraft: "plain "), "plain")
+    }
+
     func testMoveUpAndDownGoToTheShownNeighbours() {
         let shown = ["due", "status", "tags"] // `icon` and `banner`, written between them, are drawn above the title.
         XCTAssertEqual(PropertyListEditing.shownNeighbours(of: "status", in: shown).above, "due")

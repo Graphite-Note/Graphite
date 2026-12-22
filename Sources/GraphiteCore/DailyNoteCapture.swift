@@ -54,7 +54,11 @@ public enum DailyNoteCapture {
                     guard let existing = String(data: snapshot.data, encoding: .utf8) else {
                         throw DailyNoteCaptureError.noteNotUTF8Text(noteName: path.name)
                     }
-                    _ = try await store.save(Data(self.text(appending: line, to: existing).utf8), at: path, expecting: .revision(snapshot.revision))
+                    // Foundation's decoder drops a byte-order mark the file starts with; it stays.
+                    let byteOrderMark = Data([0xEF, 0xBB, 0xBF])
+                    let updatedData = Data(self.text(appending: line, to: existing).utf8)
+                    _ = try await store.save(snapshot.data.starts(with: byteOrderMark) ? byteOrderMark + updatedData : updatedData, at: path,
+                                             expecting: .revision(snapshot.revision))
                 } else {
                     let content = try await newNoteContent(at: path, date: date, dailyNotes: dailyNotes, templates: templates, language: language,
                                                           store: store, completingTemplate: completingTemplate)

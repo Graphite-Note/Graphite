@@ -137,6 +137,25 @@ final class UiEditorMacBlockHandlesTests: XCTestCase {
         XCTAssertEqual(textView.string, note)
     }
 
+    /// The menu's items kept the block's old place while another device, window or side of a split changed the note.
+    func testAMenuOpenWhileTheNoteChangesElsewhereActsOnItsBlock() async throws {
+        let (coordinator, textView) = try await makeEditor(text: note)
+        try hover("Text of two", in: textView)
+        let menu = coordinator.blockHandles.menu(for: try XCTUnwrap(coordinator.blockHandles.shownBlock))
+        coordinator.replaceText(with: "Written on the iPad.\n\n" + note, in: textView)
+        menu.performActionForItem(at: try XCTUnwrap(menu.items.firstIndex { item in item.title == "Delete" }))
+        XCTAssertEqual(textView.string, "Written on the iPad.\n\n# One\n\nText of one.\n\n# Two\n")
+    }
+
+    func testAMenuOpenWhileItsBlockIsTakenOutElsewhereDeletesNothing() async throws {
+        let (coordinator, textView) = try await makeEditor(text: note)
+        try hover("Text of two", in: textView)
+        let menu = coordinator.blockHandles.menu(for: try XCTUnwrap(coordinator.blockHandles.shownBlock))
+        coordinator.replaceText(with: "Short.\n", in: textView)
+        menu.performActionForItem(at: try XCTUnwrap(menu.items.firstIndex { item in item.title == "Delete" }))
+        XCTAssertEqual(textView.string, "Short.\n", "A block that is gone is not deleted out of other text.")
+    }
+
     func testAHeadingsMenuOffersItsOtherLevelsAndBody() async throws {
         let (coordinator, textView) = try await makeEditor(text: note)
         try hover("# Two", in: textView)

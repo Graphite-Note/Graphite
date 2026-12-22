@@ -72,6 +72,12 @@ public enum MarkdownBlockInsertion {
             insertion = lineBreak + block + (isFollowedByLineBreak ? "" : lineBreak)
             followingLine = restOfLine(in: source, from: endLocation + followingBreakLength)
         }
+        // A line right under a table's last row is read as a row of it (GFM, Obsidian): a blank line sets the block apart.
+        if range.location > 0, isAtLineStart || isFollowedByLineBreak || endLocation == source.length,
+           (isAtLineStart ? MarkdownEditing.tableEnding(atLineBreakBefore: range.location, in: source)
+                : MarkdownEditing.table(endingAt: range.location, in: source)) != nil {
+            insertion = lineBreak + insertion
+        }
         // "Text\n---" is a setext heading: keep a blank line between the block and a rule.
         if isSetextUnderline(followingLine) { insertion += lineBreak }
         return insertion

@@ -90,8 +90,11 @@ public enum ObsidianStyleFiles {
     /// with a rule, or with Style Settings' `@settings` block, which describes options instead.
     public static func snippetDescription(of styleSheet: String) -> String? {
         let openingText = styleSheet.drop { character in character.isWhitespace || character == "\u{FEFF}" }
-        guard openingText.hasPrefix("/*"), let commentEnd = openingText.range(of: "*/") else { return nil }
-        let commentLines = openingText[openingText.index(openingText.startIndex, offsetBy: 2)..<commentEnd.lowerBound]
+        guard openingText.hasPrefix("/*") else { return nil }
+        // The end is looked for after the opening: `/*/` opens a comment and does not close it.
+        let comment = openingText.dropFirst(2)
+        guard let commentEnd = comment.range(of: "*/") else { return nil }
+        let commentLines = comment[..<commentEnd.lowerBound]
             .split(whereSeparator: \.isNewline)
             .map { line in line.trimmingCharacters(in: .whitespaces).drop { character in character == "*" }.trimmingCharacters(in: .whitespaces) }
             // Banner lines such as `=====` or `-----` frame a title; they say nothing.

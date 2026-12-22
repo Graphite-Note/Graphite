@@ -58,4 +58,19 @@ final class BaseFilterLineEditingTests: XCTestCase {
         _ = edited.append(.condition(.starting(on: .note("status"), kind: .text)), toGroupAt: [])
         XCTAssertEqual(edited.withoutUnfinishedConditions, fromFile)
     }
+
+    /// HUNT-575: leaving a condition's page wrote its value again as trimmed text, so `" - "` became `"-"` and `5` became `"5"`.
+    func testLeavingAConditionUnchangedKeepsItsValueAsWritten() throws {
+        let separator = try XCTUnwrap(BaseFilterCondition(expressionText: #"file.name.contains(" - ")"#))
+        XCTAssertNil(separator.value(typed: separator.value.fieldText, kind: .text))
+        XCTAssertEqual(separator.value(typed: "draft ", kind: .text), .text("draft"))
+
+        let total = try XCTUnwrap(BaseFilterCondition(expressionText: "formula.total > 5"))
+        XCTAssertNil(total.value(typed: total.value.fieldText, kind: .text))
+        XCTAssertEqual(total.value(typed: "6", kind: .text), .number(6))
+        XCTAssertEqual(total.value(typed: "many", kind: .text), .text("many"))
+
+        XCTAssertNil(BaseFilterCondition.starting(on: .note("status"), kind: .text).value(typed: " ", kind: .text))
+        XCTAssertEqual(BaseFilterCondition(property: .file("tags"), filterOperator: .hasTag).value(typed: "#book", kind: .tag), .text("book"))
+    }
 }

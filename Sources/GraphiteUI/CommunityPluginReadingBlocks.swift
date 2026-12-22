@@ -233,7 +233,9 @@ final class CommunityPluginShownCodeBlock {
             message["sectionIsCurrent"] = true
             message.merge(host.sectionInformation(for: request)) { _, new in new }
         }
+        let isTap = event["eventType"] as? String == "tap"
         Task {
+            if isTap { await host.saveFocusedNote() } // A tap may change the note's file, as a query's task does.
             guard let answer = try? await host.send(message, timeout: Self.tapTimeout) else { return }
             if let taskLine = answer["taskLine"] as? Int { tickTask?(taskLine) }
             if let html = answer["html"] as? String { receive(html: html) }

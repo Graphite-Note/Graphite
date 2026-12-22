@@ -61,7 +61,7 @@ extension WorkspaceModel {
 
     /// The PDF this tab showed before, when it is the file opened again and nothing changed it meanwhile: reused as
     /// it is, with its view, history and place, rather than read from the file again.
-    func replacedPDFToShowAgain(at path: VaultPath, in document: TabDocument) async -> PDFSession? {
+    func replacedPDFToShowAgain(at path: VaultPath, in document: TabDocument) async -> ReplacedPDF? {
         // Only this tab's: a second open session of the file elsewhere could save over it.
         for otherDocument in tabDocuments.values where otherDocument !== document && otherDocument.replacedPDF?.path == path {
             otherDocument.replacedPDF = nil
@@ -71,6 +71,24 @@ extension WorkspaceModel {
         let session = replaced.session
         let hasChanged = try? await session.hasChangedExternally() // A file that cannot be checked is read again, as a new one would be.
         guard !session.hasExternalConflict, !session.isProtected, hasChanged == false else { return nil }
-        return session
+        return replaced
+    }
+
+    /// Puts the tab's view of a PDF shown again at the page a link asked for, or else where the PDF was left. A viewer
+    /// that showed another PDF meanwhile holds that one's page, place and zoom.
+    func showAgain(_ replacedPDF: ReplacedPDF, atPage requestedPageIndex: Int?, in document: TabDocument) {
+        let session = replacedPDF.session
+        let viewer = document.pdfViewer
+        let pageIndex = requestedPageIndex.map { requestedPageIndex in min(max(requestedPageIndex, 0), max(session.pageCount - 1, 0)) }
+        guard viewer.shownSession === session else {
+            // The start of a PDF is not remembered, as it opens there anyway.
+            let placeLeftAt = rememberedPlace(ofPDFAt: replacedPDF.path, pageCount: session.pageCount) ?? PDFPagePlace(pageIndex: 0, fractionFromTop: 0)
+            session.prepare(viewer, at: pageIndex.map { pageIndex in PDFPagePlace(pageIndex: pageIndex, fractionFromTop: 0) } ?? placeLeftAt)
+            // A page asked for, not a place come back to, as after `PDFSession.go(to:)`.
+            if pageIndex != nil { viewer.keptPlace = nil }
+            viewer.keptZoom = replacedPDF.zoom
+            return
+        }
+        if let pageIndex { session.go(to: pageIndex, in: viewer) }
     }
 }

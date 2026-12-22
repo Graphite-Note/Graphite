@@ -13,6 +13,11 @@
 import Foundation
 import PencilKit
 import GraphiteApple
+#if canImport(UIKit)
+import UIKit
+#else
+import AppKit
+#endif
 
 /// A corner of a placed signature's frame, by which it is resized.
 enum PDFSignatureCorner: CaseIterable, Sendable {
@@ -135,6 +140,14 @@ enum PDFSignatureInk {
                                               height: PencilStrokeSampler.pointSize(point.size.height, forDrawnWidthScaledBy: scale, inkType: stroke.ink.inkType)),
                                  opacity: point.opacity, force: point.force, azimuth: point.azimuth, altitude: point.altitude)
         }
-        return PKStroke(ink: stroke.ink, path: PKStrokePath(controlPoints: points, creationDate: creationDate), transform: .identity, mask: stroke.mask)
+        // What the pixel eraser left of the stroke moves with it.
+        var carrying = CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: newFrame.minX - frame.minX * scale, ty: newFrame.minY - frame.minY * scale)
+        let visibleArea = PencilStrokeSampler.visibleArea(of: stroke)?.copy(using: &carrying)
+        #if canImport(UIKit)
+        let mask = visibleArea.map(UIBezierPath.init(cgPath:))
+        #else
+        let mask = visibleArea.map(NSBezierPath.init(cgPath:))
+        #endif
+        return PKStroke(ink: stroke.ink, path: PKStrokePath(controlPoints: points, creationDate: creationDate), transform: .identity, mask: mask)
     }
 }

@@ -71,10 +71,16 @@ struct BaseCalendarView: View {
     @State private var chosenDay: CalendarDay?
     @State private var targetedDay: CalendarDay?
     @State private var availableWidth: CGFloat?
+    /// How many times the day changed while the view was shown.
+    @State private var midnightCount = 0
 
     private var options: BaseCalendarOptions { result.view.calendar }
     private var calendar: Calendar { BaseCalendarLayout.calendar(weekStartDay: options.weekStartDay) }
-    private var today: CalendarDay { CalendarDay(.now, in: calendar) }
+    /// Reads `midnightCount`, so a view left open overnight is drawn again with the new day.
+    private var today: CalendarDay {
+        _ = midnightCount
+        return CalendarDay(.now, in: calendar)
+    }
     private var isCompact: Bool { (availableWidth ?? .infinity) < Self.compactWidthThreshold }
     private var scope: BaseCalendarScope { BaseCalendarScopeMemory.scope(for: layoutMemoryKey, in: storedScopes) ?? defaultScope }
 
@@ -93,6 +99,9 @@ struct BaseCalendarView: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.width } action: { width in availableWidth = width }
+        .task {
+            for await _ in NotificationCenter.default.notifications(named: .NSCalendarDayChanged) { midnightCount += 1 }
+        }
     }
 
     @ViewBuilder private var calendarContent: some View {
@@ -303,7 +312,9 @@ struct BaseCalendarEntryInteraction: ViewModifier {
         content
             .contentShape(Rectangle())
             .onTapGesture { context.actions.openPath(entry.path) }
-            .modifier(BaseCalendarDraggable(payload: BaseCalendarDragPayload.text(path: entry.path, grabbedDay: day), title: title, isDraggable: isMovable))
+            .modifier(BaseCalendarDraggable(item: BaseNoteDragItem(path: entry.path, vaultRoot: context.actions.vaultRoot,
+                                                                  text: BaseCalendarDragPayload.text(path: entry.path, grabbedDay: day)),
+                                            title: title, isDraggable: isMovable))
             .contextMenu {
                 Button("Open", systemImage: "arrow.up.forward.square") { context.actions.openPath(entry.path) }
                 if isMovable {
@@ -336,13 +347,13 @@ struct BaseCalendarEntryInteraction: ViewModifier {
 
 /// Lets an entry be dragged when it can move.
 private struct BaseCalendarDraggable: ViewModifier {
-    let payload: String
+    let item: BaseNoteDragItem
     let title: String
     let isDraggable: Bool
 
     func body(content: Content) -> some View {
         if isDraggable {
-            content.draggable(payload) {
+            content.draggable(item) {
                 Label(title, systemImage: "calendar")
                     .padding(8)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))

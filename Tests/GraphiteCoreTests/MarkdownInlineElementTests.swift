@@ -78,6 +78,52 @@ final class MarkdownInlineElementTests: XCTestCase {
         XCTAssertEqual(styledText(.emphasis, in: "*open `code*` text"), [])
     }
 
+    /// Live Preview showed the inner stars of `***both***`, and all of them where an italic held a `_` or bold text.
+    func testBoldAndItalicTogetherOrInsideEachOtherArePairedAsInReading() {
+        for (line, bold, italic) in [
+            ("***both***", ["both"], ["**both**"]),
+            ("***both* bold**", ["*both* bold"], ["both"]),
+            ("**bold *both***", ["bold *both*"], ["both"]),
+            ("*italic **both** italic*", ["both"], ["italic **both** italic"]),
+            ("_see file_name here_", [], ["see file_name here"]),
+            ("*un*believable and 这是*重点*内容", [], ["un", "重点"]),
+            ("**Note:**text and **(a)**b", ["Note:", "(a)"], []),
+            ("**a** b **c** *d*", ["a", "c"], ["d"]),
+            ("my__name__here and a_b_c", [], []),
+            ("5 * 3 * 2, 2 ** 3 and ****", [], []),
+            ("*(**a**)*", ["a"], ["(**a**)"]),
+        ] as [(String, [String], [String])] {
+            XCTAssertEqual(styledText(.strong, in: line), bold, line)
+            XCTAssertEqual(styledText(.emphasis, in: line), italic, line)
+        }
+        XCTAssertEqual(elements(of: .strong, in: "a ***both***"), ["***both***"], "The six stars show and hide together.")
+        XCTAssertEqual(elements(of: .emphasis, in: "a ***both***"), ["***both***"])
+    }
+
+    func testEmphasisPairsAroundEmojiEscapesAddressesTagsAndUnfinishedMarkers() {
+        for (line, bold, italic) in [
+            ("🎉 **👨‍👩‍👧 é** and *e\u{301}*!", ["👨‍👩‍👧 é"], ["e\u{301}"]),
+            (#"\*a* and \**b*"#, [], ["b"]),
+            ("**still typing", [], []),
+            ("**still typing before **bold**", ["bold"], []),
+            ("https://example.org/a*b*c_d_e and *real*", [], ["real"]),
+            (#"<a title="2*3*4">link</a> and <b>*x*</b>"#, [], ["x"]),
+        ] as [(String, [String], [String])] {
+            XCTAssertEqual(styledText(.strong, in: line), bold, line)
+            XCTAssertEqual(styledText(.emphasis, in: line), italic, line)
+        }
+    }
+
+    /// Every delimiter of a long line finds its own pair, however many stand open before it.
+    func testThousandsOfNestedDelimitersPairInTheirOrder() {
+        let depth = 2_000
+        let line = String(repeating: "*a ", count: depth) + String(repeating: "b* ", count: depth)
+        let elements = MarkdownEmphasisSyntax.elements(in: line as NSString, range: NSRange(location: 0, length: line.utf16.count))
+        XCTAssertEqual(elements.count, depth)
+        XCTAssertEqual(elements.first?.range, NSRange(location: 0, length: line.utf16.count - 1))
+        XCTAssertEqual(elements.last?.range, NSRange(location: 3 * (depth - 1), length: 5))
+    }
+
     func testAdjacentElementsKeepTheirOwnRanges() {
         let line = "**a**`c`[[d]]==e=="
         XCTAssertEqual(elements(of: .strong, in: line), ["**a**"])

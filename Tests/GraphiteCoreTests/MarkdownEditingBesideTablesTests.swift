@@ -21,6 +21,18 @@ final class MarkdownEditingBesideTablesTests: XCTestCase {
         XCTAssertEqual(edit.selectionAfter, NSRange(location: note.length + 2, length: 0))
     }
 
+    /// A picture pasted on the line under a table became a row of it, in Obsidian and wherever GFM is read.
+    func testABlockInsertedRightAfterATableIsSetApartFromIt() {
+        for (text, location) in [(note, note.length), (note, note.length - 1), (note.substring(to: note.length - 1) as NSString, note.length - 1)] {
+            let range = NSRange(location: location, length: 0)
+            let inserted = text.replacingCharacters(in: range, with: MarkdownBlockInsertion.text(inserting: "![[a.png]]", into: text, replacing: range))
+            XCTAssertEqual(inserted, "Intro\n| A | B |\n| - | - |\n| 1 | 2 |\n\n![[a.png]]\n")
+        }
+        let windowsNote = note.replacingOccurrences(of: "\n", with: "\r\n") as NSString
+        XCTAssertEqual(MarkdownBlockInsertion.text(inserting: "![[a.png]]", into: windowsNote, replacing: NSRange(location: windowsNote.length, length: 0)),
+                       "\r\n![[a.png]]\r\n")
+    }
+
     func testBackspaceRightAfterATableSelectsTheTable() throws {
         let edit = try XCTUnwrap(MarkdownEditing.editBesideTable(typed: "", replacing: NSRange(location: note.length - 1, length: 1), in: note))
         XCTAssertEqual(edit.range.length, 0)

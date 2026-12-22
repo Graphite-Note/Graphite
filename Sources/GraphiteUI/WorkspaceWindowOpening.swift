@@ -10,6 +10,7 @@
  */
 
 import Foundation
+import GraphiteApple
 import GraphiteCore
 
 /// Opening the vault a window shows. A window can be asked twice at once, as a new window of
@@ -28,15 +29,38 @@ extension WorkspaceModel {
     }
 
     /// Opens a vault the window was opened on (`GraphiteWindowContent`): with the vault's
-    /// remembered tabs, or with one empty tab, or `file`, for a window opened from another.
-    func openVaultOfWindow(_ vaultIdentifier: UUID, tabs: WindowTabsToRestore, showing file: VaultPath?) async {
-        await inOrderOfWindowOpening { [self] in await openVaultOfWindowNow(vaultIdentifier, tabs: tabs, showing: file) }
+    /// remembered tabs, or with one empty tab, or `file` at `fragment`, for a window opened from another.
+    func openVaultOfWindow(_ vaultIdentifier: UUID, tabs: WindowTabsToRestore, showing file: VaultPath?, atFragment fragment: String? = nil) async {
+        await inOrderOfWindowOpening { [self] in await openVaultOfWindowNow(vaultIdentifier, tabs: tabs, showing: file, atFragment: fragment) }
     }
 
-    private func openVaultOfWindowNow(_ vaultIdentifier: UUID, tabs: WindowTabsToRestore, showing file: VaultPath?) async {
+    private func openVaultOfWindowNow(_ vaultIdentifier: UUID, tabs: WindowTabsToRestore, showing file: VaultPath?, atFragment fragment: String?) async {
         guard let vault = vaultLibrary.vault(withIdentifier: vaultIdentifier) else { return await restoreVaultNow() }
         await reopen(vault, tabs: tabs)
-        if let file, currentVaultIdentifier == vaultIdentifier { _ = await open(file) }
+        if let file, currentVaultIdentifier == vaultIdentifier { await open(file, atFragment: fragment) }
+    }
+
+    /// Opens a file at what follows the `#` of a bookmark to it, or of a link opened in a new window: a heading or
+    /// `^block` of a note, `page=3` of a PDF, or a view of a base. A new window is told the place, which it goes to itself.
+    @discardableResult
+    func open(_ path: VaultPath, atFragment fragment: String?, placement: TabPlacement = .currentTab) async -> UUID? {
+        if placement == .newWindow {
+            newWindowRequest = .showing(storedPath(for: path), inVault: currentVaultIdentifier, atFragment: fragment)
+            return nil
+        }
+        switch DocumentKind(path: path) {
+        case .pdf:
+            let pageNumber = fragment.flatMap { fragment in PDFEmbedOptions(fragment: fragment).startPageNumber }
+            return await open(path, placement: placement, pdfPageIndex: pageNumber.map { number in number - 1 }, takesFocus: true)
+        case .base:
+            return await openBase(path, viewName: fragment, placement: placement)
+        case .markdown, .image, .media, .canvas, .other:
+            guard let tabID = await open(path, placement: placement, takesFocus: true) else { return nil }
+            guard let fragment, !fragment.isEmpty else { return tabID }
+            if fragment.hasPrefix("^") { showBlock(String(fragment.dropFirst()), inTab: tabID) }
+            else { document(for: tabID).headingScrollRequest = HeadingScrollRequest(anchor: NotePreviewDocument.anchor(forHeading: fragment)) }
+            return tabID
+        }
     }
 
     /// Runs `opening` once the window's earlier requests to open its vault have ended.

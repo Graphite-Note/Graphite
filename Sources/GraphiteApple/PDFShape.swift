@@ -77,6 +77,21 @@ public enum PDFShapeHandle: Sendable, Hashable, CaseIterable {
     case endHorizontalStartVertical
 }
 
+/// The ends of a line as another application drew them where they are not Graphite's own, which are none or one open
+/// arrow at the end: two heads, a closed head, a dot. Kept when the line is changed or put back.
+public struct PDFShapeLineEndings: Sendable, Equatable {
+    public var start: PDFLineStyle
+    public var end: PDFLineStyle
+    /// The inside of a closed head (`/IC`); nil leaves it clear.
+    public var fillColor: PDFTextColor?
+
+    public init(start: PDFLineStyle, end: PDFLineStyle, fillColor: PDFTextColor? = nil) {
+        self.start = start
+        self.end = end
+        self.fillColor = fillColor
+    }
+}
+
 /// One shape on a page, in page space. A box (rectangle or oval) fills the rectangle
 /// between `start` and `end`; a line or arrow runs from `start` to `end`, the arrow's head at `end`.
 public struct PDFShape: Sendable, Equatable {
@@ -92,6 +107,12 @@ public struct PDFShape: Sendable, Equatable {
     /// The author of a shape read from a file, written again instead of the current user's
     /// name when the shape is moved or put back; nil for a shape Graphite draws.
     public var author: String?
+    /// The comment another application wrote on the shape (`/Contents`), kept when the shape is changed or put back.
+    public var contents: String?
+    /// The lengths of a dashed border's dashes and gaps, as another application drew it; empty for an unbroken one.
+    public var dashLengths: [Double]
+    /// The ends of another application's line that Graphite draws otherwise; nil for Graphite's own.
+    public var lineEndings: PDFShapeLineEndings?
 
     /// How far beyond its line a line's rectangle reaches, in points, so readers do not cut its round ends.
     private static let segmentMargin: CGFloat = 1
@@ -100,7 +121,8 @@ public struct PDFShape: Sendable, Equatable {
     private static let arrowHeadPerLineWidth: CGFloat = 4
 
     public init(name: String = UUID().uuidString, kind: PDFShapeKind, start: CGPoint, end: CGPoint, borderColor: PDFTextColor,
-                fillColor: PDFTextColor? = nil, lineWidth: Double, author: String? = nil) {
+                fillColor: PDFTextColor? = nil, lineWidth: Double, author: String? = nil, contents: String? = nil, dashLengths: [Double] = [],
+                lineEndings: PDFShapeLineEndings? = nil) {
         self.name = name
         self.kind = kind
         self.start = start
@@ -109,6 +131,9 @@ public struct PDFShape: Sendable, Equatable {
         self.fillColor = kind.isSegment ? nil : fillColor
         self.lineWidth = lineWidth.isFinite ? max(0, lineWidth) : 1
         self.author = author
+        self.contents = contents
+        self.dashLengths = dashLengths
+        self.lineEndings = kind.isSegment ? lineEndings : nil
     }
 
     /// Reads a `/Square`, `/Circle` or `/Line` back, Graphite's or another application's;
@@ -119,18 +144,28 @@ public struct PDFShape: Sendable, Equatable {
         let lineWidth = Double(annotation.border?.lineWidth ?? 1)
         let borderColor = Self.textColor(of: annotation.color) ?? .black
         let name = annotation.persistentName ?? UUID().uuidString
-        let author = annotation.userName
+        let author = annotation.userName, contents = annotation.contents
+        let border = annotation.border
+        let dashLengths = border?.style == .dashed ? (border?.dashPattern as? [NSNumber] ?? []).map(\.doubleValue) : []
         let boxKinds: [PDFShapeKind] = [.rectangle, .oval]
         if let kind = boxKinds.first(where: { kind in kind.annotationTypeName == annotation.type }) {
             self.init(name: name, kind: kind, start: CGPoint(x: bounds.minX, y: bounds.minY), end: CGPoint(x: bounds.maxX, y: bounds.maxY),
-                      borderColor: borderColor, fillColor: annotation.interiorColor.flatMap(Self.textColor(of:)), lineWidth: lineWidth, author: author)
+                      borderColor: borderColor, fillColor: annotation.interiorColor.flatMap(Self.textColor(of:)), lineWidth: lineWidth, author: author,
+                      contents: contents, dashLengths: dashLengths)
         } else if annotation.type == PDFShapeKind.line.annotationTypeName {
             var start = CGPoint(x: bounds.minX + annotation.startPoint.x, y: bounds.minY + annotation.startPoint.y)
             var end = CGPoint(x: bounds.minX + annotation.endPoint.x, y: bounds.minY + annotation.endPoint.y)
             let hasStartEnding = annotation.startLineStyle != .none, hasEndEnding = annotation.endLineStyle != .none
-            if hasStartEnding && !hasEndEnding { swap(&start, &end) }
+            var endings = PDFShapeLineEndings(start: annotation.startLineStyle, end: annotation.endLineStyle,
+                                              fillColor: annotation.interiorColor.flatMap(Self.textColor(of:)))
+            if hasStartEnding && !hasEndEnding {
+                swap(&start, &end)
+                swap(&endings.start, &endings.end)
+            }
+            let hasGraphiteEndings = endings.start == .none && (endings.end == .none || endings.end == .openArrow)
             self.init(name: name, kind: hasStartEnding || hasEndEnding ? .arrow : .line, start: start, end: end, borderColor: borderColor,
-                      lineWidth: lineWidth, author: author)
+                      lineWidth: lineWidth, author: author, contents: contents, dashLengths: dashLengths,
+                      lineEndings: hasGraphiteEndings ? nil : endings)
         } else {
             return nil
         }
@@ -230,6 +265,10 @@ public struct PDFShape: Sendable, Equatable {
         let annotation = PDFAnnotation(bounds: annotationBounds, forType: kind.annotationSubtype, withProperties: nil)
         let border = PDFBorder()
         border.lineWidth = CGFloat(lineWidth)
+        if !dashLengths.isEmpty {
+            border.style = .dashed
+            border.dashPattern = dashLengths.map { length in NSNumber(value: length) }
+        }
         annotation.border = border
         annotation.color = Self.platformColor(borderColor)
         if let fillColor { annotation.interiorColor = Self.platformColor(fillColor) }
@@ -237,9 +276,11 @@ public struct PDFShape: Sendable, Equatable {
             // Relative to the rectangle's corner, as PDFKit keeps them; it writes `/L` in page space.
             annotation.startPoint = CGPoint(x: start.x - annotationBounds.minX, y: start.y - annotationBounds.minY)
             annotation.endPoint = CGPoint(x: end.x - annotationBounds.minX, y: end.y - annotationBounds.minY)
-            annotation.startLineStyle = .none
-            annotation.endLineStyle = kind == .arrow ? .openArrow : .none
+            annotation.startLineStyle = lineEndings?.start ?? .none
+            annotation.endLineStyle = lineEndings?.end ?? (kind == .arrow ? .openArrow : .none)
+            if let headFill = lineEndings?.fillColor { annotation.interiorColor = Self.platformColor(headFill) }
         }
+        if let contents { annotation.contents = contents }
         PDFAnnotationAuthor.write(author ?? authorName, on: annotation)
         annotation.shouldPrint = true
         annotation.setPersistentName(name)
@@ -281,7 +322,9 @@ extension PDFPageManager {
         guard let annotation = referencedAnnotation(reference, on: page), PDFShape.isShape(annotation) else { throw PDFShapeError.shapeMissing }
         var replacement = shape
         replacement.author = shape.author ?? annotation.userName
-        replaceKeepingItsPlace(annotation, on: page, removeFormer: { page.removeAnnotation(annotation) },
-                               addReplacement: { page.addAnnotation(replacement.makeAnnotation(authorName: authorName)) })
+        replaceKeepingItsPlace(annotation, on: page, removeFormer: {
+            removePopup(of: annotation, from: page)
+            page.removeAnnotation(annotation)
+        }, addReplacement: { page.addAnnotation(replacement.makeAnnotation(authorName: authorName)) })
     }
 }

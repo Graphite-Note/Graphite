@@ -30,11 +30,22 @@ final class OpenWindow {
     let keepUnsavedDocuments: (_ writesPDFCopies: Bool) async -> Bool
     /// Shows a problem in the window, as why Graphite did not quit.
     let presentProblem: (String) -> Void
+    /// Whether the vault that a link, or a file opened from another app, belongs to is the one open in the window.
+    let hasVaultOpen: (_ url: URL) -> Bool
+    /// Follows a link, or shows a file opened from another app, in the window.
+    let follow: (_ url: URL) async -> Void
+    /// Starts or ends what a core plugin runs in the window, once its switch, which every window shares, has changed.
+    let corePluginDidSwitch: (_ plugin: CorePlugin, _ isEnabled: Bool) -> Void
+    /// Puts the window in front of the others, out of the Dock if it was there. The Mac's window sets it; nil where
+    /// there is no window to bring, as for the workspace of Settings with none open.
+    var bringToFront: (() -> Void)?
 
     init(name: @escaping () -> String, isRecording: @escaping () -> Bool, isReadingAloud: @escaping () -> Bool,
          stopReadingAloud: @escaping () -> Void, saveOpenDocuments: @escaping () async throws -> Void,
          keepUnsavedDocuments: @escaping (_ writesPDFCopies: Bool) async -> Bool,
-         presentProblem: @escaping (String) -> Void) {
+         presentProblem: @escaping (String) -> Void, hasVaultOpen: @escaping (_ url: URL) -> Bool,
+         follow: @escaping (_ url: URL) async -> Void,
+         corePluginDidSwitch: @escaping (_ plugin: CorePlugin, _ isEnabled: Bool) -> Void) {
         self.name = name
         self.isRecording = isRecording
         self.isReadingAloud = isReadingAloud
@@ -42,6 +53,9 @@ final class OpenWindow {
         self.saveOpenDocuments = saveOpenDocuments
         self.keepUnsavedDocuments = keepUnsavedDocuments
         self.presentProblem = presentProblem
+        self.hasVaultOpen = hasVaultOpen
+        self.follow = follow
+        self.corePluginDidSwitch = corePluginDidSwitch
     }
 }
 
@@ -66,6 +80,11 @@ final class OpenWindows {
 
     func remove(_ window: OpenWindow) {
         windows.removeAll { entry in entry.window == nil || entry.window === window }
+    }
+
+    /// Another window that has open the vault `url` belongs to and can come to the front, if any.
+    func windowWithVaultOpen(of url: URL, besides window: OpenWindow) -> OpenWindow? {
+        all.first { otherWindow in otherWindow !== window && otherWindow.bringToFront != nil && otherWindow.hasVaultOpen(url) }
     }
 
     /// The other window recording, if any.

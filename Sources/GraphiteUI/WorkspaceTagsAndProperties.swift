@@ -76,13 +76,16 @@ extension WorkspaceModel {
             let matches = (try? await self.index?.quickSwitcherMatches(for: query, limit: limit)) ?? [] // No answer, no notes.
             let settings = self.vaultSettings
             let root = self.folderAccess?.root
-            return matches.map { match in
+            var suggestedNotes: [PropertySuggestions.VaultNoteSuggestion] = []
+            for match in matches {
                 let name = VaultIndex.switcherName(match.path)
-                let isNameUnique = matches.filter { other in VaultIndex.switcherName(other.path) == name }.count == 1
+                // Asked of the whole vault: a note of the same name need not match the query, and one note can match twice.
+                let isNameUnique = await self.isNameUnique(match.path, from: notePath ?? match.path)
                 let target = notePath.map { from in LinkCompletion.linkTarget(for: match.path, from: from, settings: settings, isNameUnique: isNameUnique) }
                     ?? (isNameUnique ? name : (DocumentKind(path: match.path) == .markdown ? String(match.path.rawValue.dropLast(3)) : match.path.rawValue))
-                return (target, match.alias ?? name, DocumentKind(path: match.path).systemImage, match.path.pictureLocation(in: root))
+                suggestedNotes.append((target, match.alias ?? name, DocumentKind(path: match.path).systemImage, match.path.pictureLocation(in: root)))
             }
+            return suggestedNotes
         }
         return suggestions
     }

@@ -44,6 +44,8 @@ public struct LinkQuery: Equatable, Sendable {
     /// The `|alias` of a closed link the cursor is inside (`[[No|te|alias]]`), without the
     /// bar. The replacement covers it, so a suggestion without an alias of its own keeps it.
     public var writtenAlias: String? = nil
+    /// Whether the bar before an alias is written `\|`: in a table's row, where a bare one ends the cell.
+    public var escapesAliasBar = false
 
     /// The note part, before any `#`.
     public var notePart: String { String(text.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first ?? "") }
@@ -121,15 +123,27 @@ public enum LinkCompletion {
         guard !query.contains("]]"), !query.contains("|"), query.utf16.count <= maximumQueryLength else { return nil }
         let isEmbed = openingLocation > 0 && text.character(at: openingLocation - 1) == 33 // "!"
         let replacementStart = openingLocation + 2
+        let isInTableRow = followsRowBar(openingLocation, in: text)
         guard let closing = closingBrackets(after: cursor, in: text, lineEnd: lineEnd) else {
-            return LinkQuery(text: query, replacementRange: NSRange(location: replacementStart, length: cursor - replacementStart), hasClosingBrackets: false, isEmbed: isEmbed)
+            return LinkQuery(text: query, replacementRange: NSRange(location: replacementStart, length: cursor - replacementStart), hasClosingBrackets: false,
+                             isEmbed: isEmbed, escapesAliasBar: isInTableRow)
         }
         // The rest of the link after the cursor is replaced too, or it would be left behind
         // after the chosen target (`[[Chosen]]te]]`).
         let rest = text.substring(with: NSRange(location: cursor, length: closing - cursor))
-        let writtenAlias = rest.firstIndex(of: "|").map { bar in String(rest[rest.index(after: bar)...]) }
+        let bar = rest.firstIndex(of: "|")
+        let writtenAlias = bar.map { bar in String(rest[rest.index(after: bar)...]) }
+        // A bar written `\|` stays so, in a row without outer pipes too.
+        let isBarEscaped = bar.map { bar in rest[..<bar].hasSuffix("\\") } ?? false
         return LinkQuery(text: query, replacementRange: NSRange(location: replacementStart, length: closing + 2 - replacementStart),
-                         hasClosingBrackets: true, isEmbed: isEmbed, writtenAlias: writtenAlias)
+                         hasClosingBrackets: true, isEmbed: isEmbed, writtenAlias: writtenAlias, escapesAliasBar: isInTableRow || isBarEscaped)
+    }
+
+    /// Whether the line holding `location` starts with a table row's `|`, after its indentation and quote markers.
+    private static func followsRowBar(_ location: Int, in text: NSString) -> Bool {
+        var position = text.lineRange(for: NSRange(location: location, length: 0)).location
+        while position < location, [0x20, 0x09, 0x3E /* > */].contains(text.character(at: position)) { position += 1 }
+        return position < location && text.character(at: position) == 0x7C // "|"
     }
 
     /// Where the `]]` closing the link around the cursor starts, when the link is closed on

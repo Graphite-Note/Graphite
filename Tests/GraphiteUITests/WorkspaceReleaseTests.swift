@@ -58,6 +58,23 @@ final class WorkspaceReleaseTests: XCTestCase {
         XCTAssertNil(workspace.object)
     }
 
+    /// HUNT-582: the sidebar's list follows the workspace's file listing while it shows. Its wait ended only with the
+    /// next change, which a closed window's workspace never has.
+    func testAListThatStoppedFollowingTheFileListingLetsGoOfTheWorkspace() async throws {
+        let followed = try await workspaceFollowedByAListThatClosed()
+        try await waitUntil("the workspace is released", timeoutSeconds: 5) { followed.object == nil }
+    }
+
+    private func workspaceFollowedByAListThatClosed() async throws -> WeakReference<WorkspaceModel> {
+        let workspace = try makeWorkspace(files: ["Note.md": "Text.\n"])
+        await workspace.listRoot()
+        let contents = FileTreeContents()
+        let following = Task { await contents.follow(rootEntries: { workspace.rootEntries }, expandedFolders: { workspace.expandedFolders }) }
+        try await waitUntil("the list shows the file") { !contents.rows.isEmpty }
+        following.cancel()
+        return WeakReference(workspace)
+    }
+
     /// A long note's tab closed in a window that stays open: its session, and with it the editor
     /// and the views of its tables, formulas and callouts, are released.
     func testClosingANotesTabReleasesTheNoteAndItsEditor() async throws {

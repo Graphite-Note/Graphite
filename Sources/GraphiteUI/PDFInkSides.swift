@@ -88,7 +88,7 @@ extension PDFEdit {
         case .arrangeInk: true
         case .insert, .duplicate, .delete, .move, .replacePages, .rotate, .addMarkup, .recolorMarkup, .restoreMarkupColor, .removeAnnotation, .addPicture,
              .movePicture, .replacePicture, .arrange, .arrangeTogether, .placeObjects, .addTextBox, .replaceTextBox, .removeTextBox, .addShape,
-             .replaceShape, .bookmark, .removeOutlineItem, .addNote, .replaceNote: false
+             .replaceShape, .bookmark, .removeOutlineItem, .restoreDestinations, .addNote, .replaceNote: false
         }
     }
 }

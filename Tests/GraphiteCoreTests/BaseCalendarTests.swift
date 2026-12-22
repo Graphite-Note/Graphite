@@ -183,4 +183,15 @@ final class BaseCalendarTests: XCTestCase {
         XCTAssertEqual(BaseCalendarRescheduling.dayOffset(from: try day("2026-03-28"), to: try day("2026-04-02"), calendar: calendar), 5)
         XCTAssertEqual(BaseCalendarRescheduling.dayOffset(from: try day("2026-04-02"), to: try day("2026-03-28"), calendar: calendar), -5)
     }
+
+    /// HUNT-592: only the day of a moved date changes, however the note writes it.
+    func testAMovedDateKeepsTheFormTheNoteWrote() throws {
+        for (written, moved) in [("2026-03-27 10:15", "2026-03-30 10:15"), ("2026-03-27T10:15:00", "2026-03-30T10:15:00"),
+                                 ("2026-03-27 23:30-05:00", "2026-03-30 23:30-05:00"), ("2026-03-27T10:15:30.250", "2026-03-30T10:15:30.250")] {
+            XCTAssertEqual(BaseCalendarRescheduling.movedValue(of: try date(written), writtenAs: written, byDays: 3, calendar: calendar), .dateTime(moved))
+        }
+        XCTAssertEqual(BaseCalendarRescheduling.movedValue(of: try date("2026-03-27"), writtenAs: "2026-03-27", byDays: 3, calendar: calendar), .date("2026-03-30"))
+        XCTAssertEqual(BaseCalendarRescheduling.movedValue(of: try date("2026-03-27 10:15"), writtenAs: "2026-05-01 08:00", byDays: 3, calendar: calendar),
+                       .dateTime("2026-03-30T10:15"), "A note changed since the view read it: the date the view shows is the one moved.")
+    }
 }

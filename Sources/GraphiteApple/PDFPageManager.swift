@@ -77,6 +77,8 @@ public enum PDFEdit: Sendable {
     case bookmark(page: Int, label: String)
     /// Removes the outline item at this path of child indices from the outline root.
     case removeOutlineItem(path: [Int])
+    /// Gives back the outline entries and links a deletion took away, after its pages were put back.
+    case restoreDestinations(PDFRemovedPageDestinations)
 
     /// Inserting, deleting, or reordering pages makes PDFKit rewrite the page tree.
     public var changesPageTree: Bool {
@@ -94,7 +96,7 @@ public enum PDFEdit: Sendable {
 
     public var changesOutline: Bool {
         switch self {
-        case .bookmark, .removeOutlineItem: true
+        case .bookmark, .removeOutlineItem, .restoreDestinations: true
         default: false
         }
     }
@@ -106,7 +108,7 @@ public enum PDFEdit: Sendable {
         case .addPicture, .movePicture, .replacePicture, .arrange, .arrangeInk, .arrangeTogether, .placeObjects, .addTextBox, .replaceTextBox,
              .removeTextBox, .addShape, .replaceShape, .removeAnnotation: true
         case .insert, .duplicate, .delete, .move, .replacePages, .rotate, .updateInk, .addMarkup, .recolorMarkup, .restoreMarkupColor, .bookmark,
-             .removeOutlineItem, .addNote, .replaceNote: false
+             .removeOutlineItem, .restoreDestinations, .addNote, .replaceNote: false
         }
     }
 
@@ -285,6 +287,7 @@ public enum PDFPageManager {
         case .removeOutlineItem(let path):
             guard let item = outlineItem(at: path, in: document) else { throw GraphiteError.invalidFile("This bookmark no longer exists.") }
             item.removeFromParent()
+        case .restoreDestinations(let destinations): destinations.restore(in: document)
         }
     }
 
@@ -473,10 +476,15 @@ public enum PDFPageManager {
         // the same outline and later outline paths name the same entries.
         var linkDestinations = rewritesPageTree ? ResolvedDestinations(in: document, includesOutline: false, includesLinks: true) : nil
         for edit in edits {
-            // Replacing pages moves the links to them onto the new ones, which the destinations read before do not know.
-            if edit.replacesPages { linkDestinations?.restore(in: document) }
+            guard edit.givesLinksOtherPages else {
+                try apply(edit, to: document, drawsInkOutlines: true)
+                continue
+            }
+            // Links get other pages, which the destinations read before do not know: restored last, those would empty
+            // the links to a page put back or replaced, and a page moved or deleted after this would not be followed.
+            linkDestinations?.restore(in: document)
             try apply(edit, to: document, drawsInkOutlines: true)
-            if edit.replacesPages { linkDestinations = ResolvedDestinations(in: document, includesOutline: false, includesLinks: true) }
+            linkDestinations = ResolvedDestinations(in: document, includesOutline: false, includesLinks: true)
         }
         // PDFKit writes a changed outline only together with a rewritten page tree, so an
         // outline change alone takes the first page out and puts it back.
@@ -585,7 +593,7 @@ public actor PDFFileService {
         return PDFDocument(url: destination)?.pageCount == document.pageCount
     }
     public func export(baselineURL: URL, edits: [PDFEdit], pages: [Int]) throws -> Data {
-        guard let document = PDFDocument(url: baselineURL) else { throw GraphiteError.invalidFile("The PDF snapshot is unavailable.") }
+        let document = try Self.snapshot(at: baselineURL)
         PDFPageManager.prepareForWriting(document)
         try PDFPageManager.replay(edits, on: document)
         return try PDFPageManager.export(pages: pages, from: document)
@@ -594,7 +602,7 @@ public actor PDFFileService {
     /// One PDF for each run of pages, from a single replay of the edits, each carrying its
     /// pages exactly as `export(pages:from:)` writes them.
     public func export(baselineURL: URL, edits: [PDFEdit], pageRuns: [[Int]]) throws -> [Data] {
-        guard let document = PDFDocument(url: baselineURL) else { throw GraphiteError.invalidFile("The PDF snapshot is unavailable.") }
+        let document = try Self.snapshot(at: baselineURL)
         PDFPageManager.prepareForWriting(document)
         try PDFPageManager.replay(edits, on: document)
         return try pageRuns.map { pageRun in try PDFPageManager.export(pages: pageRun, from: document) }

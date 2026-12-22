@@ -112,6 +112,21 @@ final class NotePDFRendererTests: XCTestCase {
         attachPages(of: document, named: "Sample note")
     }
 
+    /// A link whose words went on to the next line of the page opened nothing in the PDF (HUNT-644).
+    func testALinkWrittenOverTwoLinesOpensItsPage() async throws {
+        let address = "https://example.com/documentation"
+        let document = try await render("""
+            Before the exam, read [the documentation of the portable document format, which says how a page is drawn, how its text is read back, \
+            and how a link over several lines is written into a file that every reader opens](\(address)).
+
+            ~={#ff0000}Also=~ [~={#ff0000}the notes=~](https://example.com/notes).
+            """)
+        let linkAnnotations = try XCTUnwrap(document.page(at: 0)).annotations.filter { annotation in annotation.url?.absoluteString == address }
+        XCTAssertGreaterThan(linkAnnotations.count, 1, "One link over each line of its words.")
+        XCTAssertTrue(document.page(at: 0)?.annotations.contains { annotation in annotation.url?.absoluteString == "https://example.com/notes" } == true,
+                      "A link in a colour opens its page too.")
+    }
+
     func testPagesEndBetweenLinesAndEveryLineIsPrintedOnce() async throws {
         let paragraphs = (1...30).map { number in "Paragraph \(number) of the lecture, long enough to fill most of a printed line." }
         let items = (1...60).map { number in "- Item \(number) of the list" }

@@ -59,9 +59,8 @@ enum MacDroppedFiles {
     static func takeFiles(on pasteboard: NSPasteboard, importBatch: @escaping @MainActor (DroppedFileBatch) async -> Void) -> Bool {
         guard isOffered(on: pasteboard) else { return false }
         Task {
-            let files = await read(from: pasteboard)
-            guard !files.isEmpty else { return }
-            await importBatch(DroppedFileBatch(files: files))
+            // Without a file, as for a photo its app could not download, the import says so.
+            await importBatch(DroppedFileBatch(files: await read(from: pasteboard)))
         }
         return true
     }
@@ -79,8 +78,26 @@ enum MacDroppedFiles {
                 collector.receive(error == nil ? location : nil)
             }
         }
-        if locations.isEmpty { DroppedFileStaging.discard([folder]) }
-        return locations.map { location in DroppedFile(location: location, stagingFolder: folder) }
+        return separatelyStaged(locations, in: folder)
+    }
+
+    /// Gives each file of one promise a staging folder of its own: the files of a drop go to different importers, and
+    /// each removes the folder of the files it is done with. `folder`, where they were written, is removed.
+    static func separatelyStaged(_ locations: [URL], in folder: URL) -> [DroppedFile] {
+        guard locations.count != 1 else { return [DroppedFile(location: locations[0], stagingFolder: folder)] }
+        let files = locations.compactMap { location -> DroppedFile? in
+            guard let ownFolder = try? DroppedFileStaging.makeStagingFolder() else { return nil } // As a promise not kept: left out.
+            let ownLocation = ownFolder.appendingPathComponent(location.lastPathComponent)
+            do {
+                try FileManager.default.moveItem(at: location, to: ownLocation)
+                return DroppedFile(location: ownLocation, stagingFolder: ownFolder)
+            } catch {
+                DroppedFileStaging.discard([ownFolder])
+                return nil
+            }
+        }
+        DroppedFileStaging.discard([folder])
+        return files
     }
 }
 
@@ -107,6 +124,47 @@ private final class PromisedFileCollector: Sendable {
             return progress.remainingCount == 0 ? progress.received : nil
         }
         if let finished { continuation.resume(returning: finished) }
+    }
+}
+
+/// Files pasted or dropped into a note, saved as its attachments.
+extension MarkdownMacTextView {
+    /// Inserts the files whose addresses the pasteboard carries; false when it carries none, or an item of the vault,
+    /// which is linked instead. They are read away from the main thread: one that only iCloud holds, or on a slow disk,
+    /// takes as long as it takes to come, and the window would stand still for it.
+    func insertFiles(from pasteboard: NSPasteboard, at range: NSRange) -> Bool {
+        guard insertAttachment != nil, pasteboard.availableType(from: [MacPastedAttachment.vaultItemType]) == nil else { return false }
+        let addresses = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        guard !addresses.isEmpty else { return false }
+        insertReceivedFiles(at: range) { addresses.map { address in DroppedFile(location: address, stagingFolder: nil) } }
+        return true
+    }
+
+    /// Saves the files `receive` brings as attachments at `dropRange`. The app that promised them can take seconds to
+    /// write them, a photo still in iCloud longer: they go where the drop was, past what was typed meanwhile.
+    func insertReceivedFiles(at dropRange: NSRange, receive: @escaping @MainActor () async -> [DroppedFile]) {
+        let currentPlace = followPlace?(dropRange) ?? { dropRange }
+        Task { [weak self] in
+            let files = await receive()
+            var attachments: [(data: Data, stem: String, fileExtension: String)] = []
+            for file in files {
+                // Read away from the main thread: a promised film can be large.
+                let location = file.location
+                let reading = Task.detached(priority: .userInitiated) { try? Data(contentsOf: location, options: .mappedIfSafe) } // Unreadable: reported below.
+                guard let data = await reading.value else {
+                    self?.reportUnreadableItem?()
+                    continue
+                }
+                let fileExtension = location.pathExtension.isEmpty ? "bin" : location.pathExtension
+                attachments.append((data, location.deletingPathExtension().lastPathComponent, fileExtension))
+            }
+            // The app that promised them wrote none, as for a photo it could not download.
+            if files.isEmpty { self?.reportUnreadableItem?() }
+            DroppedFileBatch(files: files).discard()
+            // All at one place, asked for together: the editor puts each after the one before.
+            let place = currentPlace()
+            for attachment in attachments { self?.insertAttachment?(attachment.data, attachment.stem, attachment.fileExtension, place) }
+        }
     }
 }
 #endif

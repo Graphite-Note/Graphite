@@ -26,6 +26,9 @@
     /// keys on a link does.
     var linkInteractions: TextLinkInteractions?
 
+    /// Graphite addition: what a copy or a share writes for a link; its address when nil.
+    var copiedLinkResolver: TextCopiedLink.Resolver?
+
     private var hoveredLinkURL: URL?
     private var linkTrackingArea: NSTrackingArea?
 
@@ -336,7 +339,7 @@
       }
 
       let attributedText = model.attributedText(in: selectedRange)
-      let transferableText = TransferableText(attributedString: attributedText)
+      let transferableText = TransferableText(attributedString: attributedText, copiedLink: copiedLinkResolver)
       let itemProvider = NSItemProvider(object: transferableText)
 
       let sharingPicker = NSSharingServicePicker(items: [itemProvider])
@@ -357,7 +360,7 @@
       let pasteboard = NSPasteboard.general
       pasteboard.clearContents()
 
-      let formatter = Formatter(attributedText)
+      let formatter = Formatter(attributedText, copiedLink: copiedLinkResolver)
       pasteboard.setString(formatter.plainText(), forType: .string)
       pasteboard.setString(formatter.html(), forType: .html)
     }

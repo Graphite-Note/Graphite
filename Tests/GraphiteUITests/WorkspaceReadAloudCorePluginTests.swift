@@ -133,6 +133,28 @@ final class WorkspaceReadAloudCorePluginTests: XCTestCase {
         XCTAssertFalse(workspace.preferences.isEnabled(.readAloud))
     }
 
+    /// HUNT-618: the switch is every window's, but only the window in front of Settings started and ended Read Aloud.
+    func testReadAloudStartsAndEndsInEveryWindow() async throws {
+        let factory = factory!
+        let services = device.makeServices(makeReadAloudController: { factory.makeController() })
+        let firstWindow = WorkspaceModel(processServices: services, clock: LiveApplicationClock())
+        let secondWindow = WorkspaceModel(processServices: services, clock: LiveApplicationClock())
+
+        firstWindow.setCorePluginEnabled(.readAloud, true)
+        XCTAssertEqual(factory.makeCount, 2)
+        let reader = try XCTUnwrap(secondWindow.readAloud)
+        reader.readMarkdown("Some words to read aloud.", path: try VaultPath("Note.md"))
+        try await waitUntil("the note is prepared") { reader.session.document != nil }
+        reader.session.play()
+        XCTAssertEqual(reader.session.state, .speaking)
+
+        firstWindow.setCorePluginEnabled(.readAloud, false)
+
+        XCTAssertEqual(reader.session.state, .idle, "The other window stops reading.")
+        XCTAssertNil(firstWindow.readAloud)
+        XCTAssertNil(secondWindow.readAloud)
+    }
+
     func testTurningReadAloudBackOnBuildsANewControllerAndKeepsTheStoredPlaces() {
         let workspace = makeWorkspace()
         workspace.setCorePluginEnabled(.readAloud, true)

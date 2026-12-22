@@ -50,6 +50,9 @@ public final class BaseEvaluator {
     /// A `/pattern/` in a filter or formula is evaluated once per row; compiling it once
     /// per run keeps a regex filter over thousands of rows from recompiling each time.
     private var compiledRegularExpressions: [BaseRegularExpression: Result<NSRegularExpression, BaseExpressionError>] = [:]
+    /// Whether an expression read a field of a link, as `project.status` does: the value then
+    /// comes from the linked note, not from the row's own file.
+    private(set) var hasReadLinkedNotes = false
     /// How deeply `evaluate` is currently nested, across formula references and callbacks.
     private var evaluationDepth = 0
     /// Bounds work inside `filter`, `map` and `reduce` on very long lists.
@@ -309,6 +312,7 @@ public final class BaseEvaluator {
         case .file(let path):
             return try fileField(name, of: path)
         case .link(let link):
+            hasReadLinkedNotes = true
             guard let path = resolveLink(link.target, from: link.source) else { return .null }
             return try fileField(name, of: path)
         case .date(let date):

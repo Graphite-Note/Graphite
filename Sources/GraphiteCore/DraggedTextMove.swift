@@ -36,4 +36,30 @@ public enum DraggedTextMove {
         let spanned = NSRange(location: location, length: NSMaxRange(range) - location)
         return MarkdownTextEdit(range: spanned, replacement: movedText + between, selectionAfter: NSRange(location: location, length: range.length))
     }
+
+    /// The edit that puts `droppedText` on lines of its own at `location`, set apart by blank lines from the text around
+    /// it, and takes it from `sourceRange` when it was dragged from the same text. The cursor goes after it. Nil when there
+    /// is nothing to drop, or it is let go on itself.
+    public static func edit(dropping droppedText: String, takenFrom sourceRange: NSRange?, onLinesOfItsOwnAt location: Int,
+                            in text: NSString) -> MarkdownTextEdit? {
+        let block = droppedText.trimmingCharacters(in: .newlines)
+        guard !block.isEmpty, location >= 0, location <= text.length else { return nil }
+        let insertion = MarkdownBlockInsertion.text(inserting: block, into: text, replacing: NSRange(location: location, length: 0),
+                                                    separatedByBlankLines: true)
+        let writtenLength = insertion.trimmingCharacters(in: .newlines).utf16.count
+        let endInInsertion = insertion.prefix { character in character.isNewline }.utf16.count + writtenLength
+        guard let sourceRange, sourceRange.length > 0 else {
+            return MarkdownTextEdit(range: NSRange(location: location, length: 0), replacement: insertion,
+                                    selectionAfter: NSRange(location: location + endInInsertion, length: 0))
+        }
+        guard NSMaxRange(sourceRange) <= text.length, location < sourceRange.location || location > NSMaxRange(sourceRange) else { return nil }
+        if location > NSMaxRange(sourceRange) {
+            let between = text.substring(with: NSRange(location: NSMaxRange(sourceRange), length: location - NSMaxRange(sourceRange)))
+            return MarkdownTextEdit(range: NSRange(location: sourceRange.location, length: location - sourceRange.location), replacement: between + insertion,
+                                    selectionAfter: NSRange(location: sourceRange.location + between.utf16.count + endInInsertion, length: 0))
+        }
+        let between = text.substring(with: NSRange(location: location, length: sourceRange.location - location))
+        return MarkdownTextEdit(range: NSRange(location: location, length: NSMaxRange(sourceRange) - location), replacement: insertion + between,
+                                selectionAfter: NSRange(location: location + endInInsertion, length: 0))
+    }
 }

@@ -150,6 +150,23 @@ indirect enum RenderedBlock: Identifiable, Sendable {
 struct RenderedFootnote: Equatable {
     let number: Int
     let text: String
+    /// What the footnote's references link to: its number, or for a footnote of an embedded note a number no other
+    /// footnote of the view has, so `1` in the embedded note goes to that note's first footnote.
+    let linkNumber: Int
+
+    init(number: Int, text: String, embeddedNoteOrdinal: Int = 0) {
+        self.number = number; self.text = text
+        linkNumber = Self.linkNumber(of: number, embeddedNoteOrdinal: embeddedNoteOrdinal)
+    }
+
+    /// More footnotes than a note that can be embedded holds.
+    private static let linkNumbersPerEmbeddedNote = 1_000_000
+
+    /// - Parameter embeddedNoteOrdinal: Which embedded note of the view the footnote is in, from 1; 0 for the note itself.
+    static func linkNumber(of number: Int, embeddedNoteOrdinal: Int) -> Int { embeddedNoteOrdinal * linkNumbersPerEmbeddedNote + number }
+
+    /// The number shown for a footnote whose references link to `linkNumber`.
+    static func number(ofLinkNumber linkNumber: Int) -> Int { linkNumber % linkNumbersPerEmbeddedNote }
 
     /// Where a footnote's reference links to, and the anchor its row scrolls to.
     static func anchor(for number: Int) -> String { "footnote-\(number)" }
@@ -390,6 +407,8 @@ actor ReadingViewBuilder {
     /// Above zero while a callout's body is built. The outline does not list headings in
     /// callouts, so they are not numbered.
     private var calloutDepth = 0
+    /// How many embedded notes this build has drawn, which tells their footnotes apart.
+    private var embeddedNoteCount = 0
     /// The written title of each callout built so far, by block (`ReadingFoldKeys`).
     private var calloutTitlesByBlock: [String: String] = [:]
     private var calloutOccurrencesByBlock: [String: Int] = [:]
@@ -453,12 +472,8 @@ actor ReadingViewBuilder {
             blockLocations.append(Self.location(of: locatedBlock, drawnAs: renderedBlock, in: taskSource, frontmatterLength: frontmatterLength))
         }
         rendered += renderedBody
-        if !readableBody.notes.isEmpty {
-            var renderedNotes: [RenderedFootnote] = []
-            for footnote in readableBody.notes {
-                renderedNotes.append(RenderedFootnote(number: footnote.number, text: try await prepared(footnote.text, note: note, root: root, index: index, configuration: configuration)))
-            }
-            rendered.append(.footnotes(id: identifier(), notes: renderedNotes))
+        if let footnotes = try await footnotesBlock(readableBody.notes, note: note, root: root, index: index, configuration: configuration) {
+            rendered.append(footnotes)
         }
         // Narration is bounded independently from preview. Unsupported or oversized
         // notes still render; they simply carry no unsafe source highlight mapping.
@@ -475,6 +490,18 @@ actor ReadingViewBuilder {
         return ReadingViewBuild(blocks: rendered, hasUnresolvedEmbeds: hasUnresolvedEmbeds, blockLocations: blockLocations,
                                 readingSourceTokensByBlock: readingSourceTokensByBlock, foldKeys: foldKeys, pageLook: pageLook,
                                 inlineAudioLocations: inlineAudioLocations, embedTargets: Self.embedTargets(in: source))
+    }
+
+    /// The list of footnotes under a note, or under an embedded one; nil without any.
+    private func footnotesBlock(_ notes: [Footnotes.Note], embeddedNoteOrdinal: Int = 0, note: VaultPath, root: URL, index: VaultIndex,
+                                configuration: ReadingConfiguration) async throws -> RenderedBlock? {
+        guard !notes.isEmpty else { return nil }
+        var renderedNotes: [RenderedFootnote] = []
+        for footnote in notes {
+            let text = try await prepared(footnote.text, note: note, root: root, index: index, configuration: configuration)
+            renderedNotes.append(RenderedFootnote(number: footnote.number, text: text, embeddedNoteOrdinal: embeddedNoteOrdinal))
+        }
+        return .footnotes(id: identifier(), notes: renderedNotes)
     }
 
     /// What the note's embeds name, found as Live Preview's tables find theirs: parsing the whole note would cost about as
@@ -634,25 +661,7 @@ actor ReadingViewBuilder {
         case .pdf where !(await imageService.isEditableDrawingPDF(at: location)):
             return .pdf(id: identifier(), path: path, location: location, options: subpath.map(PDFEmbedOptions.init(fragment:)) ?? PDFEmbedOptions())
         case .markdown where allowsTransclusion:
-            // The note was found, so a note too large to embed, or one that is not UTF-8 text
-            // or cannot be read now, is shown as a link to it rather than as missing.
-            guard let snapshot = try? AtomicFileWriter().read(location, maximumBytes: NotePreviewDocument.maximumEmbeddedNoteBytes),
-                  let transcludedSource = String(data: snapshot.data, encoding: .utf8) else {
-                return embeddedNoteLink(to: path, subpath: subpath)
-            }
-            let transcludedText = transcludedSource as NSString
-            let transcludedFrontmatterLength = FrontmatterLocator.length(in: transcludedText)
-            guard let section = NoteBlocks.locatedEmbeddedPart(of: transcludedText.substring(from: transcludedFrontmatterLength), subpath: subpath) else {
-                return .missingSection(id: identifier(), path: path, subpath: subpath ?? "")
-            }
-            // A task of an embedded note is ticked in that note, as in Obsidian.
-            let taskSource = ReadingTaskSource(noteText: transcludedSource, foldKeyPrefix: path.rawValue + "#") { sectionOffset in
-                transcludedFrontmatterLength + section.location + sectionOffset
-            }
-            let body = try await render(Self.sectioned(NotePreviewDocument.locatedBlocks(from: section.text, pluginCodeBlockLanguages: configuration.pluginCodeBlockLanguages),
-                                                       for: configuration), note: path, root: root, index: index, configuration: configuration,
-                                        allowsTransclusion: false, taskSource: taskSource)
-            return .transclusion(id: identifier(), path: path, heading: subpath, body: body)
+            return try await renderEmbeddedNote(at: path, location: location, subpath: subpath, root: root, index: index, configuration: configuration)
         case .image, .pdf:
             // A PDF reaches here only when it is a Graphite drawing.
             return picture(embed, path: path, location: location, configuration: configuration)
@@ -667,6 +676,39 @@ actor ReadingViewBuilder {
     private func picture(_ embed: EmbedReference, path: VaultPath, location: URL, configuration: ReadingConfiguration) -> RenderedBlock {
         ReadingPictureShapes.shared.read(location)
         return .image(id: identifier(), path: path, location: location, displaySize: embed.displaySize, version: configuration.fileVersion(of: path))
+    }
+
+    /// An embedded note, or the heading's section or the block `subpath` names, with the footnotes it refers to under it.
+    private func renderEmbeddedNote(at path: VaultPath, location: URL, subpath: String?, root: URL, index: VaultIndex,
+                                    configuration: ReadingConfiguration) async throws -> RenderedBlock {
+        // The note was found, so a note too large to embed, or one that is not UTF-8 text
+        // or cannot be read now, is shown as a link to it rather than as missing.
+        guard let snapshot = try? AtomicFileWriter().read(location, maximumBytes: NotePreviewDocument.maximumEmbeddedNoteBytes),
+              let transcludedSource = String(data: snapshot.data, encoding: .utf8) else {
+            return embeddedNoteLink(to: path, subpath: subpath)
+        }
+        let transcludedText = transcludedSource as NSString
+        let transcludedFrontmatterLength = FrontmatterLocator.length(in: transcludedText)
+        let transcludedBody = transcludedText.substring(from: transcludedFrontmatterLength)
+        guard let section = NoteBlocks.locatedEmbeddedPart(of: transcludedBody, subpath: subpath) else {
+            return .missingSection(id: identifier(), path: path, subpath: subpath ?? "")
+        }
+        embeddedNoteCount += 1
+        let embeddedNoteOrdinal = embeddedNoteCount
+        let readableSection = Footnotes.preparedForReadingKeepingOffsets(embeddedPart: section.text, of: transcludedBody) { number in
+            let linkNumber = RenderedFootnote.linkNumber(of: number, embeddedNoteOrdinal: embeddedNoteOrdinal)
+            return "[\(number)](\(GraphiteOpenLink.footnoteDestination(number: linkNumber)))"
+        }
+        // A task of an embedded note is ticked in that note, as in Obsidian.
+        let taskSource = ReadingTaskSource(noteText: transcludedSource, foldKeyPrefix: path.rawValue + "#") { sectionOffset in
+            readableSection.offsets.originalOffset(of: sectionOffset).map { offset in transcludedFrontmatterLength + section.location + offset }
+        }
+        let sectionBlocks = NotePreviewDocument.locatedBlocks(from: readableSection.text, pluginCodeBlockLanguages: configuration.pluginCodeBlockLanguages)
+        var body = try await render(Self.sectioned(sectionBlocks, for: configuration), note: path, root: root, index: index, configuration: configuration,
+                                    allowsTransclusion: false, taskSource: taskSource)
+        if let footnotes = try await footnotesBlock(readableSection.notes, embeddedNoteOrdinal: embeddedNoteOrdinal, note: path, root: root, index: index,
+                                                    configuration: configuration) { body.append(footnotes) }
+        return .transclusion(id: identifier(), path: path, heading: subpath, body: body)
     }
 
     /// A line of pictures: one grid block when every picture is in the vault, else each embed
@@ -900,11 +942,29 @@ actor ReadingViewBuilder {
         return ([noteName].filter { name in !name.isEmpty } + subpath).joined(separator: " > ")
     }
 
-    /// Link text shown as written. A backslash is escaped too: one before a bracket, or at
-    /// the end, would otherwise escape the bracket that closes the label.
+    /// Link text shown as written, as Obsidian shows a Wikilink's name or alias: `[[__init__]]` is not a bold "init". A
+    /// backslash is escaped too: one before a bracket, or at the end, would otherwise escape the bracket that closes the label.
     static func escapedLabel(_ label: String) -> String {
-        label.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
+        guard label.contains(where: { character in "\\[]*_`~=<&".contains(character) }) else { return label }
+        var escaped = ""
+        var previousCharacter: Character?
+        var remaining = label[...]
+        while let character = remaining.popFirst() {
+            switch character {
+            // As character references: the steps before the Markdown parser look for HTML tags and know no escape.
+            case "<": escaped += "&lt;"
+            case "&": escaped += "&amp;"
+            // An underscore inside a word, as in `IMG_3599`, marks nothing.
+            case "_" where Self.isLetterOrNumber(previousCharacter) && Self.isLetterOrNumber(remaining.first): escaped.append(character)
+            case "\\", "[", "]", "*", "_", "`", "~", "=": escaped += "\\" + String(character)
+            default: escaped.append(character)
+            }
+            previousCharacter = character
+        }
+        return escaped
     }
+
+    private static func isLetterOrNumber(_ character: Character?) -> Bool { character.map { known in known.isLetter || known.isNumber } ?? false }
 }
 
 /// A heading to scroll to, with a token so the same heading can be requested twice.
@@ -948,7 +1008,7 @@ struct HeadingScrollRequest: Equatable {
                 if headingTarget == anchor { return anchor }
                 headingTargets.append(headingTarget)
             } else if case .footnotes(_, let notes) = block,
-                      notes.contains(where: { footnote in RenderedFootnote.anchor(for: footnote.number) == anchor }) {
+                      notes.contains(where: { footnote in RenderedFootnote.anchor(for: footnote.linkNumber) == anchor }) {
                 return anchor
             }
         }
@@ -986,7 +1046,7 @@ extension RenderedBlock {
         switch self {
         case .heading(_, _, _, let anchor): anchor == target
         case .callout(_, _, _, _, let body), .transclusion(_, _, _, let body): body.contains { block in block.holdsReadingScrollTarget(target) }
-        case .footnotes(_, let notes): notes.contains { footnote in RenderedFootnote.anchor(for: footnote.number) == target }
+        case .footnotes(_, let notes): notes.contains { footnote in RenderedFootnote.anchor(for: footnote.linkNumber) == target }
         case .properties, .markdown, .displayMath, .video, .audio, .pdf, .base, .baseFile, .missingEmbed, .missingSection, .image,
              .pluginCodeBlock, .pluginSection, .diagram, .webFrame, .webVideo, .pictureRow, .documentCard: false
         }
@@ -2148,13 +2208,16 @@ struct ReadingBlocksView: View {
                     }
                 }
             case .video(_, let location):
-                EmbeddedMediaPlayer(location: location)
+                ScreenOrPaperEmbed(block: block) { EmbeddedMediaPlayer(location: location) }
             case .webVideo(_, let video, let writtenTitle):
-                WebVideoCard(video: video, writtenTitle: writtenTitle)
-            case .audio(_, let location, let name): EmbeddedAudioPlayer(location: location, name: name)
+                ScreenOrPaperEmbed(block: block) { WebVideoCard(video: video, writtenTitle: writtenTitle) }
+            case .audio(_, let location, let name):
+                ScreenOrPaperEmbed(block: block) { EmbeddedAudioPlayer(location: location, name: name) }
             case .pdf(_, let path, let location, let options):
-                PDFEmbed(path: path, location: location, options: options, fileVersion: 0, openInPane: { pageIndex in openPDF(path, pageIndex) },
-                         follow: { target in navigate(target, true) })
+                ScreenOrPaperEmbed(block: block) {
+                    PDFEmbed(path: path, location: location, options: options, fileVersion: 0, openInPane: { pageIndex in openPDF(path, pageIndex) },
+                             follow: { target in navigate(target, true) })
+                }
             case .transclusion(_, let path, let heading, let body):
                 ReadingTransclusionBlock(path: path, heading: heading, blocks: body, root: root, textSize: textSize, navigate: navigate,
                                          scrollToHeading: scrollToHeading, openPDF: openPDF)
@@ -2163,7 +2226,9 @@ struct ReadingBlocksView: View {
             case .baseFile(_, let path, let viewName):
                 BaseFileEmbedView(path: path, viewName: viewName, openWithoutContext: { basePath in navigate(basePath.rawValue, true) })
             case .image(_, let path, let location, let displaySize, let version):
-                ReadingImageBlock(path: path, location: location, displaySize: displaySize, version: version)
+                ScreenOrPaperEmbed(block: block) {
+                    ReadingImageBlock(path: path, location: location, displaySize: displaySize, version: version)
+                }
             case .pictureRow, .documentCard: PhoneEmbedBlock(block: block, navigate: navigate)
             case .footnotes(_, let notes):
                 VStack(alignment: .leading, spacing: 8) {
@@ -2173,7 +2238,7 @@ struct ReadingBlocksView: View {
                             Text("\(footnote.number).").font(.system(size: textSize * 0.9).monospacedDigit()).foregroundStyle(.secondary)
                             ObsidianMarkdownText(markdown: footnote.text, root: root, textSize: textSize * 0.9, navigate: navigate, scrollToHeading: scrollToHeading)
                         }
-                        .id(RenderedFootnote.anchor(for: footnote.number))
+                        .id(RenderedFootnote.anchor(for: footnote.linkNumber))
                     }
                 }
                 .padding(.top, 12)
@@ -2484,11 +2549,12 @@ private struct ObsidianMarkdownTextContent: View, Equatable {
                                                                     themeColors: ReadingThemeColors(theme: theme), accent: accent,
                                                                     linksTags: tagSearch != nil, marksBlockStartLines: blockFrameReceiver != nil))
                 // StructuredText parses again only when its text changes, and the parse sizes
-                // footnote numbers and colors the theme's links and tags, so a new text size or
-                // theme starts a new view.
+                // footnote numbers and colors the theme's links and tags, or the tags in the accent,
+                // so a new text size, theme or accent starts a new view.
                 .id(textSize)
                 .id(sourceTokens)
                 .id(theme?.tokens.fingerprint)
+                .id(accent)
                 .id(tagSearch != nil)
                 .id(blockFrameReceiver != nil)
                 .font(typography.textSwiftUIFont(size: textSize))
@@ -2513,6 +2579,7 @@ private struct ObsidianMarkdownTextContent: View, Equatable {
                 .environment(\.openURL, ObsidianMarkdownText.linkAction(root: root, navigate: navigate, scrollToHeading: scrollToHeading,
                                                                         searchTag: tagSearch?.search, zoomImage: imageActions?.viewImage))
                 .textual.linkInteractions(TextLinkInteractions.combining([pictureLinkInteractions, noteLinkOpening?.textLinkInteractions]))
+                .textual.copiedLinks { location in TextCopiedLink(GraphiteOpenLink.copiedLink(for: location)) }
                 .textual.readingHighlight(activeRange, color: readingHighlightFill, coordinateSpace: ReadingCoordinateSpace.name)
         }
     }
@@ -2691,6 +2758,7 @@ struct ObsidianMarkdownParser: MarkupParser {
         Self.applyMarkers(start: ReadingMarkers.underlineStartMarker, hexEnd: nil, end: ReadingMarkers.underlineEndMarker, to: &attributed) { _, range, text in
             text[range].underlineStyle = .single
         }
+        if input.unicodeScalars.contains(where: ReadingLinkTextStyles.startScalars.contains) { Self.applyLinkTextStyles(to: &attributed) }
         Self.applyHighlightMarkers(to: &attributed, themeColors: themeColors, textSize: textSize)
         // A footnote reference is found by its link, not by markers around its number: the
         // references are added to the note's text before `ReadingMarkers` escapes it,
@@ -2713,6 +2781,19 @@ struct ObsidianMarkdownParser: MarkupParser {
         if let baseURL { Self.linkImagesToTheirZoom(in: &attributed, root: baseURL) }
         if let sourceTokens { _ = ReadingSourceAlignment.apply(sourceTokens, to: &attributed) }
         return attributed
+    }
+
+    /// The bold, italic, struck-through and code text inside links, marked before the parse (`ReadingLinkTextStyles`).
+    private static func applyLinkTextStyles(to text: inout AttributedString) {
+        let intents: [(ReadingLinkTextStyles.Style, InlinePresentationIntent)] = [
+            (.bold, .stronglyEmphasized), (.italic, .emphasized), (.strikethrough, .strikethrough), (.code, .code),
+        ]
+        for (style, intent) in intents {
+            applyMarkers(start: style.startMarker, hexEnd: nil, end: style.endMarker, to: &text) { _, range, text in
+                let runs = text[range].runs.map { run in (range: run.range, intent: run.inlinePresentationIntent ?? []) }
+                for run in runs { text[run.range].inlinePresentationIntent = run.intent.union(intent) }
+            }
+        }
     }
 
     /// The parser of `markdown`, prepared from `input`: it marks each block's start line (`TextBlockStartLineAttribute`)
@@ -4177,5 +4258,16 @@ struct HeadingGrowthScale: ViewModifier {
 
     func body(content: Content) -> some View {
         content.textual.fontScale(growth.scale(scale))
+    }
+}
+
+extension TextCopiedLink {
+    init(_ link: ReadingCopiedLink) {
+        switch link {
+        case .address(let location): self = .address(location)
+        case .note(let target): self = .note(target: target)
+        case .unlinked: self = .unlinked
+        case .text(let text): self = .text(text)
+        }
     }
 }

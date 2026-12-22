@@ -55,6 +55,10 @@ public protocol CalendarCopyStore: Sendable {
     func events(inCalendar calendarIdentifier: String, during window: DateInterval) async throws -> [CalendarEventCopy]
     /// Writes the plan into the calendar and commits it once.
     func apply(_ plan: CalendarCopyPlan, inCalendar calendarIdentifier: String) async throws -> CalendarCopyReport
+    /// Makes the calendar's events of one vault those given, in one step: two windows on one vault copy at the same
+    /// moment, and each added every event the other had not written yet.
+    func copy(_ events: [CopiedEvent], ownedLinkPrefix: String, inCalendar calendarIdentifier: String,
+              during window: DateInterval) async throws -> CalendarCopyReport
     /// Removes the calendar when no event is left in it, in any year from 1970 to 2109. Returns whether it was removed.
     func removeCalendarIfEmpty(_ calendarIdentifier: String) async throws -> Bool
 }
@@ -138,6 +142,13 @@ public actor LiveCalendarCopyStore: CalendarCopyStore {
         }
         if report != CalendarCopyReport() { try store.commit() }
         return report
+    }
+
+    public func copy(_ events: [CopiedEvent], ownedLinkPrefix: String, inCalendar calendarIdentifier: String,
+                     during window: DateInterval) throws -> CalendarCopyReport {
+        let existing = try self.events(inCalendar: calendarIdentifier, during: window)
+        let plan = CalendarCopyPlan.plan(copying: events, over: existing, ownedLinkPrefix: ownedLinkPrefix)
+        return plan.isEmpty ? CalendarCopyReport() : try apply(plan, inCalendar: calendarIdentifier)
     }
 
     public func removeCalendarIfEmpty(_ calendarIdentifier: String) throws -> Bool {

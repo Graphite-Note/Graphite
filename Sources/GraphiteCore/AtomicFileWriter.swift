@@ -324,6 +324,34 @@ public extension AtomicFileWriter {
         }
     }
 
+    /// Copies a folder with everything in it, or a file that is a folder on the disk, to a place where nothing is yet.
+    /// It has no `FileRevision`, which is of one file's bytes, so `copy(from:to:expecting:)` cannot copy it.
+    func copyFolder(from source: URL, to destination: URL) throws {
+        let stagingDirectory = Self.stagingDirectory(for: destination)
+        let staging = (stagingDirectory ?? destination.deletingLastPathComponent()).appendingPathComponent(".\(UUID().uuidString).tmp")
+        defer { try? FileManager.default.removeItem(at: stagingDirectory ?? staging) } // Gone already once the folder is in place.
+        var coordinationError: NSError?
+        var copyResult: Result<Void, Error>?
+        makeCoordinator().coordinate(readingItemAt: source, options: [], error: &coordinationError) { coordinatedSource in
+            copyResult = Result { try FileManager.default.copyItem(at: coordinatedSource, to: staging) }
+        }
+        if let coordinationError { throw coordinationError }
+        guard let copyResult else { throw GraphiteError.unavailable("Cannot read the folder to copy.") }
+        try copyResult.get()
+        var moveResult: Result<Void, Error>?
+        makeCoordinator().coordinate(writingItemAt: destination, options: .forReplacing, error: &coordinationError) { location in
+            moveResult = Result {
+                guard !FileManager.default.fileExists(atPath: location.path) else { throw GraphiteError.conflict }
+                try ComposedFileNames.moveItem(at: staging, to: location)
+                Self.flushToPermanentStorage(directoryOf: location)
+                recordOwnWrite(at: location)
+            }
+        }
+        if let coordinationError { throw coordinationError }
+        guard let moveResult else { throw Self.writeAccessRefused }
+        try moveResult.get()
+    }
+
     func createDirectory(at url: URL) throws {
         var coordinationError: NSError?
         var creationResult: Result<Void, Error>?

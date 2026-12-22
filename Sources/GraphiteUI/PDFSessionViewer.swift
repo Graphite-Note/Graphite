@@ -39,8 +39,9 @@ final class PDFSessionViewer {
     @ObservationIgnored var linkedPlaceRequest: LinkedPlaceRequest?
     /// Where the PDF was shown when this view last went away, so the next view here comes back to the same place.
     @ObservationIgnored var keptPlace: PDFPagePlace?
-    /// How far the view was zoomed when the PDF, read again, took its place (`WorkspaceModel.replace(_:with:)`): the next
-    /// view here comes back to it once, instead of fitting the width.
+    /// How far the view was zoomed when it went away: when the PDF, read again, took its place
+    /// (`WorkspaceModel.replace(_:with:)`), when another PDF took it (`WorkspaceModel.showAgain`), and on the Mac when its
+    /// tab was hidden. The next view here comes back to it once, instead of fitting the width.
     @ObservationIgnored var keptZoom: PDFViewZoom?
 
     /// The kept zoom, for the view made now, which alone comes back to it.

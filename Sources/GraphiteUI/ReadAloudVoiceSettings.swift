@@ -103,7 +103,10 @@ struct ReadAloudVoiceSettings: View {
             }
                 .formFooterAlignment()
         }
-        .onAppear { session.refreshVoices() }
+        .onAppear {
+            session.followStoredChoices()
+            session.refreshVoices()
+        }
         .onDisappear { stopSample() }
         .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification)) { _ in
             session.refreshVoices()

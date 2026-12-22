@@ -27,7 +27,7 @@ struct CalendarPanel: View {
     @FocusState private var captureFieldIsFocused: Bool
 
     private var calendar: Calendar { .autoupdatingCurrent }
-    private var today: CalendarDay { CalendarDay(.now, in: calendar) }
+    private var today: CalendarDay { model.today }
 
     var body: some View {
         Section {
@@ -35,6 +35,8 @@ struct CalendarPanel: View {
             monthHeader
                 .task(id: filesVersion) { await model.loadDaysWithNotes(actions: actions) }
                 .task { await model.loadEvents(actions: actions) }
+                .task(id: model.readsEvents) { await model.followCalendar(actions: actions) }
+                .task { await model.followToday { CalendarDay(.now, in: calendar) } }
             if model.isCapturing { captureRow }
             CalendarMonthGrid(month: model.shownMonth, calendar: calendar, today: today, selectedDay: model.selectedDay,
                               daysWithNotes: model.daysWithNotes, accent: accent) { day in

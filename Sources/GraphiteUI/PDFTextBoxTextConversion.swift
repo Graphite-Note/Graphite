@@ -42,7 +42,7 @@ enum PDFTextBoxTextConversion {
             .font: font,
             .foregroundColor: platformColor(attributes.color),
             .paragraphStyle: paragraphStyle(of: style),
-            attributesKey: PDFTextAttributesBox(attributes),
+            attributesKey: PDFTextAttributesBox(attributes, scale: scale),
         ]
         if attributes.isUnderlined { textAttributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
         if let link = attributes.link { textAttributes[.link] = link }
@@ -61,19 +61,21 @@ enum PDFTextBoxTextConversion {
         return paragraph
     }
 
-    /// The runs of the attributed text, sizes taken back to the page's by `scale`. Bold,
+    /// The runs of the attributed text, sizes taken back to the page's by the zoom each was set at, else by `scale`. Bold,
     /// italic and underline changed in the text view (⌘B, its menu) are read from the font and
     /// the underline; the rest of each run's looks from what it was typed with.
     static func runs(of text: NSAttributedString, scale: CGFloat, typingDefaults: PDFTextAttributes) -> [PDFTextRun] {
         var runs: [PDFTextRun] = []
         let string = text.string as NSString
         text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, range, _ in
-            var looks = (attributes[attributesKey] as? PDFTextAttributesBox)?.attributes ?? typingDefaults
+            let setLooks = attributes[attributesKey] as? PDFTextAttributesBox
+            let scaleOfRun = setLooks?.scale ?? scale
+            var looks = setLooks?.attributes ?? typingDefaults
             if let font = attributes[.font] as? PlatformFont {
                 looks.isBold = isBold(font)
                 looks.isItalic = isItalic(font)
-                if scale > 0 { looks.fontSize = min(max(Double(font.pointSize / scale), PDFTextAttributes.fontSizeRange.lowerBound),
-                                                    PDFTextAttributes.fontSizeRange.upperBound) }
+                if scaleOfRun > 0 { looks.fontSize = min(max(Double(font.pointSize / scaleOfRun), PDFTextAttributes.fontSizeRange.lowerBound),
+                                                         PDFTextAttributes.fontSizeRange.upperBound) }
             }
             looks.isUnderlined = ((attributes[.underlineStyle] as? Int) ?? 0) != 0
             if let color = (attributes[.foregroundColor] as? PlatformColor).flatMap(textColor(of:)) { looks.color = color }
@@ -81,6 +83,18 @@ enum PDFTextBoxTextConversion {
             runs.append(PDFTextRun(text: string.substring(with: range), attributes: looks))
         }
         return PDFTextRun.normalized(runs)
+    }
+
+    /// Whether some of the text was set at another zoom than `scale`: Undo in the text view brings text back as it was
+    /// when it was deleted, before the PDF was zoomed.
+    static func holdsText(of text: NSAttributedString, setAtAnotherScaleThan scale: CGFloat) -> Bool {
+        var isFound = false
+        text.enumerateAttribute(attributesKey, in: NSRange(location: 0, length: text.length)) { value, _, stop in
+            guard let setLooks = value as? PDFTextAttributesBox, abs(setLooks.scale - scale) > 0.001 else { return }
+            isFound = true
+            stop.pointee = true
+        }
+        return isFound
     }
 
     #if canImport(UIKit)
@@ -103,18 +117,23 @@ enum PDFTextBoxTextConversion {
 /// A run's looks kept as an attribute value of attributed text, which takes objects.
 final class PDFTextAttributesBox: NSObject {
     let attributes: PDFTextAttributes
+    /// The zoom the run's font was made for.
+    let scale: CGFloat
 
-    init(_ attributes: PDFTextAttributes) {
+    init(_ attributes: PDFTextAttributes, scale: CGFloat) {
         self.attributes = attributes
+        self.scale = scale
     }
 
     override func isEqual(_ object: Any?) -> Bool {
-        (object as? PDFTextAttributesBox)?.attributes == attributes
+        guard let other = object as? PDFTextAttributesBox else { return false }
+        return other.attributes == attributes && other.scale == scale
     }
 
     override var hash: Int {
         var hasher = Hasher()
         hasher.combine(attributes)
+        hasher.combine(scale)
         return hasher.finalize()
     }
 }

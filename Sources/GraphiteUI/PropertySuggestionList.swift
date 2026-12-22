@@ -146,6 +146,11 @@ enum PropertyLinkTyping {
         draft.trimmingCharacters(in: .whitespaces) == startingText ? "" : draft
     }
 
+    /// The item a list's field adds: the text typed without the spaces around it, nothing for a link started and never written.
+    static func writtenListItem(ofDraft draft: String) -> String {
+        writtenText(ofDraft: draft.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
     /// What leaving the field writes while the link `before` was being changed (Change Link): `before` again while the
     /// new link is unfinished, its `[[` still open, else what was typed.
     static func textAfterChanging(_ before: String, draft: String) -> String {

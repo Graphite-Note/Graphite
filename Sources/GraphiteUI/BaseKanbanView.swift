@@ -190,7 +190,7 @@ struct BaseKanbanView: View {
         .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
         .contentShape(RoundedRectangle(cornerRadius: 10))
         .onTapGesture { actions.openPath(row.path) }
-        .modifier(DraggableCard(path: row.path, isDraggable: isMovable))
+        .modifier(DraggableCard(path: row.path, vaultRoot: actions.vaultRoot, isDraggable: isMovable))
         .contextMenu {
             Button("Open", systemImage: "arrow.up.forward.square") { actions.openPath(row.path) }
             if isMovable, !otherGroups.isEmpty {
@@ -244,11 +244,12 @@ struct BaseKanbanView: View {
 /// Lets a card be dragged to another column when it can be moved.
 private struct DraggableCard: ViewModifier {
     let path: VaultPath
+    let vaultRoot: URL
     let isDraggable: Bool
 
     func body(content: Content) -> some View {
         if isDraggable {
-            content.draggable(path.rawValue) {
+            content.draggable(BaseNoteDragItem(path: path, vaultRoot: vaultRoot, text: path.rawValue)) {
                 Label(BaseValue.file(path).displayText, systemImage: "doc.text")
                     .padding(8)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))

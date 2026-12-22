@@ -181,6 +181,24 @@ final class MacPDFPageToolsTests: XCTestCase {
         XCTAssertEqual(inkAnnotations(on: fixture.page).count, 3, "One undo puts back both strokes of the pass.")
     }
 
+    /// Choosing another tool with the mouse still down left what was erased out of Undo (HUNT-643).
+    func testAnErasersPassCutShortByAnotherToolIsOneUndoStep() throws {
+        let fixture = try makeFixture(tool: .draw)
+        try drag(through: [CGPoint(x: 100, y: 300), CGPoint(x: 200, y: 300), CGPoint(x: 300, y: 300)], in: fixture)
+        XCTAssertEqual(try storedStrokeCount(on: fixture.page), 1)
+        fixture.interaction.input.markupTool = .eraseInk
+        let press = try event(.leftMouseDown, at: CGPoint(x: 200, y: 320), in: fixture)
+        let pass = try event(.leftMouseDragged, at: CGPoint(x: 200, y: 280), in: fixture, time: 1 / 60)
+        step(in: fixture.session) {
+            fixture.tools?.mouseDown(press)
+            fixture.tools?.mouseDragged(pass)
+            fixture.interaction.input.markupTool = .textSelection
+        }
+        XCTAssertEqual(try storedStrokeCount(on: fixture.page), 0)
+        fixture.session.undoAvailability.undo()
+        XCTAssertEqual(try storedStrokeCount(on: fixture.page), 1, "Undo brings the erased stroke back.")
+    }
+
     func testInkDrawnOnTheMacIsSavedAsEditableInk() async throws {
         let fixture = try makeFixture(tool: .draw)
         try drag(through: [CGPoint(x: 60, y: 300), CGPoint(x: 200, y: 310)], in: fixture)
@@ -236,7 +254,8 @@ final class MacPDFPageToolsTests: XCTestCase {
         step(in: fixture.session) { applyFormat(.bold(true)) }
         XCTAssertEqual(boxes(fixture).first?.leadingAttributes.isBold, true, "The row's Bold acts on the selected box.")
 
-        let duplicateKey = try key("d", keyCode: 2, modifiers: .command, in: fixture)
+        // With Caps Lock on, which is no key held down (HUNT-564).
+        let duplicateKey = try key("D", keyCode: 2, modifiers: [.command, .capsLock], in: fixture)
         step(in: fixture.session) { XCTAssertTrue(fixture.interaction.handleKeyDown(duplicateKey)) }
         XCTAssertEqual(boxes(fixture).count, 2)
         XCTAssertEqual(fixture.session.undoAvailability.undoActionName, "Duplicate Text Box")
@@ -249,6 +268,27 @@ final class MacPDFPageToolsTests: XCTestCase {
 
         fixture.session.undoAvailability.undo()
         XCTAssertEqual(boxes(fixture).count, 2)
+    }
+
+    /// With the PDF on both sides of a split, the side closed took the other's text controls and selection away (HUNT-566).
+    func testClosingTheOtherSideOfASplitLeavesTheTextControlsOfTheBoxTypedIn() throws {
+        let fixture = try makeFixture(tool: .textBox)
+        let otherView = GraphiteMacPDFView(frame: CGRect(origin: .zero, size: Self.pageSize))
+        otherView.document = fixture.session.document
+        let otherSide = MacPDFMarkupInteraction(session: fixture.session, view: otherView)
+        otherSide.pageToolPreferences = fixture.interaction.pageToolPreferences
+        try drag(through: [CGPoint(x: 80, y: 500)], in: fixture)
+        typeInEditor("Gain", in: fixture)
+
+        otherSide.input = PDFAnnotationInput(isEnabled: true, drawsWithFinger: false, showsToolPicker: false, markupTool: .textBox)
+        XCTAssertNotNil(otherSide.pageTools)
+        withExtendedLifetime(otherView) { otherSide.stopObservingSelection() }
+
+        XCTAssertTrue(fixture.session.textBoxActivity.isEditing)
+        guard let applyFormat = fixture.session.applyTextBoxFormat else { return XCTFail("The text typed in is still formatted.") }
+        applyFormat(.bold(true))
+        try drag(through: [CGPoint(x: 300, y: 100)], in: fixture)
+        XCTAssertEqual(boxes(fixture).map(\.plainText), ["Gain"])
     }
 
     func testADoubleClickTypesInABoxAndEscapeLeavesItSelected() throws {
@@ -269,6 +309,54 @@ final class MacPDFPageToolsTests: XCTestCase {
         XCTAssertEqual(fixture.session.textBoxActivity.selection?.boxName, placed.name)
         XCTAssertFalse(fixture.session.textBoxActivity.isEditing)
         XCTAssertEqual(fixture.session.undoAvailability.undoActionName, "Edit Text")
+    }
+
+    /// The box was saved without the word ⌘Z had brought back, as nothing told the box that its text had changed (HUNT-656).
+    func testTextBroughtBackByUndoInATextBoxIsKeptWhenTypingEnds() throws {
+        let fixture = try makeFixture(tool: .textBox)
+        try drag(through: [CGPoint(x: 80, y: 500)], in: fixture)
+        typeInEditor("Pole zero", in: fixture)
+        let textView = try XCTUnwrap(fixture.window.firstResponder as? NSTextView)
+        let typingHistory = try XCTUnwrap(textView.undoManager)
+        textView.breakUndoCoalescing()
+        typingHistory.removeAllActions()
+        typingHistory.groupsByEvent = false
+
+        textView.setSelectedRange(NSRange(location: 0, length: 5))
+        typingHistory.beginUndoGrouping()
+        textView.deleteBackward(nil)
+        typingHistory.endUndoGrouping()
+        typingHistory.undo()
+        XCTAssertEqual(textView.string, "Pole zero")
+        step(in: fixture.session) { textView.doCommand(by: #selector(NSResponder.cancelOperation(_:))) }
+
+        XCTAssertEqual(try XCTUnwrap(boxes(fixture).first).plainText, "Pole zero")
+    }
+
+    /// Text deleted, then brought back with ⌘Z after a zoom, came back at half its size (HUNT-642).
+    func testTextBroughtBackByUndoAfterAZoomKeepsItsSize() throws {
+        let fixture = try makeFixture(tool: .textBox)
+        try drag(through: [CGPoint(x: 80, y: 500)], in: fixture)
+        typeInEditor("Pole zero", in: fixture)
+        let textView = try XCTUnwrap(fixture.window.firstResponder as? NSTextView)
+        let typingHistory = try XCTUnwrap(textView.undoManager)
+        textView.breakUndoCoalescing()
+        typingHistory.removeAllActions()
+        typingHistory.groupsByEvent = false
+        let typedSize = try XCTUnwrap(fixture.session.textBoxFormat).attributes.fontSize
+
+        textView.setSelectedRange(NSRange(location: 0, length: 4))
+        typingHistory.beginUndoGrouping()
+        textView.deleteBackward(nil)
+        typingHistory.endUndoGrouping()
+        fixture.view.scaleFactor *= 2
+        typingHistory.undo()
+        XCTAssertEqual(textView.string, "Pole zero")
+        step(in: fixture.session) { textView.doCommand(by: #selector(NSResponder.cancelOperation(_:))) }
+
+        let box = try XCTUnwrap(boxes(fixture).first)
+        XCTAssertEqual(box.plainText, "Pole zero")
+        for run in box.runs { XCTAssertEqual(run.attributes.fontSize, typedSize, accuracy: 0.01, "\(run.text)") }
     }
 
     func testChoosingAnotherToolEndsTypingAndLetsTheBoxGo() throws {

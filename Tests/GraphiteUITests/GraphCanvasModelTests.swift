@@ -35,4 +35,15 @@ final class GraphCanvasModelTests: XCTestCase {
         XCTAssertEqual(model.positions, settled.positions, "Where the person left the nodes, before any step.")
         XCTAssertEqual(model.positionsByIdentifier, settled.positionsByIdentifier)
     }
+
+    func testAnotherGraphIsNotShownWithThePointersOldNode() async {
+        let model = GraphCanvasModel()
+        defer { model.stop() }
+        await model.load(graph, forces: GraphLayout.Forces(), previousPositions: [:], groupIndexByIdentifier: [:])
+        model.hoveredIndex = 3
+
+        let smallerGraph = LinkGraph(nodes: Array(graph.nodes.suffix(5)), edges: [])
+        await model.load(smallerGraph, forces: GraphLayout.Forces(), previousPositions: [:], groupIndexByIdentifier: [:])
+        XCTAssertNil(model.hoveredIndex, "The fourth node is another note now, which the pointer is not on.")
+    }
 }

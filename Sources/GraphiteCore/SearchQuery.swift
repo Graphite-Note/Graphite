@@ -1153,16 +1153,19 @@ public enum SearchExcerpts {
     /// The places in `content` that the query's words, phrases, and regular expressions
     /// match, one per line, in order. Excluded (`-`) terms are not highlighted.
     public static func matches(of expression: SearchExpression, in content: String, limit: Int) -> (matches: [SearchMatch], totalCount: Int) {
-        var terms: [(SearchTerm, Bool)] = []
-        collectHighlightedTerms(expression, isCaseSensitive: false, into: &terms)
+        var terms: [HighlightedTerm] = []
+        collectHighlightedTerms(expression, isCaseSensitive: false, isWithinPart: false, into: &terms)
         guard !terms.isEmpty else { return ([], 0) }
         let text = content as NSString
         var ranges: [NSRange] = []
         var tokensByCase: [Bool: SearchTextTokens] = [:]
-        for (term, isCaseSensitive) in terms {
+        for highlightedTerm in terms {
+            let term = highlightedTerm.term, isCaseSensitive = highlightedTerm.isCaseSensitive
             switch term.kind {
             case .regularExpression:
-                let options: NSRegularExpression.Options = isCaseSensitive ? [] : [.caseInsensitive]
+                var options: NSRegularExpression.Options = isCaseSensitive ? [] : [.caseInsensitive]
+                // `line:/^Total/` looks at each line by itself, so `^` and `$` are its ends here too.
+                if highlightedTerm.isWithinPart { options.insert(.anchorsMatchLines) }
                 guard let regularExpression = try? NSRegularExpression(pattern: term.text, options: options) // The person's; malformed: no match.
                 else { continue }
                 // Excerpts are extras: a pattern too slow to finish shows none.
@@ -1230,20 +1233,31 @@ public enum SearchExcerpts {
         return SearchMatch(excerpt: excerpt, highlightedRanges: highlightedRanges, location: first.location, length: first.length)
     }
 
-    private static func collectHighlightedTerms(_ expression: SearchExpression, isCaseSensitive: Bool, into terms: inout [(SearchTerm, Bool)]) {
+    /// A term to mark in the excerpts.
+    private struct HighlightedTerm {
+        let term: SearchTerm
+        let isCaseSensitive: Bool
+        /// Whether it stands inside `line:`, `block:`, `section:` or a task operator.
+        let isWithinPart: Bool
+    }
+
+    private static func collectHighlightedTerms(_ expression: SearchExpression, isCaseSensitive: Bool, isWithinPart: Bool,
+                                                into terms: inout [HighlightedTerm]) {
         switch expression {
         case .all(let items), .any(let items):
-            for item in items { collectHighlightedTerms(item, isCaseSensitive: isCaseSensitive, into: &terms) }
+            for item in items { collectHighlightedTerms(item, isCaseSensitive: isCaseSensitive, isWithinPart: isWithinPart, into: &terms) }
         case .not, .property:
             return
         case .term(let term):
-            terms.append((term, isCaseSensitive))
+            terms.append(HighlightedTerm(term: term, isCaseSensitive: isCaseSensitive, isWithinPart: isWithinPart))
         case .scoped(let scope, let operand):
             switch scope {
             case .file, .path, .folder, .tag: return
-            case .matchCase: collectHighlightedTerms(operand, isCaseSensitive: true, into: &terms)
-            case .ignoreCase: collectHighlightedTerms(operand, isCaseSensitive: false, into: &terms)
-            default: collectHighlightedTerms(operand, isCaseSensitive: isCaseSensitive, into: &terms)
+            case .matchCase: collectHighlightedTerms(operand, isCaseSensitive: true, isWithinPart: isWithinPart, into: &terms)
+            case .ignoreCase: collectHighlightedTerms(operand, isCaseSensitive: false, isWithinPart: isWithinPart, into: &terms)
+            case .content: collectHighlightedTerms(operand, isCaseSensitive: isCaseSensitive, isWithinPart: false, into: &terms)
+            case .line, .block, .section, .task, .taskTodo, .taskDone:
+                collectHighlightedTerms(operand, isCaseSensitive: isCaseSensitive, isWithinPart: true, into: &terms)
             }
         }
     }

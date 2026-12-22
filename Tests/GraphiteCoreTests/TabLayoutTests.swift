@@ -126,6 +126,46 @@ final class TabLayoutTests: XCTestCase {
         XCTAssertNil(layout.popClosedPath { _ in true }, "A.md is open again, so there is nothing to reopen.")
     }
 
+    /// HUNT-539: a note closed on one side of the split was passed over while the other side still showed it.
+    func testReopeningBringsBackANoteStillOpenOnTheOtherSide() throws {
+        var layout = TabLayout()
+        _ = try openHere("A.md", in: &layout)
+        let rightTab = layout.tabForOpeningInOtherGroup()
+        layout.show(try path("A.md"), inTab: rightTab, recordsHistory: true)
+        layout.addTab(showing: try path("B.md"))
+        layout.closeTab(rightTab)
+
+        XCTAssertTrue(layout.canReopenClosedTab)
+        XCTAssertEqual(layout.popClosedPath { _ in true }, try path("A.md"))
+        XCTAssertFalse(layout.canReopenClosedTab)
+    }
+
+    /// A canvas shows once in a window, so one open on the other side has nothing to reopen.
+    func testReopeningSkipsACanvasOpenOnTheOtherSide() throws {
+        var layout = TabLayout()
+        let leftTab = try openHere("Board.canvas", in: &layout)
+        let rightTab = layout.tabForOpeningInOtherGroup()
+        layout.show(try path("B.md"), inTab: rightTab, recordsHistory: true)
+        layout.closeTab(leftTab)
+        layout.addTab(showing: try path("Board.canvas"))
+        layout.openOtherGroup()
+
+        XCTAssertFalse(layout.canReopenClosedTab)
+    }
+
+    /// HUNT-610: the graph's tab, and a plugin's view, came back from a relaunch unpinned.
+    func testAPinnedViewStaysPinnedAndAnEmptyTabDoesNot() throws {
+        let board = SavedTabLayout.PluginView(viewType: "kanban", state: "{}")
+        let saved = SavedTabLayout(groups: [SavedTabLayout.Group(tabs: [SavedTabLayout.Tab(path: nil, isPinned: true, coreView: "graph"),
+                                                                        SavedTabLayout.Tab(path: nil, isPinned: true, pluginView: board),
+                                                                        SavedTabLayout.Tab(path: nil, isPinned: true)], activeTabIndex: 0)],
+                                   focusedGroupIndex: 0, splitFraction: 0.5)
+
+        let restored = TabLayout(saved: saved) { _ in true }
+
+        XCTAssertEqual(restored.allTabs.map(\.isPinned), [true, true, false])
+    }
+
     /// HUNT-198: a file deleted in another app used to be popped and fail to open, and the
     /// entry was gone; the closed tab before it is reopened instead.
     func testReopeningSkipsAClosedFileThatWasDeletedElsewhereAndReopensTheNextOne() throws {

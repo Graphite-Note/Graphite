@@ -24,9 +24,11 @@ struct NotePDFTextScan: Sendable {
 
     /// The Unicode private use area, where the reading view's markers are.
     private static let privateUseScalars: ClosedRange<UInt32> = 0xE000...0xF8FF
-    /// Around a colour's hex, which opens a coloured run of a heading.
-    private static let colorStartScalar = ReadingMarkers.colorStartMarker.unicodeScalars.first
-    private static let colorHexEndScalar = ReadingMarkers.colorHexEndMarker.unicodeScalars.first
+    /// The markers followed by a colour or a font's factor, which `valueEndScalar` ends and which is not a word.
+    private static let scalarsBeforeValue = Set([ReadingMarkers.colorStartMarker, ReadingMarkers.backgroundStartMarker,
+                                                 ReadingMarkers.fontScaleStartMarker, ReadingMarkers.coloredHighlightStartMarker]
+        .flatMap { marker in Array(marker.unicodeScalars) })
+    private static let valueEndScalar = ReadingMarkers.colorHexEndMarker.unicodeScalars.first
     /// Schemes of links a PDF reader opens; Graphite's own links lead nowhere outside the app.
     private static let webSchemes: Set<String> = ["http", "https", "mailto"]
 
@@ -71,21 +73,24 @@ struct NotePDFTextScan: Sendable {
                 return markdown
             }
             ReadingMarkerPunctuation.removingFrames(from: &attributedText)
-            // Graphite's private-use markers (highlights, colours) and a colour's hex between its markers are not words.
-            var wordScalars = String.UnicodeScalarView()
-            var isInColorHex = false
-            for scalar in String(attributedText.characters).unicodeScalars {
-                if scalar == colorStartScalar {
-                    isInColorHex = true
-                } else if scalar == colorHexEndScalar {
-                    isInColorHex = false
-                } else if !isInColorHex, !privateUseScalars.contains(scalar.value) {
-                    wordScalars.append(scalar)
-                }
-            }
-            let words = String(wordScalars)
-            return words.trimmingCharacters(in: .whitespacesAndNewlines)
+            return words(of: String(attributedText.characters)).trimmingCharacters(in: .whitespacesAndNewlines)
         }.value
+    }
+
+    /// Text without Graphite's private-use markers (highlights, colours) and the colours between them, which are not words.
+    private static func words(of text: String) -> String {
+        var wordScalars = String.UnicodeScalarView()
+        var isInValue = false
+        for scalar in text.unicodeScalars {
+            if scalarsBeforeValue.contains(scalar) {
+                isInValue = true
+            } else if scalar == valueEndScalar {
+                isInValue = false
+            } else if !isInValue, !privateUseScalars.contains(scalar.value) {
+                wordScalars.append(scalar)
+            }
+        }
+        return String(wordScalars)
     }
 
     /// Each web link once per stretch of text it covers, its runs joined.
@@ -96,13 +101,13 @@ struct NotePDFTextScan: Sendable {
         for run in attributedText.runs {
             let destination = run.link.flatMap { link in webSchemes.contains(link.scheme?.lowercased() ?? "") ? link : nil }
             if destination != currentDestination {
-                if let currentDestination, !currentText.isEmpty { links.append(NotePDFWebLink(text: currentText, destination: currentDestination)) }
+                if let currentDestination, !currentText.isEmpty { links.append(NotePDFWebLink(text: words(of: currentText), destination: currentDestination)) }
                 currentText = ""
                 currentDestination = destination
             }
             if destination != nil { currentText += String(attributedText[run.range].characters) }
         }
-        if let currentDestination, !currentText.isEmpty { links.append(NotePDFWebLink(text: currentText, destination: currentDestination)) }
+        if let currentDestination, !currentText.isEmpty { links.append(NotePDFWebLink(text: words(of: currentText), destination: currentDestination)) }
         return links
     }
 

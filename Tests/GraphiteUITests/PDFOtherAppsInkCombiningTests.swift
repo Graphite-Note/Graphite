@@ -114,6 +114,34 @@ final class PDFOtherAppsInkCombiningTests: XCTestCase {
         try await checkThePageDrawsAsPDFKitDraws(page, of: location)
     }
 
+    /// Some programs write a link in the page's list of annotations itself, and PDFKit leaves it there: the shown page lost
+    /// it once the page's ink was combined (HUNT-646).
+    func testALinkWrittenInThePagesListOfAnnotationsStaysOnTheShownPage() async throws {
+        let location = vault.location(of: "LinkInList.pdf")
+        try Self.pageWithALinkInItsAnnotationList().write(to: location)
+        let strokePath = CGMutablePath()
+        strokePath.move(to: CGPoint(x: 1, y: 1))
+        strokePath.addLine(to: CGPoint(x: 11, y: 11))
+        #if canImport(UIKit)
+        let inkPath = UIBezierPath(cgPath: strokePath)
+        #else
+        let inkPath = NSBezierPath(cgPath: strokePath)
+        #endif
+        try rewrite(location) { page in
+            for strokeIndex in 0..<100 {
+                let stroke = PDFAnnotation(bounds: CGRect(x: 100 + strokeIndex * 4, y: 200, width: 12, height: 12), forType: .ink, withProperties: nil)
+                stroke.add(inkPath)
+                page.addAnnotation(stroke)
+            }
+        }
+        let session = try await PDFSession.open(location, combinesDenseInk: true)
+        let page = try XCTUnwrap(session.document.page(at: 0))
+        XCTAssertEqual(Self.inkAnnotations(on: page).count, 1, "The strokes are combined.")
+        let link = try XCTUnwrap(page.annotations.first { annotation in annotation.type == "Link" })
+        XCTAssertEqual(link.url?.absoluteString, "https://example.com/(slides)")
+        XCTAssertEqual(link.bounds, CGRect(x: 10, y: 10, width: 90, height: 20))
+    }
+
     func testSavingKeepsEveryOtherAppsStrokeInTheFile() async throws {
         let location = try writeNotebook(named: "Saved", otherAppsStrokes: 150)
         let session = try await PDFSession.open(location, combinesDenseInk: true)
@@ -131,6 +159,25 @@ final class PDFOtherAppsInkCombiningTests: XCTestCase {
         let location = vault.location(of: "\(name).pdf")
         try DenseHandwritingNotebook.write(pageCount: 1, strokesPerPage: 0, otherAppsStrokesPerPage: otherAppsStrokes, to: location, pageSize: Self.pageSize)
         return location
+    }
+
+    /// A PDF of one empty page whose `/Annots` array holds a link's dictionary, not a reference to it.
+    private static func pageWithALinkInItsAnnotationList() -> Data {
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 800 600] /Annots [<< /Type /Annot /Subtype /Link /Rect [10 10 100 30] /Border [0 0 0] "
+                + "/A << /S /URI /URI (https://example.com/\\(slides\\)) >> >>] >>",
+        ]
+        var text = "%PDF-1.4\n"
+        var crossReferences = "0000000000 65535 f \n"
+        for (objectIndex, object) in objects.enumerated() {
+            crossReferences += String(format: "%010d 00000 n \n", text.utf8.count)
+            text += "\(objectIndex + 1) 0 obj\n\(object)\nendobj\n"
+        }
+        let crossReferenceOffset = text.utf8.count
+        text += "xref\n0 \(objects.count + 1)\n\(crossReferences)trailer\n<< /Size \(objects.count + 1) /Root 1 0 R >>\nstartxref\n\(crossReferenceOffset)\n%%EOF\n"
+        return Data(text.utf8)
     }
 
     /// Changes the file's first page as another app would, and writes it again.

@@ -15,6 +15,18 @@ public enum MarkdownFenceSyntax {
         return (fence, info)
     }
 
+    /// The fence that opens the list item `line` starts, right after its marker (```` - ```js ````), and the info text
+    /// after it, or nil. Its closing fence is on a line of its own under the item's text.
+    public static func openingAfterListMarker(_ line: String) -> (fence: String, info: String)? {
+        openingAfterListMarker(line, startingWith: ListItemContainers.LineStart(of: line))
+    }
+
+    static func openingAfterListMarker(_ line: some StringProtocol, startingWith lineStart: ListItemContainers.LineStart) -> (fence: String, info: String)? {
+        guard lineStart.mayOpenFenceAfterMarker else { return nil }
+        // No marker holds a backtick or tilde, so the first one starts the fence.
+        return opening(line.drop { character in character != "`" && character != "~" }.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
     public static func closes(_ fence: String, _ trimmedLine: String) -> Bool {
         guard let fenceCharacter = fence.first else { return false }
         return trimmedLine.count >= fence.count && trimmedLine.allSatisfy { character in character == fenceCharacter }

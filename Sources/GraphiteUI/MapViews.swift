@@ -96,7 +96,7 @@ struct LocalMapPanel: View {
         .modifier(NotesMapNewNoteCard(place: $newNotePlace, focus: $newNoteFocus, padding: 8) { name, place in
             await workspace.createNote(named: name, placedAt: place)
         })
-        .modifier(NotesMapPlaceCardOverlay(paths: $placeCardPaths, padding: 8,
+        .modifier(NotesMapPlaceCardOverlay(paths: $placeCardPaths, isBottomTaken: newNotePlace != nil, padding: 8,
                                            closingWhenChanged: [AnyHashable(session.path), AnyHashable(workspace.vaultStructureKey)],
                                            open: { path in Task { await workspace.open(path) } }))
     }
@@ -205,7 +205,7 @@ struct VaultMapScreen: View {
                      movePin: { path, place in placePickerRequest = PlacePickerRequest(notePath: path, startingPlace: place) },
                      focusPath: workspace.mapFocusPath,
                      dragPin: { path, previousPlace, place in
-                         Task { await workspace.movePlace(ofNoteAt: path, from: previousPlace, to: place, undo: pinMoveUndo) }
+                         await workspace.movePlace(ofNoteAt: path, from: previousPlace, to: place, undo: pinMoveUndo)
                      })
         .mapLocationRefusalNotice(of: locationControl)
         .overlay(alignment: .top) { if shownNotes.isEmpty, newNotePlace == nil { NotesMapAddPlaceHint() } }
@@ -215,7 +215,8 @@ struct VaultMapScreen: View {
             if failure == nil { dismiss() }
             return failure
         })
-        .modifier(NotesMapPlaceCardOverlay(paths: $placeCardPaths, padding: 12, closingWhenChanged: [AnyHashable(searchText)],
+        .modifier(NotesMapPlaceCardOverlay(paths: $placeCardPaths, isBottomTaken: newNotePlace != nil, padding: 12,
+                                           closingWhenChanged: [AnyHashable(searchText)],
                                            open: openFromTheMap))
         .overlay(alignment: .bottom) { pinMoveUndoBar }
         .modifier(FileUndoWindowHistory(model: pinMoveUndo) { [workspace, pinMoveUndo] in await workspace.undoLastAction(of: pinMoveUndo) })

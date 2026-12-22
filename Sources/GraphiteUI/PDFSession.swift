@@ -371,8 +371,21 @@ final class PDFSession {
     /// The format the bar's format popover shows: of the box selected, or of the text at the
     /// caret of the box typed in; nil while no box is.
     var textBoxFormat: PDFTextBoxDefaults?
-    /// Set by the view that shows the PDF: formats the box selected or typed in.
-    @ObservationIgnored var applyTextBoxFormat: ((PDFTextBoxFormatChange) -> Void)?
+    /// Set by the view in which a box was last selected or typed in: formats that box.
+    @ObservationIgnored private(set) var applyTextBoxFormat: ((PDFTextBoxFormatChange) -> Void)?
+    /// The text box tool of that view. Both sides of a split can show the PDF, each with a tool of its own.
+    @ObservationIgnored private weak var textBoxFormattingTool: AnyObject?
+    func formatTextBoxes(with tool: AnyObject, _ applyFormat: @escaping (PDFTextBoxFormatChange) -> Void) {
+        textBoxFormattingTool = tool
+        applyTextBoxFormat = applyFormat
+    }
+    func formatsTextBoxes(with tool: AnyObject) -> Bool { textBoxFormattingTool === tool }
+    /// Does nothing once the other side's tool has taken over.
+    func endFormattingTextBoxes(with tool: AnyObject) {
+        guard formatsTextBoxes(with: tool) else { return }
+        textBoxFormattingTool = nil
+        applyTextBoxFormat = nil
+    }
     /// While the selected picture is cropped, the part to keep, in its page's coordinates.
     var pictureCrop: CGRect? {
         didSet { if pictureCrop != oldValue { NotificationCenter.default.post(name: Self.picturesDidChange, object: self) } }
@@ -743,8 +756,18 @@ final class PDFSession {
         return exported
     }
 
+    /// Each run of pages about to be deleted as a PDF, as saving would write them now, and the outline entries and links
+    /// that go with them; the history keeps both to put the pages back.
+    func copyForUndo(pageRuns: [[Int]]) async throws -> (pageRuns: [Data], destinations: PDFRemovedPageDestinations) {
+        writePendingInkRecords()
+        let currentBaseline = baseline
+        let copied = try await fileService.copyForUndo(baselineURL: currentBaseline.location, edits: edits, pageRuns: pageRuns)
+        withExtendedLifetime(currentBaseline) {}
+        return copied
+    }
+
     /// Each run of pages as a PDF, as saving would write them now; the history keeps them
-    /// to put deleted pages back.
+    /// to put replaced pages back.
     func export(pageRuns: [[Int]]) async throws -> [Data] {
         writePendingInkRecords()
         let currentBaseline = baseline

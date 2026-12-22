@@ -49,6 +49,8 @@ extension WorkspaceModel {
             guard self.store === store, lastThemeInputs == inputs, preferences.usesVaultTheme else { return }
             applyNoteTheme(NoteThemeStyle(tokens: tokens, graphiteAccent: PlatformColor.graphiteAccent(hex: preferences.accentHex) ?? .systemBlue))
         } catch {
+            // The theme was changed again while this one was measured: the newer choice decides the notes' look.
+            guard lastThemeInputs == inputs else { return }
             // A theme that cannot be measured leaves notes in Graphite's look; nothing is lost.
             lastThemeInputs = nil
             applyNoteTheme(nil)

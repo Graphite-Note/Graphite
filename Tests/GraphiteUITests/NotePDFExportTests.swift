@@ -86,6 +86,19 @@ final class NotePDFExportTests: XCTestCase {
         XCTAssertTrue(note.text.contains("Text"))
     }
 
+    /// Export to PDF in the file list, for a note open on the other side of the split: what is typed and not saved yet prints.
+    func testANoteOpenInAnotherTabIsPrintedAsItIsNow() async throws {
+        try vault.writeFile("Course/Plan.md", text: "Saved")
+        let store = VaultStore(root: vault.root), path = try VaultPath("Course/Plan.md")
+        let openNote = try MarkdownSession(path: path, snapshot: try await store.read(path, maximumBytes: 1_024), store: store) { _ in }
+        openNote.text = "Typed just now"
+        let readingVault = try XCTUnwrap(ReadingVault(vault.root, index, store: store))
+
+        let note = try await NotePDFExportPresentation.printedNote(at: path, in: readingVault, focusedNote: nil, openNote: { _ in openNote })
+
+        XCTAssertEqual(note.text, "Typed just now")
+    }
+
     /// HUNT-218: cancelling the Save dialog threw the finished PDF away, and Export made it again from the start.
     func testACancelledSaveKeepsTheFinishedPDFForTheNextExportWithTheSameOptions() async throws {
         let export = try makeExport(purpose: .save)
@@ -98,6 +111,20 @@ final class NotePDFExportTests: XCTestCase {
 
         guard case .saving(let secondDocument) = export.phase else { return XCTFail("The saver is offered again at once, not after another render.") }
         XCTAssertEqual(secondDocument.data, firstDocument.data)
+    }
+
+    /// Export pressed before the preview's pages were drawn stopped them, and the sheet it came back to after a cancelled
+    /// Save dialog went on showing only a spinner (HUNT-543).
+    func testThePreviewIsMadeAgainWhenAnExportThatStoppedItIsNotSaved() async throws {
+        let export = try makeExport(purpose: .save)
+        export.startPreview()
+        export.export()
+        try await waitUntil { if case .saving = export.phase { true } else { false } }
+        XCTAssertTrue(export.previewPages.isEmpty, "The export stopped the preview.")
+
+        export.finishSaving(nil)
+
+        try await waitUntil("the preview shows its pages") { !export.previewPages.isEmpty && !export.isPreparingPreview }
     }
 
     func testChangedOptionsOrASavedPDFMakeTheNextExportRenderAgain() async throws {

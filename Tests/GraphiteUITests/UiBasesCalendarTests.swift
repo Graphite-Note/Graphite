@@ -12,6 +12,8 @@
  */
 
 import XCTest
+import CoreTransferable
+import UniformTypeIdentifiers
 import GraphiteCore
 import GraphiteApple
 import GraphiteIndex
@@ -101,6 +103,18 @@ final class UiBasesCalendarTests: XCTestCase {
         XCTAssertEqual(try text(at: "Courses/Signals exam.md"), "---\ncourse: Signals\ndue: 2026-12-02T09:00\n---\n", "A note without an end gets none.")
     }
 
+    /// HUNT-592: a time written after a space, as many plugins write it, stays after a space.
+    func testMovingATimedNoteKeepsTheSpaceBeforeItsTime() async throws {
+        let model = try await calendarModel()
+        try write("---\ncourse: Signals\ndue: 2026-12-03 09:00\n---\n", to: "Courses/Signals exam.md")
+        let path = try VaultPath("Courses/Signals exam.md")
+        try await index.refresh(paths: [path], root: vault)
+        await model.reload()
+        let isMoved = await model.reschedule(path, byDays: 1)
+        XCTAssertTrue(isMoved)
+        XCTAssertEqual(try text(at: "Courses/Signals exam.md"), "---\ncourse: Signals\ndue: 2026-12-04 09:00\n---\n")
+    }
+
     func testNotesWhoseDatesAreNotTheirOwnPropertiesDoNotMove() async throws {
         let byFormula = try await calendarModel(startDate: "formula.week_later", endDate: "note.until")
         XCTAssertFalse(byFormula.canReschedule(try VaultPath("Courses/Reading.md")))
@@ -132,6 +146,17 @@ final class UiBasesCalendarTests: XCTestCase {
         XCTAssertEqual(dragged.grabbedDay, day)
         XCTAssertNil(BaseCalendarDragPayload.entry(from: "Courses/Lab report.md"))
         XCTAssertNil(BaseCalendarDragPayload.entry(from: "graphite-calendar-entry:2026-13-02:Lab.md"))
+    }
+
+    /// An entry or a board's card dropped in a note's text wrote the drag's own words into the note (HUNT-637).
+    func testADraggedEntryAlsoCarriesItsNoteForDropsOutsideTheCalendar() async throws {
+        let path = try VaultPath("Courses/Lab report.md")
+        let payload = BaseCalendarDragPayload.text(path: path, grabbedDay: try XCTUnwrap(CalendarDay(isoText: "2026-12-02")))
+        let item = BaseNoteDragItem(path: path, vaultRoot: vault, text: payload)
+        let note = try JSONDecoder().decode(VaultItemTransfer.self, from: await item.exported(as: .graphiteVaultItem))
+        XCTAssertEqual(note.path(inVaultAt: vault), path, "A note links to it and the file list moves it, as with a file of the list.")
+        let droppedOnADay = try await item.exported(as: .utf8PlainText)
+        XCTAssertEqual(String(decoding: droppedOnADay, as: UTF8.self), payload)
     }
 
     func testADropMovesTheEntryByTheDaysFromTheDayItWasPickedUpOn() async throws {
@@ -225,6 +250,20 @@ final class UiBasesCalendarTests: XCTestCase {
         let personal = await calendarStore.personalEventTitles()
         XCTAssertEqual(personal, ["Dentist"], "The person's own event is never touched.")
         XCTAssertEqual(try text(at: "Courses/Lab report.md"), labReport, "No note is written.")
+    }
+
+    /// HUNT-619: two windows on one vault copy it at the same moment, each with a controller of its own.
+    func testTwoWindowsCopyingOneVaultAtOnceAddEachEventOnce() async throws {
+        _ = try await calendarModel()
+        let calendarStore = FakeCalendarCopyStore(access: .granted)
+        let defaults = try IsolatedDeviceState.make(prefix: "UiBasesCalendarTests", for: self).preferences
+        let controllers = (0..<4).map { _ in copyController(store: calendarStore, defaults: defaults) }
+
+        for controller in controllers { controller.copyNow(try copySource()) }
+        for controller in controllers { try await waitForWork(controller) }
+
+        let titles = await calendarStore.graphiteEvents().map(\.title).sorted()
+        XCTAssertEqual(titles, ["Lab report", "Reading", "Signals exam"])
     }
 
     func testAnAutomaticCopyNeverAsksForAccessAndARefusalCopiesNothing() async throws {

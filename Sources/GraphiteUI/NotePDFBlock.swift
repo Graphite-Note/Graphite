@@ -53,6 +53,8 @@ struct NotePDFBlock: Sendable {
     var webLinks: [NotePDFWebLink] = []
     /// The bases inside its callouts and embedded notes, run before drawing.
     var nestedBases: [PrintedBaseKey: PrintedBase] = [:]
+    /// The pictures and PDF pages inside its callouts and embedded notes, read before drawing.
+    var nestedEmbeds = PrintedNestedEmbeds()
 
     /// Parts a page may end between; 1 for a block printed whole.
     var unitCount: Int {
@@ -123,6 +125,7 @@ enum NotePDFBlocks {
             await scan.loadInlineImages()
             printedBlock.webLinks = scan.webLinks
             printedBlock.nestedBases = await NotePDFBases.nested(in: block, note: note, vault: vault, layoutWidth: layoutWidth)
+            printedBlock.nestedEmbeds = await PrintedNestedEmbeds.inside(block)
             if case .heading(_, let level, let text, _) = block {
                 printedBlock.outlineHeading = (level, await NotePDFTextScan.plainText(of: text, root: root))
             }

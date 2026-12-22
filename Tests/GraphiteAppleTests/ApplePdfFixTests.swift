@@ -218,6 +218,80 @@ final class ApplePdfFixTests: XCTestCase {
         XCTAssertEqual(outlineSummary(displayed), ["Part->-1"])
     }
 
+    func testPagesPutBackAfterADeletionHaveTheirOutlineEntriesAndLinksAgain() async throws {
+        let originalOutline = ["Chapter 1->0", "Chapter 2->1"], originalLinks = ["0->2"]
+        // Page 1 is an outline entry's page and holds the link; page 3 is the page the link opens.
+        for deletedIndex in [0, 2] {
+            for savesTheDeletionFirst in [false, true] {
+                let location = try write(Self.foreignPDF(), named: "Textbook-\(UUID().uuidString).pdf")
+                var baseline = try write(Self.foreignPDF(), named: "baseline-\(UUID().uuidString).pdf")
+                let displayed = try XCTUnwrap(PDFDocument(data: Self.foreignPDF()))
+                let copy = try await PDFFileService().copyForUndo(baselineURL: baseline, edits: [], pageRuns: [[deletedIndex]])
+                let deletion: [PDFEdit] = [.delete(pages: [deletedIndex])]
+                let undo: [PDFEdit] = [.insert(data: try XCTUnwrap(copy.pageRuns.first), at: deletedIndex), .restoreDestinations(copy.destinations)]
+                for edit in deletion + undo { try PDFPageManager.apply(edit, to: displayed) }
+                if savesTheDeletionFirst {
+                    try await save(deletion, to: location, baseline: &baseline)
+                    try await save(undo, to: location, baseline: &baseline)
+                } else {
+                    try await save(deletion + undo, to: location, baseline: &baseline)
+                }
+                let saved = try XCTUnwrap(PDFDocument(url: location))
+                let situation = "Page \(deletedIndex + 1), deletion saved first: \(savesTheDeletionFirst)"
+                XCTAssertEqual(outlineSummary(displayed), originalOutline, situation)
+                XCTAssertEqual(linkSummary(displayed), originalLinks, situation)
+                XCTAssertEqual(outlineSummary(saved), originalOutline, situation)
+                XCTAssertEqual(linkSummary(saved), originalLinks, situation)
+            }
+        }
+    }
+
+    func testLinksPutBackFollowThePagesChangedAfterThemInTheSameSave() async throws {
+        // The page put back holds the link, whose own page is then deleted; and the page the link opens is put back, then moved.
+        let situations: [(putBack: Int, next: PDFEdit, links: [String], outline: [String])] = [
+            (0, .delete(pages: [2]), ["0->-1"], ["Chapter 1->0", "Chapter 2->1"]),
+            (2, .move(from: 2, to: 0), ["1->0"], ["Chapter 1->1", "Chapter 2->2"]),
+        ]
+        for situation in situations {
+            let location = try write(Self.foreignPDF(), named: "Textbook-\(UUID().uuidString).pdf")
+            var baseline = try write(Self.foreignPDF(), named: "baseline-\(UUID().uuidString).pdf")
+            let copy = try await PDFFileService().copyForUndo(baselineURL: baseline, edits: [], pageRuns: [[situation.putBack]])
+            try await save([.delete(pages: [situation.putBack]), .insert(data: try XCTUnwrap(copy.pageRuns.first), at: situation.putBack),
+                            .restoreDestinations(copy.destinations), situation.next], to: location, baseline: &baseline)
+            let saved = try XCTUnwrap(PDFDocument(url: location))
+            XCTAssertEqual(linkSummary(saved), situation.links, "Page \(situation.putBack + 1) put back")
+            XCTAssertEqual(outlineSummary(saved), situation.outline, "Page \(situation.putBack + 1) put back")
+        }
+    }
+
+    func testAnEntryThatKeptItsChildrenOpensItsPageAgainOnceThePageIsPutBack() async throws {
+        let nestedOutlinePDF = Self.handWrittenPDF(objects: [
+            "<< /Type /Catalog /Pages 2 0 R /Outlines 5 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] >>",
+            "<< /Type /Outlines /First 6 0 R /Last 6 0 R /Count 3 >>",
+            "<< /Title (Part) /Parent 5 0 R /First 7 0 R /Last 8 0 R /Count 2 /Dest [3 0 R /Fit] >>",
+            "<< /Title (Opening) /Parent 6 0 R /Next 8 0 R /Dest [3 0 R /Fit] >>",
+            "<< /Title (Section) /Parent 6 0 R /Prev 7 0 R /Dest [4 0 R /Fit] >>",
+        ])
+        let baseline = try write(nestedOutlinePDF, named: "Nested.pdf")
+        let displayed = try XCTUnwrap(PDFDocument(data: nestedOutlinePDF))
+        let copy = try await PDFFileService().copyForUndo(baselineURL: baseline, edits: [], pageRuns: [[0]])
+        try PDFPageManager.apply(.delete(pages: [0]), to: displayed)
+        XCTAssertEqual(displayed.outlineRoot?.child(at: 0)?.numberOfChildren, 1, "The entry of the deleted page goes, its parent stays.")
+
+        try PDFPageManager.apply(.insert(data: try XCTUnwrap(copy.pageRuns.first), at: 0), to: displayed)
+        try PDFPageManager.apply(.restoreDestinations(copy.destinations), to: displayed)
+
+        let part = try XCTUnwrap(displayed.outlineRoot?.child(at: 0))
+        XCTAssertEqual(displayed.outlineRoot?.numberOfChildren, 1)
+        XCTAssertEqual(part.destination?.page.map(displayed.index(for:)), 0)
+        XCTAssertEqual((0..<part.numberOfChildren).compactMap { childIndex in part.child(at: childIndex)?.label }, ["Opening", "Section"])
+        XCTAssertEqual(part.child(at: 0)?.destination?.page.map(displayed.index(for:)), 0)
+        XCTAssertEqual(part.child(at: 1)?.destination?.page.map(displayed.index(for:)), 1)
+    }
+
     func testExportedPagesKeepOnlyOutlineEntriesAndLinksForExportedPages() throws {
         let document = try XCTUnwrap(PDFDocument(data: Self.foreignPDF()))
         let exported = try XCTUnwrap(PDFDocument(data: PDFPageManager.export(pages: [0, 1], from: document)))

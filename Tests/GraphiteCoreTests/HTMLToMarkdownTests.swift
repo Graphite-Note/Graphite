@@ -47,4 +47,19 @@ final class HTMLToMarkdownTests: XCTestCase {
         XCTAssertEqual(HTMLToMarkdown.markdown(from: "<b>unclosed <i>tags"), "**unclosed *tags")
         XCTAssertEqual(HTMLToMarkdown.markdown(from: "a < b and c > d"), "a < b and c > d")
     }
+
+    func testANotesLinkCopiedFromAReadingViewIsAWikilinkAgain() {
+        func link(_ target: String, _ text: String) -> String { #"<a class="internal-link" data-href="\#(target)">\#(text)</a>"# }
+        XCTAssertEqual(HTMLToMarkdown.markdown(from: "<p>See \(link("Lecture 1", "Lecture 1")), \(link("Lecture 1#Intro", "Lecture 1 &gt; Intro")) and "
+            + "\(link("Lecture 1", "the first one")).</p>"),
+                       "See [[Lecture 1]], [[Lecture 1#Intro]] and [[Lecture 1|the first one]].")
+        // A copy writes the style of `**[[Plan]]**` inside the link, where a Wikilink would show the stars.
+        XCTAssertEqual(HTMLToMarkdown.markdown(from: "<p>\(link("Plan", "<strong>Plan</strong>")), \(link("Plan", "<em><strong>it</strong></em>"))</p>"),
+                       "**[[Plan]]**, ***[[Plan|it]]***")
+        XCTAssertEqual(HTMLToMarkdown.markdown(from: #"<a data-href="Plan" href="Plan" class="internal-link" target="_blank">Plan</a>"#), "[[Plan]]",
+                       "As Obsidian copies one")
+        XCTAssertEqual(HTMLToMarkdown.markdown(from: "<table><tr><th>\(link("Plan", "Plan"))</th></tr><tr><td>\(link("Plan", "it"))</td></tr></table>"),
+                       "| [[Plan]] |\n| --- |\n| [[Plan\\|it]] |")
+        XCTAssertEqual(HTMLToMarkdown.markdown(from: #"<a class="internal-link" data-href="" href="https://example.org">web</a>"#), "[web](https://example.org)")
+    }
 }

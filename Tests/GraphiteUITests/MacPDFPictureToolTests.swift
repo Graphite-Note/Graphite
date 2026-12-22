@@ -89,6 +89,7 @@ final class MacPDFPictureToolTests: XCTestCase {
         // The corner at the picture's right and top on the page, (250, 325), dragged out.
         try fixture.drag(through: [CGPoint(x: 250, y: 325), CGPoint(x: 280, y: 340), CGPoint(x: 300, y: 350)])
         assertRectangle(try picture(fixture).bounds, CGRect(x: 150, y: 275, width: 150, height: 75))
+        XCTAssertEqual(fixture.session.undoManager.undoActionName, "Resize Image", "Undo named a resize as a move (HUNT-565).")
         fixture.session.undoManager.undo()
         assertRectangle(try picture(fixture).bounds, CGRect(x: 150, y: 275, width: 100, height: 50))
     }

@@ -85,20 +85,7 @@ public enum VaultLocator {
     public static func access(
         _ location: VaultLocation, applicationICloudDocumentsFolder: URL? = nil
     ) throws -> (access: FolderAccess, refreshedLocation: VaultLocation?) {
-        let anchorFolder: URL
-        var isStale = false
-        switch location.anchor {
-        case .applicationDocuments:
-            anchorFolder = try applicationDocumentsFolder()
-        case .applicationICloudDocuments:
-            anchorFolder = try ApplicationICloudFolder.requiredFolder(applicationICloudDocumentsFolder ?? ApplicationICloudFolder.documentsFolder())
-        case .bookmark(let bookmark):
-            #if os(macOS)
-            anchorFolder = try URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &isStale)
-            #else
-            anchorFolder = try URL(resolvingBookmarkData: bookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &isStale)
-            #endif
-        }
+        let (anchorFolder, isStale) = try resolvedAnchor(of: location, applicationICloudDocumentsFolder: applicationICloudDocumentsFolder)
         let root = location.relativePath.isEmpty ? anchorFolder : anchorFolder.appendingPathComponent(location.relativePath, isDirectory: true)
         let access = FolderAccess(root: root, scopedFolder: anchorFolder)
         var isDirectory: ObjCBool = false
@@ -110,6 +97,41 @@ public enum VaultLocator {
             refreshedLocation = VaultLocation(anchor: .bookmark(bookmark), relativePath: location.relativePath)
         }
         return (access, refreshedLocation)
+    }
+
+    /// Where `location` leads once its vault's folder was moved or renamed to `newFolder`. A vault Graphite made is
+    /// found by its name inside the folder chosen for it, so a new name has to be written down; a bookmark of the
+    /// vault's folder itself follows it. Blocks as `access(_:)` does.
+    public static func location(_ location: VaultLocation, afterMoveTo newFolder: URL, applicationICloudDocumentsFolder: URL? = nil) throws -> VaultLocation {
+        guard !location.relativePath.isEmpty else { return location }
+        // A vault thrown away is not followed into the Trash.
+        guard !newFolder.pathComponents.contains(".Trash") else { return location }
+        let anchorFolder = try resolvedAnchor(of: location, applicationICloudDocumentsFolder: applicationICloudDocumentsFolder).folder
+        let anchorAccess = FolderAccess(root: anchorFolder)
+        return try withExtendedLifetime(anchorAccess) {
+            if let relativePath = relativePath(of: newFolder, inside: anchorFolder) {
+                return VaultLocation(anchor: location.anchor, relativePath: relativePath)
+            }
+            return VaultLocation(anchor: .bookmark(try bookmarkData(for: newFolder)))
+        }
+    }
+
+    /// The folder a location starts from, and whether its bookmark has gone stale.
+    private static func resolvedAnchor(of location: VaultLocation, applicationICloudDocumentsFolder: URL?) throws -> (folder: URL, isStale: Bool) {
+        switch location.anchor {
+        case .applicationDocuments:
+            return (try applicationDocumentsFolder(), false)
+        case .applicationICloudDocuments:
+            return (try ApplicationICloudFolder.requiredFolder(applicationICloudDocumentsFolder ?? ApplicationICloudFolder.documentsFolder()), false)
+        case .bookmark(let bookmark):
+            var isStale = false
+            #if os(macOS)
+            let folder = try URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &isStale)
+            #else
+            let folder = try URL(resolvingBookmarkData: bookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &isStale)
+            #endif
+            return (folder, isStale)
+        }
     }
 
     /// Creates an empty folder for a new vault inside `parentFolder`, or inside Graphite's

@@ -146,6 +146,15 @@ final class MacEditorParityTests: XCTestCase {
         XCTAssertEqual(editor.textView.selectedRange(), NSRange(location: 9, length: 0))
         editor.coordinator.noteUndoManager.undo()
         XCTAssertEqual(editor.textView.string, "- item")
+        // The number pad's Enter carries a flag of its own, and Caps Lock another; neither is a key held down (HUNT-564).
+        editor.textView.setSelectedRange(NSRange(location: 6, length: 0))
+        let shiftEnter = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.shift, .numericPad, .capsLock], timestamp: 0,
+                                                        windowNumber: editor.window.windowNumber, context: nil, characters: "\u{3}",
+                                                        charactersIgnoringModifiers: "\u{3}", isARepeat: false, keyCode: 76))
+        editor.textView.keyDown(with: shiftEnter)
+        XCTAssertEqual(editor.textView.string, "- item\n  ")
+        editor.coordinator.noteUndoManager.undo()
+        XCTAssertEqual(editor.textView.string, "- item")
         editor.textView.setSelectedRange(NSRange(location: 6, length: 0))
         editor.textView.insertLineBreak(nil)
         XCTAssertEqual(editor.textView.string, "- item\n  ", "Control-Return makes the same break, with no U+2028.")

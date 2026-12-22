@@ -38,7 +38,7 @@ extension WorkspaceModel {
     /// Sends the task at the cursor of `session`'s note to Reminders, with its words as the title and its 📅 day as the
     /// due date, and links the two by a block ID at the end of the task's line (one it has already is used).
     func sendTaskToReminders(from session: MarkdownSession) async {
-        guard let (_, task) = MarkdownTaskLine.line(at: session.selection.location, in: session.text), !task.description.isEmpty else {
+        guard let (sentLineRange, task) = MarkdownTaskLine.line(at: session.selection.location, in: session.text), !task.description.isEmpty else {
             notice = "Put the cursor on a task to send it to Reminders."
             return
         }
@@ -63,11 +63,12 @@ extension WorkspaceModel {
             let draft = ReminderDraft(title: task.description, dueDay: task.dueDay, listTitle: settings.taskListTitle.isEmpty ? nil : settings.taskListTitle,
                                       link: link)
             try await calendarStore.save(.add(draft))
-            // The note may have changed while Reminders saved: the task is found again at the cursor's line.
-            if task.blockIdentifier == nil, let (lineRange, currentTask) = MarkdownTaskLine.line(at: session.selection.location, in: session.text),
-               currentTask.description == task.description,
+            // The cursor may have moved on and the note changed while Reminders saved: the task is found again by its words,
+            // and the cursor stays where the person writes.
+            if task.blockIdentifier == nil,
+               let (lineRange, _) = MarkdownTaskLine.unlinkedLine(withDescription: task.description, closestTo: sentLineRange.location, in: session.text),
                let edit = TaskReminderEditing.linkingEdit(lineRange: lineRange, in: session.text, blockIdentifier: blockIdentifier) {
-                session.apply(edit)
+                session.apply(edit.keepingSelection(session.selection))
             }
             linkedTaskAgreements[blockIdentifier] = false
             followReminderChanges()
@@ -211,7 +212,8 @@ extension WorkspaceModel {
     private func applyToLinkedNote(_ edit: MarkdownTextEdit, at path: VaultPath, expectedText: String) async throws {
         if let session = openMarkdownSession(at: path) {
             guard session.text == expectedText else { return } // Typed meanwhile: the next update ticks it.
-            session.apply(edit)
+            // Reminders ticks a task while the person writes elsewhere in the note: the cursor and the page stay there.
+            session.apply(edit.keepingSelection(session.selection))
             if !session.isEditorAttached { try await session.save() }
             return
         }

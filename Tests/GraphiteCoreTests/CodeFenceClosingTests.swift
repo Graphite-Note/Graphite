@@ -58,7 +58,7 @@ final class CodeFenceClosingTests: XCTestCase {
     func testOnlyTheThirdBacktickOfABareLineStartCompletesAFence() {
         XCTAssertNil(typingBacktick(in: "`", at: 1), "Two backticks are an inline code span in the making.")
         XCTAssertNil(typingBacktick(in: "Use ``", at: 6), "Backticks after text are inline code.")
-        XCTAssertNil(typingBacktick(in: "- ``", at: 4))
+        XCTAssertNil(typingBacktick(in: "- [ ] ``", at: 8), "Backticks after a checkbox are inline code.")
         XCTAssertNil(typingBacktick(in: "``text", at: 2), "Text after the cursor stays as it is.")
         XCTAssertNil(MarkdownEditing.closingCodeFence(typed: "~", in: "~~" as NSString, selection: NSRange(location: 2, length: 0)),
                      "Obsidian does not complete a tilde fence.")

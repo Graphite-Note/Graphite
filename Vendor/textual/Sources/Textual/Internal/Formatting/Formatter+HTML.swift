@@ -24,6 +24,9 @@ extension Formatter.InlineNode {
     case .link(let url, let children):
       let href = url.absoluteString.htmlAttributeEscaped()
       return #"<a href="\#(href)">\#(children.renderHTML())</a>"#
+    case .noteLink(let target, let children):
+      let name = target.htmlAttributeEscaped()
+      return #"<a class="internal-link" data-href="\#(name)">\#(children.renderHTML())</a>"#
     case .lineBreak:
       return "<br />"
     case .attachment(let attachment):

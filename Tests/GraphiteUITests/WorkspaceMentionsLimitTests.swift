@@ -58,9 +58,10 @@ final class WorkspaceMentionsLimitTests: XCTestCase {
     func testTheLinkedMentionsListShowsAtMost200OfTheNotesThatLinkToTheNote() async throws {
         let workspace = try await makeWorkspace(noteCount: 201, noteText: "See [[Target]] for more.")
 
-        let groups = await workspace.linkedMentions(of: try VaultPath("Target.md"), names: ["Target"])
+        let result = await workspace.linkedMentions(of: try VaultPath("Target.md"), names: ["Target"])
 
-        XCTAssertEqual(groups.count, 200)
+        XCTAssertEqual(result.groups.count, 200)
+        XCTAssertEqual(result.linkingNoteCount, 201, "HUNT-590: the panel says how many notes link here.")
     }
 
     func testTheUnlinkedMentionsListShowsAtMost200OfTheNotesThatWriteTheNotesName() async throws {
@@ -77,6 +78,7 @@ final class WorkspaceMentionsLimitTests: XCTestCase {
 
         let linked = await linkedWorkspace.linkedMentions(of: try VaultPath("Target.md"), names: ["Target"])
 
-        XCTAssertEqual(linked.count, 3)
+        XCTAssertEqual(linked.groups.count, 3)
+        XCTAssertEqual(linked.linkingNoteCount, 3)
     }
 }

@@ -80,7 +80,11 @@ struct CanvasPane: View {
             }
             .overlay {
                 if session.isWriting {
-                    CanvasSelectionBarPlacement(session: session, shortcuts: CanvasSelectionShortcuts(workspace.keyboardShortcuts),
+                    CanvasSelectionBarPlacement(session: session,
+                                                shortcuts: { [workspace, isFocused] in
+                                                    .answered(as: workspace.keyboardShortcuts, isFocusedSide: isFocused,
+                                                              areFilesChosen: !workspace.fileTreeKeyboardSelection.isEmpty)
+                                                },
                                                 open: { path in open(path) })
                 }
             }
@@ -338,7 +342,8 @@ private struct CanvasAddBar: View {
 /// board, and keeps it on screen when the selection is not.
 private struct CanvasSelectionBarPlacement: View {
     let session: CanvasSession
-    let shortcuts: CanvasSelectionShortcuts
+    /// Asked as the bar is drawn, so the board is not drawn again for each file chosen in the tree.
+    let shortcuts: () -> CanvasSelectionShortcuts
     let open: (VaultPath) -> Void
     @State private var barSize = CGSize(width: 240, height: 48)
     private static let gap: CGFloat = 40
@@ -352,7 +357,7 @@ private struct CanvasSelectionBarPlacement: View {
                 let halfWidth = barSize.width / 2, halfHeight = barSize.height / 2
                 let fitsAbove = selectionFrame.minY - Self.gap - halfHeight >= halfHeight + 8
                 let centerY = fitsAbove ? selectionFrame.minY - Self.gap : selectionFrame.maxY + Self.gap
-                CanvasSelectionBar(session: session, shortcuts: shortcuts, open: open)
+                CanvasSelectionBar(session: session, shortcuts: shortcuts(), open: open)
                     .onGeometryChange(for: CGSize.self) { barGeometry in barGeometry.size } action: { size in barSize = size }
                     .position(x: min(max(selectionFrame.midX, halfWidth + 8), max(geometry.size.width - halfWidth - 8, halfWidth + 8)),
                               y: min(max(centerY, halfHeight + 8), max(geometry.size.height - halfHeight - 80, halfHeight + 8)))
@@ -362,13 +367,16 @@ private struct CanvasSelectionBarPlacement: View {
 }
 
 /// The vault's shortcuts for the selection bar's actions.
-private struct CanvasSelectionShortcuts {
-    let deleteSelection: KeyboardShortcut?
-    let duplicateSelection: KeyboardShortcut?
+struct CanvasSelectionShortcuts: Equatable {
+    var deleteSelection: KeyboardShortcut?
+    var duplicateSelection: KeyboardShortcut?
 
-    @MainActor init(_ keyboardShortcuts: VaultKeyboardShortcuts) {
-        deleteSelection = keyboardShortcuts.menuShortcut(for: .canvasDeleteSelection)
-        duplicateSelection = keyboardShortcuts.menuShortcut(for: .canvasDuplicateSelection)
+    /// The bar's buttons answer their keys wherever the keyboard is in the window, and before the menu bar: they have none
+    /// while the other side of the split is focused, or while files chosen in the tree or the library take ⌘D and ⌘⌫.
+    @MainActor static func answered(as keyboardShortcuts: VaultKeyboardShortcuts, isFocusedSide: Bool, areFilesChosen: Bool) -> CanvasSelectionShortcuts {
+        guard isFocusedSide, !areFilesChosen else { return CanvasSelectionShortcuts() }
+        return CanvasSelectionShortcuts(deleteSelection: keyboardShortcuts.menuShortcut(for: .canvasDeleteSelection),
+                                        duplicateSelection: keyboardShortcuts.menuShortcut(for: .canvasDuplicateSelection))
     }
 }
 

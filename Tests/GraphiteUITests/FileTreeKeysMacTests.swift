@@ -216,6 +216,24 @@ final class FileTreeKeysMacTests: XCTestCase {
         XCTAssertEqual(openedCount, 1, "A window that is open shows them itself.")
     }
 
+    /// HUNT-613: Settings and the window of notes both showed the alert of a problem.
+    func testAProblemShowsInSettingsOrInTheWindowOfNotesNotInBoth() throws {
+        let services = try IsolatedWorkspaceDevice.make(for: self).makeServices()
+        let frontmostWindow = FrontmostWindow(processServices: services)
+        frontmostWindow.isSettingsInFront = true
+        XCTAssertTrue(frontmostWindow.showsProblemsInSettings(of: ObjectIdentifier(frontmostWindow.workspaceWithoutWindow)), "Settings alone shows its own.")
+
+        let firstWindow = WorkspaceModel(processServices: services, clock: LiveApplicationClock())
+        let secondWindow = WorkspaceModel(processServices: services, clock: LiveApplicationClock())
+        frontmostWindow.workspace = firstWindow
+        XCTAssertFalse(frontmostWindow.showsProblemsInSettings(of: ObjectIdentifier(firstWindow)), "The window of notes is in front of Settings.")
+        frontmostWindow.isSettingsInFront = true
+        XCTAssertTrue(frontmostWindow.showsProblemsInSettings(of: ObjectIdentifier(firstWindow)))
+        XCTAssertFalse(frontmostWindow.showsProblemsInSettings(of: ObjectIdentifier(secondWindow)), "Another window shows its own problems.")
+        frontmostWindow.workspace = firstWindow
+        XCTAssertFalse(frontmostWindow.showsProblemsInSettings(of: ObjectIdentifier(firstWindow)), "A click on the window that was in front before Settings.")
+    }
+
     // MARK: Support
 
     private func press(_ keyCode: UInt16, modifiers: NSEvent.ModifierFlags, onRow row: Int? = nil, of outlineView: NSOutlineView) throws {

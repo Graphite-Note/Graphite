@@ -313,6 +313,8 @@ struct SearchSQLCondition {
 enum SearchSQLCompiler {
     enum Target {
         case note, fileName, filePath, folderNames, content, tags
+        /// One line, block, section or task of the content (`line:` and the others).
+        case contentPart
     }
 
     static let regularExpressionFunctionName = "graphite_regexp"
@@ -342,8 +344,8 @@ enum SearchSQLCompiler {
                 inner.isExact = false
                 return inner
             case .line, .block, .section, .task, .taskTodo, .taskDone:
-                // Whatever matches one line or task matches the whole content.
-                var inner = operand.containsNegation ? .everything : condition(for: operand, target: .content)
+                // Whatever words match in one line or task match in the whole content.
+                var inner = operand.containsNegation ? .everything : condition(for: operand, target: .contentPart)
                 inner.isExact = false
                 return inner
             }
@@ -368,6 +370,10 @@ enum SearchSQLCompiler {
             let contentCondition = "files.contentIndexed = 1 AND files.basename NOT LIKE '%.canvas' "
                 + "AND files.rowid IN (SELECT rowid FROM search WHERE \(function)(?, body))"
             switch target {
+            case .contentPart:
+                // `^` and `$` stand at the ends of the line there, where the whole content has
+                // no end, so a pattern cannot narrow the notes: the matcher tries it on each part.
+                return SearchSQLCondition(sql: "files.contentIndexed = 1", arguments: [], isExact: false)
             case .note:
                 return SearchSQLCondition(sql: "\(function)(?, files.basename) OR \(function)(?, files.path) OR (\(contentCondition))",
                                           arguments: [pattern, pattern, pattern], isExact: true)
@@ -385,7 +391,7 @@ enum SearchSQLCompiler {
         }
         let isASCII = term.text.unicodeScalars.allSatisfy(\.isASCII)
         switch target {
-        case .note, .content:
+        case .note, .content, .contentPart:
             // Whitespace alone asks for nothing (see `SearchMatcher`).
             guard !term.text.allSatisfy(\.isWhitespace) else { return SearchSQLCondition(sql: "1", arguments: [], isExact: true) }
             let namePattern = "%" + VaultIndex.escapedForLike(VaultIndex.foldedKey(term.text)) + "%"
@@ -402,7 +408,7 @@ enum SearchSQLCompiler {
                 let fragmentArguments = fragments.map { fragment in fragment as (any DatabaseValueConvertible)? }
                 let bodyCondition = fragments.map { _ in "instr(body, ?) > 0" }.joined(separator: " AND ")
                 let contentCondition = "files.rowid IN (SELECT rowid FROM search WHERE \(bodyCondition))"
-                if target == .content { return SearchSQLCondition(sql: contentCondition, arguments: fragmentArguments, isExact: false) }
+                if target != .note { return SearchSQLCondition(sql: contentCondition, arguments: fragmentArguments, isExact: false) }
                 let pathCondition = fragments.map { _ in "instr(files.path, ?) > 0" }.joined(separator: " AND ")
                 return SearchSQLCondition(sql: "\(contentCondition) OR \(nameCondition) OR (\(pathCondition))",
                                           arguments: fragmentArguments + [namePattern] + fragmentArguments, isExact: false)
@@ -413,7 +419,7 @@ enum SearchSQLCompiler {
             // The words go to FTS5 as written: its `unicode61` tokenizer folds them exactly as
             // it folded the notes, which Foundation's folding does not (it turns "ß" into "ss").
             let phrase = "\"" + words.joined(separator: " ") + "\"" + (term.kind == .word ? "*" : "")
-            if target == .content {
+            if target != .note {
                 return SearchSQLCondition(sql: "files.rowid IN (SELECT rowid FROM search WHERE search MATCH ?)", arguments: ["body : " + phrase], isExact: true)
             }
             return SearchSQLCondition(sql: "files.rowid IN (SELECT rowid FROM search WHERE search MATCH ?) OR \(nameCondition)",

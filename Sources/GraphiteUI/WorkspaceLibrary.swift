@@ -128,8 +128,14 @@ extension WorkspaceModel {
     func receiveDrop(_ providers: [NSItemProvider], into folder: VaultPath) -> Bool {
         guard LibraryDropReader.canRead(providers) else { return false }
         Task {
-            let plan = LibraryDropPlan.make(from: await LibraryDropReader.read(providers, vaultRoot: folderAccess?.root), into: folder)
-            for path in plan.movedPaths { await move(path, into: folder) }
+            let sources = await LibraryDropReader.read(providers, vaultRoot: folderAccess?.root)
+            guard !sources.isEmpty else {
+                errorMessage = "The dropped files could not be read, so nothing was added."
+                return
+            }
+            let plan = LibraryDropPlan.make(from: sources, into: folder)
+            // One move of all of them, so one Undo puts them all back, as for a drop on the file tree.
+            if !plan.movedPaths.isEmpty { await move(plan.movedPaths, into: folder) }
             guard !plan.droppedFiles.isEmpty else { return }
             let batch = DroppedFileBatch(files: plan.droppedFiles)
             await importFiles(from: batch.locations, into: folder, stagedCopies: batch)

@@ -25,6 +25,12 @@ import GraphiteIndex
 @testable import GraphiteUI
 import GraphiteTestSupport
 
+/// The names of the places a lookup handed on.
+@MainActor
+private final class FoundPlaceNames {
+    var names: [String] = []
+}
+
 @MainActor
 final class UiMapPinsTests: XCTestCase {
     private var vault: URL!
@@ -46,6 +52,36 @@ final class UiMapPinsTests: XCTestCase {
         for window in windows { window.close() }
         windows = []
         try await super.tearDown()
+    }
+
+    /// Cancel pressed while the suggestion chosen was still looked up brought the new-note pin back (HUNT-639).
+    func testAPlaceLookedUpAfterCancelOrAnotherChoiceMovesNoPin() async {
+        let lookup = LatestPlaceLookup()
+        let place = tower
+        let found = FoundPlaceNames()
+        /// Starts a lookup that is answered when the continuation returned is finished.
+        func choose(_ name: String) -> (answer: AsyncStream<Void>.Continuation, lookup: Task<Void, Never>) {
+            let (answers, answer) = AsyncStream<Void>.makeStream()
+            let started = lookup.start({
+                for await _ in answers {}
+                return FoundPlace(name: name, place: place)
+            }, found: { result in found.names.append(result.name) })
+            return (answer, started)
+        }
+
+        let first = choose("Eiffel Tower")
+        let second = choose("Eiffel Tower Restaurant")
+        second.answer.finish()
+        await second.lookup.value
+        first.answer.finish()
+        await first.lookup.value
+        XCTAssertEqual(found.names, ["Eiffel Tower Restaurant"], "The place chosen last stays, whichever is found last.")
+
+        let third = choose("Champ de Mars")
+        lookup.cancel()
+        third.answer.finish()
+        await third.lookup.value
+        XCTAssertEqual(found.names, ["Eiffel Tower Restaurant"], "The card is gone: its pin does not come back.")
     }
 
     func testTheWorkspaceWritesAPlaceIntoAClosedNoteInTheFormItHas() async throws {
@@ -79,6 +115,18 @@ final class UiMapPinsTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Untitled.md").path), "An empty name is Untitled.")
         let refusal = await workspace.createNote(named: "a:b", placedAt: tower)
         XCTAssertNotNil(refusal, "A name a file cannot have is explained.")
+    }
+
+    func testANoteMadeAtAPlaceWritesItAsTextWhereTheVaultTypesThePropertyAsText() async throws {
+        let workspace = try await makeWorkspace()
+        let settingsFolder = vault.appendingPathComponent(".obsidian", isDirectory: true)
+        try FileManager.default.createDirectory(at: settingsFolder, withIntermediateDirectories: true)
+        try Data(#"{"types": {"Coordinates": "text"}}"#.utf8).write(to: settingsFolder.appendingPathComponent("types.json"))
+
+        let failure = await workspace.createNote(named: "Viewpoint", placedAt: tower)
+
+        XCTAssertNil(failure)
+        XCTAssertEqual(try text(at: "Viewpoint.md"), "---\ncoordinates: 48.85837, 2.294481\n---\n")
     }
 
     func testAMarkersMenuOffersMovePinAndTheMapsRightClickDropsTheNewNotePin() async throws {
@@ -120,7 +168,7 @@ final class UiMapPinsTests: XCTestCase {
             notes: notes, title: { path in path.stem }, highlightedPath: nil, accent: .blue, open: { path in opened.paths.append(path) },
             fitRequest: 0, locationControl: MapUserLocationControl(), deviceLocation: nil, focusPath: lausanne,
             dragPin: { path, previousPlace, place in
-                Task { await workspace.movePlace(ofNoteAt: path, from: previousPlace, to: place, undo: undo) }
+                await workspace.movePlace(ofNoteAt: path, from: previousPlace, to: place, undo: undo)
             }))
         var marker: PlacedNoteMarkerView?
         try await waitUntil("Lausanne's marker is drawn") {
@@ -146,6 +194,21 @@ final class UiMapPinsTests: XCTestCase {
         let restoredText = try text(at: "Lausanne.md")
         XCTAssertTrue(restoredText.contains("coordinates: 46.5197, 6.6323") && !restoredText.contains("46.2044"), "Undo writes the place back: \(restoredText)")
         XCTAssertNil(undo.offer)
+    }
+
+    /// HUNT-635: the marker stayed where it was let go although the note still had its old place.
+    func testAMarkerGoesBackWhenItsNewPlaceCannotBeWritten() async throws {
+        let notes = [PlacedNote(path: try VaultPath("Lausanne.md"), coordinate: try XCTUnwrap(BaseCoordinate(latitude: 46.5197, longitude: 6.6323)))]
+        let coordinator = NotesMapView(
+            notes: notes, title: { path in path.stem }, highlightedPath: nil, accent: .blue, open: { _ in }, fitRequest: 0,
+            locationControl: MapUserLocationControl(), deviceLocation: nil, dragPin: { _, _, _ in false }).makeCoordinator()
+        let marker = PlacedNoteAnnotation(note: notes[0], title: "Lausanne")
+        let previousCoordinate = marker.coordinate
+        marker.coordinate = CLLocationCoordinate2D(latitude: 46.2044, longitude: 6.1432)
+
+        coordinator.markerWasMoved(marker, from: previousCoordinate)
+
+        try await waitUntil("the marker is back at the note's place") { marker.coordinate.latitude == previousCoordinate.latitude }
     }
 
     func testTheSameNotesWithAPlaceMovedMoveTheirMarkerAndKeepTheCamera() async throws {

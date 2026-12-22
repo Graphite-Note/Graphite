@@ -72,7 +72,10 @@ struct LibraryView: View {
         }
         // A folder's tile says how many items it holds, which a change inside it may move.
         .onChange(of: vault.folderListingVersions) { library.folderItemCounts.refreshVisibleFolders() }
-        .onChange(of: library.items) { keepChosenTilesListed() }
+        .onChange(of: library.items) {
+            keepChosenTilesListed()
+            naming.keepListed(library.items.map(\.path))
+        }
         .onChange(of: library.folder) { selection.end() }
         .confirmationDialog("Delete \(selection.chosenCount) \(selection.chosenCount == 1 ? "Item" : "Items")?",
                             isPresented: $isConfirmingDeletion, titleVisibility: .visible) {

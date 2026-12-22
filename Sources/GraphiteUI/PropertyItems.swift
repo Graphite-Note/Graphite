@@ -104,6 +104,8 @@ struct PropertyItems: View {
     /// Obsidian stores links in properties as quoted `[[Note]]` or `[[Note|alias]]`.
     static func linkTarget(in item: String) -> String? {
         guard item.hasPrefix("[["), item.hasSuffix("]]"), item.count > 4 else { return nil }
+        // `[[A]], [[B]]` also starts and ends with brackets: it is text holding two links.
+        guard !item.dropFirst(2).dropLast(2).contains("]]") else { return nil }
         return String(item.dropFirst(2).dropLast(2).split(separator: "|", maxSplits: 1).first ?? "")
     }
 

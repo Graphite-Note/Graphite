@@ -137,6 +137,24 @@ final class UiEditorAreaHandoffTests: XCTestCase {
         XCTAssertEqual(text.replacingCharacters(in: replaced.range, with: replaced.replacement), "See [[Note|Chosen]] here")
     }
 
+    /// A bare `|` in a table's row ends the cell, so the link was cut in two and its row got a column more.
+    func testAChosenSuggestionInATableRowKeepsTheRowsCells() throws {
+        func choosing(alias: String?, in text: String, after marker: String) throws -> String {
+            let source = text as NSString
+            guard case .link(let query)? = LinkCompletion.context(in: source, cursor: NSMaxRange(source.range(of: marker))) else {
+                XCTFail("No link query in \(text)")
+                return text
+            }
+            let choice = CompletionProvider.LinkChoice(wikilinkTarget: "Note", markdownPath: "Note.md", fragment: nil, label: "Note", alias: alias)
+            let edit = CompletionProvider.linkEdit(query: query, choice: choice, usesWikilinks: true)
+            return source.replacingCharacters(in: edit.range, with: edit.replacement)
+        }
+        XCTAssertEqual(try choosing(alias: nil, in: "| [[Nte\\|my alias]] | b |", after: "Nt"), "| [[Note\\|my alias]] | b |", "An alias already written.")
+        XCTAssertEqual(try choosing(alias: "Chosen", in: "> | a | [[No", after: "[[No"), "> | a | [[Note\\|Chosen]]", "A suggestion's own alias, in a callout.")
+        XCTAssertEqual(try choosing(alias: nil, in: "a | [[Nte\\|my alias]]", after: "Nt"), "a | [[Note\\|my alias]]", "A row without outer pipes.")
+        XCTAssertEqual(try choosing(alias: "Chosen", in: "See [[No", after: "[[No"), "See [[Note|Chosen]]")
+    }
+
     // MARK: Setext headings restyle their neighbor (F330)
 
     func testEditingASetextUnderlineRestylesTheTitleAboveIt() {

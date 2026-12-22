@@ -129,6 +129,36 @@ final class NotePDFFormulasAndEmbedsTests: XCTestCase {
         attachPages(of: document, named: "Nested bases")
     }
 
+    /// The reading view's views load a picture while they are shown, which a drawing does not wait for, and show a
+    /// PDF or a player in a platform view, which paper cannot hold (HUNT-608).
+    func testPicturesPDFsAndMediaInsideACalloutAndAnEmbeddedNoteArePrinted() async throws {
+        try writeDrawings()
+        try vault.writeFile("Clip.mp4", data: Data("not a video".utf8))
+        let redPage = NSMutableData()
+        var pageBox = CGRect(x: 0, y: 0, width: 200, height: 100)
+        let pageContext = try XCTUnwrap(CGDataConsumer(data: redPage as CFMutableData).flatMap { consumer in CGContext(consumer: consumer, mediaBox: &pageBox, nil) })
+        pageContext.beginPDFPage(nil)
+        pageContext.setFillColor(CGColor(red: 0.9, green: 0.05, blue: 0.05, alpha: 1))
+        pageContext.fill(pageBox)
+        pageContext.endPDFPage()
+        pageContext.closePDF()
+        try vault.writeFile("Slides.pdf", data: redPage as Data)
+        try vault.writeFile("Figure.md", text: "The figure.\n\n![[Board.png]]\n")
+        _ = try await index.reconcile(root: vault.root)
+        var options = NotePDFOptions()
+        options.includesFileNameAsTitle = false
+
+        let callout = try await render("> [!note] Slides\n> The first slide.\n>\n> ![[Slides.pdf]]\n>\n> ![[Clip.mp4]]\n", options: options)
+        let calloutPixels = try XCTUnwrap(PrintedPagePixels(try XCTUnwrap(callout.page(at: 0)), pixelsPerPoint: 1))
+        XCTAssertGreaterThan(calloutPixels.redFraction, 0.1, "The PDF's red page is drawn in the callout.")
+        XCTAssertTrue(pageTexts(callout).joined().contains("Clip.mp4"), "The video prints as its file's name.")
+
+        let embeddedNote = try await render("![[Figure]]\n", options: options)
+        let notePixels = try XCTUnwrap(PrintedPagePixels(try XCTUnwrap(embeddedNote.page(at: 0)), pixelsPerPoint: 1))
+        XCTAssertGreaterThan(notePixels.blueFraction, 0.1, "The embedded note's blue picture is drawn whole.")
+        attachPages(of: callout, named: "Embeds in a callout")
+    }
+
     func testImageValuesInABaseTablePrintTheirPictures() async throws {
         try await writePlaces(count: 4)
         let note = Self.placesBase(type: "table", name: "With pictures", order: ["file.name", "formula.picture"],

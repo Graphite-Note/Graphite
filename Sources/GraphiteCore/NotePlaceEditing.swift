@@ -77,7 +77,7 @@ public enum NotePlaceEditing {
         let properties = writtenProperties(in: noteText, declaredTypes: declaredTypes)
         let name = propertyName(in: properties, placePropertyNames: placePropertyNames)
         let existing = properties.first { property in property.key == name }?.value
-        let value = value(for: coordinate, replacing: existing, declaredType: declaredTypes[name])
+        let value = value(for: coordinate, replacing: existing, declaredType: declaredType(ofPropertyNamed: name, in: declaredTypes))
         return try NoteFrontmatterEdit.settingProperty(name, to: value, in: noteText, selection: selection, declaredTypes: declaredTypes)
     }
 
@@ -85,8 +85,13 @@ public enum NotePlaceEditing {
     /// place properties.
     public static func newNoteText(placedAt coordinate: BaseCoordinate, placePropertyNames: [String], declaredTypes: [String: PropertyType] = [:]) -> String {
         let name = propertyName(in: [], placePropertyNames: placePropertyNames)
-        let property = NoteProperty(key: name, value: value(for: coordinate, replacing: nil, declaredType: declaredTypes[name]))
-        return NoteProperties.replacingFrontmatter(in: "", with: [property])
+        let placeValue = value(for: coordinate, replacing: nil, declaredType: declaredType(ofPropertyNamed: name, in: declaredTypes))
+        return NoteProperties.replacingFrontmatter(in: "", with: [NoteProperty(key: name, value: placeValue)])
+    }
+
+    /// The type the vault gives a property, whose name `.obsidian/types.json` may write in another case.
+    private static func declaredType(ofPropertyNamed name: String, in declaredTypes: [String: PropertyType]) -> PropertyType? {
+        declaredTypes[name] ?? declaredTypes.first { entry in entry.key.caseInsensitiveCompare(name) == .orderedSame }?.value
     }
 
     private static func writtenProperties(in noteText: String, declaredTypes: [String: PropertyType]) -> [NoteProperty] {

@@ -64,6 +64,20 @@ struct VaultItemTransfer: Codable, Transferable {
     }
 }
 
+/// A note dragged from a base's board or calendar. A column or a day it is dropped on reads `text`; a note's text, the
+/// file list and a PDF read the note itself, as from a drag of the file list: a note gets a link to it, not `text`.
+struct BaseNoteDragItem: Transferable {
+    let path: VaultPath
+    let vaultRoot: URL
+    /// What the board or the calendar needs of the drag.
+    let text: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        ProxyRepresentation(exporting: { item in VaultItemTransfer(path: item.path.rawValue, vaultRoot: item.vaultRoot) })
+        ProxyRepresentation(exporting: { item in item.text })
+    }
+}
+
 extension UTType {
     /// Declared in the app's Info.plist; used only for drags inside Graphite.
     static let graphiteVaultItem = UTType(exportedAs: "com.graphite.study.vault-item")

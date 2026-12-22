@@ -72,6 +72,25 @@ final class ReadAloudSessionTests: XCTestCase {
         XCTAssertEqual(speech.voiceListings, 2)
     }
 
+    /// HUNT-618: each window has a session of its own, and read with the voice and speed of its launch.
+    func testChoicesMadeInAnotherWindowApplyToTheNextReading() throws {
+        let preferences = try IsolatedDeviceState.make(prefix: "ReadAloudTests", for: self).preferences
+        let settingsWindow = ReadAloudSession(speech: TestReadAloudSpeech(), preferences: preferences)
+        let otherWindow = ReadAloudSession(speech: TestReadAloudSpeech(), preferences: preferences)
+        settingsWindow.chooseVoice("test-voice")
+        settingsWindow.setSpeed(1.5)
+        settingsWindow.setHighlightMode(.sentences)
+
+        otherWindow.load(try ReadAloudDocument.plainText("Some words."))
+
+        XCTAssertEqual(otherWindow.chosenVoiceIdentifier, "test-voice")
+        XCTAssertEqual(otherWindow.speed, 1.5)
+        XCTAssertEqual(otherWindow.highlightMode, .sentences)
+        settingsWindow.chooseVoice(nil)
+        otherWindow.load(try ReadAloudDocument.plainText("Other words."))
+        XCTAssertNil(otherWindow.chosenVoiceIdentifier, "Following the system's voice again is a choice too.")
+    }
+
     func testCompletionAdvancesOnePassageAndStaleCallbacksCannotAdvanceReplacement() throws {
         let (session, speech) = try makeSession()
         session.load(try ReadAloudDocument.markdown("# One\n\nTwo."))

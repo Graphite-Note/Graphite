@@ -58,6 +58,21 @@ public struct MarkdownTaskLine: Equatable, Sendable {
         return MarkdownTaskLine(line: source.substring(with: range)).map { task in (range, task) }
     }
 
+    /// The line of the task not linked yet whose words are `description`, as `line(at:in:)` gives it: the one closest to
+    /// `location`, where it was before the note changed; nil when it is gone.
+    public static func unlinkedLine(withDescription description: String, closestTo location: Int,
+                                    in text: String) -> (range: NSRange, task: MarkdownTaskLine)? {
+        let source = text as NSString
+        var found: (range: NSRange, task: MarkdownTaskLine)?
+        source.enumerateSubstrings(in: NSRange(location: 0, length: source.length), options: [.byLines, .substringNotRequired]) { _, lineRange, _, _ in
+            if let found, abs(found.range.location - location) <= abs(lineRange.location - location) { return }
+            guard let task = MarkdownTaskLine(line: source.substring(with: lineRange)), task.blockIdentifier == nil,
+                  task.description == description else { return }
+            found = (lineRange, task)
+        }
+        return found
+    }
+
     /// The line of the task whose block ID is `blockIdentifier`, as `line(at:in:)` gives it; nil when no task has it.
     public static func line(withBlockIdentifier blockIdentifier: String, in text: String) -> (range: NSRange, task: MarkdownTaskLine)? {
         let source = text as NSString

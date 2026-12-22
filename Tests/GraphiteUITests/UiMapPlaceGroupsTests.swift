@@ -49,6 +49,19 @@ final class UiMapPlaceGroupsTests: XCTestCase {
         XCTAssertEqual(MapPlaceCardPager<EmptyView>.positionText(pageNumber: 2, count: 3), "3 of 3")
     }
 
+    /// The card stays open on its third page when another place, of two notes, is chosen.
+    func testACardMovedToAPlaceWithFewerNotesAsksOnlyForNotesItHas() {
+        var askedPages: [Int] = []
+        let pager = MapPlaceCardPager(count: 2, pageNumber: .constant(2)) { number in
+            askedPages.append(number)
+            return Text("Note \(number)")
+        }
+
+        _ = NSHostingView(rootView: pager.frame(width: 300)).fittingSize
+
+        XCTAssertEqual(Set(askedPages), [1])
+    }
+
     func testATiledMapsPinIsSelectedForAnyOfItsNotesAndStaysOnePin() async throws {
         let shop = CLLocationCoordinate2D(latitude: 46.5191, longitude: 6.5668)
         let paths = try ["Bakery photos.md", "Bakery review.md", "Opening day.md"].map { path in try VaultPath(path) }

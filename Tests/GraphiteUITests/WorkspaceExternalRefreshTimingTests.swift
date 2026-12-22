@@ -74,4 +74,26 @@ final class WorkspaceExternalRefreshTimingTests: XCTestCase {
         clock.advance(by: .milliseconds(1))
         try await waitUntil("the vault to be refreshed") { workspace.fileVersion(of: picturePath) == versionBeforeTheChanges + 1 }
     }
+
+    /// HUNT-581: the later report cancelled the refresh under way, whose question to the index then went unanswered,
+    /// and the open note kept showing the embedded note's old text.
+    func testAReportThatComesWhileARefreshRunsDoesNotStopIt() async throws {
+        let clock = ManualClock()
+        let vault = try testBed.makeVault(files: ["Top.md": "![[Middle]]", "Middle.md": "![[Bottom]]", "Bottom.md": "text"])
+        let workspace = try testBed.isolatedDevice().makeWorkspace(clock: clock)
+        try await workspace.openFolderAsVault(vault)
+        try await waitUntil("the index has read the vault") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        await workspace.open(try VaultPath("Top.md"))
+        let versionBeforeTheChange = workspace.drawingVersion
+
+        workspace.scheduleExternalRefresh(vault.appendingPathComponent("Bottom.md"))
+        try await clock.awaitPendingSleepers()
+        clock.advance(by: .milliseconds(500))
+        await ManualClock.letResumedTasksRun()
+        workspace.scheduleExternalRefresh(vault.appendingPathComponent(".obsidian/workspace.json"))
+        try await clock.awaitPendingSleepers()
+        clock.advance(by: .seconds(2))
+
+        try await waitUntil("the open note is drawn again") { workspace.drawingVersion > versionBeforeTheChange }
+    }
 }

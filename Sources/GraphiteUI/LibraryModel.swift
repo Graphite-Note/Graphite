@@ -67,6 +67,16 @@ final class LibraryModel {
     /// The filtering of the latest listing or filter tap, off the main actor; a test awaits it.
     @ObservationIgnored private(set) var filterTask: Task<Void, Never>?
     @ObservationIgnored private var sortOrder = FileSortOrder.alphabetical
+    /// Lists a folder off the main actor; a test puts its own here to hold a listing back.
+    @ObservationIgnored var listChildren: @Sendable (VaultStore, VaultPath, FileSortOrder) async throws -> [VaultEntry] = { store, folder, sortOrder in
+        try await store.children(of: folder, sortedBy: sortOrder)
+    }
+    /// Raised each time another folder or vault is shown: a listing begun before it is no longer asked for.
+    @ObservationIgnored private var folderVisit = 0
+    /// Listings are numbered as they begin. They run side by side, so an older one can end last.
+    @ObservationIgnored private var startedListingCount = 0
+    /// The number of the listing shown; an older one that ends after it is dropped.
+    @ObservationIgnored private var shownListingNumber = 0
     /// The renders running now, by file; never more than `maximumConcurrentRenders`.
     @ObservationIgnored private var previewTasks: [VaultPath: Task<Void, Never>] = [:]
     /// Tiles on screen whose preview waits for a render to finish, oldest first.
@@ -123,6 +133,7 @@ final class LibraryModel {
     /// Forgets the previous folder's entries, so the tiles under the new folder's title are never the old ones' (tapping
     /// one would open something not in view), and marks the new folder as not listed yet.
     private func startListing() {
+        folderVisit += 1
         listedEntries = []
         items = []
         hasListedFolder = false
@@ -139,14 +150,21 @@ final class LibraryModel {
             hasListedFolder = true // Nothing to list.
             return
         }
-        let listedFolder = folder
+        let listedFolder = folder, visit = folderVisit
+        startedListingCount += 1
+        let listingNumber = startedListingCount
         let entries: [VaultEntry]
         do {
-            entries = try await source.store.children(of: listedFolder, sortedBy: sortOrder)
+            entries = try await listChildren(source.store, listedFolder, sortOrder)
         } catch {
-            guard listedFolder == folder else { return }
+            guard visit == folderVisit, listingNumber > shownListingNumber else { return }
             // A folder deleted or moved while shown: the library goes up to one that exists.
-            if !listedFolder.rawValue.isEmpty, (try? await source.store.fileExists(listedFolder)) == false { // An unanswerable check counts as present.
+            var isGone = false
+            // `try?`: an unanswerable check counts as present.
+            if !listedFolder.rawValue.isEmpty { isGone = (try? await source.store.fileExists(listedFolder)) == false }
+            guard visit == folderVisit, listingNumber > shownListingNumber else { return }
+            shownListingNumber = listingNumber
+            if isGone {
                 folder = listedFolder.parent
                 startListing()
                 await listFolder()
@@ -156,18 +174,22 @@ final class LibraryModel {
             }
             return
         }
-        guard listedFolder == folder else { return }
+        guard visit == folderVisit, listingNumber > shownListingNumber else { return }
+        shownListingNumber = listingNumber
         listedEntries = entries
         if failure == .folderUnreadable { failure = nil }
         let filtering = applyFilter()
         filterTask = filtering
         await filtering.value
-        guard listedFolder == folder else { return }
+        guard visit == folderVisit else { return }
         hasListedFolder = true
         await refreshChangedPreviews()
+        guard visit == folderVisit else { return }
         folderItemCounts.refreshVisibleFolders()
         await loadFolderStyles(from: source.store)
+        guard visit == folderVisit else { return }
         await folderLooks.readFinderLooks(of: entries.filter(\.isDirectory).map(\.path))
+        guard visit == folderVisit else { return }
         await reconcileFolderLooks(store: source.store)
     }
 
@@ -176,6 +198,8 @@ final class LibraryModel {
     /// device whose attributes did not sync) is written to the folder; a look changed in Finder
     /// or Files after Graphite's becomes the style. Failed writes are reported.
     private func reconcileFolderLooks(store: VaultStore) async {
+        // Another vault opened meanwhile has looks of its own: this vault's are written only to this vault's folders.
+        let folderLooks = folderLooks
         var adoptedLooks: [(folder: VaultPath, style: FolderStyle?)] = []
         for (folder, action) in folderLooks.reconciliations() {
             switch action {

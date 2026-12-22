@@ -110,6 +110,23 @@ final class EditorLinkMenuMacTests: XCTestCase {
         XCTAssertTrue(textView.takesClickOnTarget(try mouseEvent(.leftMouseDown, atFraction: 0.2, ofCharacterAt: 6, modifiers: [.command, .shift], in: textView)))
     }
 
+    /// A plugin's entry named NSObject's `performSelector:`, which raises when a menu item calls it (HUNT-605).
+    func testAPluginsEntryRunsWhenChosenAndADisabledOneStaysDisabled() {
+        // NSMenu runs an item's action only once the application exists; run alone, no earlier test had made it.
+        _ = NSApplication.shared
+        var chosen: [String] = []
+        let menu = NSMenu()
+        for (position, title) in ["Shout", "Whisper"].enumerated() {
+            let item = CommunityPluginMenuRequest.Item(id: position, title: title, isDisabled: title == "Whisper", isWarning: false, isChecked: false)
+            menu.addItem(CommunityPluginMenuItemAction.menuItem(for: item) { chosen.append(title) })
+        }
+        menu.update()
+        XCTAssertEqual(menu.items.map(\.isEnabled), [true, false])
+        XCTAssertEqual(menu.items.map { item in item.action.map(NSStringFromSelector) }, ["runPluginMenuItem:", "runPluginMenuItem:"])
+        menu.performActionForItem(at: 0)
+        XCTAssertEqual(chosen, ["Shout"])
+    }
+
     /// The colour panel stays open when another note is opened, and went on colouring the first, out of sight (HUNT-489).
     func testAColourChosenLaterChangesTheNoteOnlyWhileItIsShown() async throws {
         let editor = try await MacMarkdownEditorFixture(text: "Some words here\n")

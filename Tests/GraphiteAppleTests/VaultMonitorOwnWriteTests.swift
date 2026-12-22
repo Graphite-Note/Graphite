@@ -37,6 +37,21 @@ final class VaultMonitorOwnWriteTests: XCTestCase {
         var total: Int { count.withLock { count in count } }
     }
 
+    /// HUNT-580: thousands of reports in a second made a task on the main actor each.
+    func testChangesThatWaitAreTakenTogetherAndAskedForOnce() {
+        let reported = ReportedVaultChanges()
+        let first = URL(fileURLWithPath: "/Vault/First.md"), second = URL(fileURLWithPath: "/Vault/Second.md")
+
+        XCTAssertTrue(reported.add(first), "The first report has them taken.")
+        XCTAssertFalse(reported.add(second))
+        XCTAssertFalse(reported.add(first))
+        XCTAssertFalse(reported.add(nil))
+        XCTAssertEqual(reported.takeAll(), [first, second])
+
+        XCTAssertTrue(reported.add(nil), "A change that cannot be named is asked for too.")
+        XCTAssertEqual(reported.takeAll(), [])
+    }
+
     func testAWriteThroughTheMonitorsWriterIsNotReportedAndAnotherWriteAfterItIs() async throws {
         let vault = try TemporaryVault.make(prefix: "VaultMonitorOwnWrite", for: self)
         let location = vault.location(of: "Note.md")

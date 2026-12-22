@@ -98,6 +98,27 @@ struct BaseFilterLineEditing: Equatable {
 }
 
 extension BaseFilterCondition {
+    /// The value the typed text gives this condition; nil leaves the condition as it is. Text the field already showed
+    /// changes nothing, so opening a condition never rewrites `5` as `"5"` or `" - "` as `"-"`.
+    func value(typed typedText: String, kind: BaseFilterValueKind) -> BaseFilterValue? {
+        // A new condition left without a value stays unfinished, and is not written, rather than comparing with "".
+        guard typedText != value.fieldText else { return nil }
+        let trimmed = typedText.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty, value == .none { return nil }
+        switch kind {
+        case .number:
+            return PropertyNumberText.number(from: trimmed).map(BaseFilterValue.number)
+        case .tag:
+            return .text(trimmed.hasPrefix("#") ? String(trimmed.dropFirst()) : trimmed)
+        case .date, .folder:
+            return nil
+        case .text, .list, .checkbox:
+            // A formula has no declared type: a number stays one while a number is typed over it.
+            if case .number = value, let number = PropertyNumberText.number(from: trimmed) { return .number(number) }
+            return .text(trimmed)
+        }
+    }
+
     /// A new condition on a property, with the condition people choose most for its kind.
     static func starting(on property: BasePropertyIdentifier, kind: BaseFilterValueKind) -> BaseFilterCondition {
         let filterOperator: BaseFilterOperator

@@ -100,6 +100,48 @@ final class PDFShapeTests: XCTestCase {
         XCTAssertEqual(shape.start, CGPoint(x: 90, y: 90))
     }
 
+    /// Moving a rectangle commented in Preview or Acrobat deleted the comment and made a dashed border unbroken (HUNT-568).
+    func testAMovedShapeOfAnotherApplicationKeepsItsCommentAndItsDashes() throws {
+        let document = try blankDocument()
+        let page = try XCTUnwrap(document.page(at: 0))
+        let annotation = PDFAnnotation(bounds: CGRect(x: 10, y: 10, width: 50, height: 30), forType: .square, withProperties: nil)
+        let border = PDFBorder()
+        border.lineWidth = 2
+        border.style = .dashed
+        border.dashPattern = [NSNumber(value: 4), NSNumber(value: 2)]
+        annotation.border = border
+        annotation.contents = "Check this figure"
+        page.addAnnotation(annotation)
+        let shape = try XCTUnwrap(PDFShape(annotation: annotation))
+        try PDFPageManager.apply(.replaceShape(PDFAnnotationReference(annotation: annotation, pageIndex: 0),
+                                               with: shape.moved(by: CGVector(dx: 100, dy: 0))), to: document)
+        let moved = try XCTUnwrap(try reread(document).page(at: 0)?.annotations.first { candidate in PDFShape.isShape(candidate) })
+        XCTAssertEqual(moved.bounds.minX, 110, accuracy: 0.01)
+        XCTAssertEqual(moved.contents, "Check this figure")
+        XCTAssertEqual(PDFShape(annotation: moved)?.dashLengths, [4, 2])
+    }
+
+    /// Moving another application's line with two filled heads left it one open head (HUNT-640).
+    func testAMovedLineOfAnotherApplicationKeepsItsHeadsAtBothEnds() throws {
+        let document = try blankDocument()
+        let page = try XCTUnwrap(document.page(at: 0))
+        let annotation = PDFAnnotation(bounds: CGRect(x: 0, y: 0, width: 200, height: 200), forType: .line, withProperties: nil)
+        annotation.startPoint = CGPoint(x: 20, y: 20)
+        annotation.endPoint = CGPoint(x: 180, y: 180)
+        annotation.startLineStyle = .circle
+        annotation.endLineStyle = .closedArrow
+        annotation.interiorColor = .red
+        page.addAnnotation(annotation)
+        let shape = try XCTUnwrap(PDFShape(annotation: annotation))
+        try PDFPageManager.apply(.replaceShape(PDFAnnotationReference(annotation: annotation, pageIndex: 0),
+                                               with: shape.moved(by: CGVector(dx: 100, dy: 0))), to: document)
+        let moved = try XCTUnwrap(try reread(document).page(at: 0)?.annotations.first { candidate in PDFShape.isShape(candidate) })
+        XCTAssertEqual(moved.startLineStyle, .circle)
+        XCTAssertEqual(moved.endLineStyle, .closedArrow)
+        XCTAssertNotNil(moved.interiorColor, "The heads stay filled.")
+        XCTAssertEqual(try XCTUnwrap(PDFShape(annotation: moved)).start.x, 120, accuracy: 0.01)
+    }
+
     func testReplacingAShapeKeepsItsAuthorAndRemovingItLeavesThePageEmpty() throws {
         let document = try blankDocument()
         let shape = PDFShape(name: "box", kind: .rectangle, start: CGPoint(x: 10, y: 10), end: CGPoint(x: 60, y: 40), borderColor: .black, lineWidth: 1)

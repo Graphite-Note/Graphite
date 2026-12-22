@@ -115,6 +115,29 @@ final class BlockHandleEditingTests: XCTestCase {
                        "An item moves with its nested items.")
     }
 
+    /// The blank line after a list belongs to the text below it: without it that text went on with the list's last item.
+    func testAListsLastItemLeavesTheBlankLineAfterTheList() throws {
+        let note = "Intro\n\n- a\n- b\n- c\n\nAfter\n"
+        let last = try block(at: "- c", in: note), first = try block(at: "- a", in: note)
+        XCTAssertEqual(try applying(BlockHandleEditing.deleting(last, in: note as NSString), to: note), "Intro\n\n- a\n- b\n\nAfter\n")
+        XCTAssertEqual(try applying(BlockHandleEditing.deleting(first, in: note as NSString), to: note), "Intro\n\n- b\n- c\n\nAfter\n")
+        XCTAssertEqual(try applying(BlockHandleEditing.moving(last, to: first.range.location, in: note as NSString), to: note),
+                       "Intro\n\n- c\n- a\n- b\n\nAfter\n")
+        XCTAssertEqual(try applying(BlockHandleEditing.duplicating(last, in: note as NSString), to: note), "Intro\n\n- a\n- b\n- c\n- c\n\nAfter\n")
+        XCTAssertNil(BlockHandleEditing.moving(last, to: (note as NSString).range(of: "After").location, in: note as NSString), "Just after itself.")
+    }
+
+    func testABlockMovedBesideAnotherKindIsSetApartFromIt() throws {
+        let note = "Intro\n\n- a\n- b\n\nAfter\n"
+        let item = try block(at: "- a", in: note), paragraph = try block(at: "After", in: note)
+        XCTAssertEqual(try applying(BlockHandleEditing.moving(item, to: 0, in: note as NSString), to: note), "- a\n\nIntro\n\n- b\n\nAfter\n")
+        XCTAssertEqual(try applying(BlockHandleEditing.moving(item, to: (note as NSString).length, in: note as NSString), to: note), "Intro\n\n- b\n\nAfter\n\n- a\n")
+        let intoList = try XCTUnwrap(BlockHandleEditing.moving(paragraph, to: (note as NSString).range(of: "- b").location, in: note as NSString))
+        let moved = try applying(intoList, to: note)
+        XCTAssertEqual(moved, "Intro\n\n- a\n\nAfter\n\n- b\n")
+        XCTAssertTrue((moved as NSString).substring(from: intoList.selectionAfter.location).hasPrefix("After"), "The cursor goes to the moved block.")
+    }
+
     func testAHeadingMovesWithItsSection() throws {
         let note = "# One\n\nText one.\n\n# Two\n\nText two.\n"
         let one = try block(at: "# One", in: note)

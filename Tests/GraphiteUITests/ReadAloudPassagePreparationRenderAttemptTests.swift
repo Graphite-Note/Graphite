@@ -159,6 +159,23 @@ final class ReadAloudPassagePreparationRenderAttemptTests: XCTestCase {
         XCTAssertTrue(preparation.systemVoiceTexts.isEmpty)
     }
 
+    /// HUNT-653: after Delete Prepared Audio the rest of the note being read went to the system voice.
+    func testAPassageWhoseAudioWasDeletedIsRenderedAgain() async throws {
+        let renderer = RecordingPassageRenderer()
+        let (preparation, cache) = makePreparation(renderer: renderer, acceptedAttempt: 1)
+        let voice = makeVoice(identifier: "chosen", revisions: ["r1"])
+        preparation.prepare([ReadAloudPassagePreparation.Item(voiceText: voiceText, passageText: passageText, writtenText: passageText)],
+                            from: 0, voice: voice, language: "en")
+        let prepared = await preparation.waitForPassage(voiceText, voice: voice)
+        XCTAssertNotNil(prepared)
+
+        await cache.removeAll()
+        let preparedAgain = await preparation.waitForPassage(voiceText, voice: voice)
+
+        XCTAssertNotNil(preparedAgain, "Deleted audio is no reason to read with the system voice.")
+        XCTAssertEqual(renderer.calls.count, 2)
+    }
+
     func testWithoutAFallbackVoiceTwoRejectionsLeaveThePassageToTheSystemVoice() async throws {
         let renderer = RecordingPassageRenderer()
         let (preparation, cache) = makePreparation(renderer: renderer, acceptedAttempt: 3)

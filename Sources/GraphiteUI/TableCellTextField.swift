@@ -44,6 +44,24 @@ struct TableCellTextField {
         #endif
     }
 
+    /// Ends an input method's composition in the cell being edited, its text kept as it shows, before the
+    /// table's editor goes to another cell: the field is the same one there, and kept the composed text and
+    /// the cell's other text, which then went into the cell the editor had moved to.
+    @MainActor static func finishComposition() {
+        guard let focusedField else { return }
+        #if canImport(UIKit)
+        guard focusedField.markedTextRange != nil else { return }
+        focusedField.unmarkText()
+        // UIKit does not report text that only stops being marked as a change.
+        focusedField.delegate?.textViewDidChange?(focusedField)
+        #else
+        guard let fieldEditor = focusedField.currentEditor() as? NSTextView, fieldEditor.hasMarkedText() else { return }
+        // AppKit reports it as a change of the field, which takes it into the draft.
+        fieldEditor.unmarkText()
+        fieldEditor.inputContext?.discardMarkedText()
+        #endif
+    }
+
     @Binding var text: String
     let font: PlatformFont
     /// Takes the keyboard, and places the caret, each time this changes.
@@ -392,6 +410,12 @@ extension TableCellTextField: NSViewRepresentable {
 
         func controlTextDidEndEditing(_ notification: Notification) {
             if TableCellTextField.focusedField === notification.object as AnyObject { TableCellTextField.focusedField = nil }
+            // Text still being composed becomes the field's, but AppKit reports that only once the editing has ended
+            // and the table's editor is closed: it is taken in here, or it would be lost.
+            if (notification.userInfo?["NSFieldEditor"] as? NSTextView)?.hasMarkedText() == true, !field.actions.hasCellSelection(),
+               let textField = notification.object as? NSTextField, field.text != textField.stringValue {
+                field.text = textField.stringValue
+            }
             field.focusDidChange(false)
         }
     }
@@ -481,7 +505,7 @@ final class TableCellMacTextField: NSTextField {
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard currentEditor() != nil, let characters = event.charactersIgnoringModifiers?.lowercased() else { return super.performKeyEquivalent(with: event) }
-        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let modifiers = event.heldModifierKeys
         switch (characters, modifiers) {
         case ("z", [.command]): if handleKey?(.undo) == true { return true }
         case ("z", [.command, .shift]): if handleKey?(.redo) == true { return true }

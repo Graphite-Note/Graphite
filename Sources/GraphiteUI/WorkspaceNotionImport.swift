@@ -89,7 +89,8 @@ extension WorkspaceModel {
         }
         let pause = NotionImportPause()
         let run = NotionImportRun(store: store, pause: pause, filesDidChange: { [weak self] paths in
-            self?.refreshIndex(for: paths)
+            // An update replaces notes that may be open.
+            self?.filesSavedOutsideEditors(paths)
             await self?.refreshDirectory()
         }, importDate: WallClock.currentDate(), calendar: BaseDateFormatting.displayCalendar)
         let client = NotionAPIClient(transport: transport ?? NotionURLSessionTransport(token: token), clock: NotionContinuousClock())

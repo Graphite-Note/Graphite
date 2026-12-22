@@ -47,7 +47,7 @@ public enum MarkdownHeadingSyntax {
     /// blocks (`NotePreviewDocument`), folding (`NoteFolding`) and Live Preview's rules
     /// (`LivePreviewBlockScanner`) read it here; the first and folding look at the next
     /// line's `setextUnderlineLevel` first, so most lines skip the paragraph test.
-    static func setextHeadingLevel(ofLine line: String, nextLine: String?) -> Int? {
+    public static func setextHeadingLevel(ofLine line: String, nextLine: String?) -> Int? {
         guard let nextLine, let level = setextUnderlineLevel(nextLine), isParagraphText(line) else { return nil }
         return level
     }

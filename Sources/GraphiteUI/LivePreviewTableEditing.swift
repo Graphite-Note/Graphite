@@ -218,6 +218,7 @@ final class LivePreviewTableEditor {
     }
 
     func startEditing(_ cell: TableCellPosition, text: String, caret: TableCellCaret = .end) {
+        finishComposition()
         // The text and the place were worked out from the cells as they were before the draft.
         guard !draftMovesOtherCells else { return commitDraft() }
         commitDraft()
@@ -243,9 +244,15 @@ final class LivePreviewTableEditor {
         endEditing()
     }
 
+    /// Text an input method is still composing in the edited cell becomes part of its draft.
+    func finishComposition() {
+        if editingCell != nil { TableCellTextField.finishComposition() }
+    }
+
     /// Writes the draft into the note and closes the editor.
     func endEditing() {
         guard editingCell != nil else { return }
+        finishComposition()
         commitDraft()
         editingCell = nil
         editedCellHeight = nil
@@ -315,6 +322,7 @@ final class LivePreviewTableEditor {
             deleteSelectedCells()
         case .undo, .redo:
             guard let sourceEditing else { return false }
+            finishComposition()
             commitDraft()
             sourceEditing.undoInNote(key == .redo)
         }
@@ -433,6 +441,7 @@ final class LivePreviewTableEditor {
     /// The editor opens before the edit, so the view is kept across the edit's new key. Without
     /// a next cell the editor closes.
     func changeTable(_ transform: @escaping (String) -> String?, editing nextCell: TableCellPosition? = nil) {
+        finishComposition()
         guard !draftMovesOtherCells else { return commitDraft() }
         commitDraft()
         clearSelection()

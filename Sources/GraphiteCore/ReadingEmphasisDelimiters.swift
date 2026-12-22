@@ -90,11 +90,11 @@ enum ReadingEmphasisDelimiters {
         return runs
     }
 
-    private enum Kind { case whitespace, punctuation, other }
+    enum Kind { case whitespace, punctuation, other }
 
     /// What CommonMark takes the character at `location` for; the line's ends are whitespace. A reading-view marker
     /// framed for the parser is punctuation (`ReadingMarkerPunctuation`).
-    private static func kind(of source: NSString, at location: Int) -> Kind {
+    static func kind(of source: NSString, at location: Int) -> Kind {
         guard location >= 0, location < source.length else { return .whitespace }
         // Half of a pair of surrogates, an emoji or a rarer character, is not punctuation to the parser.
         guard let scalar = Unicode.Scalar(source.character(at: location)) else { return .other }

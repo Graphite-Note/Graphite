@@ -229,7 +229,7 @@ struct CompletionProvider {
             let range = NSRange(location: start, length: NSMaxRange(query.replacementRange) - start)
             return MarkdownTextEdit(range: range, replacement: link, selectionAfter: NSRange(location: start + link.utf16.count, length: 0))
         }
-        let replacement = choice.wikilinkTarget + (alias.map { alias in "|" + alias } ?? "") + "]]"
+        let replacement = choice.wikilinkTarget + (alias.map { alias in (query.escapesAliasBar ? "\\|" : "|") + alias } ?? "") + "]]"
         return MarkdownTextEdit(range: query.replacementRange, replacement: replacement,
                                 selectionAfter: NSRange(location: query.replacementRange.location + replacement.utf16.count, length: 0))
     }
@@ -301,6 +301,8 @@ struct CompletionProvider {
         if notePart.isEmpty { return (session.path, session.text) }
         guard let path = await workspace.resolveLink(notePart, from: session.path), DocumentKind(path: path) == .markdown else { return nil }
         if path == session.path { return (path, session.text) }
+        // Open in another tab: its text as it is now, which may not be in the file yet.
+        if let openSession = workspace.openMarkdownSession(at: path) { return (path, openSession.text) }
         guard let snapshot = try? await workspace.store?.read(path, maximumBytes: MarkdownSession.maximumEditableBytes),
               let decoded = NoteTextEncoding.decode(snapshot.data) else { return nil }
         return (path, decoded.text)
@@ -405,8 +407,15 @@ struct CompletionProvider {
 }
 
 extension WorkspaceModel {
-    /// Writes a new `^id` into another note, only if it is unchanged since it was read.
+    /// Writes a new `^id` into another note, only if it is unchanged since it was read: through its editor when it is
+    /// open, whose next save would otherwise find the file changed.
     func addBlockIdentifier(_ edit: MarkdownTextEdit, to path: VaultPath, expectingText text: String) async throws {
+        if let session = openMarkdownSession(at: path) {
+            guard session.text == text else { throw GraphiteError.conflict }
+            session.apply(edit)
+            if !session.isEditorAttached { try await session.save() }
+            return
+        }
         guard let store else { throw GraphiteError.unavailable("Open a vault first.") }
         let snapshot = try await store.read(path, maximumBytes: MarkdownSession.maximumEditableBytes)
         guard let decoded = NoteTextEncoding.decode(snapshot.data), decoded.text == text else { throw GraphiteError.conflict }

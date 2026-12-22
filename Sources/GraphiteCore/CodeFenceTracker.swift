@@ -88,6 +88,10 @@ public struct CodeFenceTracker {
             return .fenceCandidate(line, containerColumn: 0)
         }
         let containerColumn = listItems.containerColumn(of: line)
+        if line.mayOpenFenceAfterMarker, let contentColumn = line.listItemContentColumn,
+           line.indentation <= containerColumn + MarkdownFenceSyntax.maximumIndentation {
+            return .fenceCandidate(line, containerColumn: contentColumn)
+        }
         guard line.fenceCharacter != nil, line.indentation <= containerColumn + MarkdownFenceSyntax.maximumIndentation else {
             listItems.openListItem(of: line)
             return .answered(isCode: false)
@@ -100,10 +104,10 @@ public struct CodeFenceTracker {
             if MarkdownFenceSyntax.closes(openFence, trimmedLine) { self.openFence = nil }
             return true
         }
-        guard let (fence, _) = MarkdownFenceSyntax.opening(trimmedLine) else {
-            listItems.openListItem(of: line)
-            return false
-        }
+        // A list item whose first line opens the fence holds the lines after it too.
+        listItems.openListItem(of: line)
+        let opening = MarkdownFenceSyntax.opening(trimmedLine) ?? MarkdownFenceSyntax.openingAfterListMarker(trimmedLine, startingWith: line)
+        guard let (fence, _) = opening else { return false }
         openFence = fence
         openFenceIndentationLimit = containerColumn + MarkdownFenceSyntax.maximumIndentation
         return true

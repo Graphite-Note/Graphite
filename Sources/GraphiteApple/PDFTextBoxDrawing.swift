@@ -24,7 +24,7 @@ extension PDFTextBoxLayout {
         let font: CTFont
         let attributes: PDFTextAttributes
         let lineOrigin: CGPoint
-        /// The run's typographic rectangle, from its descent to its ascent.
+        /// The run's typographic rectangle, from its descent to its ascent, without the space a line break takes.
         let rectangle: CGRect
     }
 
@@ -64,7 +64,10 @@ extension PDFTextBoxLayout {
     func placedRuns() -> [PlacedRun] {
         let boxRuns = boxRunRanges()
         var placed: [PlacedRun] = []
-        for (line, lineOrigin) in zip(lines, lineOrigins) {
+        for (lineIndex, line) in lines.enumerated() {
+            let lineOrigin = lineOrigins[lineIndex]
+            // Core Text leaves the space a line wrapped at past the line's end, outside a full line's box.
+            let endOfWords = lineIndex < lines.count - 1 ? endOfWords(ofLineAt: CTLineGetStringRange(line)) : nil
             for run in (CTLineGetGlyphRuns(line) as? [CTRun]) ?? [] {
                 let stringRange = CTRunGetStringRange(run)
                 guard let attributes = boxRuns.last(where: { range in range.start <= stringRange.location })?.attributes else { continue }
@@ -72,12 +75,31 @@ extension PDFTextBoxLayout {
                 let width = CGFloat(CTRunGetTypographicBounds(run, CFRange(location: 0, length: 0), &ascent, &descent, nil))
                 var firstPosition = CGPoint.zero
                 if CTRunGetGlyphCount(run) > 0 { CTRunGetPositions(run, CFRange(location: 0, length: 1), &firstPosition) }
-                let rectangle = CGRect(x: lineOrigin.x + firstPosition.x, y: lineOrigin.y - descent, width: width, height: ascent + descent)
+                var leftEdge = lineOrigin.x + firstPosition.x
+                var rightEdge = leftEdge + width
+                if let endOfWords, stringRange.location + stringRange.length > endOfWords {
+                    let edgeOfWords = lineOrigin.x + CTLineGetOffsetForStringIndex(line, endOfWords, nil)
+                    if stringRange.location >= endOfWords {
+                        rightEdge = leftEdge
+                    } else if CTRunGetStatus(run).contains(.rightToLeft) {
+                        leftEdge = min(max(leftEdge, edgeOfWords), rightEdge)
+                    } else {
+                        rightEdge = max(min(rightEdge, edgeOfWords), leftEdge)
+                    }
+                }
+                let rectangle = CGRect(x: leftEdge, y: lineOrigin.y - descent, width: rightEdge - leftEdge, height: ascent + descent)
                 placed.append(PlacedRun(run: run, font: Self.font(of: run) ?? PDFTextBoxFonts.font(for: attributes), attributes: attributes,
                                         lineOrigin: lineOrigin, rectangle: rectangle))
             }
         }
         return placed
+    }
+
+    /// Where a line's words end in the box's text, before the spaces and the line break that end the line, in UTF-16 units.
+    private func endOfWords(ofLineAt lineRange: CFRange) -> Int {
+        let lastCharacter = (box.plainText as NSString).rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.inverted, options: .backwards,
+                                                                         range: NSRange(location: lineRange.location, length: lineRange.length))
+        return lastCharacter.location == NSNotFound ? lineRange.location : lastCharacter.location + lastCharacter.length
     }
 
     /// Where each of the box's runs starts in its text, in UTF-16 units, as Core Text counts.

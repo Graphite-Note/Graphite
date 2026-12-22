@@ -224,6 +224,8 @@ struct BaseMapView: View {
                     BaseMapPin(place: place, isSelected: place.contains(selectedPath), accent: accent)
                         .onTapGesture { if !place.contains(selectedPath) { selectedPath = place.first.row.path } }
                         .accessibilityAddTraits(.isButton)
+                        // A tap gesture is no accessibility action: VoiceOver's press on the Mac did nothing.
+                        .accessibilityAction { if !place.contains(selectedPath) { selectedPath = place.first.row.path } }
                 }
                 .annotationTitles(.hidden)
             }

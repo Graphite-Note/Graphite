@@ -1,4 +1,5 @@
 import XCTest
+import AVFoundation
 import GraphiteCore
 @testable import GraphiteApple
 @testable import GraphiteUI
@@ -80,10 +81,41 @@ final class OneActivityAcrossWindowsTests: XCTestCase {
         try XCTUnwrap(firstWindow.readAloud).readMarkdown("A note to read.", path: try VaultPath("Note.md"))
 
         firstWindow.windowDidClose()
+        XCTAssertFalse(try XCTUnwrap(firstWindow.readAloud).isReading, "No control is left to stop a closed window's reading.")
         let secondReader = try XCTUnwrap(secondWindow.readAloud)
         secondReader.readMarkdown("A note to read.", path: try VaultPath("Note.md"))
 
         XCTAssertTrue(secondReader.isReading)
         XCTAssertEqual(processServices.openWindows.all.count, 1)
+    }
+
+    /// Half a second of a quiet tone, written to a file and never played.
+    private func makeRecordedTone(in folder: URL) throws -> URL {
+        let location = folder.appendingPathComponent("recording.m4a")
+        let file = try AVAudioFile(forWriting: location, settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1])
+        let frameCount = AVAudioFrameCount(22_050)
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: frameCount))
+        buffer.frameLength = frameCount
+        let samples = try XCTUnwrap(buffer.floatChannelData?[0])
+        for frame in 0..<Int(frameCount) { samples[frame] = sin(Float(frame) * 0.06) * 0.2 }
+        try file.write(from: buffer)
+        file.close()
+        return location
+    }
+
+    func testAWindowClosedDuringARecordingSavesItIntoTheVault() async throws {
+        let vault = try makeVault(named: "RecordingVault")
+        let window = try await makeWindow(on: vault)
+        let recordedTone = try makeRecordedTone(in: try TemporaryVault.make(prefix: "Recording", for: self).root)
+        let destination = vault.appendingPathComponent("Lecture.m4a")
+        window.recording.finalizationTimeout = .zero
+        window.recording.adoptRecording(at: recordedTone, destination: destination, state: .recording)
+
+        _ = await window.saveBeforeWindowCloses()
+        window.windowDidClose()
+
+        XCTAssertEqual(window.recording.state, .idle)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: destination.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: recordedTone.path), "It no longer waits to be offered as unfinished.")
     }
 }

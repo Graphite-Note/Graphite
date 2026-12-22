@@ -108,6 +108,67 @@ final class WorkspaceDeepLinkVaultNamesTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Untitled.md").path))
     }
 
+    // MARK: A vault open in another window
+
+    /// Two windows of one process, each on a vault of its own with a `Note.md`; `broughtForward` counts how often the second came to the front.
+    private func makeTwoWindows() async throws -> (first: WorkspaceModel, second: WorkspaceModel, secondVault: URL, broughtForward: () -> Int) {
+        let processServices = device.makeServices()
+        let first = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        let second = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        let secondVault = try makeVault(named: "Second", in: "Two", files: ["Note.md": "Second's own.", "Other.md": "Another."])
+        try await first.openFolderAsVault(try makeVault(named: "First", in: "One", files: ["Note.md": "First's own."]))
+        try await second.openFolderAsVault(secondVault)
+        var count = 0
+        second.openWindow.bringToFront = { count += 1 }
+        return (first, second, secondVault, { count })
+    }
+
+    /// HUNT-538: the link replaced the vault of the window it arrived in.
+    func testALinkToAVaultOpenInAnotherWindowGoesToThatWindow() async throws {
+        let (first, second, secondVault, broughtForward) = try await makeTwoWindows()
+        let firstIdentifier = first.currentVaultIdentifier
+
+        await first.handle(try XCTUnwrap(URL(string: "graphite://open?vault=Second&file=Other")))
+
+        XCTAssertEqual(first.currentVaultIdentifier, firstIdentifier, "The window keeps its vault.")
+        XCTAssertEqual(second.selection?.rawValue, "Other.md")
+        XCTAssertEqual(broughtForward(), 1)
+
+        var linkWithPath = URLComponents()
+        linkWithPath.scheme = "graphite"
+        linkWithPath.host = "open"
+        linkWithPath.queryItems = [URLQueryItem(name: "path", value: secondVault.appendingPathComponent("Note.md").path)]
+        await first.handle(try XCTUnwrap(linkWithPath.url))
+
+        XCTAssertEqual(first.currentVaultIdentifier, firstIdentifier)
+        XCTAssertEqual(second.selection?.rawValue, "Note.md")
+        XCTAssertEqual(broughtForward(), 2)
+    }
+
+    /// HUNT-538: the file was copied into the vault of the window it arrived in.
+    func testAFileOpenedFromTheFinderIsShownInTheWindowWithItsVault() async throws {
+        let (first, second, secondVault, broughtForward) = try await makeTwoWindows()
+
+        await first.handle(secondVault.appendingPathComponent("Other.md"))
+
+        XCTAssertEqual(second.selection?.rawValue, "Other.md")
+        XCTAssertEqual(broughtForward(), 1)
+        let firstRoot = try XCTUnwrap(first.folderAccess?.root)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: firstRoot.appendingPathComponent("Other.md").path), "Nothing is copied.")
+    }
+
+    func testALinkIsFollowedWhereItArrivedWhenItsVaultIsOpenThereToo() async throws {
+        let (first, second, secondVault, broughtForward) = try await makeTwoWindows()
+        try await first.openFolderAsVault(secondVault)
+        let shownInSecond = second.selection
+
+        await first.handle(try XCTUnwrap(URL(string: "graphite://open?vault=Second&file=Other")))
+
+        XCTAssertEqual(first.selection?.rawValue, "Other.md")
+        XCTAssertEqual(second.selection, shownInSecond)
+        XCTAssertEqual(broughtForward(), 0)
+    }
+
     // MARK: A link whose vault switch was skipped
 
     /// Three vaults known to Graphite, `Third` open, each with its own `Note.md`.

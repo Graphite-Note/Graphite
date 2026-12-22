@@ -132,11 +132,9 @@ final class CalendarCopyController {
         let calendarIdentifier = try await store.calendar(knownIdentifier: defaults.string(forKey: Self.calendarIdentifierKey),
                                                           title: CalendarCopyEvents.calendarTitle)
         defaults.set(calendarIdentifier, forKey: Self.calendarIdentifierKey)
-        let existing = try await store.events(inCalendar: calendarIdentifier, during: window)
         try Task.checkCancellation()
-        let plan = CalendarCopyPlan.plan(copying: events, over: existing, ownedLinkPrefix: CalendarCopyEvents.ownedLinkPrefix(vaultName: source.vaultName))
-        guard !plan.isEmpty else { return CalendarCopyReport() }
-        return try await store.apply(plan, inCalendar: calendarIdentifier)
+        return try await store.copy(events, ownedLinkPrefix: CalendarCopyEvents.ownedLinkPrefix(vaultName: source.vaultName),
+                                    inCalendar: calendarIdentifier, during: window)
     }
 
     /// The entries of the chosen view, run as the base runs it on screen, and their titles.

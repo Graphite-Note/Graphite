@@ -31,6 +31,10 @@ struct MapPlaceCardPager<Page: View>: View {
     private static var turningDistance: CGFloat { 50 }
     private static var flingDistance: CGFloat { 140 }
 
+    /// The page shown, always one the place has: the card is drawn for another place with fewer notes before its owner
+    /// goes back to the first page, and the pages ask their notes by number.
+    private var shownPageNumber: Int { min(max(pageNumber, 0), max(count - 1, 0)) }
+
     var body: some View {
         if count <= 1 {
             page(0)
@@ -40,8 +44,8 @@ struct MapPlaceCardPager<Page: View>: View {
                 // One page at a time, not a paging scroll view: a horizontal scroll view takes all the height offered
                 // over the map, and the material's secondary text inside it drew invisibly.
                 ZStack(alignment: .topLeading) {
-                    page(pageNumber)
-                        .id(pageNumber)
+                    page(shownPageNumber)
+                        .id(shownPageNumber)
                         .transition(.asymmetric(insertion: .move(edge: turnDirection > 0 ? .trailing : .leading).combined(with: .opacity),
                                                 removal: .move(edge: turnDirection > 0 ? .leading : .trailing).combined(with: .opacity)))
                         .offset(x: dragOffset)
@@ -67,7 +71,7 @@ struct MapPlaceCardPager<Page: View>: View {
         DragGesture(minimumDistance: 12)
             .onChanged { drag in
                 guard abs(drag.translation.width) > abs(drag.translation.height) else { return }
-                let hasPageThatWay = drag.translation.width < 0 ? pageNumber < count - 1 : pageNumber > 0
+                let hasPageThatWay = drag.translation.width < 0 ? shownPageNumber < count - 1 : shownPageNumber > 0
                 dragOffset = hasPageThatWay ? drag.translation.width : drag.translation.width / 3
             }
             .onEnded { drag in
@@ -85,17 +89,17 @@ struct MapPlaceCardPager<Page: View>: View {
     private var pageControls: some View {
         HStack(spacing: 10) {
             Image(systemName: "mappin.and.ellipse").foregroundStyle(.secondary).accessibilityHidden(true)
-            Text(Self.positionText(pageNumber: pageNumber, count: count))
+            Text(Self.positionText(pageNumber: shownPageNumber, count: count))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
             Spacer(minLength: 0)
             Button("Previous Note", systemImage: "chevron.left") { turn(by: -1) }
                 .help("Previous Note")
-                .disabled(pageNumber == 0)
+                .disabled(shownPageNumber == 0)
             Button("Next Note", systemImage: "chevron.right") { turn(by: 1) }
                 .help("Next Note")
-                .disabled(pageNumber >= count - 1)
+                .disabled(shownPageNumber >= count - 1)
             if let close {
                 Button("Close", systemImage: "xmark.circle.fill", action: close)
                     .help("Close")
@@ -109,9 +113,9 @@ struct MapPlaceCardPager<Page: View>: View {
     }
 
     private func turn(by step: Int) {
-        let newNumber = min(max(pageNumber + step, 0), count - 1)
-        guard newNumber != pageNumber else { return }
-        turnDirection = newNumber > pageNumber ? 1 : -1
+        let newNumber = min(max(shownPageNumber + step, 0), count - 1)
+        guard newNumber != shownPageNumber else { return }
+        turnDirection = newNumber > shownPageNumber ? 1 : -1
         withAnimation(GraphiteMotion.animation(for: .control)) { pageNumber = newNumber }
     }
 
@@ -167,13 +171,15 @@ struct NotesMapPlaceCard: View {
 /// was opened on.
 struct NotesMapPlaceCardOverlay: ViewModifier {
     @Binding var paths: [VaultPath]?
+    /// Whether the new-note card has the map's bottom; the place's card is then at the top rather than over it.
+    var isBottomTaken = false
     let padding: CGFloat
     let closingWhenChanged: [AnyHashable]
     let open: (VaultPath) -> Void
 
     func body(content: Content) -> some View {
         content
-            .overlay(alignment: .bottom) {
+            .overlay(alignment: isBottomTaken ? .top : .bottom) {
                 if let shownPaths = paths {
                     NotesMapPlaceCard(paths: shownPaths, title: { path in path.stem }, open: open, close: { paths = nil })
                         .padding(padding)

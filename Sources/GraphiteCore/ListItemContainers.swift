@@ -38,19 +38,23 @@ struct ListItemContainers {
         let fenceCharacter: UInt8?
         /// Where the content of the list item the line starts begins, or nil when it starts none.
         let listItemContentColumn: Int?
+        /// The content of the list item the line starts begins with a backtick or tilde, which may open a fence there:
+        /// ```` - ```js ````.
+        let mayOpenFenceAfterMarker: Bool
 
         private static let space = UInt8(ascii: " "), tab = UInt8(ascii: "\t")
         private static let backtick = UInt8(ascii: "`"), tilde = UInt8(ascii: "~")
 
         /// A line starting with a visible ASCII character that starts neither a fence nor a
         /// list marker, as most lines of prose do.
-        static let plainText = LineStart(indentation: 0, isBlank: false, fenceCharacter: nil, listItemContentColumn: nil)
+        static let plainText = LineStart(indentation: 0, isBlank: false, fenceCharacter: nil, listItemContentColumn: nil, mayOpenFenceAfterMarker: false)
 
-        private init(indentation: Int, isBlank: Bool, fenceCharacter: UInt8?, listItemContentColumn: Int?) {
+        private init(indentation: Int, isBlank: Bool, fenceCharacter: UInt8?, listItemContentColumn: Int?, mayOpenFenceAfterMarker: Bool) {
             self.indentation = indentation
             self.isBlank = isBlank
             self.fenceCharacter = fenceCharacter
             self.listItemContentColumn = listItemContentColumn
+            self.mayOpenFenceAfterMarker = mayOpenFenceAfterMarker
         }
 
         /// The start of `line`, read in place when the string stores contiguous UTF-8 (native
@@ -89,7 +93,9 @@ struct ListItemContainers {
                 let visibleByte = bytes[visibleStart]
                 fenceCharacter = visibleByte == Self.backtick || visibleByte == Self.tilde ? visibleByte : nil
             }
-            listItemContentColumn = Self.listItemContentColumn(of: bytes, contentStart: contentStart, indentation: indentation)
+            let listItem = Self.listItemContent(of: bytes, contentStart: contentStart, indentation: indentation)
+            listItemContentColumn = listItem?.column
+            mayOpenFenceAfterMarker = listItem?.startsWithFenceCharacter ?? false
         }
 
         /// Whether a line starting with `byte` is `plainText`: a visible ASCII character other
@@ -106,8 +112,9 @@ struct ListItemContainers {
 
         /// The column where a list item's content starts, when the line starts one at
         /// `contentStart`, after its indentation: after the marker (`-`, `*`, `+`, `1.` or
-        /// `1)`) and one to four spaces.
-        private static func listItemContentColumn(of bytes: UnsafeBufferPointer<UInt8>, contentStart: Int, indentation: Int) -> Int? {
+        /// `1)`) and one to four spaces; and whether that content starts with a backtick or tilde.
+        private static func listItemContent(of bytes: UnsafeBufferPointer<UInt8>, contentStart: Int,
+                                            indentation: Int) -> (column: Int, startsWithFenceCharacter: Bool)? {
             guard contentStart < bytes.count else { return nil }
             let firstByte = bytes[contentStart]
             var markerEnd = contentStart + 1
@@ -124,7 +131,9 @@ struct ListItemContainers {
             guard spaces > 0 || endsLine(UnsafeBufferPointer(rebasing: bytes[markerEnd...])) else { return nil }
             // Five or more spaces start indented code in the item, whose content then starts
             // one space after the marker.
-            return indentation + (markerEnd - contentStart) + ((1...4).contains(spaces) ? spaces : 1)
+            let isIndentedCode = !(1...4).contains(spaces)
+            let startsWithFenceCharacter = !isIndentedCode && spacesEnd < bytes.count && (bytes[spacesEnd] == backtick || bytes[spacesEnd] == tilde)
+            return (indentation + (markerEnd - contentStart) + (isIndentedCode ? 1 : spaces), startsWithFenceCharacter)
         }
 
         /// Whether `bytes` hold only line breaks, as a marker alone on its line is followed by.
@@ -158,8 +167,8 @@ struct ListItemContainers {
     }
 
     /// The fence `line` opens, its info text and the content column of its container, or
-    /// nil; a line that opens no fence and starts a list item opens that item. Call once
-    /// per line outside fenced code, in order.
+    /// nil; a line that starts a list item opens that item, whose first line may open the fence
+    /// (```` - ```js ````). Call once per line outside fenced code, in order.
     mutating func fenceOpening(of line: some StringProtocol) -> (fence: String, info: String, containerColumn: Int)? {
         let lineStart = LineStart(of: line)
         let containerColumn = containerColumn(of: lineStart)
@@ -168,6 +177,10 @@ struct ListItemContainers {
             return (fence, info, containerColumn)
         }
         openListItem(of: lineStart)
+        if let contentColumn = lineStart.listItemContentColumn, lineStart.indentation <= containerColumn + MarkdownFenceSyntax.maximumIndentation,
+           let (fence, info) = MarkdownFenceSyntax.openingAfterListMarker(line, startingWith: lineStart) {
+            return (fence, info, contentColumn)
+        }
         return nil
     }
 

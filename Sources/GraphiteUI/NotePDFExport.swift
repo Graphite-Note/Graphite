@@ -128,11 +128,17 @@ final class NotePDFExport {
                 case nil: break
                 }
             } catch is CancellationError {
-                self?.phase = .choosing
+                self?.returnToChoosing()
             } catch {
                 self?.phase = .failed(message: Self.message(for: error))
             }
         }
+    }
+
+    /// Shows the options again, with the preview made again if the export stopped it before its pages were drawn.
+    private func returnToChoosing() {
+        phase = .choosing
+        if isPreparingPreview { startPreview() }
     }
 
     /// Stops the export; nothing was written, so nothing is left behind.
@@ -151,16 +157,17 @@ final class NotePDFExport {
             phase = .choosing
         case nil:
             // Cancelled: the finished PDF is kept for the next Export.
-            phase = .choosing
+            returnToChoosing()
         }
     }
 
     func dismissFailure() {
-        phase = .choosing
+        returnToChoosing()
     }
 
     /// Ends the preview and the export, as when the sheet closes.
     func stopAllWork() {
+        isPreparingPreview = false
         previewTask?.cancel()
         exportTask?.cancel()
     }

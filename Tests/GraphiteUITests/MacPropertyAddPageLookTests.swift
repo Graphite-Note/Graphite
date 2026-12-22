@@ -63,6 +63,77 @@ final class MacPropertyAddPageLookTests: XCTestCase {
         return hosting
     }
 
+    /// The panel of a note with one property, `course: EE`, "EE-202" typed over its value and its field not left.
+    private func typeInAProperty(of blockViews: RenderedBlockViewsOfNote, recorder: Recorder) async throws -> NSWindow {
+        let window = try await showPropertyPanel(of: blockViews, recorder: recorder)
+        let valueField = try XCTUnwrap(editableValueField(in: try XCTUnwrap(window.contentView)))
+        XCTAssertTrue(window.makeFirstResponder(valueField))
+        try await waitUntil("The row hears that its field has the keyboard") { !blockViews.openFieldCommits.isEmpty }
+        let editor = try XCTUnwrap(valueField.currentEditor() as? NSTextView)
+        editor.insertText("EE-202", replacementRange: NSRange(location: 0, length: 2))
+        return window
+    }
+
+    private func editableValueField(in view: NSView) -> NSTextField? {
+        descendants(of: view).compactMap { descendant in descendant as? NSTextField }.first { field in field.isEditable && field.stringValue == "EE" }
+    }
+
+    /// The panel of a note with one property, `course: EE`, once its value's field shows.
+    private func showPropertyPanel(of blockViews: RenderedBlockViewsOfNote, recorder: Recorder) async throws -> NSWindow {
+        let panel = PropertiesPanel(properties: [NoteProperty(key: "course", value: .text("EE"))],
+                                    update: { written in recorder.writtenProperties.append(written) })
+            .environment(\.noteBlockViews, blockViews)
+            .frame(width: 560, height: 260, alignment: .topLeading)
+        let hosting = NSHostingView(rootView: panel)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: 260), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = hosting
+        window.showInvisibly()
+        windows.append(window)
+        hosting.layoutSubtreeIfNeeded()
+        try await waitUntil("The value's field shows") { editableValueField(in: hosting) != nil }
+        return window
+    }
+
+    /// ⌘E, another file in the tab and ⌘W take the panel away without leaving the field.
+    func testAValueBeingTypedIsWrittenWhenThePanelGoes() async throws {
+        let recorder = Recorder()
+        let blockViews = RenderedBlockViewsOfNote()
+        let window = try await typeInAProperty(of: blockViews, recorder: recorder)
+        XCTAssertEqual(recorder.writtenProperties, [], "Not while it is typed.")
+        window.contentView = NSView()
+        try await waitUntil("The value is written") { !recorder.writtenProperties.isEmpty }
+        XCTAssertEqual(recorder.writtenProperties.last, [NoteProperty(key: "course", value: .text("EE-202"))])
+        XCTAssertTrue(blockViews.openFieldCommits.isEmpty, "Nothing is left to write.")
+    }
+
+    /// A tab's save before it closes, or before Graphite quits, takes the value in with its field still open.
+    func testATabsSaveWritesTheValueBeingTyped() async throws {
+        let recorder = Recorder()
+        let blockViews = RenderedBlockViewsOfNote()
+        _ = try await typeInAProperty(of: blockViews, recorder: recorder)
+        blockViews.commitOpenFields()
+        XCTAssertEqual(recorder.writtenProperties.last, [NoteProperty(key: "course", value: .text("EE-202"))])
+    }
+
+    /// A property's name being typed over goes the way of its value: it is written as the note leaves the tab.
+    func testATabsSaveWritesTheNameBeingTyped() async throws {
+        let recorder = Recorder()
+        let blockViews = RenderedBlockViewsOfNote()
+        let window = try await showPropertyPanel(of: blockViews, recorder: recorder)
+        let hosting = try XCTUnwrap(window.contentView)
+        let valueField = try XCTUnwrap(editableValueField(in: hosting))
+        // The name stands left of its value, after the type's icon.
+        let valueFrame = valueField.convert(valueField.bounds, to: hosting)
+        try click(at: CGPoint(x: PropertyRow.iconWidth + 9 + 12, y: valueFrame.midY), in: hosting)
+        try await waitUntil("The name's field has the keyboard") { (window.firstResponder as? NSTextView)?.string == "course" && !blockViews.openFieldCommits.isEmpty }
+        let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
+        editor.insertText("subject", replacementRange: NSRange(location: 0, length: 6))
+        XCTAssertEqual(recorder.writtenProperties, [], "Not while it is typed.")
+        blockViews.commitOpenFields()
+        XCTAssertEqual(recorder.writtenProperties, [[NoteProperty(key: "subject", value: .text("EE"))]])
+    }
+
     private func descendants(of view: NSView) -> [NSView] {
         view.subviews.flatMap { child in [child] + descendants(of: child) }
     }

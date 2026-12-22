@@ -25,6 +25,9 @@ public struct GraphiteWindowContent: Codable, Hashable, Sendable {
     var opensFreshTabs = false
     /// The file a new window shows, as a vault path.
     var filePath: String?
+    /// What follows the `#` of the link or bookmark the file was opened with: a heading, a block, a PDF's page or a
+    /// base's view.
+    var fragment: String?
 
     /// The user activity a dragged file or tab carries on the iPad, which iPadOS opens as a new
     /// window when the drag ends at the edge of the screen. Declared in `NSUserActivityTypes`.
@@ -37,16 +40,17 @@ public struct GraphiteWindowContent: Codable, Hashable, Sendable {
         return activity
     }
 
-    init(vaultIdentifier: UUID?, opensFreshTabs: Bool = false, filePath: String? = nil) {
+    init(vaultIdentifier: UUID?, opensFreshTabs: Bool = false, filePath: String? = nil, fragment: String? = nil) {
         self.vaultIdentifier = vaultIdentifier
         self.opensFreshTabs = opensFreshTabs
         self.filePath = filePath
+        self.fragment = fragment
     }
 
     /// A new window on the vault `vaultIdentifier` showing `path`, as "Open in New Window" and a
-    /// dragged file or tab ask for.
-    static func showing(_ path: VaultPath, inVault vaultIdentifier: UUID?) -> GraphiteWindowContent {
-        GraphiteWindowContent(vaultIdentifier: vaultIdentifier, opensFreshTabs: true, filePath: path.rawValue)
+    /// dragged file or tab ask for, at `fragment` for a link or bookmark that names a place in the file.
+    static func showing(_ path: VaultPath, inVault vaultIdentifier: UUID?, atFragment fragment: String? = nil) -> GraphiteWindowContent {
+        GraphiteWindowContent(vaultIdentifier: vaultIdentifier, opensFreshTabs: true, filePath: path.rawValue, fragment: fragment)
     }
 
     /// The file the window was opened to show, if its path still reads as one.
@@ -177,6 +181,7 @@ public struct GraphiteWindowScene: View {
             .environment(\.deviceLocation, processServices.deviceLocation)
             // Start Presentation for the note in front or a note in the file list, while the Slides core plugin is on.
             .modifier(NotePresentationLauncher(isEnabled: workspace.preferences.isEnabled(.slides), focusedNote: workspace.markdownSession,
+                openNote: { [weak workspace] path in workspace?.openMarkdownSession(at: path) },
                 vault: ReadingVault(workspace.folderAccess?.root, workspace.index, store: workspace.store),
                 readingConfiguration: .presentedSlides(usesStrictLineBreaks: workspace.vaultSettings.usesStrictLineBreaks,
                                                        preferences: workspace.preferences),
@@ -189,7 +194,7 @@ public struct GraphiteWindowScene: View {
                 windowContent = content
                 Task {
                     // After the window's other request to open its vault, if one is running.
-                    await workspace.openVaultOfWindow(vaultIdentifier, tabs: .none, showing: content.file)
+                    await workspace.openVaultOfWindow(vaultIdentifier, tabs: .none, showing: content.file, atFragment: content.fragment)
                     // Opened: a relaunch shows the tabs the window then had, not one empty tab and this file again.
                     windowContent = GraphiteWindowContent(vaultIdentifier: workspace.currentVaultIdentifier)
                 }
@@ -200,7 +205,7 @@ public struct GraphiteWindowScene: View {
                 if supportsMultipleWindows {
                     openWindow(id: GraphiteWindow.identifier, value: request)
                 } else if let file = request.file {
-                    Task { await workspace.open(file, placement: .newTab) }
+                    Task { await workspace.open(file, atFragment: request.fragment, placement: .newTab) }
                 }
             }
             .onChange(of: workspace.currentVaultIdentifier) { _, vaultIdentifier in

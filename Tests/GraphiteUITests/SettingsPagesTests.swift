@@ -11,6 +11,10 @@
  */
 
 import XCTest
+#if os(macOS)
+import AppKit
+import SwiftUI
+#endif
 import GraphiteCore
 @testable import GraphiteUI
 import GraphiteTestSupport
@@ -177,6 +181,101 @@ final class SettingsPagesTests: XCTestCase {
     }
 }
 
+// MARK: HUNT-614: another vault under the open Settings window
+
+extension SettingsPagesTests {
+    func testADraftOfOneVaultsSettingsIsNeverSavedIntoAnother() async throws {
+        let workspace = device.makeWorkspace()
+        try await workspace.openFolderAsVault(try makeVault(files: [".obsidian/templates.json": "{\"folder\": \"First\"}"]))
+        let firstVault = try XCTUnwrap(workspace.store)
+        var source = SettingsDraftSource<TemplateSettings>()
+        var draft = TemplateSettings()
+        source.refresh(&draft, from: workspace.templateSettings, of: firstVault)
+        XCTAssertEqual(draft.folder, "First")
+        XCTAssertNil(source.vaultStore(ofChangeIn: draft), "Nothing was typed, so nothing is written.")
+
+        draft.folder = "Typed"
+        source.refresh(&draft, from: TemplateSettings(folder: "Obsidian's"), of: firstVault)
+        XCTAssertEqual(draft.folder, "Typed", "What is being typed stays when the file changes.")
+
+        try await workspace.openFolderAsVault(try makeVault(files: [".obsidian/templates.json": "{\"folder\": \"Second\"}"]))
+        let vaultOfTheChange = try XCTUnwrap(source.vaultStore(ofChangeIn: draft))
+        await workspace.updateTemplateSettings(draft, in: vaultOfTheChange)
+        let firstVaultsSettings = try await firstVault.templateSettings()
+        XCTAssertEqual(firstVaultsSettings.folder, "Typed", "What was typed is saved in the vault it was typed for.")
+        let secondVault = try XCTUnwrap(workspace.store)
+        let secondVaultsSettings = try await secondVault.templateSettings()
+        XCTAssertEqual(secondVaultsSettings.folder, "Second")
+        XCTAssertEqual(workspace.templateSettings.folder, "Second", "The window goes on with its own vault's settings.")
+
+        source.refresh(&draft, from: workspace.templateSettings, of: secondVault)
+        XCTAssertEqual(draft.folder, "Second")
+        source.refresh(&draft, from: TemplateSettings(folder: "Obsidian's"), of: secondVault)
+        XCTAssertEqual(draft.folder, "Obsidian's", "A change made in Obsidian shows, and is not written over.")
+    }
+
+    #if os(macOS)
+    /// The Settings window shows the vault of the window in front: the Templates page kept the first vault's folder and
+    /// wrote it into the second vault as the page closed.
+    func testTheTemplatesPageFollowsTheWindowInFrontAndLeavesItsVaultAlone() async throws {
+        let firstWindow = device.makeWorkspace(), secondWindow = device.makeWorkspace()
+        try await firstWindow.openFolderAsVault(try makeVault(files: [".obsidian/templates.json": "{\"folder\": \"First templates\"}"]))
+        try await secondWindow.openFolderAsVault(try makeVault(files: [".obsidian/templates.json": "{\"folder\": \"Second templates\"}"]))
+        let hostingView = NSHostingView(rootView: AnyView(TemplatesSettingsPage(workspace: firstWindow)))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = hostingView
+        window.showInvisibly()
+        addTeardownBlock { window.orderOut(nil) }
+        func shownTexts(in view: NSView) -> [String] {
+            ((view as? NSTextField).map { field in [field.stringValue] } ?? []) + view.subviews.flatMap(shownTexts)
+        }
+        try await waitUntil("the page shows the first vault's folder") {
+            hostingView.layoutSubtreeIfNeeded()
+            return shownTexts(in: hostingView).contains("First templates")
+        }
+
+        hostingView.rootView = AnyView(TemplatesSettingsPage(workspace: secondWindow))
+        try await waitUntil("the page shows the second vault's folder") {
+            hostingView.layoutSubtreeIfNeeded()
+            return shownTexts(in: hostingView).contains("Second templates")
+        }
+        hostingView.rootView = AnyView(EmptyView())
+        try await waitUntil("the page is gone") {
+            hostingView.layoutSubtreeIfNeeded()
+            return shownTexts(in: hostingView).isEmpty
+        }
+
+        XCTAssertEqual(secondWindow.templateSettings.folder, "Second templates")
+        let settingsOnDisk = try await secondWindow.store?.templateSettings()
+        XCTAssertEqual(settingsOnDisk?.folder, "Second templates")
+    }
+    #endif
+}
+
+// MARK: HUNT-616: another vault opened in the window under the open Settings window
+
+extension SettingsPagesTests {
+    func testCalendarSettingsOfOneVaultAreNeverSavedIntoAnother() async throws {
+        let workspace = device.makeWorkspace()
+        let firstVault = try makeVault(files: ["Note.md": "x"]), secondVault = try makeVault(files: ["Note.md": "x"])
+        try await workspace.openFolderAsVault(firstVault)
+        func shownSettings() -> SettingsView.ShownSettings {
+            SettingsView.ShownSettings(page: .plugin(.calendar), workspace: ObjectIdentifier(workspace), vaultIdentifier: workspace.currentVaultIdentifier)
+        }
+        let settingsOfFirstVault = shownSettings()
+        let actionsOfFirstVault = workspace.calendarSettingsActions()
+
+        try await workspace.openFolderAsVault(secondVault)
+        await actionsOfFirstVault.saveSettings(CalendarSettings(defaultEventNoteFolder: "Lectures"))
+
+        XCTAssertNotEqual(shownSettings(), settingsOfFirstVault, "The page starts afresh for the second vault.")
+        let writtenPath = CalendarSettings.configurationPath
+        XCTAssertFalse(FileManager.default.fileExists(atPath: secondVault.appendingPathComponent(writtenPath).path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: firstVault.appendingPathComponent(writtenPath).path))
+    }
+}
+
 // MARK: HUNT-257: removing an installed theme
 
 extension SettingsPagesTests {
@@ -198,6 +297,25 @@ extension SettingsPagesTests {
         XCTAssertEqual(workspace.vaultAppearance.cssTheme, "", "The vault no longer names a theme it lacks.")
         let appearanceFile = try String(contentsOf: vault.appendingPathComponent(".obsidian/appearance.json"), encoding: .utf8)
         XCTAssertFalse(appearanceFile.contains("Minimal"))
+    }
+
+    /// A vault that names a theme whose files did not come with it: installing the theme left notes as they were
+    /// until Graphite was opened again (HUNT-604).
+    func testInstallingTheThemeTheVaultAlreadyNamesShowsItInNotes() async throws {
+        let workspace = device.makeWorkspace()
+        let vault = try makeVault(files: [".obsidian/appearance.json": "{\"cssTheme\": \"Minimal\"}", "Note.md": "x"])
+        workspace.preferences.usesVaultTheme = true
+        try await workspace.openFolderAsVault(vault)
+        await workspace.themeRefreshTask?.value
+        XCTAssertNil(workspace.lastThemeInputs)
+        let store = try XCTUnwrap(workspace.store)
+        let folder = try VaultPath(".obsidian/themes/Minimal")
+        try await store.createDirectory(folder)
+        _ = try await store.save(Data("body { --h1-color: red; }".utf8), at: folder.appending("theme.css"), expecting: .absent)
+
+        workspace.useInstalledTheme(named: "Minimal")
+
+        try await waitUntil("notes take the theme's styles") { workspace.lastThemeInputs?.themeName == "Minimal" }
     }
 
     func testDeletingAnotherThemeLeavesTheChosenOneAlone() async throws {

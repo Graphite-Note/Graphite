@@ -88,11 +88,15 @@ public struct GraphiteMacScenes: Scene {
 final class FrontmostWindow {
     weak var workspace: WorkspaceModel? {
         didSet {
+            isSettingsInFront = false
             guard showsVaultManagerInNextWindow, let workspace else { return }
             showsVaultManagerInNextWindow = false
             workspace.isVaultManagerPresented = true
         }
     }
+    /// Whether Settings came to the front after every other window: a problem then shows there, over the page that
+    /// caused it, and otherwise in the window of notes. An alert of either leaves this as it is.
+    var isSettingsInFront = false
     /// Settings while no window is open: a workspace with no vault, over the same preferences.
     @ObservationIgnored let workspaceWithoutWindow: WorkspaceModel
     /// Manage Vaults was chosen in Settings with no window open: the window opened for it shows the vaults.
@@ -100,6 +104,11 @@ final class FrontmostWindow {
 
     /// The workspace Settings shows: the front window's, or, with no window open, one of its own.
     var settingsWorkspace: WorkspaceModel { workspace ?? workspaceWithoutWindow }
+
+    /// Whether a problem of the workspace `window` shows in Settings rather than in the workspace's own window.
+    func showsProblemsInSettings(of window: ObjectIdentifier) -> Bool {
+        isSettingsInFront && ObjectIdentifier(settingsWorkspace) == window
+    }
 
     init(processServices: ProcessServices) {
         workspaceWithoutWindow = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
@@ -121,11 +130,38 @@ final class FrontmostWindow {
 private struct MacSettingsWindow: View {
     let frontmostWindow: FrontmostWindow
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.controlActiveState) private var controlActiveState
 
     var body: some View {
         SettingsView(workspace: frontmostWindow.settingsWorkspace) {
             frontmostWindow.manageVaults { openWindow(id: GraphiteWindow.identifier) }
         }
+        .environment(frontmostWindow)
+        .onChange(of: controlActiveState, initial: true) { _, state in
+            if state == .key { frontmostWindow.isSettingsInFront = true }
+        }
+        .onDisappear { frontmostWindow.isSettingsInFront = false }
+    }
+}
+
+/// The alert for a workspace's problem, in one window: Settings and the window of notes it acts on are two windows over
+/// one workspace, and both showed it.
+struct ProblemAlertOfOneWindow: ViewModifier {
+    let window: ObjectIdentifier
+    @Binding var problem: String?
+    let isSettings: Bool
+    @Environment(FrontmostWindow.self) private var frontmostWindow: FrontmostWindow?
+
+    private var isShownHere: Bool {
+        guard let frontmostWindow else { return true }
+        return frontmostWindow.showsProblemsInSettings(of: window) == isSettings
+    }
+
+    func body(content: Content) -> some View {
+        content.messageAlert(Binding(get: { isShownHere ? problem : nil }, set: { message in
+            // An alert that leaves because the other window shows the problem now does not take the problem away.
+            if isShownHere { problem = message }
+        }))
     }
 }
 

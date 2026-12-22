@@ -34,7 +34,11 @@ final class PDFTextBoxInteraction {
         self.session = session
         self.pdfView = pdfView
         observe()
-        session.applyTextBoxFormat = { [weak self] change in self?.applyFormat(change) }
+        takeFormatting()
+    }
+
+    private func takeFormatting() {
+        session.formatTextBoxes(with: self) { [weak self] change in self?.applyFormat(change) }
     }
 
     private func observe() {
@@ -66,7 +70,7 @@ final class PDFTextBoxInteraction {
         session.unregisterPageObjectsChangeObserver(for: self)
         scrollObservation = nil
         selectionFrame.stop()
-        session.applyTextBoxFormat = nil
+        session.endFormattingTextBoxes(with: self)
         for entry in overlays.values { if let page = entry.page { setBoxAnnotationsHidden(false, on: page) } }
         overlays = [:]
     }
@@ -156,6 +160,7 @@ final class PDFTextBoxInteraction {
         if session.textBoxActivity == .selected(selection) {
             beginEditing(box, on: page, caretAt: viewPoint)
         } else {
+            takeFormatting()
             session.textBoxActivity = .selected(selection)
             syncWithActivity()
         }
@@ -214,6 +219,7 @@ final class PDFTextBoxInteraction {
             self?.editedBoxDidChange()
         }
         self.editor = editor
+        takeFormatting()
         withEditorChanging {
             session.textBoxActivity = .editing(PDFTextBoxSelection(boxName: named.name, page: historyPage))
             refresh(page)

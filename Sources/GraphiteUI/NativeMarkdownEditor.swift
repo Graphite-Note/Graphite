@@ -900,15 +900,17 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                     keepSelectionVisible(in: textView)
                 }
             }
-            textView.insertAttachment = actions.insertAttachment == nil ? nil : { [weak self] data, stem, fileExtension, request in
-                guard let self, let insertAttachment = self.actions.insertAttachment else { return }
+            textView.insertAttachment = actions.insertAttachment == nil ? nil : { [weak self, weak textView] data, stem, fileExtension, request in
+                guard let self, let textView, let insertAttachment = self.actions.insertAttachment else { return }
+                let request = request.belowProperties(of: self.currentSource(of: textView))
                 self.pendingInsertionRequests.remember(request)
                 insertAttachment(data, stem, fileExtension, request.range)
             }
             textView.offerPasteToPlugins = actions.pluginPaste
             textView.offerDropToPlugins = actions.pluginDrop
-            textView.insertLinkToVaultFile = actions.insertLinkToVaultFile == nil ? nil : { [weak self] path, request in
-                guard let self, let insertLinkToVaultFile = self.actions.insertLinkToVaultFile else { return }
+            textView.insertLinkToVaultFile = actions.insertLinkToVaultFile == nil ? nil : { [weak self, weak textView] path, request in
+                guard let self, let textView, let insertLinkToVaultFile = self.actions.insertLinkToVaultFile else { return }
+                let request = request.belowProperties(of: self.currentSource(of: textView))
                 self.pendingInsertionRequests.remember(request)
                 insertLinkToVaultFile(path, request.range)
             }

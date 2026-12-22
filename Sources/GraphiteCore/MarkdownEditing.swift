@@ -22,6 +22,20 @@ public struct MarkdownTextEdit: Equatable, Sendable {
     public init(range: NSRange, replacement: String, selectionAfter: NSRange) {
         self.range = range; self.replacement = replacement; self.selectionAfter = selectionAfter
     }
+
+    /// The same edit made elsewhere than where the person writes: `selection` stays on its text, and one inside the
+    /// replaced text keeps its place as far as the new text reaches.
+    public func keepingSelection(_ selection: NSRange) -> MarkdownTextEdit {
+        let replacementLength = (replacement as NSString).length
+        func moved(_ location: Int) -> Int {
+            if location <= range.location { return location }
+            if location >= NSMaxRange(range) { return location + replacementLength - range.length }
+            return min(location, range.location + replacementLength)
+        }
+        let start = moved(selection.location)
+        return MarkdownTextEdit(range: range, replacement: replacement,
+                                selectionAfter: NSRange(location: start, length: moved(NSMaxRange(selection)) - start))
+    }
 }
 
 /// Line-based editing commands, like Obsidian's editor commands. Each returns one edit
@@ -172,11 +186,12 @@ public enum MarkdownEditing {
         var openFence: String?
         var fenceQuoteDepth = 0
         let quoteMarker = unichar(UInt8(ascii: ">"))
+        let listMarkerStarts = Set("-*+0123456789".utf16)
         while location < lineStart {
             var lineEnd = 0, contentsEnd = 0
             text.getLineStart(nil, end: &lineEnd, contentsEnd: &contentsEnd, for: NSRange(location: location, length: 0))
             defer { location = lineEnd }
-            // Only a line starting with a fence character or a quote marker can open or close a
+            // Only a line starting with a fence character, a quote marker or a list marker can open or close a
             // fence, and a line outside the quote ends a quoted one, so the others are skipped
             // without making a string of each line.
             guard let firstCharacter = firstNonWhitespaceUnit(from: location, to: contentsEnd, in: text) else {
@@ -184,6 +199,7 @@ public enum MarkdownEditing {
                 continue
             }
             let canTouchFence = firstCharacter == unichar(UInt8(ascii: "`")) || firstCharacter == unichar(UInt8(ascii: "~")) || firstCharacter == quoteMarker
+                || (openFence == nil && listMarkerStarts.contains(firstCharacter))
             guard canTouchFence || (openFence != nil && fenceQuoteDepth > 0) else { continue }
             let line = text.substring(with: NSRange(location: location, length: contentsEnd - location))
             if let fence = openFence {
@@ -195,7 +211,7 @@ public enum MarkdownEditing {
                 openFence = nil
             }
             let (depth, content) = MarkdownQuoteSyntax.markersAndTrimmedContent(of: line, maximumDepth: .max)
-            if let (fence, _) = MarkdownFenceSyntax.opening(content),
+            if let (fence, _) = MarkdownFenceSyntax.opening(content) ?? MarkdownFenceSyntax.openingAfterListMarker(content),
                ListItemContainers.allowsFence(indentedBy: ListItemContainers.leadingColumns(of: line), onLineAt: location, in: text) {
                 openFence = fence
                 fenceQuoteDepth = depth

@@ -109,6 +109,48 @@ final class NoteEditorWorkCountTests: XCTestCase {
         XCTAssertNil(LivePreviewBlockShifting.entries([], across: edit, sourceBeforeEdit: before, source: after))
     }
 
+    // MARK: HUNT-553
+
+    /// The text state after one character typed at the end of `line` in `before`, as the editor keeps it.
+    private func textState(typing typed: String, atEndOf line: String, in before: String) -> (state: LivePreviewTextState, after: NSString) {
+        let source = before as NSString
+        let state = LivePreviewTextState()
+        state.update(source: source, findsBlocks: true, isRendered: { _ in true })
+        let location = NSMaxRange(source.range(of: line))
+        let after = source.replacingCharacters(in: NSRange(location: location, length: 0), with: typed) as NSString
+        state.recordCharacterEdit(CharacterEdit(editedRange: NSRange(location: location, length: typed.utf16.count), changeInLength: typed.utf16.count), revealedRange: nil)
+        state.update(source: after, findsBlocks: true, isRendered: { _ in true })
+        return (state, after)
+    }
+
+    /// The key that makes a line a block draws it, wherever on the line its markup is.
+    func testALineBecomingABlockIsFoundWithTheKeyThatMakesIt() {
+        let table = "a | b\n--|--\n1 | 2\n"
+        let changes: [(name: String, line: String, typed: String, note: String)] = [
+            ("a picture after text", "Look: ![[a.png]", "]", "Above\n\nLook: ![[a.png]\n\nBelow\n"),
+            ("a picture in a list item", "- Look: ![[a.png]", "]", "Above\n\n- Look: ![[a.png]\n\nBelow\n"),
+            ("a row of a table without outer pipes", "3 ", "|", table + "3 \n\nBelow\n"),
+            ("a table's header", "x ", "| y", "Above\n\nx \n--|--\n1 | 2\n"),
+            ("a web frame", "</iframe", ">", "Above\n\n<iframe src=\"https://example.com\"></iframe\n\nBelow\n"),
+            ("a comment closed below a table", "end %", "%", "%% start\n\n| a |\n| - |\n| 1 |\n\nend %\n")
+        ]
+        for change in changes {
+            let (state, after) = textState(typing: change.typed, atEndOf: change.line, in: change.note)
+            XCTAssertNotEqual(blockEntries(in: change.note as NSString).map(\.key), blockEntries(in: after).map(\.key), "\(change.name) changes nothing.")
+            XCTAssertEqual(state.blockEntries.map(\.range), blockEntries(in: after).map(\.range), change.name)
+            XCTAssertEqual(state.blockEntries.map(\.key), blockEntries(in: after).map(\.key), change.name)
+        }
+    }
+
+    /// A table a comment takes away shows its lines again, however far it is from the edit.
+    func testATableTakenIntoACommentIsRestyled() {
+        let (state, after) = textState(typing: "%", atEndOf: "end %", in: "%% start\n\n| a |\n| - |\n| 1 |\n\nMore\n\nend %\n")
+        XCTAssertEqual(state.blockEntries.count, 0)
+        guard case .ranges(let ranges)? = state.takeRestylePlan(revealedRange: nil) else { return XCTFail("Only some lines change.") }
+        let tableRange = after.range(of: "| a |\n| - |\n| 1 |\n")
+        XCTAssertTrue(ranges.contains { range in NSIntersectionRange(range, tableRange) == tableRange }, "\(ranges)")
+    }
+
     // MARK: Table cell drafts: HUNT-055, HUNT-073
 
     private static let table = "| A | B |\n| --- | --- |\n| one | two |\n"

@@ -68,6 +68,8 @@ public final class ReadAloudPassagePreparation {
     @ObservationIgnored private var language = "en"
     @ObservationIgnored private var queue: [String] = []
     @ObservationIgnored private var readyTexts: Set<String> = []
+    /// Passages of the queue that finished without audio, so they are not rendered again for every wait.
+    @ObservationIgnored private var textsWithoutAudio: Set<String> = []
     /// The passage text behind each voice text, for the fallback voice.
     @ObservationIgnored private var passageTexts: [String: String] = [:]
     /// The written text behind each voice text, for the render check.
@@ -123,6 +125,7 @@ public final class ReadAloudPassagePreparation {
         self.language = language
         queue = upcoming
         readyTexts = []
+        textsWithoutAudio = []
         preparedShare = upcoming.isEmpty ? 1 : 0
         failureMessage = nil
         startWorker()
@@ -174,7 +177,9 @@ public final class ReadAloudPassagePreparation {
     public func waitForPassage(_ text: String, voice: Voice) async -> CachedReadAloudPassage? {
         if let ready = await cache.passage(for: voice.cacheKey(for: text)) { return ready }
         // Finished without audio: rendering it failed, and failureMessage says why.
-        if readyTexts.contains(text), self.voice?.description.id == voice.description.id { return nil }
+        if textsWithoutAudio.contains(text), self.voice?.description.id == voice.description.id { return nil }
+        // Rendered, and deleted since: Delete Prepared Audio, or the system emptying Caches. It is rendered again.
+        readyTexts.remove(text)
         if !queue.contains(text) || self.voice?.description.id != voice.description.id {
             let reordered = [text] + queue.filter { queued in queued != text }
             prepare(reordered.map { voiceText in
@@ -290,6 +295,7 @@ public final class ReadAloudPassagePreparation {
 
     private func finish(_ text: String, with passage: CachedReadAloudPassage?) {
         readyTexts.insert(text)
+        if passage == nil { textsWithoutAudio.insert(text) }
         let readyIndices = Set(queue.indices.filter { index in readyTexts.contains(queue[index]) })
         preparedShare = ReadAloudPassageAudioPolicy.preparedShare(passageLengths: queue.map(\.count), renderedPassages: readyIndices)
         for continuation in waiters.removeValue(forKey: text) ?? [] { continuation.resume(returning: passage) }

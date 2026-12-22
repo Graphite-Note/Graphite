@@ -92,4 +92,31 @@ final class BaseDocumentModelRollupsTests: XCTestCase {
         await model.followVaultChange(to: 2, change: BaseContentChange(version: 2, paths: [lab]))
         XCTAssertEqual(model.result?.rows.first?.cells[doneColumn], .value(.number(2)))
     }
+
+    /// HUNT-571: a property of a linked note (`course.room`) and a named note's (`file("VLSI 3")`) come from a note that is
+    /// no row, whose save runs the base again too.
+    func testABaseReadingALinkedNotesPropertyRunsAgainWhenThatNoteIsSaved() async throws {
+        for formula in ["course.room", "file(\"VLSI 3\").room"] {
+            try "---\ntype: course\nroom: A1\n---\n".write(to: vault.appendingPathComponent("Courses/VLSI 3.md"), atomically: true, encoding: .utf8)
+            let coursePath = try VaultPath("Courses/VLSI 3.md")
+            try await index.refresh(paths: [coursePath], root: vault)
+            let yaml = "filters: file.name == \"Lab 2.md\"\nformulas:\n  room: '\(formula)'\nviews:\n  - type: table\n    name: Labs\n    order:\n      - formula.room\n"
+            let model = BaseDocumentModel(source: .inline(yaml), contextPath: try VaultPath("Notes/Mention.md"), store: store, index: index)
+            await model.followVaultChange(to: 1, change: nil)
+            XCTAssertEqual(model.result?.rows.first?.cells, [.value(.string("A1"))], formula)
+
+            try "---\ntype: course\nroom: B27\n---\n".write(to: vault.appendingPathComponent("Courses/VLSI 3.md"), atomically: true, encoding: .utf8)
+            try await index.refresh(paths: [coursePath], root: vault)
+            await model.followVaultChange(to: 2, change: BaseContentChange(version: 2, paths: [coursePath]))
+            XCTAssertEqual(model.result?.rows.first?.cells, [.value(.string("B27"))], formula)
+        }
+    }
+
+    /// HUNT-578: the rows' own properties do not include every property of the vault, so one chosen for the notes linking
+    /// here is let go when the picker offers the rows' only.
+    func testARollupKeepsItsPropertyOnlyWhileThePickerOffersIt() {
+        XCTAssertEqual(BaseRollupBuilderSheet.propertyKept("course", offeredNames: ["room", "type"]), "")
+        XCTAssertEqual(BaseRollupBuilderSheet.propertyKept("course", offeredNames: ["course", "type"]), "course")
+        XCTAssertEqual(BaseRollupBuilderSheet.propertyKept("", offeredNames: ["course"]), "")
+    }
 }

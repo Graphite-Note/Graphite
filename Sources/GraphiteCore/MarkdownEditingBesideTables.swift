@@ -35,8 +35,12 @@ extension MarkdownEditing {
     /// The table whose last row ends right before the line break before `location`, without that
     /// line break; nil when the line before is not a table's last row.
     static func tableEnding(atLineBreakBefore location: Int, in text: NSString) -> NSRange? {
-        var lineStart = text.lineRange(for: NSRange(location: location - 1, length: 0)).location
-        let tableEnd = location - (location >= 2 && text.substring(with: NSRange(location: location - 2, length: 2)) == "\r\n" ? 2 : 1)
+        table(endingAt: location - (location >= 2 && text.substring(with: NSRange(location: location - 2, length: 2)) == "\r\n" ? 2 : 1), in: text)
+    }
+
+    /// The table whose last row ends at `tableEnd`, the end of a line's text; nil when that line is not a table's last row.
+    static func table(endingAt tableEnd: Int, in text: NSString) -> NSRange? {
+        var lineStart = text.lineRange(for: NSRange(location: tableEnd, length: 0)).location
         guard tableEnd > lineStart else { return nil }
         // Up through the lines without a blank one, as far as a table could reach.
         var tableStart = lineStart

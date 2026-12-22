@@ -194,21 +194,7 @@ struct BaseFilterConditionEditor: View {
     private func commitTypedValue() {
         guard let condition, condition.filterOperator.needsValue else { return }
         let kind = choices.first { choice in choice.property == condition.property }?.kind ?? .text
-        let trimmed = typedValue.trimmingCharacters(in: .whitespaces)
-        // A new condition left without a value stays unfinished, and is not written, rather than comparing with "".
-        if trimmed.isEmpty, condition.value == .none { return }
-        let value: BaseFilterValue
-        switch kind {
-        case .number:
-            guard let number = PropertyNumberText.number(from: trimmed) else { return }
-            value = .number(number)
-        case .tag:
-            value = .text(trimmed.hasPrefix("#") ? String(trimmed.dropFirst()) : trimmed)
-        case .date, .folder:
-            return
-        case .text, .list, .checkbox:
-            value = .text(trimmed)
-        }
+        guard let value = condition.value(typed: typedValue, kind: kind) else { return }
         if value != condition.value { self.condition?.value = value }
     }
 

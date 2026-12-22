@@ -25,6 +25,11 @@ struct LocalGraphRequest: Equatable, Sendable {
         graph.localGraph(of: center, filters: filters, options: options)
     }
 
+    /// What the answer shows, whichever version of the vault's files it was read from.
+    var subject: GraphCanvasSubject {
+        GraphCanvasSubject(vaultIdentifier: structure.vaultIdentifier, filters: filters, center: center, localOptions: options)
+    }
+
     /// Whether the answer to this request may stay on screen while `newer` is worked out:
     /// another note, filter or version of the same vault may, another vault's graph never does.
     func canStandIn(for newer: LocalGraphRequest) -> Bool {

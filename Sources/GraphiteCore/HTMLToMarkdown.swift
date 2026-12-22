@@ -386,7 +386,11 @@ public enum HTMLToMarkdown {
                 isAfterListMarker = true
                 isAfterNestedList = false
             case "a":
-                if isClosing { closeInlineElement(named: name); return }
+                if isClosing { closeLink(); return }
+                if let target = Self.noteLinkTarget(of: attributes) {
+                    openInlineElement(named: name, openingDelimiter: "[[" + target + (isInTableRow ? "\\|" : "|"), closingDelimiter: "]]")
+                    return
+                }
                 let href = Self.cleanedURL(attributes["href"] ?? "")
                 let isWritten = !href.isEmpty && !Self.isScriptURL(href)
                 openInlineElement(named: name, openingDelimiter: isWritten ? "[" : nil, closingDelimiter: "](" + Self.escapedDestination(href) + ")")
@@ -527,6 +531,35 @@ public enum HTMLToMarkdown {
             guard let position = inlineElements.lastIndex(where: { element in element.tagName == tagName }) else { return }
             closeInlineDelimiters(from: position)
             inlineElements.remove(at: position)
+        }
+
+        /// Ends the innermost link. A note's link whose text is what a Wikilink to it shows is written without the text, and
+        /// a style of its whole text around it: a Wikilink shows the text in it as written, `**` included.
+        private mutating func closeLink() {
+            let opening = inlineElements.last { element in element.tagName == "a" }?.openingDelimiter ?? ""
+            closeInlineElement(named: "a")
+            guard opening.hasPrefix("[[") else { return }
+            guard output.hasSuffix("]]"), let openingRange = output.range(of: opening, options: .backwards) else { return }
+            let target = String(opening.dropFirst(2).dropLast(opening.hasSuffix("\\|") ? 2 : 1))
+            var shownText = String(output[openingRange.upperBound...].dropLast(2))
+            var outerDelimiters = ""
+            while let delimiter = ["**", "~~", "*"].first(where: { delimiter in
+                shownText.count > 2 * delimiter.count && shownText.hasPrefix(delimiter) && shownText.hasSuffix(delimiter)
+            }) {
+                shownText = String(shownText.dropFirst(delimiter.count).dropLast(delimiter.count))
+                outerDelimiters += delimiter
+            }
+            let isNameAlone = shownText == target || shownText == target.replacingOccurrences(of: "#", with: " > ")
+            output.replaceSubrange(openingRange.lowerBound..., with: outerDelimiters + (isNameAlone ? "[[" + target : opening + shownText) + "]]"
+                + String(outerDelimiters.reversed()))
+        }
+
+        /// The note a link goes to, as Obsidian and Graphite copy a Wikilink of their reading views:
+        /// `<a class="internal-link" data-href="Lecture#Intro">`. Nil for another link, and for a name a Wikilink cannot hold.
+        static func noteLinkTarget(of attributes: [String: String]) -> String? {
+            guard attributes["class"]?.split(separator: " ").contains("internal-link") == true, let target = attributes["data-href"], !target.isEmpty,
+                  target.rangeOfCharacter(from: CharacterSet(charactersIn: "[]|\n\r")) == nil else { return nil }
+            return target
         }
 
         private mutating func closeInlineDelimiters(from position: Int) {

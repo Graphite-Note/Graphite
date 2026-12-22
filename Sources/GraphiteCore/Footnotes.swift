@@ -36,7 +36,7 @@ public enum Footnotes {
         public let text: String
     }
 
-    /// `[^label]`, not followed by `:`. The editor's styling reads references with it too.
+    /// `[^label]`, unless it starts its line with a `:` after it, as a definition does. The editor's styling reads references with it too.
     static let referencePattern = FootnotesPattern.referencePattern.compiled()
     /// `^[text]`, an inline footnote. The editor's styling reads inline footnotes with it too.
     static let inlinePattern = FootnotesPattern.inlinePattern.compiled()
@@ -155,6 +155,23 @@ public enum Footnotes {
         return (prepared as String, numbering.notes.map(\.note), offsets)
     }
 
+    /// `preparedForReadingKeepingOffsets` for a part of a note embedded in another: a heading's section or a block. A
+    /// footnote's definition is usually at the end of its note, outside the part, so those the part refers to are taken
+    /// from `body`, the whole text of the note without its frontmatter.
+    public static func preparedForReadingKeepingOffsets(embeddedPart part: String, of body: String,
+                                                        render: (Int) -> String) -> (text: String, notes: [Note], offsets: ReplacedTextOffsets) {
+        guard part.contains("[^"), part.utf16.count < body.utf16.count else { return preparedForReadingKeepingOffsets(part, render: render) }
+        let (ownDefinitions, references) = parse(part)
+        var missingLabels = Set(references.compactMap { reference in reference.label?.lowercased() })
+        missingLabels.subtract(ownDefinitions.map { definition in definition.label.lowercased() })
+        guard !missingLabels.isEmpty else { return preparedForReadingKeepingOffsets(part, render: render) }
+        let bodySource = body as NSString
+        // Written after the part, where they move nothing; they are taken out again as every definition is.
+        let missingDefinitions = parse(body).definitions.filter { definition in missingLabels.contains(definition.label.lowercased()) }
+            .map { definition in "\n\n" + bodySource.substring(with: definition.range) }
+        return preparedForReadingKeepingOffsets(part + missingDefinitions.joined(), render: render)
+    }
+
     /// Numbers footnotes in the order of their first reference; labels ignore case.
     private static func numbered(_ text: String) -> (notes: [(note: Note, location: Int)], referenceNumbers: [(range: NSRange, number: Int)], definitionRanges: [NSRange]) {
         let (definitions, references) = parse(text)
@@ -187,7 +204,9 @@ public enum Footnotes {
 
 /// The constant patterns of `Footnotes`; `StaticPatternTests` compiles every case.
 enum FootnotesPattern: String, StaticPatternSet {
-    case referencePattern = #"\[\^([^\]\s]+)\](?!:)"#
+    /// After text on its line a reference may have a colon after it (`Two reasons[^1]:`); only spaces, quote markers
+    /// or a list marker before one make it a definition, or what was meant as one.
+    case referencePattern = #"(?:(?<=[^\s>*+\-][ \t]{0,3})|(?!\[\^[^\]\s]+\]:))\[\^([^\]\s]+)\]"#
     /// The text may hold brackets of its own, such as a `[[link]]` or `[text](url)`, nested two deep.
     case inlinePattern = #"(?<![\\!\]])\^\[((?:[^\[\]\n]|\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\])+)\]"#
     case definitionPattern = #"^\[\^([^\]\s]+)\]:[ \t]?(.*)$"#

@@ -153,6 +153,73 @@ final class WorkspaceCalendarTests: XCTestCase {
         XCTAssertEqual(calendarStore.accessRequestCount, 1)
     }
 
+    /// HUNT-633: events read once stayed as they were while the panel showed, whatever changed in Calendar.
+    func testThePanelReadsTheEventsAgainWhenTheyChangeInCalendarAndListensOnlyOnceAllowed() async throws {
+        let (workspace, _) = try await openedWorkspace(files: [:])
+        let model = CalendarPanelModel(today: november12)
+        let actions = workspace.calendarPanelActions()
+        await model.followCalendar(actions: actions)
+        XCTAssertEqual(calendarStore.listenerCount, 0, "Nothing is listened to before the person allows the events.")
+        await model.allowEvents(actions: actions)
+        XCTAssertEqual(model.events, .loaded([]))
+        let following = Task { await model.followCalendar(actions: actions) }
+        try await waitUntil("the panel listens to Calendar") { calendarStore.listenerCount == 1 }
+
+        calendarStore.events = [try lecture()]
+        calendarStore.announceChange()
+
+        let expectedEvents = CalendarPanelEvents.loaded([try lecture()])
+        try await waitUntil("the new event shows") { model.events == expectedEvents }
+        following.cancel()
+        await following.value
+        XCTAssertFalse(workspace.processServices.calendar.isListening, "A panel no longer shown listens to nothing.")
+    }
+
+    func testADaysNoteMadeFromTheCalendarHasTheTimeItIsMadeAt() async throws {
+        let (workspace, vault) = try await openedWorkspace(files: [
+            ".obsidian/daily-notes.json": #"{"template": "Day"}"#, "Day.md": "{{date}} {{time}}\n",
+        ])
+
+        await workspace.openDailyNote(on: november12, at: try date(november12.adding(days: 3, in: calendar), hour: 14, minute: 30))
+
+        XCTAssertEqual(try text(of: "2026-11-12.md", in: vault), "2026-11-12 14:30\n")
+    }
+
+    func testADaysEventsShowBeforeItsNoteIsMadeAndNotTheDayBefores() async throws {
+        let (workspace, _) = try await openedWorkspace(files: [:])
+        calendarStore.setAccess(.granted, for: .events)
+        calendarStore.events = [try lecture()]
+        let model = CalendarPanelModel(today: november12)
+        let workspaceActions = workspace.calendarPanelActions()
+        let seen = CalendarPanelSightings()
+        let actions = CalendarPanelActions(dailyNoteDays: workspaceActions.dailyNoteDays, eventAccess: workspaceActions.eventAccess,
+                                           events: workspaceActions.events, openDailyNote: { _ in seen.eventsWhileTheNoteOpens = model.events },
+                                           openEventNote: workspaceActions.openEventNote, opensDailyNotes: true)
+        await model.loadEvents(actions: actions)
+        XCTAssertEqual(model.events, .loaded([try lecture()]))
+
+        await model.choose(november12.adding(days: 1, in: calendar), actions: actions)
+
+        XCTAssertEqual(seen.eventsWhileTheNoteOpens, .loaded([]), "The lecture is the day before's.")
+    }
+
+    func testThePanelsTodayMovesOnAtMidnightAndTheChosenDayStays() async throws {
+        let model = CalendarPanelModel(today: november12)
+        let november13 = november12.adding(days: 1, in: calendar)
+        let clock = CalendarPanelClock(day: november12)
+        let following = Task { await model.followToday { clock.readDay() } }
+        defer { following.cancel() }
+        try await waitUntil("the panel has read the day it opens on") { clock.readCount > 0 }
+        clock.day = november13
+
+        try await waitUntil("the panel hears that the day changed") {
+            NotificationCenter.default.post(name: .NSCalendarDayChanged, object: nil)
+            return model.today == november13
+        }
+
+        XCTAssertEqual(model.selectedDay, november12)
+    }
+
     // MARK: Events in a note
 
     func testInsertingTheDaysEventsWritesTheDailyNotesOwnDayAtTheCursorWithALinkToAnEventsNote() async throws {
@@ -316,6 +383,31 @@ final class WorkspaceCalendarTests: XCTestCase {
         XCTAssertEqual(workspace.notice, "This task is in Reminders already.")
     }
 
+    /// HUNT-632: the task was looked for at the cursor, so one sent while the person went on had a reminder but no link.
+    func testASentTaskIsLinkedAndTickedWhileThePersonWritesElsewhereInTheNote() async throws {
+        let (workspace, _) = try await openedWorkspace(files: ["Week.md": "Notes\n- [ ] Pay rent\n- [ ] Call home\n"])
+        let session = try await openedNote("Week.md", in: workspace)
+        session.selection = NSRange(location: (session.text as NSString).range(of: "rent").location, length: 0)
+        calendarStore.heldReminderRead = {
+            session.text = "My notes\n- [ ] Pay rent\n- [ ] Call home\n"
+            session.selection = NSRange(location: 3, length: 0)
+        }
+
+        await workspace.sendTaskToReminders(from: session)
+
+        calendarStore.heldReminderRead = nil
+        let reminder = try XCTUnwrap(calendarStore.storedReminders.first)
+        let identifier = try XCTUnwrap(reminder.link.flatMap(ReminderTaskLink.target(of:))).blockIdentifier
+        XCTAssertEqual(session.text, "My notes\n- [ ] Pay rent ^\(identifier)\n- [ ] Call home\n")
+        XCTAssertEqual(session.selection, NSRange(location: 3, length: 0), "The cursor stays where the person writes.")
+
+        let endOfNote = NSRange(location: (session.text as NSString).length, length: 0)
+        session.selection = endOfNote
+        calendarStore.completeInReminders(reminder.id)
+        try await waitUntil("the task is ticked in its note") { session.text.contains("- [x] Pay rent ✅ ") }
+        XCTAssertEqual(session.selection, NSRange(location: (session.text as NSString).length, length: 0), "Ticking it leaves the cursor at the note's end.")
+    }
+
     func testATaskCompletedInRemindersIsTickedInTheNoteAndATaskTickedInTheNoteCompletesItsReminder() async throws {
         let (workspace, vault) = try await openedWorkspace(files: ["Week.md": "- [ ] Pay rent\n- [ ] Call home\n"])
         let session = try await openedNote("Week.md", in: workspace)
@@ -434,6 +526,26 @@ private final class CalendarSilentCaptureSource: VideoCaptureSource, @unchecked 
     func switchCamera(to camera: CameraPosition) async throws {}
     func resumeAfterInterruption() async throws {}
     func stop() async {}
+}
+
+/// What the calendar panel showed at a moment a test asks about.
+@MainActor
+private final class CalendarPanelSightings {
+    var eventsWhileTheNoteOpens: CalendarPanelEvents?
+}
+
+/// The day the calendar panel reads as today, which a test moves on.
+@MainActor
+private final class CalendarPanelClock {
+    var day: CalendarDay
+    private(set) var readCount = 0
+
+    init(day: CalendarDay) { self.day = day }
+
+    func readDay() -> CalendarDay {
+        readCount += 1
+        return day
+    }
 }
 
 /// Whether a read of the reminders is being held, for the test that holds one.

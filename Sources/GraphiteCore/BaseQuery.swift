@@ -128,6 +128,9 @@ public struct BaseQueryResult: Sendable {
     public let problems: [String]
     /// The map view's configured center, evaluated against `this`.
     public let mapCenter: BaseCoordinate?
+    /// A filter or formula read a field of a link (`project.status`), so the result can change
+    /// with a note that is no row of it.
+    public var readsLinkedNotes = false
     public var rows: [BaseResultRow] { groups.flatMap(\.rows) }
     public var displayedCount: Int { groups.reduce(0) { count, group in count + group.rows.count } }
 }
@@ -198,7 +201,8 @@ public struct BaseQueryEngine {
             mapCenter = evaluatedCoordinate(centerText, evaluator: evaluator)
             if mapCenter == nil { problems.append("The map center “\(centerText)” is not a latitude and longitude.") }
         }
-        return BaseQueryResult(view: view, columns: columns, groupDisplayName: groupDisplayName, groups: groups, summaries: summaries, matchingCount: matchingRecords.count, problems: problems, mapCenter: mapCenter)
+        return BaseQueryResult(view: view, columns: columns, groupDisplayName: groupDisplayName, groups: groups, summaries: summaries,
+                               matchingCount: matchingRecords.count, problems: problems, mapCenter: mapCenter, readsLinkedNotes: evaluator.hasReadLinkedNotes)
     }
 
     /// Every filter expression must parse before any row is shown: a typo must not

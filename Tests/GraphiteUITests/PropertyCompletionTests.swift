@@ -94,4 +94,20 @@ final class PropertyCompletionTests: XCTestCase {
         XCTAssertEqual(notes.map(\.text), ["Arch 1"], "The vault's shortest link format names the note alone.")
         XCTAssertEqual(notes.map(\.shownTitle), ["Arch 1"])
     }
+
+    /// HUNT-572: whether a name is enough is asked of the vault, not of the notes the typed text finds.
+    func testANoteFoundByAnAliasIsNamedByItsPathOnlyWhenAnotherNoteSharesItsName() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: [
+            "Editing.md": "---\nrelated:\n---\n",
+            "Clients/Ann.md": "---\naliases: [Annette Jones]\n---\n",
+            "Family/Ann.md": "Text.",
+            "Clients/Rob.md": "---\naliases: [Robert Miller]\n---\n",
+        ])
+        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
+        let suggestions = workspace.propertySuggestions(linkingFrom: try VaultPath("Editing.md"))
+        let sharedName = await suggestions.notes(matching: "Annette")
+        XCTAssertEqual(sharedName.map(\.text), ["Clients/Ann"], "The name alone would reach the other note.")
+        let foundTwice = await suggestions.notes(matching: "Rob")
+        XCTAssertEqual(Set(foundTwice.map(\.text)), ["Rob"], "A note found by its name and its alias is still one note.")
+    }
 }

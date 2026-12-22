@@ -78,11 +78,11 @@ final class MacPDFMarkupInteractionTests: XCTestCase {
     }
 
     /// A mouse event at the middle of `word` on the page, in window coordinates.
-    private func mouseEvent(_ type: NSEvent.EventType, on word: String, in fixture: Fixture) throws -> NSEvent {
+    private func mouseEvent(_ type: NSEvent.EventType, on word: String, modifiers: NSEvent.ModifierFlags = [], in fixture: Fixture) throws -> NSEvent {
         let range = (Self.pageText as NSString).range(of: word)
         let wordBounds = try XCTUnwrap(fixture.page.selection(for: range)).bounds(for: fixture.page)
         let viewPoint = fixture.view.convert(CGPoint(x: wordBounds.midX, y: wordBounds.midY), from: fixture.page)
-        return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: fixture.view.convert(viewPoint, to: nil), modifierFlags: [], timestamp: 0,
+        return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: fixture.view.convert(viewPoint, to: nil), modifierFlags: modifiers, timestamp: 0,
                                                 windowNumber: fixture.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
     }
 
@@ -113,6 +113,18 @@ final class MacPDFMarkupInteractionTests: XCTestCase {
         try select("gain", in: fixture)
         try await waitUntil("the mark is let go") { fixture.interaction.selectedMark == nil }
         XCTAssertEqual(marks(on: fixture.page).map(\.color), [.green])
+    }
+
+    /// Caps Lock counted as a held key, so a click selected no mark while it was on (HUNT-564).
+    func testAClickSelectsAMarkWhileCapsLockIsOnAndNotWithCommandHeld() async throws {
+        let fixture = try await makeFixture()
+        try select("bandwidth", in: fixture)
+        step(in: fixture.session) { PDFSelectionMarking.markSelection(of: fixture.view, in: fixture.session, as: .highlight(.green)) }
+
+        XCTAssertFalse(fixture.interaction.handleMouseDown(try mouseEvent(.leftMouseDown, on: "bandwidth", modifiers: .command, in: fixture)))
+        XCTAssertNil(fixture.interaction.selectedMark)
+        XCTAssertTrue(fixture.interaction.handleMouseDown(try mouseEvent(.leftMouseDown, on: "bandwidth", modifiers: .capsLock, in: fixture)))
+        XCTAssertNotNil(fixture.interaction.selectedMark)
     }
 
     func testTextSelectionLeavesTheSelectionUnmarked() async throws {

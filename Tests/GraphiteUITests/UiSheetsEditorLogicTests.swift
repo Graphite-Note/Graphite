@@ -17,10 +17,20 @@ final class UiSheetsEditorLogicTests: XCTestCase {
 
         // Once the note is parsed again, its properties are the ones edits build on, so an
         // edit made in another app is not overwritten.
-        editing.parsedPropertiesChanged()
         let reparsedProperties = [NoteProperty(key: "done", value: .checkbox(true)), NoteProperty(key: "tags", value: .list(["x"]))]
+        editing.parsedPropertiesChanged(to: reparsedProperties)
         XCTAssertEqual(editing.properties(parsedProperties: reparsedProperties), reparsedProperties)
         XCTAssertNil(editing.adding(" done ", parsedProperties: reparsedProperties))
+    }
+
+    /// A row writes what is typed in it as it goes, also when it goes because its property was removed: that brought the
+    /// property back, and took back what else had changed in the note.
+    func testARowThatGoesWithItsRemovedPropertyDoesNotBringItBack() {
+        let propertiesOfTheRow = [NoteProperty(key: "course", value: .text("EE")), NoteProperty(key: "tags", value: .list(["a"]))]
+        let propertiesNow = [NoteProperty(key: "tags", value: .list(["a", "b"]))]
+        var editing = PropertyListEditing()
+        editing.parsedPropertiesChanged(to: propertiesNow)
+        XCTAssertEqual(editing.replacing("course", with: .text("EE-202"), parsedProperties: propertiesOfTheRow), propertiesNow)
     }
 
     func testChangeTypeNeverInventsOrMergesValues() {
@@ -307,5 +317,13 @@ final class UiSheetsEditorLogicTests: XCTestCase {
         draft.filterExpressions = nil
         draft.setFilterExpression("ignored", at: 0)
         XCTAssertNil(draft.filterExpressions)
+    }
+
+    /// HUNT-573: choosing a second suggestion for a list replaced the first, as the empty line the first left was not counted.
+    func testTheItemsAboveTheLineBeingTypedIncludeTheOneJustChosen() {
+        XCTAssertEqual(BasePropertyDraft.listItems(beforeLastLineOf: "exam\nvlsi\n"), ["exam", "vlsi"])
+        XCTAssertEqual(BasePropertyDraft.listItems(beforeLastLineOf: "exam\nvl"), ["exam"])
+        XCTAssertEqual(BasePropertyDraft.listItems(beforeLastLineOf: "exam"), [])
+        XCTAssertEqual(BasePropertyDraft.listItems(beforeLastLineOf: ""), [])
     }
 }

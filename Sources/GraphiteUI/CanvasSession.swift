@@ -308,6 +308,8 @@ final class CanvasSession {
         selectedNodeIdentifiers = [nodeIdentifier]; selectedEdgeIdentifiers = []
         textEdit = CanvasTextEdit(nodeIdentifier: nodeIdentifier, text: text)
         updateDetailedNodes()
+        // Far out a card is a plain shape without a field to type in, so the board goes to the card.
+        if viewport.scale < Self.minimumDetailScale, viewSize.width > 0 { zoom(toNodeWithIdentifier: nodeIdentifier, animated: !GraphiteMotion.isReduced) }
     }
 
     /// Text typed into the card being edited. It is saved once typing pauses.
@@ -367,9 +369,10 @@ final class CanvasSession {
         guard changeVersion != savedVersion else { return }
         let versionToSave = changeVersion
         let dataToSave = file.data
-        // Undoing back to what is on disk leaves nothing to write.
+        // Undoing back to what is on disk leaves nothing to write, and nothing for a draft to bring back.
         guard dataToSave != savedData else {
             savedVersion = versionToSave
+            discardDraft()
             return
         }
         guard !hasExternalConflict else {
@@ -432,19 +435,41 @@ final class CanvasSession {
         } catch { errorMessage.report(error) }
     }
 
-    /// Replaces the open canvas with the file's version, discarding unsaved edits.
+    /// What the person made of the board so far. Read before a wait and again after it, it says whether they went on
+    /// meanwhile.
+    private var editState: (changeVersion: Int, uncommittedText: String?) {
+        (changeVersion, hasUncommittedText ? textEdit?.text : nil)
+    }
+
+    /// Replaces the open canvas with the file's version, discarding the unsaved edits made until now. Edits made while
+    /// the file is read are kept, and the conflict with them.
     func reload() async throws {
+        let editStateBeforeRead = editState
         guard try await store.fileExists(path) else {
             throw GraphiteError.unavailable("Another app deleted or moved this canvas, so there is no other version to use. Save a Copy keeps your edits.")
         }
-        try adopt(await store.read(path, maximumBytes: CanvasFile.maximumSourceBytes))
+        let snapshot = try await store.read(path, maximumBytes: CanvasFile.maximumSourceBytes)
+        guard editState == editStateBeforeRead else {
+            showConflict()
+            await keepUnsavedEditsInDraft()
+            throw GraphiteError.conflict
+        }
+        try adopt(snapshot)
     }
 
     private func adopt(_ snapshot: FileSnapshot) throws {
         let newFile = try CanvasFile(data: snapshot.data)
         autosave?.cancel()
-        textEdit = nil
         file = newFile
+        // A card being typed in stays open while it is on the board: closed, the next keys went to the board, where Delete
+        // deletes the card.
+        if let editedIdentifier = textEdit?.nodeIdentifier {
+            if case .text(let newText)? = newFile.node(withIdentifier: editedIdentifier)?.content {
+                textEdit = CanvasTextEdit(nodeIdentifier: editedIdentifier, text: newText)
+            } else {
+                textEdit = nil
+            }
+        }
         savedData = snapshot.data; revision = snapshot.revision
         changeVersion += 1; savedVersion = changeVersion
         // The history's steps are byte changes to the version that was open.
@@ -459,14 +484,24 @@ final class CanvasSession {
     }
 
     /// Writes the edits to a new canvas beside this one and ends the conflict: this canvas
-    /// shows the other app's version again.
+    /// shows the other app's version again. Edits made while the copy was written are not in it: they stay here, in
+    /// conflict.
     func saveSeparateCopy() async throws -> VaultPath {
         commitTextEdit()
+        let copiedEditState = editState
+        let dataToCopy = file.data
         let separatePath = try await store.separateCopyPath(of: path, fileExtension: "canvas")
-        _ = try await store.save(file.data, at: separatePath, expecting: .absent)
+        _ = try await store.save(dataToCopy, at: separatePath, expecting: .absent)
+        guard editState == copiedEditState else {
+            showConflict()
+            await keepUnsavedEditsInDraft()
+            return separatePath
+        }
         do {
             try await reload()
         } catch {
+            // `reload` kept what was changed while it read the file, with the conflict.
+            guard editState == copiedEditState else { return separatePath }
             // The edits are in the copy; this canvas keeps showing them until it is closed.
             savedVersion = changeVersion
             hasExternalConflict = false

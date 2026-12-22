@@ -90,7 +90,7 @@ struct ResolvedDestinations {
         }
     }
 
-    private static func contains(_ page: PDFPage, in document: PDFDocument) -> Bool {
+    static func contains(_ page: PDFPage, in document: PDFDocument) -> Bool {
         page.document === document && document.index(for: page) != NSNotFound
     }
 

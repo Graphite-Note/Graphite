@@ -32,7 +32,8 @@ package enum ObsidianInlineMarkup {
         let protected = ReadingMathPreparation.protectingMathKeepingLineIndices(in: text)
         text = protected.text
         if colorsEnabled { text = ReadingInlineMarking.markingColors(in: text, paletteHexByName: paletteHexByName) }
-        text = ReadingEmphasisDelimiters.joiningAtPunctuation(in: ReadingInlineMarking.markingHighlights(in: text))
+        text = ReadingLinkTextStyles.marked(in: ReadingInlineMarking.markingHighlights(in: text))
+        text = ReadingEmphasisDelimiters.joiningAtPunctuation(in: text)
         return ReadingInlineMarking.markingTasks(in: text,
                                                  lineIndices: keepsLines ? protected.lineIndices : nil, taskLocation: taskLocation)
     }

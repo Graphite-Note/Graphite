@@ -39,6 +39,13 @@ struct SettingsView: View {
         chosenPage ?? SettingsOpening.openingPage(remembered: pageMemory.lastPage, isNarrowScreen: isNarrowScreen, isAvailable: isAvailable)
     }
 
+    /// A page keeps what it shows and what was typed for one window and one vault.
+    struct ShownSettings: Hashable {
+        let page: SettingsPage?
+        let workspace: ObjectIdentifier
+        let vaultIdentifier: UUID?
+    }
+
     /// Whether a page still exists on this device and vault, for a page remembered earlier.
     private func isAvailable(_ page: SettingsPage) -> Bool {
         switch page {
@@ -127,8 +134,9 @@ struct SettingsView: View {
                     .navigationSubtitle(shownVaultName.map { vaultName in "Vault “\(vaultName)”" } ?? "")
                     #endif
             }
-            // Another page starts at its own first screen, not on a screen the old page pushed.
-            .id(shownPage)
+            // Another page starts at its own first screen, not on a screen the old page pushed. So does the same page for
+            // another window in front of the Mac's Settings, or another vault in it: what was typed for the first vault is saved there.
+            .id(ShownSettings(page: shownPage, workspace: ObjectIdentifier(workspace), vaultIdentifier: workspace.currentVaultIdentifier))
         }
         // Back to the list on a narrow screen leaves no page picked.
         .onChange(of: preferredCompactColumn) { _, column in
@@ -141,7 +149,11 @@ struct SettingsView: View {
         #endif
         // The root view's alert cannot appear over this sheet, and a setting that failed to
         // save must say so while its page is still open.
+        #if os(macOS)
+        .modifier(ProblemAlertOfOneWindow(window: ObjectIdentifier(workspace), problem: $workspace.errorMessage, isSettings: true))
+        #else
         .messageAlert($workspace.errorMessage)
+        #endif
         // A plugin asked to show settings (`app.setting.open` or `openTabById`).
         .onAppear { showRequestedCommunityPluginSettings() }
         .onChange(of: workspace.communityPlugins.requestedSettingsPlugin) { showRequestedCommunityPluginSettings() }

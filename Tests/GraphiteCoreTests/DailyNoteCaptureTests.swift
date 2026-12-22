@@ -59,6 +59,15 @@ final class DailyNoteCaptureTests: XCTestCase {
                        "# Thursday\n- morning\n- 14:32 Read chapter 4\n")
     }
 
+    func testAddingToANoteKeepsItsByteOrderMark() async throws {
+        let (store, root) = try makeStore()
+        let location = root.appendingPathComponent("2026-12-03.md")
+        let byteOrderMark = Data([0xEF, 0xBB, 0xBF])
+        try (byteOrderMark + Data("Notes\n".utf8)).write(to: location)
+        try await DailyNoteCapture.append("first", to: store, date: date, dailyNotes: DailyNoteSettings(), templates: TemplateSettings(), timeZone: timeZone)
+        XCTAssertEqual(try Data(contentsOf: location), byteOrderMark + Data("Notes\n- 14:32 first\n".utf8))
+    }
+
     func testTwoCapturesFollowEachOther() async throws {
         let (store, root) = try makeStore(files: ["2026-12-03.md": "Notes\n"])
         for text in ["first", "second"] {

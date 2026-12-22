@@ -250,6 +250,8 @@ final class ObsidianAppearanceTests: XCTestCase {
         XCTAssertNil(ObsidianStyleFiles.snippetDescription(of: "/* @settings\nname: Options\n*/"), "Style Settings' block lists options, not what the snippet does.")
         XCTAssertNil(ObsidianStyleFiles.snippetDescription(of: "/* ----- */\nbody {}"))
         XCTAssertNil(ObsidianStyleFiles.snippetDescription(of: "/* never closed"))
+        XCTAssertNil(ObsidianStyleFiles.snippetDescription(of: "/*/ body {}"), "The slash after the opening closes nothing.")
+        XCTAssertEqual(ObsidianStyleFiles.snippetDescription(of: "/*/ Wide tables /*/\ntable {}"), "/ Wide tables /")
         let longDescription = ObsidianStyleFiles.snippetDescription(of: "/* " + String(repeating: "word ", count: 60) + "*/")
         XCTAssertEqual(longDescription?.hasSuffix("word…"), true, "A long sentence is cut at a word.")
         XCTAssertLessThanOrEqual(longDescription?.count ?? 0, ObsidianStyleFiles.maximumSnippetDescriptionCharacters + 1)

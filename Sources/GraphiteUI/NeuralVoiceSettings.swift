@@ -172,8 +172,13 @@ private struct NeuralVoiceRow: View {
             .buttonStyle(.bordered)
         case .failed(let message):
             Text(message).font(.footnote).foregroundStyle(.red)
-            Button("Try Again", systemImage: "arrow.clockwise") { library.download(voice) }
-                .buttonStyle(.bordered)
+            HStack {
+                Button("Try Again", systemImage: "arrow.clockwise") { library.download(voice) }
+                // What had arrived may be gigabytes on a disk that is full.
+                Button("Cancel", systemImage: "xmark.circle", role: .destructive) { library.delete(voice) }
+                    .tint(.red)
+            }
+            .buttonStyle(.bordered)
         }
     }
 

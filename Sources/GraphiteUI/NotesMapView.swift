@@ -49,8 +49,9 @@ struct NotesMapView {
     var movePin: ((VaultPath, BaseCoordinate) -> Void)? = nil
     /// The note the map first opens centred on (Show on Map) instead of framing every note; Show All frames them all.
     var focusPath: VaultPath? = nil
-    /// A note's marker was dragged from one place to another; nil keeps the markers where they are.
-    var dragPin: ((_ path: VaultPath, _ from: BaseCoordinate, _ to: BaseCoordinate) -> Void)? = nil
+    /// A note's marker was dragged from one place to another: writes the new place and tells whether it is written, else
+    /// the marker goes back. Nil keeps the markers where they are.
+    var dragPin: ((_ path: VaultPath, _ from: BaseCoordinate, _ to: BaseCoordinate) async -> Bool)? = nil
 
     private static let noteReuseIdentifier = "PlacedNote"
     private static let groupReuseIdentifier = "PlacedNoteGroup"
@@ -536,7 +537,10 @@ extension NotesMapView.Coordinator {
     func markerWasMoved(_ note: PlacedNoteAnnotation, from previousCoordinate: CLLocationCoordinate2D) {
         guard let dragPin = parent.dragPin, let previousPlace = BaseCoordinate(previousCoordinate), let place = BaseCoordinate(note.coordinate),
               previousPlace != place else { return }
-        dragPin(note.path, previousPlace, place)
+        Task {
+            guard await !dragPin(note.path, previousPlace, place), BaseCoordinate(note.coordinate) == place else { return }
+            note.coordinate = previousCoordinate
+        }
     }
 
     #if canImport(UIKit)

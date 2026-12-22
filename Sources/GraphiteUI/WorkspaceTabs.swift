@@ -16,11 +16,14 @@ import GraphiteApple
 
 /// What one tab has open: the editor session of its note or PDF, and a heading or search
 /// match waiting to be shown there.
-/// A PDF a tab showed before another file opened in it, and when it was replaced (`TabDocument.replacedPDF`).
+/// A PDF a tab showed before another file opened in it, when it was replaced and how far it was zoomed
+/// (`TabDocument.replacedPDF`).
 struct ReplacedPDF {
     let path: VaultPath
     let session: PDFSession
     let time: ContinuousClock.Instant
+    /// Nil when no view showed it.
+    let zoom: PDFViewZoom?
 }
 
 @MainActor @Observable
@@ -69,6 +72,8 @@ final class TabDocument {
     @ObservationIgnored var wantsKeyboardOnceLoaded = false
     /// Identifies the latest open request, so a slower earlier one cannot replace it.
     @ObservationIgnored var requestIdentifier = UUID()
+    /// The latest Back or Forward whose file is still loading; nil once it opened, failed or another file was opened.
+    @ObservationIgnored var historyMoveUnderWay: HistoryMoveUnderWay?
     /// A PDF let go of while its tab was hidden, and the page it reopens at.
     @ObservationIgnored var releasedPDFPage: (path: VaultPath, pageIndex: Int)?
     /// The PDF this tab showed before another file opened in it, kept open (with its view, `HiddenPDFViews`) as a
@@ -100,6 +105,7 @@ final class TabDocument {
     }
 
     func save() async throws {
+        markdownSession?.blockViews.commitOpenFields()
         try await markdownSession?.save()
         try await pdfSession?.save()
         try await canvasSession?.save()
@@ -110,6 +116,13 @@ final class TabDocument {
     func saveAllChanges() async throws {
         repeat { try await save() } while hasUnsavedChanges
     }
+}
+
+/// Steps taken in a tab's history whose file is not shown yet: those of every press since the file that is shown,
+/// so they are taken back together when the last file cannot be opened.
+struct HistoryMoveUnderWay {
+    let identifier = UUID()
+    let steps: Int
 }
 
 /// A view of a `.base` file to show, named by a link's `#View` part.
@@ -403,12 +416,18 @@ extension WorkspaceModel {
             activateTab(otherTabID)
             return
         }
+        let document = document(for: tabID)
+        let move = HistoryMoveUnderWay(steps: (document.historyMoveUnderWay?.steps ?? 0) + steps)
+        document.historyMoveUnderWay = move
         _ = layout.moveInHistory(ofTab: tabID, steps: steps)
         let didOpen = await load(target, into: tabID, pdfPageIndex: nil, recordsHistory: false)
+        // Back pressed again before this file loaded, or another file opened here: these steps are no longer this press's.
+        guard document.historyMoveUnderWay?.identifier == move.identifier else { return }
+        document.historyMoveUnderWay = nil
         if !didOpen, layout.tab(withID: tabID)?.path != target {
             // The tab stays where it was. Only an entry whose file is gone is dropped: a load
             // can also fail for a while, as on a save conflict or a read error.
-            _ = layout.moveInHistory(ofTab: tabID, steps: -steps)
+            _ = layout.moveInHistory(ofTab: tabID, steps: -move.steps)
             if let root = folderAccess?.root, let location = try? target.url(in: root), !FileManager.default.fileExists(atPath: location.path) {
                 layout.removeFromHistory(inside: target, ofTab: tabID)
             }
@@ -456,12 +475,18 @@ extension WorkspaceModel {
         let pdfPageIndex = pdfPageIndex ?? document.releasedPDFPage.flatMap { releasedPage in releasedPage.path == path ? releasedPage.pageIndex : nil }
         let requestIdentifier = UUID()
         document.requestIdentifier = requestIdentifier
+        if recordsHistory, let replacedMove = document.historyMoveUnderWay {
+            // The file is visited from the one shown, not from the one Back was on its way to.
+            document.historyMoveUnderWay = nil
+            _ = layout.moveInHistory(ofTab: tabID, steps: -replacedMove.steps)
+        }
         document.isOpening = true
         defer { if document.requestIdentifier == requestIdentifier { document.isOpening = false } }
         do {
             try await document.save()
             let newMarkdown: MarkdownSession?
             var newPDF: PDFSession?
+            var pdfShownAgain: ReplacedPDF?
             var newCanvas: CanvasSession?
             var newOversizedNote: OversizedNoteDocument?
             switch DocumentKind(path: path) {
@@ -484,7 +509,8 @@ extension WorkspaceModel {
                     // tab's own, at the page a link asked for or beside the other side's place (`PDFSessionViewer`).
                     newPDF = sharedSession
                 } else if let shownAgain = await replacedPDFToShowAgain(at: path, in: document) {
-                    newPDF = shownAgain
+                    newPDF = shownAgain.session
+                    pdfShownAgain = shownAgain
                 } else {
                     newPDF = try await openPDFSession(at: location, password: pdfPasswords[path])
                     if let pdfPageIndex, let newPDF { newPDF.currentPageIndex = min(max(pdfPageIndex, 0), max(newPDF.pageCount - 1, 0)) }
@@ -519,8 +545,10 @@ extension WorkspaceModel {
             // The PDF shown until now stays open, as a hidden tab's would, to come back at once.
             if let replacedSession = document.pdfSession, replacedSession !== newPDF, let replacedPath = document.loadedPath, replacedPath != path {
                 // Last seen as the tab was last laid out, which orders it among the hidden tabs' PDFs.
-                document.replacedPDF = ReplacedPDF(path: replacedPath, session: replacedSession, time: document.lastVisibleTime)
+                let zoom = document.pdfViewer.shownSession === replacedSession ? document.pdfViewer.view.map(PDFViewZoom.init(of:)) : nil
+                document.replacedPDF = ReplacedPDF(path: replacedPath, session: replacedSession, time: document.lastVisibleTime, zoom: zoom)
             }
+            if let pdfShownAgain, pdfShownAgain.session === newPDF { showAgain(pdfShownAgain, atPage: pdfPageIndex, in: document) }
             document.markdownSession = newMarkdown; document.pdfSession = newPDF; document.canvasSession = newCanvas; document.loadedPath = path
             document.oversizedNote = newOversizedNote
             // The editor of the note this tab showed before goes with its session.
@@ -561,7 +589,10 @@ extension WorkspaceModel {
     }
 
     func saveTabLayout() {
-        guard let layoutVaultIdentifier, let data = try? JSONEncoder().encode(savedLayoutWithPluginViews()) else { return }
+        guard let layoutVaultIdentifier else { return }
+        // The window keeps them too, plugins' views included, which change no part of `layout`.
+        tabsToKeepDidChange()
+        guard let data = try? JSONEncoder().encode(savedLayoutWithPluginViews()) else { return } // plain values that always encode
         deviceDefaults.set(data, forKey: Self.tabLayoutKey(for: layoutVaultIdentifier))
     }
 

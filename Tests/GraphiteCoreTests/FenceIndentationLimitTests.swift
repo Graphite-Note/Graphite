@@ -63,4 +63,44 @@ final class FenceIndentationLimitTests: XCTestCase {
     func testUnlinkedMentionsAfterBackticksIndentedFourColumnsAreFound() {
         XCTAssertEqual(Mentions.unlinkedMentions(of: ["Alpha"], in: "    ```\nAlpha here").count, 1)
     }
+
+    // MARK: A fence right after a list item's marker
+
+    /// A list whose items open their code on the marker's line, then a heading, a link and a colour. The closing fence
+    /// was read as an opening one, which made everything after it code.
+    private let codeOpenedOnTheMarkersLine = "- ```js\n  let a = 1\n  ```\n1. ~~~\n   # x\n   ~~~\n   text\n\n# After\n[[Plan]] and [^1] ~={#ff0000}red=~\n\n[^1]: Why"
+
+    func testAFenceAfterAListItemsMarkerEndsAtItsClosingFence() throws {
+        let note = codeOpenedOnTheMarkersLine
+        let text = note as NSString
+        XCTAssertEqual(NotePreviewDocument.outline(of: note).map(\.text), ["After"])
+        XCTAssertEqual(NotePreviewDocument.blocks(from: note).filter { block in if case .heading = block { true } else { false } }.count, 1)
+        XCTAssertEqual(try MarkdownSemantics.parse(note).links.first?.target, "Plan")
+        XCTAssertEqual(Footnotes.parse(note).references.map(\.label), ["1"])
+        XCTAssertEqual(TextColorMarkup.sections(in: text).count, 1)
+        for (written, context) in [("let a", MarkdownBlockContext.fencedCode), ("1. ~~~", .normal), ("# x", .fencedCode), ("text", .normal), ("# After", .normal)] {
+            let location = text.range(of: written).location
+            XCTAssertEqual(MarkdownStyleScanner.blockContext(atLineContaining: location, in: text), context, written)
+            XCTAssertEqual(MarkdownEditing.codeQuoteDepth(lineStart: text.lineRange(for: NSRange(location: location, length: 0)).location, in: text) != nil,
+                           context == .fencedCode, written)
+        }
+        XCTAssertEqual(NoteBlocks.blocks(in: note).map(\.kind).prefix(2), [.listItem, .listItem], "The code belongs to its item")
+        XCTAssertEqual(NoteBlocks.blocks(in: note).first?.text, "- ```js\n  let a = 1\n  ```")
+    }
+
+    func testInlineCodeAfterAListItemsMarkerOpensNoFence() {
+        for item in ["- `code` text", "- ```code``` text", "-     ```", "- text ```", "- [ ] ```"] {
+            XCTAssertEqual(NotePreviewDocument.outline(of: item + "\n\n# After").map(\.text), ["After"], item)
+        }
+    }
+
+    func testTheThirdBacktickAfterAListItemsMarkerPutsTheClosingFenceUnderItsText() {
+        func typed(_ text: String) -> String? {
+            MarkdownEditing.closingCodeFence(typed: "`", in: text as NSString, selection: NSRange(location: (text as NSString).length, length: 0))
+                .map { edit in (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement) }
+        }
+        XCTAssertEqual(typed("- ``"), "- ```\n  ```")
+        XCTAssertEqual(typed("> 1. ``"), "> 1. ```\n>    ```")
+        XCTAssertNil(typed("text ``"))
+    }
 }

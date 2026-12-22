@@ -662,7 +662,7 @@ public actor VaultIndex {
         let enumeratedFolder: URL
         if let folder {
             guard !folder.isHidden, let folderLocation = Self.locationWithoutSymbolicLinks(of: folder,
-                root: root) else { return try partialReport(of: ScanState()) }
+                root: root), !Self.isPackageOrInsideOne(folder, root: root) else { return try partialReport(of: ScanState()) }
             enumeratedFolder = folderLocation
         } else {
             enumeratedFolder = root
@@ -1029,7 +1029,7 @@ public actor VaultIndex {
 
     /// What a refresh finds at a path.
     private enum RefreshedFile {
-        /// A scan would not index it: missing, not a regular file, hidden, or reached through a symbolic link.
+        /// A scan would not index it: missing, not a regular file, hidden, inside a package, or reached through a symbolic link.
         case notIndexable
         /// The index already has what it can have of the file.
         case unchanged
@@ -1043,7 +1043,7 @@ public actor VaultIndex {
         guard !path.isHidden, let location = Self.locationWithoutSymbolicLinks(of: path, root: root),
               let values = try? location.resourceValues(forKeys: [.isRegularFileKey, .isHiddenKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey,
                                                                   .canonicalPathKey]),
-              values.isRegularFile == true, values.isHidden != true else { return .notIndexable }
+              values.isRegularFile == true, values.isHidden != true, !Self.isPackageOrInsideOne(path.parent, root: root) else { return .notIndexable }
         // A case-insensitive volume finds `notes/Idea.md` under its old spelling `notes/idea.md`
         // too, right after a rename that only changed capitals. Only the stored spelling is a
         // file; a row for the other would stay beside the new one until the next full scan.
@@ -1091,6 +1091,19 @@ public actor VaultIndex {
         guard !path.isHidden, let location = Self.locationWithoutSymbolicLinks(of: path, root: root),
               let values = try? location.resourceValues(forKeys: [.isDirectoryKey, .isHiddenKey]) else { return false }
         return values.isDirectory == true && values.isHidden != true
+    }
+
+    /// Whether `folder` or one above it is a package, such as an app or an RTFD document, whose contents a scan skips.
+    /// Only a folder with an extension is asked about: the extension is what makes it a package.
+    private static func isPackageOrInsideOne(_ folder: VaultPath, root: URL) -> Bool {
+        var folder = folder
+        while !folder.rawValue.isEmpty {
+            // `try?`: a folder that is gone meanwhile holds nothing to index, which the next report says.
+            let location = root.appendingPathComponent(folder.rawValue, isDirectory: true)
+            if !folder.fileExtension.isEmpty, (try? location.resourceValues(forKeys: [.isPackageKey]))?.isPackage == true { return true }
+            folder = folder.parent
+        }
+        return false
     }
 
     /// The location of `path`, or nil when reaching it follows a symbolic link inside the

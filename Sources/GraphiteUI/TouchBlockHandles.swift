@@ -178,17 +178,19 @@ final class TouchBlockHandles: NSObject, UIGestureRecognizerDelegate, @preconcur
 
     /// The block's menu: Turn Into its other kinds, then Duplicate and Delete, as on the Mac.
     func menu(for block: HandleBlock) -> UIMenu {
+        let target = BlockHandleMenuTarget(block: block, noteState: noteState())
         let actions = BlockHandleAction.actions(for: block.kind)
-        let turnInto = actions.filter(\.turnsIntoAnotherKind).map { action in element(for: action, block: block) }
+        let turnInto = actions.filter(\.turnsIntoAnotherKind).map { action in element(for: action, target: target) }
         var children: [UIMenuElement] = []
         if !turnInto.isEmpty { children.append(UIMenu(title: "Turn Into", image: UIImage(systemName: "arrow.triangle.2.circlepath"), children: turnInto)) }
-        children += actions.filter { action in !action.turnsIntoAnotherKind }.map { action in element(for: action, block: block) }
+        children += actions.filter { action in !action.turnsIntoAnotherKind }.map { action in element(for: action, target: target) }
         return UIMenu(children: children)
     }
 
-    private func element(for action: BlockHandleAction, block: HandleBlock) -> UIAction {
+    private func element(for action: BlockHandleAction, target: BlockHandleMenuTarget) -> UIAction {
         UIAction(title: action.title, image: UIImage(systemName: action.systemImage), attributes: action == .delete ? .destructive : []) { [weak self] _ in
-            guard let self, let state = self.noteState(), let edit = action.edit(for: block, in: state.source) else { return }
+            guard let self, let state = self.noteState(), let block = target.block(in: state),
+                  let edit = action.edit(for: block, in: state.source) else { return }
             if action == .delete { self.performOnWholeBlock(edit) } else { self.perform(edit) }
             self.hide()
         }

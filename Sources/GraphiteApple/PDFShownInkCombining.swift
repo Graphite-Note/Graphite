@@ -199,7 +199,12 @@ private struct Planner {
             return nil
         }
         guard let combined = combine(elements) else { return nil }
-        let arrayText = Data(("[ " + combined.keptElements.map(text(of:)).joined(separator: " ") + " ]").utf8)
+        var arrayText = Data("[ ".utf8)
+        for element in combined.keptElements {
+            arrayText.append(text(of: element))
+            arrayText.append(UInt8(ascii: " "))
+        }
+        arrayText.append(UInt8(ascii: "]"))
         if let arrayObject { return (Replacement(number: arrayObject.number, generation: arrayObject.generation, bytes: arrayText), combined) }
         guard let valueRange = pageDictionary.sourceRanges["Annots"], let pageRange = page.valueRange else { return nil }
         var pageText = Data(UnsafeRawBufferPointer(rebasing: bytes[pageRange.lowerBound..<valueRange.lowerBound]))
@@ -283,8 +288,7 @@ private struct Planner {
     private func read(_ elements: [PDFSyntaxValue]) -> ReadAnnotations {
         var read = ReadAnnotations()
         for (index, element) in elements.enumerated() {
-            guard case .reference(let number) = element, let annotation = object(number), case .dictionary(let dictionary) = annotation.value,
-                  case .name(let subtype)? = dictionary.entries["Subtype"] else {
+            guard let dictionary = annotationDictionary(of: element), case .name(let subtype)? = dictionary.entries["Subtype"] else {
                 read.kinds.append(.drawn)
                 continue
             }
@@ -315,6 +319,14 @@ private struct Planner {
             read.runs[group, default: Run(firstIndex: index, lastIndex: index - 1, strokes: [])].append(stroke, at: index)
         }
         return read
+    }
+
+    /// An element of `/Annots`: a reference to its annotation, or the annotation written in the array itself, as some
+    /// programs write their links and PDFKit leaves them.
+    private func annotationDictionary(of element: PDFSyntaxValue) -> PDFSyntaxDictionary? {
+        let value: PDFSyntaxValue? = if case .reference(let number) = element { object(number)?.value } else { element }
+        guard case .dictionary(let dictionary)? = value else { return nil }
+        return dictionary
     }
 
     /// The runs of other apps' strokes long enough to combine whose picture, shown over everything PDFKit draws on the
@@ -451,10 +463,23 @@ private struct Planner {
             + String(repeating: "0", count: max(0, 5 - generationText.count)) + generationText + " n\r\n"
     }
 
-    /// An element of `/Annots` as text: a reference, or, for anything else, a null, which readers skip.
-    private func text(of element: PDFSyntaxValue) -> String {
-        if case .reference(let number) = element { return "\(number) \(offsets[number]?.generation ?? 0) R" }
-        return "null"
+    /// An element of `/Annots` as it is written again: a reference, or an annotation written in the array itself, its
+    /// entries byte for byte. Anything else is no annotation, and becomes a null, which readers skip.
+    private func text(of element: PDFSyntaxValue) -> Data {
+        switch element {
+        case .reference(let number):
+            return Data("\(number) \(offsets[number]?.generation ?? 0) R".utf8)
+        case .dictionary(let annotation):
+            var text = Data("<<".utf8)
+            for entryRange in annotation.entryRanges.values.sorted(by: { first, second in first.lowerBound < second.lowerBound }) {
+                text.append(UInt8(ascii: " "))
+                text.append(Data(UnsafeRawBufferPointer(rebasing: bytes[entryRange])))
+            }
+            text.append(Data(" >>".utf8))
+            return text
+        case .integer, .otherNumber, .boolean, .null, .name, .string, .array:
+            return Data("null".utf8)
+        }
     }
 
     /// A PDF text string: UTF-16 after its byte order mark, otherwise PDFDocEncoding, read as Latin-1.

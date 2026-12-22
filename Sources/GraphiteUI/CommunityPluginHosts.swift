@@ -52,9 +52,22 @@ final class CommunityPluginHosts {
         shared.frontOrder.removeAll { frontWindow in frontWindow == window }
         if let frontWindow = shared.frontOrder.last {
             shared.adoptions[frontWindow]?()
+            shared.host.windowDidLeave(window)
             return
         }
         hostsByVault[vaultIdentifier] = nil
         await shared.host.vaultWillClose()
+    }
+}
+
+extension CommunityPluginHost {
+    /// Whether `window` shows the plugins' panel and menus.
+    func showsInterface(in window: ObjectIdentifier) -> Bool { interfaceWindow == nil || interfaceWindow == window }
+
+    func showInterfaceInFrontWindow() { interfaceWindow = workspace.map { window in ObjectIdentifier(window) } }
+
+    /// A window left the vault: what it showed goes on in the window the plugins act on now.
+    func windowDidLeave(_ window: ObjectIdentifier) {
+        if interfaceWindow == window { showInterfaceInFrontWindow() }
     }
 }

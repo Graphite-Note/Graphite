@@ -69,6 +69,11 @@ final class MarkdownMacTextView: NSTextView {
     }
     /// Saves pasted or dropped files and images, and links vault items; set by the coordinator.
     var insertAttachment: ((_ data: Data, _ stem: String, _ fileExtension: String, _ range: NSRange) -> Void)?
+    /// Follows a place in the note past the edits made from now on: the closure returned tells where it is. Set by the
+    /// coordinator.
+    var followPlace: ((_ range: NSRange) -> @MainActor () -> NSRange)?
+    /// Where a drop at a character goes when a drawn block's hidden source is there; set by the coordinator.
+    var placeBesideDrawnBlock: ((_ characterIndex: Int) -> Int?)?
     /// The vault of the note shown: a link to an item of another window's vault would name
     /// whatever has that path here.
     var currentVaultRoot: URL?
@@ -151,6 +156,9 @@ final class MarkdownMacTextView: NSTextView {
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if window?.firstResponder === self, runKeyCommand(for: event) { return true }
+        // A table's cell being edited has the keyboard itself, and its text takes the formatting shortcuts.
+        if let cellEditor = window?.firstResponder as? TableCellFieldEditor, cellEditor.isDescendant(of: self),
+           let editorCommand = editorCommand(for: event), cellEditor.runInCell(editorCommand) { return true }
         return super.performKeyEquivalent(with: event)
     }
 
@@ -159,7 +167,7 @@ final class MarkdownMacTextView: NSTextView {
         // Shift-Return breaks the line without a new list item, as Obsidian's Shift-Enter does;
         // AppKit gives it the same `insertNewline:` as Return.
         let returnKeyCodes: Set<UInt16> = [36, 76]  // kVK_Return and kVK_ANSI_KeypadEnter
-        if returnKeyCodes.contains(event.keyCode), event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .shift,
+        if returnKeyCodes.contains(event.keyCode), event.heldModifierKeys == .shift,
            !hasMarkedText(), let keyCommandOwner, !keyCommandOwner.session.completion.isVisible,
            keyCommandOwner.runKeyCommand(.lineBreakInItem, in: self) { return }
         super.keyDown(with: event)
@@ -173,15 +181,18 @@ final class MarkdownMacTextView: NSTextView {
     }
 
     /// Runs the editing command the vault gives the key press; false when it gives none, or
-    /// while text is being composed. A press is read by its key and, when that names no
+    /// while text is being composed.
+    private func runKeyCommand(for event: NSEvent) -> Bool {
+        guard !hasMarkedText(), let keyCommandOwner, let editorCommand = editorCommand(for: event) else { return false }
+        return keyCommandOwner.runKeyCommand(editorCommand, in: self)
+    }
+
+    /// The editing command the vault gives the key press. A press is read by its key and, when that names no
     /// shortcut, by the character it types with ⇧, as the menu bar reads it: on the Swiss French
     /// layout ⌘/ is typed ⇧⌘7.
-    private func runKeyCommand(for event: NSEvent) -> Bool {
-        guard !hasMarkedText(), let keyCommandOwner else { return false }
+    private func editorCommand(for event: NSEvent) -> EditorCommand? {
         let combinations = [KeyCombination(event: event), KeyCombination(characterTypedWithShift: event)].compactMap { combination in combination }
-        guard let editorCommand = combinations.lazy.compactMap({ combination in self.keyCommandTable.command(matching: combination)?.editorCommand }).first
-        else { return false }
-        return keyCommandOwner.runKeyCommand(editorCommand, in: self)
+        return combinations.lazy.compactMap({ combination in self.keyCommandTable.command(matching: combination)?.editorCommand }).first
     }
 
     /// AppKit turns responsive scrolling off for a document view that overrides
@@ -485,35 +496,23 @@ final class MarkdownMacTextView: NSTextView {
 
     override func performDragOperation(_ draggingInfo: NSDraggingInfo) -> Bool {
         let dropLocation = characterIndexForInsertion(at: convert(draggingInfo.draggingLocation, from: nil))
-        let dropRange = NSRange(location: dropLocation, length: 0)
+        let dropRange = NSRange(location: placeBesideDrawnBlock?(dropLocation) ?? dropLocation, length: 0)
         let pasteboard = draggingInfo.draggingPasteboard
         // Photos and Mail promise their files rather than give their addresses; a picture
         // they also put on the pasteboard would lose its name and format.
         if insertAttachment != nil, MacDroppedFiles.hasPromisedFiles(on: pasteboard), !MacDroppedFiles.hasFileAddresses(on: pasteboard),
            pasteboard.availableType(from: [MacPastedAttachment.vaultItemType]) == nil {
-            Task { [weak self] in
-                let files = await MacDroppedFiles.read(from: pasteboard)
-                for file in files {
-                    // Read away from the main thread: a promised film can be large.
-                    let location = file.location
-                    let reading = Task.detached(priority: .userInitiated) { try? Data(contentsOf: location) } // Unreadable: reported below.
-                    guard let data = await reading.value else {
-                        self?.reportUnreadableItem?()
-                        continue
-                    }
-                    let fileExtension = location.pathExtension.isEmpty ? "bin" : location.pathExtension
-                    self?.insertAttachment?(data, location.deletingPathExtension().lastPathComponent, fileExtension, dropRange)
-                }
-                DroppedFileBatch(files: files).discard()
-            }
+            insertReceivedFiles(at: dropRange) { await MacDroppedFiles.read(from: pasteboard) }
             return true
         }
         if canInsertAttachments, insertAttachments(from: pasteboard, at: dropRange) { return true }
+        if insertTextDropped(onDrawnBlockWith: draggingInfo, at: dropLocation) { return true }
         return super.performDragOperation(draggingInfo)
     }
 
     /// Inserts what the pasteboard carries besides text; false when it carries only text.
     private func insertAttachments(from pasteboard: NSPasteboard, at range: NSRange) -> Bool {
+        if insertFiles(from: pasteboard, at: range) { return true }
         let attachments = MacPastedAttachment.attachments(on: pasteboard, vaultRoot: currentVaultRoot)
         guard !attachments.isEmpty else { return false }
         for attachment in attachments {

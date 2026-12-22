@@ -53,7 +53,9 @@ final class BaseDocumentModel {
     var vaultLookup: any BaseVaultLookup { index }
     /// Tells the app which vault file the base just saved.
     let didSaveFile: (VaultPath) -> Void
-
+    /// Saves a note's open editor before this base writes into the note's file (`BaseNoteServices.saveOpenNote`):
+    /// text typed a moment ago and not saved yet would otherwise find the file changed and be a conflict.
+    @ObservationIgnored var saveOpenNote: (@MainActor (VaultPath) async -> Void)?
     private(set) var definition: BaseDefinition?
     private(set) var loadErrorMessage: String?
     private(set) var viewSelectionErrorMessage: String?
@@ -170,6 +172,7 @@ final class BaseDocumentModel {
         if case .file(let basePath) = source, paths.contains(basePath) { return false }
         if ["file.size", "file.mtime", "file.ctime"].contains(where: parsedSourceText.contains) { return false }
         // A formula that reads other notes (a rollup through backlinks or links) changes with notes no row is.
+        if result?.readsLinkedNotes == true { return false }
         if Self.otherNotesReadingFunctions.contains(where: parsedSourceText.contains) { return false }
         let environment = BaseEvaluationEnvironment(now: .now, calendar: BaseDateFormatting.displayCalendar, declaredTypes: declaredTypes)
         for path in paths {
@@ -192,8 +195,8 @@ final class BaseDocumentModel {
         return true
     }
 
-    /// What a formula writes to read notes other than its row: backlinks, a link's file, a link's links.
-    private static let otherNotesReadingFunctions = ["backlinks", "asFile(", "linksTo("]
+    /// What a formula writes to read notes other than its row: backlinks, a link's file, a link's links, a named file.
+    private static let otherNotesReadingFunctions = ["backlinks", "asFile(", "linksTo(", "file("]
 
     /// More files saved at once than this runs the base, rather than looking at each.
     private static let maximumCheckedChangedFiles = 16
@@ -378,6 +381,7 @@ final class BaseDocumentModel {
         leftResult.matchingCount == rightResult.matchingCount && leftResult.view == rightResult.view && leftResult.columns == rightResult.columns
             && leftResult.problems == rightResult.problems && leftResult.mapCenter == rightResult.mapCenter
             && leftResult.summaries == rightResult.summaries && leftResult.groups == rightResult.groups
+            && leftResult.readsLinkedNotes == rightResult.readsLinkedNotes
     }
 
     /// Shows the view with this name, as a `[[Books.base#Gallery]]` link asks; before the
@@ -661,6 +665,7 @@ final class BaseDocumentModel {
         guard !writes.isEmpty, writes.allSatisfy({ write in canEdit(write.property, of: path) }) else { return false }
         let store = store
         let declaredTypes = declaredTypes
+        await saveOpenNote?(path)
         do {
             let snapshot = try await store.read(path, maximumBytes: Self.maximumEditableNoteBytes)
             guard let noteFileText = UTF8FileText(snapshot.data) else { throw GraphiteError.invalidFile("This note is not UTF-8 text.") }

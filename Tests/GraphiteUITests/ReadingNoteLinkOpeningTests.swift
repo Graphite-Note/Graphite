@@ -100,4 +100,20 @@ final class ReadingNoteLinkOpeningTests: XCTestCase {
         XCTAssertEqual(chosen, ["Open in New Tab"])
     }
     #endif
+
+    /// A copy had `graphite://open?target=…` for a note, a tag, a footnote and a picture, which nothing else follows, and
+    /// pasted into a note it stayed one; the lines of a paragraph ran together in the plain text.
+    func testACopyNamesNotesAndKeepsTheLinesOfAParagraph() throws {
+        let markdown = "Read [Lecture 1](\(GraphiteOpenLink.markdownDestination(target: "Lecture 1"))) and "
+            + "[the plan](\(GraphiteOpenLink.markdownDestination(target: "../Plan.md#Part two", isWiki: false))),  \n"
+            + "in 2019[1](\(GraphiteOpenLink.footnoteDestination(number: RenderedFootnote.linkNumber(of: 1, embeddedNoteOrdinal: 2)))) "
+            + "[#exam](\(GraphiteOpenLink.tagDestination(name: "exam"))) on [the web](https://example.org)"
+        let attributed = try AttributedStringMarkdownParser(baseURL: nil).attributedString(for: markdown)
+        let formatter = Formatter(attributed) { location in TextCopiedLink(GraphiteOpenLink.copiedLink(for: location)) }
+        XCTAssertEqual(formatter.plainText(), "Read Lecture 1 and the plan,\nin 2019[1] #exam on the web")
+        let html = formatter.html()
+        XCTAssertFalse(html.contains("graphite:"), html)
+        XCTAssertEqual(HTMLToMarkdown.markdown(from: html),
+                       "Read [[Lecture 1]] and [the plan](../Plan.md#Part%20two),  \nin 2019[1] #exam on [the web](https://example.org)")
+    }
 }

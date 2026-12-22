@@ -24,6 +24,25 @@ final class GraphCanvasPlaceTests: XCTestCase {
         XCTAssertEqual(start.viewport, leftPlace.viewport, "It moves from where the view is, rather than from the whole graph.")
     }
 
+    /// A link added in a note beside the graph zoomed the graph out to the whole vault (HUNT-636).
+    func testAChangeInTheVaultsFilesLeavesTheViewAndAnotherFilterOrNoteFitsAgain() {
+        let vaultIdentifier = UUID()
+        func request(structureVersion: Int, center: String, depth: Int) -> LocalGraphRequest {
+            LocalGraphRequest(structure: VaultStructureKey(vaultIdentifier: vaultIdentifier, index: nil, structureVersion: structureVersion),
+                              center: center, filters: GraphFilterOptions(), options: LocalGraphOptions(depth: depth))
+        }
+        let shown = request(structureVersion: 1, center: "Lab.md", depth: 1).subject
+        XCTAssertEqual(leftPlace.whenTheGraphChanges(from: shown, to: request(structureVersion: 2, center: "Lab.md", depth: 1).subject), leftPlace,
+                       "A new link changes the graph, not what the person looks at.")
+        for other in [request(structureVersion: 1, center: "Lecture.md", depth: 1), request(structureVersion: 1, center: "Lab.md", depth: 2)] {
+            XCTAssertEqual(leftPlace.whenTheGraphChanges(from: shown, to: other.subject).framing, .allNodes)
+        }
+        let wholeGraph = GraphCanvasSubject(vaultIdentifier: vaultIdentifier, filters: GraphFilterOptions())
+        let filtered = GraphCanvasSubject(vaultIdentifier: vaultIdentifier, filters: GraphFilterOptions(searchText: "vlsi"))
+        XCTAssertEqual(leftPlace.whenTheGraphChanges(from: wholeGraph, to: filtered).framing, .allNodes)
+        XCTAssertEqual(leftPlace.whenTheGraphChanges(from: wholeGraph, to: wholeGraph), leftPlace)
+    }
+
     func testARequestAlreadyFollowedDoesNotCenterAgainWhenTheGraphComesBack() {
         let request = GraphCenterRequest(identifier: "Courses/VLSI/Lab.md")
         var kept = leftPlace

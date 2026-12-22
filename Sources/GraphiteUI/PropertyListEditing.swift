@@ -36,6 +36,9 @@ extension View {
 /// the first instead of reverting it.
 struct PropertyListEditing: Equatable {
     private(set) var committedProperties: [NoteProperty]?
+    /// The list last parsed since the panel shows; nil until it changes. A row that goes writes what is typed in it with
+    /// the list it was drawn with, which can still hold a property removed since (seen in a small SwiftUI program).
+    private var latestParsedProperties: [NoteProperty]?
 
     func properties(parsedProperties: [NoteProperty]) -> [NoteProperty] {
         committedProperties ?? parsedProperties
@@ -43,12 +46,14 @@ struct PropertyListEditing: Equatable {
 
     /// The note was parsed again, so its properties include every committed edit, or an
     /// edit made in another app that must not be overwritten with an older list.
-    mutating func parsedPropertiesChanged() {
+    mutating func parsedPropertiesChanged(to parsedProperties: [NoteProperty]) {
         committedProperties = nil
+        latestParsedProperties = parsedProperties
     }
 
     mutating func replacing(_ key: String, with value: PropertyValue, parsedProperties: [NoteProperty]) -> [NoteProperty] {
-        record(properties(parsedProperties: parsedProperties).map { existing in existing.key == key ? NoteProperty(key: key, value: value) : existing })
+        let latestProperties = properties(parsedProperties: latestParsedProperties ?? parsedProperties)
+        return record(latestProperties.map { existing in existing.key == key ? NoteProperty(key: key, value: value) : existing })
     }
 
     /// Nil when the name is empty, unchanged, or another property's. The renamed property goes last, as a new key is

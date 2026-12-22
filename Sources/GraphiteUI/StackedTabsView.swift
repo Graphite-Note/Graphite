@@ -194,9 +194,12 @@ private struct StackedTabSpine: View {
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: activate)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
+        .accessibilityValue(isPinned ? "Pinned" : "")
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
+        // A tap gesture is no accessibility action: VoiceOver's press on the Mac must choose the tab, as in the tab bar.
+        .accessibilityAction { activate() }
         .accessibilityAction(named: "Close", close)
     }
 

@@ -86,6 +86,33 @@ enum BlockHandleAction: CaseIterable, Equatable {
     }
 }
 
+/// The block a handle's menu was opened for. Another device, window or side of a split may change the note while the menu
+/// is open, so the block is found again before a chosen item edits it.
+struct BlockHandleMenuTarget {
+    private let block: HandleBlock
+    /// The block's text and the text's revision as the menu opened; nil when there was no note to read them from.
+    private let opened: (blockText: String, revision: Int)?
+
+    init(block: HandleBlock, noteState: (source: NSString, revision: Int)?) {
+        self.block = block
+        opened = noteState.flatMap { state in
+            NSMaxRange(block.range) <= state.source.length ? (state.source.substring(with: block.range), state.revision) : nil
+        }
+    }
+
+    /// Where the block is now: the one of its kind with its text nearest to where it was; nil when it was changed itself
+    /// or taken out.
+    func block(in state: (source: NSString, revision: Int)) -> HandleBlock? {
+        guard let opened else { return nil }
+        guard state.revision != opened.revision else { return block }
+        return BlockHandleEditing.blocks(in: state.source as String)
+            .filter { candidate in candidate.kind == block.kind && state.source.substring(with: candidate.range) == opened.blockText }
+            .min { leftBlock, rightBlock in
+                abs(leftBlock.range.location - block.range.location) < abs(rightBlock.range.location - block.range.location)
+            }
+    }
+}
+
 /// Where a dragged block goes: the place whose line is nearest the pointer's height.
 enum BlockHandleDrop {
     /// The destination whose height (the top of its line, or the bottom of the note) is nearest

@@ -155,7 +155,7 @@ final class MarkdownSessionConcurrencyTests: XCTestCase {
 }
 
 /// Immutable coordination objects; the semaphore synchronizes the worker queue with the test.
-private final class PausingNotePresenter: NSObject, NSFilePresenter, @unchecked Sendable {
+final class PausingNotePresenter: NSObject, NSFilePresenter, @unchecked Sendable {
     let presentedItemURL: URL?
     let presentedItemOperationQueue = OperationQueue()
     private let readStarted: XCTestExpectation

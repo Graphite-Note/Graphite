@@ -19,12 +19,7 @@ import GraphiteCore
 /// save over each other (Docs/Same-file-on-both-sides-todo.md, decision 3).
 extension WorkspaceModel {
     /// Whether the file can show on both sides at once: a note or a PDF.
-    nonisolated static func opensOnBothSides(_ path: VaultPath) -> Bool {
-        switch DocumentKind(path: path) {
-        case .markdown, .pdf: true
-        case .image, .media, .base, .canvas, .other: false
-        }
-    }
+    nonisolated static func opensOnBothSides(_ path: VaultPath) -> Bool { TabLayout.opensOnBothSides(path) }
 
     /// The tab, other than `tabID`, where `path` already shows and that opening it in `tabID` gives way to: one on the
     /// same side, or one anywhere for a file that cannot show on both sides.

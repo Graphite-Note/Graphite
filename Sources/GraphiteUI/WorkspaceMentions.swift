@@ -39,10 +39,12 @@ extension WorkspaceModel {
         return [note.stem] + aliases.filter { alias in !alias.trimmingCharacters(in: .whitespaces).isEmpty }
     }
 
-    /// The notes that link to `note`, each with the lines of its links to it.
-    func linkedMentions(of note: VaultPath, names: [String]) async -> [MentionGroup] {
-        guard let index else { return [] }
-        let sources = ((try? await index.backlinks(to: note)) ?? []).filter { source in source != note }.prefix(Self.maximumMentioningNotes)
+    /// The notes that link to `note`, each with the lines of its links to it, as far as `maximumMentioningNotes` go;
+    /// `linkingNoteCount` says how many there are.
+    func linkedMentions(of note: VaultPath, names: [String]) async -> (groups: [MentionGroup], linkingNoteCount: Int) {
+        guard let index else { return ([], 0) }
+        let linkingNotes = ((try? await index.backlinks(to: note)) ?? []).filter { source in source != note }
+        let sources = linkingNotes.prefix(Self.maximumMentioningNotes)
         var groups: [MentionGroup] = []
         for source in sources {
             guard let text = await currentText(of: source) else { continue }
@@ -55,7 +57,7 @@ extension WorkspaceModel {
             // edit) is still listed, by name, until the index catches up.
             groups.append(MentionGroup(path: source, matches: matches))
         }
-        return groups
+        return (groups, linkingNotes.count)
     }
 
     /// How many notes found by search are read for unlinked mentions, so a common name stays quick.
@@ -103,6 +105,8 @@ extension WorkspaceModel {
             if let session = openMarkdownSession(at: source) {
                 guard Self.mentionIsStill(at: range, in: session.text, matching: match) else { throw Self.mentionChanged }
                 session.apply(Mentions.linkingEdit(mention: range, in: session.text, linkTarget: linkTarget, usesWikilinks: settings.usesWikilinks, markdownDestination: destination))
+                // An editor autosaves the edit like typing; a tab out of sight has none.
+                if !session.isEditorAttached { try await session.save() }
                 return true
             }
             let snapshot = try await store.read(source, maximumBytes: MarkdownSession.maximumEditableBytes)

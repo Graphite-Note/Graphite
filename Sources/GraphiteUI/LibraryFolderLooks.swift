@@ -27,6 +27,10 @@ final class LibraryFolderLooks {
     @ObservationIgnored private let attributes: FinderFolderAttributes?
     /// Folders whose attributes could not be written, as on a provider that refuses them.
     @ObservationIgnored private var unwritableFolders: Set<VaultPath> = []
+    /// Reads of Finder's looks are numbered as they begin: only the last one asked for is kept.
+    @ObservationIgnored private var startedLookReads = 0
+    /// The last look being written; the next one waits for it.
+    @ObservationIgnored private var lastLookWrite: Task<(isWritten: Bool, look: FinderFolderLook), Never>?
     @ObservationIgnored private let loadPicture: PictureLoader
     @ObservationIgnored private let appleArt: AppleFolderArt
     /// How many tiles of each folder are on screen. SwiftUI shows a rebuilt grid's tile before
@@ -93,10 +97,13 @@ final class LibraryFolderLooks {
     /// metadata each, which never download a file.
     func readFinderLooks(of folders: [VaultPath]) async {
         guard let attributes else { return }
+        startedLookReads += 1
+        let lookRead = startedLookReads
         let looks = await Task.detached(priority: .userInitiated) {
             Dictionary(folders.map { folder in (folder, attributes.look(of: folder)) }, uniquingKeysWith: { first, _ in first })
         }.value
-        guard looks != finderLooks else { return }
+        // The looks of a large folder left meanwhile must not take the place of those of the folder shown now.
+        guard lookRead == startedLookReads, looks != finderLooks else { return }
         let changedFolders = Set(looks.keys).union(finderLooks.keys).filter { folder in looks[folder] != finderLooks[folder] }
         finderLooks = looks
         redrawImages(of: changedFolders)
@@ -107,11 +114,16 @@ final class LibraryFolderLooks {
     func writeFinderLook(_ style: FolderStyle?, of folder: VaultPath) async -> Bool {
         guard let attributes else { return true }
         let colorTagNames = FinderFolderAttributes.colorTagNames()
-        let (isWritten, look) = await Task.detached(priority: .userInitiated) {
+        let previousWrite = lastLookWrite
+        let write = Task.detached(priority: .userInitiated) {
+            // In the order they were chosen: a picture takes longer to write than the plain folder chosen after it.
+            _ = await previousWrite?.value
             let change = FinderFolderLookChange.change(for: style, from: attributes.look(of: folder), colorTagNames: colorTagNames)
             let isWritten = (try? attributes.write(change, to: folder)) != nil // The caller reports a failed write.
-            return (isWritten, attributes.look(of: folder))
-        }.value
+            return (isWritten: isWritten, look: attributes.look(of: folder))
+        }
+        lastLookWrite = write
+        let (isWritten, look) = await write.value
         if finderLooks[folder] != look {
             finderLooks[folder] = look
         }

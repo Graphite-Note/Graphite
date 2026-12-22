@@ -91,7 +91,8 @@ private struct TileResultHandler: @unchecked Sendable {
 final class BaseMapMarkerAnnotation: NSObject, MKAnnotation {
     /// The notes at the marker's place, in the base's order; the first one's pin is drawn.
     let memberPaths: [VaultPath]
-    let coordinate: CLLocationCoordinate2D
+    /// Moved when the note's coordinates are changed, which MapKit observes.
+    @objc dynamic var coordinate: CLLocationCoordinate2D
     let title: String?
     var path: VaultPath { memberPaths[0] }
 
@@ -392,11 +393,14 @@ struct BaseTiledMapView {
             mapView.removeAnnotations(MapUserTracking.annotationsBesidesThePerson(on: mapView))
             mapView.addAnnotations(annotations)
             coordinator.shownAnnotationPaths = annotations.map(\.memberPaths)
-        } else if coordinator.shownMarkerLook != markerLookSignature {
-            // An icon or a colour changed, such as one chosen on this map: the markers stay, their pins are drawn again.
-            for case let marker as BaseMapMarkerAnnotation in mapView.annotations {
-                guard let annotationView = mapView.view(for: marker) else { continue }
-                coordinator.setPin(of: annotationView, for: marker, isSelected: marker.stands(for: selectedPath))
+        } else {
+            moveMarkers(on: mapView)
+            if coordinator.shownMarkerLook != markerLookSignature {
+                // An icon or a colour changed, such as one chosen on this map: the markers stay, their pins are drawn again.
+                for case let marker as BaseMapMarkerAnnotation in mapView.annotations {
+                    guard let annotationView = mapView.view(for: marker) else { continue }
+                    coordinator.setPin(of: annotationView, for: marker, isSelected: marker.stands(for: selectedPath))
+                }
             }
         }
         coordinator.shownMarkerLook = markerLookSignature
@@ -415,6 +419,17 @@ struct BaseTiledMapView {
         }
         placeCamera(on: mapView, coordinator: coordinator)
         coordinator.newNotePinController.show(newNotePin, accent: accent, on: mapView)
+    }
+
+    /// Moves the markers of notes whose coordinates changed, on a map that shows the same notes as before; the
+    /// selected one stays selected.
+    private func moveMarkers(on mapView: MKMapView) {
+        let coordinatesByPath = Dictionary(annotations.map { marker in (marker.path, marker.coordinate) }, uniquingKeysWith: { first, _ in first })
+        for case let marker as BaseMapMarkerAnnotation in mapView.annotations {
+            guard let coordinate = coordinatesByPath[marker.path],
+                  coordinate.latitude != marker.coordinate.latitude || coordinate.longitude != marker.coordinate.longitude else { continue }
+            marker.coordinate = coordinate
+        }
     }
 
     /// Places the camera when the configuration changed, or when the layout changed and

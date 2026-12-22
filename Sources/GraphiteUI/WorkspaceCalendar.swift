@@ -52,10 +52,14 @@ extension WorkspaceModel {
         return settings.date(ofNoteAt: path, languages: preferences.dateNames.readingLanguages).map { date in CalendarDay(date, in: personalCalendar) }
     }
 
-    /// Opens the daily note of `day`, made from the daily note template when it does not exist yet.
-    func openDailyNote(on day: CalendarDay) async {
-        guard let date = day.startDate(in: personalCalendar) else { return }
-        await openDailyNote(for: date)
+    /// Opens the daily note of `day`, made from the daily note template when it does not exist yet. The template's
+    /// `{{time}}` is that of `moment`, when the note is made, as for today's note opened from a menu.
+    func openDailyNote(on day: CalendarDay, at moment: Date = WallClock.currentDate()) async {
+        let calendar = personalCalendar
+        guard let dayStart = day.startDate(in: calendar) else { return }
+        let time = calendar.dateComponents([.hour, .minute, .second], from: moment)
+        let date = calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: time.second ?? 0, of: dayStart)
+        await openDailyNote(for: date ?? dayStart)
     }
 
     /// The events of `day`, in the order the list writes them. Throws without calendar access.
@@ -181,17 +185,19 @@ extension WorkspaceModel {
         (try? await store?.calendarSettings()) ?? CalendarSettings() // An unreadable file: the defaults, and it is left as it is.
     }
 
-    func updateCalendarSettings(_ settings: CalendarSettings) async {
-        guard let store else { return }
-        do { try await store.saveCalendarSettings(settings) } catch { errorMessage = CalendarFailureWording.words(for: error, doing: .savingSettings) }
+    /// `vaultStore` is of the vault the settings were read from, which may have been left since.
+    func updateCalendarSettings(_ settings: CalendarSettings, in vaultStore: VaultStore?) async {
+        guard let vaultStore else { return }
+        do { try await vaultStore.saveCalendarSettings(settings) } catch { errorMessage = CalendarFailureWording.words(for: error, doing: .savingSettings) }
     }
 
     /// What Settings › Calendar reads and changes.
     func calendarSettingsActions() -> CalendarSettingsActions {
-        CalendarSettingsActions(
+        let vaultStore = store
+        return CalendarSettingsActions(
             hasVault: store != nil,
             settings: { [weak self] in await self?.calendarSettings() ?? CalendarSettings() },
-            saveSettings: { [weak self] settings in await self?.updateCalendarSettings(settings) },
+            saveSettings: { [weak self] settings in await self?.updateCalendarSettings(settings, in: vaultStore) },
             access: { [weak self] entity, asking in await self?.calendarAccess(to: entity, asking: asking) ?? .refused },
             lists: { [weak self] entity in self?.calendarLists(of: entity) ?? [] })
     }
@@ -213,7 +219,9 @@ extension WorkspaceModel {
             openDailyNote: { [weak self] day in await self?.openDailyNote(on: day) },
             openEventNote: { [weak self] event in await self?.openNote(for: event) },
             opensDailyNotes: preferences.isEnabled(.dailyNotes),
-            captureIntoTodaysNote: { [weak self] text in await self?.captureIntoTodaysNote(text, on: .now) ?? false })
+            captureIntoTodaysNote: { [weak self] text in await self?.captureIntoTodaysNote(text, on: .now) ?? false },
+            followCalendar: { [weak self] follower, changed in self?.processServices.calendar.follow(follower, changed: changed) },
+            stopFollowingCalendar: { [weak self] follower in self?.processServices.calendar.stopFollowing(follower) })
     }
 
     // MARK: Commands

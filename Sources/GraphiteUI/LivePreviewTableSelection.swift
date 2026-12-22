@@ -56,7 +56,7 @@ extension LivePreviewTableEditor {
     /// The caret goes to the note's line before or after the table. The draft is written first,
     /// while the block is still found by this editor; the note's text taking the keyboard then
     /// closes the cell's editor.
-    private func leaveTable(_ side: RenderedBlockSide) {
+    func leaveTable(_ side: RenderedBlockSide) {
         commitDraft()
         sourceEditing?.placeCaretBesideBlock(ObjectIdentifier(self), side)
         endEditing()
@@ -77,7 +77,12 @@ extension LivePreviewTableEditor {
     /// editor stays open in the anchor, typing nothing, so the keys keep coming to the table.
     func selectCells(from anchor: TableCellPosition, to head: TableCellPosition) {
         guard anchor != head else { return clearSelection() }
-        if editingCell == nil { beginEditing(anchor) } else { commitDraft() }
+        if editingCell == nil {
+            beginEditing(anchor)
+        } else {
+            finishComposition()
+            commitDraft()
+        }
         if selectionAnchor != anchor { selectionAnchor = anchor }
         if selectionHead != head { selectionHead = head }
     }

@@ -212,7 +212,7 @@ public enum MarkdownStyleScanner {
     /// True when editing this line could change how later lines are styled.
     public static func lineAffectsFollowingLines(_ line: String) -> Bool {
         let content = contentWithoutQuoteMarkers(line)
-        return content.hasPrefix("```") || content.hasPrefix("~~~") || content.hasPrefix("$$") || line.trimmingCharacters(in: .whitespacesAndNewlines) == "---"
+        return startsWithFence(content) || content.hasPrefix("$$") || line.trimmingCharacters(in: .whitespacesAndNewlines) == "---"
     }
 
     /// Whether `line` opens or closes code or frontmatter, leaving display math to
@@ -220,7 +220,11 @@ public enum MarkdownStyleScanner {
     public static func lineAffectsFollowingLinesApartFromMath(_ line: String) -> Bool {
         let content = contentWithoutQuoteMarkers(line)
         let trimmedLine = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        return content.hasPrefix("```") || content.hasPrefix("~~~") || trimmedLine == "---" || trimmedLine == "..."
+        return startsWithFence(content) || trimmedLine == "---" || trimmedLine == "..."
+    }
+
+    private static func startsWithFence(_ content: String) -> Bool {
+        content.hasPrefix("```") || content.hasPrefix("~~~") || MarkdownFenceSyntax.openingAfterListMarker(content) != nil
     }
 
     /// What a line can do to the display math around it: open a block that runs on past it,
@@ -251,7 +255,7 @@ public enum MarkdownStyleScanner {
 
     /// The state at `targetLineStart`, after the frontmatter, found without building a
     /// string for every earlier line: only a line whose first visible character (after
-    /// quote markers) is a fence character or `$` can open or close a block, and only a
+    /// quote and list markers) is a fence character or `$` can open or close a block, and only a
     /// line holding `$$` closes display math (`DisplayMathLines.closesOpenBlock`). The
     /// characters are read in chunks, because on the editor's text storage every call goes
     /// through a slow proxy, and a walk line by line would cost each keystroke time in
@@ -285,6 +289,7 @@ public enum MarkdownStyleScanner {
     }
 
     private static let unitsPerChunk = 4_096
+    private static let listMarkerUnits = Set("-*+.)0123456789".utf16)
     private static let greaterThan = UInt16(UInt8(ascii: ">"))
     private static let space = UInt16(UInt8(ascii: " "))
     private static let lineFeed = UInt16(UInt8(ascii: "\n"))
@@ -304,7 +309,9 @@ public enum MarkdownStyleScanner {
         }
         var chunk = [UInt16](repeating: 0, count: unitsPerChunk)
         var lineStart = range.location
-        // Outside display math: whether the line holds only indentation and quote markers so far.
+        // A fence may follow a list item's marker, but no line inside a fence is read past one.
+        let passesListMarkers = state.context != .fencedCode
+        // Outside display math: whether the line holds only indentation, quote and list markers so far.
         var lineIsIndentationSoFar = true
         // In display math: whether the previous character on the line is `$`.
         var previousIsDollar = false
@@ -323,7 +330,7 @@ public enum MarkdownStyleScanner {
                     previousIsDollar = unit == dollar
                 } else if lineIsIndentationSoFar {
                     if significantUnits.contains(unit) { return lineStart }
-                    lineIsIndentationSoFar = unit == greaterThan || isWhitespaceOrNewline(unit)
+                    lineIsIndentationSoFar = unit == greaterThan || isWhitespaceOrNewline(unit) || (passesListMarkers && listMarkerUnits.contains(unit))
                 }
             }
             chunkStart += chunkLength
@@ -373,7 +380,7 @@ public enum MarkdownStyleScanner {
     /// (`ListItemContainers.allowsFence`), as `CodeFenceTracker` reads fences. Indentation
     /// is counted before any quote marker, so a quoted line's content is not checked.
     private static func fenceOpening(_ content: String, ofLine line: String, startingAt lineStart: Int, in text: NSString) -> (fence: String, info: String)? {
-        guard let opening = MarkdownFenceSyntax.opening(content),
+        guard let opening = MarkdownFenceSyntax.opening(content) ?? MarkdownFenceSyntax.openingAfterListMarker(content),
               ListItemContainers.allowsFence(indentedBy: ListItemContainers.leadingColumns(of: line), onLineAt: lineStart, in: text) else { return nil }
         return opening
     }
@@ -547,10 +554,11 @@ public enum MarkdownStyleScanner {
         func add(_ spanRange: NSRange, _ style: MarkdownStyle, in elementRange: NSRange) {
             spans.append(MarkdownStyleSpan(range: spanRange, style: style, inlineElementRange: elementRange))
         }
-        func addDelimited(_ whole: NSRange, style: MarkdownStyle, delimiterLength: Int) {
-            add(NSRange(location: whole.location, length: delimiterLength), .concealableMarker, in: whole)
-            add(NSRange(location: whole.location + delimiterLength, length: whole.length - 2 * delimiterLength), style, in: whole)
-            add(NSRange(location: NSMaxRange(whole) - delimiterLength, length: delimiterLength), .concealableMarker, in: whole)
+        func addDelimited(_ whole: NSRange, style: MarkdownStyle, delimiterLength: Int, in elementRange: NSRange? = nil) {
+            let elementRange = elementRange ?? whole
+            add(NSRange(location: whole.location, length: delimiterLength), .concealableMarker, in: elementRange)
+            add(NSRange(location: whole.location + delimiterLength, length: whole.length - 2 * delimiterLength), style, in: elementRange)
+            add(NSRange(location: NSMaxRange(whole) - delimiterLength, length: delimiterLength), .concealableMarker, in: elementRange)
         }
         let lineString = line as String
         // Each pattern below needs an ASCII character most lines lack (`[`, `$`, `*`, `#`…): one read of the line says
@@ -631,20 +639,25 @@ public enum MarkdownStyleScanner {
         // Emphasis can hold any of the elements above (`**bold with a [[link]]**`), and a
         // delimiter inside one is that element's text. With each element replaced by
         // placeholders of the same length, a match can only contain elements whole.
+        // An HTML tag's attributes are the tag's text too: `<a title="2*3*4">` holds no emphasis, nor a `#ccc` a tag.
+        let htmlTagRanges = !characters.contains("<") ? SortedRangeSet()
+            : SortedRangeSet(Patterns.htmlTag.matches(in: lineString, range: range).map(\.range)
+                .filter { tagRange in isUnclaimed(NSRange(location: tagRange.location, length: 1)) })
         var emphasisLine = lineString
-        if !claimedRanges.isEmpty {
+        var emphasisSource = line
+        if !claimedRanges.isEmpty || !htmlTagRanges.isEmpty {
             let placeholderLine = NSMutableString(string: lineString)
-            for claimedRange in claimedRanges.intervals {
+            for claimedRange in claimedRanges.intervals + htmlTagRanges.intervals {
                 placeholderLine.replaceCharacters(in: claimedRange, with: String(repeating: claimedTextPlaceholder, count: claimedRange.length))
             }
             emphasisLine = placeholderLine as String
+            emphasisSource = placeholderLine
         }
-        let mayHoldEmphasis = characters.contains("*") || characters.contains("_")
-        for match in mayHoldEmphasis ? Patterns.strong.matches(in: emphasisLine, range: range) : [] {
-            addDelimited(match.range, style: .strong, delimiterLength: 2)
-        }
-        for match in mayHoldEmphasis ? Patterns.emphasis.matches(in: emphasisLine, range: range) : [] {
-            addDelimited(match.range, style: .emphasis, delimiterLength: 1)
+        if characters.contains("*") || characters.contains("_") {
+            for element in MarkdownEmphasisSyntax.elements(in: emphasisSource, range: range) {
+                addDelimited(element.range, style: element.delimiterLength == 2 ? .strong : .emphasis, delimiterLength: element.delimiterLength,
+                             in: element.wholeRange)
+            }
         }
         for match in characters.matches(Patterns.strikethrough, needing: "~", in: emphasisLine, range: range) {
             addDelimited(match.range, style: .strikethrough, delimiterLength: 2)
@@ -652,9 +665,6 @@ public enum MarkdownStyleScanner {
         for match in characters.matches(Patterns.highlight, needing: "=", in: emphasisLine, range: range) {
             spans.append(contentsOf: highlightSpans(match.range, in: line))
         }
-        // A `#ccc` in an HTML tag's attributes (`<iframe style="border:1px solid #ccc">`) is the tag's text, not a tag.
-        let htmlTagRanges = !characters.contains("<") ? SortedRangeSet()
-            : SortedRangeSet(Patterns.htmlTag.matches(in: lineString, range: range).map(\.range))
         let tagMatches = characters.matches(TagSyntax.pattern, needing: "#", in: lineString, range: range)
         for match in tagMatches where isUnclaimed(match.range) && !htmlTagRanges.intersects(match.range) {
             add(match.range, .tag, in: match.range)
@@ -730,9 +740,6 @@ public enum MarkdownStyleScanner {
         static let footnoteDefinition = MarkdownStyleScannerPattern.footnoteDefinition.compiled()
         /// The destination may hold one level of balanced parentheses, as Wikipedia URLs do.
         static let markdownLink = MarkdownStyleScannerPattern.markdownLink.compiled()
-        static let strong = MarkdownStyleScannerPattern.strong.compiled()
-        /// Opened and closed by the same character: `*note_` is not emphasis.
-        static let emphasis = MarkdownStyleScannerPattern.emphasis.compiled()
         static let strikethrough = MarkdownStyleScannerPattern.strikethrough.compiled()
         static let highlight = MarkdownStyleScannerPattern.highlight.compiled()
         static let backslashEscape = MarkdownStyleScannerPattern.backslashEscape.compiled()
@@ -749,8 +756,6 @@ enum MarkdownStyleScannerPattern: String, StaticPatternSet {
     case wikilink = #"(!?)\[\[[^\]\n]+\]\]"#
     case footnoteDefinition = #"^\[\^[^\]\s]+\]:"#
     case markdownLink = #"(!?)\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)"#
-    case strong = #"(?<![*_])(?<!(?<!\\)(?:\\\\){0,8}\\)(\*\*|__)(?!\s)[^\n]+?(?<!\s)(?<!(?<!\\)(?:\\\\){0,8}\\)\1(?![*_])"#
-    case emphasis = #"(?<![*\w])(?<!(?<!\\)(?:\\\\){0,8}\\)([*_])(?![\s*_])[^*_\n]+?(?<![\s])(?<!(?<!\\)(?:\\\\){0,8}\\)\1(?![*\w])"#
     case strikethrough = #"(?<!(?<!\\)(?:\\\\){0,8}\\)~~(?!\s)[^~\n]+?(?<!\s)(?<!(?<!\\)(?:\\\\){0,8}\\)~~"#
     /// A single `=` inside is text, as in the reading view (`==F = ma==`).
     case highlight = #"(?<!(?<!\\)(?:\\\\){0,8}\\)==(?![\s=])(?:[^=\n]|=(?!=))+?(?<!\s)(?<!(?<!\\)(?:\\\\){0,8}\\)=="#

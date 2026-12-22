@@ -222,23 +222,25 @@ final class MacBlockHandles {
     /// The block's menu: Turn Into its other kinds, then Duplicate and Delete.
     func menu(for block: HandleBlock) -> NSMenu {
         let menu = NSMenu()
+        let target = BlockHandleMenuTarget(block: block, noteState: noteState())
         let actions = BlockHandleAction.actions(for: block.kind)
         let turnInto = actions.filter(\.turnsIntoAnotherKind)
         if !turnInto.isEmpty {
             let submenu = NSMenu()
-            for action in turnInto { submenu.addItem(item(for: action, block: block)) }
+            for action in turnInto { submenu.addItem(item(for: action, target: target)) }
             let turnIntoItem = NSMenuItem(title: "Turn Into", action: nil, keyEquivalent: "")
             turnIntoItem.submenu = submenu
             menu.addItem(turnIntoItem)
             menu.addItem(.separator())
         }
-        for action in actions where !action.turnsIntoAnotherKind { menu.addItem(item(for: action, block: block)) }
+        for action in actions where !action.turnsIntoAnotherKind { menu.addItem(item(for: action, target: target)) }
         return menu
     }
 
-    private func item(for action: BlockHandleAction, block: HandleBlock) -> NSMenuItem {
+    private func item(for action: BlockHandleAction, target: BlockHandleMenuTarget) -> NSMenuItem {
         let item = BlockHandleMenuItem(title: action.title) { [weak self] in
-            guard let self, let state = self.noteState(), let edit = action.edit(for: block, in: state.source) else { return }
+            guard let self, let state = self.noteState(), let block = target.block(in: state),
+                  let edit = action.edit(for: block, in: state.source) else { return }
             if action == .delete { self.performOnWholeBlock(edit) } else { self.perform(edit) }
         }
         item.image = NSImage(systemSymbolName: action.systemImage, accessibilityDescription: nil)

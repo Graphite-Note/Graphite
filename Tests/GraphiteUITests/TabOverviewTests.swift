@@ -131,6 +131,20 @@ final class TabOverviewTests: XCTestCase {
         XCTAssertEqual(onlyRome.first?.tabCount, 1)
     }
 
+    func testCloseAllTabsNamesTheTabsOfBothSidesItClosesAndNoPinnedOne() async throws {
+        let bed = try await TabTestBed.make(notes: ["Physics/Waves", "Physics/Optics", "History/Rome"], for: self)
+        bed.workspace.moveTabToOtherGroup(bed.tabs[2])
+        XCTAssertEqual(TabOverview.closeAllTabsTitle(in: bed.workspace.layout), "Close All 3 Tabs", "Both sides' tabs are closed.")
+
+        bed.workspace.togglePin(bed.tabs[0])
+        XCTAssertEqual(TabOverview.closeAllTabsTitle(in: bed.workspace.layout), "Close 2 Unpinned Tabs")
+        await bed.workspace.closeAllUnpinnedTabs()
+        XCTAssertNotNil(bed.workspace.layout.tab(withID: bed.tabs[0]))
+        XCTAssertNil(bed.workspace.layout.tab(withID: bed.tabs[1]))
+        XCTAssertNil(bed.workspace.layout.tab(withID: bed.tabs[2]))
+        XCTAssertEqual(TabOverview.closeAllTabsTitle(in: bed.workspace.layout), "Close All Tabs")
+    }
+
     func testCardsTakeTheDocumentAreasShapeWithinLimits() {
         XCTAssertEqual(TabOverview.cardAspectRatio(documentArea: 1.2, overview: CGSize(width: 400, height: 800)), 1.2)
         XCTAssertEqual(TabOverview.cardAspectRatio(documentArea: 0.4, overview: .zero), 0.62, "A phone's tall page is kept readable.")

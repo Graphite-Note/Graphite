@@ -232,9 +232,7 @@ struct ThemeChoicePage: View {
         do {
             try await ObsidianThemeInstaller(store: store).install(entry)
             await reloadInstalled()
-            choose(entry.name)
-            // The theme's file is new; the page reads it even when the choice was already this theme.
-            workspace.communityPlugins.vaultStylesDidChange()
+            workspace.useInstalledTheme(named: entry.name)
         } catch {
             workspace.errorMessage = "“\(entry.name)” could not be installed. " + error.localizedDescription
         }
@@ -242,6 +240,14 @@ struct ThemeChoicePage: View {
 }
 
 extension WorkspaceModel {
+    /// Chooses a theme just installed. Its file is new, so notes and the plugins' page read it even when the vault
+    /// already named this theme, as one chosen on a device whose themes do not sync.
+    func useInstalledTheme(named themeName: String) {
+        updateVaultAppearance { appearance in appearance.cssTheme = themeName }
+        communityPlugins.vaultStylesDidChange()
+        scheduleThemeRefresh()
+    }
+
     /// Removes an installed theme's folder the way the vault deletes files. A theme in use is
     /// switched off first, as Obsidian does, so the vault is never left naming a theme it lacks.
     func deleteInstalledTheme(named themeName: String) async throws {

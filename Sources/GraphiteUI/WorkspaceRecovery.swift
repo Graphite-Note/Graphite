@@ -87,8 +87,10 @@ extension WorkspaceModel {
             }
             if try await store.fileExists(path) {
                 let current = try await store.read(path, maximumBytes: MarkdownSession.maximumEditableBytes)
-                if let currentText = String(data: current.data, encoding: .utf8) { _ = try? fileRecovery.takeSnapshot(of: currentText, for: path, minimumInterval: 0) }
-                _ = try await store.save(Data(text.utf8), at: path, expecting: .revision(current.revision))
+                let currentVersion = NoteTextEncoding.decode(current.data)
+                if let currentVersion { _ = try? fileRecovery.takeSnapshot(of: currentVersion.text, for: path, minimumInterval: 0) }
+                _ = try await store.save(NoteTextEncoding.encode(text, hasByteOrderMark: currentVersion?.hasByteOrderMark ?? false), at: path,
+                                         expecting: .revision(current.revision))
             } else {
                 try await store.createDirectory(path.parent)
                 _ = try await store.save(Data(text.utf8), at: path, expecting: .absent)

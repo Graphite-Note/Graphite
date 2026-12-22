@@ -88,39 +88,86 @@ public enum BlockHandleEditing {
     /// moved block's start. Nil when the move changes nothing.
     public static func moving(_ block: HandleBlock, to destination: Int, in text: NSString) -> MarkdownTextEdit? {
         guard destination >= 0, destination <= text.length, NSMaxRange(block.range) <= text.length,
-              destination < block.range.location || destination > NSMaxRange(block.range) else { return nil }
+              destination < block.range.location || destination > endOfBlankLines(from: NSMaxRange(text.lineRange(for: block.range)), in: text)
+        else { return nil }
         let unit = movingUnit(of: block, in: text)
         let remaining = text.replacingCharacters(in: unit.range, with: "") as NSString
         let shiftedDestination = destination > unit.range.location ? destination - unit.range.length : destination
         let lineBreak = lineBreak(of: text)
-        let movedText: String
+        let firstLine = line(at: 0, in: unit.blockText as NSString)
         if shiftedDestination >= remaining.length {
             // At the end: the note's text up to its last block, the separation, the block, then
             // the line breaks and blank lines the note ended with.
             let core = trimmed(NSRange(location: 0, length: remaining.length), in: remaining)
-            let lead = core.length == 0 ? "" : lineBreak + unit.separator
+            let lead = core.length == 0 ? ""
+                : lineBreak + separator(unit.separator, between: line(at: core.length, in: remaining), and: firstLine, lineBreak: lineBreak)
             let ending = text.substring(from: NSMaxRange(trimmed(NSRange(location: 0, length: text.length), in: text)))
             let result = remaining.substring(to: core.length) + lead + unit.blockText + ending
             return smallestEdit(from: text, to: result as NSString, selectionAfter: NSRange(location: core.length + lead.utf16.count, length: 0))
-        } else {
-            movedText = unit.blockText + lineBreak + unit.separator
         }
-        let result = remaining.replacingCharacters(in: NSRange(location: min(shiftedDestination, remaining.length), length: 0), with: movedText) as NSString
-        return smallestEdit(from: text, to: result, selectionAfter: NSRange(location: shiftedDestination, length: 0))
+        // Dropped right under a line of text, as between two list items, a paragraph would go on with that line.
+        let leadingSeparator = touchesText(aboveLineAt: shiftedDestination, in: remaining)
+            ? separator("", between: line(at: shiftedDestination - 1, in: remaining), and: firstLine, lineBreak: lineBreak) : ""
+        let lastLine = line(at: unit.blockText.utf16.count, in: unit.blockText as NSString)
+        let movedText = leadingSeparator + unit.blockText + lineBreak
+            + separator(unit.separator, between: lastLine, and: line(at: shiftedDestination, in: remaining), lineBreak: lineBreak)
+        let result = remaining.replacingCharacters(in: NSRange(location: shiftedDestination, length: 0), with: movedText) as NSString
+        return smallestEdit(from: text, to: result, selectionAfter: NSRange(location: shiftedDestination + leadingSeparator.utf16.count, length: 0))
+    }
+
+    /// The blank lines between two lines a move brings together: those the block had, or one where the lower line would
+    /// otherwise go on with the upper one's paragraph or list item.
+    private static func separator(_ separator: String, between upperLine: String, and lowerLine: String, lineBreak: String) -> String {
+        separator.isEmpty && !standsApart(lowerLine, under: upperLine) ? lineBreak : separator
+    }
+
+    /// Whether `lowerLine` right under `upperLine` still starts a block of its own: a heading, text under one, and an
+    /// item under another item or its nested lines.
+    private static func standsApart(_ lowerLine: String, under upperLine: String) -> Bool {
+        if MarkdownHeadingSyntax.level(of: lowerLine) != nil || MarkdownHeadingSyntax.level(of: upperLine) != nil { return true }
+        return MarkdownListSyntax.isListItem(lowerLine) && (MarkdownListSyntax.isListItem(upperLine) || ListItemContainers.leadingColumns(of: upperLine) > 0)
+    }
+
+    /// The text of the line holding `location`, without its line break.
+    private static func line(at location: Int, in text: NSString) -> String {
+        let lineRange = text.lineRange(for: NSRange(location: location, length: 0))
+        return text.substring(with: NSRange(location: lineRange.location, length: contentEnd(of: lineRange, in: text) - lineRange.location))
+    }
+
+    /// Whether the line that starts at `location` has text right above it, the note's properties aside.
+    private static func touchesText(aboveLineAt location: Int, in text: NSString) -> Bool {
+        guard location > 0, location != FrontmatterLocator.length(in: text) else { return false }
+        return !isBlank(text.lineRange(for: NSRange(location: location - 1, length: 0)), in: text)
+    }
+
+    /// Whether text stands right above the block's lines or right below them, with no blank line between: an item of a
+    /// list, or a paragraph right under its heading.
+    private static func touchesText(_ block: HandleBlock, in text: NSString) -> (above: Bool, below: Bool) {
+        let blockEnd = NSMaxRange(text.lineRange(for: block.range))
+        return (touchesText(aboveLineAt: block.range.location, in: text), blockEnd < text.length && endOfBlankLines(from: blockEnd, in: text) == blockEnd)
     }
 
     /// What a move takes out of the note and puts back: the block's lines and the blank lines
-    /// after it, or before it when none follow (the note's last block, or one before a list).
+    /// after it, or before it for the note's last block. Blank lines on one side only stay: they set the text on that
+    /// side apart from the text on the other, as those after a list do once its last item is gone.
     static func movingUnit(of block: HandleBlock, in text: NSString) -> (range: NSRange, blockText: String, separator: String) {
         let blockText = text.substring(with: block.range)
         let blockLines = text.lineRange(for: block.range)
         let blockEnd = NSMaxRange(blockLines)
         let followingBlanksEnd = endOfBlankLines(from: blockEnd, in: text)
+        let touches = touchesText(block, in: text)
+        // An item beside another keeps no blank line, though one follows its list.
+        let isTightItem = block.kind == .listItem && (touches.above || touches.below)
         if followingBlanksEnd > blockEnd {
-            return (NSRange(location: block.range.location, length: followingBlanksEnd - block.range.location), blockText,
-                    text.substring(with: NSRange(location: blockEnd, length: followingBlanksEnd - blockEnd)))
+            let unitEnd = touches.above && followingBlanksEnd < text.length ? blockEnd : followingBlanksEnd
+            return (NSRange(location: block.range.location, length: unitEnd - block.range.location), blockText,
+                    isTightItem ? "" : text.substring(with: NSRange(location: blockEnd, length: followingBlanksEnd - blockEnd)))
         }
         let precedingBlanksStart = startOfBlankLines(before: block.range.location, in: text)
+        if touches.below, precedingBlanksStart < block.range.location {
+            return (NSRange(location: block.range.location, length: blockEnd - block.range.location), blockText,
+                    isTightItem ? "" : text.substring(with: NSRange(location: precedingBlanksStart, length: block.range.location - precedingBlanksStart)))
+        }
         let hasLineBreak = blockEnd > NSMaxRange(block.range)
         if precedingBlanksStart < block.range.location {
             let separator = text.substring(with: NSRange(location: precedingBlanksStart, length: block.range.location - precedingBlanksStart))
@@ -231,6 +278,8 @@ public enum BlockHandleEditing {
     }
 
     private static func isSeparatedByBlankLines(_ block: HandleBlock, in text: NSString) -> Bool {
+        let touches = touchesText(block, in: text)
+        if block.kind == .listItem, touches.above || touches.below { return false }
         let blockEnd = NSMaxRange(text.lineRange(for: block.range))
         return endOfBlankLines(from: blockEnd, in: text) > blockEnd || startOfBlankLines(before: block.range.location, in: text) < block.range.location
     }

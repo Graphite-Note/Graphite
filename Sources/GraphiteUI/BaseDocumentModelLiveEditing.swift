@@ -29,6 +29,7 @@ extension BaseDocumentModel {
                 try await writeBack(step, to: basePath)
                 await reload()
             case .note(let notePath):
+                await saveOpenNote?(notePath)
                 try await writeBack(step, to: notePath)
                 try? await index.refresh(paths: [notePath], root: store.root) // The note is back; a late index only delays the row.
                 await runQuery()

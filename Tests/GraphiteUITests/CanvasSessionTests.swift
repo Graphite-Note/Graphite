@@ -339,6 +339,17 @@ final class CanvasSessionTests: XCTestCase {
         XCTAssertEqual(session.file.edges[0].label, "leads to")
     }
 
+    /// Below `minimumDetailScale` cards are plain shapes, so a card edited there had no field to type in.
+    func testEditingATextCardFarOutGoesToTheCardSoItsFieldShows() async throws {
+        let session = try await openSession()
+        session.viewport = CanvasViewport(scale: 0.2, origin: CGPoint(x: -100, y: -100))
+        XCTAssertEqual(session.detailedNodes, [])
+        session.doubleTap(atViewPoint: try viewCenter(of: "1000000000000002", in: session))
+        XCTAssertEqual(session.textEdit?.nodeIdentifier, "1000000000000002")
+        try await waitUntil("the edited card shows its content") { session.detailedNodes.contains { node in node.id == "1000000000000002" } }
+        XCTAssertGreaterThanOrEqual(session.viewport.scale, CanvasSession.minimumDetailScale)
+    }
+
     func testUndoWhileTypingInATextCardUndoesTheTypingFirstAndRedoBringsItBack() async throws {
         let session = try await openSession()
         session.viewport = CanvasViewport(scale: 1, origin: CGPoint(x: -100, y: -100))
@@ -443,6 +454,35 @@ final class CanvasSessionTests: XCTestCase {
         XCTAssertFalse(session.undoAvailability.canUndo, "Steps made for the replaced version are gone.")
     }
 
+    /// The other version is read while the board can still be changed: what was changed then is in neither the copy nor
+    /// the other app's version, so it stays, in conflict.
+    func testACardAddedWhileSaveACopyReadsTheOtherVersionStays() async throws {
+        let session = try await openSession()
+        session.selectedNodeIdentifiers = ["1000000000000003"]
+        session.deleteSelection()
+        let location = vault.appendingPathComponent(canvasPath.rawValue)
+        try Data(board.replacingOccurrences(of: "\"label\":\"Topic\"", with: "\"label\":\"Changed in Obsidian\"").utf8).write(to: location)
+        await session.checkExternalChange()
+        XCTAssertTrue(session.hasExternalConflict)
+        let readStarted = expectation(description: "The copy was saved and the original is being read")
+        let presenter = PausingNotePresenter(location: location, readStarted: readStarted)
+        NSFileCoordinator.addFilePresenter(presenter)
+        defer { presenter.resumeRead(); NSFileCoordinator.removeFilePresenter(presenter) }
+
+        let copying = Task { try await session.saveSeparateCopy() }
+        await fulfillment(of: [readStarted], timeout: 5)
+        let addedCard = try XCTUnwrap(session.addTextCard())
+        session.updateTextEdit("Typed meanwhile")
+        presenter.resumeRead()
+        let copyPath = try await copying.value
+
+        let copy = try CanvasFile(data: Data(contentsOf: vault.appendingPathComponent(copyPath.rawValue)))
+        XCTAssertNil(copy.node(withIdentifier: addedCard), "The copy was written before the card was added.")
+        XCTAssertEqual(session.file.node(withIdentifier: addedCard)?.content, .text("Typed meanwhile"))
+        XCTAssertTrue(session.hasUnsavedChanges)
+        XCTAssertTrue(session.hasExternalConflict)
+    }
+
     func testAnotherAppsChangeIsShownWhenNothingIsUnsaved() async throws {
         let session = try await openSession(isWriting: false)
         let external = board.replacingOccurrences(of: "\"text\":\"First\"", with: "\"text\":\"Rewritten\"")
@@ -450,6 +490,24 @@ final class CanvasSessionTests: XCTestCase {
         await session.checkExternalChange()
         XCTAssertFalse(session.hasExternalConflict)
         XCTAssertEqual(session.file.node(withIdentifier: "1000000000000001")?.content, .text("Rewritten"))
+    }
+
+    /// Another device's save closed the card being typed in, and the next Backspace deleted the card (HUNT-641).
+    func testACardTypedInStaysOpenWhenAnotherDeviceChangesTheCanvas() async throws {
+        let session = try await openSession()
+        session.beginEditingText(of: "1000000000000001")
+        let location = vault.appendingPathComponent(canvasPath.rawValue)
+        let relabelled = board.replacingOccurrences(of: "\"label\":\"Topic\"", with: "\"label\":\"Changed in Obsidian\"")
+        try Data(relabelled.utf8).write(to: location)
+        await session.checkExternalChange()
+        XCTAssertEqual(session.file.data, Data(relabelled.utf8))
+        XCTAssertEqual(session.textEdit, CanvasTextEdit(nodeIdentifier: "1000000000000001", text: "First"))
+
+        let rewritten = relabelled.replacingOccurrences(of: "\"text\":\"First\"", with: "\"text\":\"Rewritten\"")
+        try Data(rewritten.utf8).write(to: location)
+        await session.checkExternalChange()
+        XCTAssertEqual(session.textEdit?.text, "Rewritten", "The field shows the text the card has now.")
+        XCTAssertFalse(session.hasUnsavedChanges)
     }
 
     func testADamagedCanvasDoesNotOpenAndStaysAsItWas() async throws {

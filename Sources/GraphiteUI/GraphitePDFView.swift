@@ -75,6 +75,10 @@ struct GraphitePDFView: UIViewRepresentable {
             keptView.removeFromSuperview()
             let viewer = context.coordinator.viewer // In use since `makeCoordinator`.
             context.coordinator.resume()
+            // A side that showed another PDF meanwhile began again (`WorkspaceModel.showAgain`): where this view was left, which
+            // it still shows, or, with no place kept, at a page a link asked for.
+            if viewer.view !== keptView, viewer.keptPlace == nil, let page = session.document.page(at: viewer.pageIndex) { keptView.go(to: page) }
+            viewer.keptZoom = nil
             viewer.livePlace = { [weak keptView] in keptView?.pagePlace }
             viewer.view = keptView
             return keptView
@@ -268,9 +272,11 @@ struct GraphitePDFView: NSViewRepresentable {
 
     static func dismantleNSView(_ view: PDFView, coordinator: Coordinator) {
         let viewer = coordinator.viewer
-        if viewer.view === view || viewer.view == nil,
-           let place = (view as? GraphiteMacPDFView)?.pagePlace {
-            viewer.keptPlace = place
+        // Another PDF opened in the tab has its view made before this one goes, and the viewer is then that PDF's.
+        if viewer.view === view || viewer.view == nil, viewer.shownSession === coordinator.session, let view = view as? GraphiteMacPDFView {
+            if let place = view.pagePlace { viewer.keptPlace = place }
+            // The next view here fits the width unless told the zoom, as after another tab was shown.
+            viewer.keptZoom = view.pendingZoom ?? PDFViewZoom(of: view)
         }
         coordinator.pageObserver?.stop()
         coordinator.markupInteraction?.stopObservingSelection()

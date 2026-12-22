@@ -87,19 +87,21 @@ struct NotePDFPaletteCommands<Content: View>: View {
 
 extension View {
     /// Lets the window's menus make a PDF of a note (`NotePDFExportPresentation`).
-    func notePDFExport(note: MarkdownSession?, vault: ReadingVault?, preferences: GraphitePreferences, usesStrictLineBreaks: Bool,
-                       appearance: NotePDFAppearance) -> some View {
-        modifier(NotePDFExportPresentation(focusedNote: note, vault: vault, preferences: preferences, usesStrictLineBreaks: usesStrictLineBreaks,
-                                           appearance: appearance))
+    func notePDFExport(note: MarkdownSession?, openNote: @escaping @MainActor (VaultPath) -> MarkdownSession?, vault: ReadingVault?,
+                       preferences: GraphitePreferences, usesStrictLineBreaks: Bool, appearance: NotePDFAppearance) -> some View {
+        modifier(NotePDFExportPresentation(focusedNote: note, openNote: openNote, vault: vault, preferences: preferences,
+                                           usesStrictLineBreaks: usesStrictLineBreaks, appearance: appearance))
     }
 }
 
 /// Presents a window's Export to PDF sheet, or the progress of a PDF made to print. The note in
-/// front is printed as it is now, edits not yet saved included; another note is read from its
-/// file. Nothing is written into the vault.
+/// front, or another open one, is printed as it is now, edits not yet saved included; any other
+/// is read from its file. Nothing is written into the vault.
 struct NotePDFExportPresentation: ViewModifier {
     /// The note in front, whose text may be ahead of its file.
     let focusedNote: MarkdownSession?
+    /// The note at a path when a tab has it open, whose text may be ahead of its file too.
+    let openNote: @MainActor (VaultPath) -> MarkdownSession?
     /// The open vault; nil while none is, which leaves the menu items dimmed.
     let vault: ReadingVault?
     let preferences: GraphitePreferences
@@ -138,7 +140,7 @@ struct NotePDFExportPresentation: ViewModifier {
     private func start(_ path: VaultPath?, purpose: NotePDFPurpose) async {
         guard let vault, export == nil else { return }
         do {
-            let source = try await Self.source(ofNoteAt: path, in: vault, focusedNote: focusedNote, preferences: preferences,
+            let source = try await Self.source(ofNoteAt: path, in: vault, focusedNote: focusedNote, openNote: openNote, preferences: preferences,
                                                usesStrictLineBreaks: usesStrictLineBreaks, appearance: appearance)
             export = NotePDFExport(source: source, defaults: preferences.notePDFExport, purpose: purpose)
         } catch {
@@ -147,9 +149,10 @@ struct NotePDFExportPresentation: ViewModifier {
     }
 
     /// What a note's PDF is made from, the same for Export to PDF…, Print… and Share (`NoteSharing`).
-    static func source(ofNoteAt path: VaultPath?, in vault: ReadingVault, focusedNote: MarkdownSession?, preferences: GraphitePreferences,
+    static func source(ofNoteAt path: VaultPath?, in vault: ReadingVault, focusedNote: MarkdownSession?,
+                       openNote: @MainActor (VaultPath) -> MarkdownSession? = { _ in nil }, preferences: GraphitePreferences,
                        usesStrictLineBreaks: Bool, appearance: NotePDFAppearance) async throws -> NotePDFSource {
-        let note = try await printedNote(at: path, in: vault, focusedNote: focusedNote)
+        let note = try await printedNote(at: path, in: vault, focusedNote: focusedNote, openNote: openNote)
         // The reading view's settings of this vault that change how a note prints.
         var configuration = ReadingConfiguration()
         configuration.usesStrictLineBreaks = usesStrictLineBreaks
@@ -160,12 +163,17 @@ struct NotePDFExportPresentation: ViewModifier {
                              appearance: appearance)
     }
 
-    /// The note's text: the note in front as it is now, another note from its file. Either is printed with the vault's
+    /// The note's text: an open note as it is now, another note from its file. Either is printed with the vault's
     /// assigned property types, so its properties look as they do on screen.
-    static func printedNote(at path: VaultPath?, in vault: ReadingVault, focusedNote: MarkdownSession?) async throws
+    static func printedNote(at path: VaultPath?, in vault: ReadingVault, focusedNote: MarkdownSession?,
+                            openNote: @MainActor (VaultPath) -> MarkdownSession? = { _ in nil }) async throws
         -> (text: String, path: VaultPath, declaredPropertyTypes: [String: PropertyType]) {
         if let focusedNote, path == nil || path == focusedNote.path {
             return (focusedNote.text, focusedNote.path, focusedNote.declaredPropertyTypes)
+        }
+        if let path, let session = openNote(path) {
+            // A tab not shown yet has not read the types itself.
+            return (session.text, session.path, await vault.store?.propertyTypes() ?? session.declaredPropertyTypes)
         }
         guard let path else { throw NotePDFExportError.noNoteInFront }
         let location = try path.url(in: vault.root)

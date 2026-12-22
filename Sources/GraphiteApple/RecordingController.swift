@@ -261,6 +261,17 @@ public final class RecordingController: NSObject, AVAudioRecorderDelegate {
             finishIfFinalizationStalls()
         }
     }
+    /// Stops as `stop` does and waits until the recording is in the vault or could not be saved. A start still waiting is
+    /// given up.
+    public func stopAndSave() async {
+        cancelStart()
+        stop()
+        while state == .finalizing, !Task.isCancelled {
+            let (stateChange, continuation) = AsyncStream.makeStream(of: Void.self)
+            withObservationTracking { _ = state } onChange: { continuation.finish() }
+            for await _ in stateChange {}
+        }
+    }
     public nonisolated func audioRecorderDidFinishRecording(_ recorder: AVAudioRecorder, successfully flag: Bool) {
         let finishedRecorder = ObjectIdentifier(recorder)
         Task { @MainActor [weak self] in
