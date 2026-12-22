@@ -47,6 +47,10 @@ struct CommunityPluginStartRecord: Codable, Equatable {
     }
 
     var plugins: [String: Plugin] = [:]
+    /// Whether the plugins styled the page the vault's theme is measured on (its classes or inline style), as Style
+    /// Settings and theme settings plugins do. A record kept before this was noted does not decode, so its plugins start
+    /// with the vault once and are learnt again.
+    var stylesPage = false
 
     /// Workspace events that follow the person (the note opened, typing, menus): a plugin listening to one
     /// acts while the person works, so it starts with the vault.
@@ -309,6 +313,7 @@ extension CommunityPluginHost {
         // Plugins no longer installed are forgotten.
         let installed = Set(inventory.plugins.map(\.id))
         record.plugins = record.plugins.filter { pluginIdentifier, _ in installed.contains(pluginIdentifier) }
+        record.stylesPage = !pluginBodyClasses.isEmpty || !pluginBodyStyle.isEmpty
         guard let data = try? JSONEncoder().encode(record) else { return } // not kept: the plugins start with the vault
         recordDefaults.set(data, forKey: Self.startRecordKey(for: vaultIdentifier))
     }

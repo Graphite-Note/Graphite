@@ -30,9 +30,6 @@ public struct GraphiteMacScenes: Scene {
         GraphiteApplicationDelegate.openWindows = processServices.openWindows
     }
 
-    /// The workspace Settings shows: the front window's, or, with no window open, one of its own.
-    private var settingsWorkspace: WorkspaceModel { frontmostWindow.workspace ?? frontmostWindow.workspaceWithoutWindow }
-
     public var body: some Scene {
         // A window per workspace, each with its own tabs, sidebar and alerts over what every
         // window shares (`ProcessServices`); windows on one vault share its index. The system
@@ -48,7 +45,7 @@ public struct GraphiteMacScenes: Scene {
             // The scene makes a window for a link only when none is open.
             .handlesExternalEvents(matching: ["*"])
             .commands {
-                GraphiteCommands(keyboardShortcutsOutsideFocus: settingsWorkspace.keyboardShortcuts, preferencesOutsideFocus: processServices.preferences)
+                GraphiteCommands(keyboardShortcutsOutsideFocus: frontmostWindow.settingsWorkspace.keyboardShortcuts, preferencesOutsideFocus: processServices.preferences)
                 GuideCommands()
                 ResponsivenessCommands()
             }
@@ -58,6 +55,7 @@ public struct GraphiteMacScenes: Scene {
                 .environment(processServices.addOns)
                 .environment(\.accent, processServices.preferences.accentColor)
                 .preferredColorScheme(processServices.preferences.appearanceMode.colorScheme)
+                .closesWindowWithCommandW("Close Guide")
         }
         .defaultSize(width: 1000, height: 720)
         .defaultPosition(.center)
@@ -66,11 +64,12 @@ public struct GraphiteMacScenes: Scene {
             WhatsNewPage(history: .bundledForThisDevice, newSince: nil, showsDoneButton: false)
                 .environment(\.accent, processServices.preferences.accentColor)
                 .preferredColorScheme(processServices.preferences.appearanceMode.colorScheme)
+                .closesWindowWithCommandW("Close What’s New")
         }
         .defaultSize(width: 620, height: 720)
         .defaultPosition(.center)
         Settings {
-            SettingsView(workspace: settingsWorkspace) { settingsWorkspace.isVaultManagerPresented = true }
+            MacSettingsWindow(frontmostWindow: frontmostWindow)
                 .defaultAppStorage(processServices.defaults)
                 .environment(processServices.addOns)
                 .tint(processServices.preferences.accentColor)
@@ -87,12 +86,59 @@ public struct GraphiteMacScenes: Scene {
 /// sets it as its window becomes key.
 @MainActor @Observable
 final class FrontmostWindow {
-    weak var workspace: WorkspaceModel?
+    weak var workspace: WorkspaceModel? {
+        didSet {
+            guard showsVaultManagerInNextWindow, let workspace else { return }
+            showsVaultManagerInNextWindow = false
+            workspace.isVaultManagerPresented = true
+        }
+    }
     /// Settings while no window is open: a workspace with no vault, over the same preferences.
     @ObservationIgnored let workspaceWithoutWindow: WorkspaceModel
+    /// Manage Vaults was chosen in Settings with no window open: the window opened for it shows the vaults.
+    @ObservationIgnored private(set) var showsVaultManagerInNextWindow = false
+
+    /// The workspace Settings shows: the front window's, or, with no window open, one of its own.
+    var settingsWorkspace: WorkspaceModel { workspace ?? workspaceWithoutWindow }
 
     init(processServices: ProcessServices) {
         workspaceWithoutWindow = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+    }
+
+    /// Settings › Manage Vaults: the front window shows its vaults, or, with none open, a window opened for it does. The
+    /// vault manager is a sheet of a window, so the workspace of Settings' own could never show it.
+    func manageVaults(openWindow: () -> Void) {
+        if let workspace {
+            workspace.isVaultManagerPresented = true
+        } else {
+            showsVaultManagerInNextWindow = true
+            openWindow()
+        }
+    }
+}
+
+/// Settings on the workspace of the window in front. A view of its own, as opening a window needs a view's environment.
+private struct MacSettingsWindow: View {
+    let frontmostWindow: FrontmostWindow
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        SettingsView(workspace: frontmostWindow.settingsWorkspace) {
+            frontmostWindow.manageVaults { openWindow(id: GraphiteWindow.identifier) }
+        }
+    }
+}
+
+extension View {
+    /// ⌘W closes the window this view is in, as any window. The menu bar's ⌘W is "Close Tab", for the main window's tabs;
+    /// the window's own shortcut is found before the menu bar's.
+    func closesWindowWithCommandW(_ title: String) -> some View {
+        background {
+            Button(title) { NSApp.keyWindow?.performClose(nil) }
+                .keyboardShortcut("w", modifiers: .command)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
     }
 }
 

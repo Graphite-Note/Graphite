@@ -100,6 +100,21 @@ final class MacPDFMarkupInteractionTests: XCTestCase {
         XCTAssertEqual(marks(on: fixture.page), [], "One undo step takes the mark away.")
     }
 
+    /// Find Next selected its match while the mark clicked before stayed the one Delete and the row's colours changed (HUNT-497).
+    func testTextSelectedAfterAMarkWasClickedLetsGoOfTheMark() async throws {
+        let fixture = try await makeFixture()
+        try select("bandwidth", in: fixture)
+        step(in: fixture.session) { PDFSelectionMarking.markSelection(of: fixture.view, in: fixture.session, as: .highlight(.green)) }
+        XCTAssertTrue(fixture.interaction.handleMouseDown(try mouseEvent(.leftMouseDown, on: "bandwidth", in: fixture)))
+        XCTAssertNotNil(fixture.interaction.selectedMark)
+        for _ in 0..<20 { await Task.yield() } // PDFKit may post the change of selection a turn later.
+        XCTAssertNotNil(fixture.interaction.selectedMark, "The mark's own text being selected keeps it.")
+
+        try select("gain", in: fixture)
+        try await waitUntil("the mark is let go") { fixture.interaction.selectedMark == nil }
+        XCTAssertEqual(marks(on: fixture.page).map(\.color), [.green])
+    }
+
     func testTextSelectionLeavesTheSelectionUnmarked() async throws {
         let fixture = try await makeFixture(tool: .textSelection)
         try select("bandwidth", in: fixture)

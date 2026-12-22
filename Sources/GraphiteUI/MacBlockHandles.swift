@@ -24,6 +24,8 @@ final class MacBlockHandles {
     var noteState: () -> (source: NSString, revision: Int)? = { nil }
     /// Makes an edit as one step Undo takes back; set by the coordinator.
     var perform: (MarkdownTextEdit) -> Void = { _ in }
+    /// Makes an edit that moves or deletes the whole block, whose fold goes with it.
+    var performOnWholeBlock: (MarkdownTextEdit) -> Void = { _ in }
     /// Whether the editor shows Live Preview, the only mode with handles; the text view
     /// watches the pointer for them only then.
     var isInLivePreview: () -> Bool = { false }
@@ -150,7 +152,7 @@ final class MacBlockHandles {
         guard let textView, let block = shownBlock, let state = noteState() else { return }
         let point = textView.convert(windowPoint, from: nil)
         guard dragDestination != nil || hypot(point.x - pressStart.x, point.y - pressStart.y) >= Self.dragThreshold else { return }
-        if dragDestination == nil { startWatchingEscape() }
+        if escapeMonitor == nil { startWatchingEscape() }
         let destinations = BlockHandleEditing.destinations(for: block, in: currentBlocks(for: state), textLength: state.source.length)
         guard let nearest = BlockHandleDrop.nearest(destinations, to: point.y, heightOf: { destination in
             destinationHeight(destination, source: state.source, in: textView)
@@ -164,7 +166,7 @@ final class MacBlockHandles {
         defer { endDrag() }
         guard let block = shownBlock, let state = noteState() else { return }
         if let destination = dragDestination {
-            if let edit = BlockHandleEditing.moving(block, to: destination, in: state.source) { perform(edit) }
+            if let edit = BlockHandleEditing.moving(block, to: destination, in: state.source) { performOnWholeBlock(edit) }
             hide()
             return
         }
@@ -237,7 +239,7 @@ final class MacBlockHandles {
     private func item(for action: BlockHandleAction, block: HandleBlock) -> NSMenuItem {
         let item = BlockHandleMenuItem(title: action.title) { [weak self] in
             guard let self, let state = self.noteState(), let edit = action.edit(for: block, in: state.source) else { return }
-            self.perform(edit)
+            if action == .delete { self.performOnWholeBlock(edit) } else { self.perform(edit) }
         }
         item.image = NSImage(systemSymbolName: action.systemImage, accessibilityDescription: nil)
         return item

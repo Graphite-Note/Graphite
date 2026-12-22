@@ -168,5 +168,39 @@ final class MacPDFShapeToolTests: XCTestCase {
         }
         XCTAssertTrue(hasRed, "The saved shapes are drawn when the page is.")
     }
+
+    /// The frame and handles are drawn over the page and stayed where they were when it scrolled or zoomed (HUNT-492).
+    func testTheSelectedShapesHandlesFollowAZoom() throws {
+        let fixture = try makeFixture()
+        try fixture.drag(through: [CGPoint(x: 100, y: 400), CGPoint(x: 160, y: 380), CGPoint(x: 250, y: 300)])
+        let surface = try XCTUnwrap(fixture.view.subviews.compactMap { view in view as? MacPDFToolSurface }.first)
+        surface.needsDisplay = false
+        fixture.view.scaleFactor *= 1.5
+        XCTAssertTrue(surface.needsDisplay)
+    }
+
+    /// A click a few points off a handle's middle resized the shape by as much (HUNT-496).
+    func testAClickOnAHandleOrOnTheShapeChangesNothing() throws {
+        let fixture = try makeFixture()
+        try fixture.drag(through: [CGPoint(x: 100, y: 400), CGPoint(x: 160, y: 380), CGPoint(x: 250, y: 300)])
+        let drawn = try XCTUnwrap(shapes(fixture).first)
+        let version = fixture.session.changeVersion
+        for point in [CGPoint(x: 252, y: 298), CGPoint(x: 101, y: 350)] {
+            fixture.tools?.mouseDown(try fixture.event(.leftMouseDown, at: point))
+            fixture.tools?.mouseUp(try fixture.event(.leftMouseUp, at: CGPoint(x: point.x + 1, y: point.y)))
+        }
+        assertRectangle(shapes(fixture).first?.boxRectangle, drawn.boxRectangle)
+        XCTAssertEqual(fixture.session.changeVersion, version, "No step.")
+    }
+
+    /// The surface takes the press before the PDF view, so its side of a split was not focused (HUNT-494).
+    func testAPressWithAPageToolFocusesTheViewsSideOfASplit() throws {
+        let fixture = try makeFixture()
+        var focusCount = 0
+        fixture.view.focusSide = { focusCount += 1 }
+        fixture.tools?.mouseDown(try fixture.event(.leftMouseDown, at: CGPoint(x: 300, y: 100)))
+        fixture.tools?.mouseUp(try fixture.event(.leftMouseUp, at: CGPoint(x: 300, y: 100)))
+        XCTAssertEqual(focusCount, 1)
+    }
 }
 #endif

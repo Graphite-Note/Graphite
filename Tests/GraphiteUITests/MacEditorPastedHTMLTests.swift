@@ -74,5 +74,25 @@ final class MacEditorPastedHTMLTests: XCTestCase {
         XCTAssertFalse(textView.pasteConvertedHTML(from: makePasteboard()))
         XCTAssertEqual(textView.string, "")
     }
+
+    /// The page went where the cursor had been before plugins were asked about the paste, in a note changed since (HUNT-486).
+    func testHTMLPastedWhilePluginsAreAskedGoesToTheCursorOfANoteChangedMeanwhile() async throws {
+        let textView = try await showEditor()
+        textView.string = "A long first line of the note"
+        textView.setSelectedRange(NSRange(location: 20, length: 9))
+        textView.pastingPasteboard = makePasteboard()
+        textView.convertsPastedHTML = true
+        var answer: CheckedContinuation<Bool, Never>?
+        textView.offerPasteToPlugins = { _, _ in await withCheckedContinuation { continuation in answer = continuation } }
+
+        textView.paste(nil)
+        try await waitUntil("the plugins are asked") { answer != nil }
+        textView.string = "Short "
+        textView.setSelectedRange(NSRange(location: 6, length: 0))
+        answer?.resume(returning: false)
+        try await waitUntil("the text is pasted", timeoutSeconds: 10) { textView.string != "Short " }
+
+        XCTAssertEqual(textView.string, "Short See this page")
+    }
 }
 #endif

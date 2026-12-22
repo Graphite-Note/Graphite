@@ -31,6 +31,7 @@ final class MacPDFSignatureTool: NSObject {
     /// The drag under way: the corner taken, or nil for a move, where it began in the
     /// drawing space, and the frame it puts the signature in.
     private var drag: (corner: PDFSignatureCorner?, start: CGPoint, frame: CGRect)?
+    private var pressMovement = MacPDFPressMovement(start: .zero)
     /// The wall clock, for the date the strokes of a new placement share.
     private let currentDate: () -> Date
 
@@ -72,11 +73,14 @@ final class MacPDFSignatureTool: NSObject {
         do {
             let coordinates = try PDFPointerInk.coordinates(of: page.bounds(for: .cropBox))
             let center = coordinates.overlayPoint(fromPDF: pdfView.convert(viewMiddle, to: page))
-            let frame = PDFSignatureInk.placedFrame(forSignatureOf: signature.drawing.bounds.size, centeredAt: center, pageSize: coordinates.overlaySize)
+            // Upright as the page is shown, as a picture and a text box are.
+            let drawing = PDFSignatureInk.turned(signature.drawing, forPageQuarterTurns: page.rotation / 90)
+            let frame = PDFSignatureInk.placedFrame(forSignatureOf: drawing.bounds.size, centeredAt: center, pageSize: coordinates.overlaySize,
+                                                    isSideways: page.rotation / 90 % 2 != 0)
             guard !frame.isNull else { return }
             let creationDate = currentDate()
             let ink = try session.pointerInk(on: page, cached: nil)
-            let strokes = PDFSignatureInk.strokes(of: signature.drawing, filling: frame, creationDate: creationDate)
+            let strokes = PDFSignatureInk.strokes(of: drawing, filling: frame, creationDate: creationDate)
             _ = try session.replacePointerInk(ink, with: PKDrawing(strokes: ink.drawing.strokes + strokes), on: page, actionName: "Add Signature")
             select(on: page, creationDate: creationDate)
         } catch {
@@ -94,6 +98,7 @@ final class MacPDFSignatureTool: NSObject {
 
     func mouseDown(at viewPoint: CGPoint) {
         drag = nil
+        pressMovement = MacPDFPressMovement(start: viewPoint)
         guard let pdfView, let page = pdfView.page(for: viewPoint, nearest: false), let point = drawingPoint(viewPoint, on: page) else { return }
         if let selection, selection.page === page {
             if let corner = corner(at: viewPoint) {
@@ -113,7 +118,7 @@ final class MacPDFSignatureTool: NSObject {
     }
 
     func mouseDragged(to viewPoint: CGPoint) {
-        guard let selection, let drag, let point = drawingPoint(viewPoint, on: selection.page) else { return }
+        guard let selection, let drag, pressMovement.isDrag(at: viewPoint), let point = drawingPoint(viewPoint, on: selection.page) else { return }
         let frame: CGRect = if let corner = drag.corner {
             PDFSignatureInk.resized(selection.frame, draggingCorner: corner, to: point)
         } else {

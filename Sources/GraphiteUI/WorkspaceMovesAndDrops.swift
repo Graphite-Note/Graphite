@@ -21,13 +21,23 @@ extension WorkspaceModel {
     func takeDroppedItems(_ items: [VaultItemTransfer], into folder: VaultPath, accepts: (VaultPath) -> Bool = { _ in true }) -> Bool {
         let root = folderAccess?.root
         let paths = items.compactMap { item in item.path(inVaultAt: root) }.filter(accepts)
-        let foreignLocations = items.filter { item in item.isFromAnotherVault(than: root) }.compactMap(\.sourceLocation)
+        let foreignLocations = Self.outermost(items.filter { item in item.isFromAnotherVault(than: root) }.compactMap(\.sourceLocation))
         guard !paths.isEmpty || !foreignLocations.isEmpty else { return false }
         Task {
-            for path in paths { await move(path, into: folder) }
+            // One move of all of them, as Move to does: one Undo puts them all back, and an item inside a dragged folder goes with it.
+            await move(Self.outermost(paths), into: folder)
             if !foreignLocations.isEmpty { await importFiles(from: foreignLocations, into: folder) }
         }
         return true
+    }
+
+    /// The locations not inside another of them: a dragged folder brings what is in it.
+    static func outermost(_ locations: [URL]) -> [URL] {
+        let folderPrefixes = locations.map { location in location.standardizedFileURL.path + "/" }
+        return locations.filter { location in
+            let path = location.standardizedFileURL.path
+            return !folderPrefixes.contains { prefix in path.hasPrefix(prefix) }
+        }
     }
 
     /// Takes a drop on a note shown in the reading view, which has no cursor: each item goes at

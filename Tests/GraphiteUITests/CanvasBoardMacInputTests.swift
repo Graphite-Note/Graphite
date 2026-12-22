@@ -37,6 +37,7 @@ final class CanvasBoardScrollTests: XCTestCase {
 
 #if os(macOS)
 import AppKit
+import SwiftUI
 
 @MainActor
 final class CanvasBoardMacKeysTests: XCTestCase {
@@ -200,5 +201,61 @@ final class CanvasBoardMacKeysTests: XCTestCase {
         XCTAssertTrue(keyView.scroll(at: overEmptyBoard, deltaX: 0, deltaY: 30, hasPreciseDeltas: true, zooms: true))
         XCTAssertGreaterThan(session.viewport.scale, scale, "⌘-scrolling up zooms in.")
     }
+
+    /// Reading a board, a scroll over a picture or a web link did nothing: the board left it to a card that has nothing to scroll (HUNT-473).
+    func testAScrollOverAPictureOrALinkMovesTheBoardRead() async throws {
+        let frame = CGRect(x: 0, y: 0, width: 200, height: 100)
+        func scrolls(_ content: CanvasNode.Content) -> Bool {
+            CanvasCardContentScrolling.scrolls(CanvasNode(id: "1", content: content, frame: frame))
+        }
+        XCTAssertTrue(scrolls(.text("One")))
+        XCTAssertTrue(scrolls(.file(path: "Folder/Note.md", subpath: nil)))
+        XCTAssertTrue(scrolls(.file(path: "Books.base", subpath: nil)))
+        XCTAssertFalse(scrolls(.file(path: "Photo.png", subpath: nil)))
+        XCTAssertFalse(scrolls(.file(path: "Slides.pdf", subpath: nil)))
+        XCTAssertFalse(scrolls(.link(address: "https://example.com")))
+    }
+
+    /// The command palette over a canvas did not scroll: the board behind it took every scroll of the window (HUNT-472).
+    func testAScrollOverAPaletteLeavesTheBoardWhereItIs() async throws {
+        let (session, keyView) = try await board()
+        let window = try XCTUnwrap(keyView.window)
+        let palette = NSHostingView(rootView: Color.clear.keepsScrollsFromViewsBehind())
+        palette.frame = CGRect(x: 0, y: 0, width: 400, height: 600)
+        keyView.addSubview(palette)
+        window.layoutIfNeeded()
+        let start = session.viewport
+
+        XCTAssertFalse(keyView.takeScroll(scrollEvent(atWindowPoint: CGPoint(x: 200, y: 300), in: window)), "The palette's list scrolls.")
+        XCTAssertEqual(session.viewport, start)
+        XCTAssertTrue(keyView.takeScroll(scrollEvent(atWindowPoint: CGPoint(x: 700, y: 100), in: window)), "Beside it the board scrolls.")
+
+        palette.removeFromSuperview()
+        XCTAssertTrue(keyView.takeScroll(scrollEvent(atWindowPoint: CGPoint(x: 200, y: 100), in: window)), "The palette closed.")
+    }
+
+    private func scrollEvent(atWindowPoint point: CGPoint, in window: NSWindow) -> NSEvent {
+        WindowScrollEvent(windowPoint: point, scrolledWindow: window)
+    }
+}
+
+/// A trackpad scroll that says which window it is in: one made from a Core Graphics event has none.
+private final class WindowScrollEvent: NSEvent {
+    private var windowPoint = CGPoint.zero
+    private weak var scrolledWindow: NSWindow?
+
+    convenience init(windowPoint: CGPoint, scrolledWindow: NSWindow) {
+        self.init()
+        self.windowPoint = windowPoint
+        self.scrolledWindow = scrolledWindow
+    }
+
+    override var type: NSEvent.EventType { .scrollWheel }
+    override var window: NSWindow? { scrolledWindow }
+    override var locationInWindow: NSPoint { windowPoint }
+    override var scrollingDeltaX: CGFloat { 0 }
+    override var scrollingDeltaY: CGFloat { -40 }
+    override var hasPreciseScrollingDeltas: Bool { true }
+    override var modifierFlags: NSEvent.ModifierFlags { [] }
 }
 #endif

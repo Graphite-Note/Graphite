@@ -846,13 +846,16 @@ public actor VaultIndex {
         for failure in try writeScanBatch(entries, generation: generation) { state.recordFailure(failure) }
     }
 
+    /// Finds a file's stored content state only while its size and modification date are unchanged.
+    private static let unchangedFileContentState = "SELECT contentIndexed FROM files WHERE path = ? AND size = ? AND modified = ?"
+
     /// The stored content state of each file whose size and modification date are unchanged,
     /// nil for a changed or new file. One synchronous read for the whole chunk: a separate
     /// asynchronous read per file cost more than the lookup itself.
     private func storedContentStates(of files: [ScannedFile]) throws -> [IndexedContentState?] {
         guard !files.isEmpty else { return [] }
         return try readThroughTheWriter { database in
-            let lookup = try database.cachedStatement(sql: "SELECT contentIndexed FROM files WHERE path = ? AND size = ? AND modified = ?")
+            let lookup = try database.cachedStatement(sql: Self.unchangedFileContentState)
             return try files.map { file in
                 try Int.fetchOne(lookup, arguments: [file.path.rawValue, file.size, file.modified.timeIntervalSince1970]).flatMap(IndexedContentState.init(rawValue:))
             }
@@ -995,12 +998,16 @@ public actor VaultIndex {
                 removedPaths.append(path.rawValue)
                 continue
             }
-            guard let file = refreshedFile(at: path, root: root, writer: writer) else {
+            switch try refreshedFile(at: path, root: root, writer: writer) {
+            case .notIndexable:
                 if !isExistingIndexableDirectory(path, root: root) { removedPaths.append(path.rawValue) }
                 continue
+            case .unchanged:
+                continue
+            case .changed(let file):
+                changedFiles.append(file)
+                changedContentBytes += file.markdown?.utf8.count ?? 0
             }
-            changedFiles.append(file)
-            changedContentBytes += file.markdown?.utf8.count ?? 0
             if changedFiles.count >= Self.maximumBatchFileCount || changedContentBytes >= Self.maximumBatchContentBytes { try writeChangedFiles() }
         }
         try writeChangedFiles()
@@ -1020,22 +1027,40 @@ public actor VaultIndex {
         }
     }
 
-    /// The file at `path` as a scan would index it, or nil when a scan would not index it:
-    /// missing, not a regular file, hidden, or reached through a symbolic link.
-    private func refreshedFile(at path: VaultPath, root: URL, writer: AtomicFileWriter) -> IndexedFile? {
+    /// What a refresh finds at a path.
+    private enum RefreshedFile {
+        /// A scan would not index it: missing, not a regular file, hidden, or reached through a symbolic link.
+        case notIndexable
+        /// The index already has what it can have of the file.
+        case unchanged
+        case changed(IndexedFile)
+    }
+
+    /// The file at `path` as a scan would index it. A sync reports a file again and again while it uploads
+    /// it or changes its attributes; its rows are written again only when its size or date moved, as in a
+    /// scan. While a scan runs every file is written, so the scan's prune finds it with its generation.
+    private func refreshedFile(at path: VaultPath, root: URL, writer: AtomicFileWriter) throws -> RefreshedFile {
         guard !path.isHidden, let location = Self.locationWithoutSymbolicLinks(of: path, root: root),
               let values = try? location.resourceValues(forKeys: [.isRegularFileKey, .isHiddenKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey,
                                                                   .canonicalPathKey]),
-              values.isRegularFile == true, values.isHidden != true else { return nil }
+              values.isRegularFile == true, values.isHidden != true else { return .notIndexable }
         // A case-insensitive volume finds `notes/Idea.md` under its old spelling `notes/idea.md`
         // too, right after a rename that only changed capitals. Only the stored spelling is a
         // file; a row for the other would stay beside the new one until the next full scan.
         if let canonicalPath = values.canonicalPath,
-           !WikiLinkResolver.comparisonKey(canonicalPath).hasSuffix("/" + WikiLinkResolver.comparisonKey(path.rawValue)) { return nil }
+           !WikiLinkResolver.comparisonKey(canonicalPath).hasSuffix("/" + WikiLinkResolver.comparisonKey(path.rawValue)) { return .notIndexable }
         let size = values.fileSize ?? 0
+        let modified = values.contentModificationDate ?? .distantPast
         var markdown: String?
         var isUnreadableAsText = false
         let isNotDownloaded = Self.readsText(of: path) && cloudFileStatus.isNotDownloaded(location) // Asked as a scan asks it.
+        if activeScanGeneration == nil, let storedContentState = try storedContentState(of: path, size: size, modified: modified) {
+            switch storedContentState {
+            case .indexed, .unreadableAsText, .unreadableCanvas: return .unchanged
+            case .notDownloaded: if isNotDownloaded { return .unchanged }
+            case .notRead: if !Self.readsText(of: path), DocumentKind(path: path) != .pdf { return .unchanged }
+            }
+        }
         if DocumentKind(path: path) == .pdf {
             if !isNotDownloaded, size <= PDFIndexText.maximumPDFBytes,
                case .text(let text) = PDFIndexText.coordinatedReading(at: location) { markdown = text }
@@ -1048,8 +1073,16 @@ public actor VaultIndex {
                 isUnreadableAsText = markdown == nil
             }
         }
-        return IndexedFile(path: path, size: size, modified: values.contentModificationDate ?? .distantPast, created: values.creationDate,
-                           markdown: markdown, isUnreadableAsText: isUnreadableAsText, isNotDownloaded: isNotDownloaded)
+        return .changed(IndexedFile(path: path, size: size, modified: modified, created: values.creationDate,
+                                    markdown: markdown, isUnreadableAsText: isUnreadableAsText, isNotDownloaded: isNotDownloaded))
+    }
+
+    /// The stored content state of the file at `path` when its size and modification date are as stored.
+    private func storedContentState(of path: VaultPath, size: Int, modified: Date) throws -> IndexedContentState? {
+        try readThroughTheWriter { database in
+            try Int.fetchOne(database.cachedStatement(sql: Self.unchangedFileContentState),
+                             arguments: [path.rawValue, size, modified.timeIntervalSince1970]).flatMap(IndexedContentState.init(rawValue:))
+        }
     }
 
     /// Whether `path` is a folder a scan would enter. Its files are refreshed on their

@@ -108,6 +108,28 @@ final class HighlightColorTests: XCTestCase {
                        "==🟢[a b c]==")
     }
 
+    /// Highlight (⇧⌘H) over text holding a coloured highlight left the colour's emoji in the text (HUNT-481).
+    func testHighlightOverAColouredHighlightTakesItsColourWithItsMarkers() throws {
+        let text = "a ==🔴b== c"
+        let everything = NSRange(location: 0, length: (text as NSString).length)
+        XCTAssertEqual(try applying(MarkdownEditing.togglingWrap("==", in: text as NSString, selection: everything), to: text), "==[a b c]==")
+    }
+
+    /// `==F = ma==` reads as a highlight, but Live Preview showed its markers and its colours could not be changed (HUNT-482).
+    func testAHighlightMayHoldASingleEqualsSignAsInTheReadingView() throws {
+        let text = "==🔴F = ma== and ==a=b== not a == b" as NSString
+        let highlights = HighlightColorEditing.highlights(in: text, range: NSRange(location: 0, length: text.length))
+        XCTAssertEqual(highlights.map { highlight in text.substring(with: highlight.contentRange) }, ["F = ma", "a=b"])
+        XCTAssertEqual(highlights.map(\.color), [.red, nil])
+        let comparison = "if a === b or c === d" as NSString
+        XCTAssertEqual(HighlightColorEditing.highlights(in: comparison, range: NSRange(location: 0, length: comparison.length)), [])
+    }
+
+    func testTheEmojiOfAHighlightIsNotItsTextInSortingAndPreviews() {
+        XCTAssertEqual(MarkdownTableEditing.visibleSortText(ofCellSource: "==🔴beta== 🔴 x"), "beta 🔴 x", "Only the emoji after an opening `==`.")
+        XCTAssertEqual(String(NotePreviewSummary.inlineText("Say ==🔴Important== and ==🟣Idea== now 🔴").characters), "Say Important and Idea now 🔴")
+    }
+
     func testReadAloudDoesNotSayTheColour() throws {
         let passages = try ReadAloudDocument.markdown("Say ==🔴Important== and ==🟣Idea== now.").passages
         XCTAssertEqual(passages.map(\.text).joined(separator: " ").split(whereSeparator: \.isWhitespace).joined(separator: " "),

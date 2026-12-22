@@ -547,6 +547,14 @@ final class MarkdownSession {
         request(EditorInsertion(text: edit.replacement, range: replacementRange, selectionAfter: selectionAfter))
     }
 
+    /// Runs a command that a window beside the note asks for later, as the Mac's colour panel does: only while an editor
+    /// shows the note, never on one out of sight.
+    func applyWhileShown(_ command: EditorCommand, indentUnit: String, tabSize: Int) {
+        guard isEditorAttached, let edit = MarkdownEditing.edit(for: command, in: text as NSString, selection: selection,
+                                                               indentUnit: indentUnit, tabSize: tabSize) else { return }
+        apply(edit)
+    }
+
     func request(_ insertion: EditorInsertion) {
         if isEditorAttached { pendingInsertions.append(insertion); editVersion += 1 } else { applyWithoutEditor(insertion) }
     }

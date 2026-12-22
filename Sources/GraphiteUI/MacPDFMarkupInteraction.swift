@@ -57,6 +57,8 @@ final class MacPDFMarkupInteraction: NSObject {
     private(set) var selectedMark: PDFSelectedMark? {
         didSet { if selectedMark != oldValue { toolbar?.selectedMarkChanged(selectedMark) } }
     }
+    /// The text selected with the mark, which tells it from text selected since.
+    private var selectedMarkText: PDFSelection?
     private var mouseDownChoseMark = false
     /// The popover a note opens in when its icon is clicked with Text Selection or Highlight, made at the first such click.
     private var noteEditor: MacPDFNoteEditor?
@@ -90,8 +92,19 @@ final class MacPDFMarkupInteraction: NSObject {
     }
 
     @objc private func selectionChanged() {
-        if view?.currentSelection == nil { selectedMark = nil }
+        // Text selected since, as Find Next selects a match, lets go of the mark: Delete and the row's colours acted on it.
+        if selectedMark != nil, !Self.isSameText(view?.currentSelection, selectedMarkText) { selectedMark = nil }
         reportTextSelection()
+    }
+
+    /// Whether two selections are of the same place in the document; a selection taken away is of none.
+    private static func isSameText(_ selection: PDFSelection?, _ other: PDFSelection?) -> Bool {
+        guard let selection, let other, selection.pages == other.pages else { return false }
+        return selection.pages.allSatisfy { page in
+            let bounds = selection.bounds(for: page), otherBounds = other.bounds(for: page)
+            return abs(bounds.minX - otherBounds.minX) < 0.5 && abs(bounds.maxX - otherBounds.maxX) < 0.5
+                && abs(bounds.minY - otherBounds.minY) < 0.5 && abs(bounds.maxY - otherBounds.maxY) < 0.5
+        }
     }
 
     private var selectionHasText: Bool { !(view?.currentSelection?.string ?? "").isEmpty }
@@ -114,7 +127,8 @@ final class MacPDFMarkupInteraction: NSObject {
         guard event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty, event.clickCount == 1,
               let view, let mark = mark(at: event) else { return false }
         mouseDownChoseMark = true
-        view.currentSelection = PDFLinkedText.selection(of: mark.annotation, on: mark.page)
+        selectedMarkText = PDFLinkedText.selection(of: mark.annotation, on: mark.page)
+        view.currentSelection = selectedMarkText
         selectedMark = mark
         return true
     }

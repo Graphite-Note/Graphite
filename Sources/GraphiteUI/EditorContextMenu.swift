@@ -292,7 +292,7 @@ enum EditorContextMenuContent {
         ]
         + (actions.offersBase
            ? [EditorContextMenuEntry.action(NoteAddMenuEntry.base.insertMenuTitle, "tablecells.badge.ellipsis") { actions.chooseBaseEmbed?() },
-              EditorContextMenuEntry.action(NoteAddMenuEntry.newInlineBaseTitle, "tablecells.badge.plus") { actions.insertBlock(baseBlock) }] : [])
+              EditorContextMenuEntry.action(NoteAddMenuEntry.newInlineBaseTitle, "rectangle.badge.plus") { actions.insertBlock(baseBlock) }] : [])
         var attachmentEntries: [EditorContextMenuEntry] = [
             .action(NoteAddMenuEntry.linkToNote.insertMenuTitle, "link") { actions.linkToNote() },
             .action("Embed", "rectangle.on.rectangle") { actions.insertBlock(embedBlock) },

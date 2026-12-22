@@ -35,6 +35,7 @@ enum CanvasBoardScroll {
 
     /// Whether the board takes a scroll instead of what is under the pointer: a card's note scrolls itself while the
     /// board is read, and a card's text while it is typed; in Write the cards are arranged, not read.
+    /// - Parameter isOverCard: Over a card whose content scrolls (`CanvasCardContentScrolling.scrolls`).
     static func boardTakesScroll(isWriting: Bool, isOverCard: Bool, isOverEditedCard: Bool) -> Bool {
         if isOverEditedCard { return false }
         return isWriting || !isOverCard
@@ -236,8 +237,10 @@ final class CanvasBoardMacKeyNSView: NSView, NSUserInterfaceValidations {
         scrollMonitor = nil
     }
 
-    private func takeScroll(_ event: NSEvent) -> Bool {
-        guard event.window === window, !isHiddenOrHasHiddenAncestor else { return false }
+    /// Takes a scroll of the window for the board; false leaves it to what is under the pointer, as a palette over the board.
+    func takeScroll(_ event: NSEvent) -> Bool {
+        guard event.window === window, !isHiddenOrHasHiddenAncestor,
+              !OverlayScrollAreaView.covers(event.locationInWindow, of: window) else { return false }
         return scroll(at: convert(event.locationInWindow, from: nil), deltaX: event.scrollingDeltaX, deltaY: event.scrollingDeltaY,
                       hasPreciseDeltas: event.hasPreciseScrollingDeltas, zooms: event.modifierFlags.contains(.command))
     }
@@ -248,7 +251,7 @@ final class CanvasBoardMacKeyNSView: NSView, NSUserInterfaceValidations {
         guard let session, bounds.contains(point) else { return false }
         var isOverCard = false, isOverEditedCard = false
         if case .node(let identifier)? = session.target(atViewPoint: point, includesEdges: false) {
-            isOverCard = true
+            isOverCard = session.file.nodes.first { node in node.id == identifier }.map(CanvasCardContentScrolling.scrolls) ?? false
             isOverEditedCard = session.textEdit?.nodeIdentifier == identifier
         }
         guard CanvasBoardScroll.boardTakesScroll(isWriting: session.isWriting, isOverCard: isOverCard, isOverEditedCard: isOverEditedCard) else { return false }

@@ -51,6 +51,22 @@ struct VideoDownloadRecords {
         }
     }
 
+    /// Follows a file or folder that moved from `oldPath` to `newPath`. Returns whether a record changed.
+    func replacePrefix(_ oldPath: VaultPath, with newPath: VaultPath) -> Bool {
+        func moved(_ path: String) -> String {
+            if path == oldPath.rawValue { return newPath.rawValue }
+            guard path.hasPrefix(oldPath.rawValue + "/") else { return path }
+            return newPath.rawValue + path.dropFirst(oldPath.rawValue.count)
+        }
+        let kept = keptPaths, dates = lastUseDates
+        let movedKept = Set(kept.map(moved))
+        // A record of a file the moved one replaced goes with that file: the later date is the one in use.
+        let movedDates = Dictionary(dates.map { path, date in (moved(path), date) }, uniquingKeysWith: max)
+        if movedKept != kept { keptPaths = movedKept }
+        if movedDates != dates { lastUseDates = movedDates }
+        return movedKept != kept || movedDates != dates
+    }
+
     func recordUse(of path: String, at date: Date) {
         var dates = lastUseDates
         dates[path] = date

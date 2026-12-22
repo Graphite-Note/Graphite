@@ -175,5 +175,42 @@ final class UiEditorMacBlockHandlesTests: XCTestCase {
         textView.insertText("x", replacementRange: textView.selectedRange())
         XCTAssertFalse(coordinator.blockHandles.isShown)
     }
+
+    // MARK: Folds
+
+    private func foldOne(in coordinator: NativeMarkdownEditor.Coordinator, _ textView: MarkdownMacTextView) throws -> (one: String, two: String) {
+        let regions = NoteFolding.regions(in: note)
+        let one = try XCTUnwrap(regions.first).key, two = try XCTUnwrap(regions.last).key
+        XCTAssertNotEqual(one, two)
+        coordinator.session.foldedKeys = [one]
+        coordinator.applyFolds(in: textView)
+        return (one, two)
+    }
+
+    /// The next heading took the folded one's place in the text, and its fold with it: its section vanished (HUNT-485).
+    func testDeletingAFoldedHeadingsSectionDoesNotFoldTheNextOne() async throws {
+        let (coordinator, textView) = try await makeEditor(text: note)
+        let keys = try foldOne(in: coordinator, textView)
+        try hover("# One", in: textView)
+        let menu = coordinator.blockHandles.menu(for: try XCTUnwrap(coordinator.blockHandles.shownBlock))
+        menu.performActionForItem(at: try XCTUnwrap(menu.items.firstIndex { item in item.title == "Delete" }))
+        XCTAssertEqual(textView.string, "# Two\n\nText of two.\n")
+        XCTAssertFalse(coordinator.session.foldedKeys.contains(keys.two))
+    }
+
+    func testDraggingAFoldedHeadingKeepsItFoldedAndNotTheOneItPassed() async throws {
+        let (coordinator, textView) = try await makeEditor(text: note)
+        let keys = try foldOne(in: coordinator, textView)
+        try hover("# One", in: textView)
+        let handle = try handleView(in: textView)
+        let handleCenter = textView.convert(CGPoint(x: handle.frame.midX, y: handle.frame.midY), to: nil)
+        handle.mouseDown(with: try mouseEvent(.leftMouseDown, at: handleCenter, in: textView))
+        let lastLine = try windowPoint(at: "Text of two", in: textView)
+        let target = CGPoint(x: lastLine.x, y: lastLine.y - 40)
+        handle.mouseDragged(with: try mouseEvent(.leftMouseDragged, at: target, in: textView))
+        handle.mouseUp(with: try mouseEvent(.leftMouseUp, at: target, in: textView))
+        XCTAssertEqual(textView.string, "# Two\n\nText of two.\n\n# One\n\nText of one.\n")
+        XCTAssertFalse(coordinator.session.foldedKeys.contains(keys.two))
+    }
 }
 #endif

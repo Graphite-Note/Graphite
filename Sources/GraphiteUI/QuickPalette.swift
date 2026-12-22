@@ -397,6 +397,7 @@ struct PaletteOverlay<Palette: View>: View {
         // The room above the keyboard, which the safe area is shortened by.
         .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.height } action: { height in availableHeight = height }
         .environment(\.paletteAvailableHeight, availableHeight)
+        .keepsScrollsFromViewsBehind()
         // A phone's palette grows from the keyboard's edge, with the keyboard; the spring comes from the window's change of palette.
         .transition(isCompactWidth ? .opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)) : .opacity)
         #if os(macOS)

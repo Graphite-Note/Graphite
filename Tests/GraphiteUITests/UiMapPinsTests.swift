@@ -242,6 +242,13 @@ final class UiMapPinsTests: XCTestCase {
         XCTAssertEqual(mapView.region.center.latitude, tower.latitude, accuracy: 0.01, "The place found is shown once; the camera stays after.")
     }
 
+    /// The new note kept the name of the first place chosen when a second one was (HUNT-498).
+    func testTheNewNotesNameFollowsThePlaceChosenLastUnlessItWasTyped() {
+        XCTAssertEqual(NewNoteAtPlaceCard.name(typed: " ", filledIn: nil, choosing: "Belém"), "Belém")
+        XCTAssertEqual(NewNoteAtPlaceCard.name(typed: "Belém", filledIn: "Belém", choosing: "Alfama"), "Alfama")
+        XCTAssertEqual(NewNoteAtPlaceCard.name(typed: "Dinner", filledIn: "Belém", choosing: "Alfama"), "Dinner")
+    }
+
     func testAPickerWithNoPlaceFramesThePlacedNotesThatComeLaterAndOneShowsItsSurroundings() async throws {
         let chosen = ChosenPlace()
         let framed = FramedPlaces()

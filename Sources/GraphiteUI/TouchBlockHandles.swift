@@ -26,6 +26,8 @@ final class TouchBlockHandles: NSObject, UIGestureRecognizerDelegate, @preconcur
     var perform: (MarkdownTextEdit) -> Void = { _ in }
     /// Makes an edit as `perform` does without scrolling to the cursor, so a dropped embed stays where it was let go.
     var performInPlace: (MarkdownTextEdit) -> Void = { _ in }
+    /// Makes an edit that moves or deletes the whole block, whose fold goes with it.
+    var performOnWholeBlock: (MarkdownTextEdit) -> Void = { _ in }
 
     private weak var textView: UITextView?
     private(set) var pressRecognizer: UILongPressGestureRecognizer?
@@ -153,7 +155,7 @@ final class TouchBlockHandles: NSObject, UIGestureRecognizerDelegate, @preconcur
     private func drop(in textView: UITextView) {
         guard let block = liftedBlock, let state = noteState() else { return hide() }
         if let destination = dragDestination {
-            if let edit = BlockHandleEditing.moving(block, to: destination, in: state.source) { perform(edit) }
+            if let edit = BlockHandleEditing.moving(block, to: destination, in: state.source) { performOnWholeBlock(edit) }
             hide()
             return
         }
@@ -187,7 +189,7 @@ final class TouchBlockHandles: NSObject, UIGestureRecognizerDelegate, @preconcur
     private func element(for action: BlockHandleAction, block: HandleBlock) -> UIAction {
         UIAction(title: action.title, image: UIImage(systemName: action.systemImage), attributes: action == .delete ? .destructive : []) { [weak self] _ in
             guard let self, let state = self.noteState(), let edit = action.edit(for: block, in: state.source) else { return }
-            self.perform(edit)
+            if action == .delete { self.performOnWholeBlock(edit) } else { self.perform(edit) }
             self.hide()
         }
     }
@@ -323,6 +325,10 @@ extension NativeMarkdownEditor.Coordinator {
         blockHandles.perform = { [weak self, weak textView] edit in
             guard let self, let textView else { return }
             self.perform(edit, in: textView)
+        }
+        blockHandles.performOnWholeBlock = { [weak self, weak textView] edit in
+            guard let self, let textView else { return }
+            self.performMovingLines(edit, in: textView)
         }
         blockHandles.performInPlace = { [weak self, weak textView] edit in
             guard let self, let textView else { return }

@@ -108,7 +108,7 @@ public enum HighlightColorEditing {
     }
 
     /// The text of `range` with the markers of the highlights wholly inside it taken out.
-    private static func textWithoutHighlights(in range: NSRange, of text: NSString) -> String {
+    static func textWithoutHighlights(in range: NSRange, of text: NSString) -> String {
         guard range.length >= 4, text.substring(with: range).contains("==") else { return text.substring(with: range) }
         let inner = highlights(in: text, range: text.lineRange(for: range)).filter { highlight in
             highlight.range.location >= range.location && NSMaxRange(highlight.range) <= NSMaxRange(range)

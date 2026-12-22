@@ -59,11 +59,19 @@ enum PDFSignatureInk {
         return PKDrawing(strokes: drawing.strokes.map { stroke in transformed(stroke, from: bounds, to: frame, creationDate: stroke.path.creationDate) })
     }
 
+    /// The signature turned against the clockwise quarter turns its page is shown with, so it reads upright on the page as shown.
+    static func turned(_ signature: PKDrawing, forPageQuarterTurns quarterTurns: Int) -> PKDrawing {
+        guard quarterTurns % 4 != 0 else { return signature }
+        // The drawing space's vertical axis runs down, where a negative angle turns counterclockwise.
+        return signature.transformed(using: CGAffineTransform(rotationAngle: -CGFloat(quarterTurns) * .pi / 2))
+    }
+
     /// Where a signature of `size` goes centred on a point of a page's drawing space of
     /// `pageSize`: `placedWidthPoints` wide, or narrower to fit the page, and inside it.
-    static func placedFrame(forSignatureOf size: CGSize, centeredAt center: CGPoint, pageSize: CGSize) -> CGRect {
+    /// - Parameter isSideways: The page is shown turned a quarter, so the signature's height here is its width as read.
+    static func placedFrame(forSignatureOf size: CGSize, centeredAt center: CGPoint, pageSize: CGSize, isSideways: Bool = false) -> CGRect {
         guard size.width > 0, size.height > 0 else { return .null }
-        let scale = min(placedWidthPoints / size.width, pageSize.width / size.width, pageSize.height / size.height)
+        let scale = min(placedWidthPoints / (isSideways ? size.height : size.width), pageSize.width / size.width, pageSize.height / size.height)
         let placedSize = CGSize(width: size.width * scale, height: size.height * scale)
         let originX = min(max(center.x - placedSize.width / 2, 0), max(0, pageSize.width - placedSize.width))
         let originY = min(max(center.y - placedSize.height / 2, 0), max(0, pageSize.height - placedSize.height))

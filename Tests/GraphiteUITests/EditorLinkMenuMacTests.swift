@@ -78,5 +78,52 @@ final class EditorLinkMenuMacTests: XCTestCase {
         XCTAssertFalse(editor.coordinator.runKeyCommand(.followLink(.currentTab), in: editor.textView), "Off a link the key types as usual.")
         for command in [GraphiteCommand.followLink, .openLinkInNewTab, .openLinkOnOtherSide] { XCTAssertTrue(command.isAvailable(on: .macOS)) }
     }
+
+    private func mouseEvent(_ type: NSEvent.EventType, atFraction fraction: CGFloat, ofCharacterAt location: Int, modifiers: NSEvent.ModifierFlags = [],
+                            in textView: NSTextView) throws -> NSEvent {
+        let window = try XCTUnwrap(textView.window)
+        let rect = window.convertFromScreen(textView.firstRect(forCharacterRange: NSRange(location: location, length: 1), actualRange: nil))
+        return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: CGPoint(x: rect.minX + rect.width * fraction, y: rect.midY), modifierFlags: modifiers,
+                                                timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+
+    /// The nearest place to insert at from there is just past the selection, so the menu opened on nothing (HUNT-487).
+    func testARightClickOnTheRightHalfOfTheSelectionsLastLetterKeepsTheSelection() async throws {
+        let editor = try await MacMarkdownEditorFixture(text: "Some words here\n")
+        fixture = editor
+        let words = NSRange(location: 5, length: 5)
+        editor.textView.setSelectedRange(words)
+        editor.textView.moveCursorForMenu(of: try mouseEvent(.rightMouseDown, atFraction: 0.8, ofCharacterAt: 9, in: editor.textView))
+        XCTAssertEqual(editor.textView.selectedRange(), words)
+        editor.textView.moveCursorForMenu(of: try mouseEvent(.rightMouseDown, atFraction: 0.2, ofCharacterAt: 12, in: editor.textView))
+        XCTAssertEqual(editor.textView.selectedRange(), NSRange(location: 12, length: 0), "Outside it the cursor goes to the click, as before.")
+    }
+
+    /// Shift-click opened the link or ticked the box instead of selecting up to it (HUNT-488).
+    func testShiftClickOnALinkExtendsTheSelectionAndCommandShiftClickStillFollows() async throws {
+        let editor = try await MacMarkdownEditorFixture(text: "Some words here\n")
+        fixture = editor
+        let textView = editor.textView
+        textView.isClickTarget = { _ in true }
+        XCTAssertTrue(textView.takesClickOnTarget(try mouseEvent(.leftMouseDown, atFraction: 0.2, ofCharacterAt: 6, in: textView)))
+        XCTAssertFalse(textView.takesClickOnTarget(try mouseEvent(.leftMouseDown, atFraction: 0.2, ofCharacterAt: 6, modifiers: .shift, in: textView)))
+        XCTAssertTrue(textView.takesClickOnTarget(try mouseEvent(.leftMouseDown, atFraction: 0.2, ofCharacterAt: 6, modifiers: [.command, .shift], in: textView)))
+    }
+
+    /// The colour panel stays open when another note is opened, and went on colouring the first, out of sight (HUNT-489).
+    func testAColourChosenLaterChangesTheNoteOnlyWhileItIsShown() async throws {
+        let editor = try await MacMarkdownEditorFixture(text: "Some words here\n")
+        fixture = editor
+        let session = editor.coordinator.session
+        let red = EditorCommand.textColor(hex: "#ff0000", paletteHexByName: [:])
+        session.selection = NSRange(location: 5, length: 5)
+        // The editor of a note taken off the screen lets go of its session.
+        session.isEditorAttached = false
+        session.applyWhileShown(red, indentUnit: "\t", tabSize: 4)
+        XCTAssertEqual(session.text, "Some words here\n")
+        session.isEditorAttached = true
+        session.applyWhileShown(red, indentUnit: "\t", tabSize: 4)
+        XCTAssertNotNil(session.pendingInsertion, "Shown, the note is coloured through its editor.")
+    }
 }
 #endif

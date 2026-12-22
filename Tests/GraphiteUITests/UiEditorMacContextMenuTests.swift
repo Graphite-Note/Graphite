@@ -53,6 +53,23 @@ final class UiEditorMacContextMenuTests: XCTestCase {
         XCTAssertEqual(colorTitles.filter { title in !title.isEmpty }, PaletteColor.defaultPalette.map(\.displayName) + ["Remove"])
     }
 
+    /// A name that is no SF Symbol draws nothing, and the item stands beside the others without a picture (HUNT-471).
+    func testEverySymbolOfTheMenuExists() throws {
+        func symbolNames(of entries: [EditorContextMenuEntry]) -> [String] {
+            entries.flatMap { entry -> [String] in
+                let names = entry.systemImage.map { name in [name] } ?? []
+                switch entry.content {
+                case .action: return names
+                case .submenu(let children), .group(let children): return names + symbolNames(of: children)
+                }
+            }
+        }
+        let textView = try makeTextView(text: "Some text\n", colors: PaletteColor.defaultPalette)
+        let names = symbolNames(of: try XCTUnwrap(textView.contextMenuEntries)())
+        XCTAssertTrue(names.contains("tablecells.badge.ellipsis"), "The base items are in the menu")
+        XCTAssertEqual(names.filter { name in NSImage(systemSymbolName: name, accessibilityDescription: nil) == nil }, [])
+    }
+
     func testWithoutTheColorsFeatureThereIsNoColorSubmenu() throws {
         let textView = try makeTextView(text: "Some text\n", colors: nil)
         XCTAssertFalse(try rightClickMenu(on: textView).items.contains { item in item.title == "Color" })

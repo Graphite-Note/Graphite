@@ -240,6 +240,37 @@ final class FileTreeFilterMacTests: XCTestCase {
         print("FileTreeFilterMacTests outline: " + report.joined(separator: "; "))
     }
 
+    /// While a filter shows, a found file is often in a folder the tree has not listed, and Copy left it out (HUNT-475).
+    func testCopyTakesARowTheFilterFoundInAFolderNeverOpened() async throws {
+        let workspace = try await indexedWorkspace()
+        let (_, outlineView) = try await showSidebar(of: workspace)
+        workspace.fileTreeContents.filter.text = "Week 1"
+        try await waitUntil { self.shownRows(of: outlineView) == ["Courses", "  Week 1.md"] }
+        outlineView.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("FileTreeCopy-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        try XCTUnwrap((outlineView as? FileTreeOutlineView)?.controller).copyChosenItems(to: pasteboard)
+        let copiedFiles = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+        XCTAssertEqual(copiedFiles?.map(\.lastPathComponent), ["Week 1.md"])
+    }
+
+    /// Dropped together, each item offered an Undo of its own, and only the last could be taken back (HUNT-474).
+    func testSeveralRowsDroppedOnAFolderMoveTogetherWithOneUndo() async throws {
+        let workspace = try await indexedWorkspace(files: ["Course/Plan.md", "Lecture.md", "Notes.md"])
+        let (_, outlineView) = try await showSidebar(of: workspace)
+        let root = try XCTUnwrap(workspace.folderAccess?.root)
+        let items = ["Lecture.md", "Notes.md"].map { name in VaultItemTransfer(path: name, vaultRoot: root) }
+        XCTAssertTrue(workspace.takeDroppedItems(items, into: try VaultPath("Course")))
+        let movedFiles = ["Lecture.md", "Notes.md"].map { name in root.appendingPathComponent("Course/" + name) }
+        let exists: (URL) -> Bool = { file in FileManager.default.fileExists(atPath: file.path) }
+        try await waitUntil("both are in the folder") { movedFiles.allSatisfy(exists) }
+        let history = try XCTUnwrap(outlineView.undoManager)
+        try await waitUntil("Edit › Undo takes back the drop") { history.canUndo }
+        history.undo()
+        try await waitUntil("one Undo puts both back") { !movedFiles.contains(where: exists) }
+        XCTAssertTrue(["Lecture.md", "Notes.md"].allSatisfy { name in exists(root.appendingPathComponent(name)) })
+    }
+
     func testTheCommandPutsTheCursorInTheFilterField() async throws {
         let workspace = try await indexedWorkspace()
         let (shownWindow, _) = try await showSidebar(of: workspace)

@@ -94,6 +94,37 @@ final class VaultIndexWorkCountTests: XCTestCase {
         XCTAssertFalse(report.changedAnything)
     }
 
+    // MARK: HUNT-470
+
+    /// iCloud reports a file several times while it uploads it, with nothing in the file changed.
+    func testAReportOfAnUnchangedFileWritesNoRow() async throws {
+        try write("---\nstatus: draft\n---\n[[Other]] #tag words", to: "Note.md")
+        try write("not a note", to: "Picture.png")
+        let paths = [try VaultPath("Note.md"), try VaultPath("Picture.png")]
+        try await index.refresh(paths: paths, root: vault)
+        let rowsWrittenBeforeReports = try rowsWrittenSoFar()
+
+        for _ in 0..<5 { _ = try await index.refreshReportingChange(paths: paths, root: vault) }
+
+        XCTAssertEqual(try rowsWrittenSoFar(), rowsWrittenBeforeReports, "Each report wrote the note's rows and search text again.")
+        let stored = try await indexedPaths()
+        XCTAssertEqual(stored, ["Note.md", "Picture.png"])
+    }
+
+    func testAReportOfAChangedFileIsStillTakenInAfterUnchangedOnes() async throws {
+        let path = try VaultPath("Note.md")
+        try write("[[First]]", to: "Note.md")
+        try await index.refresh(paths: [path], root: vault)
+        try await index.refresh(paths: [path], root: vault)
+        try write("[[Later]]", to: "Note.md") // The same size: only the date tells them apart.
+
+        let change = try await index.refreshReportingChange(paths: [path], root: vault)
+
+        XCTAssertTrue(change.changedStructure)
+        let targets = try await index.databasePool.read { database in try String.fetchAll(database, sql: "SELECT target FROM links") }
+        XCTAssertEqual(targets, ["Later"])
+    }
+
     // MARK: HUNT-042
 
     func testAFolderScanReadsAndPrunesOnlyThatFolder() async throws {

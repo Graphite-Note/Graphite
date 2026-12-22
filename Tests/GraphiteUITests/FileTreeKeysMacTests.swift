@@ -172,6 +172,50 @@ final class FileTreeKeysMacTests: XCTestCase {
         XCTAssertEqual(WorkspaceModel.outermost(paths).map(\.rawValue), ["Course", "Notes.md", "Coursework.md"])
     }
 
+    func testAFolderDroppedFromAnotherVaultBringsItsItemsOnce() {
+        let folder = URL(fileURLWithPath: "/Vault/Course"), note = URL(fileURLWithPath: "/Vault/Course/Week 1.md")
+        let other = URL(fileURLWithPath: "/Vault/Coursework.md")
+        XCTAssertEqual(WorkspaceModel.outermost([folder, note, other]), [folder, other])
+    }
+
+    /// The order changed again while the folder was being listed for the first change: its rows kept the first order (HUNT-476).
+    func testAFolderWhoseOrderChangesWhileItIsListedIsListedAgain() async throws {
+        let (workspace, _, outlineView) = try await showTree(files: ["Course/A.md", "Course/B.md"], folders: ["Course"])
+        outlineView.expandItem(outlineView.item(atRow: 0))
+        func shownNames() -> [String] {
+            (1..<max(outlineView.numberOfRows, 1)).compactMap { row in (outlineView.item(atRow: row) as? FileTreeNode)?.path.name }
+        }
+        try await waitUntil("the folder lists its notes") { shownNames() == ["A.md", "B.md"] && workspace.expandedFolders.count == 1 }
+        let controller = try XCTUnwrap((outlineView as? FileTreeOutlineView)?.controller)
+        // The first listing cannot end before the second change: both are made in one turn of the main actor.
+        var state = controller.state
+        state.sortOrder = .byModifiedTime
+        controller.update(state)
+        state.sortOrder = .alphabeticalReverse
+        controller.update(state)
+        try await waitUntil("the folder is in the latest order") { shownNames() == ["B.md", "A.md"] }
+    }
+
+    /// With no window open, Settings showed the vaults in a workspace no window has, so nothing happened (HUNT-477).
+    func testManageVaultsWithNoWindowOpensOneThatShowsTheVaults() throws {
+        let services = try IsolatedWorkspaceDevice.make(for: self).makeServices()
+        let frontmostWindow = FrontmostWindow(processServices: services)
+        var openedCount = 0
+        frontmostWindow.manageVaults { openedCount += 1 }
+        XCTAssertEqual(openedCount, 1)
+        XCTAssertFalse(frontmostWindow.workspaceWithoutWindow.isVaultManagerPresented)
+
+        let opened = WorkspaceModel(processServices: services, clock: LiveApplicationClock())
+        frontmostWindow.workspace = opened
+        XCTAssertTrue(opened.isVaultManagerPresented, "The window opened for it shows the vaults.")
+        opened.isVaultManagerPresented = false
+        frontmostWindow.workspace = opened
+        XCTAssertFalse(opened.isVaultManagerPresented, "Only once.")
+        frontmostWindow.manageVaults { openedCount += 1 }
+        XCTAssertTrue(opened.isVaultManagerPresented)
+        XCTAssertEqual(openedCount, 1, "A window that is open shows them itself.")
+    }
+
     // MARK: Support
 
     private func press(_ keyCode: UInt16, modifiers: NSEvent.ModifierFlags, onRow row: Int? = nil, of outlineView: NSOutlineView) throws {

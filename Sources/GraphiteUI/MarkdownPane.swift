@@ -566,7 +566,12 @@ struct MarkdownPane: View {
         let paletteHexByName = paletteHexByName
         let startingHex = TextColorEditing.colorHex(ofLinesAround: session.selection, in: session.text as NSString,
                                                     paletteHexByName: paletteHexByName)
-        let colorText: (String) -> Void = { hex in run(.textColor(hex: hex, paletteHexByName: paletteHexByName)) }
+        // The Mac's colour panel stays open when another note is opened: this note is coloured only while it is edited on
+        // screen, never out of sight, and it is not kept in memory for the panel.
+        let indentUnit = workspace.vaultSettings.indentUnit, tabSize = workspace.vaultSettings.tabSize
+        let colorText: (String) -> Void = { [weak session] hex in
+            session?.applyWhileShown(.textColor(hex: hex, paletteHexByName: paletteHexByName), indentUnit: indentUnit, tabSize: tabSize)
+        }
         #if canImport(UIKit)
         guard let view = otherTextColorAnchor.view else { return }
         OtherColorPicker.present(from: view, startingHex: startingHex, choose: colorText)

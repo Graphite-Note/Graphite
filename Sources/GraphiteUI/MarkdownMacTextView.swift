@@ -306,7 +306,7 @@ final class MarkdownMacTextView: NSTextView {
             return
         }
         let characterIndex = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
-        guard event.clickCount == 1, isClickTarget?(characterIndex) == true else {
+        guard takesClickOnTarget(event) else {
             super.mouseDown(with: event)
             return
         }
@@ -317,6 +317,14 @@ final class MarkdownMacTextView: NSTextView {
         }
         if toggleTaskOnClick?(characterIndex) == true { return }
         _ = followLinkOnClick?(characterIndex, event.modifierFlags)
+    }
+
+    /// Whether a press is on a link or a task box and acts on it. Shift-click extends the selection to the click there too,
+    /// as in every text view.
+    func takesClickOnTarget(_ event: NSEvent) -> Bool {
+        let extendsSelection = event.modifierFlags.contains(.shift) && !event.modifierFlags.contains(.command)
+        guard event.clickCount == 1, !extendsSelection else { return false }
+        return isClickTarget?(characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))) == true
     }
 
     /// Shows the text the find bar moved to, which a fold or a rendered block can hide; set by
@@ -369,15 +377,27 @@ final class MarkdownMacTextView: NSTextView {
     var contextMenuEntries: (() -> [EditorContextMenuEntry])?
 
     override func rightMouseDown(with event: NSEvent) {
-        // As in Obsidian, the menu is for where it was opened: a click outside the selection
-        // moves the cursor there first, so a menu item acts on the word clicked.
-        if pluginContextMenuItems != nil || contextMenuEntries != nil {
-            let characterIndex = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
-            if !NSLocationInRange(characterIndex, selectedRange()) || selectedRange().length == 0 {
-                setSelectedRange(NSRange(location: characterIndex, length: 0))
-            }
-        }
+        if pluginContextMenuItems != nil || contextMenuEntries != nil { moveCursorForMenu(of: event) }
         super.rightMouseDown(with: event)
+    }
+
+    /// As in Obsidian, the menu is for where it was opened: a click outside the selection
+    /// moves the cursor there first, so a menu item acts on the word clicked.
+    func moveCursorForMenu(of event: NSEvent) {
+        let clickedPoint = convert(event.locationInWindow, from: nil)
+        let characterIndex = characterIndexForInsertion(at: clickedPoint)
+        guard !NSLocationInRange(characterIndex, selectedRange()), !isOnLastSelectedCharacter(clickedPoint, insertionIndex: characterIndex) else { return }
+        setSelectedRange(NSRange(location: characterIndex, length: 0))
+    }
+
+    /// Whether a click is on the right half of the selection's last character, whose nearest place to insert at is just
+    /// past the selection.
+    private func isOnLastSelectedCharacter(_ point: CGPoint, insertionIndex: Int) -> Bool {
+        let selection = selectedRange()
+        guard selection.length > 0, insertionIndex == NSMaxRange(selection), let window else { return false }
+        let lastCharacter = (string as NSString).rangeOfComposedCharacterSequence(at: insertionIndex - 1)
+        let screenRect = firstRect(forCharacterRange: lastCharacter, actualRange: nil)
+        return convert(window.convertFromScreen(screenRect), from: nil).contains(point)
     }
 
     /// The menu opens at once with Graphite's own items; the plugins' join it at its end when they answer, also while it
@@ -424,7 +444,7 @@ final class MarkdownMacTextView: NSTextView {
                 let isTakenOver = await offerPasteToPlugins(text, html)
                 guard let self, !isTakenOver else { return }
                 if let htmlData, htmlData.count <= HTMLToMarkdown.maximumConvertedLength {
-                    self.insertConvertedHTML(htmlData, plainText: text, at: pastedRange)
+                    self.insertConvertedHTML(htmlData, plainText: text, at: pastedRange, textBeforePaste: textWhenPasted)
                     return
                 }
                 // The range was the selection's before the plugins answered: a note changed

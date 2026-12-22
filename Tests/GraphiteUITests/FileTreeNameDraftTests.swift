@@ -107,4 +107,13 @@ final class FileTreeNameDraftTests: XCTestCase {
         XCTAssertNil(FileTreeCreatableKind(.notebook))
         XCTAssertEqual(FileTreeCreatableKind(.base), .base)
     }
+
+    /// A file made in another app may have a name Graphite would not give: Return on it unchanged kept the field open with a
+    /// problem about a name nobody typed (HUNT-479).
+    func testANameLeftAsItWasEndsNamingEvenWhenGraphiteWouldNotGiveIt() throws {
+        let draft = try existing("Notes/Ask why?.md")
+        XCTAssertNotNil(draft.problem(typed: "Ask why?"), "The fixture: a name Graphite would not give.")
+        XCTAssertEqual(draft.outcome(typed: "Ask why?", endedBy: .returnKey), .cancel)
+        XCTAssertNil(draft.outcome(typed: "Ask why??", endedBy: .returnKey), "Another such name still shows its problem.")
+    }
 }

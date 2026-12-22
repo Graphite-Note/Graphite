@@ -490,11 +490,12 @@ final class MarkdownTextView: UITextView {
             let html = htmlData.flatMap { data in String(data: data, encoding: .utf8) }
             let pastedRange = selectedRange
             let textWhenPasted = self.text ?? ""
+            let revisionWhenPasted = textRevision?() ?? 0
             Task { [weak self] in
                 let isTakenOver = await offerPasteToPlugins(text, html)
                 guard let self, !isTakenOver else { return }
                 if let htmlData, htmlData.count <= HTMLToMarkdown.maximumConvertedLength {
-                    self.insertConvertedHTML(htmlData, plainText: text, at: pastedRange)
+                    self.insertConvertedHTML(htmlData, plainText: text, at: pastedRange, revisionBeforePaste: revisionWhenPasted)
                 } else if let text, !text.isEmpty {
                     // Where the paste was asked for, unless the note changed meanwhile; then
                     // at the cursor. It went in at the cursor, wherever it had moved.
@@ -526,8 +527,8 @@ final class MarkdownTextView: UITextView {
     /// The pasteboard is read before, as iOS allows reading it only during the paste. The
     /// Markdown goes where the paste was asked for while the note is unchanged; after an
     /// edit that place may no longer exist, so the plain text goes at the cursor instead.
-    private func insertConvertedHTML(_ htmlData: Data, plainText: String?, at pastedRange: NSRange) {
-        let revisionAtPaste = textRevision?() ?? 0
+    private func insertConvertedHTML(_ htmlData: Data, plainText: String?, at pastedRange: NSRange, revisionBeforePaste: Int? = nil) {
+        let revisionAtPaste = revisionBeforePaste ?? textRevision?() ?? 0
         Task { [weak self] in
             let markdown = await Task.detached(priority: .userInitiated) { () -> String? in
                 guard let html = String(data: htmlData, encoding: .utf8) ?? String(data: htmlData, encoding: .utf16) else { return nil }

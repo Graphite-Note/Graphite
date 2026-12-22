@@ -752,7 +752,8 @@ enum MarkdownStyleScannerPattern: String, StaticPatternSet {
     case strong = #"(?<![*_])(?<!(?<!\\)(?:\\\\){0,8}\\)(\*\*|__)(?!\s)[^\n]+?(?<!\s)(?<!(?<!\\)(?:\\\\){0,8}\\)\1(?![*_])"#
     case emphasis = #"(?<![*\w])(?<!(?<!\\)(?:\\\\){0,8}\\)([*_])(?![\s*_])[^*_\n]+?(?<![\s])(?<!(?<!\\)(?:\\\\){0,8}\\)\1(?![*\w])"#
     case strikethrough = #"(?<!(?<!\\)(?:\\\\){0,8}\\)~~(?!\s)[^~\n]+?(?<!\s)(?<!(?<!\\)(?:\\\\){0,8}\\)~~"#
-    case highlight = #"(?<!(?<!\\)(?:\\\\){0,8}\\)==(?!\s)[^=\n]+?(?<!\s)(?<!(?<!\\)(?:\\\\){0,8}\\)=="#
+    /// A single `=` inside is text, as in the reading view (`==F = ma==`).
+    case highlight = #"(?<!(?<!\\)(?:\\\\){0,8}\\)==(?![\s=])(?:[^=\n]|=(?!=))+?(?<!\s)(?<!(?<!\\)(?:\\\\){0,8}\\)=="#
     /// A backslash before ASCII punctuation: the backslash hides, as Markdown reads it.
     case backslashEscape = #"\\[!-/:-@\[-`{-~]"#
     /// An HTML opening or closing tag with its attributes, whose quoted values may hold `<`, `>` and `#`.

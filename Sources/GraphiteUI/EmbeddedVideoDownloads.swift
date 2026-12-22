@@ -159,6 +159,12 @@ final class VideoDownloads {
         Set(livePlaybacks.allObjects.compactMap { playback in relativePath(of: playback.location) })
     }
 
+    /// A video, or a folder of videos, moved or was renamed: Keep Downloaded and the date it was last used follow it.
+    func followMove(from oldPath: VaultPath, to newPath: VaultPath) {
+        guard let records, records.replacePrefix(oldPath, with: newPath) else { return }
+        keptPathsVersion += 1
+    }
+
     // MARK: Every video of the vault
 
     /// The vault's downloaded videos, found off the main thread; none outside a cloud.
@@ -214,18 +220,33 @@ final class VideoDownloads {
         defer { locationsBeingOffloaded.subtract(chosen.map(\.standardizedFileURL)) }
         var waiting = chosen.makeIterator()
         return await withTaskGroup(of: Bool.self) { group in
-            func offloadNext() {
-                guard let location = waiting.next() else { return }
+            for _ in 0..<Self.videosOffloadedAtOnce {
+                guard let location = nextToOffload(of: &waiting) else { break }
                 group.addTask { await Self.offloadOrLog(location) }
             }
-            for _ in 0..<Self.videosOffloadedAtOnce { offloadNext() }
             var offloaded = 0
             for await wasOffloaded in group {
                 if wasOffloaded { offloaded += 1 }
-                offloadNext()
+                guard let location = nextToOffload(of: &waiting) else { continue }
+                group.addTask { await Self.offloadOrLog(location) }
             }
             return offloaded
         }
+    }
+
+    /// The next video the pass still may offload. A pass of many videos takes minutes: one opened, or chosen with Keep
+    /// Downloaded, meanwhile stays.
+    private func nextToOffload(of waiting: inout IndexingIterator<[URL]>) -> URL? {
+        while let location = waiting.next() {
+            if mayBeOffloadedByAPass(location) { return location }
+        }
+        return nil
+    }
+
+    /// Whether a pass may offload the video now: no player has it open and it is not kept downloaded.
+    func mayBeOffloadedByAPass(_ location: URL) -> Bool {
+        guard let path = relativePath(of: location) else { return false }
+        return !openPaths.contains(path) && !isKeptDownloaded(location)
     }
 
     nonisolated private static func offloadOrLog(_ location: URL) async -> Bool {

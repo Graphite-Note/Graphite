@@ -75,6 +75,19 @@ enum CanvasCardContentScrolling {
     static func isEnabled(isFocused: Bool, isWriting: Bool, hasPointerScrolling: Bool = platformHasPointerScrolling) -> Bool {
         !isWriting && (isFocused || hasPointerScrolling)
     }
+
+    /// Whether the card shows text in a scroll view: a text, a note or a base. A picture, a PDF's page, a recording or a
+    /// link has nothing to scroll, so a scroll over it moves the board.
+    static func scrolls(_ node: CanvasNode) -> Bool {
+        switch node.content {
+        case .text: return true
+        case .file(let path, _):
+            guard let vaultPath = try? VaultPath(path) else { return false } // The card shows a notice, which does not scroll.
+            let kind = DocumentKind(path: vaultPath)
+            return kind == .markdown || kind == .base
+        case .link, .group, .unknown: return false
+        }
+    }
 }
 
 /// One card with its content: Markdown, a note, an image, a PDF page, a media player,

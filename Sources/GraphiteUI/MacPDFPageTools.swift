@@ -110,6 +110,19 @@ final class MacPDFPageTools {
         surface?.removeFromSuperview()
     }
 
+    /// The view scrolled or zoomed: a selected object's frame and handles, drawn over the page, follow it. A text box
+    /// follows on its own (`MacPDFTextBoxTool`), and with nothing selected there is nothing to draw again.
+    func viewChangedPlace() {
+        let showsSelection = switch tool {
+        case .note: notes?.hasSelection ?? false
+        case .shapes: shapes?.hasSelection ?? false
+        case .sign: signatures?.selectedFrame != nil
+        case .pictures: pictures?.shownFrame != nil
+        case .textSelection, .highlight, .draw, .eraseInk, .textBox: false
+        }
+        if showsSelection { surface?.needsDisplay = true }
+    }
+
     // MARK: Events from the surface
 
     /// Whether a press at a point of the PDF view is the chosen tool's: on a page, and not
@@ -136,6 +149,8 @@ final class MacPDFPageTools {
     func mouseDown(_ event: NSEvent) {
         guard let view else { return }
         defer { updateArrangeableSelection() }
+        // The surface takes the press before the PDF view, whose own press focuses its side of a split.
+        (view as? GraphiteMacPDFView)?.focusSide?()
         // Delete, Escape and ⌘D reach the tools through the PDF view's keyboard handling.
         if view.window?.firstResponder !== view { view.window?.makeFirstResponder(view) }
         let viewPoint = view.convert(event.locationInWindow, from: nil)
@@ -198,6 +213,7 @@ final class MacPDFPageTools {
 
     func menu(for event: NSEvent) -> NSMenu? {
         guard let view else { return nil }
+        (view as? GraphiteMacPDFView)?.focusSide?()
         defer { updateArrangeableSelection() }
         let viewPoint = view.convert(event.locationInWindow, from: nil)
         switch tool {

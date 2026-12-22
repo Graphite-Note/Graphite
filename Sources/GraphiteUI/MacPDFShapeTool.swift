@@ -37,6 +37,7 @@ final class MacPDFShapeTool: NSObject {
     }
 
     private var drag: Drag?
+    private var pressMovement = MacPDFPressMovement(start: .zero)
     /// The shape where the drag puts it, drawn over the page until the mouse is let go.
     private var shapeUnderWay: (page: PDFPage, shape: PDFShape)?
 
@@ -65,6 +66,8 @@ final class MacPDFShapeTool: NSObject {
         selection = nil
     }
 
+    var hasSelection: Bool { selection != nil }
+
     var selectedShapeName: String? { selection?.name ?? selectedAnnotation()?.annotation.persistentName }
 
     // MARK: Pointer
@@ -77,6 +80,7 @@ final class MacPDFShapeTool: NSObject {
     func mouseDown(at viewPoint: CGPoint) {
         guard let pdfView, let page = pdfView.page(for: viewPoint, nearest: false) else { return }
         let pagePoint = pdfView.convert(viewPoint, to: page)
+        pressMovement = MacPDFPressMovement(start: viewPoint)
         if let selected = selectedAnnotation(), let handle = handle(at: viewPoint), let shape = PDFShape(annotation: selected.annotation) {
             drag = .reshaping(annotation: selected.annotation, page: selected.page, shape: shape, handle: handle)
         } else if let pressed = pressedShape(at: viewPoint), let shape = PDFShape(annotation: pressed.annotation) {
@@ -91,10 +95,12 @@ final class MacPDFShapeTool: NSObject {
 
     func mouseDragged(to viewPoint: CGPoint) {
         guard let pdfView, let drag else { return }
+        let isDrag = pressMovement.isDrag(at: viewPoint)
         switch drag {
         case .drawing(let page, let start):
             let style = toolbar?.shapeStyle ?? .default
             shapeUnderWay = (page, style.shape(from: start, to: pdfView.convert(viewPoint, to: page)))
+        case .moving where !isDrag, .reshaping where !isDrag: return
         case .moving(_, let page, let shape, let start):
             let pagePoint = pdfView.convert(viewPoint, to: page)
             shapeUnderWay = (page, shape.moved(by: CGVector(dx: pagePoint.x - start.x, dy: pagePoint.y - start.y)))

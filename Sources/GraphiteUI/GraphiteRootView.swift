@@ -1061,6 +1061,7 @@ struct GraphiteRootView: View {
             ImageZoomOverlay(location: location, title: path.name, drawOnImage: drawOnViewedImage(path), gallery: workspace.viewedImageGallery) {
                 withAnimation(GraphiteMotion.animation(for: .surface)) { workspace.viewedImage = nil }
             }
+            .keepsScrollsFromViewsBehind()
             .transition(ImageZoomOverlay.transition)
         }
     }

@@ -1177,21 +1177,26 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                                                              foldedSections: foldedSections) else { return }
                 if let propertiesEnd = renderedPropertiesEnd,
                    NativeMarkdownEditor.cutsIntoRenderedProperties(edit.range, propertiesEnd: propertiesEnd) { return }
-                isMovingLines = true
-                perform(edit, in: textView)
-                isMovingLines = false
-                // A line that lands at the end of a folded heading's section is part of it now,
-                // and must not vanish into the fold.
-                let hiding = NoteFolding.regions(hiding: edit.selectionAfter.location, in: foldedRegions)
-                guard !hiding.isEmpty else { return }
-                session.foldedKeys.subtract(hiding.map(\.key))
-                applyFolds(in: textView)
-                textView.selectedRange = edit.selectionAfter
+                performMovingLines(edit, in: textView)
             default:
                 guard let edit = MarkdownEditing.edit(for: command, in: currentSource(of: textView), selection: textView.selectedRange,
                                                       indentUnit: configuration.editingBehavior.indentUnit, tabSize: configuration.editingBehavior.tabSize) else { return }
                 perform(edit, for: command, in: textView)
             }
+        }
+
+        /// Makes an edit that moves or removes whole lines: a fold stays with its heading, wherever that went, and is not
+        /// handed to the heading that took its place. A line that lands at the end of a folded heading's section is part
+        /// of it now, and must not vanish into the fold.
+        func performMovingLines(_ edit: MarkdownTextEdit, in textView: UITextView) {
+            isMovingLines = true
+            perform(edit, in: textView)
+            isMovingLines = false
+            let hiding = NoteFolding.regions(hiding: edit.selectionAfter.location, in: foldedRegions)
+            guard !hiding.isEmpty else { return }
+            session.foldedKeys.subtract(hiding.map(\.key))
+            applyFolds(in: textView)
+            textView.selectedRange = edit.selectionAfter
         }
 
         /// Makes a command's edit. The phone's Add › Table in Live Preview shows the table as its grid at once, its first cell

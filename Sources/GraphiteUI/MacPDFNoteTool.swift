@@ -53,6 +53,8 @@ final class MacPDFNoteTool: NSObject {
         editor.close()
     }
 
+    var hasSelection: Bool { selection != nil }
+
     /// Another tool was chosen: the note being read closes, and nothing stays selected.
     func toolWasPutDown() {
         editor.close()

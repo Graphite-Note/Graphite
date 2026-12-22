@@ -29,6 +29,7 @@ final class MacPDFPictureTool: NSObject {
     /// The drag under way: the corner taken, or nil for a move, where it began on the page,
     /// and the frame (before the picture is turned) it puts the picture in.
     private var drag: (corner: PictureFrameCorner?, start: CGPoint, frame: CGRect)?
+    private var pressMovement = MacPDFPressMovement(start: .zero)
     private var isObservingSelection = false
 
     /// How near a corner a press must be to take it, in points of the screen.
@@ -101,6 +102,7 @@ final class MacPDFPictureTool: NSObject {
 
     func mouseDown(at viewPoint: CGPoint) {
         drag = nil
+        pressMovement = MacPDFPressMovement(start: viewPoint)
         guard let session, let pagePoint = pagePoint(viewPoint, on: nil) else { return }
         if let selected, selected.page === pagePoint.page {
             if let corner = corner(at: viewPoint) {
@@ -118,7 +120,7 @@ final class MacPDFPictureTool: NSObject {
     }
 
     func mouseDragged(to viewPoint: CGPoint) {
-        guard let selected, let drag, let pagePoint = pagePoint(viewPoint, on: selected.page) else { return }
+        guard let selected, let drag, pressMovement.isDrag(at: viewPoint), let pagePoint = pagePoint(viewPoint, on: selected.page) else { return }
         let frame: CGRect = if let corner = drag.corner {
             // Page coordinates count upward, where a picture turned clockwise has a negative angle.
             PictureFrameEditing.resized(selected.picture.bounds, turnedBy: -selected.picture.rotationRadians, draggingCorner: corner,

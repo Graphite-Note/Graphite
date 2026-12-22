@@ -201,5 +201,29 @@ final class MacPDFSignatureTests: XCTestCase {
         let group = try XCTUnwrap(PDFInkGroups.editableGroup(on: saved))
         XCTAssertEqual(try PKDrawing(data: group.record.drawingData).strokes.count, 2, "The file holds the strokes the iPad edits.")
     }
+
+    /// A signature on a page shown turned, as a landscape scan is, lay on its side (HUNT-493).
+    func testASignatureIsUprightOnAPageShownTurned() throws {
+        for rotation in [90, 180, 270] {
+            let fixture = try XCTUnwrap(openedHarness)
+            fixture.page.rotation = rotation
+            fixture.view.layoutDocumentView()
+            fixture.choose(.textSelection)
+            let frame = try placeSignature(in: fixture)
+            let shown = fixture.view.convert(CGRect(x: frame.minX, y: MacPDFPageToolHarness.pageSize.height - frame.maxY, width: frame.width, height: frame.height),
+                                             from: fixture.page)
+            XCTAssertGreaterThan(shown.width, 3 * shown.height, "Wide as it is read, turned \(rotation).")
+            // The second stroke was drawn above the bottom of the first, from left to right: it stays below the first, left to right.
+            let strokes = Array(try pageDrawing(of: fixture).strokes.suffix(2))
+            let line = strokes[1].path
+            let first = try XCTUnwrap(line.first).location, last = try XCTUnwrap(line.last).location
+            let start = fixture.view.convert(pagePoint(first), from: fixture.page), end = fixture.view.convert(pagePoint(last), from: fixture.page)
+            XCTAssertGreaterThan(end.x - start.x, 0.5 * shown.width, "It runs from left to right, turned \(rotation).")
+            let wave = strokes[0].renderBounds
+            let waveMiddle = fixture.view.convert(pagePoint(CGPoint(x: wave.midX, y: wave.midY)), from: fixture.page)
+            let isAbove = fixture.view.isFlipped ? waveMiddle.y < start.y : waveMiddle.y > start.y
+            XCTAssertTrue(isAbove, "Not upside down, turned \(rotation).")
+        }
+    }
 }
 #endif

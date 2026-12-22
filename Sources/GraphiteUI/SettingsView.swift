@@ -137,14 +137,7 @@ struct SettingsView: View {
         #if os(macOS)
         // A window of its own on the Mac, which the person can make larger.
         .frame(minWidth: 760, idealWidth: 860, minHeight: 560, idealHeight: 680)
-        // ⌘W closes it, as any window. The menu bar's ⌘W is "Close Tab", for the main
-        // window's tabs; the window's own shortcut is found before the menu bar's.
-        .background {
-            Button("Close Settings") { NSApp.keyWindow?.performClose(nil) }
-                .keyboardShortcut("w", modifiers: .command)
-                .opacity(0)
-                .accessibilityHidden(true)
-        }
+        .closesWindowWithCommandW("Close Settings")
         #endif
         // The root view's alert cannot appear over this sheet, and a setting that failed to
         // save must say so while its page is still open.

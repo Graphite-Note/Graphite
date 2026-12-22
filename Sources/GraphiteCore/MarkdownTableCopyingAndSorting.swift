@@ -121,7 +121,7 @@ extension MarkdownTableEditing {
         }
         var text = replacingLinks(in: withoutComments as String)
         text = htmlTagPattern.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length), withTemplate: " ")
-        text = text.replacingOccurrences(of: "==", with: "")
+        text = HighlightColor.removingHighlightMarkers(from: text)
         text.removeAll { character in markupCharacters.contains(character) }
         return text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }

@@ -38,6 +38,8 @@ struct NewNoteAtPlaceCard: View {
     let movePin: (FoundPlace) -> Void
     let cancel: () -> Void
     @State private var name = ""
+    /// The name of the place chosen last, which the next one replaces unless the person changed it.
+    @State private var nameFilledIn: String?
     @State private var isCreating = false
     @State private var failureMessage: String?
     @FocusState private var isNameFocused: Bool
@@ -45,7 +47,8 @@ struct NewNoteAtPlaceCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             PlaceSearchField(near: place, resultsEdge: .above) { result in
-                if name.trimmingCharacters(in: .whitespaces).isEmpty { name = result.name } // A name typed first stays.
+                name = Self.name(typed: name, filledIn: nameFilledIn, choosing: result.name)
+                nameFilledIn = result.name
                 movePin(result)
             }
             .zIndex(1)
@@ -68,6 +71,12 @@ struct NewNoteAtPlaceCard: View {
         .padding(12)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .onAppear { isNameFocused = true }
+    }
+
+    /// The note's name once the place called `placeName` is chosen: a name the person typed stays, and the name of the
+    /// place chosen before gives way to the new one.
+    static func name(typed: String, filledIn: String?, choosing placeName: String) -> String {
+        typed.trimmingCharacters(in: .whitespaces).isEmpty || typed == filledIn ? placeName : typed
     }
 
     private func createNote() {

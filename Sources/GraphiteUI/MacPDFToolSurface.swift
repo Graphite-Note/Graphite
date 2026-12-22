@@ -15,6 +15,24 @@
 import AppKit
 import PDFKit
 
+/// A press on an object or its handle, which moves or resizes it only once the pointer has gone far enough to be a drag:
+/// a click a little off a handle's middle must not resize it by that little.
+struct MacPDFPressMovement {
+    private let start: CGPoint
+    private(set) var isDrag = false
+    private static let shortestDragPoints: CGFloat = 3
+
+    init(start: CGPoint) {
+        self.start = start
+    }
+
+    /// Takes the pointer's place in the view; returns whether the press is a drag by now.
+    mutating func isDrag(at viewPoint: CGPoint) -> Bool {
+        if hypot(viewPoint.x - start.x, viewPoint.y - start.y) >= Self.shortestDragPoints { isDrag = true }
+        return isDrag
+    }
+}
+
 /// The view over a Mac PDF view that the page tools draw and type through. It covers the
 /// PDF view and answers a press only where the chosen tool takes it (on a page, away from a
 /// text box being typed in), so scrolling, zooming and everything else reach PDFKit.
@@ -33,6 +51,19 @@ final class MacPDFToolSurface: NSView {
     }
 
     required init?(coder: NSCoder) { nil }
+
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        let center = NotificationCenter.default
+        center.removeObserver(self)
+        guard let pdfView = superview as? PDFView else { return }
+        center.addObserver(self, selector: #selector(viewChangedPlace), name: .PDFViewScaleChanged, object: pdfView)
+        guard let clipView = pdfView.documentView?.enclosingScrollView?.contentView else { return }
+        clipView.postsBoundsChangedNotifications = true
+        center.addObserver(self, selector: #selector(viewChangedPlace), name: NSView.boundsDidChangeNotification, object: clipView)
+    }
+
+    @objc private func viewChangedPlace() { tools?.viewChangedPlace() }
 
     override var isOpaque: Bool { false }
     override var acceptsFirstResponder: Bool { false }

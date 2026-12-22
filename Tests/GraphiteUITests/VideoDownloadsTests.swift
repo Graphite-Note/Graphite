@@ -99,4 +99,38 @@ final class VideoDownloadsTests: XCTestCase {
                        "The key of 7 December, so videos kept by Download then stay kept")
         XCTAssertEqual(VideoDownloadRecords.lastUseDatesKey(for: vaultIdentifier), "GraphiteVideoLastUseDates-\(vaultIdentifier.uuidString)")
     }
+
+    /// A kept video renamed, or in a folder moved, was offloaded by the next pass: it was kept by its old path (HUNT-483).
+    func testKeepDownloadedAndTheLastUseFollowAVideoThatMoves() async throws {
+        let vault = try TemporaryVault.make(files: ["Lectures/Part 1.mp4": "", "Lectures 2/Part 1.mp4": ""], for: self)
+        let deviceState = try IsolatedDeviceState.make(for: self)
+        let vaultIdentifier = UUID()
+        let downloads = VideoDownloads()
+        downloads.useVault(root: vault.root, identifier: vaultIdentifier, vaultSettings: MediaSettings(), defaults: deviceState.preferences)
+        let inOtherFolder = vault.root.appendingPathComponent("Lectures 2/Part 1.mp4")
+        await downloads.setKeptDownloaded(true, vault.root.appendingPathComponent("Lectures/Part 1.mp4"))
+        await downloads.setKeptDownloaded(true, inOtherFolder)
+
+        downloads.followMove(from: try VaultPath("Lectures"), to: try VaultPath("Archive/Lectures"))
+        XCTAssertTrue(downloads.isKeptDownloaded(vault.root.appendingPathComponent("Archive/Lectures/Part 1.mp4")))
+        XCTAssertFalse(downloads.isKeptDownloaded(vault.root.appendingPathComponent("Lectures/Part 1.mp4")))
+        XCTAssertTrue(downloads.isKeptDownloaded(inOtherFolder), "A folder whose name only starts the same stays.")
+        let records = VideoDownloadRecords(defaults: deviceState.preferences, vaultIdentifier: vaultIdentifier)
+        XCTAssertEqual(Set(records.lastUseDates.keys), ["Archive/Lectures/Part 1.mp4", "Lectures 2/Part 1.mp4"])
+
+        downloads.followMove(from: try VaultPath("Archive/Lectures/Part 1.mp4"), to: try VaultPath("Archive/Lectures/Intro.mp4"))
+        XCTAssertTrue(downloads.isKeptDownloaded(vault.root.appendingPathComponent("Archive/Lectures/Intro.mp4")))
+    }
+
+    /// A pass over many videos takes minutes; one chosen with Keep Downloaded meanwhile was still offloaded (HUNT-484).
+    func testAPassLeavesAVideoKeptSinceItBegan() async throws {
+        let vault = try TemporaryVault.make(files: ["Clip.mp4": ""], for: self)
+        let deviceState = try IsolatedDeviceState.make(for: self)
+        let downloads = VideoDownloads()
+        downloads.useVault(root: vault.root, identifier: UUID(), vaultSettings: MediaSettings(), defaults: deviceState.preferences)
+        let clip = vault.root.appendingPathComponent("Clip.mp4")
+        XCTAssertTrue(downloads.mayBeOffloadedByAPass(clip))
+        await downloads.setKeptDownloaded(true, clip)
+        XCTAssertFalse(downloads.mayBeOffloadedByAPass(clip))
+    }
 }

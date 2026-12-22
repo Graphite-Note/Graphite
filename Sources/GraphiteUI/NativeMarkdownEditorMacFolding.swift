@@ -54,6 +54,11 @@ extension NativeMarkdownEditor.Coordinator {
             guard let self, let textView else { return }
             self.perform(edit, in: textView)
         }
+        blockHandles.performOnWholeBlock = { [weak self, weak textView] edit in
+            guard let self, let textView else { return }
+            self.foldTracking.scanIfWaiting()
+            self.performMovingLines(edit, in: textView)
+        }
         blockHandles.isInLivePreview = { [weak self] in self?.configuration.mode == .livePreview }
         textView.blockHandles = blockHandles
         textView.updateTrackingAreas()
@@ -86,16 +91,21 @@ extension NativeMarkdownEditor.Coordinator {
         let foldedSections = NoteFolding.foldedSections(foldTracking.folded(foldedKeys: session.foldedKeys))
         guard let edit = MarkdownEditing.movingLines(up: up, in: currentSource(of: textView), selection: textView.selectedRange(),
                                                      foldedSections: foldedSections) else { return false }
+        performMovingLines(edit, in: textView)
+        return true
+    }
+
+    /// Makes an edit that moves or removes whole lines: a fold stays with its heading, wherever that went, and is not
+    /// handed to the heading that took its place. What the edit leaves selected is not left inside a fold.
+    private func performMovingLines(_ edit: MarkdownTextEdit, in textView: NSTextView) {
         isMovingLines = true
         perform(edit, in: textView)
         isMovingLines = false
         let hiding = NoteFolding.regions(hiding: edit.selectionAfter.location, in: foldTracking.folded(foldedKeys: session.foldedKeys))
-        if !hiding.isEmpty {
-            session.foldedKeys.subtract(hiding.map(\.key))
-            applyFolds(in: textView)
-            textView.setSelectedRange(edit.selectionAfter)
-        }
-        return true
+        guard !hiding.isEmpty else { return }
+        session.foldedKeys.subtract(hiding.map(\.key))
+        applyFolds(in: textView)
+        textView.setSelectedRange(edit.selectionAfter)
     }
 
     /// The folds are carried from before a composition started: while one runs the text

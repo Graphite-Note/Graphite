@@ -42,8 +42,10 @@ extension FileTreeController {
     /// Puts the chosen items on `pasteboard` as a drag carries them: the vault item for a note's link, the file for Finder.
     func copyChosenItems(to pasteboard: NSPasteboard) {
         guard let outlineView else { return }
-        let writers = WorkspaceModel.outermost(chosenNodes().map(\.path)).compactMap { path in
-            nodesByPath[path].flatMap { node in self.outlineView(outlineView, pasteboardWriterForItem: node) }
+        // The chosen rows' own nodes: while a filter shows, a row may be in a folder the tree has not listed.
+        let nodes = chosenNodes(), outermostPaths = Set(WorkspaceModel.outermost(nodes.map(\.path)))
+        let writers = nodes.filter { node in outermostPaths.contains(node.path) }.compactMap { node in
+            self.outlineView(outlineView, pasteboardWriterForItem: node)
         }
         guard !writers.isEmpty else { return }
         pasteboard.clearContents()

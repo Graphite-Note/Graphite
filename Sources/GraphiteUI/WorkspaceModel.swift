@@ -1827,6 +1827,7 @@ final class WorkspaceModel {
         followMoveInPlaces(from: oldPath, to: newPath)
         followMoveInBookmarks(from: oldPath, to: newPath)
         followMoveInFolderStyles(from: oldPath, to: newPath)
+        videoDownloads.followMove(from: oldPath, to: newPath)
         if let fileRecovery {
             // A renamed note keeps its history; for a folder, each note inside does.
             Task.detached(priority: .utility) { try? fileRecovery.followMove(from: oldPath, to: newPath) }

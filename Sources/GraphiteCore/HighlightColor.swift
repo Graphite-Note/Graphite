@@ -47,6 +47,28 @@ public enum HighlightColor: String, CaseIterable, Sendable {
     /// VARIATION SELECTOR-16, which some keyboards put after an emoji; it belongs to the emoji's marker.
     private static let emojiPresentationSelector: unichar = 0xFE0F
 
+    /// Whether `character` is a colour's emoji, with or without a variation selector.
+    static func isColorEmoji(_ character: Character) -> Bool {
+        character.unicodeScalars.first.map { scalar in colorByEmojiScalar[scalar.value] != nil } ?? false
+    }
+
+    /// `text` without its highlights' `==` and the colour emoji after an opening one; an emoji elsewhere is text and stays.
+    static func removingHighlightMarkers(from text: String) -> String {
+        guard text.contains("==") else { return text }
+        let source = text as NSString, output = NSMutableString()
+        var location = 0, isInsideHighlight = false
+        while location < source.length {
+            let marker = source.range(of: "==", options: .literal, range: NSRange(location: location, length: source.length - location))
+            guard marker.location != NSNotFound else { break }
+            output.append(source.substring(with: NSRange(location: location, length: marker.location - location)))
+            location = NSMaxRange(marker)
+            isInsideHighlight.toggle()
+            if isInsideHighlight, let emoji = emoji(at: location, in: source) { location += emoji.length }
+        }
+        output.append(source.substring(from: location))
+        return output as String
+    }
+
     /// The colour whose emoji starts at `location` of `text`, and how many UTF-16 units the emoji takes with a
     /// following variation selector; nil when no colour emoji is there.
     public static func emoji(at location: Int, in text: NSString) -> (color: HighlightColor, length: Int)? {

@@ -161,7 +161,7 @@ public struct NotePreviewSummary: Equatable, Sendable {
 
     /// The Obsidian syntax CommonMark does not know, turned into what reading view shows.
     private static func obsidianSyntaxRemoved(from source: String) -> String {
-        var output = ""
+        var output = "", isInsideHighlight = false
         var index = source.startIndex
         while index < source.endIndex {
             let rest = source[index...]
@@ -183,6 +183,9 @@ public struct NotePreviewSummary: Equatable, Sendable {
             }
             if rest.hasPrefix("==") {
                 index = source.index(index, offsetBy: 2)
+                isInsideHighlight.toggle()
+                // The emoji after an opening `==` is the highlight's colour, not its text.
+                if isInsideHighlight, index < source.endIndex, HighlightColor.isColorEmoji(source[index]) { index = source.index(after: index) }
                 continue
             }
             output.append(source[index])

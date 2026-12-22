@@ -507,7 +507,11 @@ public enum MarkdownEditing {
         // Spans of this markup inside the selection join the one made, so `**a** and **b**`
         // becomes one span instead of having its outer markers taken for one pair.
         var wrappedText = selectedText
-        if closing == marker, openingLength >= 2, selectedText.contains(marker) { wrappedText = selectedText.replacingOccurrences(of: marker, with: "") }
+        if marker == "==", closing == marker {
+            // A coloured highlight's emoji goes with its markers; `==` of its own, as in code, is taken out as before.
+            wrappedText = HighlightColorEditing.textWithoutHighlights(in: range, of: text)
+        }
+        if closing == marker, openingLength >= 2, wrappedText.contains(marker) { wrappedText = wrappedText.replacingOccurrences(of: marker, with: "") }
         let wrapped = marker + wrappedText + closing
         if wrappedText != selectedText {
             return MarkdownTextEdit(range: range, replacement: wrapped, selectionAfter: NSRange(location: range.location + openingLength, length: wrappedText.utf16.count))

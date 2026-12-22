@@ -97,7 +97,7 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
     var filterExpansionChanged: (VaultPath, Bool) -> Void = { _, _ in }
     private(set) var outlineView: FileTreeOutlineView?
     /// What the outline shows; while filtering, the tree's rows as they were before it.
-    private var state = State()
+    private(set) var state = State()
     /// The rows shown while the Files panel's filter narrows the tree, in place of the tree's own.
     private var filteredTree: FilteredFileTree?
     private var shownFilter = FilteredFileTree.Filter()
@@ -119,6 +119,9 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
     private var foldersBeingListed: Set<VaultPath> = []
     /// Folders the person unfolded before their contents were listed: their rows slide in when they are.
     private var foldersUnfoldedUnlisted: Set<VaultPath> = []
+    /// Folders that changed, or whose order changed, while they were being listed: the listing under way may have read
+    /// them before, so they are listed once more after it.
+    private var foldersToListAgain: Set<VaultPath> = []
     /// Set while the tree expands, folds or selects rows itself, so the delegate does not
     /// take that for the person's doing.
     private var isApplyingState = false
@@ -295,11 +298,14 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
 
     /// Lists a folder's contents in the background, and shows them once they differ.
     private func list(_ node: FileTreeNode) {
-        guard let store = workspace.store, !foldersBeingListed.contains(node.path) else { return }
-        foldersBeingListed.insert(node.path)
+        guard let store = workspace.store else { return }
+        guard foldersBeingListed.insert(node.path).inserted else {
+            foldersToListAgain.insert(node.path)
+            return
+        }
         let sortOrder = state.sortOrder
         Task { [weak self] in
-            defer { self?.foldersBeingListed.remove(node.path) }
+            defer { self?.listingEnded(of: node) }
             do {
                 let listedEntries = try await store.children(of: node.path, sortedBy: sortOrder)
                 self?.show(listedEntries, in: node)
@@ -310,6 +316,11 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
                 self.workspace.errorMessage.report(error)
             }
         }
+    }
+
+    private func listingEnded(of node: FileTreeNode) {
+        foldersBeingListed.remove(node.path)
+        if foldersToListAgain.remove(node.path) != nil, nodesByPath[node.path] === node { list(node) }
     }
 
     private func show(_ listedEntries: [VaultEntry], in node: FileTreeNode) {

@@ -27,8 +27,10 @@ extension MarkdownMacTextView {
     /// Converts off the main thread, since a large page takes long to convert. The Markdown
     /// goes where the paste was asked for while the note is unchanged; after an edit that place
     /// may no longer exist, so the text goes at the cursor instead.
-    func insertConvertedHTML(_ htmlData: Data, plainText: String?, at pastedRange: NSRange) {
-        let textWhenPasted = string
+    /// - Parameter textBeforePaste: The note when the paste was asked for, when plugins were asked about it since; the
+    ///   note as it is now when nil.
+    func insertConvertedHTML(_ htmlData: Data, plainText: String?, at pastedRange: NSRange, textBeforePaste: String? = nil) {
+        let textWhenPasted = textBeforePaste ?? string
         Task { @MainActor [weak self] in
             let markdown = await Task.detached(priority: .userInitiated) { () -> String? in
                 guard let html = String(data: htmlData, encoding: .utf8) ?? String(data: htmlData, encoding: .utf16) else { return nil }

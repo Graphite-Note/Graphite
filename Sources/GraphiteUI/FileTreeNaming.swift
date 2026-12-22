@@ -140,6 +140,8 @@ struct FileTreeNameDraft: Equatable {
     /// open with its problem shown.
     func outcome(typed: String, endedBy end: FileTreeNamingEnd) -> FileTreeNamingOutcome? {
         if end == .escapeKey { return .cancel }
+        // A name left as it was is no rename, also when Graphite would not give it (a file made in another app).
+        if case .existingItem = subject, typed == initialText { return .cancel }
         let problem = problem(typed: typed)
         switch subject {
         case .newItem(let kind, let directory):
