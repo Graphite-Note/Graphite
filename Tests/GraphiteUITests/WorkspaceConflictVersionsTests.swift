@@ -187,6 +187,15 @@ final class WorkspaceConflictVersionsTests: XCTestCase {
         XCTAssertEqual(model.versions, [])
     }
 
+    /// Beside the reason the versions could not be listed, the sheet said that only the current version was left.
+    func testAFailedListingDoesNotSayThatNoOtherVersionIsLeft() async throws {
+        let model = ConflictVersionsModel(path: lecture, workspace: device.makeWorkspace())
+        await model.load()
+        XCTAssertTrue(model.hasLoaded)
+        XCTAssertNotNil(model.problem)
+        XCTAssertFalse(model.hasOnlyTheCurrentVersion)
+    }
+
     func testKeepingAVersionAsASeparateFilePutsAConflictCopyBesideTheNote() async throws {
         let (workspace, store, vault) = try await makeWorkspace(files: ["Course/Lecture.md": "current\n"])
         let location = vault.appendingPathComponent("Course/Lecture.md")

@@ -36,6 +36,18 @@ final class ShapeOutlineSamplingTests: XCTestCase {
         XCTAssertEqual(ShapeOutlineSampling.ellipse(center: .zero, radii: .zero, angleRadians: 0, tolerance: 0.1), [.zero])
     }
 
+    /// A damaged notebook's coordinates reach past what `Int` counts; the pieces stay within their limit.
+    func testCoordinatesPastWhatAnIntegerHoldsAreSampledWithinTheLimit() {
+        let farPoint = CGPoint(x: Double(Float.greatestFiniteMagnitude), y: 0)
+        XCTAssertEqual(ShapeOutlineSampling.polyline([.zero, farPoint], closed: false).count, BezierFlattening.maximumPiecesPerSegment + 1)
+        XCTAssertEqual(ShapeOutlineSampling.ellipse(center: .zero, radii: CGSize(width: 1e300, height: 1), angleRadians: 0, tolerance: 0.1).count,
+                       BezierFlattening.maximumPiecesPerSegment * 4 + 1)
+        XCTAssertEqual(BezierFlattening.quadraticParameters(start: .zero, control: CGPoint(x: 1e100, y: 0), end: .zero, tolerance: 0.1).count,
+                       BezierFlattening.maximumPiecesPerSegment)
+        XCTAssertEqual(BezierFlattening.arcPoints(center: .zero, radius: 10, startAngle: 0, endAngle: 1e30, tolerance: 0.1).count,
+                       BezierFlattening.maximumPiecesPerSegment)
+    }
+
     func testAnArcPassesThroughItsThreePointsTheWayTheyGo() throws {
         let first = CGPoint(x: 10, y: 0), second = CGPoint(x: 0, y: 10), third = CGPoint(x: -10, y: 0)
         let points = ShapeOutlineSampling.arc(through: first, second, third, tolerance: 0.1)

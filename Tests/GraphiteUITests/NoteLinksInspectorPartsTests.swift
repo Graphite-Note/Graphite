@@ -49,6 +49,24 @@ final class NoteLinksInspectorPartsTests: XCTestCase {
         XCTAssertEqual(parts.outline.map(\.level), [1, 2])
     }
 
+    /// HUNT-878: the links of the properties were missing from Outgoing Links.
+    func testLinksOfThePropertiesAreOutgoingLinksToo() throws {
+        let parts = try NoteLinksInspector.parts(of: """
+            ---
+            course: "[[VLSI 3|VLSI]]"
+            related:
+              - "[[Link]]"
+              - "[sheet](C%23%20notes.pdf)"
+              - https://example.com
+            ---
+            See [[Link]].
+            """)
+        XCTAssertEqual(parts.outgoing, [
+            NoteLinksInspector.OutgoingLink(target: "C%23%20notes.pdf", isWiki: false), NoteLinksInspector.OutgoingLink(target: "Link", isWiki: true),
+            NoteLinksInspector.OutgoingLink(target: "VLSI 3", isWiki: true),
+        ])
+    }
+
     /// Backlinks' lists of mentions look for the note's name and its aliases, which since 2026-12-03 are read in a
     /// detached task too: parsing a long note for them took 14 ms of the main thread at each opening.
     @MainActor

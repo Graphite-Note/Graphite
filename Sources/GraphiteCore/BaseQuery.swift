@@ -247,8 +247,16 @@ public struct BaseQueryEngine {
 
     private func sort(_ records: [BaseFileRecord], by sortKeys: [BaseSortKey], evaluator: BaseEvaluator) -> [BaseFileRecord] {
         // Normalized once per value, so text is read as a number or date consistently.
-        let keyValues: [[BaseValue?]] = records.map { record in
+        var keyValues: [[BaseValue?]] = records.map { record in
             sortKeys.map { sortKey in (try? evaluator.value(of: sortKey.property, for: record))?.normalizedForSorting }
+        }
+        for keyIndex in sortKeys.indices {
+            let filledValues = keyValues.compactMap { values in values[keyIndex] }.filter { value in !value.isEmptyValue }
+            guard !filledValues.isEmpty, filledValues.allSatisfy({ value in value.typeName == "boolean" }) else { continue }
+            // A note without a checkbox property shows an unticked box, and Obsidian sorts it as one.
+            for recordIndex in keyValues.indices where keyValues[recordIndex][keyIndex]?.isEmptyValue ?? true {
+                keyValues[recordIndex][keyIndex] = .boolean(false)
+            }
         }
         let names = records.map(\.path.name)
         let orderedIndices = records.indices.sorted { leftIndex, rightIndex in
@@ -275,43 +283,14 @@ public struct BaseQueryEngine {
         guard let leftValue, let rightValue else { return .orderedSame }
         // Values of different kinds order by kind alone, and within the text kind one rule
         // applies to every pair. Mixing rules makes cycles (5 < "3a" < [[4]] < 5), which
-        // leave the row order undefined. Rows compare text by `<`, as
-        // `BaseValue.orderedComparison` does; a formula's `sort()` uses `sortOrder`.
-        let leftKind = sortingKind(leftValue), rightKind = sortingKind(rightValue)
-        let ordering: ComparisonResult
-        if leftKind != rightKind {
-            ordering = leftKind < rightKind ? .orderedAscending : .orderedDescending
-        } else if leftKind == textSortingKind {
-            let leftText = leftValue.displayText, rightText = rightValue.displayText
-            ordering = leftText < rightText ? .orderedAscending : (leftText > rightText ? .orderedDescending : .orderedSame)
-        } else {
-            ordering = BaseValue.sortOrder(leftValue, rightValue)
-        }
+        // leave the row order undefined. `sortOrder` ranks the kinds first and compares text
+        // as Obsidian does: capitals beside small letters, "Week 2" before "Week 10".
+        let ordering = BaseValue.sortOrder(leftValue, rightValue)
         guard direction == .descending else { return ordering }
         switch ordering {
         case .orderedAscending: return .orderedDescending
         case .orderedDescending: return .orderedAscending
         case .orderedSame: return .orderedSame
-        }
-    }
-
-    /// Text, links, files, images and icons: they compare by their text, as
-    /// `BaseValue.orderedComparison` compares text with links and files.
-    private static let textSortingKind = 4
-
-    /// The order kinds sort in, matching `BaseValue.sortOrder`'s rank for values of
-    /// different types.
-    private static func sortingKind(_ value: BaseValue) -> Int {
-        switch value {
-        case .boolean: 0
-        case .number: 1
-        case .date: 2
-        case .duration: 3
-        case .string, .link, .file, .image, .icon, .html: textSortingKind
-        case .list: 5
-        case .object: 6
-        case .regularExpression: 7
-        case .null: 8
         }
     }
 
@@ -359,7 +338,7 @@ public struct BaseQueryEngine {
             switch value {
             case .null: return "empty"
             case .link(let link):
-                if !link.isExternal, let path = evaluator.resolveLink(link.target, from: link.source ?? source) { return "file:" + path.rawValue }
+                if !link.isExternal, let path = evaluator.resolveLink(link, from: source) { return "file:" + path.rawValue }
                 return "text:" + BaseEvaluator.normalizedLinkText(link.pathPart)
             case .file(let path): return "file:" + path.rawValue
             case .list(let elements) where elements.isEmpty: return "empty"
@@ -379,7 +358,7 @@ public struct BaseQueryEngine {
                 do { summaryValue = .value(try evaluator.evaluateSummary(sourceText: formulaText, values: values)) }
                 catch { summaryValue = .error(error.localizedDescription) }
             } else if let defaultValue = BaseSummaryCalculator.summarize(summaryName, values: values, calendar: environment.calendar, linkedFile: { link in
-                link.isExternal ? nil : evaluator.resolveLink(link.target, from: link.source)
+                link.isExternal ? nil : evaluator.resolveLink(link)
             }) {
                 summaryValue = .value(defaultValue)
             } else {
@@ -439,7 +418,7 @@ public struct BaseQueryEngine {
             return vaultImage(path)
         case .link(let link):
             if link.isExternal { return Self.webURL(link.target).map(BaseImageReference.remote) }
-            return vaultImage(evaluator.resolveLink(link.target, from: link.source ?? source))
+            return vaultImage(evaluator.resolveLink(link, from: source))
         case .string(let text), .image(let text):
             let trimmedText = text.trimmingCharacters(in: .whitespaces)
             if Self.hexColorPattern.firstMatch(in: trimmedText, range: NSRange(trimmedText.startIndex..., in: trimmedText)) != nil { return .color(trimmedText) }

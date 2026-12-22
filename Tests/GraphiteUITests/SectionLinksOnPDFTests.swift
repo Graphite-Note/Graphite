@@ -198,6 +198,57 @@ final class SectionLinksOnPDFTests: XCTestCase {
         XCTAssertTrue(session.hasUnsavedChanges || session.changeVersion > 0, "The open PDF took the change and saves it as an edit.")
     }
 
+    /// The PDF moves with the note it links to, and its tab reads it again while its file gets the new links: the tab kept
+    /// the version before them, and the next stroke met a conflict nobody made.
+    func testAPDFMovedWithTheNoteItLinksToIsReadAgainWithItsNewLinks() async throws {
+        let (workspace, vault, firstSession) = try await workspaceWithNoteAndPDF()
+        _ = await firstSession.placeDroppedSectionLink(SectionLink(note: "Lecture 1", subpath: "Entropy"), actions: actions(of: workspace),
+                                                       at: try dropLocation(in: firstSession))
+        try await firstSession.save()
+        let pdfPath = try VaultPath("Archive/Slides.pdf")
+        let tabID = try XCTUnwrap(workspace.layout.tabID(showing: try VaultPath("Slides.pdf")))
+        await workspace.refreshIndexAndRecordChange(for: [try VaultPath("Slides.pdf")])
+        workspace.vaultSettings.updatesLinksAutomatically = true
+        await workspace.move(try VaultPath("Slides.pdf"), into: try VaultPath("Archive"))
+        await workspace.loadDocumentIfNeeded(for: tabID)
+
+        // The state a move leaves when the tab read the PDF before its file was given new links.
+        let location = vault.appendingPathComponent(pdfPath.rawValue)
+        let service = PDFFileService()
+        let document = try XCTUnwrap(PDFDocument(url: location))
+        let edits = PDFPageManager.sectionLinkEdits(in: document) { address in address.replacingOccurrences(of: "Lecture%201", with: "Thermodynamics") }
+        XCTAssertFalse(edits.isEmpty)
+        _ = try await service.save(url: location, revision: try FileRevision.read(location), edits: edits)
+        await workspace.readAgainRelinkedPDFs([pdfPath])
+
+        let session = try XCTUnwrap(workspace.document(for: tabID).pdfSession)
+        let hasChangedExternally = try await session.hasChangedExternally()
+        XCTAssertFalse(hasChangedExternally, "The tab holds the version with the new links, so its next save meets no conflict.")
+        let address = try XCTUnwrap(session.pictures(on: try XCTUnwrap(session.document.page(at: 0))).first?.sectionLinkAddress)
+        XCTAssertTrue(address.contains("Thermodynamics"), address)
+    }
+
+    /// HUNT-932: a note opened in the PDF's tab just as the PDF got its new links did not open; the PDF was read again instead.
+    func testANoteBeingOpenedInTheTabOfARelinkedPDFStillOpens() async throws {
+        let (workspace, vault, _) = try await workspaceWithNoteAndPDF()
+        let readStarted = expectation(description: "The note is being read")
+        readStarted.assertForOverFulfill = false
+        let presenter = PausingNotePresenter(location: vault.appendingPathComponent("Archive/Contents.md"), readStarted: readStarted)
+        NSFileCoordinator.addFilePresenter(presenter)
+        defer { presenter.resumeRead(); NSFileCoordinator.removeFilePresenter(presenter) }
+        let notePath = try VaultPath("Archive/Contents.md")
+
+        let opening = Task { await workspace.open(notePath) }
+        await fulfillment(of: [readStarted], timeout: 5)
+        await workspace.readAgainRelinkedPDFs([try VaultPath("Slides.pdf")])
+        presenter.resumeRead()
+        _ = await opening.value
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(workspace.selection, notePath)
+        XCTAssertEqual(workspace.markdownSession?.path, notePath)
+    }
+
     func testAHeadingDraggedFromTheReadingViewCarriesItsSectionAndALinkAsText() async throws {
         let notePath = try VaultPath("Physics/Lecture 1.md")
         let headingOffset = (Self.note as NSString).range(of: "## Second law").location
@@ -212,6 +263,10 @@ final class SectionLinksOnPDFTests: XCTestCase {
             _ = provider.loadObject(ofClass: NSString.self) { object, _ in continuation.resume(returning: object as? String) }
         }
         XCTAssertEqual(text, "[[Physics/Lecture 1#Second law]]", "Dropped into a note, it is a link to the section.")
+        // HUNT-877: `[[C#/Topic#Second law]]` names a note `C`.
+        let folderNoWikilinkCanName = try VaultPath("C#/Topic.md")
+        XCTAssertEqual(ReadingSectionDrags.writtenLink(to: SectionLink(notePath: folderNoWikilinkCanName, subpath: "Second law"), in: folderNoWikilinkCanName),
+                       "[Topic > Second law](C%23/Topic.md#Second%20law)")
     }
 
     /// On the Mac, SwiftUI's pasteboard reads a dragged heading's section while the main thread

@@ -11,6 +11,7 @@
 
 import Foundation
 import GraphiteTestSupport
+import JavaScriptCore
 import XCTest
 @testable import GraphiteCore
 
@@ -86,6 +87,26 @@ final class MathSnippetReadingTests: XCTestCase {
 
     func testATextWithoutAListIsAProblemOfTheFile() {
         XCTAssertEqual(collection("hello").problems, [MathSnippetProblem(name: "snippets", line: nil, reason: .noList)])
+    }
+
+    /// The first function snippet makes the program, in a file of which only the beginning was written so far as well.
+    func testAFileThatEndsAfterABackslashMakesAProgram() {
+        for end in ["`\\", "/\\", "`${`\\", "\"\\"] {
+            XCTAssertNotNil(MathSnippetProgram(source: "export default [];\nlet broken = " + end), end)
+        }
+    }
+
+    /// Texts that are no JavaScript, or no snippets anyone wrote: a file of the vault is read whatever it holds.
+    func testATextNoOneWroteAsASnippetFileIsReadWithoutACrash() {
+        for argument in ["-Infinity", "1e99", "0.5"] {
+            let snippet = "{trigger: \"a\", replacement: \"b\", options: \"mA\", excludedMacros: [{name: \"ce\", arguments: [\(argument)]}]}"
+            XCTAssertEqual(collection("[\(snippet)]").snippetCount, 1, argument)
+        }
+        // Whether the first `/` divides decides whether the loop is in a comment between the two words.
+        let loopBetweenKeywords = #"a /"/ export /* " while (z) */ default [{trigger: "a", replacement: "b", options: "mA"}]"#
+        XCTAssertNotNil(MathSnippetProgram(source: loopBetweenKeywords))
+        let nested = "export default [];\nlet nested = " + String(repeating: "`${", count: 100_000)
+        XCTAssertNotNil(MathSnippetProgram(source: nested))
     }
 
     // MARK: Order
@@ -219,6 +240,45 @@ final class MathSnippetReadingTests: XCTestCase {
         XCTAssertEqual(typist.problems[0].reason, .functionFailed("Error: no"))
         XCTAssertEqual(typist.problems[1].reason, .functionTookTooLong)
         XCTAssertEqual(typist.problems[2].reason, .functionTookTooLong)
+    }
+
+    /// Without a check at the start of each function, the first three went on for hours, with the app waiting for them.
+    func testAFunctionThatCallsItselfForTooLongIsStopped() {
+        let source = #"""
+        const choose = (n, k) => k === 0 || k === n ? 1 : choose(n - 1, k - 1) + choose(n - 1, k);
+        function again(n) { try { other(n + 1) } catch (error) {} return other(n + 1); }
+        function other(n) { return again(n + 1); }
+        export default [
+            {trigger: "choose", replacement: () => String(choose(60, 30)), options: "mA"},
+            {trigger: "caught", replacement: () => again(0), options: "mA"},
+            {trigger: "stubborn", replacement: () => { while (true) { try { while (true) {} } catch {} } }, options: "mA"},
+            {trigger: "deep", replacement: () => { const ping = () => pong(), pong = () => ping(); return ping(); }, options: "mA"},
+            {trigger: "good", replacement: () => String(choose(6, 3)), options: "mA"},
+        ]
+        """#
+        let typist = MathSnippetTypist("$¦$", snippets: source)
+        XCTAssertEqual(typist.type("choose caught stubborn deep good"), "$choose caught stubborn deep 20¦$")
+        XCTAssertEqual(typist.problems.map(\.name), ["choose", "caught", "stubborn", "deep"])
+        XCTAssertEqual(typist.problems.prefix(3).map(\.reason), [.functionTookTooLong, .functionTookTooLong, .functionTookTooLong])
+    }
+
+    /// The checks are put into the text of functions written in every way.
+    func testTheProgramWithItsChecksIsJavaScript() throws {
+        let ways = #"""
+        const ways = [a => a, async (a) => await a, () => ({ a: 1 }), a => b => a + b, (a) => a ?? 1, () => /=>/.test("=>"), (a = () => 1) => a(), a =>
+            // On the next line.
+            a, (a) => { "use strict"; return a; }, function* (a) { yield a; }, function named() {}, async function () {}];
+        let count = 0; const assigned = (a) => count = a, chosen = (a) => a ? 1 : 2; const last = a => a + 1
+        const after = { function: 1, method(a) { return a; }, get value() { return 1; } }; after.function;
+        export default [{trigger: "a", replacement: (match) => [ways.length, assigned(3), count, chosen(0), last(1), ways[0](7), ways[7](8)].join(","), options: "mA"}]
+        """#
+        for source in [LaTeXSuiteFiles.defaults.snippets, ways] {
+            let context = try XCTUnwrap(JSContext())
+            let body = try XCTUnwrap(MathSnippetProgram(source: source)).functionBody
+            _ = context.objectForKeyedSubscript("Function")?.construct(withArguments: [body])
+            XCTAssertNil(context.exception?.toString())
+        }
+        XCTAssertEqual(MathSnippetTypist("$¦$", snippets: ways).type("a"), "$12,3,3,2,2,7,8¦$")
     }
 
     func testAFunctionCanAnswerWithLaTeXSuitesNodesAndUseWhatItsFileDeclares() {

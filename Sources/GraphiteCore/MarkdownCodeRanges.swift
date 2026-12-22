@@ -41,6 +41,8 @@ public enum MarkdownCodeRanges {
         var spans: [(range: NSRange, delimiterLength: Int)] = []
         let end = NSMaxRange(range)
         var searchStart = range.location
+        // Looked for again only once it was passed, so a long line with many code spans is not read once per span.
+        var spanLimit = range.location
         while let openingStart = nextBacktick(in: text, from: searchStart, to: end) {
             if isEscaped(openingStart, in: text) {
                 searchStart = openingStart + 1
@@ -48,8 +50,10 @@ public enum MarkdownCodeRanges {
             }
             let openingEnd = backtickRunEnd(in: text, from: openingStart, to: end)
             let delimiterLength = openingEnd - openingStart
-            let lineEnd = text.rangeOfCharacter(from: lineBreaks, range: NSRange(location: openingEnd, length: end - openingEnd)).location
-            let spanLimit = lineEnd == NSNotFound ? end : lineEnd
+            if spanLimit < openingEnd {
+                let lineEnd = text.rangeOfCharacter(from: lineBreaks, range: NSRange(location: openingEnd, length: end - openingEnd)).location
+                spanLimit = lineEnd == NSNotFound ? end : lineEnd
+            }
             var closingSearchStart = openingEnd
             var closingEnd: Int?
             while let closingStart = nextBacktick(in: text, from: closingSearchStart, to: spanLimit) {

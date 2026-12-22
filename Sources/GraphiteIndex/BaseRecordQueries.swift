@@ -202,8 +202,10 @@ extension VaultIndex {
         case .path(let path):
             destinations = [path]
         case .target(let target):
-            let writtenPath = WikiLinkResolver.pathPart(target).trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
-            let pathReadings = Array(Set([writtenPath, writtenPath.removingPercentEncoding ?? writtenPath]))
+            guard !target.hasPrefix("#") else { return nil } // `[[#Part]]` names the row's own note.
+            // A `#` starts a heading, or is part of the file's name (`Photo #3.png`): a Markdown link's path comes decoded.
+            let writtenPaths = [WikiLinkResolver.pathPart(target), target].map { path in path.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) }
+            let pathReadings = Array(Set(writtenPaths + writtenPaths.map { path in path.removingPercentEncoding ?? path }))
             let fileNames = pathReadings.compactMap { reading in reading.split(separator: "/").last.map(String.init) }
             guard !fileNames.isEmpty, !fileNames.contains(where: \.isEmpty) else { return nil }
             let nameKeys = Set(fileNames.flatMap(WikiLinkResolver.fileNameVariants(for:)).map(foldedKey)).sorted()

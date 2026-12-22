@@ -194,12 +194,18 @@ extension WorkspaceModel {
     /// What Settings › Calendar reads and changes.
     func calendarSettingsActions() -> CalendarSettingsActions {
         let vaultStore = store
+        // Held with the actions: what was typed is saved after another vault may have been opened in the window.
+        let folderAccess = folderAccess
         return CalendarSettingsActions(
             hasVault: store != nil,
             settings: { [weak self] in await self?.calendarSettings() ?? CalendarSettings() },
-            saveSettings: { [weak self] settings in await self?.updateCalendarSettings(settings, in: vaultStore) },
+            saveSettings: { [weak self] settings in
+                await self?.updateCalendarSettings(settings, in: vaultStore)
+                withExtendedLifetime(folderAccess) {}
+            },
             access: { [weak self] entity, asking in await self?.calendarAccess(to: entity, asking: asking) ?? .refused },
-            lists: { [weak self] entity in self?.calendarLists(of: entity) ?? [] })
+            lists: { [weak self] entity in self?.calendarLists(of: entity) ?? [] },
+            typedSettings: typedSettings)
     }
 
     /// The person's calendars or Reminders lists, by title; none without access.

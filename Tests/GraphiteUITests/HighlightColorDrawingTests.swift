@@ -35,6 +35,18 @@ final class HighlightColorDrawingTests: XCTestCase {
         textStorage.attribute(.backgroundColor, at: location, effectiveRange: nil) as? NSColor
     }
 
+    /// A theme's blue highlight is replaced by Graphite's yellow, and its white text would be unreadable there (HUNT-799).
+    func testTheTextColourOfAReplacedThemeHighlightIsNotUsed() {
+        func theme(highlight: ThemeColor) -> NoteThemeStyle {
+            var light = ThemeModeTokens()
+            light.highlightBackground = highlight
+            light.highlightTextColor = ThemeColor(red: 1, green: 1, blue: 1)
+            return NoteThemeStyle(tokens: VaultThemeTokens(fingerprint: "test", themeName: "Test", light: light, dark: ThemeModeTokens()))
+        }
+        XCTAssertNil(theme(highlight: ThemeColor(red: 0.1, green: 0.3, blue: 0.9)).highlightTextColor)
+        XCTAssertNotNil(theme(highlight: ThemeColor(red: 0.5, green: 0, blue: 0)).highlightTextColor)
+    }
+
     func testLivePreviewDrawsEachHighlightOnItsEmojisColour() {
         let textStorage = styled(note)
         let source = note as NSString

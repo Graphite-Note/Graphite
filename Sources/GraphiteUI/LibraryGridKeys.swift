@@ -3,8 +3,8 @@
  * ---------------------------
  * Layer: UI
  * Description: The library's grid with a keyboard, as the Finder's icon view: the arrow keys move the highlight
- *              (⇧ extends it), Return renames, ⌘↓ opens, ⌘↑ goes to the enclosing folder, Escape clears the highlight,
- *              and typing the start of a name highlights the first item it begins. The File menu's ⌘⌫ and ⌘D act on
+ *              (⇧ extends it), ⌘A chooses every tile, Return renames, ⌘↓ opens, ⌘↑ goes to the enclosing folder,
+ *              Escape clears the highlight, and typing the start of a name highlights the first item it begins. The File menu's ⌘⌫ and ⌘D act on
  *              the highlight, which the grid gives the File menu while it has the keyboard.
  *
  * Authors: Bahey Shalash
@@ -14,6 +14,9 @@
 
 import SwiftUI
 import GraphiteCore
+#if os(macOS)
+import AppKit
+#endif
 
 /// Where an arrow key takes the highlight among the grid's tiles, as the Finder's icon view moves it. Pure values.
 struct LibraryGridMove {
@@ -128,6 +131,10 @@ struct LibraryGridKeyboard: ViewModifier {
             .onChange(of: isFocused) { _, focused in hasKeyboard = focused }
             .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .return, .escape]) { press in handle(press) }
             .onKeyPress(phases: .down) { press in findByName(press) }
+            // Edit › Select All and ⌘A, which reach the grid only while it has the keyboard: a field keeps them for its text.
+            .onCommand(#selector(NSResponder.selectAll(_:))) { selection.selectAll(of: orderedPaths) }
+            // Select in the View Options menu leaves the keyboard where it was; Escape then ends the choice from the grid.
+            .onChange(of: selection.isSelecting) { _, isSelecting in if isSelecting { isFocused = true } }
             .onChange(of: keyboardSelection, initial: true) { _, entries in inputs.actions.showKeyboardSelection(entries) }
             .onAppear {
                 inputs.naming.listedPaths = { [library] in library.items.map(\.path) }

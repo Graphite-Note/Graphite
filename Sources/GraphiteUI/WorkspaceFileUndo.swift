@@ -38,7 +38,7 @@ extension WorkspaceModel {
         if let trashedLocation {
             fileUndo.present(.deletion(path: path, removedFiles: removedFiles, trashedLocation: trashedLocation))
         } else if outcome == .movedToSystemTrash {
-            notice = "“\(path.name)” is in the Trash, which Graphite cannot undo from on this storage. Recover it in the Files app, under Recently Deleted."
+            notice = "“\(path.name)” is in the Trash, which Graphite cannot undo from on this storage. \(Self.systemTrashRecovery)"
         }
     }
 
@@ -64,39 +64,61 @@ extension WorkspaceModel {
         await undoLastAction(of: fileUndo)
     }
 
-    /// Takes back the last action `undo` offers, such as the vault map's marker drag (its own `FileUndoModel`).
+    /// Where the person finds an item of the system's trash themselves.
+    private static var systemTrashRecovery: String {
+        #if os(macOS)
+        return "Put it back from the Trash in the Finder."
+        #else
+        return "Recover it in the Files app, under Recently Deleted."
+        #endif
+    }
+
+    /// Takes back the last action `undo` offers, such as the vault map's marker drag (its own `FileUndoModel`). An item whose
+    /// old name another item has now stays where it is, and its Undo stays, to be tried again once the name is free.
     func undoLastAction(of undo: FileUndoModel) async {
         guard let action = undo.lastAction else { return }
         undo.clear()
         undo.isUndoing = true
         defer { undo.isUndoing = false }
+        let storeOfAction = store
         let previousErrorMessage = errorMessage
-        await reverse(action)
+        let actionsWithTakenNames = await reverse(action)
         if errorMessage == previousErrorMessage { commitFeedback.play() }
+        // Another vault may have opened meanwhile, where these actions mean nothing.
+        if store === storeOfAction { undo.keepForAnotherTry(actionsWithTakenNames) }
     }
 
     /// Takes one action back; a batch's actions, the last first.
-    private func reverse(_ action: FileUndoAction) async {
+    /// - Returns: The actions that could not be taken back because another item has the old name, oldest first.
+    private func reverse(_ action: FileUndoAction) async -> [FileUndoAction] {
         switch action {
         case .deletion(let path, let removedFiles, let trashedLocation):
-            guard let store else { return }
+            guard let store else { return [] }
             do {
                 try await store.restore(path, fromTrash: trashedLocation)
                 refreshIndex(for: removedFiles)
                 await showInListings(path)
+            } catch GraphiteError.conflict {
+                errorMessage = "“\(path.name)” could not be put back, because “\(path.rawValue)” exists again. Rename or move that one, then undo again."
+                return [action]
             } catch {
                 // Never claimed as undone: the item is still in the trash, which this storage may not let Graphite reach.
-                errorMessage = "“\(path.name)” could not be put back from the trash, so it is still there. Recover it from Recently Deleted in the Files app."
+                let isInVaultTrash = trashedLocation.standardizedFileURL.path.hasPrefix(store.root.standardizedFileURL.path + "/")
+                let recovery = isInVaultTrash ? "Look for it in the vault's “.trash” folder." : Self.systemTrashRecovery
+                errorMessage = "“\(path.name)” could not be put back from the trash. \(recovery)"
             }
         case .move(let source, let destination):
-            await move(destination, to: source)
+            if case .refused(.destinationTaken) = await move(destination, to: source) { return [action] }
         case .batch(let actions):
-            for member in actions.reversed() { await reverse(member) }
+            var actionsWithTakenNames: [FileUndoAction] = []
+            for member in actions.reversed() { actionsWithTakenNames.insert(contentsOf: await reverse(member), at: 0) }
+            return actionsWithTakenNames
         case .placeChange(let path, let previousPlace, _):
             await setPlace(previousPlace, ofNoteAt: path)
         case .newNote(let path):
             await takeBackNewNote(at: path)
         }
+        return []
     }
 
     /// The link "Copy Link" puts on the pasteboard: the file as a note would link to it, in the vault's own link format,

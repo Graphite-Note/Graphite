@@ -47,7 +47,7 @@ package enum ReadingMathPreparation {
                 continue
             }
             guard let opening = mathLines.opening(at: lineIndex) else {
-                outputLines.append(protectingInlineMath(in: line))
+                outputLines.append(protectingInlineMath(in: line, isIndentedCode: isIndentedCode(lineAt: lineIndex, of: lines)))
                 lineIndex += 1
                 continue
             }
@@ -133,15 +133,28 @@ package enum ReadingMathPreparation {
         return String(output)
     }
 
-    private static func protectingInlineMath(in line: String) -> String {
+    /// - Parameter isIndentedCode: The line is code by its indentation, where `\$` is written as it is.
+    private static func protectingInlineMath(in line: String, isIndentedCode: @autoclosure () -> Bool = false) -> String {
         guard line.contains("$") else { return line }
         let source = line as NSString
         let wholeLine = NSRange(location: 0, length: source.length)
         let codeRanges = MarkdownCodeRanges.codeSpans(in: source, range: wholeLine).map(\.range)
         let isInTableRow = line.trimmingCharacters(in: .whitespaces).hasPrefix("|")
         let output = NSMutableString(string: line)
-        for match in mathSpanPattern.matches(in: line, range: wholeLine).reversed()
-        where !codeRanges.contains(where: { codeRange in NSIntersectionRange(codeRange, match.range).length > 0 }) {
+        let codeRangeSet = SortedRangeSet(codeRanges)
+        let mathSpans = MarkdownInlineMathSyntax.matches(of: mathSpanPattern, in: line, range: wholeLine).filter { match in
+            !codeRangeSet.intersects(match.range)
+        }
+        // An escaped `$` is a dollar. Unescaped by the parse, two of them would be read as a formula after it.
+        let escapedDollars = escapedDollarRanges(in: source)
+        if !escapedDollars.isEmpty, !isIndentedCode() {
+            let otherRanges = SortedRangeSet(codeRanges + mathSpans.map(\.range) + MarkdownInlineMathSyntax.linkTargetRanges(in: line, range: wholeLine))
+            for dollarRange in escapedDollars where !otherRanges.intersects(dollarRange) {
+                // Of the same length, so the ranges of `line` stay those of `output`.
+                output.replaceCharacters(in: dollarRange, with: ReadingMarkers.escapedDollar)
+            }
+        }
+        for match in mathSpans.reversed() {
             let isDisplayMath = match.range(at: 1).location != NSNotFound
             let contentRange = isDisplayMath ? match.range(at: 1) : match.range(at: 2)
             let latex = source.substring(with: contentRange)
@@ -154,6 +167,41 @@ package enum ReadingMathPreparation {
             }
         }
         return output as String
+    }
+
+    /// Whether the line at `lineIndex` is code by its indentation: four columns past the text of the list item it is in, or
+    /// of the note, and no more lines of the paragraph above it.
+    private static func isIndentedCode(lineAt lineIndex: Int, of lines: [String]) -> Bool {
+        let codeColumns = MarkdownFenceSyntax.maximumIndentation + 1
+        var reachedColumn = ListItemContainers.leadingColumns(of: lines[lineIndex])
+        guard reachedColumn >= codeColumns else { return false }
+        let indentation = reachedColumn
+        var isAfterBlankLine = false
+        for line in lines[..<lineIndex].reversed() {
+            let lineStart = ListItemContainers.LineStart(of: line)
+            guard !lineStart.isBlank else { isAfterBlankLine = true; continue }
+            if let contentColumn = lineStart.listItemContentColumn, contentColumn <= reachedColumn {
+                return isAfterBlankLine && indentation >= contentColumn + codeColumns
+            }
+            // Text right above it, which is no code itself, goes on in the line.
+            if !isAfterBlankLine, lineStart.indentation < codeColumns { return false }
+            reachedColumn = min(reachedColumn, lineStart.indentation)
+            guard reachedColumn > 0 else { break }
+        }
+        return true
+    }
+
+    /// Each `\$` of `source`: a dollar after a backslash that is not itself escaped.
+    private static func escapedDollarRanges(in source: NSString) -> [NSRange] {
+        guard source.range(of: "\\$", options: .literal).location != NSNotFound else { return [] }
+        var ranges: [NSRange] = []
+        var location = 0
+        while location + 1 < source.length {
+            guard source.character(at: location) == unichar(UInt8(ascii: "\\")) else { location += 1; continue }
+            if source.character(at: location + 1) == unichar(UInt8(ascii: "$")) { ranges.append(NSRange(location: location, length: 2)) }
+            location += 2
+        }
+        return ranges
     }
 
     /// Backslash-escapes ASCII punctuation, which CommonMark then reads as the character
@@ -185,11 +233,28 @@ package enum ReadingMathPreparation {
         return text
     }
 
-    /// LaTeX ignores everything after an unescaped `%`; joined lines must not inherit that.
+    /// LaTeX ignores everything after an unescaped `%`; joined lines must not inherit that. In text, `\text{50% off}`, it is
+    /// a percent sign, as in Obsidian.
     private static func withoutLaTeXComment(_ line: String) -> String {
+        guard line.contains("%") else { return line }
         var isEscaped = false
+        var commandName: String?
+        /// How many braces of a text command's argument are open.
+        var openTextBraces = 0
         for (offset, character) in line.enumerated() {
-            if character == "%" && !isEscaped { return String(line.prefix(offset)) }
+            if character == "%", !isEscaped, openTextBraces == 0 { return String(line.prefix(offset)) }
+            if character == "{", !isEscaped, openTextBraces > 0 || commandName.map(LaTeXCommandRewriting.textCommands.contains) == true {
+                openTextBraces += 1
+            } else if character == "}", !isEscaped, openTextBraces > 0 {
+                openTextBraces -= 1
+            }
+            if character == "\\", !isEscaped {
+                commandName = ""
+            } else if character.isASCII, character.isLetter, commandName != nil {
+                commandName?.append(character)
+            } else if character != " " {
+                commandName = nil
+            }
             isEscaped = character == "\\" && !isEscaped
         }
         return line

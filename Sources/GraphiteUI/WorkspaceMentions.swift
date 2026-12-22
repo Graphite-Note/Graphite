@@ -39,11 +39,12 @@ extension WorkspaceModel {
         return [note.stem] + aliases.filter { alias in !alias.trimmingCharacters(in: .whitespaces).isEmpty }
     }
 
-    /// The notes that link to `note`, each with the lines of its links to it, as far as `maximumMentioningNotes` go;
+    /// The notes that link to `note` in their text or properties, each with the lines of its links to it, as far as `maximumMentioningNotes` go;
     /// `linkingNoteCount` says how many there are.
     func linkedMentions(of note: VaultPath, names: [String]) async -> (groups: [MentionGroup], linkingNoteCount: Int) {
         guard let index else { return ([], 0) }
-        let linkingNotes = ((try? await index.backlinks(to: note)) ?? []).filter { source in source != note }
+        // `try?`: an index that cannot answer lists no mentions.
+        let linkingNotes = ((try? await index.backlinks(to: note, includesPropertyLinks: true)) ?? []).filter { source in source != note }
         let sources = linkingNotes.prefix(Self.maximumMentioningNotes)
         var groups: [MentionGroup] = []
         for source in sources {
@@ -97,16 +98,18 @@ extension WorkspaceModel {
         guard let store else { return false }
         let settings = vaultSettings
         let fileCount = (try? await index?.fileCount(named: note.name)) ?? 0
-        let linkTarget = LinkCompletion.linkTarget(for: note, from: source, settings: settings, isNameUnique: fileCount <= 1)
+        var linkTarget = LinkCompletion.linkTarget(for: note, from: source, settings: settings, isNameUnique: fileCount <= 1)
+        if settings.usesWikilinks { linkTarget = await targetAWikilinkCanHold(linkTarget, for: note, from: source) }
         let unreserved = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~/")
-        let destination = (linkTarget + ".md").addingPercentEncoding(withAllowedCharacters: unreserved) ?? linkTarget + ".md"
+        let linkedPath = LinkCompletion.withExtension(linkTarget, of: note)
+        let destination = linkedPath.addingPercentEncoding(withAllowedCharacters: unreserved) ?? linkedPath
         let range = NSRange(location: match.location, length: match.length)
         do {
-            if let session = openMarkdownSession(at: source) {
+            if let session = openNoteTakingChanges(at: source) {
                 guard Self.mentionIsStill(at: range, in: session.text, matching: match) else { throw Self.mentionChanged }
                 session.apply(Mentions.linkingEdit(mention: range, in: session.text, linkTarget: linkTarget, usesWikilinks: settings.usesWikilinks, markdownDestination: destination))
                 // An editor autosaves the edit like typing; a tab out of sight has none.
-                if !session.isEditorAttached { try await session.save() }
+                try await saveChange(in: session)
                 return true
             }
             let snapshot = try await store.read(source, maximumBytes: MarkdownSession.maximumEditableBytes)
@@ -139,7 +142,7 @@ extension WorkspaceModel {
 
     /// A note's text: as open in a tab, with unsaved changes, else as saved.
     func currentText(of path: VaultPath) async -> String? {
-        if let session = openMarkdownSession(at: path) { return session.text }
+        if let session = openNoteTakingChanges(at: path) { return session.text }
         guard let store, let snapshot = try? await store.read(path, maximumBytes: MarkdownSession.maximumEditableBytes) else { return nil }
         return NoteTextEncoding.decode(snapshot.data)?.text
     }

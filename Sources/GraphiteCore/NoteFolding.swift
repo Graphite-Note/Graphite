@@ -5,8 +5,8 @@
  * Description: What folds in a note: heading sections and list items, and how their regions follow typing.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 01/11/2026
+ * Version: 0.8
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -221,6 +221,13 @@ public enum NoteFolding {
         let lineBefore = lineText(before, containing: replacedRange), lineAfter = lineText(after, containing: insertedRange)
         guard let lineStructure = structure(of: lineBefore), lineStructure == structure(of: lineAfter),
               indentWidth(of: lineBefore) == indentWidth(of: lineAfter) else { return nil }
+        // A list item can open a code fence on its own line (```` - ``` ````), and where its text starts says how far a fence
+        // below may be indented: either changes which lines after it are code (HUNT-912).
+        if lineStructure == .listItem {
+            guard MarkdownFenceSyntax.openingAfterListMarker(lineBefore) == nil, MarkdownFenceSyntax.openingAfterListMarker(lineAfter) == nil,
+                  ListItemContainers.LineStart(of: lineBefore).listItemContentColumn == ListItemContainers.LineStart(of: lineAfter).listItemContentColumn
+            else { return nil }
+        }
         // A line that underlines the one above it (`===`), or is underlined by the one below,
         // is part of a setext heading, so editing it can change a region or its key.
         func nextLineText(_ text: NSString, after range: NSRange) -> String? {
@@ -254,10 +261,12 @@ public enum NoteFolding {
         }
         return regions.map { region in
             let headerStart = movedStart(region.headerRange.location), hiddenStart = movedEnd(region.hiddenRange.location)
+            // Without a line break after it, a region ends where the note does, and what is typed there belongs to it.
+            let endsWithoutLineBreak = region.endLocation == NSMaxRange(region.hiddenRange)
             return FoldableRegion(kind: region.kind,
                                   headerRange: NSRange(location: headerStart, length: movedEnd(NSMaxRange(region.headerRange)) - headerStart),
                                   hiddenRange: NSRange(location: hiddenStart, length: movedEnd(NSMaxRange(region.hiddenRange)) - hiddenStart),
-                                  endLocation: movedStart(region.endLocation),
+                                  endLocation: endsWithoutLineBreak ? movedEnd(region.endLocation) : movedStart(region.endLocation),
                                   key: region.headerRange.location == lineStart ? newKeyOfEditedLine ?? region.key : region.key)
         }
     }
@@ -335,7 +344,7 @@ public enum NoteFolding {
     /// line inside what is hidden.
     public static func newLineAfterFoldedSection(_ region: FoldableRegion, in text: String) -> MarkdownTextEdit {
         let source = text as NSString
-        var insertion = "\n"
+        var insertion = MarkdownEditing.lineBreakForNewLine(at: region.headerRange.location, in: source)
         if region.kind == .listItem, let listLine = MarkdownListSyntax.listLine(source.substring(with: region.headerRange)), listLine.isListItem {
             var marker = listLine.marker
             if let number = listLine.orderedNumber, let delimiter = marker.last { marker = String(number + 1) + String(delimiter) }

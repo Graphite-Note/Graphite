@@ -10,6 +10,7 @@
  */
 import XCTest
 import GraphiteCore
+import GraphiteApple
 import GraphiteIndex
 @testable import GraphiteUI
 import GraphiteTestSupport
@@ -71,6 +72,17 @@ final class WorkspaceMentionsLimitTests: XCTestCase {
 
         XCTAssertEqual(result.groups.count, 200)
         XCTAssertTrue(result.isCut, "The panel says the list is not complete.")
+    }
+
+    /// HUNT-878: a note linking to this one only from a property was not listed.
+    func testANoteThatLinksFromAPropertyIsAMention() async throws {
+        let workspace = try await makeWorkspace(noteCount: 1, noteText: "---\ncourse: \"[[Target]]\"\n---\nText.")
+        workspace.folderAccess = FolderAccess(root: vault)
+
+        let result = await workspace.linkedMentions(of: try VaultPath("Target.md"), names: ["Target"])
+
+        XCTAssertEqual(result.groups.map(\.path.rawValue), ["Mention 000.md"])
+        XCTAssertEqual(result.groups.first?.matches.count, 1, "The property's line is shown.")
     }
 
     func testBothListsShowEveryNoteWhenThereAreFewerThan200() async throws {

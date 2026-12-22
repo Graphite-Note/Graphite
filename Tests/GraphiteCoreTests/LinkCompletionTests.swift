@@ -36,6 +36,12 @@ final class LinkCompletionTests: XCTestCase {
         XCTAssertEqual(LinkCompletion.linkTarget(for: path, from: note, settings: ObsidianSettings(linkFormat: .shortest), isNameUnique: false), "Courses/Signals/Lecture 3")
         XCTAssertEqual(LinkCompletion.linkTarget(for: path, from: note, settings: ObsidianSettings(linkFormat: .relative), isNameUnique: true), "Signals/Lecture 3")
         XCTAssertEqual(LinkCompletion.linkTarget(for: try VaultPath("Slides/Deck.pdf"), from: note, settings: ObsidianSettings(), isNameUnique: true), "Deck.pdf")
+        XCTAssertEqual(LinkCompletion.linkTarget(for: try VaultPath("Slides/Deck.pdf.md"), from: note, settings: ObsidianSettings(), isNameUnique: true),
+                       "Deck.pdf.md", "Without its ending the link would name the PDF.")
+        XCTAssertEqual(LinkCompletion.linkTarget(for: try VaultPath("Version 1.2.md"), from: note, settings: ObsidianSettings(), isNameUnique: true),
+                       "Version 1.2")
+        XCTAssertEqual(LinkCompletion.withExtension("Deck.pdf.md", of: try VaultPath("Slides/Deck.pdf.md")), "Deck.pdf.md")
+        XCTAssertEqual(LinkCompletion.withExtension("Version 1.2", of: try VaultPath("Version 1.2.md")), "Version 1.2.md")
     }
 
     func testBlocksAndTheirIdentifiers() {

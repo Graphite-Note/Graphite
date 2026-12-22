@@ -63,7 +63,7 @@ final class MacPDFTextFinderTests: XCTestCase {
         let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: true)
         window.contentView = view
         view.layoutSubtreeIfNeeded()
-        let finder = MacPDFTextFinder(document: session.document, view: { [weak view] in view })
+        let finder = MacPDFTextFinder(document: session.document, turns: session.searchTurns, view: { [weak view] in view })
         addTeardownBlock { finder.clear() }
         return Fixture(session: session, view: view, window: window, finder: finder)
     }
@@ -147,6 +147,33 @@ final class MacPDFTextFinderTests: XCTestCase {
         let highlighted = try XCTUnwrap(fixture.view.highlightedSelections)
         XCTAssertEqual(highlighted.count, 4)
         XCTAssertTrue(highlighted.allSatisfy { match in match.string?.caseInsensitiveCompare("bandwidth") == .orderedSame })
+    }
+
+    /// A PDF on both sides of a split is one document, which finds one text at a time: the search on one side ended the
+    /// other's, which then said "Not found" or counted only the matches found by then.
+    func testASearchOnEachSideOfASplitFindsAllOfItsOwnMatches() async throws {
+        let fixture = try await makeFixture()
+        let otherView = PDFView(frame: fixture.view.frame)
+        otherView.document = fixture.session.document
+        let otherFinder = MacPDFTextFinder(document: fixture.session.document, turns: fixture.session.searchTurns, view: { otherView })
+        addTeardownBlock { otherFinder.clear() }
+
+        fixture.finder.search(for: "bandwidth")
+        otherFinder.search(for: "page")
+        try await waitUntil("both searches end") { fixture.finder.progress == .finished && otherFinder.progress == .finished }
+        XCTAssertEqual(fixture.finder.matchCount, 4)
+        XCTAssertEqual(fixture.view.highlightedSelections?.count, 4)
+        XCTAssertEqual(otherFinder.matchCount, 2)
+        XCTAssertEqual(otherView.highlightedSelections?.count, 2)
+
+        // The pages changed: both search again. One is closed before it ends, and the other still ends.
+        fixture.finder.documentTextDidChange()
+        otherFinder.documentTextDidChange()
+        otherFinder.clear()
+        try await waitUntil("the search left goes on") { fixture.finder.progress == .finished }
+        XCTAssertEqual(fixture.finder.matchCount, 4)
+        XCTAssertEqual(otherFinder.progress, .idle)
+        XCTAssertTrue(otherView.highlightedSelections?.isEmpty ?? true)
     }
 
     func testClearingEndsTheSearchAndTakesItsHighlightsOff() async throws {

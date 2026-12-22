@@ -31,8 +31,11 @@ extension WorkspaceModel {
             for wait in Self.cloudNoteChecks {
                 do { try await clock.sleep(for: wait) } catch { return } // Cancelled: a newer pass or a closed vault.
                 guard let self, self.index === index else { return }
-                let arrival = try? await index.readNotesNowOnThisDevice(waitingNotes, root: root) // A failed read: look again later.
+                let shownVersion = shownIndexFactsVersion
+                let arrival = try? await index.readNotesNowOnThisDevice(waitingNotes, root: root, since: shownVersion) // A failed read: look again later.
                 guard let arrival else { continue } // None arrived yet.
+                guard self.index === index else { return }
+                shownIndexFactsVersion = shownIndexFactsVersion.merged(with: arrival.version)
                 let arrivedNotes = Set(arrival.notes)
                 lastIndexChange = BaseContentChange(version: indexVersion + 1, paths: arrivedNotes)
                 recordIndexChange(paths: arrivedNotes, changedStructure: arrival.change.changedStructure, changedNames: arrival.change.changedNames)

@@ -112,7 +112,7 @@ final class PDFSectionLinkTests: XCTestCase {
         let document = try blankDocument()
         try PDFPageManager.replay([.addPicture(page: 0, picture: try sectionPicture())], on: document)
         let written = try XCTUnwrap(CGPDFDocument(try XCTUnwrap(CGDataProvider(data: try XCTUnwrap(document.dataRepresentation()) as CFData))))
-        XCTAssertEqual(PDFTypedAnnotationText.sectionLinkTexts(of: written), ["Physics/Lecture 1#Entropy"])
+        XCTAssertEqual(PDFTypedAnnotationText.sectionLinks(of: written).map(\.linkText), ["Physics/Lecture 1#Entropy"])
         XCTAssertEqual(PDFTypedAnnotationText.indexedText(of: written), "[[Physics/Lecture 1#Entropy]]\n")
         XCTAssertEqual(try NoteSemantics.pdfText(PDFTypedAnnotationText.indexedText(of: written)).links.map(\.target), ["Physics/Lecture 1#Entropy"],
                        "The index records the PDF as linking to the note.")

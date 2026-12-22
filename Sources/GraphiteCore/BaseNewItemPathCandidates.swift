@@ -23,8 +23,13 @@ public enum BaseNewItemPathCandidates {
     /// The vault paths `written` can mean for the base at `baseFile`, in the order New tries them, without repeats.
     /// - Parameter written: The `newItemTemplate` or `newItemFolder` value as the base file has it.
     /// - Parameter baseFile: The `.base` file, or the note whose code block holds the base.
+    /// - Parameter isWrittenFromThisRoot: Whether the path's first folder is in this vault: the path was then written from
+    ///   its root, and a file or folder with the name of its end is another one.
+    /// - Parameter foldersAboveRoot: The names of the vault's own folder and the ones it is in, outermost first. A vault `Notes`
+    ///   that has a folder `Notes` too may see `Notes/places` written from the folder above: its end is tried as well.
     /// - Returns: Empty when `written` names the vault root or no vault path.
-    public static func candidates(written: String, baseFile: VaultPath) -> [VaultPath] {
+    public static func candidates(written: String, baseFile: VaultPath, isWrittenFromThisRoot: Bool = false,
+                                  foldersAboveRoot: [String] = []) -> [VaultPath] {
         let normalized = BaseEvaluator.normalizedFolderPath(written)
         guard !normalized.isEmpty, let asWritten = try? VaultPath(normalized) else { return [] } // A path outside the vault: none.
         var candidates = [asWritten]
@@ -34,7 +39,10 @@ public enum BaseNewItemPathCandidates {
             folderAboveBase = folderAboveBase.parent
         }
         let components = asWritten.rawValue.split(separator: "/")
-        for droppedCount in components.indices.dropFirst() {
+        let folderKeys = foldersAboveRoot.map(WikiLinkResolver.caseFoldedKey)
+        let writtenKeys = components.map { name in WikiLinkResolver.caseFoldedKey(String(name)) }
+        for droppedCount in components.indices.dropFirst()
+        where !isWrittenFromThisRoot || Array(folderKeys.suffix(droppedCount)) == Array(writtenKeys.prefix(droppedCount)) {
             let shortened = components[droppedCount...].joined(separator: "/")
             if let atRoot = try? VaultPath(shortened) { candidates.append(atRoot) } // Always valid: a tail of a vault path.
         }

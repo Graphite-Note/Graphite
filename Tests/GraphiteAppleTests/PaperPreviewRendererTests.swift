@@ -2,7 +2,8 @@
  * File: PaperPreviewRendererTests.swift
  * -------------------------------------
  * Layer: Tests
- * Description: The pictures of paper the New Notebook sheet shows, and the library thumbnail of a dotted notebook.
+ * Description: The pictures of paper the New Notebook sheet shows, and the library thumbnails of a dotted notebook
+ *              and an SVG drawing.
  *
  * Authors: Bahey Shalash
  * Version: 0.4
@@ -13,6 +14,7 @@ import XCTest
 import CoreGraphics
 import PDFKit
 import GraphiteCore
+import GraphiteTestSupport
 @testable import GraphiteApple
 
 final class PaperPreviewRendererTests: XCTestCase {
@@ -114,6 +116,26 @@ final class PaperPreviewRendererTests: XCTestCase {
         XCTAssertEqual(pixel.red, 0xfb, accuracy: 2)
         XCTAssertEqual(pixel.green, 0xf7, accuracy: 2)
         XCTAssertEqual(pixel.blue, 0xea, accuracy: 2)
+    }
+
+    /// Drawings can be saved as SVG, which ImageIO cannot read: their tiles showed the kind's icon, and a note's tile left
+    /// the drawing out.
+    func testAnSVGHasATileOfItsOwnAndOneInItsNote() async throws {
+        let vault = try TemporaryVault.make(prefix: "SVGTile", files: [
+            "Drawing.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"400\" height=\"200\"><rect width=\"400\" height=\"200\" fill=\"#ff0000\"/></svg>",
+            "Note.md": "Intro\n![[Drawing.svg]]\n",
+            "Damaged.svg": "not a picture",
+        ], for: self)
+        let drawingPath = try VaultPath("Drawing.svg")
+        let loader = LibraryPreviewLoader(root: vault.root) { target, _ in target == "Drawing.svg" ? drawingPath : nil }
+
+        guard case .picture(let tile) = await loader.preview(of: drawingPath, longerSidePixels: 200) else { return XCTFail("The drawing's tile shows it.") }
+        XCTAssertEqual(Double(tile.width) / Double(tile.height), 2, accuracy: 0.05)
+        XCTAssertGreaterThan(try cornerPixel(of: tile).red, 200)
+
+        guard case .note(_, let picture) = await loader.preview(of: try VaultPath("Note.md"), longerSidePixels: 200) else { return XCTFail("The note's tile shows its text.") }
+        XCTAssertNotNil(picture, "With the drawing.")
+        guard case .kindIcon = await loader.preview(of: try VaultPath("Damaged.svg"), longerSidePixels: 200) else { return XCTFail("A file that is no picture shows its kind.") }
     }
 
     func testAnInvalidPaperIsAnErrorNotAPicture() {

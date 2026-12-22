@@ -70,7 +70,7 @@ public struct MarkdownTableGrid: Equatable, Sendable, Codable {
         return lines.joined(separator: "\n")
     }
 
-    /// The grid as an HTML table, for apps that paste rich text.
+    /// The grid as an HTML table, for apps that paste rich text. Its mark tells a note to take the Markdown table instead.
     public var htmlTable: String {
         func escaped(_ text: String) -> String {
             MarkdownTableEditing.editableText(ofCellSource: text)
@@ -80,7 +80,7 @@ public struct MarkdownTableGrid: Equatable, Sendable, Codable {
         guard let header = rows.first else { return "" }
         let head = "<thead><tr>" + header.map { "<th>" + escaped($0) + "</th>" }.joined() + "</tr></thead>"
         let body = "<tbody>" + rows.dropFirst().map { cells in "<tr>" + cells.map { "<td>" + escaped($0) + "</td>" }.joined() + "</tr>" }.joined() + "</tbody>"
-        return "<table>" + head + body + "</table>"
+        return HTMLToMarkdown.graphiteMark + "<table>" + head + body + "</table>"
     }
 
     private static let minimumColumnWidth = 3
@@ -133,7 +133,7 @@ public extension MarkdownTableEditing {
         guard let layout = MarkdownTableLayout(source: source) else { return nil }
         let header = layout.header
         let oldHeader = Array(layout.units[header.contentRange])
-        let emptyHeader = layout.emptyRowUnits()
+        let emptyHeader = layout.emptyHeaderUnits()
         return layout.applying([MarkdownTableReplacement(range: header.contentRange, units: emptyHeader),
                                 layout.insertionOfLine(oldHeader, after: layout.delimiter)])
     }
@@ -146,7 +146,25 @@ public extension MarkdownTableEditing {
         guard row != targetRow else { return source }
         var order = Array(0...layout.bodyRowCount)
         order.insert(order.remove(at: row), at: targetRow)
-        return layout.applying(layout.replacements(reorderingRowsTo: order))
+        let moved = layout.applying(layout.replacements(reorderingRowsTo: order))
+        return row == 0 || targetRow == 0 ? fittingHeader(toColumnCount: layout.columnCount, in: moved) : moved
+    }
+
+    /// A table is one only while its header has as many cells as its delimiter row, and a body row, which may have fewer
+    /// or more, has just become the header: a shorter one gets the empty cells it lacks, and a longer one a delimiter
+    /// cell for each cell more, which shows what was past the table's last column.
+    private static func fittingHeader(toColumnCount columnCount: Int, in source: String) -> String {
+        guard let layout = MarkdownTableLayout(source: source) else { return source }
+        let header = layout.header
+        if header.cells.count < columnCount {
+            let emptyCells = (header.hasTrailingPipe ? "" : " |") + String(repeating: "  |", count: columnCount - header.cells.count)
+            let end = header.trimmedRange.upperBound
+            return layout.applying([MarkdownTableReplacement(range: end..<end, units: Array(emptyCells.utf16))])
+        }
+        let delimiterCellCount = layout.delimiter.cells.count
+        guard header.cells.count > max(columnCount, delimiterCellCount) else { return source }
+        let addedCells = Dictionary(uniqueKeysWithValues: (delimiterCellCount..<header.cells.count).map { column in (column, "---") })
+        return layout.applying(layout.replacements(settingCellTexts: addedCells, in: layout.delimiter))
     }
 
     // MARK: Columns
@@ -260,11 +278,10 @@ extension MarkdownTableLayout {
         return MarkdownTableReplacement(range: end..<end, units: content + lineEnding)
     }
 
-    /// An empty row as `insertingRow` writes it, with the header's indentation.
-    func emptyRowUnits() -> [UInt16] {
-        let hasOuterPipes = header.hasLeadingPipe || header.hasTrailingPipe
-        let rowText = hasOuterPipes ? "|" + String(repeating: "  |", count: columnCount)
-                                    : Array(repeating: "", count: columnCount).joined(separator: " | ")
+    /// An empty header, with the old one's indentation. It has outer pipes in a table without them too: a header of
+    /// empty cells has fewer cells than its table without them (` | ` is one cell).
+    func emptyHeaderUnits() -> [UInt16] {
+        let rowText = "|" + String(repeating: "  |", count: columnCount)
         let indentation = Array(units[header.contentRange.lowerBound..<header.trimmedRange.lowerBound].prefix(while: MarkdownTableUnit.isSpace))
         return indentation + Array(rowText.utf16)
     }

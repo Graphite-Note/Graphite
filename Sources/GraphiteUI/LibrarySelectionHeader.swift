@@ -25,6 +25,16 @@ struct LibrarySelectionHeader: View {
     let actions: LibrarySelectionBarActions
     let usesMenu: Bool
 
+    // On the Mac the grid answers ⌘A and Escape itself while it has the keyboard (`LibraryGridKeyboard`): a button's shortcut
+    // is asked before the text field being typed in, and took both keys from a tile's name, a palette and the sidebar's search.
+    #if os(macOS)
+    private static let selectAllShortcut: KeyboardShortcut? = nil
+    private static let doneShortcut: KeyboardShortcut? = nil
+    #else
+    private static let selectAllShortcut: KeyboardShortcut? = KeyboardShortcut("a", modifiers: .command)
+    private static let doneShortcut: KeyboardShortcut? = KeyboardShortcut(.escape, modifiers: [])
+    #endif
+
     private var title: String {
         switch content.chosenCount {
         case 0: "Select Items"
@@ -70,7 +80,7 @@ struct LibrarySelectionHeader: View {
             Button("Done", action: actions.done)
                 .fontWeight(.semibold)
                 .frame(minHeight: GraphiteChrome.minimumTarget)
-                .keyboardShortcut(.escape, modifiers: [])
+                .keyboardShortcut(Self.doneShortcut)
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
@@ -81,7 +91,7 @@ struct LibrarySelectionHeader: View {
         HStack(spacing: 2) {
             Button(selectAllTitle, action: actions.toggleSelectAll)
                 .font(.body)
-                .keyboardShortcut("a", modifiers: .command)
+                .keyboardShortcut(Self.selectAllShortcut)
                 .padding(.horizontal, 8)
                 .frame(minHeight: GraphiteChrome.minimumTarget)
             shareControl.labelStyle(.iconOnly).frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget)
@@ -104,7 +114,7 @@ struct LibrarySelectionHeader: View {
     private var actionsMenu: some View {
         Menu {
             Button(selectAllTitle, systemImage: "checkmark.circle", action: actions.toggleSelectAll)
-                .keyboardShortcut("a", modifiers: .command)
+                .keyboardShortcut(Self.selectAllShortcut)
             Divider()
             shareControl
             Button(VaultEntryAction.copyTitle, systemImage: "plus.square.on.square", action: actions.duplicate).disabled(content.chosenCount == 0)

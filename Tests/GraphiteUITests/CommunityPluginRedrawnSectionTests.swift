@@ -78,4 +78,35 @@ final class CommunityPluginRedrawnSectionTests: XCTestCase {
         XCTAssertTrue(shownHTML.contains("field-button"), shownHTML)
         block.release()
     }
+
+    /// A drawing's answer taken after the change that followed it put the older copy back, which then stayed (HUNT-890).
+    func testACopyTakenAfterANewerOneIsNotShown() async throws {
+        let source = """
+        'use strict';
+        const { Plugin } = require('obsidian');
+        module.exports = class StepPlugin extends Plugin {
+            onload() { this.registerMarkdownCodeBlockProcessor('steps', (source, element) => { element.setText('first'); window.stepsElement = element; }); }
+        };
+        """
+        let workspace = try await testBed.workspaceWithRunningPlugins([("step-plugin", source)], files: ["Note.md": "Note.\n"])
+        let host = workspace.communityPlugins
+        try await waitUntil("the plugin's language is known") { host.codeBlockLanguages.contains("steps") }
+        let block = CommunityPluginShownCodeBlock(host: host)
+        await block.draw(CommunityPluginReadingBlockRequest(kind: .codeBlock(language: "steps"), source: "", note: try VaultPath("Note.md"),
+                                                            firstLine: 0, lineCount: 2), width: 400)
+        guard case .drawn(let olderHTML) = block.appearance else { return XCTFail("\(block.appearance)") }
+        XCTAssertTrue(olderHTML.contains("first"), olderHTML)
+
+        _ = try await testBed.evaluate("window.stepsElement.setText('second'); return true;", in: host)
+        try await waitUntil("the change arrives") {
+            if case .drawn(let html) = block.appearance { return html.contains("second") }
+            return false
+        }
+        // The page numbers its copies from one, and this drawing's was the first.
+        block.receive(html: olderHTML, copyNumber: 1)
+
+        guard case .drawn(let shownHTML) = block.appearance else { return XCTFail("\(block.appearance)") }
+        XCTAssertTrue(shownHTML.contains("second"), shownHTML)
+        block.release()
+    }
 }

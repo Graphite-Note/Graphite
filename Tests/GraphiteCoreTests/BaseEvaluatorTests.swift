@@ -135,7 +135,7 @@ final class BaseEvaluatorTests: XCTestCase {
         XCTAssertEqual(try evaluate("pages >= 412 || false"), .boolean(true))
         XCTAssertEqual(try evaluate("status != \"done\""), .boolean(true))
         XCTAssertEqual(try evaluate("\"b\" > \"a\""), .boolean(true))
-        XCTAssertEqual(try evaluate("missing > 3"), .boolean(false), "Empty values never order against numbers.")
+        XCTAssertEqual(try evaluate("missing > 3"), .null, "Empty values never order against numbers.")
         XCTAssertEqual(try evaluate("missing == missing"), .boolean(true))
         XCTAssertEqual(try evaluate("1 === 1 && 1 !== 2"), .boolean(true), "JavaScript's strict operators are accepted.")
         XCTAssertEqual(try evaluate("done"), .boolean(false))
@@ -170,7 +170,9 @@ final class BaseEvaluatorTests: XCTestCase {
     }
 
     func testFileProperties() throws {
-        XCTAssertEqual(try evaluate("file.name"), .string("Dune.md"))
+        XCTAssertEqual(try evaluate("file.name"), .string("Dune"), "A note's name has no extension, as in Obsidian.")
+        XCTAssertEqual(try evaluate("file.name", record: cover), .string("cover.png"))
+        XCTAssertEqual(try evaluate("file.fullname"), .string("Dune.md"))
         XCTAssertEqual(try evaluate("file.basename"), .string("Dune"))
         XCTAssertEqual(try evaluate("file.path"), .string("Library/Books/Dune.md"))
         XCTAssertEqual(try evaluate("file.folder"), .string("Library/Books"))
@@ -182,6 +184,17 @@ final class BaseEvaluatorTests: XCTestCase {
         XCTAssertEqual(try evaluate("file.links.length"), .number(4), "One body link and three links in properties.")
         XCTAssertEqual(try evaluate("file.embeds.length"), .number(1))
         XCTAssertEqual(try evaluate("file.folder", record: BaseTestRecords.record("Root.md")), .string("/"))
+        XCTAssertEqual(try evaluate("file.name + file.ext", record: BaseTestRecords.record("Photos/IMG_1.JPG")), .string("IMG_1.JPGjpg"),
+                       "Obsidian keeps an extension in small letters.")
+        XCTAssertEqual(try evaluate("file.name", record: BaseTestRecords.record("Old.markdown")), .string("Old.markdown"))
+    }
+
+    /// Bases written while `file.name` ended in `.md` keep their rows; in Obsidian such a condition never holds.
+    func testAFileNameWrittenWithItsExtensionStillFindsItsNote() throws {
+        XCTAssertEqual(try evaluate("file.name == \"Dune.md\" && \"Dune.md\" == file.name && file.name == \"Dune\""), .boolean(true))
+        XCTAssertEqual(try evaluate("file.name != \"Dune.md\" || file.name != \"Dune\""), .boolean(false))
+        XCTAssertEqual(try evaluate("file.name == \"Emma.md\" || file.name == \"dune.md\" || file.basename == \"Dune.md\""), .boolean(false))
+        XCTAssertEqual(try evaluate("file.name == \"cover.png\"", record: cover), .boolean(true))
     }
 
     func testDeclaredTypesDecideHowValuesAreRead() throws {
@@ -272,7 +285,7 @@ final class BaseEvaluatorTests: XCTestCase {
         XCTAssertEqual(try evaluate("\"Hello\".lower() + \"Hello\".upper()"), .string("helloHELLO"))
         XCTAssertEqual(try evaluate("\"hello world\".title()"), .string("Hello World"))
         XCTAssertEqual(try evaluate("\" hi \".trim()"), .string("hi"))
-        XCTAssertEqual(try evaluate("\"a:b:c:d\".replace(\":\", \"-\")"), .string("a-b:c:d"))
+        XCTAssertEqual(try evaluate("\"a:b:c:d\".replace(\":\", \"-\")"), .string("a-b-c-d"), "Obsidian replaces every occurrence of a text.")
         XCTAssertEqual(try evaluate("\"a:b:c:d\".replace(/:/, \"-\")"), .string("a-b:c:d"))
         XCTAssertEqual(try evaluate("\"a:b:c:d\".replace(/:/g, \"-\")"), .string("a-b-c-d"))
         XCTAssertEqual(try evaluate("\"John Smith\".replace(/(\\w+) (\\w+)/, \"$2, $1\")"), .string("Smith, John"))
@@ -283,6 +296,69 @@ final class BaseEvaluatorTests: XCTestCase {
         XCTAssertEqual(try evaluate("\"123\".repeat(2)"), .string("123123"))
         XCTAssertEqual(try evaluate("\"hello\".reverse()"), .string("olleh"))
         XCTAssertEqual(try evaluate("title.lower().contains(\"dune\")"), .boolean(true))
+    }
+
+    /// What Obsidian 1.15.1 gives; startsWith and endsWith do tell capitals apart there.
+    func testTextFunctionsAnswerAsObsidiansDo() throws {
+        XCTAssertEqual(try evaluate("title.contains(\"DUNE\") && title.containsAny(\"x\", \"dUnE\") && title.containsAll(\"DUNE\")"), .boolean(true))
+        XCTAssertEqual(try evaluate("\"Dune\".startsWith(\"du\") || \"Dune\".endsWith(\"NE\")"), .boolean(false))
+        XCTAssertEqual(try evaluate("\"heLLO wORLD\".title()"), .string("Hello World"))
+        XCTAssertEqual(try evaluate("number(\"12 px\") + number(\"3.5kg\")"), .number(15.5))
+        XCTAssertThrowsError(try evaluate("number(\"px 12\")"))
+    }
+
+    /// Regression: `!done` listed every note without `done`, which Obsidian leaves out.
+    func testTheOppositeOfAnEmptyValueIsEmpty() throws {
+        for sourceText in ["!missing", "!missing.contains(\"a\")", "!(missing > 5)", "missing.contains(\"a\")", "missing < 5"] {
+            XCTAssertEqual(try evaluate(sourceText), .null, sourceText)
+        }
+        XCTAssertEqual(try evaluate("missing.isEmpty() && !(missing == 1) && missing != 1"), .boolean(true))
+        for sourceText in ["!title.contains(missing)", "title.startsWith(missing)", "title.replace(missing, \"a\")", "title.split(missing)"] {
+            XCTAssertEqual(try evaluate(sourceText), .null, sourceText + ": text compared with nothing gives nothing.")
+        }
+        XCTAssertEqual(try evaluate("title.slice(1, missing)"), .string("une"), "The end may be missing.")
+        let evaluator = BaseEvaluator(formulas: [], environment: BaseTestRecords.environment(), thisRecord: nil, knownRecords: [book])
+        XCTAssertFalse(try evaluator.matches(.expression("!missing"), record: book))
+        XCTAssertTrue(try evaluator.matches(.not([.expression("missing")]), record: book), "A “none of” group takes nothing as not true.")
+    }
+
+    func testADateWithoutATimeEqualsAnyTimeOfItsDay() throws {
+        XCTAssertEqual(try evaluate("now() == today() && today() == now() && now() == \"2025-09-16\""), .boolean(true))
+        XCTAssertEqual(try evaluate("now() == today() + \"1 day\""), .boolean(false))
+        XCTAssertEqual(try evaluate("now() == date(\"2025-09-16 08:00:00\")"), .boolean(false), "Two times are compared exactly.")
+        XCTAssertEqual(try evaluate("[now(), today()].unique().length"), .number(2))
+    }
+
+    func testAListOfOneValueEqualsTheValue() throws {
+        let record = BaseTestRecords.record("Note.md", yaml: "status: [done]\nstates: [done, open]")
+        XCTAssertEqual(try evaluate("status == \"done\" && \"done\" == status", record: record), .boolean(true))
+        XCTAssertEqual(try evaluate("states == \"done\" || [] == \"\"", record: record), .boolean(false))
+        let taggedNote = BaseTestRecords.record("Tagged.md", yaml: "tags: [book]", tags: ["book"])
+        let evaluator = BaseEvaluator(formulas: [], environment: BaseTestRecords.environment(), thisRecord: nil, knownRecords: [taggedNote])
+        XCTAssertTrue(try evaluator.matches(.expression("tags == \"#book\" && file.tags == \"#book\""), record: taggedNote), "A tag is compared with its #.")
+        XCTAssertFalse(try evaluator.matches(.expression("tags == \"book\" || file.tags == \"book\""), record: taggedNote))
+    }
+
+    /// `file.hasTag` always compared tags this way; `contains` on a list of tags does in Obsidian as well.
+    func testContainsOnTagsIgnoresCaseAndTakesNestedTags() throws {
+        XCTAssertEqual(try evaluate("file.tags.contains(\"scifi\") && file.tags.contains(\"#SciFi\")"), .boolean(true))
+        XCTAssertEqual(try evaluate("file.tags.containsAny(\"x\", \"Book\")"), .boolean(true))
+        XCTAssertEqual(try evaluate("tags.contains(\"#Book\") && note.tags.containsAll(\"BOOK\", \"#scifi\")"), .boolean(true))
+        XCTAssertEqual(try evaluate("file.tags.contains(\"sci\") || file.tags.contains(\"\") || file.tags.contains(\"scifi/classic/old\")"), .boolean(false))
+        XCTAssertEqual(try evaluate("[\"Book\"].contains(\"book\")"), .boolean(false), "Any other list keeps capitals apart.")
+    }
+
+    func testListFunctionsOfObsidianThatWereMissing() throws {
+        XCTAssertEqual(try evaluate("scores[-1]"), .number(2))
+        XCTAssertEqual(try evaluate("scores[-4]"), .null)
+        XCTAssertEqual(try evaluate("[1,[2,[3,[4]]]].flat()"), .list([.number(1), .number(2), .number(3), .number(4)]))
+        XCTAssertEqual(try evaluate("[2,4,4,4,5,5,7,9].stddev()"), .number(2))
+        XCTAssertEqual(try text("[due, \"2025-01-02\", \"soon\"].earliest()"), "2025-01-02")
+        XCTAssertEqual(try text("[due, \"2025-01-02\"].latest()"), "2025-09-20")
+        XCTAssertEqual(try evaluate("[1].earliest()"), .null)
+        XCTAssertEqual(try evaluate("scores.containsAny([9, 3]) && scores.containsAll([1, 2])"), .boolean(true))
+        XCTAssertEqual(try evaluate("scores.containsAll([1, 9])"), .boolean(false))
+        XCTAssertEqual(try evaluate("date(\"1970-01-01T00:00:01Z\").timestamp"), .number(1_000))
     }
 
     func testNumberFunctions() throws {
@@ -366,7 +442,7 @@ final class BaseEvaluatorTests: XCTestCase {
     }
 
     func testThisRefersToTheEmbeddingNote() throws {
-        XCTAssertEqual(try evaluate("this.file.name", this: author), .string("Frank Herbert.md"))
+        XCTAssertEqual(try evaluate("this.file.name", this: author), .string("Frank Herbert"))
         XCTAssertEqual(try evaluate("this.icon", this: author), .string("user"))
         XCTAssertEqual(try evaluate("this.note.icon", this: author), .string("user"))
         XCTAssertEqual(try evaluate("this[\"icon\"]", this: author), .string("user"))

@@ -31,6 +31,7 @@ Sources/GraphiteUI/MacMarkupColorPanel.swift        MacMarkupColorPanel.shared  
 # --- stored mutable statics, locks and caches (DIP-ARCH-02 and architecture.md 8.4) ---
 # Locks and caches that guard themselves.
 Sources/GraphiteApple/DiagnosticRecords.swift       DiagnosticContext.state             # OSAllocatedUnfairLock around a value; diagnostics edge
+Sources/GraphiteCore/FileRecovery.swift             FileRecoveryStore.mutationLock # NSRecursiveLock: every window of a vault makes a store of its own over the same recovery folder
 Sources/GraphiteApple/PDFPicture.swift              PDFPictureAnnotation.fileReadingLock # NSLock serialising picture file reads
 Sources/GraphiteApple/PDFTextBoxAnnotation.swift    PDFTextBoxAnnotation.fileReadingLock # NSLock serialising text box file reads, as for pictures
 Sources/GraphiteCore/CodeSyntaxHighlighting.swift   CodeSyntaxHighlighter.cachedTokens  # Mutex token cache; becomes an instance of the reading renderer (foundations 3.4)

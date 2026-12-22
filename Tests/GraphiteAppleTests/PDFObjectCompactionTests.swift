@@ -283,6 +283,25 @@ final class PDFObjectCompactionTests: XCTestCase {
         }
     }
 
+    /// When pages change, PDFKit writes such a title, and the value of such a text field, as names, which nothing reads as text.
+    func testAnOutlineTitleAndAFieldThatStartWithASlashKeepTheirTextWhenPagesChange() throws {
+        let title = "/usr/bin (tools) #41"
+        let source = Self.handWrittenPDF(objects: [
+            "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R /AcroForm << /Fields [6 0 R] >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [6 0 R] >>",
+            "<< /Type /Outlines /First 5 0 R /Last 5 0 R /Count 1 >>",
+            "<< /Title (/usr/bin \\(tools\\) #41) /Parent 4 0 R /Dest [3 0 R /Fit] >>",
+            "<< /Type /Annot /Subtype /Widget /FT /Tx /T (Folder) /V (/home/ada) /Rect [50 600 250 620] /P 3 0 R >>",
+        ])
+        let document = try XCTUnwrap(PDFDocument(data: source))
+        XCTAssertEqual(document.outlineRoot?.child(at: 0)?.label, title)
+        try PDFPageManager.replay([.insert(data: PDFTemplateGenerator.documentData(paper: PaperSpecification(template: .blank)), at: 1)], on: document)
+        let saved = try XCTUnwrap(PDFDocument(data: try XCTUnwrap(PDFPageManager.writtenData(of: document))))
+        XCTAssertEqual(saved.outlineRoot?.child(at: 0)?.label, title)
+        XCTAssertEqual(saved.page(at: 0)?.annotations.first?.widgetStringValue, "/home/ada")
+    }
+
     func testAnUneditedSaveOfAFileWithoutUnusedObjectsIsLeftAsPDFKitWroteIt() throws {
         let pdfData = try PDFTemplateGenerator.documentData(paper: PaperSpecification(template: .grid), pageCount: 3)
         let written = try XCTUnwrap(PDFDocument(data: pdfData)?.dataRepresentation())
@@ -325,6 +344,36 @@ final class PDFObjectCompactionTests: XCTestCase {
     }
 
     // MARK: Pictures as JPEG
+
+    /// Two merged handouts of one program: each page and the form it draws name the handout's own copy of one colour
+    /// profile. The second form is made to name the first copy; the second page still names the other.
+    func testAColourProfileAPageStillNamesIsKeptWhenAFormsCopyIsShared() throws {
+        var objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R 7 0 R] /Count 2 >>"]
+        for pageNumber in [3, 7] {
+            let colorSpace = "/ColorSpace << /Cs1 [/ICCBased \(pageNumber + 3) 0 R] >>"
+            objects += [
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents \(pageNumber + 1) 0 R "
+                    + "/Resources << \(colorSpace) /XObject << /Fm1 \(pageNumber + 2) 0 R >> >> >>",
+                "<< /Length 7 >>\nstream\n/Fm1 Do\nendstream",
+                "<< /Type /XObject /Subtype /Form /BBox [0 0 9 9] /Resources << \(colorSpace) >> /Length 0 >>\nstream\n\nendstream",
+                "<< /N 3 /Length 7 >>\nstream\nprofile\nendstream"
+            ]
+        }
+
+        let compacted = try XCTUnwrap(PDFObjectCompaction.compacted(Self.handWrittenPDF(objects: objects)))
+        XCTAssertEqual(compacted.report.colorProfileCopiesShared, 1)
+        XCTAssertEqual(compacted.report.removedObjectCount, 0)
+        let provider = try XCTUnwrap(CGDataProvider(data: compacted.data as CFData))
+        let document = try XCTUnwrap(CGPDFDocument(provider))
+        for pageNumber in 1...2 {
+            let page = try XCTUnwrap(document.page(at: pageNumber)?.dictionary)
+            var resources: CGPDFDictionaryRef?, colorSpaces: CGPDFDictionaryRef?, colorSpace: CGPDFArrayRef?, profile: CGPDFStreamRef?
+            XCTAssertTrue(CGPDFDictionaryGetDictionary(page, "Resources", &resources))
+            XCTAssertTrue(CGPDFDictionaryGetDictionary(try XCTUnwrap(resources), "ColorSpace", &colorSpaces))
+            XCTAssertTrue(CGPDFDictionaryGetArray(try XCTUnwrap(colorSpaces), "Cs1", &colorSpace))
+            XCTAssertTrue(CGPDFArrayGetStream(try XCTUnwrap(colorSpace), 1, &profile), "Page \(pageNumber) lost its colour profile.")
+        }
+    }
 
     func testPictureStoredAsItsJPEGLooksTheSameAsThePixelsPDFKitWrote() throws {
         for colorSpaceName in [CGColorSpace.sRGB, CGColorSpace.displayP3] {

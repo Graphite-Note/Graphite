@@ -233,6 +233,31 @@ final class SharedVaultIndexTests: XCTestCase {
         XCTAssertFalse(processServices.vaultIndexes.isOpen(vaultIdentifier))
     }
 
+    /// HUNT-684: a scan started while the rebuild stopped the running one passed files as unchanged before their entries went.
+    func testAScanAskedForWhileARebuildBeginsLeavesNoFileOutOfTheIndex() async throws {
+        let noteCount = 400
+        let vault = try makeVault(notes: Self.manyNotes(count: noteCount))
+        let vaultIdentifier = UUID()
+        let rebuildingLease = try await processServices.vaultIndexes.lease(forVault: vaultIdentifier, root: vault)
+        let askingLease = try await processServices.vaultIndexes.lease(forVault: vaultIdentifier, root: vault)
+        let index = rebuildingLease.index
+        let listening = Task { @MainActor in
+            for await event in askingLease.events {
+                if case .emptied = event { askingLease.requestScan(.always) }
+            }
+        }
+        rebuildingLease.requestScan(.always)
+        try await waitUntil("the first scan took every note in") { try await index.fileCount() == noteCount }
+        rebuildingLease.requestScan(.always)
+
+        try await rebuildingLease.rebuild()
+
+        try await waitUntil("the emptied index holds every note again") { try await index.fileCount() == noteCount }
+        rebuildingLease.end()
+        askingLease.end()
+        await listening.value
+    }
+
     func testAVaultOpenInAnotherWindowCannotBeRemovedFromTheList() async throws {
         let sharedVault = try makeVault(notes: ["Note.md": "text"])
         let otherVault = try makeVault(notes: ["Other.md": "text"])

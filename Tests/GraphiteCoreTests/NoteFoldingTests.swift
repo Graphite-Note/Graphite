@@ -5,8 +5,8 @@
  * Description: What folds in a note and how its regions follow typing.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 01/11/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -80,6 +80,9 @@ final class NoteFoldingTests: XCTestCase {
         XCTAssertEqual(applying(regions[0]), "- [ ] Parent\n  - Child\n- [ ] \n- Next\n1. One\n   more\n## Heading\nBody\n", "A task gets a sibling task.")
         XCTAssertEqual(applying(regions[1]), "- [ ] Parent\n  - Child\n- Next\n1. One\n   more\n2. \n## Heading\nBody\n", "Numbers continue.")
         XCTAssertEqual(applying(regions[2]), "- [ ] Parent\n  - Child\n- Next\n1. One\n   more\n## Heading\nBody\n\n")
+        let windowsNote = "- Parent\r\n  - Child\r\n- Next\r\n"
+        XCTAssertEqual(NoteFolding.regions(in: windowsNote).first.map { region in NoteFolding.newLineAfterFoldedSection(region, in: windowsNote).replacement },
+                       "\r\n- ", "The note keeps its Windows line endings.")
     }
     /// Folding reads list items character by character; it must agree with the list pattern
     /// the editor uses everywhere else.
@@ -91,6 +94,33 @@ final class NoteFoldingTests: XCTestCase {
             XCTAssertEqual(NoteFolding.isListItem(line), MarkdownListSyntax.listLine(line)?.isListItem == true, "\(line.debugDescription)")
         }
     }
+    /// A list item whose own line starts or stops opening a code fence, and one whose text moves so that a fence below counts or
+    /// not, changes which lines are code: the headings and items after it kept their folding of before (HUNT-912).
+    func testAListLineThatOpensAFenceOrMovesItsTextIsFoundAgain() {
+        func moved(_ text: String, inserting inserted: String, before place: String) -> [FoldableRegion]? {
+            let source = text as NSString
+            let location = source.range(of: place).location
+            let edited = source.replacingCharacters(in: NSRange(location: location, length: 0), with: inserted) as NSString
+            return NoteFolding.regions(NoteFolding.regions(in: text), across: NSRange(location: location, length: 0),
+                                       replacementLength: (inserted as NSString).length, before: source, after: edited)
+        }
+        XCTAssertNil(moved("- ``\n  code\n\n# Heading\nText\n", inserting: "`", before: "``\n  code"))
+        XCTAssertNil(moved("- ```\n  code\n  ```\n# Heading\nText\n", inserting: "x", before: "```\n  code"))
+        XCTAssertNil(moved("- item\n      ```\n# Heading\nText\n", inserting: "  ", before: "item"))
+        XCTAssertNotNil(moved("- item\n  more\n# Heading\nText\n", inserting: "x", before: "item"), "Typing in an item is still moved.")
+    }
+
+    /// Text typed at the end of a note without a last line break belongs to the section it ends. The section ended before it, and
+    /// moving the folded section left the typed text behind (HUNT-912).
+    func testTextTypedAtTheEndOfTheNoteBelongsToItsSection() {
+        for text in ["# Heading\nText", "- item\n  more"] {
+            let edited = text + "s"
+            let moved = NoteFolding.regions(NoteFolding.regions(in: text), across: NSRange(location: (text as NSString).length, length: 0),
+                                            replacementLength: 1, before: text as NSString, after: edited as NSString)
+            XCTAssertEqual(moved, NoteFolding.regions(in: edited))
+        }
+    }
+
     /// Regions moved across an edit are the regions found again in the edited text, for every
     /// edit the move accepts; edits that could change a region are refused.
     func testRegionsMovedAcrossPlainTextEditsMatchRegionsFoundAgain() {

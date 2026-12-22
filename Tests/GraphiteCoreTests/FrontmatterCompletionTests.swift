@@ -39,6 +39,19 @@ final class FrontmatterCompletionTests: XCTestCase {
                        .propertyValue(name: "course", query: "", replacementRange: NSRange(location: 12, length: 0), writtenValues: []))
     }
 
+    func testACommentAfterTheValueStays() {
+        func replaced(_ marked: String) -> String? {
+            guard case .propertyValue(_, _, let range, _) = context(marked) else { return nil }
+            return (marked.replacingOccurrences(of: "|", with: "") as NSString).replacingCharacters(in: range, with: "done")
+        }
+        XCTAssertEqual(replaced("---\nstatus: dr|aft # don't forget\n---\n"), "---\nstatus: done # don't forget\n---\n")
+        XCTAssertEqual(replaced("---\nstatus: |  # draft or done\n---\n"), "---\nstatus: done  # draft or done\n---\n")
+        XCTAssertEqual(replaced("---\nstatus:\n  - dr| # one\n---\n"), "---\nstatus:\n  - done # one\n---\n")
+        XCTAssertEqual(replaced("---\nstatus: \"dr|aft # 2\" # one\n---\n"), "---\nstatus: \"done\" # one\n---\n", "In quotes a # is text.")
+        XCTAssertEqual(replaced("---\nstatus: dr|aft#2 isn't\n---\n"), "---\nstatus: done\n---\n", "A # inside a word starts no comment.")
+        XCTAssertNil(replaced("---\nstatus: |# draft or done\n---\n"), "The comment would become part of the value.")
+    }
+
     func testListItemsUnderANameSuggestItsValuesAndLeaveOutTheOtherItems() {
         XCTAssertEqual(context("---\ntags:\n  - exam\n  - cou|\n---\n"),
                        .propertyValue(name: "tags", query: "cou", replacementRange: NSRange(location: 23, length: 3), writtenValues: ["exam"]))

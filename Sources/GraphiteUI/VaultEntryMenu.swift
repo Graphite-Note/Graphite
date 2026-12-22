@@ -6,8 +6,8 @@
  *              delete. A phone's file menu is short enough to show without scrolling and copies a link, not a path.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.4
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -62,7 +62,7 @@ struct VaultEntryMenu: View {
             NotePresentationButton(path: entry.path)
         }
         bookmarkButton
-        CommunityPluginFileActionsButton(host: workspace.communityPlugins, path: entry.path)
+        CommunityPluginFileActionsButton(host: workspace.communityPlugins, path: entry.path, actInWindow: { workspace.pluginsActingHere() })
         Divider()
         actionButton(.delete)
     }
@@ -88,7 +88,7 @@ struct VaultEntryMenu: View {
             }
         }
         bookmarkButton
-        CommunityPluginFileActionsButton(host: workspace.communityPlugins, path: entry.path)
+        CommunityPluginFileActionsButton(host: workspace.communityPlugins, path: entry.path, actInWindow: { workspace.pluginsActingHere() })
         Divider()
         actionButton(.delete)
     }

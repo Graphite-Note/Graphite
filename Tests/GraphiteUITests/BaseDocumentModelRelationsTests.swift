@@ -87,4 +87,43 @@ final class BaseDocumentModelRelationsTests: XCTestCase {
         let text = try String(contentsOf: vault.appendingPathComponent("Assignments/Lab 1.md"), encoding: .utf8)
         XCTAssertEqual(text, "---\ncourse:\n  - \"[[VLSI 3]]\"\n  - \"[[Signals]]\"\n---\n")
     }
+
+    /// "Edit as Text" kept only the first note chosen for an empty property, and "Link Notes" dropped what had been typed
+    /// (HUNT-811).
+    func testThePickerAndTheFieldTakeOverWhatWasChangedInTheOther() async throws {
+        let model = try await loadedModel()
+        let row = try VaultPath("Assignments/Lab 2.md")
+        let request = BaseEditRequest(path: row, property: .note("course"), displayName: "course", kind: .text, currentValue: nil)
+        let editing = try XCTUnwrap(model.relationEditing(for: request, writtenNode: nil, services: services))
+        XCTAssertEqual(editing.shape, .list)
+        let state = BaseRelationPickerState()
+        await state.findCandidates("", editing: editing)
+        XCTAssertNil(state.fieldText(), "Nothing was chosen.")
+        for candidate in state.candidates { await state.toggle(candidate, editing: editing) }
+        XCTAssertEqual(state.fieldText(), "[[VLSI 3]]\n[[Signals]]")
+        XCTAssertNil(state.fieldText(), "The field shows them now.")
+
+        await state.takeFieldText("[[VLSI 3]]\n[[Signals]]\n[[Old course]]\n", isList: true, loadedText: "", editing: editing)
+        XCTAssertEqual(state.writtenItems, ["[[VLSI 3]]", "[[Signals]]", "[[Old course]]"])
+        XCTAssertTrue(state.hasChanges)
+        XCTAssertEqual(state.choices.first?.path?.rawValue, "Courses/VLSI 3.md")
+        XCTAssertNil(state.fieldText())
+        for choice in state.choices { state.remove(choice) }
+        XCTAssertEqual(state.fieldText(), "")
+        XCTAssertFalse(state.hasChanges)
+    }
+
+    /// A note chosen before the note's own links were read was replaced by them, and so not saved (HUNT-811).
+    func testANoteChosenBeforeTheLinksAreReadIsAddedToThem() async throws {
+        let model = try await loadedModel()
+        let row = try VaultPath("Assignments/Lab 1.md")
+        let written = await model.writtenPropertyNode(.note("course"), of: row)
+        let request = BaseEditRequest(path: row, property: .note("course"), displayName: "course", kind: .list, currentValue: nil)
+        let editing = try XCTUnwrap(model.relationEditing(for: request, writtenNode: written, services: services))
+        let state = BaseRelationPickerState()
+        await state.toggle(BaseRelationCandidate(path: try VaultPath("Courses/Signals.md"), source: .linked), editing: editing)
+        await state.loadChoices(editing)
+        XCTAssertEqual(state.writtenItems, ["[[VLSI 3]]", "[[Signals]]"])
+        XCTAssertTrue(state.hasChanges)
+    }
 }

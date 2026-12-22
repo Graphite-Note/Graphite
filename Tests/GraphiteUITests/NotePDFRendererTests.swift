@@ -112,6 +112,12 @@ final class NotePDFRendererTests: XCTestCase {
         attachPages(of: document, named: "Sample note")
     }
 
+    /// PDFKit writes an outline title that starts with a slash as a name, which reads back as no title.
+    func testAHeadingThatStartsWithASlashKeepsItsTitleInTheOutline() async throws {
+        let document = try await render("# /usr/local\n\nPrograms installed by hand.")
+        XCTAssertEqual(document.outlineRoot?.child(at: 0)?.label, "/usr/local")
+    }
+
     /// A link whose words went on to the next line of the page opened nothing in the PDF (HUNT-644).
     func testALinkWrittenOverTwoLinesOpensItsPage() async throws {
         let address = "https://example.com/documentation"
@@ -125,6 +131,37 @@ final class NotePDFRendererTests: XCTestCase {
         XCTAssertGreaterThan(linkAnnotations.count, 1, "One link over each line of its words.")
         XCTAssertTrue(document.page(at: 0)?.annotations.contains { annotation in annotation.url?.absoluteString == "https://example.com/notes" } == true,
                       "A link in a colour opens its page too.")
+    }
+
+    /// The PDF's link was laid over the same letters earlier in the text ("There"), and on the second page of a list whose
+    /// items each have a link of the same name, every link opened the address of an item of the first page (HUNT-700).
+    func testALinkIsOverItsOwnWordsWhenTheSameWordsAreElsewhereInTheBlock() async throws {
+        let sentence = try await render("There are slides, and the notes are [here](https://example.com/notes).")
+        let page = try XCTUnwrap(sentence.page(at: 0))
+        let link = try XCTUnwrap(page.annotations.first { annotation in annotation.url != nil })
+        XCTAssertTrue(textOfLine(upTo: link, on: page).contains("the notes are here"), "Not over “There”: \(textOfLine(upTo: link, on: page))")
+
+        let list = try await render((1...120).map { number in "- Paper \(number) of the course, [PDF](https://example.com/\(number))" }.joined(separator: "\n"))
+        XCTAssertGreaterThan(list.pageCount, 1)
+        var linkedNumbers: [Int] = []
+        for pageIndex in 0..<list.pageCount {
+            let page = try XCTUnwrap(list.page(at: pageIndex))
+            for annotation in page.annotations {
+                let number = try XCTUnwrap(annotation.url.flatMap { address in Int(address.lastPathComponent) })
+                XCTAssertTrue(textOfLine(upTo: annotation, on: page).contains("Paper \(number) of"), "Page \(pageIndex + 1), link \(number)")
+                linkedNumbers.append(number)
+            }
+        }
+        XCTAssertEqual(linkedNumbers.sorted(), Array(1...120))
+
+        let sameAddress = try await render("- [PDF](https://example.com/notes)\n- [PDF](https://example.com/notes)")
+        let places = Set(try XCTUnwrap(sameAddress.page(at: 0)).annotations.filter { annotation in annotation.url != nil }.map(\.bounds.minY))
+        XCTAssertEqual(places.count, 2, "Two items that link to the same address each have their link.")
+    }
+
+    /// The page's text from its left edge to the end of the link.
+    private func textOfLine(upTo link: PDFAnnotation, on page: PDFPage) -> String {
+        page.selection(for: CGRect(x: 0, y: link.bounds.minY, width: link.bounds.maxX, height: link.bounds.height))?.string ?? ""
     }
 
     func testPagesEndBetweenLinesAndEveryLineIsPrintedOnce() async throws {

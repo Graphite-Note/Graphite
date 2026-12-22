@@ -55,7 +55,7 @@ struct ImportedPaperDocument {
             return (document, outline.count)
         }
         let outlineEntriesWithoutPage = ImportedOutlineItems.insert(outline, into: papers, pageIndexBySourcePageNumber: pageIndexBySourcePageNumber)
-        guard let paperBytes = papers.dataRepresentation(), let document = PDFDocument(data: paperBytes) else {
+        guard let paperBytes = PDFPageManager.writtenData(of: papers), let document = PDFDocument(data: paperBytes) else {
             throw NotebookImportWriterError.verificationFailed(pageCount: papers.pageCount)
         }
         PDFPageManager.prepareForWriting(document)

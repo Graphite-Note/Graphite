@@ -93,22 +93,32 @@ struct NotePDFTextScan: Sendable {
         return String(wordScalars)
     }
 
-    /// Each web link once per stretch of text it covers, its runs joined.
+    /// Each web link once per stretch of text it covers, its runs joined, with the letters around it.
     private static func links(in attributedText: AttributedString) -> [NotePDFWebLink] {
-        var links: [NotePDFWebLink] = []
-        var currentText = ""
-        var currentDestination: URL?
+        /// The letters and digits of the whole text, as UTF-16 units.
+        var letters: [UInt16] = []
+        var stretches: [(text: String, destination: URL?, letters: Range<Int>)] = []
+        var lastIntent: PresentationIntent?
         for run in attributedText.runs {
             let destination = run.link.flatMap { link in webSchemes.contains(link.scheme?.lowercased() ?? "") ? link : nil }
-            if destination != currentDestination {
-                if let currentDestination, !currentText.isEmpty { links.append(NotePDFWebLink(text: words(of: currentText), destination: currentDestination)) }
-                currentText = ""
-                currentDestination = destination
+            let runText = String(attributedText[run.range].characters)
+            let start = letters.count
+            letters += words(of: runText).utf16.filter(NotePDFLinkMatching.isLetterOrDigit)
+            // Two items or cells one after another can link to the same address: each is a link, found by its own words.
+            let isInSameParagraph = run.presentationIntent == lastIntent
+            lastIntent = run.presentationIntent
+            if let last = stretches.last, last.destination == destination, isInSameParagraph {
+                stretches[stretches.count - 1] = (last.text + runText, destination, last.letters.lowerBound..<letters.count)
+            } else {
+                stretches.append((runText, destination, start..<letters.count))
             }
-            if destination != nil { currentText += String(attributedText[run.range].characters) }
         }
-        if let currentDestination, !currentText.isEmpty { links.append(NotePDFWebLink(text: words(of: currentText), destination: currentDestination)) }
-        return links
+        return stretches.compactMap { stretch in
+            guard let destination = stretch.destination, !stretch.text.isEmpty else { return nil }
+            return NotePDFWebLink(text: words(of: stretch.text), destination: destination,
+                                  lettersBefore: Array(letters[..<stretch.letters.lowerBound].suffix(NotePDFWebLink.neighbourCount)),
+                                  lettersAfter: Array(letters[stretch.letters.upperBound...].prefix(NotePDFWebLink.neighbourCount)))
+        }
     }
 
     /// Whether a location is a file inside the vault, as the reading view's image loader requires.

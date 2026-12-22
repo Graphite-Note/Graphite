@@ -41,7 +41,7 @@ extension WorkspaceModel {
     }
 
     /// Opens a file at what follows the `#` of a bookmark to it, or of a link opened in a new window: a heading or
-    /// `^block` of a note, `page=3` of a PDF, or a view of a base. A new window is told the place, which it goes to itself.
+    /// `^block` of a note, a page of a PDF or a place on it, or a view of a base. A new window is told the place, which it goes to itself.
     @discardableResult
     func open(_ path: VaultPath, atFragment fragment: String?, placement: TabPlacement = .currentTab) async -> UUID? {
         if placement == .newWindow {
@@ -50,8 +50,7 @@ extension WorkspaceModel {
         }
         switch DocumentKind(path: path) {
         case .pdf:
-            let pageNumber = fragment.flatMap { fragment in PDFEmbedOptions(fragment: fragment).startPageNumber }
-            return await open(path, placement: placement, pdfPageIndex: pageNumber.map { number in number - 1 }, takesFocus: true)
+            return await openPDF(path, atLinkFragment: fragment, placement: placement, takesFocus: true)
         case .base:
             return await openBase(path, viewName: fragment, placement: placement)
         case .markdown, .image, .media, .canvas, .other:

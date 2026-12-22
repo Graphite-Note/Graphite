@@ -100,6 +100,23 @@ final class MarkdownBlockRuleTests: XCTestCase {
         XCTAssertEqual(found.body, [.markdown("body")])
     }
 
+    /// As in Obsidian, a callout's type may be any words in any language.
+    func testACalloutsTypeMayBeAnyWords() throws {
+        for (written, type, title) in [("My type", "my-type", "My type"), ("Définition", "définition", "Définition"), ("重要", "重要", "重要"),
+                                       ("tip-box|wide", "tip-box", "Tip box")] {
+            let line = "> [!\(written)]"
+            let header = try XCTUnwrap(MarkdownQuoteSyntax.calloutHeader(in: line), written)
+            XCTAssertEqual(header.type, type)
+            XCTAssertEqual(header.title, title)
+            let spans = MarkdownStyleScanner.spans(in: line as NSString, range: NSRange(location: 0, length: 0))
+            XCTAssertTrue(spans.contains { span in span.style == .calloutTitle }, written)
+        }
+        XCTAssertEqual(MarkdownQuoteSyntax.calloutHeader(in: "> [!Key idea]- Folded")?.folding, .collapsed)
+        for quote in ["> [![logo](logo.png)](https://example.org)", "> [!Read this](https://example.org)", "> [! ] text"] {
+            XCTAssertNil(MarkdownQuoteSyntax.calloutHeader(in: quote), quote)
+        }
+    }
+
     func testACalloutInAListItemIsACallout() throws {
         let blocks = NotePreviewDocument.blocks(from: "- a\n  > [!note] Title\n  > body")
         let found = try XCTUnwrap(callout(in: blocks))

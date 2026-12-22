@@ -104,5 +104,5 @@ public enum BasePropertyEditing {
 
 /// The constant patterns of `BasePropertyEditing`; `StaticPatternTests` compiles every case.
 enum BasePropertyEditingPattern: String, StaticPatternSet {
-    case frontmatterPattern = #"\A---\r?\n(?:([\s\S]*?)\r?\n)?(?:---|\.\.\.)[ \t]*(?:\r?\n|$)"#
+    case frontmatterPattern = #"\A---\r?\n(?:([\s\S]*?)\r?\n)??(?:---|\.\.\.)[ \t]*(?:\r?\n|$)"#
 }

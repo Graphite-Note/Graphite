@@ -65,11 +65,12 @@ enum NoteIconSymbolPicture {
                 .applying(NSImage.SymbolConfiguration(hierarchicalColor: .systemGray))) else {
             throw NoteIconPictureError.noSymbol(systemName)
         }
-        var proposedRect = CGRect(x: 0, y: 0, width: side, height: side)
-        guard let image = symbol.cgImage(forProposedRect: &proposedRect, context: nil, hints: nil) else {
+        // In a square, AppKit would stretch the symbol to fill it: a battery as high as it is wide.
+        var symbolRect = CGRect(origin: .zero, size: symbol.size)
+        guard let image = symbol.cgImage(forProposedRect: &symbolRect, context: nil, hints: nil) else {
             throw NoteIconPictureError.noSymbol(systemName)
         }
-        return image
+        return try NoteIconSquarePicture.squared(image, pixelDimension: pixelDimension)
         #endif
     }
 }

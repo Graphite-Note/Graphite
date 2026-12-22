@@ -136,7 +136,7 @@ private struct CanvasBackdropLayer: View {
             var labelFrames: [String: CGRect] = [:]
             for group in nodes where group.isGroup && group.frame.insetBy(dx: -40 / viewport.scale, dy: -60 / viewport.scale).intersects(visibleFrame) {
                 labelFrames[group.id] = draw(group, in: &context, viewport: viewport, backgroundImages: backgroundImages,
-                                             drawsLabel: namedLabel != .groupLabel(nodeIdentifier: group.id))
+                                             viewSize: size, drawsLabel: namedLabel != .groupLabel(nodeIdentifier: group.id))
             }
             session.groupLabelFrames = labelFrames
             drawEdges(of: file, previewFrames: previewFrames, in: &context, viewport: viewport, visibleFrame: visibleFrame, namedLabel: namedLabel)
@@ -171,14 +171,14 @@ private struct CanvasBackdropLayer: View {
     /// Draws a group and returns where its label is, on the board. With `drawsLabel` false the label's place is returned
     /// but not drawn.
     private func draw(_ group: CanvasNode, in context: inout GraphicsContext, viewport: CanvasViewport, backgroundImages: [String: CGImage],
-                      drawsLabel: Bool) -> CGRect? {
+                      viewSize: CGSize, drawsLabel: Bool) -> CGRect? {
         guard case .group(let label, let background, let backgroundStyle) = group.content else { return nil }
         let viewFrame = viewport.viewFrame(forBoardFrame: group.frame)
         let shape = Path(roundedRect: viewFrame, cornerRadius: max(CanvasPalette.cardCornerRadius * viewport.scale, 1))
         let tint = group.color.map { color in CanvasPalette.color(color, colorScheme: colorScheme) }
         context.fill(shape, with: .color((tint ?? .primary).opacity(tint == nil ? 0.04 : CanvasPalette.groupTintOpacity)))
         if let background, let image = backgroundImages[background] {
-            draw(image, style: backgroundStyle, in: viewFrame, clippedTo: shape, context: &context, scale: viewport.scale)
+            draw(image, style: backgroundStyle, in: viewFrame, clippedTo: shape, context: &context, scale: viewport.scale, viewSize: viewSize)
         }
         context.stroke(shape, with: .color(tint ?? CanvasPalette.neutralLine), lineWidth: max(CanvasPalette.cardBorderWidth * viewport.scale, 1))
         let textSize = groupLabelSize * viewport.scale
@@ -195,7 +195,8 @@ private struct CanvasBackdropLayer: View {
         return CGRect(origin: viewport.boardPoint(forViewPoint: labelFrame.origin), size: CGSize(width: labelFrame.width / viewport.scale, height: labelFrame.height / viewport.scale))
     }
 
-    private func draw(_ image: CGImage, style: CanvasGroupBackgroundStyle, in viewFrame: CGRect, clippedTo shape: Path, context: inout GraphicsContext, scale: CGFloat) {
+    private func draw(_ image: CGImage, style: CanvasGroupBackgroundStyle, in viewFrame: CGRect, clippedTo shape: Path, context: inout GraphicsContext, scale: CGFloat,
+                      viewSize: CGSize) {
         guard image.width > 0, image.height > 0 else { return }
         var clipped = context
         clipped.clip(to: shape)
@@ -210,14 +211,8 @@ private struct CanvasBackdropLayer: View {
         case .repeat:
             // One image pixel is one board pixel; tiles too small to see are not drawn one by one.
             let tileSize = CGSize(width: max(imageSize.width * scale, 24), height: max(imageSize.height * scale, 24))
-            var tileOriginY = viewFrame.minY
-            while tileOriginY < viewFrame.maxY {
-                var tileOriginX = viewFrame.minX
-                while tileOriginX < viewFrame.maxX {
-                    clipped.draw(picture, in: CGRect(origin: CGPoint(x: tileOriginX, y: tileOriginY), size: tileSize))
-                    tileOriginX += tileSize.width
-                }
-                tileOriginY += tileSize.height
+            for tileFrame in CanvasGroupBackgrounds.tileFrames(ofSize: tileSize, in: viewFrame, shownIn: CGRect(origin: .zero, size: viewSize)) {
+                clipped.draw(picture, in: tileFrame)
             }
         }
     }
@@ -330,6 +325,18 @@ final class CanvasGroupBackgrounds {
         if Task.isCancelled { return }
         let hasChanged = Set(loadedImages.keys) != Set(images.keys) || loadedImages.contains { path, image in images[path] !== image }
         if hasChanged { images = loadedImages }
+    }
+
+    /// Where the tiles of a repeated picture go, from the group's top left corner: only those in the view. A small picture
+    /// covers a large group with tens of thousands, nearly all of them outside it.
+    static func tileFrames(ofSize tileSize: CGSize, in groupFrame: CGRect, shownIn view: CGRect) -> [CGRect] {
+        let shownFrame = groupFrame.intersection(view)
+        guard !shownFrame.isEmpty, tileSize.width > 0, tileSize.height > 0 else { return [] }
+        let firstX = groupFrame.minX + ((shownFrame.minX - groupFrame.minX) / tileSize.width).rounded(.down) * tileSize.width
+        let firstY = groupFrame.minY + ((shownFrame.minY - groupFrame.minY) / tileSize.height).rounded(.down) * tileSize.height
+        return stride(from: firstY, to: shownFrame.maxY, by: tileSize.height).flatMap { tileY in
+            stride(from: firstX, to: shownFrame.maxX, by: tileSize.width).map { tileX in CGRect(origin: CGPoint(x: tileX, y: tileY), size: tileSize) }
+        }
     }
 }
 

@@ -94,6 +94,21 @@ final class PropertyArrangementAndChoicesTests: XCTestCase {
         XCTAssertThrowsError(try PropertyChoiceList(configurationData: Data("{\"properties\": 3}".utf8)))
     }
 
+    /// Choosing a colour for one choice dropped what another build had written beside every choice's value and colour.
+    func testAChoiceKeepsTheFieldsThisBuildDoesNotKnow() throws {
+        let written = """
+        {"properties": {"status": {"style": "status", "choices": [{"value": "done", "color": "red", "group": "complete"}, \
+        {"value": "new", "color": "blue"}]}}}
+        """
+        var list = try PropertyChoiceList(configurationData: Data(written.utf8))
+        var status = try XCTUnwrap(list.choices(forKey: "status"))
+        status.choices[0].color = .green
+        list.setChoices(status, forKey: "status")
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: list.configurationData()) as? [String: [String: [String: Any]]])
+        let choices = try XCTUnwrap(object["properties"]?["status"]?["choices"] as? [[String: String]])
+        XCTAssertEqual(choices, [["value": "done", "color": "green", "group": "complete"], ["value": "new", "color": "blue"]])
+    }
+
     func testANewSelectTakesTheValuesInUseAndANewStatusStartsWithThreeSteps() {
         let select = PropertyChoiceSet.starting(style: .select, withValues: ["fiction", "Fiction", " ", "poetry"])
         XCTAssertEqual(select.choices.map(\.value), ["fiction", "poetry"])

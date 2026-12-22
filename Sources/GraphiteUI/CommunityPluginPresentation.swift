@@ -5,8 +5,8 @@
  * Description: How a community plugin's panels, modals and notices are presented over the workspace.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 21/12/2026
+ * Version: 0.11
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -108,6 +108,30 @@ extension CommunityPluginWebViewContainer: NSViewRepresentable {
 @MainActor
 struct CommunityPluginWebViewParking {
     let host: CommunityPluginHost
+    let window: ObjectIdentifier
+}
+
+/// Each window's parking place: a window that leaves the vault or closes does not keep the web view.
+@MainActor
+final class CommunityPluginParkingPlaces {
+    private struct Place { weak var view: CommunityPluginPlatformView? }
+    private var places: [ObjectIdentifier: Place] = [:]
+
+    func add(_ view: CommunityPluginPlatformView, of window: ObjectIdentifier) { places[window] = Place(view: view) }
+
+    /// Forgets the window's place and takes `webView` out of it.
+    func remove(_ window: ObjectIdentifier, holding webView: WKWebView?) {
+        guard let view = places.removeValue(forKey: window)?.view, let webView, webView.superview === view else { return }
+        webView.removeFromSuperview()
+    }
+
+    /// The window of the screen that `window`'s place is in.
+    func platformWindow(of window: ObjectIdentifier) -> AnyObject? { places[window]?.view?.window }
+
+    /// The place in `window`, or in another one while it has none.
+    func place(preferring window: ObjectIdentifier?) -> CommunityPluginPlatformView? {
+        window.flatMap { window in places[window]?.view } ?? places.values.lazy.compactMap(\.view).first
+    }
 }
 
 #if canImport(UIKit)
@@ -117,15 +141,10 @@ extension CommunityPluginWebViewParking: UIViewRepresentable {
         parkingView.alpha = 0
         parkingView.isUserInteractionEnabled = false
         parkingView.accessibilityElementsHidden = true
-        host.parkingView = parkingView
         return parkingView
     }
 
-    func updateUIView(_ parkingView: UIView, context: Context) {
-        host.parkingView = parkingView
-        // Reading the web view here makes a new one (a restart, another vault) park too.
-        CommunityPluginWebViewPlacement.parkIfDetached(host.webView, in: parkingView)
-    }
+    func updateUIView(_ parkingView: UIView, context: Context) { host.park(in: parkingView, of: window) }
 }
 #elseif canImport(AppKit)
 extension CommunityPluginWebViewParking: NSViewRepresentable {
@@ -138,14 +157,10 @@ extension CommunityPluginWebViewParking: NSViewRepresentable {
         let parkingView = ParkingView()
         parkingView.alphaValue = 0
         parkingView.setAccessibilityElement(false)
-        host.parkingView = parkingView
         return parkingView
     }
 
-    func updateNSView(_ parkingView: NSView, context: Context) {
-        host.parkingView = parkingView
-        CommunityPluginWebViewPlacement.parkIfDetached(host.webView, in: parkingView)
-    }
+    func updateNSView(_ parkingView: NSView, context: Context) { host.park(in: parkingView, of: window) }
 }
 #endif
 
@@ -224,7 +239,7 @@ struct CommunityPluginPresentation: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background { CommunityPluginWebViewParking(host: host) }
+            .background { CommunityPluginWebViewParking(host: host, window: ObjectIdentifier(workspace)) }
             .overlay(alignment: .top) { CommunityPluginNoticeStack(host: host) }
             .sheet(isPresented: Binding(get: { host.isPanelPresented && showsInterface }, set: { isPresented in
                 if !isPresented, showsInterface { host.panelDidClose() }

@@ -54,7 +54,7 @@ public enum Mentions {
     public static func linkingEdit(mention range: NSRange, in text: String, linkTarget: String, usesWikilinks: Bool, markdownDestination: String) -> MarkdownTextEdit {
         let words = (text as NSString).substring(with: range)
         let link: String
-        if usesWikilinks {
+        if usesWikilinks, LinkRewriter.canBeWrittenInWikilink(linkTarget) {
             let aliasBar = LinkCompletion.followsRowBar(range.location, in: text as NSString) ? "\\|" : "|"
             link = words == linkTarget ? "[[\(linkTarget)]]" : "[[\(linkTarget)\(aliasBar)\(words)]]"
         } else {
@@ -66,7 +66,7 @@ public enum Mentions {
 
     // MARK: Private
 
-    /// Wikilinks and embeds, Markdown links and images, inline math, comments, tags, web addresses
+    /// Wikilinks and embeds, Markdown links and images, inline math, tags, web addresses
     /// and HTML tags: every case of `MentionsPattern`.
     private static let excludedPatterns: [NSRegularExpression] = MentionsPattern.allCases.map { pattern in pattern.compiled() }
 
@@ -75,6 +75,7 @@ public enum Mentions {
         let frontmatterLength = FrontmatterLocator.length(in: source)
         if frontmatterLength > 0 { ranges.append(NSRange(location: 0, length: frontmatterLength)) }
         ranges += MarkdownCodeRanges.ranges(in: source)
+        ranges += ObsidianComments.commentRanges(inNoteText: source as String)
         let wholeText = NSRange(location: 0, length: source.length)
         for pattern in excludedPatterns {
             ranges += pattern.matches(in: source as String, range: wholeText).map(\.range)
@@ -111,7 +112,6 @@ enum MentionsPattern: String, StaticPatternSet {
     case wikilinkOrEmbed = #"!?\[\[[^\]\n]*\]\]"#
     case markdownLinkOrImage = #"!?\[[^\]\n]*\]\([^)\n]*\)"#
     case inlineMath = #"(?<!\$)\$[^$\n]+\$(?!\$)"#
-    case comment = #"%%[\s\S]*?%%"#
     case tag = #"(?<![\p{L}\p{N}_/&#])#[\p{L}\p{N}_/\-]+"#
     case webAddress = #"[A-Za-z][A-Za-z0-9+.-]*://[^\s)>\]]+"#
     case htmlTag = #"<[^>\n]+>"#

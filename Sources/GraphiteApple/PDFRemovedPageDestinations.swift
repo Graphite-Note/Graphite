@@ -75,6 +75,22 @@ public struct PDFRemovedPageDestinations: Sendable {
         }
     }
 
+    /// Only the outline entries, for pages the history takes out again: nothing but the outline is read.
+    public init(outlineEntriesOpeningPagesAt removedIndices: Set<Int>, in document: PDFDocument) {
+        outlineEntries = Self.outlineEntries(openingPagesAt: removedIndices, in: document)
+        links = []
+    }
+
+    private init(outlineEntries: [OutlineEntry], links: [Link]) {
+        self.outlineEntries = outlineEntries
+        self.links = links
+    }
+
+    /// The same links, with the outline entries of a later deletion of the same pages: bookmarks may have come and gone since.
+    public func takingOutlineEntries(from laterDeletion: PDFRemovedPageDestinations) -> PDFRemovedPageDestinations {
+        PDFRemovedPageDestinations(outlineEntries: laterDeletion.outlineEntries, links: links)
+    }
+
     private static func outlineEntries(openingPagesAt removedIndices: Set<Int>, in document: PDFDocument) -> [OutlineEntry] {
         guard let root = document.outlineRoot else { return [] }
         var items: [(item: PDFOutline, path: [Int])] = []

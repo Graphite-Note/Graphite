@@ -92,6 +92,48 @@ final class CommunityPluginVaultBridgeFailureKindsTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("Note.md"), encoding: .utf8), "text", "No refused write or removal changed the note.")
     }
 
+    /// Removing an empty folder took one that could not be listed for empty, and everything in it went.
+    func testAFolderThatCannotBeListedIsNotRemovedAsAnEmptyOne() async throws {
+        let folder = vault.appendingPathComponent("Folder")
+        try FileManager.default.setAttributes([.posixPermissions: 0o300], ofItemAtPath: folder.path)
+        addTeardownBlock { try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+
+        let removal = try await failure(of: ["operation": "vault.remove", "path": "Folder", "method": "local", "isRecursive": false, "isFolderExpected": true])
+
+        XCTAssertEqual(removal.kind, "failed")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("Inner.md").path))
+    }
+
+    /// The system copies the copy it is making, folder in folder, until a path is too long: 440 copies of the folder's files.
+    func testAFolderIsNotCopiedIntoItself() async throws {
+        for destinationPath in ["Folder/Backup", "Folder/Backups/Today", "folder/Backup"] {
+            let copyIntoItself = try await failure(of: ["operation": "vault.copy", "path": "Folder", "destinationPath": destinationPath])
+            XCTAssertEqual(copyIntoItself.kind, "invalidData", destinationPath)
+        }
+        let copyOfTheVault = try await failure(of: ["operation": "vault.copy", "path": "", "destinationPath": "Backup"])
+        XCTAssertEqual(copyOfTheVault.kind, "invalidData")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: vault.appendingPathComponent("Folder").path), ["Inner.md"])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: vault.path).sorted(), ["Folder", "Note.md"])
+
+        let copyBeside = try await answer(["operation": "vault.copy", "path": "Folder", "destinationPath": "Folder copy"])
+        XCTAssertNil(copyBeside["failure"], "A folder beside it whose name starts the same is not inside it.")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Folder copy/Inner.md").path))
+    }
+
+    /// The link lies beside the folder, but what is written through it lands deep inside the folder.
+    func testAFolderIsNotCopiedIntoItselfThroughALink() async throws {
+        let innerFolder = vault.appendingPathComponent("Folder/Inner")
+        try FileManager.default.createDirectory(at: innerFolder, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: vault.appendingPathComponent("Link"), withDestinationURL: innerFolder)
+        for destinationPath in ["Link/Backup", "Link/Backups/Today"] {
+            let copyIntoItself = try await failure(of: ["operation": "vault.copy", "path": "Folder", "destinationPath": destinationPath])
+            XCTAssertEqual(copyIntoItself.kind, "invalidData", destinationPath)
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: innerFolder.path), [])
+        let copyOut = try await answer(["operation": "vault.copy", "path": "Link", "destinationPath": "Folder/Copy"])
+        XCTAssertNil(copyOut["failure"], "What the link leads to is copied to a folder beside it.")
+    }
+
     func testAPathOutsideTheVaultFailsAsOutsideVaultAndAMissingFileHasNoStat() async throws {
         let readOutside = try await failure(of: ["operation": "vault.read", "path": "../outside.md", "encoding": "text"])
         XCTAssertEqual(readOutside.kind, "outsideVault")

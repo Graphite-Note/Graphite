@@ -5,8 +5,8 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.96
- * Date: 21/12/2026
+ * Version: 0.98
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -410,7 +410,9 @@ struct MarkdownPane: View {
         actions.beginEditing = { [workspace, tabID] in
             workspace.activateTab(tabID)
             workspace.readMathSnippetsIfChanged()
+            workspace.pluginsActingHere()
         }
+        actions.textDidChange = { [workspace] in workspace.pluginsActingHere() }
         if SettingsDevice.current == .mac, preferences.isEnabled(.properties) {
             actions.addProperty = addPropertyAction
         }
@@ -420,16 +422,16 @@ struct MarkdownPane: View {
             actions.pluginEditorDidChange = { [pluginHost, session] in pluginHost.editorDidChange(in: session) }
         }
         if pluginHost.isRuntimeRunning && pluginHost.hasPasteListeners {
-            actions.pluginPaste = { [pluginHost, session] text, html in await pluginHost.offerPaste(into: session, text: text, html: html) }
+            actions.pluginPaste = { [workspace, session] text, html in await workspace.pluginsActingHere().offerPaste(into: session, text: text, html: html) }
         }
         if pluginHost.isRuntimeRunning && pluginHost.hasDropListeners {
-            actions.pluginDrop = { [pluginHost, session] files, text in await pluginHost.offerDrop(into: session, files: files, text: text) }
+            actions.pluginDrop = { [workspace, session] files, text in await workspace.pluginsActingHere().offerDrop(into: session, files: files, text: text) }
         }
         if workspace.communityPlugins.hasEditorMenuItems {
             #if canImport(UIKit)
-            actions.pluginEditMenuElement = { [host = workspace.communityPlugins] in host.editorMenuElement() }
+            actions.pluginEditMenuElement = { [workspace] in workspace.pluginsActingHere().editorMenuElement() }
             #elseif canImport(AppKit)
-            actions.pluginContextMenuItems = { [host = workspace.communityPlugins] in await host.editorMenuItems() }
+            actions.pluginContextMenuItems = { [workspace] in await workspace.pluginsActingHere().editorMenuItems() }
             #endif
         }
         actions.followLinkElsewhere = { [workspace, session] target, isWiki, placement in
@@ -867,7 +869,7 @@ struct MarkdownPane: View {
     @ViewBuilder private var localGraphButton: some View {
         if preferences.isEnabled(.graph) {
             Button("Local Graph", menuSymbol: "point.3.filled.connected.trianglepath.dotted") {
-                NoteLinksInspector.choose(.graph, deviceDefaults: workspace.deviceDefaults)
+                workspace.sidePanels.inspectorPanel = .graph
                 showsLinksInspector = true
             }
         }
@@ -956,7 +958,8 @@ struct MarkdownPane: View {
                      deleteTitle: VaultEntryAction.deletionTitle(method: workspace.vaultSettings.deletionMethod),
                      delete: { workspace.perform(.delete, on: session.path) })
         pageLookAndBookmarkMenuItems
-        CommunityPluginFileActionsButton(host: workspace.communityPlugins, path: session.path, source: "more-options")
+        CommunityPluginFileActionsButton(host: workspace.communityPlugins, path: session.path, source: "more-options",
+                                         actInWindow: { workspace.pluginsActingHere() })
         WorkspaceMoreMenuItems()
     }
 

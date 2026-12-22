@@ -163,7 +163,8 @@ struct ReadAloudVoiceSettings: View {
         sample.chooseVoice(session.chosenVoiceIdentifier)
         sample.setSpeed(session.speed)
         samplePreparation = Task {
-            defer { samplePreparation = nil }
+            // A stopped preparation has given its place up, maybe to the next one, which Stop must still find.
+            defer { if !Task.isCancelled { samplePreparation = nil } }
             guard let document = try? await reader.prepareVoiceSample(), !Task.isCancelled else { return }
             sample.load(document)
             sample.play()

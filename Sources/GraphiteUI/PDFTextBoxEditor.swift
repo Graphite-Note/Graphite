@@ -36,6 +36,8 @@ final class PDFTextBoxEditor: NSObject, UITextViewDelegate {
     /// The box as typed so far.
     private(set) var box: PDFTextBox
     let textView = PDFTextBoxEditingView(frame: .zero, textContainer: nil)
+    /// The page typed on, to tell when another device's version of it took its place.
+    private weak var typedPage: PDFPage?
     /// The zoom the text view's sizes are at.
     private var scale: CGFloat = 1
     /// The looks new text takes where the box has none yet.
@@ -49,6 +51,7 @@ final class PDFTextBoxEditor: NSObject, UITextViewDelegate {
         self.pdfView = pdfView
         self.box = box
         self.step = step
+        typedPage = step.page.page
         self.typingLooks = box.runs.last?.attributes ?? typingLooks
         self.boxDidChange = boxDidChange
         super.init()
@@ -58,7 +61,7 @@ final class PDFTextBoxEditor: NSObject, UITextViewDelegate {
     private func configureTextView() {
         textView.delegate = self
         textView.isScrollEnabled = false
-        textView.backgroundColor = box.style.fillColor.map { fill in UIColor(cgColor: PDFTextBoxLayout.cgColor(fill)) } ?? .clear
+        showFill()
         textView.textContainer.lineFragmentPadding = 0
         // The page is white paper in every appearance.
         textView.overrideUserInterfaceStyle = .light
@@ -88,6 +91,10 @@ final class PDFTextBoxEditor: NSObject, UITextViewDelegate {
         session.registerPendingInkRecordWriter(for: self) { [weak self] in self?.commit(typingContinues: true) }
     }
 
+    private func showFill() {
+        textView.backgroundColor = box.style.fillColor.map { fill in UIColor(cgColor: PDFTextBoxLayout.cgColor(fill)) } ?? .clear
+    }
+
     private func showText() {
         let selection = textView.selectedRange
         textView.attributedText = PDFTextBoxTextConversion.attributedText(of: box.runs, style: box.style, scale: scale)
@@ -110,6 +117,22 @@ final class PDFTextBoxEditor: NSObject, UITextViewDelegate {
         textView.bounds = CGRect(x: 0, y: 0, width: CGFloat(box.width) * scale, height: CGFloat(box.height) * scale)
         textView.layer.position = pdfView.convert(box.origin, from: page)
         textView.transform = CGAffineTransform(rotationAngle: CGFloat(box.rotationRadians) + CGFloat(quarterTurns) * .pi / 2)
+    }
+
+    /// Goes on typing on the page that took the typed page's place, when another device wrote on it (`PDFSession.takePagesChanged`):
+    /// what was typed from then on had nowhere to go, and was lost. False when the box or its page is gone.
+    func followReplacedPage() -> Bool {
+        guard let page = step.page.page, page.document === session.document else { return false }
+        guard page !== typedPage else { return true }
+        typedPage = page
+        guard let followed = session.textBoxOnReplacedPage(box, in: step) else { return false }
+        guard followed != box else { return true }
+        if followed.plainText != box.plainText { textView.undoManager?.removeAllActions() } // Its steps are of the former text.
+        box = followed
+        showFill()
+        showText()
+        place()
+        return true
     }
 
     // MARK: Typing
@@ -146,7 +169,7 @@ final class PDFTextBoxEditor: NSObject, UITextViewDelegate {
         let changedStyle = change.applied(to: box.style, textColor: currentLooks.color)
         if changedStyle != box.style {
             box.style = changedStyle
-            textView.backgroundColor = box.style.fillColor.map { fill in UIColor(cgColor: PDFTextBoxLayout.cgColor(fill)) } ?? .clear
+            showFill()
             showText()
         } else if selection.length > 0 {
             let selected = textView.attributedText.attributedSubstring(from: selection)
@@ -175,8 +198,9 @@ final class PDFTextBoxEditor: NSObject, UITextViewDelegate {
     /// SwiftUI's update of the pane (a tool chosen, Done), where the text view giving up first
     /// responder made UIKit hand it on without end and froze the app (HUNT-367); so the view
     /// is hidden now and gives up first responder, and leaves, on the main queue's next turn.
-    func end() {
-        commit()
+    /// - Parameter keepingText: False once the box or its page is gone.
+    func end(keepingText: Bool = true) {
+        if keepingText { commit() }
         session.unregisterPendingInkRecordWriter(for: self)
         textView.delegate = nil
         textView.isHidden = true

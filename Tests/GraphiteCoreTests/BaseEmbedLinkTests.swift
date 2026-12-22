@@ -19,6 +19,8 @@ final class BaseEmbedLinkTests: XCTestCase {
         XCTAssertEqual(BaseEmbedLink.text(basePath: base, viewName: "This course"), "![[Courses/Assignments.base#This course]]")
         XCTAssertEqual(BaseEmbedLink.text(basePath: base, viewName: " "), "![[Courses/Assignments.base]]")
         XCTAssertEqual(BaseEmbedLink.text(basePath: base, viewName: nil), "![[Courses/Assignments.base]]")
+        XCTAssertEqual(BaseEmbedLink.text(basePath: try VaultPath("C#/Assignments.base"), viewName: "This course"),
+                       "![Assignments](C%23/Assignments.base#This%20course)", "HUNT-877: `C#` ends a Wikilink's path.")
     }
 
     /// The query of an embedded base runs with the embedding note as `this` (`BaseDocumentModel.contextPath`), and every

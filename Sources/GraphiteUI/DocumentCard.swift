@@ -100,7 +100,7 @@ struct PhoneEmbedBlock: View {
         if case .pictureRow(_, let pictures) = block {
             PictureGridView(pictures: pictures.map { picture in .resolved(picture) })
         } else if case .documentCard(_, let path, let location) = block {
-            DocumentCard(path: path, location: location) { navigate(path.rawValue, true) }
+            DocumentCard(path: path, location: location) { navigate(WikiLinkResolver.markdownTarget(for: path), false) }
         }
     }
 }

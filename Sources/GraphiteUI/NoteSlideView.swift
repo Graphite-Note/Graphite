@@ -21,6 +21,8 @@ struct NoteSlideView: View {
     let content: PresentedSlideContent?
     let root: URL
     var canvasShape = SlideCanvasShape.widescreen
+    /// Which slide of the presentation `content` is: a slide as tall as the one before it is recorded too.
+    var slideIndex = 0
     /// The part of a slide taller than its canvas that is shown (`SlideParts`).
     var part = 0
     /// Told how the slide's blocks fit its canvas, once they are laid out and whenever that changes.
@@ -31,7 +33,7 @@ struct NoteSlideView: View {
         GeometryReader { geometry in
             let canvasSize = canvasShape.canvasSize(in: geometry.size)
             let scale = Self.scale(fitting: canvasSize, in: geometry.size)
-            NoteSlideCanvas(content: content, root: root, canvasSize: canvasSize, part: part, recordParts: recordParts)
+            NoteSlideCanvas(content: content, root: root, canvasSize: canvasSize, slideIndex: slideIndex, part: part, recordParts: recordParts)
                 .frame(width: canvasSize.width, height: canvasSize.height)
                 .scaleEffect(scale)
                 .frame(width: geometry.size.width, height: geometry.size.height)
@@ -78,6 +80,7 @@ struct NoteSlideCanvas: View {
     let content: PresentedSlideContent?
     let root: URL
     var canvasSize = NotePresentation.canvasSize
+    var slideIndex = 0
     /// The part of the blocks shown when they take more than one.
     var part = 0
     var recordParts: ((SlideParts) -> Void)?
@@ -129,9 +132,15 @@ struct NoteSlideCanvas: View {
                                   fadeHeight: Self.continuationFadeHeight)
         }
         .slideEnvironment(columnWidth: columnWidth)
-        .onChange(of: parts, initial: true) { _, newParts in
-            if contentHeight > 0 { recordParts?(newParts) }
+        .onChange(of: LaidOutSlide(slideIndex: slideIndex, parts: parts), initial: true) { _, laidOutSlide in
+            if contentHeight > 0 { recordParts?(laidOutSlide.parts) }
         }
+    }
+
+    /// What is recorded: how one slide fits, so the same fit of the next slide is news.
+    private struct LaidOutSlide: Equatable {
+        let slideIndex: Int
+        let parts: SlideParts
     }
 }
 

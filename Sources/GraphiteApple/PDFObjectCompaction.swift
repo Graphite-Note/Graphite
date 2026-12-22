@@ -212,8 +212,8 @@ private struct CompactionPlanner {
         let rawValue: Int
         /// A dictionary with a Graphite picture's bytes.
         static let picture = Candidacy(rawValue: 1 << 0)
-        /// A `/FreeText` with a Graphite text box's rich text, or a `/DA` written as a name.
-        static let freeText = Candidacy(rawValue: 1 << 1)
+        /// A `/FreeText` with a Graphite text box's rich text, or an annotation with text written as a name.
+        static let annotationText = Candidacy(rawValue: 1 << 1)
         /// A stream whose dictionary has no `/Length`.
         static let streamWithoutLength = Candidacy(rawValue: 1 << 2)
         /// Graphite ink with Apple's markup copy.
@@ -226,7 +226,7 @@ private struct CompactionPlanner {
         guard case .dictionary(let dictionary) = value else { return [] }
         var candidacy: Candidacy = []
         if PictureStorage.storedImage(in: dictionary) != nil { candidacy.insert(.picture) }
-        if TextBoxRichTextPromotion.needsRepair(dictionary) { candidacy.insert(.freeText) }
+        if TextBoxRichTextPromotion.needsRepair(dictionary) { candidacy.insert(.annotationText) }
         if isStream, dictionary.entries["Length"] == nil { candidacy.insert(.streamWithoutLength) }
         if !isStream, InkMarkupCopyRemoval.holdsMarkupCopy(dictionary) { candidacy.insert(.inkWithMarkupCopy) }
         if isStream, ColorProfileSharing.namesProfiles(dictionary) { candidacy.insert(.formWithProfiles) }
@@ -295,15 +295,15 @@ private struct CompactionPlanner {
         let objectLocations = { (number: Int) in objects[number].map { object in (generation: object.generation, range: object.range) } }
         let pictureImages = PictureImageReplacement.find(in: candidates(.picture), objects: objectLocations, bytes: bytes)
         let picturesWithoutMarkupCopy = PictureMarkupCopyRemoval.find(in: candidates(.picture), objects: objectLocations, bytes: bytes)
-        let textBoxes = TextBoxRichTextPromotion.find(in: candidates(.freeText), objects: objectLocations, bytes: bytes)
+        let textBoxes = TextBoxRichTextPromotion.find(in: candidates(.annotationText), objects: objectLocations, bytes: bytes)
         let repairedStreams = StreamLengthRepair.find(in: candidates(.streamWithoutLength), objects: objectLocations, bytes: bytes)
         let inkWithoutMarkupCopy = InkMarkupCopyRemoval.find(in: candidates(.inkWithMarkupCopy), objects: objectLocations, bytes: bytes)
         let profiles = ColorProfileSharing.find(in: candidates(.formWithProfiles), objects: objectLocations, bytes: bytes)
         if !pictureImages.isEmpty || !profiles.keptCopyByDuplicate.isEmpty {
-            // A picture image written as its JPEG no longer refers to its soft mask, nor a form to a profile's copy.
+            // A picture image written as its JPEG no longer refers to its soft mask, nor a rewritten form to a profile's
+            // copy; what is not rewritten, such as a page that names the same copy, still refers to it.
             reachable = Self.reachableNumbers(from: trailerReferences) { number in
-                let references = pictureImages[number]?.references ?? objects[number]?.references ?? []
-                return references.map { reference in profiles.keptCopyByDuplicate[reference] ?? reference }
+                pictureImages[number]?.references ?? profiles.references[number] ?? objects[number]?.references ?? []
             }
         }
         let removedNumbers = objects.keys.filter { number in !reachable.contains(number) }

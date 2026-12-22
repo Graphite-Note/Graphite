@@ -88,9 +88,9 @@ struct NotePDFPaletteCommands<Content: View>: View {
 extension View {
     /// Lets the window's menus make a PDF of a note (`NotePDFExportPresentation`).
     func notePDFExport(note: MarkdownSession?, openNote: @escaping @MainActor (VaultPath) -> MarkdownSession?, vault: ReadingVault?,
-                       preferences: GraphitePreferences, usesStrictLineBreaks: Bool, appearance: NotePDFAppearance) -> some View {
+                       preferences: GraphitePreferences, usesStrictLineBreaks: Bool, appearance: NotePDFAppearance, cover: WindowCover) -> some View {
         modifier(NotePDFExportPresentation(focusedNote: note, openNote: openNote, vault: vault, preferences: preferences,
-                                           usesStrictLineBreaks: usesStrictLineBreaks, appearance: appearance))
+                                           usesStrictLineBreaks: usesStrictLineBreaks, appearance: appearance, cover: cover))
     }
 }
 
@@ -107,6 +107,8 @@ struct NotePDFExportPresentation: ViewModifier {
     let preferences: GraphitePreferences
     let usesStrictLineBreaks: Bool
     let appearance: NotePDFAppearance
+    /// The window's own, by which the print panel finds the window.
+    let cover: WindowCover
     /// The export whose sheet is on screen; nil while none is.
     @State private var export: NotePDFExport?
     /// A finished PDF, and its title, that the print panel shows once the progress sheet has closed.
@@ -189,6 +191,6 @@ struct NotePDFExportPresentation: ViewModifier {
     private func printPending() {
         guard let (pdf, title) = pendingPrint else { return }
         pendingPrint = nil
-        NotePDFPrinting.showPrintPanel(for: pdf.data, title: title)
+        NotePDFPrinting.showPrintPanel(for: pdf.data, title: title, cover: cover)
     }
 }

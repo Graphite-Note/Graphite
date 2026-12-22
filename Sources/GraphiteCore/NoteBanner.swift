@@ -38,9 +38,17 @@ public struct NoteBanner: Hashable, Sendable {
     /// The middle of the picture shows when no position is written.
     public static let defaultVerticalFocus = 0.5
 
-    /// The `banner` text for a picture of the vault, as Pixel Banner writes it: a wikilink to the picture's path.
+    /// The `banner` text for a picture of the vault, as Pixel Banner writes it: a wikilink to the picture's path, or a
+    /// Markdown embed for one a wikilink would cut short (`Photo #3.png`, a folder named `C#`).
     public static func linkText(to vaultPath: String) -> String {
-        "[[\(vaultPath)]]"
+        let isCutShort = vaultPath.contains { character in character == "#" || character == "|" }
+        return isCutShort ? "![](\(VaultURI.encoded(vaultPath)))" : "[[\(vaultPath)]]"
+    }
+
+    /// The link that finds the picture a `vaultFile` source names. A target with a `#` was never a wikilink's, which ends
+    /// at one: it is a Markdown link's or a plain path, and is resolved as one.
+    public static func pictureLink(toTarget linkTarget: String) -> (target: String, isWiki: Bool) {
+        linkTarget.contains("#") ? (WikiLinkResolver.markdownTarget(forDecodedPath: linkTarget), false) : (linkTarget, true)
     }
 
     public init(source: Source, verticalFocus: Double = Self.defaultVerticalFocus) {

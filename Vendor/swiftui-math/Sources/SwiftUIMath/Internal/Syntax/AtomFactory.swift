@@ -965,16 +965,20 @@ extension Math {
           setCellsInDisplayStyle(table)
 
           return table
-        } else if env == "cases" {
-          // Graphite patch: any number of left-aligned columns, as in MathJax.
-          table.interRowAdditionalSpacing = 0
+        } else if env == "cases" || env == "dcases" || env == "rcases" || env == "drcases" {
+          // Graphite patch: any number of left-aligned columns, as in MathJax. The `d` sets the
+          // cells in display style, the `r` has the brace at the right.
+          let hasBraceAtTheRight = env.hasSuffix("rcases")
+          let isInDisplayStyle = env.hasPrefix("d")
+          // A third of a jot (0.3 em) keeps fractions in display style 0.2 em apart, as in MathJax.
+          table.interRowAdditionalSpacing = isInDisplayStyle ? 1 / 3 : 0
           table.interColumnSpacing = 18
 
           for column in 0..<table.numberOfColumns {
             table.setAlignment(.left, forColumn: column)
           }
 
-          let style = Style(level: .text)
+          let style = Style(level: isInDisplayStyle ? .display : .text)
           for i in 0..<table.cells.count {
             for j in 0..<table.cells[i].count {
               table.cells[i][j].insert(style, at: 0)
@@ -982,11 +986,11 @@ extension Math {
           }
 
           let inner = Inner()
-          inner.leftBoundary = boundary(forDelimiter: "{")
-          inner.rightBoundary = boundary(forDelimiter: ".")
+          inner.leftBoundary = boundary(forDelimiter: hasBraceAtTheRight ? "." : "{")
+          inner.rightBoundary = boundary(forDelimiter: hasBraceAtTheRight ? "}" : ".")
           let space = atom(forLatexSymbol: ",")!
 
-          inner.innerList = AtomList(atoms: [space, table])
+          inner.innerList = AtomList(atoms: hasBraceAtTheRight ? [table, space] : [space, table])
 
           return inner
         } else {

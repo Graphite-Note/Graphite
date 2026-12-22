@@ -183,6 +183,17 @@ final class UiReadingViewTests: XCTestCase {
         XCTAssertEqual(try links(in: LivePreviewText.prepared(source, colorsEnabled: false, paletteHexByName: [:])).map(\.text), expectedLabels, "In a drawn block")
     }
 
+    /// Two dollars in links, or two escaped ones, were read as the ends of a formula, which broke the links.
+    func testDollarsInLinksAndEscapedDollarsAreText() async throws {
+        let source = "[[US$]] and [[Plan|costs $5$ now]] and [a](https://example.com/$y), \\$HOME/bin:\\$PATH\n"
+        let build = try await build(source, note: "Note.md")
+        let markdown = markdownTexts(build.blocks).joined()
+        XCTAssertEqual(try links(in: markdown).map(\.text), ["US$", "costs $5$ now", "a"])
+        XCTAssertEqual(try links(in: markdown).last?.location.absoluteString, "https://example.com/$y")
+        let attributed = try ObsidianMarkdownParser(baseURL: vault, textSize: 17).attributedString(for: markdown)
+        XCTAssertTrue(String(attributed.characters).contains("$HOME/bin:$PATH"))
+    }
+
     /// The Markdown parser drops the styles inside a link's text.
     func testAMarkdownLinksTextKeepsItsStyles() async throws {
         let build = try await build("See [**Bold** and *it*, ~~old~~ `sort(*)` text](https://example.com/a_b_c) and `[a *b*](c)`\n", note: "Note.md")

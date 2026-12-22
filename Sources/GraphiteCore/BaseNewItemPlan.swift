@@ -273,8 +273,8 @@ private struct PlanBuilder {
         case .date(let date): return .date(date)
         case .file(let path): return .note(path, display: nil)
         case .link(let link):
-            guard !link.isExternal, let path = evaluator.resolveLink(link.target, from: link.source) else {
-                return .unresolvedLink(link.target, display: link.display)
+            guard !link.isExternal, let path = evaluator.resolveLink(link) else {
+                return .unresolvedLink(link.isWiki ? link.target : link.pathPart, display: link.display)
             }
             return .note(path, display: link.display)
         case .list(let elements): return .list(elements.map(newItemValue))

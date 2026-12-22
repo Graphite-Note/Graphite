@@ -56,6 +56,68 @@ final class CommunityPluginHostTypingTests: XCTestCase {
         XCTAssertFalse(session.hasExternalConflict)
     }
 
+    private static let backgroundStampingPluginSource = """
+    'use strict';
+    const { Plugin } = require('obsidian');
+    module.exports = class BackgroundStampingPlugin extends Plugin {
+        onload() {
+            window.stamp = async (status) => {
+                const file = this.app.vault.getAbstractFileByPath('Note.md');
+                await this.app.fileManager.processFrontMatter(file, (properties) => { properties.status = status; });
+            };
+        }
+    };
+    """
+
+    /// A plugin that writes the note by itself, as one keeping a "modified" property does after each save: its write came
+    /// under text not saved yet, or showed only half a second later, and typing meanwhile stopped the note's saving.
+    func testAPluginsOwnWriteTakesInTypedTextAndShowsBeforeTheNextKeystroke() async throws {
+        let workspace = try await testBed.workspaceWithRunningPlugins([("background-stamper", Self.backgroundStampingPluginSource)])
+        let host = workspace.communityPlugins
+        let notePath = try VaultPath("Note.md")
+        await workspace.open(notePath)
+        let session = try XCTUnwrap(workspace.openMarkdownSession(at: notePath))
+        session.text = "Note.\nTyped just now.\n"
+
+        _ = try await testBed.evaluate("await window.stamp('first'); return null;", in: host)
+
+        XCTAssertTrue(session.text.contains("status: first"), "The tab shows the write once the plugin has made it.")
+        XCTAssertTrue(session.text.contains("Typed just now."))
+        session.text += "Typed after it.\n"
+        try await session.save()
+        XCTAssertFalse(session.hasExternalConflict)
+        let file = try XCTUnwrap(workspace.folderAccess).root.appendingPathComponent("Note.md")
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), session.text)
+    }
+
+    private static let stampingAndTypingPluginSource = """
+    'use strict';
+    const { Plugin, MarkdownView } = require('obsidian');
+    module.exports = class StampingAndTypingPlugin extends Plugin {
+        onload() {
+            this.addCommand({ id: 'stamp-and-type', name: 'Stamp and type', callback: async () => {
+                const { editor, file } = this.app.workspace.getActiveViewOfType(MarkdownView);
+                await this.app.fileManager.processFrontMatter(file, (properties) => { properties.status = 'done'; });
+                editor.replaceRange('Added.\\n', { line: editor.lastLine(), ch: 0 });
+            } });
+        }
+    };
+    """
+
+    /// A command that writes the note's file and goes on in its editor: the editor had the text from before the write,
+    /// and its change was refused.
+    func testACommandGoesOnInTheEditorAfterItWroteTheNotesFile() async throws {
+        let workspace = try await testBed.workspaceWithRunningPlugins([("stamping-typist", Self.stampingAndTypingPluginSource)])
+        await workspace.open(try VaultPath("Note.md"))
+        let session = try XCTUnwrap(workspace.markdownSession)
+
+        try await testBed.runCommand("stamp-and-type", of: "stamping-typist", in: workspace)
+
+        try await waitUntil("the note has the property and the added line") { session.text.contains("Added.") }
+        XCTAssertEqual(session.text, "---\nstatus: done\n---\nNote.\nAdded.\n")
+        XCTAssertFalse(session.hasExternalConflict)
+    }
+
     /// Suggests the first line of the note followed by "!". The answer for the line "one" waits
     /// until the test releases it, and every question and answer is recorded in order.
     private static let suggestingPluginSource = """

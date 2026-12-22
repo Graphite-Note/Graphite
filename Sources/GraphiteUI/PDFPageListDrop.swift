@@ -14,6 +14,7 @@
 import SwiftUI
 import PDFKit
 import UniformTypeIdentifiers
+import GraphiteApple
 import GraphiteCore
 #if os(macOS)
 import AppKit
@@ -210,6 +211,7 @@ enum PDFPageListDropReader {
         let documents = try droppedPDFs.map { pdfData in
             guard let document = PDFDocument(data: pdfData) else { throw PDFPageListDropError.notAPDF }
             guard !document.isLocked else { throw PDFPageListDropError.passwordProtected }
+            PDFPageManager.prepareForWriting(document)
             return document
         }
         guard documents.count > 1, let combined = documents.first else { return droppedPDFs.first ?? Data() }
@@ -219,7 +221,9 @@ enum PDFPageListDropReader {
                 combined.insert(page, at: combined.pageCount)
             }
         }
-        guard let combinedData = combined.dataRepresentation() else { throw PDFPageListDropError.notCombined }
+        // Without it PDFKit leaves out what Graphite needs to edit the pages' ink, text boxes and pictures again.
+        PDFPageManager.preserveGraphiteKeysThroughPageTreeRewrite(in: combined)
+        guard let combinedData = PDFPageManager.writtenData(of: combined) else { throw PDFPageListDropError.notCombined }
         return combinedData
     }
 }

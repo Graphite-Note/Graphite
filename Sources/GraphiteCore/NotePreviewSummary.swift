@@ -50,8 +50,6 @@ public struct NotePreviewSummary: Equatable, Sendable {
         self.firstPictureTarget = firstPictureTarget
     }
 
-    private static let pictureExtensions: Set<String> = ["png", "jpg", "jpeg", "heic", "gif", "tiff", "webp"]
-
     /// The summary of a note's first bytes. `isWholeFile` is false when the text was cut at
     /// `maximumPrefixBytes`; a frontmatter block still open at the cut then hides everything.
     public static func summary(ofPrefix prefix: String, isWholeFile: Bool) -> NotePreviewSummary {
@@ -60,7 +58,8 @@ public struct NotePreviewSummary: Equatable, Sendable {
         if frontmatterLength == 0, !isWholeFile, prefix.hasPrefix("---\n") || prefix.hasPrefix("---\r\n") {
             return NotePreviewSummary(blocks: [], firstPictureTarget: nil)
         }
-        var sourceLines = text.substring(from: frontmatterLength).components(separatedBy: .newlines)
+        // A Windows line end is one, not two with an empty line between.
+        var sourceLines = text.substring(from: frontmatterLength).replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: .newlines)
         // A line cut at the end of the prefix is not shown half.
         if !isWholeFile, sourceLines.count > 1 { sourceLines.removeLast() }
         var reader = BlockReader()
@@ -91,7 +90,7 @@ public struct NotePreviewSummary: Equatable, Sendable {
             if trimmed == "$$" { isInMath.toggle(); return }
             if isInMath || trimmed.isEmpty || trimmed.hasPrefix("%%") { return }
             if let target = NotePreviewSummary.embedTarget(of: trimmed) {
-                let isPicture = NotePreviewSummary.pictureExtensions.contains((target as NSString).pathExtension.lowercased())
+                let isPicture = DocumentKind.imageFileExtensions.contains((target as NSString).pathExtension.lowercased())
                 if isPicture, firstPictureTarget == nil {
                     firstPictureTarget = target
                     blocks.append(.picture)

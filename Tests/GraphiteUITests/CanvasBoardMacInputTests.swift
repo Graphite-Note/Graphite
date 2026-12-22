@@ -7,7 +7,7 @@
  *              the keyboard coming back to the board when a field on it closes.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 22/12/2026
  */
 import XCTest
@@ -188,18 +188,66 @@ final class CanvasBoardMacKeysTests: XCTestCase {
         let (session, keyView) = try await board()
         let start = session.viewport
         let overEmptyBoard = session.viewport.viewPoint(forBoardPoint: CGPoint(x: 250, y: 300))
-        XCTAssertTrue(keyView.scroll(at: overEmptyBoard, deltaX: 0, deltaY: -40, hasPreciseDeltas: true, zooms: false))
+        XCTAssertTrue(keyView.takeScroll(try scrollEvent(atViewPoint: overEmptyBoard, in: keyView)))
         XCTAssertEqual(session.viewport.viewPoint(forBoardPoint: .zero).y, start.viewPoint(forBoardPoint: .zero).y - 40, accuracy: 0.5,
                        "The board follows the fingers up.")
 
         let overCard = session.viewport.viewPoint(forBoardPoint: CGPoint(x: 100, y: 50))
-        XCTAssertFalse(keyView.scroll(at: overCard, deltaX: 0, deltaY: -40, hasPreciseDeltas: true, zooms: false), "A card read scrolls its note.")
+        XCTAssertFalse(keyView.takeScroll(try scrollEvent(atViewPoint: overCard, in: keyView)), "A card read scrolls its note.")
         session.isWriting = true
-        XCTAssertTrue(keyView.scroll(at: overCard, deltaX: 0, deltaY: -40, hasPreciseDeltas: true, zooms: false), "Arranged, the board scrolls.")
+        XCTAssertTrue(keyView.takeScroll(try scrollEvent(atViewPoint: overCard, in: keyView)), "Arranged, the board scrolls.")
 
         let scale = session.viewport.scale
-        XCTAssertTrue(keyView.scroll(at: overEmptyBoard, deltaX: 0, deltaY: 30, hasPreciseDeltas: true, zooms: true))
+        XCTAssertTrue(keyView.takeScroll(try scrollEvent(atViewPoint: overEmptyBoard, in: keyView, deltaY: 30, modifierFlags: .command)))
         XCTAssertGreaterThan(session.viewport.scale, scale, "⌘-scrolling up zooms in.")
+    }
+
+    /// The momentum of a scroll went to the card or list under the pointer by then, and moved a board that was being zoomed
+    /// once ⌘ was let go (HUNT-767).
+    func testAScrollAndItsMomentumBelongToWhatTheScrollBeganOver() async throws {
+        let (session, keyView) = try await board()
+        func boardPoint(_ x: CGFloat, _ y: CGFloat) -> CGPoint { session.viewport.viewPoint(forBoardPoint: CGPoint(x: x, y: y)) }
+        func takes(at point: CGPoint, deltaY: CGFloat = -10, phase: NSEvent.Phase = [], momentumPhase: NSEvent.Phase = [],
+                   modifierFlags: NSEvent.ModifierFlags = []) throws -> Bool {
+            keyView.takeScroll(try scrollEvent(atViewPoint: point, in: keyView, deltaY: deltaY, phase: phase, momentumPhase: momentumPhase,
+                                               modifierFlags: modifierFlags))
+        }
+
+        XCTAssertTrue(try takes(at: boardPoint(250, 300), phase: .began))
+        XCTAssertTrue(try takes(at: boardPoint(100, 50), phase: .changed), "A card moved under the pointer.")
+        XCTAssertTrue(try takes(at: boardPoint(100, 50), momentumPhase: .changed), "The board goes on over a card.")
+        XCTAssertTrue(try takes(at: CGPoint(x: -50, y: 300), momentumPhase: .changed), "And with the pointer beside the board.")
+
+        XCTAssertFalse(try takes(at: boardPoint(100, 50), phase: .began), "The card's own scroll")
+        let viewportOfCardsScroll = session.viewport
+        XCTAssertFalse(try takes(at: boardPoint(250, 300), momentumPhase: .changed), "stays the card's beside it.")
+        XCTAssertEqual(session.viewport, viewportOfCardsScroll)
+
+        let zoomedPoint = boardPoint(250, 300)
+        XCTAssertTrue(try takes(at: zoomedPoint, deltaY: 20, phase: .began, modifierFlags: .command))
+        let zoomed = session.viewport
+        XCTAssertTrue(try takes(at: CGPoint(x: 5, y: 5), deltaY: 20, momentumPhase: .changed))
+        XCTAssertGreaterThan(session.viewport.scale, zoomed.scale, "⌘ let go: the zoom goes on as a zoom,")
+        let boardPointZoomedAround = zoomed.boardPoint(forViewPoint: zoomedPoint)
+        XCTAssertEqual(session.viewport.viewPoint(forBoardPoint: boardPointZoomedAround).x, zoomedPoint.x, accuracy: 0.01, "around the same place.")
+
+        XCTAssertTrue(try takes(at: boardPoint(250, 300), deltaY: -10, phase: .began))
+        let scaleOfPannedBoard = session.viewport.scale
+        XCTAssertTrue(try takes(at: boardPoint(250, 300), deltaY: -10, momentumPhase: .changed, modifierFlags: .command))
+        XCTAssertEqual(session.viewport.scale, scaleOfPannedBoard, "⌘ pressed while the board coasts does not zoom it.")
+    }
+
+    /// A scroll begun in another window ends the board's own, whose momentum it is not.
+    func testAScrollBegunInAnotherWindowIsNotTheBoards() async throws {
+        let (session, keyView) = try await board()
+        let window = try XCTUnwrap(keyView.window)
+        let otherWindow = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        otherWindow.isReleasedWhenClosed = false
+        defer { otherWindow.close() }
+        let overEmptyBoard = keyView.convert(session.viewport.viewPoint(forBoardPoint: CGPoint(x: 250, y: 300)), to: nil)
+        XCTAssertTrue(keyView.takeScroll(WindowScrollEvent(windowPoint: overEmptyBoard, scrolledWindow: window)))
+        XCTAssertFalse(keyView.takeScroll(WindowScrollEvent(windowPoint: overEmptyBoard, scrolledWindow: otherWindow)))
+        XCTAssertFalse(keyView.takeScroll(WindowScrollEvent(windowPoint: overEmptyBoard, scrolledWindow: window, momentumPhase: .changed)))
     }
 
     /// Reading a board, a scroll over a picture or a web link did nothing: the board left it to a card that has nothing to scroll (HUNT-473).
@@ -237,25 +285,42 @@ final class CanvasBoardMacKeysTests: XCTestCase {
     private func scrollEvent(atWindowPoint point: CGPoint, in window: NSWindow) -> NSEvent {
         WindowScrollEvent(windowPoint: point, scrolledWindow: window)
     }
+
+    private func scrollEvent(atViewPoint point: CGPoint, in view: NSView, deltaY: CGFloat = -40, phase: NSEvent.Phase = [],
+                             momentumPhase: NSEvent.Phase = [], modifierFlags: NSEvent.ModifierFlags = []) throws -> NSEvent {
+        WindowScrollEvent(windowPoint: view.convert(point, to: nil), scrolledWindow: try XCTUnwrap(view.window), deltaY: deltaY, phase: phase,
+                          momentumPhase: momentumPhase, modifierFlags: modifierFlags)
+    }
 }
 
 /// A trackpad scroll that says which window it is in: one made from a Core Graphics event has none.
 private final class WindowScrollEvent: NSEvent {
     private var windowPoint = CGPoint.zero
     private weak var scrolledWindow: NSWindow?
+    private var verticalDelta: CGFloat = 0
+    private var fingersPhase: NSEvent.Phase = []
+    private var phaseOfMomentum: NSEvent.Phase = []
+    private var heldModifiers: NSEvent.ModifierFlags = []
 
-    convenience init(windowPoint: CGPoint, scrolledWindow: NSWindow) {
+    convenience init(windowPoint: CGPoint, scrolledWindow: NSWindow, deltaY: CGFloat = -40, phase: NSEvent.Phase = [],
+                     momentumPhase: NSEvent.Phase = [], modifierFlags: NSEvent.ModifierFlags = []) {
         self.init()
         self.windowPoint = windowPoint
         self.scrolledWindow = scrolledWindow
+        verticalDelta = deltaY
+        fingersPhase = phase
+        phaseOfMomentum = momentumPhase
+        heldModifiers = modifierFlags
     }
 
     override var type: NSEvent.EventType { .scrollWheel }
     override var window: NSWindow? { scrolledWindow }
     override var locationInWindow: NSPoint { windowPoint }
     override var scrollingDeltaX: CGFloat { 0 }
-    override var scrollingDeltaY: CGFloat { -40 }
+    override var scrollingDeltaY: CGFloat { verticalDelta }
+    override var phase: NSEvent.Phase { fingersPhase }
+    override var momentumPhase: NSEvent.Phase { phaseOfMomentum }
     override var hasPreciseScrollingDeltas: Bool { true }
-    override var modifierFlags: NSEvent.ModifierFlags { [] }
+    override var modifierFlags: NSEvent.ModifierFlags { heldModifiers }
 }
 #endif

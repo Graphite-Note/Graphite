@@ -22,7 +22,16 @@
         return created;
     }
 
+    // A color a theme fades would be read as it was before the change between light and dark. Of `!important` rules,
+    // the one in the first cascade layer applies, whatever selector the theme uses.
+    function stopTransitions() {
+        const style = document.createElement('style');
+        style.textContent = '@layer graphite-probe { *, *::before, *::after { transition: none !important; } }';
+        document.head.prepend(style);
+    }
+
     function buildProbes() {
+        stopTransitions();
         const view = element('div', 'markdown-preview-view markdown-rendered', null);
         view.id = 'graphite-probes';
         const sizer = element('div', 'markdown-preview-sizer markdown-preview-section', view);
@@ -179,7 +188,24 @@
         values['inlineTitle.fontSize'] = title.fontSize;
         values['inlineTitle.fontWeight'] = title.fontWeight;
         values['inlineTitle.fontFamily'] = title.fontFamily;
+        convertColorsToSRGB(values);
         return values;
+    }
+
+    // WebKit reports a color in the space it was written or mixed in (`oklch(…)`, `lab(…)`, `color(display-p3 …)`);
+    // Graphite reads sRGB, which a mix of the color with itself gives.
+    function convertColorsToSRGB(values) {
+        let converter = document.getElementById('probe-color-converter');
+        if (!converter) {
+            converter = element('span', null, document.getElementById('graphite-probes'));
+            converter.id = 'probe-color-converter';
+        }
+        for (const [name, value] of Object.entries(values)) {
+            if (!/^(?:oklch|oklab|lch|lab|color)\(/.test(value) || value.startsWith('color(srgb ')) continue;
+            converter.style.setProperty('color', 'color-mix(in srgb, ' + value + ', ' + value + ')', 'important');
+            values[name] = globalScope.getComputedStyle(converter).color;
+        }
+        converter.style.removeProperty('color');
     }
 
     function setMode(isDark, extraClasses, bodyStyle, accentStyle, isThemed) {

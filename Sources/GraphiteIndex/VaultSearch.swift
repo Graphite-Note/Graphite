@@ -288,8 +288,9 @@ extension VaultIndex {
             let path = try VaultPath(pathText)
             // A note that was not read (a cloud placeholder or an oversized note) has no
             // known text, like an attachment: its empty indexed body is not its content.
-            let isContentIndexed: Bool = row["contentIndexed"]
-            let content = DocumentKind(path: path) == .markdown && isContentIndexed ? bodies[rowIdentifier] ?? "" : nil
+            let isContentIndexed = row["contentIndexed"] as Int == IndexedContentState.indexed.rawValue
+            // A PDF's text is that of its text boxes and notes; a canvas is read for its links only.
+            let content = isContentIndexed && DocumentKind(path: path) != .canvas ? bodies[rowIdentifier] ?? "" : nil
             files[rowIdentifier] = SearchableFile(path: path, content: content, tags: tagsByPath[pathText] ?? [], properties: propertiesByPath[pathText] ?? [])
         }
         return files
@@ -373,7 +374,8 @@ enum SearchSQLCompiler {
             case .contentPart:
                 // `^` and `$` stand at the ends of the line there, where the whole content has
                 // no end, so a pattern cannot narrow the notes: the matcher tries it on each part.
-                return SearchSQLCondition(sql: "files.contentIndexed = 1", arguments: [], isExact: false)
+                // Reading them so takes 1.4 times what the pattern over each whole note takes.
+                return SearchSQLCondition(sql: "files.contentIndexed = 1 AND files.basename NOT LIKE '%.canvas'", arguments: [], isExact: false)
             case .note:
                 return SearchSQLCondition(sql: "\(function)(?, files.basename) OR \(function)(?, files.path) OR (\(contentCondition))",
                                           arguments: [pattern, pattern, pattern], isExact: true)
@@ -809,8 +811,24 @@ extension VaultIndex {
     /// Notes with a property named `key`, ignoring capitals.
     public func paths(withPropertyKey key: String) throws -> [VaultPath] {
         try readThroughTheWriter { database in
-            try String.fetchAll(database, sql: "SELECT DISTINCT path FROM properties WHERE key = ? COLLATE NOCASE ORDER BY path", arguments: [key])
+            try Self.paths(withPropertyKeysSpelled: Self.spellings(ofPropertyKey: key, in: database), in: database)
                 .compactMap { rawPath in try? VaultPath(rawPath) }
         }
+    }
+
+    nonisolated static func paths(withPropertyKeysSpelled spellings: [String], in database: Database) throws -> [String] {
+        let placeholders = spellings.map { _ in "?" }.joined(separator: ", ")
+        return try String.fetchAll(database, sql: "SELECT DISTINCT path FROM properties WHERE key COLLATE NOCASE IN (\(placeholders)) ORDER BY path",
+                                   arguments: StatementArguments(spellings))
+    }
+
+    /// `key` in each way the vault writes it. SQLite ignores the capitals of ASCII letters by itself, so only a name with
+    /// other letters, such as `Étude`, is looked for among the names in use.
+    nonisolated static func spellings(ofPropertyKey key: String, in database: Database) throws -> [String] {
+        guard !key.unicodeScalars.allSatisfy(\.isASCII) else { return [key] }
+        let foldedKey = key.lowercased()
+        let names = try String.fetchAll(database, sql: "SELECT key FROM properties GROUP BY key COLLATE NOCASE")
+        // `é` in one character or in two is equal in Swift, not in SQLite: such a name is kept beside `key`.
+        return [key] + names.filter { name in name.lowercased() == foldedKey }
     }
 }

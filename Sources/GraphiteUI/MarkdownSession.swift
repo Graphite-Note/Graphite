@@ -5,8 +5,8 @@
  * Description: An open note: its text, saving, conflicts, drafts of what cannot be saved, and queued insertions.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.32
- * Date: 11/12/2026
+ * Version: 0.33
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -327,7 +327,20 @@ final class MarkdownSession {
         }
     }
 
-    func checkExternalChange() async {
+    /// A plugin of this window wrote the note's file, usually from the text shown a moment ago: characters typed since
+    /// stay with its change instead of ending in a question about two versions, unless both changed the same place.
+    func takeInPluginWrite() async {
+        let hadExternalConflict = hasExternalConflict
+        // A save started just before or meanwhile ends first: the check leaves the note alone while one runs.
+        for _ in 0..<3 {
+            try? await waitForSavesInFlight() // One the plugin's write came before is refused, and made again by the check.
+            await checkExternalChange(keepsTypedText: !hadExternalConflict)
+            guard isSaving else { break }
+        }
+        showTextFromElsewhere?()
+    }
+
+    func checkExternalChange(keepsTypedText: Bool = false) async {
         guard !isSaving, !hasLostFileToMove else { return }
         let revisionBeforeRead = revision
         do {
@@ -344,6 +357,11 @@ final class MarkdownSession {
                 return
             }
             if hasUnsavedChanges {
+                let wasSaveRefused = hasExternalConflict
+                if keepsTypedText, takeInChange(of: snapshot) {
+                    if wasSaveRefused { try? await save() } // A failure shows in the banner, and the draft keeps the text.
+                    return
+                }
                 showConflict()
                 await keepUnsavedTextInDraft()
             } else { try adopt(snapshot) }
@@ -429,6 +447,19 @@ final class MarkdownSession {
         shareSavedState()
     }
 
+    /// Makes the file's change in the text with the typing not saved yet, which is saved over that version.
+    /// - Returns: False when both changed the same place, or the file cannot be read as text; nothing changed then.
+    private func takeInChange(of snapshot: FileSnapshot) -> Bool {
+        bringWaitingTextIntoNote()
+        guard let decoded = NoteTextEncoding.decode(snapshot.data),
+              let textWithBothChanges = TextDifference.merging(edit: text, with: decoded.text, bothMadeFrom: savedText) else { return false }
+        if decoded.text != savedText { willReplaceSavedText?(savedText, .byOtherVersion) }
+        text = textWithBothChanges; savedText = decoded.text; hasByteOrderMark = decoded.hasByteOrderMark; revision = snapshot.revision
+        hasExternalConflict = false; errorMessage = nil
+        shareSavedState()
+        return true
+    }
+
     /// Writes the edits to a new note beside this one and ends the conflict: this note
     /// shows the other app's version again, or, when the other app deleted or moved it,
     /// lets the edits go from here, since they are now in the copy. Either way nothing
@@ -490,6 +521,9 @@ final class MarkdownSession {
     /// A shown editor applies its waiting insertions through native undo before a save
     /// captures the text. Without an editor, the same work is applied to the model.
     @ObservationIgnored var applyPendingInsertionsBeforeSaving: (() -> Void)?
+    /// The shown editor takes the session's text at once, not with its next update: a plugin's next change, or the
+    /// next keystroke, is made in that text.
+    @ObservationIgnored var showTextFromElsewhere: (() -> Void)?
 
     /// What the note's rendered blocks' views hold for it: the table cells' drafts a save writes
     /// first, and the table cell whose commands the palette and the Edit menu offer.
@@ -499,6 +533,12 @@ final class MarkdownSession {
     func bringWaitingTextIntoNote() {
         for commit in blockViews.draftCommits.values { commit() }
         flushPendingInsertions()
+    }
+
+    /// Takes in what is being typed outside the note's own text too: the fields of its properties, which only a tab's save writes.
+    func takeInEverythingTyped() {
+        blockViews.commitOpenFields()
+        bringWaitingTextIntoNote()
     }
 
     func flushPendingInsertions() {

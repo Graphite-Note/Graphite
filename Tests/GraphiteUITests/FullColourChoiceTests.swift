@@ -112,6 +112,17 @@ final class FullColourChoiceTests: XCTestCase {
         XCTAssertEqual(PDFMarkupRowColors.choices(storedPalette: kept).last?.color.hex, "#1a7f6b", "The row lists it.")
     }
 
+    /// Settings › Colors lets two favourites have one name, and one be called black. The row told its swatches apart by name,
+    /// so the second showed the first one's colour, and drew in it.
+    func testFavoriteColoursOfOneNameAreEachOfferedForPDFMarkup() throws {
+        let palette = [PaletteColor(name: "black", hex: "#333333"), PaletteColor(name: "red", hex: "#e93147"), PaletteColor(name: "Red", hex: "#aa0000"),
+                       PaletteColor(name: "red", hex: "#e93147"), PaletteColor(name: "", hex: "#1a7f6b")]
+        let choices = PDFMarkupRowColors.choices(storedPalette: try JSONEncoder().encode(palette))
+        XCTAssertEqual(choices.map(\.color.hex), ["#000000", "#333333", "#e93147", "#aa0000", "#1a7f6b"])
+        XCTAssertEqual(choices.map(\.name), ["Black", "Black (#333333)", "Red", "Red (#AA0000)", "Teal"])
+        XCTAssertEqual(Set(PDFMarkupTextFormatMenus.colors(storedPalette: try JSONEncoder().encode(palette), current: .black).map(\.id)).count, 5)
+    }
+
     // MARK: Notebook
 
     func testANotebooksCoverRowShowsAPickedColourAfterTheOfferedOnes() throws {

@@ -80,6 +80,23 @@ final class NoteShareArchiveTests: XCTestCase {
         XCTAssertEqual(Set(try unpacked(archive).keys), ["Trip/Trip.md", "Trip/kept.png"])
     }
 
+    func testADeviceWithoutRoomLeftFailsTheWholeInsteadOfNamingAFileAsMissing() throws {
+        let files = try ["Trip.md", "gone.png", "large.mov", "small.png"].map { file in try VaultPath(file) }
+        // The two ways a full disk is reported: by Foundation's copy, and by the folders Graphite makes for the copies.
+        for failure in [CocoaError(.fileWriteOutOfSpace), POSIXError(.ENOSPC)] as [any Error] {
+            var copiedFiles: [String] = []
+            XCTAssertThrowsError(try NoteShareArchive.copyEach(of: files, reportProgress: { _ in }, copy: { file in
+                if file.rawValue == "gone.png" { throw CocoaError(.fileReadNoSuchFile) }
+                if file.rawValue == "large.mov" { throw failure }
+                copiedFiles.append(file.rawValue)
+            })) { error in
+                XCTAssertTrue(NoteShareArchive.isOutOfSpace(error), "\(error)")
+            }
+            XCTAssertEqual(copiedFiles, ["Trip.md"], "nothing more is copied")
+        }
+        XCTAssertFalse(NoteShareArchive.isOutOfSpace(CocoaError(.fileReadNoSuchFile)))
+    }
+
     func testAFileOutsideTheVaultBehindALinkIsLeftOut() throws {
         let outside = try TemporaryVault.make(prefix: "NoteShareOutside", for: self)
         try outside.writeFile("secret.txt", text: "secret")

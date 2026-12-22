@@ -321,6 +321,22 @@ final class UiBasesCalendarTests: XCTestCase {
         XCTAssertNil(defaults.string(forKey: CalendarCopyController.calendarIdentifierKey))
     }
 
+    /// A copy that was running when its vault closed said afterwards, on the next vault's page, that it had failed.
+    func testACopyEndingAfterItsVaultWasLeftReportsNothing() async throws {
+        _ = try await calendarModel()
+        let calendarStore = SlowlyRefusingCalendarStore()
+        let defaults = try IsolatedDeviceState.make(prefix: "UiBasesCalendarTests", for: self).preferences
+        let controller = CalendarCopyController(clock: ManualClock(), store: calendarStore, defaults: defaults)
+        controller.copyNow(try copySource())
+        try await waitUntil("the calendar is asked for") { await calendarStore.isAsked }
+
+        controller.leaveVault()
+        await calendarStore.answer()
+        for _ in 0..<20 { await moment() }
+
+        XCTAssertEqual(controller.status, .idle)
+    }
+
     // MARK: Calendar Copy in the workspace
 
     func testTurningCalendarCopyOnCopiesTheVaultsChosenBaseAfterAskingOnceAndTurningItOffStops() async throws {
@@ -373,4 +389,28 @@ private extension CalendarCopyController.Status {
         case .idle, .copying: nil
         }
     }
+}
+
+/// A calendar whose access is refused, but only once the test lets it answer.
+private actor SlowlyRefusingCalendarStore: CalendarCopyStore {
+    private var waitingAnswer: CheckedContinuation<Void, Never>?
+    var isAsked: Bool { waitingAnswer != nil }
+
+    func answer() {
+        waitingAnswer?.resume()
+        waitingAnswer = nil
+    }
+
+    func access() async -> CalendarAccess {
+        await withCheckedContinuation { continuation in waitingAnswer = continuation }
+        return .refused
+    }
+
+    func requestAccess() -> CalendarAccess { .refused }
+    func calendar(knownIdentifier: String?, title: String) throws -> String { throw CalendarCopyStoreError.accessRefused }
+    func events(inCalendar calendarIdentifier: String, during window: DateInterval) -> [CalendarEventCopy] { [] }
+    func apply(_ plan: CalendarCopyPlan, inCalendar calendarIdentifier: String) -> CalendarCopyReport { CalendarCopyReport() }
+    func copy(_ events: [CopiedEvent], ownedLinkPrefix: String, inCalendar calendarIdentifier: String,
+              during window: DateInterval) -> CalendarCopyReport { CalendarCopyReport() }
+    func removeCalendarIfEmpty(_ calendarIdentifier: String) -> Bool { false }
 }

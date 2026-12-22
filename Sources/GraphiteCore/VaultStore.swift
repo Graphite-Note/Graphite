@@ -104,6 +104,19 @@ public enum SeparateCopyRefusal: LocalizedError, Equatable {
     }
 }
 
+/// Why a vault's folder cannot be opened or added to.
+public enum VaultFolderProblem: LocalizedError, Equatable {
+    case isInTheTrash(folderName: String)
+    case isGone
+
+    public var errorDescription: String? {
+        switch self {
+        case .isInTheTrash(let folderName): "The folder “\(folderName)” is in the Trash. Put it back, then open it again."
+        case .isGone: "The vault's folder is no longer where it was, so nothing can be added to it."
+        }
+    }
+}
+
 public actor VaultStore {
     public nonisolated let root: URL
     public nonisolated let writer: AtomicFileWriter
@@ -188,10 +201,24 @@ public actor VaultStore {
         return FileManager.default.fileExists(atPath: try path.url(in: root).path, isDirectory: &isDirectory) && !isDirectory.boolValue
     }
 
+    /// Makes a folder and the missing ones above it, but never the vault's own: a vault moved, renamed or thrown away
+    /// came back empty at its old place, where its saved location then found it instead of the real one.
     public func createDirectory(_ path: VaultPath) throws {
         let url = try path.url(in: root)
         guard !FileManager.default.fileExists(atPath: url.path) else { return }
+        guard FileManager.default.fileExists(atPath: root.path) else { throw VaultFolderProblem.isGone }
         try writer.createDirectory(at: url)
+    }
+
+    /// Removes those of `folders` that hold nothing, the deepest first, so that folders holding only empty ones go too.
+    public func removeEmptyFolders(_ folders: Set<VaultPath>) {
+        let deepestFirst = folders.subtracting([.root]).sorted { leftFolder, rightFolder in
+            leftFolder.rawValue.split(separator: "/").count > rightFolder.rawValue.split(separator: "/").count
+        }
+        for folder in deepestFirst {
+            // `rmdir` refuses a folder that holds anything, also what came in this moment.
+            try? coordinateDeletion(at: folder.url(in: root)) { location in _ = rmdir(location.path) } // One that stays is only clutter.
+        }
     }
 
     // MARK: File management
@@ -221,18 +248,26 @@ public actor VaultStore {
         let sourceLocation = try path.url(in: root)
         let destinationLocation = try destination.url(in: root)
         guard FileManager.default.fileExists(atPath: sourceLocation.path) else { throw GraphiteError.unavailable("“\(path.name)” is no longer in the vault.") }
-        // The path check above compares names exactly. On a case-insensitive volume `a/B`
-        // is inside `A` too, so the destination's existing folders are compared by identity.
-        var destinationAncestor = destination.parent
-        while destinationAncestor != .root {
-            if Self.isSameItem(sourceLocation, try destinationAncestor.url(in: root)) { throw GraphiteError.unavailable("A folder cannot be moved into itself.") }
-            destinationAncestor = destinationAncestor.parent
-        }
+        if try holds(destination, in: path) { throw GraphiteError.unavailable("A folder cannot be moved into itself.") }
         if FileManager.default.fileExists(atPath: destinationLocation.path), !Self.isSameItem(sourceLocation, destinationLocation) {
             throw GraphiteError.unavailable("“\(destination.rawValue)” already exists.")
         }
         try createDirectory(destination.parent)
         return (sourceLocation, destinationLocation)
+    }
+
+    /// Whether `destination` lies in the folder `path`, whatever capitals the two are written with and whatever links lead
+    /// there: on a case-insensitive volume `a/B` is inside `A` too, and a link beside a folder can lead to one deep inside
+    /// it, so the folders the destination really lies in are compared by identity.
+    nonisolated func holds(_ destination: VaultPath, in path: VaultPath) throws -> Bool {
+        if destination != path, destination.isInside(path) { return true }
+        let location = try path.url(in: root), vaultLocation = try VaultPath.root.url(in: root)
+        var destinationAncestor = try destination.parent.url(in: root)
+        while !Self.isSameItem(location, destinationAncestor) {
+            guard destinationAncestor.pathComponents.count > vaultLocation.pathComponents.count else { return false }
+            destinationAncestor = destinationAncestor.deletingLastPathComponent()
+        }
+        return true
     }
 
     private static func coordinateMove(from sourceLocation: URL, to destinationLocation: URL, writer: AtomicFileWriter) throws {

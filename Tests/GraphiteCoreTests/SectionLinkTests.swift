@@ -77,6 +77,27 @@ final class SectionLinkTests: XCTestCase {
         XCTAssertNil(SectionLink.address("https://example.com", following: moves))
     }
 
+    /// HUNT-904: The address of `C#/Topic` read as the heading `/Topic#Pointers` of a note `C`.
+    func testTheAddressOfANoteInAFolderWithANumberSignReadsBack() throws {
+        for link in [SectionLink(note: "C#/Topic", subpath: "Pointers"), SectionLink(note: "C#/Topic", subpath: nil),
+                     SectionLink(note: "C# notes", subpath: "^block"), SectionLink(note: "C#/50% done", subpath: "Part #2")] {
+            let url = try XCTUnwrap(link.openingURL(inVaultNamed: "Study"))
+            XCTAssertEqual(SectionLink(openingURL: url), link)
+            XCTAssertEqual(VaultURI(url: url)?.action, .open(file: link.linkText, path: nil), "Obsidian and earlier versions read the address as before.")
+            let links = try MarkdownSemantics.parse(link.writtenLink).links
+            XCTAssertEqual(links.map(LinkRewriter.writtenPath), [link.note], "The index records the note, not C: \(link.writtenLink)")
+            XCTAssertEqual(link.target.isWiki, false)
+        }
+        XCTAssertEqual(SectionLink(note: "C#/Topic", subpath: "Pointers").target.text, "C%23/Topic#Pointers")
+        XCTAssertEqual(SectionLink(note: "Topic", subpath: "Pointers").writtenLink, "[[Topic#Pointers]]")
+
+        let addressWrittenBefore = try XCTUnwrap(URL(string: "obsidian://open?vault=Study&file=C%23%2FTopic%23Pointers"))
+        XCTAssertEqual(SectionLink(openingURL: addressWrittenBefore), SectionLink(note: "C", subpath: "/Topic#Pointers"), "Read as before.")
+        let moves = [try VaultPath("C#/Topic.md"): try VaultPath("Languages/Topic.md")]
+        let address = try XCTUnwrap(SectionLink(note: "C#/Topic", subpath: "Pointers").openingURL(inVaultNamed: "Study")).absoluteString
+        XCTAssertEqual(SectionLink.address(address, following: moves), "obsidian://open?vault=Study&file=Languages%2FTopic%23Pointers")
+    }
+
     func testTheAddressIsObsidiansAndReadsBack() throws {
         let link = SectionLink(note: "Physics/Lecture 1", subpath: "Second law & more")
         let url = try XCTUnwrap(link.openingURL(inVaultNamed: "Study Vault"))

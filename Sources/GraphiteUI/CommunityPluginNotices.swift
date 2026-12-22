@@ -5,11 +5,20 @@
  * Description: The notices community plugins show, Graphite's own about them, and taps on them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
+
+/// A plugin's `Notice`, shown by Graphite.
+struct CommunityPluginNotice: Identifiable, Equatable {
+    let id: String
+    var message: String
+    let pluginName: String?
+    /// The titles of the links and buttons the plugin put in its notice, shown as buttons.
+    var actions: [String] = []
+}
 
 /// Plugins' notices (Obsidian's `Notice`) and Graphite's own about plugins, over the workspace.
 extension CommunityPluginHost {

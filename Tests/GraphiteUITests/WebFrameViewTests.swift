@@ -133,6 +133,29 @@ final class WebFrameViewTests: XCTestCase {
         XCTAssertNil(webView.navigationDelegate)
     }
 
+    /// An address that is a file to download never becomes a page: the frame stayed on its loading sign without a way to
+    /// the browser (HUNT-939). A download begun from a page that is shown leaves the page.
+    func testAFrameOfADownloadSaysItIsNoPageAndADownloadFromAPageKeepsThePage() async throws {
+        let server = try await LoopbackWebServer(pages: ["/slides.zip": "PK", "/links": "<html><body><a id=\"file\" href=\"/slides.zip\">Slides</a></body></html>"],
+                                                 downloadPaths: ["/slides.zip"])
+        self.server = server
+        let controller = WebFramePageController()
+        let webView = WebFrameWebViews.make()
+        let window = host(WebViewHost(webView: webView))
+        _ = window
+        controller.attach(webView, address: server.address("/slides.zip"))
+        try await waitUntil("the frame says that the address is no page") { controller.loadState == .failed(WebFrameWebViews.notAPage) }
+
+        controller.load(server.address("/links"))
+        try await waitUntil("the page loads") { controller.loadState == .loaded }
+        let earlierRequestCount = server.requestedPaths.count
+        _ = try await webView.evaluateJavaScript("document.getElementById('file').click(); 0")
+        try await waitUntil("the file is asked for") { server.requestedPaths.count > earlierRequestCount && !webView.isLoading }
+        XCTAssertEqual(controller.loadState, .loaded)
+        XCTAssertEqual(webView.url, server.address("/links"), "The frame keeps its page.")
+        controller.detach(webView)
+    }
+
     // MARK: The Mac reading view
 
     /// The reading view of a note of eight frames 400 points tall: the frames near the screen hold their pages, at the

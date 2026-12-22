@@ -145,6 +145,22 @@ final class MathSnippetStrokeTests: XCTestCase {
         ])
     }
 
+    /// The same strokes with Windows line endings: what a snippet writes has the note's own.
+    func testANoteWithWindowsLineEndingsKeepsThem() {
+        let rows = [
+            Strokes("a line\n¦\nafter", "dm", "a line\n$$\n¦\n$$\nafter"),
+            Strokes("a line\n> ¦", "dm", "a line\n> $$\n> ¦\n> $$"),
+            Strokes("> $$\n> ⟦a\n> b⟧\n> $$", "U", "> $$\n> \\underbrace{ a\n> b }_{ ¦ }\n> $$"),
+            Strokes("> $$\n⟦> a\n> b⟧\n> $$", "U", "> $$\n> \\underbrace{ a\n> b }_{ ¦ }\n> $$"),
+            Strokes("$$\n\t⟦a\n\tb⟧\n$$", "U", "$$\n\t\\underbrace{ a\n\tb }_{ ¦ }\n$$"),
+            Strokes("$$\n\\begin{matrix}\na¦\n\\end{matrix}\n$$", "↵", "$$\n\\begin{matrix}\na \\\\\n¦\n\\end{matrix}\n$$"),
+            Strokes("$$\nx¦\n$$", "⇥", "$$\nx\n$$\n¦")
+        ]
+        check(rows)
+        func withWindowsLineEndings(_ text: String) -> String { text.replacingOccurrences(of: "\n", with: "\r\n") }
+        check(rows.map { row in Strokes(withWindowsLineEndings(row.start), row.typed, withWindowsLineEndings(row.result)) })
+    }
+
     func testVisualSnippets() {
         check([
             Strokes("$⟦x+y⟧$", "U", "$\\underbrace{ x+y }_{ ¦ }$"),
@@ -201,6 +217,29 @@ final class MathSnippetStrokeTests: XCTestCase {
         ], snippets: snippets)
     }
 
+    /// JavaScript counts a list that is spread, and an empty place, unlike the reader: the function of one snippet
+    /// answered for another.
+    func testAFunctionIsItsOwnSnippetsAfterASpreadOrAnEmptyPlace() {
+        let power = #"{trigger: /([a-z])2/, replacement: (match) => match[1] + "^{2}", options: "mA"}"#
+        let greek = #"const greek = [{trigger: "aa", replacement: "\\alpha", options: "mA"}, {trigger: "bb", replacement: "\\beta", options: "mA"}];"#
+        let other = #"{trigger: "cc", replacement: "\\gamma", options: "mA"}"#
+        for list in ["[...greek, \(power), \(other)]", "[[...greek], [...greek, \(power)], \(other)]", "[\(other), , \(power)]"] {
+            XCTAssertEqual(MathSnippetTypist("$¦$", snippets: greek + "\nexport default " + list).type("x2"), "$x^{2}¦$", list)
+        }
+    }
+
+    /// Such a pattern tries a word's letters in every grouping, nearly three times as long with each letter: 14 letters took
+    /// 0.06 seconds for each key, 20 take about twenty seconds, and the app answered nothing meanwhile.
+    func testASnippetWhosePatternWouldTakeForEverLeavesTheKeysToTheKeyboard() {
+        let snippets = #"""
+        [{trigger: /((?:[A-Za-z]+|\\[a-z]+)+)bar/, replacement: "\\bar{[[0]]}", options: "mA"}, {trigger: "@a", replacement: "\\alpha", options: "mA"}]
+        """#
+        let word = "differentiation"
+        let startTime = ContinuousClock.now
+        check([Strokes("$x¦$", "bar", "$\\bar{x}¦$"), Strokes("$\(word)bab¦$", "r@a", "$\(word)babr\\alpha¦$")], snippets: snippets)
+        XCTAssertLessThan(ContinuousClock.now - startTime, .seconds(5), "Each key gives a pattern a tenth of a second.")
+    }
+
     func testTextAndChemistryInsideFormulas() {
         check([
             Strokes("$¦$", "\"if ⇥x", "$\\text{if }x¦$"),
@@ -217,6 +256,8 @@ final class MathSnippetStrokeTests: XCTestCase {
             Strokes("$¦$", "@a↶", "$@a¦$"),
             Strokes("$¦$", "@a↶↶", "$@¦$"),
             Strokes("Let ¦", "mk↶", "Let mk¦"),
+            // Tab out of a block whose next line is there already changes nothing, so Undo takes the letter back.
+            Strokes("$$\nx¦\n$$\n\nmore", "+⇥↶", "$$\nx¦\n$$\n\nmore"),
             Strokes("$\\sum¦$", "⇥↶", "$\\sum¦$")
         ])
     }

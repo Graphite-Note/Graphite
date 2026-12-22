@@ -491,7 +491,7 @@ final class MarkdownTextView: UITextView {
         // read now, while iOS allows it; Graphite pastes what it read if no plugin takes it.
         if let offerPasteToPlugins, pasteboard.hasStrings {
             let text = pasteboard.string
-            let htmlData = convertsPastedHTML ? pasteboard.data(forPasteboardType: UTType.html.identifier) : nil
+            let htmlData = convertsPastedHTML(from: pasteboard) ? pasteboard.data(forPasteboardType: UTType.html.identifier) : nil
             let html = htmlData.flatMap { data in String(data: data, encoding: .utf8) }
             let pastedRange = selectedRange
             let textWhenPasted = self.text ?? ""
@@ -511,21 +511,35 @@ final class MarkdownTextView: UITextView {
             return
         }
         // A web page or rich text becomes Markdown, as with Obsidian's "Auto convert HTML".
-        if convertsPastedHTML, let htmlData = pasteboard.data(forPasteboardType: UTType.html.identifier),
+        if convertsPastedHTML(from: pasteboard), let htmlData = pasteboard.data(forPasteboardType: UTType.html.identifier),
            htmlData.count <= HTMLToMarkdown.maximumConvertedLength {
             insertConvertedHTML(htmlData, plainText: pasteboard.string, at: selectedRange)
             return
         }
-        super.paste(sender)
+        if !pastesLoneCharacter(of: pasteboard) { super.paste(sender) }
+    }
+
+    /// Pastes a single character without asking the editor. UIKit's own paste asks as a key does, and the character
+    /// could then run a math snippet. Answers false for any other text, which is left to UIKit.
+    private func pastesLoneCharacter(of pasteboard: UIPasteboard) -> Bool {
+        guard markedTextRange == nil, pasteboard.hasStrings, let character = pasteboard.string, character.count == 1 else { return false }
+        insertPastedText(character)
+        return true
     }
 
     /// Inserts pasted text at the selection, asking the editor first, as UIKit's own paste
     /// does and `insertText` does not: lines pasted into a numbered list count it again, and a
     /// paste into a folded section opens it. One character, such as a lone line break, is
     /// inserted as it is, never taken for the key that types it.
-    private func insertPastedText(_ pastedText: String) {
+    func insertPastedText(_ pastedText: String) {
         if pastedText.count > 1, delegate?.textView?(self, shouldChangeTextIn: selectedRange, replacementText: pastedText) == false { return }
         insertText(pastedText)
+    }
+
+    /// Whether HTML pasted at the selection becomes Markdown: not in code or the properties, which take the plain text.
+    private func convertsPastedHTML(from pasteboard: UIPasteboard) -> Bool {
+        convertsPastedHTML && (!pasteboard.hasStrings
+            || !MarkdownEditing.keepsPastedTextAsCopied(at: selectedRange.location, in: textStorage.string as NSString))
     }
 
     /// Converts pasted HTML off the main thread, since a large page takes long to convert.
@@ -537,6 +551,7 @@ final class MarkdownTextView: UITextView {
         Task { [weak self] in
             let markdown = await Task.detached(priority: .userInitiated) { () -> String? in
                 guard let html = String(data: htmlData, encoding: .utf8) ?? String(data: htmlData, encoding: .utf16) else { return nil }
+                if plainText?.isEmpty == false, HTMLToMarkdown.isPictureOfItsPlainText(html) { return nil }
                 let markdown = HTMLToMarkdown.markdown(from: html)
                 return markdown.isEmpty ? nil : markdown
             }.value

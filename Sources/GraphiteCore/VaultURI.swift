@@ -47,6 +47,8 @@ public struct VaultURI: Equatable, Sendable {
         /// Makes a note with a free name beside it, as Obsidian does.
         case unique
         case append
+        /// At the start of the note's text, below its properties.
+        case prepend
         case overwrite
     }
 
@@ -82,7 +84,8 @@ public struct VaultURI: Equatable, Sendable {
             self.init(vault: nonEmpty("vault"), action: .search(query: parameters["query"] ?? ""))
         case "new":
             let name = nonEmpty("name"), file = nonEmpty("file"), path = nonEmpty("path")
-            let mode: NewNoteMode = flag("overwrite") ? .overwrite : (flag("append") ? .append : .unique)
+            // As in Obsidian, `overwrite` counts only without the two that keep the note's text.
+            let mode: NewNoteMode = flag("prepend") ? .prepend : flag("append") ? .append : flag("overwrite") ? .overwrite : .unique
             self.init(vault: nonEmpty("vault"), action: .new(name: name, file: file, path: path, content: parameters["content"] ?? "", opensNote: !flag("silent"), mode: mode))
         case "daily":
             self.init(vault: nonEmpty("vault"), action: .daily)
@@ -128,6 +131,21 @@ public struct VaultURI: Equatable, Sendable {
     public static func appending(_ content: String, to text: String) -> String {
         guard !text.isEmpty, !content.isEmpty else { return text + content }
         return NoteLineBreaks.endsWithLineBreak(text) ? text + content : text + NoteLineBreaks.lineBreak(in: text) + content
+    }
+
+    /// `content` put at the start of a note's text, below its properties and with an empty line after it, for `new` with
+    /// `prepend`.
+    public static func prepending(_ content: String, to text: String) -> String {
+        guard !text.isEmpty, !content.isEmpty else { return content + text }
+        let lineBreak = NoteLineBreaks.lineBreak(in: text)
+        let source = text as NSString, frontmatterLength = FrontmatterLocator.length(in: source)
+        var start = source.substring(to: frontmatterLength)
+        let rest = source.substring(from: frontmatterLength)
+        if !start.isEmpty, !NoteLineBreaks.endsWithLineBreak(start) { start += lineBreak }
+        guard !rest.isEmpty else { return start + content }
+        let ended = NoteLineBreaks.endsWithLineBreak(content) ? content : content + lineBreak
+        let hasEmptyLine = rest.first.map(NoteLineBreaks.isLineBreak) ?? false
+        return start + ended + (hasEmptyLine ? "" : lineBreak) + rest
     }
 
     /// Percent-encodes everything but unreserved characters and `/`, as `encodeURIComponent`

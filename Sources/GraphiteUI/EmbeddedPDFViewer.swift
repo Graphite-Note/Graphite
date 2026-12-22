@@ -95,6 +95,12 @@ struct EmbeddedPDFViewer: View {
     /// The note this PDF is embedded in, where the lasso's pictures of its pages go.
     @Environment(\.lassoNoteDestination) private var noteDestination
 
+    /// What the embed names in the note: a PDF, and the page of it to show first.
+    private struct NamedPlace: Equatable {
+        let location: URL
+        let pageNumber: Int?
+    }
+
     /// What the conflict banner says instead of its default text.
     private enum ConflictNotice {
         /// Names the copy while it still holds every annotation made in this embed.
@@ -147,8 +153,11 @@ struct EmbeddedPDFViewer: View {
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
         .onDisappear { scheduleRelease() }
-        // Reading blocks keep their row when the note changes above them, so the place can name another PDF.
-        .onChange(of: location) { _, _ in showAnotherPDF() }
+        // Reading blocks keep their row when the note changes above them, so the place can name another PDF, or
+        // another page of the same one.
+        .onChange(of: NamedPlace(location: location, pageNumber: startPageNumber)) { formerPlace, place in
+            if formerPlace.location == place.location { showAnotherStartPage() } else { showAnotherPDF() }
+        }
         // Runs each time the embed appears, and again after a reload.
         .task(id: loadGeneration) {
             isVisible = true
@@ -170,7 +179,11 @@ struct EmbeddedPDFViewer: View {
         }
         // Live Preview keeps this view when a file changes, where it used to make it again.
         .onChange(of: drawingVersion) {
-            guard let session else { return }
+            guard let session else {
+                // The PDF could not be read before, as while iCloud had not brought it yet: the file that changed is read.
+                if loadingError != nil { tryAgain() }
+                return
+            }
             Task {
                 do {
                     try await showVersionSavedElsewhere(of: session)
@@ -403,7 +416,7 @@ struct EmbeddedPDFViewer: View {
             } description: {
                 Text(loadingError)
             } actions: {
-                Button("Try Again") { self.loadingError = nil; loadGeneration += 1 }
+                Button("Try Again") { tryAgain() }
             }
             .frame(height: height == nil ? EmbeddedPDFPageFit.pageAreaHeightWhileLoading : nil)
         } else {
@@ -575,6 +588,12 @@ struct EmbeddedPDFViewer: View {
 
     // MARK: Loading and releasing
 
+    /// Reads the PDF again after it could not be read.
+    private func tryAgain() {
+        loadingError = nil
+        loadGeneration += 1
+    }
+
     private func loadIfNeeded() async {
         guard isVisible, session == nil, loadingError == nil else { return }
         let sessions = sessions
@@ -595,8 +614,7 @@ struct EmbeddedPDFViewer: View {
             if keptPlace != nil { openedSession.viewerInUse.keptZoom = zoomKeptThroughReload }
             placeKeptThroughReload = nil
             zoomKeptThroughReload = nil
-            let initialPage = keptPlace?.pageIndex
-                ?? startPageNumber.map { pageNumber in min(max(0, pageNumber - 1), max(0, openedSession.pageCount - 1)) } ?? 0
+            let initialPage = keptPlace?.pageIndex ?? startPageIndex(in: openedSession)
             openedSession.currentPageIndex = initialPage
             openedSession.keptPlace = keptPlace
             sessions.add(openedSession)
@@ -626,6 +644,19 @@ struct EmbeddedPDFViewer: View {
     static func place(keptThroughReload keptPlace: PDFPagePlace?, pageCount: Int) -> PDFPagePlace? {
         guard let keptPlace, keptPlace.pageIndex >= 0, keptPlace.pageIndex < pageCount else { return nil }
         return keptPlace
+    }
+
+    /// The page the embed names, or the last page of a PDF with fewer; the first when it names none.
+    private func startPageIndex(in session: PDFSession) -> Int {
+        guard let startPageNumber else { return 0 }
+        return min(max(0, startPageNumber - 1), max(0, session.pageCount - 1))
+    }
+
+    /// The place in the note now names another page of the PDF shown, or of the one being read, which is then read for that page.
+    private func showAnotherStartPage() {
+        placeKeptThroughReload = nil
+        zoomKeptThroughReload = nil
+        if let session { session.go(to: startPageIndex(in: session)) } else { loadGeneration += 1 }
     }
 
     /// The place in the note now names another PDF: the one shown is saved and released at once, and the

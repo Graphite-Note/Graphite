@@ -212,6 +212,51 @@ final class MarkdownEditingCommandTests: XCTestCase {
         XCTAssertEqual(continuing("- a"), "- a\n- ")
     }
 
+    /// One tab in the properties' indentation makes them unreadable as YAML (HUNT-949).
+    func testIndentingInThePropertiesWritesSpaces() {
+        let note = "---\ntags:\n- a\n- b\n---\n- c\n" as NSString
+        func applied(_ edit: MarkdownTextEdit?, to text: NSString) -> String? { edit.map { edit in text.replacingCharacters(in: edit.range, with: edit.replacement) } }
+        let items = note.range(of: "- a\n- b")
+        let indented = applied(MarkdownEditing.indenting(in: note, selection: items, indentUnit: "\t"), to: note)
+        XCTAssertEqual(indented, "---\ntags:\n  - a\n  - b\n---\n- c\n")
+        let indentedNote = (indented ?? "") as NSString
+        XCTAssertEqual(applied(MarkdownEditing.outdenting(in: indentedNote, selection: indentedNote.range(of: "- a\n  - b"), indentUnit: "\t"), to: indentedNote), note as String)
+        let whole = applied(MarkdownEditing.indenting(in: note, selection: NSRange(location: 0, length: note.length), indentUnit: "\t"), to: note)
+        XCTAssertEqual(whole, "---\n  tags:\n  - a\n  - b\n---\n  - c\n", "The lines around the properties stay")
+        XCTAssertEqual(applied(MarkdownEditing.indenting(in: note, selection: note.range(of: "- c"), indentUnit: "\t"), to: note), "---\ntags:\n- a\n- b\n---\n\t- c\n")
+        let closedAtTheEnd = "---\na: 1\n---" as NSString
+        let atTheEnd = MarkdownEditing.indenting(in: closedAtTheEnd, selection: cursor(closedAtTheEnd.length), indentUnit: "\t")
+        XCTAssertEqual(applied(atTheEnd, to: closedAtTheEnd), closedAtTheEnd as String, "An indented last line closed no properties")
+    }
+
+    func testTabsArePutAsSpacesWhileThePropertiesAreNotClosedYet() {
+        func written(under textBefore: String) -> String? {
+            let location = (textBefore as NSString).length
+            let note = (textBefore + "\n\nText") as NSString
+            return MarkdownEditing.writingTabsAsSpacesInProperties(replacing: cursor(location), with: "\t", in: note)?.replacement
+        }
+        XCTAssertEqual(written(under: "---\ntags:\n"), "  ")
+        XCTAssertEqual(written(under: "---\r\ntitle: x\r\ntags:\r\n  - a\r\n"), "  ")
+        XCTAssertNil(written(under: "---\nJust text under a rule\n"))
+        XCTAssertNil(written(under: "---\ntags:\n\n- a\n"), "Text after an empty line")
+        XCTAssertNil(written(under: "Text\n---\ntags:\n"))
+    }
+
+    func testTabsTypedOrPastedInThePropertiesAreSpaces() {
+        let note = "---\nup: x\n\n---\nText\n" as NSString
+        func written(_ replacement: String, at location: Int) -> String? {
+            MarkdownEditing.writingTabsAsSpacesInProperties(replacing: NSRange(location: location, length: 0), with: replacement, in: note)?.replacement
+        }
+        XCTAssertEqual(written("\t", at: 10), "  ")
+        XCTAssertEqual(written("a:\n\tb: 1\tc\r\n\t \t- d", at: 10), "a:\n  b: 1\tc\r\n     - d")
+        XCTAssertEqual(written("\tb: 1\n", at: 11), "  b: 1\n", "Right above the closing line")
+        XCTAssertNil(written("y\tz", at: 9), "A tab in a value is its text")
+        XCTAssertNil(written("\t", at: 0))
+        XCTAssertNil(written("\t", at: 3))
+        XCTAssertNil(written("\t", at: 14))
+        XCTAssertNil(written("\t", at: 17), "The note's text")
+    }
+
     func testReturnRenumbersTheItemsThatFollow() {
         XCTAssertEqual(continuing("1. a\n2. b", at: cursor(4)), "1. a\n2. \n3. b")
         XCTAssertEqual(continuing("1. a\n   more\n2. b\n\t1. nested\n3. c\n\nafter", at: cursor(4)),

@@ -65,6 +65,26 @@ final class StickerIconSavingTests: XCTestCase {
         XCTAssertEqual(NoteIconEditing.icon(in: try text(at: "Trip to Lisbon.md")), .picture(.vaultFile(linkTarget: "Trip to Lisbon icon.png")))
     }
 
+    func testAStickerSavedInAFolderWithANumberSignIsTheNotesIcon() async throws {
+        let note = try VaultPath("C# course/Lab.md")
+        try FileManager.default.createDirectory(at: vault.appendingPathComponent("C# course"), withIntermediateDirectories: true)
+        try trip.write(to: vault.appendingPathComponent(note.rawValue), atomically: true, encoding: .utf8)
+        // Attachments beside the note, so the picture's path holds the folder's `#`.
+        try FileManager.default.createDirectory(at: vault.appendingPathComponent(".obsidian"), withIntermediateDirectories: true)
+        try #"{"attachmentFolderPath": "./"}"#.write(to: vault.appendingPathComponent(".obsidian/app.json"), atomically: true, encoding: .utf8)
+        let workspace = try await makeWorkspace()
+        await workspace.saveStickerIcon(sticker, forNoteAt: note)
+        XCTAssertNil(workspace.errorMessage)
+        try assertIsThePNGOfTheLargestSize("C# course/Lab icon.png")
+        let icon = try XCTUnwrap(NoteIconEditing.icon(in: try text(at: note.rawValue)))
+        guard case .picture(let source) = icon else { return XCTFail("A picture icon, not \(icon)") }
+        let picture = await workspace.notePicture(source, from: note)
+        XCTAssertNotNil(picture, "The note finds its icon.")
+        _ = try await index.reconcile(root: vault)
+        let icons = try await index.noteIcons()
+        XCTAssertEqual(icons[note], .picture(.vaultFile(linkTarget: "C# course/Lab icon.png")))
+    }
+
     func testASecondStickerTakesAFreeNameAndReplacesTheIcon() async throws {
         let workspace = try await makeWorkspace()
         let note = try VaultPath("Trip to Lisbon.md")

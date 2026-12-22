@@ -18,6 +18,11 @@ import GraphiteCore
 import GraphiteTestSupport
 
 @MainActor
+private final class OffloadedVideos {
+    var names: [String] = []
+}
+
+@MainActor
 final class VideoDownloadsTests: XCTestCase {
     func testTheOffloadDelayIsTheDevicesAndIsCarriedOverOnceFromAVaultThatKeptItsVideosInICloud() async throws {
         let vault = try TemporaryVault.make(files: ["Clip.mp4": ""], for: self)
@@ -132,5 +137,48 @@ final class VideoDownloadsTests: XCTestCase {
         XCTAssertTrue(downloads.mayBeOffloadedByAPass(clip))
         await downloads.setKeptDownloaded(true, clip)
         XCTAssertFalse(downloads.mayBeOffloadedByAPass(clip))
+    }
+
+    /// Each window makes its own passes, and knew only of the players in it.
+    /// With When Its Note Closes, closing the note in one window took the file from under the other window's player.
+    func testAVideoClosedInOneWindowStaysWhileAnotherPlaysIt() async throws {
+        let vault = try TemporaryVault.make(files: ["Shared.mp4": "", "Alone.mp4": ""], for: self)
+        let openVideos = OpenVideos()
+        let closing = VideoDownloads(openVideos: openVideos), other = VideoDownloads(openVideos: openVideos)
+        let offloaded = OffloadedVideos()
+        closing.offloadReleasedVideo = { location in offloaded.names.append(location.lastPathComponent) }
+        // The players are made and never play.
+        let stillOpen = EmbeddedMediaPlayback(location: vault.root.appendingPathComponent("Shared.mp4"))
+        other.register(stillOpen)
+        autoreleasepool {
+            // Let go in this order, so the shared video is decided on before the other.
+            for name in ["Shared.mp4", "Alone.mp4"] {
+                let playback = EmbeddedMediaPlayback(location: vault.root.appendingPathComponent(name))
+                playback.offloadsWhenReleased = true
+                closing.register(playback)
+            }
+        }
+        try await waitUntil("the video only this window had open is offloaded") { offloaded.names.contains("Alone.mp4") }
+        withExtendedLifetime(stillOpen) { XCTAssertEqual(offloaded.names, ["Alone.mp4"], "The shared one still plays in the other window.") }
+    }
+
+    func testAPassOfOneWindowLeavesAVideoOpenInAnother() throws {
+        let vault = try TemporaryVault.make(files: ["Clip.mp4": ""], for: self)
+        let deviceState = try IsolatedDeviceState.make(for: self)
+        let vaultIdentifier = UUID()
+        let openVideos = OpenVideos()
+        let watching = VideoDownloads(openVideos: openVideos), other = VideoDownloads(openVideos: openVideos)
+        for downloads in [watching, other] {
+            downloads.useVault(root: vault.root, identifier: vaultIdentifier, vaultSettings: MediaSettings(), defaults: deviceState.preferences)
+        }
+        let clip = vault.root.appendingPathComponent("Clip.mp4")
+        XCTAssertTrue(other.mayBeOffloadedByAPass(clip))
+        // The player is made and never plays.
+        let playback = EmbeddedMediaPlayback(location: clip)
+        withExtendedLifetime(playback) {
+            watching.register(playback)
+            XCTAssertFalse(watching.mayBeOffloadedByAPass(clip))
+            XCTAssertFalse(other.mayBeOffloadedByAPass(clip), "It is open in the other window.")
+        }
     }
 }

@@ -476,7 +476,7 @@ public enum LinkRewriter {
         let includesExtension = !writtenExtension.isEmpty && writtenExtension == previousTarget.fileExtension
         func finished(_ path: String) -> String {
             guard !includesExtension, DocumentKind(path: target) == .markdown else { return path }
-            return (path as NSString).deletingPathExtension
+            return WikiLinkResolver.withoutNoteExtension(path)
         }
         switch style(of: writtenPath, isWiki: isWiki, previousTarget: previousTarget, previousSource: previousSource) {
         case .name:
@@ -505,7 +505,7 @@ public enum LinkRewriter {
     public static func pathPartFromRoot(linkingTo target: VaultPath, writtenPath: String) -> String {
         let writtenExtension = (writtenPath as NSString).pathExtension.lowercased()
         let includesExtension = DocumentKind(path: target) != .markdown || (!writtenExtension.isEmpty && writtenExtension == target.fileExtension)
-        return includesExtension ? target.rawValue : (target.rawValue as NSString).deletingPathExtension
+        return includesExtension ? target.rawValue : WikiLinkResolver.withoutNoteExtension(target.rawValue)
     }
 
     /// The written bare name, kept exactly (capitalization and Unicode form included), when
@@ -598,7 +598,7 @@ public enum LinkRewriter {
     /// `path` with every character a bare destination cannot hold as written percent-encoded
     /// in UTF-8. Foundation's `addingPercentEncoding` always encodes characters beyond ASCII,
     /// so they are kept here one Unicode scalar at a time.
-    private static func percentEncoded(_ path: String, keepingNonASCIILiterally: Bool) -> String {
+    static func percentEncoded(_ path: String, keepingNonASCIILiterally: Bool) -> String {
         var encoded = ""
         for scalar in path.unicodeScalars {
             if unreservedCharacters.contains(scalar) || (keepingNonASCIILiterally && literalNonASCIICharacters.contains(scalar)) {

@@ -113,6 +113,16 @@ final class GuideVaultCopyUpdateTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: copyFolder.appendingPathComponent(".obsidian/types (Guide update).json").path))
     }
 
+    /// A practice note is written in by the reader and has been the same in every pack: each update wrote "Name (Guide
+    /// update).md" beside it and announced a new version, also after the reader had deleted that file.
+    func testANoteThePackNeverChangedGetsNoVersionBesideTheReadersOwn() throws {
+        try Data("Copy the folder. Done on Monday.".utf8).write(to: copyFolder.appendingPathComponent("1 New to files/Backups.md"))
+        let changes = try update(previousFileNames: Set(earlierFiles.keys))
+        XCTAssertNil(changes["1 New to files/Backups.md"])
+        XCTAssertEqual(try text("1 New to files/Backups.md"), "Copy the folder. Done on Monday.")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copyFolder.appendingPathComponent("1 New to files/Backups (Guide update).md").path))
+    }
+
     func testANoteTheReaderDeletedIsNotBroughtBackAndTheReadersOwnNotesStay() throws {
         try FileManager.default.removeItem(at: copyFolder.appendingPathComponent("1 New to files/Backups.md"))
         try FileManager.default.removeItem(at: copyFolder.appendingPathComponent("Start here.md"))

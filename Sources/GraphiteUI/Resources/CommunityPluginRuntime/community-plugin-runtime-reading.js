@@ -335,6 +335,17 @@
         return html;
     }
 
+    /// Counts the copies made for as long as the page lives. An answer holding a copy and the change that followed it can
+    /// reach Graphite in either order; the numbers tell it which copy is the newer.
+    let copyCount = 0;
+
+    /// A copy of the block as it is now, for an answer to Graphite.
+    function newCopy(entry) {
+        entry.lastSentHTML = copyOf(entry);
+        copyCount += 1;
+        return { html: entry.lastSentHTML, copyNumber: copyCount };
+    }
+
     function scheduleCopy(entry) {
         if (entry.isCopyScheduled || entry.isReleased) return;
         entry.isCopyScheduled = true;
@@ -346,10 +357,10 @@
     }
 
     function sendCopyIfChanged(entry) {
-        const html = copyOf(entry);
-        if (html === entry.lastSentHTML) return;
-        entry.lastSentHTML = html;
-        hostBridge.notify('codeBlock.changed', { blockIdentifier: entry.blockIdentifier, html });
+        const previousHTML = entry.lastSentHTML;
+        const copy = newCopy(entry);
+        if (copy.html === previousHTML) return;
+        hostBridge.notify('codeBlock.changed', Object.assign({ blockIdentifier: entry.blockIdentifier }, copy));
     }
 
     /// The most style text sent to copies. Every copy of a block or view parses what it is
@@ -581,8 +592,7 @@
         // Obsidian runs the other post-processors over a section after its code block.
         await runPostProcessors(entry);
         if (entry.isReleased) return { isDrawn: false, message: 'The block was closed while it was drawn.' };
-        entry.lastSentHTML = copyOf(entry);
-        return { isDrawn: true, html: entry.lastSentHTML, styles: pluginStyles() };
+        return Object.assign({ isDrawn: true, styles: pluginStyles() }, newCopy(entry));
     }
 
     const taskLinePattern = /^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[(.)\]/;
@@ -629,8 +639,7 @@
             release(message.blockIdentifier);
             return { isDrawn: true, isChanged: false };
         }
-        entry.lastSentHTML = copyOf(entry);
-        return { isDrawn: true, isChanged: true, html: entry.lastSentHTML, styles: pluginStyles() };
+        return Object.assign({ isDrawn: true, isChanged: true, styles: pluginStyles() }, newCopy(entry));
     }
 
     /// Element children, by position, from the block's element down to the one tapped.
@@ -694,8 +703,7 @@
         drawnBlocks.set(message.blockIdentifier, entry);
         resizeView(entry, message.width, message.isEmbedded ? embeddedViewLayoutHeight : message.height);
         watch(entry);
-        entry.lastSentHTML = copyOf(entry);
-        return { isDrawn: true, html: entry.lastSentHTML, styles: pluginStyles(), title: leaf.getDisplayText() };
+        return Object.assign({ isDrawn: true, styles: pluginStyles(), title: leaf.getDisplayText() }, newCopy(entry));
     }
 
     /// The size Graphite last gave a tab's view and a sidebar panel's view.
@@ -788,15 +796,17 @@
         scheduleWorkspaceResize();
     });
 
+    /// Every view of a file saves what it holds (`FileView.save`, which text views and
+    /// Excalidraw implement), each for at most three seconds. Answers how many there are.
+    runtime.saveFileViews = async function saveFileViews() {
+        const savingViews = runtime.app.workspace.pluginLeaves.map((leaf) => leaf.view).filter((view) => view instanceof exportedApi.FileView && view.file && typeof view.save === 'function');
+        await Promise.all(savingViews.map((view) => waitAtMost(Promise.resolve().then(() => view.save()).catch((error) => console.error(error)), 3000)));
+        return savingViews.length;
+    };
+
     Object.assign(runtime.messageHandlers, {
-        /// Every view of a file saves what it holds (`FileView.save`, which text views and
-        /// Excalidraw implement), each for at most three seconds.
         async 'views.saveFiles'() {
-            const app = runtime.app;
-            if (!app) return {};
-            const savingViews = app.workspace.pluginLeaves.map((leaf) => leaf.view).filter((view) => view instanceof exportedApi.FileView && view.file && typeof view.save === 'function');
-            await Promise.all(savingViews.map((view) => waitAtMost(Promise.resolve().then(() => view.save()).catch((error) => console.error(error)), 3000)));
-            return { savedCount: savingViews.length };
+            return runtime.app ? { savedCount: await runtime.saveFileViews() } : {};
         },
         async 'view.live'(message) {
             return showLive(message.leafIdentifier);
@@ -852,8 +862,7 @@
             // the answer, and later changes as usual.
             await new Promise((resolve) => globalScope.setTimeout(resolve, 0));
             if (entry.isReleased) return { isHandled: true };
-            entry.lastSentHTML = copyOf(entry);
-            return { isHandled: true, html: entry.lastSentHTML };
+            return Object.assign({ isHandled: true }, newCopy(entry));
         },
         async 'codeBlock.release'(message) {
             release(message.blockIdentifier);

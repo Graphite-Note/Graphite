@@ -49,3 +49,29 @@ public struct FolderPictureFraming: Equatable, Hashable, Sendable {
         min(max(value, minimum), maximum)
     }
 }
+
+/// A drag and a pinch over the picture, which run at the same time on a touch screen: each keeps the framing it began
+/// with and changes only its own part, so neither undoes the other nor makes it jump when one ends first.
+public struct FolderPictureGestures: Equatable, Sendable {
+    private var framingAtDragStart: FolderPictureFraming?
+    private var zoomAtPinchStart: Double?
+
+    public init() {}
+
+    public mutating func drag(_ framing: inout FolderPictureFraming, by translation: CGSize, frameSize: CGSize) {
+        let start = framingAtDragStart ?? framing
+        framingAtDragStart = start
+        let moved = start.moved(by: translation, frameSize: frameSize)
+        framing.horizontalOffset = moved.horizontalOffset
+        framing.verticalOffset = moved.verticalOffset
+    }
+
+    public mutating func pinch(_ framing: inout FolderPictureFraming, by magnification: Double) {
+        let start = zoomAtPinchStart ?? framing.zoom
+        zoomAtPinchStart = start
+        framing.zoom = start * magnification
+    }
+
+    public mutating func endDrag() { framingAtDragStart = nil }
+    public mutating func endPinch() { zoomAtPinchStart = nil }
+}

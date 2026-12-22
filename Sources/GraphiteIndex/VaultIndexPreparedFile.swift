@@ -64,7 +64,9 @@ extension VaultIndex {
             let properties = semantics?.frontmatter.flatMap(BaseFrontmatter.entries(fromYAML:)) ?? []
             let encoder = JSONEncoder()
             let encodedProperties = try properties.map { entry in (key: entry.key, encodedNode: String(decoding: try encoder.encode(entry.node), as: UTF8.self)) }
-            let propertyLinkTargets = BaseFrontmatter.links(in: properties).map { link in Self.storedLinkTarget(link.target, isWiki: link.isWiki, source: file.path) }
+            let propertyLinkTargets = BaseFrontmatter.writtenLinks(in: properties).map { link, isWrittenAsWikilink in
+                Self.storedLinkTarget(link.target, isWiki: isWrittenAsWikilink, source: file.path)
+            }
             return PreparedFile(file: file, semantics: semantics, encodedProperties: encodedProperties, propertyLinkTargets: propertyLinkTargets)
         }
     }

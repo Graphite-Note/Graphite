@@ -114,6 +114,14 @@ struct PropertyListEditing: Equatable {
     }
 }
 
+/// Whether a property's text needs a field of several lines, which keeps its line breaks.
+enum PropertyFieldLines {
+    /// The line break a YAML block ends with is no second line.
+    static func holdsSeveral(_ text: String) -> Bool {
+        text.trimmingCharacters(in: .newlines).contains(where: \.isNewline)
+    }
+}
+
 extension View {
     /// Text that is written into a note's Markdown or YAML, or names a file: what is typed
     /// is kept as typed. Autocorrection on the iPad also turns `--` and `---` into dashes

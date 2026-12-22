@@ -31,11 +31,19 @@ struct ReadingSectionDrags {
         guard let offset = blockOffsets[blockIdentifier] else { return nil }
         // A heading's line has no block identifier to add; `identifierEdit` is nil for it.
         let link = SectionLink.link(startingAt: offset, in: noteText, notePath: notePath).link
-        let provider = NSItemProvider(object: ("[[" + link.linkText + "]]") as NSString)
+        let provider = NSItemProvider(object: Self.writtenLink(to: link, in: notePath) as NSString)
         // Nothing to prepare: the Mac's pasteboard reads the transfer while the main thread waits.
         SectionLinkTransfer.register(SectionLinkTransfer(link: link, vaultRoot: vaultRoot), on: provider)
         provider.suggestedName = link.title
         return provider
+    }
+
+    /// `[[Note#Heading]]`, or a Markdown link for a note whose path no Wikilink can hold (`C#/Topic.md`).
+    static func writtenLink(to link: SectionLink, in notePath: VaultPath) -> String {
+        guard !LinkRewriter.canBeWrittenInWikilink(link.note) else { return "[[" + link.linkText + "]]" }
+        // Only the part after `#` is read of the link that is replaced.
+        let linkToPart = "[[" + (link.subpath.map { subpath in "#" + subpath } ?? "") + "]]"
+        return LinkRewriter.markdownLink(replacingWikilink: linkToPart, target: notePath, isWholeYAMLValue: false) ?? link.title
     }
 }
 

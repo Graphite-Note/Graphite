@@ -12,6 +12,7 @@
 
 import XCTest
 import GraphiteCore
+import GraphiteTestSupport
 @testable import GraphiteUI
 
 @MainActor
@@ -119,6 +120,60 @@ final class LivePreviewTableCommandsTests: XCTestCase {
         XCTAssertEqual(table.note, Self.note.replacingOccurrences(of: "| row 2 | a |\n", with: "| row 2 | a |\n| row 2 | a |\n"))
         try table.run("Column", "Duplicate column", at: TableCellPosition(row: 1, column: 1))
         XCTAssertEqual(table.note, "Intro\n\n| Name | Value | Value |\n| ---- | :---: | :---: |\n| row 10 | b | b |\n| row 2 | a | a |\n| row 2 | a | a |\n\nAfter\n")
+    }
+
+    func testAnOpenMenuFollowsItsRowWhenRowsAreAddedAboveIt() throws {
+        let table = EditedTable(note: Self.note)
+        let deleteRow = try XCTUnwrap(table.menu(at: TableCellPosition(row: 1, column: 0))[0].children.last?.action)
+        // The note synced from another device while the menu is open.
+        table.note = Self.note.replacingOccurrences(of: "| row 10 |", with: "| row 1 | c |\n| row 10 |")
+        table.viewUpdates()
+        deleteRow()
+        XCTAssertEqual(table.note, Self.note.replacingOccurrences(of: "| row 10 | b |", with: "| row 1 | c |"))
+
+        table.editor.selectRow(2)
+        let clearCells = try XCTUnwrap(table.editor.selectionMenuItems(try XCTUnwrap(table.editor.selectedRange)).first { item in item.title == "Clear cells" }?.action)
+        table.note = Self.note.replacingOccurrences(of: "| row 10 |", with: "| row 1 | c |\n| row 10 |")
+        table.viewUpdates()
+        clearCells()
+        XCTAssertEqual(table.note, "Intro\n\n| Name | Value |\n| ---- | :---: |\n| row 1 | c |\n| row 10 | b |\n|  |  |\n\nAfter\n")
+    }
+
+    func testThePalettesCellGoesWithItsRowAfterASync() throws {
+        let table = EditedTable(note: Self.note)
+        table.editor.beginEditing(TableCellPosition(row: 1, column: 0))
+        let target = try XCTUnwrap(table.offeredTargets.last)
+        table.editor.focusDidLeave()
+        table.note = Self.note.replacingOccurrences(of: "| row 10 |", with: "| row 1 | c |\n| row 10 |")
+        table.viewUpdates()
+        target.perform(.deleteRow)
+        XCTAssertEqual(table.note, Self.note.replacingOccurrences(of: "| row 10 | b |", with: "| row 1 | c |"))
+        table.editor.focusDidLeave()
+        table.note = Self.note.replacingOccurrences(of: "| row 2 | a |\n", with: "")
+        table.viewUpdates()
+        XCTAssertFalse(target.isAvailable(.deleteRow), "The row was taken away.")
+    }
+
+    func testTypingInACellGoesWithItsRowAfterASync() async throws {
+        let table = EditedTable(note: Self.note)
+        table.editor.beginEditing(TableCellPosition(row: 1, column: 0))
+        table.editor.draftText = "row 10 typed"
+        table.note = Self.note.replacingOccurrences(of: "| row 10 |", with: "| row 1 | c |\n| row 10 |")
+        table.viewUpdates()
+        try await waitUntil("the cell was followed") { table.editor.editingCell == TableCellPosition(row: 2, column: 0) }
+        XCTAssertEqual(table.editor.draftText, "row 10 typed")
+        table.editor.endEditing()
+        XCTAssertEqual(table.note, Self.note.replacingOccurrences(of: "| row 10 |", with: "| row 1 | c |\n| row 10 typed |"))
+    }
+
+    func testAnOpenMenuDoesNothingOnceItsRowIsGone() throws {
+        let table = EditedTable(note: Self.note)
+        let deleteRow = try XCTUnwrap(table.menu(at: TableCellPosition(row: 1, column: 0))[0].children.last?.action)
+        let withoutTheRow = Self.note.replacingOccurrences(of: "| row 10 | b |\n", with: "")
+        table.note = withoutTheRow
+        table.viewUpdates()
+        deleteRow()
+        XCTAssertEqual(table.note, withoutTheRow)
     }
 
     // MARK: The palette's and the Edit menu's commands

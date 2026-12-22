@@ -39,8 +39,9 @@ extension VaultStore {
         guard let path = try? VaultPath(Self.propertyTypesPath), (try? fileExists(path)) == true,
               let snapshot = try? read(path, maximumBytes: Self.maximumConfigurationBytes),
               let configuration = try? JSONSerialization.jsonObject(with: snapshot.data) as? [String: Any],
-              let assignedTypes = configuration["types"] as? [String: String] else { return [:] }
-        return assignedTypes.compactMapValues(PropertyType.init(rawValue:))
+              let assignedTypes = configuration["types"] as? [String: Any] else { return [:] }
+        // One assignment that is not a name, as another program may write, leaves the others their types.
+        return assignedTypes.compactMapValues { assignedType in (assignedType as? String).flatMap(PropertyType.init(rawValue:)) }
     }
 
     /// Assigns a type to a property in `.obsidian/types.json`, as Obsidian's Properties view
@@ -74,10 +75,11 @@ extension VaultStore {
                 }
                 configuration = existing
             }
-            if let writtenAssignments = configuration["types"], !(writtenAssignments is NSNull), writtenAssignments as? [String: Any] == nil {
+            let writtenAssignments = configuration["types"] as? [String: Any]
+            if let writtenTypes = configuration["types"], !(writtenTypes is NSNull), writtenAssignments == nil {
                 throw GraphiteError.invalidFile("The property types in “.obsidian/types.json” are not a JSON object, so Graphite leaves them unchanged.")
             }
-            var assignments = configuration["types"] as? [String: Any] ?? [:]
+            var assignments = writtenAssignments ?? [:]
             let original = assignments as NSDictionary
             update(&assignments)
             // Unchanged assignments leave the file as it was, formatting included.

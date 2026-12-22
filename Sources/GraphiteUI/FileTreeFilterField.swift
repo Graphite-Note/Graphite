@@ -34,7 +34,7 @@ struct FileTreeFilterField: View {
                 .textInputAutocapitalization(.never)
                 #endif
                 .focused($isFocused)
-                .onKeyPress(.escape) {
+                .onFieldKeyPress(.escape) {
                     guard !filter.text.isEmpty else { return .ignored }
                     filter.clear()
                     return .handled

@@ -7,8 +7,8 @@
  *              and Settings, and Delete alone at the end.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 21/12/2026
+ * Version: 0.8
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -54,7 +54,7 @@ extension WorkspaceModel {
             isBookmarked: bookmarks.fileBookmark(for: path) != nil,
             foldAll: { session.foldAll() }, unfoldAll: session.foldedKeys.isEmpty ? nil : { session.unfoldAll() },
             showGraph: preferences.isEnabled(.graph) ? {
-                NoteLinksInspector.choose(.graph, deviceDefaults: self.deviceDefaults)
+                self.sidePanels.inspectorPanel = .graph
                 showLinksSheet()
             } : nil,
             showOnMap: preferences.isEnabled(.map) ? { self.showOnMap(path) } : nil,

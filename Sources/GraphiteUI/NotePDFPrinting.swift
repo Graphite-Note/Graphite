@@ -22,7 +22,8 @@ import AppKit
 /// paper is the PDF's page size, nothing is scaled.
 @MainActor
 enum NotePDFPrinting {
-    static func showPrintPanel(for pdfData: Data, title: String) {
+    /// - Parameter cover: Knows the window the note was printed from.
+    static func showPrintPanel(for pdfData: Data, title: String, cover: WindowCover) {
         #if canImport(UIKit)
         let printInfo = UIPrintInfo.printInfo()
         printInfo.jobName = title
@@ -45,11 +46,19 @@ enum NotePDFPrinting {
         operation.jobTitle = title
         operation.showsPrintPanel = true
         operation.showsProgressPanel = true
-        if let window = NSApp.keyWindow ?? NSApp.mainWindow {
+        if let window = panelWindow(askedFrom: cover.window, keyWindow: NSApp.keyWindow, mainWindow: NSApp.mainWindow) {
             operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
         } else {
             operation.run()
         }
         #endif
     }
+
+    #if os(macOS)
+    /// The window the print panel opens over: the one Print was chosen in. Another may have come to the front while the PDF
+    /// was made.
+    static func panelWindow(askedFrom window: NSWindow?, keyWindow: NSWindow?, mainWindow: NSWindow?) -> NSWindow? {
+        window ?? keyWindow ?? mainWindow
+    }
+    #endif
 }

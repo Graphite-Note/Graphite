@@ -310,13 +310,18 @@ struct BaseTableView: View {
     }
 
     private func rowView(_ row: BaseResultRow, columnWidths: [CGFloat], pinsFirstColumn: Bool) -> some View {
-        HStack(spacing: 0) {
+        let showsFileNames = result.columns.contains { column in column.property == .file("name") }
+        return HStack(spacing: 0) {
             ForEach(Array(result.columns.enumerated()), id: \.element.id) { position, column in
                 let cell = row.cells[position]
                 let editRequest = actions.editRequest(row.path, column.property, cell)
                 Group {
                     if column.property == .file("name") {
                         BaseTableFileName(path: row.path, lineLimit: rowLayout.lineLimit)
+                            .opensFromKeyboard { actions.openPath(row.path) }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityAction { actions.openPath(row.path) }
                     } else {
                         BaseCellView(cell: cell, lineLimit: rowLayout.lineLimit, actions: actions, editRequest: editRequest, holdsTags: column.property.holdsTags)
                     }
@@ -324,6 +329,7 @@ struct BaseTableView: View {
                 .padding(.horizontal, Self.horizontalCellPadding)
                 .frame(width: columnWidths[position], height: rowLayout.height * heightScale, alignment: .leading)
                 .clipped()
+                .opensFromKeyboardBehindValue(of: row.path, isOffered: position == 0 && !showsFileNames) { actions.openPath(row.path) }
                 .modifier(BaseInPlaceEditingModifier(request: column.property == .file("name") ? nil : editRequest, actions: actions))
                 .overlay(alignment: .trailing) { if position < result.columns.count - 1 { HStack { Divider() } } }
                 .pinnedToLeadingEdge(position == 0 && pinsFirstColumn, rowBackground: nil)

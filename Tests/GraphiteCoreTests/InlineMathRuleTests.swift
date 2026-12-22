@@ -41,6 +41,35 @@ final class InlineMathRuleTests: XCTestCase {
         XCTAssertTrue(ReadingMathPreparationPattern.mathSpanPattern.rawValue.hasSuffix("|" + MarkdownInlineMathPattern.formula.rawValue))
     }
 
+    /// Of a formula and a link the one that starts first is read, as in Obsidian: a `$` in a link's target is text.
+    func testDollarsInLinksOpenNoFormula() {
+        func latex(_ line: String) -> [String] {
+            MarkdownInlineMathSyntax.formulas(in: line, range: NSRange(location: 0, length: (line as NSString).length)).map { formula in
+                (line as NSString).substring(with: formula.latexRange)
+            }
+        }
+        XCTAssertEqual(latex("[[US$]] and [[A$]] cost $x$"), ["x"])
+        XCTAssertEqual(latex("[[Plan|costs $5$ now]]"), [])
+        XCTAssertEqual(latex("[a](https://example.com/$y) and [b](https://example.com/$z)"), [])
+        XCTAssertEqual(latex("[the $x$ law](Law.md) and $y$"), ["x", "y"], "A formula in a link's text is one.")
+        XCTAssertEqual(latex("$f[1](x)$ and \\[a $y$"), ["f[1](x)", "y"], "Brackets in a formula are the formula's.")
+        for line in ["[[US$]] and [[A$]]", "[a](b$) and [c](d$)"] {
+            XCTAssertEqual(ObsidianInlineMarkup.preparedForReading(line, colorsEnabled: false, paletteHexByName: [:]), line)
+        }
+    }
+
+    /// The renderer looks for formulas in the parsed text, where an escaped `$` has lost its backslash.
+    func testReadingViewKeepsEscapedDollarsApartFromFormulas() {
+        func prepared(_ line: String) -> String {
+            ObsidianInlineMarkup.preparedForReading(line, colorsEnabled: false, paletteHexByName: [:])
+        }
+        XCTAssertEqual(prepared("\\$HOME:\\$PATH"), ReadingMarkers.escapedDollar + "HOME:" + ReadingMarkers.escapedDollar + "PATH")
+        XCTAssertEqual(prepared("`\\$a\\$` [b](c\\$)"), "`\\$a\\$` [b](c\\$)", "Code and addresses are left as written.")
+        XCTAssertEqual(prepared("Run:\n\n    echo \\$HOME"), "Run:\n\n    echo \\$HOME", "Indented code is left as written.")
+        XCTAssertEqual(prepared("- a\n\n    \\$5"), "- a\n\n    " + ReadingMarkers.escapedDollar + "5", "An item's text is none.")
+        XCTAssertEqual(ReadingMarkers.escapedDollar.unicodeScalars.last.flatMap(ReadingMarkers.original(ofStandIn:)), "$")
+    }
+
     func testReadingViewProtectsAFormulaEndingInAnEscapedBackslash() {
         XCTAssertEqual(ObsidianInlineMarkup.preparedForReading("Set $a\\\\$ here", colorsEnabled: false, paletteHexByName: [:]), "Set $a\\\\\\\\$ here")
     }

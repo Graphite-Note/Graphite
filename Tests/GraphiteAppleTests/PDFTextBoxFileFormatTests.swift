@@ -77,6 +77,30 @@ final class PDFTextBoxFileFormatTests: XCTestCase {
         XCTAssertEqual(PDFPageManager.textBoxes(on: try XCTUnwrap(opened.page(at: 0))), [box])
     }
 
+    func testABoxThatStartsWithASlashKeepsItsTextInTheSavedFile() throws {
+        let box = Documents.sampleBox(startingWith: "/usr/local (old) ")
+        let written = try Documents.writtenData(applying: [.addTextBox(page: 0, textBox: box)])
+        let saved = try XCTUnwrap(PDFObjectCompaction.compacted(written)).data
+        try Reading.withAnnotationDictionaries(in: saved) { dictionaries in
+            XCTAssertEqual(Reading.string("Contents", in: try XCTUnwrap(dictionaries.first)), box.plainText)
+        }
+        for data in [saved, written] {
+            // The file as PDFKit wrote it is what saving left before; its record still has the box.
+            let document = try Documents.shownDocument(from: data)
+            XCTAssertEqual(PDFPageManager.textBoxes(on: try XCTUnwrap(document.page(at: 0))), [box])
+        }
+    }
+
+    /// Text pasted from another application can hold control characters, which PDFKit writes as spaces.
+    func testABoxWithControlCharactersKeepsItsLooks() throws {
+        let box = Documents.sampleBox(startingWith: "one\u{0C}two\u{0B}")
+        let saved = try Documents.savedData(applying: [.addTextBox(page: 0, textBox: box)])
+        let document = try Documents.shownDocument(from: saved)
+        XCTAssertEqual(PDFPageManager.textBoxes(on: try XCTUnwrap(document.page(at: 0))), [box])
+        let richText = try XCTUnwrap(PDFTextBoxRichText.reading(PDFTextBoxRichText.richText(of: box), defaults: .plain))
+        XCTAssertEqual(richText.runs.map(\.text).joined(), Documents.sampleBox(startingWith: "one two ").plainText)
+    }
+
     func testABoxTurnedAQuarterHasTheStandardRotateAndReadsBackWithoutTheRecord() throws {
         let box = Documents.sampleBox(rotation: -.pi / 2)
         let saved = try Documents.savedData(applying: [.addTextBox(page: 0, textBox: box)])

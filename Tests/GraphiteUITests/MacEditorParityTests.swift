@@ -44,6 +44,51 @@ final class MacEditorParityTests: XCTestCase {
         RunLoop.current.run(until: Date.now.addingTimeInterval(seconds))
     }
 
+    // MARK: HUNT-716
+
+    func testTheSpellingCheckerSkipsCodeFormulasTagsAndAddresses() async throws {
+        let editor = try await makeEditor(text: """
+        Prosse with `npmx instal`, $\\alphaa$, #meetng and https://example.com/fluxcap
+        See [a guidde](https://example.com/hulll) and [[Plann|the pllan]]
+        ```swift
+        let srvr = 1
+        ```
+        """)
+        let text = editor.textView.string as NSString
+        func spellingState(of word: String) -> Int {
+            editor.coordinator.textView(editor.textView, shouldSetSpellingState: 1, range: text.range(of: word))
+        }
+        for word in ["instal", "alphaa", "meetng", "fluxcap", "hulll", "Plann", "srvr"] {
+            XCTAssertEqual(spellingState(of: word), 0, "\(word) is no prose.")
+        }
+        for word in ["Prosse", "guidde", "pllan"] {
+            XCTAssertEqual(spellingState(of: word), 1, "\(word) is the writer's own word.")
+        }
+    }
+
+    /// The word was marked before its closing backtick was typed.
+    func testAMarkMadeBeforeTheCodeWasClosedGoesAtTheNextCheck() async throws {
+        let editor = try await makeEditor(text: "Run `instal it", cursor: 14)
+        let textView = editor.textView
+        textView.setSpellingState(1, range: NSRange(location: 5, length: 6))
+        XCTAssertTrue(hasSpellingMark(in: textView), "Text after a lone backtick is prose.")
+        textView.insertText("` ", replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertTrue(hasSpellingMark(in: textView), "AppKit keeps the mark.")
+        _ = editor.coordinator.textView(textView, didCheckTextIn: NSRange(location: 0, length: 16), types: 0, options: [:], results: [],
+                                        orthography: NSOrthography(dominantScript: "Latn", languageMap: ["Latn": ["en"]]), wordCount: 3)
+        XCTAssertFalse(hasSpellingMark(in: textView))
+    }
+
+    private func hasSpellingMark(in textView: NSTextView) -> Bool {
+        guard let layoutManager = textView.textLayoutManager else { return false }
+        var isMarked = false
+        layoutManager.enumerateRenderingAttributes(from: layoutManager.documentRange.location, reverse: false) { _, attributes, _ in
+            if let state = attributes[.spellingState] as? Int, state != 0 { isMarked = true }
+            return !isMarked
+        }
+        return isMarked
+    }
+
     // MARK: HUNT-058
 
     func testReturnContinuesAListAndUndoTakesItBack() async throws {
@@ -490,6 +535,41 @@ final class MacEditorParityTests: XCTestCase {
         XCTAssertEqual(coordinator.topCharacter(of: textView), target, "Source of another height must not move the view to another passage.")
     }
 
+    /// Turning the Properties core plugin off shows a note's YAML in place of its properties, in another height: the text
+    /// read below them stays where it was, as it does when the view is switched.
+    func testTurningPropertiesOffKeepsTheLineAtTheTop() async throws {
+        var text = "---\n"
+        for index in 0..<20 { text += "property\(index): value\n" }
+        text += "---\n\n"
+        for index in 0..<400 { text += "Line number \(index) with **bold** words in it.\n\n" }
+        var configuration = EditorConfiguration()
+        configuration.mode = .livePreview
+        let root = try TemporaryVault.make(prefix: "PropertiesOffVault", for: self).root
+        func environment(updateProperties: (([NoteProperty]) -> Void)?) -> LivePreviewEnvironment {
+            LivePreviewEnvironment(root: root, textSize: 17, colorsEnabled: true, paletteHexByName: [:], drawingVersion: 0,
+                                   resolve: { _, _ in nil }, open: { _ in }, follow: { _, _ in }, updateProperties: updateProperties)
+        }
+        let (textView, session, host) = try await showRealEditor(text: text, configuration: configuration)
+        host.rootView = NativeMarkdownEditor(session: session, configuration: configuration, environment: environment(updateProperties: { _ in }),
+                                             headingScrollRequest: nil, follow: { _, _ in })
+        let coordinator = try XCTUnwrap(textView.delegate as? NativeMarkdownEditor.Coordinator)
+        try await waitUntil("the properties are drawn") { coordinator.rendersProperties }
+        // A clock that stands still: the hold does not run out while the run loop turns.
+        coordinator.switchClock = ManualClock()
+        coordinator.shownTextHold = nil
+        let target = (text as NSString).range(of: "Line number 300").location
+        coordinator.scrollToTop(of: target, in: textView)
+        turnRunLoop(0.1)
+        XCTAssertEqual(coordinator.topCharacter(of: textView), target)
+
+        host.rootView = NativeMarkdownEditor(session: session, configuration: configuration, environment: environment(updateProperties: nil),
+                                             headingScrollRequest: nil, follow: { _, _ in })
+        try await waitUntil("the YAML is shown") { !coordinator.rendersProperties }
+        turnRunLoop(0.2)
+        XCTAssertNotNil(coordinator.shownTextHold, "The text shown before the properties went is held in place.")
+        XCTAssertEqual(coordinator.topCharacter(of: textView), target)
+    }
+
     // MARK: HUNT-076
 
     func testAPressThatMovesAwayIsADrag() {
@@ -555,6 +635,20 @@ final class MacEditorParityTests: XCTestCase {
         editor.textView.insertText("!", replacementRange: NSRange(location: 5, length: 0))
         XCTAssertEqual(editor.session.text, "start!\nend changed")
         XCTAssertEqual(editor.textView.string, "start!\nend changed")
+    }
+
+    /// A plugin's write is in the editor before the plugin goes on, so the change it makes next goes where it meant (HUNT-757).
+    func testAPluginsWriteIsInTheEditorBeforeItsNextChange() async throws {
+        let editor = try await makeEditor(text: "start\nend", cursor: 5)
+        editor.session.isEditorAttached = true
+        editor.session.text = "---\na: 1\n---\nstart\nend"
+        editor.session.showTextFromElsewhere?()
+        XCTAssertEqual(editor.textView.string, "---\na: 1\n---\nstart\nend")
+        XCTAssertEqual(editor.session.selection, NSRange(location: 18, length: 0), "The cursor stays at its word.")
+        editor.session.apply(MarkdownTextEdit(range: NSRange(location: 18, length: 0), replacement: "!", selectionAfter: NSRange(location: 19, length: 0)))
+        editor.session.flushPendingInsertions()
+        XCTAssertEqual(editor.session.text, "---\na: 1\n---\nstart!\nend")
+        XCTAssertEqual(editor.textView.string, editor.session.text)
     }
 
     // MARK: HUNT-048

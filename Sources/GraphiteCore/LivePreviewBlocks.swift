@@ -65,6 +65,17 @@ public struct LivePreviewBlock: Equatable, Sendable {
     /// such a block for the table's grips and "+" strips.
     public let holdsEditableTable: Bool
 
+    /// Whether the block's lines are text of a list item, indented under it.
+    private let isInListItem: Bool
+
+    /// What a table or a formula is drawn from: `markdown`, without the indentation of the list item it is in, which would
+    /// make it code when drawn on its own.
+    public var drawnMarkdown: String {
+        guard isInListItem else { return markdown }
+        return markdown.split(separator: "\n", omittingEmptySubsequences: false)
+            .map { line in line.drop { character in character == " " || character == "\t" } }.joined(separator: "\n")
+    }
+
     /// A table's or callout's lines as the note has them, comments and line endings included,
     /// without the last line's break: what an edit of the block's own text starts from.
     public var sourceLines: String { writtenLines ?? markdown }
@@ -84,12 +95,13 @@ public struct LivePreviewBlock: Equatable, Sendable {
         }
     }
 
-    init(kind: Kind, range: NSRange, markdown: String, writtenLines: String? = nil, isCutByComment: Bool = false) {
+    init(kind: Kind, range: NSRange, markdown: String, writtenLines: String? = nil, isCutByComment: Bool = false, isInListItem: Bool = false) {
         self.kind = kind
         self.range = range
         self.markdown = markdown
         self.writtenLines = writtenLines
         self.isCutByComment = isCutByComment
+        self.isInListItem = isInListItem
         holdsEditableTable = !isCutByComment && Self.showsTable(kind: kind, markdown: markdown)
     }
 
@@ -97,7 +109,7 @@ public struct LivePreviewBlock: Equatable, Sendable {
     /// some lines are scanned on their own.
     public func offset(by distance: Int) -> LivePreviewBlock {
         LivePreviewBlock(kind: kind, range: NSRange(location: range.location + distance, length: range.length), markdown: markdown,
-                         writtenLines: writtenLines, isCutByComment: isCutByComment)
+                         writtenLines: writtenLines, isCutByComment: isCutByComment, isInListItem: isInListItem)
     }
 }
 
@@ -111,7 +123,7 @@ public enum LivePreviewBlockScanner {
         let frontmatterLength = frontmatter?.range.length ?? 0
         // Reading view leaves a `%%` comment out before it looks for blocks, so a table, callout,
         // embed or formula in one is not drawn here either.
-        let commentRanges = ObsidianComments.commentRanges(in: text as String)
+        let commentRanges = ObsidianComments.commentRanges(inNoteText: text as String)
         let lines = lines(in: commentsBlankedOut(of: text, commentRanges: commentRanges), from: frontmatterLength)
         // Most notes have no comment and no "\r\n": their blocks' Markdown is their lines.
         let linesMayDifferFromMarkdown = !commentRanges.isEmpty || text.range(of: "\r\n", options: .literal).location != NSNotFound
@@ -127,11 +139,17 @@ public enum LivePreviewBlockScanner {
         func markdown(_ firstIndex: Int, _ lastIndex: Int) -> String {
             lines[firstIndex...lastIndex].map(\.content).joined(separator: "\n")
         }
+        /// Whether the line last read is indented as text of a list item, not further, as code in the item is.
+        func isListItemText(_ content: String) -> Bool {
+            let containerColumn = listItems.innermostContentColumn
+            return containerColumn > 0 && ListItemContainers.leadingColumns(of: content) <= containerColumn + MarkdownFenceSyntax.maximumIndentation
+        }
         /// A table or callout, which also keeps its lines as the note has them.
         func editableBlock(_ kind: LivePreviewBlock.Kind, _ firstIndex: Int, _ lastIndex: Int) -> LivePreviewBlock {
             let range = span(firstIndex, lastIndex)
             let rendered = markdown(firstIndex, lastIndex)
-            guard linesMayDifferFromMarkdown else { return LivePreviewBlock(kind: kind, range: range, markdown: rendered) }
+            let isInListItem = kind == .table && isListItemText(lines[firstIndex].content)
+            guard linesMayDifferFromMarkdown else { return LivePreviewBlock(kind: kind, range: range, markdown: rendered, isInListItem: isInListItem) }
             let linesEnd = lines[lastIndex].range.location + lines[lastIndex].content.utf16.count
             let writtenRange = NSRange(location: range.location, length: linesEnd - range.location)
             let written = text.substring(with: writtenRange)
@@ -141,7 +159,7 @@ public enum LivePreviewBlockScanner {
                         || text.rangeOfCharacter(from: lineBreakCharacters, options: .literal, range: commentRange).location != NSNotFound)
             }
             return LivePreviewBlock(kind: kind, range: range, markdown: rendered, writtenLines: written == rendered ? nil : written,
-                                    isCutByComment: isCutByComment)
+                                    isCutByComment: isCutByComment, isInListItem: isInListItem)
         }
         while lineIndex < lines.count {
             let content = lines[lineIndex].content
@@ -149,10 +167,13 @@ public enum LivePreviewBlockScanner {
             // Whether the line comes after a list item's text, where an item indented four
             // columns or more is a nested item and not indented code.
             let followsListItem = listItems.innermostContentColumn > 0
-            if let (fence, info, _) = listItems.fenceOpening(of: content) {
+            if let (fence, info, containerColumn) = listItems.fenceOpening(of: content) {
                 let language = info.lowercased()
                 var closingIndex = lineIndex + 1
-                while closingIndex < lines.count && !MarkdownFenceSyntax.closes(fence, lines[closingIndex].content.trimmingCharacters(in: .whitespaces)) { closingIndex += 1 }
+                while closingIndex < lines.count,
+                      !MarkdownFenceSyntax.closes(fence, untrimmedLine: lines[closingIndex].content, containerColumn: containerColumn) {
+                    closingIndex += 1
+                }
                 let lastIndex = min(closingIndex, lines.count - 1)
                 // An unclosed fence runs to the end of the note, as in CommonMark and reading view.
                 let lastContentIndex = closingIndex < lines.count ? closingIndex - 1 : lastIndex
@@ -173,7 +194,8 @@ public enum LivePreviewBlockScanner {
                 continue
             }
             if let (kind, lastIndex) = wholeLinesBlock(startingAt: lineIndex, of: lines, mathLines: mathLines) {
-                blocks.append(LivePreviewBlock(kind: kind, range: span(lineIndex, lastIndex), markdown: markdown(lineIndex, lastIndex)))
+                blocks.append(LivePreviewBlock(kind: kind, range: span(lineIndex, lastIndex), markdown: markdown(lineIndex, lastIndex),
+                                               isInListItem: kind == .mathBlock && isListItemText(content)))
                 lineIndex = lastIndex + 1
                 lineIndexAfterBlock = lineIndex
                 continue

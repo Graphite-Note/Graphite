@@ -87,6 +87,8 @@ public enum VaultLocator {
     ) throws -> (access: FolderAccess, refreshedLocation: VaultLocation?) {
         let (anchorFolder, isStale) = try resolvedAnchor(of: location, applicationICloudDocumentsFolder: applicationICloudDocumentsFolder)
         let root = location.relativePath.isEmpty ? anchorFolder : anchorFolder.appendingPathComponent(location.relativePath, isDirectory: true)
+        // A bookmark follows a folder thrown away into the Trash, where notes written on would go when it is emptied.
+        guard !isInTrash(root) else { throw VaultFolderProblem.isInTheTrash(folderName: root.lastPathComponent) }
         let access = FolderAccess(root: root, scopedFolder: anchorFolder)
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory), isDirectory.boolValue else {
@@ -105,7 +107,7 @@ public enum VaultLocator {
     public static func location(_ location: VaultLocation, afterMoveTo newFolder: URL, applicationICloudDocumentsFolder: URL? = nil) throws -> VaultLocation {
         guard !location.relativePath.isEmpty else { return location }
         // A vault thrown away is not followed into the Trash.
-        guard !newFolder.pathComponents.contains(".Trash") else { return location }
+        guard !isInTrash(newFolder) else { return location }
         let anchorFolder = try resolvedAnchor(of: location, applicationICloudDocumentsFolder: applicationICloudDocumentsFolder).folder
         let anchorAccess = FolderAccess(root: anchorFolder)
         return try withExtendedLifetime(anchorAccess) {
@@ -114,6 +116,11 @@ public enum VaultLocator {
             }
             return VaultLocation(anchor: .bookmark(try bookmarkData(for: newFolder)))
         }
+    }
+
+    /// Whether `folder` lies in a trash: the person's own, iCloud Drive's (`.Trash`) or another disk's (`.Trashes`).
+    static func isInTrash(_ folder: URL) -> Bool {
+        folder.pathComponents.contains { component in component == ".Trash" || component == ".Trashes" }
     }
 
     /// The folder a location starts from, and whether its bookmark has gone stale.

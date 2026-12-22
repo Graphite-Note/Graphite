@@ -6,8 +6,8 @@
  *              ranked by how often and how lately each was chosen; the popup that lists them is `CompletionPopup.swift`.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 21/12/2026
+ * Version: 0.10
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -66,6 +66,8 @@ final class CompletionModel {
     @ObservationIgnored weak var slashCommands: SlashCommandSource?
     var offersSlashCommands: Bool { slashCommands != nil }
     @ObservationIgnored private var fetchTask: Task<Void, Never>?
+    /// How many suggestions were chosen, by which an editor knows of one whose edits are on the way (`EditorCompletionTracking`).
+    @ObservationIgnored private(set) var choiceCount = 0
     /// Whether a chosen suggestion's edits are being made. The list stays until they are in the note, so the choice is
     /// answered by the text and not by a list that vanished with nothing written yet.
     @ObservationIgnored private var isApplyingChoice = false
@@ -128,6 +130,7 @@ final class CompletionModel {
         let item = items[chosenIndex]
         if let frecencyKey = item.frecencyKey { recordChoice?(frecencyKey) }
         isApplyingChoice = true
+        choiceCount += 1
         isChoiceTakenBack = false
         selectedIndex = chosenIndex
         fetchTask?.cancel()
@@ -218,7 +221,7 @@ struct CompletionProvider {
         // The replacement covers a closed link's `|alias`, so an alias already written is
         // kept when the chosen suggestion has none of its own.
         let alias = choice.alias ?? query.writtenAlias
-        guard usesWikilinks else {
+        guard usesWikilinks, LinkRewriter.canBeWrittenInWikilink(choice.markdownPath) else {
             let openingLength = query.isEmbed ? 3 : 2
             let start = query.replacementRange.location - openingLength
             let fragment = choice.fragment.map { fragment in "#" + fragment } ?? ""
@@ -276,8 +279,10 @@ struct CompletionProvider {
                 // Text typed while the index answers moves the edit: `performCompletionEdits`
                 // takes it past that typing, or says why it cannot.
                 let isNameUnique = await Self.isNameUnique(path, in: workspace)
-                let target = LinkCompletion.linkTarget(for: path, from: session.path, settings: workspace.vaultSettings, isNameUnique: isNameUnique)
-                let choice = LinkChoice(wikilinkTarget: target, markdownPath: DocumentKind(path: path) == .markdown ? target + ".md" : target,
+                let settings = workspace.vaultSettings
+                var target = LinkCompletion.linkTarget(for: path, from: session.path, settings: settings, isNameUnique: isNameUnique)
+                if settings.usesWikilinks { target = await workspace.targetAWikilinkCanHold(target, for: path, from: session.path) }
+                let choice = LinkChoice(wikilinkTarget: target, markdownPath: LinkCompletion.withExtension(target, of: path),
                                         fragment: nil, label: path.stem, alias: alias)
                 return [Self.linkEdit(query: currentQuery, choice: choice, usesWikilinks: workspace.vaultSettings.usesWikilinks)]
             }.withFrecencyKey(SuggestionRanking.linkKey(path.rawValue)).withPictureLocation(path.pictureLocation(in: workspace.folderAccess?.root))
@@ -302,7 +307,7 @@ struct CompletionProvider {
         guard let path = await workspace.resolveLink(notePart, from: session.path), DocumentKind(path: path) == .markdown else { return nil }
         if path == session.path { return (path, session.text) }
         // Open in another tab: its text as it is now, which may not be in the file yet.
-        if let openSession = workspace.openMarkdownSession(at: path) { return (path, openSession.text) }
+        if let openSession = workspace.openNoteTakingChanges(at: path) { return (path, openSession.text) }
         guard let snapshot = try? await workspace.store?.read(path, maximumBytes: MarkdownSession.maximumEditableBytes),
               let decoded = NoteTextEncoding.decode(snapshot.data) else { return nil }
         return (path, decoded.text)
@@ -367,11 +372,9 @@ struct CompletionProvider {
                 }
                 let identifier = NoteBlocks.newIdentifier(avoiding: existingIdentifiers)
                 let identifierEdit = NoteBlocks.addingIdentifier(identifier, to: block, in: text)
-                let textBeforeWrite = session.text
-                // Another note gets its `^id` through a revision-checked write.
+                // Another note gets its `^id` through a revision-checked write. Text typed meanwhile moves the link's edit
+                // (`performCompletionEdits`), as for a file's.
                 try await workspace.addBlockIdentifier(identifierEdit, to: notePath, expectingText: text)
-                // Text typed during the write moves the range to replace.
-                guard session.text == textBeforeWrite else { return [] }
                 return [link(to: identifier)]
             }
         }
@@ -410,10 +413,10 @@ extension WorkspaceModel {
     /// Writes a new `^id` into another note, only if it is unchanged since it was read: through its editor when it is
     /// open, whose next save would otherwise find the file changed.
     func addBlockIdentifier(_ edit: MarkdownTextEdit, to path: VaultPath, expectingText text: String) async throws {
-        if let session = openMarkdownSession(at: path) {
+        if let session = openNoteTakingChanges(at: path) {
             guard session.text == text else { throw GraphiteError.conflict }
             session.apply(edit)
-            if !session.isEditorAttached { try await session.save() }
+            try await saveChange(in: session)
             return
         }
         guard let store else { throw GraphiteError.unavailable("Open a vault first.") }

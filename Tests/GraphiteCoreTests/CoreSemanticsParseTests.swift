@@ -89,6 +89,16 @@ final class CoreSemanticsParseTests: XCTestCase {
         XCTAssertEqual(semantics.aliases, ["Book"])
     }
 
+    /// HUNT-687: Obsidian reads both properties whatever their capitals.
+    func testTagsAndAliasesAreReadWhateverTheirCapitals() throws {
+        let semantics = try MarkdownSemantics.parse("---\nTags: [fiction, classic]\nALIASES: Book\n---\nBody\n")
+        XCTAssertEqual(semantics.tags, ["classic", "fiction"])
+        XCTAssertEqual(semantics.aliases, ["Book"])
+        let written = try MarkdownSemantics.parse("---\nTags: [other]\ntags: [usual]\nAlias: Second\n---\nBody\n")
+        XCTAssertEqual(written.tags, ["usual"], "The usual spelling leads.")
+        XCTAssertEqual(written.aliases, ["Second"])
+    }
+
     func testLinkDenseNotesKeepEveryLinkAndTag() throws {
         let source = (0..<3_000).map { index in "Line \(index) [[Note \(index)]] #tag\(index) `[[Code \(index)]] #code` [m](m\(index).md)" }.joined(separator: "\r\n")
         let semantics = try MarkdownSemantics.parse(source)
@@ -174,6 +184,59 @@ extension CoreSemanticsParseTests {
     /// cmark drops a leading link reference definition from its paragraph's positions, which
     /// the converter does not model: such a range is left empty rather than pointing at other
     /// text, and code in the paragraph is still excluded.
+    /// A paragraph that starts with a link definition had no sure places for its links, nor for the definition (HUNT-947).
+    func testLinksInAParagraphThatStartsWithADefinitionAreFound() throws {
+        let notes: [(note: String, links: [String])] = [
+            ("[r]: R.md 'Title'\n[s]: <S 1.md>\nsee [a][r], [b][s] and [t](T.md)\nmore [u](U.md)", ["[r]: R.md", "[s]: <S 1.md>", "[a][r]", "[b][s]", "[t](T.md)", "[u](U.md)"]),
+            ("Text [t](T.md)\n\n> [r]: R.md\n> [a][r] [u](U.md)", ["[t](T.md)", "[r]: R.md", "[a][r]", "[u](U.md)"]),
+            ("[r]: R.md\n| [a][r] | [h](H.md) |\n| --- | --- |\n| [c](C.md) | 1 |", ["[r]: R.md", "[a][r]", "[h](H.md)", "[c](C.md)"]),
+            ("[r]: R.md\n\"Title\"\n\n[a][r]", ["[r]: R.md", "[a][r]"]),
+            ("[r]: no definition\nas [the\ntext](T.md) shows", ["[the\ntext](T.md)"]),
+        ]
+        for (note, links) in notes {
+            for text in [note, note.replacingOccurrences(of: "\n", with: "\r\n")] {
+                let found = try NoteLinkScanner.links(in: text).map { link in (text as NSString).substring(with: link.range).replacingOccurrences(of: "\r\n", with: "\n") }
+                XCTAssertEqual(found, links, text.debugDescription)
+            }
+        }
+    }
+
+    /// A link after a `\|` in its cell had no place in the note, so a rename left it, a picture's size included (HUNT-947).
+    func testLinksPastAnEscapedPipeInATableAreFound() throws {
+        let row = "| ![Plot\\|300](Plot.png) ![Plot\\|300](Plot.png) | [[Note\\|name]] [t](T.md) `a\\|b` [t](T.md) | [x](X.md) |"
+        let note = "| a | b | c |\n| --- | --- | --- |\n\(row)"
+        let links = try MarkdownSemantics.parse(note).links.map { link in (note as NSString).substring(with: link.range) }
+        XCTAssertEqual(links, ["![Plot\\|300](Plot.png)", "![Plot\\|300](Plot.png)", "[[Note\\|name]]", "[t](T.md)", "[t](T.md)", "[x](X.md)"])
+    }
+
+    /// The links of a paragraph with a table right under it were missing, so a rename left them broken (HUNT-947).
+    func testLinksRightAboveATableAndInItsHeaderAreFound() throws {
+        let table = "| [h](H.md) | b |\n| --- | --- |\n| [c](C.md) | `[[Code]]` |"
+        let notes = ["---\na: b\n---\nSee 😀 [t](T.md) `[[Code]]`\n\(table)\n\nand [e](E.md)\n\(table)\n[[After]]",
+                     "- See [t](T.md)\n  " + table.replacingOccurrences(of: "\n", with: "\n  "),
+                     "> [t](T.md)\n> " + table.replacingOccurrences(of: "\n", with: "\n> ")]
+        let expected = [["[t](T.md)", "[h](H.md)", "[c](C.md)", "[e](E.md)", "[h](H.md)", "[c](C.md)", "[[After]]"],
+                        ["[t](T.md)", "[h](H.md)", "[c](C.md)"], ["[t](T.md)", "[h](H.md)", "[c](C.md)"]]
+        for (note, written) in zip(notes, expected) {
+            for text in [note, note.replacingOccurrences(of: "\n", with: "\r\n")] {
+                let semantics = try MarkdownSemantics.parse(text)
+                XCTAssertEqual(semantics.links.map { link in (text as NSString).substring(with: link.range) }, written)
+                XCTAssertTrue(text.hasSuffix(semantics.body), "The note's own text is kept")
+            }
+        }
+    }
+
+    /// The empty line put in for the parser ended the quote or the HTML, or made code of the line under it.
+    func testAnEmptyLinePutInForTheParserMakesNoLinksOfCodeAndNoCodeOfLinks() throws {
+        for note in ["> ```\n> text\n> | a [x](y.md) |\n> |---|\n> ```", "> ~~~\n>\n> [r]: x\n> [a](b.md)\n> ~~~",
+                     "- <div>\n  text\n  | [x](y.md) |\n  | --- |"] {
+            XCTAssertEqual(try linkTexts(in: note), [], note)
+        }
+        XCTAssertEqual(try linkTexts(in: "text\n    | [[W]] |\n| --- |"), ["[[W]]"])
+        XCTAssertEqual(try linkTexts(in: "- text\n  | [x](y.md) |\n  | --- |\n\n```\ncode\n```\ntext [t](T.md)\n| [h](H.md) |\n| --- |"),
+                       ["[x](y.md)", "[t](T.md)", "[h](H.md)"])
+    }
+
     func testMisplacedLinkRangesAreEmptyRatherThanWrong() throws {
         let source = "[r]: r.md\ntext [x](x.md) `[[InCode]]`"
         let semantics = try MarkdownSemantics.parse(source)

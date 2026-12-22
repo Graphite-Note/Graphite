@@ -24,7 +24,8 @@ extension WorkspaceModel {
     /// The note a section link names, resolved as a link from the vault's top.
     func notePath(of link: SectionLink) async -> VaultPath? {
         guard let topLevelSource = try? VaultPath("Link.md") else { return nil } // A constant, valid path.
-        return await resolveLink(link.note, from: topLevelSource)
+        let target = SectionLink(note: link.note, subpath: nil).target
+        return await resolveLink(target.text, from: topLevelSource, isWiki: target.isWiki)
     }
 
     /// The section's picture and address, for a page it is dropped on.
@@ -73,6 +74,6 @@ extension WorkspaceModel {
     /// Opens the section a page links to on the other side of the split, the PDF keeping its own.
     func openSection(_ link: SectionLink) async {
         guard let topLevelSource = try? VaultPath("Link.md") else { return } // A constant, valid path.
-        await follow(link.linkText, from: topLevelSource, placement: .otherGroup)
+        await follow(link.target.text, from: topLevelSource, isWiki: link.target.isWiki, placement: .otherGroup)
     }
 }

@@ -7,8 +7,8 @@
  *              delete or turn one into another kind, as Markdown only.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 06/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -31,7 +31,8 @@ public struct HandleBlock: Equatable, Sendable {
     public let kind: Kind
     /// From the start of the block's first line to the end of its last line's text, without
     /// the line break: a heading's covers its section, as folding knows it, without the blank
-    /// lines before the next heading, and a list item's its nested items.
+    /// lines before the next heading, and a list item's its nested items. A block's `^id` is
+    /// part of it, on its last line or on a line of its own, as links name the block by it.
     public let range: NSRange
 
     public init(kind: Kind, range: NSRange) {
@@ -48,17 +49,24 @@ public enum BlockHandleEditing {
     public static func blocks(in text: String) -> [HandleBlock] {
         let source = text as NSString
         var blocks: [HandleBlock] = []
+        var listIdentifierRanges: [NSRange: NSRange] = [:]
         for noteBlock in NoteBlocks.blocks(in: text) {
+            let range = noteBlock.identifierRange.map { identifierRange in NSUnionRange(noteBlock.range, identifierRange) } ?? noteBlock.range
             switch noteBlock.kind {
-            case .list: continue
-            case .listItem: blocks.append(HandleBlock(kind: .listItem, range: withNestedLines(noteBlock.range, in: source)))
-            case .paragraph: blocks.append(HandleBlock(kind: .paragraph, range: noteBlock.range))
-            case .table: blocks.append(HandleBlock(kind: .table, range: noteBlock.range))
-            case .code: blocks.append(HandleBlock(kind: .code, range: noteBlock.range))
-            case .math: blocks.append(HandleBlock(kind: .math, range: noteBlock.range))
+            case .list: listIdentifierRanges[noteBlock.range] = noteBlock.identifierRange
+            case .listItem: blocks.append(HandleBlock(kind: .listItem, range: withNestedLines(range, in: source)))
+            case .paragraph: blocks.append(HandleBlock(kind: .paragraph, range: range))
+            case .table: blocks.append(HandleBlock(kind: .table, range: range))
+            case .code: blocks.append(HandleBlock(kind: .code, range: range))
+            case .math: blocks.append(HandleBlock(kind: .math, range: range))
             case .quote:
-                blocks.append(HandleBlock(kind: isCallout(noteBlock.text) ? .callout : .quote, range: noteBlock.range))
+                blocks.append(HandleBlock(kind: isCallout(noteBlock.text) ? .callout : .quote, range: range))
             }
+        }
+        // The only item of a list takes the list's `^id` along: without the item it would name the block above.
+        blocks = blocks.map { block in
+            guard block.kind == .listItem, let identifierRange = listIdentifierRanges[block.range] else { return block }
+            return HandleBlock(kind: .listItem, range: NSUnionRange(block.range, identifierRange))
         }
         blocks += headingsAndRules(in: source)
         return blocks.sorted { leftBlock, rightBlock in
@@ -75,9 +83,18 @@ public enum BlockHandleEditing {
     }
 
     /// Where a dragged block can go: before any block that is not inside it, or at the end of
-    /// the note. Dropping at its own place, or just after itself, changes nothing.
+    /// the note. Dropping at its own place, or just after itself, changes nothing. Only a list item goes before a nested
+    /// item: any other block there ends the list, and the nested items after it would be shown as code. A heading goes
+    /// nowhere in a list item, where it would be indented and no heading any more.
     public static func destinations(for block: HandleBlock, in blocks: [HandleBlock], textLength: Int) -> [Int] {
-        let starts = Set(blocks.map(\.range.location)).union([textLength])
+        var starts = Set([textLength])
+        var listItemEnd = 0
+        let isHeading = if case .heading = block.kind { true } else { false }
+        for other in blocks {
+            let isInListItem = other.range.location < listItemEnd
+            if other.kind == .listItem { listItemEnd = max(listItemEnd, NSMaxRange(other.range)) }
+            if block.kind == .listItem || !isInListItem || (other.kind != .listItem && !isHeading) { starts.insert(other.range.location) }
+        }
         return starts.filter { start in start < block.range.location || start > NSMaxRange(block.range) }.sorted()
     }
 
@@ -85,16 +102,20 @@ public enum BlockHandleEditing {
 
     /// Moves `block` so it starts at `destination` (the start of another block, or the end of
     /// the note), with the blank lines that set it apart, as one edit whose selection is the
-    /// moved block's start. Nil when the move changes nothing.
+    /// moved block's start. A list item takes another indentation where its own would not make it an item. Nil when the
+    /// move changes nothing.
     public static func moving(_ block: HandleBlock, to destination: Int, in text: NSString) -> MarkdownTextEdit? {
         guard destination >= 0, destination <= text.length, NSMaxRange(block.range) <= text.length,
               destination < block.range.location || destination > endOfBlankLines(from: NSMaxRange(text.lineRange(for: block.range)), in: text)
         else { return nil }
         let unit = movingUnit(of: block, in: text)
-        let remaining = text.replacingCharacters(in: unit.range, with: "") as NSString
-        let shiftedDestination = destination > unit.range.location ? destination - unit.range.length : destination
+        let leftSeparator = separator(takingOut: block, lines: unit.range, of: text)
+        let remaining = text.replacingCharacters(in: unit.range, with: leftSeparator) as NSString
+        let shiftedDestination = destination > unit.range.location ? destination - unit.range.length + leftSeparator.utf16.count : destination
         let lineBreak = lineBreak(of: text)
-        let firstLine = line(at: 0, in: unit.blockText as NSString)
+        let blockText = block.kind == .listItem ? reindented(unit.blockText, at: shiftedDestination, in: remaining)
+            : indentedForItsPlace(block, text: unit.blockText, at: shiftedDestination, in: remaining)
+        let firstLine = line(at: 0, in: blockText as NSString)
         if shiftedDestination >= remaining.length {
             // At the end: the note's text up to its last block, the separation, the block, then
             // the line breaks and blank lines the note ended with.
@@ -102,14 +123,14 @@ public enum BlockHandleEditing {
             let lead = core.length == 0 ? ""
                 : lineBreak + separator(unit.separator, between: line(at: core.length, in: remaining), and: firstLine, lineBreak: lineBreak)
             let ending = text.substring(from: NSMaxRange(trimmed(NSRange(location: 0, length: text.length), in: text)))
-            let result = remaining.substring(to: core.length) + lead + unit.blockText + ending
+            let result = remaining.substring(to: core.length) + lead + blockText + ending
             return smallestEdit(from: text, to: result as NSString, selectionAfter: NSRange(location: core.length + lead.utf16.count, length: 0))
         }
         // Dropped right under a line of text, as between two list items, a paragraph would go on with that line.
         let leadingSeparator = touchesText(aboveLineAt: shiftedDestination, in: remaining)
             ? separator("", between: line(at: shiftedDestination - 1, in: remaining), and: firstLine, lineBreak: lineBreak) : ""
-        let lastLine = line(at: unit.blockText.utf16.count, in: unit.blockText as NSString)
-        let movedText = leadingSeparator + unit.blockText + lineBreak
+        let lastLine = line(at: blockText.utf16.count, in: blockText as NSString)
+        let movedText = leadingSeparator + blockText + lineBreak
             + separator(unit.separator, between: lastLine, and: line(at: shiftedDestination, in: remaining), lineBreak: lineBreak)
         let result = remaining.replacingCharacters(in: NSRange(location: shiftedDestination, length: 0), with: movedText) as NSString
         return smallestEdit(from: text, to: result, selectionAfter: NSRange(location: shiftedDestination + leadingSeparator.utf16.count, length: 0))
@@ -128,8 +149,15 @@ public enum BlockHandleEditing {
         return MarkdownListSyntax.isListItem(lowerLine) && (MarkdownListSyntax.isListItem(upperLine) || ListItemContainers.leadingColumns(of: upperLine) > 0)
     }
 
+    /// The blank line that keeps the quotes or callouts above and below `range` two, once its lines are taken out.
+    static func quoteSeparator(takingOut range: NSRange, of text: NSString) -> String {
+        guard range.location > 0, NSMaxRange(range) < text.length, line(at: range.location - 1, in: text).hasPrefix(">"),
+              line(at: NSMaxRange(range), in: text).hasPrefix(">") else { return "" }
+        return lineBreak(of: text)
+    }
+
     /// The text of the line holding `location`, without its line break.
-    private static func line(at location: Int, in text: NSString) -> String {
+    static func line(at location: Int, in text: NSString) -> String {
         let lineRange = text.lineRange(for: NSRange(location: location, length: 0))
         return text.substring(with: NSRange(location: lineRange.location, length: contentEnd(of: lineRange, in: text) - lineRange.location))
     }
@@ -188,31 +216,74 @@ public enum BlockHandleEditing {
 
     // MARK: Duplicating, deleting, callouts
 
-    /// A copy of the block right after it, with the same separation, the cursor at the copy.
+    /// Every `^id` inside the block, from the end of the text it names, in note order.
+    private static func identifierRanges(in block: HandleBlock, of text: NSString) -> [NSRange] {
+        NoteBlocks.blocks(in: text as String).compactMap { noteBlock in
+            guard let identifierRange = noteBlock.identifierRange, NSMaxRange(noteBlock.range) >= block.range.location,
+                  NSMaxRange(identifierRange) <= NSMaxRange(block.range) else { return nil }
+            return NSRange(location: NSMaxRange(noteBlock.range), length: NSMaxRange(identifierRange) - NSMaxRange(noteBlock.range))
+        }
+    }
+
+    /// The block's range up to an `^id` at its end, which keeps its place when the block's lines get marks of their own.
+    public static func rangeBeforeIdentifier(of block: HandleBlock, in text: NSString) -> NSRange {
+        guard let last = identifierRanges(in: block, of: text).last, NSMaxRange(last) == NSMaxRange(block.range) else { return block.range }
+        return NSRange(location: block.range.location, length: last.location - block.range.location)
+    }
+
+    /// A copy of the block right after it, with the same separation, the cursor at the copy. The copy has no `^id`: one
+    /// identifier names one block. A blank line keeps the two apart where the copy would go on with the block, and the
+    /// text right under the block apart from the copy when only the `^id` parted them.
     public static func duplicating(_ block: HandleBlock, in text: NSString) -> MarkdownTextEdit {
         let lineBreak = lineBreak(of: text)
-        let separation = isSeparatedByBlankLines(block, in: text) ? lineBreak + lineBreak : lineBreak
-        let copy = separation + text.substring(with: block.range)
         let end = NSMaxRange(block.range)
-        return MarkdownTextEdit(range: NSRange(location: end, length: 0), replacement: copy,
-                                selectionAfter: NSRange(location: end + separation.utf16.count, length: 0))
+        let copy = NSMutableString(string: text.substring(with: block.range))
+        for range in identifierRanges(in: block, of: text).reversed() {
+            copy.deleteCharacters(in: NSRange(location: range.location - block.range.location, length: range.length))
+        }
+        let blankLines = isSeparatedByBlankLines(block, in: text) ? lineBreak : ""
+        let separation = lineBreak + separator(blankLines, between: line(at: end, in: text), and: line(at: 0, in: copy), lineBreak: lineBreak)
+        let nextLine = NSMaxRange(text.lineRange(for: block.range))
+        let hidesIdentifier = NSMaxRange(rangeBeforeIdentifier(of: block, in: text)) < end
+        let ending = hidesIdentifier && touchesText(block, in: text).below
+            ? separator("", between: line(at: copy.length, in: copy), and: line(at: nextLine, in: text), lineBreak: lineBreak) : ""
+        let edit = MarkdownTextEdit(range: NSRange(location: end, length: 0), replacement: separation + (copy as String) + ending,
+                                    selectionAfter: NSRange(location: end + separation.utf16.count, length: 0))
+        guard block.kind == .rule, block.range.location == 0 else { return edit }
+        // The copy of a rule on the note's first line would close properties that the first one opens.
+        let result = text.replacingCharacters(in: edit.range, with: edit.replacement) as NSString
+        return smallestEdit(from: text, to: result, selectionAfter: edit.selectionAfter) ?? edit
     }
 
     /// Takes the block out with the blank lines that set it apart, the cursor where it was.
     public static func deleting(_ block: HandleBlock, in text: NSString) -> MarkdownTextEdit {
         let unit = movingUnit(of: block, in: text)
+        let leftSeparator = separator(takingOut: block, lines: unit.range, of: text)
+        let (result, addedLength) = keepingOutOfProperties(text.replacingCharacters(in: unit.range, with: leftSeparator) as NSString, madeFrom: text)
+        if addedLength > 0 {
+            // Only the note's first block leaves a rule on the first line, so the empty line takes the block's place.
+            return MarkdownTextEdit(range: unit.range, replacement: result.substring(to: addedLength),
+                                    selectionAfter: NSRange(location: addedLength, length: 0))
+        }
         let cursor = min(unit.range.location, text.length - unit.range.length)
-        return MarkdownTextEdit(range: unit.range, replacement: "", selectionAfter: NSRange(location: cursor, length: 0))
+        return MarkdownTextEdit(range: unit.range, replacement: leftSeparator, selectionAfter: NSRange(location: cursor, length: 0))
     }
 
     /// Makes the block's lines a note callout, as Obsidian writes one: `> [!note]` above them,
-    /// each line quoted.
+    /// each line quoted. A blank line keeps a quote right under the block out of the callout.
     public static func turningIntoCallout(_ block: HandleBlock, in text: NSString) -> MarkdownTextEdit {
         let lineBreak = lineBreak(of: text)
-        let lines = text.substring(with: block.range).components(separatedBy: lineBreak)
+        let range = rangeBeforeIdentifier(of: block, in: text)
+        let lines = text.substring(with: range).components(separatedBy: lineBreak)
         let callout = (["> [!note]"] + lines.map { line in line.isEmpty ? ">" : "> " + line }).joined(separator: lineBreak)
-        return MarkdownTextEdit(range: block.range, replacement: callout,
-                                selectionAfter: NSRange(location: block.range.location + callout.utf16.count, length: 0))
+        let end = NSMaxRange(block.range), nextLine = NSMaxRange(text.lineRange(for: block.range))
+        if nextLine < text.length, line(at: nextLine, in: text).hasPrefix(">") {
+            let identifier = text.substring(with: NSRange(location: NSMaxRange(range), length: end - NSMaxRange(range)))
+            return MarkdownTextEdit(range: block.range, replacement: callout + identifier + lineBreak,
+                                    selectionAfter: NSRange(location: range.location + callout.utf16.count, length: 0))
+        }
+        return MarkdownTextEdit(range: range, replacement: callout,
+                                selectionAfter: NSRange(location: range.location + callout.utf16.count, length: 0))
     }
 
     // MARK: Lines
@@ -223,11 +294,13 @@ public enum BlockHandleEditing {
         return firstLine.drop { character in character == ">" || character == " " || character == "\t" }.hasPrefix("[!")
     }
 
-    /// Headings with their sections, as folding finds them, and thematic breaks, outside code.
+    /// Headings with their sections, as folding finds them, and thematic breaks, outside code. The `---` under a line of
+    /// text is no rule: it makes that line a heading, and is no place to drop a block above.
     private static func headingsAndRules(in source: NSString) -> [HandleBlock] {
         var blocks: [HandleBlock] = []
         var fences = CodeFenceTracker()
         var headingStarts: [(location: Int, level: Int)] = []
+        var lineAbove = ""
         var location = FrontmatterLocator.length(in: source)
         while location < source.length {
             let lineRange = source.lineRange(for: NSRange(location: location, length: 0))
@@ -235,9 +308,13 @@ public enum BlockHandleEditing {
             if !fences.isCodeLine(untrimmedLine: content) {
                 if let level = MarkdownHeadingSyntax.level(of: content) {
                     headingStarts.append((location, level))
-                } else if MarkdownListSyntax.isThematicBreak(content), !content.hasPrefix(" ") {
+                } else if MarkdownListSyntax.isThematicBreak(content), !content.hasPrefix(" "),
+                          MarkdownHeadingSyntax.setextHeadingLevel(ofLine: lineAbove, nextLine: content) == nil {
                     blocks.append(HandleBlock(kind: .rule, range: NSRange(location: location, length: content.utf16.count)))
                 }
+                lineAbove = content
+            } else {
+                lineAbove = ""
             }
             location = NSMaxRange(lineRange)
         }
@@ -322,16 +399,21 @@ public enum BlockHandleEditing {
     }
 
     /// The one edit that turns `text` into `result`: the part between what they share at the
-    /// start and at the end.
+    /// start and at the end. A rule that comes first in the note keeps an empty line above it.
     static func smallestEdit(from text: NSString, to result: NSString, selectionAfter: NSRange) -> MarkdownTextEdit? {
         guard text != result else { return nil }
+        let (result, addedLength) = keepingOutOfProperties(result, madeFrom: text)
         let shortestLength = min(text.length, result.length)
         var prefix = 0
         while prefix < shortestLength, text.character(at: prefix) == result.character(at: prefix) { prefix += 1 }
         var suffix = 0
         while suffix < shortestLength - prefix, text.character(at: text.length - 1 - suffix) == result.character(at: result.length - 1 - suffix) { suffix += 1 }
+        // Two emoji can share one half of their character: the edit holds both halves, as half a character is no text.
+        if prefix > 0, UTF16.isLeadSurrogate(text.character(at: prefix - 1)) { prefix -= 1 }
+        if suffix > 0, UTF16.isTrailSurrogate(text.character(at: text.length - suffix)) { suffix -= 1 }
         let range = NSRange(location: prefix, length: text.length - suffix - prefix)
         let replacement = result.substring(with: NSRange(location: prefix, length: result.length - suffix - prefix))
-        return MarkdownTextEdit(range: range, replacement: replacement, selectionAfter: selectionAfter)
+        return MarkdownTextEdit(range: range, replacement: replacement,
+                                selectionAfter: NSRange(location: selectionAfter.location + addedLength, length: selectionAfter.length))
     }
 }

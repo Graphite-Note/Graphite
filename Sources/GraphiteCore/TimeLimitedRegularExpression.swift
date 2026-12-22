@@ -14,16 +14,18 @@ public enum TimeLimitedRegularExpression {
         case cancelled
     }
 
-    /// The matches of `regularExpression` in `text`, in order, at most `maximumMatchCount`.
+    /// The matches of `regularExpression` in `text`, or in its `range`, in order, at most `maximumMatchCount`.
     /// Throws `Interruption` when matching runs longer than `maximumDuration` or the
     /// calling task is cancelled.
-    public static func matches(of regularExpression: NSRegularExpression, in text: String, maximumMatchCount: Int = .max,
+    public static func matches(of regularExpression: NSRegularExpression, in text: String, options: NSRegularExpression.MatchingOptions = [],
+                               range: NSRange? = nil, maximumMatchCount: Int = .max,
                                maximumDuration: Duration = maximumMatchDuration) throws -> [NSTextCheckingResult] {
         let clock = ContinuousClock()
         let startTime = clock.now
         var matches: [NSTextCheckingResult] = []
         var interruption: Interruption?
-        regularExpression.enumerateMatches(in: text, options: [.reportProgress], range: NSRange(location: 0, length: (text as NSString).length)) { match, _, stop in
+        regularExpression.enumerateMatches(in: text, options: options.union(.reportProgress),
+                                           range: range ?? NSRange(location: 0, length: (text as NSString).length)) { match, _, stop in
             if let match {
                 matches.append(match)
                 if matches.count >= maximumMatchCount { stop.pointee = true; return }
@@ -42,7 +44,8 @@ public enum TimeLimitedRegularExpression {
 
     /// The first match of `regularExpression` in `text`, or nil. Throws as `matches` does.
     public static func firstMatch(of regularExpression: NSRegularExpression, in text: String,
+                                  options: NSRegularExpression.MatchingOptions = [], range: NSRange? = nil,
                                   maximumDuration: Duration = maximumMatchDuration) throws -> NSTextCheckingResult? {
-        try matches(of: regularExpression, in: text, maximumMatchCount: 1, maximumDuration: maximumDuration).first
+        try matches(of: regularExpression, in: text, options: options, range: range, maximumMatchCount: 1, maximumDuration: maximumDuration).first
     }
 }

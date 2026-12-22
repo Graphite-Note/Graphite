@@ -17,6 +17,11 @@ extension WorkspaceModel {
     /// The focused tab's canvas, once loaded.
     var canvasSession: CanvasSession? { activeDocument.loadedPath == selection ? activeDocument.canvasSession : nil }
 
+    /// Keeps the names still typed on the window's canvases, before a save after which the window or the app goes.
+    func endNamingOnCanvases() {
+        for document in tabDocuments.values { document.canvasSession?.endNaming() }
+    }
+
     /// Reads a canvas for a tab. A file that is not a readable canvas throws, and the tab
     /// says why; the file is not touched.
     func openCanvasSession(at path: VaultPath, store: VaultStore) async throws -> CanvasSession {

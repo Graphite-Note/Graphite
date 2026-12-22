@@ -655,9 +655,9 @@ class HistoryCanvasView: PKCanvasView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window != nil, strokeHoldRecognizer.view == nil { addGestureRecognizer(strokeHoldRecognizer) }
-        if window != nil, evenStrokeFollower.view == nil { addGestureRecognizer(evenStrokeFollower) }
+        if window != nil { for recognizer in [strokeHoldRecognizer, evenStrokeFollower] where recognizer.view == nil { addGestureRecognizer(recognizer) } }
         if window != nil { followEvenHighlighterPreference() } else { stopFollowingEvenHighlighterPreference() }
+        if window == nil, hasLaserPointer { laserPointer.canvasLeftWindow() }
         // Another window has modes of its own.
         if let windowScene = window?.windowScene, windowScene !== paletteWindowScene { takePaletteInkSelection() }
     }

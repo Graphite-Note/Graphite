@@ -39,15 +39,18 @@ extension VaultStore {
 
     /// What a folder's listing shows for each of these items, nil for one it would not show:
     /// gone, hidden or a symbolic link. One metadata read per item and no listing.
+    /// On a volume that ignores capitals an item is found under the name it had before a rename of
+    /// capitals too: only the name it is stored under is shown.
     public nonisolated func entries(at paths: Set<VaultPath>) async -> [VaultPath: VaultEntry?] {
-        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey]
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey, .nameKey]
         var entries: [VaultPath: VaultEntry?] = [:]
         for path in paths {
             // Not through `url(in:)`, which follows a link to what it leads to: a listing leaves
             // the link itself out.
             guard !path.isHidden, (try? path.url(in: root)) != nil, // Outside the vault: not listed.
                   let values = try? root.appendingPathComponent(path.rawValue).resourceValues(forKeys: keys), // Gone: not listed.
-                  values.isSymbolicLink != true else {
+                  values.isSymbolicLink != true,
+                  WikiLinkResolver.comparisonKey(values.name ?? path.name) == WikiLinkResolver.comparisonKey(path.name) else {
                 entries.updateValue(nil, forKey: path)
                 continue
             }
@@ -55,6 +58,28 @@ extension VaultStore {
                                            modified: values.contentModificationDate ?? .distantPast, created: values.creationDate), forKey: path)
         }
         return entries
+    }
+
+    /// The earlier names of items stored under other capitals now, each with the item's name as it is: another app renamed
+    /// `note.md` to `Note.md`, and on a volume that ignores capitals both lead to it. `paths` are looked at with the folders
+    /// they are in, `changedItems` are the names the items may have now.
+    public nonisolated func namesBeforeCapitalsChanged(among paths: Set<VaultPath>, to changedItems: Set<VaultPath>) async -> [VaultPath: VaultPath] {
+        let changedItemsByName = Dictionary(grouping: changedItems) { item in item.rawValue.lowercased() }
+        var newNames: [VaultPath: VaultPath] = [:]
+        for path in paths {
+            var earlierName = path
+            while !earlierName.rawValue.isEmpty {
+                for item in changedItemsByName[earlierName.rawValue.lowercased()] ?? [] where item != earlierName && newNames[earlierName] == nil {
+                    let values = try? root.appendingPathComponent(earlierName.rawValue).resourceValues(forKeys: [.nameKey]) // Gone: another item.
+                    guard let storedName = values?.name.map(WikiLinkResolver.comparisonKey),
+                          storedName == WikiLinkResolver.comparisonKey(item.name),
+                          storedName != WikiLinkResolver.comparisonKey(earlierName.name) else { continue }
+                    newNames[earlierName] = item
+                }
+                earlierName = earlierName.parent
+            }
+        }
+        return newNames
     }
 
     /// Refuses a folder that cannot be listed, as one removed or no longer permitted, without

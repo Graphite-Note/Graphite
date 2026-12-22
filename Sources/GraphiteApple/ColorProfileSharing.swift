@@ -22,9 +22,11 @@ import Foundation
 enum ColorProfileSharing {
     private static let profileToken = Array("/ICCBased".utf8)
 
-    /// The forms' new bytes by object number, and for each copy of a profile no form names any more, the copy kept.
+    /// The forms' new bytes and what those bytes refer to, by object number, and for each copy of a profile no form's
+    /// resources name any more, the copy kept. A page, an image or a form's group can still name such a copy.
     struct Sharing {
         var replacements: [Int: Data] = [:]
+        var references: [Int: [Int]] = [:]
         var keptCopyByDuplicate: [Int: Int] = [:]
     }
 
@@ -40,7 +42,7 @@ enum ColorProfileSharing {
     }
 
     static func find(in candidates: Set<Int>, objects: (Int) -> (generation: Int, range: Range<Int>)?, bytes: UnsafeRawBufferPointer) -> Sharing {
-        var references: [(form: Int, numberRanges: [(profile: Int, range: Range<Int>)])] = []
+        var profileReferencesOfForms: [(form: Int, numberRanges: [(profile: Int, range: Range<Int>)])] = []
         for number in candidates.sorted() {
             guard let object = objects(number) else { continue }
             var scanner = PDFSyntaxScanner(bytes: bytes)
@@ -48,11 +50,11 @@ enum ColorProfileSharing {
             guard scanner.readUnsignedInteger() == number, scanner.readUnsignedInteger() == object.generation, scanner.readKeyword() == "obj",
                   case .dictionary(let form)? = scanner.readValue(), namesProfiles(form), let resourcesRange = form.sourceRanges["Resources"],
                   object.range.contains(resourcesRange.lowerBound), resourcesRange.upperBound <= object.range.upperBound else { continue }
-            references.append((number, profileReferences(in: resourcesRange, bytes: bytes)))
+            profileReferencesOfForms.append((number, profileReferences(in: resourcesRange, bytes: bytes)))
         }
-        let keptCopy = keptCopies(of: Set(references.flatMap { reference in reference.numberRanges.map(\.profile) }), objects: objects, bytes: bytes)
+        let keptCopy = keptCopies(of: Set(profileReferencesOfForms.flatMap { reference in reference.numberRanges.map(\.profile) }), objects: objects, bytes: bytes)
         var sharing = Sharing()
-        for (form, numberRanges) in references where numberRanges.contains(where: { reference in keptCopy[reference.profile] != nil }) {
+        for (form, numberRanges) in profileReferencesOfForms where numberRanges.contains(where: { reference in keptCopy[reference.profile] != nil }) {
             guard let object = objects(form) else { continue }
             var objectBytes = Data()
             var copiedUpTo = object.range.lowerBound
@@ -65,8 +67,21 @@ enum ColorProfileSharing {
             }
             objectBytes.append(Data(UnsafeRawBufferPointer(rebasing: bytes[copiedUpTo..<object.range.upperBound])))
             sharing.replacements[form] = objectBytes
+            sharing.references[form] = references(inObject: objectBytes)
         }
         return sharing
+    }
+
+    /// The object numbers a rewritten form's dictionary refers to.
+    private static func references(inObject objectBytes: Data) -> [Int] {
+        objectBytes.withUnsafeBytes { bytes in
+            var scanner = PDFSyntaxScanner(bytes: bytes)
+            guard scanner.readUnsignedInteger() != nil, scanner.readUnsignedInteger() != nil, scanner.readKeyword() == "obj",
+                  let form = scanner.readValue() else { return [] }
+            var references: [Int] = []
+            form.collectReferences(into: &references)
+            return references
+        }
     }
 
     /// Each `/ICCBased <number> <generation> R` in the range: the profile's number and where its digits are.

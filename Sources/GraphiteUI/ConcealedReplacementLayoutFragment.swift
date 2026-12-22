@@ -204,8 +204,8 @@ final class ConcealedReplacementLayoutFragment: NSTextLayoutFragment {
             attributedString.enumerateAttribute(ConcealedReplacement.attributeKey, in: lineFragment.characterRange) { value, range, _ in
                 // Formulas are drawn by `drawInlineMath`, once each.
                 guard let rawValue = value as? String, let replacement = ConcealedReplacement(rawValue: rawValue), replacement != .inlineMath else { return }
-                let startX = lineOrigin.x + lineFragment.locationForCharacter(at: range.location).x
-                let endX = lineOrigin.x + lineFragment.locationForCharacter(at: NSMaxRange(range)).x
+                let extent = horizontalExtent(of: range, in: lineFragment)
+                let startX = point.x + extent.minX, endX = point.x + extent.maxX
                 let color = attributedString.attribute(ConcealedReplacement.colorAttributeKey, at: range.location, effectiveRange: nil) as? PlatformColor ?? Self.secondaryLabelColor
                 if replacement == .quoteBar {
                     // One bar per `>`, so each level of a nested quote shows.
@@ -224,8 +224,8 @@ final class ConcealedReplacementLayoutFragment: NSTextLayoutFragment {
                 }
                 Self.draw(replacement, in: box, font: font, color: color)
             }
-            drawInlineMath(in: lineFragment, lineOrigin: lineOrigin, baseline: baseline)
-            drawInlinePictures(in: lineFragment, lineOrigin: lineOrigin, baseline: baseline)
+            drawInlineMath(in: lineFragment, at: point, baseline: baseline)
+            drawInlinePictures(in: lineFragment, at: point, baseline: baseline)
         }
         if let quoteBars, let firstLine = textLineFragments.first, let lastLine = textLineFragments.last {
             drawQuoteBars(at: quoteBars.offsets, color: quoteBars.color, from: point, firstLine: firstLine, lastLine: lastLine)
@@ -274,7 +274,7 @@ final class ConcealedReplacementLayoutFragment: NSTextLayoutFragment {
     /// Draws each formula whose last source character is on this line. The styler reserves
     /// the formula's room after that character; the rest of the source is hidden and nearly
     /// zero-width, and may wrap onto the line before, which must not draw it again.
-    private func drawInlineMath(in lineFragment: NSTextLineFragment, lineOrigin: CGPoint, baseline: CGFloat) {
+    private func drawInlineMath(in lineFragment: NSTextLineFragment, at point: CGPoint, baseline: CGFloat) {
         let attributedString = lineFragment.attributedString
         let wholeString = NSRange(location: 0, length: attributedString.length)
         attributedString.enumerateAttribute(ConcealedReplacement.mathAttributeKey, in: lineFragment.characterRange) { value, range, _ in
@@ -286,7 +286,8 @@ final class ConcealedReplacementLayoutFragment: NSTextLayoutFragment {
             // which is hidden and as good as no width.
             let characterBeforeLastLocation = (attributedString.string as NSString).rangeOfComposedCharacterSequence(at: NSMaxRange(formulaRange) - 2).location
             guard NSLocationInRange(characterBeforeLastLocation, lineFragment.characterRange) else { return }
-            let roomStartX = lineOrigin.x + lineFragment.locationForCharacter(at: characterBeforeLastLocation).x
+            let roomRange = NSRange(location: characterBeforeLastLocation, length: NSMaxRange(formulaRange) - characterBeforeLastLocation)
+            let roomStartX = point.x + roomExtent(of: roomRange, in: lineFragment).minX
             Self.draw(layout, atX: roomStartX + layout.leadingPadding, baseline: baseline)
         }
     }
@@ -314,8 +315,8 @@ final class ConcealedReplacementLayoutFragment: NSTextLayoutFragment {
             }
             attributedString.enumerateAttribute(ConcealedReplacement.roundedBackgroundKey, in: lineFragment.characterRange) { value, range, _ in
                 guard let shape = value as? ThemedTextShape else { return }
-                let startX = lineOrigin.x + lineFragment.locationForCharacter(at: range.location).x
-                let endX = lineOrigin.x + lineFragment.locationForCharacter(at: NSMaxRange(range)).x
+                let extent = horizontalExtent(of: range, in: lineFragment)
+                let startX = point.x + extent.minX, endX = point.x + extent.maxX
                 let font = attributedString.attribute(.font, at: range.location, effectiveRange: nil) as? PlatformFont ?? .preferredFont(forTextStyle: .body)
                 let baseline = lineOrigin.y + lineFragment.glyphOrigin.y
                 // One point either side: a space between two tags still shows between their pills.

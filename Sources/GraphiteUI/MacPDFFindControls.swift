@@ -7,8 +7,8 @@
  *              Find in PDF, Find Next and Find Previous.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -206,9 +206,14 @@ struct PDFFindSearchField: NSViewRepresentable {
 struct PDFFindMenuItems: View {
     let finder: MacPDFTextFinder
     let shortcut: (GraphiteCommand) -> KeyboardShortcut?
+    /// Closes what lies over the PDF, whose find bar takes the keyboard.
+    let uncoverDocuments: (() -> Void)?
 
     var body: some View {
-        Button("Find in PDF…") { finder.showBar() }
+        Button("Find in PDF…") {
+            uncoverDocuments?()
+            finder.showBar()
+        }
             .keyboardShortcut(shortcut(.findInNote))
         Button("Find Next") { finder.showMatch(.forward) }
             .keyboardShortcut(shortcut(.findNextInPDF))

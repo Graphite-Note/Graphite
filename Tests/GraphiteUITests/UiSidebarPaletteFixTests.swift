@@ -184,16 +184,17 @@ final class UiSidebarPaletteFixTests: XCTestCase {
         let notePath = try VaultPath("Folder/Inner/Note.md")
         await workspace.open(notePath)
         workspace.searchQuery = "text"
-        workspace.communityPlugins.shownSidebarViewIdentifier = "a plugin's sidebar view"
+        workspace.sidePanels.sidebarPanel = .tags
+        workspace.showPluginViewInSidebar("a plugin's sidebar view")
 
         workspace.revealCurrentFile()
 
         let request = try XCTUnwrap(workspace.fileRevealRequest, "The sidebar is asked to show the file.")
         XCTAssertEqual(request.path, notePath)
         XCTAssertEqual(workspace.searchQuery, "", "Search results would take the file list's place.")
-        XCTAssertNil(workspace.communityPlugins.shownSidebarViewIdentifier, "The file list takes the plugin view's place.")
+        XCTAssertNil(workspace.sidePanels.pluginView, "The file list takes the plugin view's place.")
         XCTAssertEqual(workspace.expandedFolders, [try VaultPath("Folder"), try VaultPath("Folder/Inner")])
-        XCTAssertEqual(device.defaults.string(forKey: SidebarPanelSettingKey.panel), SidebarPanel.files.rawValue)
+        XCTAssertEqual(workspace.sidePanels.sidebarPanel, .files)
 
         workspace.revealCurrentFile()
 

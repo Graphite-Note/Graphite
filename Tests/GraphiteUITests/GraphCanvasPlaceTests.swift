@@ -43,6 +43,20 @@ final class GraphCanvasPlaceTests: XCTestCase {
         XCTAssertEqual(leftPlace.whenTheGraphChanges(from: wholeGraph, to: wholeGraph), leftPlace)
     }
 
+    /// A filter that matched nothing took the graph away; the next one that did showed the place of the graph before, with its
+    /// own nodes out of view (HUNT-694).
+    func testAGraphShownAgainWithAnotherFilterFitsItsNodesAndWithTheSameOneStaysWhereItWas() {
+        let vaultIdentifier = UUID()
+        func subject(filteredBy searchText: String) -> GraphCanvasSubject {
+            GraphCanvasSubject(vaultIdentifier: vaultIdentifier, filters: GraphFilterOptions(searchText: searchText))
+        }
+        var kept = leftPlace
+        kept.framing = .free
+        kept.subject = subject(filteredBy: "")
+        XCTAssertEqual(kept.whenShownAgain(for: subject(filteredBy: "vlsi")).framing, .allNodes)
+        XCTAssertEqual(kept.whenShownAgain(for: subject(filteredBy: "")), kept, "Coming back from another tab shows what was left.")
+    }
+
     func testARequestAlreadyFollowedDoesNotCenterAgainWhenTheGraphComesBack() {
         let request = GraphCenterRequest(identifier: "Courses/VLSI/Lab.md")
         var kept = leftPlace

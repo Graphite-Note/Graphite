@@ -22,7 +22,8 @@ import GraphiteApple
 /// - An unchanged file the pack changed is replaced; an unchanged file the pack no longer has is removed, and so is a
 ///   folder of an earlier pack that is empty, also one an update before 2026-12-19 left (the guide of that day moved
 ///   `1 New to files` into `8 Files and other apps`, and the update kept the folder).
-/// - A note the reader changed is kept, and the pack's version is written beside it ("Name (Guide update).md").
+/// - A note the reader changed is kept, and the pack's version is written beside it ("Name (Guide update).md"), unless
+///   the note has had one version in every pack: then nothing in it is new.
 /// - The reader's own files, and settings in `.obsidian` the reader changed, are left as they are.
 struct GuideVaultCopyUpdate {
     /// What the update did to one file of the copy.
@@ -72,6 +73,9 @@ struct GuideVaultCopyUpdate {
                 changes[file.name] = .replaced
             } else if file.name.hasPrefix(Self.settingsFolderPrefix) {
                 changes[file.name] = .keptReadersSetting
+            } else if previousFileNames?.contains(file.name) == true, knownHashesByPath[file.name]?.count == 1 {
+                // The pack never changed this note, so there is no new version to show beside the reader's.
+                continue
             } else {
                 changes[file.name] = .keptWithNewVersionBeside(besidePath: try placeBeside(file))
             }

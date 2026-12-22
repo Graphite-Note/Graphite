@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { startRuntime, installAndLoadPlugin, plain, settle } = require('../support/runtime-harness');
+const { startRuntime, installAndLoadPlugin, plain, settle, waitUntil } = require('../support/runtime-harness');
 
 /// A plugin as a bundler leaves it: CommonJS, with `obsidian` left to `require`.
 function pluginSource(body) {
@@ -290,6 +290,50 @@ class ExamplePlugin extends obsidian.Plugin {
         await settle();
         assert.deepEqual(plain(harness.host.notificationsOf('menu.show').at(-1).items.map((item) => item.title)), ['First', 'Second']);
         assert.equal(harness.app.chosenForTest, 'second');
+    } finally {
+        harness.close();
+    }
+});
+
+test('a plugin turned off while its onload runs leaves nothing when the onload then fails', async () => {
+    const harness = await startRuntime({ files: {} });
+    try {
+        const source = pluginSource(`
+class ExamplePlugin extends obsidian.Plugin {
+    async onload() {
+        await new Promise((resolve) => { this.app.finishLoadingForTest = resolve; });
+        this.addCommand({ id: 'late', name: 'Late', callback() {} });
+        throw new Error('Too late.');
+    }
+}`);
+        const loading = installAndLoadPlugin(harness, { manifest, mainSource: source });
+        await waitUntil(() => harness.app.finishLoadingForTest);
+        await harness.send({ operation: 'plugin.unload', pluginIdentifier: 'example' });
+        harness.app.finishLoadingForTest();
+        assert.deepEqual(plain(await loading), { isLoaded: false, wasUnloadedMeanwhile: true });
+        assert.equal(harness.app.commands.findCommand('example:late') || null, null);
+    } finally {
+        harness.close();
+    }
+});
+
+test('a plugin turned off while its onload runs is not running once it ends', async () => {
+    const harness = await startRuntime({ files: {} });
+    try {
+        const source = pluginSource(`
+class ExamplePlugin extends obsidian.Plugin {
+    async onload() {
+        await new Promise((resolve) => { this.app.finishLoadingForTest = resolve; });
+        this.addCommand({ id: 'late', name: 'Late', callback() {} });
+    }
+}`);
+        const loading = installAndLoadPlugin(harness, { manifest, mainSource: source });
+        await waitUntil(() => harness.app.finishLoadingForTest);
+        await harness.send({ operation: 'plugin.unload', pluginIdentifier: 'example' });
+        harness.app.finishLoadingForTest();
+        assert.deepEqual(plain(await loading), { isLoaded: false, wasUnloadedMeanwhile: true });
+        assert.equal(harness.app.commands.commands['example:late'], undefined);
+        assert.equal(harness.app.plugins.plugins.example, undefined);
     } finally {
         harness.close();
     }

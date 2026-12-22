@@ -31,7 +31,7 @@ struct PDFEmbed: View {
     let fileVersion: Int
     /// Opens the PDF in its own tab at a zero-based page index.
     let openInPane: (_ pageIndex: Int) -> Void
-    /// Follows a link to the PDF, given with its part after `#`.
+    /// Follows a Markdown link to the PDF, given with its part after `#`.
     let follow: (_ target: String) -> Void
 
     /// The pictures drawn last, kept for every embed while notes are scrolled and rebuilt.
@@ -82,7 +82,7 @@ struct PDFEmbed: View {
 
     @ViewBuilder private func regionPicture(of place: PDFLinkPlace) -> some View {
         if let picture {
-            Button { follow("\(path.rawValue)#\(place.fragment)") } label: {
+            Button { follow(WikiLinkResolver.markdownTarget(for: path, fragment: place.fragment)) } label: {
                 VStack(alignment: .leading, spacing: 6) {
                     PDFRegionPictureLayout(partSize: picture.size, pageWidth: picture.shownPageWidth) {
                         Image(decorative: picture.image, scale: 1).resizable()

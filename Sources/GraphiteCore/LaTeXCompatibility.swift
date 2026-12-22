@@ -97,7 +97,7 @@ public enum LaTeXCompatibility {
 
     public static func normalized(_ latex: String) -> String {
         guard latex.contains("\\") else { return latex }
-        var text = removingLabelCommands(from: latex)
+        var text = removingLabelCommands(from: LaTeXMacroExpansion.expanding(latex))
         for replacement in replacements {
             text = replacement.pattern.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length), withTemplate: replacement.template)
         }
@@ -110,6 +110,8 @@ public enum LaTeXCompatibility {
     /// it is left out. `multline` has one number, on its last row.
     public static func numberedEquation(_ latex: String) -> NumberedEquation? {
         guard latex.contains("\\tag") else { return nil }
+        // Before the formula is taken apart: a row does not hold the definitions of the rows before it.
+        let latex = LaTeXMacroExpansion.expanding(latex)
         let source = latex as NSString
         guard let environmentMatch = numberedRowsEnvironmentPattern.firstMatch(in: latex, range: NSRange(location: 0, length: source.length)),
               let environmentEnd = environmentEnd(named: source.substring(with: environmentMatch.range(at: 1)), in: source, bodyStart: NSMaxRange(environmentMatch.range)),

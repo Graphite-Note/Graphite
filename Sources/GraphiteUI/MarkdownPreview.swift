@@ -945,7 +945,7 @@ actor ReadingViewBuilder {
     /// Link text shown as written, as Obsidian shows a Wikilink's name or alias: `[[__init__]]` is not a bold "init". A
     /// backslash is escaped too: one before a bracket, or at the end, would otherwise escape the bracket that closes the label.
     static func escapedLabel(_ label: String) -> String {
-        guard label.contains(where: { character in "\\[]*_`~=<&".contains(character) }) else { return label }
+        guard label.contains(where: { character in "\\[]*_`~=<&$".contains(character) }) else { return label }
         var escaped = ""
         var previousCharacter: Character?
         var remaining = label[...]
@@ -956,7 +956,7 @@ actor ReadingViewBuilder {
             case "&": escaped += "&amp;"
             // An underscore inside a word, as in `IMG_3599`, marks nothing.
             case "_" where Self.isLetterOrNumber(previousCharacter) && Self.isLetterOrNumber(remaining.first): escaped.append(character)
-            case "\\", "[", "]", "*", "_", "`", "~", "=": escaped += "\\" + String(character)
+            case "\\", "[", "]", "*", "_", "`", "~", "=", "$": escaped += "\\" + String(character)
             default: escaped.append(character)
             }
             previousCharacter = character
@@ -2141,6 +2141,9 @@ struct ReadingBlocksView: View {
         }
     }
 
+    /// Opens a file a block shows, whatever its name holds.
+    private func openFile(_ path: VaultPath) { navigate(WikiLinkResolver.markdownTarget(for: path), false) }
+
     @ViewBuilder private func blockView(for entry: (block: RenderedBlock, foldKey: String?, hasBody: Bool)) -> some View {
             let block = entry.block
             switch block {
@@ -2216,7 +2219,7 @@ struct ReadingBlocksView: View {
             case .pdf(_, let path, let location, let options):
                 ScreenOrPaperEmbed(block: block) {
                     PDFEmbed(path: path, location: location, options: options, fileVersion: 0, openInPane: { pageIndex in openPDF(path, pageIndex) },
-                             follow: { target in navigate(target, true) })
+                             follow: { target in navigate(target, false) })
                 }
             case .transclusion(_, let path, let heading, let body):
                 ReadingTransclusionBlock(path: path, heading: heading, blocks: body, root: root, textSize: textSize, navigate: navigate,
@@ -2224,7 +2227,7 @@ struct ReadingBlocksView: View {
             case .base(_, let yaml):
                 BaseCodeBlockView(yaml: yaml)
             case .baseFile(_, let path, let viewName):
-                BaseFileEmbedView(path: path, viewName: viewName, openWithoutContext: { basePath in navigate(basePath.rawValue, true) })
+                BaseFileEmbedView(path: path, viewName: viewName, openWithoutContext: openFile)
             case .image(_, let path, let location, let displaySize, let version):
                 ScreenOrPaperEmbed(block: block) {
                     ReadingImageBlock(path: path, location: location, displaySize: displaySize, version: version)
@@ -2262,7 +2265,7 @@ struct ReadingBlocksView: View {
                 WebFrameBlock(frame: frame, textSize: CGFloat(textSize), listItemIndentation: CGFloat(textSize) * 0.9, listMarkerStyle: .primary,
                               offersCommandsBeside: true)
             case .missingSection(_, let path, let subpath):
-                Button { navigate(path.rawValue, true) } label: {
+                Button { openFile(path) } label: {
                     Label(NoteBlocks.missingSectionMessage(subpath: subpath, noteName: path.stem), systemImage: "questionmark.square.dashed")
                         .font(.callout).foregroundStyle(.secondary)
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
@@ -4012,10 +4015,11 @@ final class EmbeddedMediaPlayback {
     let location: URL
     let player: AVPlayer
     /// The video was downloaded to play it while the device offloads videos when their note closes: it is offloaded once
-    /// the player is let go (`VideoDownloads.offloadsWhenReleased`).
+    /// the player is let go (`VideoDownloads.offloadsWhenReleased`), unless another window plays it.
     var offloadsWhenReleased = false
-    /// Called with the file once the player is let go, from which the device's offload delay counts (`VideoDownloads`).
-    var whenReleased: ((URL) -> Void)?
+    /// Called once the player is let go with the file and whether to offload it; the device's offload delay counts from
+    /// then (`VideoDownloads.register`).
+    var whenReleased: ((URL, _ offloads: Bool) -> Void)?
     /// The Mac's full-screen window of this video while it shows (`VideoFullScreen`).
     var fullScreenWindow: AnyObject?
     /// Pauses the player as another embedded one starts (`EmbeddedAVPlayer`).
@@ -4045,11 +4049,7 @@ final class EmbeddedMediaPlayback {
     deinit {
         if let anotherPlayerStarting { NotificationCenter.default.removeObserver(anotherPlayerStarting) }
         player.pause()
-        whenReleased?(location)
-        guard offloadsWhenReleased else { return }
-        let playedLocation = location
-        // The player lets go of the file as it goes; the file stays in the vault and in the cloud.
-        Task.detached(priority: .utility) { try? await EmbeddedMediaDownload.offload(playedLocation) } // Not offloaded: it stays downloaded.
+        whenReleased?(location, offloadsWhenReleased)
     }
 }
 

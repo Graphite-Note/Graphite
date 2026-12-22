@@ -5,8 +5,8 @@
  * Description: `graphite://` links from other apps, with Obsidian's actions (see `VaultURI`), and files other apps open.
  *
  * Authors: Bahey Shalash
- * Version: 0.13
- * Date: 21/12/2026
+ * Version: 0.14
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -31,7 +31,7 @@ extension WorkspaceModel {
         // `new?path=`: the note's full path decides the vault and the note, as for `open`.
         if case .new(_, _, let path?, let content, let opensNote, let mode) = link.action {
             if let vaultPath = await vaultPathShowingFileSystemPath(path) {
-                await createNoteFromLink(name: nil, file: vaultPath.rawValue, content: content, opensNote: opensNote, mode: mode)
+                await createNoteFromLink(name: nil, file: vaultPath.rawValue, isWholePath: true, content: content, opensNote: opensNote, mode: mode)
             }
             return
         }
@@ -63,7 +63,7 @@ extension WorkspaceModel {
         case .guide:
             break
         case .plugin(let action, let parameters):
-            if !(await communityPlugins.openPluginLink(action: action, parameters: parameters)) {
+            if !(await pluginsActingHere().openPluginLink(action: action, parameters: parameters)) {
                 errorMessage = "No community plugin in this vault opens “\(action)” links."
             }
         }
@@ -102,37 +102,51 @@ extension WorkspaceModel {
     /// the file the link opened, now shown in a tab on either side, or nil when it opened nothing.
     @discardableResult
     func openLinkedFile(_ file: String) async -> VaultPath? {
-        guard let index, let topLevelSource = try? VaultPath("Link.md") else { return nil }
+        guard index != nil, let topLevelSource = try? VaultPath("Link.md") else { return nil }
+        let (target, isWiki) = linkTarget(ofLinkedFile: file, from: topLevelSource)
         do {
-            // A file whose own name holds a `#` (`C# notes.md`) is opened as it is, not at a heading of a note called `C`.
-            if file.contains("#"), let store {
-                for name in [file, file + ".md"] {
-                    guard let path = try? VaultPath(name), try await store.regularFileExists(path) else { continue } // Not a path: a link with a heading.
-                    await open(path)
-                    return path
-                }
-            }
-            var isIndexComplete = hasCompletedIndexScan
-            var matches = try await index.resolve(file, from: topLevelSource)
-            // A link that starts Graphite may arrive before the vault is read: it looks again each time the scan has read more.
-            let deadline = clock.now + Self.longestWaitForLinkedFile
-            while matches.isEmpty && !isIndexComplete && clock.now < deadline {
-                await indexScanAdvance(atMost: deadline - clock.now)
-                try Task.checkCancellation()
-                isIndexComplete = hasCompletedIndexScan
-                matches = try await index.resolve(file, from: topLevelSource)
-            }
+            let matches = try await files(ofLinkTarget: target, from: topLevelSource, isWiki: isWiki)
             guard !matches.isEmpty else {
                 errorMessage = "No file in “\(title)” matches “\(WikiLinkResolver.pathPart(file))”."
                 return nil
             }
-            let linkedPath = await resolveLink(file, from: topLevelSource)
-            await follow(file, from: topLevelSource)
+            let linkedPath = await resolveLink(target, from: topLevelSource, isWiki: isWiki)
+            await follow(target, from: topLevelSource, isWiki: isWiki)
             // A file already open on the other side is shown there without taking focus.
             if let linkedPath, layout.tabID(showing: linkedPath) != nil { return linkedPath }
         } catch is CancellationError {
         } catch { errorMessage.report(error) }
         return nil
+    }
+
+    /// The files a link's target reaches. A link that starts Graphite may arrive before the vault is read: it looks again
+    /// each time the scan has read more, until the scan ends or a person would no longer wait.
+    private func files(ofLinkTarget target: String, from source: VaultPath, isWiki: Bool) async throws -> [VaultPath] {
+        guard let index else { return [] }
+        var isIndexComplete = hasCompletedIndexScan
+        var matches = try await index.resolve(target, from: source, isWiki: isWiki)
+        let deadline = clock.now + Self.longestWaitForLinkedFile
+        while matches.isEmpty && !isIndexComplete && clock.now < deadline {
+            await indexScanAdvance(atMost: deadline - clock.now)
+            try Task.checkCancellation()
+            isIndexComplete = hasCompletedIndexScan
+            matches = try await index.resolve(target, from: source, isWiki: isWiki)
+        }
+        return matches
+    }
+
+    /// `file=` as a link's target. Copy Graphite URL writes a whole path there, whose folder or name may hold a `#`
+    /// (`C#/Topic`, or `C#/Topic#Heading` with a heading), at which a Wikilink's path ends: the longest part that is a file
+    /// of the vault is then the path.
+    private func linkTarget(ofLinkedFile file: String, from source: VaultPath) -> (text: String, isWiki: Bool) {
+        guard let root = folderAccess?.root else { return (file, true) }
+        let pathEnds = [file.endIndex] + file.indices.reversed().filter { position in file[position] == "#" }
+        for pathEnd in pathEnds where file[..<pathEnd].contains("#") {
+            let target = WikiLinkResolver.markdownTarget(forDecodedPath: String(file[..<pathEnd]))
+            guard WikiLinkResolver.existingDirectFile(target: target, source: source, isWiki: false, in: root) != nil else { continue }
+            return (target + file[pathEnd...], false)
+        }
+        return (file, true)
     }
 
     private static let longestWaitForLinkedFile = Duration.seconds(10)
@@ -179,7 +193,7 @@ extension WorkspaceModel {
             }
             return path
         } catch {
-            errorMessage = "Graphite couldn't open “\(vault.name)”. " + error.localizedDescription
+            showVaultSwitchProblem("Graphite couldn't open “\(vault.name)”. " + error.localizedDescription, after: error)
             return nil
         }
     }
@@ -191,7 +205,7 @@ extension WorkspaceModel {
             return false
         }
         do { try await openVault(vault) } catch {
-            errorMessage = "Graphite couldn't open “\(vault.name)”. " + error.localizedDescription
+            showVaultSwitchProblem("Graphite couldn't open “\(vault.name)”. " + error.localizedDescription, after: error)
             return false
         }
         guard currentVaultIdentifier == vault.id else {
@@ -207,28 +221,36 @@ extension WorkspaceModel {
         errorMessage = "Another vault was chosen while a link waited for “\(vault.name)” to open, so the link was not followed. Try it again."
     }
 
-    private func createNoteFromLink(name: String?, file: String?, content: String, opensNote: Bool, mode: VaultURI.NewNoteMode) async {
+    /// - Parameter isWholePath: Whether `file` is the note's place in the vault, not a name to look for.
+    private func createNoteFromLink(name: String?, file: String?, isWholePath: Bool = false, content: String, opensNote: Bool,
+                                    mode requestedMode: VaultURI.NewNoteMode) async {
         guard let store else { return }
+        // A link that names no note changes none, above all not one that is called “Untitled”.
+        let mode = name == nil && file == nil ? .unique : requestedMode
         do {
-            var path: VaultPath
-            if let file {
-                path = try VaultPath(file.lowercased().hasSuffix(".md") ? file : file + ".md")
-                if let problem = FileNameRules.problem(with: path.stem, isNote: true) { throw GraphiteError.unavailable(problem) }
-            } else {
-                let noteName = name ?? "Untitled"
-                if let problem = FileNameRules.problem(with: noteName, isNote: true) { throw GraphiteError.unavailable(problem) }
-                path = try newFileDirectory(nil).appending(noteName + ".md")
+            var path = try placeOfNoteFromLink(name: name, file: file)
+            // As in Obsidian, a text for an existing note goes to the note a link of that name opens, in any folder.
+            if mode != .unique, !isWholePath, try await !store.fileExists(path), let existingPath = try await noteForAddedText(named: file ?? path.name) {
+                path = existingPath
+            }
+            guard store === self.store else {
+                errorMessage = "Another vault was opened while a link waited for “\(path.stem)”, so the link was not followed. Try it again."
+                return
             }
             if try await store.fileExists(path) {
+                // A link without a text, as one that asks for the clipboard's, must not empty the note.
+                if mode != .unique, content.isEmpty {
+                    if opensNote { await open(path) }
+                    return
+                }
                 switch mode {
                 case .unique:
                     path = try await store.uniquePath(directory: path.parent, stem: path.stem, extension: "md")
                     _ = try await store.save(Data(content.utf8), at: path, expecting: .absent)
                     await showInListings(path)
-                case .append, .overwrite:
-                    try await replaceText(of: path, keepingCopy: mode == .overwrite) { existing in
-                        mode == .append ? VaultURI.appending(content, to: existing) : content
-                    }
+                case .append: try await replaceText(of: path, keepingCopy: false) { existing in VaultURI.appending(content, to: existing) }
+                case .prepend: try await replaceText(of: path, keepingCopy: false) { existing in VaultURI.prepending(content, to: existing) }
+                case .overwrite: try await replaceText(of: path, keepingCopy: true) { _ in content }
                 }
             } else {
                 try await store.createDirectory(path.parent)
@@ -237,24 +259,57 @@ extension WorkspaceModel {
             }
             refreshIndex(for: [path])
             if opensNote { await open(path) }
+        } catch is CancellationError {
         } catch { errorMessage.report(error) }
+    }
+
+    /// Where a link's note is made when the vault has none it means.
+    private func placeOfNoteFromLink(name: String?, file: String?) throws -> VaultPath {
+        guard let file else {
+            let noteName = name ?? "Untitled"
+            if let problem = FileNameRules.problem(with: noteName, isNote: true) { throw GraphiteError.unavailable(problem) }
+            return try newFileDirectory(nil).appending(noteName + ".md")
+        }
+        let path = try VaultPath(file.lowercased().hasSuffix(".md") ? file : file + ".md")
+        if let problem = FileNameRules.problem(with: path.stem, isNote: true) { throw GraphiteError.unavailable(problem) }
+        return path
+    }
+
+    /// The note of that name that is in the vault already, which a link's text is added to. An alias does not count: the
+    /// link names a file. In a vault not read yet it waits for the scan: a second note was made beside the one meant.
+    private func noteForAddedText(named written: String) async throws -> VaultPath? {
+        guard let topLevelSource = try? VaultPath("Link.md") else { return nil }
+        let matches: [VaultPath]
+        do {
+            matches = try await files(ofLinkTarget: written, from: topLevelSource, isWiki: true)
+        } catch let error as CancellationError { throw error } catch { return nil } // Not known: a note is made, as without one.
+        let name = (written as NSString).lastPathComponent
+        return matches.first { match in
+            DocumentKind(path: match) == .markdown && [match.name, match.stem].contains { matchName in matchName.caseInsensitiveCompare(name) == .orderedSame }
+        }
     }
 
     /// Changes a note's text through its editor when it is open, so it can be undone, and
     /// otherwise in the file if it has not changed since it was read.
     private func replaceText(of path: VaultPath, keepingCopy: Bool, _ change: (String) -> String) async throws {
         guard let store else { return }
-        if let session = openMarkdownSession(at: path) {
+        if let session = openNoteTakingChanges(at: path) {
             if keepingCopy, let fileRecovery { _ = try? fileRecovery.takeSnapshot(of: session.text, for: path, minimumInterval: 0) }
             let changed = change(session.text)
             session.apply(MarkdownTextEdit(range: NSRange(location: 0, length: (session.text as NSString).length), replacement: changed,
                                            selectionAfter: NSRange(location: (changed as NSString).length, length: 0)))
-            if !session.isEditorAttached { try await session.save() }
+            try await saveChange(in: session)
             return
         }
         let snapshot = try await store.read(path, maximumBytes: MarkdownSession.maximumEditableBytes)
         guard let existing = NoteTextEncoding.decode(snapshot.data) else { throw GraphiteError.invalidFile("“\(path.name)” is not UTF-8 text.") }
-        if keepingCopy, let fileRecovery { _ = try? fileRecovery.takeSnapshot(of: existing.text, for: path, minimumInterval: 0) }
+        if keepingCopy {
+            // A closed note has no Undo: without a copy of its text it stays.
+            guard let fileRecovery, existing.text.utf8.count <= FileRecoveryStore.maximumSnapshotBytes else {
+                throw FileRecoveryRestoreError.linkReplacesTextThatCannotBeKept(noteName: path.name)
+            }
+            try fileRecovery.takeSnapshot(of: existing.text, for: path, minimumInterval: 0)
+        }
         _ = try await store.save(NoteTextEncoding.encode(change(existing.text), hasByteOrderMark: existing.hasByteOrderMark), at: path,
                                  expecting: .revision(snapshot.revision))
     }

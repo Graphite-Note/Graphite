@@ -5,8 +5,8 @@
  * Description: Pasting a web page or rich text into the Mac editor as Markdown.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -19,9 +19,16 @@ extension MarkdownMacTextView {
     /// Pastes the HTML on the pasteboard as Markdown; false when the option is off or the
     /// pasteboard has no HTML, or more than can be converted.
     func pasteConvertedHTML(from pasteboard: NSPasteboard) -> Bool {
-        guard convertsPastedHTML, let htmlData = pasteboard.data(forType: .html), htmlData.count <= HTMLToMarkdown.maximumConvertedLength else { return false }
+        guard convertsPastedHTML(from: pasteboard), let htmlData = pasteboard.data(forType: .html),
+              htmlData.count <= HTMLToMarkdown.maximumConvertedLength else { return false }
         insertConvertedHTML(htmlData, plainText: pasteboard.string(forType: .string), at: selectedRange())
         return true
+    }
+
+    /// Whether HTML pasted at the selection becomes Markdown: not in code or the properties, which take the plain text.
+    func convertsPastedHTML(from pasteboard: NSPasteboard) -> Bool {
+        convertsPastedHTML && (pasteboard.string(forType: .string)?.isEmpty != false
+            || !MarkdownEditing.keepsPastedTextAsCopied(at: selectedRange().location, in: string as NSString))
     }
 
     /// Converts off the main thread, since a large page takes long to convert. The Markdown
@@ -34,6 +41,7 @@ extension MarkdownMacTextView {
         Task { @MainActor [weak self] in
             let markdown = await Task.detached(priority: .userInitiated) { () -> String? in
                 guard let html = String(data: htmlData, encoding: .utf8) ?? String(data: htmlData, encoding: .utf16) else { return nil }
+                if plainText?.isEmpty == false, HTMLToMarkdown.isPictureOfItsPlainText(html) { return nil }
                 let markdown = HTMLToMarkdown.markdown(from: html)
                 return markdown.isEmpty ? nil : markdown
             }.value
@@ -41,7 +49,7 @@ extension MarkdownMacTextView {
             let isTextUnchanged = self.string == textWhenPasted
             guard let pastedText = isTextUnchanged ? (markdown ?? plainText) : plainText, !pastedText.isEmpty else { return }
             let range = isTextUnchanged ? pastedRange : self.selectedRange()
-            guard shouldChangeText(in: range, replacementString: pastedText) else { return }
+            guard insertingFinishedText({ self.shouldChangeText(in: range, replacementString: pastedText) }) else { return }
             replaceCharacters(in: range, with: pastedText)
             didChangeText()
             setSelectedRange(NSRange(location: range.location + (pastedText as NSString).length, length: 0))

@@ -43,6 +43,10 @@ extension CGContext {
       draw(brace, foregroundColor: foregroundColor)
     case let stroke as Math.DisplayStroke:
       draw(stroke, foregroundColor: foregroundColor)
+    case let background as Math.DisplayBackground:
+      guard let backgroundColor = background.localBackgroundColor else { return }
+      setFillColor(backgroundColor)
+      fill(background.rectangle.offsetBy(dx: background.position.x, dy: background.position.y))
     default:
       break
     }

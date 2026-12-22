@@ -476,7 +476,12 @@ final class LivePreviewRenderedBlocks {
         if let height = reportedHeights.removeValue(forKey: edited.key) { reportedHeights[entry.key] = height }
         if let height = heightsKeptInText[edited.key] { heightsKeptInText[entry.key] = height }
         if let host = hosts.removeValue(forKey: edited.key) ?? detachedHosts.take(edited.key) {
-            hosts[entry.key] = host
+            // The edit can make the table the same as one below it, which then no longer has this key: that one's view leaves
+            // the note, or it stays over the text with nothing left to move or remove it. It gets a view under its new key.
+            if let displacedHost = hosts.updateValue(host, forKey: entry.key) {
+                viewsMadeAhead[entry.key] = nil
+                displacedHost.removeFromTextView()
+            }
             keysAwaitingRootView.insert(entry.key)
         }
     }
@@ -992,6 +997,13 @@ struct LivePreviewWidgetSignature: Equatable {
         let updatesProperties: Bool
         let declaredPropertyTypes: [String: PropertyType]
         let notePath: String
+        /// The settings of code, callouts, line breaks and pictures, which a callout's body and an embedded note are drawn with.
+        let codeColorTheme: CodeColorTheme
+        let drawsCalloutLayouts: Bool
+        let usesStrictLineBreaks: Bool
+        let embeddedImageColumnWidth: CGFloat?
+        /// Whether pictures offer to be drawn on, and drawings to be edited.
+        let editsDrawings: Bool
         /// Plugins turned on or off: a base shown meanwhile draws a plugin's view, or offers to turn them on.
         let communityPlugins: CommunityPluginsState
     }
@@ -1033,8 +1045,11 @@ struct LivePreviewWidgetSignature: Equatable {
                                 themeFingerprint: environment.theme?.tokens.fingerprint ?? "", colorsEnabled: environment.colorsEnabled,
                                 paletteHexByName: environment.paletteHexByName, accentHex: accentHex,
                                 updatesProperties: environment.updateProperties != nil, declaredPropertyTypes: environment.declaredPropertyTypes,
-                                notePath: notePath, communityPlugins: CommunityPluginsState(host: environment.pluginCodeBlocks,
-                                                                                            offersToTurnOn: environment.pluginsTurnOnOffer != nil))
+                                notePath: notePath, codeColorTheme: environment.codeColorTheme, drawsCalloutLayouts: environment.drawsCalloutLayouts,
+                                usesStrictLineBreaks: environment.usesStrictLineBreaks, embeddedImageColumnWidth: environment.embeddedImageColumnWidth,
+                                editsDrawings: environment.editDrawing != nil,
+                                communityPlugins: CommunityPluginsState(host: environment.pluginCodeBlocks,
+                                                                        offersToTurnOn: environment.pluginsTurnOnOffer != nil))
         index = "\(environment.indexVersion)|\(environment.baseContext?.isIndexComplete ?? false)"
     }
 

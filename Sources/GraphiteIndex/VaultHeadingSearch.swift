@@ -22,12 +22,20 @@ extension VaultIndex {
         let trimmedQuery = query.trimmingCharacters(in: .whitespaces)
         let words = trimmedQuery.split(separator: " ").map(String.init)
         guard trimmedQuery.count >= 2, limit > 0 else { return [] }
-        let condition = words.map { _ in "heading LIKE ? ESCAPE '\\'" }.joined(separator: " AND ")
-        let arguments = words.map { word in "%" + Self.escapedForLike(word) + "%" }
+        // LIKE ignores the case of ASCII letters only, so a heading with others is compared folded, as `FuzzyMatcher` reads it.
+        let condition = words.map { _ in
+            "(heading LIKE ? ESCAPE '\\' OR (length(CAST(heading AS BLOB)) > length(heading) AND \(FoldedTextFunction.name)(heading) LIKE ? ESCAPE '\\'))"
+        }.joined(separator: " AND ")
+        let arguments = words.flatMap { word in Array(repeating: "%" + Self.escapedForLike(VaultNameMatching.folded(word)) + "%", count: 2) }
+        // Which headings reach the ranking goes by how much of them the query is, so a word many headings hold
+        // still leads to the heading that says just that.
+        let closeness = "CASE WHEN heading LIKE ? ESCAPE '\\' THEN 0 WHEN heading LIKE ? ESCAPE '\\' THEN 1 ELSE 2 END, length(heading), rowid"
+        let wholeQuery = Self.escapedForLike(VaultNameMatching.folded(trimmedQuery))
         let candidateLimit = max(limit * 8, 100)
         return try await readOnAReader { database in
-            let bound = arguments.map { argument in argument as any DatabaseValueConvertible } + [candidateLimit]
-            let rows = try Row.fetchAll(database, sql: "SELECT heading, path FROM headings WHERE \(condition) LIMIT ?", arguments: StatementArguments(bound))
+            let bound = (arguments + [wholeQuery, wholeQuery + "%"]).map { argument in argument as any DatabaseValueConvertible } + [candidateLimit]
+            let rows = try Row.fetchAll(database, sql: "SELECT heading, path FROM headings WHERE \(condition) ORDER BY \(closeness) LIMIT ?",
+                                        arguments: StatementArguments(bound))
             var matches: [QuickSwitcherHeadingMatch] = []
             var seenIdentifiers: Set<String> = [] // A note can hold one heading twice; one match each.
             for (rowPosition, row) in rows.enumerated() {
@@ -44,5 +52,13 @@ extension VaultIndex {
                 left.score != right.score ? left.score > right.score : left.id < right.id
             }.prefix(limit))
         }
+    }
+}
+
+/// `graphite_folded_text(text)` for SQLite: the text without its capitals and accents, for comparing text outside ASCII.
+enum FoldedTextFunction {
+    static let name = "graphite_folded_text"
+    static let function = DatabaseFunction(name, argumentCount: 1, pure: true) { values in
+        String.fromDatabaseValue(values[0]).map(VaultNameMatching.folded)
     }
 }

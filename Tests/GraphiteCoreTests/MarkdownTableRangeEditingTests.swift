@@ -41,6 +41,28 @@ final class MarkdownTableRangeEditingTests: XCTestCase {
         XCTAssertNil(MarkdownTableEditing.movingRow(1, to: 3, in: table))
     }
 
+    /// A row with fewer or more cells than the header, moved to its place, left a header that no longer matched the
+    /// delimiter row, and the table became plain text (HUNT-780).
+    func testARowOfAnotherLengthMovedToTheHeaderKeepsTheTable() {
+        let ragged = "| h | x |\n| - | - |\n| 1 |\n| 2 | b | c |\n"
+        XCTAssertEqual(MarkdownTableEditing.movingRow(1, to: 0, in: ragged), "| 1 |  |\n| - | - |\n| h | x |\n| 2 | b | c |\n")
+        XCTAssertEqual(MarkdownTableEditing.movingRow(0, to: 1, in: ragged), "| 1 |  |\n| - | - |\n| h | x |\n| 2 | b | c |\n")
+        XCTAssertEqual(MarkdownTableEditing.movingRow(2, to: 0, in: ragged), "| 2 | b | c |\n| - | - | --- |\n| h | x |\n| 1 |\n")
+        XCTAssertEqual(MarkdownTableEditing.movingRow(1, to: 2, in: ragged), "| h | x |\n| - | - |\n| 2 | b | c |\n| 1 |\n",
+                       "A row that stays in the body stays as written.")
+    }
+
+    /// Without outer pipes, an empty header read as one cell, and rows without a leading pipe under a header that has
+    /// one were no rows of the table in Live Preview (HUNT-781).
+    func testARowAboveTheHeaderOfATableWithoutOuterPipesKeepsTheTable() throws {
+        let source = "a | b\n--|--\n1 | 2\n"
+        let edited = try XCTUnwrap(MarkdownTableEditing.insertingRowAboveHeader(in: source))
+        XCTAssertEqual(edited, "|  |  |\n--|--\n| a | b\n| 1 | 2\n")
+        XCTAssertEqual(MarkdownTable.parse(edited)?.rows.map { row in row.map(\.source) }, [["", ""], ["a", "b"], ["1", "2"]])
+        let block = try XCTUnwrap(LivePreviewBlockScanner.blocks(in: edited as NSString).first)
+        XCTAssertEqual(block.markdown + "\n", edited, "Every row is still part of the table drawn.")
+    }
+
     /// A grip dragged across several rows or columns moves its row or column that far in one
     /// edit, the ones between shifting by one, the header line and the delimiter kept in place.
     func testAGripDragMovesARowOrAColumnByMoreThanOnePlace() {
@@ -81,7 +103,8 @@ final class MarkdownTableRangeEditingTests: XCTestCase {
         | :--- | ---: |
         | b    |   10 |
         """)
-        XCTAssertEqual(grid.htmlTable, "<table><thead><tr><th>Name</th><th>Size</th></tr></thead><tbody><tr><td>b</td><td>10</td></tr></tbody></table>")
+        XCTAssertTrue(HTMLToMarkdown.isPictureOfItsPlainText(grid.htmlTable), "Pasted into a note, the Markdown table is taken")
+        XCTAssertEqual(grid.htmlTable, "<!-- graphite --><table><thead><tr><th>Name</th><th>Size</th></tr></thead><tbody><tr><td>b</td><td>10</td></tr></tbody></table>")
         XCTAssertEqual(MarkdownTableGrid(markdownTable: grid.markdownTable), grid)
     }
 

@@ -79,13 +79,22 @@ struct PDFMarkupShapeStyle: Hashable, Sendable, RawRepresentable {
 /// colours of Settings › Colors.
 enum PDFMarkupRowColors {
     /// The colours, with `currentColor` last when it is none of them (one chosen in the colour
-    /// panel, or a selected shape's), so it shows ticked.
+    /// panel, or a selected shape's), so it shows ticked. No two have one name, which the views tell them apart by:
+    /// Settings › Colors lets two favourites have one, and one be called Black.
     static func choices(storedPalette: Data?, including currentColor: PDFTextColor? = nil) -> [(name: String, color: PDFTextColor)] {
-        let favorites = [("Black", PDFTextColor.black)] + GraphitePreferences.colorPalette(decoding: storedPalette).compactMap { favorite in
-            PDFTextColor(hex: favorite.hex).map { color in (favorite.name.capitalized, color) }
+        var choices: [(name: String, color: PDFTextColor)] = [("Black", .black)]
+        for favorite in GraphitePreferences.colorPalette(decoding: storedPalette) {
+            guard let color = PDFTextColor(hex: favorite.hex) else { continue }
+            let name = favorite.displayName
+            guard let sameNamed = choices.first(where: { choice in choice.name == name }) else {
+                choices.append((name, color))
+                continue
+            }
+            let nameWithHex = "\(name) (\(color.hex.uppercased()))"
+            if sameNamed.color != color, !choices.contains(where: { choice in choice.name == nameWithHex }) { choices.append((nameWithHex, color)) }
         }
-        guard let currentColor, !favorites.contains(where: { favorite in favorite.1 == currentColor }) else { return favorites }
-        return favorites + [(currentColor.hex.uppercased(), currentColor)]
+        guard let currentColor, !choices.contains(where: { choice in choice.color == currentColor }) else { return choices }
+        return choices + [(currentColor.hex.uppercased(), currentColor)]
     }
 
     /// The stored favorite colors with a colour chosen in the colour panel kept among them, so it stays a swatch of the row

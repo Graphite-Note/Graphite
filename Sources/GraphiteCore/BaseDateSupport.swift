@@ -245,11 +245,13 @@ public enum BaseDateFormatting {
     private static let monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
     private static let weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
-    /// Tokens are matched longest first; text inside `[brackets]` is copied literally.
+    /// Tokens are matched longest first; text inside `[brackets]` and a token after a backslash are copied literally.
     private static let tokens = [
         "YYYYYY", "YYYYY", "YYYY", "YY", "Y", "Qo", "Q", "MMMM", "MMM", "Mo", "MM", "M", "DDDD", "DDDo", "DDD", "Do", "DD", "D",
         "dddd", "ddd", "do", "dd", "d", "E", "e", "WW", "Wo", "W", "ww", "wo", "w", "GGGGG", "GGGG", "GG", "ggggg", "gggg", "gg",
-        "HH", "H", "hh", "h", "kk", "k", "mm", "m", "ss", "s", "SSS", "SS", "S", "A", "a", "ZZ", "Z", "X", "x",
+        "HH", "H", "hh", "h", "kk", "k", "mm", "m", "ss", "s", "A", "a", "ZZ", "Z", "zz", "z", "X", "x",
+        "SSSSSSSSS", "SSSSSSSS", "SSSSSSS", "SSSSSS", "SSSSS", "SSSS", "SSS", "SS", "S",
+        "NNNNN", "NNNN", "NNN", "NN", "N", "yyyy", "yyy", "yy", "yo", "y",
     ]
 
     /// moment's English long date formats, longest first. moment expands them before
@@ -275,14 +277,12 @@ public enum BaseDateFormatting {
     private static func append(_ pattern: String, formattedWith fields: MomentDateFields, to output: inout String) {
         var remaining = Substring(pattern)
         while let first = remaining.first {
-            if first == "[" {
-                if let closing = remaining.firstIndex(of: "]") {
-                    output += remaining[remaining.index(after: remaining.startIndex)..<closing]
-                    remaining = remaining[remaining.index(after: closing)...]
-                    continue
-                }
-            }
-            if let longDateFormat = longDateFormatsByFirstCharacter[first]?.first(where: { longDateFormat in remaining.hasPrefix(longDateFormat.token) }) {
+            if first == "[" || first == "\\" {
+                let copied = first == "[" ? MomentDateFormat.bracketedText(startingAt: remaining)
+                    : MomentDateFormat.escapedText(afterBackslashIn: remaining.dropFirst())
+                output += copied.text
+                remaining = copied.rest
+            } else if let longDateFormat = longDateFormatsByFirstCharacter[first]?.first(where: { longDateFormat in remaining.hasPrefix(longDateFormat.token) }) {
                 append(longDateFormat.expansion, formattedWith: fields, to: &output)
                 remaining = remaining.dropFirst(longDateFormat.token.count)
             } else if let token = tokensByFirstCharacter[first]?.first(where: { token in remaining.hasPrefix(token) }) {
@@ -346,13 +346,19 @@ public enum BaseDateFormatting {
         case "m": return String(fields.minute)
         case "ss": return padded(fields.second, 2)
         case "s": return String(fields.second)
-        case "SSS": return padded(fields.millisecond, 3)
-        case "SS": return padded(fields.millisecond / 10, 2)
-        case "S": return String(fields.millisecond / 100)
+        case "S", "SS", "SSS", "SSSS", "SSSSS", "SSSSSS", "SSSSSSS", "SSSSSSSS", "SSSSSSSSS":
+            // moment keeps milliseconds: digits beyond the third are zeros.
+            return String((padded(fields.millisecond, 3) + "000000").prefix(token.count))
         case "A": return hour < 12 ? "AM" : "PM"
         case "a": return hour < 12 ? "am" : "pm"
         case "ZZ": return offset(fields.offsetSeconds, separator: "")
         case "Z": return offset(fields.offsetSeconds, separator: ":")
+        case "z", "zz": return "" // moment names the zone of UTC dates only; a formula's are local.
+        // The year of the era, `dd.MM.yyyy` included: every year since 1 AD is written as it is.
+        case "y", "yy", "yyy", "yyyy": return padded(year > 0 ? year : 1 - year, token.count)
+        case "yo": return ordinal(year > 0 ? year : 1 - year)
+        case "N", "NN", "NNN", "NNNNN": return year > 0 ? "AD" : "BC"
+        case "NNNN": return year > 0 ? "Anno Domini" : "Before Christ"
         // A date moved by a huge duration lies beyond Int's range; clamp instead of trapping.
         case "X": return String(Int(clampingWholePartOf: (fields.millisecondsSince1970 / 1_000).rounded(.down)) ?? 0)
         case "x": return String(Int(clampingWholePartOf: fields.millisecondsSince1970) ?? 0)

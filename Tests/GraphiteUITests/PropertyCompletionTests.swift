@@ -93,7 +93,8 @@ final class PropertyCompletionTests: XCTestCase {
         let link = PropertyLinkTyping.openLink(in: "see [[Lec")
         XCTAssertEqual(link?.prefix, "see ")
         XCTAssertEqual(link?.query, "Lec")
-        XCTAssertEqual(PropertyLinkTyping.completed(prefix: "", target: "Lectures/VLSI 1"), "[[Lectures/VLSI 1]]")
+        let suggestion = PropertySuggestions.Suggestion(text: "Lectures/VLSI 1", fileCount: 0, systemImage: "doc.text")
+        XCTAssertEqual(PropertyLinkTyping.completed(prefix: "", with: suggestion), "[[Lectures/VLSI 1]]")
     }
 
     func testTheNotesALinkCanNameAreFoundWithTheirTargets() async throws {
@@ -104,6 +105,28 @@ final class PropertyCompletionTests: XCTestCase {
         let notes = await workspace.propertySuggestions(linkingFrom: try VaultPath("Editing.md")).notes(matching: "Arch")
         XCTAssertEqual(notes.map(\.text), ["Arch 1"], "The vault's shortest link format names the note alone.")
         XCTAssertEqual(notes.map(\.shownTitle), ["Arch 1"])
+    }
+
+    /// HUNT-877: `[[C#/Topic]]` means a heading of a note `C`, and reached nothing.
+    func testANoteInAFolderNoWikilinkCanNameIsLinkedSoThatTheLinkReachesIt() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: [
+            "C#/Topic.md": "Text.", "C#/Lab.md": "Text.", "Math/Topic.md": "Text.", "Math/Lab.md": "Text.",
+        ])
+        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
+        let topic = try VaultPath("C#/Topic.md"), besideIt = try VaultPath("C#/Lab.md"), elsewhere = try VaultPath("Math/Lab.md")
+        for (note, link) in [(besideIt, "[[Topic]]"), (elsewhere, "[Topic](C%23/Topic.md)")] {
+            let suggested = await workspace.propertySuggestions(linkingFrom: note).notes(matching: "Topic")
+            let chosen = suggested.map { suggestion in PropertyLinkTyping.completed(prefix: "", with: suggestion) }
+            XCTAssertTrue(chosen.contains(link), "\(chosen)")
+            let relationTarget = await workspace.baseNoteServices?.linkTarget(topic, note)
+            XCTAssertEqual(relationTarget.map { target in BaseRelation.writtenItem(target: target, of: topic) }, link)
+            let dropped = await workspace.linkText(for: topic, in: note)
+            XCTAssertEqual(dropped, link)
+        }
+        let copied = await workspace.linkToCopy(for: topic)
+        XCTAssertEqual(copied, "[Topic](C%23/Topic.md)", "Pasted anywhere, `[[Topic]]` could reach the other note.")
+        let reached = await workspace.resolveLink("C%23/Topic.md", from: elsewhere, isWiki: false)
+        XCTAssertEqual(reached, topic)
     }
 
     /// HUNT-572: whether a name is enough is asked of the vault, not of the notes the typed text finds.

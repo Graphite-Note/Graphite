@@ -116,7 +116,7 @@ Regression test: `AppProjectTextualPatchTests.testBoldSymbolsHaveTheirBoldForms`
 
 Black and white are Graphite's own decision: by any name (`black`, `Black`, `white`) or as pure hex (`#000000`, `#000`, `#fff`), `\textcolor` and `\color` mean the formula's text color, where MathJax draws them literally. The vault has `\color{black}` 2,042 times and `\color{#000000}` 103 times, ending a colored passage, and `\color{white}` 3 times, for the formula inside a colored `\boxed`: each was written against one background, and the literal color would disappear on the other. Since `LaTeXCommandRewriting` nests what follows a `\color` in its group, this has to end the color around it, not inherit it: `DisplayNode.resetsToTextColor`, read by `MathOutlines`. `\colorbox{black}` stays black, as it is a background. `CGContext+DisplayNode.swift` is not called and does not read the reset (patch 5).
 
-Not read: a `\textcolor[rgb]{…}` model and CSS's `rgb(…)`, which cannot be parsed (the vault has neither), and `\definecolor`. `\colorbox`'s background is parsed and has never been drawn, in upstream or here (the vault has none).
+Not read: CSS's `rgb(…)` and `\definecolor`. A model, `\textcolor[rgb]{…}`, never arrives here: `LaTeXCommandRewriting` writes the color as `#rrggbb` first. `\colorbox`'s background is parsed and has never been drawn, in upstream or here (the vault has none).
 
 Regression tests: `AppProjectTextualPatchTests.testNamedColorsAreReadAsMathJaxReadsThem`, `testBlackAndWhiteAreTheTextColorEvenInsideAColor`. They read the pixels `Math` draws.
 
@@ -152,3 +152,26 @@ Regression test: `AppProjectTextualPatchTests.testLimitsStackInDisplayStyleOrAft
 A fraction has its own row and column in the spacing table. Upstream spaced it as `\left…\right`, with thin spaces beside ordinary symbols, which with the new room would stand 0.39 em from a letter where MathJax has 0.22 em. MathJax spaces it as an ordinary symbol, and with no space beside `\left…\right`, so `x\frac{a}{b}y` is 2.03 em wide and `\frac{1}{2}\left(x\right)` has no extra gap. One place keeps TeX's rule against MathJax's: `\frac{a}{b}\sin x` has a thin space before the `\sin`, where MathJax has none because its `\sin` is an identifier and its `\lim` an operator; both are one class here.
 
 Regression test: `AppProjectTextualPatchTests.testAFractionHasRoomAtItsSidesAsInMathJax`.
+
+## 22. Text commands draw their text as written
+
+`Sources/SwiftUIMath/Internal/Syntax/Parser.swift` (`textCommands`, `buildInternal`): `\textbf`, `\textit`, `\textrm`, `\textsf` and `\texttt` keep the spaces of their argument, as only `\text` did, so `\textbf{hit rate}` no longer reads "hitrate". In all of them every ASCII sign is the character itself, as MathJax draws it: `_` and `^` start no subscript or exponent, `&` no column, and `:`, `=` or `,` have no spaces of a relation or a punctuation mark (this takes in patch 4's hyphen). The letter under an accent (`é`) is in the command's font, where it was a math italic. A space between the command and its argument is skipped.
+
+Regression test: `AppProjectTextualPatchTests.testTextCommandsDrawTheirTextAsWritten`.
+
+## 23. A root's degree stands at its root
+
+`Sources/SwiftUIMath/Internal/Display/DisplayRadical.swift` (`degreeOffset`): the degree of `\sqrt[3]{b}` follows the root when it is given its place in the formula. Upstream placed it once, from where the root stood before that, so in `a + \sqrt[3]{b}` the 3 was drawn over the `a`. A root at the start of a formula was right.
+
+Regression test: `AppProjectTextualPatchTests.testTheDegreeOfARootStandsAtTheRoot`.
+
+## 24. `\genfrac`, `\mathop`, `\bbox`, and the cases with full-size rows
+
+`Sources/SwiftUIMath/Internal/Syntax/Parser.swift`, `Parser+GraphiteCommands.swift`, `AtomFactory.swift`, `Syntax/Atoms/Fraction.swift` (`ruleThicknessInEm`), `LargeOperator.swift` (`base`), `DecoratedList.swift` (`box`), `Internal/Display/Typesetter.swift`, `Typesetter+DecoratedList.swift`, `DisplayStroke.swift` (`DisplayBackground`), `DisplayNode+Outlines.swift`, `CGContext+DisplayNode.swift`: upstream knew none of these, so the formula showed as its source.
+
+- `\genfrac{(}{)}{0pt}{1}{n}{k}`: its delimiters, the thickness of its rule and its style, as in amsmath. The delimiters may be bare signs. A delimiter or a style that does not exist is an error, and the formula stays source.
+- `\mathop{…}` makes an operator of any list, with limits as patch 20 sets them.
+- `\bbox[5px, yellow, border: 2px solid red]{…}`: room, a background and one `border`, as MathJax's `bbox` package reads them. Any other CSS is an error. `px` is a sixteenth of an em. Backgrounds are drawn before all glyphs, so none hides the text before it.
+- `dcases` and `drcases` set their cells in display style with a third of a `\jot` more between rows; `rcases` has its brace at the right.
+
+Regression tests: `AppProjectTextualPatchTests.testGeneralFractionsOperatorsAndCasesAreDrawnAsWhatTheyStandFor`, `testABoxHasItsRoomItsLineAndItsBackground`.

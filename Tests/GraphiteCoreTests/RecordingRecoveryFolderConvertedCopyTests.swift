@@ -49,4 +49,17 @@ final class RecordingRecoveryFolderConvertedCopyTests: XCTestCase {
 
         XCTAssertEqual(RecordingRecoveryFolder.recordings(in: folder).map(\.mediaLocation.lastPathComponent), ["Lecture.m4a"])
     }
+
+    /// Discarding the recording left the copy, which was then offered as another recording at once.
+    func testDiscardingARecordingTakesItsConvertedCopyWithIt() throws {
+        _ = try write("Lecture.caf")
+        _ = try write("Lecture.m4a")
+        _ = try write("Other.m4a")
+
+        for recording in RecordingRecoveryFolder.recordings(in: folder) where recording.mediaLocation.lastPathComponent == "Lecture.caf" {
+            try RecordingRecoveryFolder.remove(recording)
+        }
+
+        XCTAssertEqual(RecordingRecoveryFolder.recordings(in: folder).map(\.mediaLocation.lastPathComponent), ["Other.m4a"])
+    }
 }

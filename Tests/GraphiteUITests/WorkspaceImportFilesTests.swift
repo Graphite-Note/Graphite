@@ -80,6 +80,20 @@ final class WorkspaceImportFilesTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.path), "The source is copied, never moved.")
     }
 
+    /// What follows a dot in a folder's name is no file extension: the second "Week 1.2" became "Week 1 1.2", and a folder
+    /// "Drafts.txt" became "Drafts.md".
+    func testAFolderWithADotInItsNameKeepsItsName() async throws {
+        let (workspace, _) = try await makeWorkspace(files: ["Week 1.2/Existing.md": "x"])
+        let sources = try TemporaryVault.make(prefix: "ImportedFolderSources", files: ["Week 1.2/Entropy.md": "disorder", "Drafts.txt/Plan.md": "plan"],
+                                              for: self).root
+        let folders = ["Week 1.2", "Drafts.txt"].map { name in sources.appendingPathComponent(name, isDirectory: true) }
+
+        let importedPaths = await workspace.importFiles(from: folders, into: .root)
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(importedPaths, [try VaultPath("Week 1.2 1"), try VaultPath("Drafts.txt")])
+    }
+
     func testAFolderThatHoldsTheVaultIsNotCopiedIntoIt() async throws {
         let (workspace, vault) = try await makeWorkspace(files: ["Existing.md": "x"])
         await workspace.importFiles(from: [vault], into: .root)

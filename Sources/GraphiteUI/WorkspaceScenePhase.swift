@@ -46,6 +46,7 @@ extension WorkspaceModel {
     /// could not be saved: the window then stays open, so its edits do not go with it.
     func saveBeforeClosingWindow() async -> Bool {
         rememberPlacesOfOpenDocuments()
+        endNamingOnCanvases()
         _ = await keepUnsavedTextInDrafts()
         do {
             try await saveOpenDocuments()

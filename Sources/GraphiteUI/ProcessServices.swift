@@ -63,6 +63,8 @@ public final class ProcessServices {
     #endif
     /// The notes open in every window, so a note open in two windows is one text.
     let openNotes = OpenNoteFiles()
+    /// The videos the players of every window have open, which no window's pass offloads.
+    let openVideos = OpenVideos()
     /// The page Settings was last left on, so it opens there again (`SettingsOpening`).
     let settingsPageMemory = SettingsPageMemory()
     /// Obsidian's list of community themes once loaded, for the Theme page.

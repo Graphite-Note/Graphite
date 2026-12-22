@@ -98,6 +98,84 @@ final class UiEditorMacSuggestionsTests: XCTestCase {
         XCTAssertEqual(textView.string, "See [[", "Undo takes the suggestion back.")
     }
 
+    /// Holds a choice's edits back until the test lets them through.
+    @MainActor private final class Gate {
+        private var continuation: CheckedContinuation<Void, Never>?
+        var isHolding: Bool { continuation != nil }
+        func wait() async { await withCheckedContinuation { continuation in self.continuation = continuation } }
+        func open() { continuation?.resume(); continuation = nil }
+    }
+
+    /// The list stays open while a chosen link's edits are prepared, and what is typed meanwhile still moves them.
+    func testTypingWhileAChosenLinkIsPreparedMovesItOrRefusesIt() async throws {
+        let (coordinator, textView) = try await makeFocusedEditor(text: "See [[Op]] later")
+        let session = coordinator.session
+        let gate = Gate()
+        let optics = linkSuggestion("Optics")
+        session.completion.provider = { _ in
+            [CompletionItem(id: "Optics", title: "Optics", systemImage: "doc.text") { context in
+                await gate.wait()
+                return try await optics.makeEdits(context)
+            }]
+        }
+        func chooseTheLink(at cursor: Int) async throws {
+            textView.setSelectedRange(NSRange(location: 0, length: 0))
+            textView.setSelectedRange(NSRange(location: cursor, length: 0))
+            try await waitUntil("the suggestions show") { session.completion.isVisible }
+            try press("\r", keyCode: Self.returnKeyCode, in: textView)
+            try await waitUntil("the link is being prepared") { gate.isHolding }
+        }
+
+        try await chooseTheLink(at: 8)
+        textView.insertText("t", replacementRange: textView.selectedRange())
+        gate.open()
+        try await waitUntil("the choice is answered") { session.errorMessage != nil }
+        XCTAssertEqual(textView.string, "See [[Opt]] later", "A link written over newer text left a bracket behind.")
+
+        // The refused choice left its list open for the query as it is now.
+        session.errorMessage = nil
+        try await chooseTheLink(at: 9)
+        textView.insertText("So: ", replacementRange: NSRange(location: 0, length: 0))
+        gate.open()
+        try await waitUntil("the link is in the note") { textView.string == "So: See [[Optics]] later" }
+        XCTAssertNil(session.errorMessage)
+    }
+
+    /// A link without its closing brackets is not touched by what is typed after it: the cursor went back between the link
+    /// and those words, and a composition under way was ended with the letters it was made from left in the note.
+    func testTypingPastAChosenLinkKeepsTheCursorAndACompositionRefusesTheLink() async throws {
+        let (coordinator, textView) = try await makeFocusedEditor(text: "")
+        let session = coordinator.session
+        let gate = Gate()
+        let optics = linkSuggestion("Optics")
+        session.completion.provider = { _ in
+            [CompletionItem(id: "Optics", title: "Optics", systemImage: "doc.text") { context in
+                await gate.wait()
+                return try await optics.makeEdits(context)
+            }]
+        }
+        func chooseTheLink() async throws {
+            textView.setSelectedRange(NSRange(location: 0, length: (textView.string as NSString).length))
+            textView.insertText("See [[Op", replacementRange: textView.selectedRange())
+            try await waitUntil("the suggestions show") { session.completion.isVisible }
+            try press("\r", keyCode: Self.returnKeyCode, in: textView)
+            try await waitUntil("the link is being prepared") { gate.isHolding }
+        }
+
+        try await chooseTheLink()
+        textView.insertText(" and", replacementRange: textView.selectedRange())
+        gate.open()
+        try await waitUntil("the link is in the note") { textView.string == "See [[Optics]] and" }
+        XCTAssertEqual(textView.selectedRange(), NSRange(location: 18, length: 0), "The next word goes after the one typed.")
+
+        try await chooseTheLink()
+        textView.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        gate.open()
+        try await waitUntil("the choice is answered") { session.errorMessage != nil }
+        XCTAssertTrue(textView.hasMarkedText(), "The composition goes on.")
+        XCTAssertEqual(textView.string, "See [[Opni")
+    }
+
     func testEscapeClosesTheSuggestionsAndReturnThenStartsANewLine() async throws {
         let (coordinator, textView) = try await makeFocusedEditor(text: "See ")
         let session = coordinator.session

@@ -47,6 +47,8 @@ final class MathSnippetLibrary {
     @ObservationIgnored private let defaults: () throws -> MathSnippetDefaults
     @ObservationIgnored private weak var readStore: VaultStore?
     @ObservationIgnored private var reading: Task<Void, Never>?
+    /// Whether the file has to be read whatever its date: what `contents` says could not be written.
+    @ObservationIgnored private var mustReadAgain = false
     /// Changes being written, during which the file still says something older.
     @ObservationIgnored private var unsavedChangeCount = 0
 
@@ -98,7 +100,7 @@ final class MathSnippetLibrary {
 
     private func readIfChanged() async {
         guard let store = store() else { return }
-        if let contents, readStore === store,
+        if let contents, readStore === store, !mustReadAgain,
            await store.mathSnippetFileStamps(at: contents.files.watchedPaths) == contents.files.stamps { return }
         do {
             let defaults = try defaults()
@@ -107,13 +109,19 @@ final class MathSnippetLibrary {
             let collection = await Task.detached(priority: .userInitiated) {
                 MathSnippetCollection(snippetSources: files.snippetSources, variableSources: files.variableSources)
             }.value
-            guard !Task.isCancelled, store === self.store() else { return }
+            guard !Task.isCancelled else { return }
+            // Another vault was opened meanwhile, and what waits for this reading wants its snippets.
+            guard store === self.store() else { return await readIfChanged() }
             // A change made in Settings meanwhile is newer than what was read.
             guard unsavedChangeCount == 0 else { return }
             readStore = store
+            mustReadAgain = false
             take(files, collection)
         } catch {
             guard !Task.isCancelled else { return }
+            guard store === self.store() else { return await readIfChanged() }
+            // The settings page would show the vault that was open before as this one.
+            if readStore !== store { contents = nil; problems = [] }
             failureMessage = Self.message(for: error) ?? "This vault's snippets could not be read. Their file is left as it is."
         }
     }
@@ -131,25 +139,41 @@ final class MathSnippetLibrary {
 
     // MARK: Changing the settings
 
+    private static let notSavedMessage = "The snippet settings could not be saved. Try again."
+
     /// Changes the settings at once and writes what changed into the vault's data.json, which
-    /// is made when the vault has none.
-    func change(_ change: (inout MathSnippetSettings) -> Void) async {
-        guard let store = store(), let previous = contents else { return }
+    /// is made when the vault has none. Changes nothing while `contents` is another vault's, as when a field of the
+    /// settings page is left because a vault was opened: its text would be written into that one.
+    /// - Returns: Why nothing was saved; nil when the file holds the change.
+    @discardableResult
+    func change(_ change: (inout MathSnippetSettings) -> Void) async -> String? {
+        guard let store = store(), let previous = contents else { return Self.notSavedMessage }
+        guard readStore === store else {
+            // The page goes on with the open vault's settings: a vault whose folder moved keeps its page.
+            await readNow()
+            return Self.notSavedMessage
+        }
         var settings = previous.files.settings
         change(&settings)
-        guard settings != previous.files.settings else { return }
+        guard settings != previous.files.settings else { return nil }
         contents = Contents(files: previous.files.with(settings), collection: previous.collection, runner: previous.runner)
         unsavedChangeCount += 1
+        failureMessage = nil
+        var savingFailure: String?
         do {
             try await store.saveMathSnippetSettings(settings, changedFrom: previous.files.settings)
-            failureMessage = nil
         } catch {
-            readStore = nil
-            failureMessage = Self.message(for: error) ?? "The snippet settings could not be saved. Try again."
+            mustReadAgain = true
+            savingFailure = Self.message(for: error) ?? Self.notSavedMessage
         }
+        // A reading begun before the file was written says something older, and must not be the last word.
+        await reading?.value
         unsavedChangeCount -= 1
         // The snippets themselves, or where they are read from, may be what changed.
         if unsavedChangeCount == 0 { await readNow() }
+        // Said after the reading, which puts the settings back and says nothing of why.
+        if let savingFailure, store === self.store() { failureMessage = savingFailure }
+        return savingFailure
     }
 
     /// Whether Obsidian's list turns LaTeX Suite on in the open vault; false when the list cannot be read.

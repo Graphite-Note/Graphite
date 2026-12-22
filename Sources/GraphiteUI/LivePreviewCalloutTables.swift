@@ -116,8 +116,7 @@ struct LivePreviewCalloutRun: View {
         // A table in a list item is drawn without the item's indentation, moved in by it instead,
         // so four columns or more do not make it indented code.
         let indentationLength = piece.indentationLength
-        let markdown = lines[piece.lineRange].map { line in String((line as NSString).substring(from: indentationLength)) }.joined(separator: "\n")
-        let lineOffsets = located.lineStartOffsets[piece.lineRange].map { offset in offset + indentationLength }
+        let (markdown, lineOffsets) = CalloutTables.markdown(of: piece, inRunLines: lines, lineStartOffsets: located.lineStartOffsets)
         let place = noteReading.map { reading in RenderedBlockPlace(reading: reading, lineOffsets: lineOffsets) }
         let block = RenderedMarkdownBlock(markdown: markdown, environment: environment, sourceTokens: tokens(of: piece), place: place)
             .padding(.leading, indentationLength == 0 ? 0 : Self.listItemIndentation(textSize: environment.textSize))

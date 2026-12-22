@@ -110,7 +110,9 @@
     }
 
     function conflictError(path) {
-        return new Error('“' + path + '” changed outside this plugin after the plugin read it, so Graphite did not overwrite it. Read the file again and retry.');
+        const error = new Error('“' + path + '” changed outside this plugin after the plugin read it, so Graphite did not overwrite it. Read the file again and retry.');
+        error.kind = 'conflict';
+        return error;
     }
 
     /// Obsidian's values for settings `.obsidian/app.json` does not hold, for the keys
@@ -274,8 +276,10 @@
             await this.writeInTurn(normalizedPath, () => this.writeData(normalizedPath, payload, this.writeExpectation(normalizedPath), true,
                 pluginIdentifier));
         }
+        /// A file not there yet is made, as in Obsidian (plugins start a log or a journal this way).
         async append(path, data, options) {
-            await this.process(path, (existingText) => existingText + textFromData(data), options);
+            const addedText = textFromData(data);
+            await this.processInTurn(path, (existingText) => existingText + addedText, options, true);
         }
         /// Sends only the bytes added, which Graphite appends to the file in place (made empty
         /// first when missing), so a file larger than one write is written in pieces without
@@ -300,10 +304,13 @@
         /// Calls for the same file run one after another, as in Obsidian, where `process` reads
         /// and writes in one step: each transform sees the text the one before it wrote.
         async process(path, transform, options) {
+            return this.processInTurn(path, transform, options, false);
+        }
+        async processInTurn(path, transform, options, isCreatingMissingFile) {
             const normalizedPath = normalizePath(path);
             const pluginIdentifier = runtime.callingPluginIdentifier();
             const previousCall = this.processCallsByPath.get(normalizedPath) || Promise.resolve();
-            const call = previousCall.catch(() => {}).then(() => this.processNow(normalizedPath, transform, options, pluginIdentifier));
+            const call = previousCall.catch(() => {}).then(() => this.processNow(normalizedPath, transform, options, pluginIdentifier, isCreatingMissingFile));
             this.processCallsByPath.set(normalizedPath, call);
             try {
                 return await call;
@@ -311,24 +318,32 @@
                 if (this.processCallsByPath.get(normalizedPath) === call) this.processCallsByPath.delete(normalizedPath);
             }
         }
-        async processNow(normalizedPath, transform, options, pluginIdentifier) {
+        async processNow(normalizedPath, transform, options, pluginIdentifier, isCreatingMissingFile) {
             // A file changed between the read and the write is read and transformed again,
-            // so the transform always applies to the file as it is.
+            // so the transform always applies to the file as it is. Graphite saves a note open
+            // with unsaved text before the read, and refuses a write that would come under text
+            // typed since, but for the last attempt (`isChangingInPlace`).
             for (let attempt = 0; attempt < 3; attempt += 1) {
-                const response = await hostBridge.send('vault.read', { path: normalizedPath, encoding: 'text' });
-                this.revisionsByPath.set(normalizedPath, response.revision);
+                let response;
+                try {
+                    response = await hostBridge.send('vault.read', { path: normalizedPath, encoding: 'text', isChangingInPlace: true });
+                } catch (error) {
+                    if (!isCreatingMissingFile || error.kind !== 'missing') throw error;
+                    response = { text: '', revision: null };
+                }
+                if (response.revision) this.revisionsByPath.set(normalizedPath, response.revision);
                 const existingText = response.text;
                 const transformedText = transform(existingText);
-                if (transformedText === existingText) return transformedText;
+                if (transformedText === existingText && response.revision) return transformedText;
                 // The write expects the revision this attempt read, whatever other reads of the
                 // file recorded meanwhile.
-                const expectation = { kind: 'revision', revision: response.revision };
+                const expectation = response.revision ? { kind: 'revision', revision: response.revision } : { kind: 'absent' };
                 try {
-                    const payload = Object.assign({ text: transformedText }, writtenTimes(options));
+                    const payload = Object.assign({ text: transformedText, isChangingInPlace: attempt < 2 }, writtenTimes(options));
                     await this.writeData(normalizedPath, payload, expectation, attempt === 2, pluginIdentifier);
                     return transformedText;
                 } catch (error) {
-                    if (attempt === 2 || !/changed outside this plugin/.test(error.message)) throw error;
+                    if (attempt === 2 || !/changed outside this plugin|File already exists/.test(error.message)) throw error;
                 }
             }
             throw conflictError(normalizedPath);
@@ -720,9 +735,12 @@
             // Graphite renames the file and rewrites links to it per the vault's
             // "Automatically update internal links" setting, as Obsidian does here.
             const normalizedNewPath = normalizePath(newPath);
-            await hostBridge.send('workspace.renameFile', { path: file.path, destinationPath: normalizedNewPath });
-            this.vault.adapter.moveRevisions(file.path, normalizedNewPath);
-            this.vault.reconcileMovedPath(file.path, normalizedNewPath);
+            const path = file.path;
+            await hostBridge.send('workspace.renameFile', { path, destinationPath: normalizedNewPath });
+            // Graphite may have told of the move before it answered.
+            if (file.path === normalizedNewPath && path !== normalizedNewPath) return;
+            this.vault.adapter.moveRevisions(path, normalizedNewPath);
+            this.vault.reconcileMovedPath(path, normalizedNewPath);
         }
 
         async trashFile(file) {
@@ -730,19 +748,46 @@
             this.vault.adapter.forgetRemovedPath(file.path);
         }
 
+        /// Asks first unless "Confirm File Deletion" is off, and answers whether the file went.
         async promptForDeletion(file) {
+            if (this.vault.getConfig('promptDelete') !== false && !(await this.isDeletionConfirmed(file))) return false;
             await this.trashFile(file);
             return true;
         }
+        /// Older names of the same request (undocumented).
+        async promptForFileDeletion(file) { return this.promptForDeletion(file); }
+        async promptForFolderDeletion(folder) { return this.promptForDeletion(folder); }
+
+        isDeletionConfirmed(file) {
+            const destinations = {
+                system: 'It goes to the trash, where it can be recovered.', local: 'It goes to the vault\'s .trash folder.',
+                none: 'It is deleted for good. This cannot be undone.',
+            };
+            const holdsFiles = file instanceof TFolder && file.children.length > 0;
+            return new Promise((resolve) => {
+                let isConfirmed = false;
+                const question = new exportedApi.ConfirmationModal(this.app);
+                question.setTitle('Delete “' + file.name + '”?');
+                question.setContent((holdsFiles ? 'The folder is not empty. ' : '') + (destinations[this.vault.getConfig('trashOption')] || destinations.system));
+                question.addButton((button) => button.setButtonText('Delete').setDestructive().onClick(() => { isConfirmed = true; }));
+                question.addCancelButton();
+                question.setCloseCallback(() => resolve(isConfirmed));
+                question.open();
+            });
+        }
 
         generateMarkdownLink(file, sourcePath, subpath, alias) {
-            const useMarkdownLinks = Boolean(this.vault.getConfig('useMarkdownLinks'));
-            const linktext = this.app.metadataCache.fileToLinktext(file, sourcePath, !useMarkdownLinks);
+            const { metadataCache } = this.app;
+            // A file no Wikilink reaches, as one in a folder `C#` may be, gets a Markdown link, as Graphite writes one itself.
+            const useMarkdownLinks = Boolean(this.vault.getConfig('useMarkdownLinks'))
+                || !runtime.isWritableInWikilink(metadataCache.fileToLinktext(file, sourcePath, true));
+            const linktext = metadataCache.fileToLinktext(file, sourcePath, !useMarkdownLinks);
             const subpathText = subpath || '';
             // A link, never an embed, whatever the file: as in Obsidian, the plugin adds the `!` it wants
             // (Importer embeds a database's base as `!` and this link).
             if (useMarkdownLinks) {
-                const markdownPath = encodeURI(linktext.endsWith('.md') || file.extension !== 'md' ? linktext : linktext + '.md').replace(/\(/g, '%28').replace(/\)/g, '%29');
+                const markdownPath = encodeURI(linktext.endsWith('.md') || file.extension !== 'md' ? linktext : linktext + '.md').replace(/\(/g, '%28').replace(/\)/g, '%29')
+                    .replace(/#/g, '%23');
                 return '[' + (alias || file.basename) + '](' + markdownPath + encodeURI(subpathText) + ')';
             }
             return '[[' + linktext + subpathText + (alias ? '|' + alias : '') + ']]';

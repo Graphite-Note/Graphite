@@ -51,6 +51,34 @@ final class FootnoteTests: XCTestCase {
         XCTAssertTrue(Footnotes.parse("> [^quoted]: A definition in a quote is no reference.").references.isEmpty)
     }
 
+    func testAnIndentedDefinitionIsADefinition() {
+        let text = "One[^a], two[^b].\n\n  [^a]: Alpha\n   [^b]: Beta\n"
+        let (prepared, notes) = Footnotes.preparedForReading(text) { number in "{\(number)}" }
+        XCTAssertEqual(prepared, "One{1}, two{2}.\n\n")
+        XCTAssertEqual(notes.map(\.text), ["Alpha", "Beta"])
+        XCTAssertTrue(Footnotes.parse("    [^a]: Indented code").definitions.isEmpty)
+        let line = "  [^a]: Alpha" as NSString
+        let spans = MarkdownStyleScanner.spans(in: line, range: NSRange(location: 0, length: line.length))
+        XCTAssertEqual(spans.first?.style, .syntaxMarker)
+    }
+
+    /// A definition written over several lines without indentation is one paragraph; a blank line or a block ends it.
+    func testADefinitionGoesOnOverTheLinesOfItsParagraph() {
+        let definitions = Footnotes.parse("[^a]: Alpha goes\non here.\n- a list\n\n[^b]: Beta\n\nText.\n\n[^c]: Gamma\n![[Lab.pdf]]\n").definitions
+        XCTAssertEqual(definitions.map(\.text), ["Alpha goes\non here.", "Beta", "Gamma"])
+        for block in ["Heading\n===\n", "a | b\n--|--\n"] {
+            XCTAssertEqual(Footnotes.parse("[^a]: Alpha\n" + block).definitions.map(\.text), ["Alpha"], block)
+        }
+    }
+
+    func testAListAndCodeInADefinitionKeepTheirIndentation() {
+        let text = "Why[^a].\n\n[^a]: Because:\n\n    - one\n        - two\n"
+            + "          ```swift\n          if fast {\n              go()\n          }\n          ```\n\n\tEnd.\n\nText"
+        let (prepared, notes) = Footnotes.preparedForReading(text) { number in "{\(number)}" }
+        XCTAssertEqual(prepared, "Why{1}.\n\n\nText")
+        XCTAssertEqual(notes.map(\.text), ["Because:\n\n- one\n    - two\n      ```swift\n      if fast {\n          go()\n      }\n      ```\n\nEnd."])
+    }
+
     func testAnEmbeddedPartTakesTheDefinitionsItRefersToFromItsNote() {
         let body = "Before[^a].\n\n## Part\nHere[^b] and here[^missing].\n\n## End\n[^a]: Alpha\n[^b]: Beta\n    More.\n"
         let part = "## Part\nHere[^b] and here[^missing].\n"

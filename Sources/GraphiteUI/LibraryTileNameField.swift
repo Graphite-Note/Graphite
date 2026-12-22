@@ -78,7 +78,7 @@ struct LibraryTileNameField: View {
                     .literalTextEntry()
                     .focused($isFocused)
                     .onSubmit { end(.returnKey) }
-                    .onKeyPress(.escape) {
+                    .onFieldKeyPress(.escape) {
                         end(.escapeKey)
                         return .handled
                     }

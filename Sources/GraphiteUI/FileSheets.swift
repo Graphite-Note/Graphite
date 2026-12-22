@@ -6,8 +6,8 @@
  *              file chooser of Import….
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.10
- * Date: 21/12/2026
+ * Version: 0.11
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -57,6 +57,7 @@ struct FileManagementPresentation: ViewModifier {
             .sheet(item: $workspace.conflictVersionsRequest) { request in
                 ConflictVersionsSheet(workspace: workspace, request: request)
                     .tint(workspace.preferences.accentColor)
+                    .closesSheetWithCommandW()
             }
             .confirmationDialog("Update links?", isPresented: Binding(get: { workspace.pendingMove != nil }, set: { isPresented in
                 if !isPresented { workspace.pendingMove = nil }

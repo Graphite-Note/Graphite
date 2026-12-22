@@ -16,6 +16,19 @@ final class WikiLinkResolverTests: XCTestCase {
         XCTAssertEqual(WikiLinkResolver.directCandidates(target: "A%20B.md", source: source, isWiki: false).first?.rawValue, "A B.md")
     }
 
+    /// Opening the PDF, note or file shown in a note goes by its path, which ended at a `#` of a name or a folder (HUNT-804).
+    func testALinkToAFileAlreadyFoundLeadsToItWhateverItsNameHolds() throws {
+        let source = try VaultPath("Course/x.md")
+        for path in ["C# notes/Paper.pdf", "Course/Sheet #2.pdf", "50% off%20.pdf", "Plain.md"] {
+            for fragment in [nil, "page=3&rect=72,520,300,540"] {
+                let target = WikiLinkResolver.markdownTarget(for: try VaultPath(path), fragment: fragment)
+                XCTAssertEqual(WikiLinkResolver.directCandidates(target: target, source: source, isWiki: false).first?.rawValue, path)
+                XCTAssertFalse(WikiLinkResolver.isExternalAddress(target, isWiki: false))
+                XCTAssertEqual(target.split(separator: "#", maxSplits: 1).dropFirst().first.map(String.init), fragment)
+            }
+        }
+    }
+
     /// The quick ways past Foundation for plain names give what Foundation gives.
     func testCandidatesInOrderWithoutRepeats() throws {
         let source = try VaultPath("A/x.md")

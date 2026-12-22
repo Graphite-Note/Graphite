@@ -259,7 +259,9 @@ struct MathSnippetTextSheet: View {
     let kind: Kind
     let library: MathSnippetLibrary
     @Environment(\.dismiss) private var dismiss
-    @State private var text = ""
+    @State private var editing = BaseSourceTextEditing()
+    @State private var problem: String?
+    @State private var isSaving = false
     @State private var asksToRestore = false
 
     private var savedText: String { library.contents?.files.settings[kind.field] ?? "" }
@@ -267,25 +269,34 @@ struct MathSnippetTextSheet: View {
 
     var body: some View {
         NavigationStack {
-            TextEditor(text: $text)
-                .font(.callout.monospaced())
-                .literalTextEntry()
-                .padding(.horizontal, 12)
-                .navigationTitle(kind.title)
-                .inlineNavigationTitle()
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                    ToolbarItem(placement: .automatic) {
-                        Button("Restore Default…", systemImage: "arrow.counterclockwise") { asksToRestore = true }.disabled(text == defaultText)
-                    }
-                    ToolbarItem(placement: .confirmationAction) { Button("Done", action: save).fontWeight(.semibold) }
+            VStack(spacing: 0) {
+                if let problem {
+                    Label(problem, systemImage: "exclamationmark.triangle")
+                        .font(.footnote).foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16).padding(.vertical, 8)
                 }
+                TextEditor(text: $editing.text)
+                    .font(.callout.monospaced())
+                    .literalTextEditorEntry()
+                    .padding(.horizontal, 12)
+            }
+            .navigationTitle(kind.title)
+            .inlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .automatic) {
+                    Button("Restore Default…", systemImage: "arrow.counterclockwise") { asksToRestore = true }.disabled(editing.text == defaultText)
+                }
+                ToolbarItem(placement: .confirmationAction) { Button("Done", action: save).fontWeight(.semibold).disabled(isSaving) }
+            }
         }
         .frame(minWidth: SettingsDevice.current == .mac ? 620 : nil, minHeight: SettingsDevice.current == .mac ? 480 : nil)
-        .interactiveDismissDisabled(text != savedText)
-        .onAppear { text = savedText }
+        .interactiveDismissDisabled(editing.hasChanges)
+        .onAppear { editing = BaseSourceTextEditing(openedText: savedText) }
+        .onChange(of: savedText) { editing.follow(savedText) }
         .confirmationDialog("Replace these with LaTeX Suite's own?", isPresented: $asksToRestore, titleVisibility: .visible) {
-            Button("Restore Default", role: .destructive) { text = defaultText }
+            Button("Restore Default", role: .destructive) { editing.text = defaultText }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Nothing is saved until you choose Done.")
@@ -299,10 +310,23 @@ struct MathSnippetTextSheet: View {
         return straightQuotes.reduce(text) { result, quote in result.replacingOccurrences(of: quote.key, with: quote.value) }
     }
 
+    /// The sheet stays open, with what was typed, until that is saved, and tells once when Obsidian or another device
+    /// changed the text meanwhile.
     private func save() {
-        let newText = withStraightQuotes(text)
-        Task { await library.change { settings in settings[kind.field] = newText } }
-        dismiss()
+        guard editing.hasChanges else { return dismiss() }
+        isSaving = true
+        Task {
+            await library.readNow()
+            editing.text = withStraightQuotes(editing.text)
+            switch editing.finish(currentText: savedText) {
+            case .nothingToSave: problem = nil
+            case .changedElsewhere:
+                problem = "This text changed elsewhere while you were editing it. Done again replaces it with your text; Cancel keeps the change."
+            case .save(let newText): problem = await library.change { settings in settings[kind.field] = newText }
+            }
+            isSaving = false
+            if problem == nil { dismiss() }
+        }
     }
 }
 

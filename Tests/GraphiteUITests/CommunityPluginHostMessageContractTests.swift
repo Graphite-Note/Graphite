@@ -5,8 +5,8 @@
  * Description: The messages between CommunityPluginHost and the runtime, name by name.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.6
- * Date: 19/12/2026
+ * Version: 0.7
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -42,7 +42,7 @@ final class CommunityPluginHostMessageContractTests: XCTestCase {
         "appearance.changed", "appearance.styles", "basesView.abandonOpening", "basesView.open", "basesView.update", "codeBlock.event", "codeBlock.release",
         "codeBlock.render", "command.run", "editor.chooseSuggestion", "editor.closeSuggestions", "editor.drop", "editor.paste",
         "editor.update", "file.openInView", "hoverLink.hovered", "menu.choose", "menu.dismiss", "menu.editor", "menu.file", "notice.tap", "plugin.load",
-        "plugin.unload", "plugins.layoutReady", "protocol.open", "ribbon.run", "runtime.start", "runtime.stop", "settings.show",
+        "plugin.unload", "plugins.layoutReady", "protocol.open", "ribbon.run", "runtime.start", "runtime.stop", "settings.hide", "settings.show",
         "surface.closed", "vault.changes", "vault.configuration", "view.attach", "view.close", "view.live", "view.resize",
         "view.restore", "view.show", "view.unlive", "views.saveFiles", "workspace.activeDocument",
     ]
@@ -73,7 +73,7 @@ final class CommunityPluginHostMessageContractTests: XCTestCase {
 
         let handledOperations = try await testBed.evaluate("return Object.keys(GraphitePluginRuntime.messageHandlers).sort();", in: host) as? [String]
         XCTAssertEqual(handledOperations, Self.operationsFromGraphite.sorted())
-        XCTAssertEqual(Self.operationsFromGraphite.count, 41)
+        XCTAssertEqual(Self.operationsFromGraphite.count, 42)
 
         let answer = try await testBed.evaluate("return await GraphitePluginRuntime.receive({ operation: 'no.such.operation' });", in: host) as? [String: Any]
         let failure = answer?["failure"] as? [String: Any]
@@ -148,6 +148,23 @@ final class CommunityPluginHostMessageContractTests: XCTestCase {
         XCTAssertTrue(host.isPanelPresented)
         _ = await host.deliver(["operation": "surface.dismiss"])
         XCTAssertFalse(host.isPanelPresented)
+    }
+
+    /// Messages sent one right after the other changed places now and then on their way to the main actor (HUNT-890).
+    func testMessagesSentTogetherArriveInTheirOrder() async throws {
+        let workspace = try await testBed.workspaceWithRunningPlugins([("idle-plugin", Self.idlePluginSource)])
+        let host = workspace.communityPlugins
+        let messageCount = 500
+
+        _ = try await testBed.evaluate("""
+            for (let position = 0; position < \(messageCount); position += 1) {
+                GraphitePluginRuntime.hostBridge.notify('plugin.unsupportedFeature', { pluginIdentifier: 'order', featureName: String(position) });
+            }
+            return true;
+            """, in: host)
+
+        try await waitUntil("every message arrives", timeoutSeconds: 20) { host.unsupportedFeatures["order"]?.count == messageCount }
+        XCTAssertEqual(host.unsupportedFeatures["order"], (0..<messageCount).map(String.init))
     }
 
     func testNoticesAreShownUpdatedAndHiddenByIdentifier() async throws {

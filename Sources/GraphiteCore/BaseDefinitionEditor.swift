@@ -261,8 +261,14 @@ public struct BaseDefinitionEditor {
         }
     }
 
+    /// `groupOrder`, Obsidian's list of the groups to show in their order, holds values of
+    /// the property it was made for: left with another, it hides every row in Obsidian.
     public mutating func setGroupBy(_ groupBy: BaseSortKey?, forViewAt viewIndex: Int) throws {
-        try updateView(at: viewIndex) { viewMapping in viewMapping["groupBy"] = groupBy.map(Self.sortNode) }
+        try updateView(at: viewIndex) { viewMapping in
+            let earlierProperty = viewMapping["groupBy"].flatMap { node in node.mapping?["property"]?.scalar?.string ?? node.scalar?.string }
+            if earlierProperty.map({ name in BasePropertyIdentifier(name) }) != groupBy?.property { viewMapping["groupOrder"] = nil }
+            viewMapping["groupBy"] = groupBy.map(Self.sortNode)
+        }
     }
 
     /// Replaces the view's filters with "all of these" expressions, or removes them.

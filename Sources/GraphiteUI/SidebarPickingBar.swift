@@ -6,8 +6,8 @@
  *              Delete for all of them on the iPad, and plugins' actions on them; Done ends picking.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 09/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -110,7 +110,7 @@ extension VaultSidebar {
                                   workspace.pickedSidebarFiles = nil
                               }
                           },
-                          showPluginActions: { [workspace] paths in Task { await workspace.communityPlugins.showFileActions(for: paths) } })
+                          showPluginActions: { [workspace] paths in Task { await workspace.pluginsActingHere().showFileActions(for: paths) } })
     }
 }
 

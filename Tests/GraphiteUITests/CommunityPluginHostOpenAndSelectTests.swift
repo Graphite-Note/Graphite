@@ -38,6 +38,16 @@ final class CommunityPluginHostOpenAndSelectTests: XCTestCase {
         XCTAssertEqual((activeDocument["editorSnapshot"] as? [String: Any])?["text"] as? String, "# Log\n")
     }
 
+    /// HUNT-905: The runtime escapes a path that holds a `#`, which followed as a Wikilink named a note `C`.
+    func testAPluginOpensANoteWhosePathHoldsANumberSign() async throws {
+        let workspace = try await makeWorkspace(files: ["Welcome.md": "# Welcome\n", "C.md": "The letter.", "C# notes.md": "# Notes\n"])
+        let answer = await workspace.communityPlugins.answer([
+            "operation": "workspace.openLinkText", "linktext": "C%23 notes.md", "isMarkdownLink": true, "sourcePath": "Welcome.md", "placement": "currentTab",
+        ])
+        let activeDocument = try XCTUnwrap((answer as? [String: Any])?["activeDocument"] as? [String: Any], "\(answer)")
+        XCTAssertEqual(activeDocument["path"] as? String, "C# notes.md")
+    }
+
     func testAPluginThatOnlyMovesTheCursorMovesTheEditors() async throws {
         let workspace = try await makeWorkspace(files: ["Log.md": "# Log\n\nFirst entry.\n"])
         await workspace.open(try VaultPath("Log.md"), placement: .currentTab)

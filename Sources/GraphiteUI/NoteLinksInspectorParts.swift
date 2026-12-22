@@ -47,9 +47,10 @@ extension NoteLinksInspector {
         var externalLocation: URL? { WikiLinkResolver.externalLocation(of: target, isWiki: isWiki) }
     }
 
-    /// Each distinct link once, in target order.
-    nonisolated static func outgoingLinks(in links: [NoteLink]) -> [OutgoingLink] {
-        Set(links.map { link in OutgoingLink(target: link.target, isWiki: link.isWiki) }).sorted { leftLink, rightLink in
+    /// Each distinct link of the text and the properties once, in target order.
+    nonisolated static func outgoingLinks(in links: [NoteLink], properties: [BaseFrontmatterEntry] = []) -> [OutgoingLink] {
+        let propertyLinks = BaseFrontmatter.writtenLinks(in: properties).map { link, _ in OutgoingLink(target: link.target, isWiki: link.isWiki) }
+        return Set(links.map { link in OutgoingLink(target: link.target, isWiki: link.isWiki) } + propertyLinks).sorted { leftLink, rightLink in
             leftLink.target != rightLink.target ? leftLink.target < rightLink.target : leftLink.isWiki && !rightLink.isWiki
         }
     }

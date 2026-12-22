@@ -308,8 +308,8 @@ private struct MathSnippetAnswer {
             let window = window(typed: typed)
             if typed.isEmpty { foundWindow = nil }
             let searchRange = NSRange(location: window.searchStart, length: window.text.length - window.searchStart)
-            guard let result = pattern.expression.firstMatch(in: window.text as String, options: [.withoutAnchoringBounds, .withTransparentBounds],
-                                                             range: searchRange) else { return nil }
+            guard let result = Self.firstMatch(of: pattern, in: window.text as String,
+                                               options: [.withoutAnchoringBounds, .withTransparentBounds], range: searchRange) else { return nil }
             func string(at index: Int) -> String? {
                 let range = result.range(at: index)
                 return range.location == NSNotFound ? nil : window.text.substring(with: range)
@@ -329,10 +329,19 @@ private struct MathSnippetAnswer {
         case .pattern(let pattern):
             let after = text.substring(with: NSRange(location: cursor, length: min(text.length - cursor, Self.windowLength)))
             let afterRange = NSRange(location: 0, length: (after as NSString).length)
-            guard let result = pattern.expression.firstMatch(in: after, options: .anchored, range: afterRange) else { return nil }
+            guard let result = Self.firstMatch(of: pattern, in: after, options: .anchored, range: afterRange) else { return nil }
             match.end = cursor + result.range.length
         }
         return match
+    }
+
+    /// How long one snippet's own pattern may look for its match: the key is answered on the main thread.
+    private static let maximumMatchDuration: Duration = .milliseconds(100)
+
+    private static func firstMatch(of pattern: MathSnippetPattern, in text: String, options: NSRegularExpression.MatchingOptions,
+                                   range: NSRange) -> NSTextCheckingResult? {
+        try? TimeLimitedRegularExpression.firstMatch( // Given up, as after a long word: the snippet does not run, and the key is typed.
+            of: pattern.expression, in: text, options: options, range: range, maximumDuration: maximumMatchDuration)
     }
 
     private func isAtWordBoundary(start: Int, delimiters: Set<UInt16>) -> Bool {
@@ -377,7 +386,8 @@ private struct MathSnippetAnswer {
         let firstLine = text.substring(from: lineStart, to: NSMaxRange(press.selection))
         let shared = String(firstLine.prefix { character in character == ">" || character == " " || character == "\t" })
         let prefix = lineStart == press.selection.location && selected.hasPrefix(shared) ? shared : ""
-        let lines = selected.dropFirst(prefix.count).split(separator: "\n", omittingEmptySubsequences: false)
+        // A Windows line ending is one character, which is not "\n". The replacement gets the note's own endings again.
+        let lines = selected.dropFirst(prefix.count).split(omittingEmptySubsequences: false) { character in character == "\n" || character == "\r\n" }
         guard lines.count > 1, lines.dropFirst().allSatisfy({ line in line.hasPrefix(shared) }) else {
             return (prefix, String(selected.dropFirst(prefix.count)))
         }
@@ -391,7 +401,8 @@ private struct MathSnippetAnswer {
     private mutating func expansion(of change: MathSnippetEditingHelpers.Change, enlarges: Bool, typedFirst: String? = nil,
                                     isSnippet: Bool = false) -> MathSnippetResponse? {
         let line = text.substring(with: text.lineRange(for: NSRange(location: NSMaxRange(change.range), length: 0)))
-        let replacement = change.replacement.indented(as: line, indentUnit: press.indentUnit, tabSize: press.tabSize)
+        let lineBreak = MarkdownEditing.lineBreakForNewLine(at: NSMaxRange(change.range), in: text)
+        let replacement = change.replacement.indented(as: line, lineBreak: lineBreak, indentUnit: press.indentUnit, tabSize: press.tabSize)
         let place = place()
         let grown = enlarges ? grownEdit(change.range, replacement, formulaRange: place.formulaRange) : nil
         let (range, written) = grown ?? (change.range, replacement)

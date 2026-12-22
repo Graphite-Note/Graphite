@@ -235,6 +235,25 @@ final class AppProjectTextualPatchTests: XCTestCase {
         XCTAssertLessThan(hyphenated.width - joined.width, 0.4 * fontSize, "one hyphen wide")
     }
 
+    /// The text commands keep their spaces and draw their characters as written, where only `\text` kept spaces, `_` started
+    /// a subscript, `&` a column, and a colon had the spaces of a relation.
+    func testTextCommandsDrawTheirTextAsWritten() throws {
+        let fontSize: CGFloat = 22
+        func metrics(_ latex: String) throws -> DisplayMathRendering.Metrics {
+            try XCTUnwrap(DisplayMathRendering.metrics(for: latex, fontSize: fontSize), latex)
+        }
+        for command in ["text", "textrm", "textbf", "textit", "textsf", "texttt"] {
+            let joined = try metrics("\\\(command){hitrate}").width
+            XCTAssertGreaterThan(try metrics("\\\(command){hit rate}").width, joined + 0.2 * fontSize, command)
+            XCTAssertEqual(try metrics("\\\(command) {hit rate}").width, try metrics("\\\(command){hit rate}").width, accuracy: 0.01, command)
+        }
+        XCTAssertEqual(try metrics(#"\text{max_size}"#).width, try metrics(#"\text{max\_size}"#).width, accuracy: 0.01)
+        XCTAssertEqual(try metrics(#"\text{R&D}"#).width, try metrics(#"\text{R\&D}"#).width, accuracy: 0.01)
+        XCTAssertLessThan(try metrics(#"\text{a:b}"#).width, try metrics(#"\text{a}:\text{b}"#).width - 0.3 * fontSize)
+        // The letter under the accent is upright, as the same letter without one.
+        XCTAssertEqual(try metrics(#"\text{é}"#).width, try metrics(#"\text{e}"#).width, accuracy: 0.01)
+    }
+
     /// KaTeX's arrows are typeset. The typesetter knew only the plain ones, so a caption with
     /// `$R_G \rightsquigarrow R_G/4$` showed its source in the reading view (development Mac, 2026-10-24).
     func testKaTeXArrowsAreTypesetAsOneRelation() throws {
@@ -623,6 +642,49 @@ final class AppProjectTextualPatchTests: XCTestCase {
         XCTAssertGreaterThan(try inkPixelCount(#"\boldsymbol{x}"#), try inkPixelCount("x"))
         XCTAssertGreaterThan(try inkPixelCount(#"\pmb{\alpha}"#), try inkPixelCount(#"\alpha"#))
         XCTAssertGreaterThan(try inkPixelCount(#"\boldsymbol{1}"#), try inkPixelCount("1"))
+    }
+
+    /// Patch 23. `a + \sqrt[3]{b}` had its 3 over the `a`: the degree kept the place it got before the root had its own.
+    func testTheDegreeOfARootStandsAtTheRoot() throws {
+        let room = try mathMetrics(#"\phantom{abc}"#).width
+        for root in [#"\sqrt[3]{b}"#, #"\sqrt[n]{\frac{a}{b}}"#] {
+            XCTAssertGreaterThan(try inkColumnsInPoints(#"\phantom{abc}"# + root).lowerBound, room - 1, root)
+        }
+    }
+
+    /// Patch 24. Obsidian draws each of these, and they showed as source.
+    func testGeneralFractionsOperatorsAndCasesAreDrawnAsWhatTheyStandFor() throws {
+        for (latex, equivalent) in [(#"\genfrac{(}{)}{0pt}{}{n}{k}"#, #"\binom{n}{k}"#), (#"\genfrac{}{}{}{1}{a}{b}"#, #"\tfrac{a}{b}"#),
+                                    (#"\genfrac{}{}{}{0}{a}{b}"#, #"\dfrac{a}{b}"#), (#"\genfrac(){0pt}{1}{n}{k}"#, #"\tbinom{n}{k}"#),
+                                    (#"\mathop{\mathrm{lim}}_{n \to 0} x"#, #"\lim_{n \to 0} x"#)] {
+            let metrics = try mathMetrics(latex)
+            let expected = try mathMetrics(equivalent)
+            XCTAssertEqual(metrics.width, expected.width, accuracy: 0.05, latex)
+            XCTAssertEqual(metrics.ascent, expected.ascent, accuracy: 0.05, latex)
+            XCTAssertEqual(metrics.descent, expected.descent, accuracy: 0.05, latex)
+        }
+        XCTAssertLessThan(try inlineMathMetrics(#"\mathop{A}_i"#).descent, try mathMetrics(#"\mathop{A}_i"#).descent, "Beside it inline, under it in display math.")
+        let rows = #"\frac{1}{x} & a \\ \frac{1}{y} & b"#
+        XCTAssertGreaterThan(try mathMetrics(#"\begin{dcases}\#(rows)\end{dcases}"#).ascent, try mathMetrics(#"\begin{cases}\#(rows)\end{cases}"#).ascent + 5)
+        XCTAssertEqual(try mathMetrics(#"\begin{rcases}\#(rows)\end{rcases}"#).width, try mathMetrics(#"\begin{cases}\#(rows)\end{cases}"#).width, accuracy: 0.05)
+        for unreadable in [#"\genfrac{x}{)}{0pt}{}{n}{k}"#, #"\genfrac{(}{)}{0pt}{7}{n}{k}"#, #"\bbox[border-radius: 2px]{x}"#, #"\bbox[5px"#] {
+            XCTAssertFalse(MathAttachment.canTypeset(unreadable), unreadable)
+        }
+        // A chemical formula is drawn too.
+        XCTAssertGreaterThan(try mathMetrics(#"\ce{[Fe(CN)6]^3- + 2H2O <=>[a][b] C ^}"#).width, 100)
+    }
+
+    /// Patch 24. `\bbox` has its room, its line and its background, which lies under text drawn before it as well.
+    func testABoxHasItsRoomItsLineAndItsBackground() throws {
+        let plain = try mathMetrics("x")
+        XCTAssertEqual(try mathMetrics(#"\bbox{x}"#).width, plain.width, accuracy: 0.01)
+        let boxed = try mathMetrics(#"\bbox[4px, border: 4px solid red]{x}"#)
+        XCTAssertEqual(boxed.width, plain.width + 2 * 8 * Self.mathFontSize / 16, accuracy: 0.01)
+        XCTAssertEqual(boxed.descent, plain.descent + 8 * Self.mathFontSize / 16, accuracy: 0.01)
+        let latex = #"a + \bbox[blue, 4px, border: 4px solid red]{x}"#
+        XCTAssertGreaterThan(try pixelCount(of: latex, in: (0, 0, 255)), 500)
+        XCTAssertGreaterThan(try pixelCount(of: latex, in: (255, 0, 0)), 500)
+        XCTAssertEqual(try pixelCount(of: latex, in: Self.formulaTextColor), try pixelCount(of: "a + x", in: Self.formulaTextColor), accuracy: 40, "Its text is over the background.")
     }
 
     // MARK: SwiftUIMath patches 17 and 18, colors and fraction styles as MathJax draws them

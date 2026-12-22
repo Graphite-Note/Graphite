@@ -34,8 +34,9 @@ extension WorkspaceModel {
             return message ?? "The base file could not be made."
         }
         refreshIndex(for: [path])
-        let target = LinkCompletion.linkTarget(for: path, from: notePath, settings: vaultSettings, isNameUnique: await isNameUnique(path, from: notePath))
-        guard let edit = Self.replacingBaseBlock(yaml: yaml, inNoteText: session.text, withEmbedOf: target) else {
+        let usesWikilinks = vaultSettings.usesWikilinks
+        let target = await linkTarget(for: path, from: notePath, isForWikilink: usesWikilinks)
+        guard let edit = Self.replacingBaseBlock(yaml: yaml, inNoteText: session.text, withEmbedOf: target, usesWikilinks: usesWikilinks) else {
             return "The base was saved as “\(path.name)”, but the note changed meanwhile, so it still holds the block."
         }
         session.apply(edit)
@@ -43,12 +44,13 @@ extension WorkspaceModel {
         return nil
     }
 
-    /// The edit that puts `![[target]]` where the base block holding `yaml` is, keeping the line ending after the block.
-    nonisolated static func replacingBaseBlock(yaml: String, inNoteText text: String, withEmbedOf target: String) -> MarkdownTextEdit? {
+    /// The edit that puts the embed of `target` where the base block holding `yaml` is, keeping the line ending after the block.
+    nonisolated static func replacingBaseBlock(yaml: String, inNoteText text: String, withEmbedOf target: String,
+                                               usesWikilinks: Bool) -> MarkdownTextEdit? {
         guard let range = LivePreviewBlockScanner.firstBaseBlock(yaml: yaml, in: text) else { return nil }
         let blockText = (text as NSString).substring(with: range)
         let lineEnding = blockText.hasSuffix("\r\n") ? "\r\n" : (blockText.hasSuffix("\n") ? "\n" : "")
-        let embed = "![[" + target + "]]"
+        let embed = BaseEmbedViewEditing.embedText(target: target, viewName: nil, usesWikilinks: usesWikilinks)
         return MarkdownTextEdit(range: range, replacement: embed + lineEnding,
                                 selectionAfter: NSRange(location: range.location + (embed as NSString).length, length: 0))
     }

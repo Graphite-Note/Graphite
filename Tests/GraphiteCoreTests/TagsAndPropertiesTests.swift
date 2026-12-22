@@ -115,6 +115,16 @@ final class TagsAndPropertiesTests: XCTestCase {
 
     // MARK: types.json
 
+    /// One value that is not a type's name took the types of every property away, so dates and checkboxes became text.
+    func testAnAssignmentThatIsNoTypesNameLeavesTheOthersTheirTypes() async throws {
+        let vault = try TemporaryVault.make(prefix: "Vault", for: self).root
+        try FileManager.default.createDirectory(at: vault.appendingPathComponent(".obsidian"), withIntermediateDirectories: true)
+        try Data(#"{"types":{"due":"date","rating":null,"done":"checkbox","chart":{"type":"number"}}}"#.utf8)
+            .write(to: vault.appendingPathComponent(".obsidian/types.json"))
+        let types = await VaultStore(root: vault).propertyTypes()
+        XCTAssertEqual(types, ["due": .date, "done": .checkbox])
+    }
+
     func testAssignsAndMovesPropertyTypesKeepingTheRestOfTheFile() async throws {
         let vault = try TemporaryVault.make(prefix: "Vault", for: self).root
         try FileManager.default.createDirectory(at: vault.appendingPathComponent(".obsidian"), withIntermediateDirectories: true)

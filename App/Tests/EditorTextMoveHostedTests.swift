@@ -75,6 +75,29 @@ final class EditorTextMoveHostedTests: XCTestCase {
         XCTAssertFalse(coordinator.moveTextDraggedWithinNote(to: 0, in: editor))
     }
 
+    /// The window typed in is the one plugins act on. Text the note takes from another window or from its file is no typing here:
+    /// with the note open in two windows, each key made the plugins change windows (HUNT-942).
+    func testOnlyTextTypedInThisEditorCountsAsTyping() async throws {
+        let (session, editor, coordinator) = try await openEditor(noteText: "Alpha\n")
+        let typed = TypedChanges()
+        coordinator.actions.textDidChange = { typed.count += 1 }
+        session.text = "Alpha beta\n"
+        session.showTextFromElsewhere?()
+        XCTAssertEqual(editor.text, "Alpha beta\n")
+        XCTAssertEqual(typed.count, 0)
+
+        // Only the editor with the keyboard counts, which it takes after a touch or when editing is asked for.
+        editor.beginEditing()
+        XCTAssertTrue(editor.isFirstResponder)
+        coordinator.actions.textDidChange = { typed.count += 1 }
+        editor.insertText("x")
+        XCTAssertGreaterThan(typed.count, 0)
+    }
+
+    @MainActor private final class TypedChanges {
+        var count = 0
+    }
+
     /// A drawn block's source is hidden under its view, so a drop on it lands on one of the source's characters: the
     /// text went there, which split the table or cut the diagram's closing fence from its line.
     func testTextDroppedOnADrawnBlockMovesBelowItOnLinesOfItsOwn() async throws {

@@ -19,6 +19,10 @@ struct BaseRelationEditing {
     let isRelation: @MainActor () async -> Bool
     /// The notes the property links to now, as the note writes them.
     let currentChoices: @MainActor () async -> [BaseRelationChoice]
+    /// The notes that items typed in the property's field link to.
+    var choicesForItems: @MainActor (_ writtenItems: [String]) async -> [BaseRelationChoice] = { writtenItems in
+        writtenItems.map { item in BaseRelationChoice(writtenItem: item, path: nil) }
+    }
     /// The notes the picker offers for the typed text.
     let candidates: @MainActor (_ query: String) async -> [BaseRelationCandidate]
     /// The link target naming a newly chosen note from the row's note, in the vault's link format, without brackets.
@@ -37,6 +41,9 @@ final class BaseRelationPickerState {
     private(set) var loadedChoices: [BaseRelationChoice] = []
     /// The query the shown candidates were found for; an answer for an older one is dropped.
     private var candidatesQuery: String?
+    /// The field's text, and the chosen items, when the picker last gave way to the field or the field to the picker.
+    private var sharedFieldText: String?
+    private var sharedItems: [String]?
 
     var hasChanges: Bool { choices != loadedChoices }
     var writtenItems: [String] { choices.map(\.writtenItem) }
@@ -44,9 +51,30 @@ final class BaseRelationPickerState {
     func loadChoices(_ editing: BaseRelationEditing) async {
         guard !hasLoadedChoices else { return }
         let loaded = await editing.currentChoices()
+        // Read for a choice meanwhile, or left before every link was looked up.
+        guard !hasLoadedChoices, !Task.isCancelled else { return }
         choices = loaded
         loadedChoices = loaded
         hasLoadedChoices = true
+    }
+
+    /// The chosen notes as the text of the property's field; nil while they are the ones the field already shows.
+    func fieldText() -> String? {
+        guard hasLoadedChoices, writtenItems != sharedItems ?? loadedChoices.map(\.writtenItem) else { return nil }
+        let text = writtenItems.joined(separator: "\n")
+        sharedFieldText = text
+        sharedItems = writtenItems
+        return text
+    }
+
+    /// Takes over what was typed in the property's field, in a list one item per line. `loadedText` is what the field opened with.
+    func takeFieldText(_ text: String, isList: Bool, loadedText: String, editing: BaseRelationEditing) async {
+        await loadChoices(editing)
+        guard text != sharedFieldText ?? loadedText else { return }
+        let items = isList ? text.split(whereSeparator: \.isNewline).map { line in line.trimmingCharacters(in: .whitespaces) } : [text]
+        choices = await editing.choicesForItems(items)
+        sharedFieldText = text
+        sharedItems = writtenItems
     }
 
     func findCandidates(_ query: String, editing: BaseRelationEditing) async {
@@ -62,12 +90,15 @@ final class BaseRelationPickerState {
 
     /// Chooses the note, or removes it when it is chosen. A single relation keeps only the newest choice.
     func toggle(_ candidate: BaseRelationCandidate, editing: BaseRelationEditing) async {
+        // The note's own links are read first: they would replace a choice made before.
+        await loadChoices(editing)
         if isChosen(candidate) {
             choices.removeAll { choice in choice.path == candidate.path }
             return
         }
         let target = await editing.linkTarget(candidate.path)
-        let choice = BaseRelationChoice(writtenItem: BaseRelation.writtenItem(target: target), path: candidate.path)
+        guard !isChosen(candidate) else { return } // By a second click while the link was made.
+        let choice = BaseRelationChoice(writtenItem: BaseRelation.writtenItem(target: target, of: candidate.path), path: candidate.path)
         if editing.shape == .single { choices = [choice] } else { choices.append(choice) }
     }
 

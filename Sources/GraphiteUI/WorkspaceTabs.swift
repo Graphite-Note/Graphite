@@ -5,8 +5,8 @@
  * Description: Each tab's documents and opening a file in a tab.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.38
- * Date: 21/12/2026
+ * Version: 0.39
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -61,11 +61,16 @@ final class TabDocument {
     /// command palette; the note's pane shows the New Notebook sheet for it.
     var notebookInsertion: NotebookInsertionRequest?
     var isOpening = false
+    /// The file the latest open request reads: another than the tab's own (`WorkspaceTab.path`) until it is shown.
+    @ObservationIgnored var requestedPath: VaultPath?
     /// The community plugin view an empty tab shows (its leaf's identifier), until a file opens in it.
     var pluginViewIdentifier: String?
     /// What opens the tab's plugin view again after a restart: kept while the view is shown,
     /// and restored from the saved layout until the view's plugin loads.
     @ObservationIgnored var restorablePluginView: SavedTabLayout.PluginView?
+    /// The plugins' web view while its page opens the tab's view again, so the view is not opened a second time meanwhile. A page
+    /// that ended opens nothing any more.
+    @ObservationIgnored weak var pageRestoringPluginView: AnyObject?
     /// Why the tab's file could not be opened, shown in the tab until it is tried again.
     var loadFailure: LoadFailure?
     /// Whether the tab was chosen before its note was loaded, which takes the Mac's keyboard then (`returnKeyboardToActiveNote`).
@@ -96,6 +101,7 @@ final class TabDocument {
 
     var hasUnsavedChanges: Bool {
         markdownSession?.hasUnsavedChanges == true || pdfSession?.hasUnsavedChanges == true || canvasSession?.hasUnsavedChanges == true
+            || canvasSession?.typedName != nil
     }
 
     /// Forgets the sessions after their file moved; the tab loads the file again.
@@ -114,7 +120,11 @@ final class TabDocument {
     /// Saves until nothing is left unsaved. The editor stays editable while a save runs, so
     /// a single save can miss text typed during it; callers let the sessions go right after.
     func saveAllChanges() async throws {
-        repeat { try await save() } while hasUnsavedChanges
+        repeat {
+            // Only here, where the canvas goes: any other save leaves a name being typed to Return or Escape.
+            canvasSession?.endNaming()
+            try await save()
+        } while hasUnsavedChanges
     }
 }
 
@@ -240,6 +250,27 @@ extension WorkspaceModel {
         tabDocuments.values.lazy.compactMap(\.markdownSession).first { session in session.path == path }
     }
 
+    /// The open note a change made outside its editor goes into: this window's, else another window's with text not saved
+    /// yet, which would find its file changed by a write under it and ask about two versions (HUNT-930). Nil when the
+    /// file holds the whole text, or the note already waits for an answer about its versions.
+    func openNoteTakingChanges(at path: VaultPath) -> MarkdownSession? {
+        if let session = openMarkdownSession(at: path) { return session }
+        return openNotesOfEveryWindow(at: path).first { session in session.hasUnsavedChanges && !session.hasExternalConflict }
+    }
+
+    /// The open sessions of the note, in this window and the others: one text, saved by any of them.
+    func openNotesOfEveryWindow(at path: VaultPath) -> [MarkdownSession] {
+        guard let store, let location = try? path.url(in: store.root) else { return [] } // Outside the vault: not open.
+        return processServices.openNotes.sessions(ofFile: OpenNoteFiles.key(for: location))
+    }
+
+    /// Saves a change just made in an open note, which this window's editor does by itself like typing: a tab out of
+    /// sight has no editor, and another window's may be hidden.
+    func saveChange(in session: MarkdownSession) async throws {
+        guard !session.isEditorAttached || openMarkdownSession(at: session.path) !== session else { return }
+        try await session.save()
+    }
+
     // MARK: Switching
 
     /// Shows a tab and focuses its side. The tab it replaces on screen is saved, since its
@@ -281,6 +312,7 @@ extension WorkspaceModel {
     /// shows it, else the active tab when it is empty, else a new tab beside it. Given a
     /// file, the graph centers on it; given a filter, it shows only what the filter keeps.
     func showGraph(centeredOn path: VaultPath? = nil, filteredBy filterText: String? = nil) {
+        openDocumentChoiceCount += 1
         let activeTab = layout.activeTab
         let isActiveTabEmpty = activeTab.path == nil && activeTab.coreView == nil && tabDocuments[activeTab.id]?.pluginViewIdentifier == nil
         let graphTabID = layout.showCoreView(.graph, inEmptyTab: isActiveTabEmpty ? activeTab.id : nil)
@@ -475,6 +507,7 @@ extension WorkspaceModel {
         let pdfPageIndex = pdfPageIndex ?? document.releasedPDFPage.flatMap { releasedPage in releasedPage.path == path ? releasedPage.pageIndex : nil }
         let requestIdentifier = UUID()
         document.requestIdentifier = requestIdentifier
+        document.requestedPath = path
         if recordsHistory, let replacedMove = document.historyMoveUnderWay {
             // The file is visited from the one shown, not from the one Back was on its way to.
             document.historyMoveUnderWay = nil

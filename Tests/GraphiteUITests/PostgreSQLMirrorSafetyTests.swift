@@ -76,6 +76,22 @@ final class PostgreSQLMirrorSafetyTests: XCTestCase {
         mirror.stop()
     }
 
+    /// Opening another vault within a minute of a failed copy dropped that vault's first copy, and nothing was left to try
+    /// it again; its settings page went on showing the first vault's failure.
+    func testLeavingAVaultAfterAFailedCopyLetsTheNextVaultsCopyStart() async throws {
+        let source = try await unreachableSource()
+        let mirror = PostgreSQLMirrorController(clock: ManualClock())
+        mirror.readPassword = { "unused" }
+        mirror.copyNow(source)
+        try await waitUntil("the copy to fail") { mirror.isRetryScheduled }
+
+        mirror.leaveVault()
+        XCTAssertEqual(mirror.status, .idle)
+        mirror.schedule(source)
+        XCTAssertTrue(mirror.isCopyScheduled)
+        mirror.stop()
+    }
+
     /// HUNT-227: rows are keyed by the folder name, so two vaults with one name deleted each other's notes in the database.
     func testTwoVaultsWithOneFolderNameAreNotCopiedOverEachOther() {
         let location = VaultLocation(anchor: .applicationDocuments)

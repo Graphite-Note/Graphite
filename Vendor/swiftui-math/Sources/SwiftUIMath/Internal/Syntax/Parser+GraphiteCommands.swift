@@ -28,7 +28,7 @@ extension Math.Parser {
   /// Graphite patch: whether `command` is one `decoratedList(forCommand:)` reads.
   static func readsDecoratedList(_ command: String) -> Bool {
     switch command {
-    case "boxed", "fbox", "textcircled", "cancel", "bcancel", "xcancel", "phantom", "hphantom",
+    case "boxed", "fbox", "bbox", "textcircled", "cancel", "bcancel", "xcancel", "phantom", "hphantom",
       "vphantom", "overset", "underset", "stackrel", "xrightarrow", "xleftarrow",
       "xleftrightarrow", "overrightarrow", "overleftarrow", "overleftrightarrow", "middle":
       return true
@@ -67,6 +67,9 @@ extension Math.Parser {
       return DecoratedList(decoration: .frame, innerList: buildInternal(true))
     case "fbox":
       return DecoratedList(decoration: .frame, innerList: buildTextArgument())
+    case "bbox":
+      guard let box = readBox() else { return nil }
+      return DecoratedList(decoration: .box(box), innerList: buildInternal(true))
     case "textcircled":
       return DecoratedList(decoration: .circle, innerList: buildTextArgument())
     case "cancel", "bcancel", "xcancel":
@@ -139,6 +142,121 @@ extension Math.Parser {
     guard hasCharacters, string[currentCharIndex] == "[" else { return nil }
     _ = nextCharacter()
     return buildInternal(false, stopChar: "]")
+  }
+
+  /// The options of a `\bbox` as MathJax reads them, separated by commas: a length is room around the list, a
+  /// name or a hex color its background, `border: 2px solid red` a line. Without options nothing is drawn. Nil,
+  /// with an error set, for any other style.
+  private mutating func readBox() -> Math.DecoratedList.Box? {
+    var box = Math.DecoratedList.Box()
+    skipSpaces()
+    guard hasCharacters, string[currentCharIndex] == "[" else { return box }
+    guard let optionsEnd = string[currentCharIndex...].firstIndex(of: "]") else {
+      setError(.characterNotFound, message: "Missing ] after \\bbox")
+      return nil
+    }
+    let options = string[string.index(after: currentCharIndex)..<optionsEnd].split(separator: ",")
+    currentCharIndex = string.index(after: optionsEnd)
+    for option in options.map({ option in option.trimmingCharacters(in: .whitespaces) }) where !option.isEmpty {
+      if let lengthInMu = Self.lengthInMu(option), lengthInMu >= 0 {
+        box.paddingInEm = lengthInMu / Self.muPerEm
+      } else if Self.isColorArgument(option) {
+        box.background = option
+      } else if !Self.readBorder(option, into: &box) {
+        setError(.invalidCommand, message: "Unsupported \\bbox style \(option)")
+        return nil
+      }
+    }
+    return box
+  }
+
+  /// CSS's `border: 2px solid red`, its three parts in any order; false for anything else.
+  private static func readBorder(_ style: String, into box: inout Math.DecoratedList.Box) -> Bool {
+    guard style.hasPrefix("border:") else { return false }
+    let lines: [String: Math.DecoratedList.Box.Line] = ["solid": .solid, "dashed": .dashed, "dotted": .dotted]
+    let widthsInPixels = ["thin": 1.0, "medium": 3.0, "thick": 5.0]
+    var thicknessInMu = 3 * muPerPixel
+    var line: Math.DecoratedList.Box.Line?
+    for part in style.dropFirst("border:".count).split(whereSeparator: { character in character == " " || character == ";" }) {
+      let part = String(part)
+      if let widthInPixels = widthsInPixels[part] {
+        thicknessInMu = widthInPixels * muPerPixel
+      } else if let lengthInMu = Self.lengthInMu(part), lengthInMu >= 0 {
+        thicknessInMu = lengthInMu
+      } else if let borderLine = lines[part] {
+        line = borderLine
+      } else if isColorArgument(part), Math.FormulaColor.color(forArgument: part) != nil {
+        box.borderColor = part
+      } else {
+        return false
+      }
+    }
+    guard let line else { return false }
+    box.borderLine = line
+    box.borderThicknessInEm = thicknessInMu / muPerEm
+    return true
+  }
+
+  private static func isColorArgument(_ text: String) -> Bool {
+    let name = text.hasPrefix("#") ? text.dropFirst() : text[...]
+    return !name.isEmpty && name.allSatisfy { character in character.isASCII && (character.isLetter || character.isNumber) }
+  }
+
+  /// `\genfrac{(}{)}{0pt}{1}{n}{k}`: the delimiters, the rule's thickness (empty is the font's own, zero is no
+  /// rule) and the style (0 display to 3 script of script, empty the one around it), each as MathJax reads it.
+  mutating func generalFraction() -> Math.Atom? {
+    let styles: [String: Math.Style.Level] = ["0": .display, "1": .text, "2": .script, "3": .scriptOfScript]
+    guard let leftDelimiter = readDelimiterArgument(), let rightDelimiter = readDelimiterArgument(),
+      let thickness = readWrittenArgument(), let style = readWrittenArgument(),
+      style.isEmpty || styles[style] != nil
+    else {
+      setError(.invalidCommand, message: "Invalid arguments of \\genfrac")
+      return nil
+    }
+    let fraction = Math.Fraction(leftDelimiter: leftDelimiter, rightDelimiter: rightDelimiter)
+    fraction.wholeStyle = styles[style]
+    if !thickness.isEmpty {
+      guard let thicknessInMu = Double(thickness) == 0 ? 0 : Self.lengthInMu(thickness), thicknessInMu >= 0 else {
+        setError(.invalidCommand, message: "Invalid thickness \(thickness) in \\genfrac")
+        return nil
+      }
+      fraction.hasRule = thicknessInMu > 0
+      fraction.ruleThicknessInEm = thicknessInMu / Self.muPerEm
+    }
+    fraction.numerator = buildInternal(true)
+    fraction.denominator = buildInternal(true)
+    return fraction
+  }
+
+  /// A delimiter in braces, or none, as the glyph a fraction takes; nil when it is no delimiter.
+  private mutating func readDelimiterArgument() -> String? {
+    guard var name = readWrittenArgument() else { return nil }
+    if name.isEmpty { return "" }
+    if name.hasPrefix("\\") { name = name == "\\|" ? "||" : String(name.dropFirst()) }
+    return Math.AtomFactory.boundary(forDelimiter: name)?.nucleus
+  }
+
+  /// An argument as it is written, without its braces; nil when it has none that end.
+  private mutating func readWrittenArgument() -> String? {
+    skipSpaces()
+    guard hasCharacters else { return nil }
+    guard string[currentCharIndex] == "{" else {
+      let character = nextCharacter()
+      return character == "\\" ? "\\" + readCommand() : String(character)
+    }
+    let argumentStart = string.index(after: currentCharIndex)
+    var isEscaped = false
+    var depth = 0
+    while hasCharacters {
+      let character = nextCharacter()
+      if !isEscaped, character == "{" { depth += 1 }
+      if !isEscaped, character == "}" { depth -= 1 }
+      if depth == 0 {
+        return string[argumentStart..<string.index(before: currentCharIndex)].trimmingCharacters(in: .whitespaces)
+      }
+      isEscaped = character == "\\" && !isEscaped
+    }
+    return nil
   }
 
   /// Graphite patch: the columns of an array's preamble (`{l|cc}`). `p{…}`, `m{…}` and `b{…}`
@@ -227,6 +345,8 @@ extension Math.Parser {
   }
 
   private static let muPerEm: CGFloat = 18
+  /// MathJax's pixel, a sixteenth of an em.
+  private static let muPerPixel: CGFloat = 1.125
 
   /// A TeX length in mu, at a 10 pt font, where 1 em is 10 pt and 18 mu; nil when `text` is not
   /// a number and a unit.
@@ -234,7 +354,7 @@ extension Math.Parser {
     let length = text.filter { character in !character.isWhitespace }
     let numberText = length.prefix { character in character.isNumber || "+-.".contains(character) }
     let muPerUnit: [Substring: CGFloat] = [
-      "em": muPerEm, "ex": 7.74, "mu": 1, "pt": 1.8, "mm": 5.12, "cm": 51.2, "in": 130, "bp": 1.81, "pc": 21.6,
+      "em": muPerEm, "ex": 7.74, "mu": 1, "pt": 1.8, "mm": 5.12, "cm": 51.2, "in": 130, "bp": 1.81, "pc": 21.6, "px": muPerPixel,
     ]
     guard let number = Double(numberText), let muPerLength = muPerUnit[length.dropFirst(numberText.count)] else {
       return nil

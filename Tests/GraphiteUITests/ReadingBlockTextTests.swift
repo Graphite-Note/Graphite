@@ -359,4 +359,11 @@ final class ReadingBlockTextTests: XCTestCase {
         }
         XCTAssertEqual(index.lineScanCount, 1, "One scan of the note answers every section, not one scan for each.")
     }
+
+    /// HUNT-717: a table in a list item is drawn without the item's indentation, its footnotes and tasks still found.
+    func testLinesDrawnWithoutTheirIndentationKeepTheirPlace() {
+        let markdown = "\t| a |\n\t|---|\n  | b |"
+        XCTAssertEqual(RenderedBlockPlace.lineOffsets(of: markdown, drawnAs: "| a |\n|---|\n| b |"), [1, 8, 16])
+        XCTAssertEqual(RenderedBlockPlace.lineOffsets(of: markdown, drawnAs: markdown), [0, 7, 14])
+    }
 }

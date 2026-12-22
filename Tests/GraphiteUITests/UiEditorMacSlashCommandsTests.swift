@@ -6,8 +6,8 @@
  *              chosen with Return, closed with Escape, and undone.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -109,6 +109,36 @@ final class UiEditorMacSlashCommandsTests: XCTestCase {
         XCTAssertFalse(session.completion.isVisible)
         textView.undoManager?.undo()
         XCTAssertEqual(textView.string, "Intro\n\n/tab", "One undo takes the table back and gives the typed /tab back.")
+    }
+
+    /// Plugins act on the window typed in. A change of the text in a window behind, as one taken from another window, is no
+    /// typing there (HUNT-942).
+    func testTypingIsToldOfInTheWindowThatHasTheKeysOnly() async throws {
+        let (coordinator, textView) = try await makeFocusedEditor(text: "Intro\n")
+        let typed = TypedChanges()
+        coordinator.actions.textDidChange = { typed.count += 1 }
+        try type("a", in: textView)
+        XCTAssertEqual(typed.count, 0, "The test's window never has the keys.")
+
+        let scrollView = try XCTUnwrap(textView.enclosingScrollView)
+        let keyWindow = AlwaysKeyWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        keyWindow.isReleasedWhenClosed = false
+        windows.append(keyWindow)
+        scrollView.removeFromSuperview()
+        keyWindow.contentView?.addSubview(scrollView)
+        keyWindow.makeFirstResponder(textView)
+        coordinator.actions.textDidChange = { typed.count += 1 }
+        try type("b", in: textView)
+        XCTAssertEqual(typed.count, 1)
+    }
+
+    @MainActor private final class TypedChanges {
+        var count = 0
+    }
+
+    private final class AlwaysKeyWindow: NSWindow {
+        override var isKeyWindow: Bool { true }
+        override var canBecomeKey: Bool { false }
     }
 
     func testTheArrowKeysMoveThroughTheListAndEscapeClosesIt() async throws {

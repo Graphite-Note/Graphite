@@ -320,6 +320,34 @@ final class MacPDFMarkupInteractionTests: XCTestCase {
         XCTAssertEqual(marks(on: fixture.page).map(\.color), [.yellow], "Each recolouring is one step.")
     }
 
+    /// The colour panel, the mark's menu and the row went on naming the page as it was before another device wrote on it, and
+    /// a colour chosen then did nothing (HUNT-875).
+    func testAMarkIsRecolouredAndRemovedOnThePageAnotherDeviceWroteOn() async throws {
+        let fixture = try await makeFixture()
+        func marksNow() throws -> [PDFMarkup] { marks(on: try XCTUnwrap(fixture.session.document.page(at: 0))) }
+        try select("bandwidth", in: fixture)
+        step(in: fixture.session) { PDFSelectionMarking.markSelection(of: fixture.view, in: fixture.session, as: .highlight(.yellow)) }
+        let toolbar = PDFMarkupToolbar()
+        try clickMark(on: "bandwidth", in: fixture, toolbar: toolbar)
+        // Other Color… recolours through the same call as the menu's own colours.
+        let menu = try XCTUnwrap(fixture.interaction.menu(for: try mouseEvent(.rightMouseDown, on: "bandwidth", in: fixture), defaultMenu: NSMenu()))
+        for distance in [0, 40] as [CGFloat] {
+            try await fixture.session.takeVersionOfAnotherDevice { otherDevice in
+                try otherDevice.addNote(PDFNote(contents: "Elsewhere", iconBounds: CGRect(x: 300 - distance, y: 100, width: 24, height: 24)),
+                                        on: try XCTUnwrap(otherDevice.document.page(at: 0)))
+            }
+        }
+
+        menu.performActionForItem(at: try XCTUnwrap(menu.items.firstIndex { item in item.title == "Green" }))
+        XCTAssertEqual(try marksNow().map(\.color), [.green])
+        toolbar.changeSelectedMark(.recolor(.blue))
+        XCTAssertEqual(try marksNow().map(\.color), [.blue])
+        XCTAssertNotNil(fixture.interaction.selectedMark, "The mark stays selected.")
+        toolbar.changeSelectedMark(.remove)
+        XCTAssertEqual(try marksNow(), [])
+        XCTAssertNil(fixture.session.errorMessage)
+    }
+
     func testRemoveInTheRowDeletesTheSelectedMarkAndKeepsTheOtherChanges() async throws {
         let fixture = try await makeFixture()
         try select("gain", in: fixture)

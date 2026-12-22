@@ -49,6 +49,30 @@ final class InsertIconAndCoverTests: XCTestCase {
         XCTAssertEqual(coverSources, NoteCoverSource.allCases)
     }
 
+    /// A `/` lists what the Insert menu offers, each cover entry saying that it is one, and choosing one takes the query out.
+    func testASlashListsTheIconAndTheCoversAndOpensTheirPickers() async throws {
+        var openedIconPicker = false
+        var coverSources: [NoteCoverSource] = []
+        var menuActions = actions()
+        menuActions.addIcon = { openedIconPicker = true }
+        menuActions.addCover = { source in coverSources.append(source) }
+        let text = "Intro\n/"
+        let source = SlashCommandSource(menus: SlashCommandSource.NoteMenus(
+            actions: menuActions,
+            entries: { actions in EditorContextMenuContent.slashMenuEntries(actions: actions, editorActions: EditorActions()) },
+            commandEdit: { _, _, _ in nil }, noteText: { text as NSString }), paletteCommands: { [] })
+        let query = try XCTUnwrap(SlashCommandTrigger.query(in: text as NSString, cursor: (text as NSString).length))
+        let items = source.items(for: query)
+        for title in ["Icon…", "Cover from Photos", "Cover from Files", "Cover from Vault"] {
+            let item = try XCTUnwrap(items.first { item in item.title == title }, "\(title) is listed: \(items.map(\.title))")
+            let edits = try await item.makeEdits(.slashCommand(query))
+            XCTAssertEqual(edits.map(\.range), [NSRange(location: 6, length: 1)], "\(title) takes the / out.")
+            XCTAssertEqual(edits.map(\.replacement), [""])
+        }
+        XCTAssertTrue(openedIconPicker)
+        XCTAssertEqual(coverSources, NoteCoverSource.allCases)
+    }
+
     func testWithoutThePickersInsertListsNeither() {
         let entries = EditorContextMenuContent.insertMenuEntries(actions: actions(), editorActions: EditorActions())
         XCTAssertNil(entry("Icon…", in: entries))

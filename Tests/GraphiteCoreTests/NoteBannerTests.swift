@@ -34,6 +34,21 @@ final class NoteBannerTests: XCTestCase {
         XCTAssertEqual(banner("banner: Covers/cover.jpg")?.source, .vaultFile(linkTarget: "Covers/cover.jpg"))
     }
 
+    /// `[[Photo #3.png]]` means the heading `3.png` of `Photo`: chosen as a cover or an icon, the picture never showed.
+    func testAPictureNoWikilinkCanHoldIsWrittenAsAMarkdownEmbedAndReadBack() throws {
+        let path = "C# course/Photo #3 (50%).png"
+        let text = NoteBanner.linkText(to: path)
+        XCTAssertEqual(text, "![](C%23%20course/Photo%20%233%20%2850%25%29.png)")
+        XCTAssertEqual(banner("banner: \"\(text)\"")?.source, .vaultFile(linkTarget: path))
+        XCTAssertEqual(NoteIcon(propertyText: NoteIcon.picture(.vaultFile(linkTarget: path)).propertyText), .picture(.vaultFile(linkTarget: path)))
+        let link = NoteBanner.pictureLink(toTarget: path)
+        XCTAssertEqual(WikiLinkResolver.directCandidates(target: link.target, source: try VaultPath("Lab.md"), isWiki: link.isWiki).first?.rawValue, path)
+        for plainPath in ["Covers/Hills.png", "Café/My Cover (50%) [1]^2.png"] {
+            XCTAssertEqual(NoteBanner.linkText(to: plainPath), "[[\(plainPath)]]", "Any other path stays the wikilink Pixel Banner writes.")
+        }
+        XCTAssertTrue(NoteBanner.pictureLink(toTarget: "Covers/Hills.png").isWiki)
+    }
+
     func testAWebAddressIsAPictureOnTheWeb() throws {
         let address = try XCTUnwrap(URL(string: "https://example.com/image.jpg"))
         XCTAssertEqual(banner("banner: https://example.com/image.jpg")?.source, .webAddress(address))

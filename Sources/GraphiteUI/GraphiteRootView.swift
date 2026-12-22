@@ -6,8 +6,8 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.89
- * Date: 21/12/2026
+ * Version: 0.90
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -48,6 +48,7 @@ struct GraphiteRootView: View {
     @State private var noteTemplateSaveRequest: NoteTemplateSaveRequest?
     @State private var showsInspector = false
     @State private var activePalette: ActivePalette?
+    @State private var windowCover = WindowCover()
     @State private var columnVisibility = NavigationSplitViewVisibility.automatic
     /// On a phone the split view is one stack: the document comes first, as in Obsidian
     /// mobile, and the file list is a step back.
@@ -221,7 +222,8 @@ struct GraphiteRootView: View {
         .focusedSceneValue(\.workspaceMenuActions, WorkspaceMenuActions(workspace: workspace, window: windowActions,
                                                                           showCommandPalette: { activePalette = .commandPalette },
                                                                           save: { Task { await save() } }))
-        .modifier(TabOverviewLayer(model: tabOverview, overview: TabOverviewOverlay(model: tabOverview, workspace: workspace)))
+        .modifier(TabOverviewLayer(model: tabOverview, overview: TabOverviewOverlay(model: tabOverview, workspace: workspace),
+                                   dismissed: workspace.returnKeyboardToActiveNote))
         // Inside the export's scope, so the palette lists Export as PDF and Print (`NotePDFPaletteCommands` reads its action).
         // The template sheets and New Note from Template's palette: not on the detail column, which a phone's file list hides.
         .overlay { paletteOverlay }.modifier(noteTemplatePresentation)
@@ -230,7 +232,7 @@ struct GraphiteRootView: View {
                        vault: ReadingVault(workspace.folderAccess?.root, workspace.index, store: workspace.store),
                        preferences: workspace.preferences,
                        usesStrictLineBreaks: workspace.vaultSettings.usesStrictLineBreaks,
-                       appearance: workspace.notePDFAppearance)
+                       appearance: workspace.notePDFAppearance, cover: windowCover)
         // A phone's palette rises with the keyboard as one surface (`PaletteOverlay`), so it takes the surface spring.
         .animation(GraphiteMotion.commandAnimation(for: isCompactWidth ? .surface : .control), value: activePalette)
         #if canImport(UIKit)
@@ -246,6 +248,7 @@ struct GraphiteRootView: View {
             NavigationStack { VaultManagerView(workspace: workspace) }
                 .tint(workspace.preferences.accentColor)
                 .sheetMinimumSize(width: 480, height: 360)
+                .closesSheetWithCommandW()
         }
         // Closes by itself when Read Aloud is turned off: there is no reader to show.
         .sheet(isPresented: Binding(get: { workspace.readAloud?.showsReader ?? false },
@@ -253,6 +256,7 @@ struct GraphiteRootView: View {
             if let reader = workspace.readAloud {
                 ReadAloudReader(reader: reader)
                     .tint(workspace.preferences.accentColor)
+                    .closesSheetWithCommandW()
             }
         }
         .onChange(of: workspace.recording.state) { _, state in
@@ -275,6 +279,7 @@ struct GraphiteRootView: View {
         .sheet(item: $workspace.fileRecoveryRequest) { request in
             FileRecoverySheet(workspace: workspace, request: request)
                 .tint(workspace.preferences.accentColor)
+                .closesSheetWithCommandW()
         }
         #if canImport(UIKit)
         .fullScreenCover(item: $workspace.drawingEditorRequest) { request in
@@ -325,8 +330,8 @@ struct GraphiteRootView: View {
         .onChange(of: workspace.searchFocusRequest) { showSidebar() }
         // Results asked for from outside the sidebar, and the Files panel's filter (⌥⌘J), show in the sidebar.
         .onChange(of: [workspace.searchResultsRevealRequest, workspace.fileTreeContents.filter.focusRequest]) { showSidebar() }
-        // A plugin's sidebar view asked to be shown.
-        .onChange(of: workspace.communityPlugins.sidebarViewRequest) { _, request in if request != nil { showSidebar() } }
+        // A plugin's sidebar view asked to be shown, in the window its plugins act on.
+        .onChange(of: workspace.communityPlugins.sidebarViewRequest) { _, request in if request != nil, workspace.isWindowOfItsPlugins { showSidebar() } }
         // "Reveal current file", from the palette, a tab's menu or the file list's menu.
         .onChange(of: workspace.fileRevealRequest) { _, request in if request?.showsHiddenSidebar == true { showSidebar() } }
         // A file opened from the list, a link or a search shows on a phone at once.
@@ -352,6 +357,7 @@ struct GraphiteRootView: View {
             keptWindowTabs = workspace.windowTabsToKeep()
             tabOverview.thumbnails.keepThumbnails(of: workspace.layout.allTabs)
         }
+        .background { WindowCoverReader(cover: windowCover).accessibilityHidden(true) }
         #if os(macOS)
         .background { WindowBroughtToFront(openWindow: workspace.openWindow).accessibilityHidden(true) }
         .onChange(of: controlActiveState, initial: true) { _, state in
@@ -420,8 +426,8 @@ struct GraphiteRootView: View {
         documentArea
             // The New Notebook sheet that Insert › New Notebook opens in a note, a PDF's Add Page menus and the note
             // template lists read the Templates folder from here.
-            .modifier(TemplateLibraryEnvironment(model: templateLibrary, vaultIdentifier: workspace.currentVaultIdentifier,
-                                                 source: workspace.templateLibrarySource, directoryVersion: { [workspace] in workspace.directoryVersion }))
+            .modifier(TemplateLibraryEnvironment(model: templateLibrary, source: workspace.templateLibrarySource,
+                                                 directoryVersion: { [workspace] in workspace.directoryVersion }))
             // Nothing a document view holds carries over to another vault.
             .id(workspace.currentVaultIdentifier)
             .overlay { RecordingPreviewOverlay(workspace: workspace) }
@@ -609,7 +615,7 @@ struct GraphiteRootView: View {
                            isShown: !isKeyboardShown && workspace.markdownSession?.isTyping != true && !documentNeedsPhoneBottomEdge,
                            documentIdentity: workspace.selection?.rawValue, accent: workspace.preferences.accentColor,
                            actions: PhoneBottomBarActions(showLinks: showsLinks ? {
-                                                              NoteLinksInspector.choose(.backlinks, deviceDefaults: workspace.deviceDefaults)
+                                                              workspace.sidePanels.inspectorPanel = .backlinks
                                                               showsInspector = true
                                                           } : nil,
                                                           find: { activePalette = .quickSwitcher }, showTabs: showTabOverview,
@@ -779,7 +785,28 @@ struct GraphiteRootView: View {
                       isFocusModeActive: focusMode.isActive,
                       isSidebarShown: isSidebarBesideDocuments,
                       isLinksInspectorShown: showsInspector,
-                      windowClosing: windowClosing)
+                      windowClosing: windowClosing,
+                      cover: windowCover,
+                      closeOverlay: closeOverlayInFront,
+                      uncoverDocuments: uncoverDocuments)
+    }
+
+    /// Closes the zoomed picture or the palette, whichever is in front of the tabs; false when neither is open.
+    private func closeOverlayInFront() -> Bool {
+        if workspace.viewedImage != nil {
+            closeImageZoom()
+        } else if activePalette != nil {
+            activePalette = nil
+        } else {
+            return false
+        }
+        return true
+    }
+
+    private func uncoverDocuments() {
+        if workspace.viewedImage != nil { closeImageZoom() }
+        if activePalette != nil { activePalette = nil }
+        if tabOverview.isPresented { tabOverview.dismiss() }
     }
 
     private func showTabOverview() { workspace.presentTabOverview(tabOverview) }
@@ -871,6 +898,8 @@ struct GraphiteRootView: View {
             // First, as it is quick and local: the save may be refused, or slow enough for iPadOS to end the app.
             _ = await workspace.keepUnsavedTextInDrafts()
             await save()
+            // What was typed in Settings without Return is saved as its page closes, which is too late once iPadOS ends the app.
+            await workspace.typedSettings.save()
             // Plugins' views of files (an Excalidraw drawing) save what they hold too, as when
             // Obsidian closes; their writes go through the vault like any plugin write.
             await workspace.communityPlugins.saveOpenFileViews()
@@ -1064,12 +1093,15 @@ struct GraphiteRootView: View {
     @ViewBuilder private var imageZoom: some View {
         if let path = workspace.viewedImage, let root = workspace.folderAccess?.root,
            let location = try? path.url(in: root) { // An invalid path zooms into nothing.
-            ImageZoomOverlay(location: location, title: path.name, drawOnImage: drawOnViewedImage(path), gallery: workspace.viewedImageGallery) {
-                withAnimation(GraphiteMotion.animation(for: .surface)) { workspace.viewedImage = nil }
-            }
+            ImageZoomOverlay(location: location, title: path.name, drawOnImage: drawOnViewedImage(path), gallery: workspace.viewedImageGallery,
+                             close: closeImageZoom)
             .keepsScrollsFromViewsBehind()
             .transition(ImageZoomOverlay.transition)
         }
+    }
+
+    private func closeImageZoom() {
+        withAnimation(GraphiteMotion.animation(for: .surface)) { workspace.viewedImage = nil }
     }
 
     /// Closes the zoom and opens the drawing editor over its image; nil where the image did

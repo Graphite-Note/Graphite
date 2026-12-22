@@ -461,6 +461,7 @@ public enum PDFPageManager {
                    let standardName = annotation.value(forAnnotationKey: .name) as? String, !standardName.isEmpty {
                     annotation.setValue(standardName, forAnnotationKey: annotationNameKey)
                 }
+                if let contents = PDFAnnotationFileEntries.contentsWrittenAsName(of: annotation) { annotation.contents = contents }
                 preserveTextBoxEntriesThroughPageTreeRewrite(of: annotation)
             }
         }
@@ -506,7 +507,7 @@ public enum PDFPageManager {
         let selectedPages = Set(pages)
         guard !selectedPages.isEmpty else { throw GraphiteError.invalidFile("Select at least one page to export.") }
         guard selectedPages.allSatisfy({ pageIndex in pageIndex >= 0 && pageIndex < document.pageCount }) else { throw GraphiteError.invalidFile("Cannot export missing page.") }
-        guard let writtenData = document.dataRepresentation(), let exported = PDFDocument(data: writtenData), exported.pageCount == document.pageCount else {
+        guard let documentData = writtenData(of: document), let exported = PDFDocument(data: documentData), exported.pageCount == document.pageCount else {
             throw GraphiteError.invalidFile("Could not prepare the pages for export.")
         }
         prepareForWriting(exported)
@@ -518,13 +519,21 @@ public enum PDFPageManager {
         }
         destinations.restore(in: exported)
         preserveGraphiteKeysThroughPageTreeRewrite(in: exported)
-        guard exported.pageCount == selectedPages.count, let exportedData = exported.dataRepresentation() else { throw GraphiteError.invalidFile("Could not export the selected pages.") }
-        // Without the objects of the pages left out and of replaced annotations, when the
-        // compacted PDF opens with the same pages.
-        if let compacted = PDFObjectCompaction.compacted(exportedData)?.data, PDFDocument(data: compacted)?.pageCount == selectedPages.count {
-            return compacted
+        guard exported.pageCount == selectedPages.count, let exportedData = writtenData(of: exported) else {
+            throw GraphiteError.invalidFile("Could not export the selected pages.")
         }
         return exportedData
+    }
+
+    /// The document's bytes as saving leaves them: without the objects nothing refers to any more, and with the texts PDFKit
+    /// writes as names put right (`TextBoxRichTextPromotion`), without which a note or an outline title starting with a
+    /// slash is empty as soon as the bytes are read. As PDFKit wrote them when the compacted PDF does not open with every page.
+    public static func writtenData(of document: PDFDocument) -> Data? {
+        guard let writtenData = document.dataRepresentation() else { return nil }
+        guard let compacted = PDFObjectCompaction.compacted(writtenData)?.data, PDFDocument(data: compacted)?.pageCount == document.pageCount else {
+            return writtenData
+        }
+        return compacted
     }
 }
 

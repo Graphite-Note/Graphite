@@ -63,6 +63,18 @@ public struct MarkdownStyleSpan: Equatable, Sendable {
         self.inlineElementRange = inlineElementRange
         self.fencedCodeBlock = fencedCodeBlock
     }
+
+    /// Whether the span holds something other than the writer's prose, whose words no spelling checker should mark: code,
+    /// formulas, tags, frontmatter, block identifiers, and links' targets and addresses. Obsidian's editor skips the same.
+    public var isSkippedBySpellingChecker: Bool {
+        switch style {
+        case .inlineCode, .codeBlock, .math, .tag, .frontmatter, .concealableMarker, .syntaxMarker: true
+        // A bare web address is a link that is its whole element; a link with text of its own has its markup around it.
+        case .link: range == inlineElementRange
+        case .heading, .strong, .emphasis, .strikethrough, .highlight, .coloredHighlight, .embed, .quote, .calloutTitle, .listMarker, .taskMarker,
+             .subpathSeparator, .horizontalRule, .footnote: false
+        }
+    }
 }
 
 /// A fenced code block as its lines' spans describe it. It depends only on the text before
@@ -76,6 +88,16 @@ public struct FencedCodeBlock: Equatable, Sendable {
     public let quoteDepth: Int
     /// The run of backticks or tildes that opened the block, which a closing fence repeats.
     public let fence: String
+    /// Where the text of the list item holding the block starts, or 0 (`MarkdownFenceSyntax.containerColumn`).
+    var containerColumn = 0
+
+    /// Whether `line` closes the block, `trimmedContent` being its text after the block's quote markers. A fence indented
+    /// further than one may be is a line of the code.
+    func isClosed(by line: String, trimmedContent: String) -> Bool {
+        MarkdownFenceSyntax.closes(fence, trimmedContent)
+            && ListItemContainers.leadingColumns(of: MarkdownFenceSyntax.text(of: line, afterQuoteMarkers: quoteDepth))
+                <= containerColumn + MarkdownFenceSyntax.maximumIndentation
+    }
 
     /// The block's code: from `codeStart` to the start of its closing fence's line, or to the
     /// end of the text for a block left open. A line with fewer quote markers ends a quoted
@@ -87,7 +109,7 @@ public struct FencedCodeBlock: Equatable, Sendable {
             let lineRange = text.lineRange(for: NSRange(location: lineStart, length: 0))
             let line = text.substring(with: lineRange)
             let (depth, content) = MarkdownQuoteSyntax.markersAndTrimmedContent(of: line, maximumDepth: quoteDepth)
-            if depth < quoteDepth || MarkdownFenceSyntax.closes(fence, content) { break }
+            if depth < quoteDepth || isClosed(by: line, trimmedContent: content) { break }
             lineStart = NSMaxRange(lineRange)
         }
         return NSRange(location: start, length: lineStart - start)
@@ -102,8 +124,9 @@ public struct FencedCodeBlock: Equatable, Sendable {
             let found = text.range(of: fence, options: .literal, range: NSRange(location: searchStart, length: location - searchStart))
             guard found.location != NSNotFound else { return true }
             let lineRange = text.lineRange(for: NSRange(location: found.location, length: 0))
-            let (depth, content) = MarkdownQuoteSyntax.markersAndTrimmedContent(of: text.substring(with: lineRange), maximumDepth: quoteDepth)
-            if depth == quoteDepth, MarkdownFenceSyntax.closes(fence, content), lineRange.location <= location { return false }
+            let line = text.substring(with: lineRange)
+            let (depth, content) = MarkdownQuoteSyntax.markersAndTrimmedContent(of: line, maximumDepth: quoteDepth)
+            if depth == quoteDepth, isClosed(by: line, trimmedContent: content), lineRange.location <= location { return false }
             searchStart = max(NSMaxRange(found), lineRange.location + 1)
         }
         return true
@@ -360,14 +383,17 @@ public enum MarkdownStyleScanner {
             let (depth, content) = MarkdownQuoteSyntax.markersAndTrimmedContent(of: line, maximumDepth: state.fenceQuoteDepth)
             // Leaving the quote ends the code block, and the line is read afresh.
             if depth < state.fenceQuoteDepth { return nextState(after: line, endingAt: lineEnd, in: text, BlockState()) }
-            guard let fence = state.openFence, !MarkdownFenceSyntax.closes(fence, content) else { return BlockState() }
+            guard let codeBlock = state.fencedCodeBlock, !codeBlock.isClosed(by: line, trimmedContent: content) else { return BlockState() }
             return state
         case .mathBlock:
             return DisplayMathLines.closesOpenBlock(line) ? BlockState() : state
         case .normal, .frontmatter:
             let (depth, content) = MarkdownQuoteSyntax.markersAndTrimmedContent(of: line, maximumDepth: .max)
-            if let (fence, info) = fenceOpening(content, ofLine: line, startingAt: lineEnd - (line as NSString).length, in: text) {
-                let codeBlock = FencedCodeBlock(language: MarkdownFenceSyntax.language(ofInfo: info), codeStart: lineEnd, quoteDepth: depth, fence: fence)
+            let lineStart = lineEnd - (line as NSString).length
+            if let (fence, info) = fenceOpening(content, ofLine: line, startingAt: lineStart, in: text) {
+                let containerColumn = MarkdownFenceSyntax.containerColumn(ofFenceOn: line, startingAt: lineStart, quoteDepth: depth, in: text)
+                let codeBlock = FencedCodeBlock(language: MarkdownFenceSyntax.language(ofInfo: info), codeStart: lineEnd, quoteDepth: depth, fence: fence,
+                                                containerColumn: containerColumn)
                 return BlockState(context: .fencedCode, openFence: fence, fenceQuoteDepth: depth, fencedCodeBlock: codeBlock)
             }
             if opensDisplayMathBlock(content) { return BlockState(context: .mathBlock) }
@@ -454,7 +480,7 @@ public enum MarkdownStyleScanner {
             return [span(lineContent, .frontmatter)]
         case .fencedCode:
             let fenceContent = MarkdownQuoteSyntax.markersAndTrimmedContent(of: trimmedLine, maximumDepth: state.fenceQuoteDepth).content
-            let isClosingFence = state.openFence.map { fence in MarkdownFenceSyntax.closes(fence, fenceContent) } ?? false
+            let isClosingFence = state.fencedCodeBlock?.isClosed(by: line as String, trimmedContent: fenceContent) ?? false
             if isClosingFence {
                 return [MarkdownStyleSpan(range: NSRange(location: lineLocation, length: contentLength), style: .syntaxMarker, fencedCodeBlock: state.fencedCodeBlock)]
             }
@@ -464,8 +490,9 @@ public enum MarkdownStyleScanner {
         case .normal:
             if let (fence, info) = fenceOpening(content, ofLine: line as String, startingAt: lineLocation, in: text) {
                 let depth = MarkdownQuoteSyntax.markersAndTrimmedContent(of: trimmedLine, maximumDepth: .max).depth
+                let containerColumn = MarkdownFenceSyntax.containerColumn(ofFenceOn: line as String, startingAt: lineLocation, quoteDepth: depth, in: text)
                 let codeBlock = FencedCodeBlock(language: MarkdownFenceSyntax.language(ofInfo: info), codeStart: lineLocation + line.length,
-                                                quoteDepth: depth, fence: fence)
+                                                quoteDepth: depth, fence: fence, containerColumn: containerColumn)
                 return [MarkdownStyleSpan(range: NSRange(location: lineLocation, length: contentLength), style: .syntaxMarker, fencedCodeBlock: codeBlock)]
             }
             if opensDisplayMathBlock(content) || isSingleLineMathBlock(content) { return [span(lineContent, .math)] }
@@ -541,6 +568,7 @@ public enum MarkdownStyleScanner {
     /// neither a space, a word character nor a delimiter, like the punctuation those start
     /// and end with.
     private static let claimedTextPlaceholder = "\u{FFFC}"
+    private static let emphasisDelimiters = CharacterSet(charactersIn: "*_~=")
 
     /// Inline constructs in priority order; code and math hide everything inside them.
     /// Each span carries the range of its whole element. A block's `^id` and a footnote
@@ -622,11 +650,22 @@ public enum MarkdownStyleScanner {
             add(NSRange(location: NSMaxRange(match.range) - 2, length: 2), .concealableMarker, in: match.range)
             claimedRanges.insert(match.range)
         }
-        for match in characters.matches(Patterns.markdownLink, needing: "[", in: lineString, range: range) where isUnclaimed(match.range) {
+        // A link's text may hold code, formulas and emphasis of its own.
+        var styledLabels: [(range: NSRange, claimedRanges: [NSRange])] = []
+        for match in characters.matches(Patterns.markdownLink, needing: "[", in: lineString, range: range) {
             let isEmbed = match.range(at: 1).length > 0
             let labelRange = match.range(at: 2)
+            let claimedInLabel = isUnclaimed(match.range) ? []
+                : claimedRanges.intervals.filter { claimedRange in NSIntersectionRange(claimedRange, match.range).length > 0 }
+            guard claimedInLabel.allSatisfy({ claimedRange in !isEmbed && NSIntersectionRange(claimedRange, labelRange) == claimedRange }) else { continue }
             add(NSRange(location: match.range.location, length: labelRange.location - match.range.location), .concealableMarker, in: match.range)
-            add(labelRange, isEmbed ? .embed : .link, in: match.range)
+            if claimedInLabel.isEmpty {
+                add(labelRange, isEmbed ? .embed : .link, in: match.range)
+            } else {
+                // Before the spans of what it holds, which are drawn over the link's colour.
+                spans.insert(MarkdownStyleSpan(range: labelRange, style: .link, inlineElementRange: match.range), at: 0)
+            }
+            if !isEmbed { styledLabels.append((labelRange, claimedInLabel)) }
             add(NSRange(location: NSMaxRange(labelRange), length: NSMaxRange(match.range) - NSMaxRange(labelRange)), .concealableMarker, in: match.range)
             claimedRanges.insert(match.range)
         }
@@ -643,27 +682,36 @@ public enum MarkdownStyleScanner {
         let htmlTagRanges = !characters.contains("<") ? SortedRangeSet()
             : SortedRangeSet(Patterns.htmlTag.matches(in: lineString, range: range).map(\.range)
                 .filter { tagRange in isUnclaimed(NSRange(location: tagRange.location, length: 1)) })
-        var emphasisLine = lineString
         var emphasisSource = line
         if !claimedRanges.isEmpty || !htmlTagRanges.isEmpty {
             let placeholderLine = NSMutableString(string: lineString)
             for claimedRange in claimedRanges.intervals + htmlTagRanges.intervals {
                 placeholderLine.replaceCharacters(in: claimedRange, with: String(repeating: claimedTextPlaceholder, count: claimedRange.length))
             }
-            emphasisLine = placeholderLine as String
             emphasisSource = placeholderLine
         }
-        if characters.contains("*") || characters.contains("_") {
-            for element in MarkdownEmphasisSyntax.elements(in: emphasisSource, range: range) {
-                addDelimited(element.range, style: element.delimiterLength == 2 ? .strong : .emphasis, delimiterLength: element.delimiterLength,
-                             in: element.wholeRange)
+        func addEmphasis(in source: NSString, range: NSRange) {
+            if characters.contains("*") || characters.contains("_") {
+                for element in MarkdownEmphasisSyntax.elements(in: source, range: range) {
+                    addDelimited(element.range, style: element.delimiterLength == 2 ? .strong : .emphasis, delimiterLength: element.delimiterLength,
+                                 in: element.wholeRange)
+                }
+            }
+            for match in characters.matches(Patterns.strikethrough, needing: "~", in: source as String, range: range) {
+                addDelimited(match.range, style: .strikethrough, delimiterLength: 2)
+            }
+            for match in characters.matches(Patterns.highlight, needing: "=", in: source as String, range: range) {
+                spans.append(contentsOf: highlightSpans(match.range, in: line))
             }
         }
-        for match in characters.matches(Patterns.strikethrough, needing: "~", in: emphasisLine, range: range) {
-            addDelimited(match.range, style: .strikethrough, delimiterLength: 2)
-        }
-        for match in characters.matches(Patterns.highlight, needing: "=", in: emphasisLine, range: range) {
-            spans.append(contentsOf: highlightSpans(match.range, in: line))
+        addEmphasis(in: emphasisSource, range: range)
+        for label in styledLabels where line.rangeOfCharacter(from: emphasisDelimiters, options: .literal, range: label.range).location != NSNotFound {
+            guard !label.claimedRanges.isEmpty else { addEmphasis(in: line, range: label.range); continue }
+            let labelLine = NSMutableString(string: lineString)
+            for claimedRange in label.claimedRanges {
+                labelLine.replaceCharacters(in: claimedRange, with: String(repeating: claimedTextPlaceholder, count: claimedRange.length))
+            }
+            addEmphasis(in: labelLine, range: label.range)
         }
         let tagMatches = characters.matches(TagSyntax.pattern, needing: "#", in: lineString, range: range)
         for match in tagMatches where isUnclaimed(match.range) && !htmlTagRanges.intersects(match.range) {
@@ -750,12 +798,13 @@ public enum MarkdownStyleScanner {
 /// The constant patterns of `MarkdownStyleScanner`; `StaticPatternTests` compiles every case.
 enum MarkdownStyleScannerPattern: String, StaticPatternSet {
     case quotePrefix = #"^\s*(?:>\s?)+"#
-    case calloutTitle = #"\[![A-Za-z0-9_-]+(?:\|[^\]]*)?\][+-]?"#
+    case calloutTitle = #"\[![^\[\]|]*[^\[\]|\s][^\[\]|]*(?:\|[^\]]*)?\](?!\()[+-]?"#
     case blockIdentifier = #"(?<=[ \t])\^[A-Za-z0-9-]+[ \t]*$|^\^[A-Za-z0-9-]+[ \t]*$"#
     case inlineDisplayMath = #"(?<![\\$])\$\$(?:[^$\n\\]|\\.)+?\$\$"#
     case wikilink = #"(!?)\[\[[^\]\n]+\]\]"#
-    case footnoteDefinition = #"^\[\^[^\]\s]+\]:"#
-    case markdownLink = #"(!?)\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)"#
+    case footnoteDefinition = #"^ {0,3}\[\^[^\]\s]+\]:"#
+    /// The text's brackets pair up (`[text [inner] more](address)`), as in the renderer.
+    case markdownLink = #"(!?)\[((?:[^\[\]\\\n]|\\.|\[[^\[\]\n]*\])*)\]\((?:[^()\n]|\([^()\n]*\))*\)"#
     case strikethrough = #"(?<!(?<!\\)(?:\\\\){0,8}\\)~~(?!\s)[^~\n]+?(?<!\s)(?<!(?<!\\)(?:\\\\){0,8}\\)~~"#
     /// A single `=` inside is text, as in the reading view (`==F = ma==`).
     case highlight = #"(?<!(?<!\\)(?:\\\\){0,8}\\)==(?![\s=])(?:[^=\n]|=(?!=))+?(?<!\s)(?<!(?<!\\)(?:\\\\){0,8}\\)=="#

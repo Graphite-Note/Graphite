@@ -55,7 +55,7 @@ final class CoreBasesEvaluatorFixTests: XCTestCase {
     func testOnlyWholeNumbersIndexListsAndText() throws {
         XCTAssertEqual(try evaluate("[1, 2, 3][1]"), .number(2))
         XCTAssertEqual(try evaluate("[1, 2, 3][1.7]"), .null)
-        XCTAssertEqual(try evaluate("[1, 2, 3][-1]"), .null)
+        XCTAssertEqual(try evaluate("[1, 2, 3][-1.5]"), .null)
         XCTAssertEqual(try evaluate("\"abc\"[2]"), .string("c"))
         XCTAssertEqual(try evaluate("\"abc\"[0.5]"), .null)
     }
@@ -69,6 +69,19 @@ final class CoreBasesEvaluatorFixTests: XCTestCase {
         XCTAssertEqual(try evaluate("file.hasLink(\"Target\")"), .boolean(true))
     }
 
+    /// A Markdown link names files no Wikilink can; read as one it ended at the `#` of `Photo #3.png`.
+    func testAMarkdownLinkInAPropertyReachesAFileWithANumberSign() throws {
+        let picture = BaseTestRecords.record("Notes/Photo #3.png")
+        let reader = BaseTestRecords.record("Notes/Reader.md", yaml: "banner: \"![](Photo%20%233.png)\"\nup: \"[[Target#Part]]\"")
+        let evaluator = BaseEvaluator(formulas: [], environment: BaseTestRecords.environment(), thisRecord: nil, knownRecords: [reader, picture, target])
+        XCTAssertEqual(try evaluator.evaluate(sourceText: "banner.asFile().path", for: reader), .string("Notes/Photo #3.png"))
+        XCTAssertEqual(try evaluator.evaluate(sourceText: "file.hasLink(\"Notes/Photo%20%233.png\")", for: reader), .boolean(false), "Text is a Wikilink's.")
+        XCTAssertEqual(try evaluator.evaluate(sourceText: "file.links.length", for: reader), .number(2))
+        XCTAssertEqual(try evaluator.evaluate(sourceText: "file.links.filter(value.asFile().path == \"Notes/Photo #3.png\").length", for: reader), .number(1))
+        XCTAssertEqual(try evaluator.evaluate(sourceText: "file.backlinks.length", for: picture), .number(1))
+        XCTAssertEqual(try evaluator.evaluate(sourceText: "up.asFile().path", for: reader), .string("Target.md"), "A heading is no part of the name.")
+    }
+
     func testEmptyTextNamesNoFile() throws {
         XCTAssertEqual(try evaluate("file(\"\")"), .null)
         XCTAssertEqual(try evaluate("file(empty)"), .null)
@@ -77,7 +90,7 @@ final class CoreBasesEvaluatorFixTests: XCTestCase {
     }
 
     func testThisSubscriptMatchesThisMember() throws {
-        XCTAssertEqual(try evaluate("this[\"file\"].name"), .string("Dashboard.md"))
+        XCTAssertEqual(try evaluate("this[\"file\"].name"), .string("Dashboard"))
         XCTAssertEqual(try evaluate("this[\"file\"].name == this.file.name"), .boolean(true))
         XCTAssertEqual(try evaluate("this[\"note\"].topic"), .string("study"))
         XCTAssertEqual(try evaluate("this[\"topic\"]"), .string("study"))
@@ -133,19 +146,19 @@ final class CoreBasesEvaluatorFixTests: XCTestCase {
 
     // MARK: Text functions (F392, F393, F394, F697)
 
-    func testEmptyQueriesFollowJavaScript() throws {
-        XCTAssertEqual(try evaluate("\"abc\".contains(\"\")"), .boolean(true))
+    func testEmptyQueriesFollowObsidian() throws {
+        XCTAssertEqual(try evaluate("\"abc\".contains(\"\")"), .boolean(false))
         XCTAssertEqual(try evaluate("\"abc\".containsAll(\"\", \"b\")"), .boolean(true))
         XCTAssertEqual(try evaluate("\"abc\".containsAny(\"\", \"z\")"), .boolean(true))
         XCTAssertEqual(try evaluate("\"abc\".contains(\"z\")"), .boolean(false))
-        XCTAssertEqual(try evaluate("\"abc\".replace(\"\", \"x\")"), .string("xabc"))
+        XCTAssertEqual(try evaluate("\"abc\".replace(\"\", \"x\")"), .string("abc"))
     }
 
     func testReplacementUsesJavaScriptPatterns() throws {
         XCTAssertEqual(try evaluate("\"a\".replace(/a/, \"x\\\\y\")"), .string("x\\y"))
         XCTAssertEqual(try evaluate("\"a/b/c\".replace(/\\//g, \"\\\\\")"), .string("a\\b\\c"))
         XCTAssertEqual(try evaluate("\"abc\".replace(/b/, \"[$&]\")"), .string("a[b]c"))
-        XCTAssertEqual(try evaluate("\"abc\".replace(\"b\", \"[$&]\")"), .string("a[b]c"))
+        XCTAssertEqual(try evaluate("\"abcb\".replace(\"b\", \"[$&]\")"), .string("a[$&]c[$&]"), "A text is replaced everywhere, by the text as written.")
         XCTAssertEqual(try evaluate("\"abc\".replace(/(b)/g, \"$1$1\")"), .string("abbc"))
         XCTAssertEqual(try evaluate("\"abc\".replace(/b/, \"$$\")"), .string("a$c"))
         XCTAssertEqual(try evaluate("\"abc\".replace(/b/, \"$`\")"), .string("aac"))

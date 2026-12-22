@@ -77,6 +77,8 @@ public struct PropertySet: Equatable, Sendable, Identifiable {
 public enum PropertySetListError: Error, Equatable {
     case notAJSONObject
     case setsNotAList
+    /// Another set has the name, one the editor did not know of yet: made in another window or on another device.
+    case nameTaken
 }
 
 /// Graphite's optional `.obsidian/graphite-property-sets.json`, `{"sets": [{"name", "properties": [{"name", "type",
@@ -115,9 +117,19 @@ public struct PropertySetList: Equatable, Sendable {
 
     public var isEmpty: Bool { entries.isEmpty }
 
-    /// Puts `set` where the one called `replacedName` is, or last when there is none of that name.
-    public mutating func save(_ set: PropertySet, replacing replacedName: String?) {
-        if let replacedName, let position = position(of: replacedName) { entries[position] = .set(set) } else { entries.append(.set(set)) }
+    /// Puts `set` where the one called `replacedName` is, or last when there is none of that name. A set is known by its
+    /// name alone, so the name of another one is refused: of two, only the first could be changed or deleted.
+    public mutating func save(_ set: PropertySet, replacing replacedName: String?) throws {
+        let position = replacedName.flatMap(position(of:))
+        let isRenamedOrNew = position == nil || set.name != replacedName
+        if isRenamedOrNew, entries.indices.contains(where: { index in index != position && isSet(at: index, named: set.name) }) {
+            throw PropertySetListError.nameTaken
+        }
+        if let position { entries[position] = .set(set) } else { entries.append(.set(set)) }
+    }
+
+    private func isSet(at index: Int, named name: String) -> Bool {
+        if case .set(let set) = entries[index] { set.name.caseInsensitiveCompare(name) == .orderedSame } else { false }
     }
 
     public mutating func remove(named name: String) {
@@ -189,11 +201,11 @@ extension VaultStore {
 
     /// Changes the property sets as they are in the file now, keeping what other devices and builds wrote.
     @discardableResult
-    public func updatePropertySets(_ change: @Sendable (inout PropertySetList) -> Void) throws -> PropertySetList {
+    public func updatePropertySets(_ change: @Sendable (inout PropertySetList) throws -> Void) throws -> PropertySetList {
         var updated = PropertySetList()
         try saveConfiguration(at: PropertySetList.configurationPath) { existingData in
             updated = try PropertySetList(configurationData: existingData)
-            change(&updated)
+            try change(&updated)
             return try updated.configurationData()
         }
         return updated

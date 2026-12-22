@@ -3,6 +3,9 @@ import SwiftUI
 import GraphiteCore
 @testable import GraphiteUI
 import GraphiteTestSupport
+#if os(macOS)
+import AppKit
+#endif
 
 /// A vault's `.obsidian/hotkeys.json` reaching the menu bar, the editor and the command palette,
 /// and Settings › Keyboard Shortcuts writing it (`OB-18`, `ED-28`).
@@ -50,6 +53,113 @@ final class VaultKeyboardShortcutsTests: XCTestCase {
         XCTAssertEqual(paletteCommand.shortcut, "⌥⌘N")
     }
 
+    /// The iPad's View › More Shortcuts holds an item for every shortcut after a command's first.
+    func testEveryFurtherShortcutOfACommandGetsAnItemOnTheIPad() async throws {
+        let (workspace, _) = try await openedWorkspace(hotkeysFile: """
+        {
+          "file-explorer:new-file": [{"modifiers": ["Mod"], "key": "N"}, {"modifiers": ["Mod", "Alt"], "key": "U"}, {"modifiers": [], "key": "J"}],
+          "workspace:new-tab": [{"modifiers": ["Mod"], "key": "T"}, {"modifiers": ["Mod", "Alt"], "key": "Y"}],
+          "file-recovery:open": [{"modifiers": ["Mod", "Alt"], "key": "Y"}]
+        }
+        """)
+        let commands = WorkspaceCommandList.commands(for: workspace, window: makeWindowActions())
+        let furtherShortcuts = FurtherShortcut.all(of: commands, in: workspace.keyboardShortcuts.builtInTable)
+        XCTAssertEqual(furtherShortcuts.map(\.command.id), ["new-note"], "Not a letter alone, which types, nor a shortcut two commands share.")
+        XCTAssertEqual(furtherShortcuts.map(\.combination), [KeyCombination([.command, .option], .character("U"))])
+        let listedTwice = FurtherShortcut.all(of: commands + commands, in: workspace.keyboardShortcuts.builtInTable)
+        XCTAssertEqual(listedTwice.map(\.combination), furtherShortcuts.map(\.combination), "A shortcut has one item.")
+        XCTAssertTrue(FurtherShortcut.isAnyAssigned(in: workspace.keyboardShortcuts.builtInTable))
+
+        let (plainWorkspace, _) = try await openedWorkspace(hotkeysFile: hotkeys)
+        XCTAssertFalse(FurtherShortcut.isAnyAssigned(in: plainWorkspace.keyboardShortcuts.builtInTable))
+    }
+
+    #if os(macOS)
+    /// Obsidian gives a command as many shortcuts as the person likes. The menu item holds the first, and the others did nothing.
+    func testEveryShortcutOfAMenuCommandWorksOnTheMac() async throws {
+        let (workspace, _) = try await openedWorkspace(hotkeysFile: """
+        {
+          "file-explorer:new-file": [{"modifiers": ["Mod", "Shift"], "key": "U"}, {"modifiers": ["Mod", "Alt", "Ctrl"], "key": "ArrowUp"},
+                                     {"modifiers": [], "key": "F6"}],
+          "editor:toggle-bold": [{"modifiers": ["Mod"], "key": "B"}, {"modifiers": ["Mod", "Ctrl"], "key": "ArrowUp"}]
+        }
+        """)
+        let shortcuts = workspace.keyboardShortcuts
+        let text = NSTextView()
+        text.string = "Text"
+        let menuBar = menuBar(selectingTextOf: text, keyEquivalent: "u", modifiers: [.command, .shift])
+
+        let upArrow: UInt16 = 126, functionKey6: UInt16 = 97
+        let presses: [(keyCode: UInt16, modifiers: NSEvent.ModifierFlags)] = [(upArrow, [.command, .option, .control, .function]), (functionKey6, [.function])]
+        for (keyCode, modifiers) in presses {
+            text.setSelectedRange(NSRange(location: 0, length: 0))
+            let press = try keyPress(keyCode: keyCode, modifiers: modifiers)
+            XCTAssertTrue(FurtherMenuShortcutMonitor.runsFurtherShortcut(press, shortcuts: shortcuts, pluginCommands: [], window: nil, menuBar: menuBar),
+                          "Key \(keyCode) reaches New Note.")
+            XCTAssertEqual(text.selectedRange().length, 4)
+            let handedOn = try XCTUnwrap(shortcuts.furtherShortcutPress(for: press, pluginCommands: []))
+            XCTAssertNil(KeyCombination(event: handedOn.keyPress), "The editor takes it for no shortcut of its own.")
+        }
+        let furtherBold = try keyPress(keyCode: upArrow, modifiers: [.command, .control, .function])
+        XCTAssertNil(shortcuts.furtherShortcutPress(for: furtherBold, pluginCommands: []), "The editor answers all its shortcuts itself.")
+        shortcuts.beginRecording(commandIdentifier: GraphiteCommand.newTab.identifier)
+        let recorded = try keyPress(keyCode: functionKey6, modifiers: .function)
+        XCTAssertNil(shortcuts.furtherShortcutPress(for: recorded, pluginCommands: []), "A shortcut being recorded is the key pressed.")
+    }
+
+    /// The press that stands for a further shortcut went on to the text where no menu item took it: ⌥U typed a letter there.
+    /// It also ran another command that shares the first shortcut, and Edit › Select All for the canvas's own Select All.
+    func testAFurtherShortcutWhoseCommandIsNotInTheMenusLeavesTheKeyAsItIs() async throws {
+        let (workspace, _) = try await openedWorkspace(hotkeysFile: """
+        {
+          "file-explorer:new-file": [{"modifiers": ["Alt"], "key": "U"}, {"modifiers": [], "key": "F6"}],
+          "workspace:new-tab": [{"modifiers": ["Mod"], "key": "L"}, {"modifiers": [], "key": "F7"}],
+          "editor:save-file": [{"modifiers": ["Mod"], "key": "L"}],
+          "graphite:canvas-select-all": [{"modifiers": ["Mod"], "key": "A"}, {"modifiers": [], "key": "F8"}]
+        }
+        """)
+        let shortcuts = workspace.keyboardShortcuts
+        let text = NSTextView()
+        text.string = "Text"
+        text.setSelectedRange(NSRange(location: 4, length: 0))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = text
+        XCTAssertTrue(window.makeFirstResponder(text))
+        let functionKey6: UInt16 = 97, functionKey7: UInt16 = 98, functionKey8: UInt16 = 100
+
+        func isTaken(_ keyCode: UInt16, menuBar: NSMenu) throws -> Bool {
+            FurtherMenuShortcutMonitor.runsFurtherShortcut(try keyPress(keyCode: keyCode, modifiers: .function), shortcuts: shortcuts, pluginCommands: [],
+                                                           window: window, menuBar: menuBar)
+        }
+        XCTAssertFalse(try isTaken(functionKey6, menuBar: NSMenu()), "The menus do not hold the command now.")
+        XCTAssertEqual(text.string, "Text")
+        XCTAssertFalse(try isTaken(functionKey7, menuBar: menuBar(selectingTextOf: text, keyEquivalent: "l", modifiers: .command)), "⌘L is Save's too.")
+        XCTAssertFalse(try isTaken(functionKey8, menuBar: menuBar(selectingTextOf: text, keyEquivalent: "a", modifiers: .command)), "Edit › Select All.")
+
+        let newNoteMenuBar = menuBar(selectingTextOf: text, keyEquivalent: "u", modifiers: .option)
+        text.setMarkedText("にほん", selectedRange: NSRange(location: 3, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertFalse(try isTaken(functionKey6, menuBar: newNoteMenuBar), "The keys are the input method's while it composes.")
+        text.unmarkText()
+        XCTAssertTrue(try isTaken(functionKey6, menuBar: newNoteMenuBar))
+    }
+
+    /// A menu whose one item, with this shortcut, selects all of `text`.
+    private func menuBar(selectingTextOf text: NSTextView, keyEquivalent: String, modifiers: NSEvent.ModifierFlags) -> NSMenu {
+        let menu = NSMenu()
+        let item = NSMenuItem(title: "Item", action: #selector(NSText.selectAll(_:)), keyEquivalent: keyEquivalent)
+        item.keyEquivalentModifierMask = modifiers
+        item.target = text
+        menu.addItem(item)
+        return menu
+    }
+
+    private func keyPress(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: 0, context: nil,
+                                       characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: keyCode))
+    }
+    #endif
+
     func testEveryPaletteShortcutIsTheOneTheListGivesItsCommand() async throws {
         let (workspace, _) = try await openedWorkspace(hotkeysFile: hotkeys)
         await workspace.open(try VaultPath("Note.md"))
@@ -62,17 +172,99 @@ final class VaultKeyboardShortcutsTests: XCTestCase {
         }
     }
 
+    /// The canvas's own commands are buttons of its pane, and a button answers one shortcut: a further one did nothing on the
+    /// iPad, and on the Mac neither did one of Delete, nor any of Select All but ⌘A.
+    func testTheCanvasAnswersEveryShortcutOfItsOwnCommands() async throws {
+        let (workspace, _) = try await openedWorkspace(hotkeysFile: """
+        {
+          "graphite:canvas-delete-selection": [{"modifiers": [], "key": "Backspace"}, {"modifiers": ["Mod", "Alt"], "key": "K"}, {"modifiers": [], "key": "J"}],
+          "graphite:canvas-duplicate-selection": [{"modifiers": ["Mod"], "key": "D"}, {"modifiers": ["Mod", "Alt"], "key": "U"},
+                                                  {"modifiers": ["Mod", "Alt"], "key": "Y"}],
+          "graphite:canvas-select-all": [{"modifiers": ["Mod"], "key": "A"}, {"modifiers": ["Mod", "Alt"], "key": "L"}],
+          "workspace:new-tab": [{"modifiers": ["Mod", "Alt"], "key": "Y"}]
+        }
+        """)
+        let shortcuts = workspace.keyboardShortcuts
+        let answered = CanvasSelectionShortcuts.answered(as: shortcuts, isFocusedSide: true, areFilesChosen: false, isNameTyped: false)
+        XCTAssertEqual(answered.furtherDeleteSelection, [KeyCombination([.command, .option], .character("K"))], "Not a letter alone, which types.")
+        XCTAssertEqual(answered.furtherDuplicateSelection, [KeyCombination([.command, .option], .character("U"))], "⌥⌘Y is New Tab's too.")
+        XCTAssertEqual(shortcuts.furtherCanvasShortcuts(for: .canvasSelectAll, pluginCommands: []), [KeyCombination([.command, .option], .character("L"))])
+        XCTAssertEqual(CanvasSelectionShortcuts.answered(as: shortcuts, isFocusedSide: false, areFilesChosen: false, isNameTyped: false),
+                       CanvasSelectionShortcuts())
+        shortcuts.beginRecording(commandIdentifier: GraphiteCommand.newTab.identifier)
+        XCTAssertEqual(shortcuts.furtherCanvasShortcuts(for: .canvasSelectAll, pluginCommands: []), [], "The recorder gets the keys.")
+        shortcuts.endRecording()
+
+        #if os(macOS)
+        var answeredPresses = 0
+        let buttons = FurtherShortcutButtons(title: "Delete", combinations: answered.furtherDeleteSelection) { answeredPresses += 1 }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = NSHostingController(rootView: Color.clear.frame(width: 200, height: 100).background { buttons })
+        window.layoutIfNeeded()
+        func press(_ character: String, keyCode: UInt16) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .option], timestamp: 0,
+                                           windowNumber: window.windowNumber, context: nil, characters: character,
+                                           charactersIgnoringModifiers: character, isARepeat: false, keyCode: keyCode))
+        }
+        let furtherPress = try press("k", keyCode: 40)
+        try await waitUntil("the button answers its shortcut") { window.performKeyEquivalent(with: furtherPress) }
+        XCTAssertEqual(answeredPresses, 1)
+        XCTAssertFalse(try window.performKeyEquivalent(with: press("u", keyCode: 32)), "Another command's shortcut.")
+        #endif
+    }
+
+    /// The Mac's Select All in the canvas's closed More menu answers nothing, so a shortcut given in ⌘A's place did nothing.
+    func testASelectAllShortcutInPlaceOfCommandAIsTheCanvasButtonsOnTheMac() async throws {
+        let (workspace, _) = try await openedWorkspace(hotkeysFile: """
+        { "graphite:canvas-select-all": [{"modifiers": ["Mod", "Alt"], "key": "L"}] }
+        """)
+        #if os(macOS)
+        let answered = [KeyCombination([.command, .option], .character("L"))]
+        #else
+        let answered: [KeyCombination] = []
+        #endif
+        XCTAssertEqual(workspace.keyboardShortcuts.furtherCanvasShortcuts(for: .canvasSelectAll, pluginCommands: []), answered)
+    }
+
+    /// ⌥L types a character in a card's text, where it must not choose every card for the next key to replace or delete.
+    func testAFurtherSelectAllShortcutIsLeftToTheTextOfACardAndToANameField() async throws {
+        let (workspace, vault) = try await openedWorkspace(hotkeysFile: """
+        { "graphite:canvas-select-all": [{"modifiers": ["Mod"], "key": "A"}, {"modifiers": ["Alt"], "key": "L"}] }
+        """)
+        let board = #"{"nodes":[{"id":"card","type":"text","text":"Typed","x":0,"y":0,"width":200,"height":100}],"edges":[]}"#
+        try Data(board.utf8).write(to: vault.root.appendingPathComponent("Board.canvas"))
+        let path = try VaultPath("Board.canvas"), store = try XCTUnwrap(workspace.store)
+        let session = try CanvasSession(path: path, snapshot: try await store.read(path), store: store, clock: ManualClock(),
+                                        deviceDefaults: device.defaults) { _ in }
+        let selectAll = CanvasFurtherSelectAll(session: session, keyboardShortcuts: workspace.keyboardShortcuts, plugins: workspace.communityPlugins)
+        XCTAssertEqual(selectAll.combinations, [], "The board is only read.")
+        session.isWriting = true
+        XCTAssertEqual(selectAll.combinations, [KeyCombination(.option, .character("L"))])
+
+        session.beginEditingText(of: "card")
+        XCTAssertEqual(selectAll.combinations, [])
+        session.endEditing()
+        session.nameRequest = .webAddress
+        XCTAssertEqual(selectAll.combinations, [])
+        session.nameRequest = nil
+        XCTAssertEqual(selectAll.combinations.count, 1)
+    }
+
     /// HUNT-654: ⌘D on a file chosen in the tree, or in the note beside a canvas, duplicated the canvas's selected cards.
     func testACanvasLeavesItsKeysToTheFilesChosenAndToTheOtherSideOfASplit() async throws {
         let (workspace, _) = try await openedWorkspace(hotkeysFile: nil)
         let shortcuts = workspace.keyboardShortcuts
-        let answered = CanvasSelectionShortcuts.answered(as: shortcuts, isFocusedSide: true, areFilesChosen: false)
+        let answered = CanvasSelectionShortcuts.answered(as: shortcuts, isFocusedSide: true, areFilesChosen: false, isNameTyped: false)
         XCTAssertEqual(answered.duplicateSelection, KeyboardShortcut("d", modifiers: .command))
         XCTAssertEqual(answered.deleteSelection, KeyboardShortcut(.delete, modifiers: []))
 
-        XCTAssertEqual(CanvasSelectionShortcuts.answered(as: shortcuts, isFocusedSide: false, areFilesChosen: false), CanvasSelectionShortcuts())
-        XCTAssertEqual(CanvasSelectionShortcuts.answered(as: shortcuts, isFocusedSide: true, areFilesChosen: true), CanvasSelectionShortcuts(),
-                       "⌘D is File › Duplicate's while the tree has the keyboard.")
+        XCTAssertEqual(CanvasSelectionShortcuts.answered(as: shortcuts, isFocusedSide: false, areFilesChosen: false, isNameTyped: false),
+                       CanvasSelectionShortcuts())
+        XCTAssertEqual(CanvasSelectionShortcuts.answered(as: shortcuts, isFocusedSide: true, areFilesChosen: true, isNameTyped: false),
+                       CanvasSelectionShortcuts(), "⌘D is File › Duplicate's while the tree has the keyboard.")
+        XCTAssertEqual(CanvasSelectionShortcuts.answered(as: shortcuts, isFocusedSide: true, areFilesChosen: false, isNameTyped: true),
+                       CanvasSelectionShortcuts(), "⌘D duplicated the group whose name was typed (HUNT-669).")
     }
 
     func testWhileAShortcutIsRecordedTheMenuBarGivesUpItsShortcuts() async throws {

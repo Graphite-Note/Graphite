@@ -23,7 +23,9 @@ struct BaseColumnsSheet: View {
     @State private var columns: [BasePropertyIdentifier] = []
     @State private var renamedColumn: BasePropertyIdentifier?
     @State private var typedName = ""
-    @State private var typedLimit = ""
+    @State private var limitEntry = BaseLimitEntry()
+    /// The view the limit is typed for: a click that closes the popover may show another view before the limit is saved.
+    @State private var shownView: BaseViewTarget?
     @FocusState private var isLimitFocused: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -48,7 +50,17 @@ struct BaseColumnsSheet: View {
         .task { choices = await vaultChoices.properties() }
         .onAppear(perform: readView)
         .onChange(of: model.selectedView?.visibleProperties) { _, savedColumns in columns = savedColumns ?? [] }
+        // Undo or another device changed the limit: the field shows it, and never saves the earlier one again.
+        .onChange(of: model.selectedView?.limit) { _, savedLimit in
+            if shownView == model.selectedView.map({ view in BaseViewTarget(view) }) { limitEntry.follow(savedLimit) }
+        }
+        .onChange(of: model.selectedView.map { view in BaseViewTarget(view) }) {
+            saveLimit()
+            readView()
+        }
         .onChange(of: isLimitFocused) { _, isFocused in if !isFocused { saveLimit() } }
+        // Done closes a sheet without taking the field's focus first.
+        .onDisappear(perform: saveLimit)
     }
 
     private var columnsSection: some View {
@@ -73,8 +85,9 @@ struct BaseColumnsSheet: View {
     }
 
     private func readView() {
+        shownView = model.selectedView.map { view in BaseViewTarget(view) }
         columns = model.selectedView?.visibleProperties ?? []
-        typedLimit = model.selectedView?.limit.map(String.init) ?? ""
+        limitEntry = BaseLimitEntry(model.selectedView?.limit)
     }
 
     private func columnRow(_ property: BasePropertyIdentifier) -> some View {
@@ -120,7 +133,7 @@ struct BaseColumnsSheet: View {
         Section {
             HStack {
                 Text("Show at Most")
-                TextField("Every Note", text: $typedLimit)
+                TextField("Every Note", text: $limitEntry.text)
                 #if os(iOS)
                     .keyboardType(.numberPad)
                 #endif
@@ -135,10 +148,14 @@ struct BaseColumnsSheet: View {
     }
 
     private func saveLimit() {
-        let trimmed = typedLimit.trimmingCharacters(in: .whitespaces)
-        let limit = Int(trimmed).map { number in min(max(number, BaseViewDraft.limitRange.lowerBound), BaseViewDraft.limitRange.upperBound) }
-        if !trimmed.isEmpty && limit == nil { typedLimit = model.selectedView?.limit.map(String.init) ?? ""; return }
-        controls.perform { [model] in await model.setLimit(limit) }
+        guard case .save(let limit) = limitEntry.finish() else { return }
+        let savedView = shownView
+        controls.perform { [model] in
+            let isSaved = await model.setLimit(limit, of: savedView)
+            // Refused: the field shows the limit the base still has, and typing it again saves it.
+            if !isSaved, shownView == savedView { limitEntry.follow(model.targetedView(savedView)?.limit) }
+            return isSaved
+        }
     }
 
     private func renameColumn() {
@@ -152,5 +169,46 @@ struct BaseColumnsSheet: View {
         change(&columns)
         let newColumns = columns
         controls.perform { [model] in await model.changeColumns { _ in newColumns } }
+    }
+}
+
+/// The limit typed in the Columns sheet: text that still shows the limit as saved is never saved again, so leaving the
+/// field or closing the sheet after Undo does not bring the undone limit back.
+struct BaseLimitEntry: Equatable {
+    enum Outcome: Equatable {
+        case save(Int?)
+        case nothingToSave
+    }
+
+    var text: String
+    private var savedText: String
+
+    init(_ savedLimit: Int? = nil) {
+        text = savedLimit.map(String.init) ?? ""
+        savedText = text
+    }
+
+    /// Takes over the limit the base has now; what is being typed stays when that is the limit saved last.
+    mutating func follow(_ savedLimit: Int?) {
+        let entry = BaseLimitEntry(savedLimit)
+        if entry.savedText != savedText { self = entry }
+    }
+
+    /// Ends the typing: the limit to save, within what a view allows, or nil for every note. Text that is no number goes
+    /// back to the saved limit.
+    mutating func finish() -> Outcome {
+        guard text != savedText else { return .nothingToSave }
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else {
+            self = BaseLimitEntry()
+            return .save(nil)
+        }
+        guard let number = Int(trimmed) else {
+            text = savedText
+            return .nothingToSave
+        }
+        let limit = min(max(number, BaseViewDraft.limitRange.lowerBound), BaseViewDraft.limitRange.upperBound)
+        self = BaseLimitEntry(limit)
+        return .save(limit)
     }
 }

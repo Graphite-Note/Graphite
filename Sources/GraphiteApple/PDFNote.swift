@@ -80,7 +80,8 @@ public struct PDFNote: Sendable, Equatable {
     /// The note an annotation is; nil for anything but a `/Text` annotation.
     public init?(annotation: PDFAnnotation) {
         guard Self.isNote(annotation) else { return nil }
-        self.init(name: annotation.persistentName ?? UUID().uuidString, contents: annotation.contents ?? "", iconBounds: annotation.bounds,
+        self.init(name: annotation.persistentName ?? UUID().uuidString,
+                  contents: annotation.contents ?? PDFAnnotationFileEntries.contentsWrittenAsName(of: annotation) ?? "", iconBounds: annotation.bounds,
                   color: Self.textColor(of: annotation.color) ?? Self.colors[0].color,
                   iconName: Self.iconName(of: annotation), author: annotation.userName)
     }

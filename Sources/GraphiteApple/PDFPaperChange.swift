@@ -108,7 +108,7 @@ public enum PDFPaperChange {
         }
         document.removePage(at: 0)
         PDFPageManager.preserveGraphiteKeysThroughPageTreeRewrite(in: document)
-        guard let changedData = document.dataRepresentation() else { throw MyPaperTemplateError.notDrawn }
+        guard let changedData = PDFPageManager.writtenData(of: document) else { throw MyPaperTemplateError.notDrawn }
         return PDFPaperChangeResult(pageData: changedData, grewToFitWriting: grewToFitWriting)
     }
 

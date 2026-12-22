@@ -29,8 +29,8 @@ public final class LoopbackWebServer {
     /// The `Referer` each request sent, in the order of `requestedPaths`; empty where a request sent none.
     public var requestedReferrers: [String] { referrers.entries }
 
-    /// Starts the server with `pages`, HTML by path (`/grapher`).
-    public init(pages: [String: String]) async throws {
+    /// Starts the server with `pages`, HTML by path (`/grapher`); those of `downloadPaths` are sent as files to download.
+    public init(pages: [String: String], downloadPaths: Set<String> = []) async throws {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: .any)
         let listener = try NWListener(using: parameters)
@@ -50,7 +50,8 @@ public final class LoopbackWebServer {
                 requests.append(path)
                 let page = pages[path]
                 let body = Data((page ?? "<html><body>Not found</body></html>").utf8)
-                let head = "HTTP/1.1 \(page == nil ? "404 Not Found" : "200 OK")\r\nContent-Type: text/html; charset=utf-8\r\n"
+                let head = "HTTP/1.1 \(page == nil ? "404 Not Found" : "200 OK")\r\n"
+                    + "Content-Type: \(downloadPaths.contains(path) ? "application/zip" : "text/html; charset=utf-8")\r\n"
                     + "Content-Length: \(body.count)\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
                 connection.send(content: Data(head.utf8) + body, completion: .contentProcessed { _ in connection.cancel() })
             }

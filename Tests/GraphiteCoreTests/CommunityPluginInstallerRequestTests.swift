@@ -63,6 +63,26 @@ final class CommunityPluginInstallerRequestTests: XCTestCase {
         XCTAssertEqual(try installedText(".obsidian/plugins/sample/manifest.json"), pluginManifest(version: "1.2.0"), "the release's manifest is written byte for byte")
     }
 
+    /// The update went into a second folder, without the plugin's settings (HUNT-754).
+    func testAnUpdateGoesIntoTheFolderThatHoldsThePluginWhateverItsName() async throws {
+        let folder = vaultFolder.appendingPathComponent(".obsidian/plugins/Sample by hand")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(pluginManifest(version: "1.0.0").utf8).write(to: folder.appendingPathComponent("manifest.json"))
+        try Data("module.exports = 0;".utf8).write(to: folder.appendingPathComponent("main.js"))
+        try Data("{\"kept\": true}".utf8).write(to: folder.appendingPathComponent("data.json"))
+        ScriptedGitHubProtocol.script.answer("https://raw.githubusercontent.com/owner/sample-repo/HEAD/manifest.json", pluginManifest(version: "1.2.0"))
+        ScriptedGitHubProtocol.script.answer("https://github.com/owner/sample-repo/releases/download/1.2.0/main.js", "module.exports = 1;")
+        ScriptedGitHubProtocol.script.answer("https://github.com/owner/sample-repo/releases/download/1.2.0/manifest.json", pluginManifest(version: "1.2.0"))
+
+        let installation = try await CommunityPluginInstaller(store: store, session: scriptedSession())
+            .install(repository: "owner/sample-repo", expectedIdentifier: "sample")
+
+        XCTAssertEqual(installation.folder.rawValue, ".obsidian/plugins/Sample by hand")
+        XCTAssertEqual(try installedText(".obsidian/plugins/Sample by hand/main.js"), "module.exports = 1;")
+        XCTAssertEqual(try installedText(".obsidian/plugins/Sample by hand/data.json"), "{\"kept\": true}")
+        XCTAssertFalse(installedFileExists(".obsidian/plugins/sample"))
+    }
+
     func testAReleaseIsNamedWithItsSizeWithoutWritingAndThenInstalledAsNamed() async throws {
         ScriptedGitHubProtocol.script.answer("https://raw.githubusercontent.com/owner/sample-repo/HEAD/manifest.json", pluginManifest(version: "1.2.0"))
         ScriptedGitHubProtocol.script.answer("https://api.github.com/repos/owner/sample-repo/releases/tags/1.2.0",

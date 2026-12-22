@@ -12,6 +12,7 @@
  */
 
 import SwiftUI
+import GraphiteApple
 import GraphiteCore
 
 /// How a phone explains a date format: the letters people meet, in words, in place of naming Moment.js.
@@ -26,13 +27,16 @@ enum DateFormatExplanation {
 struct SettingsDraftSource<VaultSettings: Equatable> {
     private var stored: VaultSettings?
     private(set) var vaultStore: VaultStore?
+    /// Keeps that vault's folder open to Graphite, so a change can still be saved into it once the window has left it.
+    private(set) var folderAccess: FolderAccess?
 
     /// Takes the vault's settings into `draft`, unless the person changed the draft of this same vault. A change made for
     /// the vault shown before is saved first, into `vaultStore(ofChangeIn:)`.
-    mutating func refresh(_ draft: inout VaultSettings, from vaultsSettings: VaultSettings, of vaultStore: VaultStore?) {
+    mutating func refresh(_ draft: inout VaultSettings, from vaultsSettings: VaultSettings, of vaultStore: VaultStore?, folderAccess: FolderAccess? = nil) {
         if stored == nil || draft == stored || vaultStore !== self.vaultStore { draft = vaultsSettings }
         stored = vaultsSettings
         self.vaultStore = vaultStore
+        self.folderAccess = folderAccess
     }
 
     /// The vault to save `draft` into: the one its settings were read from, which may have been left since. Nil when
@@ -80,7 +84,7 @@ struct TemplatesSettingsPage: View {
         .onAppear(perform: refreshDraft)
         .onChange(of: workspace.currentVaultIdentifier, refreshDraft)
         .onChange(of: workspace.templateSettings, refreshDraft)
-        .onDisappear(perform: save)
+        .savesWhatWasTyped(in: workspace.typedSettings, with: save)
     }
 
     private var formatFooter: String {
@@ -108,7 +112,7 @@ struct TemplatesSettingsPage: View {
 
     private func refreshDraft() {
         if workspace.store !== source.vaultStore { save() }
-        source.refresh(&draft, from: workspace.templateSettings, of: workspace.store)
+        source.refresh(&draft, from: workspace.templateSettings, of: workspace.store, folderAccess: workspace.folderAccess)
     }
 
     private func save() {
@@ -117,7 +121,11 @@ struct TemplatesSettingsPage: View {
         settings.folder = settings.folder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
         if settings.dateFormat.trimmingCharacters(in: .whitespaces).isEmpty { settings.dateFormat = MomentDateFormat.defaultDateFormat }
         if settings.timeFormat.trimmingCharacters(in: .whitespaces).isEmpty { settings.timeFormat = MomentDateFormat.defaultTimeFormat }
-        Task { await workspace.updateTemplateSettings(settings, in: vaultStore) }
+        let write = Task { [folderAccess = source.folderAccess] in
+            await workspace.updateTemplateSettings(settings, in: vaultStore)
+            withExtendedLifetime(folderAccess) {}
+        }
+        workspace.typedSettings.isBeingWritten(by: write)
     }
 }
 
@@ -167,7 +175,7 @@ struct DailyNotesSettingsPage: View {
         .onAppear(perform: refreshDraft)
         .onChange(of: workspace.currentVaultIdentifier, refreshDraft)
         .onChange(of: workspace.dailyNoteSettings, refreshDraft)
-        .onDisappear(perform: save)
+        .savesWhatWasTyped(in: workspace.typedSettings, with: save)
     }
 
     private var pathFooter: String {
@@ -187,7 +195,7 @@ struct DailyNotesSettingsPage: View {
 
     private func refreshDraft() {
         if workspace.store !== source.vaultStore { save() }
-        source.refresh(&draft, from: workspace.dailyNoteSettings, of: workspace.store)
+        source.refresh(&draft, from: workspace.dailyNoteSettings, of: workspace.store, folderAccess: workspace.folderAccess)
     }
 
     private func save() {
@@ -196,6 +204,10 @@ struct DailyNotesSettingsPage: View {
         if settings.format.trimmingCharacters(in: .whitespaces).isEmpty { settings.format = MomentDateFormat.defaultDateFormat }
         settings.folder = settings.folder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
         settings.template = settings.template.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
-        Task { await workspace.updateDailyNoteSettings(settings, in: vaultStore) }
+        let write = Task { [folderAccess = source.folderAccess] in
+            await workspace.updateDailyNoteSettings(settings, in: vaultStore)
+            withExtendedLifetime(folderAccess) {}
+        }
+        workspace.typedSettings.isBeingWritten(by: write)
     }
 }

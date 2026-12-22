@@ -5,8 +5,8 @@
  * Description: The command palette's commands and the sidebar panels some of them show.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.9
- * Date: 11/12/2026
+ * Version: 0.10
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -74,6 +74,7 @@ final class WorkspaceCommandIdentifiersTests: XCTestCase {
         let window = makeWindowActions(recorder)
 
         try command("graph-local", in: workspace, window: window).run()
+        XCTAssertEqual(workspace.sidePanels.inspectorPanel, .graph)
         XCTAssertEqual(device.defaults.string(forKey: "GraphiteInspectorPanel"), "graph")
         try command("map-local", in: workspace, window: window).run()
         XCTAssertEqual(device.defaults.string(forKey: "GraphiteInspectorPanel"), "map")
@@ -92,7 +93,8 @@ final class WorkspaceCommandIdentifiersTests: XCTestCase {
         XCTAssertEqual(device.defaults.string(forKey: "sidebarPanel"), "files")
         XCTAssertEqual(workspace.expandedFolders, [try VaultPath("Folder")], "Revealing opens the folders above the file.")
 
-        device.defaults.set("tags", forKey: "sidebarPanel")
+        workspace.sidePanels.sidebarPanel = .tags
+        XCTAssertEqual(device.defaults.string(forKey: "sidebarPanel"), "tags")
         workspace.reveal(folder: try VaultPath("Folder"))
         XCTAssertEqual(device.defaults.string(forKey: "sidebarPanel"), "files")
         XCTAssertEqual(recorder.shownSidebar, 1, "Only the bookmarks command asks the window to show the sidebar.")

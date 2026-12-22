@@ -37,21 +37,33 @@ public struct NoteShareArchive: Equatable, Sendable {
         let packedFolder = folder.appendingPathComponent("Contents", isDirectory: true).appendingPathComponent(name, isDirectory: true)
         try ComposedFileNames.createDirectory(at: packedFolder)
         defer { try? FileManager.default.removeItem(at: packedFolder.deletingLastPathComponent()) } // Left behind, the copies go with the folder.
-        var leftOutFiles: [VaultPath] = []
-        for (fileIndex, file) in files.enumerated() {
-            try Task.checkCancellation()
-            do {
-                try copy(file, from: root, into: packedFolder)
-            } catch where fileIndex > 0 {
-                leftOutFiles.append(file)
-            }
-            reportProgress(copyingShare * Double(fileIndex + 1) / Double(files.count))
-        }
+        let leftOutFiles = try copyEach(of: files, reportProgress: reportProgress) { file in try copy(file, from: root, into: packedFolder) }
         try Task.checkCancellation()
         let archive = folder.appendingPathComponent(name + ".zip")
         try pack(packedFolder, into: archive)
         reportProgress(1)
         return NoteShareArchive(location: archive, leftOutFiles: leftOutFiles)
+    }
+
+    /// Whether the device had no room left for the copies or the ZIP.
+    public static func isOutOfSpace(_ error: any Error) -> Bool {
+        MoviePartWriter.isStorageFull(error)
+    }
+
+    /// Copies the files one after the other and returns those that could not be read. A device without room left ends the
+    /// work instead: the file is there, and it would be named as one that could not be found.
+    static func copyEach(of files: [VaultPath], reportProgress: (Double) -> Void, copy: (VaultPath) throws -> Void) throws -> [VaultPath] {
+        var leftOutFiles: [VaultPath] = []
+        for (fileIndex, file) in files.enumerated() {
+            try Task.checkCancellation()
+            do {
+                try copy(file)
+            } catch where fileIndex > 0 && !isOutOfSpace(error) {
+                leftOutFiles.append(file)
+            }
+            reportProgress(copyingShare * Double(fileIndex + 1) / Double(files.count))
+        }
+        return leftOutFiles
     }
 
     private static func copy(_ file: VaultPath, from root: URL, into packedFolder: URL) throws {

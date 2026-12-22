@@ -2,7 +2,8 @@
  * File: CanvasGroupBackgroundsTests.swift
  * ---------------------------------------
  * Layer: Tests
- * Description: A canvas group's background picture follows its file when the file changes (HUNT-108).
+ * Description: A canvas group's background picture follows its file when the file changes (HUNT-108), and a
+ *              repeated one is drawn only where it is in view.
  *
  * Authors: Bahey Shalash
  * Version: 0.2
@@ -51,6 +52,24 @@ final class CanvasGroupBackgroundsTests: XCTestCase {
         await backgrounds.load(for: nodes, root: directory)
 
         XCTAssertEqual(try XCTUnwrap(backgrounds.images["Background.png"]).width, 80, "The new file is decoded, not the picture kept from before.")
+    }
+
+    /// Every tile of the whole group was drawn in every frame of a pan: 94,000 for this one.
+    func testARepeatedPictureHasTilesOnlyWhereTheGroupIsInView() {
+        let view = CGRect(x: 0, y: 0, width: 1000, height: 700)
+        let group = CGRect(x: -6010, y: -4005, width: 12_000, height: 8000)
+        let tiles = CanvasGroupBackgrounds.tileFrames(ofSize: CGSize(width: 32, height: 32), in: group, shownIn: view)
+        XCTAssertLessThan(tiles.count, 800)
+        let covered = tiles.reduce(CGRect.null) { covered, tile in covered.union(tile) }
+        XCTAssertTrue(covered.contains(view), "The view is covered: \(covered)")
+        for tile in tiles {
+            XCTAssertTrue(tile.intersects(view), "\(tile)")
+            XCTAssertEqual((tile.minX - group.minX).truncatingRemainder(dividingBy: 32), 0, "The pattern starts at the group's corner.")
+            XCTAssertEqual((tile.minY - group.minY).truncatingRemainder(dividingBy: 32), 0, "The pattern starts at the group's corner.")
+        }
+        let small = CGRect(x: 100, y: 100, width: 80, height: 40)
+        XCTAssertEqual(CanvasGroupBackgrounds.tileFrames(ofSize: CGSize(width: 32, height: 32), in: small, shownIn: view).count, 6, "A group wholly in view has all of its own.")
+        XCTAssertTrue(CanvasGroupBackgrounds.tileFrames(ofSize: CGSize(width: 32, height: 32), in: small.offsetBy(dx: 2000, dy: 0), shownIn: view).isEmpty)
     }
 
     func testAnUnchangedPictureIsNotDecodedAgain() async throws {

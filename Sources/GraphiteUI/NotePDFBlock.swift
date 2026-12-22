@@ -19,8 +19,15 @@ import GraphiteCore
 
 /// A web link in a printed block's text: the words it is written on, and where it goes.
 struct NotePDFWebLink: Equatable, Sendable {
+    /// How many letters and digits before and after a link tell it from others: about four words.
+    static let neighbourCount = 24
+
     let text: String
     let destination: URL
+    /// The last letters and digits before the link and the first after it in its text, as UTF-16 units, by which it is
+    /// found on the page (`NotePDFLinkMatching`).
+    let lettersBefore: [UInt16]
+    let lettersAfter: [UInt16]
 }
 
 /// One block of a note as it is printed: what draws it, and the parts a page may end between.
@@ -125,7 +132,7 @@ enum NotePDFBlocks {
             await scan.loadInlineImages()
             printedBlock.webLinks = scan.webLinks
             printedBlock.nestedBases = await NotePDFBases.nested(in: block, note: note, vault: vault, layoutWidth: layoutWidth)
-            printedBlock.nestedEmbeds = await PrintedNestedEmbeds.inside(block)
+            printedBlock.nestedEmbeds = await PrintedNestedEmbeds.inside(block, layoutWidth: layoutWidth)
             if case .heading(_, let level, let text, _) = block {
                 printedBlock.outlineHeading = (level, await NotePDFTextScan.plainText(of: text, root: root))
             }
@@ -137,11 +144,25 @@ enum NotePDFBlocks {
     /// The part of a page an embedded link names, such as a highlight, at the scale its page would have. It is a
     /// picture, as on screen: a page drawn cut to the part would keep the text of the whole page in the note's PDF,
     /// hidden but there for whoever gets it. Nil for a link to a page, or a place that is not there any more.
-    private static func printedPart(at place: PDFLinkPlace, inFileAt location: URL, layoutWidth: CGFloat) async -> NotePDFBlock? {
+    static func printedPart(at place: PDFLinkPlace, inFileAt location: URL, layoutWidth: CGFloat) async
+        -> (picture: ReadingThumbnail, displaySize: EmbedDisplaySize)? {
         guard place.isArea, let part = await PDFRegionPictures().picture(of: place, inFileAt: location) else { return nil }
         let thumbnail = ReadingThumbnail(image: part.image, aspectRatio: part.size.width / part.size.height, isEditableDrawing: false)
         let width = Double(part.size.width * layoutWidth / part.shownPageWidth)
-        return NotePDFBlock(content: .picture(thumbnail, displaySize: EmbedDisplaySize(width: width, height: nil)))
+        return (thumbnail, EmbedDisplaySize(width: width, height: nil))
+    }
+
+    /// The embedded page of a PDF, or the part of it the link names; one that cannot be read prints as its name.
+    private static func printedPDF(at location: URL, named name: String, options: PDFEmbedOptions, layoutWidth: CGFloat) async -> NotePDFBlock {
+        if let place = options.place, let part = await printedPart(at: place, inFileAt: location, layoutWidth: layoutWidth) {
+            return NotePDFBlock(content: .picture(part.picture, displaySize: part.displaySize))
+        }
+        guard let fileData = try? await readFile(at: location) else { // Unreadable: printed as its name.
+            return NotePDFBlock(content: .fileName(name, systemImage: "doc.richtext"))
+        }
+        let page = PrintedPDFPage(fileData: fileData, pageIndex: max(0, (options.startPageNumber ?? 1) - 1))
+        guard page.page() != nil else { return NotePDFBlock(content: .fileName(name, systemImage: "doc.richtext")) }
+        return NotePDFBlock(content: .pdfPage(page))
     }
 
     private static func printedBlock(for block: RenderedBlock, vault: ReadingVault, note: VaultPath, layoutWidth: CGFloat) async -> NotePDFBlock {
@@ -161,13 +182,7 @@ enum NotePDFBlocks {
             }
             return NotePDFBlock(content: .picture(thumbnail, displaySize: displaySize))
         case .pdf(_, let path, let location, let options):
-            if let place = options.place, let part = await printedPart(at: place, inFileAt: location, layoutWidth: layoutWidth) { return part }
-            guard let fileData = try? await readFile(at: location) else { // Unreadable: printed as its name.
-                return NotePDFBlock(content: .fileName(path.name, systemImage: "doc.richtext"))
-            }
-            let page = PrintedPDFPage(fileData: fileData, pageIndex: max(0, (options.startPageNumber ?? 1) - 1))
-            guard page.page() != nil else { return NotePDFBlock(content: .fileName(path.name, systemImage: "doc.richtext")) }
-            return NotePDFBlock(content: .pdfPage(page))
+            return await printedPDF(at: location, named: path.name, options: options, layoutWidth: layoutWidth)
         case .video(_, let location):
             return NotePDFBlock(content: .fileName(location.lastPathComponent, systemImage: "film"))
         case .audio(_, _, let name):

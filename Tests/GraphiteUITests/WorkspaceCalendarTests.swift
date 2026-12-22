@@ -153,6 +153,31 @@ final class WorkspaceCalendarTests: XCTestCase {
         XCTAssertEqual(calendarStore.accessRequestCount, 1)
     }
 
+    /// Return pressed twice, before today's note had been made and written, added the line twice.
+    func testALineCapturedTwiceQuicklyIsAddedOnce() async throws {
+        let (workspace, _) = try await openedWorkspace(files: [:])
+        let model = CalendarPanelModel(today: november12)
+        let written = CalendarPanelCaptures()
+        var secondPress = workspace.calendarPanelActions()
+        secondPress.captureIntoTodaysNote = { text in
+            written.lines.append(text)
+            return true
+        }
+        var firstPress = secondPress
+        firstPress.captureIntoTodaysNote = { [secondPress] text in
+            written.lines.append(text)
+            _ = await model.addCapture(actions: secondPress)
+            return true
+        }
+        model.captureText = "Call the library"
+
+        let isAdded = await model.addCapture(actions: firstPress)
+
+        XCTAssertTrue(isAdded)
+        XCTAssertEqual(written.lines, ["Call the library"])
+        XCTAssertEqual(model.captureText, "")
+    }
+
     /// HUNT-633: events read once stayed as they were while the panel showed, whatever changed in Calendar.
     func testThePanelReadsTheEventsAgainWhenTheyChangeInCalendarAndListensOnlyOnceAllowed() async throws {
         let (workspace, _) = try await openedWorkspace(files: [:])
@@ -547,6 +572,12 @@ private final class CalendarSilentCaptureSource: VideoCaptureSource, @unchecked 
 @MainActor
 private final class CalendarPanelSightings {
     var eventsWhileTheNoteOpens: CalendarPanelEvents?
+}
+
+/// The lines the calendar panel's field gave to be written.
+@MainActor
+private final class CalendarPanelCaptures {
+    var lines: [String] = []
 }
 
 /// The day the calendar panel reads as today, which a test moves on.

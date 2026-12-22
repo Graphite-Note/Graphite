@@ -167,6 +167,10 @@ public enum RecordingRecoveryFolder {
         try FileManager.default.removeItem(at: recording.mediaLocation)
         for partLocation in recording.laterPartLocations { try? FileManager.default.removeItem(at: partLocation) }
         try? FileManager.default.removeItem(at: combinedMovieLocation(forRecordingAt: recording.mediaLocation))
+        if recording.mediaLocation.pathExtension.lowercased() == "caf" {
+            // The copy a failed save converted would be offered as a recording of its own once the CAF is gone.
+            try? FileManager.default.removeItem(at: recording.mediaLocation.deletingPathExtension().appendingPathExtension("m4a")) // Mostly there is none.
+        }
         try? FileManager.default.removeItem(at: manifestLocation(for: recording.mediaLocation))
     }
 }

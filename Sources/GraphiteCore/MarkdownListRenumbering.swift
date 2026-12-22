@@ -19,7 +19,8 @@ extension MarkdownEditing {
     /// item above it at its level; an item that starts a nested list counts from 1; the first
     /// item of a list takes the list's smallest number. The siblings after a renumbered item
     /// follow. A list numbered all alike, such as every item `1.`, is left as written, and so
-    /// are a list right after the edit that no item precedes, and numbers in code or properties.
+    /// are a list right after the edit that no item precedes, and lines of code and properties,
+    /// whose numbers are part of their text.
     static func renumberingLists(after edit: MarkdownTextEdit, in text: NSString, tabSize: Int) -> MarkdownTextEdit {
         guard NSMaxRange(edit.range) <= text.length else { return edit }
         var renumbering = ListRenumbering(text: text, edit: edit, tabSize: tabSize)
@@ -57,6 +58,13 @@ private struct ListRenumbering {
     var selectionStart: Int
     var selectionEnd: Int
     var hasChanged = false
+    /// Items whose number is known to stay, each by its distance from the text's end, which a change above it leaves as
+    /// it is: without them every item of a pasted list read the whole list again.
+    private var settledItems: Set<Int> = []
+    /// Tells code from list items; started at the first numbered item, as most edits touch none.
+    private var codeTracker: CodeFenceTracker?
+    /// Where the note's properties end, found with the tracker's start.
+    private var propertiesEnd = 0
 
     init(text: NSString, edit: MarkdownTextEdit, tabSize: Int) {
         working = NSMutableString(string: text)
@@ -100,28 +108,31 @@ private struct ListRenumbering {
 
     /// Renumbers the items of the edited lines and the first item after them.
     mutating func run() {
-        // Without a fence among the edited lines they are all in code, or none is.
-        let editedText = working.substring(with: NSRange(location: regionStart, length: max(0, min(regionEnd, working.length) - regionStart)))
-        let holdsFence = editedText.contains("```") || editedText.contains("~~~") || editedText.contains("---")
-        if !holdsFence, MarkdownEditing.isInCodeOrFrontmatter(lineStart: regionStart, in: working) { return }
         var location = regionStart
-        var hasPassedRegion = false
         while location < working.length {
-            let lineRange = working.lineRange(for: NSRange(location: location, length: 0))
-            if location >= regionEnd {
-                // The first line with text after the edit, which may have lost or gained an item above.
-                if MarkdownEditing.lineContents(in: working, range: lineRange).first?.content.trimmingCharacters(in: .whitespaces).isEmpty == true {
-                    location = NSMaxRange(lineRange)
-                    continue
-                }
-                hasPassedRegion = true
-            }
-            if !holdsFence || !MarkdownEditing.isInCodeOrFrontmatter(lineStart: location, in: working) {
-                renumberItem(atLineStart: location, isAfterEdit: hasPassedRegion)
-            }
+            let line = MarkdownEditing.lineContents(in: working, range: working.lineRange(for: NSRange(location: location, length: 0))).first?.content ?? ""
+            let isNumberedItem = numberedItem(atLineStart: location) != nil
+            if codeTracker == nil, isNumberedItem { startTrackingCode(before: location) }
+            let isCode = location < propertiesEnd || codeTracker?.isCodeLine(quotedLine: line) == true
+            // The first line with text after the edit may have lost or gained an item above; it is the last one read.
+            let isAfterEdit = location >= regionEnd && !line.trimmingCharacters(in: .whitespaces).isEmpty
+            if isNumberedItem, !isCode, !settledItems.contains(working.length - location) { renumberItem(atLineStart: location, isAfterEdit: isAfterEdit) }
+            if isAfterEdit { break }
             location = NSMaxRange(working.lineRange(for: NSRange(location: location, length: 0)))
-            if hasPassedRegion { break }
         }
+    }
+
+    /// Reads the lines from the properties' end to `lineStart` for the fences they open.
+    private mutating func startTrackingCode(before lineStart: Int) {
+        var tracker = CodeFenceTracker()
+        propertiesEnd = FrontmatterLocator.length(in: working)
+        var location = propertiesEnd
+        while location < lineStart {
+            let lineRange = working.lineRange(for: NSRange(location: location, length: 0))
+            _ = tracker.isCodeLine(quotedLine: MarkdownEditing.lineContents(in: working, range: lineRange).first?.content ?? "")
+            location = NSMaxRange(lineRange)
+        }
+        codeTracker = tracker
     }
 
     /// The numbered item at `lineStart` takes its number, and its following siblings theirs.
@@ -129,6 +140,8 @@ private struct ListRenumbering {
         guard let item = numberedItem(atLineStart: lineStart),
               let expected = expectedNumber(of: item, atLineStart: lineStart, isAfterEdit: isAfterEdit) else { return }
         setNumber(expected, of: item, atLineStart: lineStart)
+        var countedItems: [Int] = []
+        defer { settledItems.formUnion(countedItems.map { countedItem in working.length - countedItem }) }
         var previousNumber = expected
         var location = NSMaxRange(working.lineRange(for: NSRange(location: lineStart, length: 0)))
         let width = MarkdownEditing.indentationWidth(item.indentation, tabSize: tabSize)
@@ -148,26 +161,30 @@ private struct ListRenumbering {
             if siblingWidth > width { continue }
             guard siblingWidth == width, parsed.orderedNumber != nil, parsed.marker.last == item.marker.last else { break }
             setNumber(previousNumber + 1, of: parsed, atLineStart: lineRange.location)
+            countedItems.append(lineRange.location)
+            location = NSMaxRange(working.lineRange(for: NSRange(location: lineRange.location, length: 0)))
             previousNumber += 1
         }
     }
 
     /// The number the item should have; nil to leave the item and its list as written.
-    private func expectedNumber(of item: MarkdownListSyntax.ListLine, atLineStart lineStart: Int, isAfterEdit: Bool) -> Int? {
+    private mutating func expectedNumber(of item: MarkdownListSyntax.ListLine, atLineStart lineStart: Int, isAfterEdit: Bool) -> Int? {
         guard let current = item.orderedNumber else { return nil }
         let width = MarkdownEditing.indentationWidth(item.indentation, tabSize: tabSize)
         if let above = MarkdownEditing.orderedNumber(ofItemAbove: lineStart, quotePrefix: item.quotePrefix, indentationWidth: width,
                                                      in: working, tabSize: tabSize) {
             // `1. 1. 1.` is numbered alike on purpose; `1. 1. 2.`, after Shift-Tab, is not.
-            let levelNumbers = precedingSiblingNumbers(before: lineStart, item: item, width: width) + [current]
-                + followingSiblingNumbers(after: lineStart, item: item, width: width)
+            let following = followingSiblings(after: lineStart, item: item, width: width)
+            let levelNumbers = precedingSiblingNumbers(before: lineStart, item: item, width: width) + [current] + following.map(\.number)
             let isNumberedAlike = levelNumbers.count >= 3 && Set(levelNumbers).count == 1
-            return isNumberedAlike ? nil : above + 1
+            guard isNumberedAlike else { return above + 1 }
+            settledItems.formUnion(following.map { sibling in working.length - sibling.lineStart })
+            return nil
         }
         if hasParentItem(above: lineStart, item: item, width: width) { return 1 }
         // The list below the edited lines starts here, as it did before or because the items above it went.
         if isAfterEdit { return nil }
-        let numbers = [current] + followingSiblingNumbers(after: lineStart, item: item, width: width)
+        let numbers = [current] + followingSiblings(after: lineStart, item: item, width: width).map(\.number)
         guard numbers.count > 1, Set(numbers).count > 1 else { return nil }
         return numbers.min()
     }
@@ -192,8 +209,8 @@ private struct ListRenumbering {
         return false
     }
 
-    /// The numbers of the items before the one at `lineStart` at its level, up to the list's
-    /// start or the item holding them.
+    /// The numbers of the items before the one at `lineStart` at its level, the nearest first, up
+    /// to the list's start or the item holding them.
     private func precedingSiblingNumbers(before lineStart: Int, item: MarkdownListSyntax.ListLine, width: Int) -> [Int] {
         var numbers: [Int] = []
         var location = lineStart
@@ -210,14 +227,14 @@ private struct ListRenumbering {
             let siblingWidth = MarkdownEditing.indentationWidth(parsed.indentation, tabSize: tabSize)
             if siblingWidth > width { continue }
             guard siblingWidth == width, let number = parsed.orderedNumber, parsed.marker.last == item.marker.last else { break }
-            numbers.insert(number, at: 0)
+            numbers.append(number)
         }
         return numbers
     }
 
-    /// The numbers of the items after the one at `lineStart` at its level, up to the list's end.
-    private func followingSiblingNumbers(after lineStart: Int, item: MarkdownListSyntax.ListLine, width: Int) -> [Int] {
-        var numbers: [Int] = []
+    /// The items after the one at `lineStart` at its level, up to the list's end.
+    private func followingSiblings(after lineStart: Int, item: MarkdownListSyntax.ListLine, width: Int) -> [(number: Int, lineStart: Int)] {
+        var siblings: [(number: Int, lineStart: Int)] = []
         var location = NSMaxRange(working.lineRange(for: NSRange(location: lineStart, length: 0)))
         while location < working.length {
             let lineRange = working.lineRange(for: NSRange(location: location, length: 0))
@@ -232,9 +249,9 @@ private struct ListRenumbering {
             let siblingWidth = MarkdownEditing.indentationWidth(parsed.indentation, tabSize: tabSize)
             if siblingWidth > width { continue }
             guard siblingWidth == width, let number = parsed.orderedNumber, parsed.marker.last == item.marker.last else { break }
-            numbers.append(number)
+            siblings.append((number, lineRange.location))
         }
-        return numbers
+        return siblings
     }
 
     private func numberedItem(atLineStart lineStart: Int) -> MarkdownListSyntax.ListLine? {
@@ -252,7 +269,8 @@ private struct ListRenumbering {
     /// Writes `number` into the item's marker, moving the selection and the edited lines'
     /// end with the text when the number's length changes.
     private mutating func setNumber(_ number: Int, of item: MarkdownListSyntax.ListLine, atLineStart lineStart: Int) {
-        guard number != item.orderedNumber, let delimiter = item.marker.last else { return }
+        // Past nine digits a number is no list marker, and the line would be no item any more.
+        guard number != item.orderedNumber, number <= 999_999_999, let delimiter = item.marker.last else { return }
         let markerRange = NSRange(location: lineStart + (item.quotePrefix + item.indentation).utf16.count, length: item.marker.utf16.count)
         let marker = String(number) + String(delimiter)
         working.replaceCharacters(in: markerRange, with: marker)

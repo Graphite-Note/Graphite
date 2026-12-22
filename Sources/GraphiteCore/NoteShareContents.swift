@@ -38,7 +38,7 @@ public struct NoteShareContents: Equatable, Sendable {
     /// files of the vault.
     public static func shownFiles(inNoteText text: String) -> [ShownFileLink] {
         guard let semantics = try? MarkdownSemantics.parse(text) else { return [] } // Unreadable text shows no files.
-        let comments = SortedRangeSet(ObsidianComments.commentRanges(in: text))
+        let comments = SortedRangeSet(ObsidianComments.commentRanges(inNoteText: text))
         let embeds = semantics.links.compactMap { link -> ShownFileLink? in
             guard link.isEmbed, !comments.intersects(NSRange(location: link.location, length: max(link.length, 1))) else { return nil }
             return shownFile(target: link.target, isWiki: link.isWiki)
@@ -106,7 +106,8 @@ public struct NoteShareContents: Equatable, Sendable {
         if case .picture(let source)? = NoteIconEditing.icon(in: text) { sources.append(source) }
         return sources.compactMap { source in
             guard case .vaultFile(let linkTarget)? = source else { return nil }
-            return shownFile(target: linkTarget, isWiki: true)
+            let link = NoteBanner.pictureLink(toTarget: linkTarget)
+            return shownFile(target: link.target, isWiki: link.isWiki)
         }
     }
 }

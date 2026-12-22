@@ -38,13 +38,16 @@ extension VaultIndex {
     }
 
     /// Reads into the index the notes among `notes` that are now on this device, as a refresh reads them.
-    /// - Returns: The notes read, and what reading them changed; nil when none had arrived.
-    public func readNotesNowOnThisDevice(_ notes: [VaultPath], root: URL) throws -> (notes: [VaultPath], change: IndexRefreshChange)? {
+    /// - Parameter shownVersion: What the asking window has shown: another window on the vault may have read them first.
+    /// - Returns: The notes read, and what changed since `shownVersion`, with the version it leads to; nil when none had arrived.
+    public func readNotesNowOnThisDevice(_ notes: [VaultPath], root: URL, since shownVersion: IndexFactsVersion = IndexFactsVersion())
+        throws -> (notes: [VaultPath], change: IndexRefreshChange, version: IndexFactsVersion)? {
         let arrivedNotes = notes.filter { note in
             guard let location = try? note.url(in: root) else { return false } // Outside the vault: never read here.
             return !cloudFileStatus.isNotDownloaded(location)
         }
         guard !arrivedNotes.isEmpty else { return nil }
-        return (arrivedNotes, try refreshReportingChange(paths: arrivedNotes, root: root))
+        let (change, version) = try refreshReportingChange(paths: arrivedNotes, root: root, since: shownVersion)
+        return (arrivedNotes, change, version)
     }
 }

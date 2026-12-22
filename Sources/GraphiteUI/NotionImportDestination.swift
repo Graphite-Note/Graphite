@@ -53,6 +53,10 @@ struct NotionImportDestination: ImportDestination {
     }
 
     func names(inFolderAt path: ImporterCore.VaultPath) async throws -> [String] {
+        // A symbolic link is no folder of the vault, as in its listings: one that leads back into the vault never ends.
+        let writtenPath = store.root.appendingPathComponent(path.components.joined(separator: "/")).path
+        let linkDestination = try? FileManager.default.destinationOfSymbolicLink(atPath: writtenPath) // No link: a folder to list.
+        if linkDestination != nil, !path.components.isEmpty { return [] }
         let location = try Self.vaultPath(of: path).url(in: store.root)
         var isFolder: ObjCBool = false
         guard FileManager.default.fileExists(atPath: location.path, isDirectory: &isFolder), isFolder.boolValue else { return [] }

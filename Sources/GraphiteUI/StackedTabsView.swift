@@ -79,7 +79,7 @@ struct StackedTabsView<Document: View>: View {
         let isActive = tab.id == group.activeTabID
         return HStack(spacing: 0) {
             StackedTabSpine(title: actions.title(tab), path: tab.path, isActive: isActive, marksFocus: isActive && isFocused, isPinned: tab.isPinned,
-                            activate: { actions.activate(tab.id) }, close: { actions.close(tab.id) })
+                            activate: { actions.choose(tab.id) }, close: { actions.close(tab.id) })
                 .frame(width: StackedPaneMeasures.spineWidthPoints)
                 .contextMenu { spineMenu(for: tab) }
             Group {
@@ -146,11 +146,25 @@ enum StackedPaneMeasures {
 /// What a stacked side asks of its tabs.
 struct StackedTabActions {
     let title: (WorkspaceTab) -> String
+    /// Shows the tab whose spine was clicked, and gives its note the Mac's keyboard, as a click in the row of tabs does.
+    let choose: (UUID) -> Void
+    /// Makes the tab of a pane that was clicked the active one; what was clicked in it takes the keyboard itself.
     let activate: (UUID) -> Void
     let close: (UUID) -> Void
     let closeOthers: (UUID) -> Void
     let togglePin: (UUID) -> Void
     let unstack: () -> Void
+}
+
+extension WorkspaceModel {
+    /// What a side's stacked panes ask of its tabs.
+    func stackedTabActions(inGroup groupID: UUID) -> StackedTabActions {
+        StackedTabActions(title: title(ofTab:), choose: chooseTab(_:), activate: activateTab(_:),
+                          close: { tabID in Task { await self.closeTab(tabID) } },
+                          closeOthers: { tabID in Task { await self.closeOtherTabs(keeping: tabID) } },
+                          togglePin: togglePin(_:),
+                          unstack: { withAnimation(GraphiteMotion.commandAnimation(for: .control)) { self.toggleStackedTabs(inGroup: groupID) } })
+    }
 }
 
 /// A stacked pane's spine: its tab's title read downward, as Obsidian draws it, with the close

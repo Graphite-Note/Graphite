@@ -66,6 +66,8 @@ struct TabOverview: View {
         // Done is a menu on a touch screen, which takes no shortcut.
         .background { EscapeKeyButton(title: "Done", action: model.dismiss) }
         .borrowsEditorKeyboard()
+        #else
+        .background { PaletteKeyboardReturn { [model] in model.isPresented } }
         #endif
         .onAppear {
             #if canImport(UIKit)
@@ -304,10 +306,13 @@ struct TabOverviewOverlay: View {
 struct TabOverviewLayer<Overview: View>: ViewModifier {
     let model: TabOverviewModel
     let overview: Overview
+    /// The overview was left, also with Escape or Done: the note in front takes the Mac's keyboard, which nobody had.
+    var dismissed: @MainActor () -> Void = {}
 
     func body(content: Content) -> some View {
         content
             .accessibilityHidden(model.isPresented)
+            .onChange(of: model.isPresented) { _, isPresented in if !isPresented { dismissed() } }
             .overlay { overview }
     }
 }

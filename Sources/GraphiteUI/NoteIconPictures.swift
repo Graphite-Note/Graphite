@@ -51,19 +51,37 @@ actor NoteIconPictures {
     /// The longest side an icon is decoded at, enough for the reading view's large icon at 2x.
     static let pixelDimension = 192
 
-    private var picturesByLocation: [NoteIconPictureLocation: ReadingThumbnail] = [:]
-    private var loads: [NoteIconPictureLocation: Task<ReadingThumbnail, any Error>] = [:]
+    /// A picture as it was read: a file of the vault replaced under the same name is another one.
+    private struct PictureVersion: Hashable {
+        let location: NoteIconPictureLocation
+        let fileModificationDate: Date?
+        let fileByteCount: Int?
 
-    /// The picture at `location`, decoded when first asked for.
+        init(of location: NoteIconPictureLocation) {
+            self.location = location
+            var attributes: [FileAttributeKey: Any]?
+            if case .vaultFile(let fileLocation) = location {
+                attributes = try? FileManager.default.attributesOfItem(atPath: fileLocation.path) // No file: decoding it says so.
+            }
+            fileModificationDate = attributes?[.modificationDate] as? Date
+            fileByteCount = (attributes?[.size] as? NSNumber)?.intValue
+        }
+    }
+
+    private var picturesByVersion: [PictureVersion: ReadingThumbnail] = [:]
+    private var loads: [PictureVersion: Task<ReadingThumbnail, any Error>] = [:]
+
+    /// The picture at `location`, decoded when first asked for and again once its file changed.
     func picture(at location: NoteIconPictureLocation) async throws -> ReadingThumbnail {
-        if let picture = picturesByLocation[location] { return picture }
-        if let load = loads[location] { return try await load.value }
+        let version = PictureVersion(of: location)
+        if let picture = picturesByVersion[version] { return picture }
+        if let load = loads[version] { return try await load.value }
         let load = Task { try await Self.decode(location) }
-        loads[location] = load
-        defer { loads[location] = nil }
+        loads[version] = load
+        defer { loads[version] = nil }
         let picture = try await load.value
-        if picturesByLocation.count >= Self.maximumPictureCount { picturesByLocation.removeAll() }
-        picturesByLocation[location] = picture
+        if picturesByVersion.count >= Self.maximumPictureCount { picturesByVersion.removeAll() }
+        picturesByVersion[version] = picture
         return picture
     }
 

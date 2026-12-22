@@ -81,9 +81,11 @@ extension WorkspaceModel {
                 let name = VaultIndex.switcherName(match.path)
                 // Asked of the whole vault: a note of the same name need not match the query, and one note can match twice.
                 let isNameUnique = await self.isNameUnique(match.path, from: notePath ?? match.path)
-                let target = notePath.map { from in LinkCompletion.linkTarget(for: match.path, from: from, settings: settings, isNameUnique: isNameUnique) }
+                var target = notePath.map { from in LinkCompletion.linkTarget(for: match.path, from: from, settings: settings, isNameUnique: isNameUnique) }
                     ?? (isNameUnique ? name : (DocumentKind(path: match.path) == .markdown ? String(match.path.rawValue.dropLast(3)) : match.path.rawValue))
-                suggestedNotes.append((target, match.alias ?? name, DocumentKind(path: match.path).systemImage, match.path.pictureLocation(in: root)))
+                if let notePath { target = await self.targetAWikilinkCanHold(target, for: match.path, from: notePath) }
+                suggestedNotes.append((target, LinkRewriter.propertyLink(to: match.path, target: target), match.alias ?? name,
+                                       DocumentKind(path: match.path).systemImage, match.path.pictureLocation(in: root)))
             }
             return suggestedNotes
         }
@@ -102,7 +104,7 @@ extension WorkspaceModel {
         lookup.placePropertyNames = { [weak self] in await self?.placePropertyNames() ?? PlacedNote.defaultPropertyNames }
         lookup.placedCoordinates = { [weak self] in await self?.placedNotes()?.map(\.coordinate) ?? [] }
         if preferences.isEnabled(.map) { lookup.showOnMap = { [weak self] in self?.showOnMap(notePath) } }
-        lookup.setVaultType = { [weak self] key, type in Task { await self?.setPropertyTypeInEveryNote(type, forKey: key, shownIn: notePath) } }
+        lookup.setVaultType = { [weak self] key, type in Task { await self?.setPropertyType(type, forKey: key) } }
         lookup.pictureLocation = { [weak self] linkTarget in
             guard let self, let path = await self.resolveLink(linkTarget, from: notePath) else { return nil }
             return path.pictureLocation(in: self.folderAccess?.root)
@@ -193,13 +195,15 @@ extension WorkspaceModel {
         }
     }
 
-    /// Assigns a type in `.obsidian/types.json`, as Obsidian's Properties view does.
+    /// Assigns a type in `.obsidian/types.json`, as Obsidian's Properties view does. The open notes read the types again,
+    /// so their panels show the new one at once.
     func setPropertyType(_ type: PropertyType, forKey key: String) async {
         guard let store else { return }
         do {
             try await store.setPropertyType(type, forKey: key)
             propertyTypesVersion += 1
         } catch { errorMessage.report(error) }
+        for session in tabDocuments.values.compactMap(\.markdownSession) { await session.loadDeclaredPropertyTypes() }
     }
 
     /// Renames a property in every note that has it, changing only the name where it is
@@ -224,12 +228,12 @@ extension WorkspaceModel {
                 do {
                     // Another vault may have opened meanwhile: its open note of the same path is another note, and this
                     // vault's notes, saved before they closed, are then written in their files.
-                    if self.store === store, let session = openMarkdownSession(at: path) {
+                    if self.store === store, let session = openNoteTakingChanges(at: path) {
                         guard let edit = try PropertyRenaming.edit(renaming: key, to: newName, in: session.text, selection: session.selection) else { continue }
                         session.apply(edit)
                         // An editor applies the edit on its next update and autosaves it like
                         // typing; without one, the text has already changed.
-                        if !session.isEditorAttached { try await session.save() }
+                        try await saveChange(in: session)
                     } else {
                         let snapshot = try await store.read(path, maximumBytes: MarkdownSession.maximumEditableBytes)
                         // Decoded and written back as a note is, keeping a byte order mark the file has.
@@ -248,6 +252,12 @@ extension WorkspaceModel {
                 try await store.movePropertyType(from: key, to: newName)
                 propertyTypesVersion += 1
                 if self.store === store { refreshIndex(for: renamedPaths) }
+                // A Select or Status keeps its choices, with their colours and order, as when one note's property is renamed.
+                if self.store === store {
+                    try await propertyChoiceBook.copyChoices(from: key, to: newName, in: store)
+                } else {
+                    try await store.updatePropertyChoices { written in written.copyChoices(from: key, to: newName) }
+                }
             }
             if !unchangedNotes.isEmpty {
                 let listed = unchangedNotes.prefix(5).map { note in "“\(note.path.stem)”: \(note.reason)" }.joined(separator: "\n")
@@ -274,12 +284,5 @@ extension WorkspaceModel {
                 do { try await book.copyChoices(from: oldName, to: newName, in: store) } catch { self?.errorMessage.report(error) }
             },
             reload: { await book.reload(from: store) })
-    }
-
-    /// Gives a property's name a type in every note, as Obsidian's type menu does, and reads the types again for the open
-    /// note of `notePath`, whose panel shows the new type at once.
-    func setPropertyTypeInEveryNote(_ type: PropertyType, forKey key: String, shownIn notePath: VaultPath) async {
-        await setPropertyType(type, forKey: key)
-        await openMarkdownSession(at: notePath)?.loadDeclaredPropertyTypes()
     }
 }

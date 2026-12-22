@@ -81,7 +81,7 @@ public enum BaseNewItemNote {
         case .number(let number): return BaseValue.formatted(number)
         case .boolean(let isTrue): return isTrue ? "true" : "false"
         case .date(let date): return BaseDateFormatting.defaultText(for: date, calendar: calendar)
-        case .note(let path, let display): return wikiLink(linkText(path), display: display)
+        case .note(let path, let display): return LinkRewriter.propertyLink(to: path, target: linkText(path), display: display)
         case .unresolvedLink(let target, let display): return wikiLink(target, display: display)
         case .list(let elements):
             return flattened(elements).map { element in itemText(element, linkText: linkText, calendar: calendar) }.joined(separator: ", ")

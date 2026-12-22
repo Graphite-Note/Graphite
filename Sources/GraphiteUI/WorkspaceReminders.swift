@@ -204,7 +204,7 @@ extension WorkspaceModel {
 
     /// The note's text as the person sees it: the open editor's, or the file's.
     private func linkedNoteText(at path: VaultPath) async throws -> String {
-        if let session = openMarkdownSession(at: path) { return session.text }
+        if let session = openNoteTakingChanges(at: path) { return session.text }
         guard let vaultStore = store else { throw CalendarNoteFailure.noVaultOpen }
         let snapshot = try await vaultStore.read(path, maximumBytes: MarkdownSession.maximumEditableBytes)
         guard let decoded = NoteTextEncoding.decode(snapshot.data) else { throw CalendarNoteFailure.notText(path) }
@@ -214,11 +214,11 @@ extension WorkspaceModel {
     /// Ticks a task in its note: through the open editor, so it can be undone there, or in the file when it did not
     /// change since it was read.
     private func applyToLinkedNote(_ edit: MarkdownTextEdit, at path: VaultPath, expectedText: String) async throws {
-        if let session = openMarkdownSession(at: path) {
+        if let session = openNoteTakingChanges(at: path) {
             guard session.text == expectedText else { return } // Typed meanwhile: the next update ticks it.
             // Reminders ticks a task while the person writes elsewhere in the note: the cursor and the page stay there.
             session.apply(edit.keepingSelection(session.selection))
-            if !session.isEditorAttached { try await session.save() }
+            try await saveChange(in: session)
             return
         }
         guard let vaultStore = store else { return }

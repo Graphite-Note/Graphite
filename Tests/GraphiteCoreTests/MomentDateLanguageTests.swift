@@ -123,6 +123,10 @@ final class MomentDateLanguageTests: XCTestCase {
         let date = try day(2026, 12, 28)
         XCTAssertEqual(MomentDateFormat.string(from: date, format: "gggg-[W]ww", timeZone: zurich, language: german), "2026-W53")
         XCTAssertEqual(MomentDateFormat.string(from: date, format: "gggg-[W]ww", timeZone: zurich), "2027-W01", "English: from Sunday, and week 1 holds January 1.")
+        for name in ["2026-W53/2026-12-28", "2027-W01/2026-12-28"] {
+            XCTAssertNotNil(MomentDateFormat.date(from: name, format: "gggg-[W]ww/YYYY-MM-DD", timeZone: zurich, languages: [german, .english]),
+                            "A note named in either language is that day's.")
+        }
     }
 
     func testATemplateDateIsInTheLanguage() throws {

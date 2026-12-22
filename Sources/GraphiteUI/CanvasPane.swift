@@ -6,8 +6,8 @@
  *              More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.23
- * Date: 21/12/2026
+ * Version: 0.24
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -81,14 +81,21 @@ struct CanvasPane: View {
             .overlay {
                 if session.isWriting {
                     CanvasSelectionBarPlacement(session: session,
-                                                shortcuts: { [workspace, isFocused] in
-                                                    .answered(as: workspace.keyboardShortcuts, isFocusedSide: isFocused,
-                                                              areFilesChosen: !workspace.fileTreeKeyboardSelection.isEmpty)
+                                                shortcuts: { [workspace, session, isFocused] in
+                                                    .answered(as: workspace.keyboardShortcuts, pluginCommands: workspace.communityPlugins.commands,
+                                                              isFocusedSide: isFocused,
+                                                              areFilesChosen: !workspace.fileTreeKeyboardSelection.isEmpty,
+                                                              isNameTyped: session.nameRequest != nil)
                                                 },
                                                 open: { path in open(path) })
                 }
             }
             .overlay { CanvasLabelField(session: session) }
+            .background {
+                if session.isWriting, isFocused {
+                    CanvasFurtherSelectAll(session: session, keyboardShortcuts: workspace.keyboardShortcuts, plugins: workspace.communityPlugins)
+                }
+            }
     }
 
     private var cardEnvironment: CanvasCardEnvironment? {
@@ -338,6 +345,23 @@ private struct CanvasAddBar: View {
     }
 }
 
+/// Answers the vault's further shortcuts of Select All. Not while a card's text, a group's name or a label is typed: ⌥L, say,
+/// types a character there. A view of its own, as a card's text changes with each key.
+struct CanvasFurtherSelectAll: View {
+    let session: CanvasSession
+    let keyboardShortcuts: VaultKeyboardShortcuts
+    let plugins: CommunityPluginHost
+
+    var body: some View {
+        FurtherShortcutButtons(title: "Select All", combinations: combinations) { session.selectAll() }
+    }
+
+    var combinations: [KeyCombination] {
+        guard session.isWriting, session.textEdit == nil, session.nameRequest == nil else { return [] }
+        return keyboardShortcuts.furtherCanvasShortcuts(for: .canvasSelectAll, pluginCommands: plugins.commands)
+    }
+}
+
 /// Puts the selection's bar just above the selection, or below it near the top of the
 /// board, and keeps it on screen when the selection is not.
 private struct CanvasSelectionBarPlacement: View {
@@ -370,13 +394,21 @@ private struct CanvasSelectionBarPlacement: View {
 struct CanvasSelectionShortcuts: Equatable {
     var deleteSelection: KeyboardShortcut?
     var duplicateSelection: KeyboardShortcut?
+    /// The vault's other shortcuts of the two, which buttons of their own answer (`FurtherShortcutButtons`).
+    var furtherDeleteSelection: [KeyCombination] = []
+    var furtherDuplicateSelection: [KeyCombination] = []
 
     /// The bar's buttons answer their keys wherever the keyboard is in the window, and before the menu bar: they have none
-    /// while the other side of the split is focused, or while files chosen in the tree or the library take ⌘D and ⌘⌫.
-    @MainActor static func answered(as keyboardShortcuts: VaultKeyboardShortcuts, isFocusedSide: Bool, areFilesChosen: Bool) -> CanvasSelectionShortcuts {
-        guard isFocusedSide, !areFilesChosen else { return CanvasSelectionShortcuts() }
-        return CanvasSelectionShortcuts(deleteSelection: keyboardShortcuts.menuShortcut(for: .canvasDeleteSelection),
-                                        duplicateSelection: keyboardShortcuts.menuShortcut(for: .canvasDuplicateSelection))
+    /// while the other side of the split is focused, while files chosen in the tree or the library take ⌘D and ⌘⌫, or
+    /// while a group's name or a connection's label is typed on the board.
+    @MainActor static func answered(as keyboardShortcuts: VaultKeyboardShortcuts, pluginCommands: [CommunityPluginCommand] = [],
+                                    isFocusedSide: Bool, areFilesChosen: Bool, isNameTyped: Bool) -> CanvasSelectionShortcuts {
+        guard isFocusedSide, !areFilesChosen, !isNameTyped else { return CanvasSelectionShortcuts() }
+        return CanvasSelectionShortcuts(
+            deleteSelection: keyboardShortcuts.menuShortcut(for: .canvasDeleteSelection),
+            duplicateSelection: keyboardShortcuts.menuShortcut(for: .canvasDuplicateSelection),
+            furtherDeleteSelection: keyboardShortcuts.furtherCanvasShortcuts(for: .canvasDeleteSelection, pluginCommands: pluginCommands),
+            furtherDuplicateSelection: keyboardShortcuts.furtherCanvasShortcuts(for: .canvasDuplicateSelection, pluginCommands: pluginCommands))
     }
 }
 
@@ -401,6 +433,7 @@ private struct CanvasSelectionBar: View {
                 Button("Delete", systemImage: "trash") { session.deleteSelection() }
                     .help("Delete").keyboardShortcut(shortcuts.deleteSelection)
                     .accessibilityIdentifier("canvasDelete")
+                    .background { furtherShortcutButtons(offersDuplicate: !nodes.isEmpty) }
                 Button("Color", systemImage: "paintpalette") { showsColors = true }
                     .help("Color")
                     .popover(isPresented: $showsColors) {
@@ -451,6 +484,14 @@ private struct CanvasSelectionBar: View {
         .overlay { Capsule().strokeBorder(.separator) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Selection")
+    }
+
+    /// The vault's further shortcuts of Delete and, with a card selected, of Duplicate.
+    @ViewBuilder private func furtherShortcutButtons(offersDuplicate: Bool) -> some View {
+        FurtherShortcutButtons(title: "Delete", combinations: shortcuts.furtherDeleteSelection) { session.deleteSelection() }
+        if offersDuplicate {
+            FurtherShortcutButtons(title: "Duplicate", combinations: shortcuts.furtherDuplicateSelection) { session.duplicateSelection() }
+        }
     }
 
     /// The color every selected card and connection has, when they all have the same.

@@ -40,6 +40,10 @@ final class WorkspaceRecordingDestinationTests: XCTestCase {
         return vault
     }
 
+    private let testBed = WorkspaceModelTestBed()
+
+    override func tearDown() async throws { testBed.tearDown() }
+
     private struct Fixture {
         let workspace: WorkspaceModel
         let vault: URL
@@ -153,6 +157,68 @@ final class WorkspaceRecordingDestinationTests: XCTestCase {
         XCTAssertTrue(session.text.contains("![[\(destination.lastPathComponent)]]"), session.text)
         XCTAssertNil(fixture.workspace.recordingNotePath)
         XCTAssertNil(fixture.workspace.errorMessage)
+    }
+
+    /// The recording kept the note's old name, found no such note open and was left out of it without a word.
+    func testAFinishedRecordingIsEmbeddedInItsNoteRenamedWhileItRan() async throws {
+        let fixture = try await makeFixture(attachmentFolderPath: "Recordings")
+        await fixture.workspace.startRecording(.video)
+        let destination = try XCTUnwrap(fixture.workspace.recording.destination)
+        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("video".utf8).write(to: destination)
+        let session = try XCTUnwrap(fixture.workspace.markdownSession)
+        let oldPath = try VaultPath("Course/Lecture.md"), newPath = try VaultPath("Course/Fourier series.md")
+        try FileManager.default.moveItem(at: oldPath.url(in: fixture.vault), to: newPath.url(in: fixture.vault))
+        fixture.workspace.followMoveInNavigation(from: oldPath, to: newPath)
+
+        await fixture.workspace.recordingDidFinish(at: destination)
+
+        XCTAssertTrue(session.text.contains("![[\(destination.lastPathComponent)]]"), session.text)
+        XCTAssertNil(fixture.workspace.errorMessage)
+    }
+
+    /// A workspace whose vault has a recording that could not be saved, and the folder the vault is in. The recording
+    /// holds no audio, so saving it again fails too, after its destination was decided.
+    private func workspaceWithAFailedRecording() async throws -> (workspace: WorkspaceModel, vault: URL, recovery: URL) {
+        let vault = try makeFolder("RecordingMovedVault").appendingPathComponent("Semester", isDirectory: true)
+        try FileManager.default.createDirectory(at: vault, withIntermediateDirectories: true)
+        let workspace = try testBed.isolatedDevice().makeWorkspace()
+        try await workspace.openFolderAsVault(vault)
+        workspace.recording.makeVideoCaptureSource = { SilentCaptureSource() }
+        await workspace.startRecording(.video)
+        let destination = try XCTUnwrap(workspace.recording.destination)
+        let recovery = try makeFolder("RecordingMovedRecovery").appendingPathComponent("Lecture.m4a")
+        try Data("no audio".utf8).write(to: recovery)
+        workspace.recording.adoptRecording(at: recovery, destination: destination, state: .failed, message: "Saving failed.")
+        return (workspace, vault, recovery)
+    }
+
+    /// Saving again went on trying the vault's old folder until the next launch.
+    func testARecordingWaitingToBeSavedFollowsItsVaultsMovedFolder() async throws {
+        let (workspace, vault, recovery) = try await workspaceWithAFailedRecording()
+        let movedVault = vault.deletingLastPathComponent().appendingPathComponent("Autumn semester", isDirectory: true)
+        try FileManager.default.moveItem(at: vault, to: movedVault)
+        await workspace.vaultFolderDidMove(to: movedVault)
+        XCTAssertEqual(workspace.folderAccess?.root.lastPathComponent, "Autumn semester")
+
+        await workspace.retryRecordingPublication()
+
+        XCTAssertEqual(workspace.recording.destination?.deletingLastPathComponent().resolvingSymlinksInPath().path, movedVault.path)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: recovery.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.path), "Nothing is made at the old place.")
+    }
+
+    func testARecordingOfAMovedVaultThatIsNotOpenIsKeptAndSaysWhichVaultToOpen() async throws {
+        let (workspace, vault, recovery) = try await workspaceWithAFailedRecording()
+        try await workspace.openFolderAsVault(try makeFolder("RecordingOtherVault"))
+        try FileManager.default.moveItem(at: vault, to: vault.deletingLastPathComponent().appendingPathComponent("Autumn semester", isDirectory: true))
+
+        await workspace.retryRecordingPublication()
+
+        XCTAssertEqual(workspace.recording.state, .failed)
+        XCTAssertEqual(workspace.recording.recoveryURL, recovery)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: recovery.path))
+        XCTAssertEqual(workspace.errorMessage?.contains("“Semester”"), true, workspace.errorMessage ?? "Nothing was said.")
     }
 
     func testAFinishedRecordingIsNotEmbeddedWhenItsNoteHasBeenClosed() async throws {

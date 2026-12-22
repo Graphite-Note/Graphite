@@ -80,6 +80,38 @@ final class CommunityPluginHostWebViewConfigurationTests: XCTestCase {
         XCTAssertEqual(asked, ["Ready", "Delete the board?"])
     }
 
+    #if os(macOS)
+    /// With a plugin's page open in Settings, a dialog a plugin opened from a note showed there, behind the note's window
+    /// (HUNT-900), and then in the Settings window, brought in front of the note (HUNT-917).
+    func testADialogOpenedFromANoteTakesThePageFromSettingsUntilItCloses() async throws {
+        let running = try await runningHost()
+        func run(_ script: String) async throws -> Any? {
+            try await running.webView.callAsyncJavaScript("const runtime = GraphitePluginRuntime; " + script, arguments: [:], in: nil, contentWorld: .page)
+        }
+        let openDialog = "window.dialog = new runtime.obsidianModule.Modal(runtime.app); window.dialog.open(); return true;"
+        let showsSettingTab = "return Boolean(runtime.pluginSurface.shownSettingTab);"
+        running.host.isPanelShownInline = true
+        _ = try await run("runtime.pluginSurface.showSettingTab(new runtime.obsidianModule.PluginSettingTab(runtime.app, null), 'Options'); return true;")
+
+        running.host.messageReceiver.isWindowInFront = { _ in true }
+        _ = try await run(openDialog)
+        try await waitUntil("the dialog is up") { try await run("return runtime.pluginSurface.openModals.length;") as? Int == 1 }
+        XCTAssertFalse(running.host.isPanelPresented, "Opened in Settings, it stays there.")
+        XCTAssertTrue(running.host.isPanelShownInline)
+        _ = try await run("window.dialog.close(); return true;")
+
+        running.host.messageReceiver.isWindowInFront = { _ in false }
+        _ = try await run(openDialog)
+        try await waitUntil("the dialog is shown over the note") { running.host.isPanelPresented }
+        XCTAssertFalse(running.host.isPanelShownInline)
+        try await waitUntil("the options give way") { try await run(showsSettingTab) as? Bool == false }
+        XCTAssertTrue(running.host.isPanelPresented, "The dialog itself stays open.")
+
+        _ = try await run("window.dialog.close(); return true;")
+        try await waitUntil("the dialog has gone") { !running.host.isPanelPresented }
+    }
+    #endif
+
     /// WebKit gives a page no list of its handlers (`Object.keys` of `messageHandlers` is empty),
     /// so the one handler is found by name, and the names Graphite uses elsewhere are checked absent.
     func testThePluginPageSeesTheGraphitePluginsScriptMessageHandlerAndNoOtherGraphiteHandler() async throws {

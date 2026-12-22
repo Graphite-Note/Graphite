@@ -31,7 +31,7 @@ enum ShapeOutlineSampling {
         guard largestRadius.isFinite, largestRadius > 0 else { return [center] }
         // Steps that keep a chord of the largest circle within the tolerance, as for an arc.
         let step = 2 * (2 * min(tolerance, largestRadius) / largestRadius).squareRoot()
-        let pointCount = min(BezierFlattening.maximumPiecesPerSegment * 4, max(8, Int((2 * Double.pi / step).rounded(.up))))
+        let pointCount = BezierFlattening.pieceCount(2 * Double.pi / step, atLeast: 8, atMost: BezierFlattening.maximumPiecesPerSegment * 4)
         let points = (0..<pointCount).map { pointIndex in
             let angle = 2 * Double.pi * Double(pointIndex) / Double(pointCount)
             return turned(CGPoint(x: radii.width * cos(angle), y: radii.height * sin(angle)), by: angleRadians, about: center)
@@ -58,7 +58,7 @@ enum ShapeOutlineSampling {
     private static func straightSide(from start: CGPoint, to end: CGPoint) -> [CGPoint] {
         let length = hypot(end.x - start.x, end.y - start.y)
         guard length.isFinite else { return [end] }
-        let pieceCount = min(BezierFlattening.maximumPiecesPerSegment, max(1, Int((length / maximumStraightSpacing).rounded(.up))))
+        let pieceCount = BezierFlattening.pieceCount(length / maximumStraightSpacing, atLeast: 1, atMost: BezierFlattening.maximumPiecesPerSegment)
         return (1...pieceCount).map { pieceIndex in
             let fraction = Double(pieceIndex) / Double(pieceCount)
             return CGPoint(x: start.x + (end.x - start.x) * fraction, y: start.y + (end.y - start.y) * fraction)

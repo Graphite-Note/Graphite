@@ -178,6 +178,40 @@ final class NotabilityNoteReaderTests: XCTestCase {
         XCTAssertEqual(try reader(builder).pageCount, 2, "lying flat, it ends on the second page")
     }
 
+    /// An imported lecture is seldom written on to its last page: the pages after the last ink are pages too.
+    func testPagesOfAnImportedPDFAfterTheLastInkAreCounted() throws {
+        var builder = Self.completeNote()
+        builder.importedPDFFileNames = ["ABC.pdf", "ABC.pdf", "ABC.pdf", "ABC.pdf"]
+        let reader = try reader(builder)
+        XCTAssertEqual(reader.pageCount, 4)
+        let lastPage = try reader.page(number: 4)
+        XCTAssertTrue(lastPage.curves.isEmpty)
+        guard case .planned(let plan) = NotabilityPagePlanner.plan(lastPage, note: reader.note) else { return XCTFail("the last page is left out") }
+        XCTAssertEqual(plan.background, .pdfPage(ImportedSourceFile(path: .fixture("PDFs/ABC.pdf")), pageNumber: 1))
+    }
+
+    /// A damaged note's shape far below every page, or imported page of an impossible number, left the note without pages
+    /// or gave it billions.
+    func testAShapeOrImportedPageFarBeyondTheNoteIsNotCounted() throws {
+        let note = try reader(Self.completeNote()).note
+        func pageCount(shapeBottom: Double, importedPageNumber: Int) -> Int? {
+            let shape = NotabilityShape(kind: .line, drawnBeforeCurveIndex: 0, start: .zero, end: CGPoint(x: 0, y: shapeBottom),
+                                        quadraticControlPoint: nil, width: 1, color: NotebookImportColor(red: 0, green: 0, blue: 0, alpha: 1),
+                                        dashPattern: nil)
+            let importedPage = NotabilityImportedPDFPage(documentPageNumber: importedPageNumber, pdfFile: .fixture("PDFs/ABC.pdf"), pdfPageNumber: 1,
+                                                         isBookmarked: false)
+            let changedNote = NotabilityNote(name: note.name, sessionFormatVersion: note.sessionFormatVersion,
+                                             applicationVersion: note.applicationVersion, paper: note.paper, reflowState: note.reflowState,
+                                             pageGeometry: note.pageGeometry, shapes: [shape], pictures: [], typedText: note.typedText,
+                                             importedPDFPages: [importedPage], recordings: [], playbackEvents: [])
+            return NotabilityPagePlacement(geometry: note.pageGeometry).pageCount(inkBottomY: 900, note: changedNote)
+        }
+        XCTAssertEqual(pageCount(shapeBottom: 10, importedPageNumber: 1), 2)
+        XCTAssertEqual(pageCount(shapeBottom: 2.5 * pageHeight, importedPageNumber: 1), 3, "A shape below the ink is on a page too.")
+        XCTAssertEqual(pageCount(shapeBottom: 1e30, importedPageNumber: 1), 2)
+        XCTAssertEqual(pageCount(shapeBottom: 1e12, importedPageNumber: .max), 2)
+    }
+
     func testFileBytesAreReadFromTheNoteFolder() throws {
         let reader = try reader(Self.completeNote())
         XCTAssertEqual(Array(try reader.contents(ofFileAt: .fixture("Images/Image 1.png"))), [0x89, 0x50, 0x4E, 0x47])
@@ -246,6 +280,18 @@ final class NotabilityNoteReaderTests: XCTestCase {
         XCTAssertEqual(reader.issues, [.pictureSkipped(mediaIndex: 0, .valueNotReadable(key: "FigureCropRectKey")),
                                        .mediaClassUnknown(className: "VideoMediaObject"),
                                        .pictureSkipped(mediaIndex: 2, .valueNotReadable(key: "unscaledContentSize"))])
+    }
+
+    /// The writer refuses a picture it cannot place, which would lose the whole note for one picture.
+    func testAPictureWithoutASizeOrAUsableAngleIsSkippedAndTheOthersKept() throws {
+        var builder = NotabilityNoteBuilder()
+        builder.pictures = [SyntheticNotabilityPicture(cropRectangle: "{{0, 0}, {400, 0}}"), SyntheticNotabilityPicture(size: "{200, 0}"),
+                            SyntheticNotabilityPicture(rotationRadians: .infinity), SyntheticNotabilityPicture(relativePath: "Images/Last.jpg")]
+        let reader = try reader(builder)
+        XCTAssertEqual(reader.note.pictures.map(\.file.text), ["Images/Last.jpg"])
+        XCTAssertEqual(reader.issues, [.pictureSkipped(mediaIndex: 0, .valueNotReadable(key: "FigureCropRectKey")),
+                                       .pictureSkipped(mediaIndex: 1, .valueNotReadable(key: "unscaledContentSize")),
+                                       .pictureSkipped(mediaIndex: 2, .valueNotReadable(key: "rotationDegrees"))])
     }
 
     func testAShapeThatCannotBeReadIsSkippedAndAnUnreadableListCostsOnlyTheShapes() throws {

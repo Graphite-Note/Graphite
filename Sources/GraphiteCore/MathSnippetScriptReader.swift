@@ -55,6 +55,7 @@ struct MathSnippetScriptReader {
     private(set) var position = 0
     private(set) var unreadableOffsets: [Int] = []
     private var depth = 0
+    private var templateDepth = 0
 
     init(source: String) {
         units = Array(source.utf16)
@@ -379,7 +380,8 @@ struct MathSnippetScriptReader {
         while let unit = current, unit != Self.lineFeed {
             position += 1
             switch unit {
-            case UInt16(UInt8(ascii: "\\")): position += 1
+            // The text may end at the backslash.
+            case UInt16(UInt8(ascii: "\\")): position = min(position + 1, units.count)
             case UInt16(UInt8(ascii: "[")): isInClass = true
             case UInt16(UInt8(ascii: "]")): isInClass = false
             case UInt16(UInt8(ascii: "/")) where !isInClass: return true
@@ -447,23 +449,42 @@ struct MathSnippetScriptReader {
         }
     }
 
-    // MARK: Loops
+    // MARK: Loops and functions
 
-    /// The conditions of the `while` and `for (…; …; …)` loops from the position on, an empty
-    /// range for a loop without one. Loops written in a template's `${…}` are not found.
-    mutating func loopConditions() -> [Range<Int>] {
-        var conditions: [Range<Int>] = []
+    /// Where a program can be asked whether its time is up.
+    struct CheckPlaces {
+        /// The conditions of the `while` and `for (…; …; …)` loops, an empty range for a loop without one.
+        var loopConditions: [Range<Int>] = []
+        /// Where the statements of a `function` or of an arrow function begin, after their `{`.
+        var functionStatements: [Int] = []
+        /// Where the expression an arrow function answers with begins.
+        var arrowExpressions: [Int] = []
+    }
+
+    /// The loops and functions from the position on. Those written in a template's `${…}` are not found.
+    mutating func checkPlaces() -> CheckPlaces {
+        var places = CheckPlaces()
         var previous: UInt16?
         while true {
             skipTrivia()
-            guard let unit = current else { return conditions }
+            guard let unit = current else { return places }
             let start = position
+            if isAt("=>") {
+                position += 2
+                skipTrivia()
+                if isAt("{") { places.functionStatements.append(position + 1) } else if current != nil { places.arrowExpressions.append(position) }
+                previous = UInt16(UInt8(ascii: ">"))
+                continue
+            }
             if Self.isIdentifierUnit(unit) {
                 let word = readIdentifier()
                 if (word == "while" || word == "for") && previous != UInt16(UInt8(ascii: ".")) {
                     skipTrivia()
                     var condition = self
-                    if isAt("("), let range = word == "while" ? condition.wholeCondition() : condition.middleCondition() { conditions.append(range) }
+                    if isAt("("), let range = word == "while" ? condition.wholeCondition() : condition.middleCondition() { places.loopConditions.append(range) }
+                } else if word == "function", previous != UInt16(UInt8(ascii: ".")) {
+                    var function = self
+                    if let statements = function.functionStatements() { places.functionStatements.append(statements) }
                 }
             } else if isAt("(") || isAt("[") || isAt("{") {
                 // Loops inside brackets are found on the way through them.
@@ -473,6 +494,16 @@ struct MathSnippetScriptReader {
             }
             previous = position > start ? units[position - 1] : nil
         }
+    }
+
+    /// Where the statements begin of a function whose name or parameters are at the position.
+    private mutating func functionStatements() -> Int? {
+        skipTrivia()
+        if isAt("*") { position += 1; skipTrivia() }
+        _ = readIdentifier()
+        skipTrivia()
+        guard isAt("("), skipBalanced(), skipToOpeningBrace() else { return nil }
+        return position + 1
     }
 
     /// The text between the parentheses at the position.
@@ -502,6 +533,10 @@ struct MathSnippetScriptReader {
     }
 
     private mutating func skipTemplate() -> Bool {
+        // A template in the `${…}` of another one is the only code that is skipped by recursion.
+        guard templateDepth < Self.maximumDepth else { return false }
+        templateDepth += 1
+        defer { templateDepth -= 1 }
         position += 1
         while let unit = current {
             if isAt("${") {
@@ -511,7 +546,7 @@ struct MathSnippetScriptReader {
             }
             position += 1
             if unit == UInt16(UInt8(ascii: "`")) { return true }
-            if unit == UInt16(UInt8(ascii: "\\")) { position += 1 }
+            if unit == UInt16(UInt8(ascii: "\\")) { position = min(position + 1, units.count) }
         }
         return false
     }

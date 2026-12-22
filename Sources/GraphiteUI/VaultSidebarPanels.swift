@@ -342,9 +342,9 @@ private struct BookmarkRows: View {
     /// search itself, as Obsidian's Bookmarks do.
     private func nameField(for bookmark: Bookmark) -> some View {
         InPlaceNameField(initialText: bookmark.title ?? "", prompt: bookmark.displayTitle, rename: { title in
-            overview.renamedBookmark = nil
+            if overview.renamedBookmark == bookmark { overview.renamedBookmark = nil }
             Task { await workspace.renameBookmark(bookmark, to: title) }
-        }, cancel: { overview.renamedBookmark = nil })
+        }, cancel: { if overview.renamedBookmark == bookmark { overview.renamedBookmark = nil } })
         .help("Leave the name empty to show the note, folder, or search itself.")
     }
 

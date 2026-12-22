@@ -3,7 +3,8 @@
  * ------------------------------------
  * Layer: Tests
  * Description: A library tile on the Mac answers the mouse as the Finder's icons do: a click highlights it without opening
- *              it, a double-click opens it, and VoiceOver's press opens it too.
+ *              it, a double-click opens it, and VoiceOver's press opens it too. ⌘A and Escape are the grid's while it has
+ *              the keyboard, and a text field's while one is typed in.
  *
  * Authors: Bahey Shalash
  * Version: 0.1
@@ -14,6 +15,7 @@ import AppKit
 import SwiftUI
 import XCTest
 import GraphiteCore
+import GraphiteApple
 @testable import GraphiteUI
 import GraphiteTestSupport
 
@@ -45,7 +47,7 @@ final class LibraryTileClickMacTests: XCTestCase {
                                dropActions: LibraryDropActions(receive: { _, _ in false }), findPictures: { _ in [] })
         let size = CGSize(width: 200, height: 260)
         let hosting = NSHostingView(rootView: AnyView(tile.frame(width: size.width, height: size.height)))
-        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = SilentKeyWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = hosting
         window.showInvisibly()
@@ -77,6 +79,108 @@ final class LibraryTileClickMacTests: XCTestCase {
         try click(hosting, clickCount: 2)
         try await waitUntil("the double-click opens the file") { asked.opens == 1 }
         XCTAssertEqual(asked.opens, 1)
+    }
+
+    /// The grid's keyboard and the choosing row beside a text field, as the library sits beside the sidebar's search.
+    fileprivate struct ChoosingBesideAField: View {
+        @MainActor @Observable final class Choice {
+            var selection = LibrarySelection()
+            var typedText = "Lecture"
+        }
+
+        @Bindable var choice: Choice
+        let inputs: LibraryGridKeyboardInputs
+
+        var body: some View {
+            VStack {
+                TextField("Search", text: $choice.typedText)
+                if choice.selection.isSelecting {
+                    LibrarySelectionHeader(content: LibrarySelectionBarContent(chosenCount: choice.selection.chosenCount, hasChosenAll: false,
+                                                                               shareLocations: nil),
+                                           actions: LibrarySelectionBarActions(
+                                               toggleSelectAll: { choice.selection.selectAll(of: inputs.library.items.map(\.path)) },
+                                               duplicate: {}, move: {}, delete: {}, done: { choice.selection.end() }),
+                                           usesMenu: false)
+                }
+                Color.clear.modifier(LibraryGridKeyboard(selection: $choice.selection, inputs: inputs))
+            }
+        }
+    }
+
+    private func showChoosing(_ choice: ChoosingBesideAField.Choice) async throws -> NSWindow {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Lecture.md": "Text.", "Summary.md": "Text."])
+        let library = LibraryModel()
+        let loader = LibraryPreviewLoader(root: vault) { _, _ in nil }
+        await library.reload(source: LibraryModel.Source(vaultIdentifier: UUID(), store: VaultStore(root: vault),
+                                                         finderAttributes: FinderFolderAttributes(root: vault)) { path, longerSidePixels in
+            await loader.preview(of: path, longerSidePixels: longerSidePixels)
+        }, sortOrder: .alphabetical)
+        let entries = LibraryEntryPresentation(displayName: { path in path.stem }, isBookmarked: { _ in false },
+                                               menu: { entry in VaultEntryMenu(entry: entry, workspace: workspace, requestCreation: { _, _ in }) },
+                                               accessibilityActions: { _ in [] }, fileLocation: { _ in nil })
+        let inputs = LibraryGridKeyboardInputs(library: library, entries: entries,
+                                               actions: workspace.libraryActions(openFile: { _ in }, requestCreation: { _, _ in }),
+                                               naming: LibraryTileNaming(), tileWidth: 120, gridPadding: 10, columnSpacing: 10, clickCount: 0, open: { _ in })
+        let window = SilentKeyWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: ChoosingBesideAField(choice: choice, inputs: inputs))
+        window.showInvisibly()
+        windows.append(window)
+        window.contentView?.layoutSubtreeIfNeeded()
+        return window
+    }
+
+    private func textField(in view: NSView) -> NSTextField? {
+        if let field = view as? NSTextField, field.isEditable { return field }
+        return view.subviews.lazy.compactMap { subview in self.textField(in: subview) }.first
+    }
+
+    /// A key as the application hands it on: to the window's key equivalents first, then as a key press.
+    private func press(_ characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags = [], in window: NSWindow) throws {
+        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
+                                                   windowNumber: window.windowNumber, context: nil, characters: characters,
+                                                   charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode))
+        if !window.performKeyEquivalent(with: event) { window.sendEvent(event) }
+    }
+
+    /// Whether the grid has the window's keyboard: SwiftUI gives it to a view of its own inside the hosting view.
+    private func hasGridKeyboard(_ window: NSWindow) -> Bool {
+        guard let responder = window.firstResponder as? NSView, let content = window.contentView else { return false }
+        return !(responder is NSText) && !(responder is NSTextField) && responder.isDescendant(of: content)
+    }
+
+    /// Select All as the Edit menu sends it: to the first responder in the chain that answers it.
+    private func selectAllFromTheEditMenu(in window: NSWindow) throws {
+        let action = #selector(NSResponder.selectAll(_:))
+        var responder = window.firstResponder
+        while let current = responder, !current.responds(to: action) { responder = current.nextResponder }
+        try XCTUnwrap(responder, "Nothing answers Select All.").perform(action, with: nil)
+    }
+
+    /// ⌘A and Escape in a field, as the sidebar's search or a palette, chose every tile and ended the choosing.
+    func testAFieldKeepsSelectAllAndEscapeWhileTilesAreChosen() async throws {
+        let choice = ChoosingBesideAField.Choice()
+        choice.selection.begin()
+        choice.selection.apply(.toggle, to: try VaultPath("Lecture.md"), among: [])
+        let window = try await showChoosing(choice)
+        let field = try XCTUnwrap(textField(in: XCTUnwrap(window.contentView)))
+        try await waitUntil("the grid takes the keyboard") { hasGridKeyboard(window) }
+        XCTAssertTrue(window.makeFirstResponder(field))
+        try press("a", keyCode: 0, modifiers: .command, in: window)
+        XCTAssertEqual(choice.selection.chosenCount, 1, "⌘A is the field's.")
+        try press("\u{1B}", keyCode: 53, in: window)
+        XCTAssertTrue(choice.selection.isSelecting, "Escape is the field's.")
+    }
+
+    /// Edit › Select All did nothing in the library until Select had been chosen from a menu.
+    func testSelectAllChoosesEveryTileWhileTheGridHasTheKeyboard() async throws {
+        let choice = ChoosingBesideAField.Choice()
+        let window = try await showChoosing(choice)
+        try await waitUntil("the grid takes the keyboard") { hasGridKeyboard(window) }
+        try selectAllFromTheEditMenu(in: window)
+        try await waitUntil("both tiles are highlighted") { choice.selection.chosenCount == 2 }
+        try press("\u{1B}", keyCode: 53, in: window)
+        try await waitUntil("Escape clears the highlight") { choice.selection.chosenCount == 0 }
     }
 }
 #endif

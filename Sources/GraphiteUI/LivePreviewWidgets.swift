@@ -202,7 +202,8 @@ struct LivePreviewWidgetView: View {
     }
 
     private var tablePlace: RenderedBlockPlace? {
-        noteReading.map { reading in RenderedBlockPlace(reading: reading, lineOffsets: RenderedBlockPlace.lineOffsets(of: block.markdown)) }
+        noteReading.map { reading in RenderedBlockPlace(reading: reading,
+                                                             lineOffsets: RenderedBlockPlace.lineOffsets(of: block.markdown, drawnAs: block.drawnMarkdown)) }
     }
 
     private var readingRange: NSRange? {
@@ -356,7 +357,7 @@ struct LivePreviewWidgetView: View {
                 // A tap edits the cell under it, in place; "Edit Source" in the menu shows the
                 // Markdown, and the menu also adds, moves and removes rows and columns.
                 let _ = tableEditor.update(source: block.sourceLines, textSize: environment.textSize, sourceEditing: sourceEditing)
-                RenderedMarkdownBlock(markdown: block.markdown, environment: environment, sourceTokens: readingSnapshot?.tokens, place: tablePlace)
+                RenderedMarkdownBlock(markdown: block.drawnMarkdown, environment: environment, sourceTokens: readingSnapshot?.tokens, place: tablePlace)
                     .environment(\.livePreviewTableEditor, tableEditor)
                     .onAppear {
                         let editor = tableEditor
@@ -368,13 +369,13 @@ struct LivePreviewWidgetView: View {
                         }
                     }
             } else {
-                RenderedMarkdownBlock(markdown: block.markdown, environment: environment, sourceTokens: readingSnapshot?.tokens, place: tablePlace)
+                RenderedMarkdownBlock(markdown: block.drawnMarkdown, environment: environment, sourceTokens: readingSnapshot?.tokens, place: tablePlace)
                     .contentShape(Rectangle())
                     .onTapGesture(perform: revealSource)
             }
         case .mathBlock:
             // Centered, as Obsidian shows display math.
-            RenderedMarkdownBlock(markdown: block.markdown, environment: environment, sourceTokens: readingSnapshot?.tokens)
+            RenderedMarkdownBlock(markdown: block.drawnMarkdown, environment: environment, sourceTokens: readingSnapshot?.tokens)
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: revealSource)
@@ -730,14 +731,14 @@ struct LivePreviewEmbedView: View {
                     if let openPDF = environment.openPDF {
                         openPDF(path, pageIndex)
                     } else {
-                        environment.follow(path.rawValue + "#page=\(pageIndex + 1)", true)
+                        environment.follow(WikiLinkResolver.markdownTarget(for: path, fragment: "page=\(pageIndex + 1)"), false)
                     }
-                }, follow: { target in environment.follow(target, true) })
+                }, follow: { target in environment.follow(target, false) })
                     .environment(\.embeddedFileChanges, environment.embeddedFileChanges)
             case .note(let path, let heading, let blocks):
                 // Drawn like reading view's embedded notes: a link to the note, then its content.
                 VStack(alignment: .leading, spacing: 10) {
-                    Button { environment.follow(path.rawValue + (heading.map { "#" + $0 } ?? ""), true) } label: {
+                    Button { environment.follow(WikiLinkResolver.markdownTarget(for: path, fragment: heading), false) } label: {
                         Label(path.stem + (heading.map { " > " + $0 } ?? ""), systemImage: "doc.text").font(.subheadline.weight(.semibold))
                     }
                     .buttonStyle(.borderless)

@@ -90,7 +90,15 @@ final class PostgreSQLMirrorController {
         scheduledCopy = nil
         runningCopy = nil
         pendingCopy = nil
+        // The wait after a failure ends with its retry, or the next copy would be dropped with nothing left to try it again.
+        automaticCopiesResumeAt = nil
         if status == .copying { status = .idle }
+    }
+
+    /// Stops copying and forgets how the last copy went, which says nothing of the vault opened next.
+    func leaveVault() {
+        stop()
+        status = .idle
     }
 
     /// Says why the vault cannot be copied, in the place a failed copy is shown, and copies nothing.

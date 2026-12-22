@@ -6,8 +6,8 @@
  *              and map.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.14
- * Date: 21/12/2026
+ * Version: 0.15
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -15,17 +15,8 @@ import GraphiteCore
 
 /// Obsidian's right sidebar: outline, backlinks, outgoing links, tags.
 struct NoteLinksInspector: View {
-    /// The device setting that keeps the panel shown, which commands set to open one.
-    static let panelSettingKey = "GraphiteInspectorPanel"
-
-    /// Makes `panel` the one the sidebar shows when it opens.
-    static func choose(_ panel: InspectorPanel, deviceDefaults: UserDefaults) {
-        deviceDefaults.set(panel.rawValue, forKey: panelSettingKey)
-    }
-
     let session: MarkdownSession
     @Bindable var workspace: WorkspaceModel
-    @AppStorage(NoteLinksInspector.panelSettingKey) private var selectedPanel: InspectorPanel = .outline
     @State private var outgoing: [OutgoingLink] = []
     @State private var linkedMentions: [MentionGroup] = []
     /// How many notes link here, those past the limit of `linkedMentions` included.
@@ -33,7 +24,6 @@ struct NoteLinksInspector: View {
     @State private var unlinkedMentions: [MentionGroup] = []
     /// Whether there are more notes that mention this one than are listed.
     @State private var unlinkedMentionsAreCut = false
-    @AppStorage("GraphiteShowsUnlinkedMentions") private var showsUnlinkedMentions = false
     /// The notes whose linked and unlinked mentions the lists hold: until they are found the panel does not say there are
     /// none, which it did for a quarter of a second at every note.
     @State private var linkedMentionsReadPath: VaultPath?
@@ -98,7 +88,8 @@ struct NoteLinksInspector: View {
     /// The note's parts, read where this is called.
     nonisolated static func parts(of text: String) throws -> NoteParts {
         let semantics = try MarkdownSemantics.parse(text)
-        return NoteParts(outgoing: outgoingLinks(in: semantics.links), tags: semantics.tags,
+        let properties = semantics.frontmatter.flatMap(BaseFrontmatter.entries(fromYAML:)) ?? []
+        return NoteParts(outgoing: outgoingLinks(in: semantics.links, properties: properties), tags: semantics.tags,
                          footnotes: Footnotes.listed(in: text), outline: outlineHeadings(in: semantics.body))
     }
 
@@ -118,6 +109,10 @@ struct NoteLinksInspector: View {
         }
     }
 
+    /// The window's own panel, which commands set to open one.
+    private var selectedPanel: InspectorPanel { workspace.sidePanels.inspectorPanel }
+    private var showsUnlinkedMentions: Bool { workspace.sidePanels.showsUnlinkedMentions }
+
     private var availablePanels: [InspectorPanel] { InspectorPanel.allCases.filter { panel in workspace.preferences.isEnabled(panel.plugin) } }
 
     /// The iPhone's sheet: half height, labelled tabs, snippets drawn as text, and a jump that closes the sheet first.
@@ -136,17 +131,17 @@ struct NoteLinksInspector: View {
                 ContentUnavailableView("No Panels", systemImage: "sidebar.right",
                                        description: Text("Turn on Outline, Backlinks, Outgoing Links, or Tags View in \(SettingsDevice.corePluginsPath)."))
             } else if isPhone {
-                NoteLinksInspectorPhoneTabs(panels: availablePanels, selection: $selectedPanel) { dismiss() }
+                NoteLinksInspectorPhoneTabs(panels: availablePanels, selection: Bindable(workspace.sidePanels).inspectorPanel) { dismiss() }
                 panelBody
             } else if DocumentToolbarLayout.Toolbar.current == .mac {
                 // The sidebar's row of icons: seven segments ran past the inspector's edge (2026-12-12).
                 SidebarNavigatorBar(tabs: availablePanels.map { panel in
                     FileListPhoneTab(choice: panel, title: panel.tabTitle, systemImage: panel.plugin.systemImage)
-                }, selection: $selectedPanel, accessibilityName: "Inspector")
+                }, selection: Bindable(workspace.sidePanels).inspectorPanel, accessibilityName: "Inspector")
                 panelBody
             } else {
                 HStack(spacing: 10) {
-                    Picker("Panel", selection: $selectedPanel) {
+                    Picker("Panel", selection: Bindable(workspace.sidePanels).inspectorPanel) {
                         ForEach(availablePanels) { panel in
                             Image(systemName: panel.plugin.systemImage).help(panel.tabTitle).tag(panel).accessibilityLabel(panel.tabTitle)
                         }
@@ -201,7 +196,7 @@ struct NoteLinksInspector: View {
     }
 
     private func selectAvailablePanel() {
-        if !availablePanels.contains(selectedPanel), let firstPanel = availablePanels.first { selectedPanel = firstPanel }
+        if !availablePanels.contains(selectedPanel), let firstPanel = availablePanels.first { workspace.sidePanels.inspectorPanel = firstPanel }
     }
 
     /// The mentions found are shown only while the note they were found for is: another
@@ -322,7 +317,7 @@ struct NoteLinksInspector: View {
                 }
             }
             Section {
-                DisclosureGroup(isExpanded: $showsUnlinkedMentions) {
+                DisclosureGroup(isExpanded: Bindable(workspace.sidePanels).showsUnlinkedMentions) {
                     mentionsStandIn(MentionsStandIn(isEmpty: unlinkedMentions.isEmpty, readPath: unlinkedMentionsReadPath, shownPath: session.path),
                                     none: "No other notes name this one without linking it")
                     ForEach(unlinkedMentions) { group in mentionGroup(group, linksMentions: true) }

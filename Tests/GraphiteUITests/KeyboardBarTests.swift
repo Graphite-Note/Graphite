@@ -225,6 +225,22 @@ final class KeyboardBarTests: XCTestCase {
         XCTAssertNotEqual(session.viewMode, .reading, "The inserted template is shown where it can be edited.")
     }
 
+    func testATemplateWhosePropertiesCannotBeAddedSaysSo() async throws {
+        let unreadableNote = "---\n- a list\n---\nText\n"
+        let (workspace, _) = try await testBed.openedWorkspace(files: [
+            ".obsidian/templates.json": #"{"folder": "Templates"}"#,
+            "Templates/Lecture.md": "---\ncourse: Signals\n---\n## Summary\n",
+            "Welcome.md": unreadableNote,
+        ])
+        await workspace.open(try VaultPath("Welcome.md"))
+        let session = try XCTUnwrap(workspace.markdownSession)
+        session.viewMode = .livePreview
+        session.selection = NSRange(location: (unreadableNote as NSString).length, length: 0)
+        await workspace.insertTemplate(try VaultPath("Templates/Lecture.md"), into: session)
+        XCTAssertEqual(session.text, unreadableNote + "## Summary\n")
+        XCTAssertEqual(workspace.errorMessage, TemplateInsertionProblem.notePropertiesUnreadable(leftOut: ["course"]).errorDescription)
+    }
+
     // MARK: Helpers
 
     private func state(_ line: String, cursorAfter prefix: String) -> KeyboardBarSelectionState {

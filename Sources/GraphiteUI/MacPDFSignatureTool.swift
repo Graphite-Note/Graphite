@@ -122,7 +122,9 @@ final class MacPDFSignatureTool: NSObject {
         let frame: CGRect = if let corner = drag.corner {
             PDFSignatureInk.resized(selection.frame, draggingCorner: corner, to: point)
         } else {
-            selection.frame.offsetBy(dx: point.x - drag.start.x, dy: point.y - drag.start.y)
+            // With its middle kept on the page: past the edge it would be neither drawn nor there to click.
+            Self.moved(selection.frame, by: CGVector(dx: point.x - drag.start.x, dy: point.y - drag.start.y),
+                       keepingMiddleOnPageOf: coordinates(of: selection.page)?.overlaySize)
         }
         self.drag = (drag.corner, drag.start, frame)
         surface?.needsDisplay = true
@@ -209,6 +211,15 @@ final class MacPDFSignatureTool: NSObject {
 
     private func coordinates(of page: PDFPage) -> PageCoordinates? {
         try? PDFPointerInk.coordinates(of: page.bounds(for: .cropBox)) // A page with no size has no point.
+    }
+
+    /// A frame moved in the page's drawing space, whose origin is the page's corner; a page with no size sets no limit. A
+    /// frame whose middle is past the edge already does not jump back; it only goes no further.
+    private static func moved(_ frame: CGRect, by delta: CGVector, keepingMiddleOnPageOf pageSize: CGSize?) -> CGRect {
+        let moved = frame.offsetBy(dx: delta.dx, dy: delta.dy)
+        guard let pageSize else { return moved }
+        let middle = CGRect(x: frame.midX, y: frame.midY, width: 0, height: 0)
+        return PDFSession.keepingCenter(of: moved, inside: CGRect(origin: .zero, size: pageSize).union(middle))
     }
 
     private func drawingPoint(_ viewPoint: CGPoint, on page: PDFPage) -> CGPoint? {

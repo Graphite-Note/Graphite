@@ -27,6 +27,8 @@ struct MathOutlines {
   }
 
   private(set) var parts: [Part] = []
+  /// How many of the first parts are backgrounds, which lie under everything else.
+  private var backgroundCount = 0
 
   /// The outlines of `displayNode` drawn in a view of `size`, colored by the formula's own
   /// colors when `usesFormulaColors` is true and all in the foreground otherwise.
@@ -83,6 +85,14 @@ struct MathOutlines {
     case let stroke as Math.DisplayStroke:
       let strokeTransform = CGAffineTransform(translationX: stroke.position.x, y: stroke.position.y).concatenating(transform)
       path(for: color).addPath(stroke.outline, transform: strokeTransform)
+    case let background as Math.DisplayBackground:
+      // Without the formula's colors its text would vanish in a background of the same color.
+      guard usesFormulaColors, let backgroundColor = background.localBackgroundColor else { return }
+      let backgroundTransform = CGAffineTransform(translationX: background.position.x, y: background.position.y).concatenating(transform)
+      let rectangle = CGMutablePath()
+      rectangle.addRect(background.rectangle, transform: backgroundTransform)
+      parts.insert(Part(color: backgroundColor, path: rectangle), at: backgroundCount)
+      backgroundCount += 1
     case let largeOperator as Math.DisplayLargeOperator:
       if let upperLimit = largeOperator.upperLimit { add(upperLimit, transform: transform, color: color, usesFormulaColors: usesFormulaColors) }
       if let lowerLimit = largeOperator.lowerLimit { add(lowerLimit, transform: transform, color: color, usesFormulaColors: usesFormulaColors) }
@@ -130,7 +140,7 @@ struct MathOutlines {
   }
 
   private mutating func path(for color: CGColor?) -> CGMutablePath {
-    if let index = parts.firstIndex(where: { part in
+    if let index = parts[backgroundCount...].firstIndex(where: { part in
       switch (part.color, color) {
       case (nil, nil): true
       case let (partColor?, color?): partColor == color

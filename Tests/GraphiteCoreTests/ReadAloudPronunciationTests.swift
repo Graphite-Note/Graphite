@@ -54,6 +54,15 @@ final class ReadAloudPronunciationTests: XCTestCase {
         XCTAssertEqual(try spoken("Use $V_{DD}$ and $V_{th}$ here."), "Use V D D and V threshold here.")
     }
 
+    /// The letter after these numbers is no unit: a decade, 4K, and a symbol with its own subscript (HUNT-822).
+    func testDecadesThousandsAndSubscriptedSymbolsAfterANumberAreNoUnits() throws {
+        func speech(_ text: String) throws -> String { try ReadAloudDocument.markdown(text).passages[0].text }
+        XCTAssertEqual(try speech("In the 1980s and early '90s"), "In the 1980s and early \u{2019}90s")
+        XCTAssertEqual(try speech("A 4K page at 300 K"), "A 4K page at 300 kelvin")
+        XCTAssertEqual(try speech("It swings to 0.5 V_DD"), "It swings to 0.5 V D D")
+        XCTAssertEqual(try speech("After 20s, 1500 s or 1250 ms"), "After 20 seconds, 1500 seconds or 1250 milliseconds")
+    }
+
     /// Plain respelling is the default; IPA is handed over only when turned on for a voice
     /// verified to honor it (none yet: an Enhanced voice mangled it).
     func testRespellingIsTheDefaultAndIPAIsOptIn() throws {

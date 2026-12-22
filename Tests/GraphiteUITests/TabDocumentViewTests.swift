@@ -34,6 +34,39 @@ final class TabDocumentViewTests: XCTestCase {
         XCTAssertEqual(toolbarItems(of: window), itemsShowingSecond, "The toolbar's items were made again for the other note.")
     }
 
+    /// Nothing of the layout changes when the document in front is asked for again, so the library home over it stayed and
+    /// the choice seemed to do nothing.
+    func testTheLibraryStepsBackWhenTheDocumentUnderItIsChosen() async throws {
+        let bed = try await TabTestBed.make(notes: ["First"], for: self)
+        let workspace = bed.workspace
+        workspace.preferences.library.presentation = .library
+        let library = LibraryModel()
+        let window = TabTestBed.window(width: 1_100, showing: NavigationStack {
+            WorkspacePanes(workspace: workspace, showsLinksInspector: .constant(false), create: { _ in }, showQuickSwitcher: {})
+        }.environment(library))
+        windows.append(window)
+        let first = try VaultPath("First.md")
+        let choices: [(name: String, choose: @MainActor () async -> Void)] = [
+            ("its tab in a list of tabs", { workspace.chooseTab(bed.tabs[0]) }),
+            ("Go to Tab", { workspace.activateTab(atPosition: 0) }),
+            ("the quick switcher", { await workspace.open(first) }),
+        ]
+        for choice in choices {
+            if !library.isShownAsHome { await library.showHome() }
+            try await waitUntil("the library covers the note") { TabTestBed.shownNoteTitles(in: window).isEmpty }
+            await choice.choose()
+            try await waitUntil("the note shows after \(choice.name)") { TabTestBed.shownNoteTitles(in: window) == ["First"] }
+            XCTAssertFalse(library.isShownAsHome, choice.name)
+        }
+        workspace.showGraph()
+        try await waitUntil("the graph's tab is in front") { TabTestBed.shownNoteTitles(in: window).isEmpty }
+        await library.showHome()
+        TabTestBed.layOut(window)
+        XCTAssertTrue(library.isShownAsHome)
+        workspace.showGraph()
+        try await waitUntil("the library steps back from the graph already open") { !library.isShownAsHome }
+    }
+
     private func toolbarItems(of window: NSWindow) -> [ObjectIdentifier] {
         TabTestBed.layOut(window)
         return (window.toolbar?.items ?? []).filter { item in item.view != nil || item.menuFormRepresentation != nil || !item.label.isEmpty }

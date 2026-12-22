@@ -23,6 +23,10 @@ final class KeyCombinationTests: XCTestCase {
         XCTAssertEqual(ShortcutKey(obsidianName: "F5"), .function(5))
         XCTAssertEqual(ShortcutKey(obsidianName: "F"), .character("F"))
         XCTAssertEqual(ShortcutKey(obsidianName: "/"), .character("/"))
+        // The capital of ß is two letters, which name no key: a recorded ⌘ß was never found again.
+        XCTAssertEqual(ShortcutKey(typedCharacter: "ß")?.obsidianName, "ß")
+        XCTAssertEqual(ShortcutKey(typedCharacter: "ß"), ShortcutKey(obsidianName: "ß"))
+        XCTAssertEqual(ShortcutKey(typedCharacter: "ü"), .character("Ü"))
         XCTAssertEqual(ShortcutKey(obsidianName: "NumpadEnter"), .unknown("NumpadEnter"))
         XCTAssertEqual(ShortcutKey(obsidianName: "NumpadEnter").obsidianName, "NumpadEnter")
     }

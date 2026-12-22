@@ -142,7 +142,7 @@ struct PDFChangeTemplateSheet: View {
             }
         }
         #if os(macOS)
-        .frame(minWidth: 620, minHeight: 560)
+        .sheetMinimumSize(width: 620, height: 560)
         #else
         .presentationSizing(.page)
         #endif

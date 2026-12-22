@@ -103,9 +103,9 @@ struct TemplateLibraryEditSheet: View {
             InPlaceNameField(initialText: template.name, problem: { typed in
                 FileNameRules.problem(with: typed.trimmingCharacters(in: .whitespacesAndNewlines), isNote: false)
             }, rename: { typed in
-                renamingPath = nil
+                if renamingPath == template.path { renamingPath = nil }
                 model.rename(template, to: typed.trimmingCharacters(in: .whitespacesAndNewlines))
-            }, cancel: { renamingPath = nil })
+            }, cancel: { if renamingPath == template.path { renamingPath = nil } })
         } else {
             Text(template.name).lineLimit(2)
         }

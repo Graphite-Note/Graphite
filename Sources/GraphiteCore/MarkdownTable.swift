@@ -53,6 +53,25 @@ public struct MarkdownTable: Equatable, Sendable {
     public static func parse(_ source: String) -> MarkdownTable? {
         MarkdownTableLayout(source: source)?.table
     }
+
+    /// Whether both tables have the same cells at the same places, wherever these are in their source.
+    public func hasSameCells(as other: MarkdownTable) -> Bool {
+        rows == other.rows || rows.map { row in row.map(\.source) } == other.rows.map { row in row.map(\.source) }
+    }
+
+    /// Where this table's row `row` is in `later`, the table after a change: at its place if the cells there are the same,
+    /// otherwise at the nearest row with the same cells. Nil when no row has them. The cell in `changingColumn`, one being
+    /// typed in, may differ.
+    public func index(ofRow row: Int, in later: MarkdownTable, changingColumn: Int? = nil) -> Int? {
+        guard rows.indices.contains(row) else { return nil }
+        func isSame(_ laterRow: Int) -> Bool {
+            let cells = rows[row], laterCells = later.rows[laterRow]
+            return cells.count == laterCells.count && cells.indices.allSatisfy { column in
+                column == changingColumn || cells[column].source == laterCells[column].source
+            }
+        }
+        return later.rows.indices.filter(isSame).min { leftRow, rightRow in abs(leftRow - row) < abs(rightRow - row) }
+    }
 }
 
 /// Edits of a table's source. Each takes the table's current source and returns the whole
@@ -104,23 +123,19 @@ public enum MarkdownTableEditing {
     /// Inserts an empty body row so that it becomes body row `bodyRowIndex` (0 = first body row;
     /// `bodyRowCount` appends). Header cannot be inserted before.
     ///
-    /// The row has as many empty cells as the header, written `|  |` when the header has outer
-    /// pipes and ` | ` between cells when it has none, with the header's indentation and the
-    /// table's line ending. Appended to a table whose last line has no line break, the break
+    /// The row has as many empty cells as the header, written `|  |` in a table without outer pipes
+    /// too, as a line whose only text is one pipe is no row and ends the table; there a space goes before its first
+    /// pipe, since Obsidian ends a table without outer pipes at a line that starts with one. It has the header's
+    /// indentation and the table's line ending. Appended to a table whose last line has no line break, the break
     /// goes before the new row, so the source still ends without one.
     public static func insertingRow(atBodyIndex bodyRowIndex: Int, in source: String) -> String? {
         guard let layout = MarkdownTableLayout(source: source), bodyRowIndex >= 0, bodyRowIndex <= layout.bodyRowCount else { return nil }
         let header = layout.header
-        let hasOuterPipes = header.hasLeadingPipe || header.hasTrailingPipe
-        let rowText: String
-        if hasOuterPipes {
-            rowText = "|" + String(repeating: "  |", count: layout.columnCount)
-        } else {
-            rowText = Array(repeating: "", count: layout.columnCount).joined(separator: " | ")
-        }
+        let rowText = "|" + String(repeating: "  |", count: layout.columnCount)
         // Spaces only: a comment before the header's first pipe is not repeated in new rows.
         let indentation = Array(layout.units[header.contentRange.lowerBound..<header.trimmedRange.lowerBound].prefix(while: MarkdownTableUnit.isSpace))
-        let rowUnits = indentation + Array(rowText.utf16)
+        let needsNoSpaceFirst = header.hasLeadingPipe || !indentation.isEmpty
+        let rowUnits = indentation + Array(((needsNoSpaceFirst ? "" : " ") + rowText).utf16)
         let replacement: MarkdownTableReplacement
         if bodyRowIndex < layout.bodyRowCount {
             let lineStart = layout.lines[bodyRowIndex + 2].contentRange.lowerBound
@@ -354,11 +369,20 @@ public enum MarkdownTableEditing {
     private static func removalReplacement(ofColumn columnIndex: Int, in line: MarkdownTableLineLayout) -> MarkdownTableReplacement? {
         guard columnIndex < line.cells.count else { return nil }
         let cell = line.cells[columnIndex]
+        guard line.cells.count > 1 else {
+            // The row's only cell goes: one empty cell stays, as a lone pipe is no row and ends the table.
+            return MarkdownTableReplacement(range: line.trimmedRange, units: Array("| |".utf16))
+        }
+        if line.cells.count == 2, !line.hasLeadingPipe, !line.hasTrailingPipe {
+            // `a | b` holds the line's only pipe, which stays as an outer one: without a pipe the header
+            // over its dashes would be a heading, and a row plain text.
+            let stayingText = line.cells[1 - columnIndex].textRange
+            return columnIndex == 0
+                ? MarkdownTableReplacement(range: line.trimmedRange.lowerBound..<stayingText.lowerBound, units: Array("| ".utf16))
+                : MarkdownTableReplacement(range: stayingText.upperBound..<cell.segmentRange.upperBound, units: Array(" |".utf16))
+        }
         if cell.isFollowedByPipe {
             if columnIndex == 0, !line.hasLeadingPipe {
-                guard line.cells.count > 1 else {
-                    return MarkdownTableReplacement(range: cell.segmentRange, units: [])
-                }
                 let nextCell = line.cells[1]
                 if nextCell.isEmpty {
                     // The pipe stays and becomes the leading pipe, which keeps the next cell empty.
@@ -367,13 +391,6 @@ public enum MarkdownTableEditing {
                 return MarkdownTableReplacement(range: line.trimmedRange.lowerBound..<nextCell.textRange.lowerBound, units: [])
             }
             return MarkdownTableReplacement(range: cell.segmentRange.lowerBound..<(cell.segmentRange.upperBound + 1), units: [])
-        }
-        guard columnIndex > 0 else {
-            // The line's only cell: what is left is a lone pipe, a row with one empty cell.
-            if line.hasLeadingPipe {
-                return MarkdownTableReplacement(range: cell.segmentRange, units: [])
-            }
-            return MarkdownTableReplacement(range: cell.segmentRange, units: [MarkdownTableUnit.pipe])
         }
         let previousCell = line.cells[columnIndex - 1]
         if previousCell.isEmpty {
@@ -583,7 +600,19 @@ struct MarkdownTableLayout {
         for (_, replacement) in orderedReplacements {
             editedUnits.replaceSubrange(replacement.range, with: replacement.units)
         }
-        return String(decoding: editedUnits, as: UTF16.self)
+        let edited = String(decoding: editedUnits, as: UTF16.self)
+        return header.hasLeadingPipe ? edited : Self.givingRowsTheHeadersLeadingPipe(in: edited)
+    }
+
+    /// Under a header that starts with a pipe, a line that does not is no row of the table in Live Preview: an edit
+    /// that gives the header of a table without outer pipes its first pipe, to keep an empty cell, gives the rows theirs.
+    private static func givingRowsTheHeadersLeadingPipe(in edited: String) -> String {
+        guard let layout = MarkdownTableLayout(source: edited), layout.header.hasLeadingPipe else { return edited }
+        var units = layout.units
+        for line in layout.lines.dropFirst(2).reversed() where !line.hasLeadingPipe {
+            units.insert(contentsOf: [MarkdownTableUnit.pipe, MarkdownTableUnit.space], at: line.trimmedRange.lowerBound)
+        }
+        return String(decoding: units, as: UTF16.self)
     }
 
     /// The edits that make cell `column` of `line` read as each given text, for the columns

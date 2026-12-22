@@ -18,6 +18,7 @@ import UIKit
 import AppKit
 #endif
 @testable import GraphiteApple
+import GraphiteCore
 import GraphiteTestSupport
 
 /// The report of 2026-11-04: "eraser needs to go much much smaller, more granularity". PencilKit's
@@ -306,6 +307,44 @@ final class PixelEraserPassTests: XCTestCase {
         }
     }
 
+    /// A narrow eraser drawn along the middle of a highlighter's line, or tapped in the middle of a dot, leaves most of the
+    /// ink on the canvas but nothing of the stroke's center line. The PDF got no annotation for it, so other readers showed
+    /// nothing, and on a page with no other ink the stroke was gone when the file was opened again.
+    func testInkLeftBesideAnErasedCenterLineIsWrittenIntoThePDF() throws {
+        let pageSize = CGSize(width: 300, height: 200)
+        let coordinates = try PageCoordinates(cropBox: CGRect(origin: .zero, size: pageSize), overlaySize: pageSize)
+        let highlight = line(from: CGPoint(x: 50, y: 100), to: CGPoint(x: 250, y: 100), size: 20, ink: .marker)
+        let dot = line(from: CGPoint(x: 100, y: 100), to: CGPoint(x: 100.1, y: 100), pointCount: 2, size: 12, ink: .pen)
+        for (name, stroke, start, end) in [("highlight", highlight, CGPoint(x: 30, y: 100), CGPoint(x: 270, y: 100)),
+                                           ("dot", dot, CGPoint(x: 99, y: 100), CGPoint(x: 101, y: 100))] {
+            let (touch, _) = erase(PKDrawing(strokes: [stroke]), width: 2, zoom: 1, fromCanvasPoint: start, to: end)
+            let remainingStrokes = try XCTUnwrap(touch.erasedDrawing(), name).strokes
+            XCTAssertFalse(remainingStrokes.isEmpty, name)
+            for remainingStroke in remainingStrokes {
+                XCTAssertTrue(PencilStrokeSampler.visibleSegments(of: remainingStroke).isEmpty, "\(name): the eraser took the center line.")
+            }
+            var tracker = PDFPageInkTracker(group: PDFInkGroups.defaultGroup)
+            let update = tracker.update(for: PKDrawing(strokes: remainingStrokes), pageIndex: 0, coordinates: coordinates)
+            XCTAssertEqual(update.addedStrokes.count, remainingStrokes.count, "\(name): what is left is written.")
+            for addedStroke in update.addedStrokes {
+                XCTAssertFalse(addedStroke.segments.isEmpty, name)
+                XCTAssertNotNil(PDFInkAnnotationFactory.annotation(for: addedStroke, group: update.group, isForWrittenDocument: true, authorName: nil), name)
+            }
+        }
+    }
+
+    /// A stroke the eraser left nothing of still gets no annotation.
+    func testAStrokeErasedEntirelyIsNotWrittenIntoThePDF() throws {
+        let pageSize = CGSize(width: 300, height: 200)
+        let coordinates = try PageCoordinates(cropBox: CGRect(origin: .zero, size: pageSize), overlaySize: pageSize)
+        var stroke = line(from: CGPoint(x: 50, y: 100), to: CGPoint(x: 250, y: 100))
+        #if canImport(UIKit)
+        stroke.mask = UIBezierPath(rect: CGRect(x: 0, y: 0, width: 10, height: 10))
+        #else
+        stroke.mask = NSBezierPath(rect: CGRect(x: 0, y: 0, width: 10, height: 10))
+        #endif
+        XCTAssertNil(PDFPageInkTracker.portableStroke(for: stroke, name: "stroke", coordinates: coordinates))
+    }
 }
 
 /// The drawing a canvas shows, for the history to change.

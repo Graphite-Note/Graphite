@@ -24,7 +24,9 @@ public struct LoadedBaseRecords: Sendable {
         let size: Int
         let modifiedInterval: Double
         let createdInterval: Double?
-        let isContentIndexed: Bool
+        /// The stored number (`IndexedContentState`), not whether there is one: a note that arrives from the
+        /// cloud keeps its size and dates, and only this says that its properties are known now.
+        let contentState: Int
     }
 
     fileprivate struct RevisionedRecord: Sendable {
@@ -79,7 +81,7 @@ extension VaultIndex {
             for row in rows {
                 let fileRow = IndexedFileRow(row)
                 let revision = LoadedBaseRecords.RowRevision(size: fileRow.size, modifiedInterval: fileRow.modifiedInterval, createdInterval: fileRow.createdInterval,
-                                                             isContentIndexed: row["contentIndexed"])
+                                                             contentState: row["contentIndexed"])
                 orderedPaths.append(fileRow.path)
                 revisionsByPath[fileRow.path] = revision
                 if reusableRecords[fileRow.path]?.revision != revision { changedRows.append(fileRow) }

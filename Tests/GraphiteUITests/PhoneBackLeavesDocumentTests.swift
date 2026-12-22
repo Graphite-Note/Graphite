@@ -7,8 +7,8 @@
  *              it closed stays.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 09/12/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -109,16 +109,16 @@ final class PhoneBackLeavesDocumentTests: XCTestCase {
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(try makeVault())
         await workspace.open(try VaultPath("Welcome.md"))
-        workspace.deviceDefaults.set(SidebarPanel.tags.rawValue, forKey: SidebarPanelSettingKey.panel)
+        workspace.sidePanels.sidebarPanel = .tags
         workspace.searchQuery = "diagram"
-        workspace.communityPlugins.shownSidebarViewIdentifier = "some-plugin-view"
+        workspace.showPluginViewInSidebar("some-plugin-view")
         let requestBefore = workspace.fileListHomeRequest
 
         workspace.showVaultRootForPhoneHome()
 
-        XCTAssertEqual(workspace.deviceDefaults.string(forKey: SidebarPanelSettingKey.panel), SidebarPanel.files.rawValue, "The Files tab.")
+        XCTAssertEqual(workspace.sidePanels.sidebarPanel, .files, "The Files tab.")
         XCTAssertEqual(workspace.searchQuery, "")
-        XCTAssertNil(workspace.communityPlugins.shownSidebarViewIdentifier)
+        XCTAssertNil(workspace.sidePanels.pluginView)
         XCTAssertEqual(workspace.fileListHomeRequest, requestBefore + 1, "The list is asked to scroll to its top.")
         XCTAssertEqual(workspace.tabLeftForFileList, workspace.layout.activeTab.id, "The note closes once the list is in front.")
     }

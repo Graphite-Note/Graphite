@@ -67,6 +67,7 @@ test('a plugin\'s code block is drawn for the reading view and kept current', as
         const change = plain(harness.host.notificationsOf('codeBlock.changed').at(-1));
         assert.equal(change.blockIdentifier, 'block-1');
         assert.match(change.html, /drawn later/, 'what the plugin draws afterwards reaches Graphite');
+        assert.ok(change.copyNumber > answer.copyNumber, 'Graphite can tell the newer copy when the two arrive the other way round');
 
         // The box is the first element of the item, in the first element of the list.
         const tap = plain(await harness.send({ operation: 'codeBlock.event', blockIdentifier: 'block-1', elementPath: [0, 0, 0] }));

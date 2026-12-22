@@ -93,6 +93,28 @@ final class CoreBasesDefinitionQueryEngineTests: XCTestCase {
         }
     }
 
+    /// Regression: rows and groups put every capital before the small letters, and "Week 10" before "Week 2".
+    func testRowsAndGroupsSortTextNaturally() throws {
+        let topics = ["zebra", "Week 10", "apple", "Week 2", "Banana"]
+        let records = topics.enumerated().map { position, topic in BaseTestRecords.record("\(position).md", yaml: "topic: \(topic)") }
+        let sortKey = BaseSortKey(property: .note("topic"), direction: .ascending)
+        let rows = try run("views: [{type: table, name: T}]", records: records, sortOverride: [sortKey]).rows
+        XCTAssertEqual(rows.map(\.path.rawValue), ["2.md", "4.md", "3.md", "1.md", "0.md"])
+        let groups = try run("views: [{type: table, name: T, groupBy: {property: topic, direction: DESC}}]", records: records).groups
+        XCTAssertEqual(groups.compactMap { group in group.key?.value?.displayText }, ["zebra", "Week 10", "Week 2", "Banana", "apple"])
+    }
+
+    /// Regression: a note without the checkbox sorted after the ticked ones, away from the unticked notes it looks like.
+    func testAMissingCheckboxSortsAsUnticked() throws {
+        let records = [BaseTestRecords.record("A.md", yaml: "done: true"), BaseTestRecords.record("B.md", yaml: "other: 1"),
+                       BaseTestRecords.record("C.md", yaml: "done: false"), BaseTestRecords.record("D.md", yaml: "done: true")]
+        func order(_ direction: BaseSortDirection) throws -> [String] {
+            try run("views: [{type: table, name: T}]", records: records, sortOverride: [BaseSortKey(property: .note("done"), direction: direction)]).rows.map(\.path.stem)
+        }
+        XCTAssertEqual(try order(.ascending), ["B", "C", "A", "D"])
+        XCTAssertEqual(try order(.descending), ["A", "D", "B", "C"])
+    }
+
     func testGroupsOfNumericTextFollowTheSortOrder() throws {
         let records = ["10", "9", "2"].map { chapter in BaseTestRecords.record("Chapter \(chapter).md", yaml: "chapter: \"\(chapter)\"") }
         let yaml = """

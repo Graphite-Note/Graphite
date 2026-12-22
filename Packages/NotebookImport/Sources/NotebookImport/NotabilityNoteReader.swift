@@ -10,8 +10,8 @@ import Foundation
 public struct NotabilityNoteReader: Sendable {
     public private(set) var note: NotabilityNote
     public let issues: [NotabilityReadingIssue]
-    /// The pages the content reaches, as the reference reader counts them: the page of the largest y of any curve
-    /// point or picture bottom, at least 1. Nil when the page height is unknown (a reflowable note, an unknown paper
+    /// The pages the content reaches: the page of the largest y of any curve point, shape or picture bottom, and the
+    /// last page made from an imported PDF, written on or not; at least 1. Nil when the page height is unknown (a reflowable note, an unknown paper
     /// size) or that page number is beyond `Int`.
     public private(set) var pageCount: Int?
 
@@ -49,7 +49,7 @@ public struct NotabilityNoteReader: Sendable {
                               playbackEvents: content.playbackEvents)
         ink = content.ink
         issues = reading.issues.issues
-        pageCount = NotabilityPagePlacement(geometry: content.pageGeometry).pageCount(inkBottomY: content.ink.highestY, pictures: content.pictures)
+        pageCount = NotabilityPagePlacement(geometry: content.pageGeometry).pageCount(inkBottomY: ink.highestY, note: note)
     }
 
     /// The reader with a reflowable note, which stores no page width (its text reflows to the device that opens it),
@@ -64,7 +64,7 @@ public struct NotabilityNoteReader: Sendable {
                                      paper: note.paper, reflowState: note.reflowState, pageGeometry: geometry, shapes: note.shapes,
                                      pictures: note.pictures, typedText: note.typedText, importedPDFPages: note.importedPDFPages,
                                      recordings: note.recordings, playbackEvents: note.playbackEvents)
-        reader.pageCount = NotabilityPagePlacement(geometry: geometry).pageCount(inkBottomY: ink.highestY, pictures: note.pictures)
+        reader.pageCount = NotabilityPagePlacement(geometry: geometry).pageCount(inkBottomY: ink.highestY, note: note)
         return reader
     }
 

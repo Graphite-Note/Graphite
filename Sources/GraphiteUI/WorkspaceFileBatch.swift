@@ -21,7 +21,7 @@ extension WorkspaceModel {
     func move(_ paths: [VaultPath], into folder: VaultPath) async {
         await fileUndo.offerOneUndo { [self] in
             var movesWaitingForAnswer: Set<VaultPath> = []
-            for path in paths where !folder.isInside(path) && folder != path.parent {
+            await reportingEveryProblem(ofEach: paths.filter { path in !folder.isInside(path) && folder != path.parent }) { path in
                 do {
                     let outcome = await move(path, to: try folder.appending(path.name))
                     if outcome == .awaitingAnswer || outcome == .queued { movesWaitingForAnswer.insert(path) }
@@ -64,8 +64,27 @@ extension WorkspaceModel {
     /// offers one Undo that puts all of them back.
     func delete(_ paths: [VaultPath]) async {
         await fileUndo.offerOneUndo { [self] in
-            for path in paths { await delete(path) }
+            await reportingEveryProblem(ofEach: paths) { path in await delete(path) }
             return []
         }
+    }
+
+    /// The items named in one message; a big selection can fail for many more.
+    private static let maximumProblemsReported = 10
+
+    /// Does `work` for each item. The message about one that failed would replace the message about the one before it, so
+    /// they are shown together at the end.
+    private func reportingEveryProblem(ofEach paths: [VaultPath], _ work: (VaultPath) async -> Void) async {
+        var latestMessage = errorMessage
+        var messages: [String] = []
+        for path in paths {
+            await work(path)
+            guard let message = errorMessage, message != latestMessage else { continue }
+            latestMessage = message
+            messages.append(message)
+        }
+        guard messages.count > 1 else { return }
+        let messagesLeftOut = messages.count - Self.maximumProblemsReported
+        errorMessage = messages.prefix(Self.maximumProblemsReported).joined(separator: "\n\n") + (messagesLeftOut > 0 ? "\n\nAnd \(messagesLeftOut) more." : "")
     }
 }

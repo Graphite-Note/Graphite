@@ -151,9 +151,9 @@ extension BaseDocumentModel {
     /// written from (`BaseNewItemPathCandidates`); each path without `.md` is also tried with it.
     private func newItemTemplatePath(_ definition: BaseDefinition) async throws -> VaultPath? {
         guard let written = definition.newItemTemplate else { return nil }
-        for candidate in BaseNewItemPathCandidates.candidates(written: written, baseFile: baseFilePath) {
+        for candidate in try await pathCandidates(written: written) {
             let withExtension = try? VaultPath(candidate.rawValue + ".md") // Always valid: a vault path with a suffix.
-            for path in [candidate, withExtension].compactMap({ path in path }) where try await store.fileExists(path) { return path }
+            for path in [candidate, withExtension].compactMap({ path in path }) where try await store.regularFileExists(path) { return path }
         }
         throw BaseNewItemError.missingTemplate(written)
     }
@@ -163,11 +163,23 @@ extension BaseDocumentModel {
     /// New then makes.
     private func resolvedNewItemFolder(_ definition: BaseDefinition) async throws -> String? {
         guard let written = definition.newItemFolder else { return nil }
-        for candidate in BaseNewItemPathCandidates.candidates(written: written, baseFile: baseFilePath) {
+        for candidate in try await pathCandidates(written: written) {
             guard try await store.fileExists(candidate) else { continue }
             if try await !store.regularFileExists(candidate) { return candidate.rawValue }
         }
         return written
+    }
+
+    /// The paths `written` can mean here. When its first folder is in this vault it was written from this root, so what is
+    /// missing is missing: a folder with the same last name elsewhere does not take the new notes.
+    private func pathCandidates(written: String) async throws -> [VaultPath] {
+        let folderNames = BaseEvaluator.normalizedFolderPath(written).split(separator: "/")
+        var isWrittenFromThisRoot = false
+        if folderNames.count > 1, let firstFolder = try? VaultPath(String(folderNames[0])) { // A name no file can have: not in this vault.
+            isWrittenFromThisRoot = try await store.fileExists(firstFolder)
+        }
+        return BaseNewItemPathCandidates.candidates(written: written, baseFile: baseFilePath, isWrittenFromThisRoot: isWrittenFromThisRoot,
+                                                     foldersAboveRoot: store.root.pathComponents)
     }
 
     /// The `.base` file, or the note whose code block holds the base: where the base's own paths were written from.

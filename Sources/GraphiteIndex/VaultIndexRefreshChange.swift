@@ -29,6 +29,25 @@ public struct IndexRefreshChange: Sendable, Equatable {
     }
 }
 
+/// How often refreshes changed what the vault-wide views read of the index. The windows on one vault share the index, and
+/// whichever refreshes a file first leaves nothing to find for the next: each window keeps the version it has shown.
+public struct IndexFactsVersion: Sendable, Equatable {
+    /// Moves with `IndexRefreshChange.changedStructure`.
+    public internal(set) var structure = 0
+    /// Moves with `IndexRefreshChange.changedNames`.
+    public internal(set) var names = 0
+
+    public init() {}
+
+    /// The later of the two, for refreshes that ended out of order.
+    public func merged(with other: IndexFactsVersion) -> IndexFactsVersion {
+        var latest = self
+        latest.structure = max(structure, other.structure)
+        latest.names = max(names, other.names)
+        return latest
+    }
+}
+
 extension VaultIndex {
     /// `refresh(paths:root:)`, saying what it changed. The facts of each file are read before
     /// and after in this one call of the index, so no other write falls between them. Reading
@@ -36,9 +55,22 @@ extension VaultIndex {
     public func refreshReportingChange(paths: [VaultPath], root: URL) throws -> IndexRefreshChange {
         let uniquePaths = Array(Set(paths))
         let before = try facts(of: uniquePaths)
-        try refresh(paths: uniquePaths, root: root)
+        _ = try refreshRows(paths: uniquePaths, root: root) // What the files held before and after says more than that rows were written.
         let after = try facts(of: uniquePaths)
-        return IndexRefreshChange(changedStructure: before.structure != after.structure, changedNames: before.names != after.names)
+        let change = IndexRefreshChange(changedStructure: before.structure != after.structure, changedNames: before.names != after.names)
+        if change.changedStructure { refreshedFactsVersion.structure += 1 }
+        if change.changedNames { refreshedFactsVersion.names += 1 }
+        return change
+    }
+
+    /// `refreshReportingChange(paths:root:)` for a window that has shown the index up to `shownVersion`: a change another
+    /// window's refresh, or another part of the same window, took in first counts too.
+    /// - Returns: What changed since `shownVersion`, and the version the window shows once it has taken the change in.
+    public func refreshReportingChange(paths: [VaultPath], root: URL,
+                                       since shownVersion: IndexFactsVersion) throws -> (change: IndexRefreshChange, version: IndexFactsVersion) {
+        _ = try refreshReportingChange(paths: paths, root: root) // Its change is counted in the version.
+        let version = refreshedFactsVersion
+        return (IndexRefreshChange(changedStructure: version.structure != shownVersion.structure, changedNames: version.names != shownVersion.names), version)
     }
 
     /// Everything the vault-wide views read of these files, as text to compare.

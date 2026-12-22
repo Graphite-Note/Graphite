@@ -124,6 +124,33 @@ final class ArchiveImportByFileTypeTests: XCTestCase {
         XCTAssertTrue(exists("Goodnotes Export/Typed/Synthetic typed note.note", in: vault))
     }
 
+    /// No note can have a name of spaces alone, so no file of this archive is copied.
+    func testAnArchiveNoneOfWhoseFilesIsCopiedLeavesNoFolder() async throws {
+        let (workspace, vault) = try makeWorkspace()
+        let archive = try TemporaryVault.make(prefix: "ArchiveImportRefused", for: self).root.appendingPathComponent("Refused.zip")
+        try StoredZipArchive.write([(" .txt", Data("a".utf8)), ("Inner/Deeper/ .txt", Data("b".utf8))], to: archive)
+
+        await workspace.importFiles(from: [archive], into: try VaultPath("Courses"))
+
+        XCTAssertFalse(exists("Courses/Refused", in: vault))
+        XCTAssertTrue(exists("Courses/Existing.md", in: vault))
+        XCTAssertNotNil(workspace.errorMessage, "The files that did not come in are named.")
+    }
+
+    /// A folder that was there before, or that holds one file, is kept.
+    func testOnlyTheEmptyFoldersOfAnArchiveAreRemoved() async throws {
+        let (workspace, vault) = try makeWorkspace()
+        try FileManager.default.createDirectory(at: vault.appendingPathComponent("Courses/Mixed"), withIntermediateDirectories: true)
+        let archive = try TemporaryVault.make(prefix: "ArchiveImportMixed", for: self).root.appendingPathComponent("Mixed.zip")
+        try StoredZipArchive.write([("Good/Page.txt", Data("a".utf8)), ("Refused/ .txt", Data("b".utf8))], to: archive)
+
+        await workspace.importFiles(from: [archive], into: try VaultPath("Courses"))
+
+        XCTAssertTrue(exists("Courses/Mixed", in: vault), "The person's own empty folder is not touched.")
+        XCTAssertTrue(exists("Courses/Mixed 1/Good", in: vault))
+        XCTAssertFalse(exists("Courses/Mixed 1/Refused", in: vault))
+    }
+
     func testArchivesGoToTheirUnpackingAndOtherFilesToThePlainCopy() throws {
         let (workspace, _) = try makeWorkspace()
         let sources = [URL(fileURLWithPath: "/tmp/Export.ZIP"), URL(fileURLWithPath: "/tmp/Slides.pdf")]

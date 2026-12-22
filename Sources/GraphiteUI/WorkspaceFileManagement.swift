@@ -5,8 +5,8 @@
  * Description: File explorer actions: new folders, moves with link updates, moves made elsewhere, copies and deletion.
  *
  * Authors: Bahey Shalash
- * Version: 0.31
- * Date: 21/12/2026
+ * Version: 0.32
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -214,6 +214,7 @@ extension WorkspaceModel {
         do {
             // Changes made while the question was open are saved before anything moves.
             try await saveOpenDocuments()
+            await saveNotesOfOtherWindows()
             guard isVaultOpen(fileOperations) else { return refuseMoveInClosedVault(of: path) }
             // Before anything can suspend: from here until the file has its new place, no save
             // aims at the old path. Typing goes on, and is saved once the move is over.
@@ -253,6 +254,7 @@ extension WorkspaceModel {
             await refreshDirectory()
             tellAbout(report, problems: editProblems + pdfProblems + relinked.problems, movedItemName: destination.name, updatesLinks: updatesLinks)
             fileUndo.present(.move(from: path, to: destination))
+            await readAgainRelinkedPDFs(relinked.written)
             return .moved
         } catch {
             errorMessage.report(error)
@@ -310,12 +312,15 @@ extension WorkspaceModel {
 
     private func planAndCompleteMove(of path: VaultPath, to destination: VaultPath, through fileOperations: VaultFileOperations) async -> FileMoveOutcome {
         do {
+            // The save below writes them too, which would come too late for the list.
+            for document in tabDocuments.values { document.markdownSession?.takeInEverythingTyped() }
             let editedNotePaths = tabDocuments.values.compactMap(\.markdownSession).filter(\.hasUnsavedChanges).map(\.path)
                 + tabDocuments.values.compactMap(\.canvasSession).filter(\.hasUnsavedChanges).map(\.path)
             try await saveOpenDocuments()
+            let savedNotePaths = editedNotePaths + (await saveNotesOfOtherWindows())
             guard isVaultOpen(fileOperations) else { return refuseMoveInClosedVault(of: path) }
             // Links just typed into those notes are planned only once the index has read them.
-            if let index, let root = folderAccess?.root, !editedNotePaths.isEmpty { try await index.refresh(paths: editedNotePaths, root: root) }
+            if let index, let root = folderAccess?.root, !savedNotePaths.isEmpty { try await index.refresh(paths: savedNotePaths, root: root) }
             // The index must know where the last move put things, or the notes it moved would
             // be looked for at their old paths and their links silently left broken.
             await indexRefreshFollowingMoves?.value
@@ -512,6 +517,9 @@ extension WorkspaceModel {
         indexRefreshFollowingMoves = Task(priority: .userInitiated) { [weak self] in
             await previousRefresh?.value
             do { try await index.refresh(paths: uniquePaths, root: root) } catch { self?.indexingMessage = "Index needs attention" }
+            // Everything is read again for the move, so the next save has none of it left to report.
+            let factsVersion = await index.refreshedFactsVersion
+            if let self, self.index === index { shownIndexFactsVersion = shownIndexFactsVersion.merged(with: factsVersion) }
             self?.recordIndexChange(paths: nil)
         }
     }

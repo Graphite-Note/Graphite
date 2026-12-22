@@ -49,7 +49,7 @@ public enum NotePictureEmbeds {
     /// the phone and the iPad swipes through, a video full screen among the pictures (asked 2026-12-09).
     public static func media(inNoteText text: String) -> [NotePictureEmbed] {
         guard let semantics = try? MarkdownSemantics.parse(text) else { return [] } // Unreadable text: nothing to swipe.
-        let comments = SortedRangeSet(ObsidianComments.commentRanges(in: text))
+        let comments = SortedRangeSet(ObsidianComments.commentRanges(inNoteText: text))
         return semantics.links.compactMap { link in
             guard link.isEmbed, !comments.intersects(NSRange(location: link.location, length: max(link.length, 1))) else { return nil }
             let target = WikiLinkResolver.pathPart(link.target).trimmingCharacters(in: .whitespaces)

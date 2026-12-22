@@ -211,7 +211,7 @@ struct TableCellCommandTarget {
 
     /// The cell the commands act on and its table, for the iPhone's block pad while the cell is edited.
     var cell: (position: TableCellPosition, table: MarkdownTable)? {
-        guard let editor, let position = editor.commandCell, let table = editor.table else { return nil }
+        guard let editor, let position = editor.currentCommandCell, let table = editor.table else { return nil }
         return (position, table)
     }
 

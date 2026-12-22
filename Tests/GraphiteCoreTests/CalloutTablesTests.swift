@@ -104,7 +104,7 @@ final class CalloutTablesTests: XCTestCase {
         XCTAssertEqual(edited(inTable) { table in MarkdownTableEditing.replacingCell(row: 1, column: 1, with: "two", in: table) },
                        "> [!note] Lazy\n> A | B\n> --|--\n1 | two\n")
         XCTAssertEqual(edited(inTable) { table in MarkdownTableEditing.insertingRow(atBodyIndex: 1, in: table) },
-                       "> [!note] Lazy\n> A | B\n> --|--\n1 | 2\n>  | \n")
+                       "> [!note] Lazy\n> A | B\n> --|--\n1 | 2\n>  |  |  |\n")
     }
 
     func testEscapedPipesStayInTheirCells() {
@@ -152,6 +152,19 @@ final class CalloutTablesTests: XCTestCase {
                        "A new row takes the quote marker and the item's indentation.")
         let tabbed = "> [!note] Steps\n> 1. First\n> \t| A |\n> \t| - |\n"
         XCTAssertEqual(CalloutTables.tableSource(at: 0, inCallout: tabbed), "| A |\n| - |", "A tab indents the table as well.")
+    }
+
+    /// HUNT-792: drawn on its own, a line that starts with a tab was code.
+    func testTextAfterATableInAListItemIsDrawnAsText() {
+        let lines = ["1. First", "\t| A |", "\t| - |", "", "\tText", "\t- nested", "2. Second"]
+        let offsets = [0, 9, 16, 23, 24, 30, 40]
+        let drawn = CalloutTables.pieces(ofRunLines: lines).map { piece in CalloutTables.markdown(of: piece, inRunLines: lines, lineStartOffsets: offsets) }
+        XCTAssertEqual(drawn.map(\.markdown), ["1. First", "| A |\n| - |", "\nText\n- nested\n2. Second"])
+        XCTAssertEqual(drawn.map(\.lineStartOffsets), [[0], [10, 17], [23, 25, 31, 40]])
+        let code = ["| A |", "| - |", "", "    code"]
+        let codePiece = CalloutTables.RunPiece(lineRange: 2..<4, isTable: false)
+        let codeAfterTable = CalloutTables.markdown(of: codePiece, inRunLines: code, lineStartOffsets: [0, 6, 12, 13])
+        XCTAssertEqual(codeAfterTable.markdown, "\n    code", "Code outside a list stays code.")
     }
 
     func testAnIndentedTableOutsideAListItemStaysText() {

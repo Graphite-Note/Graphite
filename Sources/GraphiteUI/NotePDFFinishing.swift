@@ -12,6 +12,7 @@
 
 import Foundation
 import PDFKit
+import GraphiteApple
 import GraphiteCore
 
 /// Why a note's PDF could not be made.
@@ -40,8 +41,9 @@ enum NotePDFFinishing {
         let top: CGFloat
     }
 
-    /// The place a block with web links was drawn on a page, in PDF coordinates.
+    /// The place a block with web links, or a part of it, was drawn on a page, in PDF coordinates.
     struct LinkArea: Equatable, Sendable {
+        let blockIndex: Int
         let pageIndex: Int
         let area: CGRect
         let links: [NotePDFWebLink]
@@ -61,8 +63,9 @@ enum NotePDFFinishing {
                 }
                 addOutline(of: headings, to: document)
             }
-            for linkArea in linkAreas { addLinks(of: linkArea, to: document) }
-            guard let finishedData = document.dataRepresentation() else { throw NotePDFExportError.finishedPDFUnwritable }
+            let areasByBlock = Dictionary(grouping: linkAreas) { linkArea in linkArea.blockIndex }
+            for blockIndex in areasByBlock.keys.sorted() { addLinks(ofBlockIn: areasByBlock[blockIndex] ?? [], to: document) }
+            guard let finishedData = PDFPageManager.writtenData(of: document) else { throw NotePDFExportError.finishedPDFUnwritable }
             return finishedData
         }.value
     }
@@ -86,17 +89,19 @@ enum NotePDFFinishing {
         }
     }
 
-    /// Link annotations over each link's words, found by their text inside the area, in order.
-    private static func addLinks(of linkArea: LinkArea, to document: PDFDocument) {
-        guard let page = document.page(at: linkArea.pageIndex), let pageText = page.string as NSString? else { return }
-        var usedRanges: [NSRange] = []
-        for link in linkArea.links {
-            let match = occurrences(of: link.text, in: pageText).lazy
-                .filter { range in !usedRanges.contains(range) }
-                .compactMap { range in page.selection(for: range).map { selection in (range, selection) } }
-                .first { _, selection in selection.bounds(for: page).intersects(linkArea.area) }
-            guard let (range, selection) = match else { continue }
-            usedRanges.append(range)
+    /// Link annotations over the words of a block's links, on whichever of its pages each was drawn: `areas` are the
+    /// places of one block, which has the same links in each of them.
+    private static func addLinks(ofBlockIn areas: [LinkArea], to document: PDFDocument) {
+        let drawnAreas = areas.compactMap { linkArea in document.page(at: linkArea.pageIndex).map { page in (page: page, area: linkArea.area) } }
+        guard let links = areas.first?.links, !drawnAreas.isEmpty else { return }
+        var matching = NotePDFLinkMatching(pageTexts: drawnAreas.map { drawn in (drawn.page.string ?? "") as NSString })
+        for link in links {
+            let place = matching.takePlace(of: link) { place in
+                let drawn = drawnAreas[place.pagePosition]
+                return drawn.page.selection(for: place.range)?.bounds(for: drawn.page).intersects(drawn.area) == true
+            }
+            guard let place, let selection = drawnAreas[place.pagePosition].page.selection(for: place.range) else { continue }
+            let page = drawnAreas[place.pagePosition].page
             for line in selection.selectionsByLine() {
                 let annotation = PDFAnnotation(bounds: line.bounds(for: page), forType: .link, withProperties: nil)
                 annotation.url = link.destination
@@ -106,18 +111,5 @@ enum NotePDFFinishing {
                 page.addAnnotation(annotation)
             }
         }
-    }
-
-    /// Every place `text` is written in the page's text, in reading order, also where a line ends inside it: PDFKit reads
-    /// a line break in place of a space there, and between two letters of a long address.
-    private static func occurrences(of text: String, in pageText: NSString) -> [NSRange] {
-        let words = text.split(whereSeparator: \.isWhitespace)
-        guard !words.isEmpty else { return [] }
-        let pattern = words.map { word in
-            word.map { character in NSRegularExpression.escapedPattern(for: String(character)) }.joined(separator: "\\n?")
-        }.joined(separator: "\\s+")
-        do {
-            return try NSRegularExpression(pattern: pattern).matches(in: pageText as String, range: NSRange(location: 0, length: pageText.length)).map(\.range)
-        } catch { return [] } // Escaped letters with whitespace between them always make a pattern.
     }
 }

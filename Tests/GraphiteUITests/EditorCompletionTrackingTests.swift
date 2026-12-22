@@ -14,10 +14,10 @@ final class EditorCompletionTrackingTests: XCTestCase {
         CharacterEdit(editedRange: NSRange(location: location, length: length), changeInLength: length)
     }
 
-    /// The list opens at the history's revision and is then accepted: it closed without Escape.
-    private func acceptSuggestionFound(at history: CharacterEditHistory, in tracking: inout EditorCompletionTracking) {
+    /// The list opens at the history's revision and a suggestion is then chosen, the `choice`th.
+    private func acceptSuggestionFound(at history: CharacterEditHistory, choice: Int = 1, in tracking: inout EditorCompletionTracking) {
         tracking.listDidUpdate(isOpen: true, at: history.revision)
-        tracking.recordAcceptedSuggestion(isListOpen: false)
+        tracking.recordAcceptedSuggestion(choiceCount: choice)
     }
 
     func testEditsMovePastTypingBeforeWhatTheyReplace() throws {
@@ -38,6 +38,27 @@ final class EditorCompletionTrackingTests: XCTestCase {
         XCTAssertNil(tracking.editsMovedPastTyping([linkEdit], history: history), "A query replaced in the middle of new text would corrupt the note.")
     }
 
+    /// The list stays open for the newer query while the edits of the one chosen are prepared.
+    func testAListStillOpenWhileItsChoiceIsPreparedChangesNothing() throws {
+        var history = CharacterEditHistory()
+        var tracking = EditorCompletionTracking()
+        tracking.listDidUpdate(isOpen: true, at: history.revision)
+        history.record(typed(3, at: 0))
+        tracking.recordAcceptedSuggestion(choiceCount: 1)
+        tracking.listDidUpdate(isOpen: true, at: history.revision)
+        tracking.recordAcceptedSuggestion(choiceCount: 1)
+        let movedEdits = try XCTUnwrap(tracking.editsMovedPastTyping([linkEdit], history: history))
+        XCTAssertEqual(movedEdits.map(\.range), [NSRange(location: 9, length: 2)])
+    }
+
+    func testTheCursorStaysWithWhatWasTypedPastTheChosenLinkOrElsewhere() {
+        let range = linkEdit.range
+        XCTAssertFalse(EditorCompletionTracking.isCursor(NSRange(location: NSMaxRange(range), length: 0), outside: [linkEdit]), "The cursor goes after the link.")
+        XCTAssertFalse(EditorCompletionTracking.isCursor(NSRange(location: range.location, length: 0), outside: [linkEdit]))
+        XCTAssertTrue(EditorCompletionTracking.isCursor(NSRange(location: NSMaxRange(range) + 1, length: 0), outside: [linkEdit]))
+        XCTAssertTrue(EditorCompletionTracking.isCursor(NSRange(location: 0, length: 0), outside: [linkEdit]))
+    }
+
     func testEditsWithoutAnAcceptedSuggestionAreMadeAsGiven() {
         var tracking = EditorCompletionTracking()
         var history = CharacterEditHistory()
@@ -50,7 +71,7 @@ final class EditorCompletionTrackingTests: XCTestCase {
         var tracking = EditorCompletionTracking()
         tracking.listDidUpdate(isOpen: true, at: history.revision)
         tracking.forgetOpenSuggestions()
-        tracking.recordAcceptedSuggestion(isListOpen: false)
+        tracking.recordAcceptedSuggestion(choiceCount: 0)
         history.record(typed(3, at: 0))
         XCTAssertEqual(tracking.editsMovedPastTyping([linkEdit], history: history), [linkEdit], "A list closed with Escape was not accepted.")
     }
@@ -58,8 +79,8 @@ final class EditorCompletionTrackingTests: XCTestCase {
     func testTheSuggestionAcceptedLastDecidesAndTheOlderOnesAreForgotten() throws {
         var history = CharacterEditHistory()
         var tracking = EditorCompletionTracking()
-        for _ in 0..<9 {
-            acceptSuggestionFound(at: history, in: &tracking)
+        for choice in 1...9 {
+            acceptSuggestionFound(at: history, choice: choice, in: &tracking)
             history.record(typed(1, at: 0))
         }
         // Only the typing after the ninth suggestion was found moves its edits.

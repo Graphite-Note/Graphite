@@ -57,7 +57,7 @@ public enum NoteIcon: Hashable, Sendable {
         switch self {
         case .emoji(let emoji): emoji
         case .symbol(let systemName): NoteIconSymbols.iconizeName(forSystemName: systemName) ?? systemName
-        case .picture(.vaultFile(let linkTarget)): "[[\(linkTarget)]]"
+        case .picture(.vaultFile(let linkTarget)): NoteBanner.linkText(to: linkTarget)
         case .picture(.webAddress(let address)): address.absoluteString
         }
     }

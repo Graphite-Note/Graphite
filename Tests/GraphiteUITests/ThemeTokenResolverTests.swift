@@ -40,6 +40,34 @@ final class ThemeTokenResolverTests: XCTestCase {
         XCTAssertNil(tokens.light.codeBackground)
     }
 
+    /// WebKit reports these colors in the space they are written or mixed in, which left them at Graphite's own.
+    func testColorsOfOtherSpacesAreReadAsSRGB() async throws {
+        let css = """
+        body { --text-normal: oklch(0.6 0.15 250); --h1-color: color-mix(in oklab, red, blue); --h2-color: lab(50% 40 20);
+               --h3-color: color(display-p3 1 0 0); --tag-background: oklch(0.6 0.15 250 / 50%); }
+        """
+        let light = try await resolve(css).light
+        XCTAssertEqual(light.textNormal?.hex, "#2784d5")
+        XCTAssertEqual(light.headings[0].color?.hex, "#8c53a2")
+        XCTAssertEqual(light.headings[1].color?.hex, "#b95857")
+        XCTAssertEqual(light.headings[2].color?.hex, "#ff0000")
+        XCTAssertEqual(light.tagBackground?.alpha ?? 0, 0.5, accuracy: 0.01)
+    }
+
+    /// A theme that fades its colors had its dark ones read as they were in light, at the start of the fade (HUNT-827).
+    func testColorsAThemeFadesAreReadAsTheyEndUp() async throws {
+        let css = """
+        * { transition: all 0.3s !important; }
+        .theme-light { --text-normal: #102030; --h1-color: #aa0000; }
+        .theme-dark { --text-normal: #e0e0e0; --h1-color: oklch(0.6 0.15 250); }
+        """
+        let tokens = try await resolve(css)
+        XCTAssertEqual(tokens.light.textNormal?.hex, "#102030")
+        XCTAssertEqual(tokens.light.headings[0].color?.hex, "#aa0000")
+        XCTAssertEqual(tokens.dark.textNormal?.hex, "#e0e0e0")
+        XCTAssertEqual(tokens.dark.headings[0].color?.hex, "#2784d5")
+    }
+
     /// Theme Phase 3: the shapes and ornaments Graphite draws natively are measured too.
     func testShapesAndOrnamentsAreResolved() async throws {
         let css = """

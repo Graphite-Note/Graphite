@@ -840,15 +840,17 @@ enum LivePreviewTapTargets {
 
     /// Whether `characterIndex`, or the character before it, is in code, math, or
     /// frontmatter, where links are text. The character before counts for a cursor
-    /// right after a link.
+    /// right after a link. Code or a formula in a link's own text is the link's.
     static func isInsideCode(_ characterIndex: Int, in source: NSString) -> Bool {
         guard source.length > 0 else { return false }
         let location = min(characterIndex, source.length)
         let lineRange = source.lineRange(for: NSRange(location: location, length: 0))
         let codeStyles: Set<MarkdownStyle> = [.inlineCode, .codeBlock, .math, .frontmatter]
         let checkedLocations = [location, location - 1].filter { checkedLocation in checkedLocation >= lineRange.location }
-        return MarkdownStyleScanner.spans(in: source, range: lineRange).contains { span in
+        let spans = MarkdownStyleScanner.spans(in: source, range: lineRange)
+        return spans.contains { span in
             codeStyles.contains(span.style) && checkedLocations.contains { checkedLocation in NSLocationInRange(checkedLocation, span.range) }
+                && !spans.contains { linkSpan in linkSpan.style == .link && NSIntersectionRange(linkSpan.range, span.range) == span.range }
         }
     }
 
@@ -927,6 +929,20 @@ enum TextDifference {
             return other.replacingCharacters(in: movedRange, with: typedText)
         }
         return other.replacingCharacters(in: NSRange(location: NSMaxRange(elsewhere.replacementRange), length: 0), with: typedText)
+    }
+
+    /// `otherText` with what changed from `baseText` to `editedText`, or nil when both changed the same place. A writer
+    /// that had the edited text already keeps it once.
+    static func merging(edit editedText: String, with otherText: String, bothMadeFrom baseText: String) -> String? {
+        if editedText == otherText || holdsComposition(otherText, publishedIn: editedText, over: baseText) { return otherText }
+        let base = baseText as NSString
+        if let typed = changedRanges(from: base, to: editedText as NSString)?.replacedRange,
+           let elsewhere = changedRanges(from: base, to: otherText as NSString)?.replacedRange {
+            let areApart = NSMaxRange(typed) <= elsewhere.location || typed.location >= NSMaxRange(elsewhere)
+            // Two texts put in at one place cannot be told from one text written in two versions.
+            guard areApart, typed.location != elsewhere.location else { return nil }
+        }
+        return carryingEdit(from: baseText, to: editedText, onto: otherText)
     }
 
     /// Whether the characters that changed from `baseText` to `publishedText` are still whole in `otherText`.

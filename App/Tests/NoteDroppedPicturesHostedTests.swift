@@ -98,6 +98,22 @@ final class NoteDroppedPicturesHostedTests: XCTestCase {
         XCTAssertLessThan(lastEmbed.lowerBound, try XCTUnwrap(text.range(of: "End")).lowerBound, "Between the lines the drop was let go: \(text)")
     }
 
+    /// UIKit asks the editor about a dropped character as about a typed one, which could run a math snippet or, as here,
+    /// close a bracket (HUNT-832). Longer text is UIKit's to insert.
+    func testADroppedCharacterGoesInAsItIsWhereLetGo() async throws {
+        let (session, editor) = try await openEditor(noteText: "Trip\nEnd\n")
+        editor.selectedRange = NSRange(location: 0, length: 0)
+        editor.incomingDropLocation = ("Trip" as NSString).length
+        let pasteDelegate = try XCTUnwrap(editor.pasteDelegate)
+        let character = DroppedTextItem(NSItemProvider(object: "[" as NSString)), words = DroppedTextItem(NSItemProvider(object: "two words" as NSString))
+        for item in [character, words] { pasteDelegate.textPasteConfigurationSupporting?(editor, transform: item) }
+
+        try await waitUntil("both items are answered") { character.result != .none && words.result != .none && session.text.contains("[") }
+        XCTAssertEqual(character.result, .noResult)
+        XCTAssertEqual(words.result, .defaultResult)
+        XCTAssertEqual(session.text, "Trip[\nEnd\n")
+    }
+
     /// Let go on a drawn table, whose source is hidden under it, texts and pictures went into one of its rows (HUNT-521).
     func testWhatIsDroppedOnADrawnTableLandsBelowIt() async throws {
         let table = "| a | b |\n| --- | --- |\n| 1 | 2 |"

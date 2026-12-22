@@ -85,7 +85,10 @@ final class VectorPictureTests: XCTestCase {
 
     /// Ruled paper, lines 32 points apart, as a drawing that shows its paper has it.
     private var ruledPaper: VectorShape {
-        get throws { try XCTUnwrap(DrawingPaperRenderer.shape(for: DrawingPaper(pattern: .ruled, appearsInSavedDrawing: true), in: CGRect(origin: .zero, size: Self.drawingSize))) }
+        get throws {
+            let paper = DrawingPaper(pattern: .ruled, appearsInSavedDrawing: true)
+            return try XCTUnwrap(DrawingPaperRenderer.shapes(for: paper, in: CGRect(origin: .zero, size: Self.drawingSize)).first)
+        }
     }
 
     /// A red photo (JPEG) at (40, 40, 120, 80) with ink across it at y 80, a blue PNG whose

@@ -58,6 +58,80 @@ final class PDFMonolineInkTests: XCTestCase {
                        "The steps of the undo history that recorded the strokes still find them.")
     }
 
+    /// Another app that crops a page moves its top-left corner, from which the drawing kept for editing counts: the ink was
+    /// shown beside where it is, by as much as was cut off, and the next stroke was saved beside where it was drawn.
+    func testInkOfAPageAnotherAppCroppedIsReadBackWhereItIsOnThePage() throws {
+        let document = try blankDocument()
+        let page = try XCTUnwrap(document.page(at: 0))
+        let strokes = [stroke(.pen, atHeight: 60, creationSeconds: 100), stroke(.pen, atHeight: 140, creationSeconds: 200)]
+        var tracker = PDFPageInkTracker(group: PDFInkGroups.defaultGroup)
+        let wholePage = try PageCoordinates(cropBox: CGRect(origin: .zero, size: Self.pageSize), overlaySize: Self.pageSize)
+        try PDFPageManager.apply(.updateInk(tracker.update(for: PKDrawing(strokes: strokes), pageIndex: 0, coordinates: wholePage)), to: document,
+                                 drawsInkOutlines: true)
+        // 30 points cut off at the left, 20 at the top.
+        let cropBox = CGRect(x: 30, y: 10, width: 250, height: 170)
+        page.setBounds(cropBox, for: .cropBox)
+
+        let croppedDocument = try XCTUnwrap(PDFDocument(data: XCTUnwrap(document.dataRepresentation())))
+        let croppedPage = try XCTUnwrap(croppedDocument.page(at: 0))
+        var restored = try XCTUnwrap(PDFPageInkTracker.restoring(XCTUnwrap(PDFInkGroups.editableGroup(on: croppedPage))))
+        let firstPoints = restored.drawing.strokes.compactMap { stroke in stroke.path.first?.location.applying(stroke.transform) }
+        XCTAssertEqual(firstPoints.map(\.x), [10, 10])
+        XCTAssertEqual(firstPoints.map(\.y), [40, 120])
+
+        // The ink on the page is left as it is, and with the next stroke the drawing is kept where it now is.
+        let added = stroke(.pen, atHeight: 100, creationSeconds: 300)
+        let croppedCoordinates = try PageCoordinates(cropBox: cropBox, overlaySize: cropBox.size)
+        let drawing = PKDrawing(strokes: restored.drawing.strokes + [added])
+        let update = restored.tracker.update(for: drawing, pageIndex: 0, coordinates: croppedCoordinates)
+        XCTAssertEqual(update.addedStrokes.count, 1)
+        XCTAssertEqual(update.removal, .strokes([]))
+        try PDFPageManager.apply(.updateInk(update), to: croppedDocument, drawsInkOutlines: true)
+        let rereadPage = try XCTUnwrap(PDFDocument(data: XCTUnwrap(croppedDocument.dataRepresentation()))?.page(at: 0))
+        let reread = try XCTUnwrap(PDFPageInkTracker.restoring(XCTUnwrap(PDFInkGroups.editableGroup(on: rereadPage))))
+        XCTAssertEqual(reread.drawing.strokes.compactMap { stroke in stroke.path.first?.location.applying(stroke.transform) }.map(\.y), [40, 120, 100])
+    }
+
+    /// Versions of Graphite that showed the ink of a cropped page beside where it is went on writing on it: the strokes
+    /// written since are where they belong, in the same drawing, and must not move with the earlier ones.
+    func testInkWrittenAfterTheCropStaysWhenTheEarlierInkIsMoved() throws {
+        let document = try blankDocument()
+        let page = try XCTUnwrap(document.page(at: 0))
+        let earlier = [stroke(.pen, atHeight: 60, creationSeconds: 100), stroke(.pen, atHeight: 140, creationSeconds: 200)]
+        var tracker = PDFPageInkTracker(group: PDFInkGroups.defaultGroup)
+        let wholePage = try PageCoordinates(cropBox: CGRect(origin: .zero, size: Self.pageSize), overlaySize: Self.pageSize)
+        try PDFPageManager.apply(.updateInk(tracker.update(for: PKDrawing(strokes: earlier), pageIndex: 0, coordinates: wholePage)), to: document,
+                                 drawsInkOutlines: true)
+        let cropBox = CGRect(x: 30, y: 10, width: 250, height: 170)
+        page.setBounds(cropBox, for: .cropBox)
+        let added = stroke(.pen, atHeight: 100, creationSeconds: 300)
+        let croppedCoordinates = try PageCoordinates(cropBox: cropBox, overlaySize: cropBox.size)
+        try PDFPageManager.apply(.updateInk(tracker.update(for: PKDrawing(strokes: earlier + [added]), pageIndex: 0, coordinates: croppedCoordinates)),
+                                 to: document, drawsInkOutlines: true)
+
+        let rereadPage = try XCTUnwrap(PDFDocument(data: XCTUnwrap(document.dataRepresentation()))?.page(at: 0))
+        let restored = try XCTUnwrap(PDFPageInkTracker.restoring(XCTUnwrap(PDFInkGroups.editableGroup(on: rereadPage))))
+        let firstPoints = restored.drawing.strokes.compactMap { stroke in stroke.path.first?.location.applying(stroke.transform) }
+        let addedStart = try XCTUnwrap(added.path.first?.location)
+        XCTAssertEqual(firstPoints.map(\.x), [addedStart.x - 30, addedStart.x - 30, addedStart.x])
+        XCTAssertEqual(firstPoints.map(\.y), [40, 120, 100])
+    }
+
+    /// Ink written on a page that was cropped already is where it belongs.
+    func testInkWrittenOnACroppedPageIsReadBackAsItWasDrawn() throws {
+        let document = try blankDocument()
+        let cropBox = CGRect(x: 30, y: 10, width: 250, height: 170)
+        try XCTUnwrap(document.page(at: 0)).setBounds(cropBox, for: .cropBox)
+        let drawn = stroke(.pen, atHeight: 60, creationSeconds: 100)
+        var tracker = PDFPageInkTracker(group: PDFInkGroups.defaultGroup)
+        let update = tracker.update(for: PKDrawing(strokes: [drawn]), pageIndex: 0,
+                                    coordinates: try PageCoordinates(cropBox: cropBox, overlaySize: cropBox.size))
+        try PDFPageManager.apply(.updateInk(update), to: document, drawsInkOutlines: true)
+        let page = try XCTUnwrap(PDFDocument(data: XCTUnwrap(document.dataRepresentation()))?.page(at: 0))
+        let restored = try XCTUnwrap(PDFPageInkTracker.restoring(XCTUnwrap(PDFInkGroups.editableGroup(on: page))))
+        XCTAssertEqual(restored.drawing.strokes.map(PDFStrokeFingerprint.init(stroke:)), [PDFStrokeFingerprint(stroke: drawn)])
+    }
+
     /// What PencilKit's archive gives back on iPadOS 27.2: the monoline stroke as pen ink. Only the strokes named as monoline
     /// get their ink again, with everything else of theirs.
     func testOnlyTheStrokesNamedAsMonolineGetMonolineInkAgain() throws {

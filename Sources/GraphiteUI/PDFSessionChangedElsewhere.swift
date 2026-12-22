@@ -49,7 +49,12 @@ extension PDFSession {
         }
         if !replacements.isEmpty {
             let placesBeforeReplacing = placesOfViews()
+            let followedPages = replacements.compactMap { pageIndex, replacement in
+                document.page(at: pageIndex).map { page in (historyPage(for: page), replacement) }
+            }
             PDFPageManager.replacePages(replacements, in: document)
+            // The text box typed in, and what is selected, are on the page that took their page's place.
+            for (historyPage, replacement) in followedPages { rebind(historyPage, to: replacement) }
             // With the PDF on both sides of a split, PDFKit tells one view of the pages replaced.
             showPagesAgain(at: placesBeforeReplacing)
             // A step of the history may name a page replaced, whose ink it would put back over the other device's.
@@ -59,6 +64,16 @@ extension PDFSession {
         }
         takeReading(of: reloaded, pagesReplaced: !replacements.isEmpty)
         return true
+    }
+
+    /// A mark or note held since a menu, a colour panel or a click named it, as the document has it now: on the page that
+    /// took its page's place when another device wrote there. Nil when the page, or the annotation on the new one, is gone.
+    func annotationNow(_ annotation: PDFAnnotation, on page: PDFPage) -> (annotation: PDFAnnotation, page: PDFPage)? {
+        guard page.document !== document else { return (annotation, page) }
+        // A page replaced goes on naming the box that follows it, for as long as something holds the page.
+        guard let pageNow = historyPages.object(forKey: page)?.page, pageNow.document === document else { return nil }
+        let reference = PDFAnnotationReference(annotation: annotation, pageIndex: document.index(for: pageNow))
+        return pageNow.annotations.first(where: reference.matches).map { annotationNow in (annotationNow, pageNow) }
     }
 
     /// Whether this session has edits that another version of the file must not replace, asked right before its pages are

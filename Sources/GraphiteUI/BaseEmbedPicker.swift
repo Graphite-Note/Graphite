@@ -36,7 +36,7 @@ enum BaseEmbedChoices {
 extension WorkspaceModel {
     /// The embed of a base's view for `note`, in the vault's link style and link format (`BaseEmbedViewEditing.embedText`).
     func baseEmbedText(for choice: BaseEmbedChoice, in note: VaultPath) async -> String {
-        let target = LinkCompletion.linkTarget(for: choice.path, from: note, settings: vaultSettings, isNameUnique: await isNameUnique(choice.path, from: note))
+        let target = await linkTarget(for: choice.path, from: note, isForWikilink: vaultSettings.usesWikilinks)
         return BaseEmbedViewEditing.embedText(target: target, viewName: choice.viewName, usesWikilinks: vaultSettings.usesWikilinks)
     }
 

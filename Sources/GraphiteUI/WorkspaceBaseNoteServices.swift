@@ -21,7 +21,7 @@ extension WorkspaceModel {
         return BaseNoteServices(
             linkTarget: { [weak self] path, note in
                 guard let self else { return path.stem }
-                return LinkCompletion.linkTarget(for: path, from: note, settings: self.vaultSettings, isNameUnique: await self.isNameUnique(path, from: note))
+                return await self.linkTarget(for: path, from: note, isForWikilink: true)
             },
             searchNotes: { [weak self] query, limit in
                 guard let index = self?.index else { return [] }

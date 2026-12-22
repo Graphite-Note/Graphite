@@ -148,6 +148,36 @@ final class UiEditorMacTableEditingTests: XCTestCase {
         XCTAssertEqual(textView.string, "Intro\n\n" + editedTable + "\nBetween\n\n" + table + "\nEnd\n")
     }
 
+    /// A cell of the first of two equal tables is changed and changed back while its view is open. The second table's view
+    /// stayed in the note under the key the first took back, over the text, beside the view the second was given (HUNT-936).
+    func testATableEditedBackToTheSameAsTheNextLeavesOneViewForEach() async throws {
+        let table = "| A | B |\n| --- | --- |\n| 1 | 2 |\n"
+        let note = "Intro\n\n" + table + "\nBetween\n\n" + table + "\nEnd\n"
+        let (coordinator, textView) = try await makeEditor(text: note)
+        defer { withExtendedLifetime(coordinator) {} }
+        try await awaitConditionAfterLayout { self.blockViews(in: textView).count == 2 }
+        let viewsFromTheTop = blockViews(in: textView).sorted { first, second in first.frame.minY < second.frame.minY }
+        let editedView = try XCTUnwrap(viewsFromTheTop.first)
+        var secondTableView = try XCTUnwrap(viewsFromTheTop.last)
+        let firstKey = try XCTUnwrap(LivePreviewBlockKey.keys(for: LivePreviewBlockScanner.blocks(in: note as NSString)).first)
+        let firstLocation = (note as NSString).range(of: "| A").location
+        let editor = ObjectIdentifier(self)
+        coordinator.styling.renderedBlocks.beginEditingInView(blockWithKey: firstKey, at: firstLocation, owner: editor)
+        let editedNote = (note as NSString).replacingCharacters(in: (note as NSString).range(of: "| 1 |"), with: "| one |")
+        for (value, expectedNote) in [("one", editedNote), ("1", note)] {
+            coordinator.replaceSource(ofBlockWithKey: firstKey, editedBy: editor, using: { source in
+                MarkdownTableEditing.replacingCell(row: 1, column: 0, with: value, in: source)
+            }, in: textView)
+            XCTAssertEqual(textView.string, expectedNote)
+            // The edited table keeps its view; the second one, whose key each edit changes, gets a new one in place of its earlier view.
+            try await awaitConditionAfterLayout {
+                let views = self.blockViews(in: textView)
+                return views.count == 2 && views.contains { view in view === editedView } && !views.contains { view in view === secondTableView }
+            }
+            secondTableView = try XCTUnwrap(blockViews(in: textView).first { view in view !== editedView })
+        }
+    }
+
     /// Text added above a table while its cell is edited moves the table; the editor's next
     /// edits still reach it.
     func testAnEditedTableIsFollowedWhenTextAboveItMovesIt() async throws {

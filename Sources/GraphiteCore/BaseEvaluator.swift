@@ -180,6 +180,11 @@ public final class BaseEvaluator {
         return resolvedPath
     }
 
+    /// The file `link` reaches, from the note that contains it, or from `source` when it names none.
+    public func resolveLink(_ link: BaseLink, from source: VaultPath? = nil) -> VaultPath? {
+        resolveLink(link.target, from: link.source ?? source, isWiki: link.isWiki)
+    }
+
     public func record(at path: VaultPath) -> BaseFileRecord? {
         if let record = recordsByPath[path] { return record }
         if missingRecordPaths.contains(path) { return nil }
@@ -228,7 +233,8 @@ public final class BaseEvaluator {
         case .unary(let unaryOperator, let operand):
             let operandValue = try evaluate(operand, in: scope)
             switch unaryOperator {
-            case .not: return .boolean(!operandValue.isTruthy)
+            // As in Obsidian, the opposite of nothing is nothing, so `!done` leaves out a note without `done`.
+            case .not: return operandValue.isNull ? .null : .boolean(!operandValue.isTruthy)
             case .plus: return try numberValue(operandValue, context: "+")
             case .negate:
                 switch operandValue {
@@ -247,7 +253,10 @@ public final class BaseEvaluator {
                 if try evaluate(leftExpression, in: scope).isTruthy { return .boolean(true) }
                 return .boolean(try evaluate(rightExpression, in: scope).isTruthy)
             default:
-                return try binaryValue(binaryOperator, try evaluate(leftExpression, in: scope), try evaluate(rightExpression, in: scope))
+                let leftValue = try evaluate(leftExpression, in: scope), rightValue = try evaluate(rightExpression, in: scope)
+                guard binaryOperator == .equal || binaryOperator == .notEqual else { return try binaryValue(binaryOperator, leftValue, rightValue) }
+                return try binaryValue(binaryOperator, valueForEquality(leftValue, of: leftExpression, with: rightValue, in: scope),
+                                       valueForEquality(rightValue, of: rightExpression, with: leftValue, in: scope))
             }
         case .listLiteral(let elements):
             return .list(try elements.map { element in try evaluate(element, in: scope) })
@@ -313,7 +322,7 @@ public final class BaseEvaluator {
             return try fileField(name, of: path)
         case .link(let link):
             hasReadLinkedNotes = true
-            guard let path = resolveLink(link.target, from: link.source) else { return .null }
+            guard let path = resolveLink(link) else { return .null }
             return try fileField(name, of: path)
         case .date(let date):
             let parts = environment.calendar.dateComponents([.era, .year, .month, .day, .hour, .minute, .second], from: date.date)
@@ -325,6 +334,7 @@ public final class BaseEvaluator {
             case "minute": return .number(Double(parts.minute ?? 0))
             case "second": return .number(Double(parts.second ?? 0))
             case "millisecond": return .number(Self.millisecondOfSecond(date.date))
+            case "timestamp": return .number((date.date.timeIntervalSince1970 * 1_000).rounded())
             default: break
             }
         case .duration(let duration):
@@ -374,10 +384,11 @@ public final class BaseEvaluator {
     private func subscriptValue(_ value: BaseValue, key: BaseValue) throws -> BaseValue {
         switch (value, key) {
         case (.null, _): return .null
-        // Like JavaScript, only a whole number that is a valid position indexes; a
-        // fractional, non-finite or out-of-range number gives an empty value.
+        // Only a whole number that is a valid position indexes; a fractional, non-finite or
+        // out-of-range number gives an empty value. A negative one counts from the end.
         case (.list(let elements), .number(let number)):
-            guard let index = Int(exactly: number) else { return .null }
+            guard let position = Int(exactly: number), position >= -elements.count else { return .null }
+            let index = position < 0 ? elements.count + position : position
             return elements.indices.contains(index) ? elements[index] : .null
         case (.string(let text), .number(let number)):
             let units = Array(text.utf16)
@@ -434,19 +445,22 @@ public final class BaseEvaluator {
         // Read only for a field that needs it: a file outside the query's rows is a database read.
         lazy var record = self.record(at: path)
         switch name {
-        case "name": return .string(path.name)
+        // As in Obsidian, a note's name has no extension and any other file's has; `fullname` always has it.
+        case "name": return .string((path.name as NSString).pathExtension.lowercased() == "md" ? path.stem : path.name)
+        case "fullname": return .string(path.name)
         case "basename": return .string(path.stem)
         case "path": return .string(path.rawValue)
         case "folder": return .string(path.parent.rawValue.isEmpty ? "/" : path.parent.rawValue)
-        case "ext": return .string((path.name as NSString).pathExtension)
+        // In small letters, as Obsidian keeps it: `file.ext == "jpg"` finds a camera's IMG_1.JPG.
+        case "ext": return .string((path.name as NSString).pathExtension.lowercased())
         case "file": return .file(path)
         case "size": return record.map { record in .number(Double(record.size)) } ?? .null
         case "ctime": return record.map { record in .date(BaseDate(date: record.createdDate, hasTime: true)) } ?? .null
         case "mtime": return record.map { record in .date(BaseDate(date: record.modifiedDate, hasTime: true)) } ?? .null
         case "tags": return .list((record?.tags ?? []).map { tag in .string("#" + tag) })
         case "links":
-            return .list(outgoingLinks(of: record, includesEmbeds: false).map { outgoingLink in .link(BaseLink(target: outgoingLink.target, source: path)) })
-        case "embeds": return .list(internalBodyLinks(of: record).filter(\.isEmbed).map { link in .link(BaseLink(target: link.target, source: path)) })
+            return .list(outgoingLinks(of: record, includesEmbeds: false).map { outgoingLink in .link(BaseLink(outgoingLink, source: path)) })
+        case "embeds": return .list(internalBodyLinks(of: record).filter(\.isEmbed).map { link in .link(BaseLink(link, source: path)) })
         case "backlinks": return .list(backlinks(to: path).map(BaseValue.file))
         case "properties": return noteObject(of: record)
         default: return noteProperty(name, of: record)
@@ -454,12 +468,12 @@ public final class BaseEvaluator {
     }
 
     /// Body links, then links written in properties, as Obsidian's `file.links` lists them.
-    /// Body links keep their kind; property links resolve as Wikilinks, as the index's
-    /// backlinks resolve them.
+    /// Body links keep their kind; property links have the one `BaseFrontmatter.links` gives
+    /// them, as in the index's backlinks.
     private func outgoingLinks(of record: BaseFileRecord?, includesEmbeds: Bool) -> [BaseRecordLink] {
         guard let record else { return [] }
         let bodyLinks = internalBodyLinks(of: record).filter { link in includesEmbeds || !link.isEmbed }
-        return bodyLinks + BaseFrontmatter.links(in: record.properties).map { link in BaseRecordLink(target: link.target, isEmbed: false, isWiki: true) }
+        return bodyLinks + BaseFrontmatter.links(in: record.properties)
     }
 
     /// The index keeps every Markdown link destination, web pages and `mailto:` included;
@@ -479,8 +493,10 @@ public final class BaseEvaluator {
     /// targets fall back to comparing names, so a link to a note that is missing from
     /// the index still matches by its written name.
     func link(_ target: String, from source: VaultPath?, isWiki: Bool = true, pointsTo destination: VaultPath) -> Bool {
-        if let resolvedPath = resolveLink(target, from: source, isWiki: isWiki) { return resolvedPath == destination }
-        let normalizedTarget = Self.normalizedLinkText(WikiLinkResolver.pathPart(target))
+        // A record keeps a Markdown link's path decoded, so a `#` in it belongs to the file's name.
+        let resolvableTarget = isWiki ? target : WikiLinkResolver.markdownTarget(forDecodedPath: target)
+        if let resolvedPath = resolveLink(resolvableTarget, from: source, isWiki: isWiki) { return resolvedPath == destination }
+        let normalizedTarget = Self.normalizedLinkText(isWiki ? WikiLinkResolver.pathPart(target) : target)
         let destinationWithoutExtension = Self.normalizedLinkText(destination.rawValue)
         if normalizedTarget == destinationWithoutExtension { return true }
         return !normalizedTarget.contains("/") && normalizedTarget == Self.normalizedLinkText(destination.name)
@@ -497,11 +513,11 @@ public final class BaseEvaluator {
     private func filePath(of value: BaseValue, from source: VaultPath?) -> VaultPath? {
         switch value {
         case .file(let path): return path
-        case .link(let link): return resolveLink(link.target, from: link.source ?? source)
+        case .link(let link): return resolveLink(link, from: source)
         case .string(let text):
             // Empty text names no file. resolveLink would read it as a link to the note itself.
             if text.trimmingCharacters(in: .whitespaces).isEmpty { return nil }
-            if let link = BaseLink.parse(text) { return resolveLink(link.target, from: source) }
+            if let link = BaseLink.parse(text) { return resolveLink(link, from: source) }
             if let path = try? VaultPath(text), !path.rawValue.isEmpty, record(at: path) != nil { return path }
             return resolveLink(text, from: source)
         default: return nil
@@ -511,7 +527,8 @@ public final class BaseEvaluator {
     // MARK: Equality
 
     /// `==` semantics: links and files are equal when they point at the same file;
-    /// numbers and numeric text, dates and date text compare by value.
+    /// numbers and numeric text, dates and date text compare by value; a date without a
+    /// time equals any time of its day; and a list of one value equals that value.
     func isEqual(_ leftValue: BaseValue, _ rightValue: BaseValue) -> Bool {
         switch (leftValue, rightValue) {
         case (.null, .null): return true
@@ -520,13 +537,13 @@ public final class BaseEvaluator {
         case (.string(let leftText), .string(let rightText)), (.html(let leftText), .string(let rightText)), (.string(let leftText), .html(let rightText)):
             return leftText == rightText
         case (.boolean(let leftFlag), .boolean(let rightFlag)): return leftFlag == rightFlag
-        case (.date(let leftDate), .date(let rightDate)): return leftDate.date == rightDate.date
+        case (.date(let leftDate), .date(let rightDate)): return areEqual(leftDate, rightDate)
         case (.duration(let leftDuration), .duration(let rightDuration)): return leftDuration.totalMilliseconds == rightDuration.totalMilliseconds
         case (.file(let leftPath), .file(let rightPath)): return leftPath == rightPath
         case (.link(let link), .file(let path)), (.file(let path), .link(let link)):
-            return self.link(link.target, from: link.source, pointsTo: path)
+            return self.link(link.isWiki ? link.target : link.pathPart, from: link.source, isWiki: link.isWiki, pointsTo: path)
         case (.link(let leftLink), .link(let rightLink)):
-            if let leftPath = resolveLink(leftLink.target, from: leftLink.source), let rightPath = resolveLink(rightLink.target, from: rightLink.source) {
+            if let leftPath = resolveLink(leftLink), let rightPath = resolveLink(rightLink) {
                 return leftPath == rightPath
             }
             return Self.normalizedLinkText(leftLink.pathPart) == Self.normalizedLinkText(rightLink.pathPart)
@@ -538,13 +555,40 @@ public final class BaseEvaluator {
             return Self.normalizedLinkText(text) == Self.normalizedLinkText(path.rawValue)
         case (.list(let leftElements), .list(let rightElements)):
             return leftElements.count == rightElements.count && zip(leftElements, rightElements).allSatisfy { pair in isEqual(pair.0, pair.1) }
+        case (.list(let elements), let otherValue), (let otherValue, .list(let elements)):
+            return elements.count == 1 && isEqual(elements[0], otherValue)
         case (.duration(let duration), .number(let milliseconds)), (.number(let milliseconds), .duration(let duration)):
             return duration.totalMilliseconds == milliseconds
-        case (.number, .string), (.string, .number), (.date, .string), (.string, .date):
+        case (.date, .string(let text)):
+            return BaseDateParsing.date(from: text, calendar: environment.calendar).map { date in isEqual(leftValue, .date(date)) } ?? false
+        case (.string, .date): return isEqual(rightValue, leftValue)
+        case (.number, .string), (.string, .number):
             return BaseValue.orderedComparison(leftValue, rightValue) == .orderedSame
         default:
             return leftValue == rightValue
         }
+    }
+
+    /// What `==` compares with text for an expression whose value alone does not say it.
+    private func valueForEquality(_ value: BaseValue, of expression: BaseExpression, with otherValue: BaseValue, in scope: Scope) -> BaseValue {
+        guard case .string(let otherText) = otherValue else { return value }
+        // Obsidian keeps the tags of a note with their `#`: `tags == "#book"` finds a note with that one tag, `tags == "book"` finds none.
+        if case .list(let elements) = value, Self.namesTags(expression, in: scope) {
+            return .list(elements.map { element in
+                guard case .string(let tag) = element, !tag.hasPrefix("#") else { return element }
+                return .string("#" + tag)
+            })
+        }
+        // `file.name` once had the extension here, so filters say `file.name == "Dune.md"`. They keep their note:
+        // Obsidian finds none for them, as it leaves `.md` out of the name.
+        if case .member(.identifier("file"), "name") = expression, let path = scope.record?.path, otherText == path.name { return otherValue }
+        return value
+    }
+
+    /// Two dates by the day they fall on, unless both have a time of day.
+    private func areEqual(_ leftDate: BaseDate, _ rightDate: BaseDate) -> Bool {
+        guard leftDate.hasTime, rightDate.hasTime else { return environment.calendar.isDate(leftDate.date, inSameDayAs: rightDate.date) }
+        return leftDate.date == rightDate.date
     }
 
     // MARK: Operators
@@ -554,6 +598,8 @@ public final class BaseEvaluator {
         case .equal: return .boolean(isEqual(leftValue, rightValue))
         case .notEqual: return .boolean(!isEqual(leftValue, rightValue))
         case .less, .lessOrEqual, .greater, .greaterOrEqual:
+            // Empty rather than false, which `!(pages > 5)` would turn into true for a note without pages.
+            if leftValue.isNull || rightValue.isNull { return .null }
             guard let ordering = BaseValue.orderedComparison(Self.millisecondsIfComparedWithNumber(leftValue, rightValue),
                                                              Self.millisecondsIfComparedWithNumber(rightValue, leftValue)) else { return .boolean(false) }
             switch binaryOperator {
@@ -721,6 +767,17 @@ public final class BaseEvaluator {
         return unsignedText == "Infinity" ? number : .nan
     }
 
+    /// The number at the start of text, as JavaScript's `parseFloat` reads it: "3.5 kg" is 3.5.
+    static func leadingNumber(in text: String) -> Double? {
+        // No written number is longer; the limit keeps a long run of signs or dots from being tried at every length.
+        var candidate = text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(400).prefix { character in "0123456789+-.eE".contains(character) }
+        while !candidate.isEmpty {
+            if let number = Double(decimalText: candidate) { return number }
+            candidate.removeLast()
+        }
+        return nil
+    }
+
     /// The number a value stands for in arithmetic: itself, 1 or 0 for true or false,
     /// and, when `acceptsText` is set, the number that text spells.
     private static func arithmeticNumber(_ value: BaseValue, acceptsText: Bool) -> Double? {
@@ -786,6 +843,10 @@ public final class BaseEvaluator {
             switch values[0] {
             case .date(let date): return .number((date.date.timeIntervalSince1970 * 1_000).rounded())
             case .duration(let duration): return .number(duration.totalMilliseconds)
+            // Obsidian reads the number text starts with, so "12 px" is 12.
+            case .string(let text) where Self.javaScriptNumber(text) == nil:
+                guard let number = Self.leadingNumber(in: text) else { throw BaseExpressionError.evaluation("“\(text)” is not a number.") }
+                return .number(number)
             default: return try numberValue(values[0], context: "number()")
             }
         case "list":
@@ -823,7 +884,7 @@ public final class BaseEvaluator {
             switch values[0] {
             case .null: return .null
             case .file(let path): return .image(path.rawValue)
-            case .link(let link): return .image(link.isExternal ? link.target : "[[\(link.target)]]")
+            case .link(let link): return .image(link.isExternal ? link.target : link.isWiki ? "[[\(link.target)]]" : "![](\(link.target))")
             default: return .image(values[0].displayText)
             }
         case "icon":
@@ -860,6 +921,8 @@ public final class BaseEvaluator {
             return try listCallback(name, elements: elements, arguments: arguments, in: scope)
         }
         let values = try arguments.map { argument in try evaluate(argument, in: scope) }
+        if case .list(let elements) = receiver, name.hasPrefix("contains"), Self.namesTags(receiverExpression, in: scope),
+           let result = try listMethod(name, elements: elements, arguments: values, isElement: Self.isTag) { return result }
         if let result = try typedMethod(name, receiver: receiver, arguments: values, in: scope) { return result }
         switch name {
         case "isTruthy": return .boolean(receiver.isTruthy)
@@ -872,15 +935,39 @@ public final class BaseEvaluator {
                             || (typeName == "string" && receiver.typeName == "html"))
         default: break
         }
-        if receiver.isNull { return name == "contains" || name.hasPrefix("contains") || name.hasPrefix("has") ? .boolean(false) : .null }
+        if receiver.isNull { return .null }
         throw BaseExpressionError.evaluation("\(Self.describe(receiver).capitalizedFirstLetter) has no function “\(name)()”.")
+    }
+
+    /// Whether an expression reads a file's tags or a note's `tags` property.
+    private static func namesTags(_ expression: BaseExpression, in scope: Scope) -> Bool {
+        if case .identifier(let name) = expression { return name.lowercased() == "tags" && scope.variables[name] == nil }
+        if case .member(let owner, let name) = expression { return owner != .identifier("formula") && name.lowercased() == "tags" }
+        guard case .subscripted(let owner, .literal(.string(let name))) = expression else { return false }
+        return owner != .identifier("formula") && name.lowercased() == "tags"
+    }
+
+    /// Whether `value` is the tag `query` names or one nested in it, whatever their
+    /// capitals and with or without `#`, as Obsidian looks for a tag in a list of tags.
+    private static func isTag(_ value: BaseValue, _ query: BaseValue) -> Bool {
+        func name(_ value: BaseValue) -> String {
+            let text = value.displayText
+            return (text.hasPrefix("#") ? String(text.dropFirst()) : text).lowercased()
+        }
+        let tag = name(value), queriedTag = name(query)
+        return !queriedTag.isEmpty && (tag == queriedTag || tag.hasPrefix(queriedTag + "/"))
     }
 
     private func typedMethod(_ name: String, receiver: BaseValue, arguments: [BaseValue], in scope: Scope) throws -> BaseValue? {
         switch receiver {
-        case .string(let text), .html(let text): return try stringMethod(name, text: text, arguments: arguments)
+        case .string(let text), .html(let text):
+            guard let result = try stringMethod(name, text: text, arguments: arguments) else { return nil }
+            // A text function given nothing gives nothing, as in Obsidian, so `!title.contains(topic)` leaves out a note
+            // without `topic`. Only the second argument of split() and slice() may be missing.
+            let neededArguments = name == "split" || name == "slice" ? arguments.prefix(1) : arguments[...]
+            return neededArguments.contains(where: \.isNull) ? .null : result
         case .number(let number): return try numberMethod(name, number: number, arguments: arguments)
-        case .list(let elements): return try listMethod(name, elements: elements, arguments: arguments)
+        case .list(let elements): return try listMethod(name, elements: elements, arguments: arguments, isElement: isEqual)
         case .date(let date): return try dateMethod(name, date: date, arguments: arguments)
         // Obsidian's `file.backlinks` holds links where Graphite's holds files, so `asFile()` on a backlink answers in
         // both: a file is its own file.
@@ -915,17 +1002,19 @@ public final class BaseEvaluator {
     private func stringMethod(_ name: String, text: String, arguments: [BaseValue]) throws -> BaseValue? {
         let texts = arguments.map(\.displayText)
         switch name {
-        // Foundation's contains("") is false; JavaScript's includes("") is true, matching startsWith("").
-        case "contains": return .boolean(texts.first.map { query in query.isEmpty || text.contains(query) } ?? false)
-        case "containsAll": return .boolean(texts.allSatisfy { query in query.isEmpty || text.contains(query) })
-        case "containsAny": return .boolean(texts.contains { query in query.isEmpty || text.contains(query) })
+        // These three ignore capitals in Obsidian; startsWith and endsWith do not. There, too, contains("") is
+        // false while the other two find empty text anywhere.
+        case "contains": return .boolean(texts.first.map { query in !query.isEmpty && Self.text(text, containsIgnoringCase: query) } ?? false)
+        case "containsAll": return .boolean(texts.allSatisfy { query in Self.text(text, containsIgnoringCase: query) })
+        case "containsAny": return .boolean(texts.contains { query in Self.text(text, containsIgnoringCase: query) })
         case "startsWith": return .boolean(texts.first.map { query in text.hasPrefix(query) } ?? false)
         case "endsWith": return .boolean(texts.first.map { query in text.hasSuffix(query) } ?? false)
         case "isEmpty": return .boolean(text.isEmpty)
         case "lower": return .string(text.lowercased())
         case "upper": return .string(text.uppercased())
         case "title":
-            return .string(text.split(separator: " ", omittingEmptySubsequences: false).map { word in word.prefix(1).uppercased() + word.dropFirst() }.joined(separator: " "))
+            let words = text.split(separator: " ", omittingEmptySubsequences: false)
+            return .string(words.map { word in word.prefix(1).uppercased() + word.dropFirst().lowercased() }.joined(separator: " "))
         case "trim": return .string(text.trimmingCharacters(in: .whitespacesAndNewlines))
         case "reverse": return .string(String(text.reversed()))
         case "repeat":
@@ -942,20 +1031,18 @@ public final class BaseEvaluator {
             return .string(String(decoding: units[range], as: UTF16.self))
         case "replace":
             guard arguments.count == 2 else { throw BaseExpressionError.evaluation("replace() takes a pattern and a replacement.") }
-            let foundationText = text as NSString
-            let template = JavaScriptReplacementTemplate(arguments[1].displayText)
             if case .regularExpression(let expression) = arguments[0] {
                 let compiled = try compiledRegularExpression(expression)
                 let matches = try Self.matches(of: compiled, in: text, maximumMatchCount: expression.isGlobal ? .max : 1)
                 let patternHasNamedGroups = JavaScriptReplacementTemplate.hasNamedGroups(expression.pattern)
-                return .string(template.replacing(matches.map { match in JavaScriptReplacementTemplate.Match(match, patternHasNamedGroups: patternHasNamedGroups) }, in: foundationText))
+                let template = JavaScriptReplacementTemplate(arguments[1].displayText)
+                let templateMatches = matches.map { match in JavaScriptReplacementTemplate.Match(match, patternHasNamedGroups: patternHasNamedGroups) }
+                return .string(template.replacing(templateMatches, in: text as NSString))
             }
-            // Like JavaScript, a text pattern replaces only its first occurrence, and an
-            // empty pattern matches at the start.
+            // Unlike JavaScript's `replace`, Obsidian replaces every occurrence of a text
+            // pattern and takes the replacement as written, `$` included.
             let pattern = arguments[0].displayText
-            let patternRange = pattern.isEmpty ? NSRange(location: 0, length: 0) : foundationText.range(of: pattern)
-            guard patternRange.location != NSNotFound else { return .string(text) }
-            return .string(template.replacing([JavaScriptReplacementTemplate.Match(range: patternRange)], in: foundationText))
+            return .string(pattern.isEmpty ? text : text.replacingOccurrences(of: pattern, with: arguments[1].displayText, options: .literal))
         case "split":
             guard let separator = arguments.first else { throw BaseExpressionError.evaluation("split() needs a separator.") }
             var parts: [BaseValue]
@@ -971,6 +1058,10 @@ public final class BaseEvaluator {
         default:
             return nil
         }
+    }
+
+    private static func text(_ text: String, containsIgnoringCase query: String) -> Bool {
+        query.isEmpty || text.lowercased().contains(query.lowercased())
     }
 
     /// JavaScript's `split` with a regular expression: captured groups join the pieces (an
@@ -1048,13 +1139,18 @@ public final class BaseEvaluator {
         }
     }
 
-    private func listMethod(_ name: String, elements: [BaseValue], arguments: [BaseValue]) throws -> BaseValue? {
-        func containsElement(_ candidate: BaseValue) -> Bool { elements.contains { element in isEqual(element, candidate) } }
+    private func listMethod(_ name: String, elements: [BaseValue], arguments: [BaseValue], isElement: (BaseValue, BaseValue) -> Bool) throws -> BaseValue? {
+        func containsElement(_ candidate: BaseValue) -> Bool { elements.contains { element in isElement(element, candidate) } }
+        /// `containsAny([a, b])` looks for a and b, as `containsAny(a, b)` does.
+        var candidates: [BaseValue] {
+            if arguments.count == 1, case .list(let listedCandidates) = arguments[0] { return listedCandidates }
+            return arguments
+        }
         let numbers = elements.compactMap { element -> Double? in if case .number(let number) = element { return number } else { return nil } }
         switch name {
         case "contains": return .boolean(arguments.first.map(containsElement) ?? false)
-        case "containsAll": return .boolean(arguments.allSatisfy(containsElement))
-        case "containsAny": return .boolean(arguments.contains(where: containsElement))
+        case "containsAll": return .boolean(candidates.allSatisfy(containsElement))
+        case "containsAny": return .boolean(candidates.contains(where: containsElement))
         case "isEmpty": return .boolean(elements.isEmpty)
         case "join":
             let separator = arguments.first?.displayText ?? ","
@@ -1065,7 +1161,7 @@ public final class BaseEvaluator {
             return .list(normalizedElements.sorted { leftElement, rightElement in BaseValue.sortOrder(leftElement.1, rightElement.1) == .orderedAscending }.map(\.0))
         case "unique": return .list(try uniqueElements(elements))
         case "flat":
-            return .list(elements.flatMap { element -> [BaseValue] in if case .list(let nested) = element { return nested } else { return [element] } })
+            return .list(Self.flattened(elements))
         case "slice":
             return .list(Array(elements[try sliceRange(count: elements.count, arguments: arguments)]))
         case "sum": return .number(numbers.reduce(0, +))
@@ -1073,8 +1169,24 @@ public final class BaseEvaluator {
         case "median": return BaseSummaryCalculator.median(numbers).map(BaseValue.number) ?? .null
         case "min": return numbers.min().map(BaseValue.number) ?? .null
         case "max": return numbers.max().map(BaseValue.number) ?? .null
+        case "stddev": return BaseSummaryCalculator.summarize("stddev", values: elements) ?? .null
+        case "earliest", "latest": return BaseSummaryCalculator.summarize(name, values: dates(in: elements)) ?? .null
         default: return nil
         }
+    }
+
+    /// A list's dates. Text that spells a date counts as one here, as in Obsidian.
+    private func dates(in elements: [BaseValue]) -> [BaseValue] {
+        elements.compactMap { element in
+            if case .date = element { return element }
+            guard case .string(let text) = element else { return nil }
+            return BaseDateParsing.date(from: text, calendar: environment.calendar).map(BaseValue.date)
+        }
+    }
+
+    /// Every value of a list and of the lists in it, at any depth.
+    private static func flattened(_ elements: [BaseValue]) -> [BaseValue] {
+        elements.flatMap { element -> [BaseValue] in if case .list(let nested) = element { flattened(nested) } else { [element] } }
     }
 
     /// `==` identity for values whose equality needs no link resolution, so `unique()`
@@ -1116,10 +1228,21 @@ public final class BaseEvaluator {
         }
         guard elements.count <= Self.maximumPairwiseUniqueLength else { throw BaseExpressionError.evaluation("The list is too long for unique().") }
         var uniqueElements: [BaseValue] = []
-        for element in elements where !uniqueElements.contains(where: { existing in isEqual(existing, element) }) {
+        for element in elements where !uniqueElements.contains(where: { existing in isDuplicate(existing, element) }) {
             uniqueElements.append(element)
         }
         return uniqueElements
+    }
+
+    /// `==` without what it overlooks: a time of day, and a list around one value.
+    private func isDuplicate(_ leftValue: BaseValue, _ rightValue: BaseValue) -> Bool {
+        if case .date(let leftDate) = leftValue, case .date(let rightDate) = rightValue { return leftDate.date == rightDate.date }
+        if case .list(let leftElements) = leftValue, case .list(let rightElements) = rightValue {
+            return leftElements.count == rightElements.count && zip(leftElements, rightElements).allSatisfy { pair in isDuplicate(pair.0, pair.1) }
+        }
+        if case .list = leftValue { return false }
+        if case .list = rightValue { return false }
+        return isEqual(leftValue, rightValue)
     }
 
     private func listCallback(_ name: String, elements: [BaseValue], arguments: [BaseExpression], in scope: Scope) throws -> BaseValue {
@@ -1200,7 +1323,7 @@ public final class BaseEvaluator {
             if case .link(let link) = argument { writtenTarget = link.pathPart } else { writtenTarget = BaseLink.parse(argument.displayText)?.pathPart ?? argument.displayText }
             let normalizedTarget = Self.normalizedLinkText(writtenTarget)
             return .boolean(recordLinks.contains { outgoingLink in
-                Self.normalizedLinkText(WikiLinkResolver.pathPart(outgoingLink.target)) == normalizedTarget
+                Self.normalizedLinkText(outgoingLink.isWiki ? WikiLinkResolver.pathPart(outgoingLink.target) : outgoingLink.target) == normalizedTarget
             })
         default:
             return nil
@@ -1210,9 +1333,9 @@ public final class BaseEvaluator {
     private func linkMethod(_ name: String, link: BaseLink, arguments: [BaseValue]) throws -> BaseValue? {
         switch name {
         case "asFile":
-            return resolveLink(link.target, from: link.source).map(BaseValue.file) ?? .null
+            return resolveLink(link).map(BaseValue.file) ?? .null
         case "linksTo":
-            guard let linkedPath = resolveLink(link.target, from: link.source), let argument = arguments.first,
+            guard let linkedPath = resolveLink(link), let argument = arguments.first,
                   let destination = filePath(of: argument, from: link.source) else { return .boolean(false) }
             return .boolean(outgoingLinks(of: record(at: linkedPath), includesEmbeds: true).contains { outgoingLink in
                 self.link(outgoingLink.target, from: linkedPath, isWiki: outgoingLink.isWiki, pointsTo: destination)
@@ -1264,13 +1387,6 @@ private struct JavaScriptReplacementTemplate {
         let groupRanges: [NSRange]
         /// Nil when the pattern has no named groups, where JavaScript keeps `$<name>` as written.
         let checkingResult: NSTextCheckingResult?
-
-        /// A match of a text pattern, which has no groups.
-        init(range: NSRange) {
-            self.range = range
-            groupRanges = []
-            checkingResult = nil
-        }
 
         init(_ checkingResult: NSTextCheckingResult, patternHasNamedGroups: Bool) {
             range = checkingResult.range

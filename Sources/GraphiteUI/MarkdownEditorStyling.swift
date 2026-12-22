@@ -439,6 +439,14 @@ final class MarkdownEditorStyling {
         }
     }
 
+    /// The parts of the lines touching `range` whose words are not checked for spelling; see `MarkdownStyleSpan.isSkippedBySpellingChecker`.
+    func rangesWithoutSpelling(onLinesTouching range: NSRange, in textView: any MarkdownStyledTextView, source: NSString) -> [NSRange] {
+        let textStorage = textView.styledTextStorage
+        guard NSMaxRange(range) <= source.length, textStorage.length == source.length else { return [] }
+        return blockContextCheckpoints.spans(in: textStorage, source: source, range: source.lineRange(for: range))
+            .filter(\.isSkippedBySpellingChecker).map(\.range)
+    }
+
     private func codeBlock(at location: Int, in textView: any MarkdownStyledTextView, source: NSString) -> VisitedCodeBlock? {
         let textStorage = textView.styledTextStorage
         guard location <= source.length, textStorage.length == source.length else { return nil }

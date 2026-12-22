@@ -34,7 +34,7 @@ struct ReadingTransclusionBlock: View {
             if isPrinted {
                 title.foregroundStyle(.tint)
             } else {
-                Button { navigate(path.rawValue + (heading.map { "#" + $0 } ?? ""), true) } label: { title }
+                Button { navigate(WikiLinkResolver.markdownTarget(for: path, fragment: heading), false) } label: { title }
                     .buttonStyle(.borderless)
             }
             ReadingBlocksView(blocks: blocks, root: root, textSize: textSize, navigate: navigate, scrollToHeading: scrollToHeading, openPDF: openPDF,

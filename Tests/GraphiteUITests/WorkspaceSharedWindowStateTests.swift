@@ -2,11 +2,12 @@
  * File: WorkspaceSharedWindowStateTests.swift
  * -------------------------------------------
  * Layer: Tests
- * Description: Two windows on one vault: recent files, the tabs of a vault opened again, and a new window's opening.
+ * Description: Two windows on one vault: recent files, the tabs of a vault opened again, a new window's opening, and
+ *              each window's own sidebar and inspector panels.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -70,6 +71,91 @@ final class WorkspaceSharedWindowStateTests: XCTestCase {
 
         XCTAssertEqual(firstWindow.recentFiles.paths.map(\.rawValue), ["A.md"])
         XCTAssertEqual(secondWindow.recentFiles.paths.map(\.rawValue), ["Z.md"])
+    }
+
+    // MARK: Side panels
+
+    /// HUNT-816: a tab chosen in one window's sidebar or inspector changed every window's.
+    func testEachWindowKeepsItsOwnSidebarAndInspectorPanels() async throws {
+        let vault = try makeVault(files: ["A.md"])
+        let firstWindow = try await makeWindow(opening: vault)
+        let secondWindow = try await makeWindow(opening: vault)
+
+        firstWindow.showSidebarPanel(.bookmarks)
+        firstWindow.sidePanels.inspectorPanel = .backlinks
+        firstWindow.sidePanels.showsUnlinkedMentions = true
+
+        XCTAssertEqual(secondWindow.sidePanels.sidebarPanel, .files)
+        XCTAssertEqual(secondWindow.sidePanels.inspectorPanel, .outline)
+        XCTAssertFalse(secondWindow.sidePanels.showsUnlinkedMentions)
+        secondWindow.sidePanels.inspectorPanel = .graph
+        XCTAssertEqual(firstWindow.sidePanels.inspectorPanel, .backlinks)
+    }
+
+    func testANewWindowStartsWithTheSidePanelsOfTheWindowItIsOpenedFrom() async throws {
+        let vault = try makeVault(files: ["A.md"])
+        let firstWindow = try await makeWindow(opening: vault)
+        let secondWindow = try await makeWindow(opening: vault)
+        firstWindow.sidePanels.inspectorPanel = .graph
+        firstWindow.showSidebarPanel(.calendar)
+        secondWindow.showSidebarPanel(.tags)
+
+        firstWindow.windowCameToFront()
+        let windowOpenedFromTheFirst = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        XCTAssertEqual(windowOpenedFromTheFirst.sidePanels.sidebarPanel, .calendar)
+        XCTAssertEqual(windowOpenedFromTheFirst.sidePanels.inspectorPanel, .graph)
+        secondWindow.sidePanels.rememberAsLastUsed()
+        let windowOpenedFromTheSecond = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        XCTAssertEqual(windowOpenedFromTheSecond.sidePanels.sidebarPanel, .tags)
+        XCTAssertEqual(windowOpenedFromTheSecond.sidePanels.inspectorPanel, .outline)
+    }
+
+    func testARelaunchedWindowShowsTheSidePanelsItKept() {
+        let window = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        window.sidePanels.restore(sidebarPanel: .properties, inspectorPanel: .tags, showsUnlinkedMentions: true)
+        XCTAssertEqual(window.sidePanels.sidebarPanel, .properties)
+        XCTAssertEqual(window.sidePanels.inspectorPanel, .tags)
+        XCTAssertTrue(window.sidePanels.showsUnlinkedMentions)
+
+        window.sidePanels.restore(sidebarPanel: nil, inspectorPanel: nil, showsUnlinkedMentions: nil)
+        XCTAssertEqual(window.sidePanels.sidebarPanel, .properties, "A new window kept nothing yet and shows what it starts with.")
+
+        device.defaults.set("a panel of a later version", forKey: SidebarPanelSettingKey.panel)
+        XCTAssertEqual(WorkspaceModel(processServices: processServices, clock: LiveApplicationClock()).sidePanels.sidebarPanel, .files)
+    }
+
+    /// The windows on a vault share its plugins, and a plugin's view chosen in one sidebar showed in every window's.
+    func testAPluginsSidebarViewShowsInTheWindowItWasChosenInAndComesBackWithIt() async throws {
+        let vault = try makeVault(files: ["A.md"])
+        let firstWindow = try await makeWindow(opening: vault)
+        let secondWindow = try await makeWindow(opening: vault)
+        let host = firstWindow.communityPlugins
+        func sidebarView(_ identifier: String) -> CommunityPluginView {
+            CommunityPluginView(id: identifier, title: "Kanban", viewType: "kanban", icon: "", placement: .sidebar, state: "{}")
+        }
+        host.pluginViews = [sidebarView("leaf-1")]
+        host.hasRestoredViews = true
+
+        firstWindow.showPluginViewInSidebar("leaf-1")
+
+        XCTAssertEqual(firstWindow.sidebarPluginView?.id, "leaf-1")
+        XCTAssertNil(secondWindow.sidebarPluginView)
+        XCTAssertTrue(secondWindow.isWindowOfItsPlugins, "A view a plugin reveals shows in the window in front.")
+        XCTAssertFalse(firstWindow.isWindowOfItsPlugins)
+
+        // The plugins started again: their views have new identifiers.
+        host.pluginViews = [sidebarView("leaf-7")]
+        XCTAssertEqual(firstWindow.sidebarPluginView?.id, "leaf-7")
+
+        let vaultIdentifier = try XCTUnwrap(firstWindow.currentVaultIdentifier)
+        let keptTabs = try XCTUnwrap(WindowTabs.layout(in: firstWindow.windowTabsToKeep(), forVault: vaultIdentifier))
+        let relaunchedWindow = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        await relaunchedWindow.openVaultOfWindow(vaultIdentifier, tabs: .window(keptTabs), showing: nil)
+        XCTAssertEqual(relaunchedWindow.sidebarPluginView?.id, "leaf-7")
+
+        firstWindow.showSidebarPanel(.files)
+        XCTAssertNil(firstWindow.sidebarPluginView)
+        XCTAssertEqual(relaunchedWindow.sidebarPluginView?.id, "leaf-7")
     }
 
     /// HUNT-194: a window whose vault opened again where it is (its folder moved) came back with

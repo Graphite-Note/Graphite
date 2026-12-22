@@ -54,27 +54,46 @@ final class LaserPointerController: NSObject, UIGestureRecognizerDelegate {
         canvas.window.map(LaserPointerOverlayView.overlay(in:))
     }
 
+    /// The overlay this canvas points on now, kept as the canvas can leave its window before the touch or the hover ends.
+    private weak var pointedOverlay: LaserPointerOverlayView?
+
     @objc private func handleTouch(_ recognizer: LaserTouchRecognizer) {
+        guard let window = canvas.window else { return canvasLeftWindow() }
+        followTouch(recognizer.state, at: recognizer.location(in: window), width: recognizer.lineWidth, style: .stored)
+    }
+
+    /// Shows a touch at a point of the canvas's window.
+    func followTouch(_ state: UIGestureRecognizer.State, at point: CGPoint, width: CGFloat, style: LaserPointerStyle) {
         guard let overlay, let window = canvas.window else { return }
-        let point = recognizer.location(in: window)
-        let style = LaserPointerStyle.stored
-        switch recognizer.state {
+        switch state {
         case .began:
+            pointedOverlay = overlay
             // Over anything shown since, such as a sheet's dimming.
             window.bringSubviewToFront(overlay)
             // A line's own glowing end is where it points; the dot is for Dot.
             if style == .line {
                 overlay.hideDot()
-                overlay.beginTrail(at: point, width: recognizer.lineWidth)
+                overlay.beginTrail(at: point, width: width)
             } else {
                 overlay.showDot(at: point)
             }
         case .changed:
-            if style == .line { overlay.extendTrail(to: point, width: recognizer.lineWidth) } else { overlay.showDot(at: point) }
+            if style == .line { overlay.extendTrail(to: point, width: width) } else { overlay.showDot(at: point) }
         default:
-            overlay.hideDot()
-            overlay.endTrail()
+            stopPointing(on: overlay)
         }
+    }
+
+    /// The canvas left its window, as when a key switches the tab under the Pencil. No later touch or hover of it finds the
+    /// overlay: the dot stayed over the other tab, and the lines never faded.
+    func canvasLeftWindow() {
+        if let pointedOverlay { stopPointing(on: pointedOverlay) }
+    }
+
+    private func stopPointing(on overlay: LaserPointerOverlayView) {
+        pointedOverlay = nil
+        overlay.hideDot()
+        overlay.endTrail()
     }
 
     @objc private func handleHover(_ recognizer: UIHoverGestureRecognizer) {
@@ -82,8 +101,12 @@ final class LaserPointerController: NSObject, UIGestureRecognizerDelegate {
         guard let overlay, let window = canvas.window, touchRecognizer.state == .possible || touchRecognizer.state == .failed else { return }
         switch recognizer.state {
         case .began, .changed:
-            if recognizer.zOffset > 0 { overlay.showDot(at: recognizer.location(in: window), isHovering: true) }
+            if recognizer.zOffset > 0 {
+                pointedOverlay = overlay
+                overlay.showDot(at: recognizer.location(in: window), isHovering: true)
+            }
         default:
+            pointedOverlay = nil
             overlay.hideDot()
         }
     }

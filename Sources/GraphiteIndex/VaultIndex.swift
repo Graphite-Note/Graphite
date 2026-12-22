@@ -126,6 +126,9 @@ public actor VaultIndex {
     /// earlier into a batch it has not written yet; that older reading must not replace them,
     /// and a note saved during a scan is not pruned when the scan ends.
     private var pathsRefreshedDuringScan: [String: Date] = [:]
+    /// How often refreshes changed what the vault-wide views show, which each window compares with what it has shown
+    /// (`refreshReportingChange(paths:root:since:)`).
+    public internal(set) var refreshedFactsVersion = IndexFactsVersion()
     /// Tables holding one or more rows per file, keyed by the file's path.
     static let perFileTables = ["aliases", "tags", "headings", "properties", "property_links"]
     /// Deletes one file's search row. By row identity: the search table has no ordinary index on
@@ -149,6 +152,11 @@ public actor VaultIndex {
             SearchSQLFunctions.add(to: database)
         }
         databasePool = try DatabasePool(path: databaseURL.path, configuration: configuration)
+        try Self.migrator().migrate(databasePool)
+    }
+
+    /// The steps that make the tables of an empty database, or bring an earlier version's up to date.
+    private static func migrator() -> DatabaseMigrator {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("inventory-and-links-1") { database in
             try database.execute(sql: """
@@ -267,9 +275,13 @@ public actor VaultIndex {
         Self.registerNaturalFileNameOrderMigration(in: &migrator)
         Self.registerPDFSectionLinksMigration(in: &migrator)
         Self.registerCodeInAliasesMigration(in: &migrator)
+        Self.registerCapitalizedListPropertiesMigration(in: &migrator)
+        Self.registerEmptyFrontmatterMigration(in: &migrator)
+        Self.registerPropertyLinksToEscapedNamesMigration(in: &migrator)
         Self.registerTrimmedLinkTargetsMigration(in: &migrator)
         Self.registerPropertiesByNoteAndNameMigration(in: &migrator)
-        try migrator.migrate(databasePool)
+        Self.registerLinksAboveTablesMigration(in: &migrator)
+        return migrator
     }
 
     private static let finishedScanFact = "finishedScan"
@@ -305,7 +317,11 @@ public actor VaultIndex {
     /// so it survives the app's folder moving, as iOS may do on an update. An index named
     /// after `legacyRoot`'s path, as earlier versions named it, is moved there once, and
     /// indexes left unused for 30 days (by vaults removed or moved) are deleted.
-    public static func cacheURL(forVault vaultIdentifier: UUID, legacyRoot: URL, in cachesDirectory: URL? = nil) throws -> URL {
+    /// - Parameters:
+    ///   - openVaults: The vaults open now, whose indexes are in use however long nothing changed in them.
+    ///   - now: The moment the vault is opened, noted as its index's last use.
+    public static func cacheURL(forVault vaultIdentifier: UUID, legacyRoot: URL, in cachesDirectory: URL? = nil, openVaults: Set<UUID> = [],
+                                now: Date = .now) throws -> URL {
         let caches = try cachesDirectory ?? FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
         let directory = caches.appendingPathComponent("Graphite/Indexes", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -320,7 +336,9 @@ public actor VaultIndex {
                 try? FileManager.default.moveItem(at: source, to: URL(fileURLWithPath: location.path + suffix))
             }
         }
-        removeUnusedIndexes(in: directory, keeping: location)
+        // Opening an index whose vault did not change writes nothing to it, so its use is noted in its date.
+        try? FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: location.path) // No index yet, or one made again one day.
+        removeUnusedIndexes(in: directory, keeping: openVaults.union([vaultIdentifier]), now: now)
         return location
     }
 
@@ -331,12 +349,13 @@ public actor VaultIndex {
         for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: location.path + suffix) }
     }
 
-    private static func removeUnusedIndexes(in directory: URL, keeping keptLocation: URL, unusedFor age: TimeInterval = 30 * 86_400) {
+    private static func removeUnusedIndexes(in directory: URL, keeping openVaults: Set<UUID>, now: Date, unusedFor age: TimeInterval = 30 * 86_400) {
         let keys: Set<URLResourceKey> = [.contentModificationDateKey]
         guard let locations = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys)) else { return }
-        let cutoff = Date.now.addingTimeInterval(-age)
-        for databaseLocation in locations where databaseLocation.pathExtension == "sqlite" && databaseLocation.lastPathComponent != keptLocation.lastPathComponent {
-            // The journal is written most recently when the index was last used.
+        let cutoff = now.addingTimeInterval(-age)
+        let keptNames = Set(openVaults.map { vaultIdentifier in vaultIdentifier.uuidString + ".sqlite" })
+        for databaseLocation in locations where databaseLocation.pathExtension == "sqlite" && !keptNames.contains(databaseLocation.lastPathComponent) {
+            // Opening the index sets the database's date, and writing to it the journal's.
             let lastUse = ["", "-wal"].compactMap { suffix in
                 try? URL(fileURLWithPath: databaseLocation.path + suffix).resourceValues(forKeys: keys).contentModificationDate
             }.max() ?? .distantPast
@@ -521,8 +540,11 @@ public actor VaultIndex {
             sql: "SELECT DISTINCT target FROM links WHERE source = ? ORDER BY target LIMIT 200", arguments: [source.rawValue]) }
     }
 
-    public nonisolated func backlinks(to destination: VaultPath) async throws -> [VaultPath] {
-        try await readOnAReader { database in try Self.backlinkSources(to: destination, includesPropertyLinks: false, in: database) }
+    /// - Parameter includesPropertyLinks: Also the notes that link only from their properties, as Obsidian's Backlinks lists.
+    public nonisolated func backlinks(to destination: VaultPath, includesPropertyLinks: Bool = false) async throws -> [VaultPath] {
+        try await readOnAReader { database in
+            try Self.backlinkSources(to: destination, includesPropertyLinks: includesPropertyLinks, in: database)
+        }
     }
 
     /// Every folded link target (`links.folded_target`, `property_links.folded_target`)
@@ -574,7 +596,7 @@ public actor VaultIndex {
             if let cached = resolvesToDestination[cacheKey] {
                 isMatch = cached
             } else {
-                isMatch = try resolvedPaths(target, from: source, isWiki: isWiki, in: database).first == destination
+                isMatch = try resolvedPaths(resolvableTarget(ofStored: target, isWiki: isWiki), from: source, isWiki: isWiki, in: database).first == destination
                 resolvesToDestination[cacheKey] = isMatch
             }
             if isMatch { sources.insert(source) }
@@ -603,6 +625,12 @@ public actor VaultIndex {
             return WikiLinkResolver.comparisonKey(decodedPath)
         }
         return WikiLinkResolver.comparisonKey(notePath.rawValue)
+    }
+
+    /// A target as the index keeps it (`storedLinkTarget`), in the form `resolvedPaths` reads: a Markdown link's was decoded
+    /// already, and a file's name may hold `#` or `%` (`Figure #2.png`).
+    static func resolvableTarget(ofStored target: String, isWiki: Bool) -> String {
+        isWiki ? target : WikiLinkResolver.markdownTarget(forDecodedPath: target)
     }
 
     /// A file a scan found, with the metadata the unchanged check compares.
@@ -803,6 +831,12 @@ public actor VaultIndex {
     private func checkScannedFiles(_ state: inout ScanState, generation: String) async throws {
         let storedContentStates = try storedContentStates(of: state.scannedFiles)
         for (var file, storedContentState) in zip(state.scannedFiles, storedContentStates) {
+            // Its text stays as it was read (`write`), so there is nothing to write until the file is back, and a scan that
+            // finds only such files changed nothing.
+            if storedContentState == nil, try holdsTextOfFileInTheCloud(file) {
+                if file.isMarkdown { state.pendingFiles += 1 }
+                continue
+            }
             // A note too large to index or still in the cloud stays unread until its
             // size, date or download state changes; reading it again would give the
             // same result. The download state is asked last, and only when it decides.
@@ -826,6 +860,15 @@ public actor VaultIndex {
         }
         state.scannedFiles.removeAll(keepingCapacity: true)
         await Task.yield()
+    }
+
+    /// Whether the index holds the text of a file that has left the device for the cloud since, at whatever size and date.
+    private func holdsTextOfFileInTheCloud(_ file: ScannedFile) throws -> Bool {
+        guard file.isMarkdown || file.isCanvas || file.isPDF, cloudFileStatus.isDatalessPlaceholder(file.location) else { return false }
+        return try readThroughTheWriter { database in
+            try Int.fetchOne(database.cachedStatement(sql: "SELECT contentIndexed FROM files WHERE path = ?"),
+                             arguments: [file.path.rawValue]) == IndexedContentState.indexed.rawValue
+        }
     }
 
     private enum ContentReadability {
@@ -992,12 +1035,22 @@ public actor VaultIndex {
     /// cannot be read stays in the inventory without searchable text, as in a scan, and
     /// does not stop the other paths from being refreshed.
     public func refresh(paths: [VaultPath], root: URL) throws {
+        // Comparing what the files held would read every file of a moved folder, so any row written counts as a change.
+        guard try refreshRows(paths: paths, root: root) else { return }
+        refreshedFactsVersion.structure += 1
+        refreshedFactsVersion.names += 1
+    }
+
+    /// `refresh(paths:root:)`, saying whether it wrote or removed a row.
+    func refreshRows(paths: [VaultPath], root: URL) throws -> Bool {
         let writer = AtomicFileWriter()
+        var hasWrittenRows = false
         let generation = activeScanGeneration ?? UUID().uuidString
         var changedFiles: [IndexedFile] = []
         var changedContentBytes = 0
         var removedPaths: [String] = []
         func writeChangedFiles() throws {
+            if !changedFiles.isEmpty { hasWrittenRows = true }
             try update(changedFiles, generation: generation)
             if activeScanGeneration != nil {
                 for file in changedFiles { pathsRefreshedDuringScan[file.path.rawValue] = file.modified }
@@ -1025,11 +1078,12 @@ public actor VaultIndex {
             if changedFiles.count >= Self.maximumBatchFileCount || changedContentBytes >= Self.maximumBatchContentBytes { try writeChangedFiles() }
         }
         try writeChangedFiles()
-        guard !removedPaths.isEmpty else { return }
+        guard !removedPaths.isEmpty else { return hasWrittenRows }
         if activeScanGeneration != nil {
             for removedPath in removedPaths { pathsRefreshedDuringScan[removedPath] = .distantFuture }
         }
-        try databasePool.write { database in
+        let hasRemovedRows = try databasePool.write { database in
+            let changeCountBefore = database.totalChangesCount
             var allRemovedPaths: [String] = []
             for removedPath in removedPaths {
                 // '0' follows '/' in code-unit order, so this range is exactly the paths
@@ -1038,7 +1092,9 @@ public actor VaultIndex {
                 allRemovedPaths += [removedPath] + descendantPaths
             }
             try Self.deleteRows(ofPaths: allRemovedPaths, in: database)
+            return database.totalChangesCount != changeCountBefore
         }
+        return hasWrittenRows || hasRemovedRows
     }
 
     /// What a refresh finds at a path.
@@ -1058,11 +1114,7 @@ public actor VaultIndex {
               let values = try? location.resourceValues(forKeys: [.isRegularFileKey, .isHiddenKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey,
                                                                   .canonicalPathKey]),
               values.isRegularFile == true, values.isHidden != true, !Self.isPackageOrInsideOne(path.parent, root: root) else { return .notIndexable }
-        // A case-insensitive volume finds `notes/Idea.md` under its old spelling `notes/idea.md`
-        // too, right after a rename that only changed capitals. Only the stored spelling is a
-        // file; a row for the other would stay beside the new one until the next full scan.
-        if let canonicalPath = values.canonicalPath,
-           !WikiLinkResolver.comparisonKey(canonicalPath).hasSuffix("/" + WikiLinkResolver.comparisonKey(path.rawValue)) { return .notIndexable }
+        guard Self.isStoredSpelling(path, canonicalPath: values.canonicalPath) else { return .notIndexable }
         let size = values.fileSize ?? 0
         let modified = values.contentModificationDate ?? .distantPast
         var markdown: String?
@@ -1091,6 +1143,14 @@ public actor VaultIndex {
                                     markdown: markdown, isUnreadableAsText: isUnreadableAsText, isNotDownloaded: isNotDownloaded))
     }
 
+    /// Whether an item is stored under `path`'s capitals. A case-insensitive volume finds `notes/Idea.md` under its old
+    /// spelling `notes/idea.md` too, right after a rename that only changed capitals. Only the stored spelling is an
+    /// item; a row for the other would stay beside the new one until the next full scan.
+    private static func isStoredSpelling(_ path: VaultPath, canonicalPath: String?) -> Bool {
+        guard let canonicalPath else { return true }
+        return WikiLinkResolver.comparisonKey(canonicalPath).hasSuffix("/" + WikiLinkResolver.comparisonKey(path.rawValue))
+    }
+
     /// The stored content state of the file at `path` when its size and modification date are as stored.
     private func storedContentState(of path: VaultPath, size: Int, modified: Date) throws -> IndexedContentState? {
         try readThroughTheWriter { database in
@@ -1103,8 +1163,8 @@ public actor VaultIndex {
     /// own or by a scan, so refreshing the folder itself changes nothing.
     private func isExistingIndexableDirectory(_ path: VaultPath, root: URL) -> Bool {
         guard !path.isHidden, let location = Self.locationWithoutSymbolicLinks(of: path, root: root),
-              let values = try? location.resourceValues(forKeys: [.isDirectoryKey, .isHiddenKey]) else { return false }
-        return values.isDirectory == true && values.isHidden != true
+              let values = try? location.resourceValues(forKeys: [.isDirectoryKey, .isHiddenKey, .canonicalPathKey]) else { return false }
+        return values.isDirectory == true && values.isHidden != true && Self.isStoredSpelling(path, canonicalPath: values.canonicalPath)
     }
 
     /// Whether `folder` or one above it is a package, such as an app or an RTFD document, whose contents a scan skips.
@@ -1130,9 +1190,17 @@ public actor VaultIndex {
 
     /// Deletes every cached row so the next scan rebuilds the index from the vault.
     public func removeAllEntries() throws {
-        try databasePool.write { database in
-            for table in ["search", "links", "files", "index_facts"] + Self.perFileTables { try database.execute(sql: "DELETE FROM \(table)") }
-            try Self.recordNamesOrLinksChange(in: database)
+        do {
+            try databasePool.write { database in
+                for table in ["search", "links", "files", "index_facts"] + Self.perFileTables { try database.execute(sql: "DELETE FROM \(table)") }
+                try Self.recordNamesOrLinksChange(in: database)
+            }
+        } catch let error where Self.isDamagedDatabase(error) {
+            // Damage inside a table shows only once its rows are read, long after the database opened, and its rows cannot
+            // be deleted either. The database is emptied as a whole and its tables made again.
+            try databasePool.erase()
+            try Self.migrator().migrate(databasePool)
+            try databasePool.write { database in try Self.recordNamesOrLinksChange(in: database) }
         }
     }
 }

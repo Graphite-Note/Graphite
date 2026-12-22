@@ -246,6 +246,64 @@ final class UiLivePreviewInlineMathWrappingTests: XCTestCase {
         SharedRunner.assertWithinTimingBudget(median, isLessThan: 16, "A keystroke restyles its line in \(median) ms.")
     }
 
+    // MARK: Text written from the right
+
+    /// How many of the columns from `minX` to `maxX` have something drawn in them.
+    private func inkedColumnCount(from minX: CGFloat, to maxX: CGFloat, of laidOut: LaidOutText) throws -> Int {
+        let pixels = try drawing(of: laidOut)
+        let width = Int(laidOut.containerWidth * 2)
+        let columns = max(0, Int(minX * 2))..<min(width, Int(maxX * 2))
+        return columns.filter { column in stride(from: column, to: pixels.count, by: width).contains { offset in pixels[offset] < 128 } }.count
+    }
+
+    /// In Hebrew the room of a formula lies left of the character it was measured from, and `|x|` was drawn over the word
+    /// before it, its room left empty.
+    func testAFormulaInHebrewTextIsDrawnInItsRoom() throws {
+        let text = "שלום $|x|$ עולם\n"
+        let laidOut = try layOut(text, width: 600)
+        let fragment = try XCTUnwrap(laidOut.fragments.first as? ConcealedReplacementLayoutFragment)
+        let line = try XCTUnwrap(fragment.textLineFragments.first)
+        let formula = (text as NSString).range(of: "$|x|$")
+        let layout = try XCTUnwrap(laidOut.textStorage.attribute(ConcealedReplacement.mathAttributeKey, at: formula.location, effectiveRange: nil) as? InlineMathLayout)
+        let room = fragment.roomExtent(of: NSRange(location: NSMaxRange(formula) - 2, length: 2), in: line)
+        XCTAssertEqual(room.maxX - room.minX, layout.roomWidth, accuracy: 1)
+        XCTAssertGreaterThan(try inkedColumnCount(from: room.minX, to: room.maxX, of: laidOut), 5, "The formula is in its room.")
+    }
+
+    /// The closing `$` of a formula after a Latin word in a Hebrew line stands on the other side of that word, and the
+    /// formula must not be drawn from there.
+    func testAFormulaAfterALatinWordInHebrewTextIsNotDrawnOverTheWord() throws {
+        for formulaText in ["$2$", "$x+y$", "$[0,1]$"] {
+            let text = "שלום word \(formulaText) עולם\n"
+            let laidOut = try layOut(text, width: 600)
+            let fragment = try XCTUnwrap(laidOut.fragments.first as? ConcealedReplacementLayoutFragment)
+            let line = try XCTUnwrap(fragment.textLineFragments.first)
+            let formula = (text as NSString).range(of: formulaText)
+            let word = fragment.horizontalExtent(of: (text as NSString).range(of: "word"), in: line)
+            let room = fragment.roomExtent(of: NSRange(location: NSMaxRange(formula) - 2, length: 2), in: line)
+            XCTAssertGreaterThanOrEqual(room.minX, word.maxX - 1, formulaText)
+            XCTAssertGreaterThan(try inkedColumnCount(from: room.minX, to: room.maxX, of: laidOut), 3, "The formula is in its room: \(formulaText)")
+        }
+    }
+
+    /// The background a theme gives a tag or a highlight was three points wide behind Hebrew, whose end lies left of its start.
+    func testARoundedBackgroundCoversWordsWrittenFromTheRight() throws {
+        for text in ["שלום תגית עולם\n", "Hello תגית there\n", "Hello תגית מילה there\n"] {
+            let word = (text as NSString).range(of: "תגית")
+            let laidOut = try layOut(text, width: 600) { textStorage in
+                textStorage.addAttribute(ConcealedReplacement.roundedBackgroundKey,
+                                         value: ThemedTextShape(color: .black, cornerRadius: 0, borderColor: nil, borderWidth: 0), range: word)
+            }
+            let fragment = try XCTUnwrap(laidOut.fragments.first as? ConcealedReplacementLayoutFragment)
+            let line = try XCTUnwrap(fragment.textLineFragments.first)
+            let extent = fragment.horizontalExtent(of: word, in: line)
+            XCTAssertGreaterThan(extent.maxX - extent.minX, 15, text)
+            XCTAssertLessThan(extent.maxX - extent.minX, 45, "Not behind the word beside it: \(text)")
+            XCTAssertGreaterThanOrEqual(try inkedColumnCount(from: extent.minX, to: extent.maxX, of: laidOut), Int((extent.maxX - extent.minX) * 2) - 2,
+                                        "Behind the whole word: \(text)")
+        }
+    }
+
     /// The first paragraph drawn in gray at twice its size, a byte a pixel.
     private func drawing(of laidOut: LaidOutText) throws -> [UInt8] {
         let fragment = try XCTUnwrap(laidOut.fragments.first)

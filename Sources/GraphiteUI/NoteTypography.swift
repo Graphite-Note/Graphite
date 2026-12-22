@@ -200,8 +200,22 @@ struct NoteTypography: Hashable, Sendable {
         }
     }
 
-    /// Each text style's size at the default Dynamic Type size (Large), from Apple's tables.
-    private static func defaultPointSize(of style: Font.TextStyle) -> CGFloat {
+    /// Each text style's size, from Apple's tables: at the default Dynamic Type size (Large) on the iPad and iPhone, and the
+    /// Mac's own, smaller sizes there, so a chosen font is as large as the system font it takes the place of.
+    static func defaultPointSize(of style: Font.TextStyle) -> CGFloat {
+        #if os(macOS)
+        switch style {
+        case .largeTitle: 26
+        case .title: 22
+        case .title2: 17
+        case .title3: 15
+        case .headline, .body: 13
+        case .callout: 12
+        case .subheadline: 11
+        case .footnote, .caption, .caption2: 10
+        default: 13
+        }
+        #else
         switch style {
         case .largeTitle: 34
         case .title: 28
@@ -215,6 +229,7 @@ struct NoteTypography: Hashable, Sendable {
         case .caption2: 11
         default: 17
         }
+        #endif
     }
 }
 

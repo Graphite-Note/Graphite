@@ -113,6 +113,16 @@ final class MarkdownSelectionEditingTests: XCTestCase {
                       "A named footnote takes no number.")
     }
 
+    /// Each footnote was set apart from the one before it, and its lines ended otherwise than the note's.
+    func testAFootnoteInANoteWithWindowsLineEndingsKeepsThem() {
+        func withFootnote(_ text: String, at location: Int) -> String {
+            applying(MarkdownEditing.insertingFootnote(in: text as NSString, selection: NSRange(location: location, length: 0)), to: text as NSString)
+        }
+        XCTAssertEqual(withFootnote("One\r\nTwo", at: 3), "One[^1]\r\nTwo\r\n\r\n[^1]: ")
+        XCTAssertEqual(withFootnote("One\r\n", at: 3), "One[^1]\r\n\r\n[^1]: ")
+        XCTAssertEqual(withFootnote("A[^1] B\r\n\r\n[^1]: note", at: 7), "A[^1] B[^2]\r\n\r\n[^1]: note\r\n[^2]: ")
+    }
+
     private func applying(_ edit: MarkdownTextEdit, to text: NSString) -> String {
         text.replacingCharacters(in: edit.range, with: edit.replacement)
     }

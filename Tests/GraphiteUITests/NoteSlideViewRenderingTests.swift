@@ -186,6 +186,34 @@ final class NoteSlideViewRenderingTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(first.inkBounds).minX, NoteSlideCanvas.horizontalMargin, accuracy: 8, "Full size, from the margin.")
         XCTAssertNotEqual(first.image.dataProvider?.data as Data?, last.image.dataProvider?.data as Data?, "The last part shows other lines.")
     }
+
+    /// Two tall slides of the same height: the second one's parts were never recorded, so a move forward skipped them.
+    func testASlideAsTallAsTheOneBeforeItIsShownInItsPartsToo() async throws {
+        func slide(_ name: String) -> String { (1...40).map { number in "Line \(number) of \(name)." }.joined(separator: "\n\n") }
+        let presentation = try await builtSlides(of: slide("one") + "\n\n---\n\n" + slide("two") + "\n")
+        let appearance = PresentationAppearance(noteTheme: nil, typography: .standard, codeColorTheme: .obsidian, accent: .blue, colorScheme: .light)
+        let canvasSize = NotePresentation.canvasSize
+        let renderer = ImageRenderer(content: AudienceSlideView(presentation: presentation).frame(width: canvasSize.width, height: canvasSize.height)
+            .presentationEnvironment(appearance))
+        renderer.proposedSize = ProposedViewSize(canvasSize)
+        renderer.scale = 1
+        /// The parts of the shown slide, once the drawing has settled.
+        func settledPartCount() async -> Int {
+            for _ in 1...10 {
+                _ = renderer.cgImage
+                await Task.yield()
+            }
+            return presentation.partCount
+        }
+        let firstSlidePartCount = await settledPartCount()
+        XCTAssertGreaterThan(firstSlidePartCount, 1)
+        for _ in 0..<firstSlidePartCount { presentation.move(.next) }
+        XCTAssertEqual(presentation.position.index, 1)
+        let secondSlidePartCount = await settledPartCount()
+        XCTAssertEqual(secondSlidePartCount, firstSlidePartCount)
+        presentation.move(.next)
+        XCTAssertEqual(presentation.shownPart, 1, "The second slide's next part, not past it.")
+    }
 }
 
 /// A slide's picture, read for where something is drawn on its background and which colours it has.

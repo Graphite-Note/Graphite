@@ -57,7 +57,7 @@ public enum ShortcutKey: Hashable, Sendable {
         } else if name == "Space" {
             self = .named(.space)
         } else if name.count == 1 {
-            self = .character(name.uppercased())
+            self = .character(Self.capital(of: name))
         } else if name.first == "F", let number = Int(name.dropFirst()), Self.functionKeyNumbers.contains(number) {
             self = .function(number)
         } else {
@@ -68,7 +68,14 @@ public enum ShortcutKey: Hashable, Sendable {
     /// A key from a character a key typed: one character, or nothing for an empty string.
     public init?(typedCharacter character: String) {
         guard character.count == 1 else { return nil }
-        if character == " " { self = .named(.space) } else { self = .character(character.uppercased()) }
+        if character == " " { self = .named(.space) } else { self = .character(Self.capital(of: character)) }
+    }
+
+    /// The character in capitals, or as it is when its capital is more than one character: a German keyboard's `ß`
+    /// written as `SS` names no key.
+    static func capital(of character: String) -> String {
+        let capital = character.uppercased()
+        return capital.count == 1 ? capital : character
     }
 
     /// The name Obsidian writes for the key.

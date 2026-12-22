@@ -178,7 +178,7 @@ public struct CommunityPluginInstaller: Sendable {
         guard releaseManifest.identifier == currentManifest.identifier else {
             throw GraphiteError.invalidFile("Release \(version) is for “\(releaseManifest.identifier)”, not “\(currentManifest.identifier)”.")
         }
-        let folder = try VaultPath(CommunityPluginList.pluginsFolderPath).appending(releaseManifest.identifier)
+        let folder = try await installationFolder(for: releaseManifest.identifier)
         try await write(mainScript, to: folder.appending("main.js"))
         try await write(releaseManifestData, to: folder.appending("manifest.json"))
         let stylesPath = try folder.appending("styles.css")
@@ -190,6 +190,14 @@ public struct CommunityPluginInstaller: Sendable {
             _ = try await store.delete(stylesPath, method: .permanent)
         }
         return Installation(manifest: releaseManifest, folder: folder, isOlderReleaseForCompatibility: release.isOlderReleaseForCompatibility)
+    }
+
+    /// The folder that holds the plugin already, whatever its name: a plugin put there by hand keeps its settings and is
+    /// not installed a second time. The last of several is the one that runs.
+    private func installationFolder(for identifier: String) async throws -> VaultPath {
+        let installedPlugins = try await store.installedCommunityPlugins().plugins
+        if let installedPlugin = installedPlugins.last(where: { plugin in plugin.id == identifier }) { return installedPlugin.folder }
+        return try VaultPath(CommunityPluginList.pluginsFolderPath).appending(identifier)
     }
 
     /// The newest plugin version in versions.json (`{"1.2.0": "0.15.0", …}`, plugin version

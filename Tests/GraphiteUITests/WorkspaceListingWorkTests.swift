@@ -85,6 +85,19 @@ final class WorkspaceListingWorkTests: XCTestCase {
         XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["Note.md"])
     }
 
+    // MARK: HUNT-933
+
+    func testChangesOfAVaultLeftMeanwhileAreNotListedInTheNext() async throws {
+        let (workspace, _, firstStore) = try await opened(files: ["First.md": "text"])
+        let changesOfFirstVault = await firstStore.entries(at: [try VaultPath("First.md")])
+        try await workspace.openFolderAsVault(try testBed.makeVault(files: ["Second.md": "text"]))
+        try await waitUntil { workspace.rootEntries.map(\.path.rawValue) == ["Second.md"] }
+
+        await workspace.placeInRootListing(changesOfFirstVault, of: firstStore)
+
+        XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["Second.md"])
+    }
+
     // MARK: HUNT-027
 
     func testAChangeToAHiddenFileListsNothing() async throws {
@@ -133,6 +146,45 @@ final class WorkspaceListingWorkTests: XCTestCase {
         XCTAssertEqual(workspace.rootEntries.first { entry in entry.path.name == "B.md" }?.size, 11)
         XCTAssertEqual(workspace.directoryVersion, directoryVersionBefore, "Expanded folders are not told to list themselves.")
         XCTAssertEqual(workspace.folderListingVersions, [.root: 1])
+    }
+
+    /// Both names lead to the item on this Mac's volume; the file presenter reports each as changed.
+    func testAnItemAnotherAppRenamedByItsCapitalsAloneIsListedAndIndexedOnce() async throws {
+        let (workspace, vault, _) = try await opened(files: ["note.md": "text", "course/Inside.md": "text"])
+        let index = try XCTUnwrap(workspace.index)
+        for (oldName, newName) in [("note.md", "Note.md"), ("course", "Course")] {
+            XCTAssertEqual(rename(vault.appendingPathComponent(oldName).path, vault.appendingPathComponent(newName).path), 0)
+        }
+        let reported = ["note.md", "Note.md", "course", "Course"].map { name in vault.appendingPathComponent(name) }
+
+        await workspace.applyExternalChanges(ExternalChangeRefresh(changedLocations: Set(reported), root: vault, maximumFileCount: 200))
+
+        XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["Course", "Note.md"])
+        let expectedPaths = ["Course/Inside.md", "Note.md"]
+        try await waitUntil { (try? await index.paths(inside: .root).map(\.rawValue).sorted()) == expectedPaths }
+    }
+
+    /// The tab kept the old capitals: its saves reached the file, but no search found the text, as the index knows the new name.
+    func testAnOpenTabGoesOnUnderTheCapitalsAnotherAppGaveItsFile() async throws {
+        let (workspace, vault, _) = try await opened(files: ["note.md": "text", "course/Inside.md": "text"])
+        let index = try XCTUnwrap(workspace.index)
+        await workspace.open(try VaultPath("course/Inside.md"))
+        await workspace.open(try VaultPath("note.md"), placement: .newTab)
+        let session = try XCTUnwrap(workspace.markdownSession)
+        for (oldName, newName) in [("note.md", "Note.md"), ("course", "Course")] {
+            XCTAssertEqual(rename(vault.appendingPathComponent(oldName).path, vault.appendingPathComponent(newName).path), 0)
+        }
+        let reported = ["note.md", "Note.md", "course", "Course"].map { name in vault.appendingPathComponent(name) }
+
+        await workspace.applyExternalChanges(ExternalChangeRefresh(changedLocations: Set(reported), root: vault, maximumFileCount: 200))
+
+        XCTAssertEqual(workspace.layout.allTabs.compactMap(\.path?.rawValue).sorted(), ["Course/Inside.md", "Note.md"])
+        XCTAssertTrue(workspace.markdownSession === session, "The note goes on in its own session, with its undo history.")
+        XCTAssertEqual(session.path.rawValue, "Note.md")
+        session.text = "zeppelin"
+        try await session.save()
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: vault.path).filter { name in name.hasSuffix(".md") }, ["Note.md"])
+        try await waitUntil { (try? await index.search("zeppelin").results.map(\.path.rawValue)) == ["Note.md"] }
     }
 
     func testAChangeInAFolderNamesThatFolderAndNoOther() async throws {

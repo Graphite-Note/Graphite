@@ -7,7 +7,7 @@
  *              pans and ⌘-scrolling or a pinch zooms; Delete, ⌘A, Escape and Edit › Undo act on the board's own history.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 22/12/2026
  */
 
@@ -59,20 +59,23 @@ struct CanvasBoardHost: View {
     var body: some View {
         CanvasBoardView(session: session, environment: environment)
             .background { CanvasBoardMacKeyView(session: session, keys: keys) }
-            .gesture(DragGesture(minimumDistance: 4)
-                .onChanged { drag in
-                    if !isDragging {
-                        isDragging = true
-                        session.beginDrag(atViewPoint: drag.startLocation)
-                        claimKeyboardWhileWriting()
-                    }
-                    session.continueDrag(translation: drag.translation, atViewPoint: drag.location)
+            .dragThatAlwaysEnds(minimumDistance: 4, changed: { drag in
+                if !isDragging {
+                    isDragging = true
+                    session.beginDrag(atViewPoint: drag.startLocation)
+                    claimKeyboardWhileWriting()
                 }
-                .onEnded { _ in
-                    isDragging = false
-                    // A board let go with the mouse stops where it is: the trackpad's scrolling coasts by itself.
-                    session.endDrag()
-                })
+                session.continueDrag(translation: drag.translation, atViewPoint: drag.location)
+            }, ended: { drag in
+                isDragging = false
+                // A board let go with the mouse stops where it is: the trackpad's scrolling coasts by itself.
+                session.endDrag(isCancelled: drag == nil)
+            })
+            // Another tab shown in the middle of a drag: the board comes back as it was before it.
+            .onDisappear {
+                isDragging = false
+                session.endDrag(isCancelled: true)
+            }
             .simultaneousGesture(MagnifyGesture()
                 .onChanged { magnify in
                     var viewport = session.viewport
@@ -182,6 +185,7 @@ private struct CanvasBoardMacKeyView: NSViewRepresentable {
 final class CanvasBoardMacKeyNSView: NSView, NSUserInterfaceValidations {
     weak var session: CanvasSession?
     private var scrollMonitor: Any?
+    private var scrollGesture = MacScrollGesture()
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { session?.isWriting ?? false }
@@ -237,32 +241,37 @@ final class CanvasBoardMacKeyNSView: NSView, NSUserInterfaceValidations {
         scrollMonitor = nil
     }
 
-    /// Takes a scroll of the window for the board; false leaves it to what is under the pointer, as a palette over the board.
+    /// Takes a scroll of the window for the board, with its momentum (`MacScrollGesture`); false leaves it to what is under
+    /// the pointer, as a palette over the board.
     func takeScroll(_ event: NSEvent) -> Bool {
-        guard event.window === window, !isHiddenOrHasHiddenAncestor,
-              !OverlayScrollAreaView.covers(event.locationInWindow, of: window) else { return false }
-        return scroll(at: convert(event.locationInWindow, from: nil), deltaX: event.scrollingDeltaX, deltaY: event.scrollingDeltaY,
-                      hasPreciseDeltas: event.hasPreciseScrollingDeltas, zooms: event.modifierFlags.contains(.command))
-    }
-
-    /// Pans the board, or zooms it with `zooms`, for a scroll at `point` in this view; false leaves the scroll to what is
-    /// under the pointer.
-    func scroll(at point: CGPoint, deltaX: CGFloat, deltaY: CGFloat, hasPreciseDeltas: Bool, zooms: Bool) -> Bool {
-        guard let session, bounds.contains(point) else { return false }
-        var isOverCard = false, isOverEditedCard = false
-        if case .node(let identifier)? = session.target(atViewPoint: point, includesEdges: false) {
-            isOverCard = session.file.nodes.first { node in node.id == identifier }.map(CanvasCardContentScrolling.scrolls) ?? false
-            isOverEditedCard = session.textEdit?.nodeIdentifier == identifier
+        let isTaken = scrollGesture.takes(event) {
+            event.window === window && !OverlayScrollAreaView.covers(event.locationInWindow, of: window)
+                && boardTakesScroll(at: convert(event.locationInWindow, from: nil))
         }
-        guard CanvasBoardScroll.boardTakesScroll(isWriting: session.isWriting, isOverCard: isOverCard, isOverEditedCard: isOverEditedCard) else { return false }
+        guard isTaken, let session, !isHiddenOrHasHiddenAncestor else { return false }
+        let deltaX = event.scrollingDeltaX, deltaY = event.scrollingDeltaY, hasPreciseDeltas = event.hasPreciseScrollingDeltas
+        // Fingers put on the trackpad or lifted from it are told as scrolls of nothing.
+        guard deltaX != 0 || deltaY != 0 else { return true }
         var viewport = session.viewport
-        if zooms {
-            viewport.zoom(by: CanvasBoardScroll.zoomFactor(deltaY: deltaY, hasPreciseDeltas: hasPreciseDeltas), around: point)
+        if scrollGesture.holdsCommand {
+            viewport.zoom(by: CanvasBoardScroll.zoomFactor(deltaY: deltaY, hasPreciseDeltas: hasPreciseDeltas),
+                          around: convert(scrollGesture.locationInWindow, from: nil))
         } else {
             viewport.pan(byViewTranslation: CanvasBoardScroll.panTranslation(deltaX: deltaX, deltaY: deltaY, hasPreciseDeltas: hasPreciseDeltas))
         }
         session.viewport = viewport
         return true
+    }
+
+    /// Whether a scroll that begins at `point` in this view is the board's, not a card's.
+    private func boardTakesScroll(at point: CGPoint) -> Bool {
+        guard let session, bounds.contains(point), !isHiddenOrHasHiddenAncestor else { return false }
+        var isOverCard = false, isOverEditedCard = false
+        if case .node(let identifier)? = session.target(atViewPoint: point, includesEdges: false) {
+            isOverCard = session.file.nodes.first { node in node.id == identifier }.map(CanvasCardContentScrolling.scrolls) ?? false
+            isOverEditedCard = session.textEdit?.nodeIdentifier == identifier
+        }
+        return CanvasBoardScroll.boardTakesScroll(isWriting: session.isWriting, isOverCard: isOverCard, isOverEditedCard: isOverEditedCard)
     }
 }
 #endif

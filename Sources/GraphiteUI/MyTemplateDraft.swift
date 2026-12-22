@@ -26,7 +26,7 @@ final class MyTemplateDraft: Identifiable {
     nonisolated static let maximumSourceBytes = 256 * 1_048_576
     /// A page's small picture, longer side in pixels.
     nonisolated static let pagePreviewPixels = 220
-    /// Small pictures kept at once while the pages are scrolled.
+    /// Small pictures kept at once while the pages are scrolled; the chosen page's stays, as it is also shown large.
     static let maximumPagePreviewCount = 24
 
     let id = UUID()
@@ -122,7 +122,10 @@ final class MyTemplateDraft: Identifiable {
         guard let image, pagePreviews[pageIndex] == nil else { return }
         pagePreviews[pageIndex] = image
         drawnPageOrder.append(pageIndex)
-        while drawnPageOrder.count > Self.maximumPagePreviewCount { pagePreviews[drawnPageOrder.removeFirst()] = nil }
+        while drawnPageOrder.count > Self.maximumPagePreviewCount,
+              let oldestPosition = drawnPageOrder.firstIndex(where: { drawnPage in drawnPage != selectedPageIndex }) {
+            pagePreviews[drawnPageOrder.remove(at: oldestPosition)] = nil
+        }
     }
 
     /// The one-page PDF of the chosen page or picture; nil when it cannot be made.

@@ -187,7 +187,8 @@ public struct PDFPageInkTracker {
     public static func restoring(_ editableGroup: PDFEditableInkGroup,
                                  decodedDrawing archivedDrawing: PKDrawing) -> (tracker: PDFPageInkTracker, drawing: PKDrawing)? {
         let record = editableGroup.record
-        let drawing = withMonolineInkAgain(archivedDrawing, strokeNames: record.strokeNames, monolineStrokeNames: editableGroup.monolineStrokeNames)
+        let recordedDrawing = withMonolineInkAgain(archivedDrawing, strokeNames: record.strokeNames, monolineStrokeNames: editableGroup.monolineStrokeNames)
+        let drawing = editableGroup.croppedPage?.placed(recordedDrawing, strokeNames: record.strokeNames) ?? recordedDrawing
         var tracker = PDFPageInkTracker(group: editableGroup.group, knowsAnnotationNames: false)
         if editableGroup.hasStrokeNames {
             guard record.strokeNames.count == drawing.strokes.count else { return nil }
@@ -246,7 +247,7 @@ public struct PDFPageInkTracker {
                 addedStrokes.append(portableStroke)
                 name = portableStroke.name ?? ""
             } else {
-                // A stroke the eraser removed entirely has no annotation.
+                // A stroke the eraser left no ink of has no annotation.
                 name = ""
             }
             matchedNames[fingerprint, default: []].append(name)
@@ -322,11 +323,17 @@ public struct PDFPageInkTracker {
             segment.map { sample in VectorStrokeSample(point: coordinates.pdfPoint(fromOverlay: sample.point), width: sample.width * widthScale) }
         }
         let widths = pageSegments.joined().map(\.width)
-        guard !widths.isEmpty else { return nil }
         let color = PencilStrokeSampler.color(of: stroke)
         let outline = appearanceOutline(for: stroke, pageSegments: pageSegments, widthScale: widthScale, color: color, coordinates: coordinates)
-        let averageWidth = widths.reduce(0, +) / Double(widths.count)
-        return PortableInkStroke(name: name, segments: pageSegments.map { segment in segment.map(\.point) }, width: max(0.5, averageWidth),
+        var lines = pageSegments.map { segment in segment.map(\.point) }
+        if widths.isEmpty {
+            // A narrow pixel eraser along the middle of a wide stroke takes the whole center line and leaves both edges.
+            // The page still shows them, so they are written, as thin lines around each piece of ink that is left.
+            lines = (outline ?? []).filter { subpath in subpath.count > 2 }.map { subpath in subpath + subpath.prefix(1) }
+            if lines.isEmpty { return nil }
+        }
+        let averageWidth = widths.isEmpty ? 0 : widths.reduce(0, +) / Double(widths.count)
+        return PortableInkStroke(name: name, segments: lines, width: max(0.5, averageWidth),
                                  red: color.red, green: color.green, blue: color.blue, alpha: color.alpha, outline: outline,
                                  multipliesOverPage: stroke.ink.inkType == .marker, isMonoline: stroke.ink.inkType == .monoline)
     }

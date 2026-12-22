@@ -184,20 +184,61 @@ public enum WebLinkEditing {
                                 selectionAfter: NSRange(location: address.range.location + (replacement as NSString).length, length: 0))
     }
 
+    /// Whether the address's menu offers Show Preview: YouTube has one, except in a row of a table, which a line of
+    /// its own would cut in two.
+    public static func offersPreview(of address: BareWebAddress, in text: NSString) -> Bool {
+        WebVideo(address: address.location) != nil && !isInTableRow(address, in: text)
+    }
+
     /// `![title](address)` in place of the bare address, on a line of its own so it is drawn as
-    /// a card: line breaks go before and after it where the line has other text.
+    /// a card: line breaks go before and after it where the line has other text. In a quote or a
+    /// callout the new lines start with its `>` markers, so it stays one quote.
     public static func preview(_ address: BareWebAddress, title: String, in text: NSString) -> MarkdownTextEdit? {
-        guard isUnchanged(address, in: text) else { return nil }
+        guard isUnchanged(address, in: text), !isInTableRow(address, in: text) else { return nil }
         let lineRange = text.lineRange(for: address.range)
-        let before = text.substring(with: NSRange(location: lineRange.location, length: address.range.location - lineRange.location))
+        let (quoteMarkers, before) = quoteMarkersAndText(before: address, in: text)
         let lineContentEnd = lineRange.location + lineContentLength(of: text.substring(with: lineRange) as NSString)
         let after = text.substring(with: NSRange(location: NSMaxRange(address.range), length: max(0, lineContentEnd - NSMaxRange(address.range))))
         let isAloneBefore = listMarkerPrefixPattern.firstMatch(in: before, range: NSRange(location: 0, length: (before as NSString).length)) != nil
         let isAloneAfter = after.allSatisfy(\.isWhitespace)
         let embed = "![\(escapedLabel(title))](\(destination(of: address, in: text)))"
-        let replacement = (isAloneBefore ? "" : "\n") + embed + (isAloneAfter ? "" : "\n")
-        let embedEnd = address.range.location + (isAloneBefore ? 0 : 1) + (embed as NSString).length
+        let lineBreak = "\n" + quoteMarkers
+        let replacement = (isAloneBefore ? "" : lineBreak) + embed + (isAloneAfter ? "" : lineBreak)
+        let embedEnd = address.range.location + (isAloneBefore ? 0 : (lineBreak as NSString).length) + (embed as NSString).length
         return MarkdownTextEdit(range: address.range, replacement: replacement, selectionAfter: NSRange(location: embedEnd, length: 0))
+    }
+
+    /// The `>` markers the address's line starts with, as written, and the text between them and the address.
+    private static func quoteMarkersAndText(before address: BareWebAddress, in text: NSString) -> (quoteMarkers: String, text: String) {
+        let lineStart = text.lineRange(for: address.range).location
+        let beforeAddress = text.substring(with: NSRange(location: lineStart, length: address.range.location - lineStart))
+        let content = MarkdownQuoteSyntax.markersRemoved(from: beforeAddress).content
+        return (String(beforeAddress.dropLast(content.count)), content)
+    }
+
+    private static func isInTableRow(_ address: BareWebAddress, in text: NSString) -> Bool {
+        if quoteMarkersAndText(before: address, in: text).text.trimmingCharacters(in: .whitespaces).hasPrefix("|") { return true }
+        // A table's rows need no pipe at their start: then the header over its dashes tells one from a sentence with a pipe.
+        func content(ofLineAt location: Int) -> String {
+            let line = text.substring(with: text.lineRange(for: NSRange(location: location, length: 0)))
+            return MarkdownQuoteSyntax.markersRemoved(from: line).content.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let lineRange = text.lineRange(for: address.range)
+        var line = content(ofLineAt: lineRange.location)
+        guard line.contains("|") else { return false }
+        if NSMaxRange(lineRange) < text.length, MarkdownTableSyntax.startsTable(header: line, delimiter: content(ofLineAt: NSMaxRange(lineRange))) {
+            return true
+        }
+        var lineStart = lineRange.location
+        while lineStart > 0 {
+            lineStart = text.lineRange(for: NSRange(location: lineStart - 1, length: 0)).location
+            let lineAbove = content(ofLineAt: lineStart)
+            guard lineAbove.contains("|") else { return false }
+            // Under a header that starts with a pipe, a line that does not ended the table.
+            if MarkdownTableSyntax.startsTable(header: lineAbove, delimiter: line) { return !lineAbove.hasPrefix("|") }
+            line = lineAbove
+        }
+        return false
     }
 
     /// Whether the text still holds the address where it was found, as when the menu opened.

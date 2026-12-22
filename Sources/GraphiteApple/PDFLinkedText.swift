@@ -60,8 +60,22 @@ public struct PDFLinkedText: Equatable {
     public static func selection(of mark: PDFAnnotation, on page: PDFPage) -> PDFSelection? {
         let lineRectangles = PDFMarkup.lineRectangles(of: mark)
         guard let firstLine = lineRectangles.first, let lastLine = lineRectangles.last else { return nil }
-        return page.selection(from: CGPoint(x: firstLine.minX + markEdgeInset, y: firstLine.midY),
-                              to: CGPoint(x: lastLine.maxX - markEdgeInset, y: lastLine.midY))
+        // A mark's lines run one way; a last line of one short word is too short to tell by itself.
+        let direction = lineRectangles.lazy.map(page.markupLineDirection(of:)).first { lineDirection in lineDirection != .leftToRight } ?? .leftToRight
+        let markedText = switch direction {
+        case .leftToRight:
+            page.selection(from: CGPoint(x: firstLine.minX + markEdgeInset, y: firstLine.midY),
+                           to: CGPoint(x: lastLine.maxX - markEdgeInset, y: lastLine.midY))
+        case .bottomToTop:
+            page.selection(from: CGPoint(x: firstLine.midX, y: firstLine.minY + markEdgeInset),
+                           to: CGPoint(x: lastLine.midX, y: lastLine.maxY - markEdgeInset))
+        case .topToBottom:
+            page.selection(from: CGPoint(x: firstLine.midX, y: firstLine.maxY - markEdgeInset),
+                           to: CGPoint(x: lastLine.midX, y: lastLine.minY + markEdgeInset))
+        }
+        // A turned mark of a letter or two is no taller than wide, which leaves its direction unknown: its rectangle's text.
+        if lineRectangles.count == 1, (markedText?.string ?? "").isEmpty { return page.selection(for: firstLine) }
+        return markedText
     }
 }
 

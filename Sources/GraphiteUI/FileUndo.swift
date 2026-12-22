@@ -194,6 +194,13 @@ struct FileUndoOffer: Equatable, Identifiable {
         isLastActionAnOpenBatch = !waitingMoves.isEmpty
     }
 
+    /// Offers actions again whose undo found another item under the old name; nothing when there are none, or when a later
+    /// action has taken their place.
+    func keepForAnotherTry(_ actions: [FileUndoAction]) {
+        guard lastAction == nil, let firstAction = actions.first else { return }
+        show(actions.count == 1 ? firstAction : .batch(actions))
+    }
+
     private func show(_ action: FileUndoAction) {
         offer = FileUndoOffer(action: action, deadline: clock.now + Self.shownDuration)
         lastAction = action

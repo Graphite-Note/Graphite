@@ -50,11 +50,15 @@ enum PDFTextBoxPointerPress: Equatable, Sendable {
 /// The box a drag of the Mac's Text Box tool makes, from how far the pointer moved on the
 /// page. The height follows the text again when the box is changed (`PDFTextBoxLayout.fitted`).
 enum PDFTextBoxPointerDrag {
-    /// The box moved by the pointer's movement on the page.
-    static func moved(_ box: PDFTextBox, by pageDelta: CGVector) -> PDFTextBox {
-        var moved = box
-        moved.origin = CGPoint(x: box.origin.x + pageDelta.dx, y: box.origin.y + pageDelta.dy)
-        return moved
+    /// The box moved by the pointer's movement on the page, with its middle kept on the page as the iPad's frame keeps
+    /// it: past the edge it would be neither drawn nor there to click, so a drag that ends on the next page would lose it.
+    /// A box whose middle is past the edge already does not jump back, as a click on it moves it by nothing; it only goes no
+    /// further.
+    static func moved(_ box: PDFTextBox, by pageDelta: CGVector, keepingMiddleIn pageBox: CGRect) -> PDFTextBox {
+        let middle = box.middle
+        let room = pageBox.union(CGRect(origin: middle, size: .zero))
+        return box.movingMiddle(to: CGPoint(x: min(max(middle.x + pageDelta.dx, room.minX), room.maxX),
+                                            y: min(max(middle.y + pageDelta.dy, room.minY), room.maxY)))
     }
 
     /// The box made wider or narrower from one side, by the part of the pointer's movement

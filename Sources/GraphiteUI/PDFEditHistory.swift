@@ -99,6 +99,13 @@ struct PDFRemovedPageRun {
     let content: PDFHistoryPageContent
 }
 
+/// The outline entries that went with pages the history took out, for the step that puts the pages back. Adding or
+/// removing a bookmark is no step of the history, so they are read each time the pages go.
+@MainActor
+private final class PDFEntriesOfRemovedPages {
+    var destinations: PDFRemovedPageDestinations?
+}
+
 #if canImport(UIKit)
 /// The view whose canvases edit a PDF's pages, which applies undone and redone ink to a
 /// page's canvas, so the canvas and the page's annotations stay one drawing.
@@ -193,8 +200,9 @@ extension PDFSession {
             duplications.append((source, try historyPage(atIndex: pageIndex + 1)))
         }
         guard !duplications.isEmpty else { return }
+        let removedEntries = PDFEntriesOfRemovedPages()
         registerStep(named: duplications.count == 1 ? "Duplicate Page" : "Duplicate Pages") { session in
-            try session.removePages(duplications.map(\.duplicate))
+            removedEntries.destinations = try session.removePages(duplications.map(\.duplicate))
         } redo: { session in
             // The document is as it was before the duplication, so each source duplicates
             // to the same content again.
@@ -203,6 +211,7 @@ extension PDFSession {
                 try session.apply(.duplicate(page: sourceIndex))
                 session.rebind(duplicate, to: try session.page(atIndex: sourceIndex + 1))
             }
+            try session.restore(removedEntries.destinations)
             if let firstDuplicate = duplications.last?.duplicate { session.go(to: try session.currentIndex(of: firstDuplicate)) }
         }
     }
@@ -215,10 +224,12 @@ extension PDFSession {
             try historyPage(atIndex: pageIndex)
         }
         let content = try PDFHistoryPageContent(data: pagesData)
+        let removedEntries = PDFEntriesOfRemovedPages()
         registerStep(named: actionName) { session in
-            try session.removePages(insertedPages)
+            removedEntries.destinations = try session.removePages(insertedPages)
         } redo: { session in
             try session.putBack([PDFRemovedPageRun(startIndex: insertionIndex, pages: insertedPages, content: content)])
+            try session.restore(removedEntries.destinations)
         }
     }
 
@@ -317,18 +328,28 @@ extension PDFSession {
         }
         let indicesToDelete = try deletedPages.map { deletedPage in try currentIndex(of: deletedPage) }
         try apply(.delete(pages: indicesToDelete))
+        let removedEntries = PDFEntriesOfRemovedPages()
+        removedEntries.destinations = undoCopy.destinations
         registerStep(named: deletedPages.count == 1 ? "Delete Page" : "Delete Pages") { session in
             try session.putBack(undoCopy.runs)
-            if !undoCopy.destinations.isEmpty { try session.apply(.restoreDestinations(undoCopy.destinations)) }
+            try session.restore(removedEntries.destinations)
         } redo: { session in
-            try session.removePages(undoCopy.runs.flatMap(\.pages))
+            let deletedAgain = try session.removePages(undoCopy.runs.flatMap(\.pages))
+            removedEntries.destinations = undoCopy.destinations.takingOutlineEntries(from: deletedAgain)
         }
     }
 
-    private func removePages(_ removedPages: [PDFHistoryPage]) throws {
+    /// Returns the outline entries that opened the pages, which go with them.
+    private func removePages(_ removedPages: [PDFHistoryPage]) throws -> PDFRemovedPageDestinations {
         let pageIndices = try removedPages.map { removedPage in try currentIndex(of: removedPage) }
+        let destinations = PDFRemovedPageDestinations(outlineEntriesOpeningPagesAt: Set(pageIndices), in: document)
         try apply(.delete(pages: pageIndices))
         if let firstIndex = pageIndices.min() { go(to: min(firstIndex, max(document.pageCount - 1, 0))) }
+        return destinations
+    }
+
+    private func restore(_ destinations: PDFRemovedPageDestinations?) throws {
+        if let destinations, !destinations.isEmpty { try apply(.restoreDestinations(destinations)) }
     }
 
     /// Inserts copies of pages at the places they had, in ascending order, so each place

@@ -11,6 +11,7 @@
 
 import GraphiteCore
 import GraphiteTestSupport
+import CoreText
 import PDFKit
 import XCTest
 @testable import GraphiteApple
@@ -37,6 +38,45 @@ final class PDFLinkedTextTests: XCTestCase {
         XCTAssertEqual(linkedText.text.trimmingCharacters(in: .whitespacesAndNewlines), HighlightedLecturePDF.highlightedText)
         XCTAssertEqual(linkedText.region, lecture.mark.bounds)
         XCTAssertEqual(linkedText.place?.pageNumber, HighlightedLecturePDF.highlightedPageIndex + 1)
+    }
+
+    /// A landscape page is often a portrait one turned a quarter, its text running up or down the page's own space: the
+    /// link to a highlight there showed no text, or half of it, and a click on the highlight selected as little.
+    func testAHighlightOnATurnedPageHasItsWholeText() throws {
+        for (rotation, isTextTurnedLeft) in [(90, true), (270, false)] {
+            let document = try turnedPage(isTextTurnedLeft: isTextTurnedLeft)
+            let page = try XCTUnwrap(document.page(at: 0))
+            page.rotation = rotation
+            let text = try XCTUnwrap(page.string) as NSString
+            let twoLetters = NSRange(location: text.range(of: "bandwidth").location, length: 2)
+            let passages = [text.range(of: "bandwidth falls"), twoLetters, NSUnionRange(text.range(of: "gain"), text.range(of: "by"))]
+            for passage in passages {
+                let selection = try XCTUnwrap(page.selection(for: passage))
+                let lines = selection.selectionsByLine().map { line in line.bounds(for: page) }
+                let mark = try PDFMarkup(kind: .highlight, color: .yellow, lineBounds: lines).makeAnnotation(on: page, authorName: nil)
+                page.addAnnotation(mark)
+                XCTAssertEqual(PDFLinkedText(mark: mark, on: page, in: document)?.text, selection.string, "Turned by \(rotation)")
+            }
+        }
+    }
+
+    /// A portrait page whose text is turned a quarter, to the left or to the right.
+    private func turnedPage(isTextTurnedLeft: Bool) throws -> PDFDocument {
+        let data = NSMutableData()
+        var mediaBox = CGRect(origin: .zero, size: HighlightedLecturePDF.pageSize)
+        let context = try XCTUnwrap(CGDataConsumer(data: data as CFMutableData).flatMap { consumer in CGContext(consumer: consumer, mediaBox: &mediaBox, nil) })
+        context.beginPDFPage(nil)
+        context.translateBy(x: isTextTurnedLeft ? mediaBox.width : 0, y: isTextTurnedLeft ? 0 : mediaBox.height)
+        context.rotate(by: isTextTurnedLeft ? .pi / 2 : -.pi / 2)
+        let font = CTFontCreateWithName("Helvetica" as CFString, 18, nil)
+        for line in HighlightedLecturePDF.lines {
+            let text = NSAttributedString(string: line.text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])
+            context.textPosition = CGPoint(x: 40, y: line.baseline)
+            CTLineDraw(CTLineCreateWithAttributedString(text), context)
+        }
+        context.endPDFPage()
+        context.closePDF()
+        return try XCTUnwrap(PDFDocument(data: data as Data))
     }
 
     func testASelectionOverTwoPagesLinksToItsStart() throws {
@@ -118,5 +158,14 @@ final class PDFLinkedTextTests: XCTestCase {
         XCTAssertEqual(PDFAnnotationObjectLookup.rectangle(of: PDFLinkPlace.AnnotationObject(number: 8), in: file), CGRect(x: 50, y: 60, width: 40, height: 15))
         XCTAssertEqual(PDFAnnotationObjectLookup.rectangle(of: PDFLinkPlace.AnnotationObject(number: 7), in: file), CGRect(x: 10, y: 20, width: 20, height: 20))
         XCTAssertNil(PDFAnnotationObjectLookup.rectangle(of: PDFLinkPlace.AnnotationObject(number: 9), in: file))
+    }
+
+    /// Following a link to a highlight of a damaged file ended the app when the offset written for it was the largest number there is.
+    func testAnObjectStreamWithAnOffsetFarPastItsEndIsRefused() {
+        let index = "8 \(Int.max) "
+        let contents = index + "<< /Type /Annot /Subtype /Highlight /Rect [50 60 90 75] >>"
+        let dictionary = "<< /Type /ObjStm /N 1 /First \(index.utf8.count) /Length \(contents.utf8.count) >>"
+        let file = Data("%PDF-1.7\n5 0 obj\n\(dictionary)\nstream\n\(contents)\nendstream\nendobj\n".utf8)
+        XCTAssertNil(PDFAnnotationObjectLookup.rectangle(of: PDFLinkPlace.AnnotationObject(number: 8), in: file))
     }
 }

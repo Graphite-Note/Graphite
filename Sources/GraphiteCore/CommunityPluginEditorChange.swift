@@ -107,11 +107,11 @@ public enum CommunityPluginMarkdownRendering {
                 let rest = String(remaining[tagRange.0.lowerBound...])
                 let restRange = NSRange(location: 0, length: (rest as NSString).length)
                 if let match = calloutOpening.firstMatch(in: rest, range: restRange) {
-                    let type = (rest as NSString).substring(with: match.range(at: 1)).lowercased()
+                    let type = MarkdownQuoteSyntax.calloutType(written: (rest as NSString).substring(with: match.range(at: 1)))
                     let metadata = match.range(at: 2).location == NSNotFound ? "" : (rest as NSString).substring(with: match.range(at: 2))
                     let folding = (rest as NSString).substring(with: match.range(at: 3))
                     var title = (rest as NSString).substring(with: match.range(at: 4)).trimmingCharacters(in: .whitespaces)
-                    if title.isEmpty { title = type.prefix(1).uppercased() + type.dropFirst() }
+                    if title.isEmpty { title = MarkdownQuoteSyntax.titleOfUntitledCallout(ofType: type) }
                     let foldClass = folding.isEmpty ? "" : " is-collapsible" + (folding == "-" ? " is-collapsed" : "")
                     output += "<div data-callout-metadata=\"\(metadata)\" data-callout-fold=\"\(folding)\" "
                         + "data-callout=\"\(type)\" class=\"callout\(foldClass)\">"
@@ -147,7 +147,7 @@ public enum CommunityPluginMarkdownRendering {
 
 /// The constant patterns of `CommunityPluginMarkdownRendering`; `StaticPatternTests` compiles every case.
 enum CommunityPluginMarkdownRenderingPattern: String, StaticPatternSet {
-    case calloutOpening = #"^<blockquote>\s*<p>\[!([A-Za-z0-9_-]+)(?:\|([^\]<]*))?\]([+-]?)[ \t]*([^\n<]*)(?:\n|(</p>))"#
+    case calloutOpening = #"^<blockquote>\s*<p>\[!([^\[\]|<"]*[^\[\]|<"\s][^\[\]|<"]*)(?:\|([^\]<]*))?\]([+-]?)[ \t]*([^\n<]*)(?:\n|(</p>))"#
 }
 
 /// What one keystroke changed in a note, for the plugins' page, which keeps a copy of the note:

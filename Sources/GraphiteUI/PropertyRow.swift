@@ -345,7 +345,8 @@ struct PropertyRow: View {
     }
 
     private var textField: some View {
-        TextField("Empty", text: $draftText)
+        // On the iPhone and the iPad a field of one line gives back a text of several without its line breaks.
+        TextField("Empty", text: $draftText, axis: PropertyFieldLines.holdsSeveral(property.value.displayText) ? .vertical : .horizontal)
             .focused($isTextFocused)
             .disabled(!isEditable)
             .literalTextEntry()
@@ -397,7 +398,7 @@ struct PropertyRow: View {
     private func chooseSuggestedText(_ suggestion: PropertySuggestions.Suggestion) {
         valueSuggestions.clear()
         linkTextBeforeChanging = nil
-        let chosen = PropertyLinkTyping.openLink(in: draftText).map { link in PropertyLinkTyping.completed(prefix: link.prefix, target: suggestion.text) }
+        let chosen = PropertyLinkTyping.openLink(in: draftText).map { link in PropertyLinkTyping.completed(prefix: link.prefix, with: suggestion) }
             ?? suggestion.text
         draftText = chosen
         if .text(chosen) != property.value { commit(.text(chosen)) }
@@ -407,7 +408,7 @@ struct PropertyRow: View {
     private func addSuggestedListItem(_ suggestion: PropertySuggestions.Suggestion) {
         guard case .list(let items) = property.value else { return }
         valueSuggestions.clear()
-        let chosen = PropertyLinkTyping.openLink(in: draftListItem).map { link in PropertyLinkTyping.completed(prefix: link.prefix, target: suggestion.text) }
+        let chosen = PropertyLinkTyping.openLink(in: draftListItem).map { link in PropertyLinkTyping.completed(prefix: link.prefix, with: suggestion) }
             ?? suggestion.text
         draftListItem = ""
         commit(.list(items + [chosen]))

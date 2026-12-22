@@ -121,8 +121,9 @@ public final class VaultIndexRegistry {
 
     private func open(_ vaultIdentifier: UUID, root: URL) -> SharedIndex {
         let cachesFolder = cachesFolder
+        let openVaults = Set(sharedIndexes.keys)
         let shared = SharedIndex(vaultIdentifier: vaultIdentifier, root: root, opening: Task.detached(priority: .utility) {
-            let location = try VaultIndex.cacheURL(forVault: vaultIdentifier, legacyRoot: root, in: cachesFolder)
+            let location = try VaultIndex.cacheURL(forVault: vaultIdentifier, legacyRoot: root, in: cachesFolder, openVaults: openVaults)
             return try VaultIndex.openRebuildingIfDamaged(databaseURL: location)
         })
         sharedIndexes[vaultIdentifier] = shared
@@ -242,14 +243,19 @@ public final class VaultIndexRegistry {
         guard let shared = sharedIndexes[lease.vaultIdentifier] else { return }
         let previousReport = shared.lastReport
         shared.lastReport = nil
-        shared.isScanQueued = false
-        shared.queuedFolders = []
-        shared.isSpacedScanQueued = false
-        shared.spacingWait?.cancel(); shared.spacingWait = nil
+        forgetQueuedScans(of: shared)
         broadcast(.emptied, to: shared)
-        if let runningScan = shared.runningScan {
+        // A scan asked for while the running one stops starts as it ends, and is stopped too: it would pass files as
+        // unchanged whose entries the removal then deletes. The rebuild's own scan covers what it was for.
+        while let runningScan = shared.runningScan {
             runningScan.cancel()
             await runningScan.value
+            forgetQueuedScans(of: shared)
+            // One that reached its end first told the windows the index is complete, which it is not once emptied.
+            if shared.lastReport != nil {
+                shared.lastReport = nil
+                broadcast(.emptied, to: shared)
+            }
         }
         do {
             try await lease.index.removeAllEntries()
@@ -263,6 +269,13 @@ public final class VaultIndexRegistry {
         }
         guard !shared.listeners.isEmpty, shared.runningScan == nil else { return }
         startScan(of: shared, index: lease.index)
+    }
+
+    private func forgetQueuedScans(of shared: SharedIndex) {
+        shared.isScanQueued = false
+        shared.queuedFolders = []
+        shared.isSpacedScanQueued = false
+        shared.spacingWait?.cancel(); shared.spacingWait = nil
     }
 
     fileprivate func endLease(_ lease: VaultIndexLease) {

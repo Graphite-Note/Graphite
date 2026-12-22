@@ -6,8 +6,8 @@
  *              unsaved state, with every write at the new place and none at the old one (HUNT-093).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 02/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -299,6 +299,53 @@ final class RenamingAnOpenNoteTests: XCTestCase {
         XCTAssertEqual(note.text, "[other](../Other.md)")
         XCTAssertEqual(try text(of: "Sub/Lecture.md", in: vault), "[other](../Other.md)")
         XCTAssertFalse(note.hasUnsavedChanges)
+    }
+
+    /// HUNT-929: a link still in a property's field, which keeps the keyboard while a file is dragged to another folder.
+    func testLinkBeingTypedInAPropertyIsUpdatedByARename() async throws {
+        let (workspace, vault, linker) = try await windowWhoseIndexIsNotToldOfSaves(of: "Linker.md", containing: "---\nup: none\n---\n")
+        var isTyped = true
+        linker.blockViews.setOpenFieldCommit({
+            guard isTyped else { return }
+            isTyped = false
+            linker.text = "---\nup: \"[[A]]\"\n---\n"
+        }, ofProperty: "up")
+
+        await workspace.rename(try VaultPath("A.md"), to: "Renamed")
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(try text(of: "Linker.md", in: vault), "---\nup: \"[[Renamed]]\"\n---\n")
+        linker.blockViews.setOpenFieldCommit(nil, ofProperty: "up")
+    }
+
+    /// The same for a table's cell, which writes its text once typing pauses, or as the note is saved.
+    func testLinkBeingTypedInATableCellIsUpdatedByARename() async throws {
+        let (workspace, vault, linker) = try await windowWhoseIndexIsNotToldOfSaves(of: "Linker.md", containing: "| Up |\n| --- |\n| none |\n")
+        var isTyped = true
+        linker.blockViews.draftCommits[ObjectIdentifier(self)] = {
+            guard isTyped else { return }
+            isTyped = false
+            linker.text = "| Up |\n| --- |\n| [[A]] |\n"
+        }
+
+        await workspace.rename(try VaultPath("A.md"), to: "Renamed")
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(try text(of: "Linker.md", in: vault), "| Up |\n| --- |\n| [[Renamed]] |\n")
+        linker.blockViews.draftCommits = [:]
+    }
+
+    /// A window on a vault with A.md and the note at `rawPath`, open in a session whose saves are not told to the window: the
+    /// window has the index read a saved note on its own, which now and then ends in time for the move that is under test.
+    private func windowWhoseIndexIsNotToldOfSaves(of rawPath: String, containing text: String) async throws
+        -> (workspace: WorkspaceModel, vault: URL, note: MarkdownSession) {
+        let (workspace, vault) = try await makeWindowAndVault(files: ["A.md": "a", rawPath: text])
+        workspace.vaultSettings.updatesLinksAutomatically = true
+        _ = try await open(rawPath, in: workspace)
+        let path = try VaultPath(rawPath), store = try XCTUnwrap(workspace.store)
+        let note = try MarkdownSession(path: path, snapshot: try await store.read(path), store: store) { _ in }
+        workspace.document(for: workspace.layout.activeTab.id).markdownSession = note
+        return (workspace, vault, note)
     }
 
     /// The fallback: text typed over a file the move rewrote goes to a copy, the session that

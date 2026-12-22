@@ -6,8 +6,8 @@
  *              Markdown markers or table pipes, the matched words still marked.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -48,6 +48,15 @@ final class ReadableExcerptTests: XCTestCase {
         let hiddenAddress = readable("A [good read](Recipes.md) here", marking: "Recipes")
         XCTAssertEqual(hiddenAddress.text, "A good read (Recipes.md) here")
         XCTAssertEqual(hiddenAddress.marked, ["Recipes"])
+    }
+
+    /// A table's cell writes the pipe before a link's alias as `\|` (HUNT-846).
+    func testALinkInATableCellLosesTheBackslashOfItsPipe() {
+        let hiddenTarget = readable(#"| See [[Optics\|light]] | 3 |"#, marking: "Optics")
+        XCTAssertEqual(hiddenTarget.text, "See light (Optics)  ·  3")
+        XCTAssertEqual(hiddenTarget.marked, ["Optics"])
+        XCTAssertEqual(readable(#"| [[Signals#Aliasing\|here]] | 3 |"#, marking: "Aliasing").text, "here (Signals > Aliasing)  ·  3")
+        XCTAssertEqual(readable(#"| ![[Optics\|360]] | 3 |"#, marking: "3").text, "Optics  ·  3")
     }
 
     func testAMatchInAFolderALinkLeavesOutShowsTheTargetAsWritten() {
@@ -95,6 +104,14 @@ final class ReadableExcerptTests: XCTestCase {
         XCTAssertEqual(readable("- [ ] Buy **fresh** basil for [[Recipes]]", marking: "basil").marked, ["basil"])
         XCTAssertEqual(readable("## Notes on `pasta` and ==sauce==", marking: "sauce").text, "Notes on pasta and sauce")
         XCTAssertEqual(readable("> quoted [[Recipes]]", marking: "quoted").text, "quoted Recipes")
+    }
+
+    /// `\|` is a pipe in a cell's text, not the end of the cell (HUNT-880).
+    func testAnEscapedPipeIsAPipeAndEndsNoCell() {
+        let result = readable(#"| P(A \| B) | posterior |"#, marking: "posterior")
+        XCTAssertEqual(result.text, "P(A | B)  ·  posterior")
+        XCTAssertEqual(result.marked, ["posterior"])
+        XCTAssertEqual(readable(#"| Cut in \|"#, marking: "Cut").text, "Cut in |")
     }
 
     func testAnExcerptCutInsideALinkLosesTheStrayBrackets() {

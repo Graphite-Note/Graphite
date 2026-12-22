@@ -107,6 +107,20 @@ final class CommunityPluginHostStartOnFirstUseTests: XCTestCase {
         };
         """)
 
+    /// Offers a view for the sidebar and opens it only when asked to.
+    private static let viewingPlugin: CommunityPluginHostTestBed.PluginSource = ("viewer", """
+        'use strict';
+        const { Plugin, ItemView } = require('obsidian');
+        class AgendaView extends ItemView {
+            getViewType() { return 'agenda'; }
+            getDisplayText() { return 'Agenda'; }
+            async onOpen() { this.contentEl.setText('Agenda'); }
+        }
+        module.exports = class ViewerPlugin extends Plugin {
+            onload() { this.registerView('agenda', (leaf) => new AgendaView(leaf)); }
+        };
+        """)
+
     /// Draws `prefix` blocks with its settings' prefix, and saves its settings again, unchanged, once the layout
     /// is ready, as Omnisearch does at each start.
     private static let settingsPlugin: CommunityPluginHostTestBed.PluginSource = ("saver", """
@@ -384,6 +398,29 @@ final class CommunityPluginHostStartOnFirstUseTests: XCTestCase {
         XCTAssertTrue(later.contains("With greeter"), "The plugins start together: \(later)")
     }
 
+    /// Another plugin's view opening or closing forgot the sidebar views of the plugins still to load, so these
+    /// views did not come back when their plugins started.
+    func testASidebarViewStaysSavedWhileItsPluginWaitsAndOpensWhenItStarts() async throws {
+        let vault = try testBed.makeVault(plugins: [Self.viewingPlugin])
+        let workspace = try await runOnce(vault, plugins: [Self.viewingPlugin]) { record in
+            record.plugins["viewer"]?.activities.contains("registersView:agenda") == true
+        }
+        let host = try await reopen(vault, in: workspace, pluginCount: 1)
+        XCTAssertTrue(host.hasPluginStillToLoad(showing: "agenda"))
+        XCTAssertFalse(host.hasPluginStillToLoad(showing: "calendar"))
+        let agenda = SavedTabLayout.PluginView(viewType: "agenda", state: "{}")
+        let calendar = SavedTabLayout.PluginView(viewType: "calendar", state: "{}")
+        workspace.restorableSidebarPluginViews = ([agenda, calendar], "agenda")
+
+        host.hasRestoredViews = true
+        workspace.pluginViewsDidChange()
+        XCTAssertEqual(workspace.restorableSidebarPluginViews.views, [agenda], "No plugin still to load shows the calendar.")
+
+        await host.startForFirstUse(of: ["viewer"])
+        try await waitUntil("the view opens with its plugin", timeoutSeconds: 10) { host.sidebarViews.map(\.viewType) == ["agenda"] }
+        XCTAssertFalse(host.hasPluginStillToLoad(showing: "agenda"))
+    }
+
     func testAPluginFollowingOpenedNotesStartsWithTheVaultBesideOneThatWaits() async throws {
         let plugins = [Self.drawingPlugin, Self.listeningPlugin]
         let vault = try testBed.makeVault(plugins: plugins, files: ["Note.md": Self.note])
@@ -428,6 +465,68 @@ final class CommunityPluginHostStartOnFirstUseTests: XCTestCase {
         XCTAssertEqual(host.codeBlockLanguages, ["farewell"])
         XCTAssertTrue(host.commands.isEmpty)
         XCTAssertNil(host.webView)
+    }
+
+    /// Turning a running plugin off makes it take back its blocks and commands. Recorded so, a plugin turned on again waited
+    /// at the next start with nothing to start it: its blocks stayed plain code.
+    func testTurningARunningPluginOffKeepsWhatIsRecordedOfIt() async throws {
+        let plugins = [Self.drawingPlugin, Self.listeningPlugin]
+        let vault = try testBed.makeVault(plugins: plugins, files: ["Note.md": Self.note])
+        let workspace = try await runOnce(vault, plugins: plugins) { record in
+            record.plugins["greeter"]?.codeBlockLanguages == ["greeting"] && record.plugins["greeter"]?.commands.map(\.id) == ["greeter:say"]
+                && record.plugins["follower"] != nil
+        }
+        let host = workspace.communityPlugins
+        let vaultIdentifier = try XCTUnwrap(workspace.currentVaultIdentifier)
+        let greeter = try XCTUnwrap(host.inventory.plugins.first { plugin in plugin.id == "greeter" })
+        await host.setEnabled(greeter, false)
+        try await waitUntil("the plugin takes back what it offers") { host.codeBlockLanguages.isEmpty && host.commands.isEmpty }
+        XCTAssertEqual(host.startRecord(for: vaultIdentifier).plugins["greeter"]?.codeBlockLanguages, ["greeting"])
+        XCTAssertEqual(host.startRecord(for: vaultIdentifier).plugins["greeter"]?.commands.map(\.id), ["greeter:say"])
+
+        await host.setEnabled(greeter, true)
+        XCTAssertEqual(host.loadStates["greeter"], .loaded)
+        let laterHost = try await reopen(vault, in: workspace, pluginCount: 2)
+        XCTAssertEqual(laterHost.codeBlockLanguages, ["greeting"], "Its blocks start it.")
+    }
+
+    /// Another device turned a waiting plugin off: its first use loaded nothing, and whatever waited for it never went on.
+    func testAPluginTurnedOffElsewhereWaitsNoLongerOnceThePluginsAreListedAgain() async throws {
+        let plugins = [Self.drawingPlugin, Self.listeningPlugin]
+        let vault = try testBed.makeVault(plugins: plugins, files: ["Note.md": Self.note])
+        let workspace = try await runOnce(vault, plugins: plugins) { record in
+            record.plugins["follower"]?.activities.contains("listens:workspace:file-open") == true
+                && record.plugins["greeter"]?.codeBlockLanguages == ["greeting"]
+        }
+        let host = try await reopen(vault, in: workspace, pluginCount: 2)
+        XCTAssertEqual(Set(host.waitingPlugins.keys), ["greeter"])
+
+        try Data("[\"follower\"]".utf8).write(to: vault.appendingPathComponent(".obsidian/community-plugins.json"))
+        await host.reloadInventory()
+        XCTAssertTrue(host.waitingPlugins.isEmpty)
+        XCTAssertTrue(host.codeBlockLanguages.isEmpty, "Nothing it offered stands in for it.")
+        XCTAssertTrue(host.commands.isEmpty)
+        try await waitUntil("the plugin that runs goes on", timeoutSeconds: 30) { host.loadStates["follower"] == .loaded }
+    }
+
+    /// Another device is updating a plugin, and its `main.js` is missing for a moment: it stayed off until the next launch.
+    func testAPluginWhoseFilesWereMissingStartsOnceTheyAreBack() async throws {
+        let vault = try testBed.makeVault(plugins: [Self.drawingPlugin], files: ["Note.md": Self.note])
+        let workspace = try await runOnce(vault, plugins: [Self.drawingPlugin]) { record in record.plugins["greeter"]?.codeBlockLanguages == ["greeting"] }
+        let host = try await reopen(vault, in: workspace, pluginCount: 1)
+        XCTAssertEqual(Set(host.waitingPlugins.keys), ["greeter"])
+
+        let script = vault.appendingPathComponent(".obsidian/plugins/greeter/main.js")
+        let code = try Data(contentsOf: script)
+        try FileManager.default.removeItem(at: script)
+        await host.reloadInventory()
+        XCTAssertTrue(host.waitingPlugins.isEmpty)
+        guard case .notLoadable = host.loadStates["greeter"] else { return XCTFail("It has no code: \(String(describing: host.loadStates["greeter"]))") }
+
+        try code.write(to: script)
+        await host.pluginFilesMayHaveChanged([script])
+        try await waitUntil("the plugin starts without a relaunch", timeoutSeconds: 30) { host.loadStates["greeter"] == .loaded }
+        XCTAssertEqual(host.codeBlockLanguages, ["greeting"])
     }
 
     func testWhichPluginsWaitIsDecidedForEachOfThem() {

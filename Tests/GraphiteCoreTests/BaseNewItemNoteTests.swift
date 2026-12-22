@@ -37,6 +37,9 @@ final class BaseNewItemNoteTests: XCTestCase {
         XCTAssertEqual(BaseNewItemNote.propertyValue(.note(course, display: nil), linkText: linkText, calendar: calendar), .text("[[VLSI 3]]"))
         XCTAssertEqual(BaseNewItemNote.propertyValue(.list([.note(course, display: "VLSI")]), linkText: linkText, calendar: calendar),
                        .list(["[[VLSI 3|VLSI]]"]))
+        let folderNoWikilinkCanName = try VaultPath("C#/Topic.md")
+        XCTAssertEqual(BaseNewItemNote.propertyValue(.note(folderNoWikilinkCanName, display: "shown"), linkText: { _ in "C#/Topic" }, calendar: calendar),
+                       .text("[shown](C%23/Topic.md)"), "HUNT-877")
         XCTAssertEqual(BaseNewItemNote.propertyValue(.number(3), linkText: linkText, calendar: calendar), .number(3))
         XCTAssertEqual(BaseNewItemNote.propertyValue(.boolean(false), linkText: linkText, calendar: calendar), .checkbox(false))
         XCTAssertEqual(BaseNewItemNote.propertyValue(.empty, linkText: linkText, calendar: calendar), .empty)

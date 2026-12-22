@@ -33,6 +33,16 @@ extension WorkspaceModel {
             + "are not used until it can. " + reasons.joined(separator: " ")
     }
 
+    /// Lets go of what the settings files of the vault being left said. The next vault's documents show before its own
+    /// files are read, which can wait for iCloud: meanwhile its daily note went into the folder the last vault names,
+    /// and the last vault's bookmarks and shortcuts showed.
+    func forgetSettingsOfVaultBeingLeft() {
+        templateSettingsReading = .unreadable(reason: "Its Templates settings are still being read.")
+        dailyNoteSettingsReading = .unreadable(reason: "Its Daily notes settings are still being read.")
+        bookmarks = BookmarkList()
+        keyboardShortcuts.show(.read(HotkeyFile()))
+    }
+
     /// Tells the person that a settings file cannot be read, once: the same message is not
     /// shown again while the problem lasts, as the window comes to the front or the files
     /// are read again. A message of nil says the file reads fine, so a later failure is new.
@@ -94,6 +104,7 @@ extension WorkspaceModel {
                                             language: preferences.dateNames.language),
                 on: dailyNoteDay(of: session.path) ?? CalendarDay(.now, in: personalCalendar), note: session.path)
             let declaredTypes = await store.propertyTypes()
+            let propertiesLeftOut = TemplateInsertion.propertiesLeftOut(inserting: rendered, into: session.text)
             if session.viewMode == .reading {
                 session.apply(TemplateInsertion.endOfNoteEdit(inserting: rendered, into: session.text, declaredTypes: declaredTypes))
                 session.toggleReadingView(editingMode: defaultEditingMode)
@@ -101,6 +112,7 @@ extension WorkspaceModel {
                 let edit = TemplateInsertion.edit(inserting: rendered, into: session.text, at: session.selection, declaredTypes: declaredTypes)
                 session.apply(placesCursorAtTextStart ? TemplateInsertion.placingCursorAtTextStart(edit, in: session.text) : edit)
             }
+            if !propertiesLeftOut.isEmpty { throw TemplateInsertionProblem.notePropertiesUnreadable(leftOut: propertiesLeftOut) }
         } catch { errorMessage.report(error) }
     }
 
@@ -164,7 +176,7 @@ extension WorkspaceModel {
             let expectedPath = try existingPath ?? settings.notePath(for: date, language: preferences.dateNames.language)
             // An open note takes the line in its own text: written into the file under it, its next save would find the
             // file changed, and what is typed and not saved yet would be a conflict.
-            if let session = openMarkdownSession(at: expectedPath) {
+            if let session = openNoteTakingChanges(at: expectedPath) {
                 try await captureLine(text, at: date, into: session)
                 return true
             }
@@ -191,9 +203,7 @@ extension WorkspaceModel {
                                        selectionAfter: session.selection))
         // An editor autosaves the edit like typing; a tab out of sight has none. A save refused leaves the line in the
         // note, so it is told and the line not asked for again.
-        if !session.isEditorAttached {
-            do { try await session.save() } catch { errorMessage.report(error) }
-        }
+        do { try await saveChange(in: session) } catch { errorMessage.report(error) }
     }
 
     func dailyNotesFolder(of settings: DailyNoteSettings) -> VaultPath {

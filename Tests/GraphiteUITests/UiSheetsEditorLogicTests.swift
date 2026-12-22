@@ -77,6 +77,9 @@ final class UiSheetsEditorLogicTests: XCTestCase {
         let withFraction = try XCTUnwrap(PropertyDateText.parse("2026-09-23T14:30:00.250"))
         XCTAssertEqual(PropertyDateText.text(for: withFraction.date, pattern: withFraction.pattern), "2026-09-23T14:30:00.250")
         XCTAssertNil(PropertyDateText.parse("2026-02-30"))
+        // The clocks go forward at midnight there: the day begins at 1:00 and is a date like any other.
+        let cairo = try XCTUnwrap(TimeZone(identifier: "Africa/Cairo"))
+        XCTAssertEqual(PropertyDateText.parse("2026-04-24", timeZone: cairo)?.date, Date(timeIntervalSince1970: 1_776_981_600))
         XCTAssertNil(PropertyDateText.parse("next week"))
 
         // Moving the day in a date-only picker keeps the time; a picker that shows the
@@ -97,6 +100,7 @@ final class UiSheetsEditorLogicTests: XCTestCase {
         site: "[Official site](https://example.com/page)"
         cover: "![[cover.png]]"
         related: "[Dune](Books/Dune.md)"
+        photo: "[Photo](Photo%20%233.png)"
         links:
           - "[Home](https://example.org)"
           - "![[diagram.png]]"
@@ -114,6 +118,7 @@ final class UiSheetsEditorLogicTests: XCTestCase {
         // Without the written text, an external link keeps its address.
         XCTAssertEqual(try draft("site", kind: .text, withWrittenNode: false).text, "[Official site](https://example.com/page)")
         XCTAssertEqual(try draft("links", kind: .list, withWrittenNode: false).text, "[Home](https://example.org)\n[[diagram.png]]\n[[Other]]")
+        XCTAssertEqual(try draft("photo", kind: .text, withWrittenNode: false).text, "[Photo](Photo%20%233.png)", "No Wikilink can name this file.")
         // With it, every value is shown exactly as written.
         XCTAssertEqual(try draft("cover", kind: .text, withWrittenNode: true).text, "![[cover.png]]")
         XCTAssertEqual(try draft("related", kind: .text, withWrittenNode: true).text, "[Dune](Books/Dune.md)")
@@ -133,6 +138,9 @@ final class UiSheetsEditorLogicTests: XCTestCase {
         XCTAssertNotNil(BasePropertyDraft(kind: .text, currentValue: .list([.string("a"), .string("b")])).readOnlyReason)
         XCTAssertNotNil(BasePropertyDraft(kind: .list, currentValue: .list([.string("a"), .list([.string("b")])])).readOnlyReason)
         XCTAssertNil(BasePropertyDraft(kind: .list, currentValue: .list([.string("a"), .number(2)])).readOnlyReason)
+        XCTAssertNotNil(BasePropertyDraft(kind: .list, currentValue: .list([.string("first\nsecond"), .string("b")])).readOnlyReason,
+                        "Changing one value would write the other as two.")
+        XCTAssertNil(BasePropertyDraft(kind: .list, currentValue: .list([.string("a block's text\n"), .string("b")])).readOnlyReason)
     }
 
     func testAnUnreadableDateIsNotReplacedWithToday() throws {

@@ -41,18 +41,19 @@ struct PaletteSubmission: Equatable {
 
 /// A submission made while the results are still for an earlier query: it waits for those of what was typed.
 struct PaletteSubmissionQueue {
-    private var waiting: PaletteSubmission?
+    private var waiting: (submission: PaletteSubmission, query: String)?
 
-    /// Returns what to carry out now; nil when it waits for the results.
-    mutating func submit(_ submission: PaletteSubmission, isUpdating: Bool) -> PaletteSubmission? {
-        waiting = isUpdating ? submission : nil
+    /// Returns what to carry out now; nil when it waits for the results of `query`.
+    mutating func submit(_ submission: PaletteSubmission, query: String, isUpdating: Bool) -> PaletteSubmission? {
+        waiting = isUpdating ? (submission: submission, query: query) : nil
         return isUpdating ? nil : submission
     }
 
-    /// Returns what waited for the results that have arrived, once.
-    mutating func takeWaiting() -> PaletteSubmission? {
+    /// Returns what waited for the results of `query`, which have arrived, once. Return pressed before more was typed is
+    /// dropped: it opened, or made, whatever came first for words it was not pressed on.
+    mutating func takeWaiting(for query: String) -> PaletteSubmission? {
         defer { waiting = nil }
-        return waiting
+        return waiting?.query == query ? waiting?.submission : nil
     }
 }
 
@@ -177,7 +178,7 @@ struct QuickPalette: View {
                                                             rowCount: items.count)
         }
         .onChange(of: isUpdating) { _, isStillUpdating in
-            if !isStillUpdating, let submission = submissions.takeWaiting() { runSelected(placement: submission.placement) }
+            if !isStillUpdating, let submission = submissions.takeWaiting(for: query) { runSelected(placement: submission.placement) }
         }
         .onChange(of: rows.count) { _, count in selectedIndex = min(selectedIndex, max(count - 1, 0)) }
     }
@@ -197,17 +198,17 @@ struct QuickPalette: View {
                 .submitLabel(.go)
                 .onSubmit { runSelected() }
                 .onKeyPress(.return, phases: .down) { press in
-                    guard press.modifiers.contains(.command) else { return .ignored }
+                    guard press.modifiers.contains(.command), !InputMethodComposition.isUnderWay else { return .ignored }
                     runSelected(placement: press.modifiers.contains(.option) ? .otherGroup : .newTab)
                     return .handled
                 }
                 // Up goes up the list as it is drawn: on a phone the best match is at the bottom.
-                .onKeyPress(phases: [.down, .repeat]) { press in
+                .onFieldKeyPress(phases: [.down, .repeat]) { press in
                     guard let move = PaletteKeyMove(key: press.key, modifiers: press.modifiers) else { return .ignored }
                     moveSelection(move)
                     return .handled
                 }
-                .onKeyPress(.escape) { close(); return .handled }
+                .onFieldKeyPress(.escape) { close(); return .handled }
             // A phone's panel has no escape key: the way out is drawn beside the field.
             if isCompactWidth { PaletteCancelButton(close: close) }
         }
@@ -375,7 +376,7 @@ struct QuickPalette: View {
     /// Runs the selected item, or opens its file elsewhere for ⌘Return and ⌥⌘Return.
     private func runSelected(placement: TabPlacement? = nil) {
         // Return pressed right after typing picks from the results for what was typed.
-        guard submissions.submit(PaletteSubmission(placement: placement), isUpdating: isUpdating) != nil else { return }
+        guard submissions.submit(PaletteSubmission(placement: placement), query: query, isUpdating: isUpdating) != nil else { return }
         guard rows.indices.contains(selectedIndex) else { return }
         let item = items[selectedIndex]
         if item.requiresExplicitChoice && !hasMovedSelection { return }

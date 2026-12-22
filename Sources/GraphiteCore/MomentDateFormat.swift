@@ -59,8 +59,8 @@ public enum MomentDateFormat {
     }
 
     /// The day a text written in `format` names, for file names such as daily notes. Only
-    /// formats made of years, months, days, weekday names and literal text can be read. To
-    /// read many names, build a `MomentDateReader` once.
+    /// formats that name a year, a month and a day can be read, whatever else of the date they
+    /// name beside them. To read many names, build a `MomentDateReader` once.
     public static func date(from text: String, format: String, timeZone: TimeZone = .current, languages: [MomentDateLanguage] = [.english]) -> Date? {
         MomentDateReader(format: format, languages: languages)?.date(from: text, timeZone: timeZone)
     }
@@ -112,7 +112,7 @@ public enum MomentDateFormat {
 
     /// Text in brackets is written as it is, up to the first `]`. A second `[` before it means the
     /// first one stands alone, as in Moment.
-    private static func bracketedText(startingAt text: Substring) -> (text: String, rest: Substring) {
+    static func bracketedText(startingAt text: Substring) -> (text: String, rest: Substring) {
         let afterOpening = text.dropFirst()
         if let stop = afterOpening.firstIndex(where: { character in character == "]" || character == "[" }), afterOpening[stop] == "]" {
             return (String(afterOpening[..<stop]), afterOpening[afterOpening.index(after: stop)...])
@@ -122,7 +122,7 @@ public enum MomentDateFormat {
 
     /// A backslash writes the token or letter after it as it is. Moment drops every backslash of
     /// such a piece, so `\\` alone writes nothing.
-    private static func escapedText(afterBackslashIn text: Substring) -> (text: String, rest: Substring) {
+    static func escapedText(afterBackslashIn text: Substring) -> (text: String, rest: Substring) {
         let written = sortedLongDateFormatKeys.first(where: { key in text.hasPrefix(key) })
             ?? sortedTokens.first(where: { token in text.hasPrefix(token) })
             ?? text.first.map { character in String(character) } ?? ""

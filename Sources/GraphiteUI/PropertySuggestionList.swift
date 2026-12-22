@@ -158,8 +158,8 @@ enum PropertyLinkTyping {
     }
 
     /// The value once a note is chosen: its link closed, as Obsidian writes a link in a property.
-    static func completed(prefix: String, target: String) -> String {
-        prefix + "[[" + target + "]]"
+    static func completed(prefix: String, with suggestion: PropertySuggestions.Suggestion) -> String {
+        prefix + (suggestion.link ?? "[[" + suggestion.text + "]]")
     }
 }
 
@@ -167,22 +167,22 @@ extension View {
     /// The keys a field with suggestions answers: the arrows move the highlight, Tab chooses it, Escape closes the
     /// suggestions without leaving the field. Return chooses it through the field's own submit (`choosesOnSubmit`).
     func propertySuggestionKeys(_ state: PropertySuggestionState, query: String, choose: @escaping (PropertySuggestions.Suggestion) -> Void) -> some View {
-        onKeyPress(.downArrow) {
+        onFieldKeyPress(.downArrow) {
             guard state.isShowing else { return .ignored }
             state.moveHighlight(by: 1)
             return .handled
         }
-        .onKeyPress(.upArrow) {
+        .onFieldKeyPress(.upArrow) {
             guard state.isShowing else { return .ignored }
             state.moveHighlight(by: -1)
             return .handled
         }
-        .onKeyPress(.tab) {
+        .onFieldKeyPress(.tab) {
             guard let highlighted = state.highlighted else { return .ignored }
             choose(highlighted)
             return .handled
         }
-        .onKeyPress(.escape) {
+        .onFieldKeyPress(.escape) {
             guard state.isShowing else { return .ignored }
             state.dismiss(query: query)
             return .handled

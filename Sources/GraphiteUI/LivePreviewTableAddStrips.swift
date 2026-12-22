@@ -11,6 +11,31 @@
  */
 
 import SwiftUI
+import GraphiteCore
+
+extension LivePreviewTableEditor {
+    /// The "+" strip along the right edge: an empty last column, in one edit, with the editor
+    /// in its header. The editor opens first, so the view is kept across the edit's new key.
+    func addColumnAtTheEnd() {
+        guard let table, !draftMovesOtherCells else { return commitDraft() }
+        startEditing(TableCellPosition(row: 0, column: table.columnCount), text: "")
+        replaceSource { source in
+            guard let columnCount = MarkdownTable.parse(source)?.columnCount else { return nil }
+            return MarkdownTableEditing.insertingColumn(at: columnCount, in: source)
+        }
+    }
+
+    /// The "+" strip along the bottom edge: an empty last row, in one edit, with the editor in
+    /// its first cell.
+    func addRowAtTheEnd() {
+        guard let table, !draftMovesOtherCells else { return commitDraft() }
+        startEditing(TableCellPosition(row: table.rows.count, column: 0), text: "")
+        replaceSource { source in
+            guard let bodyRowCount = MarkdownTable.parse(source)?.bodyRowCount else { return nil }
+            return MarkdownTableEditing.insertingRow(atBodyIndex: bodyRowCount, in: source)
+        }
+    }
+}
 
 /// Where the table is in its block's view, read in one pass of the layer's geometry.
 struct TablePlacementInBlock: Equatable {

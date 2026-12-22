@@ -244,11 +244,11 @@
             }
             if (this.settingsWindowElement) this.settingsWindowElement.detach();
         },
-        present(title) {
+        present(title, isDialog) {
             this.isPresented = true;
             // A live view gives way to the panel's windows and settings while they show.
             globalScope.document.body.addClass('graphite-surface-presented');
-            hostBridge.notify('surface.present', { title: title || '' });
+            hostBridge.notify('surface.present', { title: title || '', isDialog: Boolean(isDialog) });
         },
         dismissIfEmpty() {
             if (this.openModals.length > 0 || this.shownSettingTab) return;
@@ -285,10 +285,15 @@
         },
         modalOpened(modal) {
             this.openModals.push(modal);
-            this.present(modal.titleEl.getText());
+            this.present(modal.titleEl.getText(), true);
         },
         modalClosed(modal) {
             this.openModals.remove(modal);
+            this.dismissIfEmpty();
+        },
+        /// Settings gives the page to a dialog over a note, which closes by itself: only the settings tab goes.
+        hideSettingTab() {
+            this.clearShownContent();
             this.dismissIfEmpty();
         },
         /// Graphite closed the panel (a swipe, Done, or leaving the plugin's settings page).

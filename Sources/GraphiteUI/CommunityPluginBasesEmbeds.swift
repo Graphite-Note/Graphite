@@ -36,26 +36,26 @@ struct CommunityPluginEmbeddedBasesLeaves {
         let request: CommunityPluginReadingBlockRequest
         let leafIdentifier: String
         var isShown: Bool
-        /// The results last given to the leaf, so showing it again redraws it only if they changed.
-        var lastUpdateKey: Data
+        /// What the leaf was last given, so showing it again redraws it only if that changed.
+        var lastContent: CommunityPluginBasesGivenContent
     }
 
     /// Longest unseen first.
     private var entries: [Entry] = []
 
     /// A leaf for this embed that no other embed is showing now (a note may embed one view twice).
-    func hiddenLeaf(for request: CommunityPluginReadingBlockRequest) -> (leafIdentifier: String, lastUpdateKey: Data)? {
-        entries.last { entry in entry.request == request && !entry.isShown }.map { entry in (entry.leafIdentifier, entry.lastUpdateKey) }
+    func hiddenLeaf(for request: CommunityPluginReadingBlockRequest) -> (leafIdentifier: String, lastContent: CommunityPluginBasesGivenContent)? {
+        entries.last { entry in entry.request == request && !entry.isShown }.map { entry in (entry.leafIdentifier, entry.lastContent) }
     }
 
-    mutating func show(_ leafIdentifier: String, for request: CommunityPluginReadingBlockRequest, updateKey: Data) {
+    mutating func show(_ leafIdentifier: String, for request: CommunityPluginReadingBlockRequest, content: CommunityPluginBasesGivenContent) {
         entries.removeAll { entry in entry.leafIdentifier == leafIdentifier }
-        entries.append(Entry(request: request, leafIdentifier: leafIdentifier, isShown: true, lastUpdateKey: updateKey))
+        entries.append(Entry(request: request, leafIdentifier: leafIdentifier, isShown: true, lastContent: content))
     }
 
-    mutating func noteUpdate(of leafIdentifier: String, updateKey: Data) {
+    mutating func noteUpdate(of leafIdentifier: String, content: CommunityPluginBasesGivenContent) {
         guard let position = entries.firstIndex(where: { entry in entry.leafIdentifier == leafIdentifier }) else { return }
-        entries[position].lastUpdateKey = updateKey
+        entries[position].lastContent = content
     }
 
     /// The embed left the screen. Returns the leaves to close.
@@ -82,6 +82,13 @@ struct CommunityPluginEmbeddedBasesLeaves {
     }
 }
 
+/// What a plugin's view of a base was given: the results (`CommunityPluginBasesViewContent.updateKey(for:)`), and the view
+/// with the options the plugin reads from the base's file itself.
+struct CommunityPluginBasesGivenContent: Equatable {
+    let updateKey: Data
+    let view: BaseView
+}
+
 /// A base's view of a plugin's type inside a note: a copy, as tall as what the plugin drew.
 struct CommunityPluginBasesEmbedContent: View {
     let host: CommunityPluginHost
@@ -92,6 +99,8 @@ struct CommunityPluginBasesEmbedContent: View {
     let result: BaseQueryResult?
     @State private var shownBlock: CommunityPluginShownCodeBlock?
     @State private var leafIdentifier: String?
+    /// What the shown leaf was opened with, which may have changed while the plugin was drawing it.
+    @State private var openedContent: CommunityPluginBasesGivenContent?
     @State private var availableWidth: CGFloat = 0
     /// Raised by Try Again, which opens the view anew.
     @State private var openingAttempt = 0
@@ -122,6 +131,7 @@ struct CommunityPluginBasesEmbedContent: View {
                 attempt: openingAttempt)) { await show() }
             .onChange(of: CommunityPluginBasesViewContent.updateKey(for: result)) { _, updateKey in send(updateKey: updateKey, viewOptionsChanged: false) }
             .onChange(of: view) { _, _ in send(updateKey: CommunityPluginBasesViewContent.updateKey(for: result), viewOptionsChanged: true) }
+            .onChange(of: leafIdentifier) { _, _ in sendWhatChangedWhileOpening() }
             .onChange(of: availableWidth) { _, width in shownBlock?.resizeView(to: CGSize(width: width, height: EmbeddedBaseView.defaultHeight)) }
             .onDisappear(perform: hide)
     }
@@ -162,13 +172,13 @@ struct CommunityPluginBasesEmbedContent: View {
         let block = shownBlock ?? CommunityPluginShownCodeBlock(host: host)
         shownBlock = block
         let request = request
-        let updateKey = CommunityPluginBasesViewContent.updateKey(for: result)
+        let content = CommunityPluginBasesGivenContent(updateKey: CommunityPluginBasesViewContent.updateKey(for: result), view: view)
         var isReused = false
         var leaf: String?
         if let kept = host.embeddedBasesLeaves.hiddenLeaf(for: request) {
             leaf = kept.leafIdentifier
             isReused = true
-            if kept.lastUpdateKey != updateKey { host.updateBasesView(kept.leafIdentifier, result: result) }
+            if kept.lastContent != content { host.updateBasesView(kept.leafIdentifier, result: result, viewOptionsChanged: kept.lastContent.view != view) }
         } else {
             leaf = await host.openBasesView(type: viewType, viewName: view.name, viewIndex: view.id, source: source, result: result, embedWidth: availableWidth)
         }
@@ -178,12 +188,13 @@ struct CommunityPluginBasesEmbedContent: View {
         }
         // The embed left the screen while the plugin opened its view.
         if Task.isCancelled {
-            host.embeddedBasesLeaves.show(leaf, for: request, updateKey: updateKey)
+            host.embeddedBasesLeaves.show(leaf, for: request, content: content)
             hide(leaf)
             return
         }
+        openedContent = content
         leafIdentifier = leaf
-        host.embeddedBasesLeaves.show(leaf, for: request, updateKey: updateKey)
+        host.embeddedBasesLeaves.show(leaf, for: request, content: content)
         await block.attachView(leaf, size: CGSize(width: availableWidth, height: EmbeddedBaseView.defaultHeight), embeddedRequest: request)
         // A kept leaf that was closed meanwhile (its plugin reloaded): a new one is opened.
         if isReused, case .failed = block.appearance {
@@ -196,7 +207,15 @@ struct CommunityPluginBasesEmbedContent: View {
     private func send(updateKey: Data, viewOptionsChanged: Bool) {
         guard let leafIdentifier, let result else { return }
         host.updateBasesView(leafIdentifier, result: result, viewOptionsChanged: viewOptionsChanged)
-        host.embeddedBasesLeaves.noteUpdate(of: leafIdentifier, updateKey: updateKey)
+        host.embeddedBasesLeaves.noteUpdate(of: leafIdentifier, content: CommunityPluginBasesGivenContent(updateKey: updateKey, view: view))
+    }
+
+    /// Rows or options that changed before there was a leaf to send them to: the view kept the older ones until the next change.
+    private func sendWhatChangedWhileOpening() {
+        guard leafIdentifier != nil, let openedContent else { return }
+        let updateKey = CommunityPluginBasesViewContent.updateKey(for: result)
+        guard updateKey != openedContent.updateKey || view != openedContent.view else { return }
+        send(updateKey: updateKey, viewOptionsChanged: view != openedContent.view)
     }
 
     private func tryAgain() {

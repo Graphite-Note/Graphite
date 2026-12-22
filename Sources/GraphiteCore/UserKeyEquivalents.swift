@@ -35,7 +35,7 @@ public enum UserKeyEquivalents {
         if functionKeyScalars.contains(scalar.value) {
             return KeyCombination(modifiers, .function(Int(scalar.value - firstFunctionKeyScalar) + 1))
         }
-        return KeyCombination(modifiers, .character(String(remaining).uppercased()))
+        return KeyCombination(modifiers, .character(ShortcutKey.capital(of: String(remaining))))
     }
 
     private static let modifierMarks: [Character: KeyCombination.Modifiers] = ["@": .command, "~": .option, "^": .control, "$": .shift]

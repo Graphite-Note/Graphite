@@ -43,6 +43,8 @@ final class MacPresentationWindows {
     private var audienceWindow: MacPresentationWindow?
     private var screensObservation: NotificationObservation?
     private var optionsBeforePresenting: NSApplication.PresentationOptions = []
+    /// Keeps the screens on: nobody touches the Mac while a slide is talked about, and it went dark and locked.
+    private var keepsScreensOn: (any NSObjectProtocol)?
 
     init(presentation: NotePresentation, appearance: PresentationAppearance, end: @escaping () -> Void) {
         self.presentation = presentation
@@ -54,6 +56,7 @@ final class MacPresentationWindows {
     func show(mainScreen: NSScreen?) {
         optionsBeforePresenting = NSApp.presentationOptions
         NSApp.presentationOptions = [.hideDock, .hideMenuBar]
+        keepsScreensOn = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled], reason: "Presenting a note")
         arrange(mainScreen: mainScreen)
         screensObservation = NotificationObservation(name: NSApplication.didChangeScreenParametersNotification) { [weak self] _ in
             Task { @MainActor in self?.arrange(mainScreen: self?.presenterWindow?.screen) }
@@ -62,6 +65,8 @@ final class MacPresentationWindows {
 
     func close() {
         screensObservation = nil
+        if let keepsScreensOn { ProcessInfo.processInfo.endActivity(keepsScreensOn) }
+        keepsScreensOn = nil
         for window in [presenterWindow, audienceWindow].compactMap({ window in window }) { window.orderOut(nil) }
         presenterWindow = nil
         audienceWindow = nil

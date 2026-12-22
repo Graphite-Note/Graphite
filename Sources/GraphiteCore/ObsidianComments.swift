@@ -51,6 +51,18 @@ enum ObsidianComments {
         return ranges
     }
 
+    /// The comments of a whole note. Its properties hold none: a `%%` in one (`discount: 50%%`) is text, and paired with
+    /// the first marker of the note's text it hid what stands between them and showed what the comments hide.
+    static func commentRanges(inNoteText text: String) -> [NSRange] {
+        guard containsCommentMarker(text) else { return [] }
+        let source = text as NSString
+        let frontmatterLength = FrontmatterLocator.length(in: source)
+        guard frontmatterLength > 0 else { return commentRanges(in: text) }
+        return commentRanges(in: source.substring(from: frontmatterLength)).map { range in
+            NSRange(location: range.location + frontmatterLength, length: range.length)
+        }
+    }
+
     /// Whether `markdown` holds `%%` anywhere. Every note is checked on every render, and
     /// most have no comment, so this compares bytes instead of characters.
     private static func containsCommentMarker(_ markdown: String) -> Bool {

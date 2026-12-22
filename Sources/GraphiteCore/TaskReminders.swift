@@ -15,14 +15,15 @@ import Foundation
 /// A task line of a note, read with the Tasks plugin's conventions, which Obsidian users already write: the due day
 /// after 📅, the day it was done after ✅, and an optional block ID (`^reminder-k3j9x2ab`) at the end.
 public struct MarkdownTaskLine: Equatable, Sendable {
-    /// The status character between the brackets: a space for an open task, `x` for a done one.
+    /// The status character between the brackets: a space for an open task, `/` for one in progress, `x` for a done one.
     public let status: Character
     /// The task's words without its date fields, priority signs and block ID.
     public let description: String
     public let dueDay: CalendarDay?
     public let blockIdentifier: String?
 
-    public var isDone: Bool { status != " " }
+    /// As in Obsidian, any other character counts as done.
+    public var isDone: Bool { status != " " && status != "/" }
 
     private static let taskPattern = TaskReminderPattern.task.compiled()
     private static let dueDayPattern = TaskReminderPattern.dueDay.compiled()

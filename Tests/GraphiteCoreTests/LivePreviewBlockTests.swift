@@ -114,6 +114,17 @@ final class LivePreviewBlockTests: XCTestCase {
 
     // MARK: A block's lines as the note has them
 
+    /// HUNT-717: with the list item's tab in front, a table and a formula were drawn as code.
+    func testATableAndAFormulaInAListItemAreDrawnWithoutItsIndentation() {
+        let table = "\t| a | b |\n\t| --- | --- |\n\t| 1 | 2 |"
+        let blocks = LivePreviewBlockScanner.blocks(in: "- item\n\t$$x$$\n\n\(table)\n" as NSString)
+        XCTAssertEqual(blocks.map(\.kind), [.mathBlock, .table])
+        XCTAssertEqual(blocks.map(\.drawnMarkdown), ["$$x$$", "| a | b |\n| --- | --- |\n| 1 | 2 |"])
+        XCTAssertEqual(blocks.last?.sourceLines, table, "An edit of the table keeps its indentation.")
+        let outsideAList = LivePreviewBlockScanner.blocks(in: "Text\n\n\(table)\n" as NSString)
+        XCTAssertEqual(outsideAList.map(\.drawnMarkdown), [table])
+    }
+
     /// What is drawn has no comment; what an edit starts from has it, or the edit would write the note without it.
     func testATableIsDrawnWithoutItsCommentsAndEditedWithThem() throws {
         let note = "Intro\n| a %% x | y %% | b |\n| - | - |\n| 1 %%n%% | 2 |\n\nAfter\n"
@@ -124,6 +135,43 @@ final class LivePreviewBlockTests: XCTestCase {
         XCTAssertEqual(MarkdownTable.parse(table.sourceLines)?.columnCount, MarkdownTable.parse(table.markdown)?.columnCount,
                        "The cells edited are the cells drawn.")
         XCTAssertEqual(MarkdownTable.parse(table.sourceLines)?.rows.count, MarkdownTable.parse(table.markdown)?.rows.count)
+    }
+
+    /// Every reader of a whole note finds its comments after its properties (HUNT-873), as the reading view does, which reads
+    /// the text without them.
+    func testAPercentPairInAPropertyStartsNoComment() throws {
+        let note = """
+        ---
+        discount: 50%%
+        ---
+        # Shown
+
+        > [!note]- Shown
+        > Zebra[^1]
+
+        ![[shown.png]]
+
+        %%
+        # Hidden
+
+        ![[hidden.png]]
+
+        > [!tip] Hidden
+        > Zebra[^2]
+        %%
+
+        [^1]: One
+        """
+        let source = note as NSString
+        let drawn = LivePreviewBlockScanner.blocks(in: source).map { block in source.substring(with: block.range) }
+        XCTAssertTrue(drawn.contains { block in block.contains("[!note]") }, "\(drawn)")
+        XCTAssertTrue(drawn.contains { block in block.contains("shown.png") }, "\(drawn)")
+        XCTAssertFalse(drawn.contains { block in block.contains("hidden.png") || block.contains("[!tip]") }, "\(drawn)")
+        XCTAssertEqual(NotePictureEmbeds.pictures(inNoteText: note).map(\.target), ["shown.png"])
+        XCTAssertEqual(Footnotes.parse(note).references.map(\.label), ["1"])
+        XCTAssertEqual(try ReadAloudSection.sections(in: note).map(\.title), ["Shown"])
+        XCTAssertEqual(ReadAloudFolding.calloutOccurrences(in: note).count, 1)
+        XCTAssertEqual(Mentions.unlinkedMentions(of: ["Zebra"], in: note).map(\.location), [source.range(of: "Zebra").location])
     }
 
     /// The Markdown section's fix: a comment hides what is in it from what a callout draws.

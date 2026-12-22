@@ -147,6 +147,75 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
         XCTAssertEqual(try testBed.text(of: "Reading list.md", in: university), "---\nscore: 2\n---\nUniversity\n")
     }
 
+    /// The property was renamed in every note without its choices, so a Status lost its groups, colours and order.
+    func testAPropertyRenamedInEveryNoteKeepsItsChoices() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Task.md": "---\nstatus: Open\n---\nText\n"])
+        let store = try XCTUnwrap(workspace.store)
+        let statusChoices = PropertyChoiceSet.starting(style: .status, withValues: ["Open"])
+        try await store.updatePropertyChoices { written in written.setChoices(statusChoices, forKey: "status") }
+        try await waitUntil("the note is in the index") { try await workspace.index?.paths(withPropertyKey: "status").count == 1 }
+
+        await workspace.renameProperty("status", to: "stage")
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(try testBed.text(of: "Task.md", in: vault), "---\nstage: Open\n---\nText\n")
+        let writtenChoices = try await store.propertyChoices()
+        XCTAssertEqual(writtenChoices.choices(forKey: "stage"), statusChoices)
+        XCTAssertEqual(workspace.propertyChoiceAccess?.choices("stage"), statusChoices, "The note's panel offers them at once.")
+    }
+
+    /// The type given in the sidebar's Properties view showed in an open note only after some file had changed.
+    func testATypeGivenInTheSidebarReachesTheOpenNote() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["Agent.md": "---\ncode: 007\n---\nText\n"])
+        try await testBed.open("Agent.md", in: workspace)
+        let note = try XCTUnwrap(workspace.markdownSession)
+
+        await workspace.setPropertyType(.text, forKey: "code")
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(note.declaredPropertyTypes["code"], .text)
+    }
+
+    // MARK: Links that write into a note
+
+    func testALinkWithPrependPutsItsTextAtTheStartOfTheNoteOfThatName() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Journal/Log.md": "---\nstatus: open\n---\nFirst"])
+        try await waitUntil { workspace.hasCompletedIndexScan }
+        await workspace.handle(try XCTUnwrap(URL(string: "obsidian://new?name=Log&content=Second&prepend=true&silent=true")))
+        XCTAssertNil(workspace.errorMessage)
+        let text = try String(contentsOf: vault.appendingPathComponent("Journal/Log.md"), encoding: .utf8)
+        XCTAssertEqual(text, "---\nstatus: open\n---\nSecond\n\nFirst")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Log.md").path), "No second note.")
+    }
+
+    /// `clipboard` is not read, so a link that asks for it carries no text; Obsidian leaves the note alone without one.
+    func testALinkThatOverwritesWithoutATextLeavesTheNoteAsItIs() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Log.md": "Kept"])
+        for flags in ["overwrite=true&clipboard=true", "overwrite=true", "prepend=true"] {
+            await workspace.handle(try XCTUnwrap(URL(string: "obsidian://new?file=Log&silent=true&\(flags)")))
+            XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("Log.md"), encoding: .utf8), "Kept", flags)
+        }
+        XCTAssertNil(workspace.errorMessage)
+    }
+
+    /// The full path names one place, and a link without a name names no note: both replaced a note of another folder.
+    func testALinkThatOverwritesReplacesNoNoteItDoesNotName() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Old/Course/Log.md": "Kept", "Old/Untitled.md": "Kept", "Untitled.md": "Kept"])
+        try await waitUntil { workspace.hasCompletedIndexScan }
+        var wholePath = URLComponents()
+        wholePath.scheme = "obsidian"
+        wholePath.host = "new"
+        wholePath.queryItems = [("path", vault.standardizedFileURL.resolvingSymlinksInPath().path + "/Course/Log"), ("content", "New"), ("overwrite", "true"), ("silent", "true")]
+            .map { name, value in URLQueryItem(name: name, value: value) }
+
+        await workspace.handle(try XCTUnwrap(wholePath.url))
+        await workspace.handle(try XCTUnwrap(URL(string: "obsidian://new?content=New&overwrite=true&silent=true")))
+
+        XCTAssertNil(workspace.errorMessage)
+        for kept in ["Old/Course/Log.md", "Old/Untitled.md", "Untitled.md"] { XCTAssertEqual(try testBed.text(of: kept, in: vault), "Kept", kept) }
+        XCTAssertEqual(try testBed.text(of: "Course/Log.md", in: vault), "New")
+    }
+
     // MARK: The byte-order mark
 
     func testALinkThatAppendsToANoteKeepsItsByteOrderMark() async throws {
@@ -169,5 +238,25 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
         await workspace.restore(try XCTUnwrap(try fileRecovery.snapshots(for: path).first), of: path)
         XCTAssertNil(workspace.errorMessage)
         XCTAssertEqual(try Data(contentsOf: location), byteOrderMark + Data("Earlier".utf8))
+    }
+
+    /// A closed note has no Undo, and one too large for File Recovery was replaced and lost (HUNT-988).
+    func testALinkThatOverwritesReplacesNoClosedNoteWhoseTextCannotBeKept() async throws {
+        let largeText = String(repeating: "word ", count: FileRecoveryStore.maximumSnapshotBytes / 5 + 1)
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Log.md": largeText])
+        await workspace.handle(try XCTUnwrap(URL(string: "obsidian://new?file=Log&content=New&overwrite=true&silent=true")))
+        XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("Log.md"), encoding: .utf8), largeText)
+        XCTAssertEqual(workspace.errorMessage, FileRecoveryRestoreError.linkReplacesTextThatCannotBeKept(noteName: "Log.md").errorDescription)
+    }
+
+    /// The dialog says the current version is kept as a snapshot; one too large for that was replaced and lost.
+    func testRestoringOverAClosedNoteWhoseTextCannotBeKeptReplacesNothing() async throws {
+        let largeText = String(repeating: "word ", count: FileRecoveryStore.maximumSnapshotBytes / 5 + 1)
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Log.md": largeText])
+        let path = try VaultPath("Log.md"), fileRecovery = try XCTUnwrap(workspace.fileRecovery)
+        try fileRecovery.takeSnapshot(of: "Earlier", for: path, minimumInterval: 0)
+        await workspace.restore(try XCTUnwrap(try fileRecovery.snapshots(for: path).first), of: path)
+        XCTAssertEqual(workspace.errorMessage, FileRecoveryRestoreError.currentVersionCannotBeKept(noteName: "Log.md").errorDescription)
+        XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("Log.md"), encoding: .utf8), largeText)
     }
 }

@@ -48,8 +48,9 @@ public enum HTMLToMarkdown {
     }
 
     private static let blockTagNames: Set<String> = ["p", "div", "section", "article", "header", "footer", "main", "figure", "figcaption", "dl", "dt", "dd",
+                                                     "details", "summary", "aside", "nav", "address",
                                                      "h1", "h2", "h3", "h4", "h5", "h6", "hr", "blockquote", "ul", "ol", "li", "pre"]
-    private static let inlineTagNames: Set<String> = ["strong", "b", "em", "i", "cite", "del", "s", "strike", "mark", "a", "img"]
+    private static let inlineTagNames: Set<String> = ["strong", "b", "em", "i", "cite", "del", "s", "strike", "mark", "sup", "sub", "a", "img"]
     /// Elements whose text is not shown and holds no markup, skipped through their closing tag.
     private static let rawTextTagNames: Set<String> = ["script", "style", "title"]
     /// Deeper inline nesting is ignored, which bounds the work done for every word of
@@ -134,6 +135,16 @@ public enum HTMLToMarkdown {
         var tableRowCount = 0
         var tableCellCount = 0
         var isInTableRow = false
+        /// A `<br>` in a table cell is owed before the cell's next content: at the cell's end it shows nothing.
+        var isCellLineBreakPending = false
+        /// The language the web page names for the code being collected, or for the `pre` that comes next.
+        var codeLanguage = ""
+        /// The `math` element being read; nil outside one.
+        var formula: PastedFormula?
+        /// The formula just written, whose drawing the page holds beside it; nil once other text came.
+        var formulaJustWritten: String?
+        /// How many `span` elements deep the reader is in a formula's drawing, which is skipped.
+        var skippedFormulaDrawingDepth = 0
 
         var quoteDepth: Int { containers.filter { container in !container.isList }.count }
         var isInList: Bool { containers.contains { container in container.isList } }
@@ -199,6 +210,7 @@ public enum HTMLToMarkdown {
                 preformattedDepth = 0
                 writeCodeBlock(preformattedText)
             }
+            finishFormula()
             flushInlineCode()
         }
 
@@ -253,11 +265,12 @@ public enum HTMLToMarkdown {
                 skippedDepth = max(0, skippedDepth + (isClosing ? -1 : 1))
                 return
             }
-            guard skippedDepth == 0 else { return }
+            guard skippedDepth == 0, !handleFormulaTag(named: name, isClosing: isClosing, attributes: attributes) else { return }
             // Inside `pre` everything is code text: markup would be written into the code.
             // A block inside it (a line `div`, for example) still starts a new line.
             if preformattedDepth > 0 && name != "pre" {
                 isRightAfterPreformattedStartTag = false
+                if name == "code", codeLanguage.isEmpty { codeLanguage = PastedCodeLanguage.name(inClasses: attributes["class"]) }
                 if name == "br" {
                     preformattedText += "\n"
                 } else if HTMLToMarkdown.blockTagNames.contains(name), !preformattedText.isEmpty, !preformattedText.hasSuffix("\n") {
@@ -278,12 +291,15 @@ public enum HTMLToMarkdown {
                 return
             }
             switch name {
-            case "p", "div", "section", "article", "header", "footer", "main", "figure", "figcaption", "dl", "dt", "dd":
+            case "p", "div", "section", "article", "header", "footer", "main", "figure", "figcaption", "dl", "dt", "dd",
+                 "details", "summary", "aside", "nav", "address":
                 endBlock()
+                // GitHub names the language on the `div` around the `pre`.
+                if name == "div" { codeLanguage = PastedCodeLanguage.name(inClasses: attributes["class"]) }
             case "br":
                 closeAllInlineDelimiters()
                 if isInTableRow {
-                    pendingSpace = true
+                    isCellLineBreakPending = true
                 } else {
                     write("  \n")
                     isAtLineStart = true
@@ -293,10 +309,12 @@ public enum HTMLToMarkdown {
                 // `</hr>` is an error that browsers ignore, not a second rule.
                 guard !isClosing else { return }
                 endBlockBeforeOwnLineBlock()
+                let startsText = output.allSatisfy(\.isWhitespace)
                 writeLinePrefixIfNeeded()
                 // Inside a list, blocks are not separated by blank lines, and `---` right
-                // under a line of text would turn that line into a heading.
-                write(isInList ? "***" : "---")
+                // under a line of text would turn that line into a heading. On a note's first
+                // line, `---` would open the note's properties.
+                write(isInList || startsText ? "***" : "---")
                 endBlock()
             case "h1", "h2", "h3", "h4", "h5", "h6":
                 endBlock()
@@ -314,6 +332,15 @@ public enum HTMLToMarkdown {
                 if isClosing { closeInlineElement(named: name) } else { openInlineElement(named: name, openingDelimiter: "~~", closingDelimiter: "~~") }
             case "mark":
                 if isClosing { closeInlineElement(named: name) } else { openInlineElement(named: name, openingDelimiter: "==", closingDelimiter: "==") }
+            case "sup", "sub":
+                // `10<sup>-3</sup>` without its tags would be another number. A reference mark `[1]` reads well without them.
+                let isReferenceMark = attributes["class"]?.contains("reference") == true
+                if isClosing { closeInlineElement(named: name) } else {
+                    openInlineElement(named: name, openingDelimiter: isReferenceMark ? nil : "<\(name)>", closingDelimiter: "</\(name)>")
+                }
+            case "input":
+                guard !isClosing, attributes["type"]?.lowercased() == "checkbox" else { return }
+                writeTaskMarker(isDone: Self.isChecked(String(attributeText)))
             case "code":
                 handleInlineCodeTag(isClosing: isClosing)
             case "pre":
@@ -325,6 +352,8 @@ public enum HTMLToMarkdown {
                     if preformattedDepth == 0 {
                         endBlockBeforeOwnLineBlock()
                         preformattedText = ""
+                        let language = PastedCodeLanguage.name(inClasses: attributes["class"])
+                        if !language.isEmpty { codeLanguage = language }
                         isRightAfterPreformattedStartTag = true
                     }
                     preformattedDepth += 1
@@ -385,6 +414,8 @@ public enum HTMLToMarkdown {
                 pendingSpace = false
                 isAfterListMarker = true
                 isAfterNestedList = false
+                // Google Docs marks a checklist's item itself.
+                if attributes["role"]?.lowercased() == "checkbox" { writeTaskMarker(isDone: attributes["aria-checked"]?.lowercased() == "true") }
             case "a":
                 if isClosing { closeLink(); return }
                 if let target = Self.noteLinkTarget(of: attributes) {
@@ -395,6 +426,12 @@ public enum HTMLToMarkdown {
                 let isWritten = !href.isEmpty && !Self.isScriptURL(href)
                 openInlineElement(named: name, openingDelimiter: isWritten ? "[" : nil, closingDelimiter: "](" + Self.escapedDestination(href) + ")")
             case "img":
+                if attributes["class"]?.contains("mwe-math-fallback-image") == true, let formulaText = attributes["alt"], !formulaText.isEmpty {
+                    // Wikipedia's picture of a formula, beside the formula or alone.
+                    if formulaJustWritten == nil { writeFormula(formulaText, isDisplayed: attributes["class"]?.contains("image-display") == true) }
+                    formulaJustWritten = nil
+                    return
+                }
                 let source = Self.cleanedURL(attributes["src"] ?? "")
                 guard !source.isEmpty, !source.lowercased().hasPrefix("data:") else { return }
                 let image = "![" + Self.escapedAltText(attributes["alt"] ?? "") + "](" + Self.escapedDestination(source) + ")"
@@ -426,6 +463,7 @@ public enum HTMLToMarkdown {
                     write(" ")
                     tableCellCount += 1
                     pendingSpace = false
+                    isCellLineBreakPending = false
                 }
             default:
                 break
@@ -437,12 +475,26 @@ public enum HTMLToMarkdown {
             closeAllInlineDelimiters()
             write(" |")
             isInTableRow = false
+            isCellLineBreakPending = false
             tableRowCount += 1
             if tableRowCount == 1 {
                 startLine()
                 writeLinePrefixIfNeeded()
                 write("|" + String(repeating: " --- |", count: max(tableCellCount, 1)))
             }
+        }
+
+        /// The `[x] ` or `[ ] ` of a task, right after its list marker; a checkbox elsewhere is not a task.
+        private mutating func writeTaskMarker(isDone: Bool) {
+            guard isAfterListMarker, !output.hasSuffix("] ") else { return }
+            write(isDone ? "[x] " : "[ ] ")
+            isAfterListMarker = true
+        }
+
+        /// Whether a checkbox has the `checked` attribute, which has no value; the word in another attribute's value is not it.
+        static func isChecked(_ attributeText: String) -> Bool {
+            attributeText.replacingOccurrences(of: #""[^"]*"|'[^']*'"#, with: "", options: .regularExpression).lowercased()
+                .split { character in character.isWhitespace || character == "/" || character == "=" }.contains("checked")
         }
 
         static func attributes(in text: String) -> [String: String] {
@@ -627,10 +679,65 @@ public enum HTMLToMarkdown {
             pendingSpace = hasTrailingSpace
         }
 
+        // MARK: Formulas
+
+        /// Reads the tags of a formula, and those of its drawing, which repeats it. True when nothing else is to be done.
+        private mutating func handleFormulaTag(named name: String, isClosing: Bool, attributes: [String: String]) -> Bool {
+            if skippedFormulaDrawingDepth > 0 {
+                if name == "span" { skippedFormulaDrawingDepth += isClosing ? -1 : 1 }
+                return true
+            }
+            if formula != nil {
+                if name == "math", isClosing { finishFormula() } else {
+                    formula?.handleTag(named: name, isClosing: isClosing, attributes: attributes)
+                }
+                return true
+            }
+            guard !isClosing, preformattedDepth == 0, inlineCodeDepth == 0 else { return false }
+            if name == "math" {
+                formula = PastedFormula(isDisplayed: attributes["display"]?.lowercased() == "block")
+                return true
+            }
+            if name == "span", formulaJustWritten != nil, attributes["class"]?.contains("katex-html") == true {
+                skippedFormulaDrawingDepth = 1
+                formulaJustWritten = nil
+                return true
+            }
+            return false
+        }
+
+        /// Writes the formula being read as its LaTeX; one whose page does not give the LaTeX keeps its text.
+        private mutating func finishFormula() {
+            guard let finishedFormula = formula else { return }
+            formula = nil
+            let source = Self.decodedEntities(finishedFormula.source)
+            if source.contains(where: { character in !character.isWhitespace }) {
+                writeFormula(source, isDisplayed: finishedFormula.isDisplayed)
+            } else {
+                appendText(finishedFormula.shownText)
+            }
+        }
+
+        private mutating func writeFormula(_ source: String, isDisplayed: Bool) {
+            let singleLine = source.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            let isOnItsOwnLine = isDisplayed && !isInTableRow
+            if isOnItsOwnLine { endBlock() }
+            let delimiter = isOnItsOwnLine ? "$$" : "$"
+            // In a cell `\|` is a plain `|`, so the double line of a norm is written by its name.
+            let cellFormula = singleLine.replacingOccurrences(of: "\\|", with: "\\Vert ")
+            writeInlineContent(delimiter + (isInTableRow ? Self.escapedTableCellText(cellFormula) : singleLine) + delimiter)
+            if isOnItsOwnLine { endBlock() }
+            formulaJustWritten = singleLine
+        }
+
         // MARK: Text
 
         private mutating func appendText(_ rawText: String) {
-            guard skippedDepth == 0 else { return }
+            guard skippedDepth == 0, skippedFormulaDrawingDepth == 0 else { return }
+            if formula != nil {
+                formula?.append(rawText)
+                return
+            }
             let decoded = Self.decodedEntities(rawText)
             if preformattedDepth > 0 {
                 // A no-break space in code is a space: code copied with one would not run.
@@ -664,14 +771,31 @@ public enum HTMLToMarkdown {
             let endsWithSpace = decoded.last?.isWhitespace == true
             if startsWithSpace && !isAtLineStart { pendingSpace = true }
             guard !words.isEmpty else { return }
-            let joinedWords = words.joined(separator: " ")
+            formulaJustWritten = nil
+            let joinedWords = escapedLinkText(words.joined(separator: " "))
             writeInlineContent(isInTableRow ? Self.escapedTableCellText(joinedWords) : joinedWords)
             pendingSpace = endsWithSpace
         }
 
-        /// A `|` in a cell would end the cell.
+        /// A link's text with its square brackets escaped, as Obsidian writes it: a reference mark `[1]` would
+        /// become `[[1]](…)`, a Wikilink to a note named 1.
+        private func escapedLinkText(_ text: String) -> String {
+            guard text.contains(where: { character in character == "[" || character == "]" }),
+                  inlineElements.contains(where: { element in element.openingDelimiter == "[" }) else { return text }
+            return text.replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
+        }
+
+        /// A `|` in a cell would end the cell. One already escaped stays as it is: `\\|` is an escaped backslash and ends the cell.
         static func escapedTableCellText(_ text: String) -> String {
-            text.replacingOccurrences(of: "|", with: "\\|")
+            guard text.contains("|") else { return text }
+            var escaped = ""
+            var isEscaped = false
+            for character in text {
+                if character == "|", !isEscaped { escaped.append("\\") }
+                escaped.append(character)
+                isEscaped = character == "\\" && !isEscaped
+            }
+            return escaped
         }
 
         static func longestRun(of character: Character, in text: String) -> Int {
@@ -702,6 +826,11 @@ public enum HTMLToMarkdown {
         }
 
         private mutating func writePendingSpace() {
+            if isCellLineBreakPending {
+                isCellLineBreakPending = false
+                pendingSpace = false
+                if !output.hasSuffix("| ") { write("<br>") }
+            }
             if pendingSpace && !isAtLineStart && !output.hasSuffix(" ") && !output.hasSuffix("\n") { write(" ") }
             pendingSpace = false
         }
@@ -745,7 +874,8 @@ public enum HTMLToMarkdown {
             let fence = String(repeating: "`", count: max(3, Self.longestRun(of: "`", in: code) + 1))
             let prefix = linePrefix(isListMarkerLine: false)
             let prefixOfEmptyLines = emptyLinePrefix()
-            var block = prefix + fence + "\n"
+            var block = prefix + fence + codeLanguage + "\n"
+            codeLanguage = ""
             if !code.isEmpty {
                 for line in code.split(separator: "\n", omittingEmptySubsequences: false) {
                     block += (line.isEmpty ? prefixOfEmptyLines : prefix + line) + "\n"

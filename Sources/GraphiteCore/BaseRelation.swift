@@ -70,9 +70,9 @@ public enum BaseRelation {
         return .list(items)
     }
 
-    /// The written item that links to a note named by `target` (without brackets) in the vault's link format.
-    public static func writtenItem(target: String) -> String {
-        "[[" + target + "]]"
+    /// The written item that links to the note at `path`, named by `target` (without brackets) in the vault's link format.
+    public static func writtenItem(target: String, of path: VaultPath) -> String {
+        LinkRewriter.propertyLink(to: path, target: target)
     }
 
     private static func internalLink(in text: String) -> BaseLink? {

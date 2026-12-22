@@ -105,6 +105,8 @@ public enum NotePreviewDocument {
         var blocks: [LocatedBlock] = []
         var pendingMarkdown: [String] = []
         var pendingLineStartOffsets: [Int] = []
+        /// Where the text of the list item starts that holds the pending run's first written line; nil until that line is read.
+        var pendingContainerColumn: Int?
         func append(_ block: NotePreviewBlock, startingAtLine lineIndex: Int) {
             blocks.append(LocatedBlock(block: block, startOffset: lineStartOffsets[lineIndex], lineStartOffsets: [], body: []))
         }
@@ -113,9 +115,16 @@ public enum NotePreviewDocument {
             pendingLineStartOffsets.append(contentsOf: lineStartOffsets[lineIndices])
         }
         func flushMarkdown() {
-            let markdown = pendingMarkdown.joined(separator: "\n")
-            if !markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                blocks.append(LocatedBlock(block: .markdown(markdown), startOffset: pendingLineStartOffsets.first ?? 0, lineStartOffsets: pendingLineStartOffsets, body: []))
+            if let containerColumn = pendingContainerColumn, containerColumn > 0 {
+                removeItemIndentation(from: &pendingMarkdown, lineStartOffsets: &pendingLineStartOffsets, containerColumn: containerColumn)
+            }
+            pendingContainerColumn = nil
+            for lineRange in runsEndedByTables(in: &pendingMarkdown, lineStartOffsets: &pendingLineStartOffsets) {
+                let markdown = pendingMarkdown[lineRange].joined(separator: "\n")
+                guard !markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+                let runLineStartOffsets = Array(pendingLineStartOffsets[lineRange])
+                blocks.append(LocatedBlock(block: .markdown(markdown), startOffset: runLineStartOffsets.first ?? 0,
+                                           lineStartOffsets: runLineStartOffsets, body: []))
             }
             pendingMarkdown.removeAll()
             pendingLineStartOffsets.removeAll()
@@ -125,12 +134,17 @@ public enum NotePreviewDocument {
         while lineIndex < lines.count {
             let line = lines[lineIndex]
             let trimmedLine = line.trimmingCharacters(in: .whitespaces)
+            if pendingContainerColumn == nil, !trimmedLine.isEmpty {
+                var containersOfLine = listItems
+                pendingContainerColumn = containersOfLine.containerColumn(of: ListItemContainers.LineStart(of: line))
+            }
             // Fenced code passes through untouched; a base fence becomes a base view, a mermaid
             // fence a diagram unless a community plugin draws `mermaid`.
-            if let (fence, info, _) = listItems.fenceOpening(of: line) {
+            if let (fence, info, containerColumn) = listItems.fenceOpening(of: line) {
                 let language = info.lowercased()
                 var closingIndex = lineIndex + 1
-                while closingIndex < lines.count, !MarkdownFenceSyntax.closes(fence, lines[closingIndex].trimmingCharacters(in: .whitespaces)) {
+                while closingIndex < lines.count,
+                      !MarkdownFenceSyntax.closes(fence, untrimmedLine: lines[closingIndex], containerColumn: containerColumn) {
                     closingIndex += 1
                 }
                 let lastFenceLineIndex = min(closingIndex, lines.count - 1)
@@ -167,7 +181,8 @@ public enum NotePreviewDocument {
                 // it (`$$E=mc^2$$ is famous`) it is inline math in a paragraph.
                 if opening == nil, trimmedLine.hasSuffix("$$") {
                     flushMarkdown()
-                    append(.displayMath(line), startingAtLine: lineIndex)
+                    // In a list item the line starts with the item's indentation, which would make the formula code.
+                    append(.displayMath(listItems.innermostContentColumn > 0 ? trimmedLine : line), startingAtLine: lineIndex)
                     lineIndex += 1
                     continue
                 }
@@ -240,6 +255,60 @@ public enum NotePreviewDocument {
         }
         flushMarkdown()
         return blocks
+    }
+
+    /// Takes the indentation of a list item's text off a run that starts inside the item, after a picture, a formula or a
+    /// callout cut out of it: the run is drawn on its own, where four columns of indentation make the text code. A line
+    /// indented less leaves the item, and the lines after it lose no more than it did. Code in the item stays code.
+    static func removeItemIndentation(from lines: inout [String], lineStartOffsets: inout [Int], containerColumn: Int) {
+        var removedColumns: Int?
+        for lineIndex in lines.indices {
+            let line = lines[lineIndex]
+            guard line.contains(where: { character in !character.isWhitespace }) else { continue }
+            let indentation = ListItemContainers.leadingColumns(of: line)
+            if removedColumns == nil {
+                guard indentation > MarkdownFenceSyntax.maximumIndentation,
+                      indentation - containerColumn <= MarkdownFenceSyntax.maximumIndentation else { return }
+            }
+            let columns = min(removedColumns ?? indentation, indentation)
+            guard columns > 0 else { return }
+            removedColumns = columns
+            var column = 0
+            var removedLength = 0
+            for byte in line.utf8 {
+                guard column < columns else { break }
+                column += byte == UInt8(ascii: "\t") ? 4 - column % 4 : 1
+                removedLength += 1
+            }
+            lines[lineIndex] = String(decoding: line.utf8.dropFirst(removedLength), as: UTF8.self)
+            lineStartOffsets[lineIndex] += removedLength
+        }
+    }
+
+    /// The lines of a Markdown run, cut after each table that has text right under it. Obsidian and Live Preview end a table
+    /// at a line that is no row of it, while the renderer's parser would take that line as one more row.
+    /// In a list item a cut would take the text out of the item: an empty line is put under the table instead.
+    private static func runsEndedByTables(in lines: inout [String], lineStartOffsets: inout [Int]) -> [Range<Int>] {
+        guard lines.contains(where: MarkdownTableSyntax.isDelimiterRow) else { return [lines.indices] }
+        var runs: [Range<Int>] = []
+        var runStart = 0
+        var insertedLineCount = 0
+        for piece in CalloutTables.pieces(ofRunLines: lines) where piece.isTable {
+            let tableStart = piece.lineRange.lowerBound + insertedLineCount
+            let tableEnd = piece.lineRange.upperBound + insertedLineCount
+            guard tableEnd < lines.count, NoteBlocks.continuesTextLazily(lines[tableEnd]) else { continue }
+            let isInListItem = piece.indentationLength > 0 || MarkdownListSyntax.isListItem(lines[tableStart])
+            if isInListItem, lines[tableEnd].first?.isWhitespace == true {
+                lines.insert("", at: tableEnd)
+                // The place of the line break before the text, which no other line of the run has.
+                lineStartOffsets.insert(lineStartOffsets[tableEnd] - 1, at: tableEnd)
+                insertedLineCount += 1
+            } else if piece.indentationLength == 0 {
+                runs.append(runStart..<tableEnd)
+                runStart = tableEnd
+            }
+        }
+        return runs + [runStart..<lines.count]
     }
 
     /// Obsidian matches heading links by heading text; the anchor normalizes spacing and

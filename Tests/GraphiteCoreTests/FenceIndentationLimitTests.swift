@@ -88,6 +88,42 @@ final class FenceIndentationLimitTests: XCTestCase {
         XCTAssertEqual(NoteBlocks.blocks(in: note).first?.text, "- ```js\n  let a = 1\n  ```")
     }
 
+    /// Code that shows a list with code in it: the example's own fences, four columns in, are lines of the code (HUNT-710).
+    func testAFenceIndentedFourColumnsInsideCodeDoesNotCloseIt() throws {
+        let note = "```\n- step\n    ```\n    ls\n    ```\n```\n\n# After\n![[Lab.pdf]] ~={#ff0000}red=~"
+        let text = note as NSString
+        let codeEnd = NSMaxRange(text.range(of: "```\n\n"))
+        XCTAssertEqual(NotePreviewDocument.blocks(from: note).filter { block in if case .heading = block { true } else { false } }.count, 1)
+        XCTAssertEqual(NoteBlocks.blocks(in: note).first?.text, "```\n- step\n    ```\n    ls\n    ```\n```")
+        XCTAssertEqual(TextColorMarkup.sections(in: text).count, 1)
+        for (written, context) in [("    ls", MarkdownBlockContext.fencedCode), ("# After", .normal)] {
+            let location = text.range(of: written).location
+            XCTAssertEqual(MarkdownStyleScanner.blockContext(atLineContaining: location, in: text), context, written)
+            XCTAssertEqual(MarkdownEditing.codeQuoteDepth(lineStart: location, in: text) != nil, context == .fencedCode, written)
+        }
+        let codeBlock = try XCTUnwrap(MarkdownStyleScanner.spans(in: text, range: NSRange(location: 0, length: 0)).first?.fencedCodeBlock)
+        XCTAssertEqual(text.substring(with: codeBlock.codeRange(in: text)), "- step\n    ```\n    ls\n    ```\n")
+        XCTAssertTrue(codeBlock.contains(text.range(of: "    ls").location, in: text))
+        XCTAssertFalse(codeBlock.contains(codeEnd + 1, in: text))
+        let diagrams = LivePreviewBlockScanner.blocks(in: "```mermaid\ngraph\n    ```\nA --> B\n```\ntext" as NSString)
+        XCTAssertEqual(diagrams.map(\.markdown), ["graph\n    ```\nA --> B"])
+    }
+
+    /// Code in a list item or a quote still ends at a closing fence level with its text.
+    func testAFenceInAListItemOrAQuoteStillClosesUnderItsText() {
+        for note in ["1. a\n\t- b\n\t\t```\n\t\tcode\n\t\t```\nafter", "> - a\n>     ```\n>     code\n>     ```\n> after", "- ~~~\n  code\n  ~~~\n  after"] {
+            let text = note as NSString
+            XCTAssertEqual(MarkdownStyleScanner.blockContext(atLineContaining: text.range(of: "code").location, in: text), .fencedCode, note)
+            XCTAssertEqual(MarkdownStyleScanner.blockContext(atLineContaining: text.range(of: "after").location, in: text), .normal, note)
+        }
+    }
+
+    /// A block link's blocks end at a fence indented like the one that opened the code, also where neither may be a fence.
+    func testABlockAfterCodeIndentedInAnItemKeepsItsIdentifier() {
+        let note = "- item\n\n      ```text\n      code\n      ```\n\nAfter ^id"
+        XCTAssertEqual(NoteBlocks.block(withIdentifier: "id", in: note)?.kind, .paragraph)
+    }
+
     func testInlineCodeAfterAListItemsMarkerOpensNoFence() {
         for item in ["- `code` text", "- ```code``` text", "-     ```", "- text ```", "- [ ] ```"] {
             XCTAssertEqual(NotePreviewDocument.outline(of: item + "\n\n# After").map(\.text), ["After"], item)

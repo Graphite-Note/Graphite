@@ -76,7 +76,8 @@ struct PresentedSlide: View {
     #endif
 
     var body: some View {
-        NoteSlideView(content: content, root: presentation.root, canvasShape: canvasShape, part: presentation.shownPart,
+        NoteSlideView(content: content, root: presentation.root, canvasShape: canvasShape, slideIndex: presentation.position.index,
+                      part: presentation.shownPart,
                       recordParts: { [presentation, slideIndex = presentation.position.index] parts in presentation.record(parts, ofSlideAt: slideIndex) })
             #if canImport(UIKit)
             .overlay {

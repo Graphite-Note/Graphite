@@ -142,7 +142,11 @@ private struct PDFPaneContent: View {
         self.resolveConflict = resolveConflict
         _commands = State(initialValue: PDFPageCommands(session: session))
         #if os(macOS)
-        _textFinder = State(initialValue: MacPDFTextFinder(document: session.document, view: { [weak session] in session?.pdfView }))
+        _textFinder = State(initialValue: MacPDFTextFinder(document: session.document, turns: session.searchTurns, view: { [weak session, weak viewer] in
+            // This side's view: with the PDF on both sides of a split, the session's is that of the side last used.
+            guard let session, let viewer, viewer.shownSession == nil || viewer.shownSession === session else { return nil }
+            return viewer.view
+        }))
         #endif
     }
 
@@ -910,9 +914,11 @@ struct PDFPageCommandDialogs: ViewModifier {
                 }
             }
             .fileExporter(isPresented: $commands.isExporting.presented(if: isPresenting, otherwise: false), document: commands.exportDocument,
-                          contentType: .pdf, defaultFilename: commands.exportFilename) { result in
+                          contentTypes: [.pdf], defaultFilename: commands.exportFilename) { result in
                 if case .failure(let error) = result { commands.session.errorMessage.report(error) }
                 commands.exportDocument = nil
+            } onCancellation: {
+                commands.exportDocument = nil // The pages would stay in memory until the PDF closes.
             }
     }
 }

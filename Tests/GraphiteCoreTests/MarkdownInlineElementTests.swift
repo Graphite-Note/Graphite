@@ -40,6 +40,35 @@ final class MarkdownInlineElementTests: XCTestCase {
         }
     }
 
+    /// HUNT-716: the words of code, formulas, tags, addresses and link targets are not checked.
+    func testTheSpellingCheckerSkipsWhatIsNoProse() {
+        let text = "Prose `code` $x$ #tag https://example.com/a [label](https://b.com) [[Target|alias]] ^id\n```\nlet\n```\nEnd" as NSString
+        let skippedRanges = MarkdownStyleScanner.spans(in: text, range: NSRange(location: 0, length: text.length))
+            .filter(\.isSkippedBySpellingChecker).map(\.range)
+        func isSkipped(_ word: String) -> Bool {
+            let wordRange = text.range(of: word)
+            return skippedRanges.contains { range in NSIntersectionRange(range, wordRange) == wordRange }
+        }
+        for word in ["code", "x", "tag", "example", "b.com", "Target", "id", "let"] { XCTAssertTrue(isSkipped(word), word) }
+        for word in ["Prose", "label", "alias", "End"] { XCTAssertFalse(isSkipped(word), word) }
+    }
+
+    /// A link whose text holds code or a formula was not drawn as a link, and bold in one showed its stars.
+    func testALinksTextHoldsCodeFormulasAndEmphasis() {
+        let link = "[the `sort()` call of $x$, **bold** and ==marked==](https://example.com)"
+        let line = "See " + link + " and **[all](Plan.md)**"
+        XCTAssertEqual(elements(of: .link, in: line), [link, "[all](Plan.md)"])
+        XCTAssertEqual(styledText(.link, in: line).first, "the `sort()` call of $x$, **bold** and ==marked==")
+        XCTAssertEqual(styledText(.inlineCode, in: line), ["sort()"])
+        XCTAssertEqual(styledText(.math, in: line), ["$x$"])
+        XCTAssertEqual(styledText(.strong, in: line), ["[all](Plan.md)", "bold"])
+        XCTAssertEqual(styledText(.highlight, in: line), ["marked"])
+        XCTAssertEqual(styledText(.concealableMarker, in: line).filter { marker in marker.hasPrefix("](") }, ["](https://example.com)", "](Plan.md)"])
+        XCTAssertEqual(styledText(.link, in: "[text [inner] more](Plan.md) and [a [b](c)"), ["text [inner] more", "b"], "A link's brackets pair up.")
+        XCTAssertEqual(styledText(.link, in: "`[a](b` c) and [a `](b)` c"), [], "A bracket or an address in code makes no link.")
+        XCTAssertEqual(styledText(.strong, in: "**a [b** c](d)"), [], "Emphasis does not cross a link's edge.")
+    }
+
     func testSubpathSeparatorBelongsToItsLink() {
         XCTAssertEqual(elements(of: .subpathSeparator, in: "See [[Logic design#Saturation]] here"), ["[[Logic design#Saturation]]"])
         XCTAssertEqual(elements(of: .link, in: "See [[#Heading]]"), ["[[#Heading]]"])

@@ -95,6 +95,162 @@ test('a file of a registered extension opens in the plugin\'s view, live, and a 
     }
 });
 
+/// Types into the sketch view as plugins' views do: the text goes into the view's own `data`,
+/// and the view asks to be saved a little later.
+function typeInView(view, text) {
+    view.data = text;
+    view.requestSave();
+}
+
+async function openSketch(harness) {
+    await harness.waitForMetadata();
+    assert.deepEqual(plain(await installAndLoadPlugin(harness, { manifest, mainSource: sketchPlugin })), { isLoaded: true });
+    const opened = plain(await harness.send({ operation: 'file.openInView', path: 'Drawing.sketch' }));
+    return harness.app.workspace.getLeafById(opened.leafIdentifier);
+}
+
+test('text a plugin\'s view keeps in its own data is saved, as its tab closes and as the plugins stop', async () => {
+    const harness = await startRuntime({ files: { 'Drawing.sketch': 'circle\n' } });
+    try {
+        const firstLeaf = await openSketch(harness);
+        typeInView(firstLeaf.view, 'circle and square\n');
+        await harness.send({ operation: 'views.saveFiles' });
+        assert.equal(harness.readVaultFile('Drawing.sketch'), 'circle and square\n');
+
+        typeInView(firstLeaf.view, 'typed just before closing\n');
+        await harness.send({ operation: 'view.close', leafIdentifier: firstLeaf.id });
+        await waitUntil(() => harness.readVaultFile('Drawing.sketch') === 'typed just before closing\n');
+
+        const opened = plain(await harness.send({ operation: 'file.openInView', path: 'Drawing.sketch' }));
+        typeInView(harness.app.workspace.getLeafById(opened.leafIdentifier).view, 'typed just before the plugins stop\n');
+        await harness.send({ operation: 'runtime.stop' });
+        assert.equal(harness.readVaultFile('Drawing.sketch'), 'typed just before the plugins stop\n');
+    } finally {
+        harness.close();
+    }
+});
+
+test('a plugin\'s view that is opened and closed leaves its file alone, and a failed save is tried again', async () => {
+    const harness = await startRuntime({ files: { 'Drawing.sketch': 'circle\n' } });
+    try {
+        const leaf = await openSketch(harness);
+        const adapter = harness.app.vault.adapter;
+        const originalWrite = adapter.write;
+        adapter.write = async () => { throw new Error('The disk is full.'); };
+        typeInView(leaf.view, 'square\n');
+        await assert.rejects(leaf.view.save(), /disk is full/);
+        adapter.write = originalWrite;
+        await leaf.view.save();
+        assert.equal(harness.readVaultFile('Drawing.sketch'), 'square\n');
+
+        const writesBefore = harness.host.requests.filter((request) => request.operation === 'vault.write').length;
+        await harness.send({ operation: 'view.close', leafIdentifier: leaf.id });
+        await settle();
+        assert.equal(harness.host.requests.filter((request) => request.operation === 'vault.write').length, writesBefore);
+        assert.equal(leaf.view.file, null, 'closing leaves the file');
+    } finally {
+        harness.close();
+    }
+});
+
+test('a change from elsewhere appears in a plugin\'s open view, and unsaved text is kept with it or beside it', async () => {
+    const harness = await startRuntime({ files: { 'Drawing.sketch': 'one\ntwo\nthree\n' } });
+    try {
+        const { view } = await openSketch(harness);
+        const changeElsewhere = async (text) => {
+            harness.writeVaultFile('Drawing.sketch', text);
+            await harness.send({ operation: 'vault.changes', changes: [{ path: 'Drawing.sketch', stat: null, isReloadNeeded: true }] });
+        };
+        await changeElsewhere('one\ntwo\nfour\n');
+        await waitUntil(() => view.data === 'one\ntwo\nfour\n');
+        assert.equal(view.contentEl.textContent, 'Sketch: one\ntwo\nfour');
+
+        // Different lines changed on both sides: both stay.
+        typeInView(view, 'zero\ntwo\nfour\n');
+        await changeElsewhere('one\ntwo\nfive\n');
+        await waitUntil(() => view.data === 'zero\ntwo\nfive\n');
+        await view.save();
+        assert.equal(harness.readVaultFile('Drawing.sketch'), 'zero\ntwo\nfive\n');
+
+        // The same line changed on both sides, met as the view saves: the file keeps the other
+        // change, and the view's text goes into a file beside it.
+        typeInView(view, 'zero\ntwo\nmine\n');
+        harness.writeVaultFile('Drawing.sketch', 'zero\ntwo\ntheirs\n');
+        await view.save();
+        assert.equal(harness.readVaultFile('Drawing.sketch'), 'zero\ntwo\ntheirs\n');
+        assert.equal(harness.readVaultFile('Drawing (unsaved changes).sketch'), 'zero\ntwo\nmine\n');
+        assert.equal(view.data, 'zero\ntwo\ntheirs\n');
+    } finally {
+        harness.close();
+    }
+});
+
+test('a plugin\'s view of a deleted file does not write it back', async () => {
+    const harness = await startRuntime({ files: { 'Drawing.sketch': 'circle\n' } });
+    try {
+        const leaf = await openSketch(harness);
+        typeInView(leaf.view, 'square\n');
+        await harness.app.vault.delete(leaf.view.file);
+        await leaf.view.save();
+        await harness.send({ operation: 'view.close', leafIdentifier: leaf.id });
+        await settle();
+        assert.equal(harness.vaultFileExists('Drawing.sketch'), false);
+    } finally {
+        harness.close();
+    }
+});
+
+test('a plugin\'s view goes on with its file as Graphite moves it, with the text not saved yet', async () => {
+    const harness = await startRuntime({ files: { 'Drawing.sketch': 'circle\n' } });
+    const fileSystem = require('node:fs');
+    const path = require('node:path');
+    try {
+        const leaf = await openSketch(harness);
+        typeInView(leaf.view, 'square\n');
+        const locationOf = (vaultPath) => path.join(harness.vaultFolder, vaultPath);
+        fileSystem.mkdirSync(locationOf('Sketches'));
+        fileSystem.renameSync(locationOf('Drawing.sketch'), locationOf('Sketches/Plan.sketch'));
+        await harness.send({ operation: 'vault.changes', moves: [{ path: 'Drawing.sketch', destinationPath: 'Sketches/Plan.sketch' }] });
+        await harness.send({ operation: 'vault.changes', changes: ['Drawing.sketch', 'Sketches/Plan.sketch'].map((changedPath) => ({ path: changedPath, stat: null, isReloadNeeded: true })) });
+        await settle();
+        const listed = plain(harness.host.notificationsOf('views.changed').at(-1).views).find((view) => view.leafIdentifier === leaf.id);
+        assert.equal(listed.filePath, 'Sketches/Plan.sketch');
+        assert.equal(listed.title, 'Plan');
+        await harness.send({ operation: 'view.close', leafIdentifier: leaf.id });
+        await waitUntil(() => harness.readVaultFile('Sketches/Plan.sketch') === 'square\n');
+        assert.equal(harness.vaultFileExists('Drawing.sketch'), false);
+    } finally {
+        harness.close();
+    }
+});
+
+test('a plugin\'s view that has not read its file yet writes nothing over it', async () => {
+    // The plugin waits for its own data before the file is read.
+    const source = sketchPlugin.replace('    clear() {}', `    clear() {}
+    async onLoadFile(file) {
+        if (this.app.isSlowForTest) await new Promise((resolve) => { this.app.finishWaitingForTest = resolve; });
+        await super.onLoadFile(file);
+    }`);
+    const harness = await startRuntime({ files: { 'Drawing.sketch': 'circle\n', 'Other.sketch': 'square\n' } });
+    try {
+        await harness.waitForMetadata();
+        await installAndLoadPlugin(harness, { manifest, mainSource: source });
+        const opened = plain(await harness.send({ operation: 'file.openInView', path: 'Drawing.sketch' }));
+        const { view } = harness.app.workspace.getLeafById(opened.leafIdentifier);
+        harness.app.isSlowForTest = true;
+        const loading = view.loadFile(harness.app.vault.getFileByPath('Other.sketch'));
+        await waitUntil(() => harness.app.finishWaitingForTest);
+        await harness.send({ operation: 'views.saveFiles' });
+        assert.equal(harness.readVaultFile('Other.sketch'), 'square\n', 'the last file\'s text stays out of the next one');
+        harness.app.finishWaitingForTest();
+        await loading;
+        assert.equal(view.data, 'square\n');
+        assert.equal(harness.readVaultFile('Drawing.sketch'), 'circle\n');
+    } finally {
+        harness.close();
+    }
+});
+
 test('a view split beside the note says so, and the note stays the active leaf', async () => {
     // Mind Map opens its map with `splitActiveLeaf`.
     const source = `"use strict";

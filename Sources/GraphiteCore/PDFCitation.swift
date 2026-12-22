@@ -35,7 +35,7 @@ public enum PDFCitation {
     }
 
     private static func link(linkTarget: String, fragment: String, label: String, usesWikilinks: Bool) -> String {
-        if usesWikilinks { return "[[\(linkTarget)#\(fragment)|\(label)]]" }
+        if usesWikilinks, LinkRewriter.canBeWrittenInWikilink(linkTarget) { return "[[\(linkTarget)#\(fragment)|\(label)]]" }
         let unreserved = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~/")
         let destination = linkTarget.addingPercentEncoding(withAllowedCharacters: unreserved) ?? linkTarget
         return "[\(escapedLabel(label))](\(destination)#\(fragment))"

@@ -114,10 +114,22 @@ final class CommunityPluginMessageReceiver: NSObject, WKScriptMessageHandlerWith
     weak var host: CommunityPluginHost?
     /// Asks the person what the page asks; a test answers itself, so nothing is shown.
     var showDialog: @MainActor (CommunityPluginPageDialog, WKWebView) async -> Bool = { dialog, webView in await dialog.show(orIn: webView.window) }
+    #if os(macOS)
+    /// Whether the window whose settings page shows the plugins' page is the one in use; a test says so itself.
+    var isWindowInFront: @MainActor (WKWebView) -> Bool = { webView in CommunityPluginPageDialog.isInFront(webView.window) }
+    #endif
 
-    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) async -> (Any?, String?) {
-        guard let host else { return (["failure": ["kind": "unavailable", "message": "Graphite closed this vault's plugins."]], nil) }
-        return (await host.answer(message.body), nil)
+    /// Takes the messages in the order the page sent them. The method's `async` form does not: each message then starts on a
+    /// background thread before it reaches the main actor, and two sent one after the other changed places now and then
+    /// (measured on macOS 27.2.1), so an older list of commands could be the one kept.
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
+        let body = message.body
+        guard let host else {
+            replyHandler(["failure": ["kind": "unavailable", "message": "Graphite closed this vault's plugins."]], nil)
+            return
+        }
+        Task { replyHandler(await host.answer(body), nil) }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {

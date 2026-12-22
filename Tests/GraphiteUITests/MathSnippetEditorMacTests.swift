@@ -14,6 +14,7 @@
 import AppKit
 import GraphiteCore
 import GraphiteTestSupport
+import SwiftUI
 import XCTest
 @testable import GraphiteUI
 
@@ -137,6 +138,59 @@ final class MathSnippetEditorMacTests: XCTestCase {
         XCTAssertEqual(accepted.textView.string, "$@a+\\alpha$", "What is typed after it expands again.")
     }
 
+    /// One character that is pasted is text like a longer one, not a key.
+    func testAPastedCharacterExpandsNothing() async throws {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        func paste(_ text: String, in editor: MacMarkdownEditorFixture) {
+            pasteboard.clearContents()
+            pasteboard.setString(text, forType: .string)
+            XCTAssertTrue(editor.textView.readSelection(from: pasteboard, type: .string))
+        }
+        let editor = try await makeEditor("$x¦$")
+        paste("2", in: editor)
+        XCTAssertEqual(editor.textView.string, "$x2$")
+        type("+x2", in: editor)
+        XCTAssertEqual(editor.textView.string, "$x2+x_{2}$", "What is typed after it expands again.")
+
+        let selected = try await makeEditor("$x+y¦$")
+        selected.textView.setSelectedRange(NSRange(location: 1, length: 3))
+        paste("C", in: selected)
+        XCTAssertEqual(selected.textView.string, "$C$", "The pasted letter takes the selection's place.")
+    }
+
+    /// Edit > Transformations changes the letter that is selected, which looks like typing over it.
+    func testMakeUpperCaseOnALetterExpandsNothing() async throws {
+        let editor = try await makeEditor("$u¦$")
+        editor.textView.setSelectedRange(NSRange(location: 1, length: 1))
+        editor.textView.uppercaseWord(nil)
+        XCTAssertEqual(editor.textView.string, "$U$")
+        editor.textView.setSelectedRange(NSRange(location: 1, length: 1))
+        type("U", in: editor)
+        XCTAssertEqual(editor.textView.string, "$\\underbrace{ U }_{  }$", "A typed letter still wraps the selection.")
+    }
+
+    // MARK: Settings
+
+    /// `--` became a dash in the Snippets sheet, and `"` a curly quote that ends no string.
+    func testTheSnippetsSheetKeepsHyphensAndQuotesAsTyped() async throws {
+        let store = VaultStore(root: try TemporaryVault.make(for: self).root)
+        let library = MathSnippetLibrary(store: { store })
+        await library.readNow()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 640, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: MathSnippetTextSheet(kind: .snippets, library: library))
+        window.showInvisibly()
+        func textView(in view: NSView?) -> NSTextView? {
+            (view as? NSTextView) ?? view?.subviews.lazy.compactMap { subview in textView(in: subview) }.first
+        }
+        try await waitUntil("the editor has its text view, which replaces nothing") {
+            guard let textView = textView(in: window.contentView) else { return false }
+            return !textView.isAutomaticDashSubstitutionEnabled && !textView.isAutomaticQuoteSubstitutionEnabled && !textView.isAutomaticTextReplacementEnabled
+        }
+    }
+
     // MARK: The formula at the cursor
 
     /// The colors TextKit draws over the note's own, by the text they are on.
@@ -194,6 +248,33 @@ final class MathSnippetEditorMacTests: XCTestCase {
         editor.textView.setSelectedRange(NSRange(location: 1, length: 0))
         XCTAssertNil(preview.cardFrame)
         XCTAssertFalse(preview.isShowing)
+    }
+
+    /// The note scrolls under the window's bar, which hid the card of a formula on the first lines below it.
+    func testThePreviewIsNotPlacedUnderTheWindowsBar() async throws {
+        let lines = String(repeating: "A line of the note.\n", count: 60)
+        let editor = try await makeEditor(lines + "Let $x¦$ be\n" + lines)
+        let scrollView = try XCTUnwrap(editor.textView.enclosingScrollView)
+        let barHeight: CGFloat = 120
+        scrollView.automaticallyAdjustsContentInsets = false
+        scrollView.contentInsets = NSEdgeInsets(top: barHeight, left: 0, bottom: 0, right: 0)
+        func cursorLine() -> CGRect {
+            let onScreen = editor.textView.firstRect(forCharacterRange: editor.textView.selectedRange(), actualRange: nil)
+            return editor.textView.convert(editor.window.convertFromScreen(onScreen), from: nil)
+        }
+        // The formula's line stands just below the bar: a card above it would be behind the bar.
+        editor.textView.scrollRangeToVisible(editor.textView.selectedRange())
+        editor.textView.layoutSubtreeIfNeeded()
+        scrollView.contentView.scroll(to: CGPoint(x: 0, y: editor.textView.convert(cursorLine().origin, to: scrollView.contentView).y - barHeight - 10))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+
+        type("/2", in: editor)
+        let preview = editor.coordinator.mathSnippetTyping.formulaHelp.preview
+        try await waitUntil("the preview is drawn") { preview.cardFrame != nil }
+
+        let card = editor.textView.convert(try XCTUnwrap(preview.cardFrame), to: scrollView)
+        let topOfCard = scrollView.isFlipped ? card.minY : scrollView.bounds.maxY - card.maxY
+        XCTAssertGreaterThanOrEqual(topOfCard, barHeight, "The card is below the bar.")
     }
 
     func testThePreviewIsPlacedBesideTheFormula() {

@@ -250,6 +250,19 @@ final class IndexSearchFixTests: XCTestCase {
         XCTAssertEqual(wholeContent, [])
     }
 
+    /// HUNT-681: a search the word index cannot answer alone read the text of notes only, not a PDF's.
+    func testThePDFsTextIsReadByEverySearchThatReadsANotesText() async throws {
+        try await index.update([
+            try note("Slides.pdf", "Fourier transform\n傅里叶变换"),
+            try note("Board.canvas", #"{"nodes":[{"id":"card","type":"text","text":"Fourier","x":0,"y":0,"width":200,"height":60}],"edges":[]}"#),
+            try note("Other.md", "Laplace"),
+        ], generation: "test")
+        for query in ["Fourier", "变换", "match-case:Fourier", "Fourier -line:Laplace", "line:/^Fourier/", "line:/form$/"] {
+            let found = try await paths(query)
+            XCTAssertEqual(found, ["Slides.pdf"], query)
+        }
+    }
+
     /// BUG-VAULT-03: a canvas has no searchable text (`PreparedFile.searchableText`), so a pattern
     /// that matches empty text finds it only by its name, as the matcher decides.
     func testPatternsMatchingEmptyTextSkipCanvases() async throws {

@@ -11,5 +11,7 @@ public enum FrontmatterLocator {
 
 /// The constant patterns of `FrontmatterLocator`; `StaticPatternTests` compiles every case.
 enum FrontmatterLocatorPattern: String, StaticPatternSet {
-    case pattern = #"\A---\r?\n(?:[\s\S]*?\r?\n)?(?:---|\.\.\.)[ \t]*(?:\r?\n|$)"#
+    /// The first line `---` after the opening one ends it, as in Obsidian, so an empty frontmatter does not run on to a
+    /// divider of the note's text.
+    case pattern = #"\A---\r?\n(?:[\s\S]*?\r?\n)??(?:---|\.\.\.)[ \t]*(?:\r?\n|$)"#
 }

@@ -34,6 +34,19 @@ struct PDFAnnotationFileEntries {
         preservedEntries = reading.entries
     }
 
+    /// The text of a note or a text box that starts with a slash, in a file saved before `TextBoxRichTextPromotion` wrote
+    /// such text as a string: a name, which PDFKit reads as no text at all. Nil for any other annotation.
+    static func contentsWrittenAsName(of annotation: PDFAnnotation) -> String? {
+        guard annotation.contents == nil, PDFNote.isNote(annotation) || annotation.type == PDFTextBox.annotationTypeName,
+              let page = annotation.page, let pageDictionary = page.pageRef?.dictionary else { return nil }
+        return withExtendedLifetime(page) {
+            var name: UnsafePointer<CChar>?
+            guard let dictionary = fileDictionary(of: annotation, in: pageDictionary), CGPDFDictionaryGetName(dictionary, "Contents", &name),
+                  let name else { return nil }
+            return TextBoxRichTextPromotion.text(spelledBy: String(cString: name))
+        }
+    }
+
     private static func fileDictionary(of annotation: PDFAnnotation, in pageDictionary: CGPDFDictionaryRef) -> CGPDFDictionaryRef? {
         var annotations: CGPDFArrayRef?
         guard CGPDFDictionaryGetArray(pageDictionary, "Annots", &annotations), let annotations else { return nil }

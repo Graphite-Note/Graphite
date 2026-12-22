@@ -91,6 +91,34 @@ final class BaseDefinitionEditorTests: XCTestCase {
         XCTAssertTrue(yaml.contains("pluginSettings:"), "Unknown top-level keys survive:\n\(yaml)")
     }
 
+    /// Regression: the groups Obsidian lists for one property stayed when a view was grouped by another, and Obsidian then showed no row.
+    func testTheListOfGroupsGoesWithThePropertyItWasMadeFor() throws {
+        let yaml = """
+            views:
+              # The board of the week
+              - type: table
+                name: Board
+                groupBy:
+                  property: status
+                  direction: ASC
+                groupOrder:
+                  - todo
+                  - done
+                limit: 10 # ten
+
+            """
+        var reversed = try BaseDefinitionEditor(yaml: yaml)
+        try reversed.setGroupBy(BaseSortKey(property: .note("status"), direction: .descending), forViewAt: 0)
+        XCTAssertEqual(try reversed.yaml(), yaml.replacingOccurrences(of: "ASC", with: "DESC").replacingOccurrences(of: "property: status", with: "property: note.status"))
+        var regrouped = try BaseDefinitionEditor(yaml: yaml)
+        try regrouped.setGroupBy(BaseSortKey(property: .note("priority"), direction: .ascending), forViewAt: 0)
+        let orderText = "    groupOrder:\n      - todo\n      - done\n"
+        XCTAssertEqual(try regrouped.yaml(), yaml.replacingOccurrences(of: orderText, with: "").replacingOccurrences(of: "status", with: "note.priority"))
+        var ungrouped = try BaseDefinitionEditor(yaml: yaml)
+        try ungrouped.setGroupBy(nil, forViewAt: 0)
+        XCTAssertEqual(try ungrouped.yaml(), "views:\n  # The board of the week\n  - type: table\n    name: Board\n    limit: 10 # ten\n")
+    }
+
     func testWindowsLineEndingsAreKept() throws {
         var editor = try BaseDefinitionEditor(yaml: "views:\r\n  - type: table\r\n    name: Books\r\n")
         try editor.setName("Library", forViewAt: 0)

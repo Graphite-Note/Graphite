@@ -66,6 +66,8 @@ final class CommunityPluginBasesEmbedTests: XCTestCase {
     private func runningWorkspace(files: [String: String] = CommunityPluginBasesEmbedTests.files) async throws -> WorkspaceModel {
         let workspace = try await testBed.workspaceWithRunningPlugins([("week-table", Self.weekTablePlugin)], files: files)
         try await waitUntil("the view type is known", timeoutSeconds: 10) { workspace.communityPlugins.pluginBasesViews["week-table"] != nil }
+        // The tests' embeds are not told of a later change of the index.
+        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
         return workspace
     }
 
@@ -186,6 +188,70 @@ final class CommunityPluginBasesEmbedTests: XCTestCase {
 
         try await waitUntil("the row shows Friday", timeoutSeconds: 20) { self.shownCopies(in: plugins).joined().contains("Algebra: Friday") }
     }
+
+    /// The plugin reads a view's options from the base when told they changed; a view kept off screen was told of new rows only.
+    func testAnOptionChangedWhileTheEmbedWasScrolledAwayShowsWhenItIsBack() async throws {
+        let workspace = try await runningWorkspace()
+        let plugins = workspace.communityPlugins
+        let root = try XCTUnwrap(workspace.folderAccess?.root)
+        let context = try embedContext(in: workspace)
+        let source = BaseSource.file(try VaultPath("Plan.base"))
+        func embed() async throws -> EmbedOfChangingResult {
+            let model = BaseDocumentModel(source: source, contextPath: context.embeddingNote, store: context.store, index: context.index)
+            await model.reload()
+            let result = try XCTUnwrap(model.result)
+            return EmbedOfChangingResult(shown: ShownBaseResult(result), host: plugins, view: result.view, source: source)
+        }
+        let window = host(try await embed())
+        try await waitUntil("the embed shows", timeoutSeconds: 25) { self.shownCopies(in: plugins).joined().contains("First year week 1") }
+        window.contentView = nil
+        try await waitUntil("the embed left the screen") { plugins.shownCodeBlocks.isEmpty }
+
+        let changedBase = try XCTUnwrap(Self.files["Plan.base"]).replacingOccurrences(of: "title: First year", with: "title: Opening year")
+        try Data(changedBase.utf8).write(to: root.appendingPathComponent("Plan.base"))
+        window.contentView = NSHostingView(rootView: try await embed().frame(width: 640))
+
+        try await waitUntil("the new title shows", timeoutSeconds: 25) { self.shownCopies(in: plugins).joined().contains("Opening year week 1") }
+    }
+
+    /// Rows that change while the plugin opens its view came before there was a view to send them to, and were left out.
+    func testRowsThatChangeWhileThePluginOpensItsViewAreShown() async throws {
+        let slowReading = """
+        module.exports = class extends require('obsidian').Plugin {
+            onload() {
+                const cache = this.app.metadataCache, readNow = cache.readNow;
+                cache.readNow = async (files) => {
+                    cache.readNow = readNow;
+                    new (require('obsidian').Notice)('Reading the rows');
+                    await new Promise((resolve) => setTimeout(resolve, 1000));
+                    return readNow.call(cache, files);
+                };
+            }
+        };
+        """
+        let workspace = try await testBed.workspaceWithRunningPlugins([("week-table", Self.weekTablePlugin), ("slow-reading", slowReading)], files: Self.files)
+        let plugins = workspace.communityPlugins
+        try await waitUntil("the view type is known", timeoutSeconds: 10) { plugins.pluginBasesViews["week-table"] != nil }
+        let context = try embedContext(in: workspace)
+        func result(ofBaseWith limit: String) async throws -> BaseQueryResult {
+            let yaml = "filters: file.hasProperty(\"day\")\nviews:\n  - type: week-table\n    name: First\n" + limit
+            let model = BaseDocumentModel(source: .inline(yaml), contextPath: context.embeddingNote, store: context.store, index: context.index)
+            await model.reload()
+            return try XCTUnwrap(model.result)
+        }
+        let shownResult = ShownBaseResult(try await result(ofBaseWith: "    limit: 1\n"))
+        let laterResult = try await result(ofBaseWith: "")
+        XCTAssertGreaterThan(laterResult.rows.count, shownResult.result.rows.count)
+        _ = host(EmbedOfChangingResult(shown: shownResult, host: plugins, view: laterResult.view, source: .file(try VaultPath("Plan.base"))))
+        try await waitUntil("the plugin is opening its view", timeoutSeconds: 25) { plugins.notices.contains { notice in notice.message == "Reading the rows" } }
+
+        shownResult.result = laterResult
+
+        try await waitUntil("both rows show", timeoutSeconds: 25) {
+            let copies = self.shownCopies(in: plugins).joined()
+            return copies.contains("Algebra: Monday") && copies.contains("Physics: Tuesday")
+        }
+    }
     #endif
 
     private static func embedEntry(_ markdown: String) -> LivePreviewBlockEntry {
@@ -233,11 +299,13 @@ final class CommunityPluginBasesEmbedTests: XCTestCase {
         CommunityPluginReadingBlockRequest(kind: .embeddedBasesView(viewType: "week-table", viewName: viewName), source: "Plan.base", note: .root, firstLine: nil, lineCount: 0)
     }
 
+    private static let givenContent = CommunityPluginBasesGivenContent(updateKey: Data(), view: BaseView(id: 0, type: .table, name: "First"))
+
     func testAKeptLeafServesOneEmbedAtATimeSoANoteMayEmbedAViewTwice() {
         var leaves = CommunityPluginEmbeddedBasesLeaves()
         let firstRequest = request("First")
         XCTAssertNil(leaves.hiddenLeaf(for: firstRequest))
-        leaves.show("leaf-1", for: firstRequest, updateKey: Data())
+        leaves.show("leaf-1", for: firstRequest, content: Self.givenContent)
         XCTAssertNil(leaves.hiddenLeaf(for: firstRequest), "On screen: a second embed of this view opens its own.")
         XCTAssertEqual(leaves.hide("leaf-1"), [])
         XCTAssertEqual(leaves.hiddenLeaf(for: firstRequest)?.leafIdentifier, "leaf-1")
@@ -245,10 +313,10 @@ final class CommunityPluginBasesEmbedTests: XCTestCase {
 
     func testHiddenLeavesAreBoundedTheOldestGoingFirstAndThoseOnScreenNeverGo() {
         var leaves = CommunityPluginEmbeddedBasesLeaves()
-        leaves.show("on-screen", for: request("Shown"), updateKey: Data())
+        leaves.show("on-screen", for: request("Shown"), content: Self.givenContent)
         var closed: [String] = []
         for position in 0...CommunityPluginEmbeddedBasesLeaves.maximumHiddenLeaves {
-            leaves.show("leaf-\(position)", for: request("View \(position)"), updateKey: Data())
+            leaves.show("leaf-\(position)", for: request("View \(position)"), content: Self.givenContent)
             closed += leaves.hide("leaf-\(position)")
         }
         XCTAssertEqual(closed, ["leaf-0"])
@@ -430,6 +498,25 @@ final class CommunityPluginBasesEmbedTests: XCTestCase {
 @MainActor @Observable
 private final class NoteWidth {
     var points: CGFloat = 600
+}
+
+@MainActor @Observable
+private final class ShownBaseResult {
+    var result: BaseQueryResult
+
+    init(_ result: BaseQueryResult) { self.result = result }
+}
+
+/// A plugin's view of a base in a note, whose rows change.
+private struct EmbedOfChangingResult: View {
+    let shown: ShownBaseResult
+    let host: CommunityPluginHost
+    let view: BaseView
+    let source: BaseSource
+
+    var body: some View {
+        CommunityPluginBasesEmbedContent(host: host, viewType: "week-table", view: view, source: source, embeddingNote: .root, result: shown.result)
+    }
 }
 
 /// A code block in a note whose width changes, as when an iPad rotates.

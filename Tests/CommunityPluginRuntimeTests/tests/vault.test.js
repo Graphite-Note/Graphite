@@ -258,3 +258,53 @@ test('file manager writes frontmatter and generates links with the vault setting
         harness.close();
     }
 });
+
+test('text appended to a file that is not there yet makes the file, and appends made together all stay', async () => {
+    const harness = await startRuntime({ files: {} });
+    try {
+        const adapter = harness.app.vault.adapter;
+        await Promise.all([adapter.append('Log.md', 'first\n'), adapter.append('Log.md', 'second\n')]);
+        assert.equal(harness.readVaultFile('Log.md'), 'first\nsecond\n');
+        assert.ok(harness.app.vault.getFileByPath('Log.md'));
+        await assert.rejects(adapter.process('Missing.md', (text) => text + 'x'), /does not exist/);
+    } finally {
+        harness.close();
+    }
+});
+
+test('a plugin\'s request to delete a file asks first, and keeps the file when declined', async () => {
+    const harness = await startRuntime({ files: { 'Note.md': 'text\n', 'Other.md': 'text\n' }, configuration: { trashOption: 'local' } });
+    try {
+        const { app } = harness;
+        const buttonNamed = (title) => Array.from(harness.window.document.querySelectorAll('.modal button')).find((button) => button.textContent === title);
+        const declined = app.fileManager.promptForDeletion(app.vault.getFileByPath('Note.md'));
+        await settle();
+        assert.ok(harness.vaultFileExists('Note.md'), 'nothing goes before the answer');
+        assert.match(harness.window.document.querySelector('.modal').textContent, /Delete “Note\.md”\?.*\.trash folder/);
+        buttonNamed('Cancel').click();
+        assert.equal(await declined, false);
+        assert.ok(harness.vaultFileExists('Note.md'));
+
+        const confirmed = app.fileManager.promptForDeletion(app.vault.getFileByPath('Note.md'));
+        await settle();
+        buttonNamed('Delete').click();
+        assert.equal(await confirmed, true);
+        assert.equal(harness.vaultFileExists('Note.md'), false);
+        const removal = harness.host.requests.filter((request) => request.operation === 'vault.remove').at(-1);
+        assert.equal(removal.method, 'vaultSetting', 'the file goes where the vault\'s Deleted Files setting says');
+        assert.ok(harness.vaultFileExists('.trash/Note.md'));
+
+        // Swiping the panel away, as on iPad and iPhone, is a no.
+        const swipedAway = app.fileManager.promptForDeletion(app.vault.getFileByPath('Other.md'));
+        await settle();
+        await harness.send({ operation: 'surface.closed' });
+        assert.equal(await swipedAway, false);
+        assert.ok(harness.vaultFileExists('Other.md'));
+
+        app.vault.configuration.promptDelete = false;
+        assert.equal(await app.fileManager.promptForDeletion(app.vault.getFileByPath('Other.md')), true);
+        assert.equal(harness.vaultFileExists('Other.md'), false);
+    } finally {
+        harness.close();
+    }
+});

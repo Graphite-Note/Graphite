@@ -355,9 +355,8 @@
             const markdownLinkPattern = /(!?)\[((?:[^\]\\\n]|\\.)*)\]\(\s*(<[^>\n]*>|(?:[^()\s]|\([^()\s]*\))+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
             while ((match = markdownLinkPattern.exec(masked)) !== null) {
                 if (linkRanges.some((range) => match.index >= range[0] && match.index < range[1])) continue;
-                let destination = match[3].replace(/^<|>$/g, '');
-                if (/^[a-z][a-z0-9+.-]*:/i.test(destination)) continue;
-                try { destination = decodeURIComponent(destination); } catch (error) { /* keep as written */ }
+                const destination = decodedMarkdownDestination(match[3]);
+                if (destination === null) continue;
                 const original = line.slice(match.index, match.index + match[0].length);
                 const reference = { link: destination, original, displayText: match[2], position: this.position(lineOffset + match.index, lineOffset + match.index + match[0].length) };
                 (match[1] ? inline.embeds : inline.links).push(reference);
@@ -387,6 +386,15 @@
         return masked;
     }
 
+    /// A Markdown link's destination as a link's text; null for a web or app address. An escaped `#` of its path stays
+    /// `%23`, as in Obsidian: a link's path ends at a `#` (`resolveLinkpath` reads it).
+    function decodedMarkdownDestination(written) {
+        const destination = written.replace(/^<|>$/g, '');
+        if (/^[a-z][a-z0-9+.-]*:/i.test(destination)) return null;
+        const { path, subpath } = parseLinktext(destination);
+        try { return decodeURIComponent(path.replace(/%23/g, '%2523') + subpath); } catch (error) { return destination; }
+    }
+
     function collectFrontmatterLinks(value, keyPath, frontmatterLinks) {
         if (typeof value === 'string') {
             const wikilinkPattern = /^\s*\[\[([^\]\n]+?)\]\]\s*$/.exec(value);
@@ -395,7 +403,12 @@
                 const pipePosition = inner.indexOf('|');
                 const link = (pipePosition === -1 ? inner : inner.slice(0, pipePosition)).trim();
                 frontmatterLinks.push({ key: keyPath, link, original: value.trim(), displayText: pipePosition === -1 ? link : inner.slice(pipePosition + 1) });
+                return;
             }
+            // Obsidian lists a value that is a Markdown link too, which Graphite writes where no Wikilink reaches the file.
+            const markdownLink = /^\[((?:[^\]\\\n]|\\.)*)\]\(\s*(<[^>\n]*>|(?:[^()\s]|\([^()\s]*\))+)\s*\)$/.exec(value.trim());
+            const destination = markdownLink ? decodedMarkdownDestination(markdownLink[2]) : null;
+            if (destination !== null) frontmatterLinks.push({ key: keyPath, link: destination, original: value.trim(), displayText: markdownLink[1] });
             return;
         }
         if (Array.isArray(value)) {
@@ -478,6 +491,22 @@
             return false;
         }
         fileToLinktext(file, sourcePath, isOmittingMarkdownExtension) {
+            const linktext = this.linktextInConfiguredFormat(file, sourcePath, isOmittingMarkdownExtension);
+            // Obsidian answers `C#/Topic`, a link to a note C: the folder is left out where that still reaches the file.
+            const unwritable = isOmittingMarkdownExtension === false ? /#/ : unwritableInWikilink;
+            return unwritable.test(linktext) ? this.linktextAroundUnwritableFolders(file, sourcePath, isOmittingMarkdownExtension) || linktext : linktext;
+        }
+        /// The end of the path, the longest first, or the path from the note, that reaches `file` and holds nothing that ends
+        /// a link's path (`LinkRewriter.pathPartsAroundUnwritableFolders`); null when there is none.
+        linktextAroundUnwritableFolders(file, sourcePath, isOmittingMarkdownExtension) {
+            const linkPath = isOmittingMarkdownExtension !== false && file.extension === 'md' ? file.path.slice(0, -3) : file.path;
+            const components = linkPath.split('/');
+            const endings = components.slice(1).map((component, position) => components.slice(position + 1).join('/'));
+            const relativePath = relativeLinkPath(sourcePath || '', linkPath);
+            const candidates = endings.concat(relativePath.startsWith('../') ? relativePath : './' + relativePath);
+            return candidates.find((candidate) => !unwritableInWikilink.test(candidate) && this.resolveLinkpath(candidate, sourcePath) === file) || null;
+        }
+        linktextInConfiguredFormat(file, sourcePath, isOmittingMarkdownExtension) {
             const isOmitting = isOmittingMarkdownExtension !== false;
             const linkPath = isOmitting && file.extension === 'md' ? file.path.slice(0, -3) : file.path;
             const linkName = isOmitting && file.extension === 'md' ? file.basename : file.name;
@@ -542,6 +571,12 @@
 
         resolveLinkpath(linkpath, sourcePath) {
             const target = normalizeLinkTarget(linkpath);
+            const file = this.fileReachedBy(target, sourcePath);
+            // A Markdown link to `C#/Topic.md` keeps its `%23` (`decodedMarkdownDestination`).
+            return file || !target.includes('%23') ? file : this.fileReachedBy(target.replace(/%23/g, '#').replace(/%25/g, '%'), sourcePath);
+        }
+
+        fileReachedBy(target, sourcePath) {
             if (target === '') return sourcePath ? this.vault.getFileByPath(sourcePath) : null;
             const sourceFolder = sourcePath && sourcePath.includes('/') ? sourcePath.slice(0, sourcePath.lastIndexOf('/')) : '';
             const isRelative = target.startsWith('./') || target.startsWith('../');
@@ -822,6 +857,10 @@
             });
         }
     }
+
+    /// What ends a Wikilink's path or the link (`LinkRewriter.canBeWrittenInWikilink`).
+    const unwritableInWikilink = /[#^[\]|]/;
+    runtime.isWritableInWikilink = (linktext) => !unwritableInWikilink.test(linktext);
 
     function normalizeLinkTarget(linkpath) {
         let target = String(linkpath || '').trim();

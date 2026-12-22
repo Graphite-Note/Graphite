@@ -166,6 +166,13 @@ public enum MarkdownEditing {
         return ending == "\r\n" || ending == "\r" ? ending : "\n"
     }
 
+    /// `lineBreakForNewLine` for the line `location` is in.
+    static func lineBreakForNewLine(at location: Int, in text: NSString) -> String {
+        var lineStart = 0, lineEnd = 0, contentsEnd = 0
+        text.getLineStart(&lineStart, end: &lineEnd, contentsEnd: &contentsEnd, for: NSRange(location: location, length: 0))
+        return lineBreakForNewLine(lineStart: lineStart, lineEnd: lineEnd, contentsEnd: contentsEnd, in: text)
+    }
+
     /// Whether the line at `lineStart` is inside fenced code or the note's frontmatter. A fence
     /// written in a quote or callout (`> ```) is code as the editor styles it: it runs to its
     /// closing fence or to the first line outside the quote, whichever comes first. A fence
@@ -185,6 +192,7 @@ public enum MarkdownEditing {
         }
         var openFence: String?
         var fenceQuoteDepth = 0
+        var fenceContainerColumn = 0
         let quoteMarker = unichar(UInt8(ascii: ">"))
         let listMarkerStarts = Set("-*+0123456789".utf16)
         while location < lineStart {
@@ -205,7 +213,10 @@ public enum MarkdownEditing {
             if let fence = openFence {
                 let (depth, content) = MarkdownQuoteSyntax.markersAndTrimmedContent(of: line, maximumDepth: fenceQuoteDepth)
                 if depth >= fenceQuoteDepth {
-                    if MarkdownFenceSyntax.closes(fence, content) { openFence = nil }
+                    let indentation = ListItemContainers.leadingColumns(of: MarkdownFenceSyntax.text(of: line, afterQuoteMarkers: fenceQuoteDepth))
+                    if MarkdownFenceSyntax.closes(fence, content), indentation <= fenceContainerColumn + MarkdownFenceSyntax.maximumIndentation {
+                        openFence = nil
+                    }
                     continue
                 }
                 openFence = nil
@@ -215,6 +226,7 @@ public enum MarkdownEditing {
                ListItemContainers.allowsFence(indentedBy: ListItemContainers.leadingColumns(of: line), onLineAt: location, in: text) {
                 openFence = fence
                 fenceQuoteDepth = depth
+                fenceContainerColumn = MarkdownFenceSyntax.containerColumn(ofFenceOn: line, startingAt: location, quoteDepth: depth, in: text)
             }
         }
         guard openFence != nil else { return nil }
@@ -322,8 +334,10 @@ public enum MarkdownEditing {
     /// The lines nested under a selected list item move with it, as Obsidian moves an item's
     /// children: Tab on a parent keeps its children under it.
     public static func indenting(in text: NSString, selection: NSRange, indentUnit: String, tabSize: Int = 4) -> MarkdownTextEdit {
+        let isInProperties = isInProperties(selection.location, of: text)
+        let indentUnit = isInProperties ? propertyIndentUnit : indentUnit
         let edit = transformingLines(in: text, selection: selection, through: endOfNestedLines(under: selection, in: text, tabSize: tabSize)) { line in
-            guard !line.isEmpty else { return nil }
+            guard !line.isEmpty, !isInProperties || !isPropertyBoundary(line) else { return nil }
             let quotePrefixLength = MarkdownListSyntax.listLine(line)?.quotePrefix.utf16.count ?? 0
             return LineChange(range: NSRange(location: quotePrefixLength, length: 0), replacement: indentUnit)
         }
@@ -334,6 +348,7 @@ public enum MarkdownEditing {
     /// selected list item when that item moves out. `tabSize` is how many spaces one level is
     /// when the vault indents with tabs.
     public static func outdenting(in text: NSString, selection: NSRange, indentUnit: String, tabSize: Int = 4) -> MarkdownTextEdit {
+        let indentUnit = isInProperties(selection.location, of: text) ? propertyIndentUnit : indentUnit
         let nestedLinesEnd = endOfNestedLines(under: selection, in: text, tabSize: tabSize, onlyWhenIndented: true)
         let edit = transformingLines(in: text, selection: selection, through: nestedLinesEnd) { line in
             let quotePrefixLength = MarkdownListSyntax.listLine(line)?.quotePrefix.utf16.count ?? 0
@@ -518,8 +533,9 @@ public enum MarkdownEditing {
         // The cursor inside a phrase in this markup, `**hello wo|rld**`, takes the markup off
         // the whole phrase, not only the word under the cursor.
         if selection.length == 0, closing == marker, let unwrapped = removingEnclosingMarkup(marker, at: selection.location, in: text) { return unwrapped }
-        // A coloured highlight's opening is `==` and its emoji (`==🔴text==`), which the markers' runs below do not see.
-        if marker == "==", closing == marker, let unwrapped = HighlightColorEditing.removingColoredHighlight(around: selection, in: text) { return unwrapped }
+        // A coloured highlight's opening is `==` and its emoji (`==🔴text==`), which the markers' runs below do not see; nor do
+        // they see a highlight from a part of its text, where they would write markers inside it.
+        if marker == "==", closing == marker, let unwrapped = HighlightColorEditing.removingHighlight(around: selection, in: text) { return unwrapped }
         var range = selection
         if range.length == 0 { range = wordRange(at: range.location, in: text) ?? range }
         let selectedText = text.substring(with: range)

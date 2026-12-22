@@ -17,23 +17,30 @@ import GraphiteApple
 
 /// The files embedded inside a printed block's callouts and embedded notes, decoded; one missing prints as its name.
 struct PrintedNestedEmbeds: Sendable {
-    /// A picture, or a page of a PDF (its zero-based index).
+    /// A picture, a page of a PDF (its zero-based index), or the part of the page a link names (`PDFLinkPlace.fragment`).
     struct Key: Hashable, Sendable {
         let location: URL
         var pageIndex: Int?
+        var partFragment: String?
     }
 
     var pictures: [Key: ReadingThumbnail] = [:]
+    /// The size of each part of a page, at the scale its page would have; whole pages fill the column.
+    var partSizes: [Key: EmbedDisplaySize] = [:]
 
     /// The widest a PDF's page is drawn, in pixels: twice the column of a page.
     private static let maximumPageDimension: CGFloat = 1600
 
     /// What the callouts and embedded notes of `block` show, at any depth.
-    static func inside(_ block: RenderedBlock) async -> PrintedNestedEmbeds {
+    static func inside(_ block: RenderedBlock, layoutWidth: CGFloat) async -> PrintedNestedEmbeds {
         var embeds = PrintedNestedEmbeds()
         for key in keys(inside: block) where embeds.pictures[key] == nil {
             guard !Task.isCancelled else { return embeds }
-            if let pageIndex = key.pageIndex {
+            if let place = key.partFragment.flatMap(PDFLinkPlace.init(fragment:)),
+               let part = await NotePDFBlocks.printedPart(at: place, inFileAt: key.location, layoutWidth: layoutWidth) {
+                embeds.pictures[key] = part.picture
+                embeds.partSizes[key] = part.displaySize
+            } else if let pageIndex = key.pageIndex {
                 embeds.pictures[key] = await picture(ofPage: pageIndex, of: key.location)
             } else {
                 embeds.pictures[key] = try? await ReadingImageCache.shared.thumbnail(for: key.location, kind: .block) // Unreadable: printed as its name.
@@ -43,7 +50,8 @@ struct PrintedNestedEmbeds: Sendable {
     }
 
     static func key(forPDFAt location: URL, options: PDFEmbedOptions) -> Key {
-        Key(location: location, pageIndex: max(0, (options.startPageNumber ?? 1) - 1))
+        Key(location: location, pageIndex: max(0, (options.startPageNumber ?? 1) - 1),
+            partFragment: options.place.flatMap { place in place.isArea ? place.fragment : nil })
     }
 
     private static func keys(inside block: RenderedBlock) -> [Key] {
@@ -101,8 +109,8 @@ struct ScreenOrPaperEmbed<Screen: View>: View {
         case .image(_, let path, let location, let displaySize, _):
             picture(embeds.pictures[PrintedNestedEmbeds.Key(location: location)], displaySize: displaySize, name: path.name, systemImage: "photo")
         case .pdf(_, let path, let location, let options):
-            picture(embeds.pictures[PrintedNestedEmbeds.key(forPDFAt: location, options: options)], displaySize: nil, name: path.name,
-                    systemImage: "doc.richtext")
+            let key = PrintedNestedEmbeds.key(forPDFAt: location, options: options)
+            picture(embeds.pictures[key], displaySize: embeds.partSizes[key], name: path.name, systemImage: "doc.richtext")
         case .video(_, let location): name(location.lastPathComponent, systemImage: "film")
         case .audio(_, _, let recordingName): name(recordingName, systemImage: "waveform")
         case .webVideo(_, let video, let writtenTitle):

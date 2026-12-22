@@ -18,6 +18,7 @@ import GraphiteCore
 /// ⌥⌘N, and the window tab bar), the Guide's window, and Settings in a window of its own,
 /// opened with ⌘, from the app menu as on every Mac. Settings acts on the window in front, so
 /// a setting changed there reaches its vault at once; device-wide settings reach every window.
+/// While a sheet is open in Settings, it stays with the window it was opened for.
 public struct GraphiteMacScenes: Scene {
     private let processServices: ProcessServices
     private let launchMode: LaunchMode
@@ -90,6 +91,7 @@ final class FrontmostWindow {
     weak var workspace: WorkspaceModel? {
         didSet {
             isSettingsInFront = false
+            furtherShortcuts.start { [weak self] in self?.workspaceInMenuBar() }
             guard showsVaultManagerInNextWindow, let workspace else { return }
             showsVaultManagerInNextWindow = false
             workspace.isVaultManagerPresented = true
@@ -98,13 +100,34 @@ final class FrontmostWindow {
     /// Whether Settings came to the front after every other window: a problem then shows there, over the page that
     /// caused it, and otherwise in the window of notes. An alert of either leaves this as it is.
     var isSettingsInFront = false
+    /// Runs from the first window to come to the front, as only the scenes' own instance gets one.
+    @ObservationIgnored private let furtherShortcuts = FurtherMenuShortcutMonitor()
     /// Settings while no window is open: a workspace with no vault, over the same preferences.
     @ObservationIgnored let workspaceWithoutWindow: WorkspaceModel
     /// Manage Vaults was chosen in Settings with no window open: the window opened for it shows the vaults.
     @ObservationIgnored private(set) var showsVaultManagerInNextWindow = false
 
-    /// The workspace Settings shows: the front window's, or, with no window open, one of its own.
-    var settingsWorkspace: WorkspaceModel { workspace ?? workspaceWithoutWindow }
+    /// The workspace Settings stays with while a sheet is open in it. Kept when its window closes, so what is typed in
+    /// the sheet is still saved in the vault it was typed for.
+    private var workspaceOfSettingsSheet: WorkspaceModel?
+
+    /// Whether nothing is typed in the sheets of the page Settings shows (`SettingsPage.sheetsOnlyShow`).
+    @ObservationIgnored var settingsSheetsOnlyShow = false
+
+    /// The workspace Settings shows: the front window's, or, with no window open, one of its own. A sheet in Settings goes
+    /// with its page, so another window that comes to the front waits until the sheet is closed.
+    var settingsWorkspace: WorkspaceModel { workspaceOfSettingsSheet ?? workspace ?? workspaceWithoutWindow }
+
+    /// The workspace whose shortcuts the menu bar has: with a sheet left open in Settings, a window in front can be another.
+    func workspaceInMenuBar() -> WorkspaceModel? { isSettingsInFront ? settingsWorkspace : workspace }
+
+    /// A sheet or an alert begins or ends in the Settings window. Its workspace keeps its vault open meanwhile.
+    func settingsSheetChanged(isShown: Bool) {
+        let editedWorkspace = isShown ? settingsWorkspace : nil
+        workspaceOfSettingsSheet?.hasSettingsSheet = false
+        editedWorkspace?.hasSettingsSheet = !settingsSheetsOnlyShow
+        workspaceOfSettingsSheet = editedWorkspace
+    }
 
     /// Whether a problem of the workspace `window` shows in Settings rather than in the workspace's own window.
     func showsProblemsInSettings(of window: ObjectIdentifier) -> Bool {
@@ -132,6 +155,7 @@ private struct MacSettingsWindow: View {
     let frontmostWindow: FrontmostWindow
     @Environment(\.openWindow) private var openWindow
     @Environment(\.controlActiveState) private var controlActiveState
+    @State private var cover = WindowCover()
 
     var body: some View {
         SettingsView(workspace: frontmostWindow.settingsWorkspace) {
@@ -141,7 +165,12 @@ private struct MacSettingsWindow: View {
         .onChange(of: controlActiveState, initial: true) { _, state in
             if state == .key { frontmostWindow.isSettingsInFront = true }
         }
-        .onDisappear { frontmostWindow.isSettingsInFront = false }
+        .background { WindowCoverReader(cover: cover).accessibilityHidden(true) }
+        .onChange(of: cover.hasSheet) { _, hasSheet in frontmostWindow.settingsSheetChanged(isShown: hasSheet) }
+        .onDisappear {
+            frontmostWindow.isSettingsInFront = false
+            frontmostWindow.settingsSheetChanged(isShown: false)
+        }
     }
 }
 

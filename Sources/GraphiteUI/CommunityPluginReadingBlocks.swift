@@ -6,8 +6,8 @@
  *              and taps sent back.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.18
- * Date: 21/12/2026
+ * Version: 0.19
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -88,6 +88,8 @@ final class CommunityPluginShownCodeBlock {
     /// under the same identifier when its width changes, and the plugins' page then drops the earlier
     /// drawing, whose answer ("closed while it was drawn") can arrive after the newer one's.
     @ObservationIgnored private var drawingNumber = 0
+    /// The number the plugins' page gave the copy shown (`copyNumber`).
+    @ObservationIgnored private var shownCopyNumber = 0
     /// Ticks the note's task on a line of a section, counted from the section's first line.
     @ObservationIgnored var tickTask: ((Int) -> Void)?
 
@@ -115,6 +117,7 @@ final class CommunityPluginShownCodeBlock {
         // a separate release could arrive after this drawing and remove it.
         self.request = request
         drawingNumber += 1
+        shownCopyNumber = 0 // The plugins may have started again since, in a page that counts anew.
         let thisDrawing = drawingNumber
         host.shownCodeBlocks[blockIdentifier] = self
         showLastCopy(of: request, in: host)
@@ -138,7 +141,7 @@ final class CommunityPluginShownCodeBlock {
                 self.request = nil
                 host.shownCodeBlocks[blockIdentifier] = nil
             } else if answer["isDrawn"] as? Bool == true, let html = answer["html"] as? String {
-                receive(html: html)
+                receive(html: html, copyNumber: answer["copyNumber"] as? Int)
             } else {
                 appearance = .failed(answer["message"] as? String ?? "The plugin did not draw this block.")
             }
@@ -155,6 +158,7 @@ final class CommunityPluginShownCodeBlock {
         guard let host else { return }
         request = embeddedRequest ?? CommunityPluginReadingBlockRequest(kind: .view(identifier: viewIdentifier), source: "", note: .root,
             firstLine: nil, lineCount: 0)
+        shownCopyNumber = 0 // As in `draw`.
         host.shownCodeBlocks[blockIdentifier] = self
         showLastCopy(of: embeddedRequest, in: host)
         do {
@@ -162,8 +166,9 @@ final class CommunityPluginShownCodeBlock {
                                               "isEmbedded": embeddedRequest != nil, "width": Double(size.width), "height": Double(size.height)],
                                              timeout: Self.drawingTimeout)
             if let styles = answer["styles"] as? String { host.updatePluginStyleSheets(styles) }
-            if answer["isDrawn"] as? Bool == true, let html = answer["html"] as? String { receive(html: html) }
-            else { appearance = .failed(answer["message"] as? String ?? "The plugin did not show this view.") }
+            if answer["isDrawn"] as? Bool == true, let html = answer["html"] as? String {
+                receive(html: html, copyNumber: answer["copyNumber"] as? Int)
+            } else { appearance = .failed(answer["message"] as? String ?? "The plugin did not show this view.") }
         } catch {
             appearance = .failed(error.localizedDescription)
         }
@@ -177,7 +182,13 @@ final class CommunityPluginShownCodeBlock {
                                          timeout: .seconds(5)) }
     }
 
-    func receive(html: String) {
+    /// Shows a copy unless a newer one is shown: while the main thread is busy, the change that followed a drawing can be
+    /// taken before the drawing's own answer, which then put the older copy back for good.
+    func receive(html: String, copyNumber: Int?) {
+        if let copyNumber {
+            guard copyNumber > shownCopyNumber else { return }
+            shownCopyNumber = copyNumber
+        }
         appearance = .drawn(html: html)
         if let request { host?.keepCopy(CommunityPluginCodeBlockCopy(html: html, height: height), for: request) }
     }
@@ -187,6 +198,9 @@ final class CommunityPluginShownCodeBlock {
         height = newHeight
         if let request { host?.lastCodeBlockCopies[request]?.height = newHeight }
     }
+
+    /// Something in the copy is used by hand: the plugins act on the window it is in, before they hear of it.
+    func willBeUsed(in webView: WKWebView?) { host?.actOnWindow(holding: webView) }
 
     /// A tap on the copy, as the path of element positions from the block down to the
     /// element tapped, delivered to that element in the plugin's block.
@@ -238,7 +252,7 @@ final class CommunityPluginShownCodeBlock {
             if isTap { await host.saveFocusedNote() } // A tap may change the note's file, as a query's task does.
             guard let answer = try? await host.send(message, timeout: Self.tapTimeout) else { return }
             if let taskLine = answer["taskLine"] as? Int { tickTask?(taskLine) }
-            if let html = answer["html"] as? String { receive(html: html) }
+            if let html = answer["html"] as? String { receive(html: html, copyNumber: answer["copyNumber"] as? Int) }
             if let linkHovered, let hoverAnswer = CommunityPluginRuntimeMessage.decoded(CommunityPluginCopyHoverAnswer.self, from: answer),
                let link = hoverAnswer.linkHover { linkHovered(link) }
         }
@@ -808,6 +822,8 @@ final class CommunityPluginCodeBlockDisplayCoordinator: NSObject, WKScriptMessag
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any], let kind = body["kind"] as? String else { return }
+        // The pointer passing over a copy is no use of it.
+        if ["tap", "input", "key"].contains(kind) || (kind == "event" && body["type"] as? String != "hover") { block?.willBeUsed(in: webView) }
         switch kind {
         case "height":
             if let height = body["height"] as? Double { block?.heightDidChange(CGFloat(height)) }

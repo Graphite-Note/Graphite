@@ -49,17 +49,20 @@ struct QuickSwitcher: View {
                 let searchedQuery = query
                 let noteQuery = SwitcherQuery(searchedQuery).noteQuery
                 let index = workspace.index
+                // Both are looked up at once.
                 async let noteLookup = index?.quickSwitcherMatches(for: noteQuery)
-                // The phone lists the headings that hold the words too, so none needs a "#" typed. Both are looked up at once.
                 async let headingLookup = headings(matching: SwitcherQuery(searchedQuery))
                 let foundMatches = try? await noteLookup // A failed lookup lists nothing.
-                let foundHeadings = await headingLookup
                 // A lookup cancelled because the query changed found nothing; storing that
                 // would flash "No files match." for the old query.
                 guard !Task.isCancelled else { return }
                 matches = foundMatches ?? []
-                headingMatches = foundHeadings
                 matchedQuery = searchedQuery
+                // The phone lists the headings that hold the words too, so none needs a "#" typed. They follow the files:
+                // every heading of the vault is compared, which takes a while in a large one.
+                let foundHeadings = await headingLookup
+                guard !Task.isCancelled else { return }
+                headingMatches = foundHeadings
             }
     }
 

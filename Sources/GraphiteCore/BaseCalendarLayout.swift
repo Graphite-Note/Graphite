@@ -194,7 +194,10 @@ public enum BaseCalendarRescheduling {
 
     /// The days between the entry's day under the pointer and the day it was dropped on.
     public static func dayOffset(from grabbedDay: CalendarDay, to droppedDay: CalendarDay, calendar: Calendar) -> Int {
-        guard let grabbedDate = grabbedDay.startDate(in: calendar), let droppedDate = droppedDay.startDate(in: calendar) else { return 0 }
-        return calendar.dateComponents([.day], from: grabbedDate, to: droppedDate).day ?? 0
+        // Days are counted where every day has 24 hours: the day the clocks go forward at midnight has 23, which counted as none.
+        var evenCalendar = calendar
+        evenCalendar.timeZone = .gmt
+        guard let grabbedDate = grabbedDay.startDate(in: evenCalendar), let droppedDate = droppedDay.startDate(in: evenCalendar) else { return 0 }
+        return evenCalendar.dateComponents([.day], from: grabbedDate, to: droppedDate).day ?? 0
     }
 }

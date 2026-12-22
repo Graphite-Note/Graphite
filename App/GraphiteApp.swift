@@ -50,6 +50,7 @@ struct GraphiteApp: App {
             // (reported 2026-10-13). iPadOS sizes the window itself.
             .commands {
                 GraphiteCommands()
+                FurtherShortcutCommands()
                 ResponsivenessCommands()
             }
             // Read Aloud voices download in a background session that can finish while

@@ -12,6 +12,29 @@
 import Foundation
 import GraphiteCore
 
+/// Why an earlier version was not put back, or a link's text not put in place of a note's.
+enum FileRecoveryRestoreError: Error, LocalizedError, Equatable {
+    /// The note's text now is too large for a snapshot, or not text in UTF-8.
+    case currentVersionCannotBeKept(noteName: String)
+    /// The version was listed for the vault this window showed before.
+    case versionOfAnotherVault(noteName: String)
+    /// A link asks to replace the text of a closed note, of which no copy can be kept.
+    case linkReplacesTextThatCannotBeKept(noteName: String)
+
+    var errorDescription: String? {
+        switch self {
+        case .currentVersionCannotBeKept(let noteName):
+            "“\(noteName)” was not replaced: File Recovery can't keep its current version, which is over 2 MB or isn't text in UTF-8. "
+                + "Copy the earlier version's text instead."
+        case .versionOfAnotherVault(let noteName):
+            "“\(noteName)” was not restored: another vault was opened. Open the note's vault and restore it there."
+        case .linkReplacesTextThatCannotBeKept(let noteName):
+            "“\(noteName)” was not replaced by the link: File Recovery can't keep a copy of its text. "
+                + "Open the note and follow the link again; Undo then brings the text back."
+        }
+    }
+}
+
 /// Obsidian's File recovery for the open vault: copies of notes taken before their saved
 /// text is replaced, and before they are deleted, kept outside the vault.
 extension WorkspaceModel {
@@ -44,7 +67,7 @@ extension WorkspaceModel {
         let notes = paths.filter { path in DocumentKind(path: path) == .markdown }.sorted()
         for path in notes.prefix(Self.maximumNotesCopiedBeforeDeletion) {
             let text: String?
-            if let session = openMarkdownSession(at: path) { text = session.text }
+            if let session = openNoteTakingChanges(at: path) { text = session.text }
             else { text = (try? await store.read(path, maximumBytes: FileRecoveryStore.maximumSnapshotBytes)).flatMap { snapshot in String(data: snapshot.data, encoding: .utf8) } }
             guard let text else { continue }
             _ = try? await Task.detached(priority: .userInitiated) { try fileRecovery.takeSnapshot(of: text, for: path, minimumInterval: 0) }.value
@@ -78,24 +101,35 @@ extension WorkspaceModel {
         guard let store, let fileRecovery else { return }
         do {
             let text = try fileRecovery.text(of: snapshot)
-            if let session = openMarkdownSession(at: path) {
+            // Restore can still be chosen in a sheet that is closing because another vault opened.
+            guard try fileRecovery.snapshots(for: path).contains(snapshot) else {
+                throw FileRecoveryRestoreError.versionOfAnotherVault(noteName: path.name)
+            }
+            if let session = openNoteTakingChanges(at: path) {
                 _ = try? fileRecovery.takeSnapshot(of: session.text, for: path, minimumInterval: 0)
                 let length = (session.text as NSString).length
                 session.apply(MarkdownTextEdit(range: NSRange(location: 0, length: length), replacement: text, selectionAfter: NSRange(location: 0, length: 0)))
+                // Another window's editor may apply it later than this one opens the note.
+                if openMarkdownSession(at: path) !== session { try await session.save() }
                 await open(path)
                 return
             }
             if try await store.fileExists(path) {
                 let current = try await store.read(path, maximumBytes: MarkdownSession.maximumEditableBytes)
                 let currentVersion = NoteTextEncoding.decode(current.data)
-                if let currentVersion { _ = try? fileRecovery.takeSnapshot(of: currentVersion.text, for: path, minimumInterval: 0) }
-                _ = try await store.save(NoteTextEncoding.encode(text, hasByteOrderMark: currentVersion?.hasByteOrderMark ?? false), at: path,
+                // The person was told the current version is kept, and a closed note has no Undo: without the copy it stays.
+                guard let currentVersion, currentVersion.text.utf8.count <= FileRecoveryStore.maximumSnapshotBytes else {
+                    throw FileRecoveryRestoreError.currentVersionCannotBeKept(noteName: path.name)
+                }
+                try fileRecovery.takeSnapshot(of: currentVersion.text, for: path, minimumInterval: 0)
+                _ = try await store.save(NoteTextEncoding.encode(text, hasByteOrderMark: currentVersion.hasByteOrderMark), at: path,
                                          expecting: .revision(current.revision))
             } else {
                 try await store.createDirectory(path.parent)
                 _ = try await store.save(Data(text.utf8), at: path, expecting: .absent)
                 await showInListings(path)
             }
+            guard store === self.store else { return } // Another vault opened meanwhile, with its own note of that name.
             refreshIndex(for: [path])
             await open(path)
         } catch { errorMessage.report(error) }

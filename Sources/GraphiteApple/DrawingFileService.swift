@@ -215,7 +215,7 @@ public actor DrawingFileService {
                                       backgroundImage: DrawingBackgroundImage?, pictures: [DrawingBackgroundImage]) -> VectorDrawing {
         let visibleBackground = backgroundImage == nil ? background : .white
         let inkDrawing = PencilVectorConverter.vectorDrawing(from: drawing, size: size, background: visibleBackground)
-        let paperShapes = DrawingPaperRenderer.shape(for: paper, in: CGRect(origin: .zero, size: size)).map { paperShape in [paperShape] } ?? []
+        let paperShapes = DrawingPaperRenderer.shapes(for: paper, in: CGRect(origin: .zero, size: size))
         return VectorDrawing(size: size, background: visibleBackground, shapesUnderPictures: paperShapes,
                              pictures: [backgroundImage].compactMap { picture in picture } + pictures, shapes: inkDrawing.shapes)
     }

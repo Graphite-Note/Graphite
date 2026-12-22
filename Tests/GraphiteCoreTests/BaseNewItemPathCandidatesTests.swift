@@ -33,6 +33,20 @@ final class BaseNewItemPathCandidatesTests: XCTestCase {
     func testABaseAtTheVaultRootTriesTheWrittenPathThenItsTails() throws {
         let candidates = BaseNewItemPathCandidates.candidates(written: "Life/Plans/places", baseFile: try VaultPath("Plans.base"))
         XCTAssertEqual(candidates, try paths(["Life/Plans/places", "Plans/places", "places"]))
+        let writtenHere = BaseNewItemPathCandidates.candidates(written: "Life/Plans/places", baseFile: try VaultPath("Life/Plans.base"),
+                                                               isWrittenFromThisRoot: true)
+        XCTAssertEqual(writtenHere, try paths(["Life/Plans/places", "Life/Life/Plans/places"]))
+    }
+
+    /// The vault `Life/Plans` has a folder `Plans` too: the path may be written from the vault around it.
+    func testAVaultHoldingAFolderOfItsOwnNameStillTriesTheEndOfThePath() throws {
+        let baseFile = try VaultPath("Plans.base")
+        XCTAssertEqual(BaseNewItemPathCandidates.candidates(written: "Plans/places", baseFile: baseFile, isWrittenFromThisRoot: true,
+                                                            foldersAboveRoot: ["/", "Life", "Plans"]), try paths(["Plans/places", "places"]))
+        XCTAssertEqual(BaseNewItemPathCandidates.candidates(written: "Life/Plans/places", baseFile: baseFile, isWrittenFromThisRoot: true,
+                                                            foldersAboveRoot: ["/", "Life", "Plans"]), try paths(["Life/Plans/places", "places"]))
+        XCTAssertEqual(BaseNewItemPathCandidates.candidates(written: "Plans/places", baseFile: baseFile, isWrittenFromThisRoot: true,
+                                                            foldersAboveRoot: ["/", "Life", "Vault"]), try paths(["Plans/places"]))
     }
 
     func testSlashesAreNormalizedAndAPathIsListedOnce() throws {

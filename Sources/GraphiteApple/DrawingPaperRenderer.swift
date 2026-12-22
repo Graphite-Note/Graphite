@@ -6,6 +6,10 @@ import GraphiteCore
 /// outlines for the vector formats, from the same positions (`DrawingPaperGeometry`).
 public enum DrawingPaperRenderer {
     private static let dotSideCount = 8
+    /// The most dots in one outline, about 2 MB of it in an SVG file. An outline is one attribute there, and libxml2, with
+    /// which the preview reads the file, refuses one of 10,000,000 bytes: the narrow dots of a drawing 40,000 points tall
+    /// reached it, and the saved drawing had no picture.
+    static let maximumDotsPerShape = 20_000
 
     /// The color of the paper's lines, or of its dots, in whole color bytes, so every format
     /// writes exactly the same color. The standard gray is light enough to stay behind
@@ -63,18 +67,19 @@ public enum DrawingPaperRenderer {
         }
     }
 
-    /// The paper's pattern over `region` as one shape, drawn under the ink of a vector drawing.
-    public static func shape(for paper: DrawingPaper, in region: CGRect) -> VectorShape? {
+    /// The paper's pattern over `region`, drawn under the ink of a vector drawing: one shape, or several for the dots of a
+    /// very tall drawing. None for plain paper.
+    public static func shapes(for paper: DrawingPaper, in region: CGRect) -> [VectorShape] {
         let positions = DrawingPaperGeometry.linePositions(of: paper.pattern, spacing: paper.spacing, in: region)
         switch paper.pattern {
         case .plain:
-            return nil
+            return []
         case .squared, .ruled:
             let subpaths = lineRectangles(positions, in: region).map { rectangle in
                 [CGPoint(x: rectangle.minX, y: rectangle.minY), CGPoint(x: rectangle.maxX, y: rectangle.minY),
                  CGPoint(x: rectangle.maxX, y: rectangle.maxY), CGPoint(x: rectangle.minX, y: rectangle.maxY)]
             }
-            return subpaths.isEmpty ? nil : VectorShape(subpaths: subpaths, color: color(of: paper, forDots: false))
+            return subpaths.isEmpty ? [] : [VectorShape(subpaths: subpaths, color: color(of: paper, forDots: false))]
         case .dotted:
             let radius = DrawingPaperGeometry.dotDiameter / 2
             var subpaths: [[CGPoint]] = []
@@ -86,7 +91,10 @@ public enum DrawingPaperRenderer {
                     })
                 }
             }
-            return subpaths.isEmpty ? nil : VectorShape(subpaths: subpaths, color: color(of: paper, forDots: true))
+            let dotColor = color(of: paper, forDots: true)
+            return stride(from: 0, to: subpaths.count, by: maximumDotsPerShape).map { firstDot in
+                VectorShape(subpaths: Array(subpaths[firstDot..<min(firstDot + maximumDotsPerShape, subpaths.count)]), color: dotColor)
+            }
         }
     }
 

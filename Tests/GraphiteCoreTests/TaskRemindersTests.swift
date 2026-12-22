@@ -91,6 +91,17 @@ final class TaskRemindersTests: XCTestCase {
         XCTAssertEqual(unlinkedEdit.replacement, "- [x] Water plants ✅ 2026-11-12")
     }
 
+    func testATaskInProgressIsNotDone() throws {
+        let text = "- [/] Pay rent ^reminder-k3j9x2ab"
+        let range = NSRange(location: 0, length: (text as NSString).length)
+
+        XCTAssertEqual(MarkdownTaskLine(line: text)?.isDone, false, "Its reminder stays open.")
+        XCTAssertEqual(MarkdownTaskLine(line: "- [-] Pay rent")?.isDone, true, "A cancelled task leaves nothing to be reminded of.")
+        XCTAssertNil(TaskReminderEditing.completionEdit(lineRange: range, in: text, isDone: false, on: november12), "An open reminder leaves it in progress.")
+        XCTAssertEqual(TaskReminderEditing.completionEdit(lineRange: range, in: text, isDone: true, on: november12)?.replacement,
+                       "- [x] Pay rent ✅ 2026-11-12 ^reminder-k3j9x2ab")
+    }
+
     func testNewBlockIdentifiersAreReminderAndEightLettersOrDigits() {
         var generator = SystemRandomNumberGenerator()
         let identifiers = (0..<50).map { _ in TaskReminderEditing.newBlockIdentifier(using: &generator) }

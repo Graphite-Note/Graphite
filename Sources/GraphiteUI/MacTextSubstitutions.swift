@@ -46,8 +46,12 @@ struct MacTextSubstitutions: OptionSet {
 
     init(rawValue: Int) { self.rawValue = rawValue }
 
+    /// Gives a text view these choices, which is no new choice for it to report.
     @MainActor
     func apply(to textView: NSTextView) {
+        let noteTextView = textView as? MarkdownMacTextView, report = noteTextView?.substitutionsWereChosen
+        noteTextView?.substitutionsWereChosen = nil
+        defer { noteTextView?.substitutionsWereChosen = report }
         textView.isAutomaticSpellingCorrectionEnabled = contains(.spellingCorrection)
         textView.isAutomaticTextReplacementEnabled = contains(.textReplacement)
         textView.isAutomaticQuoteSubstitutionEnabled = contains(.smartQuotes)
@@ -59,21 +63,20 @@ struct MacTextSubstitutions: OptionSet {
     }
 }
 
-/// The menu actions that turn them on and off: AppKit changes this text view, and the choice is reported so that the
-/// other notes and the next launch follow it.
+/// AppKit's own switches for them. The menus and the Substitutions panel both set these, and the panel sends no menu
+/// action, so each choice is reported from here: the other notes and the next launch follow it.
 extension MarkdownMacTextView {
-    override func toggleAutomaticSpellingCorrection(_ sender: Any?) { reportingSubstitutions { super.toggleAutomaticSpellingCorrection(sender) } }
-    override func toggleAutomaticTextReplacement(_ sender: Any?) { reportingSubstitutions { super.toggleAutomaticTextReplacement(sender) } }
-    override func toggleAutomaticQuoteSubstitution(_ sender: Any?) { reportingSubstitutions { super.toggleAutomaticQuoteSubstitution(sender) } }
-    override func toggleAutomaticDashSubstitution(_ sender: Any?) { reportingSubstitutions { super.toggleAutomaticDashSubstitution(sender) } }
-    override func toggleSmartInsertDelete(_ sender: Any?) { reportingSubstitutions { super.toggleSmartInsertDelete(sender) } }
-    override func toggleAutomaticTextCompletion(_ sender: Any?) { reportingSubstitutions { super.toggleAutomaticTextCompletion(sender) } }
-    override func toggleAutomaticDataDetection(_ sender: Any?) { reportingSubstitutions { super.toggleAutomaticDataDetection(sender) } }
-    override func toggleAutomaticLinkDetection(_ sender: Any?) { reportingSubstitutions { super.toggleAutomaticLinkDetection(sender) } }
+    override var isAutomaticSpellingCorrectionEnabled: Bool { didSet { reportSubstitutions(changed: isAutomaticSpellingCorrectionEnabled != oldValue) } }
+    override var isAutomaticTextReplacementEnabled: Bool { didSet { reportSubstitutions(changed: isAutomaticTextReplacementEnabled != oldValue) } }
+    override var isAutomaticQuoteSubstitutionEnabled: Bool { didSet { reportSubstitutions(changed: isAutomaticQuoteSubstitutionEnabled != oldValue) } }
+    override var isAutomaticDashSubstitutionEnabled: Bool { didSet { reportSubstitutions(changed: isAutomaticDashSubstitutionEnabled != oldValue) } }
+    override var smartInsertDeleteEnabled: Bool { didSet { reportSubstitutions(changed: smartInsertDeleteEnabled != oldValue) } }
+    override var isAutomaticTextCompletionEnabled: Bool { didSet { reportSubstitutions(changed: isAutomaticTextCompletionEnabled != oldValue) } }
+    override var isAutomaticDataDetectionEnabled: Bool { didSet { reportSubstitutions(changed: isAutomaticDataDetectionEnabled != oldValue) } }
+    override var isAutomaticLinkDetectionEnabled: Bool { didSet { reportSubstitutions(changed: isAutomaticLinkDetectionEnabled != oldValue) } }
 
-    private func reportingSubstitutions(_ toggle: () -> Void) {
-        toggle()
-        substitutionsWereChosen?(MacTextSubstitutions(of: self))
+    private func reportSubstitutions(changed: Bool) {
+        if changed { substitutionsWereChosen?(MacTextSubstitutions(of: self)) }
     }
 }
 #endif

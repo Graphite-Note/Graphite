@@ -186,6 +186,46 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         XCTAssertNotNil(workspace.drawingEditorRequest)
     }
 
+    #if os(macOS)
+    /// HUNT-879: Another vault opened in the window that Settings edits closed the sheet open there, with what was typed in it.
+    func testVaultSwitchIsRefusedWhileASheetIsOpenInSettings() async throws {
+        let firstVault = try makeVault(files: ["Note.md": "original"])
+        let secondVault = try makeVault()
+        let workspace = try await openedWorkspace(firstVault)
+        let firstVaultIdentifier = try XCTUnwrap(workspace.currentVaultIdentifier)
+        let frontmostWindow = FrontmostWindow(processServices: device.makeServices())
+        frontmostWindow.workspace = workspace
+        frontmostWindow.settingsSheetChanged(isShown: true)
+
+        do {
+            try await workspace.openFolderAsVault(secondVault)
+            XCTFail("The sheet belongs to the open vault, so the vault switch is refused.")
+        } catch {
+            XCTAssertEqual(error as? VaultSwitchRefusal, .settingsSheetIsOpen)
+        }
+        XCTAssertEqual(workspace.currentVaultIdentifier, firstVaultIdentifier)
+
+        // HUNT-920: Settings, in front, held the reason back behind its sheet.
+        var broughtToFrontCount = 0
+        workspace.openWindow.bringToFront = { broughtToFrontCount += 1 }
+        workspace.showVaultSwitchProblem("Not now.", after: VaultSwitchRefusal.settingsSheetIsOpen)
+        XCTAssertEqual(broughtToFrontCount, 1)
+        XCTAssertEqual(workspace.errorMessage, "Not now.")
+        workspace.showVaultSwitchProblem("Not found.", after: VaultSwitchRefusal.drawingIsOpen)
+        XCTAssertEqual(broughtToFrontCount, 1, "Only a sheet over Settings hides the reason.")
+        workspace.errorMessage = nil
+
+        frontmostWindow.settingsSheetChanged(isShown: false)
+        try await workspace.openFolderAsVault(secondVault)
+        XCTAssertEqual(workspace.folderAccess?.root.lastPathComponent, secondVault.lastPathComponent, "Once it is closed the vault opens.")
+
+        frontmostWindow.settingsSheetsOnlyShow = SettingsPage.general.sheetsOnlyShow
+        frontmostWindow.settingsSheetChanged(isShown: true)
+        try await workspace.openFolderAsVault(firstVault)
+        XCTAssertEqual(workspace.currentVaultIdentifier, firstVaultIdentifier, "The Guide and the tour, over General, open vaults themselves.")
+    }
+    #endif
+
     /// HUNT-672: The same for a drawing begun while a slow vault, as one in iCloud, is still opening.
     func testVaultSwitchIsRefusedForADrawingBegunWhileTheVaultOpens() async throws {
         let firstVault = try makeVault(files: ["Note.md": "original"])
@@ -275,6 +315,28 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         XCTAssertTrue(workspace.markdownSession === session)
         XCTAssertEqual(session.text, "original plus words typed while the plugins unload")
         XCTAssertEqual(fileText("Note.md", in: firstVault), "original")
+    }
+
+    /// HUNT-814: A size chosen while the vault's appearance file was read again (as after each save) went back to the
+    /// file's, and was not written.
+    func testATextSizeChosenWhileTheAppearanceFileIsReadStays() async throws {
+        let vault = try makeVault(files: [".obsidian/appearance.json": #"{"baseFontSize": 16}"#])
+        let workspace = try await openedWorkspace(vault)
+        XCTAssertEqual(workspace.noteBaseFontSize, 16)
+        try Data(##"{"baseFontSize": 16, "accentColor": "#ff0000"}"##.utf8)
+            .write(to: vault.appendingPathComponent(".obsidian/appearance.json"))
+
+        // Runs up to its wait for the file at once, so the size is chosen while the file is read.
+        let reading = Task.immediate { @MainActor in await workspace.reloadVaultAppearance() }
+        workspace.setNoteBaseFontSize(20)
+        await reading.value
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(workspace.noteBaseFontSize, 20)
+        XCTAssertEqual(workspace.vaultAppearance.accentHex?.lowercased(), "#ff0000")
+        let written = try XCTUnwrap(fileText(".obsidian/appearance.json", in: vault))
+        XCTAssertTrue(written.contains("20"), written)
+        XCTAssertTrue(written.contains("#ff0000"), "The other app's change stays: \(written)")
     }
 
     /// BUG-ARCH-V01: The listening queue names files of the vault it was filled in; the next vault starts
@@ -559,6 +621,25 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         let changes: Set<URL> = [vault, vault.appendingPathComponent("Note.md"), vault.appendingPathComponent("Drawing.png"), vault.appendingPathComponent(".obsidian/workspace.json")]
         XCTAssertEqual(ExternalChangeRefresh(changedLocations: changes, root: vault, maximumFileCount: 200),
                        .items(files: [try VaultPath("Drawing.png"), try VaultPath("Note.md")], folders: []))
+    }
+
+    /// A vault opened from its bookmark has the path `/private/…`, which the system drops from the path of an item that is
+    /// there and keeps for one that is gone. A deletion then scanned the whole vault, and a file moved by another app was
+    /// not followed (HUNT-872).
+    func testTheOldPlaceOfAFileThatIsGoneIsStillInTheVault() async throws {
+        let folder = try TemporaryVault.make(prefix: "GoneFiles", files: ["Kept.md": ""], for: self).root
+        var isStale = false
+        let vault = try URL(resolvingBookmarkData: folder.bookmarkData(), bookmarkDataIsStale: &isStale)
+        let gone = try VaultPath("Course/Gone.md"), goneLocation = vault.appendingPathComponent(gone.rawValue)
+        XCTAssertEqual(WorkspaceModel.vaultPath(for: goneLocation, root: vault), gone)
+        XCTAssertEqual(WorkspaceModel.vaultPath(for: goneLocation, root: folder), gone)
+        XCTAssertEqual(ExternalChangeRefresh(changedLocations: [goneLocation], root: vault, maximumFileCount: 200), .items(files: [gone], folders: []))
+
+        let link = folder.appendingPathExtension("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder)
+        defer { try? FileManager.default.removeItem(at: link) } // Left behind in the temporary folder at worst.
+        XCTAssertEqual(WorkspaceModel.vaultPath(for: link.appendingPathComponent(gone.rawValue), root: link), gone)
+        XCTAssertNil(WorkspaceModel.vaultPath(for: folder.deletingLastPathComponent().appendingPathComponent("Gone.md"), root: vault))
     }
 
     func testChangesThatCannotBeNamedFileByFileScanTheWholeVault() throws {

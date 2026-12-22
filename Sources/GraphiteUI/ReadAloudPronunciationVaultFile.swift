@@ -16,10 +16,12 @@ final class ReadAloudPronunciationVaultFile {
 
     /// What the file held when it was last read.
     private(set) var reading: ReadAloudPronunciations.VaultFileReading = .noFile
+    @ObservationIgnored private let vaultRoot: URL?
     @ObservationIgnored private let location: URL?
     @ObservationIgnored private let writer = AtomicFileWriter()
 
     init(vaultRoot: URL?) {
+        self.vaultRoot = vaultRoot
         location = vaultRoot?.appendingPathComponent(ReadAloudPronunciations.vaultFilePath)
     }
 
@@ -37,10 +39,13 @@ final class ReadAloudPronunciationVaultFile {
 
     /// Makes `edit` to the terms the file holds now and writes the file whole.
     /// - Throws: `SaveRefusal.fileCannotBeRewritten` when the file holds something a rewrite
-    ///   would lose, `GraphiteError.conflict` when it changed while it was being saved, or the
+    ///   would lose, `GraphiteError.conflict` when it changed while it was being saved,
+    ///   `VaultFolderProblem.isGone` when the vault's folder is no longer there, or the
     ///   write's own error. The file is then left as it was.
     func save(_ edit: ReadAloudPronunciations.VaultFileEdit) throws {
-        guard let location else { return }
+        guard let vaultRoot, let location else { return }
+        // Making the file's folder would make the vault's too, empty at its old place (`VaultStore.createDirectory`).
+        guard FileManager.default.fileExists(atPath: vaultRoot.path) else { throw VaultFolderProblem.isGone }
         let (currentReading, expectation) = readingForRewrite(at: location)
         reading = currentReading
         guard let expectation, let updatedEntries = ReadAloudPronunciations.vaultEntries(applying: edit, to: currentReading) else {

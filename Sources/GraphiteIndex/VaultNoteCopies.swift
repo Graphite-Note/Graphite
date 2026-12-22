@@ -48,13 +48,14 @@ extension VaultIndex {
     private static let markdownCondition = "path LIKE '%.md'"
 
     /// Every Markdown note with a revision that changes whenever the index reads the note's
-    /// file again: its size, its modification date, and whether its contents were read yet.
+    /// file again: its size, its modification date, and what was read of its contents
+    /// (`IndexedContentState`): a note that arrives from the cloud keeps the first two.
     public func noteRevisions() throws -> [String: String] {
         try readThroughTheWriter { database in
             var revisions: [String: String] = [:]
             let rows = try Row.fetchCursor(database, sql: "SELECT path, size, modified, contentIndexed FROM files WHERE \(Self.markdownCondition)")
             while let row = try rows.next() {
-                revisions[row["path"]] = Self.revision(size: row["size"], modified: row["modified"], contentIndexed: row["contentIndexed"])
+                revisions[row["path"]] = Self.revision(size: row["size"], modified: row["modified"], contentState: row["contentIndexed"])
             }
             return revisions
         }
@@ -72,7 +73,7 @@ extension VaultIndex {
                 let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ",")
                 for row in try Row.fetchAll(database, sql: "SELECT path, size, modified, contentIndexed FROM files WHERE path IN (\(placeholders))",
                                             arguments: StatementArguments(chunk)) {
-                    revisions[row["path"]] = Self.revision(size: row["size"], modified: row["modified"], contentIndexed: row["contentIndexed"])
+                    revisions[row["path"]] = Self.revision(size: row["size"], modified: row["modified"], contentState: row["contentIndexed"])
                 }
                 for row in try Row.fetchAll(database, sql: "SELECT path, alias FROM aliases WHERE path IN (\(placeholders)) ORDER BY rowid",
                                             arguments: StatementArguments(chunk)) {
@@ -117,7 +118,7 @@ extension VaultIndex {
             func destination(of target: String, from source: VaultPath, isWiki: Bool) -> VaultPath? {
                 let cacheKey = (isWiki ? "w" : "m") + source.parent.rawValue + "\u{0}" + target
                 if let cached = destinationsByKey[cacheKey] { return cached }
-                let destination = resolver.resolve(target, from: source, isWiki: isWiki).first
+                let destination = resolver.resolve(Self.resolvableTarget(ofStored: target, isWiki: isWiki), from: source, isWiki: isWiki).first
                     .flatMap { path in try? VaultPath(path) } // A stored path that is not valid is no destination.
                 destinationsByKey[cacheKey] = destination
                 return destination
@@ -146,12 +147,13 @@ extension VaultIndex {
                     add(source: row["source"], target: row["target"], isWiki: row["isWiki"], isEmbed: row["isEmbed"], isInProperties: false)
                 }
             }
-            // Property links are read as Wikilinks, as the graph reads them.
+            // Property links are read as the graph reads them.
             for chunk in chunks {
-                let propertyLinks = try Row.fetchCursor(database, sql: "SELECT path, target FROM property_links WHERE path \(chunk.condition) ORDER BY rowid",
-                                                        arguments: chunk.arguments)
+                let propertyLinks = try Row.fetchCursor(database, sql: """
+                    SELECT path, target, \(Self.isPropertyLinkWiki) AS isWiki FROM property_links WHERE path \(chunk.condition) ORDER BY rowid
+                    """, arguments: chunk.arguments)
                 while let row = try propertyLinks.next() {
-                    add(source: row["path"], target: row["target"], isWiki: true, isEmbed: false, isInProperties: true)
+                    add(source: row["path"], target: row["target"], isWiki: row["isWiki"], isEmbed: false, isInProperties: true)
                 }
             }
             return linksByNote
@@ -161,7 +163,7 @@ extension VaultIndex {
     /// Paths per `IN (…)` statement when reading copied notes' revisions and aliases.
     private static let copiedNoteChunkSize = 500
 
-    private static func revision(size: Int, modified: Double, contentIndexed: Bool) -> String {
-        "\(size):\(modified):\(contentIndexed ? 1 : 0)"
+    private static func revision(size: Int, modified: Double, contentState: Int) -> String {
+        "\(size):\(modified):\(contentState)"
     }
 }

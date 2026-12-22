@@ -140,11 +140,21 @@ public struct BaseLink: Hashable, Sendable {
     public var display: String?
     /// The note that contains the link. Relative targets resolve from here.
     public var source: VaultPath?
+    /// False for a Markdown link to a file with `#` or `%` in its name (`Photo%20%233.png`): its target stays percent-encoded,
+    /// as decoded it would read as a heading. Every other target is resolved as a Wikilink's, which finds a decoded path too.
+    public var isWiki: Bool
 
-    public init(target: String, display: String? = nil, source: VaultPath? = nil) {
+    public init(target: String, display: String? = nil, source: VaultPath? = nil, isWiki: Bool = true) {
         self.target = target
         self.display = display
         self.source = source
+        self.isWiki = isWiki
+    }
+
+    /// The link to what `recordLink`, written in `source`, reaches; a record keeps a Markdown link's path decoded.
+    init(_ recordLink: BaseRecordLink, source: VaultPath) {
+        let isWiki = recordLink.isWiki || !recordLink.target.contains("#")
+        self.init(target: isWiki ? recordLink.target : WikiLinkResolver.markdownTarget(forDecodedPath: recordLink.target), source: source, isWiki: isWiki)
     }
 
     public var isExternal: Bool {
@@ -152,7 +162,11 @@ public struct BaseLink: Hashable, Sendable {
     }
 
     /// The target without a heading or block part.
-    public var pathPart: String { isExternal ? target : WikiLinkResolver.pathPart(target) }
+    public var pathPart: String {
+        if isExternal { return target }
+        let writtenPath = WikiLinkResolver.pathPart(target)
+        return isWiki ? writtenPath : (writtenPath.removingPercentEncoding ?? writtenPath)
+    }
 
     public var displayText: String {
         if let display, !display.isEmpty { return display }
@@ -189,7 +203,11 @@ public struct BaseLink: Hashable, Sendable {
             var link = BaseLink(target: target, display: display.isEmpty ? nil : display, source: source)
             // A note path is written percent-encoded (`My%20Note.md`). A URL keeps its
             // escapes: decoding `%2F`, `%26` or `%23` would change the address it names.
-            if !link.isExternal, let decodedTarget = target.removingPercentEncoding { link.target = decodedTarget }
+            if !link.isExternal, let decodedTarget = target.removingPercentEncoding {
+                let decodedPath = WikiLinkResolver.pathPart(target).removingPercentEncoding ?? "" // The whole target decodes, so its part does.
+                link.isWiki = !decodedPath.contains { character in character == "#" || character == "%" }
+                if link.isWiki { link.target = decodedTarget }
+            }
             return link
         }
         return nil

@@ -29,12 +29,17 @@ final class BaseRelationTests: XCTestCase {
         XCTAssertEqual(BaseRelation.shape(declaredType: nil, value: nil), .list)
     }
 
-    func testChosenNotesAreWrittenAsOneLinkOrAListAndNoneClearsTheProperty() {
+    func testChosenNotesAreWrittenAsOneLinkOrAListAndNoneClearsTheProperty() throws {
         XCTAssertEqual(BaseRelation.propertyValue(chosen: ["[[VLSI 3]]"], shape: .single), .text("[[VLSI 3]]"))
         XCTAssertEqual(BaseRelation.propertyValue(chosen: ["[[VLSI 3]]", "[[Lab]]"], shape: .single), .list(["[[VLSI 3]]", "[[Lab]]"]))
         XCTAssertEqual(BaseRelation.propertyValue(chosen: ["[[VLSI 3]]"], shape: .list), .list(["[[VLSI 3]]"]))
         XCTAssertEqual(BaseRelation.propertyValue(chosen: [" "], shape: .list), .empty)
-        XCTAssertEqual(BaseRelation.writtenItem(target: "Courses/VLSI 3"), "[[Courses/VLSI 3]]")
+        XCTAssertEqual(BaseRelation.writtenItem(target: "Courses/VLSI 3", of: try VaultPath("Courses/VLSI 3.md")), "[[Courses/VLSI 3]]")
+        // HUNT-877: `[[C#/Topic]]` names a note `C`.
+        let written = BaseRelation.writtenItem(target: "C#/Topic", of: try VaultPath("C#/Topic.md"))
+        XCTAssertEqual(written, "[Topic](C%23/Topic.md)")
+        XCTAssertEqual(BaseLink.parse(written)?.pathPart, "C#/Topic.md")
+        XCTAssertEqual(LinkRewriter.propertyLink(to: try VaultPath("Fig [1].png"), target: "Fig [1].png"), "[Fig (1).png](Fig%20%5B1%5D.png)")
     }
 
     func testTheLinksOfAValueLeaveOutAddressesAndOtherValues() {

@@ -24,6 +24,9 @@ final class CommunityPluginPageDialogHostedTests: XCTestCase {
     private let sheet = UIViewController()
 
     override func setUp() async throws {
+        // An alert's buttons are accessibility elements only while an assistive technology asks for them, so these tests
+        // passed only after another one had asked.
+        try SettingsHostedTestCase.setAccessibilityRuntimeEnabled(true)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { scene in scene as? UIWindowScene }.first)
         window = UIWindow(windowScene: scene)
         let screen = UIViewController()
@@ -41,6 +44,7 @@ final class CommunityPluginPageDialogHostedTests: XCTestCase {
         window.rootViewController = nil
         window = nil
         webView = nil
+        try SettingsHostedTestCase.setAccessibilityRuntimeEnabled(false)
     }
 
     func testAPluginsQuestionIsAskedOverTheSheetInUseAndAnswered() async throws {
@@ -94,7 +98,8 @@ final class CommunityPluginPageDialogHostedTests: XCTestCase {
     /// A finger's tap on the alert's button: from inside the app its buttons answer no `accessibilityActivate()`.
     private func press(_ title: String, in alert: UIAlertController) async throws {
         XCTAssertNil(SynthesizedTouches.unavailableReason)
-        let button = try XCTUnwrap(accessibilityElement(labelled: title, in: alert.view), "The alert has a button \(title).")
+        try await waitUntil("the alert has a button \(title)") { self.accessibilityElement(labelled: title, in: alert.view) != nil }
+        let button = try XCTUnwrap(accessibilityElement(labelled: title, in: alert.view))
         let alertWindow = try XCTUnwrap(alert.view.window)
         let frame = alertWindow.convert(button.accessibilityFrame, from: alertWindow.screen.coordinateSpace)
         let middle = CGPoint(x: frame.midX, y: frame.midY)

@@ -50,7 +50,8 @@ public enum TextColorMarkup {
     }
 
     public static func sections(in text: NSString, paletteHexByName: [String: String] = [:]) -> [TextColorSection] {
-        guard text.length > 0 else { return [] }
+        // Most notes have no colour at all, and are not read for code and formulas.
+        guard text.range(of: "~={", options: .literal).location != NSNotFound else { return [] }
         let textAsString = text as String
         let blockRanges = codeAndMathBlockRanges(in: text)
         // Each marker costs a binary search rather than a scan of every protected range.
@@ -338,7 +339,7 @@ public enum TextColorMarkup {
     /// a quote ends with the quote.
     private static func codeAndMathBlockRanges(in text: NSString) -> [NSRange] {
         var ranges: [NSRange] = []
-        var fencedBlock: (start: Int, delimiter: String, quoteDepth: Int)?
+        var fencedBlock: (start: Int, delimiter: String, quoteDepth: Int, containerColumn: Int)?
         var indentedBlock: (start: Int, end: Int, quoteDepth: Int)?
         // Indented code cannot interrupt a paragraph, and inside a list item indented lines
         // are the item's text; these track both, loosely enough for a line scan.
@@ -354,10 +355,9 @@ public enum TextColorMarkup {
             if let block = fencedBlock {
                 let (quoteDepth, content) = MarkdownQuoteSyntax.markersRemoved(from: line, maximumDepth: block.quoteDepth)
                 if quoteDepth == block.quoteDepth {
-                    let trimmedLine = content.trimmingCharacters(in: .whitespacesAndNewlines)
                     let closes = block.delimiter == "$$"
                         ? DisplayMathLines.closesOpenBlock(content)
-                        : MarkdownFenceSyntax.closes(block.delimiter, trimmedLine)
+                        : MarkdownFenceSyntax.closes(block.delimiter, untrimmedLine: content, containerColumn: block.containerColumn)
                     if closes {
                         ranges.append(NSRange(location: block.start, length: NSMaxRange(lineRange) - block.start))
                         fencedBlock = nil
@@ -413,14 +413,14 @@ public enum TextColorMarkup {
                let (fence, _) = MarkdownFenceSyntax.opening(trimmedLine) {
                 // Indented further past its list item's text (or the margin), a fence line
                 // continues the paragraph.
-                fencedBlock = (lineRange.location, fence, quoteDepth)
+                fencedBlock = (lineRange.location, fence, quoteDepth, listContentIndentation ?? 0)
             } else if indentation <= (listContentIndentation ?? 0) + MarkdownFenceSyntax.maximumIndentation,
                       let (fence, _) = MarkdownFenceSyntax.openingAfterListMarker(content), let listItemMarker {
-                fencedBlock = (lineRange.location, fence, quoteDepth)
+                fencedBlock = (lineRange.location, fence, quoteDepth, NSMaxRange(listItemMarker) + 1)
                 listContentIndentation = listContentIndentation ?? NSMaxRange(listItemMarker) + 1
             } else if trimmedLine.hasPrefix("$$") && !trimmedLine.dropFirst(2).contains("$$") {
                 // A line such as "$$E=mc^2$$ is famous" holds its whole formula.
-                fencedBlock = (lineRange.location, "$$", quoteDepth)
+                fencedBlock = (lineRange.location, "$$", quoteDepth, 0)
             } else if let listItemMarker, listContentIndentation == nil {
                 // The item's text starts one column after its marker.
                 listContentIndentation = NSMaxRange(listItemMarker) + 1

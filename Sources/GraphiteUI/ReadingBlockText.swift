@@ -186,6 +186,16 @@ struct RenderedBlockPlace: Equatable {
         return offsets
     }
 
+    /// The offset in `markdown` at which each line of `drawnMarkdown`, the same lines without their indentation, starts.
+    static func lineOffsets(of markdown: String, drawnAs drawnMarkdown: String) -> [Int] {
+        let offsets = lineOffsets(of: markdown)
+        let drawnOffsets = lineOffsets(of: drawnMarkdown)
+        guard drawnMarkdown.utf16.count != markdown.utf16.count, drawnOffsets.count == offsets.count else { return offsets }
+        let lineEnds = offsets.dropFirst() + [markdown.utf16.count + 1]
+        let drawnLineEnds = drawnOffsets.dropFirst() + [drawnMarkdown.utf16.count + 1]
+        return zip(lineEnds, zip(drawnOffsets, drawnLineEnds)).map { lineEnd, drawnLine in lineEnd - (drawnLine.1 - drawnLine.0) }
+    }
+
     /// Where the task on a line of the run is, as the reading view finds it, counted from the
     /// start of the block's lines as the note has them, with the checksum of its line there. The
     /// block moves with edits above it while its view stays, so the note's offset is worked out

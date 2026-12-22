@@ -127,7 +127,7 @@ public enum NotePageFlow {
             let spacing = isPageEmpty ? 0 : block.spacingBefore
             let remainingHeight = await measurements.height(blockIndex, remainingUnits)
             if block.keepsWithNext, !isPageEmpty, remainder.firstUnit == 0,
-               spacing + remainingHeight + (await leadingHeight(after: blockIndex)) > availableHeight {
+               spacing + remainingHeight + (await leadingHeight(after: blockIndex, scalesPictures: holdsOnlyHeadings)) > availableHeight {
                 startNewPage()
                 return remainder
             }
@@ -149,6 +149,9 @@ public enum NotePageFlow {
                 }
             }
             guard isPageEmpty else {
+                if remainder.firstUnit == 0, remainder.shownOffset == 0, let next = await placeFirstPartBelowHeadings(of: blockIndex, spacing: spacing) {
+                    return next
+                }
                 if let cut = await lowestCutInRoomLeft(of: blockIndex, remainder, spacing: spacing) {
                     append(blockIndex, units: remainder.firstUnit..<(remainder.firstUnit + 1), sliceTop: remainder.shownOffset, sliceBottom: cut)
                     startNewPage()
@@ -158,6 +161,19 @@ public enum NotePageFlow {
                 return remainder
             }
             return await placeUnitAloneOnPage(of: blockIndex, remainder)
+        }
+
+        /// On a page of headings only, the block's first part (a diagram, one long paragraph) that would fit a page of its own
+        /// is scaled into the room left: moved on, it left its heading alone on the page. Nil when it is taller than a page,
+        /// or little room is left.
+        nonisolated(nonsending) mutating func placeFirstPartBelowHeadings(of blockIndex: Int, spacing: Double) async -> Remainder? {
+            let room = availableHeight - spacing
+            guard holdsOnlyHeadings, room >= pageHeight * Self.leastShareBelowHeading else { return nil }
+            let height = await measurements.height(blockIndex, 0..<1)
+            guard height <= pageHeight else { return nil }
+            append(blockIndex, units: 0..<1, sliceTop: 0, sliceBottom: height, scale: min(1, room / height))
+            if blocks[blockIndex].unitCount > 1 { startNewPage() }
+            return Remainder(firstUnit: 1)
         }
 
         /// Where the next part, when it is taller than a whole page and so is cut whichever page
@@ -193,9 +209,24 @@ public enum NotePageFlow {
             return Remainder(firstUnit: remainder.firstUnit, shownOffset: cut)
         }
 
-        /// A picture taller than the room left: on a page of its own, scaled down if it is
-        /// taller than a page.
+        /// The least share of a page a picture is scaled into below its heading: with less, it would be too small to read.
+        static let leastShareBelowHeading = 0.5
+
+        /// Whether nothing but headings is on the page being filled.
+        var holdsOnlyHeadings: Bool {
+            !isPageEmpty && placements.reversed().prefix { placement in placement.pageIndex == pageIndex }
+                .allSatisfy { placement in blocks[placement.blockIndex].keepsWithNext }
+        }
+
+        /// A picture taller than the room left: below its heading when the page holds nothing else, otherwise on a page of
+        /// its own; scaled down to the room it is given.
         mutating func placeScaled(_ blockIndex: Int, height: Double) {
+            let roomBelowHeading = availableHeight - blocks[blockIndex].spacingBefore
+            if holdsOnlyHeadings, roomBelowHeading >= pageHeight * Self.leastShareBelowHeading {
+                // The heading was given this page for the picture: moved on, the picture left the note's title alone on its page.
+                append(blockIndex, units: 0..<1, sliceTop: 0, sliceBottom: height, scale: min(1, roomBelowHeading / height))
+                return
+            }
             if !isPageEmpty { startNewPage() }
             let scale = height > pageHeight ? pageHeight / height : 1
             append(blockIndex, units: 0..<1, sliceTop: 0, sliceBottom: height, scale: scale)
@@ -220,7 +251,9 @@ public enum NotePageFlow {
         /// The room what follows a heading needs on the heading's page: its spacing and the
         /// first part of the next block that cannot be divided (its first item, its first
         /// lines, or all of it), with the next heading's own followers; never more than a page.
-        nonisolated(nonsending) func leadingHeight(after blockIndex: Int) async -> Double {
+        /// - Parameter scalesPictures: On a page of headings only, a picture, or a part that fits a page, is scaled into the
+        ///   room left (`placeScaled`, `placeFirstPartBelowHeadings`): a heading under the note's title stays there with it.
+        nonisolated(nonsending) func leadingHeight(after blockIndex: Int, scalesPictures: Bool) async -> Double {
             let nextIndex = blockIndex + 1
             guard blocks.indices.contains(nextIndex) else { return 0 }
             let next = blocks[nextIndex]
@@ -229,7 +262,8 @@ public enum NotePageFlow {
             if leading > pageHeight, next.unitCount == 1, !next.scalesToFit {
                 leading = await measurements.cutOffsets(nextIndex, firstUnit).first ?? pageHeight
             }
-            if next.keepsWithNext { leading += await leadingHeight(after: nextIndex) }
+            if scalesPictures, next.scalesToFit || leading <= pageHeight { leading = min(leading, pageHeight * Self.leastShareBelowHeading) }
+            if next.keepsWithNext { leading += await leadingHeight(after: nextIndex, scalesPictures: scalesPictures) }
             return min(next.spacingBefore + leading, pageHeight)
         }
     }

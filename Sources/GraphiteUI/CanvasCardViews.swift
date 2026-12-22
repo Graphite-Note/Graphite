@@ -123,7 +123,15 @@ struct CanvasCardView: View {
             // its picture zooms it, as in a note (HUNT-381). The board's own taps are told too.
             .allowsHitTesting(!isWriting || isEdited || isTextCardSelectedAlone)
             .overlay(alignment: .topLeading) { title }
-            .modifier(CanvasCardAccessibilityModifier(accessibility: accessibility, isSelected: session.selectedNodeIdentifiers.contains(node.id)))
+            .modifier(CanvasCardAccessibilityModifier(accessibility: accessibility, isSelected: session.selectedNodeIdentifiers.contains(node.id),
+                                                      select: isWriting && !isEdited ? { selectOnly() } : nil))
+    }
+
+    /// Makes this card the selection, as a tap on it does in Write; the selection's bar then edits, colors or deletes it.
+    private func selectOnly() {
+        session.endEditing()
+        session.selectedNodeIdentifiers = [node.id]
+        session.selectedEdgeIdentifiers = []
     }
 
     /// Whether this card is a text card and the whole selection.
@@ -185,6 +193,8 @@ struct CanvasCardView: View {
 private struct CanvasCardAccessibilityModifier: ViewModifier {
     let accessibility: CanvasCardAccessibility?
     let isSelected: Bool
+    /// Selects the card while the board is written on. The board's own tap gives VoiceOver on the Mac nothing to press.
+    let select: (() -> Void)?
 
     func body(content: Content) -> some View {
         if let accessibility {
@@ -193,6 +203,7 @@ private struct CanvasCardAccessibilityModifier: ViewModifier {
                 .accessibilityLabel(accessibility.label)
                 .accessibilityValue(accessibility.value)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityActions { if let select { Button("Select Card", action: select) } }
                 .accessibilitySortPriority(accessibility.sortPriority)
         } else {
             content
@@ -275,7 +286,7 @@ private struct CanvasTextCardEditor: View {
     var body: some View {
         TextEditor(text: Binding(get: { session.textEdit?.text ?? "" }, set: { text in session.updateTextEdit(text) }))
             .font(.system(size: textSize))
-            .literalTextEntry()
+            .literalTextEditorEntry()
             .scrollContentBackground(.hidden)
             .padding(.horizontal, 11).padding(.vertical, 4)
             .focused($isEditorFocused)

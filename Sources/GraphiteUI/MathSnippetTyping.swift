@@ -77,8 +77,9 @@ final class MathSnippetTyping {
     let formulaHelp = MathSnippetFormulaHelp()
 
     #if os(macOS)
-    /// Whether the text an input method composed is being put in the note, which is no typing.
-    var isCommittingComposedText = false
+    /// Whether text that was not typed key by key is being put in the note: what an input method composed, or a paste.
+    /// One pasted character looks like the key that types it.
+    var isInsertingFinishedText = false
     #endif
 
     /// Whether Tab has somewhere to go.

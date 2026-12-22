@@ -5,6 +5,37 @@ import GraphiteFixtures
 /// Rewriting Markdown link destinations: the parts CommonMark reads, the style they were
 /// written in, and nested links.
 final class CoreLinksRewriterTests: XCTestCase {
+    /// `[[C#/Topic]]` means a heading of a note `C`; no Wikilink can name the folder.
+    func testALinkIntoAFolderNoWikilinkCanNameLeavesTheFolderOutOrIsAMarkdownLink() throws {
+        let target = try VaultPath("C#/Course/Topic.md")
+        XCTAssertEqual(LinkRewriter.pathPartsAroundUnwritableFolders(linkingTo: target, from: try VaultPath("C#/Lab.md"), writtenPath: "Draft"),
+                       ["Course/Topic", "Topic", "./Course/Topic"])
+        XCTAssertEqual(LinkRewriter.pathPartsAroundUnwritableFolders(linkingTo: target, from: try VaultPath("Other/Lab.md"), writtenPath: "Draft.md"),
+                       ["Course/Topic.md", "Topic.md"])
+        func markdownLink(_ linkText: String, isWholeYAMLValue: Bool = false) -> String? {
+            LinkRewriter.markdownLink(replacingWikilink: linkText, target: target, isWholeYAMLValue: isWholeYAMLValue)
+        }
+        XCTAssertEqual(markdownLink("[[Draft]]"), "[Topic](C%23/Course/Topic.md)")
+        XCTAssertEqual(markdownLink("[[Draft#Part one#Détail|shown]]"), "[shown](C%23/Course/Topic.md#Part%20one#Détail)")
+        XCTAssertEqual(markdownLink("[[Draft#Part one]]"), "[Topic > Part one](C%23/Course/Topic.md#Part%20one)")
+        XCTAssertEqual(markdownLink("![[Draft]]"), "![](C%23/Course/Topic.md)")
+        XCTAssertEqual(markdownLink("[[Draft\\|cell]]"), "[cell](C%23/Course/Topic.md)", "In a table row")
+        XCTAssertEqual(markdownLink("'[[Draft|it''s]]'"), "'[it''s](C%23/Course/Topic.md)'", "A quoted property keeps its quotes.")
+        XCTAssertEqual(markdownLink("[[Draft|a \"b\"]]", isWholeYAMLValue: true), "\"[a \\\"b\\\"](C%23/Course/Topic.md)\"")
+
+        let note = "---\nup: [[Draft]]\nflow: [[[Draft]], b]\nquoted: \"[[Draft]] and [[Draft]]\"\ntext: see [[Draft]]\n---\n[[Draft]]\n"
+        let areWholeValues = try NoteLinkScanner.links(in: note).map { link in LinkRewriter.isWholeYAMLValue(link.range, in: note as NSString) }
+        XCTAssertEqual(areWholeValues, [true, true, false, false, false, false])
+    }
+
+    /// Links Graphite writes into a note, by completion, for a mention or from a PDF.
+    func testALinkWrittenIntoSuchAFolderIsAMarkdownLinkThoughTheVaultUsesWikilinks() {
+        XCTAssertEqual(PDFCitation.pageLink(linkTarget: "C#/Paper.pdf", displayName: "Paper", pageNumber: 3, usesWikilinks: true),
+                       "[Paper, p.3](C%23/Paper.pdf#page=3)")
+        XCTAssertEqual(Mentions.linkingEdit(mention: NSRange(location: 0, length: 5), in: "topic", linkTarget: "C#/Topic", usesWikilinks: true,
+                                            markdownDestination: "C%23/Topic.md").replacement, "[topic](C%23/Topic.md)")
+    }
+
     func testDestinationsWithParenthesesAreReplacedWhole() {
         XCTAssertEqual(LinkRewriter.replacingPath(inLinkText: "[x](Lecture%20(1).md)", isWiki: false, newPathPart: "../Other/Lecture (1).md"),
                        "[x](../Other/Lecture%20%281%29.md)")

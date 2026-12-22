@@ -102,6 +102,28 @@ final class HighlightColorTests: XCTestCase {
         XCTAssertEqual(try applying(MarkdownEditing.togglingWrap("==", in: text as NSString, selection: word), to: text), "a [Important] b")
     }
 
+    /// Recoloured with its markers selected, the highlight's selection reached into the text after it, and the next colour
+    /// chosen wrote its markers there.
+    func testRecolouringAHighlightSelectedWithItsMarkersSelectsItsText() throws {
+        let text = "==plain== text", markersAndText = NSRange(location: 0, length: 9)
+        let red = HighlightColorEditing.highlighting(in: text as NSString, selection: markersAndText, color: .red)
+        XCTAssertEqual(try applying(red, to: text), "==🔴[plain]== text")
+        let redText = "==🔴plain== text"
+        let blue = HighlightColorEditing.highlighting(in: redText as NSString, selection: red.selectionAfter, color: .blue)
+        XCTAssertEqual(try applying(blue, to: redText), "==🔵[plain]== text", "Another colour changes the same highlight.")
+        XCTAssertEqual(try applying(HighlightColorEditing.highlighting(in: redText as NSString, selection: NSRange(location: 0, length: 11), color: nil), to: redText),
+                       "==[plain]== text")
+    }
+
+    /// Remove Highlight, offered with a word of a highlight selected, wrote a highlight inside the highlight.
+    func testHighlightTakesThePlainHighlightAwayFromAPartOfItsText() throws {
+        let text = "a ==one two three== b"
+        let word = (text as NSString).range(of: "two")
+        XCTAssertEqual(try applying(MarkdownEditing.togglingWrap("==", in: text as NSString, selection: word), to: text), "a one [two] three b")
+        let firstWord = (text as NSString).range(of: "one")
+        XCTAssertEqual(try applying(MarkdownEditing.togglingWrap("==", in: text as NSString, selection: firstWord), to: text), "a [one] two three b")
+    }
+
     func testHighlightsInsideTheSelectionJoinTheNewOne() throws {
         let text = "a ==🔴b== c"
         XCTAssertEqual(try applying(HighlightColorEditing.highlighting(in: text as NSString, selection: NSRange(location: 0, length: (text as NSString).length), color: .green), to: text),

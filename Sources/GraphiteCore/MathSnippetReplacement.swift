@@ -143,9 +143,9 @@ struct MathSnippetReplacement: Equatable, Sendable {
     }
 
     /// With each of its later lines starting as `line` does: the same quote markers and
-    /// indentation, and a tab in the replacement as one more step of it.
-    func indented(as line: String, indentUnit: String, tabSize: Int) -> MathSnippetReplacement {
-        guard text.contains("\n") else { return self }
+    /// indentation, a tab in the replacement as one more step of it, and `lineBreak`, the note's own.
+    func indented(as line: String, lineBreak: String, indentUnit: String, tabSize: Int) -> MathSnippetReplacement {
+        guard text.utf16.contains(UInt16(UInt8(ascii: "\n"))) else { return self }
         let quoteMarkers = Self.quoteMarkers(of: line)
         let indentation = line.dropFirst(quoteMarkers.count).prefix { character in character == " " || character == "\t" }
         let columns = Self.columnCount(of: String(indentation), tabSize: tabSize)
@@ -158,7 +158,7 @@ struct MathSnippetReplacement: Equatable, Sendable {
             let newColumns = tabCount * unitColumns + columns - (tabCount > 0 ? columns % unitColumns : 0)
             // A line indented as deeply keeps the very characters the current one uses.
             let newIndentation = tabCount == 0 ? String(indentation) : Self.indentation(columns: newColumns, indentUnit: indentUnit, tabSize: tabSize)
-            let lineStart = "\n" + quoteMarkers + newIndentation
+            let lineStart = lineBreak + quoteMarkers + newIndentation
             output += source.substring(with: NSRange(location: copiedEnd, length: match.range.location - copiedEnd)) + lineStart
             copiedEnd = NSMaxRange(match.range)
             let added = lineStart.utf16.count - match.range.length
@@ -201,5 +201,5 @@ struct MathSnippetReplacement: Equatable, Sendable {
 enum MathSnippetReplacementPattern: String, StaticPatternSet {
     case capture = #"\[\[(\d+)\]\]"#
     case tabstop = #"\$(\d)|\$\{(\d+):([^}]*)\}"#
-    case lineIndentation = #"\n(\t*)"#
+    case lineIndentation = #"\r?\n(\t*)"#
 }

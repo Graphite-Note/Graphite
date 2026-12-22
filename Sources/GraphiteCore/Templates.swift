@@ -208,16 +208,32 @@ public enum TemplateRenderer {
     }
 }
 
+/// What the person is told of a template that was not inserted whole.
+public enum TemplateInsertionProblem: LocalizedError, Equatable {
+    /// The note's own properties cannot be read, so the template's, named here, were not added to them.
+    case notePropertiesUnreadable(leftOut: [String])
+
+    public var errorDescription: String? {
+        switch self {
+        case .notePropertiesUnreadable(let leftOut):
+            "The template's text was inserted, but its properties were not (\(leftOut.joined(separator: ", "))): "
+                + "Graphite can't read this note's own properties. Correct them in Source mode, then add these."
+        }
+    }
+}
+
 /// A template inserted into a note, as Obsidian's Templates plugin does it: the body at
 /// the cursor, and the template's properties added to the note's.
 public enum TemplateInsertion {
     /// The template's properties and the text after them. Properties are nil when the
-    /// template has none, or YAML that is not a key/value mapping (then it stays text).
+    /// template has none, YAML that is not a key/value mapping, or only what YAML reads as comments: a heading between
+    /// two dividers (then it stays text).
     public static func parts(of renderedTemplate: String) -> (properties: [NoteProperty]?, body: String) {
         let source = renderedTemplate as NSString
         let frontmatterLength = FrontmatterLocator.length(in: source)
         guard frontmatterLength > 0, let frontmatter = try? MarkdownSemantics.parse(renderedTemplate).frontmatter,
-              let properties = NoteProperties.parse(frontmatter) else { return (nil, renderedTemplate) }
+              let properties = NoteProperties.parse(frontmatter),
+              !properties.isEmpty || frontmatter.allSatisfy(\.isWhitespace) else { return (nil, renderedTemplate) }
         return (properties, source.substring(from: frontmatterLength))
     }
 
@@ -245,8 +261,17 @@ public enum TemplateInsertion {
         return merged
     }
 
+    /// The names of the template's properties that `edit` leaves out because the note's own cannot be read: they are the
+    /// person's to correct, and are never written over.
+    public static func propertiesLeftOut(inserting renderedTemplate: String, into text: String) -> [String] {
+        guard FrontmatterLocator.length(in: text as NSString) > 0, let templateProperties = parts(of: renderedTemplate).properties else { return [] }
+        let frontmatter = try? MarkdownSemantics.parse(text).frontmatter // Unreadable: as YAML that is no mapping.
+        return frontmatter.flatMap { yaml in NoteProperties.parse(yaml) } == nil ? templateProperties.map(\.key) : []
+    }
+
     /// The edit that inserts a rendered template into `text` at `selection`. `bodyPrefix`, a line break where the
-    /// template starts a line of its own, goes before the template's text, not before its properties.
+    /// template starts a line of its own, goes before the template's text, not before its properties. The person is
+    /// told of `propertiesLeftOut`.
     public static func edit(inserting renderedTemplate: String, into text: String, at selection: NSRange,
                             declaredTypes: [String: PropertyType] = [:], bodyPrefix: String = "") -> MarkdownTextEdit {
         let source = text as NSString

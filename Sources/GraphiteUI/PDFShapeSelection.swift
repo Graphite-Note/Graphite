@@ -167,7 +167,7 @@ final class PDFShapeSelectionController: NSObject, UIGestureRecognizerDelegate, 
         switch drag {
         case .moving(_, let page, let shape, let start):
             let pagePoint = pdfView.convert(viewPoint, to: page)
-            shapeUnderWay = shape.moved(by: CGVector(dx: pagePoint.x - start.x, dy: pagePoint.y - start.y))
+            shapeUnderWay = shape.moved(by: CGVector(dx: pagePoint.x - start.x, dy: pagePoint.y - start.y), keepingMiddleIn: page.bounds(for: .cropBox))
         case .reshaping(_, let page, let shape, let handle):
             shapeUnderWay = shape.moving(handle, to: pdfView.convert(viewPoint, to: page))
         }

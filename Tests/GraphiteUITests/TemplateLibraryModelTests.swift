@@ -62,6 +62,25 @@ final class TemplateLibraryModelTests: XCTestCase {
         XCTAssertNil(model.failure)
     }
 
+    /// A vault whose folder was moved or renamed opens again under the same identifier: the templates are read there, and
+    /// new ones go there, not to the place the folder left.
+    func testTheTemplatesAreReadWhereTheVaultsFolderIsAfterItMoved() async throws {
+        let identifier = UUID()
+        let formerPlace = try TemporaryVault.make(prefix: "TemplateLibraryFormerPlace", files: ["Templates/Before.md": "# Before"], for: self)
+        let newPlace = try TemporaryVault.make(prefix: "TemplateLibraryNewPlace", files: ["Templates/After.md": "# After"], for: self)
+        let model = TemplateLibraryModel()
+        model.use(TemplateLibraryModel.Source(vaultIdentifier: identifier, store: VaultStore(root: formerPlace.root)) { .permanent })
+        await model.waitForChanges()
+        XCTAssertEqual(model.templates(of: .note).map(\.name), ["Before"])
+
+        model.use(TemplateLibraryModel.Source(vaultIdentifier: identifier, store: VaultStore(root: newPlace.root)) { .permanent })
+        await model.waitForChanges()
+        XCTAssertEqual(model.templates(of: .note).map(\.name), ["After"])
+        _ = await model.save(Data("# Lab".utf8), as: .note, group: "", named: "Lab")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: newPlace.location(of: "Templates/Lab.md").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: formerPlace.location(of: "Templates/Lab.md").path))
+    }
+
     func testACoverIsKeptInTheCoversFolder() async throws {
         let (model, vault) = try makeModel()
         try await add(try textPDF(["Cover"]), as: .cover, named: "Linen", to: model)
@@ -171,6 +190,16 @@ final class TemplateLibraryModelTests: XCTestCase {
         XCTAssertEqual(draft.name, "Mine", "A name the person typed is kept when another page is chosen.")
         draft.selectPage(7)
         XCTAssertEqual(draft.selectedPageIndex, 1, "A page that is not there is not chosen.")
+    }
+
+    /// Scrolling on through a long PDF emptied the large picture of the page already chosen.
+    func testTheChosenPageKeepsItsPictureWhileTheOthersAreScrolled() async throws {
+        let lastPage = MyTemplateDraft.maximumPagePreviewCount + 1
+        let draft = try await MyTemplateDraft.make(from: try textPDF((0...lastPage).map { page in "Page \(page)" }), sourceName: "Slides")
+        for page in 0...lastPage { await draft.drawPagePreview(of: page) }
+        XCTAssertNotNil(draft.pagePreviews[draft.selectedPageIndex])
+        XCTAssertNotNil(draft.pagePreviews[lastPage])
+        XCTAssertEqual(draft.pagePreviews.count, MyTemplateDraft.maximumPagePreviewCount)
     }
 
     func testADraftOfAFileThatIsNeitherAPDFNorAPictureIsRefused() async throws {

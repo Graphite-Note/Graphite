@@ -34,11 +34,25 @@ final class PropertySetBook {
     }
 
     func save(_ set: PropertySet, replacing replacedName: String?, in store: VaultStore) async throws {
-        show(try await store.updatePropertySets { list in list.save(set, replacing: replacedName) }, of: store)
+        show(try await store.updatePropertySets { list in try list.save(set, replacing: replacedName) }, of: store)
     }
 
     func remove(named name: String, in store: VaultStore) async throws {
         show(try await store.updatePropertySets { list in list.remove(named: name) }, of: store)
+    }
+
+    /// Makes a change to the sets kept in `store` and answers why it was not kept, in words for the person; nil when it was.
+    static func problem(changing store: VaultStore?, _ change: @MainActor (VaultStore) async throws -> Void) async -> String? {
+        let notSavedMessage = "The property sets could not be saved."
+        guard let store else { return notSavedMessage }
+        do {
+            try await change(store)
+            return nil
+        } catch PropertySetListError.nameTaken {
+            return "Another set in this vault has this name. Choose another one."
+        } catch is PropertySetListError {
+            return "\(PropertySetList.configurationPath) is not a list of property sets Graphite can read, so it was left as it is."
+        } catch { return notSavedMessage }
     }
 
     private func show(_ readList: PropertySetList, of store: VaultStore) {

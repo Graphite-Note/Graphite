@@ -87,4 +87,218 @@ final class SharedNoteAcrossWindowsTests: XCTestCase {
         XCTAssertEqual(textOnDisk, "Changed in another app. Then typed here.")
         XCTAssertFalse(secondNote.hasExternalConflict)
     }
+
+    // MARK: Written from another window
+
+    /// Two windows on the vault, one with `rawPath` open and its editor shown, holding text not saved yet, and one without it.
+    private func windowsWithUnsavedNote(at rawPath: String, containing savedText: String,
+                                        thenTyping unsavedText: String) async throws
+        -> (otherWindow: WorkspaceModel, note: MarkdownSession, owner: WorkspaceModel) {
+        try Data(savedText.utf8).write(to: vault.appendingPathComponent(rawPath))
+        let otherWindow = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        try await otherWindow.openFolderAsVault(vault)
+        let owner = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        try await owner.openFolderAsVault(vault)
+        try await waitUntil("the vault to be read") { otherWindow.hasCompletedIndexScan }
+        let path = try VaultPath(rawPath)
+        await owner.open(path)
+        let note = try XCTUnwrap(owner.openMarkdownSession(at: path))
+        XCTAssertNil(otherWindow.openMarkdownSession(at: path))
+        note.isEditorAttached = true
+        note.text = savedText + unsavedText
+        return (otherWindow, note, owner)
+    }
+
+    private func assertBothKept(_ expectedText: String, in note: MarkdownSession, file: StaticString = #filePath, line: UInt = #line) async throws {
+        try await note.save()
+        XCTAssertFalse(note.hasExternalConflict, file: file, line: line)
+        XCTAssertEqual(note.text, expectedText, file: file, line: line)
+        XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent(note.path.rawValue), encoding: .utf8), expectedText, file: file, line: line)
+    }
+
+    /// HUNT-930, as are the next two.
+    func testALineCapturedFromAnotherWindowKeepsWhatIsBeingTyped() async throws {
+        let (otherWindow, note, owner) = try await windowsWithUnsavedNote(at: "2026-11-01.md", containing: "# Day\n", thenTyping: "Typed just now")
+        otherWindow.setCorePluginEnabled(.dailyNotes, true)
+        let date = try XCTUnwrap(Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 11, day: 1, hour: 12)))
+
+        let isCaptured = await otherWindow.captureIntoTodaysNote("Call the library", on: date)
+
+        XCTAssertTrue(isCaptured)
+        let capturedLine = try XCTUnwrap(DailyNoteCapture.line(for: "Call the library", at: date, timeFormat: otherWindow.templateSettings.timeFormat))
+        try await assertBothKept("# Day\nTyped just now\n" + capturedLine + "\n", in: note)
+        withExtendedLifetime(owner) {}
+    }
+
+    func testAMentionLinkedFromAnotherWindowKeepsWhatIsBeingTyped() async throws {
+        let (otherWindow, note, owner) = try await windowsWithUnsavedNote(at: "Source.md", containing: "I wrote Lecture here.\n",
+                                                                                 thenTyping: "Typed just now.\n")
+        let match = SearchMatch(excerpt: "I wrote Lecture here.", highlightedRanges: [8..<15], location: 8, length: 7)
+
+        let isLinked = await otherWindow.linkMention(match, in: note.path, to: notePath)
+
+        XCTAssertTrue(isLinked)
+        try await assertBothKept("I wrote [[Lecture]] here.\nTyped just now.\n", in: note)
+        withExtendedLifetime(owner) {}
+    }
+
+    func testAPropertyRenamedFromAnotherWindowKeepsWhatIsBeingTyped() async throws {
+        let (otherWindow, note, owner) = try await windowsWithUnsavedNote(at: "Book.md", containing: "---\nrating: 4\n---\n", thenTyping: "Typed just now.\n")
+
+        await otherWindow.renameProperty("rating", to: "score")
+
+        XCTAssertNil(otherWindow.errorMessage)
+        try await assertBothKept("---\nscore: 4\n---\nTyped just now.\n", in: note)
+        withExtendedLifetime(owner) {}
+    }
+
+    /// HUNT-930, as are the next six.
+    func testAVersionRestoredFromAnotherWindowKeepsWhatWasBeingTypedInARecoveryCopy() async throws {
+        let (otherWindow, note, owner) = try await windowsWithUnsavedNote(at: "Essay.md", containing: "Now.\n", thenTyping: "Typed just now.\n")
+        let fileRecovery = try XCTUnwrap(otherWindow.fileRecovery)
+        try fileRecovery.takeSnapshot(of: "Earlier.\n", for: note.path, at: .now.addingTimeInterval(-3600), minimumInterval: 0)
+        let snapshot = try XCTUnwrap(try fileRecovery.snapshots(for: note.path).first)
+
+        await otherWindow.restore(snapshot, of: note.path)
+
+        XCTAssertNil(otherWindow.errorMessage)
+        XCTAssertEqual(otherWindow.openMarkdownSession(at: note.path)?.text, "Earlier.\n")
+        try await assertBothKept("Earlier.\n", in: note)
+        XCTAssertTrue(try fileRecovery.snapshots(for: note.path).contains { copy in try fileRecovery.text(of: copy) == "Now.\nTyped just now.\n" })
+        withExtendedLifetime(owner) {}
+    }
+
+    /// The sheet compares what was typed, and a version chosen after more was typed does not take its place unseen.
+    func testTheVersionsSheetOfAnotherWindowTakesInWhatIsBeingTyped() async throws {
+        let (otherWindow, note, owner) = try await windowsWithUnsavedNote(at: "Essay.md", containing: "Now.\n", thenTyping: "Typed just now.\n")
+        let versionStore = try FakeConflictVersionStore()
+        otherWindow.conflictVersionStore = versionStore
+        let location = vault.appendingPathComponent("Essay.md")
+        let version = try versionStore.addVersion(of: location, contents: Data("From the iPad.\n".utf8), deviceName: "iPad", modified: .now)
+
+        let listing = try await otherWindow.conflictVersionListing(of: note.path)
+        XCTAssertEqual(try String(contentsOf: location, encoding: .utf8), "Now.\nTyped just now.\n")
+        note.text += "And more.\n"
+        do {
+            try await otherWindow.replaceCurrentVersion(of: note.path, with: version, listedIn: listing)
+            XCTFail("The file is not as it was compared.")
+        } catch { XCTAssertEqual(error as? GraphiteError, .conflict) }
+
+        try await assertBothKept("Now.\nTyped just now.\nAnd more.\n", in: note)
+        withExtendedLifetime(owner) {}
+    }
+
+    func testATaskCompletedInRemindersIsTickedFromAnotherWindowBesideWhatIsBeingTyped() async throws {
+        let (otherWindow, note, owner) = try await windowsWithUnsavedNote(at: "Week.md", containing: "- [ ] Pay rent\n", thenTyping: "")
+        // Only the window that sends the task follows Reminders from then on.
+        await otherWindow.sendTaskToReminders(from: note)
+        try await note.save()
+        let linkedText = note.text
+        XCTAssertTrue(linkedText.contains("^reminder-"), linkedText)
+        note.text += "Typed just now.\n"
+
+        device.calendarStore.completeInReminders(try XCTUnwrap(device.calendarStore.storedReminders.first).id)
+
+        try await waitUntil("the task is ticked in its note") { note.text.hasPrefix("- [x] Pay rent ✅ ") }
+        XCTAssertTrue(note.text.hasSuffix("\nTyped just now.\n"), note.text)
+        try await assertBothKept(note.text, in: note)
+        withExtendedLifetime(owner) {}
+    }
+
+    func testATaskOfAnEmbeddedNoteTickedInAnotherWindowKeepsWhatIsBeingTyped() async throws {
+        let (otherWindow, note, owner) = try await windowsWithUnsavedNote(at: "Week.md", containing: "- [ ] Pay rent\n", thenTyping: "Typed just now.\n")
+        await otherWindow.open(notePath)
+        let embeddingNote = try XCTUnwrap(otherWindow.openMarkdownSession(at: notePath))
+        let location = try XCTUnwrap(ReadingTasks.location(ofTaskStartingAt: 0, status: " ", in: "- [ ] Pay rent\n"))
+
+        let isTicked = await otherWindow.toggleReadingTask(at: location, in: note.path, shownBy: embeddingNote)
+
+        XCTAssertTrue(isTicked)
+        try await assertBothKept("- [x] Pay rent\nTyped just now.\n", in: note)
+        withExtendedLifetime(owner) {}
+    }
+
+    func testALinkThatAppendsFromAnotherWindowKeepsWhatIsBeingTyped() async throws {
+        let (otherWindow, note, owner) = try await windowsWithUnsavedNote(at: "Log.md", containing: "First\n", thenTyping: "Typed just now")
+
+        await otherWindow.handle(try XCTUnwrap(URL(string: "graphite://new?file=Log&content=Second&append=true&silent=true")))
+
+        XCTAssertNil(otherWindow.errorMessage)
+        try await assertBothKept(VaultURI.appending("Second", to: "First\nTyped just now"), in: note)
+        withExtendedLifetime(owner) {}
+    }
+
+    func testABlockIdentifierWrittenFromAnotherWindowKeepsWhatIsBeingTyped() async throws {
+        let (otherWindow, note, owner) = try await windowsWithUnsavedNote(at: "Source.md", containing: "A paragraph\n\n", thenTyping: "Typed just now\n")
+        let block = try XCTUnwrap(NoteBlocks.blocks(in: note.text).first)
+        let edit = NoteBlocks.addingIdentifier("abc123", to: block, in: note.text)
+        let expectedText = (note.text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
+
+        try await otherWindow.addBlockIdentifier(edit, to: note.path, expectingText: note.text)
+
+        try await assertBothKept(expectedText, in: note)
+        XCTAssertTrue(note.text.contains("^abc123") && note.text.contains("Typed just now"), note.text)
+        withExtendedLifetime(owner) {}
+    }
+
+    func testAPlaceSetOnTheMapOfAnotherWindowKeepsWhatIsBeingTyped() async throws {
+        let (otherWindow, note, owner) = try await windowsWithUnsavedNote(at: "Lausanne.md", containing: "---\nrating: 4\n---\n", thenTyping: "Typed just now.\n")
+
+        let isPlaced = await otherWindow.setPlace(try XCTUnwrap(BaseCoordinate(latitude: 46.5, longitude: 6.6)), ofNoteAt: note.path)
+
+        XCTAssertTrue(isPlaced)
+        XCTAssertTrue(note.text.contains("46.5") && note.text.hasSuffix("---\nTyped just now.\n"), note.text)
+        try await assertBothKept(note.text, in: note)
+        withExtendedLifetime(owner) {}
+    }
+
+    /// HUNT-945: `vault.process` reads the file, which must hold what was typed; what is typed after that refuses the plugin's write.
+    func testAPluginThatChangesANoteOfAnotherWindowReadsWhatIsBeingTyped() async throws {
+        let (otherWindow, note, owner) = try await windowsWithUnsavedNote(at: "Log.md", containing: "First\n", thenTyping: "Typed just now\n")
+        let plugins = otherWindow.pluginsActingHere()
+
+        let mayWriteOverTyping = await plugins.prepareOpenNote(at: note.path, for: "vault.write")
+        XCTAssertFalse(mayWriteOverTyping)
+        let mayRead = await plugins.prepareOpenNote(at: note.path, for: "vault.read")
+        XCTAssertTrue(mayRead)
+        XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("Log.md"), encoding: .utf8), "First\nTyped just now\n")
+
+        try Data("First\nTyped just now\nFrom the plugin\n".utf8).write(to: vault.appendingPathComponent("Log.md"))
+        await plugins.showWrittenFileInItsTab(at: note.path, after: "vault.write")
+        XCTAssertEqual(note.text, "First\nTyped just now\nFrom the plugin\n", "Typing goes on in the text the plugin wrote.")
+        withExtendedLifetime(owner) {}
+    }
+
+    /// A property's field of the other window writes its text only as its tab is saved.
+    func testAFileRenamedInAnotherWindowUpdatesTheLinkStillInAPropertysField() async throws {
+        let (otherWindow, note, owner) = try await windowsWithUnsavedNote(at: "Source.md", containing: "---\nup: none\n---\n", thenTyping: "")
+        otherWindow.vaultSettings.updatesLinksAutomatically = true
+        var isTyped = true
+        note.blockViews.setOpenFieldCommit({
+            guard isTyped else { return }
+            isTyped = false
+            note.text = "---\nup: \"[[Lecture]]\"\n---\n"
+        }, ofProperty: "up")
+
+        await otherWindow.rename(notePath, to: "Talk")
+
+        XCTAssertNil(otherWindow.errorMessage)
+        await note.checkExternalChange()
+        try await assertBothKept("---\nup: \"[[Talk]]\"\n---\n", in: note)
+        note.blockViews.setOpenFieldCommit(nil, ofProperty: "up")
+        withExtendedLifetime(owner) {}
+    }
+
+    /// HUNT-931: the link typed in one window follows a file renamed in the other, and its note has no conflict.
+    func testAFileRenamedInAnotherWindowUpdatesTheLinkBeingTyped() async throws {
+        let (otherWindow, note, owner) = try await windowsWithUnsavedNote(at: "Source.md", containing: "[[Lecture]]\n", thenTyping: "Again [[Lecture]]\n")
+        otherWindow.vaultSettings.updatesLinksAutomatically = true
+
+        await otherWindow.rename(notePath, to: "Talk")
+
+        XCTAssertNil(otherWindow.errorMessage)
+        await note.checkExternalChange()
+        try await assertBothKept("[[Talk]]\nAgain [[Talk]]\n", in: note)
+        withExtendedLifetime(owner) {}
+    }
 }

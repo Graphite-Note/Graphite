@@ -2,7 +2,8 @@
  * File: EmbeddedPDFViewerLocationChangeTests.swift
  * ------------------------------------------------
  * Layer: Tests
- * Description: An embedded PDF follows its place in the note when that place names another PDF (HUNT-104).
+ * Description: An embedded PDF follows its place in the note when that place names another PDF (HUNT-104)
+ *              or another page of the same PDF, and shows a PDF whose file arrived after it was opened.
  *
  * Authors: Bahey Shalash
  * Version: 0.2
@@ -13,6 +14,7 @@
 import AppKit
 import PDFKit
 import SwiftUI
+import Vision
 import XCTest
 import GraphiteApple
 import GraphiteCore
@@ -22,8 +24,14 @@ import GraphiteTestSupport
 @MainActor @Observable
 private final class EmbeddedPDFPlace {
     var location: URL
+    var startPageNumber: Int?
+    /// Rises when another app or iCloud changes the file.
+    var fileVersion = 0
 
-    init(location: URL) { self.location = location }
+    init(location: URL, startPageNumber: Int? = nil) {
+        self.location = location
+        self.startPageNumber = startPageNumber
+    }
 }
 
 private struct EmbeddedPDFPlaceHost: View {
@@ -31,7 +39,7 @@ private struct EmbeddedPDFPlaceHost: View {
     let sessions: EmbeddedPDFSessions
 
     var body: some View {
-        EmbeddedPDFViewer(location: place.location, openInPane: { _ in })
+        EmbeddedPDFViewer(location: place.location, startPageNumber: place.startPageNumber, drawingVersion: place.fileVersion, openInPane: { _ in })
             .environment(\.embeddedPDFSessions, sessions)
     }
 }
@@ -58,6 +66,27 @@ final class EmbeddedPDFViewerLocationChangeTests: XCTestCase {
         return location
     }
 
+    private func show(_ host: EmbeddedPDFPlaceHost) {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        // Swift owns the window; closing it in tearDown must not release it a second time.
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: host)
+        window.showInvisibly()
+        windows.append(window)
+    }
+
+    /// The texts the window draws, read from its pixels by the system's text recognition.
+    private func drawnTexts() -> [String] {
+        guard let view = windows.last?.contentView, let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return [] }
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        guard let picture = bitmap.cgImage else { return [] }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = false
+        try? VNImageRequestHandler(cgImage: picture).perform([request]) // Not read: no texts, and the wait for them fails.
+        return (request.results ?? []).compactMap { observation in observation.topCandidates(1).first?.string }
+    }
+
     /// Reading blocks are numbered, so a row keeps its place in the view when the note above it changes and
     /// its embed then names another PDF. The viewer showed the old PDF, and annotating saved into it.
     func testAnEmbedShowsTheNewPDFAndReleasesTheOldOneWhenItsLocationChanges() async throws {
@@ -65,12 +94,7 @@ final class EmbeddedPDFViewerLocationChangeTests: XCTestCase {
         let sessions = EmbeddedPDFSessions()
         let place = EmbeddedPDFPlace(location: firstLocation)
         let probe = try await PDFSession.open(firstLocation)
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
-        // Swift owns the window; closing it in tearDown must not release it a second time.
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: EmbeddedPDFPlaceHost(place: place, sessions: sessions))
-        window.showInvisibly()
-        windows.append(window)
+        show(EmbeddedPDFPlaceHost(place: place, sessions: sessions))
 
         try await waitUntil("the first PDF is shown") { !sessions.otherSessions(showing: firstLocation, besides: probe).isEmpty }
 
@@ -78,6 +102,41 @@ final class EmbeddedPDFViewerLocationChangeTests: XCTestCase {
 
         try await waitUntil("the second PDF is shown") { !sessions.otherSessions(showing: secondLocation, besides: probe).isEmpty }
         try await waitUntil("the first PDF is released") { sessions.otherSessions(showing: firstLocation, besides: probe).isEmpty }
+    }
+
+    /// Two embeds of one PDF at different pages: with the first taken out of the note, the second takes its row. Its page
+    /// is the only thing that changes, as when the page is written anew in the note, and the viewer stayed at the old one.
+    func testAnEmbedGoesToTheNewPageWhenOnlyItsPageChanges() async throws {
+        let location = try makePDF(named: "Slides.pdf")
+        let sessions = EmbeddedPDFSessions()
+        let place = EmbeddedPDFPlace(location: location, startPageNumber: 1)
+        let probe = try await PDFSession.open(location)
+        show(EmbeddedPDFPlaceHost(place: place, sessions: sessions))
+        try await waitUntil("the PDF is shown") { sessions.otherSessions(showing: location, besides: probe).first?.pdfView != nil }
+        let shownSession = try XCTUnwrap(sessions.otherSessions(showing: location, besides: probe).first)
+        XCTAssertEqual(shownSession.currentPageIndex, 0)
+
+        place.startPageNumber = 2
+
+        try await waitUntil("the second page is shown") { shownSession.currentPageIndex == 1 }
+        XCTAssertTrue(sessions.otherSessions(showing: location, besides: probe).first === shownSession, "The PDF is not read again for another page")
+    }
+
+    /// A note opened before iCloud brought its PDF: "Cannot Show PDF" stayed after the file had arrived, until Try Again.
+    func testAPDFThatCouldNotBeReadIsShownOnceItsFileArrives() async throws {
+        try await TextRecognitionCapability.requireOnDeviceTextRecognition()
+        let probe = try await PDFSession.open(try makePDF(named: "Probe.pdf"))
+        let location = directory.appendingPathComponent("Arriving.pdf")
+        try Data("Not a PDF yet".utf8).write(to: location)
+        let sessions = EmbeddedPDFSessions()
+        let place = EmbeddedPDFPlace(location: location)
+        show(EmbeddedPDFPlaceHost(place: place, sessions: sessions))
+        try await waitUntil("the PDF cannot be shown") { self.drawnTexts().contains { text in text.contains("Cannot Show PDF") } }
+
+        _ = try makePDF(named: "Arriving.pdf")
+        place.fileVersion += 1
+
+        try await waitUntil("the PDF is shown") { !sessions.otherSessions(showing: location, besides: probe).isEmpty }
     }
 }
 #endif

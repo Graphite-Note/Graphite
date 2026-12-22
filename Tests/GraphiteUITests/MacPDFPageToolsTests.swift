@@ -359,6 +359,52 @@ final class MacPDFPageToolsTests: XCTestCase {
         for run in box.runs { XCTAssertEqual(run.attributes.fontSize, typedSize, accuracy: 0.01, "\(run.text)") }
     }
 
+    /// Another device's ink on the page puts a new copy of it in the document, and what was typed in the box from then on
+    /// was refused, "This page no longer exists", and lost.
+    func testTextTypedInABoxAfterAnotherDeviceWroteOnThePageIsKept() async throws {
+        let fixture = try makeFixture(tool: .textBox)
+        try drag(through: [CGPoint(x: 80, y: 500)], in: fixture)
+        typeInEditor("Gain", in: fixture)
+        try await fixture.session.takeVersionOfAnotherDevice { otherDevice in
+            try otherDevice.addNote(PDFNote(contents: "Elsewhere", iconBounds: CGRect(x: 300, y: 100, width: 24, height: 24)),
+                                    on: try XCTUnwrap(otherDevice.document.page(at: 0)))
+        }
+        XCTAssertTrue(fixture.session.textBoxActivity.isEditing, "Typing goes on.")
+        typeInEditor(" stage", in: fixture)
+        fixture.interaction.input.markupTool = .draw
+
+        let page = try XCTUnwrap(fixture.session.document.page(at: 0))
+        XCTAssertEqual(fixture.session.textBoxes(on: page).map(\.plainText), ["Gain stage"], "One box, with what was typed since.")
+        XCTAssertNil(fixture.session.errorMessage)
+        XCTAssertEqual(page.annotations.filter(PDFNote.isNote).count, 1, "The other device's note stays.")
+    }
+
+    /// A box the other device changed is typed on as it left it, and one it deleted ends typing and stays deleted.
+    func testABoxChangedOrDeletedOnAnotherDeviceWhileTypedInIsAsItLeftIt() async throws {
+        let fixture = try makeFixture(tool: .textBox)
+        try drag(through: [CGPoint(x: 80, y: 500)], in: fixture)
+        typeInEditor("Gain", in: fixture)
+        try await fixture.session.takeVersionOfAnotherDevice { otherDevice in
+            let page = try XCTUnwrap(otherDevice.document.page(at: 0))
+            let box = try XCTUnwrap(otherDevice.textBoxes(on: page).first)
+            var changed = box
+            changed.runs = [PDFTextRun(text: "Loop gain", attributes: box.leadingAttributes)]
+            try otherDevice.changeTextBox(from: box, to: changed, on: otherDevice.historyPage(for: page), actionName: "Edit Text")
+        }
+        let textView = try XCTUnwrap(fixture.window.firstResponder as? NSTextView)
+        XCTAssertEqual(textView.string, "Loop gain")
+
+        try await fixture.session.takeVersionOfAnotherDevice { otherDevice in
+            let page = try XCTUnwrap(otherDevice.document.page(at: 0))
+            let box = try XCTUnwrap(otherDevice.textBoxes(on: page).first)
+            try otherDevice.changeTextBox(from: box, to: nil, on: otherDevice.historyPage(for: page), actionName: "Delete Text Box")
+        }
+        XCTAssertEqual(fixture.session.textBoxActivity, .idle)
+        XCTAssertNil(textView.superview)
+        XCTAssertEqual(fixture.session.textBoxes(on: try XCTUnwrap(fixture.session.document.page(at: 0))), [])
+        XCTAssertFalse(fixture.session.hasUnsavedChanges)
+    }
+
     func testChoosingAnotherToolEndsTypingAndLetsTheBoxGo() throws {
         let fixture = try makeFixture(tool: .textBox)
         try drag(through: [CGPoint(x: 80, y: 500)], in: fixture)

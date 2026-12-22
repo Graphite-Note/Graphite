@@ -45,9 +45,23 @@ extension PDFTextBox {
         guard annotation.type == annotationTypeName, let name = annotation.persistentName,
               let recordText = annotation.value(forAnnotationKey: PDFPageManager.textBoxRecordKey) as? String,
               let record = PDFTextBoxRecord.decoded(from: recordText),
-              normalizedLineBreaks(annotation.contents ?? "") == normalizedLineBreaks(record.contents) else { return nil }
+              holdsText(of: record, in: annotation) else { return nil }
         let box = record.box(named: name, preservedEntries: [:])
         return placed(box, writtenIn: record.writtenRectangle, nowIn: annotation.bounds)
+    }
+
+    /// Whether the annotation's `/Contents` is still the record's text, as PDFKit gives it back: with a space for each
+    /// control character, and none at all for text starting with a slash in a file saved before
+    /// `TextBoxRichTextPromotion` wrote such text as a string.
+    private static func holdsText(of record: PDFTextBoxRecord, in annotation: PDFAnnotation) -> Bool {
+        guard let contents = annotation.contents else { return record.contents.isEmpty || record.contents.hasPrefix("/") }
+        return comparableText(contents) == comparableText(record.contents)
+    }
+
+    private static func comparableText(_ text: String) -> String {
+        String(String.UnicodeScalarView(normalizedLineBreaks(text).unicodeScalars.map { scalar in
+            scalar.properties.generalCategory == .control && scalar != "\n" ? " " : scalar
+        }))
     }
 
     /// A box another application moved or resized: moved with its rectangle, and, when
@@ -74,13 +88,15 @@ extension PDFTextBox {
     static let standardPadding: Double = 2
 
     private static func standardBox(in annotation: PDFAnnotation, fileEntries: PDFAnnotationFileEntries?) -> PDFTextBox? {
-        let contents = normalizedLineBreaks(annotation.contents ?? "")
+        let contents = (annotation.contents ?? PDFAnnotationFileEntries.contentsWrittenAsName(of: annotation)).map(normalizedLineBreaks)
         let defaultStyle = PDFTextStyleDeclarations.properties(of: annotation.value(forAnnotationKey: PDFPageManager.defaultStyleKey) as? String ?? "")
         let defaults = defaultStyle.applied(to: PDFPlatformFont.attributes(of: annotation))
         let richReading = fileEntries?.richText.flatMap { richText in PDFTextBoxRichText.reading(richText, defaults: defaults) }
-        // Rich text that says something else than `/Contents` was not updated with it.
-        let runs = richReading.flatMap { reading in normalizedLineBreaks(reading.runs.map(\.text).joined()) == contents ? reading.runs : nil }
-            ?? [PDFTextRun(text: contents, attributes: defaults)]
+        // Rich text that says something else than `/Contents` was not updated with it; in a box without `/Contents` it is
+        // the only text.
+        let runs = richReading.flatMap { reading in
+            contents == nil || normalizedLineBreaks(reading.runs.map(\.text).joined()) == contents ? reading.runs : nil
+        } ?? [PDFTextRun(text: contents ?? "", attributes: defaults)]
         let rotation = quarterTurnRotation(of: annotation)
         let placement = placement(in: annotation.bounds, rotationRadians: rotation)
         let style = PDFTextBoxStyle(alignment: richReading?.alignment ?? defaultStyle.alignment ?? PDFPlatformFont.alignment(of: annotation),

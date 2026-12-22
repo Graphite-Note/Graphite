@@ -59,12 +59,12 @@ enum PDFTextBoxTestDocuments {
     static let georgia = PDFTextAttributes(fontFamily: "Georgia", fontSize: 18, color: PDFTextColor(red: 26.0 / 255, green: 51.0 / 255, blue: 179.0 / 255))
 
     /// A box of two looks over two lines, with a fill and a border.
-    static func sampleBox(name: String = "sample-box", rotation: Double = 0, link: URL? = nil) -> PDFTextBox {
+    static func sampleBox(name: String = "sample-box", startingWith start: String = "Typed text, ", rotation: Double = 0, link: URL? = nil) -> PDFTextBox {
         var bold = PDFTextAttributes.plain
         bold.isBold = true
         var linked = georgia
         linked.link = link
-        let box = PDFTextBox(name: name, runs: [PDFTextRun(text: "Typed text, ", attributes: .plain), PDFTextRun(text: "bold", attributes: bold),
+        let box = PDFTextBox(name: name, runs: [PDFTextRun(text: start, attributes: .plain), PDFTextRun(text: "bold", attributes: bold),
                                                 PDFTextRun(text: "\nand a second line", attributes: linked)],
                              origin: CGPoint(x: 60, y: 500), width: 240, height: 10, rotationRadians: rotation,
                              style: PDFTextBoxStyle(alignment: .left, lineSpacing: 1.1, fillColor: PDFTextColor(red: 1, green: 1, blue: 0.8),

@@ -5,11 +5,12 @@
  * Description: The notes open in the windows of the process, by file, so one note in several windows is one text.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 02/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import Foundation
+import GraphiteCore
 
 /// The notes open in the windows of the process, by file. A note open in two windows, or two
 /// tabs, is one text: an edit in one shows in the other at once, and a save in either is the
@@ -48,9 +49,35 @@ final class OpenNoteFiles {
         sessionsByFile[file, default: []].compactMap(\.session)
     }
 
+    /// The open sessions of the files inside the folder, every window's: what waits to go into a note's text is each session's own.
+    func sessions(inFolder folder: URL) -> [MarkdownSession] {
+        let folderPath = Self.key(for: folder) + "/"
+        return sessionsByFile.flatMap { file, entries in file.hasPrefix(folderPath) ? entries.compactMap(\.session) : [] }
+    }
+
     /// The other open sessions of the file.
     func siblings(of session: MarkdownSession, file: String) -> [MarkdownSession] {
         guard let entries = sessionsByFile[file] else { return [] }
         return entries.compactMap(\.session).filter { sibling in sibling !== session }
+    }
+}
+
+extension WorkspaceModel {
+    /// Saves the notes of the vault that other windows hold with text not in their files yet. A move that rewrites a link
+    /// in such a file would leave its window with a question about two versions, and a link just typed there would be missed.
+    /// - Returns: The notes that were saved.
+    @discardableResult
+    func saveNotesOfOtherWindows() async -> [VaultPath] {
+        guard let root = folderAccess?.root else { return [] }
+        var savedPaths: [VaultPath] = []
+        for note in processServices.openNotes.sessions(inFolder: root) {
+            note.takeInEverythingTyped()
+            guard note.hasUnsavedChanges else { continue }
+            do {
+                try await note.save()
+                if let path = vaultPath(for: try note.path.url(in: note.vaultRoot)) { savedPaths.append(path) }
+            } catch { continue } // The note itself says why and keeps its text, and the move goes on without it.
+        }
+        return savedPaths
     }
 }

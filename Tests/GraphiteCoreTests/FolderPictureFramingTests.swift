@@ -31,4 +31,22 @@ final class FolderPictureFramingTests: XCTestCase {
         XCTAssertEqual(FolderPictureFraming.filling.moved(by: CGSize(width: 1_000, height: 0), frameSize: CGSize(width: 100, height: 100)).horizontalOffset,
                        FolderPictureFraming.maximumOffset)
     }
+
+    /// On a touch screen a pinch is a drag too, and the drag put the zoom back to what it was when the fingers came down.
+    func testADragAndAPinchAtTheSameTimeKeepEachOthersChange() {
+        let frameSize = CGSize(width: 100, height: 100)
+        var framing = FolderPictureFraming.filling
+        var gestures = FolderPictureGestures()
+        gestures.pinch(&framing, by: 2)
+        gestures.drag(&framing, by: CGSize(width: 10, height: 20), frameSize: frameSize)
+        XCTAssertEqual(framing, FolderPictureFraming(zoom: 2, horizontalOffset: 0.1, verticalOffset: 0.2))
+
+        gestures.endPinch()
+        gestures.drag(&framing, by: CGSize(width: 30, height: 20), frameSize: frameSize)
+        XCTAssertEqual(framing, FolderPictureFraming(zoom: 2, horizontalOffset: 0.3, verticalOffset: 0.2), "The drag goes on from where it began.")
+
+        gestures.endDrag()
+        gestures.drag(&framing, by: CGSize(width: 10, height: 0), frameSize: frameSize)
+        XCTAssertEqual(framing.horizontalOffset, 0.4, accuracy: 0.000_001)
+    }
 }

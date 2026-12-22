@@ -34,6 +34,18 @@ public struct BaseContentChange: Sendable {
     }
 }
 
+/// The day and the time zone a base's rows were worked out in.
+struct BaseRunDay: Equatable {
+    let day: CalendarDay
+    let timeZone: TimeZone
+
+    init(at date: Date) {
+        let calendar = BaseDateFormatting.displayCalendar
+        day = CalendarDay(date, in: calendar)
+        timeZone = calendar.timeZone
+    }
+}
+
 /// State of one open or embedded base. Reading, pre-filtering, evaluation and
 /// sorting run off the main actor; only finished results are published here.
 @MainActor @Observable
@@ -102,6 +114,9 @@ final class BaseDocumentModel {
     /// The vault content version the last completed reload read, set by the view that owns
     /// this model, so a view appearing again does not reload unchanged content.
     @ObservationIgnored var loadedContentVersion: Int?
+    /// The day the shown rows were worked out on.
+    @ObservationIgnored private var runDay: BaseRunDay?
+    @ObservationIgnored var currentDate: @MainActor () -> Date = { .now }
     /// The edits this base saved, newest last, for Undo (`BaseDocumentModelLiveEditing.swift`).
     let editHistory = BaseEditHistory()
     /// Keeps the property list for the view editor small on vaults with many keys.
@@ -161,6 +176,35 @@ final class BaseDocumentModel {
         if !Task.isCancelled, loadErrorMessage == nil { loadedContentVersion = contentVersion }
     }
 
+    /// Runs the view again when its rows are of an earlier day, now and at each midnight until cancelled: a base of today's
+    /// tasks left open overnight, or opened again the next morning, went on showing the day before's.
+    func followDays() async {
+        await followDay()
+        for await _ in NotificationCenter.default.notifications(named: .NSCalendarDayChanged) { await followDay() }
+    }
+
+    /// The same for the time zone, as after a flight: times are shown in the new one and were read in the old one.
+    func followTimeZones() async {
+        for await _ in NotificationCenter.default.notifications(named: .NSSystemTimeZoneDidChange) { await followDay() }
+    }
+
+    func followDay() async {
+        guard isOfAnEarlierDay else { return }
+        isRefreshingBehindRows = result != nil
+        defer { isRefreshingBehindRows = false }
+        await runQuery()
+    }
+
+    /// Whether the shown rows were worked out on another day, for a base that asks which day it is, or in another time zone.
+    private var isOfAnEarlierDay: Bool {
+        guard let runDay, let parsedSourceText else { return false }
+        let today = BaseRunDay(at: currentDate())
+        return runDay.timeZone != today.timeZone || (runDay.day != today.day && Self.dayReadingFunctions.contains(where: parsedSourceText.contains))
+    }
+
+    /// What a formula or filter writes to ask which day it is.
+    private static let dayReadingFunctions = ["today(", "now(", "relative("]
+
     /// Whether saved files leave this base as it is: not its definition, no row's or `this`'s
     /// properties, tags or links, and no other file now matching its filters. A base that
     /// shows files' sizes or times is run again, since every save changes those.
@@ -173,6 +217,7 @@ final class BaseDocumentModel {
         if ["file.size", "file.mtime", "file.ctime"].contains(where: parsedSourceText.contains) { return false }
         // A formula that reads other notes (a rollup through backlinks or links) changes with notes no row is.
         if result?.readsLinkedNotes == true { return false }
+        if isOfAnEarlierDay { return false }
         if Self.otherNotesReadingFunctions.contains(where: parsedSourceText.contains) { return false }
         let environment = BaseEvaluationEnvironment(now: .now, calendar: BaseDateFormatting.displayCalendar, declaredTypes: declaredTypes)
         for path in paths {
@@ -301,7 +346,8 @@ final class BaseDocumentModel {
         isLoading = true
         let viewIndex = selectedViewIndex
         let sortOverride = sortOverride
-        let environment = BaseEvaluationEnvironment(now: .now, calendar: BaseDateFormatting.displayCalendar, declaredTypes: declaredTypes)
+        let runDate = currentDate()
+        let environment = BaseEvaluationEnvironment(now: runDate, calendar: BaseDateFormatting.displayCalendar, declaredTypes: declaredTypes)
         let contextPath = contextPath
         let index = index
         let provider = index.baseRecordProvider
@@ -355,6 +401,7 @@ final class BaseDocumentModel {
             guard generation == queryGeneration else { return }
             loadedRecords = keepsLoadedRecords ? outcome.loadedRecords : LoadedBaseRecords()
             lastThisRecord = outcome.thisRecord
+            runDay = BaseRunDay(at: runDate)
             // Publishing an identical result would lay out every visible row again.
             if !(result.map { shownResult in Self.hasSameContent(shownResult, outcome.result) } ?? false) { result = outcome.result }
             availablePropertyKeys = outcome.availablePropertyKeys
@@ -571,7 +618,7 @@ final class BaseDocumentModel {
     func resolve(_ link: BaseLink) async throws -> VaultPath? {
         guard !link.isExternal else { return nil }
         let source = link.source ?? contextPath
-        return try await index.resolve(link.target, from: source).first
+        return try await index.resolve(link.target, from: source, isWiki: link.isWiki).first
     }
 
     /// Where the vault's placed notes are, by the properties the Map View reads, for a map view

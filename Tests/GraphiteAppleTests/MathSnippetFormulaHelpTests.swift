@@ -89,5 +89,6 @@ final class MathSnippetFormulaHelpTests: XCTestCase {
         XCTAssertEqual(preview("\n> a¦\n> > b\n> ", firstLine: "> $$").plain, "\n a\n > b\n ")
         XCTAssertEqual(preview("\n>> a¦\n", firstLine: ">> $$").plain, "\n a\n")
         XCTAssertEqual(preview("\n> a¦\n", firstLine: "$$").plain, "\n> a\n")
+        XCTAssertEqual(preview("\r\n> a¦\r\n> > b\r\n> ", firstLine: "> $$").plain, "\n a\n > b\n ", "Windows line endings.")
     }
 }

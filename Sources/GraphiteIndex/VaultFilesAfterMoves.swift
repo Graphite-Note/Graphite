@@ -39,11 +39,15 @@ struct VaultFilesAfterMoves: Sendable {
 }
 
 extension VaultIndex {
-    /// The indexed files called as one of `newPaths` is, and the notes with an alias that reads as one, other than
-    /// `movedPaths`: links that reach them by name may reach a moved file instead once it has that name.
+    /// The indexed files called as one of `newPaths` is, and the notes with an alias that reads as one or that a moved note
+    /// has too, other than `movedPaths`: links that reach them by that name may reach a moved file instead, once it has the
+    /// name or is the closest of those with the alias.
     func files(sharingNamesOf newPaths: Set<VaultPath>, besides movedPaths: Set<VaultPath>) throws -> Set<VaultPath> {
-        let names = Set(newPaths.map { path in Self.foldedKey(path.name) }).sorted()
-        let aliases = Set(newPaths.map { path in Self.foldedKey(path.stem) }).sorted()
+        // `[[Report.pdf]]` means the PDF, or the note `Report.pdf.md` when there is none.
+        let names = Set(newPaths.flatMap { path in
+            [path.name, DocumentKind(path: path) == .markdown ? path.stem : path.name + ".md"].map(Self.foldedKey)
+        }).sorted()
+        let aliases = Set(newPaths.map { path in Self.foldedKey(path.stem) }).union(try foldedAliases(ofAnyOf: movedPaths)).sorted()
         return try readThroughTheWriter { database in
             var paths = Set<VaultPath>()
             func collect(_ values: [String], from query: String) throws {
@@ -64,8 +68,7 @@ extension VaultIndex {
     /// heading and is already percent-decoded. Nil when no file answers.
     nonisolated func resolve(_ path: String, from source: VaultPath, isWiki: Bool, among files: VaultFilesAfterMoves) async throws -> VaultPath? {
         try await readOnAReader { database in
-            // Read as a wikilink's: a Markdown link's path would be decoded a second time.
-            for candidate in WikiLinkResolver.directCandidates(target: path, source: source, isWiki: true) {
+            for candidate in WikiLinkResolver.directCandidates(target: Self.resolvableTarget(ofStored: path, isWiki: isWiki), source: source, isWiki: isWiki) {
                 let key = Self.foldedKey(candidate.rawValue)
                 let indexed = try database.cachedPaths("SELECT path FROM files WHERE folded_path = ? ORDER BY path LIMIT 50", arguments: [key])
                 let reached = files.files(named: Self.foldedKey(candidate.name), indexedPaths: indexed).filter { file in Self.foldedKey(file) == key }

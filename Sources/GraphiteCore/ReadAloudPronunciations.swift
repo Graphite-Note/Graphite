@@ -260,11 +260,7 @@ public struct ReadAloudPronunciations: Equatable, Sendable {
         }
         // Units first, so "5 mA" is milliamps rather than a word "mA".
         for match in Self.numberWithUnit.matches(in: text, range: fullRange) {
-            let number = source.substring(with: match.range(at: 1))
-            let unitRange = match.range(at: 3)
-            guard let unit = Self.units[source.substring(with: unitRange)] else { continue }
-            let spacing = match.range(at: 2).length == 0 ? " " : ""
-            add(unitRange, spacing + (number == "1" ? unit.singular : unit.plural))
+            if let said = ReadAloudUnitSpeech.speech(for: match, in: source) { add(match.range(at: 3), said) }
         }
         for match in Self.proseSubscript.matches(in: text, range: fullRange) {
             let base = source.substring(with: match.range(at: 1))
@@ -409,11 +405,34 @@ public struct ReadAloudPronunciations: Equatable, Sendable {
     }
 }
 
+/// Tells a unit after a number from a letter that only looks like one.
+private enum ReadAloudUnitSpeech {
+    /// What is said for the unit of a `numberWithUnit` match, or nil when the letters are no unit.
+    static func speech(for match: NSTextCheckingResult, in source: NSString) -> String? {
+        let number = source.substring(with: match.range(at: 1))
+        let symbol = source.substring(with: match.range(at: 3))
+        guard let unit = ReadAloudPronunciations.units[symbol] else { return nil }
+        let name = number == "1" ? unit.singular : unit.plural
+        guard match.range(at: 2).length == 0 else { return name }
+        let previous = match.range.location > 0 ? Unicode.Scalar(source.character(at: match.range.location - 1)) : nil
+        return isWrittenWithoutUnit(number: number, symbol: symbol, precededBy: previous) ? nil : " " + name
+    }
+
+    /// Whether a letter written right after a number is no unit: a decade ("1980s", "’90s"), or the thousands of "4K",
+    /// which kelvin written that way is not told from. The voice says both as they are written.
+    private static func isWrittenWithoutUnit(number: String, symbol: String, precededBy previous: Unicode.Scalar?) -> Bool {
+        if symbol == "K" { return true }
+        guard symbol == "s", number.hasSuffix("0") else { return false }
+        if number.count == 2 { return previous == "'" || previous == "\u{2019}" }
+        return number.count == 4 && (Int(number).map { year in (1_000..<2_100).contains(year) } ?? false)
+    }
+}
+
 /// The constant patterns of `ReadAloudPronunciations`; `StaticPatternTests` compiles every case.
 enum ReadAloudPronunciationsPattern: String, StaticPatternSet {
     /// Spells out the keys of `ReadAloudPronunciations.units`, longest first and escaped
     /// (`NSRegularExpression.escapedPattern`); `StaticPatternTests` checks that the two agree.
-    case numberWithUnit = #"(?<![\p{L}\p{N}.])([0-9]+(?:[.,][0-9]+)?)(\s?)(GB\/s|Gb\/s|MB\/s|bits|GHz|GiB|KiB|MHz|MiB|THz|bit|dBm|kHz|meV|mm²|nm²|µm²|μm²|GB|Gb|GΩ|Hz|KB|Kb|MB|Mb|MΩ|TB|aF|aJ|cm|dB|eV|fF|fJ|fs|kB|kV|kW|kb|km|kΩ|mA|mV|mW|mm|ms|nA|nF|nJ|nW|nm|ns|pA|pF|pJ|pm|ps|um|us|°C|µA|µF|µJ|µV|µW|µm|µs|μA|μF|μV|μW|μm|μs|A|B|F|J|K|V|W|s|Ω)(?![\p{L}\p{N}])"#
+    case numberWithUnit = #"(?<![\p{L}\p{N}.])([0-9]+(?:[.,][0-9]+)?)(\s?)(GB\/s|Gb\/s|MB\/s|bits|GHz|GiB|KiB|MHz|MiB|THz|bit|dBm|kHz|meV|mm²|nm²|µm²|μm²|GB|Gb|GΩ|Hz|KB|Kb|MB|Mb|MΩ|TB|aF|aJ|cm|dB|eV|fF|fJ|fs|kB|kV|kW|kb|km|kΩ|mA|mV|mW|mm|ms|nA|nF|nJ|nW|nm|ns|pA|pF|pJ|pm|ps|um|us|°C|µA|µF|µJ|µV|µW|µm|µs|μA|μF|μV|μW|μm|μs|A|B|F|J|K|V|W|s|Ω)(?![\p{L}\p{N}_])"#
     case lettersAndNumber = "^([A-Z]{1,8})([0-9]{1,3})$"
     case word = #"(?<![\p{L}\p{N}_])(?:RISC-V|x86(?:-64)?|[A-Za-z][A-Za-z0-9]*)(?![\p{L}\p{N}_])"#
     case proseSubscript = #"(?<![\p{L}\p{N}_\\])([A-Za-z])_(?:\{([A-Za-z0-9]{1,5})\}|([A-Za-z0-9]{1,5}))(?![\p{L}\p{N}_])"#

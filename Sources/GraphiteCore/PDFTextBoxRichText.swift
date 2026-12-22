@@ -41,19 +41,21 @@ public enum PDFTextBoxRichText {
         return lines
     }
 
+    /// The text as XML holds it. A control character, which pasted text can bring and XML cannot hold, is a space, as PDFKit
+    /// writes it in `/Contents`.
     private static func escaped(_ text: String) -> String {
-        var escapedText = ""
-        escapedText.reserveCapacity(text.utf8.count)
-        for character in text {
-            switch character {
-            case "&": escapedText += "&amp;"
-            case "<": escapedText += "&lt;"
-            case ">": escapedText += "&gt;"
-            case "\"": escapedText += "&quot;"
-            default: escapedText.append(character)
+        var escapedText = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "&": escapedText.append(contentsOf: "&amp;".unicodeScalars)
+            case "<": escapedText.append(contentsOf: "&lt;".unicodeScalars)
+            case ">": escapedText.append(contentsOf: "&gt;".unicodeScalars)
+            case "\"": escapedText.append(contentsOf: "&quot;".unicodeScalars)
+            case "\t", "\n", "\r": escapedText.append(scalar)
+            default: escapedText.append(scalar.properties.generalCategory == .control ? " " : scalar)
             }
         }
-        return escapedText
+        return String(escapedText)
     }
 
     // MARK: Reading
@@ -91,6 +93,12 @@ private final class RichTextReader: NSObject, XMLParserDelegate {
     /// Line breaks of paragraphs and `<br/>` not yet written: each goes before the next text,
     /// in that text's looks, as a line break takes the looks of the line it starts.
     private var pendingLineBreaks = 0
+    /// The spaces, tabs and line breaks of the file read since the last visible character. What follows them decides what
+    /// they are: indentation of the file, or spaces of the text.
+    private var heldWhitespace: [(text: String, attributes: PDFTextAttributes)] = []
+    private var isInParagraph = false
+    /// Whether the line of the box being read has text yet.
+    private var lineHasText = false
 
     init(defaults: PDFTextAttributes) {
         attributeStack = [defaults]
@@ -108,9 +116,13 @@ private final class RichTextReader: NSObject, XMLParserDelegate {
         switch element {
         case "body": hasBody = true
         case "p":
+            endLine()
             if paragraphCount > 0 { pendingLineBreaks += 1 }
             paragraphCount += 1
-        case "br": pendingLineBreaks += 1
+            isInParagraph = true
+        case "br":
+            endLine()
+            pendingLineBreaks += 1
         case "b": current.isBold = true
         case "i": current.isItalic = true
         case "u": current.isUnderlined = true
@@ -124,15 +136,89 @@ private final class RichTextReader: NSObject, XMLParserDelegate {
 
     func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName: String?) {
         if attributeStack.count > 1 { attributeStack.removeLast() }
+        let element = (qualifiedName ?? elementName).split(separator: ":").last.map(String.init)?.lowercased() ?? elementName
+        guard element == "p" || element == "body" else { return }
+        endLine()
+        isInParagraph = false
     }
 
     func parser(_ parser: XMLParser, foundCharacters string: String) {
         guard attributeStack.count > 1 else { return }
-        // Text between elements that only holds the file's own line breaks is not the box's text.
-        let text = string.replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: "")
-        guard !text.isEmpty else { return }
-        append(String(repeating: "\n", count: pendingLineBreaks) + text, with: attributeStack.last ?? .plain)
+        let attributes = attributeStack.last ?? .plain
+        // The parser hands over text in pieces that may end anywhere, so spaces at both ends of a piece are held.
+        for piece in Self.piecesByWhitespace(string) {
+            if piece.isWhitespace {
+                heldWhitespace.append((piece.text, attributes))
+            } else {
+                writeHeldWhitespace()
+                write(piece.text, with: attributes)
+            }
+        }
+    }
+
+    /// `text` cut before and after each run of spaces that holds a line break, and at the spaces of its two ends. Spaces
+    /// between words of one line stay in their piece.
+    private static func piecesByWhitespace(_ text: String) -> [(text: String, isWhitespace: Bool)] {
+        var pieces: [(text: String, isWhitespace: Bool)] = []
+        var visible = ""
+        var whitespace = ""
+        for scalar in text.unicodeScalars {
+            if isFileWhitespace(scalar) {
+                whitespace.unicodeScalars.append(scalar)
+                continue
+            }
+            if !whitespace.isEmpty {
+                if visible.isEmpty || whitespace.unicodeScalars.contains(where: isLineBreak) {
+                    if !visible.isEmpty { pieces.append((visible, false)) }
+                    visible = ""
+                    pieces.append((whitespace, true))
+                } else {
+                    visible += whitespace
+                }
+                whitespace = ""
+            }
+            visible.unicodeScalars.append(scalar)
+        }
+        if !visible.isEmpty { pieces.append((visible, false)) }
+        if !whitespace.isEmpty { pieces.append((whitespace, true)) }
+        return pieces
+    }
+
+    /// The white space of XML. A no-break space, which Acrobat writes for spaces in a row, is text.
+    private static func isFileWhitespace(_ scalar: Unicode.Scalar) -> Bool { scalar == " " || scalar == "\t" || isLineBreak(scalar) }
+
+    private static func isLineBreak(_ scalar: Unicode.Scalar) -> Bool { scalar == "\n" || scalar == "\r" }
+
+    private var heldWhitespaceBreaksLine: Bool {
+        heldWhitespace.contains { held in held.text.unicodeScalars.contains(where: Self.isLineBreak) }
+    }
+
+    /// Writes the spaces before visible text. Spaces around a line break of the file are one space between words and
+    /// nothing at the start of a line, as XHTML reads them; spaces on one line are kept as they are, as Graphite writes them.
+    private func writeHeldWhitespace() {
+        guard let first = heldWhitespace.first else { return }
+        if heldWhitespaceBreaksLine {
+            if lineHasText { write(" ", with: first.attributes) }
+        } else {
+            for held in heldWhitespace { write(held.text, with: held.attributes) }
+        }
+        heldWhitespace.removeAll()
+    }
+
+    /// Ends a line of the box: spaces that end it are its text, but those around the file's own line breaks and between
+    /// paragraphs are not.
+    private func endLine() {
+        if isInParagraph || lineHasText, !heldWhitespaceBreaksLine {
+            for held in heldWhitespace { write(held.text, with: held.attributes) }
+        }
+        heldWhitespace.removeAll()
+        lineHasText = false
+    }
+
+    private func write(_ text: String, with attributes: PDFTextAttributes) {
+        append(String(repeating: "\n", count: pendingLineBreaks) + text, with: attributes)
         pendingLineBreaks = 0
+        lineHasText = true
     }
 
     /// Line breaks of empty paragraphs at the end, in the looks the text ended with.

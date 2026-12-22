@@ -201,18 +201,18 @@ public enum PDFTemplateGenerator {
     }
 
     /// Three families of lines at 60 degrees to each other, making equilateral triangles
-    /// whose rows are `spacing` apart, for isometric drawing.
+    /// whose rows, the vertical lines, are `spacing` apart, for isometric drawing.
     private static func strokeIsometricLines(spacing: Double, in region: CGRect, context: CGContext) {
         context.saveGState()
         context.clip(to: region)
-        // Vertical lines are spaced so that the slanted ones cross them on the rows.
-        let verticalSpacing = spacing * 2 / 3.0.squareRoot()
-        for horizontalPosition in stride(from: region.minX, through: region.maxX, by: verticalSpacing) {
+        for horizontalPosition in stride(from: region.minX, through: region.maxX, by: spacing) {
             context.move(to: CGPoint(x: horizontalPosition, y: region.minY)); context.addLine(to: CGPoint(x: horizontalPosition, y: region.maxY))
         }
-        // Lines at 30 degrees up and down, crossing the left edge every `spacing * 2`.
+        // Lines at 30 degrees up and down, a triangle's side apart along every vertical line,
+        // so that all three families meet in every corner.
+        let triangleSide = spacing * 2 / 3.0.squareRoot()
         let rise = region.width * tan(Double.pi / 6)
-        for startHeight in stride(from: region.minY - rise, through: region.maxY + rise, by: spacing * 2) {
+        for startHeight in stride(from: region.minY - rise, through: region.maxY + rise, by: triangleSide) {
             context.move(to: CGPoint(x: region.minX, y: startHeight)); context.addLine(to: CGPoint(x: region.maxX, y: startHeight + rise))
             context.move(to: CGPoint(x: region.minX, y: startHeight)); context.addLine(to: CGPoint(x: region.maxX, y: startHeight - rise))
         }

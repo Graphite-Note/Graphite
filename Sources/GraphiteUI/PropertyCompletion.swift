@@ -25,8 +25,9 @@ struct PropertySuggestions {
     let vaultNames: @MainActor () async -> [PropertySummary]
     /// The vault's notes matching a query, as the quick switcher finds them, each with the link target that names it.
     var vaultNotes: @MainActor (_ query: String, _ limit: Int) async -> [VaultNoteSuggestion] = { _, _ in [] }
-    /// A note or file offered for a link: the target that names it, its title, its symbol, and its file for a picture.
-    typealias VaultNoteSuggestion = (target: String, title: String, systemImage: String, pictureLocation: URL?)
+    /// A note or file offered for a link: the target that names it, the link written for it, its title, its symbol, and its file
+    /// for a picture.
+    typealias VaultNoteSuggestion = (target: String, link: String, title: String, systemImage: String, pictureLocation: URL?)
     /// Suggestions listed at most.
     static let maximumCount = 40
 
@@ -37,6 +38,8 @@ struct PropertySuggestions {
         let systemImage: String
         /// What the row shows when it is not the written text: a note's name for a link's target.
         var title: String? = nil
+        /// The link written for a note offered for one, brackets included.
+        var link: String? = nil
         /// The file of a picture offered for a link, whose thumbnail the row shows instead of `systemImage`.
         var pictureLocation: URL? = nil
         var id: String { text }
@@ -68,7 +71,7 @@ struct PropertySuggestions {
     /// The notes a `[[` link typed in a value can name: the suggestion's text is the link's target, without brackets.
     func notes(matching query: String) async -> [Suggestion] {
         await vaultNotes(query, Self.maximumCount).map { note in Suggestion(text: note.target, fileCount: 0, systemImage: note.systemImage, title: note.title,
-                                                                         pictureLocation: note.pictureLocation) }
+                                                                         link: note.link, pictureLocation: note.pictureLocation) }
     }
 
     /// The type the vault gives a property's name, for a new property taken from a suggestion.

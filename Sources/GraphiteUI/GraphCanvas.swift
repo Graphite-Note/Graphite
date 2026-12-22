@@ -14,7 +14,7 @@ import SwiftUI
 import GraphiteCore
 
 /// A graph drawn with its links, as Obsidian's graph view: drag to move around, pinch to
-/// zoom, drag a node to move it, tap one to open it.
+/// zoom (a mouse's wheel zooms too), drag a node to move it, tap one to open it.
 struct GraphCanvas: View {
     let graph: LinkGraph
     /// What the graph shows of the vault, which decides whether another graph is fitted afresh.
@@ -78,10 +78,19 @@ struct GraphCanvas: View {
                     .onChange(of: timeline.date) { _, frame in advanceGlide(to: frame) }
             }
                 .contentShape(Rectangle())
-                .gesture(dragGesture(in: geometry.size))
+                .dragThatAlwaysEnds(minimumDistance: 4, changed: { drag in continueDrag(drag, in: geometry.size) },
+                                    ended: { drag in endDrag(velocity: drag?.velocity ?? .zero) })
                 .simultaneousGesture(magnifyGesture(in: geometry.size))
                 .onTapGesture { location in tap(at: location, in: geometry.size) }
                 .onContinuousHover { phase in hover(phase, in: geometry.size) }
+                #if os(macOS)
+                .background {
+                    GraphMacScrollArea { scroll in
+                        framing = .free
+                        scroll.apply(to: &viewport, in: geometry.size)
+                    }
+                }
+                #endif
                 .onChange(of: model.positions) { followLayout(in: geometry.size) }
                 .onChange(of: geometry.size) { followLayout(in: geometry.size) }
                 .onChange(of: fitRequest) {
@@ -111,12 +120,11 @@ struct GraphCanvas: View {
     // MARK: Showing and keeping the graph
 
     /// Shows the graph's nodes: the first time from the place the graph was left at, after
-    /// another filter or note all of them again, and after a change in the vault's files from
+    /// another filter or note, chosen while it was away too, all of them again, and after a change in the vault's files from
     /// where the view is; a center request not followed yet wins over all three.
     private func show(_ graph: LinkGraph) async {
         let isFirstLoad = model.graph.nodes.isEmpty
-        let shownPlace = GraphCanvasPlace(viewport: viewport, framing: framing, servedCenterRequest: servedCenterRequest)
-        let kept = isFirstLoad ? keptPlace.wrappedValue : shownPlace.whenTheGraphChanges(from: shownSubject, to: subject)
+        let kept = (isFirstLoad ? keptPlace.wrappedValue : shownPlace)?.whenShownAgain(for: subject)
         shownSubject = subject
         let start = GraphCanvasPlace.starting(from: kept, centerRequest: centerRequest)
         viewport = start.viewport
@@ -126,10 +134,15 @@ struct GraphCanvas: View {
         await model.load(graph, forces: forces, previousPositions: previousPositions, groupIndexByIdentifier: groupColoring.groupIndexByIdentifier)
     }
 
+    /// Where the view is now, with what it shows there.
+    private var shownPlace: GraphCanvasPlace {
+        GraphCanvasPlace(viewport: viewport, framing: framing, servedCenterRequest: servedCenterRequest, subject: shownSubject)
+    }
+
     /// Keeps where the nodes are and where the view is, for when the graph comes back.
     private func keepWhereTheGraphIs() {
         keepPositions?(model.positionsByIdentifier)
-        keptPlace.wrappedValue = GraphCanvasPlace(viewport: viewport, framing: framing, servedCenterRequest: servedCenterRequest)
+        keptPlace.wrappedValue = shownPlace
         model.stop()
         // The picture is painted again when the graph is shown again (`show(_:)` loads it).
         model.pictures.clear()
@@ -214,39 +227,36 @@ struct GraphCanvas: View {
         return best?.index
     }
 
-    private func dragGesture(in size: CGSize) -> some Gesture {
-        DragGesture(minimumDistance: 4)
-            .onChanged { value in
-                if draggedIdentifier == nil, gestureStartViewport == nil {
-                    if let index = nodeIndex(at: value.startLocation, in: size) {
-                        draggedIdentifier = model.graph.nodes[index].id
-                        panGlide = nil
-                        // Fitting while dragging would move the graph under the finger.
-                        framing = .free
-                    } else {
-                        gestureStartViewport = viewport
-                        framing = .free
-                        beginGlidingPan(in: size)
-                    }
-                }
-                if let draggedIdentifier {
-                    model.pin(draggedIdentifier, at: viewport.graphPosition(value.location, in: size))
-                } else if var glide = panGlide {
-                    glide.drag(to: panGlideStartPosition + SIMD2(value.translation.width, value.translation.height))
-                    panGlide = glide
-                    showGlidePosition(glide)
-                } else if let gestureStartViewport {
-                    var moved = gestureStartViewport
-                    moved.move(by: SIMD2(value.translation.width, value.translation.height))
-                    viewport = moved
-                }
+    /// Moves the node the drag began on, or else the view.
+    private func continueDrag(_ drag: DragGesture.Value, in size: CGSize) {
+        if draggedIdentifier == nil, gestureStartViewport == nil {
+            framing = .free // Fitting while dragging would move the graph under the finger.
+            if let index = nodeIndex(at: drag.startLocation, in: size) {
+                draggedIdentifier = model.graph.nodes[index].id
+                panGlide = nil
+            } else {
+                gestureStartViewport = viewport
+                beginGlidingPan(in: size)
             }
-            .onEnded { value in
-                if let draggedIdentifier { model.unpin(draggedIdentifier) }
-                if var glide = panGlide, draggedIdentifier == nil { releaseGlidingPan(&glide, velocity: value.velocity) }
-                draggedIdentifier = nil
-                gestureStartViewport = nil
-            }
+        }
+        if let draggedIdentifier {
+            model.pin(draggedIdentifier, at: viewport.graphPosition(drag.location, in: size))
+        } else if var glide = panGlide {
+            glide.drag(to: panGlideStartPosition + SIMD2(drag.translation.width, drag.translation.height))
+            panGlide = glide
+            showGlidePosition(glide)
+        } else if let gestureStartViewport {
+            var moved = gestureStartViewport
+            moved.move(by: SIMD2(drag.translation.width, drag.translation.height))
+            viewport = moved
+        }
+    }
+
+    private func endDrag(velocity: CGSize) {
+        if let draggedIdentifier { model.unpin(draggedIdentifier) }
+        if var glide = panGlide, draggedIdentifier == nil { releaseGlidingPan(&glide, velocity: velocity) }
+        draggedIdentifier = nil
+        gestureStartViewport = nil
     }
 
     // MARK: Gliding pans (the phone and the iPad)

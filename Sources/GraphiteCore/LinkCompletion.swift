@@ -396,7 +396,12 @@ public enum LinkCompletion {
         case .relative: target = path.relativePath(from: note.parent)
         case .absolute: target = path.rawValue
         }
-        return DocumentKind(path: path) == .markdown ? (target as NSString).deletingPathExtension : target
+        return DocumentKind(path: path) == .markdown ? WikiLinkResolver.withoutNoteExtension(target) : target
+    }
+
+    /// `linkTarget` of `path` as a Markdown link writes it, with a note's `.md`, which `Report.pdf.md` has kept.
+    public static func withExtension(_ linkTarget: String, of path: VaultPath) -> String {
+        DocumentKind(path: path) != .markdown || linkTarget.hasSuffix(".md") ? linkTarget : linkTarget + ".md"
     }
 }
 

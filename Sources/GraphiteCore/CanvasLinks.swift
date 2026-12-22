@@ -92,6 +92,6 @@ public enum CanvasLinks {
     /// a file card's always does, where a bare path would first be looked for beside the
     /// canvas.
     static func markdownLinkTarget(forFilePath path: String) -> String {
-        "/" + path.replacingOccurrences(of: "%", with: "%25").replacingOccurrences(of: "#", with: "%23")
+        "/" + WikiLinkResolver.markdownTarget(forDecodedPath: path)
     }
 }

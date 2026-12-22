@@ -68,6 +68,35 @@ final class MacEditorPastedHTMLTests: XCTestCase {
         XCTAssertEqual(textView.string, "See **this** page")
     }
 
+    /// Code copied from a page became Markdown inside the code: a second fence, stars and links (HUNT-935).
+    func testInACodeBlockThePlainTextIsPasted() async throws {
+        let textView = try await showEditor()
+        textView.string = "```\n\n```\n"
+        textView.setSelectedRange(NSRange(location: 4, length: 0))
+        textView.convertsPastedHTML = true
+        XCTAssertFalse(textView.pasteConvertedHTML(from: makePasteboard()))
+        textView.setSelectedRange(NSRange(location: 9, length: 0))
+        XCTAssertTrue(textView.pasteConvertedHTML(from: makePasteboard()))
+    }
+
+    /// A code editor's copy is pasted as its plain text, and one Undo takes it out again (HUNT-935).
+    func testACodeEditorsCopyIsPastedAsItsPlainTextAndUndoneAtOnce() async throws {
+        let textView = try await showEditor()
+        textView.allowsUndo = true
+        let pasteboard = makePasteboard()
+        pasteboard.clearContents()
+        pasteboard.setString("<div style=\"white-space: pre;\"><div><span>if a:</span></div><div><span>    b</span></div></div>", forType: .html)
+        pasteboard.setString("if a:\n    b", forType: .string)
+        textView.pastingPasteboard = pasteboard
+        textView.convertsPastedHTML = true
+
+        textView.paste(nil)
+        try await waitUntil("the code is in the note", timeoutSeconds: 10) { !textView.string.isEmpty }
+        XCTAssertEqual(textView.string, "if a:\n    b")
+        textView.undoManager?.undo()
+        XCTAssertEqual(textView.string, "")
+    }
+
     func testWithTheOptionOffTheHTMLIsNotConverted() async throws {
         let textView = try await showEditor()
         textView.convertsPastedHTML = false

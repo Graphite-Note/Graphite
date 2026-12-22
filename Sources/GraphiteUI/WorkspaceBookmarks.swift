@@ -5,8 +5,8 @@
  * Description: Bookmarks of the workspace: reading, changing and opening them.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 21/12/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -107,8 +107,7 @@ extension WorkspaceModel {
 
     /// Shows a folder, open, in the sidebar's file list.
     func reveal(folder: VaultPath) {
-        deviceDefaults.set(SidebarPanel.files.rawValue, forKey: SidebarPanelSettingKey.panel)
-        searchQuery = ""
+        showFileTree()
         var folderToOpen = folder
         while !folderToOpen.rawValue.isEmpty {
             expandedFolders.insert(folderToOpen)

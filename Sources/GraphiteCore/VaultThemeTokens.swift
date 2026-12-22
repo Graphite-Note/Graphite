@@ -35,7 +35,9 @@ public struct ThemeColor: Codable, Hashable, Sendable {
             let body = trimmed[trimmed.index(trimmed.startIndex, offsetBy: "color(srgb".count)..<close]
             let values = numbers(in: body)
             guard values.count >= 3 else { return nil }
-            self.init(red: values[0], green: values[1], blue: values[2], alpha: values.count > 3 ? values[3] : 1)
+            // A color of a wider space, such as Display P3, can lie outside sRGB.
+            let components = values.prefix(3).map { value in min(max(value, 0), 1) }
+            self.init(red: components[0], green: components[1], blue: components[2], alpha: values.count > 3 ? values[3] : 1)
             return
         }
         return nil

@@ -92,6 +92,10 @@ final class PDFTextBoxInteraction {
     }
 
     private func textBoxesDidChange() {
+        if let editor, !editor.followReplacedPage() {
+            finishTyping(keepingText: false)
+            session.textBoxActivity = .idle
+        }
         refreshShownPages()
         syncWithActivity()
     }
@@ -241,10 +245,11 @@ final class PDFTextBoxInteraction {
     }
 
     /// Commits the box typed in and takes its text view away, leaving the activity as it is.
-    private func finishTyping() {
+    /// - Parameter keepingText: False once the box or its page is gone.
+    private func finishTyping(keepingText: Bool = true) {
         guard let editor else { return }
         self.editor = nil
-        withEditorChanging { editor.end() }
+        withEditorChanging { editor.end(keepingText: keepingText) }
         if let page = editor.step.page.page { refresh(page) }
     }
 

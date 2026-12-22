@@ -32,8 +32,8 @@ final class VaultIndexMigrationsTests: XCTestCase {
         "vault-path-markdown-link-targets-4", "base-properties-and-creation-dates-5", "unicode-name-keys-6",
         "search-whole-note-text-7", "case-folded-link-keys-8", "markdown-link-written-targets-9", "unreadable-canvas-state-10",
         "finished-scan-fact-11", "natural-file-name-order-12", "pdf-section-links-13", "code-in-link-aliases-14",
-        "trimmed-link-targets-18",
-        "properties-by-note-and-name-19",
+        "capitalized-tags-and-aliases-15", "empty-frontmatter-16", "property-links-to-escaped-names-17",
+        "trimmed-link-targets-18", "properties-by-note-and-name-19", "links-above-tables-20",
     ]
 
     private func recordedMigrations(in index: VaultIndex) async throws -> [String] {
@@ -165,6 +165,92 @@ final class VaultIndexMigrationsTests: XCTestCase {
             try String.fetchAll(database, sql: "SELECT path FROM files WHERE size = -1 ORDER BY path")
         }
         XCTAssertEqual(pathsToRead, ["Code.md", "Tag.md"])
+    }
+
+    /// An index made before `Tags` and `Aliases` were read reads the notes that write them so again, and no others.
+    func testNotesWithCapitalizedTagsOrAliasesAreReadAgainOnce() async throws {
+        let databaseURL = directory.appendingPathComponent("index.sqlite")
+        let index = try VaultIndex(databaseURL: databaseURL)
+        try await index.update([
+            ("Capital.md", "---\nTags: [course]\n---\n"), ("Alias.md", "---\nALIASES: Nickname\n---\n"), ("Usual.md", "---\ntags: [course]\n---\n"),
+        ].map { path, text in
+            IndexedFile(path: try VaultPath(path), size: text.utf8.count, modified: .distantPast, markdown: text)
+        }, generation: "test")
+        try await index.databasePool.write { database in
+            try database.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'capitalized-tags-and-aliases-15'")
+        }
+
+        let migratedIndex = try VaultIndex(databaseURL: databaseURL)
+
+        let pathsToRead = try await migratedIndex.databasePool.read { database in
+            try String.fetchAll(database, sql: "SELECT path FROM files WHERE size = -1 ORDER BY path")
+        }
+        XCTAssertEqual(pathsToRead, ["Alias.md", "Capital.md"])
+    }
+
+    /// An index made while an empty frontmatter ran on to a divider reads the notes that start with one again, and no others.
+    func testNotesThatStartWithAnEmptyFrontmatterAreReadAgainOnce() async throws {
+        let databaseURL = directory.appendingPathComponent("index.sqlite")
+        let index = try VaultIndex(databaseURL: databaseURL)
+        try await index.update([
+            ("Empty.md", "---\n---\n# Lecture\n\n---\n"), ("Windows.md", "---\r\n---\r\nText\r\n---\r\n"), ("Usual.md", "---\na: 1\n---\nText\n\n---\n"),
+            ("Divider.md", "Text\n\n---\n\n---\n"),
+        ].map { path, text in
+            IndexedFile(path: try VaultPath(path), size: text.utf8.count, modified: .distantPast, markdown: text)
+        }, generation: "test")
+        try await index.databasePool.write { database in
+            try database.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'empty-frontmatter-16'")
+        }
+
+        let migratedIndex = try VaultIndex(databaseURL: databaseURL)
+
+        let pathsToRead = try await migratedIndex.databasePool.read { database in
+            try String.fetchAll(database, sql: "SELECT path FROM files WHERE size = -1 ORDER BY path")
+        }
+        XCTAssertEqual(pathsToRead, ["Empty.md", "Windows.md"])
+    }
+
+    func testNotesWithAPropertyLinkToAnEscapedNameAreReadAgainOnce() async throws {
+        let databaseURL = directory.appendingPathComponent("index.sqlite")
+        let index = try VaultIndex(databaseURL: databaseURL)
+        try await index.update([
+            ("Cover.md", "---\nbanner: \"![](Photo%20%233.png)\"\n---\n"), ("Listed.md", "---\nsources:\n  - \"[report](100%25.pdf)\"\n---\n"),
+            ("Usual.md", "---\nbanner: \"![](Photo%203.png)\"\nup: \"[[Cover]]\"\n---\n"), ("Text.md", "![](Photo%20%233.png)\n"),
+        ].map { path, text in
+            IndexedFile(path: try VaultPath(path), size: text.utf8.count, modified: .distantPast, markdown: text)
+        }, generation: "test")
+        try await index.databasePool.write { database in
+            try database.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'property-links-to-escaped-names-17'")
+        }
+
+        let migratedIndex = try VaultIndex(databaseURL: databaseURL)
+
+        let pathsToRead = try await migratedIndex.databasePool.read { database in
+            try String.fetchAll(database, sql: "SELECT path FROM files WHERE size = -1 ORDER BY path")
+        }
+        XCTAssertEqual(pathsToRead, ["Cover.md", "Listed.md"])
+    }
+
+    func testNotesWithALinkAndATableAreReadAgainOnce() async throws {
+        let databaseURL = directory.appendingPathComponent("index.sqlite")
+        let index = try VaultIndex(databaseURL: databaseURL)
+        try await index.update([
+            ("Above.md", "See [t](T.md)\n| a |\n| --- |\n| 1 |\n"), ("Aligned.md", "[t](T.md)\na | b\n:-: | :-:\n"),
+            ("Table.md", "[[T]]\n| a |\n| --- |\n"), ("Usual.md", "See [t](T.md)\n\n---\n"),
+            ("Apart.md", "See [t](T.md)\n\n| a |\n| --- |\n| 1 |\n"), ("Quoted.md", "> [t](T.md)\r\n> | a |\r\n> | --- |\r\n"),
+        ].map { path, text in
+            IndexedFile(path: try VaultPath(path), size: text.utf8.count, modified: .distantPast, markdown: text)
+        }, generation: "test")
+        try await index.databasePool.write { database in
+            try database.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'links-above-tables-20'")
+        }
+
+        let migratedIndex = try VaultIndex(databaseURL: databaseURL)
+
+        let pathsToRead = try await migratedIndex.databasePool.read { database in
+            try String.fetchAll(database, sql: "SELECT path FROM files WHERE size = -1 ORDER BY path")
+        }
+        XCTAssertEqual(pathsToRead, ["Above.md", "Aligned.md", "Quoted.md"])
     }
 
     /// A database as the first release of the index made it: only the first migration applied.

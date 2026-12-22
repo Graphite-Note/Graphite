@@ -162,6 +162,28 @@ final class IncrementalIndexTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: location.path + "-wal"))
     }
 
+    /// HUNT-685: a vault opened every day and never changed writes nothing to its index.
+    func testAnIndexOpenedAgainAfterAMonthWithoutChangesIsNotTakenForAnUnusedOne() throws {
+        let caches = vault.appendingPathExtension("caches")
+        defer { try? FileManager.default.removeItem(at: caches) } // Only tidying up: the folder may never have been made.
+        let unchangedVault = UUID()
+        let location = try VaultIndex.cacheURL(forVault: unchangedVault, legacyRoot: vault, in: caches)
+        try Data().write(to: location)
+        try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(-40 * 86_400)], ofItemAtPath: location.path)
+
+        _ = try VaultIndex.cacheURL(forVault: unchangedVault, legacyRoot: vault, in: caches)
+        _ = try VaultIndex.cacheURL(forVault: UUID(), legacyRoot: vault.appendingPathComponent("Another vault"), in: caches)
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: location.path), "Opening the other vault deleted the index just opened.")
+
+        // A window that stays open for longer than a month still uses its vault's index.
+        let laterThanAMonth = Date.now.addingTimeInterval(40 * 86_400)
+        _ = try VaultIndex.cacheURL(forVault: UUID(), legacyRoot: vault, in: caches, openVaults: [unchangedVault], now: laterThanAMonth)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: location.path), "Opening another vault deleted the index of an open one.")
+        _ = try VaultIndex.cacheURL(forVault: UUID(), legacyRoot: vault, in: caches, now: laterThanAMonth)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: location.path), "An index no window uses goes.")
+    }
+
     func testRefreshAddsUpdatesAndRemovesSingleFiles() async throws {
         try write("# Sampling\n\nzebraword", to: "Course/Note.md")
         let path = try VaultPath("Course/Note.md")

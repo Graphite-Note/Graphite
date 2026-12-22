@@ -5,8 +5,8 @@
  * Description: What a note editor remembers about the suggestions at its cursor, on the iPad and the Mac alike.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 26/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -29,15 +29,19 @@ struct EditorCompletionTracking {
     /// The revision plugins answered with suggestions for.
     private var pluginSuggestionRevision: Int?
     private var acceptedSuggestionRevisions: [Int] = []
+    /// The choices heard of so far, so each is recorded once however often the text changes while its edits are prepared.
+    private var recordedChoiceCount = 0
     /// Where the `/` of the slash commands now open is.
     private var openSlashLocation: Int?
     /// Only a few are kept: the edits use the latest.
     private static let maximumAcceptedSuggestionRevisions = 8
 
-    /// Suggestions that closed since the last update without Escape were accepted; their
-    /// edits are on the way and belong to the revision the suggestions were found at.
-    mutating func recordAcceptedSuggestion(isListOpen: Bool) {
-        guard !isListOpen, let openSuggestionsRevision else { return }
+    /// A suggestion chosen since the last update (`CompletionModel.choiceCount`) has its edits on the way, which belong to
+    /// the revision the suggestions were found at. The list may still be open: it stays until the edits are in the note.
+    mutating func recordAcceptedSuggestion(choiceCount: Int) {
+        guard choiceCount != recordedChoiceCount else { return }
+        recordedChoiceCount = choiceCount
+        guard let openSuggestionsRevision else { return }
         acceptedSuggestionRevisions.append(openSuggestionsRevision)
         if acceptedSuggestionRevisions.count > Self.maximumAcceptedSuggestionRevisions { acceptedSuggestionRevisions.removeFirst() }
         self.openSuggestionsRevision = nil
@@ -115,6 +119,13 @@ struct EditorCompletionTracking {
             movedEdits.append(MarkdownTextEdit(range: movedRange, replacement: edit.replacement, selectionAfter: edit.selectionAfter.shifted(by: shift)))
         }
         return movedEdits
+    }
+
+    /// Whether the person typed on past what `edits` replace, or clicked elsewhere, while they were prepared: the cursor
+    /// then stays with the person's text, and does not go back to the end of what was chosen.
+    static func isCursor(_ selection: NSRange, outside edits: [MarkdownTextEdit]) -> Bool {
+        guard let chosenRange = edits.last?.range else { return false }
+        return selection.location < chosenRange.location || NSMaxRange(selection) > NSMaxRange(chosenRange)
     }
 
     /// Why an accepted suggestion's edits were not made.

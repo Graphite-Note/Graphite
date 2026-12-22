@@ -5,8 +5,8 @@
  * Description: The command palette's workspace commands: files, tabs, splits, notes and plugins.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.28
- * Date: 21/12/2026
+ * Version: 0.30
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -37,13 +37,26 @@ struct WindowActions {
     var isLinksInspectorShown = false
     /// Close Window, on the iPad while another window remains; nil elsewhere.
     var windowClosing: WindowClosing? = nil
+    /// What lies over the window's tabs, as a sheet, which Close Tab leaves alone.
+    var cover: WindowCover? = nil
+    /// Closes Graphite's own overlay in front of the tabs, the zoomed picture or a palette; false when there is none.
+    var closeOverlay: (() -> Bool)? = nil
+    /// Closes all that Graphite itself shows over the documents, for a command that goes on in the one in front.
+    var uncoverDocuments: (() -> Void)? = nil
 }
 
 extension WindowActions {
+    /// Runs a command that changes the window's tabs or goes to another one, unless a sheet covers them.
+    @MainActor
+    func actOnTabs(_ action: () -> Void) {
+        guard cover?.leavesTabsInFront() != false else { return }
+        action()
+    }
+
     /// Shows a panel of the note's right sidebar, as the local graph and the local map open.
     @MainActor
-    func showLinksInspector(_ panel: NoteLinksInspector.InspectorPanel, deviceDefaults: UserDefaults) {
-        NoteLinksInspector.choose(panel, deviceDefaults: deviceDefaults)
+    func showLinksInspector(_ panel: NoteLinksInspector.InspectorPanel, in sidePanels: WindowSidePanels) {
+        sidePanels.inspectorPanel = panel
         showLinksInspector()
     }
 }
@@ -106,7 +119,7 @@ enum WorkspaceCommandList {
             })
             if workspace.markdownSession != nil {
                 commands.append(PaletteCommand(id: "graph-local", command: .openLocalGraph, systemImage: "point.3.filled.connected.trianglepath.dotted") {
-                    window.showLinksInspector(.graph, deviceDefaults: workspace.deviceDefaults)
+                    window.showLinksInspector(.graph, in: workspace.sidePanels)
                 })
             }
         }
@@ -116,7 +129,7 @@ enum WorkspaceCommandList {
             })
             if workspace.markdownSession != nil {
                 commands.append(PaletteCommand(id: "map-local", command: .openLocalMap, systemImage: "mappin.and.ellipse") {
-                    window.showLinksInspector(.map, deviceDefaults: workspace.deviceDefaults)
+                    window.showLinksInspector(.map, in: workspace.sidePanels)
                 })
             }
         }
@@ -199,16 +212,18 @@ enum WorkspaceCommandList {
         let isEditingNote = workspace.markdownSession.map { session in session.viewMode != .reading } ?? false
         var commands = host.commands.filter { command in !command.needsEditor || isEditingNote }.map { command in
             PaletteCommand(id: "community-plugin:" + command.id, shortcutCommandIdentifier: command.id, title: command.name, systemImage: "puzzlepiece.extension") {
-                Task { await host.run(command) }
+                Task { await workspace.pluginsActingHere().run(command) }
             }
         }
         commands += host.ribbonActions.map { ribbonAction in
             let pluginName = host.pluginName(of: ribbonAction.pluginIdentifier) ?? ribbonAction.pluginIdentifier
             return PaletteCommand(id: "community-plugin-ribbon:" + ribbonAction.id, title: pluginName + ": " + ribbonAction.title,
-                                  systemImage: "puzzlepiece") { Task { await host.run(ribbonAction) } }
+                                  systemImage: "puzzlepiece") { Task { await workspace.pluginsActingHere().run(ribbonAction) } }
         }
         commands += host.pluginViews.map { pluginView in
-            PaletteCommand(id: "community-plugin-view:" + pluginView.id, title: "Show " + pluginView.title, systemImage: "rectangle.on.rectangle") { Task { await host.show(pluginView) } }
+            PaletteCommand(id: "community-plugin-view:" + pluginView.id, title: "Show " + pluginView.title, systemImage: "rectangle.on.rectangle") {
+                Task { await workspace.pluginsActingHere().show(pluginView) }
+            }
         }
         return commands
     }

@@ -33,12 +33,15 @@ extension MarkdownSession {
     /// commands make it on the note as it is once their `/query` is taken out (`SlashCommandEditRecorder`), and
     /// the iPhone's Add menu through `EditorCommand.insertTable`. A table gets an empty line
     /// before and after it where the text around has none: right after a list or a paragraph,
-    /// its first line would continue them, and it would not be a table.
+    /// its first line would continue them, and it would not be a table. So does a rule, which would make the paragraph
+    /// above it a heading.
     nonisolated static func menuBlockEdit(_ block: String, in source: NSString, after location: Int) -> MarkdownTextEdit {
         let blockLocation = max(min(location, source.length), FrontmatterLocator.length(in: source))
         let range = NSRange(location: blockLocation, length: 0)
-        let insertion = MarkdownBlockInsertion.text(inserting: block, into: source, replacing: range,
-                                                    separatedByBlankLines: block == EditorContextMenuContent.tableBlock)
+        let isRule = block == EditorContextMenuContent.horizontalRule
+        let insertion = MarkdownBlockInsertion.text(inserting: isRule && blockLocation == 0 ? EditorContextMenuContent.horizontalRuleStartingANote : block,
+                                                    into: source, replacing: range,
+                                                    separatedByBlankLines: isRule || block == EditorContextMenuContent.tableBlock)
         let placeInInsertion = EditorContextMenuContent.typingPlace(inBlock: block).flatMap { place in
             MarkdownBlockInsertion.place(place, inBlock: block, inInsertion: insertion)
         }

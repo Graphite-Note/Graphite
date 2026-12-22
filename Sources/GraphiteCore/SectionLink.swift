@@ -43,15 +43,40 @@ public struct SectionLink: Equatable, Hashable, Sendable {
         return noteName + " › " + subpath
     }
 
-    /// Obsidian's address of the section in the vault named `vaultName`.
-    public func openingURL(inVaultNamed vaultName: String) -> URL? {
-        URL(string: "obsidian://open?vault=\(Self.encoded(vaultName))&file=\(Self.encoded(linkText))")
+    /// The link as Graphite resolves and follows it: a Wikilink's target, or a Markdown link's where the note's path holds
+    /// a `#` (`C#/Topic`), at which a Wikilink's path would end.
+    public var target: (text: String, isWiki: Bool) {
+        guard note.contains("#") else { return (linkText, true) }
+        return (WikiLinkResolver.markdownTarget(forDecodedPath: note) + (subpath.map { subpath in "#" + subpath } ?? ""), false)
     }
+
+    /// The link written in a note's text, where the index reads it.
+    var writtenLink: String {
+        guard note.contains("#") else { return "[[" + linkText + "]]" }
+        let words = (note as NSString).lastPathComponent.replacingOccurrences(of: "[", with: "(").replacingOccurrences(of: "]", with: ")")
+        func encoded(_ text: String) -> String { LinkRewriter.percentEncoded(text, keepingNonASCIILiterally: true) }
+        return "[" + words + "](" + encoded(note) + (subpath.map { subpath in "#" + encoded(subpath) } ?? "") + ")"
+    }
+
+    /// Obsidian's address of the section in the vault named `vaultName`. `file` alone cannot tell the `#` of a folder such
+    /// as `C#` from the one before the heading, so the note is named once more for such a path; Obsidian and earlier
+    /// versions of Graphite read `file` and leave the rest.
+    public func openingURL(inVaultNamed vaultName: String) -> URL? {
+        let address = "obsidian://open?vault=\(Self.encoded(vaultName))&file=\(Self.encoded(linkText))"
+        return URL(string: note.contains("#") ? address + "&\(Self.noteParameter)=\(Self.encoded(note))" : address)
+    }
+
+    private static let noteParameter = "note"
 
     /// The section an address names: an `obsidian://` or `graphite://` link that opens a
     /// file, with the vault it names (nil for none). Nil for any other address.
     public init?(openingURL url: URL) {
         guard let link = VaultURI(url: url), case .open(let file?, _) = link.action, !file.isEmpty else { return nil }
+        let namedNote = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { item in item.name == Self.noteParameter }?.value
+        if let namedNote, !namedNote.isEmpty, file == namedNote || file.hasPrefix(namedNote + "#") {
+            self.init(note: namedNote, subpath: String(file.dropFirst(namedNote.count + 1)))
+            return
+        }
         let parts = file.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
         let note = String(parts[0])
         guard !note.isEmpty else { return nil }

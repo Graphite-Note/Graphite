@@ -7,8 +7,8 @@
  *              tells what an ended app left.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 15/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -55,6 +55,8 @@ extension WorkspaceModel {
     /// - Returns: Whether all of it is safe: in its file or in its draft.
     func keepUnsavedTextInDrafts() async -> Bool {
         var isEverythingSafe = true
+        // A property's field and a table's cell write their text only as their tab is saved, which comes after this, or never.
+        for note in tabDocuments.values.compactMap(\.markdownSession) { note.takeInEverythingTyped() }
         for document in Array(tabDocuments.values) {
             if let note = document.markdownSession, await !note.keepUnsavedTextInDraft() { isEverythingSafe = false }
             if let canvas = document.canvasSession, await !canvas.keepUnsavedEditsInDraft() { isEverythingSafe = false }
@@ -66,6 +68,8 @@ extension WorkspaceModel {
     /// their drafts. A PDF is too large for one, so its edits go to a copy beside it, when the
     /// caller allows that write.
     func keepUnsavedDocumentsBeforeQuitting(writesPDFCopies: Bool) async -> Bool {
+        // The deadline can come while another window or document still saves, before this one was asked to.
+        endNamingOnCanvases()
         var isEverythingSafe = await keepUnsavedTextInDrafts()
         // A PDF on both sides is one session: one copy of its edits.
         for pdf in openPDFSessions where pdf.hasUnsavedChanges {

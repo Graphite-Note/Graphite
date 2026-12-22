@@ -202,7 +202,7 @@ extension CommunityPluginHost {
         let plugins = pluginsEnabledToRun
         let fingerprints = await Self.fingerprints(of: plugins, root: root)
         let waiting = startRecord(for: vaultIdentifier).waitingPlugins(among: plugins.map(\.id), fingerprints: fingerprints,
-                                                                       viewTypesToRestore: workspace.pluginViewTypesToRestore,
+                                                                       viewTypesToRestore: viewTypesToRestoreInEveryWindow,
                                                                        showsVaultStyles: workspace.showsVaultStyles)
         startLearning.inlineQueryPrefixes = []
         if waiting["dataview"]?.drawsSections == true {
@@ -215,6 +215,14 @@ extension CommunityPluginHost {
     }
 
     // MARK: First uses
+
+    /// Whether a plugin seen registering `viewType` is still to load: it waits for its first use, or its turn has not come.
+    func hasPluginStillToLoad(showing viewType: String) -> Bool {
+        waitingPlugins.merging(startingPlugins) { waiting, _ in waiting }.contains { pluginIdentifier, entry in
+            (loadStates[pluginIdentifier] == .notStarted || loadStates[pluginIdentifier] == .loading)
+                && CommunityPluginStartRecord.details(of: entry.activities, after: "registersView:").contains(viewType)
+        }
+    }
 
     /// Whether any plugin that is on waits for its first use.
     var isWaitingForFirstUse: Bool { !waitingPlugins.isEmpty }

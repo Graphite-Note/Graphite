@@ -98,7 +98,7 @@ final class SlashCommandEditRecorder {
     private var noteState = (text: "" as NSString, selection: NSRange(location: 0, length: 0))
     private var recordedEdit: MarkdownTextEdit?
 
-    /// Actions that keep the edits asked for and pass the dialogs (a link, a template) on to `menuActions`.
+    /// Actions that keep the edits asked for and pass the dialogs (a link, a template, an icon) on to `menuActions`.
     func actions(passingOn menuActions: EditorContextMenuActions,
                  commandEdit: @escaping (EditorCommand, NSString, NSRange) -> MarkdownTextEdit?) -> EditorContextMenuActions {
         EditorContextMenuActions(
@@ -113,7 +113,7 @@ final class SlashCommandEditRecorder {
                 recordedEdit = MarkdownSession.menuBlockEdit(block, in: noteState.text, after: NSMaxRange(noteState.selection))
             },
             colors: nil, insertColor: menuActions.insertColor, linkToNote: menuActions.linkToNote, template: menuActions.template,
-            offersBase: menuActions.offersBase, chooseBaseEmbed: menuActions.chooseBaseEmbed)
+            offersBase: menuActions.offersBase, addIcon: menuActions.addIcon, addCover: menuActions.addCover, chooseBaseEmbed: menuActions.chooseBaseEmbed)
     }
 
     /// Runs a menu item on `text` with the cursor at `cursor`, and returns the edit it asked
@@ -152,8 +152,9 @@ enum SlashCommandList {
         for menuEntry in menuEntries {
             switch menuEntry.content {
             case .action(let isEnabled, let perform):
-                guard isEnabled, !leftOutTitles.contains(menuEntry.title) else { continue }
-                entries.append(SlashCommandEntry(identifier: "menu-\(entries.count)-" + menuEntry.title, title: menuEntry.title,
+                let title = menuEntry.titleOutsideSubmenu ?? menuEntry.title
+                guard isEnabled, !leftOutTitles.contains(title) else { continue }
+                entries.append(SlashCommandEntry(identifier: "menu-\(entries.count)-" + title, title: title,
                                                  systemImage: menuEntry.systemImage ?? headingSymbol, action: .menuItem(perform)))
             case .submenu(let children), .group(let children):
                 appendActions(of: children, to: &entries, leavingOut: leftOutTitles)

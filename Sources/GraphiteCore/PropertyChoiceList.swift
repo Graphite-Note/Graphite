@@ -89,6 +89,8 @@ public enum PropertyChoiceStyle: Hashable, Sendable {
 public struct PropertyChoice: Hashable, Sendable {
     public var value: String
     public var color: PropertyChoiceColor
+    /// Fields this build does not write, kept as they were.
+    var otherFields: [String: JSONValue] = [:]
 
     public init(value: String, color: PropertyChoiceColor) {
         self.value = value
@@ -227,7 +229,9 @@ public struct PropertyChoiceList: Equatable, Sendable {
         for entry in entries {
             guard case .object(let choiceFields) = entry, case .string(let value)? = choiceFields[FieldName.value] else { return nil }
             let colorName: String = if case .string(let name)? = choiceFields[FieldName.color] { name } else { PropertyChoiceColor.gray.name }
-            choices.append(PropertyChoice(value: value, color: PropertyChoiceColor(name: colorName)))
+            var choice = PropertyChoice(value: value, color: PropertyChoiceColor(name: colorName))
+            choice.otherFields = choiceFields.filter { field in field.key != FieldName.value && field.key != FieldName.color }
+            choices.append(choice)
         }
         var set = PropertyChoiceSet(style: PropertyChoiceStyle(name: styleName), choices: choices)
         set.otherFields = fields.filter { field in field.key != FieldName.style && field.key != FieldName.choices }
@@ -237,8 +241,11 @@ public struct PropertyChoiceList: Equatable, Sendable {
     private static func fields(of set: PropertyChoiceSet) -> [String: JSONValue] {
         var fields = set.otherFields
         fields[FieldName.style] = .string(set.style.name)
-        fields[FieldName.choices] = .array(set.choices.map { choice in
-            .object([FieldName.value: .string(choice.value), FieldName.color: .string(choice.color.name)])
+        fields[FieldName.choices] = .array(set.choices.map { choice -> JSONValue in
+            var choiceFields = choice.otherFields
+            choiceFields[FieldName.value] = .string(choice.value)
+            choiceFields[FieldName.color] = .string(choice.color.name)
+            return .object(choiceFields)
         })
         return fields
     }

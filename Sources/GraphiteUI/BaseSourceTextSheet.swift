@@ -16,7 +16,7 @@ struct BaseSourceTextSheet: View {
     let model: BaseDocumentModel
     let controls: BaseControls
     @Environment(\.dismiss) private var dismiss
-    @State private var text = ""
+    @State private var editing = BaseSourceTextEditing()
     @State private var problem: String?
     @State private var isSaving = false
 
@@ -29,9 +29,9 @@ struct BaseSourceTextSheet: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 16).padding(.vertical, 8)
                 }
-                TextEditor(text: $text)
+                TextEditor(text: $editing.text)
                     .font(.callout.monospaced())
-                    .literalTextEntry()
+                    .literalTextEditorEntry()
                     .padding(.horizontal, 12)
             }
             .navigationTitle("Base as Text")
@@ -41,19 +41,61 @@ struct BaseSourceTextSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done", action: save).fontWeight(.semibold).disabled(isSaving) }
             }
         }
-        .interactiveDismissDisabled(text != model.parsedSourceText && !text.isEmpty)
-        .onAppear { text = model.parsedSourceText ?? "" }
+        .interactiveDismissDisabled(editing.hasChanges)
+        .onAppear { editing = BaseSourceTextEditing(openedText: model.parsedSourceText) }
+        .onChange(of: model.parsedSourceText) { _, currentText in editing.follow(currentText) }
     }
 
     private func save() {
-        guard text != model.parsedSourceText else { return dismiss() }
+        guard editing.hasChanges else { return dismiss() }
         isSaving = true
-        let newText = text
         Task {
             await controls.finishPendingEdits()
-            problem = await model.replaceSourceText(newText)
+            switch editing.finish(currentText: model.parsedSourceText) {
+            case .nothingToSave: problem = nil
+            case .changedElsewhere: problem = BaseSourceTextEditing.changedElsewhereMessage
+            case .save(let newText): problem = await model.replaceSourceText(newText)
+            }
             isSaving = false
             if problem == nil { dismiss() }
         }
+    }
+}
+
+/// The base's whole text while it is edited, with the text it was opened with: a base that changed meanwhile, on another
+/// device or by an edit still being saved, is replaced only after the person was told.
+struct BaseSourceTextEditing: Equatable {
+    enum Step: Equatable {
+        case nothingToSave, changedElsewhere
+        case save(String)
+    }
+
+    static let changedElsewhereMessage = "This base changed while you were editing its text. Done again replaces it with your text; Cancel keeps the change."
+
+    var text: String
+    private var openedText: String?
+
+    init(openedText: String? = nil) {
+        text = openedText ?? ""
+        self.openedText = openedText
+    }
+
+    var hasChanges: Bool { text != openedText ?? "" }
+
+    /// Shows the base as it is now while nothing is typed yet: a filter or a column changed just before the sheet opened is
+    /// still being saved then, and is no change to ask about.
+    mutating func follow(_ currentText: String?) {
+        guard let currentText, !hasChanges else { return }
+        self = BaseSourceTextEditing(openedText: currentText)
+    }
+
+    /// What Done does. After `changedElsewhere` the next one saves, unless the base changed once more.
+    mutating func finish(currentText: String?) -> Step {
+        guard hasChanges, text != currentText else { return .nothingToSave }
+        guard currentText == openedText else {
+            openedText = currentText
+            return .changedElsewhere
+        }
+        return .save(text)
     }
 }

@@ -58,7 +58,7 @@ extension View {
         #else
         sheet(isPresented: isPresented) {
             WelcomeTour(pages: WelcomeTourPage.pagesOnThisPlatform)
-                .frame(minWidth: 960, idealWidth: 1100, minHeight: 680, idealHeight: 760)
+                .frame(minWidth: 960, idealWidth: 1100, minHeight: MacSheetHeight.fitting(680), idealHeight: 760)
         }
         #endif
     }

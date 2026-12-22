@@ -137,6 +137,7 @@ struct BaseCardsView: View {
                     .font(isCompact ? .subheadline.weight(.semibold) : .headline)
                     .foregroundStyle(.primary)
                     .lineLimit(2)
+                    .opensFromKeyboard { actions.openPath(row.path) }
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction { actions.openPath(row.path) }
                 ForEach(Array(result.columns.enumerated()), id: \.element.id) { position, column in
@@ -258,6 +259,9 @@ struct BaseListView: View {
         .contentShape(Rectangle())
         .onTapGesture { actions.openPath(row.path) }
         .contextMenu { Button("Open", systemImage: "arrow.up.forward.square") { actions.openPath(row.path) } }
+        // A tap on the item gives VoiceOver on the Mac nothing to press.
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: "Open") { actions.openPath(row.path) }
     }
 
     /// The file and its values on one line, wrapping onto more lines between values when a
@@ -285,8 +289,14 @@ struct BaseListView: View {
     @ViewBuilder private func primary(_ row: BaseResultRow, position: Int?) -> some View {
         if let position, result.columns[position].property != .file("name") {
             BaseCellView(cell: row.cells[position], lineLimit: 2, actions: actions, holdsTags: result.columns[position].property.holdsTags)
+                .opensFromKeyboardBehindValue(of: row.path) { actions.openPath(row.path) }
         } else {
-            Text(BaseValue.file(row.path).displayText).fontWeight(.medium).foregroundStyle(.tint)
+            Text(BaseValue.file(row.path).displayText)
+                .fontWeight(.medium)
+                .foregroundStyle(.tint)
+                .opensFromKeyboard { actions.openPath(row.path) }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { actions.openPath(row.path) }
         }
     }
 }

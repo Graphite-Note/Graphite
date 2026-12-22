@@ -18,12 +18,24 @@ struct BaseFilterSheet: View {
     let model: BaseDocumentModel
     let controls: BaseControls
     let vaultChoices: BaseVaultChoices
+    /// The page it opens on; empty opens the list of the filters.
+    var openedPages: [BaseFilterRoute] = []
     @Environment(\.dismiss) private var dismiss
     @State private var scope = BaseFilterScopeChoice.thisView
     /// The filters as the builder shows them; nil when the file's filters have forms only its text can show.
     @State private var group: BaseFilterGroup?
     @State private var path: [BaseFilterRoute] = []
     @State private var choices: [BasePropertyChoice] = []
+    /// The filters last read from the base or given to it to save.
+    @State private var handledGroup: BaseFilterGroup?
+    /// Whether the sheet went away. A page still open writes what is typed in it only as it goes too, and the sheet's
+    /// `onChange` no longer runs then (measured on the Mac: the sheet goes first, its open page after it).
+    @State private var isClosed = false
+    /// The view whose filters the sheet holds. A popover goes half a second after the click that closes it (measured), and
+    /// that click may have shown another view, which must not get this one's filters.
+    @State private var shownView: BaseViewTarget?
+    /// The sheet's own saves still waiting: until they are done the base's filters are earlier ones, not another's change.
+    @State private var savesUnderWay = 0
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -53,10 +65,26 @@ struct BaseFilterSheet: View {
         .onAppear {
             // Opens where the filters are: a new base's filters apply to every view.
             if model.filterGroup(scope: .thisView)?.isEmpty == true, model.filterGroup(scope: .everyView)?.isEmpty == false { scope = .everyView }
+            isClosed = false
             readGroup()
+            path = openedPages
         }
         .onChange(of: scope) { readGroup() }
         .onChange(of: group) { _, newGroup in save(newGroup) }
+        .onChange(of: model.filterGroup(scope: scope)?.filterOrNil) { followBase() }
+        .onChange(of: model.selectedView.map { view in BaseViewTarget(view) }) { followBase() }
+        .onDisappear {
+            isClosed = true
+            if group != handledGroup { save(group) }
+        }
+    }
+
+    /// The filters as the pages change them: saved with the sheet's next update, or at once when it is closing.
+    private var editedGroup: Binding<BaseFilterGroup?> {
+        Binding(get: { group }, set: { newGroup in
+            group = newGroup
+            if isClosed { save(newGroup) }
+        })
     }
 
     private var groupBinding: Binding<BaseFilterGroup> {
@@ -64,15 +92,55 @@ struct BaseFilterSheet: View {
     }
 
     private func readGroup() {
+        shownView = model.selectedView.map { view in BaseViewTarget(view) }
         group = model.filterGroup(scope: scope)
+        handledGroup = group
         path = []
+    }
+
+    /// Shows filters changed elsewhere (another device, another window, the view now shown). Each change here saves every
+    /// filter, so a sheet that kept the earlier ones would write them over that change.
+    private func followBase() {
+        guard savesUnderWay == 0, !isClosed, group == handledGroup, let selectedView = model.selectedView else { return }
+        if scope == .thisView, BaseViewTarget(selectedView) != shownView {
+            // An open page ends on the view it was opened for.
+            if path.isEmpty { readGroup() }
+            return
+        }
+        let savedGroup = model.filterGroup(scope: scope)
+        guard (savedGroup == nil) != (group == nil) || savedGroup?.filterOrNil != group?.withoutUnfinishedConditions.filterOrNil else { return }
+        let keepsPages = keepsOpenPages(in: savedGroup)
+        group = savedGroup
+        handledGroup = savedGroup
+        if !keepsPages { path = [] }
+    }
+
+    /// Whether what the open pages edit is still at its place in `newGroup`.
+    private func keepsOpenPages(in newGroup: BaseFilterGroup?) -> Bool {
+        path.allSatisfy { route in
+            switch route {
+            case .condition(let itemPath), .expression(let itemPath): newGroup?.item(at: itemPath) == group?.item(at: itemPath)
+            case .addCondition(let groupPath), .group(let groupPath): newGroup?.group(at: groupPath) != nil
+            }
+        }
     }
 
     /// Saves the builder's filters when they mean something other than the file's.
     private func save(_ newGroup: BaseFilterGroup?) {
-        guard let newGroup, model.filterGroup(scope: scope) != nil, model.filtersDiffer(newGroup, scope: scope) else { return }
-        let savedScope = scope
-        controls.perform { [model] in await model.setFilters(newGroup, scope: savedScope) }
+        handledGroup = newGroup
+        guard let newGroup, model.filterGroup(scope: scope, of: shownView) != nil else { return }
+        // Filters changed back while an earlier change is being saved are saved too.
+        guard savesUnderWay > 0 || model.filtersDiffer(newGroup, scope: scope, of: shownView) else { return }
+        let savedScope = scope, savedView = shownView
+        savesUnderWay += 1
+        controls.perform { [model] in
+            // An edit before this one may have saved the same filters.
+            let differs = model.filtersDiffer(newGroup, scope: savedScope, of: savedView)
+            let isSaved = differs ? await model.setFilters(newGroup, scope: savedScope, of: savedView) : false
+            savesUnderWay -= 1
+            followBase()
+            return isSaved
+        }
     }
 
     @ViewBuilder private func destination(_ route: BaseFilterRoute) -> some View {
@@ -88,13 +156,13 @@ struct BaseFilterSheet: View {
                 path = Array(path.dropLast()) + [.condition(item: itemPath)]
             }
         case .condition(let itemPath):
-            BaseFilterConditionEditor(group: $group, path: itemPath, choices: choices, vaultChoices: vaultChoices, today: .now,
+            BaseFilterConditionEditor(group: editedGroup, path: itemPath, choices: choices, vaultChoices: vaultChoices, today: .now,
                                       recentProperties: controls.recentProperties, noteChosen: controls.noteChosen)
         case .group(let itemPath):
             Form { BaseFilterGroupLines(group: nestedGroupBinding(at: itemPath), groupPath: itemPath, choices: choices, path: $path) }
                 .modifier(BaseControlPage(title: "Group"))
         case .expression(let itemPath):
-            BaseFilterExpressionEditor(group: $group, path: itemPath, choices: choices)
+            BaseFilterExpressionEditor(group: editedGroup, path: itemPath, choices: choices)
         }
     }
 

@@ -304,7 +304,8 @@ public struct CommunityPluginVaultBridge: Sendable {
         if let isFolderExpected = request.isFolderExpected, isFolderExpected != isFolder {
             throw BridgeFailure(kind: isFolder ? "isFolder" : "notFolder", message: isFolder ? "“\(path.rawValue)” is a folder." : "“\(path.rawValue)” is not a folder.")
         }
-        if isFolder, request.isRecursive == false, !((try? FileManager.default.contentsOfDirectory(atPath: location.path)) ?? []).isEmpty {
+        // A folder that cannot be listed is not taken for an empty one: removing it would take what is in it.
+        if isFolder, request.isRecursive == false, try !FileManager.default.contentsOfDirectory(atPath: location.path).isEmpty {
             throw BridgeFailure(kind: "notEmpty", message: "“\(path.rawValue)” is not empty.")
         }
         let method: DeletionMethod
@@ -330,8 +331,11 @@ public struct CommunityPluginVaultBridge: Sendable {
         let destinationLocation = try destination.url(in: store.root)
         guard let sourceStat = try Self.stat(of: sourceLocation) else { throw BridgeFailure(kind: "missing", message: "“\(source.rawValue)” is no longer in the vault.") }
         guard !FileManager.default.fileExists(atPath: destinationLocation.path) else { throw BridgeFailure(kind: "exists", message: "“\(destination.rawValue)” already exists.") }
+        let isFolder = sourceStat["isFolder"] as? Bool == true
+        // The system would go on copying the copy it is making, a folder deeper each time, until a path is too long or the disk full.
+        if isFolder, try store.holds(destination, in: source) { throw BridgeFailure(kind: "invalidData", message: "A folder cannot be copied into itself.") }
         try await store.createDirectory(destination.parent)
-        if sourceStat["isFolder"] as? Bool == true {
+        if isFolder {
             let writer = store.writer
             var coordinationError: NSError?
             var copyResult: Result<Void, Error>?

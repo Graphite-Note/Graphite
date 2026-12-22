@@ -112,13 +112,27 @@ extension WorkspaceModel {
             await refreshDirectory()
         }
         let hasNotebooks = layout.files.contains(where: isConvertedNotebook)
-        guard store === vault.store else {
+        // Made for the archive alone: one that nothing came into is not left behind.
+        let madeFolders = layout.folders(in: archiveFolder)
+        let vaultStore = vault.store
+        guard store === vaultStore else {
             unpackedFiles.discard()
+            await vaultStore.removeEmptyFolders(madeFolders)
             return failedNames + layout.files.filter(isConvertedNotebook).map(\.location.lastPathComponent)
         }
         let convertsLater = hasNotebooks && importNotebooks([layout.contentsFolder], into: archiveFolder, folderPlacement: .intoDestination,
-                                                            whenEnded: { unpackedFiles.discard() })
-        if !convertsLater { unpackedFiles.discard() }
+                                                            whenEnded: { [weak self] in
+            unpackedFiles.discard()
+            Task { [weak self] in
+                await vaultStore.removeEmptyFolders(madeFolders)
+                await self?.refreshDirectory()
+            }
+        })
+        if !convertsLater {
+            unpackedFiles.discard()
+            await vaultStore.removeEmptyFolders(madeFolders)
+            await refreshDirectory()
+        }
         return failedNames
     }
 

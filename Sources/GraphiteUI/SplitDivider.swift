@@ -6,8 +6,8 @@
  *              when it lets go, double-tapped to even them, adjusted by VoiceOver, and held still on a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -60,9 +60,12 @@ struct SplitDivider: View {
         .allowsHitTesting(!isHeldByFold)
         .dragCursor(isSideBySide ? .leftRightResize : .upDownResize)
         // Measured in the panes' space: the divider itself moves while it is dragged.
-        .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named(Self.coordinateSpaceName))
-            .onChanged { value in drag(isSideBySide ? value.translation.width : value.translation.height) }
-            .onEnded { value in endDrag(isSideBySide ? value.velocity.width : value.velocity.height) })
+        // A drag whose release went to another app ends where it is: the next one jumped back to where that one had begun.
+        .dragThatAlwaysEnds(minimumDistance: 1, coordinateSpace: .named(Self.coordinateSpaceName), changed: { value in
+            drag(isSideBySide ? value.translation.width : value.translation.height)
+        }, ended: { value in
+            endDrag((isSideBySide ? value?.velocity.width : value?.velocity.height) ?? 0)
+        })
         .onTapGesture(count: 2) { setFraction(0.5) }
         .accessibilityElement()
         .accessibilityLabel("Divider between the two sides")

@@ -75,10 +75,14 @@ extension PDFPageManager {
     // MARK: Page tree rewrites
 
     /// When a write also rewrites the page tree, PDFKit drops keys it does not read; a text
-    /// box Graphite wrote gets its kept keys and its `/Rotate` again
-    /// (`preserveGraphiteKeysThroughPageTreeRewrite`).
+    /// box Graphite wrote gets its kept keys and its `/Rotate` again, and another
+    /// application's box its rich text (`preserveGraphiteKeysThroughPageTreeRewrite`).
     static func preserveTextBoxEntriesThroughPageTreeRewrite(of annotation: PDFAnnotation) {
-        guard PDFTextBox.hasRecord(annotation), let box = PDFTextBox(annotation: annotation) else { return }
-        box.setKeysPageTreeRewritesDrop(on: annotation)
+        guard annotation.type == PDFTextBox.annotationTypeName else { return }
+        if PDFTextBox.hasRecord(annotation), let box = PDFTextBox(annotation: annotation) {
+            box.setKeysPageTreeRewritesDrop(on: annotation)
+        } else if let richText = PDFAnnotationFileEntries(of: annotation)?.richText {
+            annotation.setValue(richText, forAnnotationKey: textBoxRichTextKey)
+        }
     }
 }

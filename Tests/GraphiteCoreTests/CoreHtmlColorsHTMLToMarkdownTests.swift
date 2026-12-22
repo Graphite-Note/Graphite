@@ -56,7 +56,7 @@ final class CoreHtmlColorsHTMLToMarkdownTests: XCTestCase {
 
     func testBlocksInsideTableCellsKeepTheTable() {
         let html = "<table><tr><th><p>A</p></th><th><p>B</p></th></tr><tr><td><p>1</p><p>x</p></td><td><div>2</div><br>y</td></tr></table>"
-        XCTAssertEqual(markdown(html), "| A | B |\n| --- | --- |\n| 1 x | 2 y |")
+        XCTAssertEqual(markdown(html), "| A | B |\n| --- | --- |\n| 1 x | 2<br>y |")
         XCTAssertEqual(markdown("<table><tr><td><ul><li>one</li><li>two</li></ul></td><td><h3>Head</h3></td></tr></table>"), "| one two | Head |\n| --- | --- |")
         XCTAssertEqual(markdown("<table><tr><td><pre>let x\n= 1</pre></td></tr></table>"), "| `let x = 1` |\n| --- |")
         XCTAssertEqual(markdown("<table><tr><td>a<tr><td>b</table>"), "| a |\n| --- |\n| b |", "Rows may omit </tr>.")
@@ -154,7 +154,13 @@ final class CoreHtmlColorsHTMLToMarkdownTests: XCTestCase {
         XCTAssertEqual(markdown("<pre>\ncode</pre>"), "```\ncode\n```")
         XCTAssertEqual(markdown("<pre>\n\ncode</pre>"), "```\n\ncode\n```", "Only the first line break is dropped.")
         XCTAssertEqual(markdown("<pre>a&nbsp;b</pre>"), "```\na b\n```")
-        XCTAssertEqual(markdown("<hr></hr>"), "---")
+        XCTAssertEqual(markdown("<p>a</p><hr></hr>"), "a\n\n---")
+    }
+
+    /// Pasted into an empty note, a page that starts with a rule had its text down to the next rule read as properties.
+    func testARuleThatStartsThePastedTextDoesNotOpenPropertiesOfTheNote() {
+        XCTAssertEqual(markdown("<hr><p>From: a colleague</p><hr><p>b</p>"), "***\n\nFrom: a colleague\n\n---\n\nb")
+        XCTAssertEqual(markdown("<br><hr><p>a</p>"), "***\n\na")
     }
 
     func testDestinationsReadBackAsTheCheckedURL() {

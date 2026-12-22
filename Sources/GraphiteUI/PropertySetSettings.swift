@@ -47,7 +47,7 @@ struct PropertiesSettingsPage: View {
         .messageAlert($errorMessage)
         .sheet(item: $editedSet) { edited in
             PropertySetEditor(edited: edited, takenNames: sets.map(\.name).filter { name in name != edited.replacedName }) { set in
-                change { book, store in try await book.save(set, replacing: edited.replacedName, in: store) }
+                await PropertySetBook.problem(changing: store) { store in try await book.save(set, replacing: edited.replacedName, in: store) }
             }
             .tint(accentColor)
         }
@@ -75,18 +75,7 @@ struct PropertiesSettingsPage: View {
 
     private func deleteButton(for set: PropertySet) -> some View {
         Button("Delete", systemImage: "trash", role: .destructive) {
-            change { book, store in try await book.remove(named: set.name, in: store) }
-        }
-    }
-
-    private func change(_ change: @escaping (PropertySetBook, VaultStore) async throws -> Void) {
-        guard let store else { return }
-        Task {
-            do { try await change(book, store) } catch is PropertySetListError {
-                errorMessage = "\(PropertySetList.configurationPath) is not a list of property sets Graphite can read, so it was left as it is."
-            } catch {
-                errorMessage = "The property sets could not be saved."
-            }
+            Task { errorMessage = await PropertySetBook.problem(changing: store) { store in try await book.remove(named: set.name, in: store) } }
         }
     }
 }
@@ -101,12 +90,15 @@ struct EditedPropertySet: Identifiable {
 /// A set's name and its properties, each with its type and the value a note starts with.
 struct PropertySetEditor: View {
     let takenNames: [String]
-    let save: (PropertySet) -> Void
+    /// Answers why the set was not saved; nil once it is, which closes the editor.
+    let save: @MainActor (PropertySet) async -> String?
     private let isNew: Bool
     @State private var draft: PropertySet
+    @State private var isSaving = false
+    @State private var savingProblem: String?
     @Environment(\.dismiss) private var dismiss
 
-    init(edited: EditedPropertySet, takenNames: [String], save: @escaping (PropertySet) -> Void) {
+    init(edited: EditedPropertySet, takenNames: [String], save: @escaping @MainActor (PropertySet) async -> String?) {
         self.takenNames = takenNames
         self.save = save
         isNew = edited.replacedName == nil
@@ -131,7 +123,9 @@ struct PropertySetEditor: View {
                 }
                 Section {
                     ForEach($draft.properties) { $property in
-                        PropertySetPropertyRow(property: $property) { draft.properties.removeAll { listed in listed.id == property.id } }
+                        // Read now: once the row is gone, its binding reaches the next row, or past the last one.
+                        let removedIdentifier = property.id
+                        PropertySetPropertyRow(property: $property) { draft.properties.removeAll { listed in listed.id == removedIdentifier } }
                     }
                     Button("Add Property", systemImage: "plus") { draft.properties.append(PropertySetProperty(name: "")) }
                 } header: {
@@ -149,15 +143,22 @@ struct PropertySetEditor: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        save(draft.tidied)
-                        dismiss()
-                    }
-                    .disabled(!canSave)
+                    Button("Save") { saveDraft() }.disabled(!canSave || isSaving)
                 }
             }
         }
+        .messageAlert($savingProblem)
         .sheetMinimumSize(width: 460, height: 420)
+    }
+
+    /// The editor stays open with what was typed while the set is not in the vault.
+    private func saveDraft() {
+        isSaving = true
+        Task {
+            savingProblem = await save(draft.tidied)
+            isSaving = false
+            if savingProblem == nil { dismiss() }
+        }
     }
 }
 

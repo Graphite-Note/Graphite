@@ -77,9 +77,9 @@ enum BlockHandleAction: CaseIterable, Equatable {
         case .heading1, .heading2, .heading3:
             return MarkdownEditing.settingHeading(level: headingLevel ?? 1, in: text, selection: firstLine)
         case .body: return ParagraphEditing.removingHeadingMarks(in: text, selection: firstLine)
-        case .quote: return ParagraphEditing.togglingQuote(in: text, selection: block.range)
+        case .quote: return ParagraphEditing.togglingQuote(in: text, selection: BlockHandleEditing.rangeBeforeIdentifier(of: block, in: text))
         case .callout: return BlockHandleEditing.turningIntoCallout(block, in: text)
-        case .task: return MarkdownEditing.togglingTask(in: text, selection: block.range)
+        case .task: return MarkdownEditing.togglingTask(in: text, selection: BlockHandleEditing.rangeBeforeIdentifier(of: block, in: text))
         case .duplicate: return BlockHandleEditing.duplicating(block, in: text)
         case .delete: return BlockHandleEditing.deleting(block, in: text)
         }

@@ -273,5 +273,6 @@ extension WorkspaceModel {
 
     private func saveOpenDocument(at path: VaultPath) async throws {
         for document in tabDocuments.values where document.loadedPath == path { try await document.save() }
+        try await openNoteTakingChanges(at: path)?.save()
     }
 }

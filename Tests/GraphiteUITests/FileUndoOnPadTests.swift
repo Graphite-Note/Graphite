@@ -329,6 +329,14 @@ final class WorkspaceFileBatchTests: XCTestCase {
         XCTAssertEqual(workspace.fileUndo.offer?.message, "Moved “A” to Archive")
     }
 
+    /// Each message replaced the one before, so only the last file that stayed was named.
+    func testEveryFileThatCannotMoveIsNamed() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: ["A.md": "a", "B.md": "b", "C.md": "c", "Archive/A.md": "taken", "Archive/B.md": "taken"])
+        await workspace.move([try VaultPath("A.md"), try VaultPath("B.md"), try VaultPath("C.md")], into: try VaultPath("Archive"))
+        XCTAssertEqual(workspace.errorMessage, "“Archive/A.md” already exists.\n\n“Archive/B.md” already exists.")
+        XCTAssertTrue(exists("Archive/C.md", in: vault))
+    }
+
     func testMovesThatAskAboutLinksJoinOneOfferOnceAnswered() async throws {
         let (workspace, vault) = try await makeWorkspace(files: ["A.md": "a", "B.md": "b", "Linker.md": "[a](A.md) [b](B.md)", "Sub/Existing.md": ""])
         await workspace.move([try VaultPath("A.md"), try VaultPath("B.md")], into: try VaultPath("Sub"))
@@ -361,6 +369,43 @@ final class WorkspaceFileBatchTests: XCTestCase {
         await workspace.undoLastFileAction()
         XCTAssertTrue(exists("Archive/A.md", in: vault))
         XCTAssertTrue(exists("C.md", in: vault))
+    }
+
+    /// A daily note deleted and made again: the new one stays, and Undo can be tried again once its name is free.
+    func testUndoOfADeletionKeepsItsOfferWhileAnotherFileHasTheName() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: ["A.md": "first", "B.md": "b"])
+        await workspace.delete([try VaultPath("A.md"), try VaultPath("B.md")])
+        try Data("second".utf8).write(to: vault.appendingPathComponent("A.md"))
+
+        await workspace.undoLastFileAction()
+        XCTAssertEqual(workspace.errorMessage, "“A.md” could not be put back, because “A.md” exists again. Rename or move that one, then undo again.")
+        XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("A.md"), encoding: .utf8), "second")
+        XCTAssertTrue(exists("B.md", in: vault))
+        XCTAssertEqual(workspace.fileUndo.offer?.message, "Deleted “A”")
+
+        workspace.errorMessage = nil
+        try FileManager.default.moveItem(at: vault.appendingPathComponent("A.md"), to: vault.appendingPathComponent("New.md"))
+        await workspace.undoLastFileAction()
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("A.md"), encoding: .utf8), "first")
+        XCTAssertNil(workspace.fileUndo.lastAction)
+    }
+
+    func testUndoOfAMoveKeepsItsOfferWhileAnotherFileHasTheName() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: ["A.md": "first", "Archive/Old.md": "o"])
+        await workspace.move([try VaultPath("A.md")], into: try VaultPath("Archive"))
+        try Data("second".utf8).write(to: vault.appendingPathComponent("A.md"))
+
+        await workspace.undoLastFileAction()
+        XCTAssertEqual(workspace.errorMessage, "“A.md” already exists.")
+        XCTAssertTrue(exists("Archive/A.md", in: vault))
+        XCTAssertEqual(workspace.fileUndo.offer?.message, "Moved “A” to Archive")
+
+        workspace.errorMessage = nil
+        try FileManager.default.removeItem(at: vault.appendingPathComponent("A.md"))
+        await workspace.undoLastFileAction()
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("A.md"), encoding: .utf8), "first")
     }
 
     func testDeletingOneFileFromTheListStaysASingleOffer() async throws {

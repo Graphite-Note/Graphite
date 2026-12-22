@@ -216,6 +216,35 @@ final class BaseDocumentModelNewItemTests: XCTestCase {
         let text = try String(contentsOf: vault.appendingPathComponent("Plans/places/Museum.md"), encoding: .utf8)
         XCTAssertEqual(text, "---\ntype: place\n---\n# Museum\n")
     }
+
+    /// The base's path was written from the folder around this vault, which holds a folder of its own name as well.
+    func testAVaultHoldingAFolderOfItsOwnNameFindsTheFolderOfAPathWrittenOutside() async throws {
+        let base = "views:\n  - type: table\n    name: Places\n"
+        let model = try await standaloneModel(files: ["Plans.base": base, "places/Old.md": "Old.\n"], basePath: "Plans.base")
+        let ownName: String = vault.lastPathComponent
+        try FileManager.default.createDirectory(at: vault.appendingPathComponent(ownName), withIntermediateDirectories: true)
+        try Data((base + "newItemFolder: \(ownName)/places\n").utf8).write(to: vault.appendingPathComponent("Plans.base"))
+        await model.reload()
+        let created = await model.createNewItem(named: "Museum", services: services)
+        XCTAssertEqual(created?.rawValue, "places/Museum.md", String(describing: model.actionErrorMessage))
+    }
+
+    /// `Plans` is here, only `Plans/places` was deleted: the folder is made again. The notes went into another folder named
+    /// `places` at the vault's root, and a note there named as the template was taken for it.
+    func testAMissingFolderOfThisVaultIsMadeAgainThoughAnotherHasItsName() async throws {
+        let files = ["Plans/Plans.base": "views:\n  - type: table\n    name: Places\nnewItemFolder: Plans/places\n", "places/Old.md": "Old.\n"]
+        let model = try await standaloneModel(files: files, basePath: "Plans/Plans.base")
+        let created = await model.createNewItem(named: "Museum", services: services)
+        XCTAssertEqual(created?.rawValue, "Plans/places/Museum.md", String(describing: model.actionErrorMessage))
+
+        let withTemplate = try await standaloneModel(files: [
+            "Plans/Plans.base": Self.sectionBase,
+            "_Template place.md": "A note of its own.\n",
+        ], basePath: "Plans/Plans.base")
+        let refused = await withTemplate.createNewItem(named: "Museum", services: services)
+        XCTAssertNil(refused)
+        XCTAssertNotNil(withTemplate.actionErrorMessage, "The template is missing.")
+    }
 }
 
 private extension URL {

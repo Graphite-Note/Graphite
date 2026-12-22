@@ -6,8 +6,8 @@
  *              closing one on the iPad.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 21/12/2026
+ * Version: 0.11
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -138,12 +138,15 @@ struct OpenInNewWindowButton: View {
 /// items, it came under every File item, as those held all of them (seen 2026-12-14).
 struct NewWindowMenuItem: View {
     let vaultIdentifier: UUID?
+    /// The sidebar and inspector of the window in front, whose panels the new window starts with.
+    let sidePanels: WindowSidePanels?
     @Environment(\.openWindow) private var openWindow
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
 
     var body: some View {
         if supportsMultipleWindows {
             Button("New Window") {
+                sidePanels?.rememberAsLastUsed()
                 openWindow(id: GraphiteWindow.identifier, value: GraphiteWindowContent(vaultIdentifier: vaultIdentifier, opensFreshTabs: true))
             }
             .keyboardShortcut("n", modifiers: [.option, .command])
@@ -173,6 +176,7 @@ public struct GraphiteWindowScene: View {
     public var body: some View {
         let workspace = windowWorkspace.workspace { WorkspaceModel(processServices: processServices, clock: LiveApplicationClock()) }
         GraphiteRootView(workspace: workspace, launchMode: launchMode, windowContent: $windowContent)
+            .modifier(WindowSidePanelsKeeping(panels: workspace.sidePanels))
             // Close Window on the iPad while another window remains: it saves the window, then closes it.
             .modifier(WindowClosingOffer(processServices: processServices, save: { [weak workspace] in
                 await workspace?.saveBeforeClosingWindow() ?? false
@@ -203,6 +207,7 @@ public struct GraphiteWindowScene: View {
                 guard let request else { return }
                 workspace.newWindowRequest = nil
                 if supportsMultipleWindows {
+                    workspace.sidePanels.rememberAsLastUsed()
                     openWindow(id: GraphiteWindow.identifier, value: request)
                 } else if let file = request.file {
                     Task { await workspace.open(file, atFragment: request.fragment, placement: .newTab) }

@@ -61,6 +61,37 @@ final class VaultTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: location.path))
     }
 
+    /// HUNT-675: Anything made in a vault whose folder had been moved, renamed or thrown away made the folder again,
+    /// empty, at its old place, where the vault's saved location then found it.
+    func testAFolderIsNotMadeInAVaultThatIsNoLongerThere() async throws {
+        let vault = try TemporaryVault.make(for: self)
+        let store = VaultStore(root: vault.root)
+        try FileManager.default.removeItem(at: vault.root)
+
+        do {
+            try await store.createDirectory(try VaultPath("Lectures/Pictures"))
+            XCTFail("The vault's folder is gone, so nothing is made in it.")
+        } catch {
+            XCTAssertEqual(error as? VaultFolderProblem, .isGone)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: vault.root.path), "The vault does not come back empty at its old place.")
+        }
+    }
+
+    func testOnlyFoldersThatHoldNothingAreRemoved() async throws {
+        let vault = try TemporaryVault.make(files: ["Kept/Note.md": "x", "Hidden/.settings": "x", "Cloud/.Note.md.icloud": "x"], for: self)
+        try FileManager.default.createDirectory(at: vault.root.appendingPathComponent("Empty/Inner"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: vault.root.appendingPathComponent("Kept/Unnamed"), withIntermediateDirectories: true)
+
+        await VaultStore(root: vault.root).removeEmptyFolders([.root, try VaultPath("Empty"), try VaultPath("Empty/Inner"), try VaultPath("Kept"),
+                                                               try VaultPath("Hidden"), try VaultPath("Cloud")])
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.root.appendingPathComponent("Empty").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vault.root.appendingPathComponent("Kept/Note.md").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vault.root.appendingPathComponent("Kept/Unnamed").path), "Only the folders named go.")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vault.root.appendingPathComponent("Hidden/.settings").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vault.root.appendingPathComponent("Cloud/.Note.md.icloud").path), "A file not downloaded.")
+    }
+
     func testSuccessfulReplacementPreservesExactBytes() throws {
         let directory = try TemporaryVault.make(prefix: "TemporaryFolder", for: self).root
         let location = directory.appendingPathComponent("note.md")

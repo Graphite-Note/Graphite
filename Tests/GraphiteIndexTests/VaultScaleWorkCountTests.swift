@@ -108,7 +108,7 @@ final class BaseRunAtVaultScaleWorkCountTests: XCTestCase {
 
         XCTAssertEqual(provider.lookupReadCount, BaseIndexRecordProvider.lookupsBeforeLoadingLinks + 1, "Was 5,009: a record read per row for a name the path holds.")
         XCTAssertEqual(provider.recordsReadAheadCount, 0)
-        XCTAssertEqual(answers(result)["Book 7"], "Person 7.md")
+        XCTAssertEqual(answers(result)["Book 7"], "Person 7")
     }
 
     func testAFieldOfLinkedFilesOutsideTheRowsReadsThemTogether() async throws {

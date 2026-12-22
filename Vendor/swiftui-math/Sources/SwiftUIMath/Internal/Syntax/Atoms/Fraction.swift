@@ -13,6 +13,8 @@ extension Math {
     /// Graphite patch: the style \dfrac, \tfrac, \dbinom and \tbinom set the whole fraction in;
     /// nil keeps the style around it.
     var wholeStyle: Style.Level?
+    /// Graphite patch: the thickness `\genfrac` gives the rule, in em; nil is the font's own.
+    var ruleThicknessInEm: CGFloat?
 
     override var description: String {
       [
@@ -48,6 +50,7 @@ extension Math {
       self.isContinuedFraction = fraction.isContinuedFraction
       self.alignment = fraction.alignment
       self.wholeStyle = fraction.wholeStyle
+      self.ruleThicknessInEm = fraction.ruleThicknessInEm
 
       super.init(fraction)
     }

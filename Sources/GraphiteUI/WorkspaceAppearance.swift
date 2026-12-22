@@ -78,8 +78,19 @@ extension WorkspaceModel {
         // file's older value.
         if pendingAppearanceSave != nil { await saveVaultAppearanceNow() }
         do {
+            let shownAppearance = vaultAppearance
             let appearance = try await store.appearance()
             guard self.store === store else { return }
+            // Changed here while the file was read (⌘+ pressed again just after a save): what was read has not got that
+            // change, and showing it would undo it. Only the change is written over what Obsidian wrote.
+            if let pendingSave = pendingAppearanceSave, vaultAppearance != shownAppearance {
+                pendingSave.cancel()
+                pendingAppearanceSave = nil
+                try await store.saveAppearance(vaultAppearance, changedFrom: shownAppearance)
+                communityPlugins.vaultStylesDidChange()
+                await reloadVaultAppearance()
+                return
+            }
             applyVaultAppearance(appearance)
         } catch {
             errorMessage = "Graphite could not read the Obsidian appearance settings in this vault. " + error.localizedDescription

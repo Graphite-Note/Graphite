@@ -43,7 +43,6 @@ extension WorkspaceModel {
 /// folders change: the New Notebook sheets, a PDF's Add Page menus and the note template lists read it.
 struct TemplateLibraryEnvironment: ViewModifier {
     let model: TemplateLibraryModel
-    let vaultIdentifier: UUID?
     let source: TemplateLibraryModel.Source?
     /// Changes when the vault's folders change (`WorkspaceModel.directoryVersion`). Read here, not by the view that applies
     /// the modifier, so a change of a folder updates only this modifier and not the window's root.
@@ -52,7 +51,7 @@ struct TemplateLibraryEnvironment: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(model)
-            .task(id: vaultIdentifier) { model.use(source) }
+            .task(id: source?.place) { model.use(source) }
             .onChange(of: directoryVersion()) { if model.isListed { model.refresh() } }
     }
 }

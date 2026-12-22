@@ -16,7 +16,9 @@ public enum GoodnotesPagePlanner {
     public static func plan(_ page: GoodnotesPage, pageNumber: Int) -> ImportedPageOutcome {
         var tally = ImportReportTally()
         for issue in page.issues { tally.add(.goodnotesReadingIssue(issue)) }
-        guard let paper = page.descriptor.paper else {
+        // Paper without a size is as good as none: the writer refuses such a page, which would cost the notebook's other pages.
+        guard let paper = page.descriptor.paper, paper.sizeInPoints.width.isFinite, paper.sizeInPoints.height.isFinite,
+              paper.sizeInPoints.width > 0, paper.sizeInPoints.height > 0 else {
             tally.add(.pageWithoutPaper)
             return .leftOut(sourcePageNumber: pageNumber, report: tally.report)
         }

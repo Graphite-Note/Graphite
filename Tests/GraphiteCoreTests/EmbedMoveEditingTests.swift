@@ -6,8 +6,8 @@
  *              and out of a list or a callout, beside another picture and out of a row of pictures.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 07/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -157,6 +157,39 @@ final class EmbedMoveEditingTests: XCTestCase {
         XCTAssertEqual(result, "- one\n- ![[Lecture.pdf]]\n- two\n")
     }
 
+    /// A base's lines after the first were left at the start of their lines, which ended the item: the base was gone and
+    /// its closing fence made the rest of the note code (HUNT-782).
+    func testABaseDroppedBetweenListItemsKeepsItsLinesInTheItem() throws {
+        for lineBreak in ["\n", "\r\n"] {
+            let text = "```base\nviews:\n  - type: table\n```\n\n1. one\n2. two\n".replacingOccurrences(of: "\n", with: lineBreak)
+            let moved = MovedEmbed.block(try block(at: "```base", in: text))
+            let inList = try applying(EmbedMoveEditing.moving(moved, to: try place(before: "2. two", of: moved, in: text), in: text as NSString), to: text)
+            XCTAssertEqual(inList, "1. one\n2. ```base\n   views:\n     - type: table\n   ```\n2. two\n".replacingOccurrences(of: "\n", with: lineBreak))
+            // Taken out again, the base is as it was.
+            let item = MovedEmbed.block(try block(at: "2. ```base", in: inList))
+            let out = try applying(EmbedMoveEditing.moving(item, to: try place(before: "", of: item, in: inList), in: inList as NSString), to: inList)
+            XCTAssertEqual(out, "1. one\n2. two\n\n```base\nviews:\n  - type: table\n```\n".replacingOccurrences(of: "\n", with: lineBreak))
+        }
+    }
+
+    func testABasesIdentifierGoesIntoTheItemWithIt() throws {
+        let text = "```base\nviews:\n```\n\n^board\n\n- one\n- two\n"
+        let moved = MovedEmbed.block(try block(at: "```base", in: text))
+        let inList = try applying(EmbedMoveEditing.moving(moved, to: try place(before: "- two", of: moved, in: text), in: text as NSString), to: text)
+        XCTAssertEqual(inList, "- one\n- ```base\n  views:\n  ```\n  ^board\n- two\n")
+        XCTAssertEqual(NoteBlocks.block(withIdentifier: "board", in: inList)?.kind, .listItem, "After a blank line it named the whole list.")
+        let edit = try XCTUnwrap(EmbedMoveEditing.moving(moved, to: try place(before: "- two", of: moved, in: text), in: text as NSString))
+        let start = EmbedMoveEditing.movedLineStart(of: moved, after: edit, in: text as NSString)
+        XCTAssertTrue((inList as NSString).substring(from: start).hasPrefix("- ```base"), "The line kept in place is the embed's first.")
+    }
+
+    func testAnOnlyItemsEmbedTakesTheListsIdentifierToItsOwnLine() throws {
+        let text = "- ![[Tree.png]]\n\n^tree\n\nEnd\n"
+        let moved = MovedEmbed.block(try block(at: "![[Tree", in: text))
+        let out = try applying(EmbedMoveEditing.moving(moved, to: try place(before: "", of: moved, in: text), in: text as NSString), to: text)
+        XCTAssertEqual(out, "End\n\n![[Tree.png]]\n^tree\n")
+    }
+
     func testAnItemsEmbedDroppedOutsideTheListStandsOnItsOwnLine() throws {
         let text = "- one\n- ![[Other note]]\n- three\n\nAfter.\n"
         let moved = MovedEmbed.block(try block(at: "![[Other", in: text))
@@ -279,5 +312,34 @@ final class EmbedMoveEditingTests: XCTestCase {
         let moved = MovedEmbed.block(try block(at: "![[a.png", in: text))
         let result = try applying(EmbedMoveEditing.moving(moved, to: try place(before: "- y", of: moved, in: text), in: text as NSString), to: text)
         XCTAssertEqual(result, "One.\r\n\r\n- x\r\n- ![[a.png]]\r\n- y\r\n")
+    }
+
+    func testAnEmbedOutOfADeepListItemIsNoCodeAndTheCursorIsAfterIt() throws {
+        let text = "Intro\n\n1. one\n    - two\n\n        ![[a.png]]\n\nEnd\n"
+        let moved = MovedEmbed.block(try block(at: "![[a.png", in: text))
+        let edit = try XCTUnwrap(EmbedMoveEditing.moving(moved, to: EmbedDropPlace(location: 0, container: .ownLine), in: text as NSString))
+        XCTAssertTrue(try applying(edit, to: text).hasPrefix("![[a.png]]\n\nIntro\n"))
+        XCTAssertEqual(edit.selectionAfter.location, ("![[a.png]]\n" as NSString).length)
+    }
+
+    /// Written at the margin, the picture ended the list, and the item's text under it became code.
+    func testAPictureOfAStackLetGoAmongTheTextOfAListItemStaysInIt() throws {
+        let text = "- a\n  - b\n\n    text\n\nEnd\n\n![[x.png]]\nword\n"
+        let moved = MovedEmbed.block(try movableBlock(at: "![[x.png]]", in: text))
+        let edit = try XCTUnwrap(EmbedMoveEditing.moving(moved, to: place(before: "    text", of: moved, in: text), in: text as NSString))
+        let result = "- a\n  - b\n\n    ![[x.png]]\n\n    text\n\nEnd\n\nword\n"
+        XCTAssertEqual(try applying(edit, to: text), result)
+        XCTAssertEqual(edit.selectionAfter.location, range(of: "\n    text", in: result).location)
+        XCTAssertEqual(EmbedMoveEditing.movedLineStart(of: moved, after: edit, in: text as NSString), range(of: "    ![[x", in: result).location)
+    }
+
+    /// Four spaces behind the marker, or on the first line of a stack at the margin, made code of the picture.
+    func testAPictureOutOfTheTextOfAnItemLeavesItsIndentationThere() throws {
+        let text = "- a\n- b\n\n    ![[x.png]]\n\nEnd\n\n![[y.png]]\n![[z.png]]\n"
+        let moved = MovedEmbed.block(try movableBlock(at: "![[x.png]]", in: text))
+        let item = try applying(EmbedMoveEditing.moving(moved, to: place(before: "- b", of: moved, in: text), in: text as NSString), to: text)
+        XCTAssertEqual(item, "- a\n- ![[x.png]]\n- b\n\nEnd\n\n![[y.png]]\n![[z.png]]\n")
+        let stack = try applying(EmbedMoveEditing.moving(moved, to: place(before: "![[z", of: moved, in: text), in: text as NSString), to: text)
+        XCTAssertEqual(stack, "- a\n- b\n\nEnd\n\n![[y.png]]\n![[x.png]]\n![[z.png]]\n")
     }
 }

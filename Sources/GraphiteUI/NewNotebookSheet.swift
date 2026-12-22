@@ -65,7 +65,7 @@ struct NewNotebookSheet<PlacementContent: View>: View {
             }
         }
         #if os(macOS)
-        .frame(minWidth: 620, minHeight: 560)
+        .sheetMinimumSize(width: 620, height: 560)
         #else
         // As large as Goodnotes' sheet, so the page sits beside its settings above the papers.
         .presentationSizing(.page)

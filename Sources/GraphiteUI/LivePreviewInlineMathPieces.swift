@@ -53,6 +53,8 @@ enum LivePreviewInlineMathPieces {
         // Most formulas are readable as written, and so is each of their pieces, which then need no rewriting of their own.
         let readableLatex = LaTeXCompatibility.normalized(latex)
         let isReadableAsWritten = readableLatex == latex
+        // A piece does not hold the macros defined in the piece before it.
+        if !isReadableAsWritten, LaTeXMacroExpansion.definesMacros(in: latex) { return nil }
         if !isReadableAsWritten, MarkdownTextStyler.inlineMathCuts(of: readableLatex)?.count != cuts.count { return nil }
         let latexCharacters = latex as NSString
         var pieces: [Piece] = []

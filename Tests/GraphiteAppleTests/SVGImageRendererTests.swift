@@ -3,7 +3,8 @@
  * ---------------------------------
  * Layer: Tests
  * Description: SVG files Graphite did not write are shown (HUNT-375): a schematic of text, lines and circles, a small
- *              icon drawn at the width it is shown, a Graphite drawing another app changed, and a file that is not SVG.
+ *              icon drawn at the width it is shown, a Graphite drawing another app changed, a file that is not SVG, and
+ *              files that would end the app when drawn.
  *
  * Authors: Bahey Shalash
  * Version: 0.1
@@ -84,7 +85,57 @@ final class SVGImageRendererTests: XCTestCase {
         }
     }
 
+    /// A part that names itself filled the stack, and a size no whole number holds is a trap: both ended the app, and the
+    /// library draws every SVG file of the folder it shows.
+    func testAnSVGThatWouldEndTheAppIsRefused() async throws {
+        let filesByError: [(SVGImageRenderingError, [String])] = [
+            (.refersToItself, [
+                "<g id='a'><use xlink:href='#a'/></g>",
+                "<defs><g id='a'><use xlink:href='#b'/></g><g id='b'><use xlink:href='#a'/></g></defs><use xlink:href='#a'/>",
+                "<mask id='m'><rect width='5' height='5' mask='url(#m)'/></mask><rect width='9' height='9' mask='url(#m)'/>",
+                "<pattern id='p' width='5' height='5'><rect width='5' height='5' style='fill: url(#p)'/></pattern><path fill='url(#p)'/>",
+                "<style>/* dots */ .a, .b { fill: url('#p') }</style><pattern id='p' width='5' height='5'><path class='a'/></pattern><path class='b'/>",
+            ]),
+            (.tooLarge, [
+                "<svg width='1e30' height='10'/>",
+                String(repeating: "<g>", count: 5_000) + String(repeating: "</g>", count: 5_000),
+                "<g id='c0'><path/></g>" + (1...8).map { level in
+                    "<g id='c\(level)'>" + String(repeating: "<use xlink:href='#c\(level - 1)'/>", count: 10) + "</g>"
+                }.joined(),
+            ]),
+        ]
+        for (expectedError, contents) in filesByError {
+            for content in contents {
+                let location = try write(Data(document(content).utf8), named: "Picture.svg")
+                do {
+                    _ = try await ImageFileService().displayImage(at: location, maximumPixelDimension: 200)
+                    XCTFail("Drawn: \(content.prefix(120))")
+                } catch {
+                    XCTAssertEqual(error as? SVGImageRenderingError, expectedError, String(content.prefix(120)))
+                }
+            }
+        }
+    }
+
+    /// Copies, masks and patterns as drawing apps write them are still drawn, also when a part nothing shows names itself.
+    func testAnSVGWithCopiesMasksAndPatternsIsDrawn() async throws {
+        let content = """
+        <style>.dotted { fill: url(#dots) }</style>\
+        <defs><g id="tile"><rect width="50" height="100" fill="#ff0000"/></g><g id="unused"><use xlink:href="#unused"/></g>\
+        <pattern id="dots" width="5" height="5"><circle r="2" fill="#0000ff"/></pattern>\
+        <mask id="edge"><rect width="100" height="100" fill="white"/></mask></defs>\
+        <use xlink:href="#tile"/><use xlink:href="#tile" x="50"/><rect class="dotted" width="10" height="10" mask="url(#edge)"/>
+        """
+        let location = try write(Data(document(content).utf8), named: "Copies.svg")
+        let image = try await ImageFileService().displayImage(at: location, maximumPixelDimension: 100)
+        XCTAssertEqual(pixel(try pixels(of: image), width: image.width, column: 75, row: 50), [255, 0, 0, 255], "The second copy is drawn.")
+    }
+
     // MARK: Helpers
+
+    private func document(_ content: String) -> String {
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"100\" height=\"100\">\(content)</svg>"
+    }
 
     private func write(_ fileData: Data, named name: String) throws -> URL {
         let directory = try TemporaryVault.make(prefix: "SVGImageRendererTests", for: self).root

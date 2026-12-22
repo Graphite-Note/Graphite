@@ -270,18 +270,20 @@ public struct VaultFileOperations: Sendable {
                 newPathPart = LinkRewriter.pathPart(linkingTo: target, from: context.newSource, writtenPath: writtenPath, isWiki: link.isWiki,
                                                     previousTarget: previousTarget, previousSource: context.source, isNameUnique: isNameUnique)
             }
+            let hasNoteOfItsName = try await hasNote(namedAs: target, renamedFiles: context.renamedFiles, cache: &nameCounts)
             // A name several files have, or an alias, may reach another file once the moves are done; the whole path names this one.
-            if !isNameUnique || !Self.names(target, in: newPathPart),
+            if !isNameUnique || hasNoteOfItsName || !Self.names(target, in: newPathPart),
                let reached = try await index.resolve(newPathPart, from: context.newSource, isWiki: link.isWiki, among: context.filesAfterMoves),
                reached != target { newPathPart = LinkRewriter.pathPartFromRoot(linkingTo: target, writtenPath: writtenPath) }
-            guard newPathPart != writtenPath else { continue }
-            guard !link.isWiki || LinkRewriter.canBeWrittenInWikilink(newPathPart) else { return .failed(.nameCannotBeInWikilink) }
+            let writablePathPart = try await pathPartALinkCanHold(newPathPart, of: link, to: target, context: context)
+            guard writablePathPart != writtenPath else { continue }
+            guard !link.isWiki || LinkRewriter.canBeWrittenInWikilink(writablePathPart ?? "") else { return .failed(.nameCannotBeInWikilink) }
             let linkText = noteText.substring(with: link.range)
             // A reference-style link (`[text][ref]`) holds no destination, and an image in
             // its label must not be replaced: `replacingPath` returns nil for it. Its
             // definition (`[ref]: Note.md`) is scanned as a link of its own and rewritten.
             // Any other link it cannot rewrite would break silently.
-            guard let replacement = LinkRewriter.replacingPath(inLinkText: linkText, isWiki: link.isWiki, newPathPart: newPathPart) else {
+            guard let replacement = Self.rewritten(linkText, of: link, in: noteText, target: target, newPathPart: writablePathPart) else {
                 if link.isWiki || !Self.isReferenceStyleLink(linkText) { return .failed(.linkNotRewritable) }
                 continue
             }
@@ -419,12 +421,11 @@ public struct VaultFileOperations: Sendable {
         return linkText.last == first
     }
 
-    /// Whether `pathPart` ends with `file`'s own name, with or without its extension, and not with an alias.
+    /// Whether `pathPart` ends with a name that means `file` before any other: not an alias, nor a note's name without its
+    /// extension that reads as another file's (`Report.pdf`).
     private static func names(_ file: VaultPath, in pathPart: String) -> Bool {
         let lastName = pathPart.split(separator: "/").last.map(String.init) ?? pathPart
-        return WikiLinkResolver.fileNameVariants(for: lastName).contains { name in
-            WikiLinkResolver.caseFoldedKey(name) == WikiLinkResolver.caseFoldedKey(file.name)
-        }
+        return WikiLinkResolver.fileNameVariants(for: lastName).first.map(WikiLinkResolver.caseFoldedKey) == WikiLinkResolver.caseFoldedKey(file.name)
     }
 
     /// Whether `link` is a path a move may change: written, not a web address, and in a file that
@@ -476,6 +477,32 @@ public struct VaultFileOperations: Sendable {
         for newPath in renamedFiles.values where WikiLinkResolver.caseFoldedKey(newPath.name) == foldedKey { count += 1 }
         cache[foldedKey] = count
         return count
+    }
+
+    /// `pathPart`, or for a Wikilink that cannot hold one of its folders (`C#`) a path without that folder that reaches
+    /// `target`; nil when there is none, and only a Markdown link can name the file.
+    private func pathPartALinkCanHold(_ pathPart: String, of link: NoteLink, to target: VaultPath, context: LinkRewritingContext) async throws -> String? {
+        guard link.isWiki, !LinkRewriter.canBeWrittenInWikilink(pathPart), LinkRewriter.canBeWrittenInWikilink(target.name) else { return pathPart }
+        let writtenPath = LinkRewriter.writtenPath(of: link)
+        for candidate in LinkRewriter.pathPartsAroundUnwritableFolders(linkingTo: target, from: context.newSource, writtenPath: writtenPath)
+        where try await index.resolve(candidate, from: context.newSource, isWiki: true, among: context.filesAfterMoves) == target { return candidate }
+        return nil
+    }
+
+    /// The link as written with its new path, or as a Markdown link when no Wikilink path reaches `target`; nil when it cannot
+    /// be rewritten.
+    private static func rewritten(_ linkText: String, of link: NoteLink, in noteText: NSString, target: VaultPath, newPathPart: String?) -> String? {
+        guard let newPathPart else {
+            let isWholeValue = LinkRewriter.isWholeYAMLValue(link.range, in: noteText)
+            return LinkRewriter.markdownLink(replacingWikilink: linkText, target: target, isWholeYAMLValue: isWholeValue)
+        }
+        return LinkRewriter.replacingPath(inLinkText: linkText, isWiki: link.isWiki, newPathPart: newPathPart)
+    }
+
+    /// Whether a note is called as `file`, which is none itself: `[[Report.pdf]]` may also reach the note `Report.pdf.md`.
+    private func hasNote(namedAs file: VaultPath, renamedFiles: [VaultPath: VaultPath], cache: inout [String: Int]) async throws -> Bool {
+        guard DocumentKind(path: file) != .markdown else { return false }
+        return try await nameCount(of: file.name + ".md", renamedFiles: renamedFiles, cache: &cache) > 0
     }
 }
 

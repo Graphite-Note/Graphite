@@ -252,6 +252,55 @@ final class NotePreviewDocumentLaTeXTests: XCTestCase {
 }
 
 final class NotePreviewDocumentTests: XCTestCase {
+    /// HUNT-717: read on its own, a run with the item's four columns of indentation was drawn as code.
+    func testAListGoesOnAfterAPictureOrFormulaInsideAnItem() {
+        let note = "- one\n\t![[Figure.png]]\n\tText *after*\n\t- [ ] nested\n\t\t- deeper\n- two\n\t- three"
+        let blocks = NotePreviewDocument.locatedBlocks(from: note)
+        XCTAssertEqual(blocks.last?.block, .markdown("Text *after*\n- [ ] nested\n\t- deeper\n- two\n\t- three"))
+        // Each line still names its place in the note, past the indentation taken off.
+        XCTAssertEqual(blocks.last?.lineStartOffsets, ["Text", "- [ ]", "\t- deeper", "- two", "\t- three"].map { lineStart in
+            (note as NSString).range(of: lineStart).location
+        })
+        XCTAssertEqual(NotePreviewDocument.blocks(from: "- a\n\t- b\n\t\t$$x$$\n\t\ttext\n\t- c\n- d"),
+                       [.markdown("- a\n\t- b"), .displayMath("$$x$$"), .markdown("text\n- c\n- d")])
+        XCTAssertEqual(NotePreviewDocument.blocks(from: "- a\n\n  $$x$$\n\n      code"),
+                       [.markdown("- a\n"), .displayMath("$$x$$"), .markdown("\n      code")], "Code in the item stays code.")
+        XCTAssertEqual(NotePreviewDocument.blocks(from: "$$x$$\n\n    code"),
+                       [.displayMath("$$x$$"), .markdown("\n    code")], "So does code outside a list.")
+    }
+
+    /// Text right under a table is no row of it, in the note and in a callout, as in Live Preview and Obsidian.
+    func testTextRightUnderATableEndsIt() {
+        let table = "a | b\n--|--\n1 | 2"
+        let located = NotePreviewDocument.locatedBlocks(from: "Before\n\(table)\ntext\nmore\n\n\(table)\n\nafter")
+        XCTAssertEqual(located.map(\.block), [.markdown("Before\n\(table)"), .markdown("text\nmore\n\n\(table)\n\nafter")])
+        XCTAssertEqual(located.map(\.startOffset), [0, 25])
+        XCTAssertEqual(NotePreviewDocument.blocks(from: "| a | b |\n|--|--|\n| 1 | 2 |\n3 | 4"),
+                       [.markdown("| a | b |\n|--|--|\n| 1 | 2 |"), .markdown("3 | 4")])
+        XCTAssertEqual(NotePreviewDocument.blocks(from: "> [!note] T\n> a | b\n> --|--\n> text"),
+                       [.callout(type: "note", title: "T", folding: .notFoldable, body: [.markdown("a | b\n--|--"), .markdown("text")])])
+        XCTAssertEqual(NotePreviewDocument.blocks(from: "```\n\(table)\ntext\n```").count, 1)
+    }
+
+    /// HUNT-790: an empty line ends the table for the renderer's parser and keeps the text in the item, which a cut would not.
+    func testTextRightUnderATableInAListItemEndsIt() {
+        let note = "- one\n  | a | b |\n  |--|--|\n  | 1 | 2 |\n  text\n- two\n\t| c |\n\t|--|\n\tmore\n- three"
+        let located = NotePreviewDocument.locatedBlocks(from: note)
+        XCTAssertEqual(located.map(\.block), [
+            .markdown("- one\n  | a | b |\n  |--|--|\n  | 1 | 2 |\n\n  text\n- two\n\t| c |\n\t|--|\n\n\tmore\n- three"),
+        ])
+        let lineBreaks = ["  text", "\tmore"].map { line in (note as NSString).range(of: line).location - 1 }
+        let lineStarts = ["- one", "  | a", "  |--", "  | 1", "  text", "- two", "\t| c", "\t|--", "\tmore", "- three"].map { line in
+            (note as NSString).range(of: line).location
+        }
+        XCTAssertEqual(located.first?.lineStartOffsets, (lineStarts + lineBreaks).sorted(), "Every other line keeps its place in the note.")
+        XCTAssertEqual(NotePreviewDocument.blocks(from: "- | a | b |\n  |--|--|\n  | 1 | 2 |\n  text\n- two"),
+                       [.markdown("- | a | b |\n  |--|--|\n  | 1 | 2 |\n\n  text\n- two")], "So does a table that starts on the item's own line.")
+        for unchanged in ["- one\n  | a |\n  |--|\n\n  text", "- one\n  | a |\n  |--|\n- two", "- one\n  | a |\n  |--|\n  - nested"] {
+            XCTAssertEqual(NotePreviewDocument.blocks(from: unchanged), [.markdown(unchanged)])
+        }
+    }
+
     func testHeadingsCalloutsEmbedsAndBasesBecomeBlocks() {
         let body = """
         Intro paragraph
@@ -391,6 +440,13 @@ final class NotePreviewDocumentTests: XCTestCase {
         let markdown = "Before\n\n$$\n\\frac{a}{b} % half\n\\{x \\mid x > 0\\}\n$$\n\nAfter"
         XCTAssertEqual(ObsidianInlineMarkup.preparedForReading(markdown, colorsEnabled: false, paletteHexByName: [:]),
                        "Before\n\n$$ \\\\frac\\{a\\}\\{b\\}  \\\\\\{x \\\\mid x \\> 0\\\\\\} $$\n\nAfter")
+    }
+
+    /// A `%` starts a comment in a formula, but is a percent sign in its text.
+    func testPercentSignInTheTextOfAFormulaIsNoComment() {
+        let prepared = ObsidianInlineMarkup.preparedForReading("$$\n\\text{at 50% {x} or 60%} + a % \\text{note}\n+ b \\% c % d\n$$", colorsEnabled: false,
+                                                               paletteHexByName: [:])
+        XCTAssertEqual(prepared.replacingOccurrences(of: "\\", with: ""), "$$ text{at 50% {x} or 60%} + a  + b % c $$")
     }
 
     func testQuotedDisplayMathKeepsItsQuotePrefix() {

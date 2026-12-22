@@ -48,6 +48,21 @@ extension EmbeddedMediaDownload {
     }
 }
 
+/// The players of every window that have a video open now, shared by the windows (`ProcessServices.openVideos`): a pass of
+/// one window took the file from under a video playing in another.
+@MainActor
+final class OpenVideos {
+    private let playbacks = NSHashTable<EmbeddedMediaPlayback>.weakObjects()
+
+    func add(_ playback: EmbeddedMediaPlayback) { playbacks.add(playback) }
+
+    /// The files of the players that were not let go yet.
+    var locations: [URL] { playbacks.allObjects.map(\.location) }
+
+    /// Whether a player has the file at `location` open, whichever form of its URL reached it.
+    func contains(_ location: URL) -> Bool { playbacks.allObjects.contains { playback in playback.plays(location) } }
+}
+
 /// The videos of the open vault on this device, for its video embeds and Settings › Files and Links › Videos. Everything
 /// it keeps is the device's own (`VideoDownloadRecords`): the vault is never written.
 @MainActor @Observable
@@ -64,13 +79,20 @@ final class VideoDownloads {
     private(set) var keptPathsVersion = 0
     @ObservationIgnored private var records: VideoDownloadRecords?
     @ObservationIgnored private var defaults: UserDefaults?
-    /// The players that have a video open now: their files are left by every pass.
-    @ObservationIgnored private let livePlaybacks = NSHashTable<EmbeddedMediaPlayback>.weakObjects()
+    /// The players that have a video open now, in this window or another: their files are left by every pass.
+    @ObservationIgnored private let openVideos: OpenVideos
     /// The videos this window is offloading, which its next pass leaves alone meanwhile. Another window's pass may ask the
     /// cloud again for the same file; the second request fails and is logged.
     @ObservationIgnored private var locationsBeingOffloaded: Set<URL> = []
     /// The time the delay is counted in; tests set their own.
     @ObservationIgnored var clock: () -> Date = Date.init
+    /// Offloads a video whose player was let go; tests set their own, as only a file in a cloud can be offloaded.
+    @ObservationIgnored var offloadReleasedVideo: @MainActor (URL) async throws -> Void = { location in try await EmbeddedMediaDownload.offload(location) }
+
+    /// - Parameter openVideos: The one every window shares; a window on its own, as in tests, needs none.
+    init(openVideos: OpenVideos = OpenVideos()) {
+        self.openVideos = openVideos
+    }
 
     /// Takes the vault that opened. A device that never chose a delay takes When Its Note Closes from a vault that kept
     /// its videos in iCloud (`MediaSettings`, the setting of 2026-12-07).
@@ -145,10 +167,15 @@ final class VideoDownloads {
 
     /// Notes a player that has its video open: every pass leaves its file, and the delay counts from when it is let go.
     func register(_ playback: EmbeddedMediaPlayback) {
-        livePlaybacks.add(playback)
+        openVideos.add(playback)
         recordUse(of: playback.location)
-        playback.whenReleased = { [weak self] location in
-            Task { @MainActor in self?.recordUse(of: location) }
+        // The window may be gone when its players are, and its videos are offloaded all the same.
+        playback.whenReleased = { [weak self, openVideos, offloadReleasedVideo] location, offloads in
+            Task { @MainActor in
+                self?.recordUse(of: location)
+                guard offloads, !openVideos.contains(location), self?.isKeptDownloaded(location) != true else { return }
+                try? await offloadReleasedVideo(location) // Not offloaded: it stays downloaded, for the next pass.
+            }
         }
     }
 
@@ -157,9 +184,8 @@ final class VideoDownloads {
         records.recordUse(of: path, at: clock())
     }
 
-    private var openPaths: Set<String> {
-        Set(livePlaybacks.allObjects.compactMap { playback in relativePath(of: playback.location) })
-    }
+    /// The vault's videos a player has open, in this window or another.
+    private var openPaths: Set<String> { Set(openVideos.locations.compactMap(relativePath(of:))) }
 
     /// A video, or a folder of videos, moved or was renamed: Keep Downloaded and the date it was last used follow it.
     func followMove(from oldPath: VaultPath, to newPath: VaultPath) {

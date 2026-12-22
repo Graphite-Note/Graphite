@@ -134,9 +134,7 @@ struct PDFTextFormatControls: View {
 
     /// Black and the favorite colors of Settings › Colors, then any color.
     private var colorChoices: [(name: String, color: PDFTextColor)] {
-        [("Black", .black)] + GraphitePreferences.colorPalette(decoding: storedColorPalette).compactMap { favorite in
-            PDFTextColor(hex: favorite.hex).map { color in (favorite.name, color) }
-        }
+        PDFMarkupRowColors.choices(storedPalette: storedColorPalette)
     }
 
     private var colorRow: some View {

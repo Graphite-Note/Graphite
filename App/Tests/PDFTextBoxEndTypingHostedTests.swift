@@ -3,11 +3,12 @@
  * ------------------------------------------
  * Layer: Tests
  * Description: Hosted iPad tests of the end of typing in a PDF text box, by the bar's Done and by another tool on the
- *              fixed bar: the text typed is kept and the main thread comes back (HUNT-367).
+ *              fixed bar: the text typed is kept and the main thread comes back (HUNT-367). Also when another device
+ *              wrote on the page meanwhile (HUNT-841).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -47,9 +48,46 @@ final class PDFTextBoxEndTypingHostedTests: XCTestCase {
         try await typeThenEnd(nil) { session, _ in session.textBoxActivity = .idle }
     }
 
-    /// Starts a box with the fixed bar's text tool, types `text` (or nothing), ends typing with
-    /// `end`, and checks the main thread returns, the text view is gone and the text is kept.
-    private func typeThenEnd(_ text: String?, end: (PDFSession, PencilToolbox) -> Void) async throws {
+    /// Another device's note on the page puts a new copy of the page in the document, and what was typed in the open box from
+    /// then on was refused with "This page no longer exists" and lost (HUNT-841).
+    func testTextTypedAfterAnotherDeviceWroteOnThePageIsKept() async throws {
+        let typing = try await startTyping()
+        let session = typing.session
+        typing.textView.insertText("First")
+        let pageBefore = try XCTUnwrap(session.document.page(at: 0))
+
+        try await session.save()
+        let otherDevice = try await PDFSession.open(session.location)
+        try otherDevice.addNote(PDFNote(contents: "Elsewhere", iconBounds: CGRect(x: 300, y: 100, width: 24, height: 24)),
+                                on: try XCTUnwrap(otherDevice.document.page(at: 0)))
+        try await otherDevice.save()
+        let otherVersion = try await PDFSession.open(session.location)
+        let fileChange = await session.change(toReadingOf: otherVersion)
+        XCTAssertTrue(session.takePagesChanged(in: otherVersion, change: fileChange), "\(fileChange)")
+        let pageNow = try XCTUnwrap(session.document.page(at: 0))
+        XCTAssertFalse(pageNow === pageBefore, "The page typed on is gone.")
+        XCTAssertTrue(session.textBoxActivity.isEditing, "Typing goes on.")
+
+        typing.textView.insertText(" and second")
+        session.textBoxActivity = .idle
+        try await waitUntil("typing ends and the text view goes") { !session.textBoxActivity.isEditing && typing.textView.window == nil }
+        XCTAssertNil(session.errorMessage)
+        XCTAssertEqual(session.textBoxes(on: pageNow).map(\.plainText), ["First and second"], "One box, with what was typed since.")
+        try await session.save()
+        let savedPage = try XCTUnwrap(PDFDocument(url: session.location)?.page(at: 0))
+        XCTAssertEqual(savedPage.annotations.compactMap(PDFNote.init(annotation:)).map(\.contents), ["Elsewhere"], "The other device's note stays.")
+        XCTAssertEqual(savedPage.annotations.filter { annotation in annotation.type == PDFTextBox.annotationTypeName }.map(\.contents), ["First and second"])
+    }
+
+    private struct Typing {
+        let session: PDFSession
+        let toolbox: PencilToolbox
+        let canvas: PDFPageCanvasView
+        let textView: UITextView
+    }
+
+    /// Starts a box with the fixed bar's text tool in a notebook of one page.
+    private func startTyping() async throws -> Typing {
         let toolbox = PencilToolbox.shared
         let toolBefore = toolbox.toolInUse
         restoreToolbox = { toolbox.use(toolBefore) }
@@ -58,17 +96,25 @@ final class PDFTextBoxEndTypingHostedTests: XCTestCase {
         toolbox.use(.text)
         let session = try await openNotebook()
         let controller = try host(AnyView(NavigationStack { PDFPane(session: session, resolveConflict: { _ in }) }.defaultAppStorage(preferences)))
-        let page = try XCTUnwrap(session.document.page(at: 0))
-        let canvas = try await editingCanvas(for: page, in: session)
+        let canvas = try await editingCanvas(for: try XCTUnwrap(session.document.page(at: 0)), in: session)
         try await waitUntil("the canvas takes the text tool's taps") { canvas.textToolTapped != nil }
 
         let tapPoint = canvas.convert(CGPoint(x: canvas.bounds.midX, y: canvas.bounds.height / 3), to: nil)
         canvas.textToolTapped?(tapPoint)
         try await waitUntil("typing starts") { session.textBoxActivity.isEditing }
         let textView = try XCTUnwrap(descendants(of: controller.view, matching: UITextView.self).first { textView in textView.isFirstResponder })
+        return Typing(session: session, toolbox: toolbox, canvas: canvas, textView: textView)
+    }
+
+    /// Starts a box, types `text` (or nothing), ends typing with `end`, and checks the main thread returns, the text view is
+    /// gone and the text is kept.
+    private func typeThenEnd(_ text: String?, end: (PDFSession, PencilToolbox) -> Void) async throws {
+        let typing = try await startTyping()
+        let (session, canvas, textView) = (typing.session, typing.canvas, typing.textView)
+        let page = try XCTUnwrap(session.document.page(at: 0))
         if let text { textView.insertText(text) }
 
-        end(session, toolbox)
+        end(session, typing.toolbox)
         // A freeze keeps the main thread, so this never gets its turn and the test times out.
         try await waitUntil("typing ends and the text view goes") { !session.textBoxActivity.isEditing && textView.window == nil }
         XCTAssertFalse(textView.isFirstResponder)

@@ -29,12 +29,24 @@ struct NotabilityPagePlacement {
         return onPage.sorted()
     }
 
-    /// The number of pages content reaches: the page of the bottom of the ink and of the pictures' turned frames, at
-    /// least 1; nil when the page height is not known.
-    func pageCount(inkBottomY: Double?, pictures: [NotabilityPicture]) -> Int? {
-        let pictureBottoms = pictures.map { picture in Self.verticalExtent(of: picture).highest }
+    /// The number of pages content reaches: the page of the bottom of the ink, of the shapes and of the pictures' turned
+    /// frames, or the last page made from an imported PDF when that is later (a lecture is seldom written on to its last
+    /// page), at least 1; nil when the page height is not known. A shape or an imported page of a damaged note that lies
+    /// beyond `greatestPageNumberOfShapesAndImportedPages` counts for nothing, so the note's ink is still imported.
+    func pageCount(inkBottomY: Double?, note: NotabilityNote) -> Int? {
+        let pictureBottoms = note.pictures.map { picture in Self.verticalExtent(of: picture).highest }
         let bottomOfContent = ((inkBottomY.map { bottomY in [bottomY] } ?? []) + pictureBottoms + [0]).max() ?? 0
-        return geometry.pagePosition(ofVerticalPosition: bottomOfContent).flatMap(NotabilityPageGeometry.pageNumber(fromPagePosition:))
+        let shapePages = note.shapes.compactMap { shape in pageNumber(ofVerticalPosition: Self.verticalExtent(of: shape).highest) }
+        let importedPages = note.importedPDFPages.compactMap { page in page.pdfFile == nil ? nil : page.documentPageNumber }
+        let lastOtherPage = (shapePages + importedPages).filter { page in page <= Self.greatestPageNumberOfShapesAndImportedPages }.max() ?? 1
+        return pageNumber(ofVerticalPosition: bottomOfContent).map { lastWrittenPage in max(lastWrittenPage, lastOtherPage) }
+    }
+
+    /// More pages than any note has.
+    static let greatestPageNumberOfShapesAndImportedPages = 10_000
+
+    private func pageNumber(ofVerticalPosition verticalPosition: Double) -> Int? {
+        geometry.pagePosition(ofVerticalPosition: verticalPosition).flatMap(NotabilityPageGeometry.pageNumber(fromPagePosition:))
     }
 
     /// From the top to the bottom of the picture as turned about its center.

@@ -145,6 +145,39 @@ final class NotePageFlowTests: XCTestCase {
         XCTAssertEqual(placements[1].scale, 1)
     }
 
+    /// A note that began with a tall photo or a PDF's page printed its title alone on the first page (HUNT-701).
+    func testAPictureThatNeedsAWholePageIsScaledBelowItsHeading() async {
+        for pictureHeight in [1_000.0, 480] {
+            let sizes = Sizes(unitHeights: [[300], [40], [pictureHeight]])
+            let placements = await NotePageFlow.placements(of: [block(), block(heading: true), block(picture: true)], pageHeight: 500,
+                                                           measurements: sizes.measurements)
+            XCTAssertEqual(placements.map(\.pageIndex), [0, 1, 1], "The heading moves to a new page and the picture is below it.")
+            XCTAssertEqual(placements[2].top, 50)
+            XCTAssertEqual(placements[2].height, 450, accuracy: 0.0001, "Scaled into the room below the heading.")
+        }
+    }
+
+    /// The title stayed alone on the first page while a heading under it moved on with the picture.
+    func testATitleAHeadingAndATallPictureShareAPage() async {
+        let sizes = Sizes(unitHeights: [[60], [40], [1_000]])
+        let placements = await NotePageFlow.placements(of: [block(heading: true), block(heading: true), block(picture: true)], pageHeight: 500,
+                                                       measurements: sizes.measurements)
+        XCTAssertEqual(placements.map(\.pageIndex), [0, 0, 0])
+        XCTAssertEqual(placements[2].top + placements[2].height, 500, accuracy: 0.0001)
+    }
+
+    /// A diagram that filled nearly a page went to the next one and left its heading, or the note's title, alone.
+    func testADiagramNearlyAsTallAsAPageStaysBelowItsHeading() async {
+        for headingHeights in [[40.0], [60, 40]] {
+            let sizes = Sizes(unitHeights: headingHeights.map { height in [height] } + [[480], [20]])
+            let blocks = headingHeights.map { _ in block(heading: true) } + [block(), block()]
+            let placements = await NotePageFlow.placements(of: blocks, pageHeight: 500, measurements: sizes.measurements)
+            let diagram = placements[headingHeights.count]
+            XCTAssertEqual(placements.map(\.pageIndex), headingHeights.map { _ in 0 } + [0, 1])
+            XCTAssertEqual(diagram.top + diagram.height, 500, accuracy: 0.0001, "Scaled into the room below.")
+        }
+    }
+
     func testAnItemTallerThanAPageIsCutInItsGaps() async {
         let sizes = Sizes(unitHeights: [[100, 800, 100]], cuts: [[300, 450, 700]])
         let placements = await NotePageFlow.placements(of: [block(units: 3)], pageHeight: 500, measurements: sizes.measurements)

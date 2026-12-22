@@ -48,6 +48,8 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
     private var laidOutSize: CGSize = .zero
     /// The page an animated page turn (`turnPage`) scrolls to: the offsets it passes on the way turn no page.
     private var animatedTurnTarget: Int?
+    /// While the pages are laid out for a new size: UIKit moves the offset for the new width on its own, which turns no page.
+    private var isLayingOutPages = false
 
     init(gallery: PictureGallery, close: @escaping () -> Void) {
         self.gallery = gallery
@@ -96,6 +98,8 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
 
     /// Lays the pages out for the present size and shows the picture shown.
     private func layOutPages() {
+        isLayingOutPages = true
+        defer { isLayingOutPages = false }
         pager.frame = CGRect(x: 0, y: 0, width: pageWidth, height: bounds.height)
         pager.contentSize = CGSize(width: pageWidth * CGFloat(shownPictures.count), height: bounds.height)
         pager.contentOffset = CGPoint(x: pageWidth * CGFloat(gallery.currentIndex), y: 0)
@@ -196,7 +200,7 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        guard scrollView === pager, pageWidth > 0, !shownPictures.isEmpty, animatedTurnTarget == nil else { return }
+        guard scrollView === pager, pageWidth > 0, !shownPictures.isEmpty, animatedTurnTarget == nil, !isLayingOutPages else { return }
         let index = min(max(Int((pager.contentOffset.x / pageWidth).rounded()), 0), shownPictures.count - 1)
         if index != gallery.currentIndex { pageDidChange(to: index) }
     }

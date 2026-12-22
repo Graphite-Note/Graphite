@@ -16,7 +16,9 @@ extension EditorContextMenuContent {
     static func pageLookEntries(actions: EditorContextMenuActions) -> [EditorContextMenuEntry] {
         guard let addIcon = actions.addIcon, let addCover = actions.addCover else { return [] }
         let coverSources: [EditorContextMenuEntry] = NoteCoverSource.allCases.map { source in
-            .action(source.title, source.systemImage) { addCover(source) }
+            var entry = EditorContextMenuEntry.action(source.title, source.systemImage) { addCover(source) }
+            entry.titleOutsideSubmenu = source.titleNamingTheCover
+            return entry
         }
         return [.group([.action("Icon…", PageLookKind.icon.systemImage) { addIcon() },
                         .submenu("Cover", PageLookKind.cover.systemImage, coverSources)])]

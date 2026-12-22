@@ -74,7 +74,11 @@ extension MarkdownTextView {
             return
         }
         guard kind == .text, provider.registeredContentTypes.contains(where: { type in type.conforms(to: .url) }) else {
-            item.setDefaultResult()
+            if kind == .text, incomingDropLocation != nil {
+                insertDroppedText(item, at: request.range)
+            } else {
+                item.setDefaultResult()
+            }
             return
         }
         Task { [weak self] in
@@ -120,6 +124,21 @@ extension MarkdownTextView {
                 }
             }
             if !texts.isEmpty { insertText(texts.joined(separator: "\n"), awaiting.request) }
+        }
+    }
+
+    /// A dropped single character goes in as a pasted one does, without asking the editor: UIKit asks as a key does, and
+    /// the character could then run a math snippet. Longer text is left to UIKit.
+    private func insertDroppedText(_ item: any UITextPasteItem, at dropRange: NSRange) {
+        let provider = item.itemProvider
+        Task { [weak self] in
+            guard let character = await PastedContentImporter.text(of: provider), character.count == 1, let self, self.markedTextRange == nil else {
+                item.setDefaultResult()
+                return
+            }
+            item.setNoResult()
+            self.selectedRange = NSRange(location: min(dropRange.location, self.textStorage.length), length: 0)
+            self.insertPastedText(character)
         }
     }
 

@@ -57,15 +57,27 @@ extension BaseDocumentModel {
     @discardableResult
     func editSelectedView(_ change: @escaping @Sendable (inout BaseDefinitionEditor, _ viewPosition: Int) throws -> Void) async -> Bool {
         guard let view = selectedView else { return false }
-        let viewPosition = view.id
-        return await editDefinition(target: BaseViewTarget(view)) { editor in try change(&editor, viewPosition) } != nil
+        return await editView(BaseViewTarget(view), change)
     }
 
-    /// The filters of `scope` as the builder shows them; nil when the file holds filters the builder cannot read whole.
-    func filterGroup(scope: BaseFilterScopeChoice) -> BaseFilterGroup? {
+    /// The same for the view a sheet was opened on, which may no longer be the one shown when the sheet's last text is saved.
+    func editView(_ target: BaseViewTarget, _ change: @escaping @Sendable (inout BaseDefinitionEditor, _ viewPosition: Int) throws -> Void) async -> Bool {
+        let viewPosition = target.position
+        return await editDefinition(target: target) { editor in try change(&editor, viewPosition) } != nil
+    }
+
+    /// The view `target` names, nil once it is gone; the view shown when no target is given.
+    func targetedView(_ target: BaseViewTarget?) -> BaseView? {
+        guard let target else { return selectedView }
+        return views.first(where: target.matches)
+    }
+
+    /// The filters of `scope` as the builder shows them, of the view shown or of `target`; nil when the file holds filters
+    /// the builder cannot read whole.
+    func filterGroup(scope: BaseFilterScopeChoice, of target: BaseViewTarget? = nil) -> BaseFilterGroup? {
         switch scope {
         case .thisView:
-            guard let view = selectedView, !view.hasUnreadableFilters else { return nil }
+            guard let view = targetedView(target), !view.hasUnreadableFilters else { return nil }
             return BaseFilterGroup(view.filters)
         case .everyView:
             guard let definition, !definition.hasUnreadableFilters else { return nil }
@@ -75,17 +87,18 @@ extension BaseDocumentModel {
 
     /// Whether the builder's filters mean something other than the file's filters for `scope`, so the Filter sheet saves
     /// them; filters read from the file and not changed never are.
-    func filtersDiffer(_ group: BaseFilterGroup, scope: BaseFilterScopeChoice) -> Bool {
-        group.withoutUnfinishedConditions.filterOrNil != filterGroup(scope: scope)?.filterOrNil
+    func filtersDiffer(_ group: BaseFilterGroup, scope: BaseFilterScopeChoice, of target: BaseViewTarget? = nil) -> Bool {
+        group.withoutUnfinishedConditions.filterOrNil != filterGroup(scope: scope, of: target)?.filterOrNil
     }
 
     /// Writes the builder's filters for `scope`, leaving out conditions still waiting for a value.
     @discardableResult
-    func setFilters(_ group: BaseFilterGroup, scope: BaseFilterScopeChoice) async -> Bool {
+    func setFilters(_ group: BaseFilterGroup, scope: BaseFilterScopeChoice, of target: BaseViewTarget? = nil) async -> Bool {
         let filter = group.withoutUnfinishedConditions.filterOrNil
         switch scope {
         case .thisView:
-            return await editSelectedView { editor, viewPosition in try editor.setFilter(filter, scope: .view(viewPosition)) }
+            guard let view = targetedView(target) else { return false }
+            return await editView(BaseViewTarget(view)) { editor, viewPosition in try editor.setFilter(filter, scope: .view(viewPosition)) }
         case .everyView:
             return await editDefinition { editor in try editor.setFilter(filter, scope: .everyView) } != nil
         }

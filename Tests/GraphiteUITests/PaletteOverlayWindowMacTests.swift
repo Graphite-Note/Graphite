@@ -32,16 +32,23 @@ final class PaletteOverlayWindowMacTests: XCTestCase {
         let placements: [GraphiteUI.TabPlacement?] = [nil, .newTab, .otherGroup]
         for placement in placements {
             var submissions = PaletteSubmissionQueue()
-            XCTAssertNil(submissions.submit(PaletteSubmission(placement: placement), isUpdating: true), "The results are for what was typed before.")
-            XCTAssertEqual(submissions.takeWaiting(), PaletteSubmission(placement: placement))
-            XCTAssertNil(submissions.takeWaiting(), "It is carried out once.")
+            XCTAssertNil(submissions.submit(PaletteSubmission(placement: placement), query: "lab", isUpdating: true), "The results are for what was typed before.")
+            XCTAssertEqual(submissions.takeWaiting(for: "lab"), PaletteSubmission(placement: placement))
+            XCTAssertNil(submissions.takeWaiting(for: "lab"), "It is carried out once.")
         }
+    }
+
+    func testReturnPressedBeforeMoreWasTypedOpensNothing() {
+        var submissions = PaletteSubmissionQueue()
+        XCTAssertNil(submissions.submit(PaletteSubmission(placement: nil), query: "lab", isUpdating: true))
+        XCTAssertNil(submissions.takeWaiting(for: "lab h"), "The first result for “lab h” is not the file Return was pressed for.")
+        XCTAssertNil(submissions.takeWaiting(for: "lab"))
     }
 
     func testASubmissionWithItsResultsShownIsCarriedOutAtOnce() {
         var submissions = PaletteSubmissionQueue()
-        XCTAssertEqual(submissions.submit(PaletteSubmission(placement: .newTab), isUpdating: false), PaletteSubmission(placement: .newTab))
-        XCTAssertNil(submissions.takeWaiting())
+        XCTAssertEqual(submissions.submit(PaletteSubmission(placement: .newTab), query: "lab", isUpdating: false), PaletteSubmission(placement: .newTab))
+        XCTAssertNil(submissions.takeWaiting(for: "lab"))
     }
 }
 #endif

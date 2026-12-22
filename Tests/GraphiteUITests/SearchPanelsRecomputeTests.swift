@@ -98,6 +98,25 @@ final class SearchPanelsRecomputeTests: XCTestCase {
         XCTAssertTrue(graph?.nodes.contains { node in node.id == "#new" } == true, "The new tag is in the rebuilt graph.")
     }
 
+    /// HUNT-683: another window on the vault, or a property edited in a base, refreshes the shared index before this window does.
+    func testATagTheIndexTookInBeforeThisWindowHeardOfItReachesItsGraph() async throws {
+        let (workspace, vault) = try await indexedWorkspace(files: ["Note.md": "[[Other]]", "Other.md": "x"])
+        _ = await workspace.vaultGraph()
+        let structureVersionBefore = workspace.structureVersion
+        let note = try VaultPath("Note.md")
+        try Data("[[Other]] #new".utf8).write(to: vault.appendingPathComponent("Note.md"))
+        _ = try await XCTUnwrap(workspace.index).refreshReportingChange(paths: [note], root: vault)
+
+        await workspace.refreshIndexAndRecordChange(for: [note])
+
+        XCTAssertGreaterThan(workspace.structureVersion, structureVersionBefore)
+        let graph = await workspace.vaultGraph()
+        XCTAssertTrue(graph?.nodes.contains { node in node.id == "#new" } == true, "The graph is built again with the tag.")
+        let structureVersionAfter = workspace.structureVersion
+        try await save("[[Other]] #new words", to: "Note.md", in: vault, workspace: workspace)
+        XCTAssertEqual(workspace.structureVersion, structureVersionAfter, "Typing after it rebuilds nothing.")
+    }
+
     func testAnotherNotesSaveReachesBacklinksButTheOpenNotesOwnTypingDoesNot() async throws {
         let (workspace, vault) = try await indexedWorkspace(files: ["Open.md": "text", "Linker.md": "nothing yet"])
         let open = try VaultPath("Open.md")

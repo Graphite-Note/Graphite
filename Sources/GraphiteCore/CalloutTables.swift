@@ -70,6 +70,24 @@ public enum CalloutTables {
         return pieces
     }
 
+    /// The Markdown of a piece, to draw it on its own, and where each of its lines starts: without the indentation that puts
+    /// it in a list item, which would make it code there.
+    public static func markdown(of piece: RunPiece, inRunLines lines: [String],
+                                lineStartOffsets: [Int]) -> (markdown: String, lineStartOffsets: [Int]) {
+        var pieceLines = Array(lines[piece.lineRange])
+        var offsets = Array(lineStartOffsets[piece.lineRange])
+        if piece.isTable {
+            pieceLines = pieceLines.map { line in (line as NSString).substring(from: piece.indentationLength) }
+            offsets = offsets.map { offset in offset + piece.indentationLength }
+        } else if piece.lineRange.lowerBound > 0,
+                  let firstTextLine = pieceLines.firstIndex(where: { line in line.contains { character in !character.isWhitespace } }) {
+            let textBefore = lines[..<(piece.lineRange.lowerBound + firstTextLine)].map { line in line + "\n" }.joined()
+            let containerColumn = ListItemContainers.containerColumn(ofLineAt: textBefore.utf16.count, in: lines.joined(separator: "\n") as NSString)
+            NotePreviewDocument.removeItemIndentation(from: &pieceLines, lineStartOffsets: &offsets, containerColumn: containerColumn)
+        }
+        return (pieceLines.joined(separator: "\n"), offsets)
+    }
+
     /// The last line of the table whose header is `lines[headerIndex]` and the length of the
     /// indentation its lines share, or nil when no table starts there.
     private static func lastLineOfTable(startingAt headerIndex: Int, in lines: [String]) -> (lastIndex: Int, indentationLength: Int)? {

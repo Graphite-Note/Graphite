@@ -114,6 +114,18 @@ final class MacPDFShapeToolTests: XCTestCase {
         assertRectangle(shapes(fixture).first?.boxRectangle, drawn.boxRectangle.offsetBy(dx: 30, dy: -20))
     }
 
+    func testAShapeDraggedPastThePagesEdgeStaysWhereItCanBeSeenAndClicked() throws {
+        let fixture = try makeFixture()
+        fixture.toolbar.useShapeStyle(PDFMarkupShapeStyle(kind: .rectangle, borderColor: .black, fillColor: blue, width: .medium))
+        try fixture.drag(through: [CGPoint(x: 100, y: 200), CGPoint(x: 200, y: 100)])
+        try fixture.drag(through: [CGPoint(x: 150, y: 150), CGPoint(x: 150, y: -300)])
+        assertRectangle(shapes(fixture).first?.boxRectangle, CGRect(x: 100, y: -50, width: 100, height: 100))
+        XCTAssertEqual(fixture.session.undoManager.undoActionName, "Move Shape")
+
+        try fixture.drag(through: [CGPoint(x: 150, y: 25), CGPoint(x: 150, y: 225)])
+        assertRectangle(shapes(fixture).first?.boxRectangle, CGRect(x: 100, y: 150, width: 100, height: 100))
+    }
+
     func testALineIsReshapedByItsEnd() throws {
         let fixture = try makeFixture()
         fixture.toolbar.useShapeStyle(PDFMarkupShapeStyle(kind: .arrow, borderColor: .black, fillColor: nil, width: .medium))

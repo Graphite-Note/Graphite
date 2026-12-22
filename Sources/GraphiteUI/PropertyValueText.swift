@@ -189,9 +189,11 @@ enum PropertyDateText {
     private static let shapeExpression = PropertyDateTextPattern.shapeExpression.compiled()
 
     /// Nil for text that is not a real date in one of those forms, such as `2026-02-30`.
-    @MainActor static func parse(_ text: String) -> ParsedDate? {
+    @MainActor static func parse(_ text: String) -> ParsedDate? { parse(text, timeZone: .current) }
+
+    @MainActor static func parse(_ text: String, timeZone: TimeZone) -> ParsedDate? {
         guard let pattern = pattern(for: text) else { return nil }
-        let dateFormatter = formatter(pattern: pattern)
+        let dateFormatter = formatter(pattern: pattern, timeZone: timeZone)
         // A formatter rolls `2026-02-30` over to March; only text it writes back the same
         // way is a real date.
         guard let date = dateFormatter.date(from: text), dateFormatter.string(from: date) == text else { return nil }
@@ -199,7 +201,7 @@ enum PropertyDateText {
     }
 
     @MainActor static func text(for date: Date, pattern: String) -> String {
-        formatter(pattern: pattern).string(from: date)
+        formatter(pattern: pattern, timeZone: .current).string(from: date)
     }
 
     /// The picked day and, when the picker shows the time, its hour and minute. The rest
@@ -243,16 +245,21 @@ enum PropertyDateText {
     /// lengths), so the cache stays small.
     @MainActor private static var cachedFormatters: [String: DateFormatter] = [:]
 
-    @MainActor private static func formatter(pattern: String) -> DateFormatter {
+    @MainActor private static func formatter(pattern: String, timeZone: TimeZone) -> DateFormatter {
         // A formatter keeps the time zone it was made in; the dates follow the device's
         // current one, as `combining` does, after a trip across time zones too.
         if let cachedFormatter = cachedFormatters[pattern] {
-            if cachedFormatter.timeZone != TimeZone.current { cachedFormatter.timeZone = TimeZone.current }
+            if cachedFormatter.timeZone != timeZone { cachedFormatter.timeZone = timeZone }
             return cachedFormatter
         }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.calendar = Calendar(identifier: .gregorian)
+        // Setting the calendar brings its own time zone, so the zone comes after it.
+        formatter.timeZone = timeZone
+        // A day whose clocks go forward at midnight, as in Egypt and Chile, has no 0:00: a strict formatter reads no date
+        // there, this one the day's first moment. `parse` refuses a date that does not write back as it was typed.
+        formatter.isLenient = true
         formatter.dateFormat = pattern
         cachedFormatters[pattern] = formatter
         return formatter

@@ -67,6 +67,27 @@ final class BaseDocumentModelRollupsTests: XCTestCase {
         XCTAssertEqual(countCell, .value(.number(2)))
     }
 
+    /// A base of today's tasks left open overnight went on showing the day before's, also after a note was saved.
+    func testABaseThatAsksForTodayRunsAgainOnceTheDayHasChanged() async throws {
+        let yaml = "filters: type == \"course\"\nformulas:\n  day: today().format(\"YYYY-MM-DD\")\nviews:\n  - type: table\n    order:\n      - formula.day\n"
+        let model = BaseDocumentModel(source: .inline(yaml), contextPath: try VaultPath("Notes/Mention.md"), store: store, index: index)
+        let evening = try XCTUnwrap(CalendarDay(year: 2026, month: 12, day: 21).startDate(in: BaseDateFormatting.displayCalendar))
+        model.currentDate = { evening }
+        await model.followVaultChange(to: 1, change: nil)
+        XCTAssertEqual(model.result?.rows.first?.cells, [.value(.string("2026-12-21"))])
+
+        let nextMorning = try XCTUnwrap(CalendarDay(year: 2026, month: 12, day: 22).startDate(in: BaseDateFormatting.displayCalendar))
+        model.currentDate = { nextMorning }
+        await model.followDay()
+        XCTAssertEqual(model.result?.rows.first?.cells, [.value(.string("2026-12-22"))])
+
+        let morningAfter = try XCTUnwrap(CalendarDay(year: 2026, month: 12, day: 23).startDate(in: BaseDateFormatting.displayCalendar))
+        model.currentDate = { morningAfter }
+        let savedNote = try VaultPath("Notes/Mention.md")
+        await model.followVaultChange(to: 2, change: BaseContentChange(version: 2, paths: [savedNote]))
+        XCTAssertEqual(model.result?.rows.first?.cells, [.value(.string("2026-12-23"))])
+    }
+
     func testTheNewNoteSettingsAreWrittenAsObsidiansKeys() async throws {
         let model = try await loadedModel()
         let saved = await model.setNewItemSettings(folder: "Courses", template: "Templates/Course.md")
@@ -100,7 +121,7 @@ final class BaseDocumentModelRollupsTests: XCTestCase {
             try "---\ntype: course\nroom: A1\n---\n".write(to: vault.appendingPathComponent("Courses/VLSI 3.md"), atomically: true, encoding: .utf8)
             let coursePath = try VaultPath("Courses/VLSI 3.md")
             try await index.refresh(paths: [coursePath], root: vault)
-            let yaml = "filters: file.name == \"Lab 2.md\"\nformulas:\n  room: '\(formula)'\nviews:\n  - type: table\n    name: Labs\n    order:\n      - formula.room\n"
+            let yaml = "filters: file.name == \"Lab 2\"\nformulas:\n  room: '\(formula)'\nviews:\n  - type: table\n    name: Labs\n    order:\n      - formula.room\n"
             let model = BaseDocumentModel(source: .inline(yaml), contextPath: try VaultPath("Notes/Mention.md"), store: store, index: index)
             await model.followVaultChange(to: 1, change: nil)
             XCTAssertEqual(model.result?.rows.first?.cells, [.value(.string("A1"))], formula)

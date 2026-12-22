@@ -103,7 +103,8 @@ final class MacPDFShapeTool: NSObject {
         case .moving where !isDrag, .reshaping where !isDrag: return
         case .moving(_, let page, let shape, let start):
             let pagePoint = pdfView.convert(viewPoint, to: page)
-            shapeUnderWay = (page, shape.moved(by: CGVector(dx: pagePoint.x - start.x, dy: pagePoint.y - start.y)))
+            shapeUnderWay = (page, shape.moved(by: CGVector(dx: pagePoint.x - start.x, dy: pagePoint.y - start.y),
+                                                 keepingMiddleIn: page.bounds(for: .cropBox)))
         case .reshaping(_, let page, let shape, let handle):
             shapeUnderWay = (page, shape.moving(handle, to: pdfView.convert(viewPoint, to: page)))
         }

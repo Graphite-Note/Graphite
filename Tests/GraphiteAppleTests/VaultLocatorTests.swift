@@ -46,6 +46,25 @@ final class VaultLocatorTests: XCTestCase {
         XCTAssertThrowsError(try VaultLocator.access(location))
     }
 
+    /// HUNT-674: a bookmark follows its folder into the Trash, where the vault went on opening, and what was
+    /// written there went when the Trash was emptied.
+    func testAVaultInTheTrashIsNotOpenedUntilItIsPutBack() throws {
+        let vaultFolder = parentFolder.appendingPathComponent("Biology", isDirectory: true)
+        let trash = parentFolder.appendingPathComponent(".Trash", isDirectory: true)
+        try FileManager.default.createDirectory(at: vaultFolder, withIntermediateDirectories: false)
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: false)
+        let location = try VaultLocator.location(forPickedFolder: vaultFolder)
+        let trashedFolder = trash.appendingPathComponent("Biology", isDirectory: true)
+        try FileManager.default.moveItem(at: vaultFolder, to: trashedFolder)
+
+        XCTAssertThrowsError(try VaultLocator.access(location)) { error in
+            XCTAssertEqual(error as? VaultFolderProblem, .isInTheTrash(folderName: "Biology"))
+        }
+
+        try FileManager.default.moveItem(at: trashedFolder, to: vaultFolder)
+        XCTAssertEqual(try VaultLocator.access(location).access.root.lastPathComponent, "Biology")
+    }
+
     /// Graphite's iCloud Drive folder: a vault made there is saved by its path, so another
     /// device finds it in its own copy of the container. A temporary folder stands for the
     /// container's Documents folder.

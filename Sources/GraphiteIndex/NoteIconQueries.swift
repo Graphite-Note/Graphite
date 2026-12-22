@@ -49,7 +49,8 @@ extension VaultIndex {
                     resolvedIcons[notePath] = knownIcon
                     continue
                 }
-                let picturePath = try Self.resolvedPaths(linkTarget, from: notePath, isWiki: true, in: database).first
+                let link = NoteBanner.pictureLink(toTarget: linkTarget)
+                let picturePath = try Self.resolvedPaths(link.target, from: notePath, isWiki: link.isWiki, in: database).first
                 let icon = picturePath.map { path in NoteIcon.picture(.vaultFile(linkTarget: path.rawValue)) }
                 iconsByFolder[folder, default: [:]][linkTarget] = .some(icon)
                 resolvedIcons[notePath] = icon

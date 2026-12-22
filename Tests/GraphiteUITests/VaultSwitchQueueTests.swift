@@ -124,4 +124,43 @@ final class VaultSwitchQueueTests: XCTestCase {
         let knownNames = workspace.vaultLibrary.list.vaults.map { vault in vault.name }
         XCTAssertFalse(knownNames.contains(skippedVault.lastPathComponent), "A pick replaced before it began is not opened.")
     }
+
+    /// HUNT-676: A vault whose settings file iCloud still downloads held the turn until the download ended, so the
+    /// vault picked next did not open.
+    func testAVaultWaitingForItsSettingsDoesNotHoldUpTheNextPick() async throws {
+        let workspace = try testBed.isolatedDevice().makeWorkspace()
+        let slowVault = try testBed.makeVault(files: ["Slow.md": "Slow\n"])
+        let nextVault = try testBed.makeVault(files: ["Next.md": "Next\n"])
+        let settingsFile = try FileThatWaitsToBeRead(at: slowVault.appendingPathComponent(".obsidian/app.json"))
+        defer { settingsFile.stopWaiting() }
+        func isShown(_ vault: URL) -> Bool {
+            workspace.folderAccess.map { access in WorkspaceModel.comparablePath(of: access.root) } == WorkspaceModel.comparablePath(of: vault)
+        }
+
+        let slowPick = Task { @MainActor in try await workspace.openFolderAsVault(slowVault) }
+        try await waitUntil("the slow vault shows") { isShown(slowVault) }
+        let nextPick = Task { @MainActor in try await workspace.openFolderAsVault(nextVault) }
+
+        try await waitUntil("the next vault shows while the first one's settings are still awaited") { isShown(nextVault) }
+        try await slowPick.value
+        try await nextPick.value
+    }
+}
+
+/// Stands for a file that iCloud has not downloaded yet: a pipe nobody writes into, so reading it waits.
+struct FileThatWaitsToBeRead {
+    private let location: URL
+
+    init(at location: URL) throws {
+        self.location = location
+        try FileManager.default.createDirectory(at: location.deletingLastPathComponent(), withIntermediateDirectories: true)
+        guard mkfifo(location.path, 0o600) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+    }
+
+    /// Lets the reading end, and leaves nothing for another one to wait for.
+    func stopWaiting() {
+        let writingEnd = open(location.path, O_RDWR | O_NONBLOCK)
+        unlink(location.path)
+        close(writingEnd)
+    }
 }

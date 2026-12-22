@@ -98,7 +98,6 @@ struct VaultSidebar: View {
     @Environment(\.vaultNameBeingRestored) private var vaultNameBeingRestored
     /// The vault's interface font, which the Mac's file tree draws names in.
     @Environment(\.noteTypography) private var typography
-    @AppStorage(SidebarPanelSettingKey.panel) private var storedPanel = SidebarPanel.files
     @State private var overview = VaultOverviewModel()
     /// The calendar panel's month and chosen day, kept while the sidebar lives.
     @State private var calendarPanel = CalendarPanelModel(today: CalendarDay(.now, in: .vaultDays))
@@ -119,17 +118,11 @@ struct VaultSidebar: View {
     /// replaces the file list.
     private var panel: SidebarPanel {
         if filesPlace == .foldedByLibrary { return .files }
-        return availablePanels.contains(storedPanel) ? storedPanel : (availablePanels.first ?? .files)
+        let chosenPanel = workspace.sidePanels.sidebarPanel
+        return availablePanels.contains(chosenPanel) ? chosenPanel : (availablePanels.first ?? .files)
     }
-    /// A community plugin's view chosen in the picker, shown in place of Graphite's panels,
-    /// kept by the plugin host so it is saved with the layout and shown again after a restart.
-    private var chosenPluginView: String? {
-        get { workspace.communityPlugins.shownSidebarViewIdentifier }
-        nonmutating set { workspace.communityPlugins.shownSidebarViewIdentifier = newValue }
-    }
-    private var shownPluginView: CommunityPluginView? {
-        chosenPluginView.flatMap(workspace.communityPlugins.pluginView(withIdentifier:)).flatMap { view in view.placement == .sidebar ? view : nil }
-    }
+    /// A community plugin's view chosen in the picker, shown in place of Graphite's panels.
+    private var shownPluginView: CommunityPluginView? { workspace.sidebarPluginView }
 
     /// What the picker chooses between: Graphite's panels and plugins' sidebar views.
     private enum SidebarChoice: Hashable {
@@ -158,10 +151,9 @@ struct VaultSidebar: View {
             workspace.searchQuery = ""
             switch choice {
             case .panel(let newPanel):
-                chosenPluginView = nil
-                storedPanel = newPanel
+                workspace.showSidebarPanel(newPanel)
             case .pluginView(let identifier):
-                chosenPluginView = identifier
+                workspace.showPluginViewInSidebar(identifier)
             case .searchResults:
                 break
             }
@@ -197,9 +189,9 @@ struct VaultSidebar: View {
         }
         // A plugin asked to show one of its sidebar views (`revealLeaf`).
         .onChange(of: workspace.communityPlugins.sidebarViewRequest) { _, request in
-            guard let request else { return }
+            guard let request, workspace.isWindowOfItsPlugins else { return }
             workspace.searchQuery = ""
-            chosenPluginView = request.viewIdentifier
+            workspace.showPluginViewInSidebar(request.viewIdentifier)
         }
         // "Reveal current file": scrolled to once, then the request is cleared, so a list
         // that appears later does not jump back to it.
@@ -867,7 +859,9 @@ private struct FileTreeRows: View, Equatable {
                                               },
                                               perform: { [workspace] action in workspace.perform(action, on: row.entry.path, fromFileList: true) }))
                 .draggableVaultEntry(row.entry, inVault: workspace.currentVaultIdentifier,
-                                     atRoot: workspace.folderAccess?.root) { VaultItemDragPreview(entry: row.entry, workspace: workspace) }
+                                     atRoot: workspace.folderAccess?.root) {
+                    VaultItemDragPreview(entry: row.entry, name: workspace.preferences.displayName(for: row.entry.path))
+                }
         }
     }
 
@@ -1012,10 +1006,10 @@ private struct VaultEntryRow: View, Equatable {
 /// What a file or folder looks like while it is dragged: its icon and name.
 private struct VaultItemDragPreview: View {
     let entry: VaultEntry
-    let workspace: WorkspaceModel
+    let name: String
 
     var body: some View {
-        Label(workspace.preferences.displayName(for: entry.path), systemImage: symbol)
+        Label(name, systemImage: symbol)
             .padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
     }
 

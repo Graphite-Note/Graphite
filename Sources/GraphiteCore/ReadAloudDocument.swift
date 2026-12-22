@@ -319,11 +319,13 @@ public struct ReadAloudDocument: Equatable, Sendable {
         mask(NSRange(location: 0, length: FrontmatterLocator.length(in: original)))
         // Folded away by the person (`ReadAloudFolding`): not read.
         for range in hiddenRanges where range.location >= 0 && NSMaxRange(range) <= original.length { mask(range) }
-        for range in ObsidianComments.commentRanges(in: source) { mask(range) }
+        for range in ObsidianComments.commentRanges(inNoteText: source) { mask(range) }
         let footnotes = Footnotes.parse(prepared as String)
         for definition in footnotes.definitions { mask(definition.range) }
         for reference in footnotes.references { mask(reference.range) }
-        let visibleSource = prepared as String
+        // A copy of its own: `prepared as String` read as an NSString again is `prepared` itself in an optimized build, where
+        // the masks below then hid the marks an element is told by, and its closing "]]" or "==" was read aloud.
+        let visibleSource = NSString(string: prepared)
         let styles = MarkdownStyleScanner.spans(in: prepared, range: NSRange(location: 0, length: prepared.length))
         var mathRanges: [NSRange] = []
         var lastMathWasDisplay = false
@@ -367,7 +369,7 @@ public struct ReadAloudDocument: Equatable, Sendable {
         for span in styles {
             if span.style == .calloutTitle { mask(span.range) }
             if let elementRange = span.inlineElementRange {
-                let writtenElement = (visibleSource as NSString).substring(with: elementRange)
+                let writtenElement = visibleSource.substring(with: elementRange)
                 if writtenElement.hasPrefix("![[") {
                     if NSIntersectionRange(elementRange, requestedRange).length > 0 { notices.insert("Embedded files are skipped. Open an embedded document to read it.") }
                     mask(elementRange)
@@ -380,7 +382,7 @@ public struct ReadAloudDocument: Equatable, Sendable {
                 mask(span.range)
             }
         }
-        for section in TextColorMarkup.sections(in: visibleSource as NSString, paletteHexByName: paletteHexByName) {
+        for section in TextColorMarkup.sections(in: visibleSource, paletteHexByName: paletteHexByName) {
             mask(section.openingMarkerRange)
             if let range = section.closingMarkerRange { mask(range) }
         }

@@ -48,7 +48,7 @@ enum BezierFlattening {
         guard radius.isFinite, sweep.isFinite, radius > 0 else { return [] }
         // A chord spanning the angle θ departs from the arc by r (1 − cos(θ / 2)) ≈ r θ² / 8.
         let largestStep = 2 * (2 * min(tolerance, radius) / radius).squareRoot()
-        let pieceCount = min(maximumPiecesPerSegment, max(1, Int((abs(sweep) / largestStep).rounded(.up))))
+        let pieceCount = pieceCount(abs(sweep) / largestStep, atLeast: 1, atMost: maximumPiecesPerSegment)
         return (1...pieceCount).map { pieceIndex in
             let angle = startAngle + sweep * Double(pieceIndex) / Double(pieceCount)
             return CGPoint(x: center.x + radius * cos(angle), y: center.y + radius * sin(angle))
@@ -57,8 +57,14 @@ enum BezierFlattening {
 
     private static func pieceCount(maximumSecondDerivative: Double, tolerance: Double) -> Int {
         guard maximumSecondDerivative.isFinite, tolerance > 0 else { return 1 }
-        let pieces = (maximumSecondDerivative / (8 * tolerance)).squareRoot().rounded(.up)
-        return min(maximumPiecesPerSegment, max(1, Int(pieces)))
+        return pieceCount((maximumSecondDerivative / (8 * tolerance)).squareRoot(), atLeast: 1, atMost: maximumPiecesPerSegment)
+    }
+
+    /// The pieces rounded up within the limits, kept there before the conversion: a coordinate of a damaged notebook can
+    /// ask for more pieces than `Int` holds.
+    static func pieceCount(_ pieces: Double, atLeast fewest: Int, atMost most: Int) -> Int {
+        guard !pieces.isNaN else { return fewest }
+        return Int(min(Double(most), max(Double(fewest), pieces.rounded(.up))))
     }
 
     private static func parameters(pieceCount: Int) -> [Double] {

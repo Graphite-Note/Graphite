@@ -68,6 +68,8 @@ final class CalendarPanelModel {
         default: "Added \(capturedLineCount.formatted()) lines to today's note."
         }
     }
+    /// A line is being written: the field keeps it until then, and Return pressed again would write it twice.
+    @ObservationIgnored private var isWritingCapture = false
 
     init(today: CalendarDay) {
         self.today = today
@@ -113,7 +115,9 @@ final class CalendarPanelModel {
     /// Writes the typed text as a line of today's note, then empties the field for the next line. True when it was written.
     func addCapture(actions: CalendarPanelActions) async -> Bool {
         let text = captureText
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        guard !isWritingCapture, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        isWritingCapture = true
+        defer { isWritingCapture = false }
         guard await actions.captureIntoTodaysNote(text) else { return false } // The workspace says why.
         if captureText == text { captureText = "" }
         capturedLineCount += 1

@@ -92,7 +92,8 @@ extension WorkspaceModel {
         switch source {
         case .webAddress(let address): return .webAddress(address)
         case .vaultFile(let linkTarget):
-            guard let path = await resolveLink(linkTarget, from: notePath, isWiki: true), DocumentKind(path: path) == .image,
+            let link = NoteBanner.pictureLink(toTarget: linkTarget)
+            guard let path = await resolveLink(link.target, from: notePath, isWiki: link.isWiki), DocumentKind(path: path) == .image,
                   let root = folderAccess?.root, let location = try? path.url(in: root) else { return nil } // Outside the vault: none.
             return .vaultFile(path: path, location: location)
         }

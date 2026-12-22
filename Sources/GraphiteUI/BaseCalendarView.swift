@@ -312,6 +312,8 @@ struct BaseCalendarEntryInteraction: ViewModifier {
         content
             .contentShape(Rectangle())
             .onTapGesture { context.actions.openPath(entry.path) }
+            // A bar's later parts are the same entry: Tab stops at it once, as VoiceOver does.
+            .opensFromKeyboard(isOffered: isAccessibilityElement) { context.actions.openPath(entry.path) }
             .modifier(BaseCalendarDraggable(item: BaseNoteDragItem(path: entry.path, vaultRoot: context.actions.vaultRoot,
                                                                   text: BaseCalendarDragPayload.text(path: entry.path, grabbedDay: day)),
                                             title: title, isDraggable: isMovable))

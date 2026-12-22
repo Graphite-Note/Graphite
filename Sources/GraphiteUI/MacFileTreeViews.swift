@@ -5,8 +5,8 @@
  * Description: The Mac file tree's outline view and its rows, with the field a row shows while its name is typed.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 07/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -83,27 +83,47 @@ enum FileTreeKey: Equatable {
 @MainActor
 final class NoteIconImages {
     private var imagesByIcon: [NoteIcon: NSImage] = [:]
+    /// The pixels each picture icon's image was made from, which tell whether its file was replaced since.
+    private var pixelsByIcon: [NoteIcon: CGImage] = [:]
     static let maximumImageCount = 512
     private static let iconPointSize: CGFloat = 12
     /// The window's icons, whose pictures a picture icon is drawn from; nil while icons are off.
     weak var catalog: NoteIconCatalog?
 
-    /// The picture of a picture icon, read once by the window's `NoteIconPictures`; nil for another icon or a picture
-    /// that cannot be read.
+    /// The picture of a picture icon as its file is now: the window's `NoteIconPictures` reads the file again only once it
+    /// changed. Nil for another icon or a picture that cannot be read.
     func loadedPicture(of icon: NoteIcon) async -> NSImage? {
         guard case .picture(let source) = icon, let catalog, let location = catalog.pictureLocation(of: source),
-              let picture = try? await catalog.pictures.picture(at: location) else { return nil } // Unreadable: no icon.
-        let image = NSImage(cgImage: picture.image, size: NSSize(width: Self.iconPointSize + 2, height: Self.iconPointSize + 2))
-        if imagesByIcon.count >= Self.maximumImageCount { imagesByIcon.removeAll() }
-        imagesByIcon[icon] = image
+              let picture = try? await catalog.pictures.picture(at: location) else { // Unreadable: no icon.
+            keep(nil, madeFrom: nil, for: icon)
+            return nil
+        }
+        if let image = imagesByIcon[icon], pixelsByIcon[icon] === picture.image { return image }
+        let image = NSImage(cgImage: picture.image, size: Self.pictureSize(aspectRatio: picture.aspectRatio))
+        keep(image, madeFrom: picture.image, for: icon)
         return image
+    }
+
+    /// A picture's size in the icon's square: its own proportions, the longer side as long as the square's.
+    static func pictureSize(aspectRatio: CGFloat) -> NSSize {
+        let side = iconPointSize + 2
+        guard aspectRatio.isFinite, aspectRatio > 0 else { return NSSize(width: side, height: side) }
+        return NSSize(width: side * min(1, aspectRatio), height: side / max(1, aspectRatio))
+    }
+
+    private func keep(_ image: NSImage?, madeFrom pixels: CGImage?, for icon: NoteIcon) {
+        if imagesByIcon.count >= Self.maximumImageCount {
+            imagesByIcon.removeAll()
+            pixelsByIcon.removeAll()
+        }
+        imagesByIcon[icon] = image
+        pixelsByIcon[icon] = pixels
     }
 
     func image(of icon: NoteIcon) -> NSImage? {
         if let image = imagesByIcon[icon] { return image }
         guard let image = Self.makeImage(of: icon) else { return nil }
-        if imagesByIcon.count >= Self.maximumImageCount { imagesByIcon.removeAll() }
-        imagesByIcon[icon] = image
+        keep(image, madeFrom: nil, for: icon)
         return image
     }
 
@@ -207,7 +227,8 @@ final class FileTreeCellView: NSTableCellView {
     /// - Parameter icon: The note's icon and the window's images of icons, nil for a row without one.
     func configure(title: String, extensionSuffix: String?, highlightedRange: NSRange? = nil, icon: (NoteIcon, NoteIconImages)? = nil,
                    hasConflictVersions: Bool, font: NSFont) {
-        if icon?.0 != self.icon { show(icon?.0, images: icon?.1 ?? NoteIconImages()) }
+        if icon?.0 != self.icon { show(icon.flatMap { icon in icon.1.image(of: icon.0) }, of: icon?.0) }
+        if let icon, case .picture = icon.0 { showPictureAsItIsNow(of: icon.0, images: icon.1) }
         let changed = title != self.title || extensionSuffix != self.extensionSuffix || highlightedRange != self.highlightedRange || font != self.font
         self.title = title
         self.extensionSuffix = extensionSuffix
@@ -248,9 +269,11 @@ final class FileTreeCellView: NSTableCellView {
         needsLayout = true
     }
 
-    private func show(_ newIcon: NoteIcon?, images: NoteIconImages) {
+    /// The icon's image as the row draws it, which a test reads; nil while the row shows none.
+    var shownIconImage: NSImage? { iconView?.isHidden == false ? iconView?.image : nil }
+
+    private func show(_ image: NSImage?, of newIcon: NoteIcon?) {
         icon = newIcon
-        let image = newIcon.flatMap(images.image(of:))
         if image != nil, iconView == nil {
             let createdView = NSImageView()
             createdView.setAccessibilityElement(false)
@@ -260,11 +283,15 @@ final class FileTreeCellView: NSTableCellView {
         iconView?.image = image
         iconView?.isHidden = image == nil
         needsLayout = true
-        if image == nil, let newIcon, case .picture = newIcon {
-            Task { [weak self] in
-                guard await images.loadedPicture(of: newIcon) != nil, let self, self.icon == newIcon else { return }
-                self.show(newIcon, images: images)
-            }
+    }
+
+    /// A picture icon's file may have been replaced under the same name: the picture kept shows at once, and the file's own
+    /// takes its place once it is read.
+    private func showPictureAsItIsNow(of pictureIcon: NoteIcon, images: NoteIconImages) {
+        Task { [weak self] in
+            let picture = await images.loadedPicture(of: pictureIcon)
+            guard let self, self.icon == pictureIcon, self.iconView?.image !== picture else { return }
+            self.show(picture, of: pictureIcon)
         }
     }
 

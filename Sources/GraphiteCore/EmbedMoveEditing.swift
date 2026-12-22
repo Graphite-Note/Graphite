@@ -8,8 +8,8 @@
  *              line holds.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 07/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -107,7 +107,11 @@ public enum EmbedMoveEditing {
                 let lineRange = text.lineRange(for: NSRange(location: location, length: 0))
                 let lineEnd = min(BlockHandleEditing.contentEnd(of: lineRange, in: text), NSMaxRange(block.range))
                 let line = NSRange(location: lineRange.location, length: lineEnd - lineRange.location)
-                if isEmbedLine(text.substring(with: line)) {
+                let lineText = text.substring(with: line)
+                if textRun == nil, MarkdownBlockIdentifierSyntax.identifierOnOwnLine(lineText) != nil, let named = pieces.popLast() {
+                    // An `^id` under an embed names it and goes with it.
+                    pieces.append(HandleBlock(kind: .paragraph, range: NSUnionRange(named.range, line)))
+                } else if isEmbedLine(lineText) {
                     if let run = textRun { pieces.append(HandleBlock(kind: .paragraph, range: run)) }
                     textRun = nil
                     pieces.append(HandleBlock(kind: .paragraph, range: line))
@@ -142,43 +146,58 @@ public enum EmbedMoveEditing {
         let taken = takenOut(moved, in: text)
         guard place.location <= taken.range.location || place.location >= NSMaxRange(taken.range), !leavesInPlace(taken, at: place) else { return nil }
         let lineBreak = BlockHandleEditing.lineBreak(of: text)
-        let embedLength = (taken.embedText as NSString).length
         if case .block(let block) = moved, taken.container == .ownLine, place.container == .ownLine {
             // A block between blocks moves exactly as its handle moves it.
             guard let edit = BlockHandleEditing.moving(block, to: place.location, in: text) else { return nil }
-            let resultLength = text.length - edit.range.length + (edit.replacement as NSString).length
-            let lineAfter = min(edit.selectionAfter.location + embedLength + lineBreak.utf16.count, resultLength)
-            return MarkdownTextEdit(range: edit.range, replacement: edit.replacement, selectionAfter: NSRange(location: lineAfter, length: 0))
+            return withCursorAfterTheEmbed(edit, embedText: taken.embedText, in: text)
         }
         let remaining = NSMutableString(string: text)
-        remaining.deleteCharacters(in: taken.range)
-        let location = place.location >= NSMaxRange(taken.range) ? place.location - taken.range.length : place.location
+        // A line taken out of a callout leaves the callout whole.
+        remaining.replaceCharacters(in: taken.range, with: taken.container == nil ? "" : BlockHandleEditing.quoteSeparator(takingOut: taken.range, of: text))
+        let location = place.location + (place.location >= NSMaxRange(taken.range) ? remaining.length - text.length : 0)
         let blankLine = taken.separator.isEmpty ? lineBreak : taken.separator
         let inserted: String
         let lineAfter: Int
+        // On a line of its own the embed is indented as its handle would indent it there, or it would end a list item whose
+        // text it is let go among.
+        let indentedEmbed = BlockHandleEditing.indentedForItsPlace(HandleBlock(kind: .paragraph, range: taken.range), text: taken.embedText,
+                                                                   at: location, in: remaining)
         switch place.container {
         case .listItem(let prefix):
-            inserted = prefix + taken.embedText + lineBreak
+            // Its own indentation behind the marker would make code of the embed.
+            inserted = prefix + withLinesUnderTheItem(BlockHandleEditing.withIndentation("", taken.embedText), prefix: prefix) + lineBreak
             lineAfter = location + (inserted as NSString).length
         case .paragraphLine:
-            inserted = taken.embedText + lineBreak
+            let lineBelow = BlockHandleEditing.line(at: location, in: remaining)
+            inserted = BlockHandleEditing.withIndentation(BlockHandleEditing.indentation(of: lineBelow), taken.embedText) + lineBreak
             lineAfter = location + (inserted as NSString).length
         case .ownLine where location >= remaining.length:
             // At the end: the note's text up to its last block, a blank line, the embed, then what the note ended with.
             let core = BlockHandleEditing.trimmed(NSRange(location: 0, length: remaining.length), in: remaining)
             let lead = core.length == 0 ? "" : lineBreak + blankLine
             let ending = text.substring(from: NSMaxRange(BlockHandleEditing.trimmed(NSRange(location: 0, length: text.length), in: text)))
-            let result = remaining.substring(to: core.length) + lead + taken.embedText + ending
-            let selection = min(core.length + (lead as NSString).length + embedLength + lineBreak.utf16.count, (result as NSString).length)
+            let result = remaining.substring(to: core.length) + lead + indentedEmbed + ending
+            let selection = min(core.length + (lead + indentedEmbed as NSString).length + lineBreak.utf16.count, (result as NSString).length)
             return BlockHandleEditing.smallestEdit(from: text, to: result as NSString, selectionAfter: NSRange(location: selection, length: 0))
         case .ownLine:
             // Out of a list or callout, a blank line sets it apart from the line before too.
             let before = location > 0 && !isBlankLine(before: location, in: remaining) ? lineBreak : ""
-            inserted = before + taken.embedText + lineBreak + blankLine
-            lineAfter = location + (before + taken.embedText + lineBreak as NSString).length
+            inserted = before + indentedEmbed + lineBreak + blankLine
+            lineAfter = location + (before + indentedEmbed + lineBreak as NSString).length
         }
         remaining.insert(inserted, at: location)
         return BlockHandleEditing.smallestEdit(from: text, to: remaining, selectionAfter: NSRange(location: lineAfter, length: 0))
+    }
+
+    /// A block's move, whose cursor is at the block's start, with the cursor at the start of the line after the embed.
+    /// Counted in lines: out of a list item, or into one, the lines take another indentation.
+    private static func withCursorAfterTheEmbed(_ edit: MarkdownTextEdit, embedText: String, in text: NSString) -> MarkdownTextEdit {
+        let result = text.replacingCharacters(in: edit.range, with: edit.replacement) as NSString
+        var lineAfter = edit.selectionAfter.location
+        for _ in embedText.components(separatedBy: "\n") where lineAfter < result.length {
+            lineAfter = NSMaxRange(result.lineRange(for: NSRange(location: lineAfter, length: 0)))
+        }
+        return MarkdownTextEdit(range: edit.range, replacement: edit.replacement, selectionAfter: NSRange(location: lineAfter, length: 0))
     }
 
     /// Puts the picture `moved` beside the picture whose embed is at `target`, on one line, on the side it was
@@ -203,8 +222,15 @@ public enum EmbedMoveEditing {
     /// joined row's, for `placing`), so the embed's lines count back from there.
     public static func movedLineStart(of moved: MovedEmbed, after edit: MarkdownTextEdit, in text: NSString) -> Int {
         let result = text.replacingCharacters(in: edit.range, with: edit.replacement) as NSString
-        let lineCount = takenOut(moved, in: text).embedText.components(separatedBy: "\n").count
+        let embedText = takenOut(moved, in: text).embedText
+        var lineCount = embedText.components(separatedBy: "\n").count
         var start = min(edit.selectionAfter.location, result.length)
+        let closedUpText = withIdentifierClosedUp(embedText)
+        if closedUpText != embedText, start > 0 {
+            // In a list item the embed's `^id` came right under it, without the blank lines before it.
+            let identifierLine = result.lineRange(for: NSRange(location: start - 1, length: 0)).location
+            if identifierLine > 0, !isBlankLine(before: identifierLine, in: result) { lineCount = closedUpText.components(separatedBy: "\n").count }
+        }
         for _ in 0..<lineCount where start > 0 {
             start = result.lineRange(for: NSRange(location: start - 1, length: 0)).location
         }
@@ -301,7 +327,8 @@ public enum EmbedMoveEditing {
                   listLine.isListItem, listLine.quotePrefix.isEmpty else {
                 return TakenOut(range: unit.range, embedText: unit.blockText, separator: unit.separator, container: .ownLine)
             }
-            return TakenOut(range: unit.range, embedText: withoutListPrefix(unit.blockText, prefixLength: listLine.prefixLength), separator: unit.separator,
+            let embedText = withIdentifierClosedUp(withoutListPrefix(unit.blockText, prefixLength: listLine.prefixLength))
+            return TakenOut(range: unit.range, embedText: embedText, separator: unit.separator,
                             container: .listItem(prefix: listLine.indentation + listLine.marker + listLine.spacing))
         case .calloutLine(let line):
             let lineText = text.substring(with: line)
@@ -330,6 +357,34 @@ public enum EmbedMoveEditing {
             lines[index] = String(lines[index].dropFirst(min(indentation, prefixLength)))
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// An embed of several lines, a base's fenced lines or a web page's frame, as the text of an item written after
+    /// `prefix`: its lines after the first are indented under the item's text, without which they end the item, and a
+    /// base's closing fence opened a block of code to the end of the note. An `^id` under a blank line comes right under
+    /// the embed: after a blank line in a list it names the whole list.
+    private static func withLinesUnderTheItem(_ embedText: String, prefix: String) -> String {
+        let indentation = String(prefix.prefix { character in character == " " || character == "\t" })
+        let itemIndentation = indentation + String(repeating: " ", count: prefix.utf16.count - indentation.utf16.count)
+        let text = withIdentifierClosedUp(embedText) as NSString
+        var lines = ""
+        var location = 0
+        while location < text.length {
+            let lineRange = text.lineRange(for: NSRange(location: location, length: 0))
+            location = NSMaxRange(lineRange)
+            if lineRange.location > 0, !BlockHandleEditing.isBlank(lineRange, in: text) { lines += itemIndentation }
+            lines += text.substring(with: lineRange)
+        }
+        return lines
+    }
+
+    /// The embed's text without the blank lines before an `^id` on its last line.
+    private static func withIdentifierClosedUp(_ embedText: String) -> String {
+        let text = embedText as NSString
+        let lastLineStart = text.lineRange(for: NSRange(location: text.length, length: 0)).location
+        guard MarkdownBlockIdentifierSyntax.identifierOnOwnLine(text.substring(from: lastLineStart)) != nil else { return embedText }
+        let blanksStart = BlockHandleEditing.startOfBlankLines(before: lastLineStart, in: text)
+        return text.replacingCharacters(in: NSRange(location: blanksStart, length: lastLineStart - blanksStart), with: "")
     }
 
     /// The line with its line break, or, for the note's last line, with the line break before it.

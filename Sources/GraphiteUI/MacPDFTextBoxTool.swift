@@ -36,6 +36,8 @@ final class MacPDFTextBoxTool: NSObject {
     private static let handleSidePoints: CGFloat = 7
     /// A drag shorter than this, in points of the page, is a click, not a move.
     private static let shortestMovePoints: CGFloat = 1
+    /// A move shorter than this is a rounding of the numbers, not a move.
+    private static let smallestMovePoints: CGFloat = 0.001
     /// How far an arrow key moves the selected box, in points of the page; with Shift, the larger step.
     private static let arrowStepPoints: CGFloat = 1
     private static let shiftArrowStepPoints: CGFloat = 10
@@ -118,7 +120,7 @@ final class MacPDFTextBoxTool: NSObject {
         let pagePoint = pdfView.convert(viewPoint, to: drag.page)
         let delta = CGVector(dx: pagePoint.x - drag.startPagePoint.x, dy: pagePoint.y - drag.startPagePoint.y)
         drag.changed = drag.edge.map { edge in PDFTextBoxPointerDrag.resized(drag.box, from: edge, by: delta) }
-            ?? PDFTextBoxPointerDrag.moved(drag.box, by: delta)
+            ?? PDFTextBoxPointerDrag.moved(drag.box, by: delta, keepingMiddleIn: drag.page.bounds(for: .cropBox))
         self.drag = drag
         surface?.needsDisplay = true
     }
@@ -184,7 +186,10 @@ final class MacPDFTextBoxTool: NSObject {
         let shiftedMiddle = pdfView.convert(CGPoint(x: middle.x + shown.dx * pdfView.scaleFactor, y: middle.y + shown.dy * pdfView.scaleFactor),
                                             to: selected.page)
         let delta = CGVector(dx: shiftedMiddle.x - selected.box.middle.x, dy: shiftedMiddle.y - selected.box.middle.y)
-        changeSelectedBox(actionName: "Move Text Box") { box in box = PDFTextBoxPointerDrag.moved(box, by: delta) }
+        // At the page's edge the box stays, by a rounding: no step of the history for that.
+        let moved = PDFTextBoxPointerDrag.moved(selected.box, by: delta, keepingMiddleIn: selected.page.bounds(for: .cropBox))
+        guard hypot(moved.origin.x - selected.box.origin.x, moved.origin.y - selected.box.origin.y) > Self.smallestMovePoints else { return }
+        changeSelectedBox(actionName: "Move Text Box") { box in box = moved }
     }
 
     /// A box's right-click menu: Edit Text, Duplicate, Delete and Arrange.
@@ -306,10 +311,11 @@ final class MacPDFTextBoxTool: NSObject {
     }
 
     /// Commits the box typed in and takes its text view away.
-    private func endEditing() {
+    /// - Parameter keepingText: False once the box or its page is gone.
+    private func endEditing(keepingText: Bool = true) {
         guard let editor else { return }
         self.editor = nil
-        editor.end()
+        editor.end(keepingText: keepingText)
         if session.textBoxActivity.isEditing { session.textBoxActivity = .idle }
     }
 
@@ -347,6 +353,10 @@ final class MacPDFTextBoxTool: NSObject {
     }
 
     private func textBoxesDidChange() {
+        if let editor, !editor.followReplacedPage() {
+            endEditing(keepingText: false)
+            deselect()
+        }
         if editor == nil, let selection = session.textBoxActivity.selection, session.textBox(selection) == nil { deselect() }
         surface?.needsDisplay = true
     }

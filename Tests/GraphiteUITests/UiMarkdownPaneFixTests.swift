@@ -231,6 +231,12 @@ final class UiMarkdownPaneFixTests: XCTestCase {
         XCTAssertEqual(applying(edit, to: text), "[Meeting 3.4#Agenda](Meeting%203.4.md#Agenda)")
     }
 
+    func testALinkIntoAFolderNoWikilinkCanNameIsAMarkdownLink() throws {
+        let text = "[[Topi"
+        let choice = CompletionProvider.LinkChoice(wikilinkTarget: "C#/Topic", markdownPath: "C#/Topic.md", fragment: nil, label: "Topic")
+        XCTAssertEqual(applying(CompletionProvider.linkEdit(query: try linkQuery(in: text), choice: choice, usesWikilinks: true), to: text), "[Topic](C%23/Topic.md)")
+    }
+
     func testWikilinkToAHeadingIsUnchanged() throws {
         let text = "[[Note#Int"
         let edit = CompletionProvider.linkEdit(query: try linkQuery(in: text),
@@ -352,6 +358,27 @@ final class UiMarkdownPaneFixTests: XCTestCase {
         session.text += "x"
         try await waitUntil { !performedEdits.isEmpty }
         XCTAssertEqual(performedEdits.first?.replacement, "Notes]]")
+    }
+
+    /// HUNT-857: the other note got its `^id`, and the link to it was dropped without a word.
+    func testABlockLinkToAnotherNoteStillArrivesWhenAKeyIsTypedDuringTheWrite() async throws {
+        let (session, _) = try await makeSession(contents: Data("[[Other#^".utf8))
+        let otherLocation = vaultDirectory.appendingPathComponent("Other.md")
+        try Data("A paragraph.\n".utf8).write(to: otherLocation)
+        let workspace = try IsolatedWorkspaceDevice.make(for: self).makeWorkspace()
+        try await workspace.openFolderAsVault(vaultDirectory)
+        try await waitUntil { workspace.hasCompletedIndexScan }
+        session.completion.suggest(from: workspace, for: session)
+        var performedEdits: [MarkdownTextEdit] = []
+        session.completion.performEdits = { edits in performedEdits = edits; return true }
+        session.completion.update(context: LinkCompletion.context(in: session.text as NSString, cursor: 9), caretRect: .zero)
+        try await waitUntil { session.completion.isVisible }
+        session.completion.accept()
+        await Task.yield() // The suggestion is now writing the other note.
+        session.text += " x"
+        try await waitUntil("the link arrives") { !performedEdits.isEmpty }
+        let identifier = try XCTUnwrap(NoteBlocks.blocks(in: try String(contentsOf: otherLocation, encoding: .utf8)).first?.identifier)
+        XCTAssertEqual(performedEdits.first?.replacement, "Other#^\(identifier)]]")
     }
 
     func testCompletionTitleHighlightsOnlyRangesInsideTheTitle() {

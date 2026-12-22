@@ -52,6 +52,7 @@ public enum BasePropertyIdentifier: Hashable, Sendable, Comparable {
             switch name {
             case "name": return "file name"
             case "basename": return "file base name"
+            case "fullname": return "file full name"
             case "path": return "file path"
             case "folder": return "folder"
             case "ext": return "extension"

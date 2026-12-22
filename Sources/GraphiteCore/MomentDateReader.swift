@@ -19,7 +19,7 @@ public struct MomentDateReader: Sendable {
     /// For each token that is a name: what each written form means, as a month, weekday index or day. A form two
     /// languages use for different things keeps both meanings, and a month written so names no day.
     private let namesByToken: [String: [String: [Int]]]
-    private let writingLanguage: MomentDateLanguage
+    private let languages: [MomentDateLanguage]
     private let readsOnlyEnglish: Bool
     private let westernForms: [Character: Character]
 
@@ -58,16 +58,23 @@ public struct MomentDateReader: Sendable {
         self.expression = expression
         self.fields = fields
         self.namesByToken = namesByToken
-        writingLanguage = languages.first ?? .english
+        self.languages = languages.isEmpty ? [.english] : languages
         self.readsOnlyEnglish = readsOnlyEnglish
         self.westernForms = westernForms
     }
 
     private static func numberPattern(of token: String) -> String? {
         switch token {
-        case "YYYY": "(\\d{4})"
+        case "YYYY", "Y", "yyyy", "yyy", "yy", "y": "(\\d{4})" // Moment writes the whole year for each but YY.
         case "YY", "MM", "DD": "(\\d{2})"
         case "M", "D": "(\\d{1,2})"
+        // These name no day by themselves; they are compared with the day the others name. Formats file notes by them: `gggg/[W]ww/YYYY-MM-DD`.
+        case "gggg", "GGGG": "(\\d{4})"
+        case "DDDD": "(\\d{3})"
+        case "DDD": "(\\d{1,3})"
+        case "ww", "WW", "gg", "GG": "(\\d{2})"
+        case "w", "W": "(\\d{1,2})"
+        case "Q", "E", "e", "d": "(\\d)"
         default: nil
         }
     }
@@ -126,7 +133,7 @@ public struct MomentDateReader: Sendable {
             let meanings = namesByToken[field].flatMap { names in names[Self.normalizedName(captured)] } ?? []
             captures.append((field, captured, meanings))
             switch field {
-            case "YYYY": components.year = Int(captured)
+            case "YYYY", "Y", "yyyy", "yyy", "yy", "y": components.year = Int(captured)
             case "YY": components.year = Int(captured).map { twoDigits in twoDigits > 68 ? 1900 + twoDigits : 2000 + twoDigits }
             // A name that means two months names no one day, and is not guessed at.
             case "MMMM", "MMM": components.month = meanings.count == 1 ? meanings.first : nil
@@ -140,21 +147,27 @@ public struct MomentDateReader: Sendable {
         let calendar = MomentDateFormat.gregorianCalendar(timeZone: timeZone)
         guard let date = calendar.date(from: components) else { return nil }
         let everyPartFits = captures.allSatisfy { capture in
-            Self.capture(capture, fits: date, calendar: calendar, timeZone: timeZone, language: writingLanguage)
+            Self.capture(capture, fits: date, calendar: calendar, timeZone: timeZone, languages: languages)
         }
         return everyPartFits ? date : nil
     }
 
     /// Whether a part read is what the day has: otherwise it named a day that does not exist (31 April, or a wrong weekday).
     private static func capture(_ capture: (token: String, text: String, nameMeanings: [Int]), fits date: Date, calendar: Calendar, timeZone: TimeZone,
-                                language: MomentDateLanguage) -> Bool {
+                                languages: [MomentDateLanguage]) -> Bool {
         let dayParts = calendar.dateComponents([.month, .day, .weekday], from: date)
         switch capture.token {
         case "MMMM", "MMM": return dayParts.month.map(capture.nameMeanings.contains) ?? false
         case "dddd", "ddd", "dd": return dayParts.weekday.map { weekday in capture.nameMeanings.contains(weekday - 1) } ?? false
         case "Do": return dayParts.day.map(capture.nameMeanings.contains) ?? false
+        case "w", "ww", "gg", "gggg", "e":
+            // Languages number the weeks differently, and the note may have been named in any of them.
+            return languages.contains { language in
+                MomentDateFormat.value(of: capture.token, for: date, calendar: MomentDateFormat.gregorianCalendar(timeZone: timeZone, language: language),
+                                       timeZone: timeZone, language: language, monthFollowsDay: false) == capture.text
+            }
         default:
-            let written = MomentDateFormat.value(of: capture.token, for: date, calendar: calendar, timeZone: timeZone, language: language,
+            let written = MomentDateFormat.value(of: capture.token, for: date, calendar: calendar, timeZone: timeZone, language: .english,
                                                  monthFollowsDay: false)
             return written == capture.text
         }

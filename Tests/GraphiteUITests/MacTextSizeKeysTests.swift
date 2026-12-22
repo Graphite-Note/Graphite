@@ -3,7 +3,8 @@
  * --------------------------------
  * Layer: Tests
  * Description: On the Mac, ⌘+, ⌘– and ⌘0 change the notes' text size in every vault, with Quick Font Size Adjustment on
- *              or off, and are the only way: no pinch or Control-scroll.
+ *              or off, and are the only way: no pinch or Control-scroll. A chosen interface font has the system font's
+ *              sizes.
  *
  * Authors: Bahey Shalash
  * Version: 0.1
@@ -11,6 +12,8 @@
  */
 
 #if os(macOS)
+import AppKit
+import SwiftUI
 import XCTest
 import GraphiteCore
 @testable import GraphiteUI
@@ -41,6 +44,18 @@ final class MacTextSizeKeysTests: XCTestCase {
         let summary = SettingsDevice.mac.quickFontSizeAdjustmentSummary
         XCTAssertTrue(summary.contains("⌘+") && summary.contains("⌘0"))
         XCTAssertFalse(summary.localizedCaseInsensitiveContains("pinch") || summary.contains("Control"))
+    }
+
+    /// An installed font of Settings › Appearance › Interface Font takes the system font's place in tabs, lists and the
+    /// inspector, and was drawn there at the iPad's sizes: 17 points where the Mac's own text is 13.
+    func testAChosenInterfaceFontIsAsLargeAsTheMacsOwn() {
+        let systemStyles: [(style: Font.TextStyle, systemStyle: NSFont.TextStyle)] = [
+            (.largeTitle, .largeTitle), (.title, .title1), (.title2, .title2), (.title3, .title3), (.headline, .headline), (.body, .body),
+            (.callout, .callout), (.subheadline, .subheadline), (.footnote, .footnote), (.caption, .caption1), (.caption2, .caption2),
+        ]
+        for (style, systemStyle) in systemStyles {
+            XCTAssertEqual(NoteTypography.defaultPointSize(of: style), NSFont.preferredFont(forTextStyle: systemStyle).pointSize, "\(style)")
+        }
     }
 }
 #endif

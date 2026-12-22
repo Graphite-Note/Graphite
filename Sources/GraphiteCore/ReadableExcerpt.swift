@@ -6,8 +6,8 @@
  *              the matched words still marked, and a match in a link's hidden target shown beside the link's text.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -83,8 +83,8 @@ enum ReadableExcerptPattern: String, StaticPatternSet {
     /// Math on one line, as Obsidian reads it: `$$…$$`, or `$…$` with no space after the first and none before the last
     /// dollar sign, and no digit after it (`costs $5 and $10` is no math). Group 1 or 2 is the source.
     case inlineMath = #"(?<![\\$])(?:\$\$([^$\n]+?)\$\$|\$(?=[^\s$])([^$\n]+?)(?<=[^\s\\])\$(?![\d$]))"#
-    /// An embed or wikilink, its target, then its alias.
-    case wikiLink = #"!?\[\[([^\[\]|]+?)(?:\|([^\[\]]+?))?\]\]"#
+    /// An embed or wikilink, its target, then its alias. A table's cell writes the pipe between them as `\|`.
+    case wikiLink = #"!?\[\[([^\[\]|]+?)(?:\\?\|([^\[\]]+?))?\]\]"#
     /// The quotes around a property's whole value at the start of a line (`cover: "[[Plate.png]]"`).
     case propertyValueOpeningQuote = #"(?<=^[\p{L}\p{N}_][\p{L}\p{N}_ -]{0,60}:[ \t]{1,4})"(?=[^"\n]*"[ \t]*$)"#
     case propertyValueClosingQuote = #"(?<=^[\p{L}\p{N}_][\p{L}\p{N}_ -]{0,60}:[ \t]{1,4}"[^"\n]{0,500})"[ \t]*$"#
@@ -92,6 +92,8 @@ enum ReadableExcerptPattern: String, StaticPatternSet {
     case markdownLink = #"!?\[([^\[\]]*)\]\(([^()]*)\)"#
     /// Line markers at the start: spaces, quote, heading, list and task markers.
     case lineMarkers = #"^\s*(?:>\s*)*(?:#{1,6}\s+|[-*+]\s+\[.\]\s+|[-*+]\s+|\d+[.)]\s+)?"#
+    /// A pipe written as text, which separates no cells.
+    case escapedPipe = #"\\\|"#
     /// A table row's outer pipes.
     case tableEdgePipes = #"^\s*\|\s*|\s*\|\s*$"#
     /// The pipes between a table row's cells.
@@ -139,6 +141,9 @@ enum ReadableExcerptEdits {
             return pieces(showing: linkText, hiding: address, as: [occurrence.piece(address)], in: occurrence)
         }),
         (ReadableExcerptPattern.lineMarkers.compiled(), { _ in [] }),
+        (ReadableExcerptPattern.escapedPipe.compiled(), { occurrence in
+            [ReadableExcerptPiece(text: "|", sourceRange: Range(occurrence.match.range))]
+        }),
         (ReadableExcerptPattern.tableEdgePipes.compiled(), { _ in [] }),
         (ReadableExcerptPattern.tableCellPipes.compiled(), { _ in [ReadableExcerptPiece(text: "  ·  ", sourceRange: nil)] }),
         (ReadableExcerptPattern.pairedMarkers.compiled(), { _ in [] }),

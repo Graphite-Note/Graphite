@@ -52,4 +52,85 @@ final class VaultCloudNotesTests: XCTestCase {
         let notesStillInTheCloud = try await index.notesInTheCloud()
         XCTAssertEqual(notesStillInTheCloud, [])
     }
+
+    /// Two windows on one vault look for the same notes, and the first one's reading left the other nothing to find.
+    func testAnArrivedNoteIsReportedToTheWindowThatLooksSecond() async throws {
+        let vault = try TemporaryVault.make(prefix: "CloudNotesVault", for: self).root
+        try Data("---\ntype: restaurant\n---\n".utf8).write(to: vault.appendingPathComponent("Sushi.md"))
+        let isInTheCloud = Mutex(true)
+        let status = CloudFileStatus(isNotDownloaded: { _ in isInTheCloud.withLock { state in state } },
+                                     isDatalessPlaceholder: { _ in isInTheCloud.withLock { state in state } }, requestDownload: { _ in })
+        let index = try VaultIndex(databaseURL: vault.appendingPathExtension("cache").appendingPathComponent("index.sqlite"), cloudFileStatus: status)
+        _ = try await index.reconcile(root: vault)
+        let notes = try await index.notesInTheCloud()
+        isInTheCloud.withLock { state in state = false }
+
+        let firstArrival = try await index.readNotesNowOnThisDevice(notes, root: vault)
+        let secondArrival = try await index.readNotesNowOnThisDevice(notes, root: vault)
+
+        XCTAssertEqual(firstArrival?.change.changedStructure, true)
+        XCTAssertEqual(secondArrival?.change.changedStructure, true, "The other window's lists follow too.")
+        let latestVersion = try XCTUnwrap(secondArrival?.version)
+        let shownArrival = try await index.readNotesNowOnThisDevice(notes, root: vault, since: latestVersion)
+        XCTAssertEqual(shownArrival?.change.changedStructure, false, "Once.")
+    }
+
+    /// HUNT-688: a note read and then sent to the cloud keeps its text; one changed on another device since, or marked to be
+    /// read again, was counted as changed by every scan and asked of the file provider each time.
+    func testANoteLeftInTheCloudThatWaitsToBeReadAgainIsNoChangeOfEachScan() async throws {
+        let vault = try TemporaryVault.make(prefix: "CloudNotesVault", for: self).root
+        let location = vault.appendingPathComponent("Sushi.md")
+        try Data("salmon".utf8).write(to: location)
+        let cloud = Mutex((isAway: false, providerQuestions: 0))
+        let status = CloudFileStatus(isNotDownloaded: { _ in
+            cloud.withLock { state in
+                state.providerQuestions += 1
+                return state.isAway
+            }
+        }, isDatalessPlaceholder: { _ in cloud.withLock { state in state.isAway } }, requestDownload: { _ in })
+        let index = try VaultIndex(databaseURL: vault.appendingPathExtension("cache").appendingPathComponent("index.sqlite"), cloudFileStatus: status)
+        _ = try await index.reconcile(root: vault)
+        try Data("salmon and mackerel".utf8).write(to: location)
+        cloud.withLock { state in state = (true, 0) }
+
+        let scanWhileAway = try await index.reconcile(root: vault)
+
+        XCTAssertFalse(scanWhileAway.changedAnything)
+        XCTAssertEqual(scanWhileAway.pendingContentFiles, 1)
+        XCTAssertEqual(cloud.withLock { state in state.providerQuestions }, 0)
+        let foundWhileAway = try await index.search("salmon")
+        XCTAssertEqual(foundWhileAway.results.map(\.path.rawValue), ["Sushi.md"], "Its text stays as it was read.")
+
+        cloud.withLock { state in state.isAway = false }
+        let scanOnceBack = try await index.reconcile(root: vault)
+        XCTAssertEqual(scanOnceBack.updatedFiles, 1)
+        let foundOnceBack = try await index.search("mackerel")
+        XCTAssertEqual(foundOnceBack.results.map(\.path.rawValue), ["Sushi.md"])
+    }
+
+    /// HUNT-680: a note that arrives keeps its size and dates, so only what the index read of it tells it from before.
+    func testANoteThatArrivesIsNotTakenForTheOneThatWasInTheCloud() async throws {
+        let vault = try TemporaryVault.make(prefix: "CloudNotesVault", for: self).root
+        try Data("---\ntype: restaurant\n---\nMade on another device.\n".utf8).write(to: vault.appendingPathComponent("Sushi.md"))
+        let isInTheCloud = Mutex(true)
+        let status = CloudFileStatus(isNotDownloaded: { _ in isInTheCloud.withLock { isInTheCloud in isInTheCloud } },
+                                     isDatalessPlaceholder: { _ in isInTheCloud.withLock { isInTheCloud in isInTheCloud } }, requestDownload: { _ in })
+        let index = try VaultIndex(databaseURL: vault.appendingPathExtension("cache").appendingPathComponent("index.sqlite"), cloudFileStatus: status)
+        _ = try await index.reconcile(root: vault)
+        let before = try await index.baseRecords(matching: BaseRecordPrefilter(), reusing: LoadedBaseRecords())
+        XCTAssertEqual(before.batch.records.map(\.properties.count), [0])
+        let revisionsBefore = try await index.noteRevisions()
+        let foundInTheCloud = try await index.search("line:-absent")
+        XCTAssertEqual(foundInTheCloud.results.map(\.path.rawValue), [], "The text of a note in the cloud is unknown, not empty.")
+
+        isInTheCloud.withLock { isInTheCloud in isInTheCloud = false }
+        _ = try await index.reconcile(root: vault)
+
+        let after = try await index.baseRecords(matching: BaseRecordPrefilter(), reusing: before.loadedRecords)
+        XCTAssertEqual(after.batch.records.first?.properties.map(\.key), ["type"])
+        let revisionsAfter = try await index.noteRevisions()
+        XCTAssertNotEqual(revisionsAfter["Sushi.md"], revisionsBefore["Sushi.md"], "A copy of the vault kept elsewhere takes the note again.")
+        let foundOnThisDevice = try await index.search("line:-absent")
+        XCTAssertEqual(foundOnThisDevice.results.map(\.path.rawValue), ["Sushi.md"])
+    }
 }

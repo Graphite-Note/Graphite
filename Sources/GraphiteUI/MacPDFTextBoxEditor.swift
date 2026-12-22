@@ -30,6 +30,8 @@ final class MacPDFTextBoxEditor: NSObject, NSTextViewDelegate {
     private(set) var box: PDFTextBox
     let textView = NSTextView(frame: .zero)
     private let typingUndoManager = UndoManager()
+    /// The page typed on, to tell when another device's version of it took its place.
+    private weak var typedPage: PDFPage?
     /// The zoom the text view's sizes are at.
     private var scale: CGFloat = 1
     /// The looks new text takes where the box has none yet.
@@ -42,13 +44,13 @@ final class MacPDFTextBoxEditor: NSObject, NSTextViewDelegate {
         self.pdfView = pdfView
         self.box = box
         self.step = step
+        typedPage = step.page.page
         self.typingLooks = box.runs.last?.attributes ?? typingLooks
         self.owner = owner
         super.init()
         textView.delegate = self
         textView.isRichText = true
-        textView.drawsBackground = box.style.fillColor != nil
-        textView.backgroundColor = box.style.fillColor.map { fill in NSColor(cgColor: PDFTextBoxLayout.cgColor(fill)) ?? .clear } ?? .clear
+        showFill()
         textView.textContainer?.lineFragmentPadding = 0
         textView.isVerticallyResizable = false
         textView.isHorizontallyResizable = false
@@ -86,6 +88,11 @@ final class MacPDFTextBoxEditor: NSObject, NSTextViewDelegate {
         session.registerPendingInkRecordWriter(for: self) { [weak self] in self?.commit(typingContinues: true) }
     }
 
+    private func showFill() {
+        textView.drawsBackground = box.style.fillColor != nil
+        textView.backgroundColor = box.style.fillColor.map { fill in NSColor(cgColor: PDFTextBoxLayout.cgColor(fill)) ?? .clear } ?? .clear
+    }
+
     private func showText() {
         let selection = textView.selectedRange()
         textView.textStorage?.setAttributedString(PDFTextBoxTextConversion.attributedText(of: box.runs, style: box.style, scale: scale))
@@ -108,6 +115,31 @@ final class MacPDFTextBoxEditor: NSObject, NSTextViewDelegate {
         textView.textContainer?.containerSize = NSSize(width: textView.frame.width - 2 * textView.textContainerInset.width,
                                                        height: .greatestFiniteMagnitude)
         textView.frameCenterRotation = geometry.counterclockwiseDegrees
+    }
+
+    /// Goes on typing on the page that took the typed page's place, when another device wrote on it (`PDFSession.takePagesChanged`):
+    /// what was typed from then on had nowhere to go, and was lost. False when the box or its page is gone.
+    func followReplacedPage() -> Bool {
+        guard let page = step.page.page, page.document === session.document else { return false }
+        if page !== typedPage {
+            typedPage = page
+            guard let followed = session.textBoxOnReplacedPage(box, in: step) else { return false }
+            if followed != box {
+                if followed.plainText != box.plainText { typingUndoManager.removeAllActions() } // Its steps are of the former text.
+                box = followed
+                showFill()
+                showText()
+                place()
+            }
+            setBoxAnnotationHidden(true)
+        }
+        // With the PDF on both sides of a split its pages are shown again, in a new document view.
+        if let documentView = pdfView?.documentView, textView.superview !== documentView {
+            documentView.addSubview(textView)
+            place()
+            pdfView?.window?.makeFirstResponder(textView)
+        }
+        return true
     }
 
     /// Whether a point of the PDF view is on the text view, whose own clicks place the caret.
@@ -168,8 +200,7 @@ final class MacPDFTextBoxEditor: NSObject, NSTextViewDelegate {
         let changedStyle = change.applied(to: box.style, textColor: currentLooks.color)
         if changedStyle != box.style {
             box.style = changedStyle
-            textView.drawsBackground = box.style.fillColor != nil
-            textView.backgroundColor = box.style.fillColor.map { fill in NSColor(cgColor: PDFTextBoxLayout.cgColor(fill)) ?? .clear } ?? .clear
+            showFill()
             showText()
         } else if selection.length > 0, let textStorage = textView.textStorage {
             let selected = textStorage.attributedSubstring(from: selection)
@@ -195,9 +226,9 @@ final class MacPDFTextBoxEditor: NSObject, NSTextViewDelegate {
         if typingContinues { setBoxAnnotationHidden(true) }
     }
 
-    /// Commits the box and takes the text view away.
-    func end() {
-        commit()
+    /// Commits the box, unless it is gone from its page, and takes the text view away.
+    func end(keepingText: Bool = true) {
+        if keepingText { commit() }
         session.unregisterPendingInkRecordWriter(for: self)
         setBoxAnnotationHidden(false)
         textView.delegate = nil

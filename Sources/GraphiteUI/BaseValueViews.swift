@@ -113,7 +113,7 @@ struct BaseValueView: View {
         case .string(let text):
             if Self.isTag(text, isKnownTag: holdsTags) {
                 BaseTagChip(text: text)
-            } else if let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+            } else if let url = Self.webAddress(of: text) {
                 Link(text, destination: url).lineLimit(lineLimit)
             } else {
                 Text(text).lineLimit(lineLimit)
@@ -159,6 +159,15 @@ struct BaseValueView: View {
         let name = text.dropFirst()
         guard !name.isEmpty, !name.contains(" "), !name.contains("#"), !name.allSatisfy(\.isNumber) else { return false }
         return isKnownTag || !(name.allSatisfy(\.isHexDigit) && [3, 4, 6, 8].contains(name.count))
+    }
+
+    /// The page a text is the address of; nil for a text that only begins with one, whose other words `URL` would take into
+    /// the address (HUNT-940). Spaces around the address do not count.
+    static func webAddress(of text: String) -> URL? {
+        let address = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !address.contains(where: \.isWhitespace), let url = URL(string: address),
+              ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
+        return url
     }
 
     static func formatted(_ date: BaseDate) -> String {

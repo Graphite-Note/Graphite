@@ -27,6 +27,14 @@ enum PDFFindProgress: Hashable {
     case finished
 }
 
+/// What the searches of one PDF, one on each side of a split, know of each other (`PDFSession.searchTurns`).
+@MainActor
+final class PDFSearchTurns {
+    /// True while a search ends the find of another side's search to run before it. PDFKit posts the end of a find while it
+    /// is ended, so the search interrupted learns here that it has not found everything.
+    fileprivate(set) var isMakingRoom = false
+}
+
 /// One PDF pane's search on the Mac: the find bar's field searches as
 /// it is typed in, every match is highlighted, and the match shown is selected, so Tools ›
 /// Annotate can mark it. Finding writes nothing: neither the PDF nor its history changes.
@@ -36,6 +44,9 @@ enum PDFFindProgress: Hashable {
 /// `cancelFindString` posts the end of the find before it returns, so a cancelled search never
 /// delivers a match later (measured, Docs/Mac-PDF-find-todo.md decision 1). Observers exist only
 /// while there is text to find.
+///
+/// A document runs one find at a time, and a PDF on both sides of a split is one document with a search on each side: the
+/// search typed last runs first, and the other goes on where it stopped once that one has ended.
 @MainActor @Observable
 final class MacPDFTextFinder {
     /// The text searched for, as typed; empty while nothing is.
@@ -63,6 +74,11 @@ final class MacPDFTextFinder {
     @ObservationIgnored private var highlightedMatchCount = 0
     /// Listens to PDFKit's find while there is text to find.
     @ObservationIgnored private var findObserver: PDFFindObserver?
+    /// Another side's search took this one's turn (`PDFSearchTurns`): it goes on when the document's find has ended.
+    @ObservationIgnored private var isWaitingForTurn = false
+    /// How many of the matches found next are already known, from the part of the search before it was interrupted.
+    @ObservationIgnored private var knownMatchesToSkip = 0
+    @ObservationIgnored private let turns: PDFSearchTurns
     /// The find bar's search field, which ⌘F puts the keyboard in.
     @ObservationIgnored private weak var searchField: NSSearchField?
     /// The bar was asked for and its field is not in the window yet: it takes the keyboard as it arrives.
@@ -70,8 +86,9 @@ final class MacPDFTextFinder {
 
     /// `view` is the pane's PDF view at the time of asking: the pane builds it again when it
     /// stops taking input (`PDFSession.viewGeneration`).
-    init(document: PDFDocument, view: @escaping () -> PDFView?) {
+    init(document: PDFDocument, turns: PDFSearchTurns, view: @escaping () -> PDFView?) {
         self.document = document
+        self.turns = turns
         self.view = view
     }
 
@@ -163,8 +180,11 @@ final class MacPDFTextFinder {
 
     private func restartSearch() {
         // The find ended here posts its end at once, which `searchDidEnd` ignores once the progress is idle.
+        let isFindRunningHere = progress == .searching && !isWaitingForTurn
         progress = .idle
-        if document.isFinding { document.cancelFindString() }
+        isWaitingForTurn = false
+        knownMatchesToSkip = 0
+        if document.isFinding, isFindRunningHere { document.cancelFindString() }
         deselectShownMatch()
         matches = []
         matchPageIndexes = []
@@ -178,7 +198,20 @@ final class MacPDFTextFinder {
         }
         startingPageIndex = pageIndexInView()
         observeFind()
+        if document.isFinding {
+            turns.isMakingRoom = true
+            document.cancelFindString()
+            turns.isMakingRoom = false
+        }
         progress = .searching
+        document.beginFindString(query, withOptions: Self.compareOptions)
+    }
+
+    /// Goes on with a search another side interrupted, unless the document's find runs again: its end asks once more.
+    private func takeTurn() {
+        guard isWaitingForTurn, !document.isFinding else { return }
+        isWaitingForTurn = false
+        knownMatchesToSkip = matches.count
         document.beginFindString(query, withOptions: Self.compareOptions)
     }
 
@@ -206,7 +239,11 @@ final class MacPDFTextFinder {
 
     fileprivate func didFind(_ match: PDFSelection) {
         // A find another part of the app ran on the same document, or the end of this one.
-        guard progress == .searching, let page = match.pages.first else { return }
+        guard progress == .searching, !isWaitingForTurn, let page = match.pages.first else { return }
+        guard knownMatchesToSkip == 0 else {
+            knownMatchesToSkip -= 1
+            return
+        }
         let pageIndex = document.index(for: page)
         guard pageIndex != NSNotFound else { return }
         match.color = .findHighlightColor
@@ -221,6 +258,12 @@ final class MacPDFTextFinder {
 
     fileprivate func searchDidEnd() {
         guard progress == .searching else { return }
+        if turns.isMakingRoom { isWaitingForTurn = true }
+        guard !isWaitingForTurn else {
+            // A turn later: PDFKit is still ending the find, and the search it ended for may begin next.
+            DispatchQueue.main.async { [weak self] in self?.takeTurn() }
+            return
+        }
         progress = .finished
         updateHighlights()
         if currentMatchIndex == nil,

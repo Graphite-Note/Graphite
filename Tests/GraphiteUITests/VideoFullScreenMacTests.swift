@@ -54,5 +54,25 @@ final class VideoFullScreenMacTests: XCTestCase {
         XCTAssertNil(playerView.player, "The window's view lets go of the player, which the note's embed keeps")
         XCTAssertNotNil(playback.player.currentItem, "The embed's player is still there")
     }
+
+    /// Close Tab leaves the tab behind the video alone, so ⌘W did nothing at all over a video.
+    func testCommandWClosesTheVideo() throws {
+        let playback = try makePlayback()
+        let window = VideoFullScreenWindow(playback: playback)
+        playback.fullScreenWindow = window
+        window.showInvisibly()
+
+        XCTAssertFalse(window.performKeyEquivalent(with: try letterW(with: [.command, .option])), "⌥⌘W is the menu bar's.")
+        XCTAssertTrue(window.isVisible)
+        XCTAssertTrue(window.performKeyEquivalent(with: try letterW(with: .command)))
+        XCTAssertFalse(window.isVisible)
+        XCTAssertNil(playback.fullScreenWindow)
+        XCTAssertNotNil(playback.player.currentItem, "The embed's player is still there")
+    }
+
+    private func letterW(with modifiers: NSEvent.ModifierFlags) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: 0, context: nil,
+                                       characters: "w", charactersIgnoringModifiers: "w", isARepeat: false, keyCode: 13))
+    }
 }
 #endif

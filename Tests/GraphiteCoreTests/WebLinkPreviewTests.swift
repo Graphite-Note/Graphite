@@ -89,6 +89,47 @@ final class WebLinkPreviewTests: XCTestCase {
         XCTAssertEqual(inSentence.replacingCharacters(in: edit.range, with: edit.replacement), "Watch \n![](https://youtu.be/dQw4w9WgXcQ)\n tonight")
     }
 
+    func testShowPreviewKeepsACalloutAndATableWhole() throws {
+        let callout = "> [!note] Films\n> https://youtu.be/dQw4w9WgXcQ\n> after" as NSString
+        let addressInCallout = try XCTUnwrap(WebLinkEditing.bareAddress(at: callout.range(of: "youtu").location, in: callout))
+        let calloutEdit = try XCTUnwrap(WebLinkEditing.preview(addressInCallout, title: "Film", in: callout))
+        XCTAssertEqual(callout.replacingCharacters(in: calloutEdit.range, with: calloutEdit.replacement),
+                       "> [!note] Films\n> ![Film](https://youtu.be/dQw4w9WgXcQ)\n> after", "Alone after the callout's marker, it is a block already.")
+        let quotedSentence = "> Watch https://youtu.be/dQw4w9WgXcQ tonight" as NSString
+        let quotedAddress = try XCTUnwrap(WebLinkEditing.bareAddress(at: quotedSentence.range(of: "youtu").location, in: quotedSentence))
+        let quotedEdit = try XCTUnwrap(WebLinkEditing.preview(quotedAddress, title: "", in: quotedSentence))
+        let edited = quotedSentence.replacingCharacters(in: quotedEdit.range, with: quotedEdit.replacement) as NSString
+        XCTAssertEqual(edited, "> Watch \n> ![](https://youtu.be/dQw4w9WgXcQ)\n>  tonight", "Each new line stays in the quote.")
+        XCTAssertTrue(edited.substring(to: quotedEdit.selectionAfter.location).hasSuffix("Q)"), "The cursor goes after the embed.")
+        let table = "| Film | Year |\n| --- | --- |\n| https://youtu.be/dQw4w9WgXcQ | 2026 |" as NSString
+        let addressInTable = try XCTUnwrap(WebLinkEditing.bareAddress(at: table.range(of: "youtu").location, in: table))
+        XCTAssertFalse(WebLinkEditing.offersPreview(of: addressInTable, in: table), "A line of its own would cut the row in two.")
+        XCTAssertNil(WebLinkEditing.preview(addressInTable, title: "Film", in: table))
+        XCTAssertTrue(WebLinkEditing.offersPreview(of: quotedAddress, in: quotedSentence))
+    }
+
+    /// HUNT-791: a row was known only by the pipe at its start.
+    func testShowPreviewIsNotOfferedInATableWithoutOuterPipes() throws {
+        let address = "https://youtu.be/dQw4w9WgXcQ"
+        func offersPreview(in note: String) throws -> Bool {
+            let text = note as NSString
+            let bareAddress = try XCTUnwrap(WebLinkEditing.bareAddress(at: text.range(of: "youtu").location, in: text), note)
+            let isOffered = WebLinkEditing.offersPreview(of: bareAddress, in: text)
+            XCTAssertEqual(WebLinkEditing.preview(bareAddress, title: "Film", in: text) != nil, isOffered, note)
+            return isOffered
+        }
+        for table in ["Film | Year\n--- | ---\nOther | 2025\n\(address) | 2026", "\(address) | 2026\n--- | ---\n",
+                      "Year | Film\r\n--- | ---\r\n2026 | \(address)\r\n",
+                      "> [!note] Films\n> Film | Year\n> --- | ---\n> \(address) | 2026", "- Films\n  Film | Year\n  --- | ---\n  \(address) | 2026",
+                      "- | \(address) | 2026 |\n  | --- | --- |"] {
+            XCTAssertFalse(try offersPreview(in: table), table)
+        }
+        for sentence in ["Watch \(address) | tonight", "Film | Year\n--- | ---\n1 | 2\n\n\(address) | 2026", "a | b\n\(address) | 2026",
+                         "Film | Year\n--- | ---\n1 | 2\n\(address)", "| Film | Year |\n| --- | --- |\n\(address) | 2026"] {
+            XCTAssertTrue(try offersPreview(in: sentence), sentence)
+        }
+    }
+
     func testNoEditWhenTheAddressChangedOrIsNotBare() throws {
         let text = "See https://example.com/a here" as NSString
         let address = try XCTUnwrap(WebLinkEditing.bareAddress(at: 6, in: text))

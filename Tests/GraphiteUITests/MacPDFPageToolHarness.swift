@@ -109,4 +109,22 @@ struct MacPDFPageToolHarness {
         try operation()
     }
 }
+
+extension PDFSession {
+    /// Saves this session, writes `change` into its file as another device does, and takes the pages that changed from that
+    /// version, as when iCloud brings it (`WorkspaceModel.checkOpenDocumentsForExternalChanges`).
+    func takeVersionOfAnotherDevice(file: StaticString = #filePath, line: UInt = #line, _ change: (PDFSession) throws -> Void) async throws {
+        // What is typed so far becomes a step as it is saved, outside a user action a test groups.
+        undoManager.groupsByEvent = true
+        try await save()
+        let otherDevice = try await PDFSession.open(location)
+        try change(otherDevice)
+        try await otherDevice.save()
+        let otherVersion = try await PDFSession.open(location)
+        let fileChange = await self.change(toReadingOf: otherVersion)
+        let pageBefore = document.page(at: 0)
+        XCTAssertTrue(takePagesChanged(in: otherVersion, change: fileChange), "\(fileChange)", file: file, line: line)
+        XCTAssertFalse(document.page(at: 0) === pageBefore, "The page typed on is gone.", file: file, line: line)
+    }
+}
 #endif

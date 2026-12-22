@@ -13,6 +13,18 @@ final class PDFTextBoxReadingOrderTests: XCTestCase {
         XCTAssertEqual(PDFTextBoxReadingOrder.sorted(boxes, pageQuarterTurns: 0).map(\.name), ["top", "left", "right", "low"])
     }
 
+    /// Each box is about level with the next one, the first and the last are not.
+    func testBoxesInStepsAreReadInOneOrderHoweverTheyAreStored() {
+        let first = box("first", x: 300, top: 700), second = box("second", x: 200, top: 694), third = box("third", x: 100, top: 688)
+        let orders = [
+            [first, second, third], [first, third, second], [second, first, third],
+            [second, third, first], [third, first, second], [third, second, first],
+        ]
+        for boxes in orders {
+            XCTAssertEqual(PDFTextBoxReadingOrder.sorted(boxes, pageQuarterTurns: 0).map(\.name), ["second", "first", "third"])
+        }
+    }
+
     func testOnAPageShownTurnedTheOrderIsAsThePageIsShown() {
         // Turned a quarter clockwise: the page's left edge is at the top of the screen.
         let boxes = [box("further right on the page", x: 400, top: 500), box("left on the page", x: 10, top: 500)]

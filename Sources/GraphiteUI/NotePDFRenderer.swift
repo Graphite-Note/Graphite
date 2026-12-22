@@ -256,7 +256,7 @@ final class NotePDFRenderer {
                     headings.append(NotePDFFinishing.Heading(level: heading.level, title: heading.title, pageIndex: pageIndex, top: area.maxY))
                 }
                 if !block.webLinks.isEmpty {
-                    linkAreas.append(NotePDFFinishing.LinkArea(pageIndex: pageIndex, area: area, links: block.webLinks))
+                    linkAreas.append(NotePDFFinishing.LinkArea(blockIndex: placement.blockIndex, pageIndex: pageIndex, area: area, links: block.webLinks))
                 }
             }
             context.endPDFPage()

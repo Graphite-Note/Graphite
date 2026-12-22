@@ -57,7 +57,7 @@ public enum GoodnotesReadingIssue: Hashable, Sendable {
     case attachmentNotInLog(attachmentIdentifier: String)
     /// A page names a paper the event log does not have; its size and background are not known.
     case paperNotInLog(pageIdentifier: String)
-    /// A page whose position register holds no bytes, so it has no place in the order; it is left out.
+    /// A page without a position, or whose position register holds no bytes: it has no place in the order and is left out.
     case pagePositionNotReadable(pageIdentifier: String)
     /// An event record that could not be read; the rest of the log was read.
     case eventSkipped(GoodnotesReadingError)

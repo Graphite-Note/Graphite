@@ -30,6 +30,8 @@ struct GraphCanvasPlace: Equatable {
     /// The last center request the view followed, so that coming back to the graph does not
     /// center on it again.
     var servedCenterRequest: GraphCenterRequest?
+    /// What the graph showed when it was left here; nil before it showed anything.
+    var subject: GraphCanvasSubject?
 
     /// The whole graph, fitted as it settles.
     static let wholeGraph = GraphCanvasPlace(viewport: GraphViewport(), framing: .allNodes, servedCenterRequest: nil)
@@ -41,6 +43,11 @@ struct GraphCanvasPlace: Equatable {
         var place = self
         place.framing = .allNodes
         return place
+    }
+
+    /// Where the view goes on from as the graph is shown again, maybe with a filter chosen meanwhile.
+    func whenShownAgain(for subject: GraphCanvasSubject) -> GraphCanvasPlace {
+        whenTheGraphChanges(from: self.subject, to: subject)
     }
 
     /// Where the view starts: on the node of a center request it has not followed yet, else

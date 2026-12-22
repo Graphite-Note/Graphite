@@ -12,7 +12,7 @@
 import Foundation
 
 /// Obsidian's footnotes: references `[^label]`, definitions `[^label]: text` (with lines
-/// indented under them), and inline footnotes `^[text]`. Footnotes are numbered in the
+/// that continue its paragraph or are indented under it), and inline footnotes `^[text]`. Footnotes are numbered in the
 /// order they are first referenced, as Obsidian numbers them.
 public enum Footnotes {
     public struct Definition: Equatable, Sendable {
@@ -53,7 +53,7 @@ public enum Footnotes {
         // Blank lines after a definition's last line: they belong to it only when an indented line follows.
         var blankLinesAfterDefinition = 0
         // A footnote written inside a `%%` comment is not in the note, so it takes no number.
-        let comments = SortedRangeSet(ObsidianComments.commentRanges(in: text))
+        let comments = SortedRangeSet(ObsidianComments.commentRanges(inNoteText: text))
         func closeDefinition() {
             blankLinesAfterDefinition = 0
             guard let definition = openDefinition else { return }
@@ -67,7 +67,9 @@ public enum Footnotes {
             source.getLineStart(nil, end: nil, contentsEnd: &contentsEnd, for: lineRange)
             let line = source.substring(with: NSRange(location: lineRange.location, length: contentsEnd - lineRange.location))
             defer { lineStart = NSMaxRange(lineRange) }
-            if tracker.isCodeLine(untrimmedLine: line) { closeDefinition(); continue }
+            // Indented under a definition a line is the definition's, in its next paragraphs, its lists and its code alike.
+            let isIndentedUnderDefinition = openDefinition != nil && ListItemContainers.leadingColumns(of: line) >= definitionIndentation
+            if !isIndentedUnderDefinition, tracker.isCodeLine(untrimmedLine: line) { closeDefinition(); continue }
             let lineLength = (line as NSString).length
             // A line the comment hides altogether neither opens nor ends a definition.
             if !comments.isEmpty, contentsEnd > lineRange.location, comments.intervals.contains(where: { interval in
@@ -83,10 +85,22 @@ public enum Footnotes {
                                   lineRange.location, NSMaxRange(lineRange))
                 continue
             }
-            // Lines indented under a definition continue it, after blank lines too: they are
-            // its next paragraph.
-            if var definition = openDefinition, line.hasPrefix("    ") || line.hasPrefix("\t") {
-                definition.text += String(repeating: "\n", count: blankLinesAfterDefinition + 1) + line.trimmingCharacters(in: .whitespaces)
+            // Lines indented under a definition continue it, after blank lines too: they are its next paragraph. A line right
+            // under its text that starts no block continues that text without being indented, as in any paragraph.
+            func continuesText() -> Bool {
+                guard blankLinesAfterDefinition == 0, NoteBlocks.continuesTextLazily(line), EmbedLocator.standaloneEmbed(onLine: line) == nil else {
+                    return false
+                }
+                // A heading underlined on the next line, or a table's first row, starts a block too.
+                let nextLineStart = NSMaxRange(lineRange)
+                guard nextLineStart < source.length else { return true }
+                let nextLine = source.substring(with: source.lineRange(for: NSRange(location: nextLineStart, length: 0)))
+                    .trimmingCharacters(in: .newlines)
+                return MarkdownHeadingSyntax.setextHeadingLevel(ofLine: line, nextLine: nextLine) == nil
+                    && !MarkdownTableSyntax.startsTable(header: line.trimmingCharacters(in: .whitespaces), delimiter: nextLine)
+            }
+            if var definition = openDefinition, isIndentedUnderDefinition || continuesText() {
+                definition.text += String(repeating: "\n", count: blankLinesAfterDefinition + 1) + lineInDefinition(line)
                 definition.end = NSMaxRange(lineRange)
                 openDefinition = definition
                 blankLinesAfterDefinition = 0
@@ -97,6 +111,21 @@ public enum Footnotes {
         }
         closeDefinition()
         return (definitions, references.sorted { first, second in first.range.location < second.range.location })
+    }
+
+    /// The columns a definition's own lines are indented by.
+    private static let definitionIndentation = 4
+
+    /// `line` without the indentation that makes it a definition's, so a list or code in the definition keeps its own.
+    private static func lineInDefinition(_ line: String) -> String {
+        var content = Substring(line)
+        var columns = 0
+        while columns < definitionIndentation, let first = content.first, first == " " || first == "\t" {
+            columns += first == "\t" ? definitionIndentation - columns % definitionIndentation : 1
+            content = content.dropFirst()
+        }
+        while let last = content.last, last == " " || last == "\t" { content = content.dropLast() }
+        return String(content)
     }
 
     /// The references on one line outside fenced code, so only its code spans can hold code,
@@ -209,5 +238,6 @@ enum FootnotesPattern: String, StaticPatternSet {
     case referencePattern = #"(?:(?<=[^\s>*+\-][ \t]{0,3})|(?!\[\^[^\]\s]+\]:))\[\^([^\]\s]+)\]"#
     /// The text may hold brackets of its own, such as a `[[link]]` or `[text](url)`, nested two deep.
     case inlinePattern = #"(?<![\\!\]])\^\[((?:[^\[\]\n]|\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\])+)\]"#
-    case definitionPattern = #"^\[\^([^\]\s]+)\]:[ \t]?(.*)$"#
+    /// Indented by up to three columns it is a definition too, as any block is.
+    case definitionPattern = #"^ {0,3}\[\^([^\]\s]+)\]:[ \t]?(.*)$"#
 }

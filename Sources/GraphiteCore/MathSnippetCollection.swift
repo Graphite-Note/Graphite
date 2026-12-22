@@ -341,7 +341,7 @@ struct MathSnippetEntryReader {
             guard case .string(let name)? = element.value.member("name") else { return nil }
             guard case .array(let arguments)? = element.value.member("arguments") else { return LaTeXMacroScope(name: name) }
             return LaTeXMacroScope(name: name, arguments: arguments.compactMap { argument in
-                if case .number(let index) = argument.value { Int(index) } else { nil }
+                if case .number(let index) = argument.value { Int(exactly: index) } else { nil }
             })
         }
     }

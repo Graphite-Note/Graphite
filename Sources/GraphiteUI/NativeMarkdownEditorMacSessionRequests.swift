@@ -46,7 +46,7 @@ extension NativeMarkdownEditor.Coordinator {
         DispatchQueue.main.async { [weak self, weak textView] in
             guard let self, let textView, let window = textView.window, self.session.startsEditingWhenShown else { return }
             self.session.startsEditingWhenShown = false
-            window.makeFirstResponder(textView)
+            if !PaletteKeyboardReturnView.keepsKeyboard(from: textView) { window.makeFirstResponder(textView) }
         }
     }
 

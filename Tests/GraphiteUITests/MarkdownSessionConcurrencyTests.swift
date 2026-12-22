@@ -52,6 +52,53 @@ final class MarkdownSessionConcurrencyTests: XCTestCase {
         XCTAssertTrue(session.hasExternalConflict)
     }
 
+    /// Characters typed between a plugin's read of the note and its write stopped the note's saving (HUNT-757).
+    func testTypingStaysWithAPluginsWriteMadeWithoutIt() async throws {
+        let session = try await makeSession()
+        session.text = "original, typed"
+        try Data("---\nstatus: done\n---\noriginal".utf8).write(to: noteLocation)
+
+        await session.takeInPluginWrite()
+
+        XCTAssertEqual(session.text, "---\nstatus: done\n---\noriginal, typed")
+        XCTAssertFalse(session.hasExternalConflict)
+        XCTAssertTrue(session.hasUnsavedChanges)
+        try await session.save()
+        XCTAssertEqual(try String(contentsOf: noteLocation, encoding: .utf8), session.text)
+    }
+
+    /// The save of the typed text came just after the plugin's write and was refused: it is made again over that write.
+    func testASaveRefusedForAPluginsWriteIsMadeAgain() async throws {
+        let session = try await makeSession()
+        session.text = "original, typed"
+        try Data("---\nstatus: done\n---\noriginal".utf8).write(to: noteLocation)
+        // Called as the save begins: the plugin's write is taken in while it runs.
+        var takingIn: Task<Void, Never>?
+        session.willReplaceSavedText = { _, _ in
+            guard takingIn == nil else { return }
+            takingIn = Task { await session.takeInPluginWrite() }
+        }
+
+        try? await session.save() // Refused: the file is not the version it expects.
+        await takingIn?.value
+
+        XCTAssertNotNil(takingIn)
+        XCTAssertFalse(session.hasExternalConflict)
+        XCTAssertNil(session.errorMessage)
+        XCTAssertEqual(try String(contentsOf: noteLocation, encoding: .utf8), "---\nstatus: done\n---\noriginal, typed")
+    }
+
+    func testAPluginsWriteInThePlaceTypedInIsStillAsked() async throws {
+        let session = try await makeSession()
+        session.text = "original, typed"
+        try Data("original, by a plugin".utf8).write(to: noteLocation)
+
+        await session.takeInPluginWrite()
+
+        XCTAssertEqual(session.text, "original, typed")
+        XCTAssertTrue(session.hasExternalConflict)
+    }
+
     func testExplicitReloadDiscardsOldQueuedEditsTogetherWithOldText() async throws {
         let session = try await makeSession()
         session.isEditorAttached = true

@@ -27,6 +27,11 @@ public struct BaseRecordContents: Hashable, Sendable {
     public let keepsLinks: Bool
     /// The base's text in lower case; a property whose name it holds is kept.
     private let lowercasedBaseText: String
+    /// The same without what `rewrittenSigns` holds.
+    private let baseTextWithoutRewrittenSigns: String
+    /// YAML writes `author's` as `author''s` in single quotes and may break a line at a space, and an expression writes
+    /// `\"` for a quote, so a name with one of these is looked for without them.
+    private static let rewrittenSigns = CharacterSet(charactersIn: "'\"\\").union(.whitespacesAndNewlines)
 
     /// Every property, tag and link: what `this`, lookups and anything outside a base read.
     public static let everything = BaseRecordContents(keepsEveryProperty: true, keepsTags: true, keepsLinks: true, lowercasedBaseText: "")
@@ -36,11 +41,14 @@ public struct BaseRecordContents: Hashable, Sendable {
         self.keepsTags = keepsTags
         self.keepsLinks = keepsLinks
         self.lowercasedBaseText = keepsEveryProperty ? "" : lowercasedBaseText
+        baseTextWithoutRewrittenSigns = Self.withoutRewrittenSigns(self.lowercasedBaseText)
     }
 
     /// What a base with this source text and these views can read.
     public init(baseSourceText: String, viewTypes: [BaseViewType]) {
-        let lowercasedText = baseSourceText.lowercased()
+        // A map view that names no icon property draws each note's own `icon`, which its text does not say.
+        let namesDrawnUnsaid = viewTypes.contains(.map) ? "\n" + NoteIcon.propertyKey : ""
+        let lowercasedText = (baseSourceText + namesDrawnUnsaid).lowercased()
         let keepsLinks = lowercasedText.contains("link") || lowercasedText.contains("embed")
         let drawsOnlyKnownViews = viewTypes.allSatisfy { viewType in
             if case .unsupported = viewType { return false }
@@ -62,7 +70,16 @@ public struct BaseRecordContents: Hashable, Sendable {
     /// Whether a property with this name is kept. A name with letters outside ASCII is
     /// always kept, since lower-casing it may not give the text's spelling.
     public func keepsProperty(named key: String) -> Bool {
-        keepsEveryProperty || !key.unicodeScalars.allSatisfy(\.isASCII) || lowercasedBaseText.contains(key.lowercased())
+        if keepsEveryProperty || !key.unicodeScalars.allSatisfy(\.isASCII) { return true }
+        let lowercasedKey = key.lowercased()
+        if lowercasedBaseText.contains(lowercasedKey) { return true }
+        guard lowercasedKey.rangeOfCharacter(from: Self.rewrittenSigns) != nil else { return false }
+        let keyWithoutRewrittenSigns = Self.withoutRewrittenSigns(lowercasedKey)
+        return keyWithoutRewrittenSigns.isEmpty || baseTextWithoutRewrittenSigns.contains(keyWithoutRewrittenSigns)
+    }
+
+    private static func withoutRewrittenSigns(_ text: String) -> String {
+        String(String.UnicodeScalarView(text.unicodeScalars.filter { scalar in !rewrittenSigns.contains(scalar) }))
     }
 
     /// The record with only what this keeps, as the index would have loaded it.

@@ -120,6 +120,9 @@ struct ImageZoomOverlay: View {
         .onKeyPress(.leftArrow) { step(by: -1) ? .handled : .ignored }
         .onKeyPress(.rightArrow) { step(by: 1) ? .handled : .ignored }
         .onAppear { hasKeyboardFocus = true }
+        #if os(macOS)
+        .background { PaletteKeyboardReturn(hasKeyboardWithoutField: true) }
+        #endif
         .task(id: location) { await loadImage() }
     }
 
@@ -147,7 +150,10 @@ struct ImageZoomOverlay: View {
         guard !isVideo else { return }
         do {
             let readLocation = location
-            image = try await ImageFileService().displayImage(at: readLocation, maximumPixelDimension: Self.maximumPixelDimension)
+            let readImage = try await ImageFileService().displayImage(at: readLocation, maximumPixelDimension: Self.maximumPixelDimension)
+            // A large picture stepped past goes on being read, and can end after the one stepped to.
+            guard !Task.isCancelled else { return }
+            image = readImage
             imageLocation = readLocation
         } catch {
             if !Task.isCancelled { message = error.localizedDescription }

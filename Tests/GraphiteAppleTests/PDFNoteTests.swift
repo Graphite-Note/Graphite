@@ -24,6 +24,12 @@ final class PDFNoteTests: XCTestCase {
         try XCTUnwrap(PDFDocument(data: PDFTemplateGenerator.documentData(paper: PaperSpecification(template: .blank))))
     }
 
+    private func twoPageDocument() throws -> PDFDocument {
+        let document = try blankDocument()
+        document.insert(try XCTUnwrap(try blankDocument().page(at: 0)?.copy() as? PDFPage), at: 1)
+        return try reread(document)
+    }
+
     /// The author a test writes as, whatever the name chosen on the device.
     private func author(named name: String) throws -> PDFAnnotationAuthor {
         let suiteName = "PDFNoteTests-\(UUID().uuidString)"
@@ -62,6 +68,47 @@ final class PDFNoteTests: XCTestCase {
         XCTAssertEqual(readBack.color, note.color)
         XCTAssertEqual(readBack.iconName, "Comment")
         XCTAssertEqual(readBack.author, "Ada")
+    }
+
+    /// PDFKit writes text that starts with a slash as a PDF name in a document read from a file, and then reads no text.
+    func testANoteThatStartsWithASlashKeepsItsTextInTheSavedFile() throws {
+        for contents in ["/home/user/notes", "/tmp (old) #20 \\ 50%", "/é 😀\nsecond line", "/one\ntwo", "/a#41"] {
+            let document = try blankDocument()
+            var pathNote = note
+            pathNote.contents = contents
+            try PDFPageManager.apply(.addNote(page: 0, note: pathNote), to: document, author: try author(named: "/ada"))
+            let written = try XCTUnwrap(document.dataRepresentation())
+            let saved = try XCTUnwrap(PDFObjectCompaction.compacted(written)).data
+            let readBack = try XCTUnwrap(PDFDocument(data: saved)?.page(at: 0)?.annotations.compactMap(PDFNote.init(annotation:)).first)
+            XCTAssertEqual(readBack.contents, contents)
+            XCTAssertEqual(readBack.author, "/ada")
+            let searched = try XCTUnwrap(CGDataProvider(data: saved as CFData).flatMap(CGPDFDocument.init))
+            XCTAssertEqual(PDFTypedAnnotationText.searchableText(of: searched).trimmingCharacters(in: .newlines), contents, "Search finds the note.")
+        }
+    }
+
+    /// Undoing the deletion of a page, exporting pages and changing a page's paper write the PDF and read it back first.
+    func testANoteThatStartsWithASlashKeepsItsTextWhenItsPageIsExported() throws {
+        let document = try twoPageDocument()
+        var pathNote = note
+        pathNote.contents = "/home/user/notes"
+        try PDFPageManager.apply(.addNote(page: 0, note: pathNote), to: document, author: try author(named: "Ada"))
+        let exported = try XCTUnwrap(PDFDocument(data: try PDFPageManager.export(pages: [0], from: document)))
+        XCTAssertEqual(exported.page(at: 0)?.annotations.compactMap(PDFNote.init(annotation:)).map(\.contents), [pathNote.contents])
+    }
+
+    /// A PDF saved before the save wrote such text as a string still holds it, as a name.
+    func testANoteSavedWithItsTextAsANameIsReadAndKeptWhenPagesChange() throws {
+        let document = try blankDocument()
+        var pathNote = note
+        pathNote.contents = "/home/user (old) #41"
+        try PDFPageManager.apply(.addNote(page: 0, note: pathNote), to: document, author: try author(named: "Ada"))
+        let savedBefore = try reread(document)
+        XCTAssertNil(savedBefore.page(at: 0)?.annotations.first?.contents, "PDFKit reads no text.")
+        XCTAssertEqual(savedBefore.page(at: 0)?.annotations.compactMap(PDFNote.init(annotation:)).map(\.contents), [pathNote.contents])
+        try PDFPageManager.replay([.duplicate(page: 0)], on: savedBefore)
+        let saved = try XCTUnwrap(PDFDocument(data: try XCTUnwrap(PDFPageManager.writtenData(of: savedBefore))))
+        XCTAssertEqual(saved.page(at: 0)?.annotations.filter(PDFNote.isNote).map(\.contents), [pathNote.contents])
     }
 
     func testANewNoteIsPlacedWithItsIconOnThePage() {

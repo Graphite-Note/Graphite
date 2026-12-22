@@ -71,7 +71,7 @@ public struct MathSnippetPreviewSource: Equatable, Sendable {
     }
 
     private static func opensArgument(_ units: [UInt16], from position: Int) -> Bool {
-        let next = units[position...].first { unit in unit != 0x20 && unit != 0x0A && unit != 0x09 }
+        let next = units[position...].first { unit in ![0x20, 0x09, 0x0A, 0x0D].contains(unit) }
         return next == UInt16(UInt8(ascii: "{")) || next == UInt16(UInt8(ascii: "["))
     }
 
@@ -89,8 +89,9 @@ public struct MathSnippetPreviewSource: Equatable, Sendable {
     /// The lines of a formula in a quote start with its `>` signs, which are not LaTeX.
     private static func withoutQuoteMarkers(_ latex: String, asIn source: String) -> String {
         let depth = source.prefix { character in character == ">" || character == " " || character == "\t" }.count { character in character == ">" }
-        guard depth > 0, latex.contains("\n") else { return latex }
-        let lines = latex.split(separator: "\n", omittingEmptySubsequences: false)
+        guard depth > 0 else { return latex }
+        // A Windows line ending is one character, which is not "\n".
+        let lines = latex.split(omittingEmptySubsequences: false) { character in character == "\n" || character == "\r\n" }
         return ([lines[0]] + lines.dropFirst().map { line in
             var rest = line, remaining = depth
             while remaining > 0, let marker = rest.firstIndex(where: { character in character != " " && character != "\t" }), rest[marker] == ">" {

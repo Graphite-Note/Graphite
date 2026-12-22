@@ -90,6 +90,38 @@ final class IndexRecoveryAndChangeTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: location.appendingPathComponent("inside").path, isDirectory: &isDirectory), "Nothing was deleted.")
     }
 
+    /// HUNT-686: damage inside a table does not keep the database from opening, and its rows cannot be deleted one by one.
+    func testRebuildingCuresAnIndexDamagedInsideATable() async throws {
+        let location = caches.appendingPathComponent("damaged-inside.sqlite")
+        let index = try VaultIndex(databaseURL: location)
+        _ = try await index.reconcile(root: vault)
+        let (rootPage, pageSize) = try await index.databasePool.read { database in
+            (try Int.fetchOne(database, sql: "SELECT rootpage FROM sqlite_master WHERE name = 'files'"), try Int.fetchOne(database, sql: "PRAGMA page_size"))
+        }
+        // The journal is emptied into the file, or it would put the page back.
+        try await index.databasePool.writeWithoutTransaction { database in _ = try database.checkpoint(.truncate) }
+        try index.databasePool.close()
+        let filesPage = try XCTUnwrap(rootPage), bytesPerPage = try XCTUnwrap(pageSize)
+        let database = try FileHandle(forUpdating: location)
+        try database.seek(toOffset: UInt64((filesPage - 1) * bytesPerPage))
+        try database.write(contentsOf: Data(repeating: 0xAA, count: bytesPerPage))
+        try database.close()
+
+        let damagedIndex = try VaultIndex.openRebuildingIfDamaged(databaseURL: location)
+        do {
+            _ = try await damagedIndex.reconcile(root: vault)
+            XCTFail("The scan read a damaged table.")
+        } catch let error as DatabaseError {
+            XCTAssertEqual(error.resultCode, .SQLITE_CORRUPT)
+        }
+        try await damagedIndex.removeAllEntries()
+        let report = try await damagedIndex.reconcile(root: vault)
+
+        XCTAssertEqual(report.updatedFiles, 2)
+        let page = try await damagedIndex.search("body")
+        XCTAssertEqual(page.results.map(\.path), [try VaultPath("Other.md")])
+    }
+
     func testWhichErrorsCountAsDamage() {
         XCTAssertTrue(VaultIndex.isDamagedDatabase(DatabaseError(resultCode: .SQLITE_NOTADB)))
         XCTAssertTrue(VaultIndex.isDamagedDatabase(DatabaseError(resultCode: .SQLITE_CORRUPT)))
@@ -150,6 +182,39 @@ final class IndexRecoveryAndChangeTests: XCTestCase {
             try FileManager.default.removeItem(at: vault.appendingPathComponent("Other.md"))
         }, paths: ["Other.md"])
         XCTAssertEqual(removed, IndexRefreshChange(changedStructure: true, changedNames: true))
+    }
+
+    /// HUNT-683: two windows on one vault share its index, and the first one's refresh left the other nothing to find.
+    func testAChangeAnotherRefreshTookInFirstIsReportedToEachWindowOnce() async throws {
+        let index = try VaultIndex(databaseURL: caches.appendingPathComponent("shared.sqlite"))
+        _ = try await index.reconcile(root: vault)
+        let note = try VaultPath("Note.md")
+        let start = IndexFactsVersion()
+        try Data("[[Other]] #topic #second".utf8).write(to: vault.appendingPathComponent("Note.md"))
+
+        let first = try await index.refreshReportingChange(paths: [note], root: vault, since: start)
+        let second = try await index.refreshReportingChange(paths: [note], root: vault, since: start)
+        let repeated = try await index.refreshReportingChange(paths: [note], root: vault, since: second.version)
+
+        XCTAssertEqual(first.change, IndexRefreshChange(changedStructure: true, changedNames: false))
+        XCTAssertEqual(second.change, IndexRefreshChange(changedStructure: true, changedNames: false), "The other window hears of the tag too.")
+        XCTAssertEqual(repeated.change, IndexRefreshChange(changedStructure: false, changedNames: false), "Once.")
+    }
+
+    func testAPlainRefreshCountsAsAChangeOnlyWhenItWritesOrRemovesRows() async throws {
+        let index = try VaultIndex(databaseURL: caches.appendingPathComponent("plain.sqlite"))
+        _ = try await index.reconcile(root: vault)
+        let other = try VaultPath("Other.md")
+        let paths = [other, try VaultPath("Missing.md"), try VaultPath(".obsidian/app.json")]
+
+        try await index.refresh(paths: paths, root: vault)
+        let unchanged = try await index.refreshReportingChange(paths: [], root: vault, since: IndexFactsVersion())
+        XCTAssertEqual(unchanged.change, IndexRefreshChange(changedStructure: false, changedNames: false))
+
+        try FileManager.default.removeItem(at: vault.appendingPathComponent("Other.md"))
+        try await index.refresh(paths: paths, root: vault)
+        let removed = try await index.refreshReportingChange(paths: [other], root: vault, since: unchanged.version)
+        XCTAssertEqual(removed.change, IndexRefreshChange(changedStructure: true, changedNames: true))
     }
 
     // MARK: A note that left for the cloud

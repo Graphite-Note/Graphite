@@ -265,7 +265,7 @@ struct BaseViewEditorSheet: View {
         // An iOS sheet takes the width it is given, which can be narrower than this in Slide
         // Over or a narrow split, so only the Mac, where a sheet fits its content, sets one.
         #if os(macOS)
-        .frame(minWidth: 420, minHeight: 560)
+        .sheetMinimumSize(width: 420, height: 560)
         #endif
         .interactiveDismissDisabled(isSaving)
         // A save reloads the base, so the file is compared again once the save has ended:

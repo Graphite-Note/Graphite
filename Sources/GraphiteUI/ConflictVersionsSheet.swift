@@ -30,6 +30,8 @@ final class ConflictVersionsModel {
     private(set) var keptCopies: [VaultPath] = []
 
     var versions: [FileConflictVersion] { listing?.versions ?? [] }
+    /// Only a listing that was read can say that no other version is left.
+    var hasOnlyTheCurrentVersion: Bool { listing?.versions.isEmpty == true }
 
     init(path: VaultPath, workspace: WorkspaceModel) {
         self.path = path; self.workspace = workspace
@@ -101,10 +103,10 @@ struct ConflictVersionsSheet: View {
                     Section { Label(problem, systemImage: "exclamationmark.circle").foregroundStyle(.secondary) }
                 }
                 if !model.keptCopies.isEmpty { keptCopiesSection }
-                if model.hasLoaded && model.versions.isEmpty {
+                if model.hasOnlyTheCurrentVersion {
                     ContentUnavailableView("No Other Versions", systemImage: "checkmark.circle",
                                            description: Text("Only the current version of “\(fileName)” is left."))
-                } else if model.hasLoaded {
+                } else if model.listing != nil {
                     versionSections
                 }
             }

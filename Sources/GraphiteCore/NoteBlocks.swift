@@ -5,8 +5,8 @@
  * Description: The blocks of a note a link to a block identifier can name, and what an embed of one shows.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 01/11/2026
+ * Version: 0.8
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -98,8 +98,12 @@ public enum NoteBlocks {
             let kind: NoteBlock.Kind
             if let (fence, _) = MarkdownFenceSyntax.opening(trimmedLine) {
                 kind = .code
+                // A fence indented further than one may be ends at one indented like it, not at the end of the note.
+                let containerColumn = max(ListItemContainers.containerColumn(ofLineAt: lines[lineIndex].range.location, in: source),
+                                          ListItemContainers.leadingColumns(of: line) - MarkdownFenceSyntax.maximumIndentation)
                 endIndex += 1
-                while endIndex < lines.count, !MarkdownFenceSyntax.closes(fence, lines[endIndex].content.trimmingCharacters(in: .whitespaces)) { endIndex += 1 }
+                while endIndex < lines.count,
+                      !MarkdownFenceSyntax.closes(fence, untrimmedLine: lines[endIndex].content, containerColumn: containerColumn) { endIndex += 1 }
                 endIndex = min(endIndex, lines.count - 1)
             } else if opensDisplayMath(trimmedLine) {
                 kind = .math
@@ -124,10 +128,15 @@ public enum NoteBlocks {
                 // A table without outer pipes is a table too, so a block identifier goes
                 // after it rather than into its last cell.
                 kind = .table
-                // As in GFM, a text line right under a table is one more row.
+                let isTable = lineIndex + 1 < lines.count && MarkdownTableSyntax.startsTable(header: trimmedLine, delimiter: lines[lineIndex + 1].content)
+                if isTable { endIndex += 1 }
+                // Text right under a table is a block of its own, as in Obsidian and where the table is drawn (`CalloutTables`).
+                // Lines with a pipe that are no table are a paragraph, which such text continues.
+                let takesRowsWithoutLeadingPipe = !isTable || !trimmedLine.hasPrefix("|")
                 while endIndex + 1 < lines.count {
                     let next = lines[endIndex + 1].content
-                    guard next.trimmingCharacters(in: .whitespaces).hasPrefix("|") || continuesTextLazily(next) else { break }
+                    let continuesBlock = takesRowsWithoutLeadingPipe && continuesTextLazily(next) && (!isTable || next.contains("|"))
+                    guard next.trimmingCharacters(in: .whitespaces).hasPrefix("|") || continuesBlock else { break }
                     endIndex += 1
                 }
             } else if MarkdownListSyntax.isListItem(line) {
@@ -135,8 +144,10 @@ public enum NoteBlocks {
                 if !isInsideList { listStartLineIndex = lineIndex }
                 // Code the item opens on its first line (```` - ```js ````) is the item's, to its closing fence.
                 if let (fence, _) = MarkdownFenceSyntax.openingAfterListMarker(line) {
+                    let contentColumn = ListItemContainers.LineStart(of: line).listItemContentColumn ?? 0
                     endIndex += 1
-                    while endIndex < lines.count, !MarkdownFenceSyntax.closes(fence, lines[endIndex].content.trimmingCharacters(in: .whitespaces)) {
+                    while endIndex < lines.count,
+                          !MarkdownFenceSyntax.closes(fence, untrimmedLine: lines[endIndex].content, containerColumn: contentColumn) {
                         endIndex += 1
                     }
                     endIndex = min(endIndex, lines.count - 1)
@@ -326,8 +337,13 @@ public enum NoteBlocks {
             let indentation = String(firstLine.prefix { character in character == " " || character == "\t" })
             switch block.kind {
             case .code, .math:
-                // A fence or `$$` closes the block, so the marker can follow directly.
-                insertion = lineEnding + indentation + "^" + identifier
+                // A fence or `$$` closes the block, so the marker can follow directly. Code marked by its indentation alone
+                // ends only at a line indented less. It never stands in a list item, so the marker takes no indentation: any
+                // could make it a line of the code, whose first line can be the deepest.
+                let isIndentedCode = block.kind == .code && ListItemContainers.leadingColumns(of: firstLine) >= indentedCodeColumns
+                    && ListItemContainers.containerColumn(ofLineAt: blockStart, in: source) == 0
+                let markerIndentation = isIndentedCode ? "" : indentation
+                insertion = lineEnding + markerIndentation + "^" + identifier
             default:
                 // Obsidian's form, with a blank line before and after: a line right under a
                 // table becomes a row, and one under a quote continues the quote.

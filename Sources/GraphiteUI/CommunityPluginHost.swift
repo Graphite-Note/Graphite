@@ -6,8 +6,8 @@
  *              Graphite.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.41
- * Date: 21/12/2026
+ * Version: 0.43
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -65,13 +65,6 @@ struct CommunityPluginView: Identifiable, Equatable {
     var state: String?
 }
 
-/// A plugin asked to show one of its views in the sidebar; the token tells two requests
-/// for the same view apart.
-struct CommunityPluginSidebarRequest: Equatable {
-    let viewIdentifier: String
-    let token = UUID()
-}
-
 /// What happened when Graphite tried to run a plugin.
 enum CommunityPluginLoadState: Equatable {
     case notStarted
@@ -80,45 +73,6 @@ enum CommunityPluginLoadState: Equatable {
     /// Graphite did not try: the reason says why (desktop only, needs a newer API…).
     case notLoadable(String)
     case failed(String)
-}
-
-/// A plugin's `Notice`, shown by Graphite.
-struct CommunityPluginNotice: Identifiable, Equatable {
-    let id: String
-    var message: String
-    let pluginName: String?
-    /// The titles of the links and buttons the plugin put in its notice, shown as buttons.
-    var actions: [String] = []
-}
-
-/// A plugin's `Menu`, waiting for the person to choose an item.
-@MainActor
-final class CommunityPluginMenuRequest: Identifiable {
-    struct Item: Identifiable, Equatable {
-        let id: Int
-        let title: String
-        let isDisabled: Bool
-        let isWarning: Bool
-        let isChecked: Bool
-    }
-
-    let id = UUID()
-    /// What the menu is for, such as a file's name; empty for a plugin's own menus.
-    let title: String
-    let items: [Item]
-    private var continuation: CheckedContinuation<Int?, Never>?
-
-    init(title: String = "", items: [Item], continuation: CheckedContinuation<Int?, Never>) {
-        self.title = title
-        self.items = items
-        self.continuation = continuation
-    }
-
-    /// Answers the plugin once; later answers (a dismissal after a choice) are ignored.
-    func finish(choosing position: Int?) {
-        continuation?.resume(returning: position)
-        continuation = nil
-    }
 }
 
 /// Why the runtime gave no answer.
@@ -136,10 +90,11 @@ enum CommunityPluginRuntimeError: Error, LocalizedError, Equatable {
 /// on the main actor, since it holds values that are not `Sendable`.
 @MainActor
 private final class FirstOutcome {
-    private(set) var outcome: Result<[String: Any], any Error>?
+    typealias Outcome = Result<[String: Any], any Error>
+    private(set) var outcome: Outcome?
     var continuation: CheckedContinuation<Void, Never>?
 
-    func finish(with firstOutcome: Result<[String: Any], any Error>) {
+    func finish(with firstOutcome: Outcome) {
         guard outcome == nil else { return }
         outcome = firstOutcome
         continuation?.resume()
@@ -211,13 +166,9 @@ final class CommunityPluginHost {
     /// The window the panel or a menu was asked for in: the one in front at that moment. Every window on the vault shares
     /// this host and its one web view, so only that window shows them.
     var interfaceWindow: ObjectIdentifier?
-    private(set) var panelTitle = ""
-    /// The plugin view the sidebar should show, as a plugin asked (`revealLeaf`).
+    var panelTitle = ""
+    /// The plugin view the sidebar of the window the plugins act on should show, as a plugin asked (`revealLeaf`).
     var sidebarViewRequest: CommunityPluginSidebarRequest?
-    /// The plugin view the sidebar shows instead of one of Graphite's panels; nil for those.
-    var shownSidebarViewIdentifier: String? {
-        didSet { if shownSidebarViewIdentifier != oldValue { workspace?.pluginViewsDidChange() } }
-    }
     /// Whether the views open when Graphite last closed were opened again in this run; until
     /// then the saved layout keeps them as they were saved.
     @ObservationIgnored var hasRestoredViews = false
@@ -335,8 +286,12 @@ final class CommunityPluginHost {
     /// must not hold up note opening and saving, which queue on that one.
     @ObservationIgnored private var pluginFilesStore: VaultStore?
     @ObservationIgnored private let moduleScanner = CommunityPluginModuleScanner()
-    /// The place in the window where the web view waits while no panel shows it.
-    @ObservationIgnored weak var parkingView: CommunityPluginPlatformView?
+    @ObservationIgnored let parkingPlaces = CommunityPluginParkingPlaces()
+    /// Every window on the vault, `workspace` among them.
+    @ObservationIgnored let windowsOnVault = NSHashTable<WorkspaceModel>.weakObjects()
+    @ObservationIgnored private var restartLimit = CommunityPluginRestartLimit()
+    @ObservationIgnored private let absence = ApplicationAbsence()
+    @ObservationIgnored private var departureCountAtPageStart = 0
     @ObservationIgnored private var schemeHandler: CommunityPluginSchemeHandler?
     @ObservationIgnored let messageReceiver = CommunityPluginMessageReceiver()
     @ObservationIgnored private var bridge: CommunityPluginVaultBridge?
@@ -353,8 +308,13 @@ final class CommunityPluginHost {
     @ObservationIgnored private var reportedVaultChanges: ReportedVaultChanges?
     @ObservationIgnored private var pendingVaultChanges: Set<URL> = []
     @ObservationIgnored private var vaultChangeTask: Task<Void, Never>?
-    /// Set while a settings page shows the plugin panel inline, so a plugin's modal opens there.
+    /// Set while a settings page shows the plugin panel inline, so a plugin's modal opens there, unless on the Mac another
+    /// window is in front of Settings.
     @ObservationIgnored var isPanelShownInline = false
+    /// The types of the saved sidebar views that are still opening again: they stay saved until they are open.
+    @ObservationIgnored var sidebarViewTypesStillOpening: Set<String> = []
+    /// How long the other views wait for one that opens again; a test waits less.
+    @ObservationIgnored var viewRestoreTimeout = Duration.seconds(10)
     @ObservationIgnored private var appearance = "light"
 
     /// Where the person's consent to run this vault's plugins is kept.
@@ -412,6 +372,7 @@ final class CommunityPluginHost {
     ///   and nothing loads again (`CommunityPluginHosts`).
     func vaultDidOpen(_ workspace: WorkspaceModel, loadsPlugins: Bool = true) {
         self.workspace = workspace
+        windowsOnVault.add(workspace)
         guard loadsPlugins else { return }
         vaultIdentifier = workspace.currentVaultIdentifier
         isTurnedOnForVault = vaultIdentifier.map { identifier in consentDefaults.bool(forKey: Self.consentKey(for: identifier)) } ?? false
@@ -424,9 +385,12 @@ final class CommunityPluginHost {
         isStartingPlugins = true
         defer { isStartingPlugins = false }
         await reloadInventory()
-        guard let workspace else { return }
-        if runtimePhase == .stopped, isTurnedOnForVault { waitingPlugins = await pluginsThatCanWait() }
-        await startIfNeeded(workspace)
+        if runtimePhase == .stopped, isTurnedOnForVault {
+            let plugins = await pluginsThatCanWait()
+            // Plugins may have been turned off, or started, while the files of those here were read.
+            if runtimePhase == .stopped, isTurnedOnForVault { waitingPlugins = stillEnabled(plugins) }
+        }
+        await startIfNeeded()
         startPluginsThatStyleNotesIfNeeded() // The vault's theme may have been read after it was decided which plugins wait.
     }
 
@@ -450,7 +414,7 @@ final class CommunityPluginHost {
 
     /// The first use of `pluginIdentifiers`: those that wait load now, in the running page or in one that starts for them.
     func startWaitingPlugins(_ pluginIdentifiers: Set<String>) {
-        guard let workspace else { return }
+        guard workspace != nil else { return }
         let started = waitingPlugins.filter { pluginIdentifier, _ in pluginIdentifiers.contains(pluginIdentifier) }
         startingPlugins.merge(started) { _, latest in latest }
         waitingPlugins = waitingPlugins.filter { pluginIdentifier, _ in started[pluginIdentifier] == nil }
@@ -464,7 +428,7 @@ final class CommunityPluginHost {
         } else {
             isStartingPlugins = true
             Task {
-                await startIfNeeded(workspace)
+                await startIfNeeded()
                 isStartingPlugins = false
                 if runtimePhase == .stopped { finishStarting(Set(startingPlugins.keys)) } // It could not start.
             }
@@ -476,9 +440,8 @@ final class CommunityPluginHost {
     /// plugins did is recorded at the end; the start of the runtime does both once the layout is ready.
     private func loadPluginsThatNoLongerWait(in pluginWebView: WKWebView, finishingEach: Bool) async {
         guard let root = workspace?.folderAccess?.root else { return }
-        while webView === pluginWebView, runtimePhase == .running, let plugin = inventory.plugins.first(where: { plugin in
-            enabledList.isEnabled(plugin.id) && waitingPlugins[plugin.id] == nil && !pluginsTriedInThisRun.contains(plugin.id)
-        }) {
+        // Found again before each one: loading takes a while, and the person may turn plugins on or off meanwhile.
+        while webView === pluginWebView, runtimePhase == .running, let plugin = nextPluginToLoad() {
             pluginsTriedInThisRun.insert(plugin.id)
             // What this run learns is recorded under the code it ran, read before the plugin loads its code and settings.
             let fingerprints = await Self.fingerprints(of: [plugin], root: root)
@@ -487,12 +450,23 @@ final class CommunityPluginHost {
             await load(plugin, isEnabledByPerson: false)
             guard finishingEach, webView === pluginWebView else { continue }
             if workspace?.hasPluginViewsToRestore == true { await workspace?.restorePluginViews() }
+            await restoreViewsInEveryWindow()
             finishStarting([plugin.id])
         }
         guard finishingEach, webView === pluginWebView else { return }
+        // Those left are not going to load: turned off or removed by another device. Whatever waits for them goes on.
+        if runtimePhase == .running { finishStarting(Set(startingPlugins.keys)) }
         startLearning.fingerprints.merge(startLearning.fingerprintsOfLoadingPlugins) { _, latest in latest }
         startLearning.fingerprintsOfLoadingPlugins = [:]
         startRecordDidChange()
+    }
+
+    private func nextPluginToLoad() -> InstalledCommunityPlugin? {
+        let next = inventory.plugins.first { plugin in
+            enabledList.isEnabled(plugin.id) && waitingPlugins[plugin.id] == nil && !pluginsTriedInThisRun.contains(plugin.id)
+        }
+        // Of two folders holding the same plugin the last one runs, as in Obsidian.
+        return next.flatMap { next in inventory.plugins.last { plugin in plugin.id == next.id } }
     }
 
     /// The plugins have loaded, or are not going to: their own offers stand alone, and whatever waited for them goes on.
@@ -534,9 +508,28 @@ final class CommunityPluginHost {
         } catch {
             workspace?.errorMessage = "Graphite could not read this vault's community plugins. " + error.localizedDescription
         }
-        for plugin in inventory.plugins where loadStates[plugin.id] == nil {
-            loadStates[plugin.id] = plugin.compatibility.canLoad ? .notStarted : .notLoadable(Self.describe(plugin.compatibility))
+        // A plugin another device turned off or removed waits no longer, and offers nothing.
+        let plugins = stillEnabled(waitingPlugins)
+        if plugins.count != waitingPlugins.count { waitingPlugins = plugins }
+        for (pluginIdentifier, plugin) in Dictionary(inventory.plugins.map { plugin in (plugin.id, plugin) }, uniquingKeysWith: { _, last in last }) {
+            switch loadStates[pluginIdentifier] {
+            case .loading?, .loaded?, .failed?: continue
+            case .notLoadable? where plugin.compatibility.canLoad: pluginsTriedInThisRun.remove(pluginIdentifier) // Its files are all there now.
+            case nil, .notStarted?, .notLoadable?: break
+            }
+            let state = plugin.compatibility.canLoad ? CommunityPluginLoadState.notStarted : .notLoadable(Self.describe(plugin.compatibility))
+            if loadStates[pluginIdentifier] != state { loadStates[pluginIdentifier] = state }
         }
+        startPluginsThatBecameWhole()
+    }
+
+    /// Loads the plugins turned on here that neither run nor wait: another device was updating or adding them, and a part of
+    /// their files was missing when they were listed before. A start under way takes them up itself.
+    private func startPluginsThatBecameWhole() {
+        guard isTurnedOnForVault, !isStartingPlugins, !runtimePhase.isStopping, pluginsEnabledToRun.contains(where: { plugin in
+            waitingPlugins[plugin.id] == nil && !pluginsTriedInThisRun.contains(plugin.id)
+        }) else { return }
+        startWaitingPlugins([])
     }
 
     private func pluginFilesStore(root: URL) -> VaultStore {
@@ -551,10 +544,17 @@ final class CommunityPluginHost {
         inventory.plugins.filter { plugin in enabledList.isEnabled(plugin.id) && plugin.compatibility.canLoad }
     }
 
+    /// Those of `plugins` that are still installed and turned on.
+    private func stillEnabled(_ plugins: [String: CommunityPluginStartRecord.Plugin]) -> [String: CommunityPluginStartRecord.Plugin] {
+        let enabledPlugins = Set(pluginsEnabledToRun.map(\.id))
+        return plugins.filter { pluginIdentifier, _ in enabledPlugins.contains(pluginIdentifier) }
+    }
+
     /// Starts the runtime when plugins are turned on and at least one is enabled that does not wait for its first use.
-    private func startIfNeeded(_ workspace: WorkspaceModel) async {
-        guard isTurnedOnForVault, let store = workspace.store, let root = workspace.folderAccess?.root,
-              let vaultIdentifier = workspace.currentVaultIdentifier else { return }
+    /// It starts through the window the plugins act on now: one that was in front may have gone on to another vault.
+    private func startIfNeeded() async {
+        guard isTurnedOnForVault, let workspace, let store = workspace.store, let root = workspace.folderAccess?.root,
+              let vaultIdentifier, workspace.currentVaultIdentifier == vaultIdentifier else { return }
         guard pluginsEnabledToRun.contains(where: { plugin in waitingPlugins[plugin.id] == nil }) else { return }
         if runtimePhase.isStopping {
             runtimePhase = .stopping(startsAgain: true)
@@ -579,11 +579,18 @@ final class CommunityPluginHost {
                 guard let self, self.reportedVaultChanges === reportedChanges else { return }
                 self.vaultItemsDidChange(reportedChanges.takeAll(), root: root)
             }
+        }, onItemMove: { [weak self] oldLocation, newLocation in
+            Task { @MainActor in await self?.vaultItemDidMove(from: oldLocation, to: newLocation, root: root) }
         })
         monitor = vaultMonitor
         let pluginStore = VaultStore(root: store.root, filePresenter: vaultMonitor)
-        bridge = CommunityPluginVaultBridge(store: pluginStore) { [weak workspace] in
-            await MainActor.run { workspace?.vaultSettings.deletionMethod ?? .systemTrash }
+        bridge = CommunityPluginVaultBridge(store: pluginStore) { [weak self] in
+            // The setting and the vault are read together, as a window changes both at once.
+            await MainActor.run {
+                let window = self?.workspace
+                return Self.deletionMethod(setting: window?.vaultSettings.deletionMethod, windowVault: window?.currentVaultIdentifier,
+                                           pluginVault: vaultIdentifier)
+            }
         }
         secretStore = CommunityPluginSecretStore(vaultIdentifier: vaultIdentifier)
         let handler = CommunityPluginSchemeHandler(vaultRoot: root)
@@ -612,6 +619,7 @@ final class CommunityPluginHost {
         pluginWebView.isInspectable = true
         #endif
         webView = pluginWebView
+        departureCountAtPageStart = absence.departureCount
         parkWebViewIfDetached()
         isPageLoaded = false
         pageLoadFailure = nil
@@ -624,16 +632,19 @@ final class CommunityPluginHost {
         // A stop or another vault while waiting leaves this start behind.
         guard webView === pluginWebView else { return }
         guard isPageLoaded else {
-            workspace.errorMessage = "Graphite could not start community plugins. " + (pageLoadFailure ?? "")
+            self.workspace?.errorMessage = "Graphite could not start community plugins. " + (pageLoadFailure ?? "")
             await stopRuntime()
             return
         }
-        await startRuntime(in: workspace, webView: pluginWebView)
+        await startRuntime(vaultNamed: root.lastPathComponent, identifier: vaultIdentifier, webView: pluginWebView)
         await loadPluginsThatNoLongerWait(in: pluginWebView, finishingEach: false)
         guard webView === pluginWebView else { return }
+        restartLimit.didStart(at: .now)
         _ = try? await send(["operation": "plugins.layoutReady"])
         guard webView === pluginWebView else { return }
-        await workspace.restorePluginViews()
+        await self.workspace?.restorePluginViews()
+        guard webView === pluginWebView else { return }
+        await restoreViewsInEveryWindow()
         guard webView === pluginWebView else { return }
         activeDocumentDidChange()
         finishStarting(pluginsTriedInThisRun)
@@ -662,14 +673,19 @@ final class CommunityPluginHost {
         pageLoadWaiters = []
     }
 
-    /// WebKit's content process ended (memory pressure): everything starts again.
+    /// WebKit's content process ended (memory pressure, or a plugin that crashes it): everything starts again, unless
+    /// it keeps ending.
     func runtimeProcessDidEnd(in endedWebView: WKWebView) {
         guard endedWebView === webView, let workspace, isRuntimeRunning else { return }
-        for plugin in inventory.plugins where loadStates[plugin.id] == .loaded { loadStates[plugin.id] = .failed("The plugin stopped when iOS ended its web content process. Graphite restarted it.") }
+        // An end while another app was in front is the system's, for its memory, and no plugin's fault.
+        let startsAgain = absence.explainsEnd(ofPageStartedAt: departureCountAtPageStart) || restartLimit.mayStartAgain(afterEndingAt: .now)
+        let problem = "The plugin stopped when its web content process ended." + (startsAgain ? " Graphite restarted it." : "")
+        for plugin in inventory.plugins where loadStates[plugin.id] == .loaded || loadStates[plugin.id] == .loading { loadStates[plugin.id] = .failed(problem) }
+        if !startsAgain { workspace.errorMessage = CommunityPluginRestartLimit.message }
         isStartingPlugins = true
         Task {
             await stopRuntime()
-            await startIfNeeded(workspace)
+            if startsAgain { await startIfNeeded() }
             isStartingPlugins = false
         }
     }
@@ -689,10 +705,11 @@ final class CommunityPluginHost {
     /// Sends the vault to `startedWebView`'s runtime. A failure is shown only while that runtime still runs: leaving
     /// the vault during a long start (a vault of 40,000 files) removes the page's message handler, and the start then
     /// fails with WebKit's InvalidAccessError, which is no failure of the vault the window now shows.
-    private func startRuntime(in workspace: WorkspaceModel, webView startedWebView: WKWebView) async {
-        guard let vaultIdentifier = workspace.currentVaultIdentifier else { return }
+    /// The vault is named by the caller: the window the start began in may show another one by now.
+    private func startRuntime(vaultNamed vaultName: String, identifier vaultIdentifier: UUID, webView startedWebView: WKWebView) async {
+        guard let workspace else { return }
         let vault: [String: Any] = [
-            "name": workspace.title,
+            "name": vaultName,
             "identifier": vaultIdentifier.uuidString,
             "configurationDirectory": ".obsidian",
             "configuration": await applicationConfiguration(),
@@ -712,13 +729,13 @@ final class CommunityPluginHost {
                 "device": device,
                 "appearance": appearance,
                 "compatibleApiVersion": CommunityPluginCompatibility.providedApiVersion,
-                "recentFiles": workspace.recentFiles.paths.prefix(50).map(\.rawValue),
+                "recentFiles": self.workspace?.recentFiles.paths.prefix(50).map(\.rawValue) ?? [],
                 "styles": styles,
                 "waitingPlugins": try JSONSerialization.jsonObject(with: JSONEncoder().encode(waitingPluginDescriptions())),
             ])
         } catch {
             guard webView === startedWebView, runtimePhase == .running else { return }
-            workspace.errorMessage = "Graphite could not start community plugins. " + error.localizedDescription
+            self.workspace?.errorMessage = "Graphite could not start community plugins. " + error.localizedDescription
         }
     }
 
@@ -729,25 +746,6 @@ final class CommunityPluginHost {
               let snapshot = try? await store.read(path, maximumBytes: 1_048_576),
               let configuration = try? JSONSerialization.jsonObject(with: snapshot.data) as? [String: Any] else { return [:] }
         return configuration
-    }
-
-    /// Obsidian's core plugins that community plugins look up (`app.internalPlugins`), with
-    /// the settings Graphite shares with Obsidian.
-    private func corePluginDescriptions(_ workspace: WorkspaceModel) -> [[String: Any]] {
-        let dailyNotes = workspace.dailyNoteSettings
-        let templates = workspace.templateSettings
-        return [
-            ["identifier": "daily-notes", "isEnabled": workspace.preferences.isEnabled(.dailyNotes),
-             "options": ["format": dailyNotes.format, "folder": dailyNotes.folder, "template": dailyNotes.template]],
-            ["identifier": "templates", "isEnabled": workspace.preferences.isEnabled(.templates),
-             "options": ["folder": templates.folder, "dateFormat": templates.dateFormat, "timeFormat": templates.timeFormat]],
-            ["identifier": "bookmarks", "isEnabled": workspace.preferences.isEnabled(.bookmarks), "options": [:] as [String: Any]],
-            ["identifier": "graph", "isEnabled": workspace.preferences.isEnabled(.graph), "options": [:] as [String: Any]],
-            ["identifier": "canvas", "isEnabled": workspace.preferences.isEnabled(.canvas), "options": [:] as [String: Any]],
-            ["identifier": "bases", "isEnabled": workspace.preferences.isEnabled(.bases), "options": [:] as [String: Any]],
-            ["identifier": "file-recovery", "isEnabled": workspace.preferences.isEnabled(.fileRecovery), "options": [:] as [String: Any]],
-            ["identifier": "page-preview", "isEnabled": workspace.preferences.isEnabled(.pagePreview), "options": [String: String]()],
-        ]
     }
 
     private func stopRuntime() async {
@@ -785,8 +783,9 @@ final class CommunityPluginHost {
         loadedContributions = CommunityPluginContributions()
         isLoadingPlugins = false
         pluginViews = []
+        sidebarViewTypesStillOpening = []
+        pluginViewsDidChangeInEveryWindow() // The page that ended by itself closed none.
         hasRestoredViews = false
-        shownSidebarViewIdentifier = nil
         hasFileMenuItems = false
         hasEditorMenuItems = false
         hasEditorSuggestions = false
@@ -810,9 +809,9 @@ final class CommunityPluginHost {
         let startsAgain = runtimePhase == .stopping(startsAgain: true)
         runtimePhase = .stopped
         for (pluginIdentifier, state) in loadStates where state == .loaded || state == .loading { loadStates[pluginIdentifier] = .notStarted }
-        if startsAgain, let workspace {
+        if startsAgain {
             isStartingPlugins = true
-            await startIfNeeded(workspace)
+            await startIfNeeded()
             isStartingPlugins = false
         }
         // A first use the runtime did not live to answer waits no longer; one asked for while it stopped has been started.
@@ -837,6 +836,7 @@ final class CommunityPluginHost {
             var manifest = (try? JSONSerialization.jsonObject(with: plugin.manifest.manifestData) as? [String: Any]) ?? [:]
             manifest["dir"] = plugin.folder.rawValue
             guard isRuntimeRunning else { return }
+            guard !staysOffAfterLoading(plugin) else { return }
             let answer = try await send([
                 "operation": "plugin.load",
                 "manifest": manifest,
@@ -844,7 +844,11 @@ final class CommunityPluginHost {
                 "styles": package.styles,
                 "isEnabledByPerson": isEnabledByPerson,
             ], timeout: pluginLoadTimeout)
-            if answer["isLoaded"] as? Bool == true {
+            // Turned off, or loaded again, while its code ran: what happened since decides the state.
+            guard answer["wasUnloadedMeanwhile"] as? Bool != true else { return }
+            if staysOffAfterLoading(plugin) {
+                _ = try? await send(["operation": "plugin.unload", "pluginIdentifier": plugin.id]) // Stopped meanwhile: nothing left to unload.
+            } else if answer["isLoaded"] as? Bool == true {
                 loadStates[plugin.id] = .loaded
                 logCommunityPlugin(plugin.id, "loaded", plugin.manifest.version)
             } else {
@@ -854,17 +858,24 @@ final class CommunityPluginHost {
             }
         } catch CommunityPluginRuntimeError.didNotAnswerInTime {
             // The plugin's `onload` has not settled; the plugins after it load without waiting.
-            guard isRuntimeRunning else { return }
+            guard isRuntimeRunning, !staysOffAfterLoading(plugin) else { return }
             let problem = "It did not finish loading in \(Int(pluginLoadTimeout.components.seconds)) seconds, so Graphite went on without it."
             loadStates[plugin.id] = .failed(problem)
             logCommunityPlugin(plugin.id, "failed to load", problem)
         } catch {
             // A runtime stopped meanwhile does not leave failures behind for the next one.
-            if isRuntimeRunning {
+            if isRuntimeRunning, !staysOffAfterLoading(plugin) {
                 loadStates[plugin.id] = .failed(error.localizedDescription)
                 logCommunityPlugin(plugin.id, "failed to load", error.localizedDescription)
             }
         }
+    }
+
+    /// Whether the person turned the plugin off while it loaded, which its state then says.
+    private func staysOffAfterLoading(_ plugin: InstalledCommunityPlugin) -> Bool {
+        guard !enabledList.isEnabled(plugin.id) else { return false }
+        loadStates[plugin.id] = .notStarted
+        return true
     }
 
     /// Turns a plugin on or off in Graphite's list (never Obsidian's), and loads or unloads it.
@@ -878,13 +889,18 @@ final class CommunityPluginHost {
             return
         }
         if isEnabled {
+            // The plugins are loading one after another, and this one's turn is still to come.
+            if isLoadingPlugins, !pluginsTriedInThisRun.contains(pluginIdentifier) { return }
             if runtimePhase == .running {
                 pluginsTriedInThisRun.insert(pluginIdentifier)
                 await load(plugin, isEnabledByPerson: true)
             } else {
-                await startIfNeeded(workspace)
+                await startIfNeeded()
             }
         } else {
+            // It takes back all it offers as it unloads; recorded so, it would wait at a later start and nothing would start it.
+            startLearning.fingerprints[pluginIdentifier] = nil
+            startLearning.fingerprintsOfLoadingPlugins[pluginIdentifier] = nil
             if isRuntimeRunning { _ = try? await send(["operation": "plugin.unload", "pluginIdentifier": plugin.id]) }
             pluginsTriedInThisRun.remove(pluginIdentifier)
             waitingPlugins[pluginIdentifier] = nil
@@ -892,7 +908,16 @@ final class CommunityPluginHost {
             loadStates[plugin.id] = plugin.compatibility.canLoad ? .notStarted : .notLoadable(Self.describe(plugin.compatibility))
             unsupportedFeatures[plugin.id] = nil
             runtimeProblems[plugin.id] = nil
+            forgetViewsStillOpening(ofPluginWithIdentifier: pluginIdentifier)
         }
+    }
+
+    /// A view that is still opening as its plugin is turned off may never answer, and would be saved with the layout for ever.
+    private func forgetViewsStillOpening(ofPluginWithIdentifier pluginIdentifier: String) {
+        let viewTypes = CommunityPluginStartRecord.details(of: startLearning.activities[pluginIdentifier] ?? [], after: "registersView:")
+        guard !sidebarViewTypesStillOpening.isDisjoint(with: viewTypes) else { return }
+        sidebarViewTypesStillOpening.subtract(viewTypes)
+        pluginViewsDidChangeInEveryWindow()
     }
 
     /// Loads every enabled plugin again from disk, as after an update.
@@ -918,21 +943,11 @@ final class CommunityPluginHost {
         }
     }
 
-    static func describe(_ compatibility: CommunityPluginCompatibility) -> String {
-        compatibility.blockers.map { blocker in
-            switch blocker {
-            case .desktopOnly: "This plugin is for Obsidian's desktop app only; it needs Node.js or Electron, which iPad and iPhone apps do not have."
-            case .needsNewerApi(let required): "This plugin needs Obsidian \(required) or newer. Graphite provides the plugin API of Obsidian \(CommunityPluginCompatibility.providedApiVersion)."
-            case .missingMainScript: "The plugin's folder has no main.js."
-            }
-        }.joined(separator: " ")
-    }
-
     // MARK: Commands, ribbon actions and views
 
-    /// Returns the web view to the window's parking place when no panel shows it.
+    /// Returns the web view to a window's parking place when no panel shows it.
     func parkWebViewIfDetached() {
-        CommunityPluginWebViewPlacement.parkIfDetached(webView, in: parkingView)
+        CommunityPluginWebViewPlacement.parkIfDetached(webView, in: parkingPlaces.place(preferring: workspace.map { window in ObjectIdentifier(window) }))
         // A live view's tab takes the web view back once the panel or a settings page let it go.
         if liveViewIdentifier != nil {
             Task { @MainActor [weak self] in self?.webViewReleaseCount += 1 }
@@ -999,13 +1014,19 @@ final class CommunityPluginHost {
 
     /// Sends a message, giving up after `timeout`: a plugin that never answers (a loop that
     /// does not end, a promise never kept) leaves the person waiting no longer than that.
+    /// - Parameter takeLateAnswer: Given the answer when it comes after all; an empty one when it is a failure.
     @discardableResult
-    func send(_ message: [String: Any], timeout: Duration) async throws -> [String: Any] {
+    func send(_ message: [String: Any], timeout: Duration, takeLateAnswer: (([String: Any]) -> Void)? = nil) async throws -> [String: Any] {
         let firstOutcome = FirstOutcome()
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             firstOutcome.continuation = continuation
             Task {
-                do { firstOutcome.finish(with: .success(try await send(message))) } catch { firstOutcome.finish(with: .failure(error)) }
+                do {
+                    let answer = try await send(message)
+                    if firstOutcome.outcome == nil { firstOutcome.finish(with: .success(answer)) } else { takeLateAnswer?(answer) }
+                } catch {
+                    if firstOutcome.outcome == nil { firstOutcome.finish(with: .failure(error)) } else { takeLateAnswer?([:]) }
+                }
             }
             Task {
                 try? await Task.sleep(for: timeout)
@@ -1040,7 +1061,12 @@ final class CommunityPluginHost {
         }
         if CommunityPluginVaultBridge.handles(operation) {
             guard let bridge, let messageData = try? JSONSerialization.data(withJSONObject: message) else { return Self.failure("unavailable", "Community plugins are not running.") }
+            let path = (message["path"] as? String).flatMap { path in try? VaultPath(path) } // The operation refuses a path that is none.
+            if let path, message["isChangingInPlace"] as? Bool == true, await !prepareOpenNote(at: path, for: operation) {
+                return Self.failure("conflict", "“\(path.name)” has text typed since the plugin read it.")
+            }
             let answerData = await bridge.respond(to: messageData)
+            if let path { await showWrittenFileInItsTab(at: path, after: operation) }
             // Answered as JSON text, which the runtime parses in WebKit's process: a note or a
             // listing of the vault is not decoded on the app's main thread.
             return String(decoding: answerData, as: UTF8.self)
@@ -1077,7 +1103,9 @@ final class CommunityPluginHost {
         case "workspace.openLinkText":
             guard let workspace, let linktext = message["linktext"] as? String else { return Self.failure("invalidData", "The plugin named no link to open.") }
             let source = (message["sourcePath"] as? String).flatMap { sourcePath in try? VaultPath(sourcePath) } ?? workspace.selection ?? .root
-            await workspace.follow(linktext, from: source, placement: message["placement"] as? String == "newTab" ? .newTab : .currentTab)
+            // A path that holds a `#` comes escaped, as a Markdown link's.
+            await workspace.follow(linktext, from: source, isWiki: message["isMarkdownLink"] as? Bool != true,
+                                   placement: message["placement"] as? String == "newTab" ? .newTab : .currentTab)
             return ["activeDocument": activeDocumentDescription(includingEditor: true)] as [String: Any]
         case "workspace.renameFile":
             return await renameFileUpdatingLinks(message)
@@ -1101,57 +1129,6 @@ final class CommunityPluginHost {
     /// no answered move of it runs: the moment before an answer's move starts (the dialog
     /// closes before its button's action runs), or a question dismissed without an answer.
     @ObservationIgnored var renameAnswerDeadline = Duration.seconds(10)
-
-    /// Obsidian's `fileManager.renameFile`: the move rewrites links as the vault's setting
-    /// says, asking first when "Automatically update internal links" is off. The plugin is
-    /// answered from what the move came to, never from the files on disk.
-    private func renameFileUpdatingLinks(_ message: [String: Any]) async -> Any {
-        guard let workspace, let source = (message["path"] as? String).flatMap({ path in try? VaultPath(path) }),
-              let destination = (message["destinationPath"] as? String).flatMap({ path in try? VaultPath(path) }) else {
-            return Self.failure("invalidPath", "The plugin named no file to rename.")
-        }
-        workspace.answeredMoveOutcomes[source] = nil
-        var outcome = await workspace.move(source, to: destination)
-        if outcome == .awaitingAnswer || outcome == .queued { outcome = await outcomeOfMoveWaitingForAnswer(of: source, in: workspace) }
-        switch outcome {
-        case .moved:
-            return ["stat": NSNull()] as [String: Any]
-        case .refused(let refusal):
-            return Self.failure(Self.failureKind(of: refusal), refusal.message)
-        case .awaitingAnswer, .queued:
-            return Self.failure("cancelled", FileMoveRefusal.cancelled(movedName: source.name).message)
-        }
-    }
-
-    /// The person may be asked whether to update links, or the move may wait behind another;
-    /// the plugin waits for the answer and for the whole move it starts, however long it runs.
-    /// Only time in which the file is neither asked about nor moving counts toward the deadline.
-    private func outcomeOfMoveWaitingForAnswer(of source: VaultPath, in workspace: WorkspaceModel) async -> FileMoveOutcome {
-        // Set when the file is first seen neither asked about nor moving; nil while it is.
-        var deadline: ContinuousClock.Instant?
-        while workspace.answeredMoveOutcomes[source] == nil {
-            let pendingMove = workspace.pendingMove
-            let isAskedAbout = pendingMove?.path == source || pendingMove?.queuedMoves.requests.contains(where: { request in request.path == source }) == true
-            let now = ContinuousClock.now
-            if isAskedAbout || workspace.pathsMovingAfterAnswer.contains(source) {
-                deadline = nil
-            } else if let deadline {
-                if now >= deadline { break }
-            } else {
-                deadline = now + renameAnswerDeadline
-            }
-            try? await Task.sleep(for: .milliseconds(100)) // Cancellation only shortens the pause; the outcome and the deadline end the wait.
-        }
-        return workspace.answeredMoveOutcomes.removeValue(forKey: source) ?? .refused(.cancelled(movedName: source.name))
-    }
-
-    private static func failureKind(of refusal: FileMoveRefusal) -> String {
-        switch refusal {
-        case .destinationTaken: "alreadyExists"
-        case .cancelled: "cancelled"
-        case .noVaultOpen, .alreadyMoving, .vaultStillBeingRead, .vaultClosed, .nameBreaksWikilinks, .failed: "unavailable"
-        }
-    }
 
     private func receiveNotification(_ operation: String, _ message: [String: Any]) {
         let pluginIdentifier = message["pluginIdentifier"] as? String
@@ -1177,7 +1154,7 @@ final class CommunityPluginHost {
                                            icon: view["icon"] as? String ?? "", placement: CommunityPluginView.Placement(rawValue: view["placement"] as? String ?? "") ?? .tab,
                                            isLive: view["isLive"] as? Bool == true, filePath: view["filePath"] as? String, state: view["state"] as? String)
             }
-            workspace?.pluginViewsDidChange()
+            pluginViewsDidChangeInEveryWindow()
             let awaiting = revealsAwaitingTheirView.filter { reveal in pluginView(withIdentifier: reveal.identifier) != nil }
             revealsAwaitingTheirView.removeAll { reveal in awaiting.contains { $0.identifier == reveal.identifier } }
             for reveal in awaiting { revealView(reveal.identifier, replacesCurrentTab: reveal.replacesCurrentTab) }
@@ -1228,7 +1205,7 @@ final class CommunityPluginHost {
             applyAppearanceSetting(key, value: message["value"])
         case "codeBlock.changed":
             guard let blockIdentifier = message["blockIdentifier"] as? String, let html = message["html"] as? String else { return }
-            shownCodeBlocks[blockIdentifier]?.receive(html: html)
+            shownCodeBlocks[blockIdentifier]?.receive(html: html, copyNumber: message["copyNumber"] as? Int)
         case "workspace.openExternalLink":
             guard let addressText = message["address"] as? String, let address = URL(string: addressText),
                   let scheme = address.scheme?.lowercased(), ["http", "https", "mailto"].contains(scheme) else { return }
@@ -1271,9 +1248,7 @@ final class CommunityPluginHost {
         case "notice.hide":
             notices.removeAll { notice in notice.id == message["noticeIdentifier"] as? String }
         case "surface.present":
-            showInterfaceInFrontWindow()
-            panelTitle = message["title"] as? String ?? ""
-            if !isPanelShownInline { isPanelPresented = true }
+            presentPanel(title: message["title"] as? String ?? "", isDialog: message["isDialog"] as? Bool ?? true)
         case "surface.dismiss":
             if !isPanelShownInline { isPanelPresented = false }
         case "settings.open":
@@ -1310,7 +1285,7 @@ final class CommunityPluginHost {
     /// starting that plugin first when it waits for its first use; false when no plugin took it.
     func openPluginLink(action: String, parameters: [String: String]) async -> Bool {
         await startForFirstUse(of: waitingPlugins(openingLinksWith: action))
-        if runtimePhase != .running, let workspace { await startIfNeeded(workspace) }
+        if runtimePhase != .running { await startIfNeeded() }
         guard runtimePhase == .running else { return false }
         let answer = try? await send(["operation": "protocol.open", "action": action, "parameters": parameters], timeout: .seconds(10))
         return answer?["isHandled"] as? Bool == true

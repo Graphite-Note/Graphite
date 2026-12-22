@@ -77,15 +77,20 @@ public enum NoteProperties {
             return "---" + lineEnding + serialize(properties, lineEnding: lineEnding) + "---" + lineEnding + source
         }
         let body = sourceText.substring(from: frontmatter.length)
+        // Text that starts with a divider keeps an empty frontmatter above it: without one, that divider would open the
+        // note's properties, and the text down to the next divider would be read as them.
+        func textWithoutProperties() -> String {
+            FrontmatterRegion(in: body as NSString) == nil ? body : sourceText.replacingCharacters(in: frontmatter.yamlRange, with: "")
+        }
         let yaml = sourceText.substring(with: frontmatter.yamlRange)
         if let splicedYAML = splicedYAML(yaml, with: properties, declaredTypes: declaredTypes, lineEnding: frontmatter.lineEnding) {
             // Entries Graphite cannot name (`? [a, b]`) keep the frontmatter alive.
-            guard !properties.isEmpty || mappingEntries(ofYAML: splicedYAML)?.isEmpty == false else { return body }
+            guard !properties.isEmpty || mappingEntries(ofYAML: splicedYAML)?.isEmpty == false else { return textWithoutProperties() }
             return sourceText.replacingCharacters(in: frontmatter.yamlRange, with: splicedYAML)
         }
         // Rewriting every property loses comments and most original spellings, so it is only
         // the fallback for YAML whose lines cannot be matched to its entries, such as a flow mapping.
-        guard !properties.isEmpty else { return body }
+        guard !properties.isEmpty else { return textWithoutProperties() }
         let rewrittenYAML = rewrittenYAML(properties, keepingNumberSpellingsOf: yaml, declaredTypes: declaredTypes, lineEnding: frontmatter.lineEnding)
         return "---" + frontmatter.lineEnding + rewrittenYAML + "---" + frontmatter.lineEnding + body
     }
@@ -548,5 +553,6 @@ private struct FrontmatterRegion {
 
 /// The constant patterns of `FrontmatterRegion`; `StaticPatternTests` compiles every case.
 enum FrontmatterRegionPattern: String, StaticPatternSet {
-    case pattern = #"\A---(\r?\n)((?:[\s\S]*?\r?\n)?)(?:---|\.\.\.)[ \t]*(?:\r?\n|$)"#
+    /// As `FrontmatterLocatorPattern`, with an empty frontmatter ending at the line after its first.
+    case pattern = #"\A---(\r?\n)((?:[\s\S]*?\r?\n)??)(?:---|\.\.\.)[ \t]*(?:\r?\n|$)"#
 }

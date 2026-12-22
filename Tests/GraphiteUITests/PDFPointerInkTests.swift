@@ -111,7 +111,14 @@ final class PDFPointerInkTests: XCTestCase {
 
     func testADragMovesABoxOrMakesItWiderFromEitherSide() {
         let box = PDFTextBox(name: "A", runs: [], origin: CGPoint(x: 100, y: 500), width: 200, height: 20, rotationRadians: 0, style: .plain)
-        XCTAssertEqual(PDFTextBoxPointerDrag.moved(box, by: CGVector(dx: 10, dy: -5)).origin, CGPoint(x: 110, y: 495))
+        let pageBox = CGRect(x: 0, y: 0, width: 600, height: 800)
+        XCTAssertEqual(PDFTextBoxPointerDrag.moved(box, by: CGVector(dx: 10, dy: -5), keepingMiddleIn: pageBox).origin, CGPoint(x: 110, y: 495))
+        XCTAssertEqual(PDFTextBoxPointerDrag.moved(box, by: CGVector(dx: 0, dy: -900), keepingMiddleIn: pageBox).middle, CGPoint(x: 200, y: 0),
+                       "Dragged onto the next page, the box stays at its page's edge, where it is seen and can be clicked.")
+        let boxPastTheEdge = box.movingMiddle(to: CGPoint(x: 640, y: 400))
+        XCTAssertEqual(PDFTextBoxPointerDrag.moved(boxPastTheEdge, by: .zero, keepingMiddleIn: pageBox).origin, boxPastTheEdge.origin,
+                       "A click on a box that lies mostly off the page does not move it.")
+        XCTAssertEqual(PDFTextBoxPointerDrag.moved(boxPastTheEdge, by: CGVector(dx: 30, dy: 10), keepingMiddleIn: pageBox).middle, CGPoint(x: 640, y: 410))
         let wider = PDFTextBoxPointerDrag.resized(box, from: .trailing, by: CGVector(dx: 40, dy: 30))
         XCTAssertEqual(wider.width, 240, accuracy: 0.001, "Only the part along the text counts.")
         XCTAssertEqual(wider.origin, box.origin)

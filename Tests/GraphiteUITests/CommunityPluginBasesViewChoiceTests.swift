@@ -98,6 +98,12 @@ final class CommunityPluginBasesViewChoiceTests: XCTestCase {
                                       pluginCodeBlocks: plugins.hostWhilePluginsAreOn, pluginsTurnOnOffer: plugins.turnOnOfferWhilePluginsAreOff)
     }
 
+    /// The test's embeds keep the environment they are made with, while a note's get a new one as the index changes: one
+    /// made before the vault was indexed listed no rows, and its plugin drew an empty view for good (seen once, 2026-12-22).
+    private func waitForTheIndex(of workspace: WorkspaceModel) async throws {
+        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
+    }
+
     private func shownCopies(in host: CommunityPluginHost) -> String {
         host.shownCodeBlocks.values.compactMap { block in
             if case .drawn(let html) = block.appearance { return html }
@@ -242,6 +248,7 @@ final class CommunityPluginBasesViewChoiceTests: XCTestCase {
         let workspace = try await testBed.workspaceWithRunningPlugins([("timetable", Self.timetablePlugin)], files: Self.files)
         let plugins = workspace.communityPlugins
         try await waitUntil("the view type is known", timeoutSeconds: 10) { plugins.pluginBasesViews[Self.viewType] != nil }
+        try await waitForTheIndex(of: workspace)
         let embed = LivePreviewRenderedBlocks.rootView(for: Self.embedEntry("![[Plan.base#Autumn timetable]]"), environment: try livePreviewEnvironment(in: workspace),
                                                        accentHex: "#000000", colorScheme: .light, revealSource: {}, reportHeight: { _ in })
         _ = host(embed.view)
@@ -255,6 +262,7 @@ final class CommunityPluginBasesViewChoiceTests: XCTestCase {
         let workspace = try await testBed.workspaceWithRunningPlugins([("timetable", Self.timetablePlugin)], files: Self.files)
         let plugins = workspace.communityPlugins
         try await waitUntil("the view type is known", timeoutSeconds: 10) { plugins.pluginBasesViews[Self.viewType] != nil }
+        try await waitForTheIndex(of: workspace)
         let store = try XCTUnwrap(workspace.store), index = try XCTUnwrap(workspace.index)
         _ = host(BaseDocumentView(path: try VaultPath("Plan.base"), store: store, index: index, open: { _ in })
             .environment(\.communityPluginCodeBlocks, plugins.hostWhilePluginsAreOn)
@@ -268,6 +276,7 @@ final class CommunityPluginBasesViewChoiceTests: XCTestCase {
     func testAnEmbedShownWhilePluginsStartDrawsThePluginsViewOnceItRegisters() async throws {
         let workspace = try await testBed.workspaceWithPlugins([("timetable", Self.timetablePlugin)], files: Self.files)
         let plugins = workspace.communityPlugins
+        try await waitForTheIndex(of: workspace)
         let turningOn = Task { await plugins.setTurnedOnForVault(true) }
         await Task.yield()
         XCTAssertEqual(CommunityPluginBasesViewChoice.choose(viewType: Self.viewType, host: plugins.hostWhilePluginsAreOn, turnOnOffer: plugins.turnOnOfferWhilePluginsAreOff),

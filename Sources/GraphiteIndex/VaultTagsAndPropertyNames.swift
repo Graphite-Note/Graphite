@@ -51,8 +51,8 @@ extension VaultIndex {
         }
     }
 
-    /// Every property name in the vault, names differing only in capitals counted once, as
-    /// Obsidian counts them.
+    /// Every property name in the vault, names differing only in capitals, in any language, counted once, as
+    /// Obsidian counts them, and written as most notes write them.
     public nonisolated func propertyUsages(sampleCount: Int = 5) async throws -> [PropertyUsage] {
         try await readOnAReader { database in
             // The names' index holds a name's rows sorted by note, so SQLite counts them without reading the table.
@@ -62,20 +62,29 @@ extension VaultIndex {
             // A few rows of each name through the same index; ranking every property of the vault took as long as counting them.
             let samples = try database.cachedStatement(sql: "SELECT key, node FROM properties WHERE key = ? COLLATE NOCASE ORDER BY path LIMIT ?")
             let decoder = JSONDecoder()
-            var firstSpellings: [String] = []
+            // SQLite groups spellings that differ in ASCII capitals; `Étude` and `étude` are grouped here.
+            var foldedKeys: [String] = []
+            var spellingsByKey: [String: [(key: String, fileCount: Int)]] = [:]
             var samplesByKey: [String: [BaseFrontmatterNode]] = [:]
             for name in names {
-                let spelling: String = name[0]
-                let rows = try Row.fetchAll(samples, arguments: [spelling, max(sampleCount, 1)])
-                firstSpellings.append(rows.first.map { row in row[0] } ?? spelling)
+                let rows = try Row.fetchAll(samples, arguments: [name[0] as String, max(sampleCount, 1)])
+                let spelling: String = rows.first.map { row in row[0] } ?? name[0]
+                let foldedKey = spelling.lowercased()
+                if spellingsByKey[foldedKey] == nil { foldedKeys.append(foldedKey) }
+                spellingsByKey[foldedKey, default: []].append((spelling, name[1]))
                 for row in rows.prefix(sampleCount) {
-                    let key: String = row[0], encodedNode: String = row[1]
-                    guard let node = try? decoder.decode(BaseFrontmatterNode.self, from: Data(encodedNode.utf8)) else { continue }
-                    samplesByKey[key.lowercased(), default: []].append(node)
+                    let encodedNode: String = row[1]
+                    guard let node = try? decoder.decode(BaseFrontmatterNode.self, from: Data(encodedNode.utf8)) else { continue } // Unreadable: no sample.
+                    samplesByKey[foldedKey, default: []].append(node)
                 }
             }
-            return zip(names, firstSpellings).map { name, spelling in
-                PropertyUsage(key: spelling, fileCount: name[1], sampleValues: samplesByKey[spelling.lowercased()] ?? [])
+            return try foldedKeys.compactMap { foldedKey in
+                let spellings = spellingsByKey[foldedKey] ?? []
+                guard let mostUsed = spellings.max(by: { left, right in left.fileCount < right.fileCount }) else { return nil }
+                // One note may use several spellings, so their counts cannot be added.
+                let fileCount = spellings.count == 1 ? mostUsed.fileCount
+                    : try Self.paths(withPropertyKeysSpelled: spellings.map(\.key), in: database).count
+                return PropertyUsage(key: mostUsed.key, fileCount: fileCount, sampleValues: Array((samplesByKey[foldedKey] ?? []).prefix(sampleCount)))
             }
         }
     }

@@ -5,8 +5,8 @@
  * Description: Graphite's icon maker: a picture made into a folder icon with templates, framing and background removal.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 09/12/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -204,7 +204,9 @@ struct FolderIconMaker: View {
 private struct FolderIconMakerPreview: View {
     let icon: CGImage?
     @Binding var design: FolderIconDesign
-    @State private var framingAtGestureStart: FolderPictureFraming?
+    @State private var gestures = FolderPictureGestures()
+    /// Where the drag under way began, which tells it from one before whose release was lost (HUNT-911).
+    @State private var dragStartLocation: CGPoint?
     @Environment(\.displayScale) private var displayScale
 
     static let side: CGFloat = 300
@@ -239,21 +241,22 @@ private struct FolderIconMakerPreview: View {
     private var dragGesture: some Gesture {
         DragGesture(minimumDistance: 2)
             .onChanged { drag in
-                let start = framingAtGestureStart ?? design.framing
-                framingAtGestureStart = start
-                design.framing = start.moved(by: drag.translation, frameSize: frameSize)
+                if dragStartLocation != drag.startLocation {
+                    dragStartLocation = drag.startLocation
+                    gestures.endDrag()
+                }
+                gestures.drag(&design.framing, by: drag.translation, frameSize: frameSize)
             }
-            .onEnded { _ in framingAtGestureStart = nil }
+            .onEnded { _ in
+                dragStartLocation = nil
+                gestures.endDrag()
+            }
     }
 
     private var zoomGesture: some Gesture {
         MagnifyGesture()
-            .onChanged { magnification in
-                let start = framingAtGestureStart ?? design.framing
-                framingAtGestureStart = start
-                design.framing.zoom = start.zoom * magnification.magnification
-            }
-            .onEnded { _ in framingAtGestureStart = nil }
+            .onChanged { pinch in gestures.pinch(&design.framing, by: pinch.magnification) }
+            .onEnded { _ in gestures.endPinch() }
     }
 }
 

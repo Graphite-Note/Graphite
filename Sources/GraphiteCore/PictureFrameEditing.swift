@@ -47,7 +47,7 @@ public enum PictureFrameCorner: CaseIterable, Sendable {
 public enum PictureFrameEditing {
     /// The frame resized by dragging `corner` to `point`, both where they are with the frame
     /// turned by `radians`: the opposite corner stays put, the proportions are kept, and no side
-    /// gets narrower than `narrowestSide`. The result is the frame before it is turned.
+    /// gets narrower than `narrowestSide`, or than it was if it was narrower already. The result is the frame before it is turned.
     public static func resized(_ frame: CGRect, turnedBy radians: Double, draggingCorner corner: PictureFrameCorner,
                                to point: CGPoint, narrowestSide: CGFloat) -> CGRect {
         guard frame.width > 0, frame.height > 0 else { return frame }
@@ -56,7 +56,7 @@ public enum PictureFrameEditing {
         let along = PictureRotation.vector(CGPoint(x: point.x - anchor.x, y: point.y - anchor.y), turnedBy: -radians)
         let horizontalSign: CGFloat = corner.isOnMaximumX ? 1 : -1, verticalSign: CGFloat = corner.isOnMaximumY ? 1 : -1
         let scale = max(horizontalSign * along.x / frame.width, verticalSign * along.y / frame.height,
-                        narrowestSide / min(frame.width, frame.height))
+                        min(narrowestSide / min(frame.width, frame.height), 1))
         let width = frame.width * scale, height = frame.height * scale
         let middleOffset = PictureRotation.vector(CGPoint(x: horizontalSign * width / 2, y: verticalSign * height / 2), turnedBy: radians)
         return CGRect(x: anchor.x + middleOffset.x - width / 2, y: anchor.y + middleOffset.y - height / 2, width: width, height: height)

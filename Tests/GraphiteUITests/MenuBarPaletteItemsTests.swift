@@ -7,8 +7,8 @@
  *              window as the palette's does, and the Insert menu keeps its items, dimmed, while no note is edited.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -77,7 +77,7 @@ final class MenuBarPaletteItemsTests: XCTestCase {
         XCTAssertNotNil(actions.toggleFocusMode)
         workspace.searchQuery = "words"
         try XCTUnwrap(actions.showBookmarks)()
-        XCTAssertEqual(workspace.deviceDefaults.string(forKey: SidebarPanelSettingKey.panel), SidebarPanel.bookmarks.rawValue)
+        XCTAssertEqual(workspace.sidePanels.sidebarPanel, .bookmarks)
         XCTAssertEqual(workspace.searchQuery, "", "The panel shows in place of the search's results.")
         XCTAssertEqual(shownSidebar, 1)
 

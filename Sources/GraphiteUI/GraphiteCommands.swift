@@ -5,8 +5,8 @@
  * Description: The menu bar's commands and their shortcuts.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.28
- * Date: 21/12/2026
+ * Version: 0.29
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -118,13 +118,13 @@ public struct GraphiteCommands: Commands {
         CommandMenu("Tools") { toolsMenuItems }
         #endif
         CommandMenu("Go") {
-            goCommands
+            Group { goCommands }.disabled(workspace?.offersOtherPlaces(window: actions?.window) != true)
         }
     }
 
     /// New Window, Open Vault, then the items that act in the window's vault.
     @ViewBuilder private var openingItems: some View {
-        NewWindowMenuItem(vaultIdentifier: actions?.workspace.currentVaultIdentifier)
+        NewWindowMenuItem(vaultIdentifier: actions?.workspace.currentVaultIdentifier, sidePanels: actions?.workspace.sidePanels)
         // Also in front of a window with no vault yet, whose way to one it is.
         Menu("Open Vault") {
             if let actions {
@@ -151,8 +151,7 @@ public struct GraphiteCommands: Commands {
     }
 
     private func requestFindInNote(_ request: MarkdownSession.FindRequest) {
-        guard let workspace else { return }
-        workspace.markdownSession?.requestFind(request, editingMode: workspace.defaultEditingMode)
+        workspace?.findInNote(request, window: actions?.window)
     }
 
     /// One of the editor menus for the note being edited in the focused side. While there is none its items stay, dimmed,
@@ -173,8 +172,12 @@ public struct GraphiteCommands: Commands {
         #if os(macOS)
         // ⌘W closes a tab, so the window, which the system's Close item would have closed, keeps ⇧⌘W.
         // Also in front of the Settings window, which has no workspace.
-        Button("Close Window") { NSApp.keyWindow?.performClose(nil) }
-            .keyboardShortcut("w", modifiers: [.command, .shift])
+        // A window with a sheet on it stays, as in every Mac app.
+        Button("Close Window") {
+            if let keyWindow = NSApp.keyWindow, keyWindow.sheetParent == nil { keyWindow.performClose(nil) }
+        }
+        .keyboardShortcut("w", modifiers: [.command, .shift])
+        .disabled(hasSheetInFront)
         #else
         // The iPad's, while another window remains: swiping the window in front away in the app switcher quits the app.
         if let windowClosing = actions?.window.windowClosing {
@@ -198,16 +201,18 @@ public struct GraphiteCommands: Commands {
         #if os(macOS)
         if let pdfTextFinder {
             // A PDF in front finds with its toolbar's search field, on the same ⌘F.
-            PDFFindMenuItems(finder: pdfTextFinder, shortcut: shortcut)
+            PDFFindMenuItems(finder: pdfTextFinder, shortcut: shortcut, uncoverDocuments: actions?.window.uncoverDocuments)
+                .disabled(hasSheetInFront)
         } else {
+            let hasNoteToFindIn = workspace?.markdownSession != nil && !hasSheetInFront
             // The text view finds, but only a menu item makes Find part of the Edit menu.
             Button("Find in Note…") { requestFindInNote(.find) }
                 .keyboardShortcut(shortcut(.findInNote))
-                .disabled(workspace?.markdownSession == nil)
+                .disabled(!hasNoteToFindIn)
             Button("Find and Replace in Note…") { requestFindInNote(.findAndReplace) }
                 .keyboardShortcut(shortcut(.findAndReplaceInNote))
-                .disabled(workspace?.markdownSession == nil)
-            NoteFindMenuItems(find: workspace?.markdownSession == nil ? nil : { request in requestFindInNote(request) }, shortcut: shortcut)
+                .disabled(!hasNoteToFindIn)
+            NoteFindMenuItems(find: hasNoteToFindIn ? { request in requestFindInNote(request) } : nil, shortcut: shortcut)
         }
         #endif
         Button("Search in All Files") { workspace?.searchFocusRequest += 1 }
@@ -239,8 +244,9 @@ public struct GraphiteCommands: Commands {
                 .keyboardShortcut(shortcut(.newCanvas))
         }
         FileMenuNewFolderButton(actions: workspace?.fileMenuActions, shortcut: shortcut(.newFolder))
-        Button("New Tab") { workspace?.openNewTab() }
+        Button("New Tab") { actOnTabs { workspace in workspace.openNewTab() } }
             .keyboardShortcut(shortcut(.newTab))
+            .disabled(hasSheetInFront)
     }
 
     /// The core plugins' views of the vault, and of the note in front.
@@ -265,7 +271,7 @@ public struct GraphiteCommands: Commands {
 
     private func showInspector(_ panel: NoteLinksInspector.InspectorPanel) {
         guard let workspace else { return }
-        actions?.window.showLinksInspector(panel, deviceDefaults: workspace.deviceDefaults)
+        actions?.window.showLinksInspector(panel, in: workspace.sidePanels)
     }
 
     @ViewBuilder private var viewCommands: some View {
@@ -324,29 +330,39 @@ public struct GraphiteCommands: Commands {
         #endif
     }
 
+    /// Whether a sheet covers the window in front, whose tabs and note the commands then leave as they are.
+    private var hasSheetInFront: Bool { actions?.window.cover?.hasSheet == true }
+
+    /// Runs a command of the window's tabs. The iPad's items are not dimmed under a sheet, and then do nothing.
+    func actOnTabs(_ action: (WorkspaceModel) -> Void) {
+        guard let workspace else { return }
+        actions?.window.actOnTabs { action(workspace) }
+    }
+
     /// How the window's tabs are laid out: split in two, stacked, or seen all at once.
     @ViewBuilder private var tabArrangementCommands: some View {
         Button(workspace?.layout.isSplit == true ? "Close This Side" : "Split Right") {
-            guard let workspace else { return }
-            if workspace.layout.isSplit { Task { await workspace.closeGroup(workspace.layout.focusedGroupID) } } else { workspace.splitRight() }
+            actOnTabs { workspace in
+                if workspace.layout.isSplit { Task { await workspace.closeGroup(workspace.layout.focusedGroupID) } } else { workspace.splitRight() }
+            }
         }
         .keyboardShortcut(shortcut(workspace?.layout.isSplit == true ? .closeThisSide : .splitRight))
-        .disabled(workspace == nil)
+        .disabled(workspace == nil || hasSheetInFront)
         // Split Down where there is no split, as Obsidian has both; on a split, the one that
         // turns it the other way.
         let turnsToSideBySide = workspace?.layout.isSplit == true && workspace?.layout.splitDirection == .aboveAndBelow
         Button(turnsToSideBySide ? "Split Right" : "Split Down") {
-            if turnsToSideBySide { workspace?.splitRight() } else { workspace?.splitDown() }
+            actOnTabs { workspace in if turnsToSideBySide { workspace.splitRight() } else { workspace.splitDown() } }
         }
         .keyboardShortcut(shortcut(turnsToSideBySide ? .splitRight : .splitDown))
-        .disabled(workspace == nil)
-        Button(workspace?.layout.focusedGroup.isStacked == true ? "Unstack Tabs" : "Stack Tabs") { workspace?.toggleStackedTabs() }
+        .disabled(workspace == nil || hasSheetInFront)
+        Button(workspace?.layout.focusedGroup.isStacked == true ? "Unstack Tabs" : "Stack Tabs") { actOnTabs { workspace in workspace.toggleStackedTabs() } }
             .keyboardShortcut(shortcut(.toggleStackedTabs))
-            .disabled(workspace == nil)
-        Button("Show All Tabs") { actions?.window.showTabOverview() }
+            .disabled(workspace == nil || hasSheetInFront)
+        Button("Show All Tabs") { actOnTabs { _ in actions?.window.showTabOverview() } }
             .keyboardShortcut(shortcut(.showTabOverview))
-            .disabled(workspace == nil)
-        TabArrangementMenuItems(actions: workspace?.tabMenuActions() ?? TabMenuActions(), shortcut: shortcut)
+            .disabled(workspace == nil || hasSheetInFront)
+        TabArrangementMenuItems(actions: workspace?.tabMenuActions(window: actions?.window) ?? TabMenuActions(), shortcut: shortcut)
     }
 
     /// The command palette's commands that have a shortcut and no menu item of their own, and
@@ -362,7 +378,8 @@ public struct GraphiteCommands: Commands {
                 if !commands.isEmpty {
                     Menu("Commands with Shortcuts") {
                         ForEach(commands) { command in
-                            Button(command.title, action: command.run).keyboardShortcut(command.shortcutCombination?.keyboardShortcut)
+                            Button(command.title) { actOnTabs { _ in command.run() } }.keyboardShortcut(command.shortcutCombination?.keyboardShortcut)
+                                .disabled(hasSheetInFront)
                         }
                     }
                 }

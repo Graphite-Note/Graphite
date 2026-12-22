@@ -57,7 +57,8 @@ public enum PDFAnnotationObjectLookup {
             guard let objectStream = decodedObjectStream(aroundTypeAt: typeRange.lowerBound, in: fileBytes,
                                                          maximumDecodedByteCount: remainingByteCount) else { continue }
             remainingByteCount -= objectStream.contents.count
-            if let offset = offset(ofObject: number, in: objectStream),
+            // A damaged file can name an offset too large to add to the first object's.
+            if let offset = offset(ofObject: number, in: objectStream), offset < objectStream.contents.count,
                let rectangle = annotationRectangle(at: objectStream.firstObjectOffset + offset, in: objectStream.contents) { return rectangle }
         }
         return nil

@@ -17,6 +17,15 @@ final class GoodnotesPagePlannerTests: XCTestCase {
         XCTAssertEqual(outcome, .leftOut(sourcePageNumber: 3, report: [.pageWithoutPaper]))
     }
 
+    /// The writer refuses a page without a size, which would lose the notebook's other pages with it.
+    func testAPageWhosePaperHasNoSizeIsLeftOutWithTheReason() {
+        for size in [CGSize.zero, CGSize(width: 1100, height: -1), CGSize(width: Double.nan, height: 1650)] {
+            let paper = GoodnotesPaper(identifier: "paper-1", attachment: nil, pdfPageNumber: 1, sizeInUnits: size, template: nil)
+            let outcome = GoodnotesPagePlanner.plan(Self.page(paper: paper, elements: []), pageNumber: 2)
+            XCTAssertEqual(outcome, .leftOut(sourcePageNumber: 2, report: [.pageWithoutPaper]))
+        }
+    }
+
     func testAPageWithPaperAndAnAttachmentIsAPdfPageOfThePaperSizeInPoints() throws {
         let plan = try XCTUnwrap(Self.plannedPlan(GoodnotesPagePlanner.plan(Self.page(paper: Self.makePaper(), elements: []), pageNumber: 4)))
         XCTAssertEqual(plan.sourcePageNumber, 4)

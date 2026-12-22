@@ -131,6 +131,16 @@ final class UiBasesInteractionTests: XCTestCase {
         XCTAssertFalse(BasePropertyIdentifier.note("tags").holdsTags)
     }
 
+    /// "https://example.com/plan and the slides" opened the address "https://example.com/plan%20and%20the%20slides" (HUNT-940).
+    func testOnlyATextThatIsAnAddressOpensAPage() {
+        XCTAssertEqual(BaseValueView.webAddress(of: "https://example.com/plan?week=3")?.absoluteString, "https://example.com/plan?week=3")
+        XCTAssertEqual(BaseValueView.webAddress(of: "https://example.com/plan ")?.absoluteString, "https://example.com/plan")
+        XCTAssertNil(BaseValueView.webAddress(of: "https://example.com/plan and the slides"))
+        XCTAssertNil(BaseValueView.webAddress(of: "https://example.com/plan\nhttps://example.com/slides"))
+        XCTAssertNil(BaseValueView.webAddress(of: "file:///etc/hosts"))
+        XCTAssertNil(BaseValueView.webAddress(of: "See the plan"))
+    }
+
     // MARK: Map camera
 
     func testMarkersAcrossTheAntimeridianCenterOnIt() {

@@ -109,8 +109,13 @@ extension WorkspaceModel {
             defer { if hasAccess { source.stopAccessingSecurityScopedResource() } }
             do {
                 try await store.createDirectory(directory)
-                let stem = source.deletingPathExtension().lastPathComponent
-                let fileExtension = ImportedFileName.fileExtension(forSourceExtension: source.pathExtension)
+                let kind = try source.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+                let isFolder = kind.isDirectory == true
+                // A folder's name has no extension: "Week 1.2" came in a second time as "Week 1 1.2". A document that is a
+                // folder on the disk has one.
+                let keepsWholeName = isFolder && kind.isPackage != true
+                let stem = keepsWholeName ? source.lastPathComponent : source.deletingPathExtension().lastPathComponent
+                let fileExtension = keepsWholeName ? "" : ImportedFileName.fileExtension(forSourceExtension: source.pathExtension)
                 let path = try await store.uniquePath(directory: directory, stem: stem, extension: fileExtension)
                 let destination = try path.url(in: root)
                 // A folder that holds this vault would be copied into itself.
@@ -118,7 +123,7 @@ extension WorkspaceModel {
                 guard !destinationPath.hasPrefix(Self.comparablePath(of: source) + "/") else { throw GraphiteError.invalidPath(source.lastPathComponent) }
                 let writer = store.writer
                 try await Task.detached {
-                    if try source.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true {
+                    if isFolder {
                         try writer.copyFolder(from: source, to: destination)
                     } else {
                         _ = try writer.copy(from: source, to: destination, expecting: .absent)

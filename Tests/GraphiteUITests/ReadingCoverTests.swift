@@ -12,6 +12,7 @@
  */
 
 import XCTest
+import ImageIO
 import SwiftUI
 @testable import Textual
 import GraphiteCore
@@ -288,6 +289,30 @@ final class ReadingCoverTests: XCTestCase {
         XCTAssertEqual(firstReadsAfter, 1, "Two requests before a read starts make one read, of the newer source.")
     }
 
+    /// The first picture stayed until the next launch.
+    func testAnIconsPictureReplacedUnderTheSameNameIsReadAgain() async throws {
+        func writePicture(width: Int, height: Int, to location: URL) throws {
+            let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            let image = try XCTUnwrap(context?.makeImage())
+            let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(location as CFURL, "public.png" as CFString, 1, nil))
+            CGImageDestinationAddImage(destination, image, nil)
+            XCTAssertTrue(CGImageDestinationFinalize(destination))
+        }
+        let icon = vault.appendingPathComponent("Icon.png")
+        let pictures = NoteIconPictures()
+        try writePicture(width: 32, height: 32, to: icon)
+        let first = try await pictures.picture(at: .vaultFile(icon))
+        XCTAssertEqual(first.aspectRatio, 1)
+        try writePicture(width: 64, height: 32, to: icon)
+        // A file system may keep whole seconds only.
+        try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(60)], ofItemAtPath: icon.path)
+
+        let replaced = try await pictures.picture(at: .vaultFile(icon))
+
+        XCTAssertEqual(replaced.aspectRatio, 2)
+    }
+
     func testTheReadingViewLeavesTheCoversAndIconsRowsToThePagesHeader() async throws {
         var configuration = ReadingConfiguration()
         let note = "---\nbanner: \"[[Covers/Hills.png]]\"\nbanner_y: 0.3\nicon: 🧪\ncourse: EE330\n---\nText"
@@ -349,6 +374,23 @@ final class ReadingCoverTests: XCTestCase {
         XCTAssertEqual(attachment.sizeThatFits(ProposedViewSize(width: 5, height: nil), in: zoomed), CGSize(width: 30, height: 30),
                        "At 24 points the square grows as the text does, though the note is not built again.")
         XCTAssertEqual(attachment.baselineOffset(in: zoomed), attachment.baselineOffset(in: environment) * 1.5, accuracy: 0.001)
+    }
+
+    /// On the Mac a symbol was stretched to fill the square: a battery as high as it is wide, a minus sign three times as thick.
+    func testASymbolIconBeforeALinkKeepsItsProportions() throws {
+        let side = NoteIconPictures.pixelDimension
+        let battery = try NoteIconSymbolPicture.image(systemName: "battery.100", pixelDimension: side)
+        XCTAssertEqual(battery.width, battery.height, "The symbol stands in a square.")
+        var pixels = [UInt8](repeating: 0, count: side * side)
+        try pixels.withUnsafeMutableBytes { bytes in
+            let context = try XCTUnwrap(CGContext(data: bytes.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side,
+                                                  space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue))
+            context.draw(battery, in: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+        let inkedRows = (0..<side).filter { row in pixels[(row * side)..<((row + 1) * side)].contains { alpha in alpha > 40 } }
+        let inkedColumns = (0..<side).filter { column in (0..<side).contains { row in pixels[row * side + column] > 40 } }
+        XCTAssertGreaterThan(inkedColumns.count, inkedRows.count * 3 / 2, "\(inkedColumns.count) wide, \(inkedRows.count) high")
+        XCTAssertGreaterThan(inkedRows.count, 0)
     }
 
     func testLinesOfAnIconAndALinkStayOnOneLineAndOtherTextWraps() throws {

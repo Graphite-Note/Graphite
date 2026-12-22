@@ -55,6 +55,59 @@ final class WorkspaceDeepLinkVaultNamesTests: XCTestCase {
         XCTAssertEqual(workspace.currentVaultIdentifier, firstIdentifier)
     }
 
+    /// Left open over the next vault, File Recovery restored the first vault's text over the next vault's note of that path.
+    func testSheetsAboutANoteCloseWhenALinkOpensAnotherVault() async throws {
+        let firstVault = try makeVault(named: "Biology", in: "One", files: ["Note.md": "First."])
+        let secondVault = try makeVault(named: "Physics", in: "Two", files: ["Note.md": "Second."])
+        let workspace = device.makeWorkspace()
+        try await workspace.openFolderAsVault(secondVault)
+        let link = workspace.openingLink(to: try VaultPath("Note.md"))
+        try await workspace.openFolderAsVault(firstVault)
+        workspace.fileRecoveryRequest = FileRecoveryRequest(path: try VaultPath("Note.md"))
+        workspace.noteShareRequest = NoteShareRequest(note: try VaultPath("Note.md"))
+
+        await workspace.handle(try XCTUnwrap(URL(string: link)))
+
+        XCTAssertEqual(workspace.selection?.rawValue, "Note.md")
+        XCTAssertNil(workspace.fileRecoveryRequest)
+        XCTAssertNil(workspace.noteShareRequest)
+    }
+
+    /// A message being written in the system's share sheet went when a link opened another vault: Share closed under it.
+    func testShareStaysUnderTheSystemsShareSheetWhenAnotherVaultOpensAndClosesWithIt() async throws {
+        let firstVault = try makeVault(named: "Biology", in: "One", files: ["Note.md": "First."])
+        let secondVault = try makeVault(named: "Physics", in: "Two", files: ["Note.md": "Second."])
+        let workspace = device.makeWorkspace()
+        try await workspace.openFolderAsVault(firstVault)
+        workspace.shareNote(at: try VaultPath("Note.md"))
+        workspace.noteShareRequest = workspace.noteShareRequest?.whenSystemShareSheet(isShown: true)
+        let shownRequest = workspace.noteShareRequest?.id
+
+        try await workspace.openFolderAsVault(secondVault)
+
+        XCTAssertNotNil(shownRequest)
+        XCTAssertEqual(workspace.noteShareRequest?.id, shownRequest)
+        XCTAssertNil(workspace.noteShareRequest?.whenSystemShareSheet(isShown: false), "The choices would share the next vault's note.")
+    }
+
+    /// The sheet still takes a tap while it closes for the next vault.
+    func testAVersionOfTheVaultLeftIsNotRestoredIntoTheNext() async throws {
+        let firstVault = try makeVault(named: "Biology", in: "One", files: ["Note.md": "First."])
+        let secondVault = try makeVault(named: "Physics", in: "Two", files: ["Note.md": "Second."])
+        let workspace = device.makeWorkspace()
+        let path = try VaultPath("Note.md")
+        try await workspace.openFolderAsVault(firstVault)
+        let fileRecovery = try XCTUnwrap(workspace.fileRecovery)
+        try fileRecovery.takeSnapshot(of: "Earlier.", for: path, minimumInterval: 0)
+        let snapshot = try XCTUnwrap(try fileRecovery.snapshots(for: path).first)
+        try await workspace.openFolderAsVault(secondVault)
+
+        await workspace.restore(snapshot, of: path)
+
+        XCTAssertEqual(workspace.errorMessage, FileRecoveryRestoreError.versionOfAnotherVault(noteName: "Note.md").errorDescription)
+        XCTAssertEqual(try String(contentsOf: secondVault.appendingPathComponent("Note.md"), encoding: .utf8), "Second.")
+    }
+
     func testTheOpenVaultAnswersToItsNameBeforeAnotherVaultOfTheSameName() async throws {
         let firstVault = try makeVault(named: "Notes", in: "One", files: ["Note.md": "First."])
         let secondVault = try makeVault(named: "Notes", in: "Two", files: ["Note.md": "Second."])
@@ -72,6 +125,29 @@ final class WorkspaceDeepLinkVaultNamesTests: XCTestCase {
 
         XCTAssertEqual(workspace.openingLink(to: try VaultPath("Note.md")), "graphite://open?vault=Physics&file=Note",
                        "As Obsidian writes them, so the link works there too.")
+    }
+
+    /// HUNT-904: Copy Graphite URL of a note in `C#`, and the address of its section on a PDF, opened the note `C`.
+    func testALinkToANoteInAFolderWithANumberSignOpensThatNote() async throws {
+        let vault = try makeVault(named: "Study", in: "One", files: ["C.md": "The letter.", "Topic.md": "Another topic.", "Open.md": "Open."])
+        try FileManager.default.createDirectory(at: vault.appendingPathComponent("C#"), withIntermediateDirectories: true)
+        try Data("# Pointers\n\nText.\n".utf8).write(to: vault.appendingPathComponent("C#/Topic.md"))
+        let workspace = device.makeWorkspace()
+        try await workspace.openFolderAsVault(vault)
+        let note = try VaultPath("C#/Topic.md")
+        let section = SectionLink(notePath: note, subpath: "Pointers")
+        let copiedURL = workspace.openingLink(to: note)
+        for address in [copiedURL, copiedURL + "%23Pointers", try XCTUnwrap(workspace.sectionLinkAddress(for: section))] {
+            await workspace.open(try VaultPath("Open.md"))
+            await workspace.handle(try XCTUnwrap(URL(string: address)))
+            XCTAssertEqual(workspace.selection, note, address)
+            XCTAssertNil(workspace.errorMessage)
+        }
+        let sectionNote = await workspace.notePath(of: section)
+        XCTAssertEqual(sectionNote, note, "The picture on the page is drawn from the same note.")
+
+        await workspace.handle(try XCTUnwrap(URL(string: "graphite://open?vault=Study&file=C%23Heading")))
+        XCTAssertEqual(workspace.selection?.rawValue, "C.md", "A heading's # still ends the path.")
     }
 
     /// HUNT-199: `path` was ignored for `new`, which made "Untitled" in the new-note folder.

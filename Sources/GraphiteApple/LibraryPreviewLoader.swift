@@ -55,7 +55,7 @@ public struct LibraryPreviewLoader: Sendable {
         if Task.isCancelled { return .kindIcon }
         switch DocumentKind(path: path) {
         case .pdf: return Self.firstPage(of: location, longerSidePixels: longerSidePixels).map(LibraryTilePreview.picture) ?? .kindIcon
-        case .image: return Self.picture(at: location, longerSidePixels: longerSidePixels).map(LibraryTilePreview.picture) ?? .kindIcon
+        case .image: return await Self.anyPicture(at: location, longerSidePixels: longerSidePixels).map(LibraryTilePreview.picture) ?? .kindIcon
         case .markdown: return await notePreview(of: path, at: location, longerSidePixels: longerSidePixels)
         case .base, .canvas, .media, .other: return .kindIcon
         }
@@ -68,7 +68,7 @@ public struct LibraryPreviewLoader: Sendable {
         var picture: CGImage?
         if let target = summary.firstPictureTarget, !Task.isCancelled, let picturePath = await resolvePicture(target, path),
            let pictureLocation = try? picturePath.url(in: root), Self.isOnThisDevice(pictureLocation), !Task.isCancelled { // No picture: text only.
-            picture = Self.picture(at: pictureLocation, longerSidePixels: longerSidePixels / 2)
+            picture = await Self.anyPicture(at: pictureLocation, longerSidePixels: longerSidePixels / 2)
         }
         return .note(summary, picture: picture)
     }
@@ -126,6 +126,12 @@ public struct LibraryPreviewLoader: Sendable {
         context.interpolationQuality = .high
         context.draw(image, in: CGRect(origin: .zero, size: pixelSize))
         return context.makeImage() ?? image
+    }
+
+    /// An image, or an SVG, which ImageIO cannot read: a drawing Graphite saved as one, or another app's.
+    private static func anyPicture(at location: URL, longerSidePixels: Int) async -> CGImage? {
+        guard location.pathExtension.lowercased() == "svg" else { return picture(at: location, longerSidePixels: longerSidePixels) }
+        return try? await ImageFileService().displayImage(at: location, maximumPixelDimension: longerSidePixels) // Unreadable: the tile shows the kind.
     }
 
     /// An image scaled down while it is decoded, never decoded at full size.

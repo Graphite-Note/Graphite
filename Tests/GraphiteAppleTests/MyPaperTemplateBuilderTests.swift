@@ -158,6 +158,20 @@ final class MyPaperTemplateBuilderTests: XCTestCase {
         XCTAssertGreaterThan(bottom.blue, 200)
     }
 
+    /// A picture stored on its side and mirrored was placed half off its page.
+    func testAPictureStoredMirroredOnItsSideFillsItsPageUpright() throws {
+        // Orientation 5 shows the stored left at the top, orientation 7 at the bottom.
+        for (orientation, isRedAtTheTop) in [(5, true), (7, false)] {
+            let template = try MyPaperTemplateBuilder.templateData(fromPicture: try picture(type: .jpeg, orientation: orientation))
+            let top = try color(of: template, atX: 0.5, y: 0.2), bottom = try color(of: template, atX: 0.5, y: 0.8)
+            let redPart = isRedAtTheTop ? top : bottom, bluePart = isRedAtTheTop ? bottom : top
+            XCTAssertGreaterThan(redPart.red, 200, "Orientation \(orientation)")
+            XCTAssertLessThan(redPart.blue, 60, "Orientation \(orientation)")
+            XCTAssertGreaterThan(bluePart.blue, 200, "Orientation \(orientation)")
+            XCTAssertLessThan(bluePart.red, 60, "Orientation \(orientation)")
+        }
+    }
+
     func testSomethingThatIsNotAPictureIsRefused() {
         XCTAssertThrowsError(try MyPaperTemplateBuilder.templateData(fromPicture: Data("text".utf8))) { error in
             XCTAssertEqual(error as? MyPaperTemplateError, .notAPicture)

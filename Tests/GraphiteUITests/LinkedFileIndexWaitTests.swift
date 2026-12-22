@@ -22,8 +22,8 @@ final class LinkedFileIndexWaitTests: XCTestCase {
     private let clock = ManualClock()
 
     /// A workspace whose vault has a note its index has not read.
-    private func makeUnreadWorkspace() throws -> (WorkspaceModel, VaultIndex, URL) {
-        let vault = try TemporaryVault.make(prefix: "LinkedFileWait", files: ["Target.md": "The linked note."], for: self).root.resolvingSymlinksInPath()
+    private func makeUnreadWorkspace(files: [String: String] = ["Target.md": "The linked note."]) throws -> (WorkspaceModel, VaultIndex, URL) {
+        let vault = try TemporaryVault.make(prefix: "LinkedFileWait", files: files, for: self).root.resolvingSymlinksInPath()
         let indexFolder = try TemporaryVault.make(prefix: "LinkedFileWaitIndex", for: self).root
         let index = try VaultIndex(databaseURL: indexFolder.appendingPathComponent("index.sqlite"))
         let workspace = try IsolatedWorkspaceDevice.make(for: self).makeWorkspace(clock: clock)
@@ -44,6 +44,22 @@ final class LinkedFileIndexWaitTests: XCTestCase {
         let opened = await opening.value
         XCTAssertEqual(opened, try VaultPath("Target.md"))
         XCTAssertEqual(clock.now, .zero, "No time had to pass.")
+    }
+
+    /// The link that starts the app made a second note at the vault's top.
+    func testALinksTextWaitsForTheScanToFindTheNoteItIsAddedTo() async throws {
+        let (workspace, index, vault) = try makeUnreadWorkspace(files: ["Journal/Log.md": "First"])
+        let link = try XCTUnwrap(URL(string: "obsidian://new?name=Log&content=Second&append=true&silent=true"))
+        let adding = Task { await workspace.handle(link) }
+        try await waitUntil("the link waits for the scan") { self.clock.pendingSleepDurations.contains(.seconds(10)) }
+
+        _ = try await index.reconcile(root: vault)
+        workspace.hasCompletedIndexScan = true
+
+        await adding.value
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertTrue(try String(contentsOf: vault.appendingPathComponent("Journal/Log.md"), encoding: .utf8).contains("Second"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Log.md").path), "No second note.")
     }
 
     func testAMissingNoteIsReportedOnceTheScanEnds() async throws {

@@ -7,7 +7,7 @@ extension View {
         sheet(isPresented: isPresented) {
             GuideView(showsDoneButton: true, didOpenVault: didOpenVault)
                 #if os(macOS)
-                .frame(minWidth: 860, idealWidth: 1000, minHeight: 600, idealHeight: 720)
+                .frame(minWidth: 860, idealWidth: 1000, minHeight: MacSheetHeight.fitting(600), idealHeight: 720)
                 #else
                 .presentationSizing(.page)
                 #endif

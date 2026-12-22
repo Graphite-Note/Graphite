@@ -1,4 +1,5 @@
 import XCTest
+import WebKit
 import GraphiteCore
 @testable import GraphiteUI
 #if canImport(GraphiteTestSupport)
@@ -39,6 +40,75 @@ final class CommunityPluginHostsTests: XCTestCase {
         try await waitUntil { secondWindow.communityPlugins.vaultIdentifier == nil }
     }
 
+    /// Two windows side by side on an iPad are both active: plugins acted on the one that came to the front last, not on the
+    /// one typed in (HUNT-921).
+    func testPluginsActOnTheWindowInUse() async throws {
+        let vault = try TemporaryVault.make(prefix: "PluginVault", for: self).root.resolvingSymlinksInPath()
+        let firstWindow = try await window(on: vault)
+        let secondWindow = try await window(on: vault)
+        let host = firstWindow.communityPlugins
+        firstWindow.windowCameToFront()
+
+        XCTAssertIdentical(secondWindow.pluginsActingHere(), host)
+        XCTAssertIdentical(host.workspace, secondWindow)
+        firstWindow.pluginsActingHere()
+        XCTAssertIdentical(host.workspace, firstWindow)
+
+        firstWindow.windowDidClose()
+        try await waitUntil("the window used before is next") { host.workspace === secondWindow }
+        secondWindow.windowDidClose()
+        try await waitUntil { host.vaultIdentifier == nil }
+    }
+
+    #if canImport(AppKit)
+    /// A tap in something a plugin drew was answered in the window typed in before (HUNT-942).
+    func testPluginsActOnTheWindowOfTheViewTouched() async throws {
+        let vault = try TemporaryVault.make(prefix: "PluginVault", for: self).root.resolvingSymlinksInPath()
+        let firstWindow = try await window(on: vault)
+        let secondWindow = try await window(on: vault)
+        let host = firstWindow.communityPlugins
+        // Never shown.
+        let platformWindows = (0..<2).map { _ in
+            NSWindow(contentRect: CGRect(x: 0, y: 0, width: 100, height: 100), styleMask: [.borderless], backing: .buffered, defer: true)
+        }
+        for (platformWindow, window) in zip(platformWindows, [firstWindow, secondWindow]) {
+            platformWindow.isReleasedWhenClosed = false
+            let parkingView = CommunityPluginPlatformView(), pluginBlock = CommunityPluginPlatformView()
+            platformWindow.contentView?.addSubview(parkingView)
+            platformWindow.contentView?.addSubview(pluginBlock)
+            host.park(in: parkingView, of: ObjectIdentifier(window))
+        }
+        firstWindow.windowCameToFront()
+
+        host.actOnWindow(holding: platformWindows[1].contentView?.subviews.last)
+        XCTAssertIdentical(host.workspace, secondWindow)
+        host.actOnWindow(holding: CommunityPluginPlatformView())
+        XCTAssertIdentical(host.workspace, secondWindow, "A view in no window changes nothing.")
+        host.actOnWindow(holding: platformWindows[0].contentView?.subviews.last)
+        XCTAssertIdentical(host.workspace, firstWindow)
+
+        firstWindow.windowDidClose()
+        secondWindow.windowDidClose()
+        try await waitUntil { host.vaultIdentifier == nil }
+    }
+    #endif
+
+    /// A plugin's options drawn once their page in Settings was left came up over the note as a panel (HUNT-943).
+    func testOptionsDrawnAfterTheirSettingsPageWasLeftAreNotShown() async throws {
+        let vault = try TemporaryVault.make(prefix: "PluginVault", for: self).root.resolvingSymlinksInPath()
+        let window = try await window(on: vault)
+        let host = window.communityPlugins
+
+        _ = await host.answer(["operation": "surface.present", "title": "Options", "isDialog": false])
+        XCTAssertFalse(host.isPanelPresented)
+        _ = await host.answer(["operation": "surface.present", "title": "Dialog", "isDialog": true])
+        XCTAssertTrue(host.isPanelPresented)
+        XCTAssertEqual(host.panelTitle, "Dialog")
+
+        window.windowDidClose()
+        try await waitUntil { host.vaultIdentifier == nil }
+    }
+
     /// A plugin's dialog or menu came up in every window on the vault, though one web view draws it (HUNT-607).
     func testAPluginsDialogShowsInTheWindowInFrontOnly() async throws {
         let vault = try TemporaryVault.make(prefix: "PluginVault", for: self).root.resolvingSymlinksInPath()
@@ -58,6 +128,43 @@ final class CommunityPluginHostsTests: XCTestCase {
         firstWindow.windowDidClose()
         try await waitUntil("the dialog goes to the window left") { host.showsInterface(in: ObjectIdentifier(secondWindow)) }
         secondWindow.windowDidClose()
+        try await waitUntil { host.vaultIdentifier == nil }
+    }
+
+    /// The plugins' page stayed in a closed window, or in none, where WebKit slows its timers (HUNT-759).
+    func testThePageLeavesTheParkingPlaceOfAWindowThatWent() {
+        let places = CommunityPluginParkingPlaces()
+        let windows = [NSObject(), NSObject()], views = [CommunityPluginPlatformView(), CommunityPluginPlatformView()]
+        for (window, view) in zip(windows, views) { places.add(view, of: ObjectIdentifier(window)) }
+        let webView = WKWebView()
+        CommunityPluginWebViewPlacement.parkIfDetached(webView, in: places.place(preferring: ObjectIdentifier(windows[0])))
+        XCTAssertIdentical(webView.superview, views[0])
+
+        places.remove(ObjectIdentifier(windows[1]), holding: webView)
+        XCTAssertIdentical(webView.superview, views[0], "Another window leaving changes nothing.")
+        places.add(views[1], of: ObjectIdentifier(windows[1]))
+        places.remove(ObjectIdentifier(windows[0]), holding: webView)
+        XCTAssertNil(webView.superview)
+        XCTAssertIdentical(places.place(preferring: ObjectIdentifier(windows[0])), views[1])
+    }
+
+    /// A closing window that drew once more took the page back (HUNT-759).
+    func testAWindowThatLeftTheVaultGetsNoParkingPlace() async throws {
+        let vault = try TemporaryVault.make(prefix: "PluginVault", for: self).root.resolvingSymlinksInPath()
+        let firstWindow = try await window(on: vault)
+        let secondWindow = try await window(on: vault)
+        let host = firstWindow.communityPlugins
+        let views = [CommunityPluginPlatformView(), CommunityPluginPlatformView()]
+        host.park(in: views[0], of: ObjectIdentifier(firstWindow))
+        host.park(in: views[1], of: ObjectIdentifier(secondWindow))
+        XCTAssertIdentical(host.parkingPlaces.place(preferring: ObjectIdentifier(secondWindow)), views[1])
+
+        secondWindow.windowDidClose()
+        try await waitUntil("the plugins act on the window left") { host.workspace === firstWindow }
+        host.park(in: views[1], of: ObjectIdentifier(secondWindow))
+
+        XCTAssertIdentical(host.parkingPlaces.place(preferring: ObjectIdentifier(secondWindow)), views[0])
+        firstWindow.windowDidClose()
         try await waitUntil { host.vaultIdentifier == nil }
     }
 

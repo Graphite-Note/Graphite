@@ -81,6 +81,8 @@ struct EditorContextMenuEntry {
     var swatchHex: String?
     /// The colour of a highlight colour entry, drawn as a swatch before its name as `swatchHex` is.
     var highlightSwatch: HighlightColor?
+    /// The title where the entry is listed apart from its submenu, as a `/` lists it; nil where `title` says enough by itself.
+    var titleOutsideSubmenu: String?
 
     static func action(_ title: String, _ systemImage: String? = nil, isEnabled: Bool = true,
                        perform: @escaping @MainActor () -> Void) -> EditorContextMenuEntry {
@@ -125,7 +127,9 @@ enum EditorContextMenuContent {
     static let mermaidBlock = "```mermaid\n\n```"
     /// A base inside the note, as Obsidian's Insert new base writes it: a table of every note, whose YAML is the same as a `.base` file's.
     nonisolated static let baseBlock = "```base\nviews:\n  - type: table\n    name: Table\n```"
-    static let horizontalRule = "---"
+    nonisolated static let horizontalRule = "---"
+    /// A rule on a note's first line: `---` there opens the note's properties.
+    nonisolated static let horizontalRuleStartingANote = "***"
     /// An embed on a line of its own, its target to type between the brackets, where the
     /// link suggestions list the vault's files.
     nonisolated static let embedBlock = "![[]]"
@@ -177,7 +181,7 @@ enum EditorContextMenuContent {
                 }
             },
         ]
-        if WebVideo(address: address.location) != nil {
+        if WebLinkEditing.offersPreview(of: address, in: noteState.text) {
             entries.append(.action("Show Preview", "play.rectangle") {
                 applyingAfterFetching(address, actions) { details, text in WebLinkEditing.preview(address, title: details?.title ?? "", in: text) }
             })

@@ -41,17 +41,58 @@ enum CanvasLabelFieldPlace {
     }
 }
 
+extension CanvasNameRequest {
+    /// The group or connection named on the board; nil for a web address, which an alert asks for.
+    var target: CanvasHitTarget? {
+        switch self {
+        case .groupLabel(let nodeIdentifier): .node(nodeIdentifier)
+        case .edgeLabel(let edgeIdentifier): .edge(edgeIdentifier)
+        case .webAddress: nil
+        }
+    }
+
+    /// Whether what is named is still on the board.
+    func isAnswerable(in file: CanvasFile) -> Bool {
+        switch self {
+        case .groupLabel(let nodeIdentifier): file.node(withIdentifier: nodeIdentifier) != nil
+        case .edgeLabel(let edgeIdentifier): file.edge(withIdentifier: edgeIdentifier) != nil
+        case .webAddress: true
+        }
+    }
+}
+
+extension CanvasSession {
+    /// Ends the naming of a group or connection on the board, keeping the name typed so far.
+    func endNaming() {
+        guard let request = nameRequest, request.target != nil else { return }
+        let typedName = self.typedName
+        nameRequest = nil
+        guard let typedName else { return }
+        switch request {
+        case .groupLabel(let nodeIdentifier): setGroupLabel(typedName, nodeIdentifier: nodeIdentifier)
+        case .edgeLabel(let edgeIdentifier): setEdgeLabel(typedName, edgeIdentifier: edgeIdentifier)
+        case .webAddress: break
+        }
+    }
+}
+
 /// The field over the board while a group's name or a connection's label is edited. Return or a click elsewhere keeps the
-/// text typed, an empty one taking the label away; Escape keeps the label as it was.
+/// text typed, an empty one taking the label away; Escape keeps the label as it was. Turning Write off or going to
+/// another tab keeps the text typed too, and so does closing its tab or window; a save by itself leaves the field alone.
 struct CanvasLabelField: View {
     let session: CanvasSession
 
     var body: some View {
         if let request = session.nameRequest, let center = CanvasLabelFieldPlace.center(for: request, on: session) {
-            InPlaceNameField(initialText: currentText(for: request), prompt: prompt(for: request), rename: { text in
-                session.nameRequest = nil
-                apply(text, to: request)
-            }, cancel: { session.nameRequest = nil })
+            let nameNow = currentText(for: request)
+            InPlaceNameField(initialText: nameNow, prompt: prompt(for: request), rename: { text in
+                guard session.nameRequest == request else { return }
+                session.typedName = text
+                session.endNaming()
+            }, cancel: { if session.nameRequest == request { session.nameRequest = nil } }, textChanged: { text in
+                if session.nameRequest == request { session.typedName = text == nameNow ? nil : text }
+            })
+            .onDisappear { if session.nameRequest == request { session.endNaming() } }
             .frame(width: CanvasLabelFieldPlace.width)
             .position(center)
             .id(request.id)
@@ -70,14 +111,6 @@ struct CanvasLabelField: View {
             return ""
         case .edgeLabel(let edgeIdentifier): return session.file.edge(withIdentifier: edgeIdentifier)?.label ?? ""
         case .webAddress: return ""
-        }
-    }
-
-    private func apply(_ text: String, to request: CanvasNameRequest) {
-        switch request {
-        case .groupLabel(let nodeIdentifier): session.setGroupLabel(text, nodeIdentifier: nodeIdentifier)
-        case .edgeLabel(let edgeIdentifier): session.setEdgeLabel(text, edgeIdentifier: edgeIdentifier)
-        case .webAddress: break
         }
     }
 }

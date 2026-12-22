@@ -108,13 +108,13 @@ extension WorkspaceModel {
     /// into its file only if it did not change since it was read. Returns whether the text changed.
     private func editFrontmatter(ofNoteAt path: VaultPath, purpose: String,
                                  makeEdit: (String, NSRange, [String: PropertyType]) throws -> MarkdownTextEdit?) async -> Bool {
-        if let session = openMarkdownSession(at: path) {
+        if let session = openNoteTakingChanges(at: path) {
             do {
                 guard let edit = try makeEdit(session.text, session.selection, session.declaredPropertyTypes) else { return false }
                 session.apply(edit)
                 // An editor applies the edit on its next update and autosaves it like typing; without one, the text
                 // has already changed.
-                if !session.isEditorAttached { try await session.save() }
+                try await saveChange(in: session)
                 return true
             } catch { errorMessage.report(error) }
             return false

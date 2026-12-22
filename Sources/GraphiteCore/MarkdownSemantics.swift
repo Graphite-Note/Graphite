@@ -67,9 +67,9 @@ public enum MarkdownSemantics {
             // Invalid properties do not make the note body unsearchable. The
             // original YAML remains untouched for correction in the source editor.
             if let values = BoundedYAML.load(yaml) as? [String: Any] {
-                aliases = stringList(values["aliases"] ?? values["alias"])
+                aliases = stringList(writtenKey(of: ["aliases", "alias"], among: Array(values.keys)).flatMap { key in values[key] })
                 // Obsidian also reads `tags: fiction, classic` (text) as separate tags.
-                tags = stringList(values["tags"] ?? values["tag"])
+                tags = stringList(writtenKey(of: ["tags", "tag"], among: Array(values.keys)).flatMap { key in values[key] })
                     .flatMap { tag in tag.split(whereSeparator: { character in character == "," || character.isWhitespace }).map(String.init) }
                     .map { tag in tag.hasPrefix("#") ? String(tag.dropFirst()) : tag }
                     .filter { tag in !tag.isEmpty }
@@ -77,14 +77,15 @@ public enum MarkdownSemantics {
         }
         // A note nested too deeply for swift-markdown keeps its wikilinks and tags; it only
         // loses Markdown-syntax links, headings and code exclusions (see MarkdownNesting).
-        let document = BoundedMarkdownParser.document(parsing: body)
+        let analyzed = MarkdownBlocksSetApart(of: body)
+        let document = BoundedMarkdownParser.document(parsing: analyzed.text)
         var links: [NoteLink] = []
         var headings: [String] = []
         var excluded: [NSRange] = []
-        let bodyString = body as NSString
+        let bodyString = analyzed.text as NSString
         // Ranges are converted after the walk: a link can end on a line whose columns
         // only a node the walk reaches later calibrates.
-        var locationConverter = MarkdownSourceLocationConverter(body)
+        var locationConverter = MarkdownSourceLocationConverter(analyzed.text)
         var pendingRanges: [(role: SourceRangeRole, range: SourceRange, containerIndex: Int?)] = []
         var currentContainerIndex: Int?
         var stack: [(node: any Markup, followsLineBreak: Bool)] = document.map { document in [(document, false)] } ?? []
@@ -140,7 +141,15 @@ public enum MarkdownSemantics {
                     unreliableContainerIndexes.insert(containerIndex)
                 }
             case .link(let target, let label, let isEmbed):
-                if MarkdownLinkSource.isWritten(sourceText, destination: target, plainText: label, isImage: isEmbed), markdownLinkRanges.insert(range).inserted {
+                var range = range
+                var isPlaced = MarkdownLinkSource.isWritten(sourceText, destination: target, plainText: label, isImage: isEmbed)
+                if !isPlaced, pending.containerIndex == nil,
+                   let movedRange = MarkdownLinkSource.range(pastEscapedPipesFrom: range.location, to: target, isImage: isEmbed, in: bodyString,
+                                                             except: markdownLinkRanges) {
+                    range = movedRange
+                    isPlaced = true
+                }
+                if isPlaced, markdownLinkRanges.insert(range).inserted {
                     links.append(NoteLink(target: target, label: label, isEmbed: isEmbed, isWiki: false, location: prefixCount + range.location, length: range.length))
                     excluded.append(range)
                 } else {
@@ -159,7 +168,7 @@ public enum MarkdownSemantics {
             return backslashCount % 2 == 1
         }
         let codeAndMarkdownLinks = SortedRangeSet(excluded)
-        for match in wikilinkPattern.matches(in: body, range: NSRange(location: 0, length: bodyString.length)) {
+        for match in wikilinkPattern.matches(in: analyzed.text, range: NSRange(location: 0, length: bodyString.length)) {
             var linkRange = match.range
             var isEmbed = match.range(at: 1).length > 0
             if escaped(linkRange.location) {
@@ -177,11 +186,27 @@ public enum MarkdownSemantics {
         // `[[#Heading]]` names a heading, not a tag.
         excluded += links.filter(\.isWiki).map { link in NSRange(location: link.location - prefixCount, length: link.length) }
         let codeAndLinks = SortedRangeSet(excluded)
-        for match in TagSyntax.pattern.matches(in: body, range: NSRange(location: 0, length: bodyString.length)) where !codeAndLinks.intersects(match.range) && !escaped(match.range.location) {
+        for match in TagSyntax.pattern.matches(in: analyzed.text, range: NSRange(location: 0, length: bodyString.length)) where !codeAndLinks.intersects(match.range) && !escaped(match.range.location) {
             tags.append(bodyString.substring(with: match.range(at: 1)))
         }
-        return NoteSemantics(links: links.sorted { leftLink, rightLink in leftLink.location < rightLink.location }, headings: headings, tags: Array(Set(tags)).sorted(), aliases: aliases, body: body, frontmatter: frontmatter)
+        let sortedLinks = links.sorted { leftLink, rightLink in leftLink.location < rightLink.location }
+        let noteLinks = sortedLinks.map { link in
+            NoteLink(target: link.target, label: link.label, isEmbed: link.isEmbed, isWiki: link.isWiki,
+                     location: prefixCount + analyzed.noteLocation(of: link.location - prefixCount), length: link.length)
+        }
+        return NoteSemantics(links: noteLinks, headings: headings, tags: Array(Set(tags)).sorted(), aliases: aliases, body: body, frontmatter: frontmatter)
     }
+
+    /// How a note's `keys` write the first of the properties `names` it holds, whatever the capitals: Obsidian reads `Tags`
+    /// and `Aliases` too. The usual spelling leads when a note holds several.
+    static func writtenKey(of names: [String], among keys: [String]) -> String? {
+        for name in names {
+            let spellings = keys.filter { key in key.lowercased() == name }
+            if let writtenKey = spellings.contains(name) ? name : spellings.min() { return writtenKey }
+        }
+        return nil
+    }
+
     /// Text items of a property; numbers and other scalars in a list count as text, so
     /// `tags: [fiction, 2024]` keeps both instead of dropping the list.
     private static func stringList(_ value: Any?) -> [String] {
@@ -224,6 +249,29 @@ private enum MarkdownLinkSource {
     private static let closingBracket = UInt16(UInt8(ascii: "]"))
     private static let openingParenthesis = UInt16(UInt8(ascii: "("))
     private static let closingParenthesis = UInt16(UInt8(ascii: ")"))
+
+    /// Past this many `\|` in one cell a link is not looked for, which bounds the work in a row of thousands.
+    private static let maximumEscapedPipesInCell = 64
+
+    /// Where a link in a table's cell is written when the parser places it too far left: it counts each `\|` before the link
+    /// as one character. A picture's size in a table, `![Plot\|300](Plot.png)`, and a Wikilink with another name need one.
+    /// - Parameter takenRanges: The links already found, for a cell with two links to the same place.
+    static func range(pastEscapedPipesFrom location: Int, to destination: String, isImage: Bool, in text: NSString, except takenRanges: Set<NSRange>) -> NSRange? {
+        guard location < text.length else { return nil }
+        let lineRange = text.lineRange(for: NSRange(location: location, length: 0))
+        let lineEnd = NSMaxRange(lineRange)
+        guard text.range(of: "\\|", options: .literal, range: lineRange).location != NSNotFound else { return nil }
+        let markLength = isImage ? 1 : 0
+        for start in location...min(location + maximumEscapedPipesInCell, lineEnd - 1) {
+            let openingBracket = start + markLength
+            guard openingBracket < lineEnd, text.character(at: openingBracket) == Self.openingBracket,
+                  !isImage || text.character(at: start) == MarkdownLinkSyntax.exclamationMark,
+                  let link = MarkdownLinkSyntax.inlineLink(in: text, openingBracket: openingBracket, limit: lineEnd) else { continue }
+            let range = NSRange(location: start, length: NSMaxRange(link.range) - start)
+            if !takenRanges.contains(range), isWritten(text.substring(with: range), destination: destination, plainText: "", isImage: isImage) { return range }
+        }
+        return nil
+    }
 
     /// Whether `sourceText` is written as a link (or image) to `destination`.
     static func isWritten(_ sourceText: String, destination: String, plainText: String, isImage: Bool) -> Bool {
@@ -300,7 +348,7 @@ private enum MarkdownLinkSource {
 
 /// The constant patterns of `MarkdownSemantics`; `StaticPatternTests` compiles every case.
 enum MarkdownSemanticsPattern: String, StaticPatternSet {
-    case frontmatterPattern = #"\A---\r?\n(?:([\s\S]*?)\r?\n)?(?:---|\.\.\.)[ \t]*(?:\r?\n|$)"#
+    case frontmatterPattern = #"\A---\r?\n(?:([\s\S]*?)\r?\n)??(?:---|\.\.\.)[ \t]*(?:\r?\n|$)"#
     case wikilinkPattern = #"(!?)\[\[([^\]\n]+)\]\]"#
     /// Group 1 is the alias of a wikilink that is not escaped.
     case wikilinkAliasPattern = #"(?<!\\)\[\[[^\]|\n]+\|([^\]\n]+)\]\]"#

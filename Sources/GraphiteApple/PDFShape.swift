@@ -231,6 +231,17 @@ public struct PDFShape: Sendable, Equatable {
         return moved
     }
 
+    /// The shape moved by `delta` with its middle kept on the page: past the edge it would be neither drawn nor there to
+    /// click, so a drag that ends on the next page would lose it. A shape whose middle is past the edge already, as another
+    /// app can leave it, does not jump back; it only goes no further.
+    public func moved(by delta: CGVector, keepingMiddleIn pageBox: CGRect) -> PDFShape {
+        let middle = CGPoint(x: boxRectangle.midX, y: boxRectangle.midY)
+        let room = pageBox.union(CGRect(origin: middle, size: .zero))
+        let newMiddle = CGPoint(x: min(max(middle.x + delta.dx, room.minX), room.maxX),
+                                y: min(max(middle.y + delta.dy, room.minY), room.maxY))
+        return moved(by: CGVector(dx: newMiddle.x - middle.x, dy: newMiddle.y - middle.y))
+    }
+
     /// The shape with one handle dragged to a point of the page; the opposite handle stays.
     public func moving(_ handle: PDFShapeHandle, to pagePoint: CGPoint) -> PDFShape {
         var reshaped = self

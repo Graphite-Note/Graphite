@@ -451,7 +451,7 @@ final class MarkdownMacTextView: NSTextView {
         }
         if let offerPasteToPlugins, let text = pasteboard.string(forType: .string) {
             let html = pasteboard.string(forType: .html)
-            let htmlData = convertsPastedHTML ? pasteboard.data(forType: .html) : nil
+            let htmlData = convertsPastedHTML(from: pasteboard) ? pasteboard.data(forType: .html) : nil
             let pastedRange = selectedRange()
             let textWhenPasted = string
             Task { @MainActor [weak self] in
@@ -465,7 +465,7 @@ final class MarkdownMacTextView: NSTextView {
                 // meanwhile takes the text at its selection now. A note made shorter raised
                 // an exception, and a longer one received the text at the wrong place.
                 let pastedRange = self.string == textWhenPasted ? pastedRange : self.selectedRange()
-                if self.shouldChangeText(in: pastedRange, replacementString: text) {
+                if self.insertingFinishedText({ self.shouldChangeText(in: pastedRange, replacementString: text) }) {
                     self.replaceCharacters(in: pastedRange, with: text)
                     self.didChangeText()
                     self.setSelectedRange(NSRange(location: pastedRange.location + (text as NSString).length, length: 0))

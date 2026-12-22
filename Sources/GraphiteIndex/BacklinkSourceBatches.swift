@@ -26,6 +26,57 @@ extension VaultIndex {
         }
     }
 
+    /// `Tags` and `Aliases` are read whatever their capitals now (HUNT-687): the notes that write them so are read again on
+    /// the next scan, and no others.
+    static func registerCapitalizedListPropertiesMigration(in migrator: inout DatabaseMigrator) {
+        migrator.registerMigration("capitalized-tags-and-aliases-15") { database in
+            try database.execute(sql: """
+                UPDATE files SET size = -1 WHERE path IN (
+                  SELECT path FROM properties WHERE key COLLATE NOCASE IN ('aliases', 'alias', 'tags', 'tag')
+                    AND key NOT IN ('aliases', 'alias', 'tags', 'tag'))
+                """)
+        }
+    }
+
+    /// An empty frontmatter ends at its second line now (HUNT-706), not at a divider further down: the notes that start with
+    /// one, whose text above the divider was not indexed as text, are read again on the next scan, and no others.
+    static func registerEmptyFrontmatterMigration(in migrator: inout DatabaseMigrator) {
+        migrator.registerMigration("empty-frontmatter-16") { database in
+            try database.execute(sql: """
+                UPDATE files SET size = -1 WHERE rowid IN (
+                  SELECT rowid FROM search WHERE substr(replace(substr(body, 1, 9), char(13), ''), 1, 7)
+                    IN ('---' || char(10) || '---', '---' || char(10) || '...'))
+                """)
+        }
+    }
+
+    /// A Markdown link in a property to a file with `#` or `%` in its name keeps that name now (HUNT-853), where the index had
+    /// the part before the `#`: the notes with such a link are read again on the next scan, and no others.
+    static func registerPropertyLinksToEscapedNamesMigration(in migrator: inout DatabaseMigrator) {
+        migrator.registerMigration("property-links-to-escaped-names-17") { database in
+            try database.execute(sql: """
+                UPDATE files SET size = -1 WHERE path IN (
+                  SELECT path FROM properties WHERE instr(node, '](') > 0 AND (instr(node, '%23') > 0 OR instr(node, '%25') > 0))
+                """)
+        }
+    }
+
+    /// The Markdown links of a paragraph with a table right under it are links now (HUNT-947), which an index made before does
+    /// not have: the notes with a Markdown link and such a table are read again on the next scan, and no others.
+    static func registerLinksAboveTablesMigration(in migrator: inout DatabaseMigrator) {
+        migrator.registerMigration("links-above-tables-20") { database in
+            let function = DatabaseFunction("graphite_has_table_under_text", argumentCount: 1, pure: true) { values in
+                String.fromDatabaseValue(values[0]).map(MarkdownBlocksSetApart.hasTableUnderText)
+            }
+            database.add(function: function)
+            defer { database.remove(function: function) }
+            try database.execute(sql: """
+                UPDATE files SET size = -1 WHERE rowid IN (
+                  SELECT rowid FROM search WHERE instr(body, '](') > 0 AND instr(body, '|') > 0 AND graphite_has_table_under_text(body))
+                """)
+        }
+    }
+
     /// The notes with a link that reaches any of `destinations`, read in one pass for a folder's move: each written
     /// target is resolved once per folder and link kind, however many of the destinations it might name. Asked file by
     /// file, a folder of 3,210 notes in a vault of 32,000 took about three minutes before anything moved (2026-12-14).
@@ -58,7 +109,8 @@ extension VaultIndex {
                 if let cached = resolvedTargets[cacheKey] {
                     resolvedKey = cached
                 } else {
-                    resolvedKey = try resolvedPaths(target, from: source, isWiki: isWiki, in: database).first.map { path in foldedKey(path.rawValue) }
+                    resolvedKey = try resolvedPaths(resolvableTarget(ofStored: target, isWiki: isWiki), from: source, isWiki: isWiki, in: database).first
+                        .map { path in foldedKey(path.rawValue) }
                     resolvedTargets[cacheKey] = resolvedKey
                 }
                 if let resolvedKey, destinationKeys.contains(resolvedKey) { sources.insert(source) }
@@ -70,6 +122,14 @@ extension VaultIndex {
     /// How many destinations one query of `backlinkSources(toAnyOf:)` looks for.
     static let destinationsReadTogether = 200
 
+    /// In SQL, whether a row of `property_links` is resolved as a Wikilink. Each is, which also finds the written path of a
+    /// Markdown link (beside the note, from the vault root, or by name), but one with a `#`: a Wikilink's is stored without its
+    /// heading, so that is a Markdown link to a file with a `#` in its name.
+    static let isPropertyLinkWiki = "instr(target, '#') = 0"
+
+    /// Every link of the vault, in text and in properties, each written target of a note once.
+    static let everyLinkQuery = "SELECT source, target, isWiki FROM links UNION SELECT path, target, \(isPropertyLinkWiki) FROM property_links"
+
     /// The rows of links, and of property links when asked, whose target is among the candidates or is a relative path
     /// with one of the endings.
     static func linkRowsQuery(candidateTargets: [String], relativeEndings: [String], includesPropertyLinks: Bool) -> (String, StatementArguments) {
@@ -79,9 +139,7 @@ extension VaultIndex {
         var sql = "SELECT DISTINCT source, target, isWiki FROM links WHERE \(targetCondition)"
         var arguments = targetArguments
         if includesPropertyLinks {
-            // Property links are resolved as Wikilinks, which also find the written path of
-            // a Markdown link: beside the note, from the vault root, or by name.
-            sql += " UNION SELECT DISTINCT path, target, 1 FROM property_links WHERE \(targetCondition)"
+            sql += " UNION SELECT DISTINCT path, target, \(isPropertyLinkWiki) FROM property_links WHERE \(targetCondition)"
             arguments += targetArguments
         }
         return (sql, arguments)

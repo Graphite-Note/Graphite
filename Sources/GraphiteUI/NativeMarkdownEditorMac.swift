@@ -5,8 +5,8 @@
  * Description: The Mac's note editor: the NSViewRepresentable and its coordinator.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.12
- * Date: 21/12/2026
+ * Version: 0.13
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -161,17 +161,17 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         (textView as? MarkdownMacTextView)?.contextMenuEntries = contextMenu.map { menuActions in
             { EditorContextMenuContent.entries(actions: menuActions, editorActions: editorActions) }
         }
+        // Turning the Properties view on or off, or a plugin starting to draw code blocks,
+        // changes which blocks are rendered, as the configuration can.
         let previousBlockPolicy = coordinator.renderedBlockPolicy
+        coordinator.environment = environment
         let hasNewConfiguration = coordinator.configuration != configuration
         let hasNewBlockPolicy = coordinator.renderedBlockPolicy != previousBlockPolicy
         // Source and Live Preview draw the lines in another height around pictures, formulas and tables. The text shown
         // stays where it was (`NoteViewSwitchPlacement`).
         let shownBeforeRestyle = hasNewConfiguration || hasNewBlockPolicy ? coordinator.switchSnapshot(of: textView, .lines) : nil
         coordinator.configuration = configuration
-        coordinator.environment = environment
-        // Turning the Properties view on or off, or a plugin starting to draw code blocks,
-        // changes which blocks are rendered, as the configuration can.
-        if hasNewConfiguration || coordinator.renderedBlockPolicy != previousBlockPolicy {
+        if hasNewConfiguration || hasNewBlockPolicy {
             coordinator.restyleEverything(in: textView, forcesBlockScan: coordinator.renderedBlockPolicy != previousBlockPolicy)
             coordinator.keepSelectionOutOfConcealedProperties(in: textView)
             if let shownBeforeRestyle, coordinator.pendingJump == nil { coordinator.pendingJump = .keepingShownText(shownBeforeRestyle, .lines) }
@@ -359,6 +359,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         /// Takes the editor off screen without ending it; see the iPad editor's `suspend`.
         func suspend(_ scrollView: NSScrollView) {
             session.applyPendingInsertionsBeforeSaving = nil
+            session.showTextFromElsewhere = nil
             session.isEditorAttached = false
             stopObservingCharacterEdits()
             if let textView = scrollView.documentView as? NSTextView {
@@ -493,6 +494,10 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                 guard let self, let textView else { return }
                 _ = self.applyPendingInsertions(to: textView)
             }
+            session.showTextFromElsewhere = { [weak self, weak textView] in
+                guard let self, let textView, !textView.hasMarkedText(), self.session.text != self.lastSynchronizedText else { return }
+                self.replaceText(with: self.session.text, in: textView)
+            }
             styling.observeCharacterEdits(in: textView) { [weak self, weak textView] in
                 guard let self, let textView else { return }
                 self.settleTextChange(in: textView)
@@ -549,6 +554,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             blockHandles.hide()
             settleTextChange(in: textView)
             publish(textView)
+            if textView.window?.isKeyWindow == true { actions.textDidChange?() }
             updateCompletion(in: textView, followsTyping: true)
         }
 
@@ -608,16 +614,6 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             }
             guard let entry = concealedPropertiesEntry(in: textView) else { return newSelectedCharRange }
             return Self.selection(newSelectedCharRange, keptBelowConcealedPropertiesEndingAt: NSMaxRange(entry.range))
-        }
-
-        /// The spelling checker marks nothing in a block's concealed source, nor in hidden inline markup such as a
-        /// span's `style` or a colour's hex: its marks were drawn at the hidden text's size, a red speck in the text or
-        /// above the block's view.
-        func textView(_ textView: NSTextView, shouldSetSpellingState value: Int, range affectedCharRange: NSRange) -> Int {
-            guard value != 0 else { return value }
-            let inConcealedBlock = concealedEntries(in: textView).contains { entry in NSIntersectionRange(entry.range, affectedCharRange).length > 0 }
-            let inHiddenMarkup = textView.textStorage.map { storage in MarkdownTextStyler.touchesConcealedMarkup(affectedCharRange, in: storage) } ?? false
-            return inConcealedBlock || inHiddenMarkup ? 0 : value
         }
 
         /// An edit that starts in the concealed YAML and reaches its end, as a backspace at
@@ -1047,7 +1043,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         /// Plugins hear each change and cursor move from here (`editor-change`).
         func updateCompletion(in textView: NSTextView, followsTyping: Bool = false) {
             showMathFormulaHelp(in: textView)
-            completionTracking.recordAcceptedSuggestion(isListOpen: session.completion.context != nil)
+            completionTracking.recordAcceptedSuggestion(choiceCount: session.completion.choiceCount)
             defer { completionTracking.listDidUpdate(isOpen: session.completion.context != nil, at: textState.history.revision) }
             let selection = textView.selectedRange()
             guard textView.window?.firstResponder === textView, !textView.hasMarkedText(), selection.length == 0 else {
@@ -1093,22 +1089,25 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         /// Closes the suggestions as the note loses keyboard focus; one chosen just before
         /// still gets its edits.
         private func closeCompletion() {
-            completionTracking.recordAcceptedSuggestion(isListOpen: session.completion.context != nil)
+            completionTracking.recordAcceptedSuggestion(choiceCount: session.completion.choiceCount)
             completionTracking.forgetOpenSuggestions()
             session.completion.update(context: nil, caretRect: .zero)
         }
 
         /// An accepted suggestion's edits, moved past what was typed since its suggestions
         /// were found (`EditorCompletionTracking`), made through the text view so Undo takes
-        /// them back. Each is written against the original text; the last one's selection is kept.
+        /// them back. Each is written against the original text; the cursor goes after the last one, unless the person
+        /// has moved it on meanwhile.
         @discardableResult
         func performCompletionEdits(_ edits: [MarkdownTextEdit], in textView: NSTextView) -> Bool {
-            completionTracking.recordAcceptedSuggestion(isListOpen: session.completion.context != nil)
-            guard let movedEdits = completionTracking.editsMovedPastTyping(edits, history: textState.history) else {
+            completionTracking.recordAcceptedSuggestion(choiceCount: session.completion.choiceCount)
+            // An edit made under an input method's composition ends it, with the letters it was composed from left in the note.
+            guard let movedEdits = completionTracking.editsMovedPastTyping(edits, history: textState.history), !textView.hasMarkedText() else {
                 session.errorMessage = EditorCompletionTracking.noteChangedMessage
                 return false
             }
             guard let primary = movedEdits.last, let textStorage = textView.textStorage else { return false }
+            let cursorStaysWithItsText = EditorCompletionTracking.isCursor(textView.selectedRange(), outside: movedEdits)
             textView.breakUndoCoalescing()
             isMakingCommandEdit = true
             defer { isMakingCommandEdit = false }
@@ -1120,6 +1119,8 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                 textView.didChangeText()
                 if edit != primary, edit.range.location < primary.range.location { selectionShift += edit.replacement.utf16.count - edit.range.length }
             }
+            // AppKit has moved the cursor with its text already.
+            guard !cursorStaysWithItsText else { return true }
             let selection = NSRange(location: primary.selectionAfter.location + selectionShift, length: primary.selectionAfter.length)
             if NSMaxRange(selection) <= textStorage.length { textView.setSelectedRange(selection) }
             return true

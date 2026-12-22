@@ -77,6 +77,28 @@ final class SearchRankingAndOrderTests: XCTestCase {
         XCTAssertEqual(budgetPlan.map(\.heading), ["Budget plan"], "Every word must be in the heading, in any order.")
     }
 
+    /// HUNT-682: SQLite's LIKE knows the capitals of ASCII letters only, and no accents.
+    func testTheSwitcherFindsAHeadingWhateverItsCapitalsAndAccents() async throws {
+        try await index.update([try file("Fluides.md", "# Fluides\n\n## Équation de Bernoulli\n\n## Regime laminaire\n")], generation: "test")
+
+        for query in ["équation", "equation", "Équation bernoulli"] {
+            let found = try await index.quickSwitcherHeadings(for: query)
+            XCTAssertEqual(found.map(\.heading), ["Équation de Bernoulli"], query)
+        }
+        let withoutAccent = try await index.quickSwitcherHeadings(for: "régime")
+        XCTAssertEqual(withoutAccent.map(\.heading), ["Regime laminaire"])
+    }
+
+    /// HUNT-682: the first hundred headings read were ranked, whatever they were.
+    func testTheHeadingThatSaysJustTheQueryLeadsThoughManyHoldIt() async throws {
+        let longHeadings = (1...150).map { number in "## Measurement \(number) with its results\n" }.joined(separator: "\n")
+        try await index.update([try file("A.md", "# A\n\n" + longHeadings), try file("Z.md", "# Z\n\n## Results\n")], generation: "test")
+
+        let found = try await index.quickSwitcherHeadings(for: "results")
+
+        XCTAssertEqual(found.first?.id, "Z.md#Results")
+    }
+
     func testAHeadingRepeatedInOneNoteIsFoundOnce() async throws {
         try await index.update([try file("Log.md", "# Log\n\n## Notes\n\ntext\n\n## Notes\n\nmore\n")], generation: "test")
 

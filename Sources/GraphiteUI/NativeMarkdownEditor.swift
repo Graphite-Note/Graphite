@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.94
- * Date: 21/12/2026
+ * Version: 0.96
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -530,6 +530,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             keyboardReturn.forget()
             jumpHighlight?.remove()
             session.applyPendingInsertionsBeforeSaving = nil
+            session.showTextFromElsewhere = nil
             session.isEditorAttached = false
             stopObservingCharacterEdits()
             stopObservingMemoryWarnings()
@@ -656,6 +657,10 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             session.applyPendingInsertionsBeforeSaving = { [weak self, weak textView] in
                 guard let self, let textView else { return }
                 _ = self.applyPendingInsertions(to: textView)
+            }
+            session.showTextFromElsewhere = { [weak self, weak textView] in
+                guard let self, let textView, textView.markedTextRange == nil, self.session.text != self.lastSynchronizedText else { return }
+                self.replaceText(with: self.session.text, in: textView)
             }
             // UIKit reports `textViewDidChange` after its own edits and Graphite settles its
             // own; this catches a path that does neither, once UIKit's edit is done.
@@ -1110,12 +1115,19 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         /// query replaced in the middle of new text, would corrupt the note.
         @discardableResult
         func performCompletionEdits(_ edits: [MarkdownTextEdit], in textView: UITextView) -> Bool {
-            completionTracking.recordAcceptedSuggestion(isListOpen: session.completion.context != nil)
-            guard let movedEdits = completionTracking.editsMovedPastTyping(edits, history: textState.history) else {
+            completionTracking.recordAcceptedSuggestion(choiceCount: session.completion.choiceCount)
+            // An edit made under an input method's composition ends it, with the letters it was composed from left in the note.
+            guard let movedEdits = completionTracking.editsMovedPastTyping(edits, history: textState.history), textView.markedTextRange == nil else {
                 session.errorMessage = EditorCompletionTracking.noteChangedMessage
                 return false
             }
-            perform(movedEdits, in: textView)
+            guard EditorCompletionTracking.isCursor(textView.selectedRange, outside: movedEdits) else {
+                perform(movedEdits, in: textView)
+                return true
+            }
+            for edit in movedEdits.sorted(by: { leftEdit, rightEdit in leftEdit.range.location > rightEdit.range.location }) {
+                perform(edit.keepingSelection(textView.selectedRange), in: textView)
+            }
             return true
         }
 
@@ -1128,7 +1140,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         /// Shows or hides suggestions for what is typed at the cursor.
         func updateCompletion(in textView: UITextView, followsTyping: Bool = false) {
             showMathFormulaHelp(in: textView)
-            completionTracking.recordAcceptedSuggestion(isListOpen: session.completion.context != nil)
+            completionTracking.recordAcceptedSuggestion(choiceCount: session.completion.choiceCount)
             defer { completionTracking.listDidUpdate(isOpen: session.completion.context != nil, at: textRevision) }
             guard textView.isFirstResponder, textView.markedTextRange == nil, textView.selectedRange.length == 0 else {
                 session.completion.update(context: nil, caretRect: .zero)
@@ -1290,10 +1302,13 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             blockHandles.hide()
             // The insertion settles its own change once it is complete.
             guard !isApplyingInsertion else { return }
+            // Text taken from the session was typed in another window, or changed on disk: this window is not the one in use.
+            let isChangedHere = session.text == lastSynchronizedText
             settleTextChange(in: textView)
             publish(textView)
             // Typing can carry the cursor into code, as a fence's closing line does.
             updateKeyboardForCode(in: textView)
+            if isChangedHere, textView.isFirstResponder { actions.textDidChange?() }
             updateCompletion(in: textView, followsTyping: true)
             (textView as? MarkdownTextView)?.builtPhoneKeyboardBar?.noteDidChange()
         }
@@ -1323,7 +1338,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             formatCodeBlockLeftBehind(in: textView, editingEnded: true)
             hideMathFormulaHelp(in: textView)
             // A suggestion chosen as the keyboard closes still gets its edits.
-            completionTracking.recordAcceptedSuggestion(isListOpen: session.completion.context != nil)
+            completionTracking.recordAcceptedSuggestion(choiceCount: session.completion.choiceCount)
             completionTracking.forgetOpenSuggestions()
             session.completion.update(context: nil, caretRect: .zero)
             updateRevealedMarkup(in: textView)

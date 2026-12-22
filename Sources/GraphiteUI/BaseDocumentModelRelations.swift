@@ -91,7 +91,7 @@ extension BaseDocumentModel {
         for item in writtenItems where !item.trimmingCharacters(in: .whitespaces).isEmpty {
             var reached: VaultPath?
             if let link = BaseLink.parse(item.trimmingCharacters(in: .whitespaces), source: path), !link.isExternal {
-                reached = try? await relationLookup.resolve(link.target, from: path, isWiki: true).first // Unread: shown as written, unresolved.
+                reached = try? await relationLookup.resolve(link.target, from: path, isWiki: link.isWiki).first // Unread: shown as written, unresolved.
             }
             choices.append(BaseRelationChoice(writtenItem: item, path: reached))
         }
@@ -131,7 +131,7 @@ extension BaseDocumentModel {
         var notes: [VaultPath] = []
         for value in values {
             guard let link = BaseLink.parse(value.trimmingCharacters(in: .whitespaces)), !link.isExternal,
-                  let notePath = try? await relationLookup.resolve(link.target, from: path, isWiki: true).first, // Unresolved: left out.
+                  let notePath = try? await relationLookup.resolve(link.target, from: path, isWiki: link.isWiki).first, // Unresolved: left out.
                   !notes.contains(notePath) else { continue }
             notes.append(notePath)
         }

@@ -98,13 +98,16 @@ final class InsertBaseTests: XCTestCase {
     func testABlockBecomesTheEmbedOfItsFileKeepingTheLineEnding() throws {
         let yaml = "views:\n  - type: table\n    name: Table"
         let text = "Before\n\n```base\n\(yaml)\n```\nAfter\n"
-        let edit = try XCTUnwrap(WorkspaceModel.replacingBaseBlock(yaml: yaml, inNoteText: text, withEmbedOf: "Plan Base.base"))
+        let edit = try XCTUnwrap(WorkspaceModel.replacingBaseBlock(yaml: yaml, inNoteText: text, withEmbedOf: "Plan Base.base", usesWikilinks: true))
         let after = (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
         XCTAssertEqual(after, "Before\n\n![[Plan Base.base]]\nAfter\n")
         XCTAssertEqual(edit.selectionAfter, NSRange(location: 8 + "![[Plan Base.base]]".utf16.count, length: 0))
+        // HUNT-877: a note `C# notes` gave its base an embed of a note `C`.
+        let named = WorkspaceModel.replacingBaseBlock(yaml: yaml, inNoteText: text, withEmbedOf: "C# notes Base.base", usesWikilinks: true)
+        XCTAssertEqual(named?.replacement, "![C# notes Base](C%23%20notes%20Base.base)\n")
     }
 
     func testNothingChangesWhenTheNoteNoLongerHoldsTheBlock() {
-        XCTAssertNil(WorkspaceModel.replacingBaseBlock(yaml: "views: []", inNoteText: "Just text\n", withEmbedOf: "X.base"))
+        XCTAssertNil(WorkspaceModel.replacingBaseBlock(yaml: "views: []", inNoteText: "Just text\n", withEmbedOf: "X.base", usesWikilinks: true))
     }
 }

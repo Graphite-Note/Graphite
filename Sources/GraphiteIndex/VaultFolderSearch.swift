@@ -57,6 +57,7 @@ enum SearchSQLFunctions {
     static func add(to database: Database) {
         database.add(function: RegularExpressionFunction.function)
         database.add(function: FolderNameFunction.function)
+        database.add(function: FoldedTextFunction.function)
     }
 }
 

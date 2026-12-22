@@ -663,13 +663,14 @@ final class SelectionFrameView: UIView, UIGestureRecognizerDelegate {
         return CGRect(x: minimumX, y: minimumY, width: maximumX - minimumX, height: maximumY - minimumY)
     }
 
-    /// The frame scaled in proportion about the corner opposite the dragged one.
+    /// The frame scaled in proportion about the corner opposite the dragged one. A frame that is already smaller than the
+    /// minimum, as around a straight line, can grow but not shrink: held to the minimum, it jumped larger at the first touch.
     static func resized(_ frame: CGRect, byDragging translation: CGPoint, pullsRight: Bool, pullsDown: Bool, minimumSideLength: CGFloat) -> CGRect {
         guard frame.width > 0, frame.height > 0 else { return frame }
         let widthChange = pullsRight ? translation.x : -translation.x, heightChange = pullsDown ? translation.y : -translation.y
         // The larger of the two pulls decides, so a drag along either side resizes.
         let scaleFromWidth = (frame.width + widthChange) / frame.width, scaleFromHeight = (frame.height + heightChange) / frame.height
-        let smallestScale = minimumSideLength / min(frame.width, frame.height)
+        let smallestScale = min(minimumSideLength / min(frame.width, frame.height), 1)
         let scale = max(max(scaleFromWidth, scaleFromHeight), smallestScale)
         let width = frame.width * scale, height = frame.height * scale
         return CGRect(x: pullsRight ? frame.minX : frame.maxX - width, y: pullsDown ? frame.minY : frame.maxY - height, width: width, height: height)

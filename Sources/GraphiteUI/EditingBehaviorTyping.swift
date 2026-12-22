@@ -19,6 +19,8 @@ extension EditingBehavior {
     /// `replacement`, or nil to let the text view make that change.
     func typingEdit(replacing range: NSRange, with replacement: String, in text: NSString, selection: NSRange) -> MarkdownTextEdit? {
         if let edit = keyEdit(replacing: range, with: replacement, in: text, selection: selection) { return edit }
+        // Tab, and tabs in pasted lines, would make the note's properties unreadable.
+        if let edit = MarkdownEditing.writingTabsAsSpacesInProperties(replacing: range, with: replacement, in: text) { return edit }
         // Any other edit that adds or removes lines, a deleted item or pasted lines, counts
         // the numbered lists again in the same change, so one Undo takes both back.
         guard continuesLists else { return nil }

@@ -228,7 +228,7 @@ final class MarkdownTableTests: XCTestCase {
     func testClearingAnEdgeCellOfALineWithoutOuterPipesKeepsTheCell() throws {
         let source = "a | b\n--|--\n1 | 2"
         let clearedFirst = try XCTUnwrap(MarkdownTableEditing.replacingCell(row: 0, column: 0, with: "", in: source))
-        XCTAssertEqual(clearedFirst, "|  | b\n--|--\n1 | 2")
+        XCTAssertEqual(clearedFirst, "|  | b\n--|--\n| 1 | 2", "Under a header that starts with a pipe, a row has to as well (HUNT-781).")
         XCTAssertEqual(MarkdownTable.parse(clearedFirst)?.rows[0].map(\.source), ["", "b"])
         let clearedLast = try XCTUnwrap(MarkdownTableEditing.replacingCell(row: 0, column: 1, with: "", in: source))
         XCTAssertEqual(clearedLast, "a | |\n--|--\n1 | 2")
@@ -310,7 +310,8 @@ final class MarkdownTableTests: XCTestCase {
     }
 
     func testInsertedRowCopiesTheTablesStyle() throws {
-        XCTAssertEqual(MarkdownTableEditing.insertingRow(atBodyIndex: 1, in: "a | b\n--|--\n1 | 2"), "a | b\n--|--\n1 | 2\n | ")
+        XCTAssertEqual(MarkdownTableEditing.insertingRow(atBodyIndex: 1, in: "a | b\n--|--\n1 | 2"), "a | b\n--|--\n1 | 2\n |  |  |",
+                       "A line with one pipe and no text is no row (HUNT-785); one that starts with a pipe ends such a table in Obsidian.")
         XCTAssertEqual(MarkdownTableEditing.insertingRow(atBodyIndex: 0, in: "  | a |\n  | - |\n"), "  | a |\n  | - |\n  |  |\n")
         let inserted = try XCTUnwrap(MarkdownTableEditing.insertingRow(atBodyIndex: 1, in: "a | b | c\n--|--|--\n1 | 2 | 3"))
         XCTAssertEqual(MarkdownTable.parse(inserted)?.bodyRowCount, 2, "The new row still counts as a body row.")
@@ -392,6 +393,15 @@ final class MarkdownTableTests: XCTestCase {
         XCTAssertNil(MarkdownTableEditing.removingColumn(at: 3, in: tableWithoutOuterPipes))
     }
 
+    /// The one column left kept no pipe, so its header over the dashes became a heading (HUNT-781).
+    func testRemovingAColumnOfTwoWithoutOuterPipesLeavesATable() {
+        let source = "a | b\n--|--\n1 | 2\n"
+        XCTAssertEqual(MarkdownTableEditing.removingColumn(at: 0, in: source), "| b\n| --\n| 2\n")
+        XCTAssertEqual(MarkdownTableEditing.removingColumn(at: 1, in: source), "a |\n-- |\n1 |\n")
+        XCTAssertEqual(MarkdownTable.parse("| b\n| --\n| 2\n").map { sources($0) }, [["b"], ["2"]])
+        XCTAssertEqual(MarkdownTable.parse("a |\n-- |\n1 |\n").map { sources($0) }, [["a"], ["1"]])
+    }
+
     func testRemovesColumnsFromATableWithOuterPipes() {
         let source = "| a | b | c |\n| - | - | - |\n| 1 | 2 | 3 |"
         XCTAssertEqual(MarkdownTableEditing.removingColumn(at: 0, in: source), "| b | c |\n| - | - |\n| 2 | 3 |")
@@ -412,12 +422,21 @@ final class MarkdownTableTests: XCTestCase {
         XCTAssertEqual(MarkdownTable.parse(removedLast).map { sources($0) }, [["a", ""], ["1", ""]])
     }
 
+    func testARowIsFoundAgainAfterTheTableChanged() throws {
+        let table = try XCTUnwrap(MarkdownTable.parse("| a |\n| - |\n| 1 |\n| 2 |"))
+        let later = try XCTUnwrap(MarkdownTable.parse("| a |\n| - |\n| 0 |\n| 1 |\n| 1 |"))
+        XCTAssertEqual(table.index(ofRow: 0, in: later), 0)
+        XCTAssertEqual(table.index(ofRow: 1, in: later), 2, "The nearest of two.")
+        XCTAssertNil(table.index(ofRow: 2, in: later), "Taken away.")
+        XCTAssertEqual(table.index(ofRow: 2, in: later, changingColumn: 0), 2, "Its only cell is being typed in.")
+    }
+
     func testRemovingAColumnFromRaggedRows() {
         let source = "| a | b | c |\n| - | - | - |\n| 1 |\n"
         XCTAssertEqual(MarkdownTableEditing.removingColumn(at: 2, in: source), "| a | b |\n| - | - |\n| 1 |\n", "A row without the cell is left alone.")
         XCTAssertEqual(MarkdownTableEditing.removingColumn(at: 1, in: source), "| a | c |\n| - | - |\n| 1 |\n")
-        XCTAssertEqual(MarkdownTableEditing.removingColumn(at: 0, in: source), "| b | c |\n| - | - |\n|\n",
-                       "The row's only cell goes; the lone pipe stays a row.")
+        XCTAssertEqual(MarkdownTableEditing.removingColumn(at: 0, in: source), "| b | c |\n| - | - |\n| |\n",
+                       "The row's only cell goes; an empty one stays, as a lone pipe would end the table (HUNT-785).")
     }
 
     func testMovesColumnsAndTheirAlignments() throws {

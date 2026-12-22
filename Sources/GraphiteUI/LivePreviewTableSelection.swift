@@ -62,6 +62,46 @@ extension LivePreviewTableEditor {
         endEditing()
     }
 
+    // MARK: Moving between cells
+
+    enum Movement {
+        case next, previous, down
+    }
+
+    /// Moves the editor; past the last cell (Tab) or the last row (Return) it adds a row, and
+    /// Shift-Tab in the first cell adds a row above the header, as Obsidian does.
+    func move(_ movement: Movement) {
+        guard let cell = editingCell, let table else { return }
+        let lastRow = table.rows.count - 1
+        let lastColumn = table.columnCount - 1
+        switch movement {
+        case .next:
+            if cell.column < lastColumn { beginEditing(TableCellPosition(row: cell.row, column: cell.column + 1), caret: .all) }
+            else if cell.row < lastRow { beginEditing(TableCellPosition(row: cell.row + 1, column: 0), caret: .all) }
+            else { appendRow(editingColumn: 0) }
+        case .previous:
+            if cell.column > 0 { beginEditing(TableCellPosition(row: cell.row, column: cell.column - 1), caret: .all) }
+            else if cell.row > 0 { beginEditing(TableCellPosition(row: cell.row - 1, column: lastColumn), caret: .all) }
+            else { changeTable(MarkdownTableEditing.insertingRowAboveHeader, editing: TableCellPosition(row: 0, column: lastColumn)) }
+        case .down:
+            if cell.row < lastRow { beginEditing(TableCellPosition(row: cell.row + 1, column: cell.column)) }
+            else { appendRow(editingColumn: cell.column) }
+        }
+    }
+
+    private func appendRow(editingColumn column: Int) {
+        guard let table else { return }
+        guard !draftMovesOtherCells else { return commitDraft() }
+        commitDraft()
+        let newRow = table.rows.count
+        // The editor opens first, so the view is kept across the edit's new key.
+        startEditing(TableCellPosition(row: newRow, column: column), text: "")
+        replaceSource { source in
+            guard let bodyRowCount = MarkdownTable.parse(source)?.bodyRowCount else { return nil }
+            return MarkdownTableEditing.insertingRow(atBodyIndex: bodyRowCount, in: source)
+        }
+    }
+
     // MARK: Selecting cells
 
     /// The selected rectangle; nil when no cells are selected.
@@ -184,15 +224,51 @@ extension LivePreviewTableEditor {
                               selectAllCells: { [weak self] in self?.selectAllCells() })
     }
 
+    // MARK: Open menus
+
+    /// Runs a menu's command on the cell the menu opened for, wherever its row is by then: another device can add or take
+    /// rows while the menu is open. Nothing happens once the row is gone.
+    func commandAction(at cell: TableCellPosition, in openedTable: MarkdownTable) -> (TableCellCommand) -> Void {
+        let changingColumn = cell.row == editingCell?.row ? editingCell?.column : nil
+        return { [weak self] command in
+            guard let self, let table = self.table, let row = openedTable.index(ofRow: cell.row, in: table, changingColumn: changingColumn) else { return }
+            self.perform(command, at: TableCellPosition(row: row, column: cell.column))
+        }
+    }
+
+    /// The selected cells' rectangle wherever its rows are since `openedTable`, the table as their menu opened, with the
+    /// selection moved there: another device can add or take rows while the menu is open. Nil once they are not together.
+    func followedSelection(_ range: MarkdownTableCellRange, since openedTable: MarkdownTable?) -> MarkdownTableCellRange? {
+        guard let table, let openedTable, let firstRow = openedTable.index(ofRow: range.rows.lowerBound, in: table) else { return nil }
+        let offset = firstRow - range.rows.lowerBound
+        guard range.rows.allSatisfy({ row in
+            guard openedTable.rows.indices.contains(row), table.rows.indices.contains(row + offset) else { return false }
+            return openedTable.rows[row].map(\.source) == table.rows[row + offset].map(\.source)
+        }) else { return nil }
+        let followed = MarkdownTableCellRange(rows: (range.rows.lowerBound + offset)...(range.rows.upperBound + offset), columns: range.columns)
+        if selectedRange != followed {
+            selectionAnchor = TableCellPosition(row: followed.rows.lowerBound, column: followed.columns.lowerBound)
+            selectionHead = TableCellPosition(row: followed.rows.upperBound, column: followed.columns.upperBound)
+        }
+        return followed
+    }
+
     /// The selected cells' menu, as Obsidian's: the clipboard, the selected columns' alignment,
     /// Clear cells and Delete cells.
     func selectionMenuItems(_ range: MarkdownTableCellRange) -> [RenderedBlockMenuItem] {
+        let openedTable = table
+        func onSelection(_ action: @escaping @MainActor (LivePreviewTableEditor, MarkdownTableCellRange) -> Void) -> () -> Void {
+            { [weak self] in
+                guard let self, let currentRange = self.followedSelection(range, since: openedTable) else { return }
+                action(self, currentRange)
+            }
+        }
         let alignments: [(String, String, MarkdownTable.ColumnAlignment)] = [
             ("Align left", "text.alignleft", .left), ("Align center", "text.aligncenter", .center), ("Align right", "text.alignright", .right),
         ]
         let alignmentItems = alignments.map { title, symbolName, alignment in
-            RenderedBlockMenuItem(title: title, symbolName: symbolName, action: { [weak self] in
-                self?.changeTable({ source in
+            RenderedBlockMenuItem(title: title, symbolName: symbolName, action: onSelection { editor, range in
+                editor.changeTable({ source in
                     range.columns.reduce(source as String?) { edited, column in
                         edited.flatMap { MarkdownTableEditing.settingAlignment(alignment, ofColumn: column, in: $0) }
                     }
@@ -200,13 +276,13 @@ extension LivePreviewTableEditor {
             })
         }
         return [
-            RenderedBlockMenuItem(title: "Cut", symbolName: "scissors", action: { [weak self] in _ = self?.copySelectedCells(cut: true) }),
-            RenderedBlockMenuItem(title: "Copy", symbolName: "doc.on.doc", action: { [weak self] in _ = self?.copySelectedCells(cut: false) }),
+            RenderedBlockMenuItem(title: "Cut", symbolName: "scissors", action: onSelection { editor, _ in _ = editor.copySelectedCells(cut: true) }),
+            RenderedBlockMenuItem(title: "Copy", symbolName: "doc.on.doc", action: onSelection { editor, _ in _ = editor.copySelectedCells(cut: false) }),
             RenderedBlockMenuItem(title: "Paste", symbolName: "doc.on.clipboard", isEnabled: pasteboard.mayHoldCells,
-                                  action: { [weak self] in _ = self?.pasteCells() }),
+                                  action: onSelection { editor, _ in _ = editor.pasteCells() }),
         ] + alignmentItems + [
-            RenderedBlockMenuItem(title: "Clear cells", symbolName: "eraser", action: { [weak self] in self?.clearSelectedCells() }),
-            RenderedBlockMenuItem(title: "Delete cells", symbolName: "trash", action: { [weak self] in self?.deleteSelectedCells() }),
+            RenderedBlockMenuItem(title: "Clear cells", symbolName: "eraser", action: onSelection { editor, _ in editor.clearSelectedCells() }),
+            RenderedBlockMenuItem(title: "Delete cells", symbolName: "trash", action: onSelection { editor, _ in editor.deleteSelectedCells() }),
         ]
     }
 
@@ -243,9 +319,10 @@ extension LivePreviewTableEditor {
         } else {
             return nil
         }
+        let perform = commandAction(at: menuCell, in: table)
         return TableCellCommand.allCases.filter { placements.contains($0.placement) }.map { command in
             RenderedBlockMenuItem(title: command.title, symbolName: command.symbolName, isEnabled: command.isAvailable(at: menuCell, in: table),
-                                  isChosen: command.isChosen(at: menuCell, in: table), action: { [weak self] in self?.perform(command, at: menuCell) })
+                                  isChosen: command.isChosen(at: menuCell, in: table), action: { perform(command) })
         }
     }
 }

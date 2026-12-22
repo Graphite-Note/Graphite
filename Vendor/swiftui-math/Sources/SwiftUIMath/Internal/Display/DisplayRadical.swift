@@ -5,6 +5,8 @@ extension Math {
   final class DisplayRadical: DisplayNode {
     var radicand: DisplayList?
     var degree: DisplayList?
+    /// Graphite patch: where the degree is from the radical, which gets its own position after it.
+    private var degreeOffset = CGPoint.zero
     var radicalGlyph: DisplayNode?
 
     var radicalShift: CGFloat = 0
@@ -33,7 +35,7 @@ extension Math {
       }
       radicalShift = shift
 
-      degree.position = CGPoint(x: position.x + kernBefore, y: position.y + raise)
+      degreeOffset = CGPoint(x: kernBefore, y: raise)
       width = shift + (radicalGlyph?.width ?? 0) + (radicand?.width ?? 0)
       updateRadicandPosition()
     }
@@ -43,6 +45,7 @@ extension Math {
     }
 
     func updateRadicandPosition() {
+      degree?.position = CGPoint(x: position.x + degreeOffset.x, y: position.y + degreeOffset.y)
       guard let radicand, let radicalGlyph else { return }
       radicand.position = CGPoint(
         x: position.x + radicalShift + radicalGlyph.width,

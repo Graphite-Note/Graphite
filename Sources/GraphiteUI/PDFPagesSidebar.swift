@@ -243,8 +243,10 @@ struct PDFPagesSidebar: View {
                 }
                 .disabled(entry.pageIndex == nil)
                 .contextMenu {
-                    Button(entry.isBookmark ? "Remove Bookmark" : "Remove from Outline", systemImage: "trash", role: .destructive) {
-                        commands.removeOutlineEntry(entry)
+                    if !session.isProtected {
+                        Button(entry.isBookmark ? "Remove Bookmark" : "Remove from Outline", systemImage: "trash", role: .destructive) {
+                            commands.removeOutlineEntry(entry)
+                        }
                     }
                 }
             }

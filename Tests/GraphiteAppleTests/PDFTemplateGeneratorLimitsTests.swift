@@ -92,6 +92,26 @@ final class PDFTemplateGeneratorLimitsTests: XCTestCase {
         XCTAssertEqual(PaperTemplate.allCases.map(\.rawValue), ["blank", "dotted", "grid", "ruled", "cornell", "engineering", "isometric", "music"])
     }
 
+    /// HUNT-794: a point beside a vertical line, the two slanted lines that meet on it are still close together.
+    func testTheSlantedLinesOfIsometricPaperMeetOnItsVerticalLines() throws {
+        let data = try PDFTemplateGenerator.documentData(paper: PaperSpecification(template: .isometric, width: 300, height: 400, spacing: 18))
+        let page = try XCTUnwrap(CGDataProvider(data: data as CFData).flatMap(CGPDFDocument.init)?.page(at: 1))
+        let scale = 4, height = 400 * scale
+        var pixels = [UInt8](repeating: 255, count: height)
+        try pixels.withUnsafeMutableBytes { buffer in
+            // One column of pixels, a point to the right of the second vertical line.
+            let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: 1, height: height, bitsPerComponent: 8, bytesPerRow: 1,
+                                                  space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+            context.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
+            context.translateBy(x: -(30 + 18 + 1), y: 0)
+            context.drawPDFPage(page)
+        }
+        let lineStarts = pixels.indices.dropFirst().filter { row in pixels[row] < 245 && pixels[row - 1] >= 245 }
+        let gaps = zip(lineStarts, lineStarts.dropFirst()).map { upper, lower in lower - upper }
+        XCTAssertGreaterThan(gaps.count, 20)
+        XCTAssertGreaterThan(gaps.filter { gap in gap <= 2 * scale }.count, gaps.count / 3, "\(gaps)")
+    }
+
     func testDottedPaperIsOneTilingCellNotOnePathPerDot() throws {
         let dotted = try PDFTemplateGenerator.documentData(paper: PaperSpecification(template: .dotted), pageCount: 50)
         let blank = try PDFTemplateGenerator.documentData(paper: PaperSpecification(template: .blank), pageCount: 50)

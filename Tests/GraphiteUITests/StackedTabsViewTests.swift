@@ -46,6 +46,21 @@ final class StackedTabsViewTests: XCTestCase {
         try await waitUntil("one note is shown") { TabTestBed.shownNoteTitles(in: window) == ["First"] }
     }
 
+    /// A click on a spine left the keyboard where it was; a click in a pane gives it to what was clicked.
+    func testAClickedSpineGivesItsNoteTheKeyboard() async throws {
+        let bed = try await TabTestBed.make(notes: ["First", "Second"], for: self)
+        bed.workspace.toggleStackedTabs()
+        let actions = bed.workspace.stackedTabActions(inGroup: bed.workspace.layout.focusedGroupID)
+        let first = try XCTUnwrap(bed.workspace.document(for: bed.tabs[0]).markdownSession)
+        actions.activate(bed.tabs[0])
+        XCTAssertEqual(bed.workspace.layout.activeTab.id, bed.tabs[0])
+        XCTAssertFalse(first.startsEditingWhenShown)
+        actions.activate(bed.tabs[1])
+        actions.choose(bed.tabs[0])
+        XCTAssertEqual(bed.workspace.layout.activeTab.id, bed.tabs[0])
+        XCTAssertTrue(first.startsEditingWhenShown)
+    }
+
     func testAStackedSideKeepsItsTabsAndTheirOrder() async throws {
         let bed = try await TabTestBed.make(notes: ["First", "Second"], for: self)
         bed.workspace.toggleStackedTabs()

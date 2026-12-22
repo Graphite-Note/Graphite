@@ -62,7 +62,8 @@ extension ReadingViewBuilder {
         case .webAddress(let address):
             return ReadingCover(picture: .webAddress(address), verticalFocus: banner.verticalFocus)
         case .vaultFile(let linkTarget):
-            guard let path = await resolve(linkTarget, isWiki: true, note: note, root: root, index: index), DocumentKind(path: path) == .image,
+            let link = NoteBanner.pictureLink(toTarget: linkTarget)
+            guard let path = await resolve(link.target, isWiki: link.isWiki, note: note, root: root, index: index), DocumentKind(path: path) == .image,
                   let location = try? path.url(in: root) else { return nil } // A path outside the vault names no cover.
             return ReadingCover(picture: .vaultFile(path: path, location: location), verticalFocus: banner.verticalFocus)
         }
@@ -72,7 +73,9 @@ extension ReadingViewBuilder {
     /// picture answers it.
     private func resolved(_ icon: NoteIcon, note: VaultPath, root: URL, index: some ReadingFileLookup) async -> NoteIcon? {
         guard case .picture(.vaultFile(let linkTarget)) = icon else { return icon }
-        guard let path = await resolve(linkTarget, isWiki: true, note: note, root: root, index: index), DocumentKind(path: path) == .image else { return nil }
+        let link = NoteBanner.pictureLink(toTarget: linkTarget)
+        guard let path = await resolve(link.target, isWiki: link.isWiki, note: note, root: root, index: index),
+              DocumentKind(path: path) == .image else { return nil }
         return .picture(.vaultFile(linkTarget: path.rawValue))
     }
 }

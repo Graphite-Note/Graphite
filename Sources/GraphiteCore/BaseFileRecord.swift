@@ -166,14 +166,23 @@ public enum BaseFrontmatter {
     }
 
     /// Every internal `[[wikilink]]` or `[label](target)` written in property values.
-    /// Obsidian counts these in `file.links`.
+    /// Obsidian counts these in `file.links`. All are resolved as Wikilinks, which finds a Markdown link's path too, but a
+    /// Markdown link to a file no Wikilink can name (`Photo #3.png`).
     public static func links(in entries: [BaseFrontmatterEntry]) -> [BaseRecordLink] {
-        var links: [BaseRecordLink] = []
+        writtenLinks(in: entries).map { link, _ in
+            link.isWiki ? BaseRecordLink(target: link.target, isEmbed: false, isWiki: true)
+                : BaseRecordLink(target: link.pathPart, isEmbed: false, isWiki: false)
+        }
+    }
+
+    /// The same links as `BaseLink` reads them, and whether each is written as a Wikilink.
+    public static func writtenLinks(in entries: [BaseFrontmatterEntry]) -> [(link: BaseLink, isWrittenAsWikilink: Bool)] {
+        var links: [(link: BaseLink, isWrittenAsWikilink: Bool)] = []
         func collect(_ node: BaseFrontmatterNode) {
             switch node {
             case .scalar(let text, _):
                 if let link = BaseLink.parse(text), !link.isExternal {
-                    links.append(BaseRecordLink(target: link.target, isEmbed: false, isWiki: text.trimmingCharacters(in: .whitespaces).hasSuffix("]]")))
+                    links.append((link, text.trimmingCharacters(in: .whitespaces).hasSuffix("]]")))
                 }
             case .sequence(let items): items.forEach(collect)
             case .mapping(let entries): entries.forEach { entry in collect(entry.node) }
@@ -186,7 +195,7 @@ public enum BaseFrontmatter {
 
 /// A link written in a note body, as the index stores it.
 public struct BaseRecordLink: Hashable, Sendable {
-    /// Wikilinks keep their written target; Markdown links hold a vault path.
+    /// Wikilinks keep their written target; Markdown links hold a vault path, percent-decoded, and no heading.
     public let target: String
     public let isEmbed: Bool
     public let isWiki: Bool
@@ -270,7 +279,8 @@ public struct BaseInMemoryRecordProvider: BaseRecordProvider {
         for candidate in WikiLinkResolver.directCandidates(target: target, source: source, isWiki: isWiki) where recordsByPath[candidate] != nil {
             return candidate
         }
-        let pathPart = WikiLinkResolver.comparisonKey(WikiLinkResolver.pathPart(target))
+        let writtenPath = WikiLinkResolver.pathPart(target)
+        let pathPart = WikiLinkResolver.comparisonKey(isWiki ? writtenPath : (writtenPath.removingPercentEncoding ?? writtenPath))
         guard !pathPart.isEmpty else { return nil }
         // Aliases are Obsidian's Wikilink names; a Markdown link names a file.
         let aliasMatches = (!isWiki || pathPart.contains("/")) ? [] : aliasesByPath.compactMap { path, aliases in
@@ -296,17 +306,20 @@ public struct BaseInMemoryRecordProvider: BaseRecordProvider {
     }
 
     /// Body links resolve as written (Wikilink or Markdown); links in properties resolve
-    /// as Wikilinks, as the index's backlinks resolve them.
+    /// as `BaseFrontmatter.links` reads them, as in the index's backlinks.
     public func backlinks(to path: VaultPath) -> [VaultPath] {
         recordsByPath.values.filter { record in
-            record.links.contains { link in resolveLinkTarget(link.target, from: record.path, isWiki: link.isWiki) == path }
-                || BaseFrontmatter.links(in: record.properties).contains { link in resolveLinkTarget(link.target, from: record.path, isWiki: true) == path }
+            (record.links + BaseFrontmatter.links(in: record.properties)).contains { link in
+                let target = link.isWiki ? link.target : WikiLinkResolver.markdownTarget(forDecodedPath: link.target)
+                return resolveLinkTarget(target, from: record.path, isWiki: link.isWiki) == path
+            }
         }.map(\.path).sorted()
     }
 
-    /// The `aliases` property, or `alias` when there is none, as the index reads it.
+    /// The `aliases` property, or `alias` when there is none, in any capitals, as the index reads it.
     private static func aliases(of record: BaseFileRecord) -> [String] {
-        guard let node = (record.properties.first { entry in entry.key == "aliases" } ?? record.properties.first { entry in entry.key == "alias" })?.node else { return [] }
+        guard let writtenKey = MarkdownSemantics.writtenKey(of: ["aliases", "alias"], among: record.properties.map(\.key)),
+              let node = record.properties.first(where: { entry in entry.key == writtenKey })?.node else { return [] }
         let scalarNodes: [BaseFrontmatterNode]
         switch node {
         case .scalar: scalarNodes = [node]

@@ -109,9 +109,20 @@ final class VideoFullScreenWindow: NSWindow, NSWindowDelegate {
 
     func windowDidExitFullScreen(_ notification: Notification) { close() }
 
+    /// ⌘W closes the video, as in any window: the menu bar's is Close Tab, which leaves the tab behind the video alone.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        // The character typed with ⌘, which is "w" also on a keyboard of another script.
+        guard event.type == .keyDown, event.heldModifierKeys == .command, event.characters?.lowercased() == "w" else {
+            return super.performKeyEquivalent(with: event)
+        }
+        close()
+        return true
+    }
+
     func windowWillClose(_ notification: Notification) {
         (contentView as? AVPlayerView)?.player = nil
-        playback?.fullScreenWindow = nil
+        // Closed with ⌘W it is told again once full screen has been left, when the video may be in another window.
+        if playback?.fullScreenWindow === self { playback?.fullScreenWindow = nil }
     }
 }
 

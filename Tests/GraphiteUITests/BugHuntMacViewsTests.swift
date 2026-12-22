@@ -400,6 +400,13 @@ final class BugHuntMacViewsTests: XCTestCase {
         XCTAssertEqual(tooLarge, [], "Use sheetMinimumSize(width:height:) or keep the minimum for the Mac.")
     }
 
+    /// A sheet that asks for more than its screen shows is cut at its top and bottom, where its buttons are.
+    func testAMacSheetAsksForNoMoreHeightThanItsScreenShows() throws {
+        XCTAssertEqual(MacSheetHeight.fitting(680, visibleScreenHeight: 889), 680)
+        XCTAssertEqual(MacSheetHeight.fitting(680, visibleScreenHeight: 548), 548, "The welcome tour at a small MacBook's display size for larger text.")
+        XCTAssertEqual(MacSheetHeight.fitting(680, visibleScreenHeight: nil), 680, "No screen connected.")
+    }
+
     func testTheFileSheetsNamedInTheHuntTakeTheirMinimumOnTheMacOnly() throws {
         let sources = Dictionary(uniqueKeysWithValues: try interfaceSources().map { source in (source.name, source.text) })
         for name in ["FileSheets.swift", "ConflictVersionsSheet.swift", "FileRecoverySheet.swift", "NotebookImportReportSheet.swift", "CommunityPluginSettings.swift",

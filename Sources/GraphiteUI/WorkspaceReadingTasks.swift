@@ -8,7 +8,7 @@ extension WorkspaceModel {
     /// shows. False when the note no longer has the task there.
     func toggleReadingTask(at location: ReadingTasks.Location, in note: VaultPath, shownBy session: MarkdownSession) async -> Bool {
         if note == session.path { return session.toggleTask(at: location) }
-        if let embeddedSession = openMarkdownSession(at: note) {
+        if let embeddedSession = openNoteTakingChanges(at: note) {
             guard embeddedSession.toggleTask(at: location) else { return false }
             // Reading view draws an embedded note from its file, so the change is saved
             // before the note that embeds it is drawn again.

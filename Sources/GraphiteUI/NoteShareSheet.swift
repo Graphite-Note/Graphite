@@ -26,9 +26,21 @@ struct NoteSharePresentation: ViewModifier {
     let source: (VaultPath) -> NoteShareSource?
 
     func body(content: Content) -> some View {
-        content.sheet(item: $request) { request in
-            if let source = source(request.note) { NoteShareSheet(source: source).tint(accentColor) }
+        content.sheet(item: $request) { shownRequest in
+            if let source = source(shownRequest.note) {
+                NoteShareSheet(source: source) { isShown in request = request?.whenSystemShareSheet(isShown: isShown) }.tint(accentColor)
+            }
         }
+    }
+}
+
+extension NoteShareRequest {
+    /// The request once the system's share sheet opened or closed; nil when the choices close too.
+    func whenSystemShareSheet(isShown: Bool) -> NoteShareRequest? {
+        if !isShown, isOfVaultLeft { return nil }
+        var changed = self
+        changed.isWithSystemShareSheet = isShown
+        return changed
     }
 }
 
@@ -36,8 +48,10 @@ struct NoteSharePresentation: ViewModifier {
 struct NoteShareSheet: View {
     @State private var sharing: NoteSharing
     @Environment(\.dismiss) private var dismiss
+    private let systemShareSheetChanged: (_ isShown: Bool) -> Void
 
-    init(source: NoteShareSource) {
+    init(source: NoteShareSource, systemShareSheetChanged: @escaping (_ isShown: Bool) -> Void) {
+        self.systemShareSheetChanged = systemShareSheetChanged
         _sharing = State(initialValue: NoteSharing(source: source))
     }
 
@@ -56,6 +70,7 @@ struct NoteShareSheet: View {
         .presentationDetents([.medium, .large])
         .sheetMinimumSize(width: 420, height: 300)
         .task { await sharing.readNote() }
+        .onChange(of: sharing.parcel != nil) { _, isShown in systemShareSheetChanged(isShown) }
         .onChange(of: sharing.isSent) { _, isSent in if isSent { dismiss() } }
         .onDisappear { sharing.close() }
     }

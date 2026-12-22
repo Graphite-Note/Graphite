@@ -150,6 +150,31 @@ extension WorkspaceModel {
         }
     }
 
+    /// Another app changed only the capitals of a name, `note.md` to `Note.md`: tabs, bookmarks and all else kept by path
+    /// go on under the new name, as after a rename here. Saves from a tab under the old name do reach the file, but the
+    /// index knows it by the new one alone: what was saved stayed out of the search and the links, and renaming the note
+    /// from its tab updated no link to it.
+    func followCapitalsChanged(in changedItems: [VaultPath]) async {
+        guard let store else { return }
+        let changedItems = Set(changedItems)
+        let newNames = await store.namesBeforeCapitalsChanged(among: changedItems.union(layout.allTabs.compactMap(\.path)), to: changedItems)
+        // A folder before what is in it, which goes with it.
+        for (oldPath, newPath) in newNames.sorted(by: { leftName, rightName in leftName.key < rightName.key }) {
+            // A PDF or canvas is loaded again under its new name, so it is saved first. One still being changed keeps its tab.
+            for document in tabDocuments.values where document.markdownSession == nil && document.loadedPath?.isInside(oldPath) == true {
+                try? await document.save() // A failure leaves it with unsaved changes, looked at below.
+            }
+            guard store === self.store else { return }
+            let hasUnsavedCanvas = tabDocuments.values.compactMap(\.canvasSession)
+                .contains { session in session.hasUnsavedChanges && session.path.isInside(oldPath) }
+            guard !hasUnsavedCanvas, pdfSessionsWithEdits(inside: oldPath).isEmpty else { continue }
+            _ = followMoveInOpenNotes(from: oldPath, to: newPath) { _, _ in true }
+            moveDrafts(from: oldPath, to: newPath)
+            expandedFolders = Set(expandedFolders.map { folder in (try? folder.replacingPrefix(oldPath, with: newPath)) ?? folder }) // As it was.
+            followMoveInNavigation(from: oldPath, to: newPath)
+        }
+    }
+
     /// Saves what the notes that followed a move have not saved yet.
     func saveTextOfNotes(_ notes: [MarkdownSession]) async {
         for note in notes where note.hasUnsavedChanges { try? await note.save() } // A failure shows in the note's banner, and its draft keeps the text.

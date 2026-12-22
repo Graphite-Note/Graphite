@@ -79,8 +79,10 @@ enum ReadingInlineMarking {
     }
 
     static func markingColors(in markdown: String, paletteHexByName: [String: String]) -> String {
-        let source = markdown as NSString
-        let sections = TextColorMarkup.sections(in: source, paletteHexByName: paletteHexByName)
+        guard (markdown as NSString).range(of: "~={", options: .literal).location != NSNotFound else { return markdown }
+        // Read from the copy that is changed below: a Swift string with an accent in it is slow to read by position.
+        let output = NSMutableString(string: markdown)
+        let sections = TextColorMarkup.sections(in: output, paletteHexByName: paletteHexByName)
         guard !sections.isEmpty else { return markdown }
         // Replacements are applied from the end so earlier ranges stay valid.
         var replacements: [(range: NSRange, text: String)] = []
@@ -93,7 +95,6 @@ enum ReadingInlineMarking {
                 replacements.append((NSRange(location: NSMaxRange(section.contentRange), length: 0), String(ReadingMarkers.colorEndMarker)))
             }
         }
-        let output = NSMutableString(string: markdown)
         for replacement in replacements.sorted(by: { firstReplacement, secondReplacement in
             firstReplacement.range.location > secondReplacement.range.location
                 || (firstReplacement.range.location == secondReplacement.range.location && firstReplacement.range.length > secondReplacement.range.length)

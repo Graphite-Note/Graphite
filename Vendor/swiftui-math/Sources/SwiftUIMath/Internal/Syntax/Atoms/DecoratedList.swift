@@ -22,6 +22,8 @@ extension Math {
     enum Decoration {
       /// `\boxed`, `\fbox`: a rectangle around the list.
       case frame
+      /// `\bbox[…]`: a rectangle around the list, with room, a line and a background as asked for.
+      case box(Box)
       /// `\textcircled`: a circle around the list.
       case circle
       /// `\cancel` (rising), `\bcancel` (falling), `\xcancel` (both): lines across the list.
@@ -42,6 +44,18 @@ extension Math {
       case sizedDelimiter(heightInEm: CGFloat)
       /// `\middle|`: the delimiter `nucleus`, as tall as its `\left…\right` pair.
       case middleDelimiter
+    }
+
+    struct Box {
+      enum Line { case solid, dashed, dotted }
+
+      var paddingInEm: CGFloat = 0
+      var background: String?
+      /// Zero without a border.
+      var borderThicknessInEm: CGFloat = 0
+      var borderLine = Line.solid
+      /// Nil is the color of the text around it.
+      var borderColor: String?
     }
 
     enum ArrowHeads {

@@ -72,6 +72,46 @@ test('a note is read into Obsidian\'s cached metadata with positions', async () 
     }
 });
 
+test('a note in a folder with a number sign is linked and reached (HUNT-905)', async () => {
+    const harness = await startRuntime({ files: {
+        'C.md': 'the letter',
+        'Topic.md': 'another topic',
+        'C#/Topic.md': '# Pointers',
+        'C#/Only Here.md': 'unique',
+        'C#/Week 1/Topic.md': 'deeper',
+        'Notes/Source.md': '---\nup: "[Topic](C%23/Topic.md)"\n---\n[Topic](C%23/Topic.md#Pointers) [web](https://example.com/a%23b)',
+    } });
+    try {
+        await harness.waitForMetadata();
+        const { metadataCache, vault, fileManager, workspace } = harness.app;
+        const topic = vault.getFileByPath('C#/Topic.md');
+        const { links, frontmatterLinks } = metadataCache.getCache('Notes/Source.md');
+        assert.deepEqual(plain(links.map((link) => link.link)), ['C%23/Topic.md#Pointers'], 'the # of the folder stays escaped, as in Obsidian');
+        assert.deepEqual(plain(frontmatterLinks), [{ key: 'up', link: 'C%23/Topic.md', original: '[Topic](C%23/Topic.md)', displayText: 'Topic' }]);
+        assert.deepEqual(plain(metadataCache.resolvedLinks['Notes/Source.md']), { 'C#/Topic.md': 2 });
+        assert.deepEqual(plain(metadataCache.getBacklinksForFile(topic).keys()), ['Notes/Source.md']);
+
+        const linktext = (path, source) => metadataCache.fileToLinktext(vault.getFileByPath(path), source);
+        assert.equal(linktext('C#/Only Here.md', 'Notes/Source.md'), 'Only Here');
+        assert.equal(linktext('C#/Week 1/Topic.md', 'Notes/Source.md'), 'Week 1/Topic', 'the folder is left out where the rest still reaches the note');
+        assert.equal(linktext('C#/Topic.md', 'C#/Only Here.md'), './Topic');
+        const generated = (path, source, subpath, alias) => fileManager.generateMarkdownLink(vault.getFileByPath(path), source, subpath, alias);
+        assert.equal(generated('C#/Week 1/Topic.md', 'Notes/Source.md'), '[[Week 1/Topic]]');
+        assert.equal(generated('C#/Topic.md', 'Notes/Source.md', '#Pointers', 'See'), '[See](C%23/Topic.md#Pointers)');
+        vault.configuration.useMarkdownLinks = true;
+        assert.equal(generated('C#/Topic.md', 'Notes/Source.md'), '[Topic](C%23/Topic.md)');
+
+        await workspace.openLinkText('C#/Topic.md', 'Notes/Source.md');
+        await workspace.openLinkText(links[0].link, 'Notes/Source.md');
+        await workspace.openLinkText('C#Heading', 'Notes/Source.md');
+        assert.deepEqual(plain(harness.host.openedFiles.map((request) => [request.linktext, request.resolvedPath, request.isMarkdownLink])), [
+            ['C%23/Topic.md', 'C#/Topic.md', true], ['C%23/Topic.md#Pointers', 'C#/Topic.md', true], ['C#Heading', 'C.md', null],
+        ]);
+    } finally {
+        harness.close();
+    }
+});
+
 test('links resolve as in Obsidian: from the root, then near the note, then by name, ignoring case', async () => {
     const harness = await startRuntime({ files: {
         'A/Topic.md': 'beside',

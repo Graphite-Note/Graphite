@@ -29,7 +29,7 @@ public enum BasePrefilterRequirement: Hashable, Sendable {
     case linksTo(BaseLinkDestination)
     /// `file.folder == "Folder"`: the file sits directly in the folder; `/` is the vault root.
     case inExactFolder(String)
-    /// `file.name == "Name.md"`.
+    /// The file name with its extension, from `file.name == "Name"`.
     case hasAnyFileName([String])
     /// `file.basename == "Name"`.
     case hasAnyBasename([String])
@@ -242,8 +242,8 @@ public struct BaseRecordPrefilter: Hashable, Sendable {
         case .methodCall(.identifier("file"), let name, let arguments):
             return fileFunctionRequirement(name, arguments: arguments, evaluator: evaluator)
         case .methodCall(.member(.identifier("file"), "tags"), let name, let arguments) where ["contains", "containsAny"].contains(name):
-            // `file.tags` lists each tag with `#`, compared exactly; the index's tag
-            // requirement, which ignores case and takes nested tags too, covers it.
+            // `file.tags` lists each tag with `#`; the index's tag requirement ignores case
+            // and takes nested tags too, as `contains` on tags does.
             var tags: [String] = []
             for argument in arguments {
                 guard case .string(let text)? = constantValue(argument, evaluator: evaluator) else { return nil }
@@ -262,7 +262,8 @@ public struct BaseRecordPrefilter: Hashable, Sendable {
                     case "ext": return (.hasAnyExtension([text]), false)
                     // A folder never ends with a slash; the root reads as `/`.
                     case "folder": return text != "/" && text.hasSuffix("/") ? nil : (.inExactFolder(text), false)
-                    case "name": return (.hasAnyFileName([text]), false)
+                    // A note's name is written without its extension.
+                    case "name": return (.hasAnyFileName([text, text + ".md", text + ".markdown"]), false)
                     default: return (.hasAnyBasename([text]), false)
                     }
                 }
@@ -274,7 +275,7 @@ public struct BaseRecordPrefilter: Hashable, Sendable {
             }
             return nil
         case .methodCall(let receiver, let name, _):
-            // These return false for an empty receiver, so the property must exist.
+            // These give nothing for an empty receiver, so the property must exist.
             guard ["contains", "containsAll", "containsAny", "startsWith", "endsWith"].contains(name), let propertyName = notePropertyName(receiver) else { return nil }
             return (.hasAnyProperty([propertyName]), false)
         default:

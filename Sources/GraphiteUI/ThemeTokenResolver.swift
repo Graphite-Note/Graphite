@@ -35,7 +35,7 @@ struct ThemeResolverInputs: Sendable, Equatable {
 @MainActor
 final class ThemeTokenResolver: NSObject, WKNavigationDelegate {
     /// The version of `graphite-default-variables.css` and the probes; part of every fingerprint.
-    nonisolated static let defaultLayerVersion = 9
+    nonisolated static let defaultLayerVersion = 10
 
     private var webView: WKWebView?
     private var loadContinuation: CheckedContinuation<Void, Error>?

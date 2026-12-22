@@ -51,12 +51,25 @@ final class VaultURITests: XCTestCase {
         XCTAssertEqual(uri("graphite://new?file=Inbox%2FIdea&content=More&append"),
                        VaultURI(vault: nil, action: .new(name: nil, file: "Inbox/Idea", path: nil, content: "More", opensNote: true, mode: .append)), "A flag without a value is on.")
         XCTAssertEqual(uri("graphite://new?name=Idea&overwrite=true&append=true&silent=true"),
-                       VaultURI(vault: nil, action: .new(name: "Idea", file: nil, path: nil, content: "", opensNote: false, mode: .overwrite)), "Overwrite wins over append.")
+                       VaultURI(vault: nil, action: .new(name: "Idea", file: nil, path: nil, content: "", opensNote: false, mode: .append)),
+                       "As in Obsidian, overwriting needs the note's text not to be kept.")
+        XCTAssertEqual(uri("obsidian://new?name=Idea&content=More&prepend&overwrite"),
+                       VaultURI(vault: nil, action: .new(name: "Idea", file: nil, path: nil, content: "More", opensNote: true, mode: .prepend)))
         // HUNT-199: Obsidian's `path` names the note by its full file system path; it used to be ignored.
         XCTAssertEqual(uri("obsidian://new?vault=Physics&path=%2FUsers%2Fme%2FPhysics%2FNotes%2FIdea&content=hello"),
                        VaultURI(vault: "Physics", action: .new(name: nil, file: nil, path: "/Users/me/Physics/Notes/Idea", content: "hello", opensNote: true, mode: .unique)))
         XCTAssertEqual(uri("graphite://new?name=Idea&silent=false"),
                        VaultURI(vault: nil, action: .new(name: "Idea", file: nil, path: nil, content: "", opensNote: true, mode: .unique)))
+    }
+
+    func testPrependsBelowThePropertiesWithAnEmptyLineAfter() {
+        XCTAssertEqual(VaultURI.prepending("new", to: "old\ntext"), "new\n\nold\ntext")
+        XCTAssertEqual(VaultURI.prepending("new\n", to: "\nold"), "new\n\nold")
+        XCTAssertEqual(VaultURI.prepending("new", to: "---\nstatus: todo\n---\nold"), "---\nstatus: todo\n---\nnew\n\nold")
+        XCTAssertEqual(VaultURI.prepending("new", to: "---\nstatus: todo\n---"), "---\nstatus: todo\n---\nnew")
+        XCTAssertEqual(VaultURI.prepending("new", to: "---\r\na: 1\r\n---\r\nold"), "---\r\na: 1\r\n---\r\nnew\r\n\r\nold", "Windows line endings.")
+        XCTAssertEqual(VaultURI.prepending("new", to: ""), "new")
+        XCTAssertEqual(VaultURI.prepending("", to: "old"), "old")
     }
 
     func testAppendsOnALineOfItsOwn() {

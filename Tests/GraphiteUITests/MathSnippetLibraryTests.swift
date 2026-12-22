@@ -75,6 +75,15 @@ final class MathSnippetLibraryTests: XCTestCase {
         XCTAssertEqual(library.contents?.collection.snippetCount, 2)
         XCTAssertEqual(library.problems, [])
 
+        // A folder's date is noted to the second on some drives: this one's is moved back, as if some time had passed.
+        let nestedFolder = root.appendingPathComponent("Snippets/more")
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -60)], ofItemAtPath: nestedFolder.path)
+        await library.readNow()
+        let third = #"[{trigger: "bb", replacement: "2", options: "mA"}]"#
+        try Data(third.utf8).write(to: nestedFolder.appendingPathComponent("three.js"))
+        await library.readNow()
+        XCTAssertEqual(library.contents?.collection.snippetCount, 3, "A file added in a folder inside the snippet folder is read.")
+
         try FileManager.default.removeItem(at: root.appendingPathComponent("Snippets"))
         await library.readNow()
         XCTAssertEqual(library.contents?.collection.snippetCount, 0)
@@ -91,6 +100,57 @@ final class MathSnippetLibraryTests: XCTestCase {
         await library.change { settings in settings[.snippets] = "[]" }
         XCTAssertEqual(library.contents?.collection.snippetCount, 0)
         XCTAssertEqual(library.contents?.files.hasSettingsFile, true)
+    }
+
+    /// A field of the settings page is left, and saves its text, as another vault takes the page's place.
+    func testAChangeForTheVaultThatWasOpenIsNotWrittenIntoTheNextOne() async throws {
+        let first = VaultStore(root: try TemporaryVault.make(files: [Self.relativePath: Self.oneSnippet], for: self).root)
+        let secondRoot = try TemporaryVault.make(files: ["Note.md": "text"], for: self).root
+        let second = VaultStore(root: secondRoot)
+        var opened = first
+        let library = MathSnippetLibrary(store: { opened })
+        await library.readNow()
+        opened = second
+        let problem = await library.change { settings in settings[.snippets] = "[]" }
+        XCTAssertNotNil(problem)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: secondRoot.appendingPathComponent(".obsidian").path))
+        XCTAssertGreaterThan(try XCTUnwrap(library.contents).collection.snippetCount, 190, "The page shows the open vault's settings now.")
+        let nextProblem = await library.change { settings in settings[.tabsOut] = false }
+        XCTAssertNil(nextProblem)
+    }
+
+    func testAChangeThatCannotBeSavedIsTakenBackAndTold() async throws {
+        let (library, root) = try makeLibrary([Self.relativePath: Self.oneSnippet])
+        await library.readNow()
+        let folder = root.appendingPathComponent(Self.relativePath).deletingLastPathComponent().path
+        addTeardownBlock { try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+        let problem = await library.change { settings in settings[.tabsOut] = false }
+        XCTAssertNotNil(problem)
+        XCTAssertEqual(library.failureMessage, problem)
+        XCTAssertEqual(library.contents?.files.settings[.tabsOut], true)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder)
+        await library.change { settings in settings[.tabsOut] = false }
+        XCTAssertNil(library.failureMessage)
+        XCTAssertEqual(library.contents?.files.settings[.tabsOut], false)
+    }
+
+    /// Done in the Snippets sheet: the text on disk may be newer than the one the sheet opened with.
+    func testASheetAsksBeforeItReplacesWhatObsidianWroteSince() async throws {
+        let (library, root) = try makeLibrary([Self.relativePath: Self.oneSnippet])
+        await library.readNow()
+        func savedText() throws -> String { try XCTUnwrap(library.contents).files.settings[.snippets] }
+        var untouched = BaseSourceTextEditing(openedText: try savedText()), edited = untouched
+        edited.text = "[ ]"
+        try Data(Self.data("[]").utf8).write(to: root.appendingPathComponent(Self.relativePath))
+        await library.readNow()
+        XCTAssertEqual(untouched.finish(currentText: try savedText()), .nothingToSave)
+        XCTAssertEqual(edited.finish(currentText: try savedText()), .changedElsewhere)
+        XCTAssertEqual(edited.finish(currentText: try savedText()), .save("[ ]"))
+        let problem = await library.change { settings in settings[.snippets] = "[ ]" }
+        XCTAssertNil(problem)
+        XCTAssertEqual(try String(contentsOf: root.appendingPathComponent(Self.relativePath), encoding: .utf8), Self.data("[ ]"))
     }
 
     func testAFolderWithSettingsAloneIsNoPluginThatCannotBeRead() async throws {

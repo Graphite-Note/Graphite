@@ -48,6 +48,7 @@ public final class PDFCombinedInkGroup: Sendable {
         var removedNames = Set<String>()
         var version = 0
         var picture: Picture?
+        var firstStrokeBounds: CGRect?
     }
 
     public let group: String
@@ -79,13 +80,24 @@ public final class PDFCombinedInkGroup: Sendable {
     public func copy() -> PDFCombinedInkGroup {
         let copy = PDFCombinedInkGroup(group: group, fileData: fileData, filePageCount: filePageCount, filePageIndex: filePageIndex, strokes: strokes,
                                        otherAppsInk: otherAppsInk)
-        let removedNames = self.removedNames
-        copy.fields.withLock { fields in fields.removedNames = removedNames }
+        let removedNames = self.removedNames, firstStrokeBounds = self.firstStrokeBounds
+        copy.fields.withLock { fields in
+            fields.removedNames = removedNames
+            fields.firstStrokeBounds = firstStrokeBounds
+        }
         return copy
     }
 
     /// The names of the strokes erased since the file was read.
     public var removedNames: Set<String> { fields.withLock { fields in fields.removedNames } }
+
+    /// Where the file has the first stroke, whose annotation covers the page on the Mac to draw the group.
+    var firstStrokeBounds: CGRect? { fields.withLock { fields in fields.firstStrokeBounds } }
+
+    /// Keeps the bounds the first time: a duplicated page's annotation already covers the page.
+    func keepFirstStrokeBounds(_ bounds: CGRect) {
+        fields.withLock { fields in fields.firstStrokeBounds = fields.firstStrokeBounds ?? bounds }
+    }
 
     /// Counts the changes of the strokes drawn; a picture drawn for another count is not drawn.
     public var version: Int { fields.withLock { fields in fields.version } }

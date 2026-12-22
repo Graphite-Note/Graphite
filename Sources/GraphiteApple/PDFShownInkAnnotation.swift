@@ -80,6 +80,7 @@ public extension PDFAnnotation {
         #if !os(iOS)
         // PDFKit draws an annotation within its bounds; the group's strokes cover the page. On the iPad it draws
         // nothing, the page's overlay showing the group, so its layer stays the size of its own stroke.
+        group.keepFirstStrokeBounds(shownInk.bounds)
         shownInk.bounds = page.bounds(for: .mediaBox)
         #endif
         return true

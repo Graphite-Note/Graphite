@@ -37,7 +37,7 @@ final class InPlaceNameFieldMacTests: XCTestCase {
                            problem: @escaping (String) -> String? = { _ in nil }) async throws -> (NSWindow, NSTextView) {
         let field = InPlaceNameField(initialText: initialText, problem: problem, rename: { name in ended.renamedTo.append(name) },
                                      cancel: { ended.cancelCount += 1 })
-        let hosting = NSHostingView(rootView: field.frame(width: 220).padding())
+        let hosting = NSHostingView(rootView: AnyView(field.frame(width: 220).padding()))
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 120), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = hosting
@@ -87,6 +87,18 @@ final class InPlaceNameFieldMacTests: XCTestCase {
         try await waitUntil("Return ends the field") { ended.cancelCount == 1 || !ended.renamedTo.isEmpty }
         XCTAssertEqual(ended.renamedTo, [], "The field showed the old name.")
         withExtendedLifetime(textFieldHistory) {}
+    }
+
+    /// Going to another panel of the sidebar dropped the name typed for a bookmark: the field was gone with its list before
+    /// it was told that it had lost the keyboard (HUNT-812).
+    func testTheNameTypedIsKeptWhenTheFieldGoesAway() async throws {
+        let ended = Ended()
+        let (window, editor) = try await showField(ended)
+        editor.insertText("Lab", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+        let hosting = try XCTUnwrap(window.contentView as? NSHostingView<AnyView>)
+        hosting.rootView = AnyView(Text("Another panel"))
+        try await waitUntil("the name is kept") { !ended.renamedTo.isEmpty || ended.cancelCount > 0 }
+        XCTAssertEqual(ended.renamedTo, ["Lab"])
     }
 
     func testANameThatCannotBeUsedIsNotKeptByReturn() async throws {

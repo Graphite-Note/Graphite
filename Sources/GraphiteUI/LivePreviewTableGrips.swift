@@ -77,11 +77,15 @@ struct LivePreviewTableGrips: View {
             .overlay {
                 TableGripTouchArea(tapped: select, changed: { location in
                     dragChanged(kind, index: index, to: CGPoint(x: frame.minX + location.x, y: frame.minY + location.y))
-                }, ended: dragEnded)
+                }, ended: dragEnded, cancelled: { dragCancelled(kind, index: index) })
             }
             #else
             .onTapGesture(perform: select)
-            .gesture(dragGesture(kind, index: index))
+            .dragThatAlwaysEnds(minimumDistance: 3, coordinateSpace: .named(TableCellSelectionGesture.coordinateSpaceName), changed: { value in
+                dragChanged(kind, index: index, to: value.location)
+            }, ended: { value in
+                if value == nil { dragCancelled(kind, index: index) } else { dragEnded() }
+            })
             .dragCursor(isDragged ? .closedHand : .openHand)
             #endif
             .modifier(TableControlOutsideTextSelection())
@@ -93,19 +97,21 @@ struct LivePreviewTableGrips: View {
             .offset(x: frame.minX, y: frame.minY)
     }
 
-    private func dragGesture(_ kind: TableGripDrag.Kind, index: Int) -> some Gesture {
-        DragGesture(minimumDistance: 3, coordinateSpace: .named(TableCellSelectionGesture.coordinateSpaceName))
-            .onChanged { value in dragChanged(kind, index: index, to: value.location) }
-            .onEnded { _ in dragEnded() }
-    }
-
     /// The grip's row or column is selected as the drag starts; it lands beside the cell under
     /// `location`, in the table layer's coordinates.
     private func dragChanged(_ kind: TableGripDrag.Kind, index: Int, to location: CGPoint) {
         guard let cell = LivePreviewTableEditor.cell(at: location, in: layout) else { return }
         if drag == nil { if kind == .column { editor.selectColumn(index) } else { editor.selectRow(index) } }
         let target = kind == .column ? cell.column : cell.row
-        if drag?.target != target { drag = TableGripDrag(kind: kind, index: index, target: target) }
+        // The whole drag is compared: after one whose end was never told, the next grip's drag to the same place moved that
+        // one's row or column again (HUNT-938).
+        let currentDrag = TableGripDrag(kind: kind, index: index, target: target)
+        if drag != currentDrag { drag = currentDrag }
+    }
+
+    /// A drag the system took away, or whose release was lost, moves nothing; another grip's drag goes on.
+    private func dragCancelled(_ kind: TableGripDrag.Kind, index: Int) {
+        if drag?.kind == kind, drag?.index == index { drag = nil }
     }
 
     private func dragEnded() {
@@ -244,6 +250,7 @@ private struct TableGripTouchArea: UIViewRepresentable {
     let tapped: () -> Void
     let changed: (CGPoint) -> Void
     let ended: () -> Void
+    let cancelled: () -> Void
 
     func makeUIView(context: Context) -> TableGripTouchView {
         let view = TableGripTouchView()
@@ -258,20 +265,23 @@ private struct TableGripTouchArea: UIViewRepresentable {
         context.coordinator.tapped = tapped
         context.coordinator.changed = changed
         context.coordinator.ended = ended
+        context.coordinator.cancelled = cancelled
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(tapped: tapped, changed: changed, ended: ended) }
+    func makeCoordinator() -> Coordinator { Coordinator(tapped: tapped, changed: changed, ended: ended, cancelled: cancelled) }
 
     @MainActor
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var tapped: () -> Void
         var changed: (CGPoint) -> Void
         var ended: () -> Void
+        var cancelled: () -> Void
 
-        init(tapped: @escaping () -> Void, changed: @escaping (CGPoint) -> Void, ended: @escaping () -> Void) {
+        init(tapped: @escaping () -> Void, changed: @escaping (CGPoint) -> Void, ended: @escaping () -> Void, cancelled: @escaping () -> Void) {
             self.tapped = tapped
             self.changed = changed
             self.ended = ended
+            self.cancelled = cancelled
         }
 
         @objc func tap(_ recognizer: UITapGestureRecognizer) { tapped() }
@@ -292,7 +302,8 @@ private struct TableGripTouchArea: UIViewRepresentable {
                 Self.dismissContextMenus(around: recognizer.view)
                 changed(recognizer.location(in: recognizer.view))
             case .changed: changed(recognizer.location(in: recognizer.view))
-            case .ended, .cancelled, .failed: ended()
+            case .ended: ended()
+            case .cancelled, .failed: cancelled()
             case .possible: break
             @unknown default: break
             }

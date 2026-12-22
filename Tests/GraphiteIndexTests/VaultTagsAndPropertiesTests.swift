@@ -95,6 +95,34 @@ final class VaultTagsAndPropertiesTests: XCTestCase {
         let moodPaths = try await index.paths(withPropertyKey: "mood").map(\.rawValue)
         XCTAssertEqual(moodPaths, ["Diary.md"])
     }
+
+    /// HUNT-887: `Étude` and `étude` were two properties, and a rename of one left the other's notes as they were.
+    func testAPropertyWhoseSpellingsDifferInANonASCIICapitalIsOne() async throws {
+        let otherDirectory = try TemporaryVault.make(prefix: "TemporaryFolder", for: self).root
+        let accentedIndex = try VaultIndex(databaseURL: otherDirectory.appendingPathComponent("index.sqlite"))
+        try await accentedIndex.update([
+            IndexedFile(path: try VaultPath("A.md"), size: 1, modified: .now, markdown: "---\nétude: un\n---\n"),
+            IndexedFile(path: try VaultPath("B.md"), size: 1, modified: .now, markdown: "---\nétude: deux\n---\n"),
+            IndexedFile(path: try VaultPath("C.md"), size: 1, modified: .now, markdown: "---\nÉtude: un\n---\n"),
+            IndexedFile(path: try VaultPath("D.md"), size: 1, modified: .now, markdown: "---\nautre: un\n---\n"),
+            IndexedFile(path: try VaultPath("E.md"), size: 1, modified: .now, markdown: "---\ne\u{301}tude: un\n---\n"),
+            IndexedFile(path: try VaultPath("F.md"), size: 1, modified: .now, markdown: "---\netude: un\n---\n"),
+        ], generation: "test")
+
+        let usages = try await accentedIndex.propertyUsages()
+        XCTAssertEqual(usages.map(\.key).sorted(), ["autre", "etude", "étude"], "One row, written as most notes write it; without its accent it is another.")
+        let usage = try XCTUnwrap(usages.first { usage in usage.key == "étude" })
+        XCTAssertEqual(usage.fileCount, 4)
+        XCTAssertEqual(usage.sampleValues.count, 4)
+
+        for spelling in ["étude", "Étude"] {
+            let paths = try await accentedIndex.paths(withPropertyKey: spelling).map(\.rawValue)
+            XCTAssertEqual(paths, ["A.md", "B.md", "C.md", "E.md"], "Also where the accent is a character of its own.")
+            let values = try await accentedIndex.propertyValues(of: spelling, matching: "")
+            XCTAssertEqual(values.map(\.value), ["un", "deux"])
+            XCTAssertEqual(values.map(\.fileCount), [3, 1])
+        }
+    }
 }
 
 final class VaultGraphTests: XCTestCase {

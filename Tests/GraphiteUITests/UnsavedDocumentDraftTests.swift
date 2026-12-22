@@ -134,6 +134,34 @@ final class UnsavedDocumentDraftTests: XCTestCase {
         XCTAssertEqual(draftsAfterUndo, [])
     }
 
+    /// HUNT-928: leaving the screen keeps the draft before the save, which is what takes a property's field in.
+    func testAPropertysValueBeingTypedIsInTheDraftKeptBeforeTheSave() async throws {
+        let vault = try makeVault(["Lecture.md": "---\ncourse: EE\n---\n"])
+        let (window, note) = try await window(showing: "Lecture.md", in: vault)
+        let vaultIdentifier = try XCTUnwrap(window.currentVaultIdentifier)
+        let typedText = "---\ncourse: EE-202\n---\n"
+        note.blockViews.setOpenFieldCommit({ note.text = typedText }, ofProperty: "course")
+        let isSafe = await window.keepUnsavedTextInDrafts()
+        XCTAssertTrue(isSafe)
+        let drafts = await processServices.unsavedDrafts.drafts(inVault: vaultIdentifier)
+        XCTAssertEqual(drafts.map(\.contents), [Data(typedText.utf8)])
+        note.blockViews.setOpenFieldCommit(nil, ofProperty: "course")
+    }
+
+    /// HUNT-928: a table's cell writes its text only once typing pauses, or as the note is saved.
+    func testATableCellBeingTypedIsInTheDraftKeptBeforeTheSave() async throws {
+        let vault = try makeVault(["Lecture.md": "| Course |\n| --- |\n| EE |\n"])
+        let (window, note) = try await window(showing: "Lecture.md", in: vault)
+        let vaultIdentifier = try XCTUnwrap(window.currentVaultIdentifier)
+        let typedText = "| Course |\n| --- |\n| EE-202 |\n"
+        note.blockViews.draftCommits[ObjectIdentifier(self)] = { note.text = typedText }
+        let isSafe = await window.keepUnsavedTextInDrafts()
+        XCTAssertTrue(isSafe)
+        let drafts = await processServices.unsavedDrafts.drafts(inVault: vaultIdentifier)
+        XCTAssertEqual(drafts.map(\.contents), [Data(typedText.utf8)])
+        note.blockViews.draftCommits = [:]
+    }
+
     /// Leaving the window while an autosave runs: the save ends first, and the draft written after it goes too. Left
     /// there, it came back as text that could not be saved once another device had changed the note.
     func testADraftWrittenWhileTheSaveEndsIsCleared() async throws {

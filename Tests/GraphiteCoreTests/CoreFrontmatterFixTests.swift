@@ -230,7 +230,7 @@ final class CoreFrontmatterBlockTests: XCTestCase {
                        "A blank line after the marker keeps the next block apart.")
     }
 
-    func testLazyContinuationLinesStayWithTheirQuoteOrTable() throws {
+    func testLazyContinuationLinesStayWithTheirQuoteAndNotWithATable() throws {
         let quoteText = "> quote\nlazy line\n\nafter\n"
         let quote = try XCTUnwrap(NoteBlocks.blocks(in: quoteText).first)
         XCTAssertEqual(quote.text, "> quote\nlazy line")
@@ -241,11 +241,25 @@ final class CoreFrontmatterBlockTests: XCTestCase {
 
         let tableText = "| a |\n| - |\n| 1 |\nlazy\n\nafter\n"
         let table = try XCTUnwrap(NoteBlocks.blocks(in: tableText).first)
-        XCTAssertEqual(table.text, "| a |\n| - |\n| 1 |\nlazy")
+        XCTAssertEqual(table.text, "| a |\n| - |\n| 1 |", "Text right under a table is no row, as where it is drawn.")
         let tableEdited = applying(NoteBlocks.addingIdentifier("abc123", to: table, in: tableText), to: tableText)
-        XCTAssertEqual(tableEdited, "| a |\n| - |\n| 1 |\nlazy\n\n^abc123\n\nafter\n")
-        XCTAssertEqual(try XCTUnwrap(Document(parsing: tableEdited).child(at: 0) as? Markdown.Table).body.childCount, 2, "The lazy row stays in the table.")
+        XCTAssertEqual(tableEdited, "| a |\n| - |\n| 1 |\n\n^abc123\n\nlazy\n\nafter\n")
+        XCTAssertEqual(NoteBlocks.block(withIdentifier: "abc123", in: tableEdited)?.text, "| a |\n| - |\n| 1 |")
+        XCTAssertEqual(NoteBlocks.blocks(in: "| no table\ntext\n").map(\.text), ["| no table\ntext"])
         XCTAssertEqual(NoteBlocks.blocks(in: "> quote\n>\nnot lazy\n").map(\.kind), [.quote, .paragraph], "An empty quote line ends the quoted text.")
+    }
+
+    /// The marker had the code's own indentation, so it was one more line of the code and the link reached nothing (HUNT-948).
+    func testTheIdentifierOfIndentedCodeIsNotALineOfTheCode() throws {
+        for (text, expected) in [("Text\n\n    let a = 1\n    b\n\nafter\n", "Text\n\n    let a = 1\n    b\n^abc123\n\nafter\n"),
+                                 ("Text\n\n\tcode", "Text\n\n\tcode\n^abc123"),
+                                 ("        deep\n    b\n", "        deep\n    b\n^abc123\n"),
+                                 ("Text\n\n\t\t```\n\t\tb", "Text\n\n\t\t```\n\t\tb\n^abc123")] {
+            let code = try XCTUnwrap(NoteBlocks.blocks(in: text).first { block in block.kind == .code })
+            let edited = applying(NoteBlocks.addingIdentifier("abc123", to: code, in: text), to: text)
+            XCTAssertEqual(edited, expected)
+            XCTAssertEqual(NoteBlocks.block(withIdentifier: "abc123", in: edited)?.text, code.text)
+        }
     }
 
     func testIdentifierLinesKeepCRLFLineEndings() throws {

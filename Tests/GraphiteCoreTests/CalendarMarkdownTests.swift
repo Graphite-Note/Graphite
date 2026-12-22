@@ -119,6 +119,8 @@ final class CalendarMarkdownTests: XCTestCase {
         XCTAssertEqual(CalendarTemplateVariable.filled(rendered, eventList: "- **09:00** Standup\n"), "# 2026-11-12\n\n## Agenda\n- **09:00** Standup\n## Notes\n")
         XCTAssertEqual(CalendarTemplateVariable.filled("Today: {{events}}.", eventList: "- A\n"), "Today: - A\n.")
         XCTAssertEqual(CalendarTemplateVariable.filled("{{events}}\nEnd", eventList: ""), "\nEnd", "No events leave the line empty.")
+        XCTAssertEqual(CalendarTemplateVariable.filled("## Agenda\r\n{{events}}\r\n## Notes\r\n", eventList: "- A\n- B\n"),
+                       "## Agenda\r\n- A\r\n- B\r\n## Notes\r\n", "A template with Windows line endings keeps them.")
     }
 
     func testTheOtherTemplateVariablesLeaveTheEventsVariableForTheCalendarToFill() {
@@ -141,6 +143,18 @@ final class CalendarMarkdownTests: XCTestCase {
         XCTAssertEqual(inserted("abc\n\nxyz", at: 4).0, "abc\n- A\nxyz")
         XCTAssertEqual(inserted("---\ntitle: A\n---\nBody", at: 2).0, "---\ntitle: A\n---\n- A\nBody", "Never inside the properties.")
         XCTAssertEqual(inserted("", at: 0).0, "- A\n")
+    }
+
+    /// The list was put in with other line ends than the note's, and an empty line was left under it.
+    func testABlockPutInANoteWithWindowsLineEndingsKeepsThem() {
+        func inserted(_ text: String, at location: Int) -> String {
+            let edit = BlockInsertion.edit(inserting: "- A\n- B\n", into: text, at: NSRange(location: location, length: 0))
+            return (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
+        }
+        XCTAssertEqual(inserted("abc\r\ndef", at: 3), "abc\r\n- A\r\n- B\r\ndef")
+        XCTAssertEqual(inserted("abc\r\n", at: 5), "abc\r\n- A\r\n- B\r\n")
+        XCTAssertEqual(inserted("abc\r\n\r\nxyz", at: 5), "abc\r\n- A\r\n- B\r\nxyz")
+        XCTAssertEqual(inserted("abc\r\ndef", at: 6), "abc\r\nd\r\n- A\r\n- B\r\nef")
     }
 
     // MARK: Event notes

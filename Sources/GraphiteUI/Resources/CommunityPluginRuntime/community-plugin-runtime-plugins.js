@@ -5,8 +5,8 @@
  * Description: Plugins, their loading and API, and the messages Graphite sends the runtime.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.24
- * Date: 21/12/2026
+ * Version: 0.25
+ * Date: 22/12/2026
  */
 
 // Loading and running Obsidian community plugins: `App`, `Plugin`, the module loader that
@@ -705,6 +705,7 @@
                 globalScope.document.head.appendChild(styleElement);
                 this.styleElementsByPlugin.set(pluginIdentifier, styleElement);
             }
+            let startedPlugin = null;
             try {
                 const pluginModule = { exports: {} };
                 let moduleFactory = evaluatePluginSource(pluginIdentifier, description.mainSource);
@@ -714,15 +715,18 @@
                 if (typeof PluginClass !== 'function') throw new Error('The plugin\'s main.js does not export a plugin class.');
                 const plugin = new PluginClass(this.app, manifest);
                 if (!(plugin instanceof Plugin)) throw new Error('The plugin\'s main class does not extend Obsidian\'s Plugin.');
+                startedPlugin = plugin;
                 this.plugins[pluginIdentifier] = plugin;
                 this.enabledPlugins.add(pluginIdentifier);
                 await plugin.load();
                 this.noteGlobals(pluginIdentifier, globalNamesBefore);
+                if (this.plugins[pluginIdentifier] !== plugin) return this.finishUnloadedMeanwhile(plugin);
                 if (description.isEnabledByPerson && plugin.onUserEnable) plugin.onUserEnable();
                 runtime.fileViewsChanged();
                 checkFileViewsOverTheNextSeconds();
                 return { isLoaded: true };
             } catch (error) {
+                if (startedPlugin && this.plugins[pluginIdentifier] !== startedPlugin) return this.finishUnloadedMeanwhile(startedPlugin);
                 const plugin = this.plugins[pluginIdentifier];
                 if (plugin) { try { plugin.unload(); } catch (unloadError) { console.error(unloadError); } }
                 delete this.plugins[pluginIdentifier];
@@ -738,6 +742,14 @@
                     stack: error && error.stack ? String(error.stack).slice(0, 4000) : null,
                 };
             }
+        }
+
+        /// A plugin unloaded, or loaded again, while its `onload` ran: what it registered since goes too.
+        finishUnloadedMeanwhile(plugin) {
+            plugin.isComponentLoaded = true;
+            try { plugin.unload(); } catch (error) { console.error(error); }
+            runtime.fileViewsChanged();
+            return { isLoaded: false, wasUnloadedMeanwhile: true };
         }
 
         async unloadPlugin(pluginIdentifier) {
@@ -1374,6 +1386,8 @@
         async 'runtime.stop'() {
             const app = runtime.app;
             if (!app) return {};
+            // The page goes once this is answered, and with it a save a view put off.
+            if (runtime.saveFileViews) await runtime.saveFileViews();
             app.workspace.trigger('quit', { add() {}, cancel() {} });
             if (runtime.releaseAllCodeBlocks) runtime.releaseAllCodeBlocks();
             for (const pluginIdentifier of Object.keys(app.plugins.plugins)) await app.plugins.unloadPlugin(pluginIdentifier);
@@ -1482,7 +1496,13 @@
         },
         async 'vault.changes'(message) {
             const app = runtime.app;
-            for (const move of message.moves || []) app.vault.reconcileMovedPath(normalizePath(move.path), normalizePath(move.destinationPath));
+            for (const move of message.moves || []) {
+                const [path, destinationPath] = [normalizePath(move.path), normalizePath(move.destinationPath)];
+                // A plugin's own rename is in the tree already, and a file moved over another is a change of that one.
+                if (!app.vault.getAbstractFileByPath(path) || app.vault.getAbstractFileByPath(destinationPath)) continue;
+                app.vault.adapter.moveRevisions(path, destinationPath);
+                app.vault.reconcileMovedPath(path, destinationPath);
+            }
             await app.vault.reconcileChangedPaths(message.changes || []);
             notifyPluginsOfSettingsChanges(message.changes || []);
             return {};
@@ -1519,6 +1539,10 @@
                 return { hasSettingTab: true, errorMessage: error && error.message ? error.message : String(error) };
             }
             return { hasSettingTab: true };
+        },
+        async 'settings.hide'() {
+            runtime.pluginSurface.hideSettingTab();
+            return {};
         },
         async 'view.show'(message) {
             const leaf = runtime.app.workspace.getLeafById(message.leafIdentifier);

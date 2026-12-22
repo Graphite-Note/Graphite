@@ -86,6 +86,25 @@ final class GalleryVideoPageHostedTests: XCTestCase {
         try await waitUntil("the viewer closes", timeoutSeconds: 5) { closed }
     }
 
+    /// The device turned, or its window resized: the picture shown stays the one shown, whichever it is of the note's.
+    func testANewSizeKeepsThePictureShown() async throws {
+        let folder = try TemporaryVault.make(prefix: "GalleryTurned", for: self).root
+        let pictures = (1...5).map { number in folder.appendingPathComponent("picture \(number).png") }
+        for picture in pictures { try Self.pictureData(color: .systemBlue).write(to: picture) }
+        for (shownIndex, shownPicture) in pictures.enumerated() {
+            let gallery = PictureGallery(opening: .init(path: nil, fileLocation: shownPicture, noteLocation: nil))
+            gallery.takeNotePictures(pictures.map { location in .init(path: nil, fileLocation: location, noteLocation: nil) })
+            let viewer = PictureGalleryView(gallery: gallery) {}
+            _ = try host(viewer)
+            for size in [CGSize(width: 390, height: 844), CGSize(width: 844, height: 390), CGSize(width: 390, height: 844)] {
+                viewer.frame = CGRect(origin: .zero, size: size)
+                viewer.layoutIfNeeded()
+                XCTAssertEqual(gallery.currentIndex, shownIndex, "At \(size)")
+            }
+            window?.isHidden = true
+        }
+    }
+
     // MARK: Helpers
 
     private func host(_ viewer: PictureGalleryView) throws -> UIViewController {

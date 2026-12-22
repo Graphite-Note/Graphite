@@ -101,10 +101,10 @@ extension WorkspaceModel {
         showSidebarPanel(.files)
     }
 
-    /// A panel of the sidebar in front, in place of search results and a plugin's view.
+    /// A panel of this window's sidebar in front, in place of search results and a plugin's view.
     func showSidebarPanel(_ panel: SidebarPanel) {
-        deviceDefaults.set(panel.rawValue, forKey: SidebarPanelSettingKey.panel)
+        sidePanels.sidebarPanel = panel
         searchQuery = ""
-        communityPlugins.shownSidebarViewIdentifier = nil
+        if sidePanels.pluginView != nil { showPluginViewInSidebar(nil) }
     }
 }

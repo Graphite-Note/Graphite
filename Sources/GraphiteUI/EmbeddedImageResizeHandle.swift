@@ -32,6 +32,8 @@ struct EmbeddedImageResizeHandle: ViewModifier {
     /// The width the image is drawn at, read when a drag begins.
     @State private var shownWidth: CGFloat = 0
     @State private var widthAtDragStart: CGFloat?
+    /// Where the mouse's drag began, which tells it from one before whose release was lost.
+    @State private var dragStartLocation: CGPoint?
 
     func body(content: Content) -> some View {
         content
@@ -94,7 +96,15 @@ struct EmbeddedImageResizeHandle: ViewModifier {
 
     private var resizeDrag: some Gesture {
         DragGesture(minimumDistance: 1, coordinateSpace: .global)
-            .onChanged { drag in dragChanged(horizontalTranslation: drag.translation.width) }
+            .onChanged { drag in
+                // SwiftUI does not tell the end of a drag whose release went to another app: the next one then began from the
+                // width before both, and the picture jumped back to it (HUNT-941).
+                if dragStartLocation != drag.startLocation {
+                    dragStartLocation = drag.startLocation
+                    widthAtDragStart = nil
+                }
+                dragChanged(horizontalTranslation: drag.translation.width)
+            }
             .onEnded { _ in dragEnded() }
     }
 
@@ -106,6 +116,7 @@ struct EmbeddedImageResizeHandle: ViewModifier {
 
     private func dragEnded() {
         widthAtDragStart = nil
+        dragStartLocation = nil
         guard let draggedWidth else { return }
         commitWidth?(Int(draggedWidth.rounded()))
     }

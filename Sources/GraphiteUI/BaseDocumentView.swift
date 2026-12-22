@@ -284,6 +284,8 @@ struct BaseContainerView: View {
             await model.followVaultChange(to: contentVersion, change: contentChange)
             modelCache?.modelDidLoad()
         }
+        .task { await model.followDays() }
+        .task { await model.followTimeZones() }
         .onAppear {
             model.startKeepingLoadedRecords()
             model.saveOpenNote = noteServices?.saveOpenNote

@@ -155,7 +155,7 @@ private struct Scanner {
     case "end":
       nestingDepth -= 1
       guard nestingDepth >= 0 else { return false }
-    case "sqrt":
+    case "sqrt", "bbox":
       if nestingDepth == 0 { outerSymbol(.ordinary) }
       skipRootIndex()
     case _ where Self.spaceCommands.contains(name):

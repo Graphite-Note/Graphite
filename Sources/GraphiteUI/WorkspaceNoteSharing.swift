@@ -17,6 +17,11 @@ import GraphiteCore
 struct NoteShareRequest: Identifiable {
     let id = UUID()
     let note: VaultPath
+    /// Whether the system's share sheet has the file: a message may be being written there.
+    var isWithSystemShareSheet = false
+    /// Whether another vault opened meanwhile. The choices close with the system's share sheet: made now, a PDF would be
+    /// of the next vault's note.
+    var isOfVaultLeft = false
 }
 
 /// Share… of a file in a menu: a note offers its forms first, any other file goes to the system's share sheet at once.
@@ -41,6 +46,12 @@ extension WorkspaceModel {
     /// Asks which form of the note to share.
     func shareNote(at path: VaultPath) {
         noteShareRequest = NoteShareRequest(note: path)
+    }
+
+    /// Closes Share with the vault its note is in, but not under the system's share sheet, which would take what is being
+    /// written there with it.
+    func closeNoteShareOfVaultBeingLeft() {
+        if noteShareRequest?.isWithSystemShareSheet == true { noteShareRequest?.isOfVaultLeft = true } else { noteShareRequest = nil }
     }
 
     /// What a note's PDF is drawn with, the same for Export to PDF…, Print… and Share.

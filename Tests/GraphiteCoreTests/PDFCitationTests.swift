@@ -24,6 +24,31 @@ final class PDFCitationTests: XCTestCase {
         }
     }
 
+    /// A Wikilink ends at the first "#" of its target and its text begins at the first "|", so a link to a page of
+    /// "C# notes.pdf" led to a file named C (HUNT-874).
+    func testAFileNameAWikilinkCannotHoldGetsAMarkdownLinkThatLeadsBackToIt() throws {
+        let place = try XCTUnwrap(PDFLinkPlace(pageNumber: 3, region: CGRect(x: 72, y: 520, width: 228, height: 20)))
+        XCTAssertEqual(PDFCitation.pageLink(linkTarget: "Sheets/C# notes.pdf", displayName: "C# notes", pageNumber: 3, usesWikilinks: true),
+                       "[C# notes, p.3](Sheets/C%23%20notes.pdf#page=3)")
+        let note = try VaultPath("Notes/Week 1.md")
+        for name in ["C# notes", "a|b", "x^2", "Week 1 [draft]", "50% off #2"] {
+            let file = try VaultPath("Sheets/\(name).pdf")
+            let links = [
+                PDFCitation.pageLink(linkTarget: file.rawValue, displayName: name, pageNumber: 3, usesWikilinks: true),
+                PDFCitation.placeLink(linkTarget: file.rawValue, displayName: name, place: place, quotedText: "falls", usesWikilinks: true),
+            ]
+            for (link, fragment) in zip(links, ["page=3", place.fragment]) {
+                let read = try NoteLinkScanner.links(in: "See \(link) there.")
+                let readLink = try XCTUnwrap(read.first, link)
+                XCTAssertEqual(read.map(\.isWiki), [false], link)
+                XCTAssertTrue(readLink.target.hasSuffix("#" + fragment), readLink.target)
+                XCTAssertTrue(WikiLinkResolver.directCandidates(target: readLink.target, source: note, isWiki: false).contains(file), readLink.target)
+            }
+        }
+        XCTAssertEqual(PDFCitation.pageLink(linkTarget: "50% off.pdf", displayName: "50% off", pageNumber: 1, usesWikilinks: true),
+                       "[[50% off.pdf#page=1|50% off, p.1]]", "Other names keep their Wikilink.")
+    }
+
     func testALongPassageIsCutAtAWordInItsLink() throws {
         let place = try XCTUnwrap(PDFLinkPlace(pageNumber: 1, region: CGRect(x: 0, y: 0, width: 10, height: 10)))
         let passage = Array(repeating: "seven77", count: 30).joined(separator: " ")

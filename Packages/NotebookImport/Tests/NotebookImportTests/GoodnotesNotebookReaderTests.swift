@@ -51,6 +51,20 @@ final class GoodnotesNotebookReaderTests: XCTestCase {
         XCTAssertEqual(reader.notebook.deletedPageCount, 1)
     }
 
+    func testAPageCreatedWithoutAPositionIsLeftOutAndReported() throws {
+        var builder = Self.notebookWithTwoPages()
+        builder.events.append(GoodnotesRecord.event(entity: "UNPLACED", kind: 54, body: ProtocolBufferWriter.message { message in
+            message.message(3, GoodnotesRecord.register(text: "PAPER", counter: 1))
+        }))
+        let reader = try GoodnotesNotebookReader(archiveBytes: builder.archiveBytes(), limits: .standard)
+        XCTAssertEqual(reader.notebook.pages.map(\.identifier), [Self.secondPage, Self.firstPage])
+        XCTAssertEqual(reader.notebook.issues, [.pagePositionNotReadable(pageIdentifier: "UNPLACED")])
+        var empty = Self.notebookWithTwoPages()
+        empty.events.append(GoodnotesRecord.event(entity: "EMPTY", kind: 54, body: ProtocolBufferWriter.message { message in message.string(9, "") }))
+        XCTAssertEqual(try GoodnotesNotebookReader(archiveBytes: empty.archiveBytes(), limits: .standard).notebook.issues,
+                       [.pagePositionNotReadable(pageIdentifier: "EMPTY")], "A page without paper either is named too.")
+    }
+
     func testAMoveWithAHigherCounterGivesThePageItsNewPosition() throws {
         var builder = Self.notebookWithTwoPages()
         builder.events.append(GoodnotesRecord.event(entity: Self.firstPage, kind: 55, body: ProtocolBufferWriter.message { message in

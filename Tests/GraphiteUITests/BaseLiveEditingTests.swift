@@ -192,6 +192,97 @@ final class BaseLiveEditingTests: XCTestCase {
         XCTAssertEqual(model.selectedView?.name, "Shelf")
     }
 
+    /// Closing the Columns popover after Undo saved the undone limit again, as the field still held it (HUNT-806).
+    func testAnUndoneLimitIsNotSavedAgainWhenItsFieldIsLeft() async throws {
+        let model = try await loadedModel()
+        var entry = BaseLimitEntry(model.selectedView?.limit)
+        XCTAssertEqual(entry.finish(), .nothingToSave)
+        entry.text = " 50 "
+        XCTAssertEqual(entry.finish(), .save(50))
+        XCTAssertEqual(entry.finish(), .nothingToSave, "Leaving the field and closing the sheet save one limit once.")
+        let isSaved = await model.setLimit(50)
+        XCTAssertTrue(isSaved)
+        let isUndone = await model.undoNewestEdit()
+        XCTAssertTrue(isUndone)
+        entry = BaseLimitEntry(model.selectedView?.limit)
+        XCTAssertEqual(entry.text, "")
+        XCTAssertEqual(entry.finish(), .nothingToSave)
+
+        entry.text = "0"
+        XCTAssertEqual(entry.finish(), .save(1))
+        XCTAssertEqual(entry.text, "1", "The field shows the limit that was saved.")
+        entry.text = "many"
+        XCTAssertEqual(entry.finish(), .nothingToSave)
+        XCTAssertEqual(entry.text, "1")
+        entry.text = ""
+        XCTAssertEqual(entry.finish(), .save(nil))
+
+        entry = BaseLimitEntry()
+        entry.text = "5"
+        XCTAssertEqual(entry.finish(), .save(5))
+        entry.text = "50"
+        entry.follow(5)
+        XCTAssertEqual(entry.text, "50", "What is typed while the earlier limit is saved stays.")
+        entry.follow(nil)
+        XCTAssertEqual(entry.text, "", "Undo shows in the field.")
+    }
+
+    /// A filter and a limit typed in a popover were saved into the view shown by the click that closed it.
+    func testFiltersAndLimitsAreSavedIntoTheViewTheyWereTypedFor() async throws {
+        try write("views:\n  - type: table\n    name: Table\n  - type: cards\n    name: Cards\n", to: "Library.base")
+        let model = try await loadedModel()
+        let table = BaseViewTarget(try XCTUnwrap(model.selectedView))
+        await model.selectView(1)
+        XCTAssertEqual(model.selectedView?.name, "Cards")
+
+        let reading = BaseFilterCondition(property: .note("status"), filterOperator: .isEqual, value: .text("reading"))
+        let group = BaseFilterGroup(mode: .all, items: [.condition(reading)])
+        XCTAssertTrue(model.filtersDiffer(group, scope: .thisView, of: table))
+        let isFilterSaved = await model.setFilters(group, scope: .thisView, of: table)
+        XCTAssertTrue(isFilterSaved)
+        XCTAssertFalse(model.filtersDiffer(group, scope: .thisView, of: table))
+        let isLimitSaved = await model.setLimit(3, of: table)
+        XCTAssertTrue(isLimitSaved)
+
+        XCTAssertEqual(model.selectedView?.name, "Cards", "The view shown stays.")
+        XCTAssertNil(model.selectedView?.filters)
+        XCTAssertNil(model.selectedView?.limit)
+        XCTAssertEqual(model.views.first?.filters, .and([.expression(#"status == "reading""#)]))
+        XCTAssertEqual(model.views.first?.limit, 3)
+        let isSavedIntoAGoneView = await model.setLimit(4, of: BaseViewTarget(position: 0, name: "Renamed"))
+        XCTAssertFalse(isSavedIntoAGoneView)
+    }
+
+    /// Done replaced a base that had changed on another device meanwhile, without a word (HUNT-807).
+    func testTheWholeTextReplacesABaseThatChangedMeanwhileOnlyAfterAsking() async throws {
+        let model = try await loadedModel()
+        var untouched = BaseSourceTextEditing(openedText: model.parsedSourceText)
+        var editing = untouched
+        editing.text += "    limit: 5\n"
+        try write("views:\n  - type: table\n    name: Changed\n", to: "Library.base")
+        await model.reload()
+        let changedText = try XCTUnwrap(model.parsedSourceText)
+        XCTAssertTrue(changedText.contains("Changed"))
+
+        XCTAssertEqual(untouched.finish(currentText: changedText), .nothingToSave, "Nothing was typed, so the change stays.")
+        untouched.follow(changedText)
+        XCTAssertEqual(untouched.text, changedText, "An edit still being saved as the sheet opened shows in it.")
+        untouched.text += "    limit: 5\n"
+        XCTAssertEqual(untouched.finish(currentText: changedText), .save(changedText + "    limit: 5\n"), "Nobody is asked about their own edit.")
+        let typedText = editing.text
+        editing.follow(changedText)
+        XCTAssertEqual(editing.text, typedText)
+        XCTAssertEqual(editing.finish(currentText: changedText), .changedElsewhere)
+        XCTAssertTrue(editing.hasChanges, "The typed text stays in the sheet.")
+        XCTAssertEqual(editing.finish(currentText: changedText), .save(editing.text))
+    }
+
+    func testAPropertyOverSeveralLinesGetsAFieldOfSeveralLines() {
+        XCTAssertTrue(PropertyFieldLines.holdsSeveral("first\nsecond"))
+        XCTAssertFalse(PropertyFieldLines.holdsSeveral("one line\n"), "A YAML block ends with a line break.")
+        XCTAssertFalse(PropertyFieldLines.holdsSeveral(""))
+    }
+
     // MARK: The pickers
 
     func testThePickersListTheVaultsFoldersAndNameEveryPropertyInWords() throws {

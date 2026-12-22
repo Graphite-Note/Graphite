@@ -104,7 +104,9 @@ final class MomentDateFormatTests: XCTestCase {
     }
 
     func testReadsDatesBack() throws {
-        let formats = ["YYYY-MM-DD", "DD.MM.YYYY", "YYYY/MM/YYYY-MM-DD", "dddd, MMMM Do YYYY", "YY-M-D", "ll", "\\D\\a\\y YYYY-MM-DD"]
+        let formats = ["YYYY-MM-DD", "DD.MM.YYYY", "YYYY/MM/YYYY-MM-DD", "dddd, MMMM Do YYYY", "YY-M-D", "ll", "\\D\\a\\y YYYY-MM-DD",
+                       "yyyy-MM-DD", "dd DD.MM.yy", "Y-M-D",
+                       "gggg/[W]ww/YYYY-MM-DD", "GGGG-[W]WW-E YYYY-MM-DD", "YYYY/[Q]Q/YYYY-MM-DD", "DDDD YYYY-MM-DD", "DDD e d w W gg GG YYYY-MM-DD"]
         for format in formats {
             let text = formatted(format)
             let date = try XCTUnwrap(MomentDateFormat.date(from: text, format: format, timeZone: zurich), format)
@@ -112,6 +114,7 @@ final class MomentDateFormatTests: XCTestCase {
         }
         XCTAssertNil(MomentDateFormat.date(from: "2026-04-31", format: "YYYY-MM-DD", timeZone: zurich), "No 31 April.")
         XCTAssertNil(MomentDateFormat.date(from: "Meeting notes", format: "YYYY-MM-DD", timeZone: zurich))
+        XCTAssertNil(MomentDateFormat.date(from: "2026/W12/2026-09-24", format: "gggg/[W]ww/YYYY-MM-DD", timeZone: zurich), "Another week's folder.")
         XCTAssertNil(MomentDateFormat.date(from: "2026-09-24 09", format: "YYYY-MM-DD HH", timeZone: zurich), "Hours are not read.")
     }
 }
@@ -206,12 +209,37 @@ final class TemplateTests: XCTestCase {
         XCTAssertEqual((result as NSString).substring(to: edit.selectionAfter.location).hasSuffix("## Summary\n"), true)
     }
 
+    func testPropertiesOfATemplateLeftOutOfANoteWhoseOwnCannotBeReadAreNamed() {
+        let template = "---\ncourse: Signals\nstatus: draft\n---\n## Summary\n"
+        for unreadable in ["---\ntitle: \"open\nstatus: [a\n---\nText\n", "---\n- a list\n---\nText\n"] {
+            let edit = TemplateInsertion.edit(inserting: template, into: unreadable, at: NSRange(location: (unreadable as NSString).length, length: 0))
+            XCTAssertEqual(applying(edit, to: unreadable), unreadable + "## Summary\n", "The note's own properties are not written over.")
+            XCTAssertEqual(TemplateInsertion.propertiesLeftOut(inserting: template, into: unreadable), ["course", "status"])
+            XCTAssertEqual(TemplateInsertion.propertiesLeftOut(inserting: "## Summary\n", into: unreadable), [])
+        }
+        for readable in ["", "Text", "---\na: 1\n---\nText", "---\n---\nText"] {
+            XCTAssertEqual(TemplateInsertion.propertiesLeftOut(inserting: template, into: readable), [], readable)
+        }
+    }
+
     func testTemplatesWithoutPropertiesGoInAsWritten() {
         let edit = TemplateInsertion.edit(inserting: "- [ ] Review\n", into: "---\na: 1\n---\n", at: NSRange(location: 0, length: 0))
         XCTAssertEqual(edit.range, NSRange(location: 13, length: 0), "Never inside the note's frontmatter.")
         XCTAssertEqual(edit.replacement, "- [ ] Review\n")
         let empty = TemplateInsertion.edit(inserting: "---\ntype: daily\n---\n# Today\n", into: "", at: NSRange(location: 0, length: 0))
         XCTAssertEqual(applying(empty, to: ""), "---\ntype: daily\n---\n# Today\n")
+    }
+
+    /// A heading between two dividers reads as a YAML comment: the template lost its heading in the note.
+    func testATemplateThatStartsWithADividerKeepsItsHeading() {
+        let template = "---\n## Summary\n---\nText\n"
+        for note in ["Intro\n", "---\na: 1\n---\nIntro\n", ""] {
+            let edit = TemplateInsertion.edit(inserting: template, into: note, at: NSRange(location: (note as NSString).length, length: 0))
+            XCTAssertEqual(applying(edit, to: note), note + template)
+            XCTAssertEqual(TemplateInsertion.propertiesLeftOut(inserting: template, into: note), [])
+        }
+        let emptyProperties = TemplateInsertion.edit(inserting: "---\n---\nText\n", into: "Intro\n", at: NSRange(location: 6, length: 0))
+        XCTAssertEqual(emptyProperties.replacement, "Text\n", "Empty properties hold nothing to keep.")
     }
 
     /// A note made from a template on a phone opened scrolled to the cursor at the template's end, Properties under the top

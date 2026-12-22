@@ -334,6 +334,10 @@ final class PDFSession {
     /// The views whose Pencil canvases show this PDF's ink, told when another changes a page's ink (`PDFInkSides`).
     @ObservationIgnored let inkSides = PDFInkSides()
     #endif
+    #if os(macOS)
+    /// Shared by the searches of this PDF's sides, which take turns (`MacPDFTextFinder`).
+    @ObservationIgnored let searchTurns = PDFSearchTurns()
+    #endif
     /// Identifies this session's page drags, so a page dragged from another PDF is refused.
     let identifier = UUID()
 
@@ -543,6 +547,8 @@ final class PDFSession {
         if currentPageIndex != currentPageIndexInRange { currentPageIndex = currentPageIndexInRange }
         changeVersion += 1
         scheduleAutosave()
+        // Typing in a text box ends when its page is deleted or gets another paper; what was typed before is on it.
+        if edit.changesPageTree { textBoxesDidChange() }
     }
 
     /// Builds the PDF's view again, at the same place; its canvases' ink is recorded as the

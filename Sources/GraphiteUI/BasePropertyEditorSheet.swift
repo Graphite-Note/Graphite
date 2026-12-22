@@ -23,6 +23,8 @@ struct BasePropertyEditorSheet: View {
     @State private var relationState = BaseRelationPickerState()
     /// Whether the sheet shows the relation picker rather than the value's field.
     @State private var isPickingNotes = false
+    /// Set once the picker gave the field the items of a list, whatever the property held before.
+    @State private var isListFromPicker = false
     @Environment(\.dismiss) private var dismiss
     @State private var draft: BasePropertyDraft
     /// Kept in state: the view is created again whenever its parent updates, and a draft
@@ -97,17 +99,30 @@ struct BasePropertyEditorSheet: View {
     }
 
     private func openOnThePickerForARelation() async {
-        guard canLinkNotes, let relation, await relation.isRelation() else { return }
+        guard canLinkNotes, let relation, await relation.isRelation(), draft == loadedDraft else { return } // Typed meanwhile: the field stays.
         isPickingNotes = true
     }
 
-    /// Between the picker and the field: the picker's notes become the field's text, one per line in a list.
+    /// Between the picker and the field, each taking over what was changed in the other: the picker's notes become the
+    /// field's text, one per line in a list, and the field's text the picker's notes.
     private func switchRelationMode() {
-        if isPickingNotes, relationState.hasChanges {
-            draft.text = request.kind == .list ? relationState.writtenItems.joined(separator: "\n") : (relationState.writtenItems.first ?? "")
+        guard let relation else { return }
+        if isPickingNotes {
+            if let text = relationState.fieldText() {
+                draft.text = text
+                isListFromPicker = relation.shape == .list
+            }
+            isPickingNotes = false
+        } else {
+            Task {
+                await relationState.takeFieldText(draft.text, isList: fieldKind == .list, loadedText: loadedDraft.text, editing: relation)
+                isPickingNotes = true
+            }
         }
-        isPickingNotes.toggle()
     }
+
+    /// The field's kind: the property's own, or a list for the notes the picker gave it.
+    private var fieldKind: BasePropertyEditorKind { isListFromPicker ? .list : request.kind }
 
     private func saveChosenNotes(_ relation: BaseRelationEditing) {
         guard relationState.hasChanges else { dismiss(); return }
@@ -129,7 +144,7 @@ struct BasePropertyEditorSheet: View {
             Text(draft.text).font(.callout.monospaced()).foregroundStyle(.secondary)
             Text(readOnlyReason).font(.caption).foregroundStyle(.secondary)
         } else {
-            switch request.kind {
+            switch fieldKind {
             case .text:
                 TextField("Value", text: $draft.text, axis: .vertical)
                     .literalTextEntry()
@@ -161,6 +176,9 @@ struct BasePropertyEditorSheet: View {
                     .literalTextEntry()
                     .lineLimit(4...12)
                     .propertySuggestionKeys(valueSuggestions, query: suggestionQuery, choose: chooseSuggestion)
+                    #if os(macOS)
+                    .onKeyPress(.return, phases: .down) { press in returnInList(press) }
+                    #endif
                     // On the field: the list draws nothing while it is empty, and a view that draws nothing runs no task.
                     .task(id: suggestionQuery) { await findSuggestions() }
                 PropertySuggestionList(state: valueSuggestions, query: suggestionQuery, choose: chooseSuggestion)
@@ -172,12 +190,12 @@ struct BasePropertyEditorSheet: View {
 
     /// The value being typed: the whole text, or a list's last line.
     private var suggestionQuery: String {
-        request.kind == .list ? String(draft.text.split(separator: "\n", omittingEmptySubsequences: false).last ?? "") : draft.text
+        fieldKind == .list ? String(draft.text.split(separator: "\n", omittingEmptySubsequences: false).last ?? "") : draft.text
     }
 
     /// The list's other lines, which are not suggested again.
     private var otherListItems: [String] {
-        request.kind == .list ? BasePropertyDraft.listItems(beforeLastLineOf: draft.text) : []
+        fieldKind == .list ? BasePropertyDraft.listItems(beforeLastLineOf: draft.text) : []
     }
 
     private func findSuggestions() async {
@@ -193,16 +211,37 @@ struct BasePropertyEditorSheet: View {
 
     private func chooseSuggestion(_ suggestion: PropertySuggestions.Suggestion) {
         valueSuggestions.clear()
-        if request.kind == .list {
+        if fieldKind == .list {
             draft.text = (otherListItems + [suggestion.text]).joined(separator: "\n") + "\n"
         } else {
             draft.text = suggestion.text
         }
     }
 
+    #if os(macOS)
+    /// Return takes the highlighted suggestion, as in the Properties panel, or starts the next value.
+    private func returnInList(_ press: KeyPress) -> KeyPress.Result {
+        guard press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
+        let fieldEditor = NSApplication.shared.keyWindow?.firstResponder as? NSTextView
+        if let highlighted = valueSuggestions.highlighted, !suggestionQuery.isEmpty, fieldEditor?.hasMarkedText() != true {
+            chooseSuggestion(highlighted)
+            return .handled
+        }
+        return Self.startNextValue(in: fieldEditor, lastLine: suggestionQuery) ? .handled : .ignored
+    }
+
+    /// Starts a line at the cursor, as the footer asks for one value on each: a field of the Mac does so only with
+    /// ⌥Return. On an empty last line, and while an input method composes, Return is left to the sheet and the method.
+    static func startNextValue(in fieldEditor: NSTextView?, lastLine: String) -> Bool {
+        guard let fieldEditor, !fieldEditor.hasMarkedText(), !lastLine.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
+        fieldEditor.insertNewlineIgnoringFieldEditor(nil)
+        return true
+    }
+    #endif
+
     private var footerText: String {
         if draft.readOnlyReason != nil { return "Edit this property in the note." }
-        switch request.kind {
+        switch fieldKind {
         case .list: return "Write one value per line. Links keep their [[brackets]]."
         case .text: return "Links keep their [[brackets]]. Leave empty to clear the value."
         default: return "Only this property of the note changes."
@@ -212,7 +251,7 @@ struct BasePropertyEditorSheet: View {
     private func saveDraft() {
         if isPickingNotes, let relation { return saveChosenNotes(relation) }
         guard draft.needsSaving(comparedTo: loadedDraft) else { dismiss(); return }
-        guard let value = draft.editedValue(kind: request.kind) else { numberIsInvalid = true; return }
+        guard let value = draft.editedValue(kind: fieldKind) else { numberIsInvalid = true; return }
         numberIsInvalid = false
         failureMessage = nil
         isSaving = true
@@ -283,7 +322,11 @@ struct BasePropertyDraft: Equatable {
                     text = value.displayText
                     readOnlyReason = "This list holds nested lists or groups, which would be lost."
                 } else {
-                    text = (Self.writtenItemTexts(writtenNode, count: elements.count) ?? elements.map(Self.sourceText)).joined(separator: "\n")
+                    let itemTexts = Self.writtenItemTexts(writtenNode, count: elements.count) ?? elements.map(Self.sourceText)
+                    text = itemTexts.joined(separator: "\n")
+                    if itemTexts.contains(where: PropertyFieldLines.holdsSeveral) {
+                        readOnlyReason = "A value of this list has several lines, and one value on each line would split it."
+                    }
                 }
             case .null:
                 text = ""
@@ -366,6 +409,8 @@ struct BasePropertyDraft: Equatable {
         case .link(let link) where link.isExternal:
             guard let display = link.display, !display.isEmpty else { return link.target }
             return "[" + display + "](" + link.target + ")"
+        case .link(let link) where !link.isWiki: // No Wikilink can name this file.
+            return "[" + (link.display ?? "") + "](" + link.target + ")"
         case .link(let link):
             return "[[" + link.target + (link.display.map { display in "|" + display } ?? "") + "]]"
         case .number(let number):

@@ -11,6 +11,7 @@
  */
 
 import Foundation
+import GraphiteApple
 import GraphiteCore
 
 /// What a note's Share sends.
@@ -85,7 +86,7 @@ enum NoteShareWording {
         switch form {
         case .markdownFile: unreadableNote
         case .noteWithAttachments:
-            (error as? CocoaError)?.code == .fileWriteOutOfSpace
+            NoteShareArchive.isOutOfSpace(error)
                 ? "There is not enough free space on this device to pack the note and its files."
                 : "The note and its files could not be packed."
         case .pdf: NotePDFExport.message(for: error)

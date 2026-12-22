@@ -98,6 +98,7 @@ final class BasePrefilterPushdownTests: XCTestCase {
         ("filters: file.folder == \"/\"", true),
         ("filters: file.tags.contains(\"#recipe\")", true),
         ("filters: file.ext == \"canvas\"", true),
+        ("filters: file.name == \"Note 00010\"", true),
         ("filters: file.name == \"Note 00010.md\"", true),
         ("filters: file.basename == \"Note 00011\"", true),
         ("filters: file.hasProperty(\"rating\")", true),
@@ -178,6 +179,16 @@ final class BasePrefilterPushdownTests: XCTestCase {
         XCTAssertFalse(tableOfStatus.keepsProperty(named: "rating"))
         XCTAssertFalse(tableOfStatus.keepsTags)
         XCTAssertFalse(tableOfStatus.keepsLinks)
+        let mapWithoutAnIconProperty = "views:\n  - type: map\n    coordinates: note.place\n"
+        XCTAssertTrue(BaseRecordContents(baseSourceText: mapWithoutAnIconProperty, viewTypes: [.map]).keepsProperty(named: "icon"), "Drawn on the map.")
+        XCTAssertFalse(BaseRecordContents(baseSourceText: mapWithoutAnIconProperty, viewTypes: [.map]).keepsProperty(named: "rating"))
+        // YAML doubles an apostrophe in single quotes and may break a line at a space; an expression escapes a quote.
+        for (sourceText, name) in [("filters: '!note[\"author''s\"].isEmpty()'\n", "Author's"), (#"filters: note["a\"b"] == 1"#, #"a"b"#),
+                                   ("filters: note[\"due\n  date\"] == 1\n", "due date")] {
+            let contents = BaseRecordContents(baseSourceText: sourceText, viewTypes: [.table])
+            XCTAssertTrue(contents.keepsProperty(named: name), sourceText)
+            XCTAssertFalse(contents.keepsProperty(named: "other \(name)"), sourceText)
+        }
         for sourceText in ["formulas:\n  all: note.keys()\n", "order: [file.properties]", "formulas:\n  x: note[formula.key]\n", "filters: file.hasLink(\"A\")",
                            "filters: file.hasProperty(this.key)"] {
             XCTAssertTrue(BaseRecordContents(baseSourceText: sourceText, viewTypes: [.table]).keepsEveryProperty, sourceText)

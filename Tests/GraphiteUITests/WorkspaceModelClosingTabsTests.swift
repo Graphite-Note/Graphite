@@ -122,4 +122,76 @@ final class WorkspaceModelClosingTabsTests: XCTestCase {
         XCTAssertEqual(workspace.layout.groups.count, 1)
         XCTAssertNil(workspace.layout.tab(withID: lateTabID))
     }
+
+    /// HUNT-693: a group's name still being typed went with its canvas.
+    func testAGroupsNameBeingTypedIsSavedByEverythingThatEndsItsCanvas() async throws {
+        let board = "{\"nodes\":[{\"id\":\"9000000000000001\",\"type\":\"group\",\"x\":0,\"y\":0,\"width\":400,\"height\":300,\"label\":\"Topic\"}],"
+            + "\"edges\":[]}"
+        func nameAfterTyping(then endsCanvas: (WorkspaceModel, UUID) async throws -> Void) async throws -> String? {
+            let (workspace, vault) = try await testBed.openedWorkspace(files: ["Board.canvas": board, "Note.md": "Note."])
+            let tabID = try await testBed.open("Board.canvas", in: workspace)
+            let session = try XCTUnwrap(workspace.canvasSession)
+            session.isWriting = true
+            session.nameRequest = .groupLabel(nodeIdentifier: "9000000000000001")
+            session.typedName = "Week 1"
+            try await endsCanvas(workspace, tabID)
+            XCTAssertNil(workspace.errorMessage)
+            let savedBoard = try CanvasFile(data: Data(contentsOf: vault.appendingPathComponent("Board.canvas")))
+            guard case .group(let label, _, _)? = savedBoard.node(withIdentifier: "9000000000000001")?.content else { return nil }
+            return label
+        }
+
+        let nameAfterClosingTheTab = try await nameAfterTyping { workspace, tabID in await workspace.closeTab(tabID) }
+        XCTAssertEqual(nameAfterClosingTheTab, "Week 1")
+        let nameAfterOpeningANote = try await nameAfterTyping { [testBed] workspace, _ in _ = try await testBed.open("Note.md", in: workspace) }
+        XCTAssertEqual(nameAfterOpeningANote, "Week 1", "The note takes the canvas's tab.")
+        let nameAfterClosingTheWindow = try await nameAfterTyping { workspace, _ in _ = await workspace.saveBeforeWindowCloses() }
+        XCTAssertEqual(nameAfterClosingTheWindow, "Week 1")
+        let nameAfterCloseWindow = try await nameAfterTyping { workspace, _ in _ = await workspace.saveBeforeClosingWindow() }
+        XCTAssertEqual(nameAfterCloseWindow, "Week 1", "The iPad's Close Window.")
+        let nameAfterQuitting = try await nameAfterTyping { workspace, _ in try await workspace.openWindow.saveOpenDocuments() }
+        XCTAssertEqual(nameAfterQuitting, "Week 1")
+        let otherVault = try testBed.makeVault(files: ["Other.md": "Other."])
+        let nameAfterSwitchingVaults = try await nameAfterTyping { workspace, _ in try await workspace.openFolderAsVault(otherVault) }
+        XCTAssertEqual(nameAfterSwitchingVaults, "Week 1")
+        let nameAfterAnotherSave = try await nameAfterTyping { workspace, _ in try await workspace.saveOpenDocuments() }
+        XCTAssertEqual(nameAfterAnotherSave, "Topic", "A save that ends nothing leaves the name to Return or Escape.")
+    }
+
+    /// HUNT-928: quitting whose saves take too long may not have come to this note, whose property's field still has the keyboard.
+    func testAPropertysValueBeingTypedGoesIntoTheDraftWhenQuittingTakesTooLong() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["Note.md": "---\ncourse: EE\n---\n"])
+        _ = try await testBed.open("Note.md", in: workspace)
+        let session = try XCTUnwrap(workspace.markdownSession)
+        let typedText = "---\ncourse: EE-202\n---\n"
+        session.blockViews.setOpenFieldCommit({ session.text = typedText }, ofProperty: "course")
+
+        let isSafe = await workspace.keepUnsavedDocumentsBeforeQuitting(writesPDFCopies: false)
+
+        XCTAssertTrue(isSafe)
+        let vaultIdentifier = try XCTUnwrap(workspace.currentVaultIdentifier)
+        let drafts = await workspace.processServices.unsavedDrafts.drafts(inVault: vaultIdentifier)
+        XCTAssertEqual(drafts.map(\.contents), [Data(typedText.utf8)])
+        session.blockViews.setOpenFieldCommit(nil, ofProperty: "course")
+    }
+
+    /// Quitting whose saves take too long keeps the canvas in a draft, and a canvas moved in the Finder loads again at its new place.
+    func testAGroupsNameBeingTypedGoesIntoTheDraftAndIntoTheMovedCanvas() async throws {
+        let board = "{\"nodes\":[{\"id\":\"9000000000000001\",\"type\":\"group\",\"x\":0,\"y\":0,\"width\":400,\"height\":300,\"label\":\"Topic\"}],"
+            + "\"edges\":[]}"
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["Board.canvas": board])
+        _ = try await testBed.open("Board.canvas", in: workspace)
+        let session = try XCTUnwrap(workspace.canvasSession)
+        session.isWriting = true
+        session.nameRequest = .groupLabel(nodeIdentifier: "9000000000000001")
+        session.typedName = "Week 1"
+        _ = await workspace.keepUnsavedDocumentsBeforeQuitting(writesPDFCopies: false)
+        XCTAssertTrue(String(decoding: session.file.data, as: UTF8.self).contains("\"Week 1\""))
+
+        session.nameRequest = .groupLabel(nodeIdentifier: "9000000000000001")
+        session.typedName = "Week 2"
+        let edits = workspace.unsavedEdits(inside: try VaultPath("Board.canvas"), movedTo: try VaultPath("Moved.canvas"), revisionsBeforeMove: [:])
+        XCTAssertEqual(edits.count, 1)
+        XCTAssertTrue(String(decoding: try XCTUnwrap(edits.first).data, as: UTF8.self).contains("\"Week 2\""))
+    }
 }

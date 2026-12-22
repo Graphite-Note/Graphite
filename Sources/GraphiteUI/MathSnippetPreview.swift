@@ -207,9 +207,15 @@ extension MathSnippetTextView {
 
     fileprivate var visibleTextRect: CGRect {
         #if canImport(UIKit)
-        bounds.inset(by: adjustedContentInset)
+        return bounds.inset(by: adjustedContentInset)
         #else
-        visibleRect
+        // The window's bar lies over the editor's top (`NativeMarkdownEditor.Coordinator.coveredTop`).
+        guard let scrollView = enclosingScrollView else { return visibleRect }
+        let clipView = scrollView.contentView
+        let coveredTop = NativeMarkdownEditor.Coordinator.coveredTop(of: scrollView)
+        let uncoveredTop = convert(CGPoint(x: 0, y: clipView.bounds.minY + coveredTop), from: clipView).y
+        let covered = min(max(0, uncoveredTop - visibleRect.minY), visibleRect.height)
+        return CGRect(x: visibleRect.minX, y: visibleRect.minY + covered, width: visibleRect.width, height: visibleRect.height - covered)
         #endif
     }
 

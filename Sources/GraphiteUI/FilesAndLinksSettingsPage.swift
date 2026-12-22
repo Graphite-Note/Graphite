@@ -11,6 +11,7 @@
  */
 
 import SwiftUI
+import GraphiteApple
 import GraphiteCore
 
 /// The options Obsidian calls "Files and links". Changes are written to the vault's
@@ -22,6 +23,13 @@ struct FilesAndLinksSettingsPage: View {
     @State private var folderName = ""
     @State private var newNoteFolder = ""
     @State private var hasLoaded = false
+    /// The vault the fields were read from. It may have been left, for another in the window behind Settings, before this
+    /// page closes: its folders were then written into the vault opened next.
+    @State private var vaultStore: VaultStore?
+    /// Keeps that vault's folder open to Graphite until the page's last save.
+    @State private var folderAccess: FolderAccess?
+    /// That vault's settings as last shown, which what was typed is compared with once the vault is left.
+    @State private var settingsShown = ObsidianSettings()
 
     private var isPhone: Bool { SettingsDevice.current == .phone }
 
@@ -51,22 +59,21 @@ struct FilesAndLinksSettingsPage: View {
             // Once per opening of the page: coming back from a folder picker must not read over the folder just chosen.
             guard !hasLoaded else { return }
             hasLoaded = true
+            rememberVault()
             loadNewNoteFolder()
             loadAttachmentLocation()
         }
         // Only a field whose saved value changed is reloaded, so a folder name still being
         // typed survives another setting's change.
         .onChange(of: workspace.vaultSettings) { oldSettings, newSettings in
+            rememberVault()
             if oldSettings.newNoteLocation != newSettings.newNoteLocation { loadNewNoteFolder() }
             if oldSettings.attachmentLocation != newSettings.attachmentLocation { loadAttachmentLocation() }
         }
         .onChange(of: locationChoice) { _, newChoice in
             if !newChoice.needsFolderName || !folderName.isEmpty { commitAttachmentLocation() }
         }
-        .onDisappear {
-            commitNewNoteFolder()
-            commitAttachmentLocation()
-        }
+        .savesWhatWasTyped(in: workspace.typedSettings, with: saveTypedFolders)
     }
 
     private var vaultSettings: ObsidianSettings { vaultSettingsChanges.settings(of: workspace) }
@@ -152,7 +159,7 @@ struct FilesAndLinksSettingsPage: View {
                 }
             }
             LabeledContent("New Files Go To") {
-                Text(pendingAttachmentLocation.map { attachmentLocation in
+                Text(pendingAttachmentLocation(in: vaultSettings).map { attachmentLocation in
                     var settings = vaultSettings
                     settings.attachmentLocation = attachmentLocation
                     return workspace.attachmentDirectoryDescription(for: workspace.markdownSession?.path, settings: settings)
@@ -171,12 +178,43 @@ struct FilesAndLinksSettingsPage: View {
 
     /// The location the page shows: the saved one while no folder name is typed, and nil
     /// when the typed name is not a folder inside the vault.
-    private var pendingAttachmentLocation: AttachmentLocation? {
+    private func pendingAttachmentLocation(in settings: ObsidianSettings) -> AttachmentLocation? {
         guard locationChoice.needsFolderName else { return locationChoice.location(folderName: "") }
-        if folderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return vaultSettings.attachmentLocation }
+        if folderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return settings.attachmentLocation }
         guard let folder = SettingsFolderPath.normalizedFolder(fromTypedText: folderName) else { return nil }
         // As Obsidian reads it back: a folder named "." is the vault or the note's folder.
         return AttachmentLocation(obsidianValue: locationChoice.location(folderName: folder).obsidianValue)
+    }
+
+    private func rememberVault() {
+        vaultStore = workspace.store
+        folderAccess = workspace.folderAccess
+        settingsShown = workspace.vaultSettings
+    }
+
+    private func saveTypedFolders() {
+        guard workspace.store === vaultStore else { return saveTypedFoldersInVaultLeft() }
+        commitNewNoteFolder()
+        commitAttachmentLocation()
+    }
+
+    /// Saves what was typed into the vault it was typed for, once the window shows another; a name that is not a folder
+    /// inside the vault is left out.
+    private func saveTypedFoldersInVaultLeft() {
+        guard let vaultStore else { return }
+        let settingsShown = settingsShown
+        var settings = settingsShown
+        if case .specifiedFolder = settings.newNoteLocation, let folder = SettingsFolderPath.normalizedFolder(fromTypedText: newNoteFolder) {
+            settings.newNoteLocation = .specifiedFolder(folder)
+        }
+        if let attachmentLocation = pendingAttachmentLocation(in: settingsShown) { settings.attachmentLocation = attachmentLocation }
+        guard settings != settingsShown else { return }
+        let typedSettings = settings
+        let write = Task { [workspace, folderAccess] in
+            do { try await vaultStore.saveSettings(typedSettings, changedFrom: settingsShown) } catch { workspace.errorMessage.report(error) }
+            withExtendedLifetime(folderAccess) {}
+        }
+        workspace.typedSettings.isBeingWritten(by: write)
     }
 
     private func loadNewNoteFolder() {
@@ -209,7 +247,7 @@ struct FilesAndLinksSettingsPage: View {
     private func commitAttachmentLocation() {
         guard workspace.store != nil else { return }
         if locationChoice.needsFolderName && folderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return }
-        guard let attachmentLocation = pendingAttachmentLocation else {
+        guard let attachmentLocation = pendingAttachmentLocation(in: vaultSettings) else {
             workspace.errorMessage = "“\(folderName.trimmingCharacters(in: .whitespacesAndNewlines))” is not a folder inside this vault. New attachments still go where they went before."
             return
         }

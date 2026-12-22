@@ -6,8 +6,8 @@
  *              to a newer pack first, at a note.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 16/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -47,7 +47,7 @@ extension WorkspaceModel {
                 noticeComesWithSelection = selection
             }
         } catch let refusal as VaultSwitchRefusal {
-            errorMessage = refusal.errorDescription
+            showVaultSwitchProblem(refusal.errorDescription, after: refusal)
         } catch let graphiteError as GraphiteError {
             // Such as a recording under way, which keeps the vault that is open.
             errorMessage = graphiteError.errorDescription

@@ -21,6 +21,7 @@ enum SVGImageRenderer {
     /// The SVG drawn as large as the place it is shown needs, on a transparent background as
     /// a browser shows it.
     static func image(fromFileData fileData: Data, limit: PreviewPixelLimit) throws -> CGImage {
+        try SVGDocumentCheck.check(fileData)
         guard let picture = SVG(data: fileData) else {
             throw SVGImageRenderingError.unreadable
         }
@@ -52,6 +53,10 @@ enum SVGImageRenderingError: Error, LocalizedError, Equatable {
     case unreadable
     /// The SVG's width, height or view box gives it no area to draw.
     case noSize
+    /// A part of the file contains or names itself, so drawing it would never end.
+    case refersToItself
+    /// The file's size, nesting or number of copies is beyond what can be drawn.
+    case tooLarge
     /// The pixels to draw it into could not be made.
     case cannotAllocatePixels
 
@@ -59,7 +64,8 @@ enum SVGImageRenderingError: Error, LocalizedError, Equatable {
         switch self {
         case .unreadable: "This SVG file cannot be read."
         case .noSize: "This SVG file has no size."
-        case .cannotAllocatePixels: "This SVG file is too large to show."
+        case .refersToItself: "This SVG file contains itself and cannot be shown."
+        case .tooLarge, .cannotAllocatePixels: "This SVG file is too large to show."
         }
     }
 }

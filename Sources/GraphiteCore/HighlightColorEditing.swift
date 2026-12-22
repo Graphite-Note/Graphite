@@ -68,10 +68,11 @@ public enum HighlightColorEditing {
         return MarkdownTextEdit(range: highlightedRange, replacement: replacement, selectionAfter: selectionAfter)
     }
 
-    /// The edit that takes away the coloured highlight the cursor or the selection is in, so Highlight (⇧⌘H, the
-    /// keyboard's Highlight key) removes a `==🔴…==` as it removes a `==…==`; nil outside a coloured highlight.
-    public static func removingColoredHighlight(around selection: NSRange, in text: NSString) -> MarkdownTextEdit? {
-        guard let highlight = highlight(around: selection, in: text), highlight.color != nil else { return nil }
+    /// The edit that takes away the highlight the cursor or the selection is in, coloured or not, so Highlight (⇧⌘H, the
+    /// keyboard's Highlight key) and the menus' Remove Highlight take off the whole highlight also when a part of its text
+    /// is selected; nil outside a highlight.
+    static func removingHighlight(around selection: NSRange, in text: NSString) -> MarkdownTextEdit? {
+        guard let highlight = highlight(around: selection, in: text) else { return nil }
         return removing(highlight, in: text, selection: clamped(selection, in: text))
     }
 

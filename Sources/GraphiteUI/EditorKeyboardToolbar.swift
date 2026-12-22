@@ -6,8 +6,8 @@
  *              keyboard while a note is written, and the camera used to photograph a page or the board into a note.
  *
  * Authors: Bahey Shalash
- * Version: 0.23
- * Date: 21/12/2026
+ * Version: 0.24
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -126,6 +126,9 @@ struct EditorActions {
     var insertLinkToVaultFile: ((VaultPath, NSRange) -> Void)?
     /// Called when the note starts taking typing, so its side of the split is focused.
     var beginEditing: (() -> Void)?
+    /// Called for each change made in the editor of the window in use, where a note can go on taking typing without starting to
+    /// again: beside another window on an iPad, and on the Mac after a right-click in a window behind.
+    var textDidChange: (() -> Void)?
     /// Follows a link in a new tab (⌘-tap) or on the other side of the split (⌥⌘-tap).
     var followLinkElsewhere: ((_ target: String, _ isWiki: Bool, _ placement: TabPlacement) -> Void)?
     /// Tells community plugins the note changed or the cursor moved, as Obsidian's editor

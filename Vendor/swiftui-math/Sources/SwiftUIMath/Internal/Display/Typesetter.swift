@@ -2181,7 +2181,8 @@ extension Math {
       var numeratorShiftUp = self.numeratorShiftUp(frac!.hasRule)
       var denominatorShiftDown = self.denominatorShiftDown(frac!.hasRule)
       let barLocation = styleFont.metrics.axisHeight
-      let barThickness = frac!.hasRule ? styleFont.metrics.fractionRuleThickness : 0
+      let ownRuleThickness = frac!.ruleThicknessInEm.map { thickness in thickness * styleFont.font.size }
+      let barThickness = frac!.hasRule ? ownRuleThickness ?? styleFont.metrics.fractionRuleThickness : 0
 
       if frac!.hasRule {
         // This is the difference between the lowest edge of the numerator and the top edge of the fraction bar
@@ -2499,6 +2500,13 @@ extension Math {
     }
 
     func makeLargeOp(_ op: LargeOperator!) -> DisplayNode? {
+      if let base = op.base {
+        // Graphite patch: `\mathop{…}`, any list with an operator's limits.
+        let display = Typesetter.createLineForMathList(base, font: font, style: style, cramped: cramped)
+          ?? DisplayList(children: [], range: op.indexRange)
+        display.position = currentPosition
+        return self.addLimitsToDisplay(display, forOperator: op, delta: 0)
+      }
       let limits = stacksLimits(of: op)
       var delta = CGFloat(0)
       if op.nucleus.count == 1 {

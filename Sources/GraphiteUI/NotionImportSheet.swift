@@ -6,8 +6,8 @@
  *              same importer as a plugin, the progress card while it is imported, and the summary when it ends.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 10/12/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -199,6 +199,7 @@ struct NotionImportPresentation: ViewModifier {
                         close()
                         openReport(path)
                     }, done: close)
+                    .closesSheetWithCommandW()
                 }
             }
     }

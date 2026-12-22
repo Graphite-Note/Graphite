@@ -30,11 +30,14 @@ enum PDFSelectionMarking {
         }
     }
 
+    /// Recolours the mark, wherever another device's version of its page put it since a menu or a colour picker opened for it.
     static func recolor(_ mark: PDFAnnotation, on page: PDFPage, to color: PDFMarkupColor, in session: PDFSession) {
+        guard let (mark, page) = session.annotationNow(mark, on: page) else { return }
         do { try session.recolorMarkup(mark, on: page, to: color) } catch { session.errorMessage.report(error) }
     }
 
     static func remove(_ mark: PDFAnnotation, on page: PDFPage, in session: PDFSession) {
+        guard let (mark, page) = session.annotationNow(mark, on: page) else { return }
         do { try session.removeMarkup(mark, on: page) } catch { session.errorMessage.report(error) }
     }
 }

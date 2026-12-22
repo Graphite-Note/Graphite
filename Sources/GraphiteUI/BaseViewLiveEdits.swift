@@ -53,11 +53,11 @@ extension BaseDocumentModel {
         return await editSelectedView { editor, viewPosition in try editor.setSummary(summaryName, for: property, forViewAt: viewPosition) }
     }
 
-    /// Sets the selected view's limit; nil shows every note.
+    /// Sets the limit of the selected view, or of `target`; nil shows every note.
     @discardableResult
-    func setLimit(_ limit: Int?) async -> Bool {
-        guard let view = selectedView, view.limit != limit else { return false }
-        return await editSelectedView { editor, viewPosition in try editor.setLimit(limit, forViewAt: viewPosition) }
+    func setLimit(_ limit: Int?, of target: BaseViewTarget? = nil) async -> Bool {
+        guard let view = targetedView(target), view.limit != limit else { return false }
+        return await editView(BaseViewTarget(view)) { editor, viewPosition in try editor.setLimit(limit, forViewAt: viewPosition) }
     }
 }
 

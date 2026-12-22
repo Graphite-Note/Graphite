@@ -11,6 +11,7 @@
  */
 
 import Foundation
+import GraphiteCore
 import GraphiteApple
 
 /// Where the files of an unpacked archive go, as Archive Utility puts them in the Finder: a single file at the
@@ -62,6 +63,19 @@ struct ArchiveImportLayout: Equatable {
             }
         }
         return groups
+    }
+
+    /// The archive's own folder in the vault, `archiveFolder`, and every folder its files are in below it.
+    func folders(in archiveFolder: VaultPath) -> Set<VaultPath> {
+        var folders: Set<VaultPath> = [archiveFolder]
+        for folderNames in Set(files.map(\.folderNames)) {
+            for depth in 1..<(folderNames.count + 1) {
+                let folderPath = folderNames.prefix(depth).joined(separator: "/")
+                guard let folder = try? archiveFolder.appending(folderPath) else { continue } // No vault path holds it, so none was made.
+                folders.insert(folder)
+            }
+        }
+        return folders
     }
 }
 

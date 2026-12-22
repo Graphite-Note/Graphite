@@ -97,6 +97,31 @@ final class CommunityPluginHostRuntimeTests: XCTestCase {
         }
     }
 
+    /// HUNT-750: plugins heard of a file renamed in Graphite as one gone and another made, and an open view of it lost it.
+    func testPluginsHearOfAMovedFileAsOneRenamed() async throws {
+        let listeningPluginSource = """
+        'use strict';
+        const { Plugin } = require('obsidian');
+        module.exports = class ListeningPlugin extends Plugin {
+            onload() {
+                this.registerEvent(this.app.vault.on('rename', (file, oldPath) =>
+                    this.addCommand({ id: 'heard', name: oldPath + ' to ' + file.path, callback: () => {} })));
+            }
+        };
+        """
+        let workspace = try await workspaceWithRunningPlugins([("listening-plugin", listeningPluginSource)])
+        let host = workspace.communityPlugins
+        let root = try XCTUnwrap(workspace.folderAccess?.root)
+        let oldLocation = root.appendingPathComponent("Note.md"), newLocation = root.appendingPathComponent("Renamed.md")
+
+        try FileManager.default.moveItem(at: oldLocation, to: newLocation)
+        await host.vaultItemDidMove(from: oldLocation, to: newLocation, root: root)
+
+        try await waitUntil("the plugin hears of the rename") {
+            host.commands.contains { command in command.id == "listening-plugin:heard" && command.name.contains("Note.md to Renamed.md") }
+        }
+    }
+
     func testPluginsHearOfHiddenFilesOnlyInTheConfigurationFolder() {
         let root = URL(fileURLWithPath: "/Vault", isDirectory: true)
         let changedPaths = [".git/index", "Notes/.build/output.o", ".obsidian/app.json", "Notes/A.md", "../Elsewhere.md", ""]

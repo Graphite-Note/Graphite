@@ -151,10 +151,13 @@ final class MacPDFMarkupInteraction: NSObject {
     }
 
     /// Recolours the selected mark, which stays selected, or removes it; a mark no longer on
-    /// its page (its making undone) is let go of instead.
+    /// its page (its making undone, or removed on another device) is let go of instead.
     func changeSelectedMark(_ change: PDFSelectedMarkChange) {
-        guard let selectedMark, let session else { return }
-        guard selectedMark.appearance != nil else {
+        guard let formerMark = selectedMark, let session else { return }
+        selectedMark = session.annotationNow(formerMark.annotation, on: formerMark.page).map { markNow in
+            PDFSelectedMark(annotation: markNow.annotation, page: markNow.page)
+        }
+        guard let selectedMark, selectedMark.appearance != nil else {
             self.selectedMark = nil
             return
         }

@@ -43,6 +43,15 @@ final class PictureFrameEditingTests: XCTestCase {
         assertRectangle(smallest, CGRect(x: 100, y: 238, width: 24, height: 12))
     }
 
+    /// A thin picture, a banner or a ruled line, jumped to several times its size at the first touch of a corner.
+    func testAPictureNarrowerThanTheNarrowestSideGrowsOnlyAsFarAsItIsDragged() {
+        let banner = CGRect(x: 100, y: 200, width: 300, height: 4)
+        let barelyDragged = PictureFrameEditing.resized(banner, turnedBy: 0, draggingCorner: .maximumXMaximumY, to: CGPoint(x: 403, y: 204), narrowestSide: 12)
+        assertRectangle(barelyDragged, CGRect(x: 100, y: 200, width: 303, height: 4.04))
+        let pushedIn = PictureFrameEditing.resized(banner, turnedBy: 0, draggingCorner: .maximumXMaximumY, to: CGPoint(x: 150, y: 201), narrowestSide: 12)
+        assertRectangle(pushedIn, banner)
+    }
+
     func testATurnedPictureKeepsItsOppositeCornerWhereItIsShown() {
         for radians in [Double.pi / 2, Double.pi / 6, -2.4, Double.pi] {
             for corner in PictureFrameCorner.allCases {

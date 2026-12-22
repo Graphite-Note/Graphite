@@ -20,6 +20,9 @@ struct SettingsView: View {
     let manageVaults: () -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    #if os(macOS)
+    @Environment(FrontmostWindow.self) private var frontmostWindow: FrontmostWindow?
+    #endif
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// The page the person picked in this opening of Settings; nil until they pick one.
@@ -151,8 +154,12 @@ struct SettingsView: View {
         // save must say so while its page is still open.
         #if os(macOS)
         .modifier(ProblemAlertOfOneWindow(window: ObjectIdentifier(workspace), problem: $workspace.errorMessage, isSettings: true))
+        .onChange(of: shownPage?.sheetsOnlyShow == true, initial: true) { _, sheetsOnlyShow in frontmostWindow?.settingsSheetsOnlyShow = sheetsOnlyShow }
         #else
         .messageAlert($workspace.errorMessage)
+        .background {
+            SettingsSheetWatch(sheetsOnlyShow: shownPage?.sheetsOnlyShow == true) { view in workspace.settingsSheetWatch = view }.accessibilityHidden(true)
+        }
         #endif
         // A plugin asked to show settings (`app.setting.open` or `openTabById`).
         .onAppear { showRequestedCommunityPluginSettings() }
@@ -706,20 +713,29 @@ final class VaultSettingsChanges {
     }
 
     func update(_ workspace: WorkspaceModel, _ change: @escaping @MainActor (inout ObsidianSettings) -> Void) {
-        var shownSettings = settings(of: workspace)
-        change(&shownSettings)
-        pendingSettings = shownSettings
+        let previousSettings = settings(of: workspace)
+        var changedSettings = previousSettings
+        change(&changedSettings)
+        pendingSettings = changedSettings
         latestChangeNumber += 1
         let changeNumber = latestChangeNumber
         let previousSave = savingTask
-        savingTask = Task {
+        let write = Task { [vaultStore = workspace.store, folderAccess = workspace.folderAccess, changedSettings] in
             await previousSave?.value
-            var settings = workspace.vaultSettings
-            change(&settings)
-            await workspace.updateVaultSettings(settings)
+            if workspace.store === vaultStore {
+                var settings = workspace.vaultSettings
+                change(&settings)
+                await workspace.updateVaultSettings(settings)
+            } else if let vaultStore {
+                // Another vault was opened while an earlier change was written, as into a slow iCloud folder.
+                do { try await vaultStore.saveSettings(changedSettings, changedFrom: previousSettings) } catch { workspace.errorMessage.report(error) }
+                withExtendedLifetime(folderAccess) {}
+            }
             // A failed save leaves the saved settings, and the pages show those again.
             if changeNumber == latestChangeNumber { pendingSettings = nil }
         }
+        savingTask = write
+        workspace.typedSettings.isBeingWritten(by: write)
     }
 }
 

@@ -62,13 +62,23 @@ public enum MarkdownQuoteSyntax {
         guard ListItemContainers.leadingColumns(of: line) <= containerColumn + 3,
               let match = calloutHeaderPattern.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) else { return nil }
         let source = line as NSString
-        let type = source.substring(with: match.range(at: 1)).lowercased()
+        let type = calloutType(written: source.substring(with: match.range(at: 1)))
         let metadataRange = match.range(at: 2)
         let metadata = metadataRange.location == NSNotFound ? "" : source.substring(with: metadataRange).trimmingCharacters(in: .whitespaces)
         let foldMarker = source.substring(with: match.range(at: 3))
         let writtenTitle = source.substring(with: match.range(at: 4))
-        let title = writtenTitle.isEmpty ? type.prefix(1).uppercased() + type.dropFirst() : writtenTitle
+        let title = writtenTitle.isEmpty ? titleOfUntitledCallout(ofType: type) : writtenTitle
         return (type, title, foldMarker == "-" ? .collapsed : foldMarker == "+" ? .expanded : .notFoldable, metadata)
+    }
+
+    /// A callout's type as Obsidian names it: any words, in lower case and joined by hyphens (`[!My type]` is `my-type`).
+    static func calloutType(written: String) -> String {
+        written.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: "-")
+    }
+
+    /// The title of a callout written without one: its type's words, the first letter a capital.
+    static func titleOfUntitledCallout(ofType type: String) -> String {
+        type.prefix(1).uppercased() + type.dropFirst().replacingOccurrences(of: "-", with: " ")
     }
 
     /// Whether `line` opens a callout, without reading its type and title.
@@ -125,6 +135,6 @@ public enum MarkdownQuoteSyntax {
 /// The constant patterns of `MarkdownQuoteSyntax`; `StaticPatternTests` compiles every case.
 enum MarkdownQuoteSyntaxPattern: String, StaticPatternSet {
     /// `> [!type|metadata]+ Title`: Obsidian keeps the text after `|` as the callout's metadata, which themes and
-    /// snippets read (`[!note|wide-2]`).
-    case calloutHeader = #"^[ \t]*>[ \t]?\[!([A-Za-z0-9_-]+)(?:\|([^\]]*))?\]([+-]?)[ \t]*(.*)$"#
+    /// snippets read (`[!note|wide-2]`). The type may be any words, but a quoted link (`[![logo](…)](…)`) has none.
+    case calloutHeader = #"^[ \t]*>[ \t]?\[!([^\[\]|]*[^\[\]|\s][^\[\]|]*)(?:\|([^\]]*))?\](?!\()([+-]?)[ \t]*(.*)$"#
 }

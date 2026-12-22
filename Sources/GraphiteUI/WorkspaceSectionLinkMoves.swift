@@ -43,6 +43,21 @@ extension WorkspaceModel {
         return (written, problems)
     }
 
+    /// A PDF that moved with the note it links to is read again by its tab while its file is given the new links: the tab
+    /// could keep the version before them, and its next save would meet a conflict nobody made. Such a tab reads it once more.
+    func readAgainRelinkedPDFs(_ written: [VaultPath]) async {
+        guard !written.isEmpty else { return }
+        let writtenPaths = Set(written)
+        for tab in layout.allTabs {
+            // A tab on its way to another file is left to it: the person has chosen that one.
+            guard let path = tab.path, writtenPaths.contains(path), let document = tabDocuments[tab.id], document.isOpening,
+                  document.requestedPath == path else { continue }
+            // The reading under way gives way to this one (`TabDocument.requestIdentifier`).
+            await load(path, into: tab.id, pdfPageIndex: nil, recordsHistory: false, reportsFailure: false)
+        }
+        await checkOpenDocumentsForExternalChanges(limitedTo: writtenPaths)
+    }
+
     /// Rewrites the section pictures of a PDF that is not open; false when it has none to change.
     private func relinkSectionPictures(inClosedPDFAt path: VaultPath, rewriting rewrite: (String) -> String?) async throws -> Bool {
         guard let store else { return false }

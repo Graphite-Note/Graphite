@@ -31,8 +31,12 @@ extension VaultIndex {
     public nonisolated func propertyValues(of key: String, matching query: String, limit: Int = 40) async throws -> [PropertyValueCount] {
         guard limit > 0 else { return [] }
         return try await readOnAReader { database in
-            let rows = try Row.fetchCursor(database, sql: "SELECT path, node FROM properties WHERE key = ? COLLATE NOCASE ORDER BY path LIMIT ?",
-                                           arguments: [key, Self.maximumPropertyRowsReadForValues])
+            let spellings = try Self.spellings(ofPropertyKey: key, in: database)
+            let sql = """
+                SELECT path, node FROM properties WHERE key COLLATE NOCASE IN (\(databaseQuestionMarks(count: spellings.count))) ORDER BY path LIMIT ?
+                """
+            let rows = try Row.fetchCursor(database, sql: sql,
+                                           arguments: StatementArguments(spellings) + StatementArguments([Self.maximumPropertyRowsReadForValues]))
             return try Self.valueCounts(of: rows, matching: query, limit: limit)
         }
     }

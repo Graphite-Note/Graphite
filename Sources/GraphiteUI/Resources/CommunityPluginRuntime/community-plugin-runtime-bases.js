@@ -250,11 +250,13 @@
                 const app = runtime.app;
                 const cache = app ? app.metadataCache.getFileCache(file) : null;
                 switch (name) {
-                case 'name': return new StringValue(file.name);
+                // A note's name is without its extension, as in Obsidian and in Graphite's own views.
+                case 'name': return new StringValue(file.extension.toLowerCase() === 'md' ? file.basename : file.name);
+                case 'fullname': return new StringValue(file.name);
                 case 'basename': return new StringValue(file.basename);
                 case 'path': return new StringValue(file.path);
                 case 'folder': return new StringValue(file.parent ? file.parent.path : '');
-                case 'ext': return new StringValue(file.extension);
+                case 'ext': return new StringValue(file.extension.toLowerCase());
                 case 'size': return new NumberValue(file.stat ? file.stat.size : 0);
                 case 'ctime': return file.stat ? new DateValue(new Date(file.stat.ctime)) : NullValue.value;
                 case 'mtime': return file.stat ? new DateValue(new Date(file.stat.mtime)) : NullValue.value;
@@ -396,15 +398,19 @@
     }
 
     /// The view draws again when a note it lists is read or changes, in Graphite or elsewhere:
-    /// its values come from the metadata cache, which fills after it opened.
-    function followListedNotes(hostView, app) {
-        hostView.registerEvent(app.metadataCache.on('changed', (file) => {
+    /// its values come from the metadata cache, which fills after it opened. A new file can be in the base's results
+    /// before this page knows it, and one that is no note is never read, so the file's coming draws the view again too.
+    function followListedFiles(hostView, app) {
+        const redrawSoon = (file) => {
             if (!hostView.listedPaths || !hostView.listedPaths.has(file.path) || hostView.redrawTimer) return;
             hostView.redrawTimer = globalScope.setTimeout(() => {
                 hostView.redrawTimer = null;
                 redraw(hostView);
             }, redrawDelayMilliseconds);
-        }));
+        };
+        hostView.registerEvent(app.metadataCache.on('changed', redrawSoon));
+        hostView.registerEvent(app.vault.on('create', redrawSoon));
+        hostView.registerEvent(app.vault.on('rename', redrawSoon));
         hostView.register(() => { if (hostView.redrawTimer) globalScope.clearTimeout(hostView.redrawTimer); });
     }
 
@@ -539,7 +545,7 @@
                 hostView.register(() => controller.unload());
                 remember(hostView, message);
                 hostView.baseSource = { baseFilePath: message.baseFilePath || '', baseYaml: message.baseYaml, viewIndex: Number(message.viewIndex) || 0 };
-                followListedNotes(hostView, app);
+                followListedFiles(hostView, app);
                 view.onDataUpdated();
             } catch (error) {
                 console.error(error);

@@ -42,6 +42,22 @@ final class NewTableInsertionTests: XCTestCase {
         XCTAssertEqual(applied(edit, to: source), "Text\n\n" + table + "\n")
     }
 
+    /// Insert › Horizontal Rule with the cursor in a paragraph made the paragraph a heading.
+    func testARuleAfterAParagraphGetsAnEmptyLineBeforeIt() {
+        let rule = EditorContextMenuContent.horizontalRule
+        XCTAssertEqual(applied(MarkdownSession.menuBlockEdit(rule, in: "Some text", after: 9), to: "Some text"), "Some text\n\n---\n")
+        let source = "First line\nNext line"
+        XCTAssertEqual(applied(MarkdownSession.menuBlockEdit(rule, in: source as NSString, after: 10), to: source), "First line\n\n---\n\nNext line")
+        XCTAssertEqual(applied(MarkdownSession.menuBlockEdit(rule, in: source as NSString, after: 11), to: source), "First line\n\n---\n\nNext line")
+    }
+
+    func testARuleOnANotesFirstLineDoesNotOpenItsProperties() {
+        let rule = EditorContextMenuContent.horizontalRule
+        XCTAssertEqual(applied(MarkdownSession.menuBlockEdit(rule, in: "", after: 0), to: ""), "***\n")
+        let source = "---\na: 1\n---\nText"
+        XCTAssertEqual(applied(MarkdownSession.menuBlockEdit(rule, in: source as NSString, after: 0), to: source), "---\na: 1\n---\n\n---\n\nText")
+    }
+
     func testTheGridInsertionPutsTheCursorBelowTheTableAndSaysWhereTheTableStarts() throws {
         let source = "- milk\n"
         let edit = MarkdownSession.menuBlockEdit(table, in: source as NSString, after: 7)

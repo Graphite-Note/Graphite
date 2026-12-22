@@ -14,6 +14,7 @@
 import XCTest
 import PDFKit
 import UniformTypeIdentifiers
+import GraphiteApple
 import GraphiteCore
 @testable import GraphiteUI
 import GraphiteTestSupport
@@ -166,6 +167,23 @@ final class PDFPageListDropTests: XCTestCase {
 
     private func pageWidths(of session: PDFSession) -> [CGFloat] {
         (0..<session.document.pageCount).compactMap { pageIndex in session.document.page(at: pageIndex)?.bounds(for: .mediaBox).width }
+    }
+
+    /// PDFKit leaves out the keys it does not know of annotations it read when it puts pages of several PDFs together.
+    func testSeveralDroppedPDFsKeepWhatGraphiteNeedsToEditTheirPagesAgain() throws {
+        let droppedPDFs = try ["first", "second"].map { boxName in
+            let document = try XCTUnwrap(PDFDocument(data: try Self.pdfData(pageWidths: [300])))
+            let box = PDFTextBox(name: boxName, runs: [PDFTextRun(text: "/typed in " + boxName, attributes: .plain)], origin: CGPoint(x: 20, y: 300),
+                                 width: 200, height: 40, rotationRadians: 0,
+                                 style: PDFTextBoxStyle(alignment: .left, borderColor: .black, borderWidth: 1, padding: 4))
+            try PDFPageManager.apply(.addTextBox(page: 0, textBox: box), to: document, drawsInkOutlines: true)
+            return try XCTUnwrap(PDFPageManager.writtenData(of: document))
+        }
+        let combined = try XCTUnwrap(PDFDocument(data: try PDFPageListDropReader.combined(droppedPDFs)))
+        XCTAssertEqual(combined.pageCount, 2)
+        let boxes = (0..<combined.pageCount).flatMap { pageIndex in combined.page(at: pageIndex)?.annotations ?? [] }
+        XCTAssertEqual(boxes.filter(PDFTextBox.hasRecord).count, 2)
+        XCTAssertEqual(boxes.compactMap(PDFTextBox.init(annotation:)).map(\.plainText), ["/typed in first", "/typed in second"])
     }
 
     func testADroppedPDFsPagesGoWhereItWasLetGoAsOneUndoStep() async throws {

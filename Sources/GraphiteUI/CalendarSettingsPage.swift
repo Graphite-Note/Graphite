@@ -23,6 +23,8 @@ struct CalendarSettingsActions {
     /// Calendar or Reminders access, asking the person when they never answered and the argument is true.
     let access: @MainActor (CalendarStoreEntity, _ asking: Bool) async -> CalendarAccess
     let lists: @MainActor (CalendarStoreEntity) -> [CalendarList]
+    /// Saves the folders typed when Graphite quits with the page open.
+    let typedSettings: TypedSettings
 }
 
 /// Settings › Calendar. The settings are the vault's (`.obsidian/graphite-calendar.json`); access is the device's, and
@@ -76,7 +78,7 @@ struct CalendarSettingsPage: View {
         .task { await load() }
         .onChange(of: draft.taskListTitle) { save() }
         .onChange(of: draft.importedListTitle) { save() }
-        .onDisappear(perform: save)
+        .savesWhatWasTyped(in: actions.typedSettings, with: save)
     }
 
     /// Where an event's note goes: one folder for every calendar, and one for each calendar. A phone picks them from the vault.
@@ -160,6 +162,6 @@ struct CalendarSettingsPage: View {
             .filter { _, folder in !folder.isEmpty }
         guard settings != savedSettings else { return }
         savedSettings = settings
-        Task { await actions.saveSettings(settings) }
+        actions.typedSettings.isBeingWritten(by: Task { await actions.saveSettings(settings) })
     }
 }

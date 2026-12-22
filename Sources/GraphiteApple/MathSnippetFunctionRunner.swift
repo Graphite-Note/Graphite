@@ -132,8 +132,9 @@ public final class MathSnippetFunctionRunner {
         let variables = Dictionary(collection.variables.map { variable in (variable.name, variable.value) }, uniquingKeysWith: { _, last in last })
         programs.invokeMethod("prepare", withArguments: [variables, macroNames().map { name in "\\" + name }])
         for (index, source) in collection.sources.enumerated() {
-            let body = MathSnippetProgram(source: source.text)?.functionBody ?? "return [];"
-            let failure = programs.invokeMethod("load", withArguments: [index, body, Self.loadingMilliseconds])?.toString() ?? ""
+            let program = MathSnippetProgram(source: source.text)
+            let bodies = [program?.functionBody, program?.functionBodyWithCheckedLoops].map { body in body ?? "return [];" }
+            let failure = programs.invokeMethod("load", withArguments: [index, bodies, Self.loadingMilliseconds])?.toString() ?? ""
             guard !failure.isEmpty else { continue }
             reportProblem(MathSnippetProblem(name: source.name, line: nil, reason: .functionFailed(failure)))
         }
@@ -149,16 +150,22 @@ public final class MathSnippetFunctionRunner {
     var graphiteMathSnippets = (() => {
         const tooLong = {};
         const lists = [];
-        let api = {}, deadline = 0, rounds = 0;
-        globalThis.__graphiteLoopCheck = () => {
-            if (++rounds % 256 === 0 && Date.now() > deadline) throw tooLong;
+        let api = {}, deadline = 0, rounds = 0, isTimeUp = false;
+        // Thrown again at every later check: a snippet's own `catch` would go on for another 256 rounds.
+        globalThis.__graphiteTimeCheck = () => {
+            if (isTimeUp || (++rounds % 256 === 0 && Date.now() > deadline)) { isTimeUp = true; throw tooLong; }
             return true;
         };
         globalThis.require = (name) => {
             if (name === "latex-suite") return api;
             throw new Error(`${name} is not available in Graphite`);
         };
-        const within = (milliseconds, work) => { deadline = Date.now() + milliseconds; rounds = 0; return work(); };
+        // `[a,, b]` has a hole, which the reader of the snippets does not count.
+        const withoutHoles = (value) => Array.isArray(value) ? value.filter(() => true) : value;
+        const within = (milliseconds, work) => { deadline = Date.now() + milliseconds; rounds = 0; isTimeUp = false; return work(); };
+        const compiled = ([body, simplerBody]) => {
+            try { return new Function(body); } catch { return new Function(simplerBody); }
+        };
         class Node { constructor(description) { this.description = description; } }
         const describe = (output, isWritten) => {
             if (output === false) return { kind: "declined" };
@@ -187,9 +194,10 @@ public final class MathSnippetFunctionRunner {
                     addRawConcealMaps() {}, addMathlessMacros() {}, addUpdateHandler() {},
                 };
             },
-            load(index, body, milliseconds) {
+            load(index, bodies, milliseconds) {
                 try {
-                    lists[index] = within(milliseconds, () => new Function(body)());
+                    const list = withoutHoles(within(milliseconds, compiled(bodies)));
+                    lists[index] = Array.isArray(list) ? list.map(withoutHoles) : list;
                     return "";
                 } catch (error) {
                     return error === tooLong ? "It took too long to read." : String(error);

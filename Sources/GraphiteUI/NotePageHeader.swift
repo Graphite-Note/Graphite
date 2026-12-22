@@ -154,10 +154,12 @@ struct NotePageCover: View {
     @State private var didFail = false
     /// The focus shown while repositioning; nil otherwise.
     @State private var repositionedFocus: Double?
-    @State private var focusAtDragStart: Double?
+    @State private var focusAtDragStart = DragStartValue<Double>()
     @State private var savedCount = 0
     /// The Mac's Change Cover and Reposition, shown while the pointer is over the cover.
     @State private var showsCoverButtons = false
+    /// With VoiceOver on, the Mac's buttons always show: it has no pointer to bring over the cover.
+    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverEnabled
 
     var body: some View {
         let focus = repositionedFocus ?? banner.verticalFocus
@@ -207,12 +209,11 @@ struct NotePageCover: View {
     private func repositionDrag(hiddenHeight: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 1)
             .onChanged { drag in
-                let start = focusAtDragStart ?? repositionedFocus ?? banner.verticalFocus
-                focusAtDragStart = start
+                let start = focusAtDragStart.value(ofDragFrom: drag.startLocation, shownValue: repositionedFocus ?? banner.verticalFocus)
                 guard hiddenHeight > 0 else { return }
                 repositionedFocus = min(max(start - drag.translation.height / hiddenHeight, 0), 1)
             }
-            .onEnded { _ in focusAtDragStart = nil }
+            .onEnded { _ in focusAtDragStart.end() }
     }
 
     @ViewBuilder private var coverMenuItems: some View {
@@ -234,7 +235,7 @@ struct NotePageCover: View {
     /// The Mac's cover takes no click: Change Cover and Reposition show at its lower right while the pointer is over it,
     /// as Notion shows them, and a right click offers them with Remove.
     @ViewBuilder private var coverMenu: some View {
-        if showsCoverButtons {
+        if showsCoverButtons || isVoiceOverEnabled {
             HStack(spacing: 6) {
                 Menu { coverMenuItems } label: { Text("Change Cover") }
                     .plainMenuLabel()

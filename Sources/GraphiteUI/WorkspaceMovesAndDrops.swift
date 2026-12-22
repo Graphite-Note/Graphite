@@ -135,7 +135,8 @@ extension WorkspaceModel {
         }
         let canvasEdits = tabDocuments.values.compactMap(\.canvasSession).compactMap { session -> EditDuringMove? in
             guard session.path.isInside(path), let newPath = try? session.path.replacingPrefix(path, with: destination) else { return nil }
-            // Text typed into a card is part of the file only once committed.
+            // Text typed into a card is part of the file only once committed, and so is a name typed on the board.
+            session.endNaming()
             session.commitTextEdit()
             guard session.hasUnsavedChanges else { return nil }
             return EditDuringMove(newPath: newPath, data: session.file.data, copyExtension: "canvas", revisionBeforeMove: revisionsBeforeMove[session.path])

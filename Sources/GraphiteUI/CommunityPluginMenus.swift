@@ -5,8 +5,8 @@
  * Description: Plugins' items in Graphite's file and editor menus, and the menus plugins show.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -45,6 +45,36 @@ final class CommunityPluginMenuItemAction: NSObject, NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool { isEnabled }
 }
 #endif
+
+/// A plugin's `Menu`, waiting for the person to choose an item.
+@MainActor
+final class CommunityPluginMenuRequest: Identifiable {
+    struct Item: Identifiable, Equatable {
+        let id: Int
+        let title: String
+        let isDisabled: Bool
+        let isWarning: Bool
+        let isChecked: Bool
+    }
+
+    let id = UUID()
+    /// What the menu is for, such as a file's name; empty for a plugin's own menus.
+    let title: String
+    let items: [Item]
+    private var continuation: CheckedContinuation<Int?, Never>?
+
+    init(title: String = "", items: [Item], continuation: CheckedContinuation<Int?, Never>) {
+        self.title = title
+        self.items = items
+        self.continuation = continuation
+    }
+
+    /// Answers the plugin once; later answers (a dismissal after a choice) are ignored.
+    func finish(choosing position: Int?) {
+        continuation?.resume(returning: position)
+        continuation = nil
+    }
+}
 
 /// Plugins' items in Graphite's own menus, as Obsidian gives plugins its file and editor
 /// menus (`file-menu`, `files-menu`, `editor-menu`). Graphite asks the plugins for the items
@@ -182,10 +212,13 @@ struct CommunityPluginFileActionsButton: View {
     /// Where the menu is, in Obsidian's words: the file list's menu, a note's More menu
     /// (`more-options`) or a tab's (`tab-header`). Plugins may offer different items.
     var source = "file-explorer-context-menu"
+    /// Makes the plugins act on the window the menu is in, where the actions show; the phone has one alone.
+    var actInWindow: (() -> Void)?
 
     var body: some View {
         if host.isRuntimeRunning && host.hasFileMenuItems {
             Button("Plugin Actions…", systemImage: "puzzlepiece.extension") {
+                actInWindow?()
                 Task { await host.showFileActions(for: path, source: source) }
             }
         }

@@ -218,11 +218,14 @@ struct BaseKanbanView: View {
         if let firstColumn = result.columns.first, firstColumn.property != .file("name") {
             BaseCellView(cell: row.cells[0], lineLimit: 2, actions: actions, holdsTags: firstColumn.property.holdsTags)
                 .font(.headline)
+                .opensFromKeyboardBehindValue(of: row.path) { actions.openPath(row.path) }
         } else {
             Text(BaseValue.file(row.path).displayText)
                 .font(.headline)
                 .lineLimit(2)
+                .opensFromKeyboard { actions.openPath(row.path) }
                 .accessibilityAddTraits(.isButton)
+                .accessibilityAction { actions.openPath(row.path) }
         }
     }
 

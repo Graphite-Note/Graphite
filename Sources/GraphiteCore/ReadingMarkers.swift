@@ -72,6 +72,10 @@ package enum ReadingMarkers {
     /// scalar `standInOffset` above it, past the last marker. Stand-ins follow a lead only when written here.
     private static let standInOffset: UInt32 = 0x20
 
+    /// A `$` the note writes as `\$`, which is no formula's: an escape like those above, whose stand-in is past theirs.
+    static let escapedDollar = String(String.UnicodeScalarView([escapeLead, dollarStandIn]))
+    private static let dollarStandIn: Unicode.Scalar = "\u{E03C}"
+
     /// `text` with each character in the marker range written as the escape lead followed
     /// by a stand-in; `original(ofStandIn:)` gives the character back.
     package static func escaping(_ text: String) -> String {
@@ -91,6 +95,7 @@ package enum ReadingMarkers {
     /// The character an escape lead followed by `standIn` stands for, or nil when `standIn`
     /// is not a stand-in.
     package static func original(ofStandIn standIn: Unicode.Scalar) -> Unicode.Scalar? {
+        if standIn == dollarStandIn { return "$" }
         guard standIn.value >= standInOffset, escapedScalarValues.contains(standIn.value - standInOffset) else { return nil }
         return Unicode.Scalar(standIn.value - standInOffset)
     }

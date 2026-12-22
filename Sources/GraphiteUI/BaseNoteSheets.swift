@@ -82,6 +82,10 @@ extension BaseDocumentModel {
         return BaseRelationEditing(
             isRelation: { [weak self] in await self?.isRelation(property, value: value) ?? false },
             currentChoices: { [weak self] in await self?.relationChoices(of: path, value: value, writtenNode: writtenNode) ?? [] },
+            choicesForItems: { [weak self] writtenItems in
+                let typedNode = BaseFrontmatterNode.sequence(writtenItems.map { item in .scalar(text: item, isPlain: false) })
+                return await self?.relationChoices(of: path, value: nil, writtenNode: typedNode) ?? []
+            },
             candidates: { [weak self] query in await self?.relationCandidates(for: property, of: path, query: query, services: services) ?? [] },
             linkTarget: { notePath in await services.linkTarget(notePath, path) },
             shape: relationShape(property, value: value))

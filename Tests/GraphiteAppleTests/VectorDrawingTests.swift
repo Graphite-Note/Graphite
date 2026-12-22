@@ -67,6 +67,20 @@ final class VectorDrawingTests: XCTestCase {
         XCTAssertEqual(reread.shapes[1].color.alpha, 0.4, accuracy: 0.001)
     }
 
+    /// The dots of the paper were one path, longer than the reader takes when the drawing was very tall: the file kept its
+    /// strokes, but its preview, and so the note showing it, had no picture.
+    func testAVeryTallDrawingOnNarrowDottedPaperIsReadBack() throws {
+        let size = CGSize(width: 800, height: 44_000)
+        let paper = DrawingPaper(pattern: .dotted, appearsInSavedDrawing: true, spacing: .narrow)
+        let paperShapes = DrawingPaperRenderer.shapes(for: paper, in: CGRect(origin: .zero, size: size))
+        let dotCount = paperShapes.reduce(0) { total, shape in total + shape.subpaths.count }
+        XCTAssertGreaterThan(dotCount, 100_000)
+        let tallPayload = DrawingPayload(width: size.width, height: size.height, background: .white, strokes: Data("pencil strokes".utf8))
+        let fileData = try SVGDrawingFile.encode(VectorDrawing(size: size, background: .white, shapes: paperShapes), payload: tallPayload)
+        let readBack = try SVGDrawingFile.vectorDrawing(from: fileData)
+        XCTAssertEqual(readBack.shapes.reduce(0) { total, shape in total + shape.subpaths.count }, dotCount)
+    }
+
     func testSVGEditedByAnotherAppIsNoLongerEditable() throws {
         let fileData = try SVGDrawingFile.encode(makeDrawing(), payload: payload)
         var text = try XCTUnwrap(String(data: fileData, encoding: .utf8))

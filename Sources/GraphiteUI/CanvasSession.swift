@@ -169,7 +169,11 @@ final class CanvasSession {
     var selectionRectangle: CGRect?
     var pendingConnection: CanvasPendingConnection?
     var textEdit: CanvasTextEdit?
-    var nameRequest: CanvasNameRequest?
+    var nameRequest: CanvasNameRequest? {
+        didSet { if nameRequest != oldValue { typedName = nil } }
+    }
+    /// The name typed so far for `nameRequest`, nil while it is as it was.
+    @ObservationIgnored var typedName: String?
     /// A picture a tap asked to zoom: an image card tapped again once it is selected (HUNT-381). The canvas's pane
     /// zooms it and sets this back to nil.
     var pictureZoomRequest: VaultPath?
@@ -290,6 +294,7 @@ final class CanvasSession {
         selectedEdgeIdentifiers = selectedEdgeIdentifiers.filter { identifier in newFile.edge(withIdentifier: identifier) != nil }
         if let focusedNodeIdentifier, newFile.node(withIdentifier: focusedNodeIdentifier) == nil { self.focusedNodeIdentifier = nil }
         if let textEdit, newFile.node(withIdentifier: textEdit.nodeIdentifier) == nil { self.textEdit = nil }
+        if let nameRequest, !nameRequest.isAnswerable(in: newFile) { self.nameRequest = nil }
         updateDetailedNodes()
         scheduleAutosave()
     }
@@ -327,6 +332,7 @@ final class CanvasSession {
 
     /// Ends editing in place, keeping what was typed.
     func endEditing() {
+        endNaming()
         commitTextEdit()
         textEdit = nil
     }
@@ -470,6 +476,8 @@ final class CanvasSession {
                 textEdit = nil
             }
         }
+        // So is a name being typed; one whose group or connection the file no longer has is over.
+        if let nameRequest, !nameRequest.isAnswerable(in: newFile) { self.nameRequest = nil }
         savedData = snapshot.data; revision = snapshot.revision
         changeVersion += 1; savedVersion = changeVersion
         // The history's steps are byte changes to the version that was open.

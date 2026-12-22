@@ -75,6 +75,8 @@ extension Math.Typesetter {
       // amsmath's `\boxed` sets its content in display style; `\fbox` holds text.
       let inner = line(for: decorated.innerList, style: .display, cramped: false, range: range)
       return framed(inner, padding: Self.framePaddingInEm * em, thickness: Self.ruleThicknessInEm * em, range: range)
+    case .box(let box):
+      return boxed(line(for: decorated.innerList, style: style, cramped: cramped, range: range), box: box, em: em, range: range)
     case .circle:
       let inner = line(for: decorated.innerList, style: style, cramped: cramped, range: range)
       return circled(inner, padding: Self.circlePaddingInEm * em, thickness: Self.ruleThicknessInEm * em, range: range)
@@ -229,6 +231,30 @@ extension Math.Typesetter {
       transform: nil)
     inner.position = CGPoint(x: padding + thickness, y: 0)
     return Math.DisplayList(children: [inner, Math.DisplayStroke(path: rectangle, thickness: thickness, range: range)], range: range)
+  }
+
+  /// `inner` in the rectangle of a `\bbox`; its background reaches under its border, as CSS draws it.
+  private func boxed(_ inner: Math.DisplayList, box: Math.DecoratedList.Box, em: CGFloat, range: NSRange) -> Math.DisplayList {
+    let thickness = box.borderThicknessInEm * em
+    let padding = box.paddingInEm * em
+    let outset = padding + thickness
+    let bounds = CGRect(x: 0, y: -(inner.descent + outset), width: inner.width + 2 * outset, height: inner.ascent + inner.descent + 2 * outset)
+    inner.position = CGPoint(x: outset, y: 0)
+    let background = Math.DisplayBackground(rectangle: bounds, range: range)
+    background.localBackgroundColor = box.background.flatMap(Math.FormulaColor.color(forArgument:))
+    var children: [Math.DisplayNode] = [background, inner]
+    if thickness > 0 {
+      var path = CGPath(rect: bounds.insetBy(dx: thickness / 2, dy: thickness / 2), transform: nil)
+      switch box.borderLine {
+      case .solid: break
+      case .dashed: path = path.copy(dashingWithPhase: 0, lengths: [2 * thickness, 2 * thickness])
+      case .dotted: path = path.copy(dashingWithPhase: 0, lengths: [thickness, thickness])
+      }
+      let border = Math.DisplayStroke(path: path, thickness: thickness, range: range)
+      if let borderColor = box.borderColor { border.setTextColor(forArgument: borderColor) }
+      children.append(border)
+    }
+    return Math.DisplayList(children: children, range: range)
   }
 
   /// `inner` centred in a circle wide and tall enough for its box, `padding` beyond it.

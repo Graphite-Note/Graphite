@@ -38,4 +38,19 @@ extension Math {
       path.copy(strokingWithWidth: thickness, lineCap: .butt, lineJoin: .miter, miterLimit: 10)
     }
   }
+
+  /// Graphite patch: the room of a `\bbox`, filled with its `localBackgroundColor`, if it has one, behind
+  /// the whole formula.
+  final class DisplayBackground: DisplayNode {
+    let rectangle: CGRect
+
+    init(rectangle: CGRect, range: NSRange) {
+      self.rectangle = rectangle
+      super.init()
+      self.width = rectangle.maxX
+      self.ascent = rectangle.maxY
+      self.descent = -rectangle.minY
+      self.range = range
+    }
+  }
 }

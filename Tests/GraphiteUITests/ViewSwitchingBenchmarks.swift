@@ -7,8 +7,8 @@
  *              found once and its rows counted on it, so the count costs the main thread nothing the watch sees.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 19/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 import XCTest
 import SwiftUI
@@ -52,8 +52,8 @@ extension PerformanceBenchmarkTests {
 
         var toTags: [MainThreadQuietWatch.Measurement] = [], toFiles: [MainThreadQuietWatch.Measurement] = []
         for _ in 0..<Self.switchCount {
-            toTags.append(try await quietWatch.measure { workspace.deviceDefaults.set(SidebarPanel.tags.rawValue, forKey: SidebarPanelSettingKey.panel) })
-            toFiles.append(try await quietWatch.measure({ workspace.deviceDefaults.set(SidebarPanel.files.rawValue, forKey: SidebarPanelSettingKey.panel) },
+            toTags.append(try await quietWatch.measure { workspace.sidePanels.sidebarPanel = .tags })
+            toFiles.append(try await quietWatch.measure({ workspace.sidePanels.sidebarPanel = .files },
                                                         until: { Self.fileTreeRowCount(in: window) >= rowsWithOpenFolders }))
         }
         MainThreadQuietWatch.report(scenario: "sidebar-files-to-tags", shape: shape, measurements: toTags)

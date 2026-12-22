@@ -629,6 +629,11 @@ final class PicturesAndPaperTests: XCTestCase {
         let smallest = SelectionFrameView.resized(frame, byDragging: CGPoint(x: -1_000, y: -1_000), pullsRight: true, pullsDown: true, minimumSideLength: 32)
         XCTAssertEqual(smallest.height, 32, accuracy: 0.001)
         XCTAssertEqual(smallest.width, 64, accuracy: 0.001)
+        // A frame thinner than that already, as around a straight line, follows the drag instead of jumping to the minimum.
+        let aroundALine = CGRect(x: 100, y: 100, width: 300, height: 18)
+        let barelyDragged = SelectionFrameView.resized(aroundALine, byDragging: CGPoint(x: 3, y: 0), pullsRight: true, pullsDown: true, minimumSideLength: 40)
+        XCTAssertEqual(barelyDragged.width, 303, accuracy: 0.001)
+        XCTAssertEqual(barelyDragged.height, 18.18, accuracy: 0.001)
 
         // A handle whose touch area would leave the reachable region moves inward, never past the opposite side.
         let frameBounds = CGRect(x: 0, y: 0, width: 200, height: 100)

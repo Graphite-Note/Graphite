@@ -33,6 +33,22 @@ struct PDFLinkedPlace {
     /// The page itself, which stays right when pages move before the view is ready.
     let page: PDFPage
     let target: Target
+
+    /// How far outside the page a link's point may be: a link to the first line of a page names one a little above it.
+    private static let largestDistanceOutsidePage: CGFloat = 24
+
+    /// A link's `offset` as a point on the shown part of the page. Nil when it is above or below the page: the link is
+    /// damaged or the page was cut since, and scrolling there would show another page.
+    static func point(_ offset: CGPoint, on page: PDFPage) -> CGPoint? {
+        let shownPart = page.bounds(for: .cropBox)
+        let reachablePart = shownPart.insetBy(dx: -largestDistanceOutsidePage, dy: -largestDistanceOutsidePage)
+        // A page turned by a quarter runs down the view along its width.
+        let isTurnedSideways = page.rotation % 180 != 0
+        let isOnPage = isTurnedSideways ? (reachablePart.minX...reachablePart.maxX).contains(offset.x)
+            : (reachablePart.minY...reachablePart.maxY).contains(offset.y)
+        guard isOnPage else { return nil }
+        return CGPoint(x: min(max(offset.x, shownPart.minX), shownPart.maxX), y: min(max(offset.y, shownPart.minY), shownPart.maxY))
+    }
 }
 
 /// Shows one followed place in a PDF view. The PDF is not changed: the marks are views over

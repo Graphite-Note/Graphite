@@ -5,8 +5,8 @@
  * Description: The message names between Graphite and the runtime.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.6
- * Date: 19/12/2026
+ * Version: 0.7
+ * Date: 22/12/2026
  */
 
 // The messages the plugin runtime and Graphite's Swift host exchange, as the two sides spell
@@ -33,7 +33,7 @@ const operationsFromGraphite = [
     'appearance.changed', 'appearance.styles', 'basesView.abandonOpening', 'basesView.open', 'basesView.update', 'codeBlock.event', 'codeBlock.release',
     'codeBlock.render', 'command.run', 'editor.chooseSuggestion', 'editor.closeSuggestions', 'editor.drop', 'editor.paste',
     'editor.update', 'file.openInView', 'hoverLink.hovered', 'menu.choose', 'menu.dismiss', 'menu.editor', 'menu.file', 'notice.tap', 'plugin.load',
-    'plugin.unload', 'plugins.layoutReady', 'protocol.open', 'ribbon.run', 'runtime.start', 'runtime.stop', 'settings.show',
+    'plugin.unload', 'plugins.layoutReady', 'protocol.open', 'ribbon.run', 'runtime.start', 'runtime.stop', 'settings.hide', 'settings.show',
     'surface.closed', 'vault.changes', 'vault.configuration', 'view.attach', 'view.close', 'view.live', 'view.resize',
     'view.restore', 'view.show', 'view.unlive', 'views.saveFiles', 'workspace.activeDocument',
 ];
@@ -50,11 +50,11 @@ const operationsToGraphite = [
     'workspace.renameFile',
 ];
 
-test('the operations Graphite can send to the runtime are exactly the 41 the runtime handles', async () => {
+test('the operations Graphite can send to the runtime are exactly the 42 the runtime handles', async () => {
     const harness = await startRuntime({ files: {} });
     try {
         assert.deepEqual(Object.keys(harness.runtime.messageHandlers).sort(), operationsFromGraphite.slice().sort());
-        assert.equal(operationsFromGraphite.length, 41);
+        assert.equal(operationsFromGraphite.length, 42);
     } finally {
         harness.close();
     }
@@ -75,7 +75,7 @@ test('the operations the runtime sends to Graphite are exactly the 49 written ou
     assert.equal(literalCallCount, callCount, 'every call names its operation with a string literal, so this list is complete');
     assert.deepEqual(Array.from(sendNames).sort(), operationsToGraphite.slice().sort());
     assert.equal(operationsToGraphite.length, 49);
-    assert.equal(operationsFromGraphite.length + operationsToGraphite.length, 90);
+    assert.equal(operationsFromGraphite.length + operationsToGraphite.length, 91);
 });
 
 test('an operation the runtime does not know is answered as unknownOperation, and an error in a handler as runtime', async () => {

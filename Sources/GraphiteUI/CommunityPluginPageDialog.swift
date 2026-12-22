@@ -50,6 +50,14 @@ struct CommunityPluginPageDialog {
         return scenes.filter { scene in scene.activationState == .foregroundActive }.compactMap(\.keyWindow).first
     }
     #elseif canImport(AppKit)
+    /// The plugins have one web view, which a plugin's page in Settings holds while it is open: a dialog a plugin opened
+    /// from a window of notes waited there unseen, behind that window. Behind another app no window is in front, and the
+    /// page stays where it is.
+    @MainActor static func isInFront(_ window: NSWindow?) -> Bool {
+        guard NSApplication.shared.isActive, let window else { return true }
+        return window.isKeyWindow || window.isMainWindow
+    }
+
     /// Shows the dialog as a sheet of the window in use and answers whether OK was chosen; false with no window open.
     /// The plugins' web view may be parked in another window, so its own, `webViewWindow`, comes last.
     @MainActor func show(orIn webViewWindow: NSWindow?) async -> Bool {

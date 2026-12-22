@@ -81,6 +81,46 @@ final class PDFHighlightLinkTests: XCTestCase {
         XCTAssertNil(opened.viewer.linkedPlaceRequest)
     }
 
+    /// The part of a page shown in a note, clicked: the path ended at the `#` of the folder, and a note named C was made.
+    func testAPDFInAFolderWithANumberSignOpensFromItsEmbedAndMakesNoNote() async throws {
+        let sheet = try VaultPath("C# notes/Sheet #2.pdf")
+        try vault.writeFile(sheet.rawValue, data: try XCTUnwrap(HighlightedLecturePDF.data()))
+        let workspace = try await makeWorkspace()
+        await workspace.follow(WikiLinkResolver.markdownTarget(for: sheet, fragment: "page=2&rect=30,270,300,320"), from: notes, isWiki: false)
+        let tab = try XCTUnwrap(workspace.layout.tabID(showing: sheet), workspace.errorMessage ?? "The PDF opened.")
+        XCTAssertEqual(workspace.document(for: tab).pdfSession?.currentPageIndex, 1)
+        XCTAssertNotNil(workspace.document(for: tab).pdfViewer.linkedPlaceRequest)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.location(of: "C.md").path))
+    }
+
+    /// On the iPad and the iPhone the view scrolled as far as the damaged number said, to another page.
+    func testAPointAboveOrBelowThePageOpensThePage() async throws {
+        let workspace = try await makeWorkspace()
+        for damagedOffset in ["0,5000,0", "0,-5000,0"] {
+            let opened = try await followedSession("Lecture 1.pdf#page=2&offset=\(damagedOffset)", in: workspace)
+            XCTAssertEqual(opened.session.currentPageIndex, 1)
+            XCTAssertNil(opened.viewer.linkedPlaceRequest, damagedOffset)
+        }
+        let page = PDFPage()
+        page.setBounds(CGRect(x: 100, y: 50, width: 400, height: 600), for: .cropBox)
+        XCTAssertEqual(PDFLinkedPlace.point(CGPoint(x: 0, y: 665), on: page), CGPoint(x: 100, y: 650), "A little above the first line.")
+        XCTAssertEqual(PDFLinkedPlace.point(CGPoint(x: 120, y: 300), on: page), CGPoint(x: 120, y: 300))
+        XCTAssertNil(PDFLinkedPlace.point(CGPoint(x: 120, y: 700), on: page))
+        page.rotation = 90
+        XCTAssertEqual(PDFLinkedPlace.point(CGPoint(x: 90, y: 900), on: page), CGPoint(x: 100, y: 650))
+        XCTAssertNil(PDFLinkedPlace.point(CGPoint(x: 600, y: 300), on: page))
+    }
+
+    /// A link opened in a new window, and a bookmark to a place, came to the page's top: the window opens the file by
+    /// this way of its own, which read the page alone.
+    func testAPlaceOpenedInANewWindowIsShownThere() async throws {
+        let workspace = try await makeWorkspace()
+        let openedTabID = await workspace.open(lecture, atFragment: "page=2&rect=30,270,300,320")
+        let document = workspace.document(for: try XCTUnwrap(openedTabID))
+        XCTAssertEqual(document.pdfSession?.currentPageIndex, 1)
+        XCTAssertNotNil(document.pdfViewer.linkedPlaceRequest, "The place waits for the PDF's view.")
+    }
+
     #if os(macOS)
     func testTheFollowedHighlightIsInViewAndMarkedForAMoment() async throws {
         let workspace = try await makeWorkspace()
@@ -249,6 +289,21 @@ final class PDFHighlightLinkTests: XCTestCase {
         let picture = try XCTUnwrap(PDFPagePictures.picture(of: page))
         XCTAssertGreaterThan(yellowFraction(of: picture), 0.001, "The highlight is printed.")
         attach(picture, named: "Printed highlight")
+    }
+
+    /// In a callout or an embedded note the whole page was printed, with everything else on it.
+    func testAPartOfAPageInACalloutIsPrintedAsThePart() async throws {
+        let place = try XCTUnwrap(PDFLinkPlace(fragment: "page=2&rect=30,270,300,320"))
+        let embed = RenderedBlock.pdf(id: 1, path: lecture, location: vault.location(of: lecture.rawValue), options: PDFEmbedOptions(fragment: place.fragment))
+        let callout = RenderedBlock.callout(id: 0, type: "quote", title: "", folding: .notFoldable, body: [embed])
+        let layoutWidth: CGFloat = 800
+        let embeds = await PrintedNestedEmbeds.inside(callout, layoutWidth: layoutWidth)
+        let key = PrintedNestedEmbeds.key(forPDFAt: vault.location(of: lecture.rawValue), options: PDFEmbedOptions(fragment: place.fragment))
+        let picture = try XCTUnwrap(embeds.pictures[key])
+        XCTAssertGreaterThan(picture.aspectRatio, 2, "The few lines of the part, not the page, which is taller than wide.")
+        let shownPart = try await drawnPicture(place.fragment)
+        let part = try XCTUnwrap(shownPart)
+        XCTAssertEqual(try XCTUnwrap(embeds.partSizes[key]).width, Double(part.size.width * layoutWidth / part.shownPageWidth), accuracy: 0.01)
     }
 
     // MARK: Helpers

@@ -185,6 +185,16 @@ final class MacPDFSignatureTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(fixture.tools?.signatures?.selectedFrame).minX, frame.minX, accuracy: 1)
     }
 
+    func testASignatureDraggedPastThePagesEdgeStaysWhereItCanBeSeenAndClicked() throws {
+        let fixture = try XCTUnwrap(openedHarness)
+        let frame = try placeSignature(in: fixture)
+        let middle = CGPoint(x: frame.midX, y: frame.midY)
+        try fixture.drag(through: [pagePoint(middle), pagePoint(CGPoint(x: middle.x, y: middle.y + 2_000))])
+        let moved = try XCTUnwrap(fixture.tools?.signatures?.selectedFrame)
+        XCTAssertEqual(moved.midY, MacPDFPageToolHarness.pageSize.height, accuracy: 1)
+        XCTAssertEqual(moved.midX, frame.midX, accuracy: 1)
+    }
+
     func testDeleteRemovesTheSelectedSignatureAndAPressOnItSelectsItAgain() throws {
         let fixture = try XCTUnwrap(openedHarness)
         let frame = try placeSignature(in: fixture)

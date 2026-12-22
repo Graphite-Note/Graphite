@@ -158,6 +158,18 @@ final class CoreBasesDatesFixTests: XCTestCase {
         }
     }
 
+    /// `yyyy`, common in formats taken from other programs, wrote its own letters where Obsidian writes the year.
+    func testEveryMomentTokenAndEscapeIsWrittenAsObsidianWritesIt() {
+        let date = parse("2025-06-09T10:00:00.047Z")?.date
+        XCTAssertEqual(utcText(date, "DD.MM.yyyy"), "09.06.2025")
+        XCTAssertEqual(utcText(date, "yyyy-MM-DD"), "2025-06-09")
+        XCTAssertEqual(utcText(date, "y yo N NNNN"), "2025 2025th AD Anno Domini")
+        XCTAssertEqual(utcText(date, "S SS SSS SSSSSS"), "0 04 047 047000")
+        XCTAssertEqual(utcText(date, "HH:mm z"), "10:00 ")
+        XCTAssertEqual(utcText(date, "\\D\\a\\y D"), "Day 9")
+        XCTAssertEqual(utcText(date, "[d [of] D"), "[1 of 9", "A bracket before another one stands alone.")
+    }
+
     func testRelativeTextRoundsBeforeComparingLikeMoment() {
         let now = Date(timeIntervalSince1970: 1_758_000_000)
         func relative(_ elapsedSeconds: Double) -> String {

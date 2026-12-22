@@ -324,6 +324,7 @@ final class UiEditorEditTrackingTests: XCTestCase {
         XCTAssertTrue(LivePreviewTapTargets.isInsideCode(20, in: source))
         XCTAssertTrue(LivePreviewTapTargets.isInsideCode(42, in: source))
         XCTAssertFalse(LivePreviewTapTargets.isInsideCode(2, in: "a [[Note]]" as NSString))
+        XCTAssertFalse(LivePreviewTapTargets.isInsideCode(10, in: "[the `sort()` call](Plan.md)" as NSString), "Code in a link's text is the link's.")
     }
 
     // MARK: Drops onto a selection (F667)
@@ -412,6 +413,18 @@ final class UiEditorEditTrackingTests: XCTestCase {
     func testACompositionTheOtherTextNeverHadIsCarriedWhole() {
         XCTAssertEqual(TextDifference.carryingEdit(from: "abc", published: "abcか", to: "abcかん", onto: "abcX"), "abcかんX")
         XCTAssertEqual(TextDifference.carryingEdit(from: "abc", published: "abcか", to: "abcかん", onto: "ab"), "abかん")
+    }
+
+    /// A plugin's write and typing it did not have: both stay when they are apart, typing the writer had is not
+    /// doubled, and one place changed in both is no merge.
+    func testTypingIsMergedWithAWriteMadeFromTheSameText() {
+        XCTAssertEqual(TextDifference.merging(edit: "Note typed\n", with: "---\na: 1\n---\nNote\n", bothMadeFrom: "Note\n"), "---\na: 1\n---\nNote typed\n")
+        XCTAssertEqual(TextDifference.merging(edit: "Note typed\n", with: "---\na: 1\n---\nNote typed\n", bothMadeFrom: "Note\n"),
+                       "---\na: 1\n---\nNote typed\n")
+        XCTAssertEqual(TextDifference.merging(edit: "Note typed\n", with: "Note typed\n", bothMadeFrom: "Note\n"), "Note typed\n")
+        XCTAssertEqual(TextDifference.merging(edit: "Note\n", with: "Other\n", bothMadeFrom: "Note\n"), "Other\n")
+        XCTAssertNil(TextDifference.merging(edit: "Note typed \n", with: "Note typed\n", bothMadeFrom: "Note\n"))
+        XCTAssertNil(TextDifference.merging(edit: "Nothing\n", with: "Notary\n", bothMadeFrom: "Note\n"))
     }
 
     func testTextDifferenceReplacesOnlyTheChangedFrontmatter() throws {

@@ -5,8 +5,8 @@
  * Description: Settings > Community Plugins: turning plugins on for the vault, installing, browsing and removing them.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.12
- * Date: 21/12/2026
+ * Version: 0.13
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -269,21 +269,39 @@ struct CommunityPluginOptionsPage: View {
 
     var body: some View {
         Group {
-            if hasSettings {
+            if host.isPanelPresented {
+                // The plugins have one page, and the dialog over a note has it.
+                ContentUnavailableView("Dialog Open", systemImage: "puzzlepiece.extension",
+                                       description: Text("A plugin’s dialog is open in another window. These options show again once it closes."))
+            } else if hasSettings {
                 CommunityPluginWebViewContainer(host: host)
             } else {
                 ContentUnavailableView("No Options", systemImage: "puzzlepiece.extension", description: Text("This plugin has no settings, or it is not running."))
             }
         }
         .navigationTitle(host.pluginName(of: pluginIdentifier) ?? pluginIdentifier)
-        .task(id: pluginIdentifier) {
+        .task(id: DrawnPage(pluginIdentifier: pluginIdentifier, givesWayToDialog: host.isPanelPresented)) {
+            guard !host.isPanelPresented else { return }
             host.isPanelShownInline = true
-            hasSettings = await host.showSettings(of: pluginIdentifier)
+            let pluginHasSettings = await host.showSettings(of: pluginIdentifier)
+            guard !Task.isCancelled else { // Another plugin's page may have opened meanwhile, or a dialog taken the page.
+                if !host.isPanelShownInline { host.hideSettings() }
+                return
+            }
+            hasSettings = pluginHasSettings
+            // Without the plugins' web view this page shows no dialog either, so the window of notes does.
+            if !hasSettings { host.isPanelShownInline = false }
         }
         .onDisappear {
+            guard host.isPanelShownInline else { return } // A dialog over a note stays open.
             host.isPanelShownInline = false
             host.panelDidClose()
         }
+    }
+
+    private struct DrawnPage: Equatable {
+        let pluginIdentifier: String
+        let givesWayToDialog: Bool
     }
 }
 

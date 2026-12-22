@@ -23,6 +23,7 @@ struct NotebookImportPresentation: ViewModifier {
                         close()
                         openNotebook(path)
                     }, done: close)
+                    .closesSheetWithCommandW()
                 }
             }
     }

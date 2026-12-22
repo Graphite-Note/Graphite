@@ -7,8 +7,8 @@
  *              tab bar, and the document of its active tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.63
- * Date: 21/12/2026
+ * Version: 0.64
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -229,6 +229,7 @@ private struct TabGroupPane: View {
         }
         // Choosing a tab or opening a file on this side steps back from the library.
         .onChange(of: group.activeTabID) { library?.leaveHome() }
+        .onChange(of: workspace.openDocumentChoiceCount) { library?.leaveHome() }
         .onChange(of: group.activeTab.path) { if group.activeTab.path != nil { library?.leaveHome() } }
         .onChange(of: group.activeTab.coreView) { if group.activeTab.coreView != nil { library?.leaveHome() } }
         .onGeometryChange(for: CGFloat.self) { geometry in DocumentToolbarLayout.widthBand(of: geometry.size.width) } action: { band in width = band }
@@ -260,7 +261,7 @@ extension TabGroupPane {
     /// updated in place rather than made again.
     @ViewBuilder fileprivate func tabDocuments(activeTab tab: WorkspaceTab, showsTabBar: Bool) -> some View {
         if group.isStacked && showsTabBar {
-            StackedTabsView(group: group, isFocused: isFocused, actions: stackedTabActions) { stackedTab, isActive in
+            StackedTabsView(group: group, isFocused: isFocused, actions: workspace.stackedTabActions(inGroup: group.id)) { stackedTab, isActive in
                 TabDocumentView(workspace: workspace, tab: stackedTab, document: workspace.document(for: stackedTab.id),
                                 isFocused: isFocused && isActive, showsLinksInspector: $showsLinksInspector,
                                 create: create, showQuickSwitcher: showQuickSwitcher)
@@ -270,17 +271,6 @@ extension TabGroupPane {
             TabDocumentView(workspace: workspace, tab: tab, document: workspace.document(for: tab.id), isFocused: isFocused,
                             showsLinksInspector: $showsLinksInspector, create: create, showQuickSwitcher: showQuickSwitcher)
         }
-    }
-
-    /// What this side's stacked panes ask of its tabs.
-    fileprivate var stackedTabActions: StackedTabActions {
-        let workspace = workspace
-        let groupID = group.id
-        return StackedTabActions(title: workspace.title(ofTab:), activate: workspace.activateTab(_:),
-                                 close: { tabID in Task { await workspace.closeTab(tabID) } },
-                                 closeOthers: { tabID in Task { await workspace.closeOtherTabs(keeping: tabID) } },
-                                 togglePin: workspace.togglePin(_:),
-                                 unstack: { withAnimation(GraphiteMotion.commandAnimation(for: .control)) { workspace.toggleStackedTabs(inGroup: groupID) } })
     }
 
     /// Asks for this side's thumbnail once its tab has settled: its file loaded, nothing
@@ -593,7 +583,7 @@ private struct TabBar: View {
             }
             RevealInFinderButton(path: path, vaultRoot: workspace.folderAccess?.root)
             Button("Rename…", systemImage: "pencil") { workspace.requestRename(path) }
-            CommunityPluginFileActionsButton(host: workspace.communityPlugins, path: path, source: "tab-header")
+            CommunityPluginFileActionsButton(host: workspace.communityPlugins, path: path, source: "tab-header", actInWindow: { workspace.pluginsActingHere() })
         }
     }
 }

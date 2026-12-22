@@ -88,6 +88,27 @@ final class NotePropertiesTests: XCTestCase {
         XCTAssertEqual(NoteProperties.replacingFrontmatter(in: "Plain\n", with: [NoteProperty(key: "a", value: .checkbox(false))]), "---\na: false\n---\nPlain\n")
     }
 
+    /// Add Property in a note with a divider makes an empty frontmatter, which ran on to that divider: the text between
+    /// was read as properties, and went when the new property was left without a name.
+    func testAnEmptyFrontmatterEndsAtItsSecondLineAboveADivider() throws {
+        let body = "# Lecture 3\n\n---\n\nText [[Link]]\n"
+        let note = "---\n---\n" + body
+        XCTAssertEqual(FrontmatterLocator.length(in: note as NSString), 8)
+        XCTAssertEqual(try MarkdownSemantics.parse(note).body, body)
+        XCTAssertEqual(try MarkdownSemantics.parse(note).frontmatter, "")
+        XCTAssertEqual(BasePropertyEditing.frontmatterYAML(in: note), "")
+        XCTAssertEqual(NoteProperties.replacingFrontmatter(in: note, with: []), body)
+        XCTAssertEqual(NoteProperties.replacingFrontmatter(in: note, with: [NoteProperty(key: "a", value: .number(1))]), "---\na: 1\n---\n" + body)
+        XCTAssertEqual(FrontmatterLocator.length(in: "---\r\n---\r\nText\r\n---\r\n" as NSString), 10)
+    }
+
+    func testRemovingTheLastPropertyAboveADividerDoesNotMakeTheTextProperties() {
+        let body = "---\nStatus: draft\n\n---\nText\n"
+        let updated = NoteProperties.replacingFrontmatter(in: "---\nold: 1\n---\n" + body, with: [])
+        XCTAssertEqual(updated, "---\n---\n" + body)
+        XCTAssertEqual(FrontmatterLocator.length(in: updated as NSString), 8)
+    }
+
     /// A tag, a year or a link added to a list wrote every other item of it anew: numbers and dates became text in
     /// quotes, and the comments beside the items went.
     func testAChangedListKeepsItsOtherItemsAsWritten() {

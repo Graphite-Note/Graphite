@@ -80,6 +80,28 @@ public enum WikiLinkResolver {
         return hasExtension ? [part, part + ".md"] : [part + ".md", part]
     }
 
+    /// A note's name or path as a link writes it: without `.md`, but for a note named as another file (`Report.pdf.md`), as
+    /// `[[Report.pdf]]` means the PDF.
+    public static func withoutNoteExtension(_ path: String) -> String {
+        let shortened = (path as NSString).deletingPathExtension
+        return DocumentKind(fileExtension: (shortened as NSString).pathExtension) == .other ? shortened : path
+    }
+
+    /// A Markdown link's path, already percent-decoded, as a link writes it: a `%` or a `#` of the name escaped, so reading it
+    /// as a link neither decodes it a second time nor ends it at the `#`. The index keeps such paths decoded.
+    public static func markdownTarget(forDecodedPath path: String) -> String {
+        // Most names have neither, and the graph asks this for every Markdown link of the vault.
+        guard path.utf8.contains(where: { unit in unit == UInt8(ascii: "%") || unit == UInt8(ascii: "#") }) else { return path }
+        return path.replacingOccurrences(of: "%", with: "%25").replacingOccurrences(of: "#", with: "%23")
+    }
+
+    /// A link to a file of the vault already found, to follow as a Markdown link (`isWiki` false): from the vault's root, with
+    /// a `#` of its name or folders escaped. Its path followed as a wikilink ended there, and following `C# notes/Paper.pdf`
+    /// made a note named C.
+    public static func markdownTarget(for file: VaultPath, fragment: String? = nil) -> String {
+        "/" + markdownTarget(forDecodedPath: file.rawValue) + (fragment.map { writtenFragment in "#" + writtenFragment } ?? "")
+    }
+
     /// The files a link names by path, in the order Obsidian tries them: from the vault root,
     /// then beside the note, for each file-name reading. So `[[Note]]` in `Course/` means
     /// `Note.md` at the root when both it and `Course/Note.md` exist (`getLinkpathDest` in

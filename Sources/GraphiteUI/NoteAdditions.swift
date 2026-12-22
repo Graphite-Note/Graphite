@@ -29,6 +29,15 @@ enum NoteCoverSource: CaseIterable, Identifiable, Hashable {
         }
     }
 
+    /// The title where nothing around it says that a cover is chosen, as in the `/` list.
+    var titleNamingTheCover: String {
+        switch self {
+        case .photos: "Cover from Photos"
+        case .files: "Cover from Files"
+        case .vault: "Cover from Vault"
+        }
+    }
+
     var systemImage: String {
         switch self {
         case .photos: "photo.on.rectangle"

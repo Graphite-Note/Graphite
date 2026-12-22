@@ -9,6 +9,7 @@ final class VaultThemeTokensTests: XCTestCase {
         let mixed = try XCTUnwrap(ThemeColor(computedCSS: "color(srgb 0.5 0.25 1 / 0.8)"))
         XCTAssertEqual(mixed.green, 0.25)
         XCTAssertEqual(mixed.alpha, 0.8)
+        XCTAssertEqual(ThemeColor(computedCSS: "color(srgb 1.09 -0.22 0.5)"), ThemeColor(red: 1, green: 0, blue: 0.5), "Kept inside sRGB.")
         XCTAssertNil(ThemeColor(computedCSS: "transparent"))
         XCTAssertNil(ThemeColor(computedCSS: "var(--x)"))
     }

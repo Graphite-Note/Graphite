@@ -41,6 +41,25 @@ final class PDFTextBoxSampleReadingTests: XCTestCase {
         XCTAssertNil(unnamed.reference(onPageAt: 0).name)
     }
 
+    /// Inserting, moving or deleting a page rewrites every annotation, and PDFKit writes no `/RC`.
+    func testAnotherApplicationsBoxKeepsItsRichTextWhenPagesChange() throws {
+        let sampleData = try Data(contentsOf: Documents.samplesFolder.appendingPathComponent("acrobat-style-free-text.pdf"))
+        let before = PDFPageManager.textBoxes(on: try XCTUnwrap(try Documents.shownDocument(from: sampleData).page(at: 0)))
+        let saved = try Documents.savedData(applying: [.insert(data: try Documents.blankPageData(), at: 1)], to: sampleData)
+        let after = PDFPageManager.textBoxes(on: try XCTUnwrap(try Documents.shownDocument(from: saved).page(at: 0)))
+        XCTAssertEqual(before.first?.runs.count, 7)
+        XCTAssertEqual(after.map(\.runs), before.map(\.runs))
+    }
+
+    func testABoxWithRichTextAloneIsReadWithItsText() throws {
+        var sampleData = try Data(contentsOf: Documents.samplesFolder.appendingPathComponent("acrobat-style-free-text.pdf"))
+        // The same length, so the file's offsets stay right.
+        sampleData.replaceSubrange(try XCTUnwrap(sampleData.range(of: Data("/Contents (".utf8))), with: Data("/Removed_ (".utf8))
+        let page = try XCTUnwrap(try Documents.shownDocument(from: sampleData).page(at: 0))
+        XCTAssertNil(page.annotations.first { annotation in annotation.type == "FreeText" }?.contents)
+        XCTAssertEqual(PDFPageManager.textBoxes(on: page).map(\.plainText), ["Hello bold italic under\nSecond line"])
+    }
+
     func testABoxMadeAsAcrobatMakesOneOpensWithItsRichText() throws {
         let page = try XCTUnwrap(try sample("acrobat-style-free-text.pdf").page(at: 0))
         let box = try XCTUnwrap(PDFPageManager.textBoxes(on: page).first)

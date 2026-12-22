@@ -38,6 +38,19 @@ final class GoodnotesPicturePlannerTests: XCTestCase {
         XCTAssertEqual(plan.report, [.pictureFilesMissing(count: 2)])
     }
 
+    /// The writer refuses a picture it cannot place, which would lose the whole notebook for one picture.
+    func testAPictureWithoutASizeOrWithAPlacementThatIsNotANumberIsLeftOutAndCounted() throws {
+        let elements = [
+            Self.picture(file: "attachments/FLAT", size: CGSize(width: 55, height: 0), kind: .animatedGIF, counter: 1),
+            Self.picture(file: "attachments/NOWHERE", center: CGPoint(x: Double.nan, y: 110), counter: 2),
+            Self.picture(file: "attachments/UNTURNED", rotationRadians: .infinity, counter: 3),
+            Self.picture(file: "attachments/PHOTO", counter: 4)
+        ]
+        let plan = try XCTUnwrap(Self.plannedPlan(GoodnotesPagePlanner.plan(Self.page(elements: elements), pageNumber: 1)))
+        XCTAssertEqual(plan.pictures.map(\.file.pathInSource), ["attachments/PHOTO"])
+        XCTAssertEqual(plan.report, [.elementsNotYetConverted(kind: .picture, count: 3)])
+    }
+
     func testAnAnimatedGIFIsPlannedAndCountedAsKeptStill() throws {
         let gif = Self.picture(file: "attachments/GIF", kind: .animatedGIF, counter: 1)
         let sticker = Self.picture(file: "attachments/STICKER", kind: .jpeg2000Sticker, counter: 2)

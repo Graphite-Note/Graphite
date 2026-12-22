@@ -57,6 +57,39 @@ final class PDFTextBoxRichTextTests: XCTestCase {
         XCTAssertEqual(reading.alignment, .left)
     }
 
+    /// Rich text laid out over several lines lost the spaces at its line breaks and gained its indentation, so it no longer
+    /// said what `/Contents` says and the box opened without its bold and its colors (HUNT-893).
+    func testLineBreaksAndIndentationOfTheFileAreNotTheBoxsText() throws {
+        let laidOut = """
+            <?xml version="1.0"?>
+            <body xmlns="http://www.w3.org/1999/xhtml">
+              <p>
+                <span>Hello
+                  wide</span>
+                <b>world</b>
+              </p>
+              <p>second &amp;
+            third<br/>
+              fourth</p> <p></p>
+              <p>\u{A0} two&#160; spaces</p>
+            </body>
+            """
+        let reading = try XCTUnwrap(PDFTextBoxRichText.reading(laidOut, defaults: regular))
+        var bold = regular
+        bold.isBold = true
+        XCTAssertEqual(reading.runs, [PDFTextRun(text: "Hello wide ", attributes: regular), PDFTextRun(text: "world", attributes: bold),
+                                      PDFTextRun(text: "\nsecond & third\nfourth\n\n\u{A0} two\u{A0} spaces", attributes: regular)])
+    }
+
+    func testSpacesGraphiteWritesInARowAreKept() throws {
+        var bold = regular
+        bold.isBold = true
+        let runs = [PDFTextRun(text: "  two  spaces \t", attributes: regular), PDFTextRun(text: " bold  ", attributes: bold),
+                    PDFTextRun(text: "\n   \n\n indented", attributes: regular)]
+        let reading = try XCTUnwrap(PDFTextBoxRichText.reading(PDFTextBoxRichText.richText(of: box(runs)), defaults: .plain))
+        XCTAssertEqual(reading.runs, PDFTextRun.normalized(runs))
+    }
+
     func testRichTextThatIsNotWellFormedIsRefused() {
         XCTAssertNil(PDFTextBoxRichText.reading("<body><p>unclosed", defaults: .plain))
         XCTAssertNil(PDFTextBoxRichText.reading("not markup at all", defaults: .plain))

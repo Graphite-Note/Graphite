@@ -98,4 +98,35 @@ final class ListRenumberingTests: XCTestCase {
                      "The list's first items deleted: what is left keeps its numbers, as a list may start anywhere.")
         XCTAssertNil(renumbered(replacing: "- b\n", with: "", in: "- a\n- b\n- c"))
     }
+
+    func testNumbersThatGetLongerOrShorterAreCountedWithoutAGap() {
+        func list(_ names: [String]) -> String { names.enumerated().map { position, name in "\(position + 1). \(name)" }.joined(separator: "\n") }
+        let names = (1...12).map { number in "item \(number)" }
+        let range = NSRange(location: ("1. item 1\n" as NSString).length, length: 0)
+        let edit = MarkdownEditing.renumberingLists(replacing: range, with: "1. new\n", in: list(names) as NSString, tabSize: 4)
+        XCTAssertEqual(applying(edit, to: list(names)), list([names[0], "new"] + names[1...]), "9 becomes 10.")
+        XCTAssertEqual(renumbered(replacing: "2. item 2\n", with: "", in: list(names)), list([names[0]] + names[2...]), "10 becomes 9.")
+    }
+
+    func testNumbersInCodeAndPropertiesAreText() {
+        let code = "```\n1. a\n2. b\n3. c\n```\n"
+        XCTAssertNil(renumbered(replacing: "2. b\n", with: "", in: code), "A line of code deleted.")
+        XCTAssertNil(renumbered(replacing: "2. b\n", with: "", in: "---\nsteps: |\n  1. a\n  2. b\n  3. c\n---\n"), "A line of a property deleted.")
+        XCTAssertNil(renumbered(replacing: "HERE", with: "```\n3. x\n7. y\n```\n", in: "Text\nHERE"), "Code pasted.")
+        XCTAssertEqual(renumbered(replacing: "2. d\n", with: "", in: code + "1. a\n2. d\n3. c"), code + "1. a\n2. c", "A list after the code.")
+    }
+
+    /// Each pasted item read the whole list again: 3,000 took most of a minute.
+    func testALongPastedListIsCountedInOnePass() {
+        let clock = ContinuousClock()
+        for number in [7, 1] {
+            let pasted = (1...3_000).map { position in "\(number == 1 ? 1 : position + number). item\n" }.joined()
+            var edit: MarkdownTextEdit?
+            let duration = clock.measure {
+                edit = MarkdownEditing.renumberingLists(replacing: NSRange(location: 5, length: 0), with: pasted, in: "1. a\n\(number == 1 ? 1 : 2). b" as NSString, tabSize: 4)
+            }
+            XCTAssertEqual(edit == nil, number == 1, "A list numbered all alike stays as pasted.")
+            XCTAssertLessThan(duration, .seconds(10))
+        }
+    }
 }

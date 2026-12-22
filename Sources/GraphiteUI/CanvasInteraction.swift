@@ -225,6 +225,7 @@ extension CanvasSession {
         // The double tap that starts editing a card is also told as two taps; the second
         // must not end the editing it began.
         if let editedIdentifier = textEdit?.nodeIdentifier, target == .node(editedIdentifier) { return }
+        if let namedTarget = nameRequest?.target, target == namedTarget { return }
         endEditing()
         guard isWriting else {
             if case .node(let identifier)? = target, identifier == focusedNodeIdentifier, let path = pictureOfImageCard(withIdentifier: identifier) {
@@ -277,6 +278,8 @@ extension CanvasSession {
             if case .node(let identifier)? = target { zoom(toNodeWithIdentifier: identifier) }
             return
         }
+        // A name typed so far is kept before another one is asked for.
+        if nameRequest?.target != target { endNaming() }
         switch target {
         case .node(let identifier)?:
             guard let node = file.node(withIdentifier: identifier) else { return }
@@ -393,13 +396,12 @@ extension CanvasSession {
         perform([.setEdgeEnds(fromEnd: fromEnd, toEnd: toEnd, edgeIdentifiers: selectedEdgeIdentifiers)], named: "Change Line Ends")
     }
 
+    /// Names are asked for only in Write; one still typed as Write is turned off is kept (`endNaming`).
     func setGroupLabel(_ label: String, nodeIdentifier: String) {
-        guard isWriting else { return }
         perform([.setGroupLabel(label.trimmingCharacters(in: .whitespacesAndNewlines), nodeIdentifier: nodeIdentifier)], named: "Rename Group")
     }
 
     func setEdgeLabel(_ label: String, edgeIdentifier: String) {
-        guard isWriting else { return }
         perform([.setEdgeLabel(label.trimmingCharacters(in: .whitespacesAndNewlines), edgeIdentifier: edgeIdentifier)], named: "Edit Label")
     }
 

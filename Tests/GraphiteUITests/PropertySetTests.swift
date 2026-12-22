@@ -47,7 +47,8 @@ final class PropertySetTests: XCTestCase {
         let written = #"{"later":1,"sets":[{"name":"New kind","properties":[{"name":"a","type":"colour"}]},{"name":"Book","note":"mine","properties":[{"hint":"who","name":"author"}]}]}"#
         let vault = try TemporaryVault.make(prefix: "PropertySets", files: [PropertySetList.configurationPath: written], for: self)
         let store = VaultStore(root: vault.root)
-        let sets = try await store.updatePropertySets { list in list.save(PropertySet(name: "Trip", properties: [PropertySetProperty(name: "place")]), replacing: nil) }.sets
+        let trip = PropertySet(name: "Trip", properties: [PropertySetProperty(name: "place")])
+        let sets = try await store.updatePropertySets { list in try list.save(trip, replacing: nil) }.sets
         XCTAssertEqual(sets.map(\.name), ["Book", "Trip"])
         let text = try vault.readText(at: PropertySetList.configurationPath)
         for kept in ["\"colour\"", "\"later\"", "\"mine\"", "\"who\""] { XCTAssertTrue(text.contains(kept), "\(kept) is kept") }
@@ -61,6 +62,41 @@ final class PropertySetTests: XCTestCase {
     }
 
     // MARK: Editing
+
+    /// The editor closes only on a nil answer, so a set that cannot be saved stays on screen as it was typed (HUNT-871).
+    func testASetThatCannotBeSavedIsToldToItsEditor() async throws {
+        let vault = try TemporaryVault.make(prefix: "PropertySets", files: [PropertySetList.configurationPath: "[1]"], for: self)
+        let store = VaultStore(root: vault.root), book = PropertySetBook(), project = project
+        let unreadable = await PropertySetBook.problem(changing: store) { store in try await book.save(project, replacing: nil, in: store) }
+        XCTAssertEqual(unreadable?.contains(PropertySetList.configurationPath), true)
+        XCTAssertEqual(try vault.readText(at: PropertySetList.configurationPath), "[1]")
+        let withoutVault = await PropertySetBook.problem(changing: nil) { store in try await book.save(project, replacing: nil, in: store) }
+        XCTAssertNotNil(withoutVault)
+
+        try vault.writeFile(PropertySetList.configurationPath, text: "{}")
+        let saved = await PropertySetBook.problem(changing: store) { store in try await book.save(project, replacing: nil, in: store) }
+        XCTAssertNil(saved)
+        XCTAssertEqual(book.sets(in: store).map(\.name), ["Project"])
+    }
+
+    /// The other window, or the other device, made its set while the editor was open, so the editor did not know the name.
+    func testASecondSetOfANameIsRefusedAndTheFirstKept() async throws {
+        let vault = try TemporaryVault.make(prefix: "PropertySets", for: self)
+        let store = VaultStore(root: vault.root), book = PropertySetBook(), otherBook = PropertySetBook(), project = project
+        try await otherBook.save(project, replacing: nil, in: store)
+        let newSet = PropertySet(name: "project", properties: [PropertySetProperty(name: "author")])
+        let refusal = await PropertySetBook.problem(changing: store) { store in try await book.save(newSet, replacing: nil, in: store) }
+        XCTAssertEqual(refusal, "Another set in this vault has this name. Choose another one.")
+        await book.reload(from: store)
+        XCTAssertEqual(book.sets(in: store), [project])
+
+        // Renaming a set to the name of another is refused too; new capitals of its own name are not.
+        try await book.save(PropertySet(name: "Book", properties: newSet.properties), replacing: nil, in: store)
+        let refusedRename = await PropertySetBook.problem(changing: store) { store in try await book.save(newSet, replacing: "Book", in: store) }
+        XCTAssertNotNil(refusedRename)
+        try await book.save(newSet, replacing: "Project", in: store)
+        XCTAssertEqual(book.sets(in: store).map(\.name), ["project", "Book"])
+    }
 
     func testUnnamedAndRepeatedRowsAreNotKept() {
         let set = PropertySet(name: " Project ", properties: [PropertySetProperty(name: " status "), PropertySetProperty(name: ""), PropertySetProperty(name: "Status")])

@@ -7,8 +7,8 @@
  *              goes back to the note left.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 09/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 #if os(iOS)
@@ -66,10 +66,10 @@ final class PhoneBackAndHomeHostedTests: SettingsHostedTestCase {
         try await waitUntil("Back to First", timeoutSeconds: 10) { self.backButton(in: controller)?.accessibilityLabel == "Back to First" }
 
         // Home: the list at the vault's root, the note closed once the list is in front.
-        workspace.deviceDefaults.set(SidebarPanel.tags.rawValue, forKey: SidebarPanelSettingKey.panel)
+        workspace.sidePanels.sidebarPanel = .tags
         await follow(try await homeButton(in: controller))
         try await waitUntil("the note left closes behind the list", timeoutSeconds: 10) { workspace.selection == nil }
-        XCTAssertEqual(workspace.deviceDefaults.string(forKey: SidebarPanelSettingKey.panel), SidebarPanel.files.rawValue)
+        XCTAssertEqual(workspace.sidePanels.sidebarPanel, .files)
         XCTAssertEqual(workspace.history.current?.name, second, "The empty tab goes on with the closed tab's history.")
 
         // A note opened from the list goes back to the note left, then Back goes there.

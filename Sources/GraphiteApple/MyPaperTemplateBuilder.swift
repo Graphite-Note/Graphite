@@ -153,9 +153,9 @@ public enum MyPaperTemplateBuilder {
         case .right, .rightMirrored: transform = transform.translatedBy(x: 0, y: width).rotated(by: -.pi / 2)
         case .up, .upMirrored: break
         }
+        // The picture is mirrored as it is stored, before it is turned, so across its stored width also when it lies on its side.
         switch orientation {
-        case .upMirrored, .downMirrored: transform = transform.translatedBy(x: width, y: 0).scaledBy(x: -1, y: 1)
-        case .leftMirrored, .rightMirrored: transform = transform.translatedBy(x: height, y: 0).scaledBy(x: -1, y: 1)
+        case .upMirrored, .downMirrored, .leftMirrored, .rightMirrored: transform = transform.translatedBy(x: width, y: 0).scaledBy(x: -1, y: 1)
         case .up, .down, .left, .right: break
         }
         return transform

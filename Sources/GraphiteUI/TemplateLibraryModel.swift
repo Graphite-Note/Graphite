@@ -38,6 +38,15 @@ final class TemplateLibraryModel {
         let store: VaultStore
         /// The vault's "Deleted files" setting, read when a template is deleted.
         let deletionMethod: @MainActor () -> DeletionMethod
+
+        /// Which folder of which vault this is: a vault whose folder was moved or renamed is opened again at its new place
+        /// under the same identifier.
+        var place: Place { Place(vaultIdentifier: vaultIdentifier, root: store.root) }
+
+        struct Place: Equatable {
+            let vaultIdentifier: UUID
+            let root: URL
+        }
     }
 
     /// Pictures kept at once; the ones drawn first go first. A picture is about a megabyte.
@@ -69,7 +78,7 @@ final class TemplateLibraryModel {
     func groupNames(of kind: TemplateKind) -> [String] { [""] + (contents?.groupNames[kind] ?? []) }
 
     func use(_ newSource: Source?) {
-        guard newSource?.vaultIdentifier != source?.vaultIdentifier else { return }
+        guard newSource?.place != source?.place else { return }
         source = newSource
         forgetPreviews()
         contents = nil
@@ -116,7 +125,7 @@ final class TemplateLibraryModel {
         do {
             let folder = try await source.store.templateLibraryFolder()
             let listed = try await source.store.templateLibrary(in: folder)
-            guard source.vaultIdentifier == self.source?.vaultIdentifier else { return }
+            guard source.place == self.source?.place else { return }
             if listed != contents { contents = listed }
             forgetPreviews(ofTemplatesNotIn: listed)
         } catch {

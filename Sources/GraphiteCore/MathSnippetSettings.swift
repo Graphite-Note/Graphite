@@ -226,7 +226,8 @@ struct MathSnippetRules: Sendable {
             settings[field].filter { character in !character.isWhitespace }.split(separator: ",").map(String.init)
         }
         func key(_ field: MathSnippetSettings.Field) -> MathSnippetKey? { MathSnippetKey(written: settings[field]) }
-        let delimiters = settings[.wordDelimiters].replacingOccurrences(of: "\\n", with: "\n")
+        // A line that ends in a CRLF ends a word as any other line does.
+        let delimiters = settings[.wordDelimiters].replacingOccurrences(of: "\\n", with: "\n\r")
         expansion = settings[.expandsSnippets]
             ? Expansion(key: key(.expandKey), trimsInlineMath: settings[.trimsInlineMath], wordDelimiters: Set(delimiters.utf16)) : nil
         fractions = settings[.makesFractions]

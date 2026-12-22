@@ -48,5 +48,21 @@ final class MacTextSubstitutionsTests: XCTestCase {
         textView.toggleAutomaticSpellingCorrection(nil)
         XCTAssertEqual(chosen, .smartQuotes)
     }
+
+    /// Edit > Substitutions > Show Substitutions: the panel's boxes set the text view's switches and send it no menu action.
+    func testAChoiceInTheSubstitutionsPanelIsReportedAndOneThatIsAppliedIsNot() throws {
+        let textView = try noteTextView()
+        MacTextSubstitutions().apply(to: textView)
+        var choices: [MacTextSubstitutions] = []
+        textView.substitutionsWereChosen = { choice in choices.append(choice) }
+        textView.isAutomaticDashSubstitutionEnabled = true
+        textView.isAutomaticTextReplacementEnabled = true
+        XCTAssertEqual(choices, [.smartDashes, [.smartDashes, .textReplacement]])
+        MacTextSubstitutions.smartQuotes.apply(to: textView)
+        XCTAssertEqual(MacTextSubstitutions(of: textView), .smartQuotes)
+        XCTAssertEqual(choices.count, 2)
+        textView.toggleAutomaticQuoteSubstitution(nil)
+        XCTAssertEqual(choices.last, [])
+    }
 }
 #endif

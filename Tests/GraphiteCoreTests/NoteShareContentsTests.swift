@@ -34,6 +34,23 @@ final class NoteShareContentsTests: XCTestCase {
         XCTAssertEqual(contents.unresolvedTargets, [])
     }
 
+    /// The `%%` of a property was paired with the first of the note's text (HUNT-873): the pictures between them stayed out,
+    /// and the one only a comment names was shared.
+    func testAPercentPairInAPropertyHidesNoPictureAndSharesNoneOfAComment() async throws {
+        let files = ["photo.png": "", "after.png": "", "private.png": ""]
+        for discount in ["discount: 50%%", "discount: 50%%, then %% and %%"] {
+            let contents = try await contents(ofNote: """
+            ---
+            \(discount)
+            ---
+            ![[photo.png]] %% not for others: ![[private.png]] %% ![[after.png]]
+            """, files: files)
+            XCTAssertEqual(paths(contents), ["Trip.md", "photo.png", "after.png"], discount)
+        }
+        let withoutProperties = try await contents(ofNote: "![[photo.png]]\n\n%%\n![[private.png]]\n%%\n\n![[after.png]]", files: files)
+        XCTAssertEqual(paths(withoutProperties), ["Trip.md", "photo.png", "after.png"])
+    }
+
     func testEmbeddedNotesAreFollowedThroughEveryLevelAndLoopsEnd() async throws {
         let contents = try await contents(ofNote: "![[Day one]] ![[photo.png]]", files: [
             "Day one.md": "![[Museum#Tickets]]", "Museum.md": "![[ticket.pdf]] ![[photo.png]] ![[Trip]] ![[Day one]]",

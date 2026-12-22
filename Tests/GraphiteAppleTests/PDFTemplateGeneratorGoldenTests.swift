@@ -23,7 +23,7 @@ final class PDFTemplateGeneratorGoldenTests: XCTestCase {
     ]
 
     /// SHA-256 of each template and colour variant over every New Notebook size, recorded from the paper system before
-    /// the optional ruling fields were added.
+    /// the optional ruling fields were added; isometric paper's when its lines came to meet (HUNT-794).
     private static let expectedDigests: [String: String] = [
         "blank blue strong on cream": "d6f92868ca8674c57e96118ce9f23a328c56e2ac534fd3a5705240506aa16505",
         "blank default": "b3ecc05f1a77e2ed8f6613be2ec6ac6f4b3a695476e71026045071cdd24cee39",
@@ -40,9 +40,9 @@ final class PDFTemplateGeneratorGoldenTests: XCTestCase {
         "grid blue strong on cream": "54210806d15cfee312c2d113a80034d6cb6dcc4d22faa010858245737cee3db5",
         "grid default": "05e5857cb692cc9e1ae474ed16a0ccb482237f5da1e2f8e0a49da60fd224c968",
         "grid red light": "aa3098f5d1e1ec0d797a133f23e543b91337ba05c6e6573af8bf0e560b86c226",
-        "isometric blue strong on cream": "bca8c7b444613f31e7a6882758da989298f6829ccfe68f074a8f4274ac4cfafc",
-        "isometric default": "f7be61da55b39ebaf4d4b255ef1b2f49c1ec8592368d9cad52d149183fb585c4",
-        "isometric red light": "d6bef5a05928781ca0361a4d735fdc4cb0eb88ae9fc7be00f0677aeaf082437a",
+        "isometric blue strong on cream": "21fb3c9cf1aff6f31f024d49b60f981da09ef126447487b45434316c8992def7",
+        "isometric default": "f6144d285d7fd8714044d2f34e24d0622f7aacc3154cfc1197b11db615dc1451",
+        "isometric red light": "8b333d325f77c0f9d5d8a68ab400fb6d9360f09178661a948e90b31e84660802",
         "music blue strong on cream": "d9a37717fb5406cc0b5158d9cbde7ee56f57cee0609fa5721d792b36b9fd8a77",
         "music default": "01c8402767a1cb2b5d52f3e5490f3e5041184789de35649930d7c7885df6227c",
         "music red light": "07ccc5376265a4ac555bfa454e42114f90a9cbad83f86a5a03ed128dbd5412f4",

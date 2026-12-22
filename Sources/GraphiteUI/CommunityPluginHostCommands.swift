@@ -6,8 +6,8 @@
  *              and settings pages, each starting plugins that wait for their first use.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.2
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -51,6 +51,7 @@ extension CommunityPluginHost {
     /// Draws a plugin's settings tab on the plugin panel. False when it has none.
     func showSettings(of pluginIdentifier: String) async -> Bool {
         await startForFirstUse(of: [pluginIdentifier])
+        guard !Task.isCancelled else { return false } // Its page went, or another plugin's opened, while the plugin started.
         guard isRuntimeRunning, let answer = try? await send(["operation": "settings.show", "pluginIdentifier": pluginIdentifier]) else { return false }
         return answer["hasSettingTab"] as? Bool == true
     }

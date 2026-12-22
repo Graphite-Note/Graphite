@@ -15,9 +15,9 @@ import GraphiteCore
 
 extension NativeMarkdownEditor.Coordinator {
     /// Answers a text change about to be made with a snippet; false leaves it to the editor.
-    /// Text an input method composes, and changes made while the note has no keyboard, are not typing.
+    /// Text an input method composes, a paste, and changes made while the note has no keyboard, are not typing.
     func typeMathSnippet(replacing range: NSRange, with replacement: String, in textView: NSTextView) -> Bool {
-        guard let library = actions.mathSnippets, !mathSnippetTyping.isCommittingComposedText, !textView.hasMarkedText(),
+        guard let library = actions.mathSnippets, !mathSnippetTyping.isInsertingFinishedText, !textView.hasMarkedText(),
               textView.window?.firstResponder === textView else { return false }
         return mathSnippetTyping.handleTyping(replacing: range, with: replacement, in: mathSnippetEditor(of: textView), library: library)
     }
@@ -44,10 +44,12 @@ extension NativeMarkdownEditor.Coordinator {
         mathSnippetTyping.formulaHelp.hide(in: textView)
     }
 
-    fileprivate func whileCommittingComposedText(_ commit: () -> Void) {
-        mathSnippetTyping.isCommittingComposedText = true
-        commit()
-        mathSnippetTyping.isCommittingComposedText = false
+    /// A paste can commit composed text on its way, so what was going on before is put back.
+    fileprivate func whileInsertingFinishedText<Result>(_ insert: () -> Result) -> Result {
+        let wasInserting = mathSnippetTyping.isInsertingFinishedText
+        mathSnippetTyping.isInsertingFinishedText = true
+        defer { mathSnippetTyping.isInsertingFinishedText = wasInserting }
+        return insert()
     }
 
     private func mathSnippetEditor(of textView: NSTextView) -> MathSnippetEditor {
@@ -71,19 +73,34 @@ extension NativeMarkdownEditor.Coordinator {
     }
 }
 
-/// Composed text that is accepted. AppKit asks the delegate about it once it is no longer
-/// marked, as if it was typed.
+/// Text that arrives whole. AppKit asks the delegate about composed text once it is no longer
+/// marked, about a paste, and about a selected letter that a menu changes, as if they were typed.
 extension MarkdownMacTextView {
+    /// Runs `insert`, whose text no math snippet takes for a key.
+    func insertingFinishedText<Result>(_ insert: () -> Result) -> Result {
+        guard let coordinator = delegate as? NativeMarkdownEditor.Coordinator else { return insert() }
+        return coordinator.whileInsertingFinishedText(insert)
+    }
+
+    override func readSelection(from pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+        insertingFinishedText { super.readSelection(from: pasteboard, type: type) }
+    }
+
     override func unmarkText() {
-        guard hasMarkedText(), let coordinator = delegate as? NativeMarkdownEditor.Coordinator else { return super.unmarkText() }
-        coordinator.whileCommittingComposedText { super.unmarkText() }
+        guard hasMarkedText() else { return super.unmarkText() }
+        insertingFinishedText { super.unmarkText() }
     }
 
     override func insertText(_ string: Any, replacementRange: NSRange) {
-        guard hasMarkedText(), let coordinator = delegate as? NativeMarkdownEditor.Coordinator else {
-            return super.insertText(string, replacementRange: replacementRange)
-        }
-        coordinator.whileCommittingComposedText { super.insertText(string, replacementRange: replacementRange) }
+        guard hasMarkedText() else { return super.insertText(string, replacementRange: replacementRange) }
+        insertingFinishedText { super.insertText(string, replacementRange: replacementRange) }
     }
+
+    // Edit > Transformations, a correction from Edit > Spelling and Grammar, and ⌃Y.
+    override func uppercaseWord(_ sender: Any?) { insertingFinishedText { super.uppercaseWord(sender) } }
+    override func lowercaseWord(_ sender: Any?) { insertingFinishedText { super.lowercaseWord(sender) } }
+    override func capitalizeWord(_ sender: Any?) { insertingFinishedText { super.capitalizeWord(sender) } }
+    override func changeSpelling(_ sender: Any?) { insertingFinishedText { super.changeSpelling(sender) } }
+    override func yank(_ sender: Any?) { insertingFinishedText { super.yank(sender) } }
 }
 #endif

@@ -224,8 +224,8 @@ struct RecordingPreviewOverlay: View {
     /// its place when the window changes size.
     @State private var position = UnitPoint(x: 1, y: 1)
     @State private var width = RecordingPreviewLayout.defaultWidth
-    @State private var positionWhenDragBegan: UnitPoint?
-    @State private var widthWhenResizeBegan: CGFloat?
+    @State private var positionWhenDragBegan = DragStartValue<UnitPoint>()
+    @State private var widthWhenResizeBegan = DragStartValue<CGFloat>()
 
     private var controller: RecordingController { workspace.recording }
 
@@ -235,15 +235,14 @@ struct RecordingPreviewOverlay: View {
                 let size = RecordingPreviewLayout.size(width: width, aspectRatio: controller.videoAspectRatio, in: geometry.size)
                 let panelCenter = RecordingPreviewLayout.center(at: position, size: size, in: geometry.size)
                 panel(size: size)
-                    .dragCursor(positionWhenDragBegan == nil ? .openHand : .closedHand)
+                    .dragCursor(positionWhenDragBegan.isDragging ? .closedHand : .openHand)
                     .position(panelCenter)
                     .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named(RecordingPreviewLayout.coordinateSpaceName))
                         .onChanged { drag in
-                            let startPosition = positionWhenDragBegan ?? position
-                            positionWhenDragBegan = startPosition
+                            let startPosition = positionWhenDragBegan.value(ofDragFrom: drag.startLocation, shownValue: position)
                             position = RecordingPreviewLayout.position(startPosition, movedBy: drag.translation, size: size, in: geometry.size)
                         }
-                        .onEnded { _ in positionWhenDragBegan = nil })
+                        .onEnded { _ in positionWhenDragBegan.end() })
             }
         }
         .coordinateSpace(.named(RecordingPreviewLayout.coordinateSpaceName))
@@ -304,11 +303,10 @@ struct RecordingPreviewOverlay: View {
             .padding(6)
             .highPriorityGesture(DragGesture(minimumDistance: 1, coordinateSpace: .named(RecordingPreviewLayout.coordinateSpaceName))
                 .onChanged { drag in
-                    let startWidth = widthWhenResizeBegan ?? width
-                    widthWhenResizeBegan = startWidth
+                    let startWidth = widthWhenResizeBegan.value(ofDragFrom: drag.startLocation, shownValue: width)
                     width = RecordingPreviewLayout.clampedWidth(startWidth + drag.translation.width)
                 }
-                .onEnded { _ in widthWhenResizeBegan = nil })
+                .onEnded { _ in widthWhenResizeBegan.end() })
             .accessibilityLabel("Resize camera preview")
             .accessibilityAdjustableAction { direction in
                 switch direction {

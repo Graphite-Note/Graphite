@@ -78,7 +78,8 @@ public enum CalendarTemplateVariable {
     }
 
     /// `rendered` with each `{{events}}` replaced by `eventList`. A list that ends with a line break loses it when the
-    /// variable is followed by one already, so a template line holding only the variable leaves no empty line.
+    /// variable is followed by one already, so a template line holding only the variable leaves no empty line. Its lines
+    /// end as the template's do.
     public static func filled(_ rendered: String, eventList: String) -> String {
         let source = rendered as NSString
         let events = NoteLineBreaks.rewriting(eventList, asIn: rendered)
@@ -161,7 +162,7 @@ public enum EventNote {
 }
 
 /// A block of lines inserted at the cursor, such as a list of events or tasks: on lines of its own, after the note's
-/// properties, with the cursor after it.
+/// properties, with the cursor after it. Its lines end as the note's do, so a CRLF note stays one.
 public enum BlockInsertion {
     public static func edit(inserting block: String, into text: String, at selection: NSRange) -> MarkdownTextEdit {
         let source = text as NSString

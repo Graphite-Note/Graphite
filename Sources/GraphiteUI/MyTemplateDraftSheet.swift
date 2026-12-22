@@ -50,7 +50,7 @@ struct MyTemplateDraftSheet: View {
             }
         }
         #if os(macOS)
-        .frame(minWidth: 480, minHeight: 560)
+        .sheetMinimumSize(width: 480, height: 560)
         #else
         .presentationSizing(.page)
         #endif

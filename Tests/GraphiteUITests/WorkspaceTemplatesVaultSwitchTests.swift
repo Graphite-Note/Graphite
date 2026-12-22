@@ -79,6 +79,31 @@ final class WorkspaceTemplatesVaultSwitchTests: XCTestCase {
         XCTAssertEqual(workspace.dailyNoteSettings, DailyNoteSettings())
     }
 
+    /// HUNT-677: The next vault's documents show while iCloud still downloads its settings files. Until those were read,
+    /// the first vault's daily notes and templates folders and its bookmarks were in use.
+    func testTheLastVaultsSettingsAreNotUsedWhileTheNextVaultsAreStillRead() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: [
+            ".obsidian/daily-notes.json": #"{"folder": "Journal"}"#,
+            ".obsidian/templates.json": #"{"folder": "Templates"}"#,
+            ".obsidian/bookmarks.json": #"{"items": [{"type": "file", "path": "Lecture.md"}]}"#,
+        ])
+        XCTAssertEqual(workspace.bookmarks.items.count, 1, "The first vault's bookmarks were read.")
+        let nextVault = try testBed.makeVault(files: ["Welcome.md": "Welcome\n"])
+        let settingsFile = try FileThatWaitsToBeRead(at: nextVault.appendingPathComponent(".obsidian/templates.json"))
+        defer { settingsFile.stopWaiting() }
+
+        let opening = Task { @MainActor in try await workspace.openFolderAsVault(nextVault) }
+        try await waitUntil("the next vault shows") {
+            workspace.folderAccess.map { access in WorkspaceModel.comparablePath(of: access.root) } == WorkspaceModel.comparablePath(of: nextVault)
+        }
+
+        XCTAssertNil(workspace.dailyNoteSettingsReading.settings, "A daily note is refused rather than made in the first vault's folder.")
+        XCTAssertNil(workspace.templateSettingsReading.settings)
+        XCTAssertEqual(workspace.bookmarks, BookmarkList())
+        settingsFile.stopWaiting()
+        try await opening.value
+    }
+
     /// The Markdown files of `vault`, by path inside it, sorted.
     private func notes(in vault: URL) -> [String] {
         let enumerator = FileManager.default.enumerator(at: vault.resolvingSymlinksInPath(), includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])

@@ -41,7 +41,29 @@ struct LaTeXCommandRewriting {
         "varSigma": "\\mathit{\\Sigma}", "varUpsilon": "\\mathit{\\Upsilon}", "varPhi": "\\mathit{\\Phi}",
         "varPsi": "\\mathit{\\Psi}", "varOmega": "\\mathit{\\Omega}",
         "tiny": "", "scriptsize": "", "footnotesize": "", "small": "", "normalsize": "", "large": "",
-        "Large": "", "LARGE": "", "huge": "", "Huge": "", "smash": "",
+        "Large": "", "LARGE": "", "huge": "", "Huge": "", "smash": "", "allowbreak": "",
+        "lt": "<", "gt": ">", "Box": "\\square", "smallsetminus": "\\setminus", "complement": "\u{2201}", "eth": "\u{F0}",
+        "digamma": "\u{3DD}", "pounds": "\u{A3}", "mathstrut": "\\vphantom{(}", "strut": "\\vphantom{(}", "mspace": "\\hspace",
+    ]
+
+    /// Commands whose braced argument is text, in which `$…$` is math.
+    static let textCommands: Set<String> = ["text", "textrm", "textbf", "textit", "textsf", "texttt", "textnormal", "mbox", "hbox"]
+
+    /// Spaces of a length written without braces (`\mkern-3mu`), which the typesetter reads in `\hspace{…}`.
+    private static let unbracedSpaceCommands: Set<String> = ["kern", "mkern", "hskip", "mskip"]
+
+    /// The bra-ket notation: what is drawn before and after the argument.
+    private static let braKetDelimiters: [String: (opening: String, closing: String)] = [
+        "bra": ("\\langle ", "\\vert "), "ket": ("\\vert ", "\\rangle "), "braket": ("\\langle ", "\\rangle "),
+        "Bra": ("\\left\\langle ", "\\right\\vert "), "Ket": ("\\left\\vert ", "\\right\\rangle "),
+    ]
+
+    /// What `\not` before a relation is drawn as, where the typesetter does not know the pair itself.
+    private static let negatedCharacters: [Character: String] = ["=": "\\neq", "<": "\\mathrel{\u{226E}}", ">": "\\mathrel{\u{226F}}", "|": "\\nmid"]
+    private static let negatedCommands: [String: String] = [
+        "le": "\\not\\leq", "ge": "\\not\\geq", "lt": "\\mathrel{\u{226E}}", "gt": "\\mathrel{\u{226F}}", "exists": "\\nexists", "ni": "\\mathrel{\u{220C}}",
+        "to": "\\nrightarrow", "rightarrow": "\\nrightarrow", "leftarrow": "\\nleftarrow",
+        "Rightarrow": "\\nRightarrow", "Leftarrow": "\\nLeftarrow", "Leftrightarrow": "\\nLeftrightarrow",
     ]
 
     /// Font declarations, which last to the end of their group; the typesetter's commands
@@ -63,6 +85,8 @@ struct LaTeXCommandRewriting {
     private struct DeclarationScope {
         /// Braces the walk opened for declarations at this level, to close at its end.
         var openDeclarations = 0
+        /// Written after the brace that ends this level.
+        var textAfterBrace = ""
         /// A cell of an environment, which `&` and `\\` end, as they end a TeX group.
         var isEnvironment = false
     }
@@ -93,7 +117,11 @@ struct LaTeXCommandRewriting {
             if character == "{" {
                 scopes.append(DeclarationScope())
             } else if character == "}" {
+                let textAfterBrace = scopes[scopes.count - 1].textAfterBrace
                 leaveScope()
+                output += "}" + textAfterBrace
+                position += 1
+                continue
             } else if character == "&", scopes[scopes.count - 1].isEnvironment {
                 closeScopeDeclarations()
             }
@@ -134,7 +162,7 @@ struct LaTeXCommandRewriting {
         while argumentStart < characters.count, characters[argumentStart].isWhitespace { argumentStart += 1 }
         let hasBracedArgument = argumentStart < characters.count && characters[argumentStart] == "{"
 
-        if command == "color", hasBracedArgument, openColorDeclaration(argumentStart: argumentStart) {
+        if rewriteWithArgument(command: command, argumentStart: argumentStart, hasBracedArgument: hasBracedArgument) {
             return
         } else if command == "operatorname", hasBracedArgument {
             output += "\\mathrm"
@@ -160,6 +188,96 @@ struct LaTeXCommandRewriting {
         }
     }
 
+    /// The commands rewritten together with their argument, or with its opening brace. False when `command` is none of
+    /// them, or its argument is not of the form that is rewritten.
+    private mutating func rewriteWithArgument(command: String, argumentStart: Int, hasBracedArgument: Bool) -> Bool {
+        if command == "not" { return rewriteNegation(argumentStart: argumentStart) }
+        if Self.unbracedSpaceCommands.contains(command) { return rewriteSpace(lengthStart: argumentStart) }
+        guard hasBracedArgument else { return rewriteWithOptionalArgument(command: command, argumentStart: argumentStart) }
+        if command == "color" { return openColorDeclaration(argumentStart: argumentStart) }
+        if command == "ce" { return rewriteChemistry(argumentStart: argumentStart) }
+        if command == "href" { return skipLinkAddress(argumentStart: argumentStart) }
+        if Self.textCommands.contains(command) { return rewriteTextWithMath(command: command, argumentStart: argumentStart) }
+        guard let delimiters = Self.braKetDelimiters[command] else { return false }
+        output += "{" + delimiters.opening + "{"
+        position = argumentStart + 1
+        scopes.append(DeclarationScope(textAfterBrace: delimiters.closing + "}"))
+        return true
+    }
+
+    /// The commands whose argument in brackets the typesetter does not read. `\smash[b]` keeps the size of what follows,
+    /// as `\smash` does here; a color given in a model is written as the hex color it is.
+    private mutating func rewriteWithOptionalArgument(command: String, argumentStart: Int) -> Bool {
+        guard ["smash", "color", "textcolor"].contains(command), argumentStart < characters.count, characters[argumentStart] == "[",
+              let optionEnd = characters[argumentStart...].firstIndex(of: "]") else { return false }
+        let option = String(characters[(argumentStart + 1)..<optionEnd]).trimmingCharacters(in: .whitespaces)
+        if command == "smash" {
+            guard ["", "b", "t", "tb", "bt"].contains(option) else { return false }
+            position = optionEnd + 1
+            return true
+        }
+        guard let valueStart = characters[(optionEnd + 1)...].firstIndex(where: { character in !character.isWhitespace }), characters[valueStart] == "{",
+              let valueEnd = Self.groupEnd(in: characters, from: valueStart),
+              let color = Self.colorArgument(model: option, value: String(characters[(valueStart + 1)..<(valueEnd - 1)])) else { return false }
+        output += "\\textcolor{" + color + "}"
+        if command == "color" {
+            output += "{"
+            scopes[scopes.count - 1].openDeclarations += 1
+        }
+        position = valueEnd
+        return true
+    }
+
+    /// `1,0,0` in the model `rgb`, `255,0,0` in `RGB` and `0.5` in `gray` as a hex color, rounded down as MathJax does;
+    /// nil for a value out of range and for the models MathJax does not know.
+    private static func colorArgument(model: String, value: String) -> String? {
+        if model == "named" { return value }
+        let numbers = value.split(separator: ",", omittingEmptySubsequences: false).map { number in Double(number.trimmingCharacters(in: .whitespaces)) }
+        let largestNumber: Double = model == "RGB" ? 255 : 1
+        let scale = 255 / largestNumber
+        guard ["rgb": 3, "RGB": 3, "gray": 1][model] == numbers.count else { return nil }
+        let components = numbers.compactMap { number in
+            number.flatMap { number in (0...largestNumber).contains(number) ? Int(number * scale) : nil }
+        }
+        guard components.count == numbers.count else { return nil }
+        return "#" + (model == "gray" ? Array(repeating: components[0], count: 3) : components).map { component in String(format: "%02x", component) }.joined()
+    }
+
+    private mutating func rewriteChemistry(argumentStart: Int) -> Bool {
+        guard let argumentEnd = Self.groupEnd(in: characters, from: argumentStart),
+              let latex = LaTeXChemistry.latex(for: characters[(argumentStart + 1)..<(argumentEnd - 1)]) else { return false }
+        output += latex
+        position = argumentEnd
+        return true
+    }
+
+    /// `\href{address}{text}` draws its text; the formula is a picture, with nothing in it to click.
+    private mutating func skipLinkAddress(argumentStart: Int) -> Bool {
+        guard let addressEnd = Self.groupEnd(in: characters, from: argumentStart),
+              let textStart = characters[addressEnd...].firstIndex(where: { character in !character.isWhitespace }),
+              characters[textStart] == "{" else { return false }
+        position = textStart
+        return true
+    }
+
+    /// The offset just past the brace that closes the one at `openingOffset`; nil when none does.
+    static func groupEnd(in characters: [Character], from openingOffset: Int) -> Int? {
+        var depth = 0
+        var offset = openingOffset
+        while offset < characters.count {
+            switch characters[offset] {
+            case "\\": offset += 1
+            case "{": depth += 1
+            case "}":
+                depth -= 1
+                if depth == 0 { return offset + 1 }
+            default: break
+            }
+            offset += 1
+        }
+        return nil
+    }
+
     /// A backslash and a character that is not a letter. Escaped braces and row breaks are not
     /// group boundaries, but a row break ends a cell. The typesetter knows `\:` as `\>`.
     private mutating func rewriteEscapedSymbol(startingAt commandStart: Int) {
@@ -176,6 +294,87 @@ struct LaTeXCommandRewriting {
         output += "\\textcolor" + String(characters[argumentStart...argumentEnd]) + "{"
         scopes[scopes.count - 1].openDeclarations += 1
         position = argumentEnd + 1
+        return true
+    }
+
+    /// Text with math in it, `\text{if $x > 0$}`, as text and math one after the other, which is how the typesetter
+    /// can draw it. False when the text at `argumentStart` has no math, or none that ends in it.
+    private mutating func rewriteTextWithMath(command: String, argumentStart: Int) -> Bool {
+        var segments: [String] = [""]
+        var depth = 0
+        var offset = argumentStart
+        repeat {
+            guard offset < characters.count else { return false }
+            let character = characters[offset]
+            if character == "$" {
+                segments.append("")
+            } else if character == "\\", offset + 1 < characters.count {
+                segments[segments.count - 1] += String(characters[offset...(offset + 1)])
+                offset += 1
+            } else {
+                if character == "{" { depth += 1 } else if character == "}" { depth -= 1 }
+                segments[segments.count - 1].append(character)
+            }
+            offset += 1
+        } while depth > 0
+        guard segments.count > 1, !segments.count.isMultiple(of: 2) else { return false }
+        // Without the braces around the whole text.
+        segments[0].removeFirst()
+        segments[segments.count - 1].removeLast()
+        guard segments.allSatisfy(Self.hasBalancedBraces) else { return false }
+        output += "{"
+        for (segmentIndex, segment) in segments.enumerated() where !segment.isEmpty {
+            // No segment holds a `$`, so none is taken apart again.
+            output += segmentIndex.isMultiple(of: 2) ? Self.rewriting("\\" + command + "{" + segment + "}") : "{" + Self.rewriting(segment) + "}"
+        }
+        output += "}"
+        position = offset
+        return true
+    }
+
+    private static func hasBalancedBraces(_ text: String) -> Bool {
+        var depth = 0
+        var isEscaped = false
+        for character in text {
+            if !isEscaped, character == "{" { depth += 1 }
+            if !isEscaped, character == "}" { depth -= 1 }
+            guard depth >= 0 else { return false }
+            isEscaped = character == "\\" && !isEscaped
+        }
+        return depth == 0
+    }
+
+    /// `\not` with the relation at `argumentStart`, when the typesetter does not know the two together.
+    private mutating func rewriteNegation(argumentStart: Int) -> Bool {
+        guard argumentStart < characters.count else { return false }
+        if let negated = Self.negatedCharacters[characters[argumentStart]] {
+            output += negated
+            position = argumentStart + 1
+            // What follows was not part of a command's name.
+            if position < characters.count, characters[position].isLetter { output += " " }
+            return true
+        }
+        guard characters[argumentStart] == "\\" else { return false }
+        var nameEnd = argumentStart + 1
+        while nameEnd < characters.count, characters[nameEnd].isASCII, characters[nameEnd].isLetter { nameEnd += 1 }
+        guard let negated = Self.negatedCommands[String(characters[(argumentStart + 1)..<nameEnd])] else { return false }
+        output += negated
+        position = nameEnd
+        return true
+    }
+
+    /// A length such as `-3mu` at `lengthStart`, as the argument of `\hspace`.
+    private mutating func rewriteSpace(lengthStart: Int) -> Bool {
+        var offset = lengthStart
+        if offset < characters.count, "+-".contains(characters[offset]) { offset += 1 }
+        let numberStart = offset
+        while offset < characters.count, characters[offset].isASCII, characters[offset].isNumber || characters[offset] == "." { offset += 1 }
+        let number = String(characters[lengthStart..<offset])
+        guard offset > numberStart else { return false }
+        while offset < characters.count, characters[offset] == " " { offset += 1 }
+        guard offset + 2 <= characters.count, characters[offset].isLetter, characters[offset + 1].isLetter else { return false }
+        output += "\\hspace{" + number + String(characters[offset..<(offset + 2)]) + "}"
+        position = offset + 2
         return true
     }
 

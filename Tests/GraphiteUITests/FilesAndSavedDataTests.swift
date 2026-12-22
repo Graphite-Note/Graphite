@@ -37,11 +37,13 @@ final class FilesAndSavedDataTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("photo.png").path))
     }
 
-    func testAFolderNameAWikilinkCannotHoldIsRefusedOnlyWhenALinkMustSpellIt() async throws {
+    /// A link that spelled the folder names the note without it (HUNT-862); the rename was refused before.
+    func testAFolderNameAWikilinkCannotHoldIsLeftOutOfTheLinksThatSpelledIt() async throws {
         let (workspace, vault) = try await makeWorkspace(files: ["CS/Note.md": "body", "Linker.md": "[[CS/Note]]"])
-        await workspace.rename(try VaultPath("CS"), to: "C#")
-        XCTAssertNotNil(workspace.errorMessage)
-        XCTAssertEqual(try text(of: "Linker.md", in: vault), "[[CS/Note]]")
+        await renameAnsweringUpdateLinks(try VaultPath("CS"), to: "C#", in: workspace)
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(try text(of: "Linker.md", in: vault), "[[Note]]")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("C#/Note.md").path))
 
         let (otherWorkspace, otherVault) = try await makeWorkspace(files: ["CS/Note.md": "body", "Linker.md": "[[Note]]"])
         await otherWorkspace.rename(try VaultPath("CS"), to: "C#")

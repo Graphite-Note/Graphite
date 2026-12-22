@@ -173,7 +173,7 @@ extension MarkdownTextStyler {
 
 extension ConcealedReplacementLayoutFragment {
     /// Draws each picture whose room is on this line, in that room, standing on the baseline.
-    func drawInlinePictures(in lineFragment: NSTextLineFragment, lineOrigin: CGPoint, baseline: CGFloat) {
+    func drawInlinePictures(in lineFragment: NSTextLineFragment, at point: CGPoint, baseline: CGFloat) {
         let attributedString = lineFragment.attributedString
         let wholeString = NSRange(location: 0, length: attributedString.length)
         attributedString.enumerateAttribute(ConcealedReplacement.pictureAttributeKey, in: lineFragment.characterRange) { value, range, _ in
@@ -182,7 +182,7 @@ extension ConcealedReplacementLayoutFragment {
             _ = attributedString.attribute(ConcealedReplacement.pictureAttributeKey, at: range.location, longestEffectiveRange: &pictureRange, in: wholeString)
             let roomCharacterLocation = NSMaxRange(pictureRange) - 2
             guard pictureRange.length > 2, NSLocationInRange(roomCharacterLocation, lineFragment.characterRange) else { return }
-            let roomStartX = lineOrigin.x + lineFragment.locationForCharacter(at: roomCharacterLocation).x
+            let roomStartX = point.x + roomExtent(of: NSRange(location: roomCharacterLocation, length: 2), in: lineFragment).minX
             let frame = CGRect(x: roomStartX + InlinePictureLayout.horizontalPadding, y: baseline - layout.size.height,
                                width: layout.size.width, height: layout.size.height)
             #if canImport(UIKit)

@@ -277,7 +277,7 @@ struct MathSnippetEditingHelpers {
         let lineAfterStart = NSMaxRange(text.lineRange(for: NSRange(location: lastLine.location, length: lastLine.length)))
         var changeEnd = NSMaxRange(lastLine), added = "", cursorAfter: Int
         if lineAfterStart == NSMaxRange(lastLine) {
-            added = "\n" + lineStart
+            added = MarkdownEditing.lineBreakForNewLine(at: lastLine.location, in: text) + lineStart
             cursorAfter = NSMaxRange(lastLine) + (added as NSString).length
         } else {
             let lineAfter = contentsRange(ofLineAt: lineAfterStart)
@@ -300,9 +300,10 @@ struct MathSnippetEditingHelpers {
         // The cursor goes past the change when the line after the formula has text of its own.
         let end = max(changeEnd, added.isEmpty ? cursorAfter : changeEnd)
         if end > changeEnd { replacement += text.substring(with: NSRange(location: changeEnd, length: end - changeEnd)) }
-        let edit = MarkdownTextEdit(range: NSRange(location: start, length: end - start), replacement: replacement,
-                                    selectionAfter: NSRange(location: cursorAfter - trailingLength, length: 0))
-        return .edit(edit)
+        let range = NSRange(location: start, length: end - start), selectionAfter = NSRange(location: cursorAfter - trailingLength, length: 0)
+        // The line after the formula often is empty already. Writing it again would be a step of Undo that changes nothing.
+        guard replacement != text.substring(with: range) else { return .select(selectionAfter) }
+        return .edit(MarkdownTextEdit(range: range, replacement: replacement, selectionAfter: selectionAfter))
     }
 
     private func isSpaceOrTab(_ unit: UInt16) -> Bool { unit == 0x20 || unit == 0x09 }

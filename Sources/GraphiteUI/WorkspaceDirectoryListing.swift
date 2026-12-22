@@ -92,7 +92,7 @@ extension WorkspaceModel {
         let topLevelItems = Set(changedItems.compactMap(Self.topLevelItem))
         let changes = await store.entries(at: topLevelItems)
         guard store === self.store else { return }
-        await placeInRootListing(changes)
+        await placeInRootListing(changes, of: store)
         guard store === self.store, !foldersToListAgain.isEmpty else { return }
         var versions = folderListingVersions
         for folder in foldersToListAgain { versions[folder, default: 0] += 1 }
@@ -106,10 +106,11 @@ extension WorkspaceModel {
     }
 
     /// Takes the comparisons off the main actor, where a sync's many reports would add up. The
-    /// root's listing may change meanwhile, and the changes are then placed in the new one.
-    private func placeInRootListing(_ changes: [VaultPath: VaultEntry?]) async {
+    /// root's listing may change meanwhile, and the changes are then placed in the new one;
+    /// the changes of a vault left meanwhile are dropped, or its files would show in the listing of the next.
+    func placeInRootListing(_ changes: [VaultPath: VaultEntry?], of store: VaultStore) async {
         let sortOrder = vaultSettings.fileSortOrder
-        while true {
+        while store === self.store {
             let listedEntries = rootEntries
             let placedEntries = await Task.detached(priority: .utility) { () -> [VaultEntry] in
                 // A folder's listed date moves with each file added to it, and no list draws it:
@@ -119,7 +120,7 @@ extension WorkspaceModel {
                 let shownChanges = changes.filter { path, entry in entry?.isDirectory != true || !listedFolders.contains(path) }
                 return sortOrder.applying(shownChanges, to: listedEntries)
             }.value
-            guard listedEntries == rootEntries else { continue }
+            guard store === self.store, listedEntries == rootEntries else { continue }
             if placedEntries != listedEntries { rootEntries = placedEntries }
             return
         }
@@ -131,6 +132,7 @@ extension WorkspaceModel {
         case .nothingShown:
             break
         case .items(let files, let folders):
+            await followCapitalsChanged(in: files + folders)
             // Only the open documents another app is known to have changed are read again;
             // with a whole folder reported, any open document may be inside it.
             await checkOpenDocumentsForExternalChanges(limitedTo: folders.isEmpty ? Set(files) : nil)
@@ -369,7 +371,8 @@ enum ExternalChangeRefresh: Equatable {
             // Hidden folders and files, like `.obsidian` and `.trash`, are neither listed
             // nor indexed, as in Obsidian.
             guard !path.isHidden else { continue }
-            if (try? location.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+            if let earlierPath = Self.pathBeforeCapitalsChanged(of: path, reportedName: location.lastPathComponent) { changedFiles.append(earlierPath) }
+            if (try? location.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true { // Gone, or not readable: a file's change.
                 changedFolders.append(path)
             } else {
                 changedFiles.append(path)
@@ -389,5 +392,14 @@ enum ExternalChangeRefresh: Equatable {
             !changedFolders.contains { otherFolder in otherFolder != folder && folder.isInside(otherFolder) }
         }
         self = changedFiles.isEmpty && outermostFolders.isEmpty ? .nothingShown : .items(files: changedFiles.sorted(), folders: outermostFolders.sorted())
+    }
+
+    /// The name an item was reported under when it is stored with other capitals: another app renamed `note.md` to
+    /// `Note.md`, and both names lead to the item on a volume that ignores capitals. The earlier one is reported as a file
+    /// that is gone, or its row would stay beside the new one in the list, the search and the links.
+    private static func pathBeforeCapitalsChanged(of path: VaultPath, reportedName: String) -> VaultPath? {
+        let storedName = WikiLinkResolver.comparisonKey(path.name), reportedName = WikiLinkResolver.comparisonKey(reportedName)
+        guard storedName != reportedName, storedName.lowercased() == reportedName.lowercased() else { return nil }
+        return try? path.parent.appending(reportedName) // A name no vault path can hold was never shown.
     }
 }

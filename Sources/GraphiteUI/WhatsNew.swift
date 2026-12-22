@@ -6,8 +6,8 @@
  *              came since the last update marked; and its opening once after an update.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 28/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import GraphiteCore
@@ -76,6 +76,7 @@ struct AfterUpdateWhatsNew: ViewModifier {
             .sheet(item: $presentation) { presentation in
                 WhatsNewPage(history: .bundledForThisDevice, newSince: presentation.newSince)
                     .whatsNewSheetSize()
+                    .closesSheetWithCommandW()
             }
     }
 

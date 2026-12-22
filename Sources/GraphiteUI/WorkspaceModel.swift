@@ -5,8 +5,8 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.154
- * Date: 21/12/2026
+ * Version: 0.155
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -155,6 +155,8 @@ final class WorkspaceModel {
     /// Files picked together in the file list for plugins' actions on several files
     /// (`files-menu`); nil while the list is not picking files.
     var pickedSidebarFiles: Set<VaultPath>?
+    /// What this window's sidebar and inspector list.
+    let sidePanels: WindowSidePanels
     /// Plugins' sidebar views and the one the sidebar showed, saved with the layout so they
     /// open again after a restart (`CommunityPluginViews.swift`).
     @ObservationIgnored var restorableSidebarPluginViews: (views: [SavedTabLayout.PluginView], shownViewType: String?) = ([], nil)
@@ -183,6 +185,9 @@ final class WorkspaceModel {
     private(set) var selection: VaultPath?
     /// The file being loaded into a tab, whose row the phone's list marks from the tap on (`OpenNoteMark`).
     private(set) var fileBeingOpened: VaultPath?
+    /// Counts the times a tab or a file open already was chosen: when it was in front before, no part of `layout` changes,
+    /// and this tells the library home over it to step back (`TabGroupPane`).
+    var openDocumentChoiceCount = 0
     /// The focused tab, kept in step with `layout`; nil until the layout first changes. The
     /// focused document is found through it, so the views that show it, the window's root
     /// view among them, are not updated for every change of the layout, such as each frame
@@ -261,6 +266,8 @@ final class WorkspaceModel {
     /// and the Properties view show: files, links, tags, aliases or properties. Typing in a note's
     /// text moves `indexVersion` and not this.
     var structureVersion = 0
+    /// How far this window has shown what refreshes of the index changed, its own and those of other windows on the vault.
+    @ObservationIgnored var shownIndexFactsVersion = IndexFactsVersion()
     /// The files each recent change touched (`recordIndexChange`).
     var indexChangeLog = IndexChangeLog()
     /// Changes when Graphite writes `.obsidian/types.json`, so lists of property types reload.
@@ -327,6 +334,13 @@ final class WorkspaceModel {
     @ObservationIgnored var conflictCheckedPaths: Set<VaultPath> = []
     @ObservationIgnored var conflictCheckTask: Task<Void, Never>?
     var drawingEditorRequest: DrawingEditorRequest?
+    /// Whether a sheet is open over this window's Settings: a window of its own on the Mac (`FrontmostWindow`).
+    #if os(macOS)
+    @ObservationIgnored var hasSettingsSheet = false
+    #else
+    var hasSettingsSheet: Bool { settingsSheetWatch?.hasSheet ?? false }
+    @ObservationIgnored weak var settingsSheetWatch: SettingsSheetWatchView?
+    #endif
     /// The note the zoomed image came from, so the zoom can offer to draw on it.
     @ObservationIgnored var viewedImageNote: VaultPath?
     /// The picture zoomed in over the window (`ImageZoomOverlay`), with the open note behind it, and the
@@ -370,10 +384,12 @@ final class WorkspaceModel {
     /// A window to open on this vault, asked for by "Open in New Window"; the window's scene
     /// opens it and clears the request.
     var newWindowRequest: GraphiteWindowContent?
+    /// What Settings holds typed for this window's vault, which quitting saves too.
+    @ObservationIgnored let typedSettings = TypedSettings()
     /// The PDFs embedded in this window's notes, which its views read from the environment.
     let embeddedPDFSessions = EmbeddedPDFSessions()
     /// The open vault's videos on this device, which its video embeds and Settings read from the environment.
-    let videoDownloads = VideoDownloads()
+    let videoDownloads: VideoDownloads
     /// The passes that offload the videos the device's delay makes due, while the app is in front (`startVideoOffloadPasses`).
     @ObservationIgnored var videoOffloadPasses: Task<Void, Never>?
     #if canImport(UIKit)
@@ -393,6 +409,8 @@ final class WorkspaceModel {
         saveOpenDocuments: { [weak self] in
             // First: a plugin's view of a file is saved even when a note cannot be.
             await self?.communityPlugins.saveOpenFileViews()
+            await self?.typedSettings.save()
+            self?.endNamingOnCanvases()
             try await self?.saveOpenDocuments()
         },
         keepUnsavedDocuments: { [weak self] writesPDFCopies in await self?.keepUnsavedDocumentsBeforeQuitting(writesPDFCopies: writesPDFCopies) ?? true },
@@ -438,9 +456,11 @@ final class WorkspaceModel {
         calendarCopy = CalendarCopyController(clock: clock, store: processServices.calendarCopyStore, defaults: processServices.defaults)
         self.processServices = processServices
         deviceDefaults = processServices.defaults
+        sidePanels = WindowSidePanels(deviceDefaults: processServices.defaults)
         applicationFolders = processServices.applicationFolders
         preferences = processServices.preferences
         vaultLibrary = processServices.vaultLibrary
+        videoDownloads = VideoDownloads(openVideos: processServices.openVideos)
         communityPlugins = CommunityPluginHost(defaults: processServices.defaults)
         if let applicationSupportFolder = processServices.applicationFolders.applicationSupportFolder {
             recording.recoveryFolderLocation = { try RecordingRecoveryFolder.location(in: applicationSupportFolder) }
@@ -588,7 +608,7 @@ final class WorkspaceModel {
         processServices.graphColorGroups.forgetVault(vault.id)
     }
 
-    /// Refuses to leave the vault during a recording, or while a drawing is open in its editor,
+    /// Refuses to leave the vault during a recording, or while a drawing is open in its editor or a sheet in Settings,
     /// and saves every open document. An open drawing saves through the open vault's store and
     /// settings, so it stays open only when this vault opens again at its folder's new place.
     private func prepareToLeaveCurrentVault(isReopeningCurrentVault: Bool) async throws {
@@ -603,6 +623,8 @@ final class WorkspaceModel {
         guard notebookImport?.isImporting != true else { throw VaultSwitchRefusal.notebookImportIsRunning }
         guard notionImport?.isImporting != true else { throw VaultSwitchRefusal.notionImportIsRunning }
         guard isReopeningCurrentVault || drawingEditorRequest == nil else { throw VaultSwitchRefusal.drawingIsOpen }
+        // The sheet would go with the vault its page belongs to, and what is typed in it too.
+        guard isReopeningCurrentVault || !hasSettingsSheet else { throw VaultSwitchRefusal.settingsSheetIsOpen }
     }
 
     private func openVault(identifier: UUID?, location: VaultLocation, tabs: WindowTabsToRestore = .vaultsLast) async throws {
@@ -711,6 +733,12 @@ final class WorkspaceModel {
         await fillInVaultBehindDocuments(vaultIdentifier: vaultIdentifier, root: root, vaultStore: vaultStore, settingsReading: settingsReading)
         guard store === vaultStore else { return }
         checkForUnfinishedRecordings()
+        if vaultSwitches.hasNewerRequest {
+            // The drafts, the daily note and the reminders' tasks are read through this vault's store, which may still
+            // wait for a settings file. The plugins come all the same: the newer vault may turn out not to open.
+            joinVaultsPlugins()
+            return
+        }
         await recoverDraftsLeftBehind()
         let isFirstWindowOnVault = joinVaultsPlugins()
         // Once as the vault opens, as in Obsidian: a further window on it keeps its own tabs, or
@@ -751,8 +779,7 @@ final class WorkspaceModel {
             errorMessage = "Graphite couldn't open this vault's index, so search and links are unavailable. Rebuilding the index in Settings may help."
         }
         await listRoot()
-        await settingsReading.value
-        guard store === vaultStore else { return }
+        guard await vaultSwitches.waitUnlessReplaced(for: settingsReading), store === vaultStore else { return }
         startVideoOffloadPasses()
     }
 
@@ -766,6 +793,7 @@ final class WorkspaceModel {
         rootListingNumber += 1; rootListingInFlight = nil; rootDateAtLastListing = nil; settingsFilesRevisionAtLastReading = nil
         isRefreshWaitingForScan = false
         reportedSettingsProblems = [:]
+        forgetSettingsOfVaultBeingLeft()
         readAloud?.clear()
         readAloudNavigator?.clearQueueHistoryAndPenMarks()
         calloutFolds.forgetEveryNote()
@@ -775,14 +803,18 @@ final class WorkspaceModel {
         markdownEditorRetention.discardHiddenEditors()
         graphCache = nil; graphPositions = [:]; placedNotesCache = nil
         // The vault being left is not copied any longer; the next one is, once the index has read it.
-        postgreSQLMirror.stop()
-        calendarCopy.stop()
+        postgreSQLMirror.leaveVault()
+        calendarCopy.leaveVault()
         embeddedBaseModelCache = EmbeddedBaseModelCache()
         // `expandedFolders` is replaced once the new vault is current: clearing it here would
         // save an empty list for the vault being left.
         pendingMove = nil; answeredMoveOutcomes = [:]; pendingDeletion = nil; pendingDeletionOfItems = nil; fileSheet = nil; fileUndo.clear()
         resetConflictVersions()
+        // Left open, File Recovery would restore the left vault's text over a note of the same path in the next vault.
+        fileRecoveryRequest = nil; closeNoteShareOfVaultBeingLeft()
         searchQuery = ""; searchResults = []; searchContinuation = nil
+        // The plugins of the vault being left close their views; a new window's first vault may have the one it starts with.
+        if currentVaultIdentifier != nil { sidePanels.pluginView = nil }
     }
 
     /// The open vault's folder was moved, renamed, or deleted in another app. Its files,
@@ -915,6 +947,7 @@ final class WorkspaceModel {
             if let tabID = tabDocuments.first(where: { entry in
                 entry.value.pluginViewIdentifier.flatMap { identifier in communityPlugins.pluginView(withIdentifier: identifier)?.filePath } == path.rawValue
             })?.key, layout.tab(withID: tabID) != nil {
+                openDocumentChoiceCount += 1
                 if takesFocus { activateTab(tabID) } else { revealTab(tabID) }
                 return tabID
             }
@@ -959,6 +992,7 @@ final class WorkspaceModel {
 
     /// Brings the tab that has the file to the front, or only into view, at the page asked for in a PDF.
     private func show(_ path: VaultPath, inTabAlreadyShowingIt tabID: UUID, pdfPageIndex: Int?, takesFocus: Bool) async {
+        openDocumentChoiceCount += 1
         if takesFocus { activateTab(tabID) } else { revealTab(tabID) }
         let document = document(for: tabID)
         if document.loadedPath == path {
@@ -1004,6 +1038,7 @@ final class WorkspaceModel {
     private func useIndex(_ lease: VaultIndexLease) {
         indexLease = lease
         index = lease.index
+        shownIndexFactsVersion = IndexFactsVersion()
         // The documents show before the index is there (`fillInVaultBehindDocuments`): an embed or link looked up
         // meanwhile found nothing, and looks again only when the index changes. A scan that finds the vault as the
         // index kept it changes nothing, so the index's arrival counts as a change. Seen 2026-12-04 on a cold launch
@@ -1073,6 +1108,7 @@ final class WorkspaceModel {
     func saveBeforeWindowCloses() async -> (copied: [String], notCopied: [String]) {
         await saveRecordingBeforeWindowCloses()
         await communityPlugins.saveOpenFileViews()
+        endNamingOnCanvases()
         do {
             try await saveOpenDocuments()
             return ([], [])
@@ -1114,8 +1150,9 @@ final class WorkspaceModel {
         Task { await leaveVaultsPlugins() }
     }
 
-    /// The window came to the front: the vault's plugins act on it.
+    /// The window came to the front: a new window starts with its side panels, and the vault's plugins act on it.
     func windowCameToFront() {
+        sidePanels.rememberAsLastUsed()
         guard let currentVaultIdentifier else { return }
         processServices.communityPluginHosts.windowCameToFront(vault: currentVaultIdentifier, window: ObjectIdentifier(self))
     }
@@ -1132,6 +1169,10 @@ final class WorkspaceModel {
         }
         communityPlugins = joined.host
         joined.host.vaultDidOpen(self, loadsPlugins: joined.isFirstWindow)
+        // Plugins that run already hear of this window's note, which opened before it joined them.
+        if !joined.isFirstWindow { joined.host.activeDocumentDidChange() }
+        // Plugins that run already open the views of this window's tabs now; others as they start.
+        if joined.host.hasRestoredViews { Task { await restorePluginViewsInTabs() } }
         return joined.isFirstWindow
     }
 
@@ -1186,7 +1227,8 @@ final class WorkspaceModel {
     func refreshIndexAndRecordChange(for paths: [VaultPath]) async {
         guard let index, let root = folderAccess?.root, !paths.isEmpty else { return }
         do {
-            let change = try await index.refreshReportingChange(paths: paths, root: root)
+            let (change, factsVersion) = try await index.refreshReportingChange(paths: paths, root: root, since: shownIndexFactsVersion)
+            if self.index === index { shownIndexFactsVersion = shownIndexFactsVersion.merged(with: factsVersion) }
             lastIndexChange = BaseContentChange(version: indexVersion + 1, paths: Set(paths))
             recordIndexChange(paths: Set(paths), changedStructure: change.changedStructure, changedNames: change.changedNames)
             if !isIndexing, hasCompletedIndexScan, self.index === index { describeIndex(fileCount: try await index.fileCount()) }
@@ -1245,7 +1287,7 @@ final class WorkspaceModel {
     /// Opens a note at a search match: the match is shown and marked while editing, and
     /// its section is shown in reading view.
     func open(_ path: VaultPath, at match: SearchMatch) async {
-        if path != selection { await open(path) }
+        if path != selection { await open(path) } else { openDocumentChoiceCount += 1 }
         guard selection == path, let text = markdownSession?.text else { return }
         let source = text as NSString
         guard NSMaxRange(NSRange(location: match.location, length: match.length)) <= source.length else { return }
@@ -1617,14 +1659,14 @@ final class WorkspaceModel {
     /// A link to a vault file dropped into a note: an embed for images and media, else a link.
     func linkText(for path: VaultPath, in note: VaultPath) async -> String {
         let settings = vaultSettings
-        let target = LinkCompletion.linkTarget(for: path, from: note, settings: settings, isNameUnique: await isNameUnique(path, from: note))
+        let target = await linkTarget(for: path, from: note, isForWikilink: settings.usesWikilinks)
         let embeds = [.image, .media, .pdf].contains(DocumentKind(path: path))
         // These characters end or split a Wikilink target, so such names need a Markdown
         // link, as for embeds of new attachments.
         let wikilinkReservedCharacters = CharacterSet(charactersIn: "|[]#^")
         if settings.usesWikilinks, target.rangeOfCharacter(from: wikilinkReservedCharacters) == nil { return (embeds ? "!" : "") + "[[" + target + "]]" }
         let unreserved = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~/")
-        let linkedPath = DocumentKind(path: path) == .markdown ? target + ".md" : target
+        let linkedPath = LinkCompletion.withExtension(target, of: path)
         let label = VaultIndex.switcherName(path).replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
         return (embeds ? "!" : "") + "[" + label + "](" + (linkedPath.addingPercentEncoding(withAllowedCharacters: unreserved) ?? linkedPath) + ")"
     }
@@ -1778,8 +1820,9 @@ final class WorkspaceModel {
     private(set) var recordingNotePath: VaultPath?
     /// The vault a recording is saved into, kept accessible until the recording is saved.
     /// A recording whose saving failed can be saved again after another vault opened, and
-    /// a folder from Files can be written only while its access lasts.
-    @ObservationIgnored private var recordingFolderAccess: FolderAccess?
+    /// a folder from Files can be written only while its access lasts. Its identifier tells the
+    /// vault again once its folder was moved.
+    @ObservationIgnored private var recordingVault: (identifier: UUID?, access: FolderAccess)?
 
     /// Whether the camera's picture floats over the documents while a video is recorded.
     /// Hiding it never stops the recording.
@@ -1807,7 +1850,7 @@ final class WorkspaceModel {
             let stem = event.map { event in EventNote.fileSafeTitle(event.displayTitle) } ?? selection?.stem ?? title
             let path = try await store.uniquePath(directory: directory, stem: "\(stem) Recording \(Self.recordingTimestamp())", extension: kind.fileExtension)
             recordingNotePath = notePath
-            recordingFolderAccess = folderAccess
+            recordingVault = (currentVaultIdentifier, folderAccess)
             let destination = try path.url(in: folderAccess.root)
             let manifest = RecordingRecoveryManifest(vaultIdentifier: currentVaultIdentifier, destinationPath: path.rawValue, notePath: notePath?.rawValue, startedAt: .now)
             // The vault's presenter, so saving the recording is not reported back as a change by another app.
@@ -1837,19 +1880,26 @@ final class WorkspaceModel {
     /// Saves a recording that could not be saved into the vault again. Its destination is
     /// worked out afresh, as when it started, since the folder it was going to may have
     /// been renamed or its name taken meanwhile. A recording from a vault that is no longer
-    /// open is saved where it was going.
+    /// open is saved where it was going, unless that vault's folder was moved: it is then kept
+    /// until the vault is open again.
     func retryRecordingPublication() async {
         if let destination = await freshRecordingDestination() {
             await recording.retryPublication(to: destination, filePresenter: monitor)
         } else {
             await recording.retryPublication()
+            if recording.state == .failed, let vaultFolder = recordingVault?.access.root, !FileManager.default.fileExists(atPath: vaultFolder.path) {
+                errorMessage = "The folder of the vault “\(vaultFolder.lastPathComponent)” is no longer where it was. "
+                    + "The recording is kept in Graphite on this device. Open that vault from the vault list, then choose Try Saving Again."
+            }
         }
     }
 
     private func freshRecordingDestination() async -> URL? {
-        // Only a recording going into the open vault gets a new place; its path there names it.
-        guard let store, let folderAccess, let originalDestination = recording.destination,
-              vaultPath(for: originalDestination) != nil else { return nil }
+        // Only a recording going into the open vault gets a new place: its path names that vault, or the vault's
+        // identifier once the folder was moved, which left the recording trying the old place until a relaunch.
+        guard let store, let folderAccess, let originalDestination = recording.destination else { return nil }
+        let isOfOpenVault = recordingVault?.identifier.map { identifier in identifier == currentVaultIdentifier } ?? false
+        guard isOfOpenVault || vaultPath(for: originalDestination) != nil else { return nil }
         let stem = originalDestination.deletingPathExtension().lastPathComponent
         do {
             let directory = try await recordingDirectory(note: recordingNotePath, store: store)
@@ -1871,7 +1921,7 @@ final class WorkspaceModel {
 
     /// Called when a recording file has been published into the vault.
     func recordingDidFinish(at location: URL) async {
-        recordingFolderAccess = nil
+        recordingVault = nil
         await refreshDirectory()
         guard let path = vaultPath(for: location) else {
             // Saved again after another vault was opened: the file is in the vault it was
@@ -1896,8 +1946,6 @@ final class WorkspaceModel {
         followMoveInConflictVersions(from: oldPath, to: newPath)
         changingTabsForFileManagement { layout.replacePrefix(oldPath, with: newPath) }
         recentFiles.replacePrefix(oldPath, with: newPath)
-        // A recording under way goes into its note under the note's new name.
-        recordingNotePath = recordingNotePath.map { notePath in (try? notePath.replacingPrefix(oldPath, with: newPath)) ?? notePath } // No path: as it was.
         followMoveInUsage(from: oldPath, to: newPath)
         // A PDF unlocked before the move opens at its new place without asking again.
         movePDFPasswords(from: oldPath, to: newPath)
@@ -1907,6 +1955,12 @@ final class WorkspaceModel {
         followMoveInBookmarks(from: oldPath, to: newPath)
         followMoveInFolderStyles(from: oldPath, to: newPath)
         videoDownloads.followMove(from: oldPath, to: newPath)
+        // A lecture's note often gets its title while the lecture is recorded; the recording is still embedded in it.
+        // One waiting to be saved may belong to a vault opened before, whose note of the same name did not move.
+        if recordingVault?.identifier == currentVaultIdentifier, let recordingNotePath,
+           let movedPath = try? recordingNotePath.replacingPrefix(oldPath, with: newPath) { // No place for it: it keeps the path it had.
+            self.recordingNotePath = movedPath
+        }
         if let fileRecovery {
             // A renamed note keeps its history; for a folder, each note inside does.
             Task.detached(priority: .utility) { try? fileRecovery.followMove(from: oldPath, to: newPath) }
@@ -1966,6 +2020,7 @@ final class WorkspaceModel {
             // Obsidian changed its fonts, font size or accent.
             if styleChanges.changesAppearance { await reloadVaultAppearance() }
             readMathSnippetsIfChanged()
+            await communityPlugins.pluginFilesMayHaveChanged(changedLocations)
             // A theme or snippet file was added, changed or removed; theme settings list these hidden folders.
             if styleChanges.changesThemesOrSnippets {
                 communityPlugins.vaultStylesDidChange()
@@ -2057,8 +2112,16 @@ final class WorkspaceModel {
         return try? VaultPath(String(locationPath.dropFirst(rootPath.count + 1)))
     }
 
+    /// A location's path with its symbolic links followed. The system follows none in the path of an item that is gone
+    /// (moved, deleted), and then leaves the `/private` it drops from its folder's path: the nearest folder that is there
+    /// is resolved, or the item's old place would seem to be outside the vault (HUNT-872).
     nonisolated static func comparablePath(of location: URL) -> String {
-        location.standardizedFileURL.resolvingSymlinksInPath().path
+        let standardizedLocation = location.standardizedFileURL
+        guard standardizedLocation.pathComponents.count > 1, !FileManager.default.fileExists(atPath: standardizedLocation.path) else {
+            return standardizedLocation.resolvingSymlinksInPath().path
+        }
+        let folderPath = comparablePath(of: standardizedLocation.deletingLastPathComponent())
+        return (folderPath as NSString).appendingPathComponent(standardizedLocation.lastPathComponent)
     }
 
     /// Reloads notes and PDFs changed by another app, in every tab. A document with
@@ -2149,24 +2212,6 @@ enum VaultRemovalRefusal: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .openInAnotherWindow: "This vault is open in another window. Close it there before removing it from the list."
-        }
-    }
-}
-
-/// Why the open vault cannot be left yet.
-enum VaultSwitchRefusal: LocalizedError, Equatable {
-    /// A drawing is open in its editor, and it saves through the open vault.
-    case drawingIsOpen
-    /// Notebooks are being imported into the open vault.
-    case notebookImportIsRunning
-    /// Notion's export is being imported into the open vault.
-    case notionImportIsRunning
-
-    var errorDescription: String? {
-        switch self {
-        case .drawingIsOpen: "Insert or cancel the drawing before switching vaults."
-        case .notebookImportIsRunning: "Wait for the notebook import to finish, or stop it, before switching vaults."
-        case .notionImportIsRunning: "Wait for the Notion import to finish, or stop it, before switching vaults."
         }
     }
 }

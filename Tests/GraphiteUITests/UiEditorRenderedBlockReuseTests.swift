@@ -116,6 +116,25 @@ final class UiEditorRenderedBlockReuseTests: XCTestCase {
         XCTAssertNotEqual(signature.appearance, LivePreviewWidgetSignature(environment: otherPalette, accentHex: "#7c3aed", notePath: "Note.md").appearance)
     }
 
+    /// Callouts and embedded notes on screen kept the colors of the code theme chosen before, and the layout, line breaks and
+    /// drawing commands of the settings before, until the note was opened again (HUNT-937).
+    func testTheSettingsOfCodeCalloutsLineBreaksAndPicturesChangeTheAppearance() throws {
+        let before = LivePreviewWidgetSignature(environment: try environment(), accentHex: "#7c3aed", notePath: "Note.md")
+        let changes: [(name: String, apply: (inout LivePreviewEnvironment) -> Void)] = [
+            ("Code Theme", { environment in environment.codeColorTheme = .dracula }),
+            ("Icons, Covers and Columns", { environment in environment.drawsCalloutLayouts = true }),
+            ("Strict Line Breaks", { environment in environment.usesStrictLineBreaks = true }),
+            ("Readable Line Length", { environment in environment.embeddedImageColumnWidth = 700 }),
+            ("Drawings", { environment in environment.editDrawing = { _ in } })
+        ]
+        for change in changes {
+            var changedEnvironment = try environment()
+            change.apply(&changedEnvironment)
+            let after = LivePreviewWidgetSignature(environment: changedEnvironment, accentHex: "#7c3aed", notePath: "Note.md")
+            XCTAssertNotEqual(before.appearance, after.appearance, change.name)
+        }
+    }
+
     func testOnlyBasesEmbedsAndCalloutsHoldingThemReadTheIndex() {
         let readingKinds = blocks.map { block in LivePreviewWidgetSignature.readsIndex(block) }
         XCTAssertEqual(blocks.count, 8)

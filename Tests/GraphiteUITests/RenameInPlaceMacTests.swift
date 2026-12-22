@@ -107,8 +107,19 @@ final class RenameInPlaceMacTests: XCTestCase {
         editor.insertText("Other", replacementRange: editor.selectedRange())
         try press("\u{1B}", keyCode: 53, in: window)
         try await waitUntil("Escape ends the field") { session.nameRequest == nil }
+        try await waitUntil("the field leaves the window") { (window.firstResponder as? NSTextView).map { editor in (editor.delegate as? NSView)?.superview == nil } ?? true }
         if case .group(let label, _, _)? = session.file.node(withIdentifier: "9000000000000001")?.content {
             XCTAssertEqual(label, "Lecture 3", "Escape keeps the name.")
+        }
+
+        session.nameRequest = .groupLabel(nodeIdentifier: "9000000000000001")
+        editor = try await fieldEditor(in: window, holding: "Lecture 3")
+        editor.insertText("Lecture 4", replacementRange: editor.selectedRange())
+        try await waitUntil("the name typed reaches the board") { session.typedName == "Lecture 4" }
+        session.isWriting = false // The Write button or ⌘E, with the field still open (HUNT-690).
+        XCTAssertNil(session.nameRequest, "The field goes with Write.")
+        if case .group(let label, _, _)? = session.file.node(withIdentifier: "9000000000000001")?.content {
+            XCTAssertEqual(label, "Lecture 4", "The name typed is kept, as a card's text is.")
         }
     }
 }

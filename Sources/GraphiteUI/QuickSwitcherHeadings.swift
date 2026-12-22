@@ -54,7 +54,7 @@ extension QuickSwitcher {
             let noteName = workspace.preferences.displayName(for: match.path)
             var item = PaletteItem(id: "heading|" + match.id, title: match.heading, titleHighlights: match.matchedRanges,
                                    subtitle: folder.isEmpty ? noteName : noteName + " — " + folder, systemImage: "number") { [workspace] in
-                Task { await workspace.follow(match.path.rawValue + "#" + match.heading, from: match.path, isWiki: true) }
+                Task { await workspace.follow(WikiLinkResolver.markdownTarget(for: match.path, fragment: match.heading), from: match.path, isWiki: false) }
             }
             item.sectionTitle = QuickSwitcherHeadingRows.sectionTitle
             return item

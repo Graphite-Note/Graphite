@@ -26,6 +26,10 @@ extension SettingsPage {
     static func appearancePageTitle(on device: SettingsDevice) -> String {
         device == .phone ? "Theme and Fonts" : "Appearance"
     }
+
+    /// Whether nothing is typed for the open vault in the page's sheets. General's are the welcome tour, the Guide and What's
+    /// New, and the first two open other vaults themselves, so they do not keep the vault open.
+    var sheetsOnlyShow: Bool { self == .general }
 }
 
 /// The page Settings was last left on, for as long as the app runs. Every window and every

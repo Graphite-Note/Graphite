@@ -379,7 +379,8 @@ extension SearchExpression {
 /// What search can see of one file.
 public struct SearchableFile: Sendable {
     public let path: VaultPath
-    /// The note's text, frontmatter included; nil for files that are not notes.
+    /// The note's text, frontmatter included, or the text of a PDF's text boxes and notes; nil when the file has none
+    /// or it was not read.
     public let content: String?
     public let tags: [String]
     public let properties: [BaseFrontmatterEntry]

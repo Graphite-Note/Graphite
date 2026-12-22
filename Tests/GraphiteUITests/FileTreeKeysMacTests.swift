@@ -234,6 +234,27 @@ final class FileTreeKeysMacTests: XCTestCase {
         XCTAssertFalse(frontmostWindow.showsProblemsInSettings(of: ObjectIdentifier(firstWindow)), "A click on the window that was in front before Settings.")
     }
 
+    /// Another window coming to the front closed the sheet open in Settings, with what was typed in it (HUNT-885).
+    func testSettingsStaysWithItsWindowWhileASheetIsOpenInIt() throws {
+        let services = try IsolatedWorkspaceDevice.make(for: self).makeServices()
+        let frontmostWindow = FrontmostWindow(processServices: services)
+        var editedWindow: WorkspaceModel? = WorkspaceModel(processServices: services, clock: LiveApplicationClock())
+        let otherWindow = WorkspaceModel(processServices: services, clock: LiveApplicationClock())
+        let editedIdentifier = try ObjectIdentifier(XCTUnwrap(editedWindow))
+        frontmostWindow.workspace = editedWindow
+        frontmostWindow.settingsSheetChanged(isShown: true)
+
+        frontmostWindow.workspace = otherWindow
+        XCTAssertEqual(ObjectIdentifier(frontmostWindow.settingsWorkspace), editedIdentifier)
+        editedWindow = nil
+        XCTAssertEqual(ObjectIdentifier(frontmostWindow.settingsWorkspace), editedIdentifier, "Its window closed, and the sheet can still be saved.")
+
+        frontmostWindow.settingsSheetChanged(isShown: false)
+        XCTAssertTrue(frontmostWindow.settingsWorkspace === otherWindow, "Settings follows the front window again.")
+        frontmostWindow.workspace = nil
+        XCTAssertTrue(frontmostWindow.settingsWorkspace === frontmostWindow.workspaceWithoutWindow)
+    }
+
     // MARK: Support
 
     private func press(_ keyCode: UInt16, modifiers: NSEvent.ModifierFlags, onRow row: Int? = nil, of outlineView: NSOutlineView) throws {

@@ -34,66 +34,80 @@ public struct MathSnippetVaultFiles: Equatable, Sendable {
     }
 }
 
+/// The places a reading looks at, each with its date and size from before it was read: a file that another app writes
+/// during the reading has another date afterwards, and is read again.
+private struct MathSnippetWatchedPlaces {
+    private(set) var paths: Set<String> = []
+    private(set) var stamps: [String: SettingsFileStamp] = [:]
+
+    mutating func add(_ path: String, in store: VaultStore) {
+        if paths.insert(path).inserted { stamps[path] = store.mathSnippetFileStamp(at: path) }
+    }
+}
+
 extension VaultStore {
     /// The largest snippet file read.
     private static let maximumSnippetFileBytes = 1_048_576
 
     /// Reads the vault's data.json, and the snippet files it names.
     public func mathSnippetFiles(defaults: MathSnippetDefaults) async throws -> MathSnippetVaultFiles {
+        var watchedPlaces = MathSnippetWatchedPlaces(), problems: [MathSnippetProblem] = []
+        watchedPlaces.add(MathSnippetSettings.relativePath, in: self)
         let data = try configurationData(at: MathSnippetSettings.relativePath)
         let settings = try MathSnippetSettings(data: data, defaults: defaults)
-        var watchedPaths: Set<String> = [MathSnippetSettings.relativePath], problems: [MathSnippetProblem] = []
         func sources(isInFile: Bool, location: MathSnippetSettings.Field, text: MathSnippetSettings.Field, name: String) -> [MathSnippetSource] {
             guard isInFile else { return [MathSnippetSource(name: name, text: settings[text])] }
-            let files = snippetFiles(at: settings[location])
-            watchedPaths.formUnion(files.paths)
-            guard !files.sources.isEmpty else {
+            let files = snippetFiles(at: settings[location], watchedPlaces: &watchedPlaces)
+            guard !files.isEmpty else {
                 problems.append(MathSnippetProblem(name: settings[location].isEmpty ? name : settings[location], line: nil, reason: .fileNotFound))
                 return []
             }
-            return files.sources
+            return files
         }
         let variableSources = sources(isInFile: settings[.loadsVariablesFromFile], location: .variablesFile, text: .snippetVariables, name: "Snippet variables")
         let snippetSources = sources(isInFile: settings[.loadsSnippetsFromFile], location: .snippetsFile, text: .snippets, name: "Snippets")
         return MathSnippetVaultFiles(settings: settings, hasSettingsFile: data != nil, snippetSources: snippetSources, variableSources: variableSources,
-                                     problems: problems, watchedPaths: watchedPaths, stamps: await mathSnippetFileStamps(at: watchedPaths))
+                                     problems: problems, watchedPaths: watchedPlaces.paths, stamps: watchedPlaces.stamps)
     }
 
     /// A snippet file, or every file in a snippet folder and the folders in it, in the order
     /// of their names. A place outside the vault is out of Graphite's reach.
-    private func snippetFiles(at location: String) -> (sources: [MathSnippetSource], paths: Set<String>) {
-        guard let path = try? VaultPath(location), path != .root, let url = try? path.url(in: root) else { return ([], []) } // Outside the vault.
-        var locations: [String] = [], paths: Set<String> = [location]
+    private func snippetFiles(at location: String, watchedPlaces: inout MathSnippetWatchedPlaces) -> [MathSnippetSource] {
+        guard let path = try? VaultPath(location), path != .root, let url = try? path.url(in: root) else { return [] } // Outside the vault.
+        // A file is watched under the location's own spelling too, so its coming is noticed.
+        watchedPlaces.add(location, in: self)
         let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true // Not there: no folder.
-        if isFolder {
-            locations = filePaths(under: path).map(\.rawValue)
-        } else {
-            locations = [location]
-        }
-        paths.formUnion(locations)
-        let sources = locations.sorted().compactMap { location -> MathSnippetSource? in
+        let locations = isFolder ? filePaths(under: path, watchedPlaces: &watchedPlaces).map(\.rawValue) : [location]
+        return locations.sorted().compactMap { location -> MathSnippetSource? in
+            watchedPlaces.add(location, in: self)
             guard let snapshot = try? read(VaultPath(location), maximumBytes: Self.maximumSnippetFileBytes), // Not read: no snippets.
                   let text = String(data: snapshot.data, encoding: .utf8) else { return nil }
             return MathSnippetSource(name: location, text: text)
         }
-        return (sources, paths)
     }
 
-    private func filePaths(under folder: VaultPath) -> [VaultPath] {
+    /// Every folder on the way is watched: its date changes with a file that is added, renamed or removed in it.
+    private func filePaths(under folder: VaultPath, watchedPlaces: inout MathSnippetWatchedPlaces) -> [VaultPath] {
+        watchedPlaces.add(folder.rawValue, in: self)
         let entries = (try? listedChildren(of: folder)) ?? [] // Not listed: no snippets, reported as a missing file.
-        return entries.flatMap { entry in entry.isDirectory ? filePaths(under: entry.path) : [entry.path] }
+        var paths: [VaultPath] = []
+        for entry in entries {
+            if entry.isDirectory { paths += filePaths(under: entry.path, watchedPlaces: &watchedPlaces) } else { paths.append(entry.path) }
+        }
+        return paths
     }
 
     /// The date and size of each of `paths` that is there, asked of the file system alone.
     public nonisolated func mathSnippetFileStamps(at paths: Set<String>) async -> [String: SettingsFileStamp] {
         var stamps: [String: SettingsFileStamp] = [:]
-        for path in paths {
-            let location = root.appendingPathComponent(path)
-            // Not there: no stamp, so its coming is a change.
-            guard let values = try? location.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]) else { continue } // Not there.
-            stamps[path] = SettingsFileStamp(modified: values.contentModificationDate, size: values.fileSize)
-        }
+        for path in paths { stamps[path] = mathSnippetFileStamp(at: path) }
         return stamps
+    }
+
+    /// Nil for a file that is not there, so its coming is a change.
+    fileprivate nonisolated func mathSnippetFileStamp(at path: String) -> SettingsFileStamp? {
+        let values = try? root.appendingPathComponent(path).resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]) // Not there.
+        return values.map { values in SettingsFileStamp(modified: values.contentModificationDate, size: values.fileSize) }
     }
 
     /// Writes what differs from `previous` into the vault's data.json, which is made when it

@@ -136,6 +136,24 @@ extension PDFSession {
         }
     }
 
+    /// The box to go on typing in once another device's version of its page has the page's place (`takePagesChanged`): as
+    /// that version has it, with the text typed here unless the other device changed the text too. Nil when the other
+    /// device deleted the box. The history was emptied, so what is typed next is a step again.
+    func textBoxOnReplacedPage(_ typed: PDFTextBox, in step: PDFTextBoxEditStep) -> PDFTextBox? {
+        guard let former = step.after else { return typed } // The document has no text of it yet.
+        step.isRegistered = false
+        // Another application's box may have no name, and is found by its rectangle.
+        let reference = former.reference(onPageAt: 0)
+        guard let current = step.page.page?.annotations.first(where: reference.matches).flatMap(PDFTextBox.init(annotation:)) else {
+            step.after = nil
+            return nil
+        }
+        step.after = current
+        var followed = current.renamed(typed.name)
+        if typed != former, current.plainText == former.plainText { followed.runs = typed.runs }
+        return followed
+    }
+
     /// - Parameter position: For a box added back by Undo, where it was among its page's layers.
     private func transitionTextBox(from previous: PDFTextBox?, to next: PDFTextBox?, on historyPage: PDFHistoryPage, putBackAt position: Int? = nil) throws {
         let pageIndex = try currentIndex(of: historyPage)

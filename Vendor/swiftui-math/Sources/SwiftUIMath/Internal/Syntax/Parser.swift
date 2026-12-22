@@ -72,6 +72,9 @@ extension Math {
 
     var hasCharacters: Bool { currentCharIndex < string.endIndex }
 
+    /// Graphite patch: the commands whose argument is text, with its spaces and its characters as written.
+    private static let textCommands: Set<String> = ["text", "textrm", "textbf", "textit", "textsf", "texttt"]
+
     // gets the next character and increments the index
     mutating func nextCharacter() -> Character {
       assert(
@@ -309,6 +312,16 @@ extension Math {
           return list
         }
 
+        if spacesAllowed, !oneCharOnly, char.isASCII, char.isPunctuation || char.isSymbol, char != "\\", char != "{", char != "}" {
+          // Graphite patch: in text a hyphen is a hyphen, not a minus sign, a colon has no spaces of a relation, and
+          // `_`, `^` and `&` are the characters themselves, as MathJax draws them.
+          let textAtom = Atom(type: .ordinary, nucleus: String(char))
+          textAtom.fontStyle = currentFontStyle
+          list.append(textAtom)
+          prevAtom = textAtom
+          continue
+        }
+
         if char == "^" {
           assert(!oneCharOnly, "This should have been handled before")
           if prevAtom == nil || prevAtom!.superscript != nil || !prevAtom!.allowsScripts {
@@ -373,7 +386,10 @@ extension Math {
           if let fontStyle = AtomFactory.fontStyle(named: command) {
             let oldSpacesAllowed = spacesAllowed
             // Text has special consideration where it allows spaces without escaping.
-            spacesAllowed = command == "text"
+            let isText = Self.textCommands.contains(command)
+            // The space between the command and its argument is no text.
+            if isText { self.skipSpaces() }
+            spacesAllowed = isText
             let oldFontStyle = currentFontStyle
             currentFontStyle = fontStyle
             if let sublist = self.buildInternal(true) {
@@ -414,16 +430,17 @@ extension Math {
         } else if spacesAllowed && char == " " {
           // If spaces are allowed then spaces do not need escaping with a \ before being used.
           atom = AtomFactory.atom(forLatexSymbol: " ")
-        } else if spacesAllowed && currentFontStyle == .roman && char == "-" {
-          // Graphite patch: a hyphen in \text is a hyphen, not a minus sign with spaces.
-          atom = Atom(type: .ordinary, nucleus: "-")
         } else {
           atom = AtomFactory.atom(forCharacter: char)
+          if spacesAllowed, let accentedLetter = atom as? Accent {
+            // Graphite patch: the letter under the accent of `é` in text is upright, as its neighbors are.
+            for letter in accentedLetter.innerList?.atoms ?? [] { letter.fontStyle = currentFontStyle }
+          }
           if atom == nil {
             // Not a recognized character in standard math mode
-            // In text mode (spacesAllowed && roman style), accept any Unicode character for fallback font support
+            // In text mode (spacesAllowed), accept any Unicode character for fallback font support
             // This enables Chinese, Japanese, Korean, emoji, etc. in \text{} commands
-            if spacesAllowed && currentFontStyle == .roman {
+            if spacesAllowed {
               atom = Atom(type: .ordinary, nucleus: String(char))
             } else if let typedAtom = AtomFactory.atom(forTypedCharacter: char) {
               // Graphite patch: a character typed in math, such as `δ` or `≤`, is drawn as
@@ -603,9 +620,14 @@ extension Math {
             }
           } else if atom.type == .largeOperator {
             let op = atom as! LargeOperator
-            let command = AtomFactory.latexSymbolName(for: atom)
-            let originalOp = AtomFactory.atom(forLatexSymbol: command!) as! LargeOperator
-            str += "\\\(command!) "
+            // Graphite patch: an operator made by `\mathop` or `\operatorname*` has no name of its own.
+            guard let command = AtomFactory.latexSymbolName(for: atom),
+              let originalOp = AtomFactory.atom(forLatexSymbol: command) as? LargeOperator
+            else {
+              str += op.base.map { base in atomListToString(base) } ?? op.nucleus
+              continue
+            }
+            str += "\\\(command) "
             if op.stacksLimitsInEveryStyle {
               str += "\\limits "
             } else if originalOp.limits != op.limits {
@@ -908,6 +930,12 @@ extension Math {
       } else if command == "operatorname*" {
         // Graphite patch: an operator name with limits, as \lim has them.
         return self.operatorWithLimits()
+      } else if command == "mathop" {
+        // Graphite patch: a list as one operator, with limits as \lim has them.
+        return LargeOperator(base: self.buildInternal(true) ?? AtomList())
+      } else if command == "genfrac" {
+        // Graphite patch: a fraction with its own delimiters, rule and style.
+        return self.generalFraction()
       } else if command == "hline" || command == "hdashline" {
         // Graphite patch: a rule before the current row, drawn with the table; dashes are not
         // drawn. Nothing stands in the cell.

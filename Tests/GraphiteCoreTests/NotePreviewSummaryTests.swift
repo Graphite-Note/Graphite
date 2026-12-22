@@ -94,6 +94,16 @@ final class NotePreviewSummaryTests: XCTestCase {
         XCTAssertEqual(plainBlocks(of: note), ["p Intro", "picture", "p After"])
     }
 
+    /// A drawing saved as SVG is a picture as one saved as PNG is, and was left out of the note's tile.
+    func testAnEmbeddedSVGDrawingIsAPicture() {
+        XCTAssertEqual(NotePreviewSummary.summary(ofPrefix: "![[Drawing 1.svg]]\nAfter", isWholeFile: true).firstPictureTarget, "Drawing 1.svg")
+    }
+
+    /// Each Windows line end counted as two, so half of a code block's lines on the tile were empty.
+    func testWindowsLineEndsAddNoEmptyLinesToCode() {
+        XCTAssertEqual(plainBlocks(of: "---\r\ntitle: x\r\n---\r\n```swift\r\nlet x = 1\r\nlet y = 2\r\n```\r\nVisible\r\n"), ["code let x = 1\nlet y = 2", "p Visible"])
+    }
+
     func testMarkdownPictureLinkIsDecoded() {
         XCTAssertEqual(NotePreviewSummary.summary(ofPrefix: "![photo](Attachments/My%20photo.png)", isWholeFile: true).firstPictureTarget, "Attachments/My photo.png")
     }

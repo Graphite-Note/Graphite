@@ -43,6 +43,7 @@ struct GoodnotesEventLog {
         var position: GoodnotesRegister?
         var deleted: GoodnotesRegister?
         var bookmarked: GoodnotesRegister?
+        var isCreated = false
     }
 
     private struct RecordingRecord {
@@ -120,6 +121,7 @@ struct GoodnotesEventLog {
     /// in 3; deleted and bookmarked carry a register in 3 whose value 1 means yes.
     private mutating func applyPageEvent(_ kind: GoodnotesEventKind, page identifier: String, fields: GoodnotesRecordFields) throws(GoodnotesReadingError) {
         var page = pages[identifier] ?? PageRecord()
+        if kind == .pageCreated { page.isCreated = true }
         if (kind == .pageCreated || kind == .pagePaperChanged) && fields.contains(3) {
             page.paper = GoodnotesRegister.latest(page.paper, try fields.register(3))
         }
@@ -152,9 +154,9 @@ struct GoodnotesEventLog {
         var issues = GoodnotesIssueList()
         var placed: [(position: ArraySlice<UInt8>, descriptor: GoodnotesPageDescriptor)] = []
         for (identifier, page) in pages where page.deleted?.varintValue != 1 {
-            guard let position = page.position else { continue }
-            guard let positionBytes = position.bytesValue else {
-                issues.report(.pagePositionNotReadable(pageIdentifier: identifier))
+            guard let positionBytes = page.position?.bytesValue else {
+                // Events that name a page the log never created, with no paper either, make no page to miss.
+                if page.isCreated || page.position != nil || page.paper != nil { issues.report(.pagePositionNotReadable(pageIdentifier: identifier)) }
                 continue
             }
             placed.append((positionBytes, descriptor(identifier, page, issues: &issues)))

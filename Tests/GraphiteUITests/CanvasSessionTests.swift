@@ -339,6 +339,63 @@ final class CanvasSessionTests: XCTestCase {
         XCTAssertEqual(session.file.edges[0].label, "leads to")
     }
 
+    /// HUNT-690: the field stayed over the board that is read, and Return threw the name away.
+    func testANameTypedOnTheBoardIsKeptWhenWriteIsTurnedOffOrAnotherNameIsAskedFor() async throws {
+        let session = try await openSession()
+        session.viewport = CanvasViewport(scale: 1, origin: CGPoint(x: -100, y: -100))
+        let edgeRoute = try XCTUnwrap(session.route(of: session.file.edges[0]))
+        session.nameRequest = .groupLabel(nodeIdentifier: "9000000000000001")
+        session.typedName = "Week 1"
+        session.doubleTap(atViewPoint: session.viewport.viewPoint(forBoardPoint: edgeRoute.midpoint))
+        XCTAssertEqual(session.nameRequest, .edgeLabel(edgeIdentifier: "2000000000000001"))
+        XCTAssertNil(session.typedName, "Nothing is typed for the connection yet.")
+        XCTAssertEqual(session.file.node(withIdentifier: "9000000000000001")?.content, .group(label: "Week 1", background: nil, backgroundStyle: .cover))
+
+        session.typedName = "leads to"
+        session.tap(atViewPoint: session.viewport.viewPoint(forBoardPoint: edgeRoute.midpoint))
+        XCTAssertNotNil(session.nameRequest, "The second tap of the double tap does not end the naming it began.")
+        session.isWriting = false
+        XCTAssertNil(session.nameRequest)
+        XCTAssertEqual(session.file.edges[0].label, "leads to")
+    }
+
+    /// Escape still brings the old name back after the board saved itself meanwhile.
+    func testASaveLeavesANameBeingTypedAlone() async throws {
+        let session = try await openSession()
+        session.nameRequest = .groupLabel(nodeIdentifier: "9000000000000001")
+        session.typedName = "Week 1"
+        session.perform([.setText("Changed", nodeIdentifier: "1000000000000001")], named: "Edit Text")
+        try await session.save()
+        XCTAssertEqual(session.nameRequest, .groupLabel(nodeIdentifier: "9000000000000001"), "The field stays open.")
+        XCTAssertEqual(session.typedName, "Week 1")
+        XCTAssertTrue(try fileText().contains("\"label\":\"Topic\""))
+
+        session.nameRequest = nil // Escape, as `CanvasLabelField` ends the field.
+        session.endEditing()
+        XCTAssertEqual(session.file.node(withIdentifier: "9000000000000001")?.content, .group(label: "Topic", background: nil, backgroundStyle: .cover))
+    }
+
+    func testAGroupDeletedWhileItsNameIsTypedLeavesNothingToName() async throws {
+        let session = try await openSession()
+        session.selectedNodeIdentifiers = ["9000000000000001"]
+        session.nameRequest = .groupLabel(nodeIdentifier: "9000000000000001")
+        session.deleteSelection()
+        XCTAssertNil(session.file.node(withIdentifier: "9000000000000001"))
+        XCTAssertNil(session.nameRequest, "The board's keys work again.")
+    }
+
+    /// The field would go with its group and then report a group that is not there.
+    func testAGroupAnotherAppRemovedWhileItsNameIsTypedLeavesNothingToName() async throws {
+        let session = try await openSession()
+        session.nameRequest = .groupLabel(nodeIdentifier: "9000000000000001")
+        session.typedName = "Week 1"
+        try Data("{\"nodes\":[],\"edges\":[]}".utf8).write(to: vault.appendingPathComponent(canvasPath.rawValue))
+        await session.checkExternalChange()
+        XCTAssertTrue(session.file.nodes.isEmpty)
+        XCTAssertNil(session.nameRequest)
+        XCTAssertNil(session.errorMessage)
+    }
+
     /// Below `minimumDetailScale` cards are plain shapes, so a card edited there had no field to type in.
     func testEditingATextCardFarOutGoesToTheCardSoItsFieldShows() async throws {
         let session = try await openSession()

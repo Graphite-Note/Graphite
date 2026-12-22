@@ -165,9 +165,13 @@ final class MacPDFNoteTool: NSObject {
         return (annotation, page, pagePoint)
     }
 
+    /// The selected note as its page has it now: an edit, a colour or an undo puts a new annotation in the note's place, and
+    /// Delete and Return went on asking for the former one.
     private func selectedNote() -> (annotation: PDFAnnotation, page: PDFPage)? {
-        guard let selection, selection.page.annotations.contains(where: { kept in kept === selection.annotation }) else { return nil }
-        return selection
+        guard let selection, let session, let (annotation, page) = session.annotationNow(selection.annotation, on: selection.page) else { return nil }
+        if page.annotations.contains(where: { kept in kept === annotation }) { return (annotation, page) }
+        let reference = PDFAnnotationReference(annotation: annotation, pageIndex: session.document.index(for: page))
+        return page.annotations.first(where: reference.matches).map { annotationNow in (annotationNow, page) }
     }
 
     @objc private func historyDidStep() {
@@ -232,17 +236,21 @@ enum MacPDFNoteMenu {
         menu.addItem(.separator())
         menu.addItem(MacPDFPageToolMenuItem(title: "Delete Note") { [weak session, weak editor] in
             editor?.close()
-            do { try session?.changeNote(annotation, on: page, to: nil, actionName: "Delete Note") } catch { session?.reportFailedChange(error) }
+            if let session, let (annotation, page) = session.annotationNow(annotation, on: page) {
+                do { try session.changeNote(annotation, on: page, to: nil, actionName: "Delete Note") } catch { session.reportFailedChange(error) }
+            }
             deleted()
         })
         return menu
     }
 
     /// Gives the note a colour as it is now: the colour panel stays open while its text is edited or it is moved, and the
-    /// note as it was when the menu opened would come back with the colour.
+    /// note as it was when the menu opened would come back with the colour. Another device may have written on its page
+    /// meanwhile, whose version of the page then holds the note.
     static func recolor(_ annotation: PDFAnnotation, named name: String, on page: PDFPage, to color: PDFTextColor, in session: PDFSession) {
-        let currentAnnotation = session.noteAnnotation(named: name, on: page) ?? annotation
-        guard var recolored = PDFNote(annotation: currentAnnotation) else { return }
+        let namedAnnotation = session.noteAnnotation(named: name, on: page) ?? annotation
+        guard let (currentAnnotation, page) = session.annotationNow(namedAnnotation, on: page),
+              var recolored = PDFNote(annotation: currentAnnotation) else { return }
         recolored.color = color
         do { try session.changeNote(currentAnnotation, on: page, to: recolored, actionName: "Recolor Note") } catch { session.reportFailedChange(error) }
     }
@@ -265,6 +273,8 @@ final class MacPDFNoteEditor: NSObject, NSPopoverDelegate, NSTextViewDelegate {
     private var popover: NSPopover?
     /// The note being read: the annotation for one on the page, or the note to place with what is typed.
     private var editing: (annotation: PDFAnnotation?, note: PDFNote, page: PDFPage, placed: ((PDFNote) -> Void)?)?
+    /// Which page of how many the note was opened on, to find the page again once another copy of it has its place.
+    private var openedPage: (index: Int, pageCount: Int)?
     /// The text view the note's text is typed in, while it is open.
     private(set) var textView: NSTextView?
     /// The typing's own history while the note is open, as a text box keeps its own: the PDF's history gets one step,
@@ -321,6 +331,7 @@ final class MacPDFNoteEditor: NSObject, NSPopoverDelegate, NSTextViewDelegate {
         popover.behavior = .transient
         popover.delegate = self
         editing = (annotation, note, page, placed)
+        openedPage = page.document.map { document in (document.index(for: page), document.pageCount) }
         self.textView = textView
         self.popover = popover
         let anchor = pdfView.convert(note.iconBounds, from: page)
@@ -328,12 +339,15 @@ final class MacPDFNoteEditor: NSObject, NSPopoverDelegate, NSTextViewDelegate {
         popover.contentViewController?.view.window?.makeFirstResponder(textView)
         // Save and Quit keep what is typed so far, as they do for a text box, with the note left open.
         session?.registerPendingInkRecordWriter(for: self) { [weak self] in self?.keepTypedText() }
+        session?.registerPageObjectsChangeObserver(for: self) { [weak self] in self?.followReplacedPage() }
     }
 
     func undoManager(for view: NSTextView) -> UndoManager? { typingUndoManager }
 
-    /// A click elsewhere closed the popover: what was typed is kept. One `close` already kept is not kept again.
-    func popoverDidClose(_ notification: Notification) {
+    /// A click elsewhere closes the popover: what was typed is kept, before the popover fades out, as the click may be on
+    /// Undo, which would otherwise take back the note before its last words reached it. One `close` already kept is not
+    /// kept again.
+    func popoverWillClose(_ notification: Notification) {
         guard let closed = notification.object as? NSPopover, closed === popover else { return }
         commit()
     }
@@ -343,14 +357,39 @@ final class MacPDFNoteEditor: NSObject, NSPopoverDelegate, NSTextViewDelegate {
         guard editing != nil else { return }
         keepTypedText()
         session?.unregisterPendingInkRecordWriter(for: self)
+        session?.unregisterPageObjectsChangeObserver(for: self)
         editing = nil
         popover = nil
         textView = nil
     }
 
+    /// Points the open note at the page now in its page's place, when another device wrote on the page and its version was
+    /// taken (`PDFSession.takePagesChanged`): what was typed from then on had nowhere to go, and was lost without a word.
+    /// The note shows the text, place and colour the other device gave it, which typing that went on would have written
+    /// over. A note the other device deleted is placed again with what is typed. A deleted page takes its note with it.
+    private func followReplacedPage() {
+        guard let session, let editing, let openedPage, session.document.index(for: editing.page) == NSNotFound,
+              session.document.pageCount == openedPage.pageCount, let page = session.document.page(at: openedPage.index) else { return }
+        self.editing?.page = page
+        guard let formerAnnotation = editing.annotation else { return }
+        // Another application's note may have no name, and is found by its place.
+        let reference = PDFAnnotationReference(annotation: formerAnnotation, pageIndex: openedPage.index)
+        let annotation = page.annotations.first(where: reference.matches)
+        self.editing?.annotation = annotation
+        guard let annotation, let note = PDFNote(annotation: annotation) else { return }
+        self.editing?.note = note
+        // What was typed was kept before the page was taken; text the page refused stays to be tried again.
+        guard let textView, textView.string == editing.note.contents, note.contents != editing.note.contents else { return }
+        let caretLocation = min(textView.selectedRange().location, note.contents.utf16.count)
+        textView.string = note.contents
+        textView.setSelectedRange(NSRange(location: caretLocation, length: 0))
+        typingUndoManager.removeAllActions() // Its steps are of the former text.
+    }
+
     /// Keeps the text typed so far: a new note with text is placed, an edited note is changed; nothing else is a step.
     /// Text the page does not take, as when the change fails, stays unkept: the next save, or closing the note, tries again.
     private func keepTypedText() {
+        followReplacedPage()
         guard let editing, let session, let typed = textView?.string, typed != editing.note.contents else { return }
         var changed = editing.note
         changed.contents = typed

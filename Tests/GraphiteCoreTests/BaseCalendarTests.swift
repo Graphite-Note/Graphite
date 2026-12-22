@@ -182,6 +182,10 @@ final class BaseCalendarTests: XCTestCase {
                        .dateTime("2026-03-26T10:15:30"))
         XCTAssertEqual(BaseCalendarRescheduling.dayOffset(from: try day("2026-03-28"), to: try day("2026-04-02"), calendar: calendar), 5)
         XCTAssertEqual(BaseCalendarRescheduling.dayOffset(from: try day("2026-04-02"), to: try day("2026-03-28"), calendar: calendar), -5)
+        // Chile's clocks go forward at midnight on this day, which begins at 1:00.
+        let chile = BaseCalendarLayout.calendar(weekStartDay: .monday, timeZone: try XCTUnwrap(TimeZone(identifier: "America/Santiago")))
+        XCTAssertEqual(BaseCalendarRescheduling.dayOffset(from: try day("2026-09-06"), to: try day("2026-09-07"), calendar: chile), 1)
+        XCTAssertEqual(BaseCalendarRescheduling.dayOffset(from: try day("2026-09-06"), to: try day("2026-09-13"), calendar: chile), 7)
     }
 
     /// HUNT-592: only the day of a moved date changes, however the note writes it.

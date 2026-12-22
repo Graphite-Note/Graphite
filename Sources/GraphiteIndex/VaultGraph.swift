@@ -36,7 +36,7 @@ extension VaultIndex {
                 if let cached = resolvedByLink[link] {
                     resolved = cached
                 } else {
-                    resolved = resolver.resolve(target, from: source, isWiki: link.isWiki)
+                    resolved = resolver.resolve(Self.resolvableTarget(ofStored: target, isWiki: link.isWiki), from: source, isWiki: link.isWiki)
                     resolvedByLink[link] = resolved
                 }
                 if let destination = resolved.first.flatMap({ path in try? VaultPath(path) }) {
@@ -140,7 +140,7 @@ struct GraphLinkResolver: Sendable {
 
     /// Hands every link of the vault, in note text and in properties, to `body` with the note it is in, sorted by note.
     static func readEveryLink(in database: Database, _ body: (_ source: VaultPath, _ link: FolderLink) throws -> Void) throws {
-        let rows = try Row.fetchCursor(database, sql: "SELECT source, target, isWiki FROM links UNION SELECT path, target, 1 FROM property_links")
+        let rows = try Row.fetchCursor(database, sql: VaultIndex.everyLinkQuery)
         var source = VaultPath.root, folder = ""
         while let row = try rows.next() {
             let sourcePath: String = row[0]
@@ -196,7 +196,7 @@ struct GraphLinkResolver: Sendable {
         let foldedTarget = VaultIndex.foldedKey(target)
         var destinations = pathsByFoldedPath[foldedTarget] ?? []
         if target.hasPrefix("/") { destinations += pathsByFoldedPath[VaultIndex.foldedKey(String(target.dropFirst()))] ?? [] }
-        let resolvedPaths = resolve(target, from: source, isWiki: isWiki)
+        let resolvedPaths = resolve(VaultIndex.resolvableTarget(ofStored: target, isWiki: isWiki), from: source, isWiki: isWiki)
         destinations += resolvedPaths.prefix(1)
         return destinations
     }

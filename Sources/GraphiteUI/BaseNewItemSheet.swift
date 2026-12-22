@@ -154,6 +154,9 @@ struct BaseNewItemSettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var editedFolder = ""
     @State private var editedTemplate = ""
+    /// The two values the sheet opened with: one left as it was keeps what the base has by the time it is saved.
+    @State private var openedFolder = ""
+    @State private var openedTemplate = ""
     @State private var isSaving = false
     @State private var failureMessage: String?
 
@@ -188,6 +191,8 @@ struct BaseNewItemSettingsSheet: View {
         .onAppear {
             editedFolder = folder
             editedTemplate = template
+            openedFolder = folder
+            openedTemplate = template
         }
     }
 
@@ -208,11 +213,13 @@ struct BaseNewItemSettingsSheet: View {
     }
 
     private func saveSettings() {
-        guard editedFolder != folder || editedTemplate != template else { dismiss(); return }
+        let newFolder = editedFolder == openedFolder ? folder : editedFolder
+        let newTemplate = editedTemplate == openedTemplate ? template : editedTemplate
+        guard newFolder != folder || newTemplate != template else { dismiss(); return }
         isSaving = true
         failureMessage = nil
         Task {
-            if let message = await save(editedFolder, editedTemplate) {
+            if let message = await save(newFolder, newTemplate) {
                 failureMessage = message
                 isSaving = false
             } else {

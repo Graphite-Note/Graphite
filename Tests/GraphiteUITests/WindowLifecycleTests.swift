@@ -215,7 +215,7 @@ final class WindowLifecycleTests: XCTestCase {
         let request = try XCTUnwrap(relaunchedWindow.fileRevealRequest, "The list scrolls to the note.")
         XCTAssertEqual(request.path, try VaultPath("Course/Week 1/Lecture.md"))
         XCTAssertFalse(request.showsHiddenSidebar)
-        XCTAssertEqual(relaunchedWindow.deviceDefaults.string(forKey: SidebarPanelSettingKey.panel), SidebarPanel.bookmarks.rawValue)
+        XCTAssertEqual(relaunchedWindow.sidePanels.sidebarPanel, .bookmarks)
         withExtendedLifetime(firstWindow) {}
     }
 }

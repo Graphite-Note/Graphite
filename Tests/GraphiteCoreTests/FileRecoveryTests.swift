@@ -40,6 +40,100 @@ final class FileRecoveryTests: XCTestCase {
         XCTAssertEqual(try store.snapshots(for: path).count, 2)
     }
 
+    /// Without the interval every save took a copy, and 200 saves push out all that was kept before the clock was wrong.
+    func testACopyDatedInTheFutureDoesNotEndTheInterval() throws {
+        let store = FileRecoveryStore(directory: directory)
+        let path = try VaultPath("Lecture.md")
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        try store.takeSnapshot(of: "ahead", for: path, at: start.addingTimeInterval(86_400), minimumInterval: 300)
+        XCTAssertTrue(try store.takeSnapshot(of: "now", for: path, at: start, minimumInterval: 300))
+        XCTAssertFalse(try store.takeSnapshot(of: "a second later", for: path, at: start.addingTimeInterval(1), minimumInterval: 300))
+        XCTAssertFalse(try store.takeSnapshot(of: "now", for: path, at: start.addingTimeInterval(400), minimumInterval: 300), "Same text.")
+        XCTAssertTrue(try store.takeSnapshot(of: "later", for: path, at: start.addingTimeInterval(400), minimumInterval: 300))
+        XCTAssertEqual(try store.snapshots(for: path).count, 3)
+    }
+
+    /// A copy's name rounds its time up to a millisecond, which must not make the next copy look taken before it.
+    func testACopyTakenWithinTheSameMillisecondIsKept() throws {
+        let store = FileRecoveryStore(directory: directory)
+        let path = try VaultPath("Lecture.md")
+        let instant = Date(timeIntervalSince1970: 1_800_000_000.0006)
+        XCTAssertTrue(try store.takeSnapshot(of: "first", for: path, at: instant, minimumInterval: 0))
+        XCTAssertTrue(try store.takeSnapshot(of: "second", for: path, at: instant, minimumInterval: 0))
+        XCTAssertFalse(try store.takeSnapshot(of: "third", for: path, at: instant, minimumInterval: 300))
+    }
+
+    /// The copy just taken was removed again as the oldest, though it was said to be taken: a note replaced after it had none.
+    func testANewCopyStaysBesideAFullHistoryDatedInTheFuture() throws {
+        let store = FileRecoveryStore(directory: directory)
+        let path = try VaultPath("Lecture.md")
+        let instant = Date(timeIntervalSince1970: 1_800_000_000)
+        for number in 0..<FileRecoveryStore.maximumSnapshotsPerNote {
+            try store.takeSnapshot(of: "future \(number)", for: path, at: instant.addingTimeInterval(100_000 + Double(number)), minimumInterval: 0)
+        }
+
+        XCTAssertTrue(try store.takeSnapshot(of: "today", for: path, at: instant, minimumInterval: 0))
+
+        let snapshots = try store.snapshots(for: path)
+        XCTAssertEqual(snapshots.count, FileRecoveryStore.maximumSnapshotsPerNote)
+        XCTAssertEqual(try snapshots.last.map(store.text(of:)), "today")
+    }
+
+    /// Reading a long history for old copies held every other copy back, also one the app's windows waited for.
+    func testLookingForOldCopiesHoldsNoOtherCopyBackWhenNoneIsOld() async throws {
+        let store = FileRecoveryStore(directory: directory)
+        let instant = Date(timeIntervalSince1970: 1_800_000_000)
+        try store.takeSnapshot(of: "text", for: try VaultPath("Lecture.md"), at: instant, minimumInterval: 0)
+        let hasLooked = expectation(description: "The look ended while a copy was being taken.")
+        let mayEndCopy = DispatchSemaphore(value: 0)
+        let copyBegan = expectation(description: "A copy is being taken.")
+        DispatchQueue.global().async {
+            FileRecoveryStore.mutationLock.lock()
+            copyBegan.fulfill()
+            mayEndCopy.wait()
+            FileRecoveryStore.mutationLock.unlock()
+        }
+        await fulfillment(of: [copyBegan], timeout: 10)
+        DispatchQueue.global().async {
+            do {
+                try store.pruneSnapshots(olderThan: 60, now: instant)
+            } catch {
+                XCTFail("Looking for old copies failed: \(error)")
+            }
+            hasLooked.fulfill()
+        }
+        await fulfillment(of: [hasLooked], timeout: 10)
+        mayEndCopy.signal()
+        XCTAssertEqual(try store.snapshots(for: try VaultPath("Lecture.md")).count, 1)
+    }
+
+    func testPruningLeavesAloneWhatItCannotList() throws {
+        let store = FileRecoveryStore(directory: directory)
+        let path = try VaultPath("Lecture.md")
+        try store.takeSnapshot(of: "kept", for: path, minimumInterval: 0)
+        let unlistable = directory.appendingPathComponent("not a folder")
+        try Data("a person's text".utf8).write(to: unlistable)
+        try store.pruneSnapshots(olderThan: 86_400)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: unlistable.path), "What cannot be listed is not empty.")
+        XCTAssertEqual(try store.snapshots(for: path).count, 1)
+    }
+
+    /// A full disk refuses the new path: the copies must stay under the old one, where they are listed and found.
+    func testAMoveWhoseNewPathCannotBeWrittenKeepsTheCopiesWhereTheyAreFound() throws {
+        let store = FileRecoveryStore(directory: directory)
+        let path = try VaultPath("Old.md"), moved = try VaultPath("New.md")
+        try store.takeSnapshot(of: "kept", for: path, minimumInterval: 0)
+        let noteDirectory = try XCTUnwrap(store.snapshots(for: path).first).location.deletingLastPathComponent()
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: noteDirectory.path)
+        XCTAssertThrowsError(try store.moveSnapshots(from: path, to: moved))
+        let listedPath = try XCTUnwrap(store.recoverableNotes().first).path
+        let foundCopies = try store.snapshots(for: listedPath)
+        for name in try FileManager.default.contentsOfDirectory(atPath: directory.path) { // So tearDown can remove them.
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.appendingPathComponent(name).path)
+        }
+        XCTAssertEqual(try foundCopies.map { copy in try store.text(of: copy) }, ["kept"])
+    }
+
     func testPrunesOldSnapshotsAndFollowsMoves() throws {
         let store = FileRecoveryStore(directory: directory)
         let path = try VaultPath("Old.md")
@@ -144,5 +238,23 @@ final class FileRecoveryTests: XCTestCase {
         }
         XCTAssertEqual(writtenCount, 1)
         XCTAssertEqual(try store.snapshots(for: path).count, 1)
+    }
+
+    /// Two windows of one vault each have their own store.
+    func testStoresOfTheSameVaultRespectTheIntervalTogether() async throws {
+        let path = try VaultPath("Lecture.md")
+        let instant = Date(timeIntervalSince1970: 1_800_000_000)
+        let body = String(repeating: "lecture content\n", count: 20_000)
+        let directory = try XCTUnwrap(directory)
+        try await withThrowingTaskGroup(of: Bool.self) { group in
+            for versionNumber in 0..<8 {
+                group.addTask {
+                    try FileRecoveryStore(directory: directory)
+                        .takeSnapshot(of: "version \(versionNumber)\n" + body, for: path, at: instant, minimumInterval: 300)
+                }
+            }
+            try await group.waitForAll()
+        }
+        XCTAssertEqual(try FileRecoveryStore(directory: directory).snapshots(for: path).count, 1)
     }
 }

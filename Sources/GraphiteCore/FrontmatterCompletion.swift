@@ -198,18 +198,36 @@ public enum FrontmatterCompletion {
         inside.split(separator: ",").map { item in unquoted(item.trimmingCharacters(in: .whitespaces)) }.filter { item in !item.isEmpty }
     }
 
-    /// The value being typed, replaced up to the end of the line or the next of `endingAt`, without a closing quote.
+    /// The value being typed, replaced up to its closing quote, or for a value without quotes up to a comment, the next of
+    /// `endingAt` or the end of the line.
     private static func valueContext(name: String, query: String, cursor: Int, lineText: String, lineStart: Int,
                                      endingAt terminators: Set<Character>, writtenValues: [String], replacementStart: Int? = nil) -> CompletionContext? {
         guard query.utf16.count <= maximumQueryLength, !query.contains("[["), !name.isEmpty else { return nil }
         let start = replacementStart ?? (cursor - query.utf16.count)
-        let cursorInLine = cursor - lineStart
-        let afterCursor = String((lineText as NSString).substring(from: min(cursorInLine, lineText.utf16.count)))
-        let following = afterCursor.prefix { character in !terminators.contains(character) && character != "\"" && character != "'" }
-        let followingLength = terminators.isEmpty && afterCursor.contains(where: { character in character == "\"" || character == "'" })
-            ? following.utf16.count : (terminators.isEmpty ? afterCursor.utf16.count : following.utf16.count)
-        let trailingSpaces = terminators.isEmpty ? 0 : following.reversed().prefix { character in character == " " }.count
-        return .propertyValue(name: name, query: query, replacementRange: NSRange(location: start, length: cursor - start + followingLength - trailingSpaces),
+        let line = lineText as NSString
+        let afterCursor = line.substring(from: min(cursor - lineStart, line.length))
+        let beforeValue = line.substring(to: start - lineStart).last
+        let openingQuote = beforeValue == "\"" || beforeValue == "'" ? beforeValue : nil
+        var following = afterCursor.prefix { character in !terminators.contains(character) && character != openingQuote }
+        var trailingSpaces = 0
+        if openingQuote == nil {
+            let comment = commentStart(in: following, after: line.substring(to: min(cursor - lineStart, line.length)).last)
+            // Right before a comment, the comment would become part of the value.
+            if let comment, comment == following.startIndex { return nil }
+            if let comment { following = following[..<comment] }
+            if comment != nil || !terminators.isEmpty { trailingSpaces = following.reversed().prefix(while: \.isWhitespace).count }
+        }
+        return .propertyValue(name: name, query: query, replacementRange: NSRange(location: start, length: cursor - start + following.utf16.count - trailingSpaces),
                               writtenValues: writtenValues)
+    }
+
+    /// Where YAML's comment starts: at a `#` after white space.
+    private static func commentStart(in text: Substring, after previousCharacter: Character?) -> Substring.Index? {
+        var previous = previousCharacter
+        for index in text.indices {
+            if text[index] == "#", previous?.isWhitespace == true { return index }
+            previous = text[index]
+        }
+        return nil
     }
 }

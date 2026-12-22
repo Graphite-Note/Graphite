@@ -517,6 +517,17 @@
             this.file = null;
             this.allowNoFile = false;
         }
+        onload() {
+            super.onload();
+            // The file keeps its object when it is renamed or moved, so the view goes on with it.
+            this.registerEvent(Events.prototype.on.call(this.app.vault, 'rename', (file) => {
+                if (file !== this.file) return;
+                Promise.resolve(this.onRename(file)).then(() => {
+                    this.leaf.updateHeader();
+                    this.app.workspace.notifyLeavesChanged();
+                }).catch((error) => console.error(error));
+            }));
+        }
         getDisplayText() { return this.file ? this.file.basename : 'No file'; }
         canAcceptExtension() { return false; }
         async onLoadFile() {}
@@ -527,35 +538,185 @@
             const file = state && state.file ? this.app.vault.getFileByPath(state.file) : null;
             if (file && file !== this.file) await this.loadFile(file);
         }
+        /// Leaves the file shown, which saves it, and shows `file`, or none.
         async loadFile(file) {
+            if (this.file && this.file === file) return;
             if (this.file) await this.onUnloadFile(this.file);
-            this.file = file;
-            await this.onLoadFile(file);
+            this.file = file || null;
+            if (!file) return;
+            try {
+                await this.onLoadFile(file);
+            } catch (error) {
+                this.file = null;
+                throw error;
+            }
         }
+        async onClose() { await this.loadFile(null); }
     }
 
     class EditableFileView extends FileView {}
+
+    /// `baseText` with the changes of both texts made from it, or null when they changed the
+    /// same lines.
+    function textWithBothChanges(baseText, firstText, secondText) {
+        const baseLines = baseText.split('\n');
+        const changedLinesOf = (text) => {
+            const lines = text.split('\n');
+            const shortest = Math.min(baseLines.length, lines.length);
+            let start = 0;
+            while (start < shortest && baseLines[start] === lines[start]) start += 1;
+            let sameAtEnd = 0;
+            while (sameAtEnd < shortest - start && baseLines[baseLines.length - 1 - sameAtEnd] === lines[lines.length - 1 - sameAtEnd]) sameAtEnd += 1;
+            return { start, end: baseLines.length - sameAtEnd, lines: lines.slice(start, lines.length - sameAtEnd) };
+        };
+        const [earlier, later] = [changedLinesOf(firstText), changedLinesOf(secondText)].sort((first, second) => first.start - second.start);
+        if (earlier.end >= later.start) return null;
+        return [].concat(baseLines.slice(0, earlier.start), earlier.lines, baseLines.slice(earlier.end, later.start), later.lines, baseLines.slice(later.end)).join('\n');
+    }
 
     class TextFileView extends EditableFileView {
         constructor(leaf) {
             super(leaf);
             this.data = '';
-            this.requestSave = exportedApi.debounce(() => { this.save(); }, 2000, true);
+            /// The file's text as this view last read or wrote it. Views keep their own text in
+            /// `data`, so what is unsaved shows only against this.
+            this.lastSavedData = null;
+            /// The view asked for a save that has not happened yet.
+            this.dirty = false;
+            this.isReadingFile = false;
+            this.isWritingFile = false;
+            /// The view's saves and readings of its file, one after another.
+            this.fileWork = Promise.resolve();
+            const saveSoon = exportedApi.debounce(() => { this.save().catch((error) => this.reportFailedSave(error)); }, 2000, true);
+            this.requestSave = () => { this.dirty = true; saveSoon(); };
+        }
+        onload() {
+            super.onload();
+            // Graphite's own listener, not one a plugin asked for (see `Vault.on`).
+            this.registerEvent(Events.prototype.on.call(this.app.vault, 'modify', (file) => { this.onModify(file); }));
         }
         async onLoadFile(file) {
-            this.data = await this.app.vault.read(file);
+            this.isReadingFile = true;
+            try {
+                const text = await this.app.vault.read(file);
+                if (this.file !== file) return;
+                this.data = text;
+                this.lastSavedData = text;
+                this.dirty = false;
+            } finally {
+                this.isReadingFile = false;
+            }
             this.setViewData(this.data, true);
         }
-        async onUnloadFile() {
-            await this.save();
-            this.clear();
+        async onRename(file) {
+            await super.onRename(file);
+            // A save that ran as the file moved found nothing at the old path.
+            if (this.dirty) this.requestSave();
         }
-        async save() {
-            if (!this.file) return;
-            const viewData = this.getViewData();
-            if (viewData === this.data) return;
-            this.data = viewData;
-            await this.app.vault.modify(this.file, viewData);
+        async onUnloadFile() {
+            try {
+                await this.save(true);
+            } catch (error) {
+                this.reportFailedSave(error);
+            }
+            this.lastSavedData = null;
+            this.dirty = false;
+        }
+        /// Writes the view's text when it is not the file's. `isClearing` is true as the view
+        /// leaves the file.
+        async save(isClearing) {
+            await this.doFileWork(() => this.writeUnsavedText());
+            if (isClearing === true) this.clear();
+        }
+        doFileWork(work) {
+            const call = this.fileWork.then(work);
+            this.fileWork = call.catch(() => {});
+            return call;
+        }
+        /// The file as the vault knows it now, or null once it was deleted.
+        fileInVault() {
+            if (this.file) {
+                const file = this.app.vault.getFileByPath(this.file.path);
+                if (file && file !== this.file) this.file = file;
+                return file;
+            }
+            return null;
+        }
+        async writeUnsavedText() {
+            for (let attempt = 0; attempt < 3; attempt += 1) {
+                const file = this.fileInVault();
+                // Without the file's text the view holds none of it yet: its own emptiness, or the last file's text.
+                if (!file || this.isReadingFile || this.lastSavedData === null) return;
+                const text = this.getViewData();
+                if (text === this.lastSavedData) { this.dirty = false; return; }
+                const previouslySavedText = this.lastSavedData;
+                this.lastSavedData = text;
+                this.dirty = false;
+                this.isWritingFile = true;
+                try {
+                    await this.app.vault.modify(file, text);
+                    return;
+                } catch (error) {
+                    this.lastSavedData = previouslySavedText;
+                    this.dirty = true;
+                    if (error.kind !== 'conflict' || attempt === 2) throw error;
+                } finally {
+                    this.isWritingFile = false;
+                }
+                await this.takeInFileChanges();
+            }
+        }
+        /// The file changed: by another app or device, by Graphite, or by the plugin itself.
+        async onModify(file) {
+            if (!this.file || file.path !== this.file.path || this.isWritingFile || this.isReadingFile || this.lastSavedData === null) return;
+            try {
+                await this.doFileWork(() => this.takeInFileChanges());
+                if (this.dirty) this.requestSave();
+            } catch (error) {
+                console.error(error);
+            }
+        }
+        /// Shows the file's text when it is not the one the view last read or wrote. Text not
+        /// saved yet is kept with it, or, where both changed the same lines, in a file beside it.
+        async takeInFileChanges() {
+            const file = this.fileInVault();
+            if (!file || this.lastSavedData === null) return;
+            const adapter = this.app.vault.adapter;
+            const previousRevision = adapter.revisionsByPath.get(file.path);
+            const textInFile = await this.app.vault.read(file);
+            if (this.file !== file || textInFile === this.lastSavedData) return;
+            const text = this.getViewData();
+            if (this.dirty && text !== textInFile && text !== this.lastSavedData) {
+                const mergedText = textWithBothChanges(this.lastSavedData, text, textInFile);
+                if (mergedText !== null) {
+                    this.lastSavedData = textInFile;
+                    this.data = mergedText;
+                    this.setViewData(mergedText, false);
+                    return;
+                }
+                try {
+                    await this.keepInCopy(file, text);
+                } catch (error) {
+                    // The next save is refused again rather than replacing the other change.
+                    if (previousRevision) adapter.revisionsByPath.set(file.path, previousRevision);
+                    throw error;
+                }
+            }
+            this.lastSavedData = textInFile;
+            this.dirty = false;
+            if (text === textInFile) return;
+            this.data = textInFile;
+            this.setViewData(textInFile, false);
+        }
+        async keepInCopy(file, text) {
+            const pathWithoutExtension = file.extension ? file.path.slice(0, -file.extension.length - 1) : file.path;
+            const copyPath = this.app.vault.getAvailablePath(pathWithoutExtension + ' (unsaved changes)', file.extension);
+            await this.app.vault.create(copyPath, text);
+            new exportedApi.Notice('“' + file.name + '” changed elsewhere while it had unsaved changes here. They are in “' + copyPath + '”.', 10000);
+        }
+        reportFailedSave(error) {
+            console.error(error);
+            new exportedApi.Notice('“' + (this.file ? this.file.name : this.getDisplayText()) + '” could not be saved: ' + (error && error.message ? error.message : String(error)));
         }
         getViewData() { return this.data; }
         setViewData(data) { this.data = data; }
@@ -578,7 +739,9 @@
             else this.data = data;
         }
         showSearch() { runtime.unsupported('MarkdownView.showSearch', 'Use Search current file in Graphite.'); }
+        // Graphite's editor saves the note and takes in its changes.
         async save() {}
+        async onModify() {}
     }
 
     class WorkspaceLeaf extends WorkspaceItem {
@@ -704,7 +867,7 @@
             const workspace = this.app.workspace;
             if (this.kind === 'mirror') return;
             workspace.pluginLeaves.remove(this);
-            this.view.close();
+            Promise.resolve(this.view.close()).catch((error) => console.error(error));
             this.containerEl.detach();
             if (this.waitingPlace) { this.waitingPlace.remove(); this.waitingPlace = null; }
             if (workspace.activeLeaf === this) workspace.activeLeaf = workspace.markdownLeaf.view instanceof MarkdownView && workspace.markdownLeaf.view.file ? workspace.markdownLeaf : null;
@@ -1049,10 +1212,15 @@
             hostBridge.notify('view.reveal', { leafIdentifier: leaf.id, placement: placementOf(leaf), ...(leaf.replacesCurrentTab ? { replacesCurrentTab: true } : {}) });
         }
         async openLinkText(linktext, sourcePath, newLeaf) {
-            const { path, subpath } = parseLinktext(linktext);
-            const destination = this.app.metadataCache.getFirstLinkpathDest(path, sourcePath || '');
+            // Plugins pass a file's path as well, whose folder may hold a `#` (`C#/Topic.md`), where a link's path ends.
+            const { vault } = this.app;
+            const namedFile = linktext.includes('#') ? vault.getFileByPath(linktext) || vault.getFileByPath(linktext + '.md') : null;
+            const { path, subpath } = namedFile ? { path: linktext, subpath: '' } : parseLinktext(linktext);
+            const destination = namedFile || this.app.metadataCache.getFirstLinkpathDest(path, sourcePath || '');
+            const isMarkdownLink = Boolean(destination && destination.path.includes('#'));
             this.adoptOpenedDocument(await hostBridge.send('workspace.openLinkText', {
-                linktext,
+                linktext: isMarkdownLink ? destination.path.replace(/%/g, '%25').replace(/#/g, '%23') + subpath : linktext,
+                ...(isMarkdownLink ? { isMarkdownLink } : {}),
                 sourcePath: sourcePath || '',
                 resolvedPath: destination ? destination.path : null,
                 subpath: subpath || null,

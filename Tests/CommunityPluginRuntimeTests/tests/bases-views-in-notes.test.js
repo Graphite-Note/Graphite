@@ -166,6 +166,22 @@ test('a view opened while its rows cannot be read yet fills in by itself when th
     }
 });
 
+// HUNT-902: Graphite's index can list a new picture or PDF before the page hears of it.
+test('a new file that is no note joins the view once the page knows it', async () => {
+    const harness = await loaded();
+    try {
+        const opened = plain(await harness.send(openMessage('First', 0, ['Algebra.md', 'Timetable.pdf'])));
+        const copy = plain(await attach(harness, 'block', opened.leafIdentifier));
+        assert.doesNotMatch(copy.html, /Timetable/);
+        harness.writeVaultFile('Timetable.pdf', 'A made-up file.');
+        await harness.send({ operation: 'vault.changes', changes: [{ path: 'Timetable.pdf', isReloadNeeded: true }] });
+        await settle(); await new Promise((resolve) => setTimeout(resolve, 260));
+        assert.match(plain(harness.host.notificationsOf('codeBlock.changed')).at(-1).html, /Timetable: Missing/);
+    } finally {
+        harness.close();
+    }
+});
+
 test('an opening Graphite gave up on leaves no view behind, whichever comes first', async () => {
     const harness = await loaded();
     try {
@@ -245,6 +261,9 @@ test('values read as in Obsidian: times are kept, declared text stays text, obje
         const view = harness.app.workspace.getLeafById(opened.leafIdentifier).view.basesView;
         const entry = view.data.data[0];
         const { DateValue, StringValue, ObjectValue } = harness.obsidian;
+        assert.equal(entry.getValue('file.name').toString(), 'Note');
+        assert.equal(entry.getValue('file.fullname').toString(), 'Note.md');
+        assert.equal(entry.getValue('file.ext').toString(), 'md');
         assert.equal(entry.getValue('note.start').toString(), '2026-09-21 10:15');
         assert.equal(entry.getValue('note.day').toString(), '2026-09-21');
         assert.ok(entry.getValue('note.day') instanceof DateValue);

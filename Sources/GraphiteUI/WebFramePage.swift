@@ -80,13 +80,18 @@ enum WebFrameWebViews {
         return !isMainFrame && ["about", "blob", "data", "javascript"].contains(scheme)
     }
 
+    /// WebKit's "frame load interrupted by policy change": a navigation the frame refused, or a download it does not start.
+    static func isRefusedNavigation(_ error: any Error) -> Bool {
+        let nsError = error as NSError
+        return nsError.domain == "WebKitErrorDomain" && nsError.code == 102
+    }
+
     /// What a failed load says, in words: offline, a site not found, or the system's own explanation.
     static func message(for error: any Error) -> String? {
         let nsError = error as NSError
         // A load replaced by another, or stopped because the frame left the screen, is not a failure.
         if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled { return nil }
-        // WebKit's "frame load interrupted by policy change": a navigation the frame refused, or a download it does not start.
-        if nsError.domain == "WebKitErrorDomain", nsError.code == 102 { return nil }
+        if isRefusedNavigation(error) { return nil }
         guard nsError.domain == NSURLErrorDomain else { return couldNotLoad }
         switch nsError.code {
         case NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost, NSURLErrorDataNotAllowed: return "You're offline."
@@ -99,6 +104,8 @@ enum WebFrameWebViews {
     }
 
     private static let couldNotLoad = "The page couldn't be loaded."
+    /// The frame's own address is a file to download, or leads to another app.
+    static let notAPage = "The address isn't a web page."
 }
 
 /// A frame's live page: its web view while it has one, how its loading went, and what the page may do. Kept by the
@@ -108,6 +115,8 @@ final class WebFramePageController: NSObject {
     private(set) var loadState: WebFrameLoadState = .loading
     @ObservationIgnored private(set) weak var webView: WKWebView?
     @ObservationIgnored private var loadedAddress: URL?
+    /// Whether anything of the address's page has arrived; a navigation refused after that leaves the page as it is.
+    @ObservationIgnored private var hasPageArrived = false
     /// Opens a web page in the system browser, for a link the page opens in a new window.
     @ObservationIgnored var openExternally: (URL) -> Void = { _ in }
 
@@ -123,6 +132,7 @@ final class WebFramePageController: NSObject {
     func load(_ address: URL) {
         guard let webView, loadedAddress != address else { return }
         loadedAddress = address
+        hasPageArrived = false
         setLoadState(.loading)
         webView.load(WebFrameWebViews.request(for: address))
     }
@@ -159,12 +169,21 @@ extension WebFramePageController: WKNavigationDelegate {
         if loadState != .loaded { setLoadState(.loading) }
     }
 
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation?) {
+        hasPageArrived = true
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
         setLoadState(.loaded)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation?, withError error: any Error) {
-        if let message = WebFrameWebViews.message(for: error) { setLoadState(.failed(message)) }
+        if let message = WebFrameWebViews.message(for: error) {
+            setLoadState(.failed(message))
+        } else if WebFrameWebViews.isRefusedNavigation(error), !hasPageArrived {
+            // Nothing else comes: the frame said it was loading for ever (HUNT-939).
+            setLoadState(.failed(WebFrameWebViews.notAPage))
+        }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation?, withError error: any Error) {

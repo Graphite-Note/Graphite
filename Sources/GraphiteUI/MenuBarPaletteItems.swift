@@ -9,8 +9,8 @@
  *              Sidebar and Collapse All Folders. An item that cannot act is dimmed; a core plugin that is off has none.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -85,6 +85,7 @@ struct ViewMenuPanelItems: View {
 
 /// What the tab items do to the tab in front; nil where an item cannot act.
 struct TabMenuActions {
+    /// Nil, as every other, while a sheet covers the tabs (`WindowCover`).
     var closeTab: (() -> Void)?
     /// Nil while no tab closed in this window can come back.
     var reopenClosedTab: (() -> Void)?
@@ -174,7 +175,7 @@ extension WorkspaceModel {
                               shortcut: @escaping (GraphiteCommand) -> KeyboardShortcut?) -> FileMenuOpeningItems {
         FileMenuOpeningItems(showQuickSwitcher: window?.showQuickSwitcher, importFiles: { self.isChoosingFilesToImport = true },
                              importFromNotion: preferences.isEnabled(.notionImport) ? { self.chooseNotionExport(into: nil) } : nil,
-                             fileActions: fileMenuActions, versionsActions: fileVersionsMenuActions(), tabActions: tabMenuActions(),
+                             fileActions: fileMenuActions, versionsActions: fileVersionsMenuActions(), tabActions: tabMenuActions(window: window),
                              offers: offers, shortcut: shortcut)
     }
 
@@ -203,6 +204,7 @@ struct TabClosingMenuItems: View {
     var body: some View {
         Button("Close Tab") { actions.closeTab?() }
             .keyboardShortcut(shortcut(.closeTab))
+            .disabled(actions.closeTab == nil)
         Button("Close Other Tabs") { actions.closeOtherTabs?() }
             .keyboardShortcut(shortcut(.closeOtherTabs))
             .disabled(actions.closeOtherTabs == nil)
@@ -275,29 +277,45 @@ extension WorkspaceModel {
         return actions
     }
 
-    /// The tab items for the tab in front, as the command palette offers them.
-    func tabMenuActions() -> TabMenuActions {
+    /// Find in Note and its other items: a palette, the zoomed picture and the tab overview close first, as the find bar
+    /// they lie over takes the keyboard.
+    func findInNote(_ request: MarkdownSession.FindRequest, window: WindowActions?) {
+        guard let markdownSession else { return }
+        window?.uncoverDocuments?()
+        markdownSession.requestFind(request, editingMode: defaultEditingMode)
+    }
+
+    /// The tab items for the tab in front, as the command palette offers them. None acts on a tab behind a sheet, and
+    /// Close Tab closes the zoomed picture or the palette in front of the tabs first.
+    func tabMenuActions(window: WindowActions? = nil) -> TabMenuActions {
         let tab = layout.activeTab
+        guard window?.cover?.hasSheet != true else { return TabMenuActions(isPinned: tab.isPinned) }
         let tabCount = layout.focusedGroup.tabs.count
-        var actions = TabMenuActions(togglePin: { [weak self] in self?.togglePin(tab.id) }, isPinned: tab.isPinned)
+        var actions = TabMenuActions(togglePin: { [weak self] in
+            guard window?.cover?.leavesTabsInFront() != false else { return }
+            self?.togglePin(tab.id)
+        }, isPinned: tab.isPinned)
         actions.closeTab = { [weak self] in
-            guard let self else { return }
+            guard let self, window?.cover?.leavesTabsToClose() != false, window?.closeOverlay?() != true else { return }
             Task { await self.closeTab(tab.id) }
         }
         if layout.canReopenClosedTab {
             actions.reopenClosedTab = { [weak self] in
-                guard let self else { return }
+                guard let self, window?.cover?.leavesTabsInFront() != false else { return }
                 Task { await self.reopenClosedTab() }
             }
         }
         if tabCount > 1 {
             actions.closeOtherTabs = { [weak self] in
-                guard let self else { return }
+                guard let self, window?.cover?.leavesTabsToClose() != false else { return }
                 Task { await self.closeOtherTabs(keeping: tab.id) }
             }
         }
         if tab.path != nil || tab.coreView != nil || tabCount > 1 || layout.isSplit {
-            actions.moveToOtherSide = { [weak self] in self?.moveTabToOtherGroup(tab.id) }
+            actions.moveToOtherSide = { [weak self] in
+                guard window?.cover?.leavesTabsInFront() != false else { return }
+                self?.moveTabToOtherGroup(tab.id)
+            }
         }
         return actions
     }

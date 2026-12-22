@@ -5,8 +5,8 @@
  * Description: The Mac's keyboard given to the note of a tab chosen by its tab, a key or the quick switcher.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -15,6 +15,7 @@ extension WorkspaceModel {
     /// Shows a tab chosen in the row of tabs or in a list of them, and gives its note the keyboard, as Safari and Xcode
     /// give it to a tab's page: also for the tab in front, whose tab was clicked while the sidebar had the keyboard.
     func chooseTab(_ tabID: UUID) {
+        openDocumentChoiceCount += 1
         activateTab(tabID)
         returnKeyboardToActiveNote()
     }
@@ -32,7 +33,8 @@ extension WorkspaceModel {
             return
         }
         document.wantsKeyboardOnceLoaded = false
-        guard let session = document.markdownSession, session.viewMode != .reading else { return }
+        // A find asked for has the keyboard in its bar.
+        guard let session = document.markdownSession, session.viewMode != .reading, session.findRequest == nil else { return }
         session.startsEditingWhenShown = true
         #endif
     }
@@ -44,6 +46,7 @@ extension WorkspaceModel {
     }
 
     func activateTab(atPosition position: Int) {
+        openDocumentChoiceCount += 1
         let previousTabID = layout.activeTab.id
         layout.activateTab(atPosition: position)
         activeTabWasChosen(insteadOf: previousTabID)

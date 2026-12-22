@@ -119,6 +119,8 @@ struct NotePresentationLauncher: ViewModifier {
             let note = try await NotePDFExportPresentation.printedNote(at: path, in: vault, focusedNote: focusedNote, openNote: openNote)
             var configuration = readingConfiguration
             configuration.declaredPropertyTypes = note.declaredPropertyTypes
+            // Asked for twice while the note was read: the second one's windows would find the menu bar already hidden.
+            guard presentation == nil else { return }
             let source = NotePresentationSource(text: note.text, path: note.path, vault: vault, configuration: configuration)
             let started = NotePresentation.started(from: source, clock: clock, pencil: .stored(in: deviceDefaults))
             show(started)
@@ -133,6 +135,8 @@ struct NotePresentationLauncher: ViewModifier {
         let displays = PresentationExternalDisplays(presentation: started, appearance: appearance)
         displays.start(in: UIApplication.shared)
         externalDisplays = displays
+        // Nobody touches the screen while a slide is talked about: it went dark and locked.
+        UIApplication.shared.isIdleTimerDisabled = true
         #else
         let windows = MacPresentationWindows(presentation: started, appearance: appearance, end: endPresentation)
         windows.show(mainScreen: NSApp.keyWindow?.screen)
@@ -154,6 +158,7 @@ struct NotePresentationLauncher: ViewModifier {
 
     #if canImport(UIKit)
     private func stopExternalDisplays() {
+        UIApplication.shared.isIdleTimerDisabled = false
         externalDisplays?.stop()
         externalDisplays = nil
     }

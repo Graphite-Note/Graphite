@@ -31,17 +31,19 @@ extension WorkspaceModel {
     }
 
     private func pdfLinkTarget(for pdf: VaultPath, from note: VaultPath?) async -> String {
-        LinkCompletion.linkTarget(for: pdf, from: note ?? pdf, settings: vaultSettings, isNameUnique: await isNameUnique(pdf, from: note ?? pdf))
+        await linkTarget(for: pdf, from: note ?? pdf, isForWikilink: vaultSettings.usesWikilinks)
     }
 
     /// Opens a PDF as a link's part after `#` asks: at its page (`page=3`), with the
     /// highlight, rectangle or point it names in view. A place that is not there any more
     /// leaves the page as it opened.
-    func openPDF(_ path: VaultPath, atLinkFragment fragment: String?, placement: TabPlacement, takesFocus: Bool) async {
+    /// - Returns: The tab showing the PDF, or nil when it could not be opened.
+    @discardableResult
+    func openPDF(_ path: VaultPath, atLinkFragment fragment: String?, placement: TabPlacement, takesFocus: Bool) async -> UUID? {
         let options = fragment.map(PDFEmbedOptions.init(fragment:)) ?? PDFEmbedOptions()
         let tabID = await open(path, placement: placement, pdfPageIndex: options.startPageNumber.map { number in number - 1 }, takesFocus: takesFocus)
         guard let place = options.place, let tabID, let document = tabDocuments[tabID], document.loadedPath == path,
-              let session = document.pdfSession else { return }
+              let session = document.pdfSession else { return tabID }
         var annotationRectangle: CGRect?
         if let annotation = place.annotation {
             let location = session.location
@@ -49,13 +51,14 @@ extension WorkspaceModel {
                 PDFAnnotationObjectLookup.rectangle(of: annotation, inFileAt: location)
             }.value
             // The tab may show another file by now.
-            guard document.pdfSession === session else { return }
+            guard document.pdfSession === session else { return tabID }
         }
-        guard let page = session.document.page(at: place.pageNumber - 1) else { return }
+        guard let page = session.document.page(at: place.pageNumber - 1) else { return tabID }
         if let region = PDFLinkedRegion(place, annotationRectangle: annotationRectangle, on: page) {
             document.pdfViewer.show(PDFLinkedPlace(page: page, target: .region(region)), of: session)
-        } else if let topLeft = place.topLeft {
-            document.pdfViewer.show(PDFLinkedPlace(page: page, target: .topOfView(topLeft)), of: session)
+        } else if let topLeft = place.topLeft, let point = PDFLinkedPlace.point(topLeft, on: page) {
+            document.pdfViewer.show(PDFLinkedPlace(page: page, target: .topOfView(point)), of: session)
         }
+        return tabID
     }
 }

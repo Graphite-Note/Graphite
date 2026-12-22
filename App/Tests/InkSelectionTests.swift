@@ -1040,6 +1040,26 @@ extension InkSelectionTests {
         XCTAssertEqual(canvas.drawing.strokes.first?.path.first?.location.x ?? 0, 60, accuracy: 0.5)
     }
 
+    /// A key that switches the tab while the Pencil points takes the canvas out of its window: the touch's end no longer
+    /// reached the overlay, whose dot stayed and whose lines never faded.
+    func testTheLaserEndsWhenItsCanvasLeavesTheWindowDuringATouch() async throws {
+        let (_, canvas, _) = try await openPageWithCanvas()
+        let window = try XCTUnwrap(canvas.window)
+        let overlay = LaserPointerOverlayView.overlay(in: window)
+        let superview = try XCTUnwrap(canvas.superview)
+        canvas.pointsWithLaser = true
+        canvas.laserPointer.followTouch(.began, at: CGPoint(x: 200, y: 300), width: LaserPointerOverlayView.regularCoreWidth, style: .dot)
+        XCTAssertTrue(overlay.isShowingDot)
+        canvas.removeFromSuperview()
+        XCTAssertFalse(overlay.isShowingDot)
+
+        superview.addSubview(canvas)
+        canvas.laserPointer.followTouch(.began, at: CGPoint(x: 200, y: 300), width: LaserPointerOverlayView.regularCoreWidth, style: .line)
+        XCTAssertTrue(overlay.isDrawingLine)
+        canvas.removeFromSuperview()
+        XCTAssertFalse(overlay.isDrawingLine, "The line fades like any other.")
+    }
+
     func testTheLaserPointsWithoutChangingTheDocumentAndTheBarAndPaletteChooseIt() async throws {
         XCTAssertNotNil(UIImage(systemName: PencilToolKind.laser.symbolName))
         XCTAssertNotNil(UIImage(systemName: LassoShape.rectangle.symbolName))

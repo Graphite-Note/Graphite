@@ -109,6 +109,10 @@ final class LivePreviewTableEditor {
     @ObservationIgnored private(set) var tableSource: String?
     @ObservationIgnored private(set) var table: MarkdownTable?
     @ObservationIgnored private(set) var sourceEditing: RenderedBlockSourceEditing?
+    /// The table `editingCell` and `commandCell` count their rows in: `table`, but for a moment after the note changed
+    /// elsewhere, as by a sync (`followCellsMovedElsewhere`), and until an edit of this editor comes back as `table`.
+    @ObservationIgnored private var countedTable: MarkdownTable?
+    @ObservationIgnored private var isChangedElsewhere = false
     /// The draft as last written into the note, or as the cell had it.
     @ObservationIgnored private var committedDraft = ""
     /// The cell's text in the table as this editor last left it: what the draft reads as once
@@ -140,11 +144,43 @@ final class LivePreviewTableEditor {
         if source != tableSource {
             tableSource = source
             table = MarkdownTable.parse(source)
+            noticeChangeElsewhere()
             reloadDraftIfTheCellChangedElsewhere()
             followColumnAlignments()
         }
         self.textSize = textSize
         self.sourceEditing = sourceEditing
+    }
+
+    /// After a change made elsewhere the rows are followed once the view has updated.
+    private func noticeChangeElsewhere() {
+        guard let table, let countedTable, commandCell != nil else {
+            isChangedElsewhere = false
+            return countedTable = table
+        }
+        isChangedElsewhere = !countedTable.hasSameCells(as: table)
+        if isChangedElsewhere { Task { @MainActor [weak self] in self?.followCellsMovedElsewhere() } }
+    }
+
+    /// Where `commandCell` is in `table`: its row can have moved by a change made elsewhere. Nil once the row is gone.
+    var currentCommandCell: TableCellPosition? {
+        guard isChangedElsewhere, let cell = commandCell, let countedTable, let table else { return commandCell }
+        if let row = countedTable.index(ofRow: cell.row, in: table, changingColumn: cell.column) { return TableCellPosition(row: row, column: cell.column) }
+        // As many rows as before: the row itself was changed.
+        return countedTable.rows.count == table.rows.count ? cell : nil
+    }
+
+    /// The edited cell, the commands' cell and the selected cells go with their rows after a change made elsewhere.
+    private func followCellsMovedElsewhere() {
+        guard isChangedElsewhere else { return }
+        let cell = currentCommandCell
+        if let range = selectedRange, followedSelection(range, since: countedTable) == nil { clearSelection() }
+        isChangedElsewhere = false
+        countedTable = table
+        if editingCell == nil { commandCell = cell } else if let cell, cell != editingCell {
+            editingCell = cell
+            commandCell = cell
+        }
     }
 
     /// The edited cell's text in the table now.
@@ -164,8 +200,9 @@ final class LivePreviewTableEditor {
     /// redoing what was undone. A cell the change took away closes the editor. After the view's
     /// update, which this runs in.
     private func reloadDraftIfTheCellChangedElsewhere() {
-        guard let cell = editingCell else { return }
-        guard let cellText = cellTextInTable else {
+        guard let editingCell else { return }
+        let cell = currentCommandCell ?? editingCell
+        guard let cellText = Self.text(ofCell: cell, in: table) else {
             Task { @MainActor [weak self] in
                 guard let self, self.editingCell == cell, self.cellTextInTable == nil else { return }
                 self.endEditing()
@@ -263,10 +300,15 @@ final class LivePreviewTableEditor {
     }
 
     func replaceSource(_ transform: @escaping (String) -> String?) {
-        sourceEditing?.replaceSource(ObjectIdentifier(self), transform)
+        sourceEditing?.replaceSource(ObjectIdentifier(self)) { [weak self] source in
+            let written = transform(source)
+            if let written { self?.countedTable = MarkdownTable.parse(written) }
+            return written
+        }
     }
 
     func commitDraft() {
+        followCellsMovedElsewhere()
         commitTask?.cancel()
         commitTask = nil
         guard let cell = editingCell, draftText != committedDraft else { return }
@@ -299,10 +341,6 @@ final class LivePreviewTableEditor {
         }
     }
 
-    enum Movement {
-        case next, previous, down
-    }
-
     /// The keys of the cell editor, as in Obsidian: Return goes to the cell below, Tab and
     /// Shift-Tab to the next and previous cell selecting its text, an arrow at a cell's edge to
     /// the next cell that way (`leave`), Shift with an arrow selects cells, Escape ends a
@@ -329,40 +367,6 @@ final class LivePreviewTableEditor {
         return true
     }
 
-    /// Moves the editor; past the last cell (Tab) or the last row (Return) it adds a row, and
-    /// Shift-Tab in the first cell adds a row above the header, as Obsidian does.
-    func move(_ movement: Movement) {
-        guard let cell = editingCell, let table else { return }
-        let lastRow = table.rows.count - 1
-        let lastColumn = table.columnCount - 1
-        switch movement {
-        case .next:
-            if cell.column < lastColumn { beginEditing(TableCellPosition(row: cell.row, column: cell.column + 1), caret: .all) }
-            else if cell.row < lastRow { beginEditing(TableCellPosition(row: cell.row + 1, column: 0), caret: .all) }
-            else { appendRow(editingColumn: 0) }
-        case .previous:
-            if cell.column > 0 { beginEditing(TableCellPosition(row: cell.row, column: cell.column - 1), caret: .all) }
-            else if cell.row > 0 { beginEditing(TableCellPosition(row: cell.row - 1, column: lastColumn), caret: .all) }
-            else { changeTable(MarkdownTableEditing.insertingRowAboveHeader, editing: TableCellPosition(row: 0, column: lastColumn)) }
-        case .down:
-            if cell.row < lastRow { beginEditing(TableCellPosition(row: cell.row + 1, column: cell.column)) }
-            else { appendRow(editingColumn: cell.column) }
-        }
-    }
-
-    private func appendRow(editingColumn column: Int) {
-        guard let table else { return }
-        guard !draftMovesOtherCells else { return commitDraft() }
-        commitDraft()
-        let newRow = table.rows.count
-        // The editor opens first, so the view is kept across the edit's new key.
-        startEditing(TableCellPosition(row: newRow, column: column), text: "")
-        replaceSource { source in
-            guard let bodyRowCount = MarkdownTable.parse(source)?.bodyRowCount else { return nil }
-            return MarkdownTableEditing.insertingRow(atBodyIndex: bodyRowCount, in: source)
-        }
-    }
-
     // MARK: Rows and columns
 
     /// The cell menu's commands (`TableCellCommand`) for the cell at `point`, in the block
@@ -380,7 +384,7 @@ final class LivePreviewTableEditor {
         }
         clearSelection()
         guard let cell = menuCell(at: point) else { return [] }
-        return TableCellCommand.menuItems(at: cell, in: table) { [weak self] command in self?.perform(command, at: cell) }
+        return TableCellCommand.menuItems(at: cell, in: table, perform: commandAction(at: cell, in: table))
     }
 
     private func menuCell(at point: CGPoint) -> TableCellPosition? {
@@ -398,42 +402,20 @@ final class LivePreviewTableEditor {
 
     /// Whether the command palette's and the Edit menu's `command` applies to the cell they act on.
     func isAvailable(_ command: TableCellCommand) -> Bool {
-        guard let table, sourceEditing != nil, let commandCell else { return false }
-        return command.isAvailable(at: commandCell, in: table)
+        guard let table, sourceEditing != nil, let currentCommandCell else { return false }
+        return command.isAvailable(at: currentCommandCell, in: table)
     }
 
     /// Runs `command` from the command palette or the Edit menu on the cell they act on.
     func perform(_ command: TableCellCommand) {
-        guard let commandCell else { return }
-        perform(command, at: commandCell)
+        guard let currentCommandCell else { return }
+        perform(command, at: currentCommandCell)
     }
 
     func perform(_ command: TableCellCommand, at cell: TableCellPosition) {
         guard let table, command.isAvailable(at: cell, in: table) else { return }
         if command == .deleteColumn, table.columnCount == 1 { return deleteTable() }
         changeTable(command.edit(at: cell, in: table), editing: command.cellEdited(after: cell))
-    }
-
-    /// The "+" strip along the right edge: an empty last column, in one edit, with the editor
-    /// in its header. The editor opens first, so the view is kept across the edit's new key.
-    func addColumnAtTheEnd() {
-        guard let table, !draftMovesOtherCells else { return commitDraft() }
-        startEditing(TableCellPosition(row: 0, column: table.columnCount), text: "")
-        replaceSource { source in
-            guard let columnCount = MarkdownTable.parse(source)?.columnCount else { return nil }
-            return MarkdownTableEditing.insertingColumn(at: columnCount, in: source)
-        }
-    }
-
-    /// The "+" strip along the bottom edge: an empty last row, in one edit, with the editor in
-    /// its first cell.
-    func addRowAtTheEnd() {
-        guard let table, !draftMovesOtherCells else { return commitDraft() }
-        startEditing(TableCellPosition(row: table.rows.count, column: 0), text: "")
-        replaceSource { source in
-            guard let bodyRowCount = MarkdownTable.parse(source)?.bodyRowCount else { return nil }
-            return MarkdownTableEditing.insertingRow(atBodyIndex: bodyRowCount, in: source)
-        }
     }
 
     /// A change of rows or columns writes the draft first, as the cells move under it, then
@@ -454,7 +436,9 @@ final class LivePreviewTableEditor {
         startEditing(cell, text: Self.text(ofCell: cell, in: writtenTable) ?? "")
         replaceSource(transform)
     }
+}
 
+extension LivePreviewTableEditor {
     // MARK: Geometry
 
     /// The cell whose row and column contain `point`, in the table's coordinates; a point in

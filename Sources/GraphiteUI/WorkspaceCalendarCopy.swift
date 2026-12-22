@@ -91,6 +91,12 @@ final class CalendarCopyController {
         if status == .copying { status = .idle }
     }
 
+    /// Stops copying and forgets how the last copy went, which says nothing of the vault opened next.
+    func leaveVault() {
+        stop()
+        status = .idle
+    }
+
     /// Runs `work` after the work already running, so two copies never write the calendar at once.
     private func start(_ work: @escaping @MainActor () async -> Void) {
         let previousWork = runningWork
@@ -114,10 +120,10 @@ final class CalendarCopyController {
             let report = try await copyingReport(source, asksForAccess: asksForAccess)
             guard !Task.isCancelled else { return }
             status = .copied(report, finishedAt: .now)
-        } catch is CancellationError {
-            if status == .copying { status = .idle }
         } catch {
-            status = .failed(Self.message(for: error), finishedAt: .now)
+            // Stopped: the page may already show the next vault, whatever ended this work.
+            guard !Task.isCancelled else { return }
+            status = error is CancellationError ? .idle : .failed(Self.message(for: error), finishedAt: .now)
         }
     }
 
@@ -181,11 +187,12 @@ final class CalendarCopyController {
             }
             let calendarRemoved = try await store.removeCalendarIfEmpty(calendarIdentifier)
             if calendarRemoved { defaults.removeObject(forKey: Self.calendarIdentifierKey) }
+            guard !Task.isCancelled else { return }
             status = .removed(report, calendarRemoved: calendarRemoved, finishedAt: .now)
-        } catch is CancellationError {
-            if status == .copying { status = .idle }
         } catch {
-            status = .failed(Self.message(for: error), finishedAt: .now)
+            // Stopped: the page may already show the next vault, whatever ended this work.
+            guard !Task.isCancelled else { return }
+            status = error is CancellationError ? .idle : .failed(Self.message(for: error), finishedAt: .now)
         }
     }
 

@@ -23,17 +23,17 @@ final class OpenWindow {
     let stopReadingAloud: () -> Void
     /// Saves every document open in the window, and what plugins' views of files hold, as
     /// quitting does.
-    let saveOpenDocuments: () async throws -> Void
+    let saveOpenDocuments: @MainActor () async throws -> Void
     /// Whether what could not be saved is safe from quitting, kept outside the vault. The
     /// argument says whether it may also write copies of PDFs into the vault, which is left
     /// out when the vault's files are not answering.
-    let keepUnsavedDocuments: (_ writesPDFCopies: Bool) async -> Bool
+    let keepUnsavedDocuments: @MainActor (_ writesPDFCopies: Bool) async -> Bool
     /// Shows a problem in the window, as why Graphite did not quit.
     let presentProblem: (String) -> Void
     /// Whether the vault that a link, or a file opened from another app, belongs to is the one open in the window.
     let hasVaultOpen: (_ url: URL) -> Bool
     /// Follows a link, or shows a file opened from another app, in the window.
-    let follow: (_ url: URL) async -> Void
+    let follow: @MainActor (_ url: URL) async -> Void
     /// Starts or ends what a core plugin runs in the window, once its switch, which every window shares, has changed.
     let corePluginDidSwitch: (_ plugin: CorePlugin, _ isEnabled: Bool) -> Void
     /// Puts the window in front of the others, out of the Dock if it was there. The Mac's window sets it; nil where
@@ -41,10 +41,10 @@ final class OpenWindow {
     var bringToFront: (() -> Void)?
 
     init(name: @escaping () -> String, isRecording: @escaping () -> Bool, isReadingAloud: @escaping () -> Bool,
-         stopReadingAloud: @escaping () -> Void, saveOpenDocuments: @escaping () async throws -> Void,
-         keepUnsavedDocuments: @escaping (_ writesPDFCopies: Bool) async -> Bool,
+         stopReadingAloud: @escaping () -> Void, saveOpenDocuments: @escaping @MainActor () async throws -> Void,
+         keepUnsavedDocuments: @escaping @MainActor (_ writesPDFCopies: Bool) async -> Bool,
          presentProblem: @escaping (String) -> Void, hasVaultOpen: @escaping (_ url: URL) -> Bool,
-         follow: @escaping (_ url: URL) async -> Void,
+         follow: @escaping @MainActor (_ url: URL) async -> Void,
          corePluginDidSwitch: @escaping (_ plugin: CorePlugin, _ isEnabled: Bool) -> Void) {
         self.name = name
         self.isRecording = isRecording

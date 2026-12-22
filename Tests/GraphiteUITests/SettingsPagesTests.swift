@@ -250,6 +250,96 @@ extension SettingsPagesTests {
         let settingsOnDisk = try await secondWindow.store?.templateSettings()
         XCTAssertEqual(settingsOnDisk?.folder, "Second templates")
     }
+
+    /// Settings as it is open on Files and Links: another vault in the window behind it starts the page afresh.
+    private struct OpenFilesAndLinksPage: View {
+        let workspace: WorkspaceModel
+        @State private var vaultSettingsChanges = VaultSettingsChanges()
+
+        var body: some View {
+            FilesAndLinksSettingsPage(workspace: workspace, vaultSettingsChanges: vaultSettingsChanges).id(workspace.currentVaultIdentifier)
+        }
+    }
+
+    /// The page wrote the first vault's attachment folder into the vault opened next as it closed.
+    func testTheFilesAndLinksPageLeavesTheVaultOpenedNextAlone() async throws {
+        let workspace = device.makeWorkspace()
+        let firstVault = try makeVault(files: [".obsidian/app.json": "{\"attachmentFolderPath\": \"Papers\"}"])
+        let secondVault = try makeVault(files: [".obsidian/app.json": "{\"attachmentFolderPath\": \"Pictures\"}"])
+        try await workspace.openFolderAsVault(firstVault)
+        let hostingView = NSHostingView(rootView: AnyView(OpenFilesAndLinksPage(workspace: workspace)))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = hostingView
+        window.showInvisibly()
+        addTeardownBlock { window.orderOut(nil) }
+        func shownTexts(in view: NSView) -> [String] {
+            ((view as? NSTextField).map { field in [field.stringValue] } ?? []) + view.subviews.flatMap(shownTexts)
+        }
+        try await waitUntil("the page shows the first vault's folder") {
+            hostingView.layoutSubtreeIfNeeded()
+            return shownTexts(in: hostingView).contains("Papers")
+        }
+
+        try await workspace.openFolderAsVault(secondVault)
+        try await waitUntil("the page shows the second vault's folder") {
+            hostingView.layoutSubtreeIfNeeded()
+            return shownTexts(in: hostingView).contains("Pictures")
+        }
+        hostingView.rootView = AnyView(EmptyView())
+        try await waitUntil("the page is gone") {
+            hostingView.layoutSubtreeIfNeeded()
+            return shownTexts(in: hostingView).isEmpty
+        }
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(workspace.vaultSettings.attachmentLocation, .specifiedFolder("Pictures"))
+        let secondVaultsSettings = try await workspace.store?.settings()
+        XCTAssertEqual(secondVaultsSettings?.attachmentLocation, .specifiedFolder("Pictures"))
+    }
+
+    /// A page saves its fields on Return and as it closes, which at quitting is too late: Graphite asks the page before.
+    func testWhatIsTypedInAnOpenSettingsPageIsSavedByQuitting() async throws {
+        let workspace = device.makeWorkspace()
+        let vault = try makeVault(files: [".obsidian/templates.json": "{\"folder\": \"Old templates\"}",
+                                          ".obsidian/app.json": "{\"attachmentFolderPath\": \"Old papers\"}"])
+        try await workspace.openFolderAsVault(vault)
+
+        try await typeText("Letters", over: "Old templates", in: TemplatesSettingsPage(workspace: workspace))
+        try await workspace.openWindow.saveOpenDocuments()
+        let templateSettings = try await workspace.store?.templateSettings()
+        XCTAssertEqual(templateSettings?.folder, "Letters")
+
+        try await typeText("Pictures", over: "Old papers", in: OpenFilesAndLinksPage(workspace: workspace))
+        try await workspace.openWindow.saveOpenDocuments()
+        let vaultSettings = try await workspace.store?.settings()
+        XCTAssertEqual(vaultSettings?.attachmentLocation, .specifiedFolder("Pictures"))
+        XCTAssertNil(workspace.errorMessage)
+    }
+
+    /// Types into the page's field that shows `oldText`, without Return.
+    private func typeText(_ typedText: String, over oldText: String, in page: some View) async throws {
+        let hostingView = NSHostingView(rootView: page)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = hostingView
+        window.showInvisibly()
+        addTeardownBlock { window.orderOut(nil) }
+        func textFields(in view: NSView) -> [NSTextField] {
+            ((view as? NSTextField).map { field in [field] } ?? []) + view.subviews.flatMap(textFields)
+        }
+        var shownField: NSTextField?
+        try await waitUntil("the page shows “\(oldText)”") {
+            hostingView.layoutSubtreeIfNeeded()
+            shownField = textFields(in: hostingView).first { field in field.isEditable && field.stringValue == oldText }
+            return shownField != nil
+        }
+        let field = try XCTUnwrap(shownField)
+        XCTAssertTrue(window.makeFirstResponder(field))
+        let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+        editor.selectAll(nil)
+        editor.insertText(typedText, replacementRange: editor.selectedRange())
+    }
     #endif
 }
 

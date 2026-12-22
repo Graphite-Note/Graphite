@@ -161,6 +161,52 @@ final class PDFEditHistoryTests: XCTestCase {
         XCTAssertEqual(reopened.outlineEntries, entriesBefore, "The file has the bookmark again.")
     }
 
+    /// Adding a bookmark is no step of the history, so Undo went on to take the page out and Redo brought it back without
+    /// its bookmark (HUNT-889).
+    func testABookmarkOnAPagePutInComesBackWithThePageOnRedo() async throws {
+        let paperData = try Data(contentsOf: try makePDF(named: "Paper.pdf", pageWidths: [400]))
+        let actions: [(name: String, putPageIn: (PDFSession) throws -> Void)] = [
+            ("Insert", { session in try session.insertPages(paperData, at: 1, actionName: "Insert Page") }),
+            ("Duplicate", { session in try session.duplicatePages([0]) }),
+        ]
+        for (name, putPageIn) in actions {
+            let (session, location) = try await openSession(pageWidths: [300, 310])
+            try session.addBookmark(pageIndex: 1)
+            try step(in: session) { try putPageIn(session) }
+            try session.addBookmark(pageIndex: 1)
+            let entriesBefore = session.outlineEntries
+            XCTAssertEqual(session.bookmarkedPageIndices, [1, 2], name)
+
+            session.undoAvailability.undo()
+            XCTAssertEqual(session.bookmarkedPageIndices, [1], name)
+            try await session.save()
+            session.undoAvailability.redo()
+
+            XCTAssertNil(session.errorMessage, name)
+            XCTAssertEqual(session.outlineEntries, entriesBefore, name)
+            try await session.save()
+            let reopened = try await PDFSession.open(location)
+            XCTAssertEqual(reopened.outlineEntries, entriesBefore, name)
+        }
+    }
+
+    /// A page deleted, brought back and deleted again came back with the bookmarks it had at the first deletion (HUNT-889).
+    func testAPageDeletedAgainByRedoComesBackWithTheBookmarksItHadThen() async throws {
+        let (session, _) = try await openSession(pageWidths: [300, 310])
+        try session.addBookmark(pageIndex: 0)
+        try await step(in: session) { try await session.deletePages(at: [1]) }
+        session.undoAvailability.undo()
+        try session.addBookmark(pageIndex: 1)
+        let entriesBefore = session.outlineEntries
+
+        session.undoAvailability.redo()
+        XCTAssertEqual(session.bookmarkedPageIndices, [0])
+        session.undoAvailability.undo()
+
+        XCTAssertNil(session.errorMessage)
+        XCTAssertEqual(session.outlineEntries, entriesBefore)
+    }
+
     func testUndoingAnInsertionThenEditingElsewhereClearsRedoAndKeepsTheFileConsistent() async throws {
         let (session, location) = try await openSession(pageWidths: [300, 310])
         let paperData = try Data(contentsOf: try makePDF(named: "Paper.pdf", pageWidths: [400, 410]))

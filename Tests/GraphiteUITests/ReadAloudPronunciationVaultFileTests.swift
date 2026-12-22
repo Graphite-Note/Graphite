@@ -43,6 +43,17 @@ final class ReadAloudPronunciationVaultFileTests: XCTestCase {
         XCTAssertEqual(try termsOnDisk(in: vault), ["CMOS", "LUT"])
     }
 
+    func testATermIsNotSavedInAVaultThatIsNoLongerThere() throws {
+        let (file, vault) = try openedPage(fileText: #"{"LUT": "L U T"}"#)
+        try FileManager.default.removeItem(at: vault.root)
+
+        XCTAssertThrowsError(try file.save(.saving(term: "SIMDRAM", say: "sim dee ram", replacing: nil))) { error in
+            XCTAssertEqual(error as? VaultFolderProblem, .isGone)
+        }
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.root.path), "The vault's folder is not made again.")
+    }
+
     func testAFileThatCannotBeRewrittenWholeAnyMoreIsLeftUntouched() throws {
         let (file, vault) = try openedPage(fileText: #"{"LUT": "L U T"}"#)
         let damagedText = #"{"LUT": "L U T", "CMOS": "#

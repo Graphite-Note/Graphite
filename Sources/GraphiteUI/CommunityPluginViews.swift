@@ -6,13 +6,20 @@
  *              view in its own tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.16
- * Date: 21/12/2026
+ * Version: 0.18
+ * Date: 22/12/2026
  */
 
 import SwiftUI
 import WebKit
 import GraphiteCore
+
+/// A plugin asked to show one of its views in the sidebar; the token tells two requests
+/// for the same view apart.
+struct CommunityPluginSidebarRequest: Equatable {
+    let viewIdentifier: String
+    let token = UUID()
+}
 
 /// Plugins' views (`registerView`, `ItemView`) where Graphite keeps its own: a view a plugin
 /// puts in one of Obsidian's sidebars is a panel of Graphite's sidebar, any other is a tab.
@@ -218,14 +225,30 @@ extension CommunityPluginHost {
         }
     }
 
-    /// Opens a view saved when Graphite last closed; the new leaf's identifier, or nil when no
-    /// plugin shows that type of view now.
-    func restoreView(_ savedView: SavedTabLayout.PluginView, inSidebar: Bool) async -> String? {
-        guard isRuntimeRunning,
-              let answer = try? await send(["operation": "view.restore", "viewType": savedView.viewType, "state": savedView.state,
-                                            "placement": inSidebar ? "right" : "tab"], timeout: .seconds(10)),
-              answer["isOpened"] as? Bool == true, let identifier = answer["leafIdentifier"] as? String else { return nil }
-        return identifier
+    /// What came of opening a saved view again.
+    enum ViewRestoration {
+        /// The new leaf's identifier, or nil when no plugin shows that type of view now.
+        case finished(leafIdentifier: String?)
+        /// The view takes longer than the others can wait for.
+        case stillOpening
+    }
+
+    /// Opens a view saved when Graphite last closed.
+    /// - Parameter finishLate: Given the leaf's identifier, or nil, when a view that was still opening is done.
+    func restoreView(_ savedView: SavedTabLayout.PluginView, inSidebar: Bool,
+                     finishLate: @escaping (String?) -> Void = { _ in }) async -> ViewRestoration {
+        guard isRuntimeRunning else { return .finished(leafIdentifier: nil) }
+        let message = ["operation": "view.restore", "viewType": savedView.viewType, "state": savedView.state,
+                       "placement": inSidebar ? "right" : "tab"]
+        do {
+            // A view that did not open is answered without a leaf.
+            let answer = try await send(message, timeout: viewRestoreTimeout) { lateAnswer in finishLate(lateAnswer["leafIdentifier"] as? String) }
+            return .finished(leafIdentifier: answer["leafIdentifier"] as? String)
+        } catch CommunityPluginRuntimeError.didNotAnswerInTime {
+            return .stillOpening
+        } catch {
+            return .finished(leafIdentifier: nil)
+        }
     }
 
     /// Closes a view, as closing its tab or panel does in Obsidian.
@@ -240,6 +263,7 @@ extension WorkspaceModel {
     /// else a new tab.
     func openPluginViewInTab(_ identifier: String) {
         if let tabID = tabDocuments.first(where: { entry in entry.value.pluginViewIdentifier == identifier })?.key, layout.tab(withID: tabID) != nil {
+            openDocumentChoiceCount += 1
             activateTab(tabID)
             return
         }
@@ -304,8 +328,17 @@ extension WorkspaceModel {
             }
         }
         if host.hasRestoredViews {
-            restorableSidebarPluginViews = (host.sidebarViews.compactMap(Self.restorable),
-                                            host.shownSidebarViewIdentifier.flatMap(host.pluginView(withIdentifier:))?.viewType)
+            // Views of plugins still to load, and those still opening, stay saved with the others. One still opening may be on
+            // the list already, before it has taken its state.
+            let shownViews = host.sidebarViews.compactMap(Self.restorable).filter { view in !host.sidebarViewTypesStillOpening.contains(view.viewType) }
+            func isStillToCome(_ viewType: String) -> Bool {
+                host.sidebarViewTypesStillOpening.contains(viewType) || host.hasPluginStillToLoad(showing: viewType)
+            }
+            let viewsStillToCome = restorableSidebarPluginViews.views.filter { savedView in
+                isStillToCome(savedView.viewType) && !shownViews.contains { view in view.viewType == savedView.viewType }
+            }
+            let chosenViewType = sidePanels.pluginView?.viewType.flatMap { viewType in isStillToCome(viewType) ? viewType : nil }
+            restorableSidebarPluginViews = (shownViews + viewsStillToCome, sidebarPluginView?.viewType ?? chosenViewType)
         }
         saveTabLayout()
     }
@@ -338,6 +371,8 @@ extension WorkspaceModel {
     func takePluginViewsToRestore(from saved: SavedTabLayout) {
         for (tabID, pluginView) in layout.pluginViewsToRestore { document(for: tabID).restorablePluginView = pluginView }
         restorableSidebarPluginViews = (saved.sidebarPluginViews ?? [], saved.shownSidebarPluginViewType)
+        // Shown once its plugin has opened it (`sidebarPluginView`).
+        sidePanels.pluginView = saved.shownSidebarPluginViewType.map { viewType in WindowSidePanels.SidebarPluginView(viewType: viewType) }
         let viewTypes = pluginViewTypesToRestore
         let waitingForAView = communityPlugins.waitingPlugins.filter { _, entry in
             !CommunityPluginStartRecord.details(of: entry.activities, after: "registersView:").isDisjoint(with: viewTypes)
@@ -354,31 +389,61 @@ extension WorkspaceModel {
             host.hasRestoredViews = true
             pluginViewsDidChange()
         }
-        for group in layout.groups {
-            for tab in group.tabs where tab.path == nil {
-                guard let document = tabDocuments[tab.id], document.pluginViewIdentifier == nil, let savedView = document.restorablePluginView else { continue }
-                let identifier = await host.restoreView(savedView, inSidebar: false)
-                // The tab may have closed, or a file opened in it, meanwhile.
-                guard layout.tab(withID: tab.id)?.path == nil, tabDocuments[tab.id] === document else {
-                    if let identifier { host.closeView(identifier) }
-                    continue
-                }
-                if let identifier {
-                    document.pluginViewIdentifier = identifier
-                } else {
-                    document.restorablePluginView = nil
-                }
+        await restorePluginViewsInTabs()
+        for savedView in restorableSidebarPluginViews.views where !host.sidebarViewTypesStillOpening.contains(savedView.viewType)
+            && !host.sidebarViews.contains(where: { view in view.viewType == savedView.viewType }) {
+            let openingPage = host.webView
+            host.sidebarViewTypesStillOpening.insert(savedView.viewType)
+            let restoration = await host.restoreView(savedView, inSidebar: true) { [weak host] _ in
+                guard let host, host.webView === openingPage else { return }
+                host.sidebarViewTypesStillOpening.remove(savedView.viewType)
+                host.pluginViewsDidChangeInEveryWindow()
             }
-        }
-        let savedSidebar = restorableSidebarPluginViews
-        for savedView in savedSidebar.views where !host.sidebarViews.contains(where: { view in view.viewType == savedView.viewType }) {
-            if let identifier = await host.restoreView(savedView, inSidebar: true), host.pluginView(withIdentifier: identifier) == nil {
+            // One still opening joins the sidebar by itself, with the list of views its page sends once it is open.
+            guard case .finished(let identifier) = restoration, host.webView === openingPage else { continue }
+            host.sidebarViewTypesStillOpening.remove(savedView.viewType)
+            if let identifier, host.pluginView(withIdentifier: identifier) == nil {
                 // The view list arrives right after; until then the sidebar knows the view by its identifier.
-                host.pluginViews.append(CommunityPluginView(id: identifier, title: "", viewType: savedView.viewType, icon: "", placement: .sidebar, state: savedView.state))
+                host.pluginViews.append(CommunityPluginView(id: identifier, title: "", viewType: savedView.viewType, icon: "",
+                                                            placement: .sidebar, state: savedView.state))
             }
         }
-        if host.shownSidebarViewIdentifier == nil, let shownViewType = savedSidebar.shownViewType {
-            host.shownSidebarViewIdentifier = host.sidebarViews.first { view in view.viewType == shownViewType }?.id
+    }
+
+    /// Opens the plugin views kept by this window's empty tabs, once the plugins have loaded.
+    func restorePluginViewsInTabs() async {
+        let host = communityPlugins
+        for group in layout.groups {
+            for tab in group.tabs where tab.path == nil && host.windowsOnVault.contains(self) {
+                guard let document = tabDocuments[tab.id], document.pluginViewIdentifier == nil, let savedView = document.restorablePluginView,
+                      document.pageRestoringPluginView == nil || document.pageRestoringPluginView !== host.webView else { continue }
+                document.pageRestoringPluginView = host.webView
+                let restoration = await host.restoreView(savedView, inSidebar: false) { [weak self, weak document] identifier in
+                    if let self, let document {
+                        self.finishRestoring(savedView, as: identifier, inTab: tab.id, of: document, from: host)
+                    } else if let identifier { host.closeView(identifier) }
+                }
+                // A view that needs longer keeps its saved place and shows once it is open.
+                if case .finished(let identifier) = restoration {
+                    finishRestoring(savedView, as: identifier, inTab: tab.id, of: document, from: host)
+                }
+            }
+        }
+    }
+
+    private func finishRestoring(_ savedView: SavedTabLayout.PluginView, as identifier: String?, inTab tabID: UUID, of document: TabDocument,
+                                 from host: CommunityPluginHost) {
+        document.pageRestoringPluginView = nil
+        // The tab or the whole window may have closed, or something else opened in the tab, meanwhile.
+        guard host.windowsOnVault.contains(self), let tab = layout.tab(withID: tabID), tab.path == nil, tab.coreView == nil,
+              tabDocuments[tabID] === document, document.pluginViewIdentifier == nil, document.restorablePluginView != nil else {
+            if let identifier { host.closeView(identifier) }
+            return
+        }
+        if let identifier {
+            document.pluginViewIdentifier = identifier
+        } else if host.runtimePhase == .running, !host.hasPluginStillToLoad(showing: savedView.viewType) {
+            document.restorablePluginView = nil
         }
     }
 }
@@ -572,8 +637,20 @@ struct CommunityPluginLiveWebView {
 
 #if canImport(UIKit)
 extension CommunityPluginLiveWebView: UIViewRepresentable {
+    /// The page takes the touches itself, so the plugins are given its window as UIKit looks for what a touch is on.
+    final class Container: UIView {
+        weak var host: CommunityPluginHost?
+
+        override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+            let touchedView = super.hitTest(point, with: event)
+            if touchedView != nil, event?.type == .touches { host?.actOnWindow(holding: self) }
+            return touchedView
+        }
+    }
+
     func makeUIView(context: Context) -> UIView {
-        let container = UIView()
+        let container = Container()
+        container.host = host
         place(in: container)
         return container
     }
@@ -612,6 +689,8 @@ struct CommunityPluginBasesViewContent: View {
     let source: BaseSource
     let result: BaseQueryResult?
     @State private var leafIdentifier: String?
+    /// What the shown leaf was opened with, which may have changed while the plugin was opening it.
+    @State private var openedContent: CommunityPluginBasesGivenContent?
     @State private var didFail = false
     /// Raised by Try Again, and starts the opening over.
     @State private var openingAttempt = 0
@@ -646,6 +725,7 @@ struct CommunityPluginBasesViewContent: View {
                 if let openedLeaf { host.closeView(openedLeaf) }
                 return
             }
+            openedContent = CommunityPluginBasesGivenContent(updateKey: Self.updateKey(for: result), view: view)
             leafIdentifier = openedLeaf
             didFail = openedLeaf == nil
         }
@@ -654,6 +734,12 @@ struct CommunityPluginBasesViewContent: View {
         }
         .onChange(of: view) {
             if let leafIdentifier, let result { host.updateBasesView(leafIdentifier, result: result, viewOptionsChanged: true) }
+        }
+        // Rows or options that changed before there was a leaf to send them to.
+        .onChange(of: leafIdentifier) {
+            guard let leafIdentifier, let result, let openedContent else { return }
+            guard Self.updateKey(for: result) != openedContent.updateKey || view != openedContent.view else { return }
+            host.updateBasesView(leafIdentifier, result: result, viewOptionsChanged: view != openedContent.view)
         }
         .onDisappear {
             if let leafIdentifier { host.closeView(leafIdentifier) }

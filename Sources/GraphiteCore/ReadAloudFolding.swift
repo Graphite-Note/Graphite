@@ -103,7 +103,7 @@ public enum ReadAloudFolding {
             lines.append((source.substring(with: lineRange), enclosingRange))
         }
         var found: [FoundCallout] = []
-        findCallouts(in: lines, depth: 0, commentRanges: SortedRangeSet(ObsidianComments.commentRanges(in: text)), into: &found)
+        findCallouts(in: lines, depth: 0, commentRanges: SortedRangeSet(ObsidianComments.commentRanges(inNoteText: text)), into: &found)
         return found
     }
 

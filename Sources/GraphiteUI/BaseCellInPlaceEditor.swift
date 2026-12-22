@@ -56,6 +56,9 @@ struct BaseCellInPlaceEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: BasePropertyDraft
     @State private var loadedDraft: BasePropertyDraft
+    /// Whether the note's own text for the value was looked up. Nothing is typed or picked before: it would be saved in the
+    /// form the base evaluated, a link without its `!` or a date in another form.
+    @State private var isWrittenValueRead = false
     @State private var listedValues: [BaseCountedChoice] = []
     @State private var isNumberInvalid = false
     @State private var isCommitted = false
@@ -108,6 +111,7 @@ struct BaseCellInPlaceEditor: View {
                            displayedComponents: request.kind == .date ? [.date] : [.date, .hourAndMinute])
                     .datePickerStyle(.graphical)
                     .labelsHidden()
+                    .disabled(!isWrittenValueRead)
                 Button("Clear Date", systemImage: "xmark.circle", role: .destructive) { draft.hasDate = false; commit() }
                     .frame(minHeight: 44)
             case .number:
@@ -120,16 +124,22 @@ struct BaseCellInPlaceEditor: View {
         }
     }
 
-    private func field(_ prompt: String, keyboard: UIKeyboardType) -> some View {
-        TextField(prompt, text: $draft.text, axis: request.kind == .list ? .vertical : .horizontal)
-            .textFieldStyle(.roundedBorder)
-            .keyboardType(keyboard)
-            .literalTextEntry()
-            .lineLimit(request.kind == .list ? 1...6 : 1...1)
-            .focused($isFieldFocused)
-            .submitLabel(.done)
-            .onSubmit(commit)
-            .onAppear { isFieldFocused = true }
+    @ViewBuilder private func field(_ prompt: String, keyboard: UIKeyboardType) -> some View {
+        // One line shows a line break as a space, and gives the text back without it once something is typed.
+        let takesSeveralLines = request.kind == .list || PropertyFieldLines.holdsSeveral(loadedDraft.text)
+        if isWrittenValueRead {
+            TextField(prompt, text: $draft.text, axis: takesSeveralLines ? .vertical : .horizontal)
+                .textFieldStyle(.roundedBorder)
+                .keyboardType(keyboard)
+                .literalTextEntry()
+                .lineLimit(takesSeveralLines ? 1...6 : 1...1)
+                .focused($isFieldFocused)
+                .submitLabel(.done)
+                .onSubmit(commit)
+                .onAppear { isFieldFocused = true }
+        } else {
+            TextField(prompt, text: .constant(draft.text)).textFieldStyle(.roundedBorder).disabled(true)
+        }
     }
 
     /// The vault's values for the property, most used first: one tap chooses one, as a choice list would.
@@ -162,14 +172,17 @@ struct BaseCellInPlaceEditor: View {
     }
 
     private func loadWrittenValue() async {
+        // The value as the note writes it keeps a link's or a date's exact form when it is saved unchanged around it.
+        if let writtenNode = await editing.writtenNode(request), draft == loadedDraft {
+            let writtenDraft = BasePropertyDraft(kind: request.kind, currentValue: request.currentValue, writtenNode: writtenNode)
+            draft = writtenDraft
+            loadedDraft = writtenDraft
+        }
+        isWrittenValueRead = true
+        // The vault's values take longer to count, and typing does not wait for them.
         if case .note(let name) = request.property, request.kind != .date, request.kind != .dateTime, request.kind != .number {
             listedValues = await editing.valueChoices(name)
         }
-        guard let writtenNode = await editing.writtenNode(request), draft == loadedDraft else { return }
-        // The value as the note writes it keeps a link's or a date's exact form when it is saved unchanged around it.
-        let writtenDraft = BasePropertyDraft(kind: request.kind, currentValue: request.currentValue, writtenNode: writtenNode)
-        draft = writtenDraft
-        loadedDraft = writtenDraft
     }
 
     /// Done and Return: saves what changed, once, and closes the editor. An invalid number stays in the field with its
