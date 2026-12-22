@@ -6,8 +6,8 @@
  *              a row of its own centered over the PDF.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 15/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -410,11 +410,14 @@ final class PicturesAndPaperTests: XCTestCase {
         controller.history.undo()
         XCTAssertEqual(controller.pictures.map(\.id), [second.id, first.id])
 
-        // Cropping is a mode with its own way out.
+        // A tap beside the crop frame ends cropping, and the picture stays selected.
         controller.beginCroppingPicture()
         XCTAssertTrue(controller.isCroppingPicture)
         controller.pictureWasTapped(nil)
-        XCTAssertEqual(controller.selectedPictureIdentifier, first.id, "A tap while cropping does not deselect.")
+        await controller.pictureOperations.finishCurrentOperation()
+        XCTAssertFalse(controller.isCroppingPicture)
+        XCTAssertEqual(controller.selectedPictureIdentifier, first.id, "A tap that ends a crop does not deselect.")
+        controller.beginCroppingPicture()
         controller.cancelCroppingPicture()
         XCTAssertFalse(controller.isCroppingPicture)
         controller.beginCroppingPicture()
@@ -936,12 +939,13 @@ final class PicturesAndPaperTests: XCTestCase {
         attachScreenshot(of: controller, named: "Tools in a row of their own beside a split")
     }
 
-    func testEveryInkOfTheBarIsAPencilKitInkAtAWidthItDraws() throws {
+    func testEveryInkOfTheBarIsAPencilKitInkAtAWidthItDraws() async throws {
         XCTAssertEqual(Set(PencilInk.availableInks.map(\.inkType)).count, PencilInk.availableInks.count, "No two inks of the bar are the same PencilKit ink.")
         for ink in PencilInk.availableInks {
             // The widths the bar and its slider offer are ones PencilKit accepts as they are.
             let validWidths = ink.inkType.validWidthRange
-            XCTAssertGreaterThanOrEqual(CGFloat(ink.widthRange.lowerBound), validWidths.lowerBound - 0.01, ink.title)
+            // The fountain pen's start lower (`InkChoiceResponsivenessHostedTests.testTheFountainPenDrawsThinLines`).
+            if ink != .fountainPen { XCTAssertGreaterThanOrEqual(CGFloat(ink.widthRange.lowerBound), validWidths.lowerBound - 0.01, ink.title) }
             XCTAssertLessThanOrEqual(CGFloat(ink.widthRange.upperBound), validWidths.upperBound + 0.01, ink.title)
             var preset = InkPreset(ink: ink)
             preset.colorHex = "#e93147"
@@ -954,7 +958,7 @@ final class PicturesAndPaperTests: XCTestCase {
             XCTAssertEqual(alpha, 0.5, accuracy: 0.01, ink.title)
 
             // The sample in the ink's options is drawn, not empty.
-            let sample = PencilInkSample.image(of: ink, colorHex: "#e93147", colorScheme: .light, displayScale: 2)
+            let sample = await PencilInkSample(ink: ink, colorHex: "#e93147", isDark: false, displayScale: 2).image()
             XCTAssertEqual(sample.size, PencilInkSample.size, ink.title)
             let samplePixels = try pixels(of: try XCTUnwrap(sample.cgImage))
             XCTAssertTrue(samplePixels.contains { pixel in pixel.alpha > 40 && pixel.red > pixel.blue + 30 }, "\(ink.title) draws in the preset's color.")

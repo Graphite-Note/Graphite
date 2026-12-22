@@ -6,8 +6,8 @@
  *              with a turn reaching a quarter felt as it snaps, in the Apple Pencil Pro on an iPad.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -89,7 +89,9 @@ final class SelectionFrameView: UIView, UIGestureRecognizerDelegate {
     }
     /// While a picture is cropped: the picture's frame, before it is turned, which the crop
     /// frame stays inside. A corner then resizes the frame freely rather than in proportion,
-    /// the frame does not move or turn, and everything outside it is dimmed. The crop frame
+    /// each side has a handle of its own, the frame does not move or turn, and everything
+    /// outside it is dimmed. The picture stays as it is under the frame, so no preview of it
+    /// follows a drag. The crop frame
     /// turns with the picture, about the picture's middle.
     var cropLimits: CGRect? {
         didSet {
@@ -148,6 +150,9 @@ final class SelectionFrameView: UIView, UIGestureRecognizerDelegate {
 
     private enum Corner: CaseIterable { case topLeft, topRight, bottomLeft, bottomRight }
     private static let handleDiameter: CGFloat = 14
+    /// A side's handle is a short bar along the side.
+    private static let sideKnobLength: CGFloat = 26
+    private static let sideKnobThickness: CGFloat = 8
     private static let borderWidth: CGFloat = 1.5
     private static let increasedContrastBorderWidth: CGFloat = 2.5
     /// How far the white halo reaches beyond each side of the line.
@@ -158,8 +163,13 @@ final class SelectionFrameView: UIView, UIGestureRecognizerDelegate {
     private var frameWhenDragBegan: CGRect = .zero
     private(set) lazy var moveRecognizer = UIPanGestureRecognizer(target: self, action: #selector(handleMove(_:)))
     private(set) var resizeRecognizers: [UIPanGestureRecognizer] = []
-    /// The move, resize and turn recognizers, for an owner whose scroll view must wait for them.
-    var dragRecognizers: [UIPanGestureRecognizer] { [moveRecognizer] + resizeRecognizers + [rotationRecognizer] }
+    /// The handles in the middle of each side, shown while a picture is cropped.
+    private var cropSideHandles: [CropFrameSides: UIView] = [:]
+    private(set) var cropSideRecognizers: [CropFrameSides: UIPanGestureRecognizer] = [:]
+    /// The move, resize, crop and turn recognizers, for an owner whose scroll view must wait for them.
+    var dragRecognizers: [UIPanGestureRecognizer] { [moveRecognizer] + resizeRecognizers + Array(cropSideRecognizers.values) + [rotationRecognizer] }
+    /// Every handle of the frame, hidden ones too.
+    private var allHandles: [UIView] { [rotationHandle] + Array(handles.values) + Array(cropSideHandles.values) }
 
     // MARK: Turning
 
@@ -212,7 +222,7 @@ final class SelectionFrameView: UIView, UIGestureRecognizerDelegate {
         addGestureRecognizer(moveRecognizer)
         for corner in Corner.allCases {
             let handle = UIView(frame: CGRect(x: 0, y: 0, width: Self.handleTouchSide, height: Self.handleTouchSide))
-            let knob = Self.makeKnob(diameter: Self.handleDiameter)
+            let knob = Self.makeKnob(size: CGSize(width: Self.handleDiameter, height: Self.handleDiameter))
             knobs.append(knob)
             handle.addSubview(knob)
             let recognizer = UIPanGestureRecognizer(target: self, action: #selector(handleResize(_:)))
@@ -222,6 +232,7 @@ final class SelectionFrameView: UIView, UIGestureRecognizerDelegate {
             addSubview(handle)
             handles[corner] = handle
         }
+        addCropSideHandles()
         addRotationHandle()
         isAccessibilityElement = true
         accessibilityLabel = "Selected image"
@@ -233,18 +244,19 @@ final class SelectionFrameView: UIView, UIGestureRecognizerDelegate {
         }
     }
 
-    /// A round knob centered in a handle's touch area, its colors set by `applyColors`. A
+    /// A round knob, or a side's bar, centered in a handle's touch area, its colors set by `applyColors`. A
     /// soft shadow sets it apart from a white page.
-    private static func makeKnob(diameter: CGFloat) -> UIView {
-        let knob = UIView(frame: CGRect(x: 0, y: 0, width: diameter, height: diameter))
+    private static func makeKnob(size: CGSize) -> UIView {
+        let knob = UIView(frame: CGRect(origin: .zero, size: size))
+        let cornerRadius = min(size.width, size.height) / 2
         knob.center = CGPoint(x: handleTouchSide / 2, y: handleTouchSide / 2)
-        knob.layer.cornerRadius = diameter / 2
+        knob.layer.cornerRadius = cornerRadius
         knob.layer.borderWidth = 1.5
         knob.layer.shadowColor = UIColor.black.cgColor
         knob.layer.shadowOpacity = 0.3
         knob.layer.shadowRadius = 1.5
         knob.layer.shadowOffset = CGSize(width: 0, height: 0.5)
-        knob.layer.shadowPath = UIBezierPath(ovalIn: knob.bounds).cgPath
+        knob.layer.shadowPath = UIBezierPath(roundedRect: knob.bounds, cornerRadius: cornerRadius).cgPath
         knob.isUserInteractionEnabled = false
         return knob
     }
@@ -270,11 +282,43 @@ final class SelectionFrameView: UIView, UIGestureRecognizerDelegate {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("SelectionFrameView is created in code.") }
 
+    private func addCropSideHandles() {
+        for side in CropFrameSides.singleSides {
+            let handle = UIView(frame: CGRect(x: 0, y: 0, width: Self.handleTouchSide, height: Self.handleTouchSide))
+            let knob = Self.makeKnob(size: side.isUpright ? CGSize(width: Self.sideKnobThickness, height: Self.sideKnobLength)
+                : CGSize(width: Self.sideKnobLength, height: Self.sideKnobThickness))
+            knobs.append(knob)
+            handle.addSubview(knob)
+            handle.isHidden = true
+            let recognizer = UIPanGestureRecognizer(target: self, action: #selector(handleCropSide(_:)))
+            recognizer.maximumNumberOfTouches = 1
+            handle.addGestureRecognizer(recognizer)
+            cropSideRecognizers[side] = recognizer
+            addSubview(handle)
+            cropSideHandles[side] = handle
+        }
+    }
+
+    /// Puts a handle in the middle of each side of a crop frame. A side too short for one
+    /// between its corners' handles has none: the corners move it.
+    private func layOutCropSideHandles(handleScale: CGFloat, reachableRegion: CGRect?) {
+        let shortestSide = Self.handleTouchSide * 2 * handleScale
+        for (side, handle) in cropSideHandles {
+            handle.isHidden = cropLimits == nil || (side.isUpright ? bounds.height : bounds.width) < shortestSide
+            guard !handle.isHidden else { continue }
+            let middle = side.middle(of: bounds)
+            handle.transform = CGAffineTransform(scaleX: handleScale, y: handleScale)
+            handle.center = reachableRegion.map { region in
+                handleCenter(at: middle, within: region, handleHalfSide: Self.handleTouchSide / 2 * handleScale)
+            } ?? middle
+        }
+    }
+
     /// The turning handle's knob, stem and arrow take their colors in `applyColors`.
     private func addRotationHandle() {
         rotationStem.isUserInteractionEnabled = false
         addSubview(rotationStem)
-        let knob = Self.makeKnob(diameter: Self.rotationKnobDiameter)
+        let knob = Self.makeKnob(size: CGSize(width: Self.rotationKnobDiameter, height: Self.rotationKnobDiameter))
         knobs.append(knob)
         rotationSymbol.center = CGPoint(x: Self.rotationKnobDiameter / 2, y: Self.rotationKnobDiameter / 2)
         knob.addSubview(rotationSymbol)
@@ -290,7 +334,8 @@ final class SelectionFrameView: UIView, UIGestureRecognizerDelegate {
         rotationHandle.isHidden = !showsRotationHandle
         rotationStem.isHidden = !showsRotationHandle
         rotationRecognizer.isEnabled = showsRotationHandle
-        accessibilityHint = showsRotationHandle ? "Drag to move. Drag a corner to resize. Drag the arrow handle to rotate." : "Drag to move. Drag a corner to resize."
+        accessibilityHint = cropLimits != nil ? "Drag a side or a corner to choose the part to keep."
+            : showsRotationHandle ? "Drag to move. Drag a corner to resize. Drag the arrow handle to rotate." : "Drag to move. Drag a corner to resize."
         updateAccessibilityActions()
         updateAccessibilityValue()
         setNeedsLayout()
@@ -396,6 +441,7 @@ final class SelectionFrameView: UIView, UIGestureRecognizerDelegate {
             let knobShift = handleScale > 0 && reachableCenter == centerOnCorner ? outwardShift / handleScale : 0
             handle.subviews.first?.center = CGPoint(x: Self.handleTouchSide / 2 - outwardX * knobShift, y: Self.handleTouchSide / 2 - outwardY * knobShift)
         }
+        layOutCropSideHandles(handleScale: handleScale, reachableRegion: reachableRegion)
         // On a frame too narrow for the rotate handle to stand between the corners'
         // handles, it stands beyond them, so neither covers the other.
         let standsBeyondCornerHandles = bounds.width < Self.handleTouchSide * 2 * handleScale
@@ -496,15 +542,14 @@ final class SelectionFrameView: UIView, UIGestureRecognizerDelegate {
     /// no touches.
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         if staysInSuperviewSafeArea, let reachableRegion, let superview, !reachableRegion.contains(convert(point, to: superview)) { return false }
-        return bounds.contains(point) || handles.values.contains { handle in !handle.isHidden && handle.frame.contains(point) }
-            || (!rotationHandle.isHidden && rotationHandle.frame.contains(point))
+        return bounds.contains(point) || allHandles.contains { handle in !handle.isHidden && handle.frame.contains(point) }
     }
 
     /// A touch on a corner handle resizes, and one on the turning handle turns; neither
     /// must also move the picture.
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard gestureRecognizer === moveRecognizer else { return true }
-        return !handles.values.contains { handle in touch.view === handle } && touch.view !== rotationHandle
+        return !allHandles.contains { handle in touch.view === handle }
     }
 
     private(set) lazy var bodyTapRecognizer = UITapGestureRecognizer(target: self, action: #selector(handleBodyTap(_:)))
@@ -538,8 +583,8 @@ final class SelectionFrameView: UIView, UIGestureRecognizerDelegate {
         let translation = PictureRotation.vector(recognizer.translation(in: superview), turnedBy: -Double(rotation))
         let pullsRight = corner == .topRight || corner == .bottomRight, pullsDown = corner == .bottomLeft || corner == .bottomRight
         if let cropLimits {
-            unrotatedFrame = Self.cropped(frameWhenDragBegan, byDragging: translation, pullsRight: pullsRight, pullsDown: pullsDown,
-                                          minimumSideLength: minimumSideLength, within: cropLimits)
+            let sides: CropFrameSides = [pullsRight ? .right : .left, pullsDown ? .bottom : .top]
+            unrotatedFrame = sides.cropping(frameWhenDragBegan, byDragging: translation, minimumSideLength: minimumSideLength, within: cropLimits)
         } else {
             let resizedFrame = Self.resized(frameWhenDragBegan, byDragging: translation, pullsRight: pullsRight, pullsDown: pullsDown,
                                             minimumSideLength: minimumSideLength)
@@ -548,6 +593,15 @@ final class SelectionFrameView: UIView, UIGestureRecognizerDelegate {
             unrotatedFrame = PictureRotation.rectangle(resizedFrame, withMiddleTurnedBy: Double(rotation),
                                                        about: CGPoint(x: frameWhenDragBegan.midX, y: frameWhenDragBegan.midY))
         }
+        report(recognizer.state)
+    }
+
+    @objc private func handleCropSide(_ recognizer: UIPanGestureRecognizer) {
+        guard let superview, let cropLimits, let side = cropSideRecognizers.first(where: { _, candidate in candidate === recognizer })?.key else { return }
+        if recognizer.state == .began { frameWhenDragBegan = unrotatedFrame }
+        // Measured along the frame's sides, which turn with the picture.
+        let translation = PictureRotation.vector(recognizer.translation(in: superview), turnedBy: -Double(rotation))
+        unrotatedFrame = side.cropping(frameWhenDragBegan, byDragging: translation, minimumSideLength: minimumSideLength, within: cropLimits)
         report(recognizer.state)
     }
 
@@ -595,7 +649,7 @@ final class SelectionFrameView: UIView, UIGestureRecognizerDelegate {
         // The handles stand where the last layout put them: a frame just changed (Rotate Right
         // turned it from wide to tall) lays them out again first, or the box is the old one's.
         layoutIfNeeded()
-        return ([rotationHandle] + Array(handles.values)).filter { handle in !handle.isHidden }
+        return allHandles.filter { handle in !handle.isHidden }
             .reduce(frame) { box, handle in box.union(convert(handle.frame, to: superview)) }
     }
 
@@ -619,7 +673,9 @@ final class SelectionFrameView: UIView, UIGestureRecognizerDelegate {
         switch state {
         case .began:
             frameChangeDidBegin?()
-            previewView.isHidden = dragPreview == nil
+            // A crop moves the frame over the picture. The preview fills the frame, so it
+            // showed the whole picture shrinking over the one being cropped.
+            previewView.isHidden = dragPreview == nil || cropLimits != nil
         case .changed:
             frameDidChange?(unrotatedFrame)
         case .ended:
@@ -642,25 +698,6 @@ final class SelectionFrameView: UIView, UIGestureRecognizerDelegate {
             center.y = min(max(center.y, limits.minY), limits.maxY)
         }
         return CGRect(x: center.x - frame.width / 2, y: center.y - frame.height / 2, width: frame.width, height: frame.height)
-    }
-
-    /// The frame with the dragged corner moved, the opposite corner kept, and the frame kept
-    /// inside the limits and no smaller than the minimum side.
-    static func cropped(_ frame: CGRect, byDragging translation: CGPoint, pullsRight: Bool, pullsDown: Bool,
-                        minimumSideLength: CGFloat, within limits: CGRect) -> CGRect {
-        let side = min(minimumSideLength, limits.width, limits.height)
-        var minimumX = frame.minX, maximumX = frame.maxX, minimumY = frame.minY, maximumY = frame.maxY
-        if pullsRight {
-            maximumX = min(max(frame.maxX + translation.x, minimumX + side), limits.maxX)
-        } else {
-            minimumX = max(min(frame.minX + translation.x, maximumX - side), limits.minX)
-        }
-        if pullsDown {
-            maximumY = min(max(frame.maxY + translation.y, minimumY + side), limits.maxY)
-        } else {
-            minimumY = max(min(frame.minY + translation.y, maximumY - side), limits.minY)
-        }
-        return CGRect(x: minimumX, y: minimumY, width: maximumX - minimumX, height: maximumY - minimumY)
     }
 
     /// The frame scaled in proportion about the corner opposite the dragged one. A frame that is already smaller than the

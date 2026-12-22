@@ -1,0 +1,74 @@
+/**
+ * File: PDFPageAtEnd.swift
+ * ------------------------
+ * Layer: UI
+ * Description: Adding a page after the last one by pulling the pages up past their end: how far the pull goes, and the
+ *              page it adds.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 22/12/2026
+ */
+
+import CoreGraphics
+import PDFKit
+import GraphiteCore
+import GraphiteApple
+
+/// How far the pages are pulled up past their end, in points of the screen.
+struct PDFPullPastEnd: Equatable {
+    /// Letting go from here on adds a page. The pages give way to about half of what the finger moves past their end, so
+    /// this is a pull of some 200 points, more than the end of a scroll goes by itself.
+    static let addingDistance: CGFloat = 90
+    /// The hint shows from here on, so the small give at the end of every scroll shows nothing.
+    static let showingDistance: CGFloat = 16
+
+    let distance: CGFloat
+
+    /// The place of the pages in their scroll view, whose insets are those of the bars and the palette over it.
+    init(contentOffset: CGFloat, contentHeight: CGFloat, viewHeight: CGFloat, topInset: CGFloat, bottomInset: CGFloat) {
+        // Pages shorter than the view rest at its top.
+        let restingOffset = max(-topInset, contentHeight - viewHeight + bottomInset)
+        distance = max(0, contentOffset - restingOffset)
+    }
+
+    var isShown: Bool { distance >= Self.showingDistance }
+    var addsPage: Bool { distance >= Self.addingDistance }
+    /// From 0, where the hint begins to show, to 1, where letting go adds a page.
+    var progress: CGFloat {
+        min(max((distance - Self.showingDistance) / (Self.addingDistance - Self.showingDistance), 0), 1)
+    }
+}
+
+extension PDFSession {
+    /// Adds a page after the last one as one undo step and shows it: on the last page's own paper when that page is
+    /// paper only, else on `otherPaper`, in the last page's size.
+    func addPageAtEnd(otherPaper: PaperSpecification) async throws {
+        guard let lastPage = document.page(at: pageCount - 1) else { return }
+        let pageData: Data
+        if let paperData = try PDFPlainPaper.pageData(withPaperOf: lastPage) {
+            pageData = paperData
+        } else {
+            let pageSize = PDFPaperChange.shownSize(of: lastPage)
+            pageData = try await Task.detached { try PDFTemplateGenerator.pageData(paper: otherPaper, matching: pageSize) }.value
+        }
+        let insertionIndex = pageCount
+        try insertPages(pageData, at: insertionIndex, actionName: "Add Page")
+        go(to: insertionIndex)
+    }
+}
+
+extension PDFPageCommands {
+    /// Adds a page at the end, asking first when that would remove document settings from the file.
+    func addPageAtEnd() {
+        guard !isAddingPageAtEnd else { return }
+        changingPageStructure { [weak self, session] in
+            self?.isAddingPageAtEnd = true
+            Task {
+                defer { self?.isAddingPageAtEnd = false }
+                do { try await session.addPageAtEnd(otherPaper: NotebookCreationDefaults(defaults: .standard).initialOptions().paper) }
+                catch { session.errorMessage.report(error) }
+            }
+        }
+    }
+}

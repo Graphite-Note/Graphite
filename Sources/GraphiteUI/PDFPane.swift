@@ -6,8 +6,8 @@
  *              the toolbar with its More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.44
- * Date: 21/12/2026
+ * Version: 0.45
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -243,6 +243,7 @@ private struct PDFPaneContent: View {
                                 initialPageIndex: { viewer.pageIndex > 0 ? viewer.pageIndex : nil }, beginInteraction: focus,
                                 linkActions: linkActions,
                                 beginWritingWithPencil: session.isProtected ? nil : { focus(); session.isWriting = true },
+                                addPageAtEnd: annotationInput.isEnabled ? { commands.addPageAtEnd() } : nil,
                                 readingHighlights: readAloud?.highlights(in: session) ?? [],
                                 followsReading: readAloud?.shouldFollow(session) ?? false,
                                 suspendReadingFollow: { readAloud?.suspendFollowing(in: session.location.path, resumesByItself: false) },
@@ -325,7 +326,9 @@ private struct PDFPaneContent: View {
         .preference(key: PhoneBottomEdgeNeededPreferenceKey.self, value: isCompactWidth && annotationInput.showsToolPicker)
         .modifier(PDFPictureAdding(session: session, source: $pictureSource))
         // Reading is not arranging, and neither is taking up a tool.
-        .onChange(of: session.isWriting) { _, isWriting in if !isWriting { session.selectedPicture = nil; session.textBoxActivity = .idle } }
+        .onChange(of: session.isWriting) { _, isWriting in
+            if isWriting { session.showWritingZoomAsWritingStarts() } else { session.selectedPicture = nil; session.textBoxActivity = .idle }
+        }
         // Set only when it changes: a width's slider changes the selection at every step.
         .onChange(of: toolbox.selection) { _, _ in
             if session.selectedPicture != nil || session.textBoxActivity != .idle { session.selectedPicture = nil; session.textBoxActivity = .idle } }
@@ -583,6 +586,7 @@ private struct PDFPaneContent: View {
                     PDFAddImageMenuContent(session: session, source: $pictureSource)
                 }
             }
+            PDFZoomMenu(session: session)
             Divider()
             #endif
             PDFPageInkArrangeMenuItems(session: session)
@@ -714,6 +718,8 @@ final class PDFPageCommands {
     private var structureChangeAwaitingConfirmation: (() -> Void)?
     var isImporting = false
     var importInsertionIndex = 0
+    /// Whether a page pulled up past the end is being made, so a second pull meanwhile adds no other.
+    @ObservationIgnored var isAddingPageAtEnd = false
     var exportDocument: PDFExportDocument?
     var isExporting = false
     var exportFilename = "Pages"

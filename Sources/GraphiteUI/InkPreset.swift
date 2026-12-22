@@ -5,8 +5,8 @@
  * Description: One drawing tool of the Pencil bar: an ink with its color, width, opacity and three widths.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -74,9 +74,11 @@ import PencilKit
 extension InkPreset {
     var inkingTool: PKInkingTool {
         let inkType = ink.inkType
-        let widthRange = inkType.validWidthRange
+        let validWidths = inkType.validWidthRange
+        // The fountain pen draws thinner than its ink type names (`PencilInk.widthRange`).
+        let leastWidth = min(validWidths.lowerBound, CGFloat(ink.widthRange.lowerBound))
         let color = (UIColor(graphiteHex: colorHex) ?? .black).withAlphaComponent(CGFloat(opacity))
-        return PKInkingTool(inkType, color: color, width: min(max(CGFloat(width), widthRange.lowerBound), widthRange.upperBound))
+        return PKInkingTool(inkType, color: color, width: min(max(CGFloat(width), leastWidth), validWidths.upperBound))
     }
 }
 #endif

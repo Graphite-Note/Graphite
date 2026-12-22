@@ -8,8 +8,8 @@
  *              image's VoiceOver actions.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -133,6 +133,14 @@ final class PDFPictureToolbar {
               let picture = session.pictures(on: page).first(where: { picture in picture.name == selection.pictureName }) else { return }
         session.pictureCrop = picture.bounds
         presentAfterChange()
+    }
+
+    /// Crops the selected picture to the part chosen, as its Crop button does, when a tap
+    /// leaves the crop frame; says whether a crop was under way.
+    func keepCropUnderWay() -> Bool {
+        guard let selection = session.selectedPicture, session.pictureCrop != nil else { return false }
+        cropToChosenPart(of: selection)
+        return true
     }
 
     private func cropToChosenPart(of selection: PDFPictureSelection) {

@@ -5,8 +5,8 @@
  * Description: The picture of a PDF page that is selected for moving, resizing or removing.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 07/12/2026
+ * Version: 0.13
+ * Date: 22/12/2026
  */
 import Foundation
 import PDFKit
@@ -218,6 +218,16 @@ extension PDFSession {
         cropped.bounds = PictureRotation.rectangle(croppedBounds, withMiddleTurnedBy: -picture.rotationRadians,
                                                    about: CGPoint(x: pictureBounds.midX, y: pictureBounds.midY))
         try replacePicture(picture, with: cropped, on: selection.page, actionName: "Crop Image")
+    }
+
+    /// Crops a picture its crop was left on, which may be gone: deleted, or undone.
+    func keepCrop(_ crop: CGRect, of selection: PDFPictureSelection) {
+        guard let page = selection.page.page, page.document === document,
+              pictures(on: page).contains(where: { picture in picture.name == selection.pictureName }) else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            do { try await cropPicture(selection, to: crop) } catch { errorMessage.report(error) }
+        }
     }
 
     /// Brings the picture forward or sends it back among the page's objects (`PDFSessionStacking`).

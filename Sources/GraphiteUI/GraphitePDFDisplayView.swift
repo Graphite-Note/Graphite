@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's PDFView: its pages, zoom across resizes, and where touches go.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 21/12/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -93,6 +93,9 @@ final class GraphitePDFDisplayView: PDFView {
     /// How many times the view's width changed and the zoom was chosen again for it, for
     /// tests that check a resize settles at once and stays settled.
     private(set) var zoomChangesForWidth = 0
+
+    /// Pulling the pages up past the last one adds a page, while writing.
+    lazy var pullToAddPage = PDFPullToAddPageController(pdfView: self)
 
     /// The scroll view PDFKit scrolls and zooms the pages in.
     var pagesScrollView: UIScrollView? { documentView?.enclosingScrollView }

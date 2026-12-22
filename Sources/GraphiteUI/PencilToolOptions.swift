@@ -5,8 +5,8 @@
  * Description: The Pencil bar's popovers for the tool in use: the width of one of its sizes, and the ink's options.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -121,6 +121,8 @@ struct PencilInkOptions: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.dismiss) private var dismiss
+    /// The inks' samples as last drawn: in a new color the old ones stay until the new ones are there.
+    @State private var sampleImages: [PencilInk: UIImage] = [:]
 
     private static let inkColumns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
 
@@ -171,6 +173,19 @@ struct PencilInkOptions: View {
         .padding(16)
         .frame(width: 360)
         .tint(.primary)
+        .task(id: sample(of: .pen, colorHex: preset.colorHex)) { await drawSamples(colorHex: preset.colorHex) }
+    }
+
+    private func sample(of ink: PencilInk, colorHex: String) -> PencilInkSample {
+        PencilInkSample(ink: ink, colorHex: colorHex, isDark: colorScheme == .dark, displayScale: displayScale)
+    }
+
+    /// Draws the samples not drawn before, one after another, until another color is chosen.
+    private func drawSamples(colorHex: String) async {
+        for ink in PencilInk.availableInks {
+            guard !Task.isCancelled else { return }
+            sampleImages[ink] = await sample(of: ink, colorHex: colorHex).image()
+        }
     }
 
     private func inkButton(_ ink: PencilInk, preset: InkPreset) -> some View {
@@ -179,7 +194,8 @@ struct PencilInkOptions: View {
             toolbox.chooseInk(ink)
         } label: {
             VStack(spacing: 2) {
-                Image(uiImage: PencilInkSample.image(of: ink, colorHex: preset.colorHex, colorScheme: colorScheme, displayScale: displayScale))
+                Image(uiImage: sample(of: ink, colorHex: preset.colorHex).drawnImage ?? sampleImages[ink] ?? UIImage())
+                    .frame(width: PencilInkSample.size.width, height: PencilInkSample.size.height)
                     .accessibilityHidden(true)
                 Text(ink.title).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
             }

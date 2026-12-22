@@ -6,8 +6,8 @@
  *              arrow goes to the first or last one, as in Preview.
  *
  * Authors: Bahey Shalash
- * Version: 0.01
- * Date: 21/12/2026
+ * Version: 0.02
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -16,7 +16,7 @@ import UIKit
 
 /// What a key does to the PDF that has the keyboard.
 enum PDFKeyAction: String, CaseIterable {
-    case zoomIn, zoomOut, fitWidth, nextPage, previousPage, firstPage, lastPage
+    case zoomIn, zoomOut, fitWidth, writingZoom, nextPage, previousPage, firstPage, lastPage
 
     /// How much larger or smaller one press makes the pages.
     static let zoomStep: CGFloat = 1.25
@@ -32,6 +32,7 @@ enum PDFKeyAction: String, CaseIterable {
         case .zoomIn: [Key(input: "+", modifiers: .command), Key(input: "=", modifiers: .command)]
         case .zoomOut: [Key(input: "-", modifiers: .command)]
         case .fitWidth: [Key(input: "0", modifiers: .command)]
+        case .writingZoom: [Key(input: "0", modifiers: [.command, .alternate])]
         case .nextPage: [Key(input: UIKeyCommand.inputRightArrow, modifiers: []), Key(input: UIKeyCommand.inputDownArrow, modifiers: .alternate)]
         case .previousPage: [Key(input: UIKeyCommand.inputLeftArrow, modifiers: []), Key(input: UIKeyCommand.inputUpArrow, modifiers: .alternate)]
         case .firstPage: [Key(input: UIKeyCommand.inputUpArrow, modifiers: .command)]
@@ -44,6 +45,7 @@ enum PDFKeyAction: String, CaseIterable {
         case .zoomIn: "Zoom In"
         case .zoomOut: "Zoom Out"
         case .fitWidth: "Fit Width"
+        case .writingZoom: "Writing Zoom"
         case .nextPage: "Next Page"
         case .previousPage: "Previous Page"
         case .firstPage: "First Page"
@@ -51,10 +53,13 @@ enum PDFKeyAction: String, CaseIterable {
         }
     }
 
+    /// The zoom for writing is offered once one is saved (`PDFWritingZoom`).
+    var isOffered: Bool { self != .writingZoom || PDFWritingZoom().scale != nil }
+
     /// Zooming works while a text box of the page is typed in; the arrows move its cursor then.
     var worksWhileTyping: Bool {
         switch self {
-        case .zoomIn, .zoomOut, .fitWidth: true
+        case .zoomIn, .zoomOut, .fitWidth, .writingZoom: true
         case .nextPage, .previousPage, .firstPage, .lastPage: false
         }
     }
@@ -65,7 +70,7 @@ extension GraphitePDFDisplayView {
         // PDFKit's own page view is a `UITextInput` for its text selection, so the fields are asked for by their classes.
         let responder = window.flatMap(FileUndoKeyResponder.firstResponder(in:))
         let isTyping = responder is UITextField || responder is UITextView
-        let pdfKeyCommands = PDFKeyAction.allCases.filter { action in !isTyping || action.worksWhileTyping }.flatMap { action in
+        let pdfKeyCommands = PDFKeyAction.allCases.filter { action in (!isTyping || action.worksWhileTyping) && action.isOffered }.flatMap { action in
             action.keys.enumerated().map { keyIndex, key in
                 let keyCommand = UIKeyCommand(title: action.title, action: #selector(runPDFKeyCommand(_:)), input: key.input,
                                               modifierFlags: key.modifiers, propertyList: action.rawValue)
@@ -88,6 +93,7 @@ extension GraphitePDFDisplayView {
         case .zoomIn: zoom(to: scaleFactor * PDFKeyAction.zoomStep)
         case .zoomOut: zoom(to: scaleFactor / PDFKeyAction.zoomStep)
         case .fitWidth: autoScales = true
+        case .writingZoom: showWritingZoom()
         case .nextPage: if canGoToNextPage { goToNextPage(nil) }
         case .previousPage: if canGoToPreviousPage { goToPreviousPage(nil) }
         case .firstPage: goToFirstPage(nil)

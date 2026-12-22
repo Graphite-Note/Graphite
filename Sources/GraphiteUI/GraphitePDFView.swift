@@ -6,8 +6,8 @@
  *              the coordinator they make have files of their own.
  *
  * Authors: Bahey Shalash
- * Version: 0.65
- * Date: 19/12/2026
+ * Version: 0.66
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -38,6 +38,9 @@ struct GraphitePDFView: UIViewRepresentable {
     /// switches to writing, as Apple asks that a Pencil can mark without a mode being chosen
     /// first. Nil where reading stays reading (a protected PDF, an embed).
     var beginWritingWithPencil: (() -> Void)?
+    /// Adds a page after the last one, when the pages are pulled up past their end; nil where a pull does nothing, as
+    /// while reading.
+    var addPageAtEnd: (() -> Void)?
     var readingHighlights: [PDFReadAloudHighlight] = []
     var followsReading = false
     var suspendReadingFollow: (() -> Void)?
@@ -135,6 +138,7 @@ struct GraphitePDFView: UIViewRepresentable {
         context.coordinator.noteDestination = noteDestination ?? linkActions?.noteDestination
         context.coordinator.beginWritingWithPencil = beginWritingWithPencil
         context.coordinator.readAloudPen = readAloudPen
+        view.pullToAddPage.addPage = addPageAtEnd
         context.coordinator.reportPaletteFrame = reportPaletteFrame
         context.coordinator.update(input: input)
         context.coordinator.highlightReading(readingHighlights, followsReading: followsReading, suspendFollowing: suspendReadingFollow,
@@ -176,6 +180,8 @@ struct GraphitePDFView: NSViewRepresentable {
     var linkActions: PDFLinkActions?
     /// The Mac has no Apple Pencil; accepted so both platforms share one call.
     var beginWritingWithPencil: (() -> Void)?
+    /// Pulling past the end adds a page on the iPad and the iPhone; accepted so both platforms share one call.
+    var addPageAtEnd: (() -> Void)?
     var readingHighlights: [PDFReadAloudHighlight] = []
     var followsReading = false
     var suspendReadingFollow: (() -> Void)?

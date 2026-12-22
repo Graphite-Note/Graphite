@@ -272,7 +272,7 @@ struct DrawingEditor: View {
     }
 
     private var pictureArrangementHint: String {
-        if canvasController.isCroppingPicture { return "Drag a corner to choose the part to keep." }
+        if canvasController.isCroppingPicture { return "Drag a side or a corner to choose the part to keep." }
         return canvasController.selectedPictureIdentifier == nil ? "Tap an image to select it."
             : "Drag the image to move it, a corner to resize it, or the arrow handle to rotate it."
     }
@@ -357,12 +357,15 @@ struct DrawingEditor: View {
     }
 
     private func saveAndClose(as chosenFormat: DrawingFormat) async {
-        // Closing an unchanged drawing must not rewrite its file.
-        guard request.requiresContent || canvasController.hasChanges else { close(); return }
-        canvasController.finishArrangingPictures()
-        guard let content = currentContent else { return }
         isSaving = true
         defer { isSaving = false }
+        // A crop still under way is kept, and is in the file.
+        canvasController.finishArrangingPictures()
+        await canvasController.pictureOperations.finishCurrentOperation()
+        guard canvasController.pictureErrorMessage == nil, errorMessage == nil else { return }
+        // Closing an unchanged drawing must not rewrite its file.
+        guard request.requiresContent || canvasController.hasChanges else { close(); return }
+        guard let content = currentContent else { return }
         do {
             try await save(content, chosenFormat)
             close()
@@ -479,7 +482,7 @@ final class DrawingCanvasController {
     var hasInk = false
     var canvasWidth: Double = 0
     var loadingError: String?
-    /// Why a pasted image could not be placed, for the editor's alert.
+    /// Why a pasted image could not be placed, or a crop not kept, for the editor's alert.
     var pictureErrorMessage: String?
     private(set) var pictures: [PlacedPicture]
     /// The paper under the ink. Changing it is a change to the drawing, not a step to undo.
@@ -599,8 +602,12 @@ final class DrawingCanvasController {
         showPicturesAndPaper()
     }
 
+    /// Ends arranging. A crop left without its Crop button is kept.
     func finishArrangingPictures() {
         guard isArrangingPictures else { return }
+        if isCroppingPicture, let selectedPictureIdentifier, let cropFrame = canvasView?.cropFrame {
+            startKeepingCrop { controller in try await controller.cropPicture(selectedPictureIdentifier, to: cropFrame) }
+        }
         isArrangingPictures = false
         isCroppingPicture = false
         selectedPictureIdentifier = nil
@@ -656,11 +663,21 @@ final class DrawingCanvasController {
         try await cropSelectedPicture(to: cropFrame)
     }
 
+    /// Crops as the crop is left, one picture change at a time: a crop its button already started goes on alone.
+    private func startKeepingCrop(_ crop: @escaping @MainActor (DrawingCanvasController) async throws -> Void) {
+        pictureOperations.start({ [weak self] in if let self { try await crop(self) } },
+                                onFailure: { [weak self] error in self?.pictureErrorMessage.report(error) })
+    }
+
     /// Keeps the part of the selected picture inside a frame of the drawing's coordinates,
     /// given as the picture's own frame is: before the picture is turned.
     func cropSelectedPicture(to cropFrame: CGRect) async throws {
-        guard let pictureIndex = selectedPictureIndex else { return }
-        let placed = pictures[pictureIndex]
+        guard let selectedPictureIdentifier else { return }
+        try await cropPicture(selectedPictureIdentifier, to: cropFrame)
+    }
+
+    private func cropPicture(_ identifier: UUID, to cropFrame: CGRect) async throws {
+        guard let placed = pictures.first(where: { placed in placed.id == identifier }) else { return }
         let frame = placed.picture.frame
         let keptFrame = cropFrame.intersection(frame)
         guard !keptFrame.isNull, keptFrame != frame, frame.width > 0, frame.height > 0 else { return }
@@ -699,8 +716,11 @@ final class DrawingCanvasController {
     /// The canvas reports a picture tapped while arranging (nil for a tap beside them all),
     /// or tapped with a finger that does not draw.
     func pictureWasTapped(_ identifier: UUID?) {
-        // A tap while cropping belongs to the crop, which ends with its own buttons.
-        guard !isCroppingPicture else { return }
+        // A tap outside the crop frame ends the crop and keeps it; the picture stays selected.
+        if isCroppingPicture {
+            startKeepingCrop { controller in try await controller.applyCrop() }
+            return
+        }
         if let identifier {
             isArrangingPictures = true
             selectedPictureIdentifier = identifier

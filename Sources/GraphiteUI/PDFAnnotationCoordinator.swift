@@ -6,8 +6,8 @@
  *              a two-finger tap undoes and a three-finger tap redoes in the PDF's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.73
- * Date: 19/12/2026
+ * Version: 0.74
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -1376,6 +1376,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     /// any other tap clears the text selection.
     @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
         guard let pdfView else { return }
+        // A tap outside a crop frame ends the crop and does nothing else: the picture stays selected.
+        if pictureSelection?.keepCropUnderWay() == true { return }
         let viewPoint = recognizer.location(in: pdfView)
         guard presentMarkupMenu(at: viewPoint) else {
             pdfView.clearSelection()

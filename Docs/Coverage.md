@@ -4,6 +4,16 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-22.
 
+## Writing on a PDF: ink options, cropping, thin fountain pen, a zoom for writing, pull to add a page: 2026-12-22
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 39 and [PDF-annotation-todo.md](PDF-annotation-todo.md) section 9 ([#403](https://github.com/Graphite-Note/Graphite/issues/403)).
+
+- **Built:** the ink options' samples drawn off the main thread (`PencilInkSample`, HUNT-1201), a crop frame with a handle on each side over a picture that stays still (`CropFrameSides`, HUNT-1202), a crop kept however it is left (HUNT-1203), a fountain pen from 0.5 points on the fixed bar, `PDFWritingZoom` with the Zoom menu and ⌥⌘0, and `PDFPullToAddPageController` with `PDFPlainPaper`.
+- **Automated tests, passing on macOS:** `PDFPageAtEndTests` (7), within the whole package suite (7,702 tests, 43 skipped by the tests themselves) without 88 classes that may record, speak or play. In that run, on a busy Mac, 20 tests of eight classes about notes, tables, views and tabs failed, most by waiting too long; the eight classes run again by themselves pass (117 tests with `PDFPageAtEndTests`).
+- **Hosted tests, passing in an iPad simulator (iOS 27.2):** `InkChoiceResponsivenessHostedTests` (3), `PDFPullToAddPageHostedTests` (3), `PDFPictureToolbarHostedTests` (5), `PicturesAndPaperTests` (20), and the classes around them for the Pencil's tools, the lasso, the eraser, ink widths, tabs and keys (123 tests in all).
+- **Checked by eye,** in the pictures those tests take: the crop frame dragged from its bottom handle, the pull's two hints and the page added.
+- **Not established:** the Zoom menu and cropping in the drawing editor by eye, a real iPad with an Apple Pencil. Which tool bar was in use when the app froze is not known: Apple's floating palette held the main thread for less than 100 ms for each of the eight inks.
+
 ## Mac bug hunt, ninth round: 2026-12-22
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) section 38 ([#501](https://github.com/Graphite-Note/Graphite/issues/501)): 51 fixes, 27 of them of faults found before and 24 found on the way.

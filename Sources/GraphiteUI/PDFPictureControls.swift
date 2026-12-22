@@ -227,6 +227,11 @@ final class PDFPictureSelectionController {
         }
     }
 
+    /// A tap outside a crop frame ends the crop and keeps it. Says whether a crop was under way.
+    func keepCropUnderWay() -> Bool {
+        toolbar?.keepCropUnderWay() ?? false
+    }
+
     /// A tap on the picture that was already selected shows or hides its toolbar.
     func selectedPictureWasTapped() {
         toolbar?.toggle()

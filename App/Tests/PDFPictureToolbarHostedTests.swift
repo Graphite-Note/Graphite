@@ -8,8 +8,8 @@
  *              VoiceOver actions; two fingers turn and pinch the picture as one step, and a cancelled gesture leaves it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(iOS)
@@ -176,6 +176,66 @@ final class PDFPictureToolbarHostedTests: XCTestCase {
         XCTAssertTrue(session.pictures(on: try XCTUnwrap(session.document.page(at: 0))).isEmpty)
         XCTAssertEqual(session.undoManager.undoActionName, "Delete Image")
         try await waitUntil("the bar goes with the selection") { controller.update(); return !toolbar.isShown && controller.selectionView == nil }
+    }
+
+    /// The bottom handle of a crop moves only the bottom edge, with no copy of the picture shrinking over the page, and a
+    /// tap beside the frame keeps the crop as its Crop button does (issue #403).
+    func testTheBottomHandleCropsOnlyTheBottomAndATapBesideTheFrameKeepsTheCrop() async throws {
+        XCTAssertNil(SynthesizedTouches.unavailableReason)
+        guard SynthesizedTouches.unavailableReason == nil else { return }
+        let (session, controller, _) = try await showWithSelectedPicture()
+        let pdfView = try XCTUnwrap(session.pdfView), window = try XCTUnwrap(pdfView.window)
+        let toolbar = try XCTUnwrap(controller.toolbar)
+        let before = try picture(of: session)
+        try XCTUnwrap(toolbar.items().first { item in item.title == "Crop" }).action()
+        try await waitUntil("the crop frame shows") {
+            controller.update()
+            return controller.selectionView?.cropLimits != nil
+        }
+        let frame = try XCTUnwrap(controller.selectionView)
+        frame.layoutIfNeeded()
+        let bottomHandle = try XCTUnwrap(frame.cropSideRecognizers[.bottom]?.view)
+        XCTAssertFalse(bottomHandle.isHidden)
+        let start = bottomHandle.convert(CGPoint(x: bottomHandle.bounds.midX, y: bottomHandle.bounds.midY), to: window)
+        let frameBefore = frame.unrotatedFrame
+
+        let touches = SynthesizedTouches(window: window)
+        touches.begin(at: [start])
+        await touches.slide(to: [CGPoint(x: start.x + 30, y: start.y - frameBefore.height * 0.4)], steps: 12)
+        XCTAssertEqual(frame.unrotatedFrame.minY, frameBefore.minY, accuracy: 0.01, "The top edge stays.")
+        XCTAssertEqual(frame.unrotatedFrame.width, frameBefore.width, accuracy: 0.01, "The sides stay.")
+        XCTAssertLessThan(frame.unrotatedFrame.maxY, frameBefore.maxY - 10, "The bottom edge moves up.")
+        XCTAssertFalse(frame.subviews.contains { view in view is UIImageView && !view.isHidden }, "No copy of the picture shrinks with the frame.")
+        let screenshot = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) })
+        screenshot.name = "Cropping from the bottom"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        await touches.hold(seconds: 0.2)
+        touches.end()
+        let crop = try XCTUnwrap(session.pictureCrop)
+        XCTAssertEqual(crop.maxY, before.bounds.maxY, accuracy: 0.5, "Page coordinates count up: the top is kept.")
+        XCTAssertGreaterThan(crop.minY, before.bounds.minY + 5)
+
+        let beside = CGPoint(x: frame.frame.maxX + 90, y: frame.frame.midY)
+        await touches.drag(from: pdfView.convert(beside, to: window), to: pdfView.convert(beside, to: window), steps: 1, holdSeconds: 0)
+        try await waitUntil("the tap beside the frame ends the crop") { session.pictureCrop == nil }
+        try await waitUntil("the picture is cropped") { (try? self.picture(of: session))?.bounds.height == crop.height }
+        XCTAssertEqual(session.undoManager.undoActionName, "Crop Image")
+        XCTAssertNotNil(session.selectedPicture, "The picture stays selected.")
+        session.undoManager.undo()
+        XCTAssertEqual(try picture(of: session), before, "One undo takes the crop back.")
+    }
+
+    /// A crop left by going on to something else is kept too: writing, or choosing a tool, ends arranging the picture.
+    func testACropLeftByWritingIsKept() async throws {
+        let (session, _, _) = try await showWithSelectedPicture()
+        let before = try picture(of: session)
+        let page = try XCTUnwrap(session.document.page(at: 0))
+        session.pictureCrop = CGRect(x: before.bounds.minX, y: before.bounds.midY, width: before.bounds.width, height: before.bounds.height / 2)
+        session.selectedPicture = nil
+        XCTAssertNil(session.pictureCrop)
+        try await waitUntil("the crop is kept") { session.pictures(on: page).first?.bounds.height == before.bounds.height / 2 }
+        XCTAssertNil(session.selectedPicture)
     }
 
     func testTwoFingersTurnAndPinchThePictureAsOneStep() async throws {

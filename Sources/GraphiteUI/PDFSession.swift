@@ -5,8 +5,8 @@
  * Description: An open PDF: its pages, edits, saving and conflicts.
  *
  * Authors: Bahey Shalash
- * Version: 0.34
- * Date: 19/12/2026
+ * Version: 0.35
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -363,7 +363,12 @@ final class PDFSession {
     /// The picture being moved or resized, if any; see `PDFSessionPictures.swift`.
     var selectedPicture: PDFPictureSelection? {
         didSet {
-            if selectedPicture != oldValue { pictureCrop = nil }
+            if selectedPicture != oldValue {
+                // A crop left without its Crop button is kept: tapping beside the picture, writing or choosing a tool ends it.
+                let cropLeft = pictureCrop
+                pictureCrop = nil
+                if let cropLeft, let oldValue { keepCrop(cropLeft, of: oldValue) }
+            }
             if selectedPicture != nil, textBoxActivity != .idle { textBoxActivity = .idle }
         }
     }

@@ -3490,3 +3490,19 @@ Found while these were fixed (round 9), each read again by a second reader:
 - [x] **HUNT-1051** (low, bug, measured) Code written by its indentation inside a list item became text when it was moved out, and text right under an item's code block was taken for the item's. `Sources/GraphiteCore/BlockHandleMovedLines.swift`, `BlockHandleEditing.swift`.
   Done 2026-12-22. Tests: `BlockHandleEditingTests.testCodeByItsIndentationInAListItemStaysCodeWhereverItGoes`, `testTextRightUnderAListItemsCodeEndsTheList`.
 - [ ] **HUNT-1052** (medium, crash, seen once in a test) Undoing a change of a PDF's pages while the same PDF is shown on both sides of a split stopped the test process, inside PDFKit: its background queue read a dictionary of the page view (`-[PDFDocumentView recieveBackgroundImage:atBackgroundQuality:forPage:]`) while the main thread told the view of the page put back. Not seen again in 40 repeats, and in no report from the app. Whether Graphite can keep the two apart is being looked at.
+
+## 39. Writing on a PDF: choosing an ink and cropping a picture (2026-12-22)
+
+Issue: [#403](https://github.com/Graphite-Note/Graphite/issues/403)
+
+Three bugs reported in a comment on #403 of 2026-12-22, after writing on PDFs on an iPad. The wishes of the same comment are section 9 of `Docs/PDF-annotation-todo.md`.
+
+- [x] **HUNT-1201** (high, bug, speed, measured) Opening a pen's options on the fixed bar, and choosing the pencil or a color there, stopped the app for up to three seconds. `Sources/GraphiteUI/PencilToolOptions.swift`, `Sources/GraphiteUI/PencilInkSample.swift` (new, moved).
+  Cause: the ink options show a sample of each of the eight inks, which PencilKit drew on the main thread while the options were laid out. In the iPad simulator that took 2,853 ms the first time, as PencilKit loads each ink's textures then (the pen alone 1,770 ms), and 279 to 377 ms again for each new color. A tool with a color of its own, as the pencil has, brings a new color.
+  Done 2026-12-22: the samples are drawn off the main thread, one after another; until one is there its button shows the sample of the color before, or none. Drawn so, the main thread was held for 6 ms at most. Test: `InkChoiceResponsivenessHostedTests.testTheInkOptionsLeaveTheMainThreadFreeWhileTheirSamplesAreDrawn`.
+- [x] **HUNT-1202** (medium, bug, seen) While a picture was cropped, the whole picture shrank with the frame and lay over itself, and no side could be moved alone. `Sources/GraphiteUI/SelectionFrameView.swift`, `Sources/GraphiteUI/CropFrameSides.swift` (new).
+  Cause: the preview that follows a picture being moved or resized fills the frame, and it was shown for a crop too. The frame had handles at its corners only.
+  Done 2026-12-22: the picture stays still and whole under the crop frame, dimmed outside it, and each side has a handle of its own that moves that side only. Tests: `PDFPictureToolbarHostedTests.testTheBottomHandleCropsOnlyTheBottomAndATapBesideTheFrameKeepsTheCrop`, `PDFPageAtEndTests` (the sides a handle moves).
+- [x] **HUNT-1203** (high, bug, data, traced) A crop left by a tap beside the picture, by writing, or by Save in a drawing was dropped without a word. `Sources/GraphiteUI/PDFSession.swift`, `Sources/GraphiteUI/PDFSessionPictures.swift`, `Sources/GraphiteUI/PDFPictureToolbar.swift`, `Sources/GraphiteUI/PDFAnnotationCoordinator.swift`, `Sources/GraphiteUI/DrawingEditor.swift`.
+  Cause: only the Crop button applied the crop; everything else that ended it cleared it.
+  Done 2026-12-22: a crop left is applied, as one step of the history, on PDF pages and in drawings. Only Cancel Crop drops it. Tests: `PDFPictureToolbarHostedTests.testTheBottomHandleCropsOnlyTheBottomAndATapBesideTheFrameKeepsTheCrop`, `.testACropLeftByWritingIsKept`, `PicturesAndPaperTests` (a tap beside a crop frame).

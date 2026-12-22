@@ -7,8 +7,8 @@
  *              colors with its plus, the ruler and Add Image staying on the bar, then a condensed form.
  *
  * Authors: Bahey Shalash
- * Version: 0.18
- * Date: 21/12/2026
+ * Version: 0.19
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -17,40 +17,6 @@ import GraphiteCore
 #if canImport(UIKit)
 import UIKit
 import PencilKit
-
-/// A short stroke in an ink, drawn by PencilKit itself, so the inks are told apart by how
-/// they draw rather than by a symbol.
-@MainActor
-enum PencilInkSample {
-    static let size = CGSize(width: 68, height: 30)
-    private static let cache = NSCache<NSString, UIImage>()
-
-    static func image(of ink: PencilInk, colorHex: String, colorScheme: ColorScheme, displayScale: CGFloat) -> UIImage {
-        let cacheKey = "\(ink.rawValue)|\(colorHex)|\(colorScheme == .dark)|\(displayScale)" as NSString
-        if let cachedImage = cache.object(forKey: cacheKey) { return cachedImage }
-        // Broad inks are drawn narrower than on a page, to fit the sample, and the finest
-        // ones broader, to be seen in it.
-        let sampleWidth = CGFloat(min(max(ink.mediumWidth, 2.5), 11))
-        let strokeBounds = CGRect(origin: .zero, size: size).insetBy(dx: 9, dy: 0)
-        let pointCount = 28
-        let points = (0..<pointCount).map { pointIndex in
-            let progress = CGFloat(pointIndex) / CGFloat(pointCount - 1)
-            let location = CGPoint(x: strokeBounds.minX + strokeBounds.width * progress, y: size.height / 2 - sin(progress * 2 * .pi) * 6)
-            // Pressed harder in the middle, as a hand would, which the pen and the pencil show.
-            return PKStrokePoint(location: location, timeOffset: TimeInterval(pointIndex) * 0.02, size: CGSize(width: sampleWidth, height: sampleWidth),
-                                 opacity: 1, force: 0.6 + 0.8 * sin(progress * .pi), azimuth: .pi / 4, altitude: .pi / 3)
-        }
-        let stroke = PKStroke(ink: PKInk(ink.inkType, color: UIColor(graphiteHex: colorHex) ?? .black),
-                              path: PKStrokePath(controlPoints: points, creationDate: Date(timeIntervalSinceReferenceDate: 0)))
-        var sampleImage = UIImage()
-        // PencilKit lightens dark inks on a dark background, as the popover's is in dark mode.
-        UITraitCollection(userInterfaceStyle: colorScheme == .dark ? .dark : .light).performAsCurrent {
-            sampleImage = PKDrawing(strokes: [stroke]).image(from: CGRect(origin: .zero, size: size), scale: displayScale)
-        }
-        cache.setObject(sampleImage, forKey: cacheKey)
-        return sampleImage
-    }
-}
 
 /// The fixed tool bar: the tools (`PencilToolRow`) in a row of their own, with the
 /// document's own controls at its ends where they have no other place.

@@ -5,8 +5,8 @@
  * Description: Every ink PencilKit draws with, under the names of the system's palette.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -42,12 +42,15 @@ enum PencilInk: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// The widths PencilKit accepts for the ink, in points.
+    /// The widths PencilKit draws the ink in, in points.
+    ///
+    /// The fountain pen's start below the 1.5 its ink type names as its least (`validWidthRange`): PencilKit takes a tool
+    /// of 0.5 and draws its line about 0.4 times as wide as one of 1.5 (iPadOS 27.2, measured 2026-12-22).
     var widthRange: ClosedRange<Double> {
         switch self {
         case .pen: 0.9...25
         case .monoline: 0.5...4
-        case .fountainPen: 1.5...14
+        case .fountainPen: 0.5...14
         case .reedPen: 5...40
         case .pencil: 2.4...16
         case .crayon: 10...50
@@ -62,7 +65,8 @@ enum PencilInk: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .pen: [1.6, 2.8, 4.8]
         case .monoline: [0.8, 1.6, 3.0]
-        case .fountainPen: [2.5, 4.0, 7.0]
+        // Across its nib the fountain pen draws a line of 4 points twice as wide as the pen's of the same width.
+        case .fountainPen: [1.0, 1.8, 3.2]
         case .reedPen: [8, 16, 28]
         case .pencil: [2.4, 4.0, 7.0]
         case .crayon: [12, 22, 36]
