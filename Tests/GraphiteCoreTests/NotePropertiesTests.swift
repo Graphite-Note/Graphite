@@ -87,4 +87,42 @@ final class NotePropertiesTests: XCTestCase {
         XCTAssertEqual(NoteProperties.replacingFrontmatter(in: source, with: []), body)
         XCTAssertEqual(NoteProperties.replacingFrontmatter(in: "Plain\n", with: [NoteProperty(key: "a", value: .checkbox(false))]), "---\na: false\n---\nPlain\n")
     }
+
+    /// A tag, a year or a link added to a list wrote every other item of it anew: numbers and dates became text in
+    /// quotes, and the comments beside the items went.
+    func testAChangedListKeepsItsOtherItemsAsWritten() {
+        XCTAssertEqual(changed("list:\n  - 2024\n  - 007\n", to: ["2024", "007", "2026"]), "list:\n  - 2024\n  - 007\n  - 2026\n")
+        XCTAssertEqual(changed("list:\n- 2024-01-05\n- 'a: b'\n", to: ["2024-01-05", "a: b", "3"]), "list:\n- 2024-01-05\n- 'a: b'\n- \"3\"\n")
+        XCTAssertEqual(changed("list: [a, 3, true] # mine\n", to: ["3", "true"]), "list: # mine\n  - 3\n  - true\n")
+        let commented = "list: # all\n  - a # first\n  # the second group\n  - \"[[b]]\"\n  - c\n"
+        XCTAssertEqual(changed(commented, to: ["a", "[[b]]", "c", "d"]), commented + "  - d\n")
+        XCTAssertEqual(changed(commented, to: ["a", "c"]), "list: # all\n  - a # first\n  # the second group\n  - c\n")
+        XCTAssertEqual(changed(commented, to: ["c", "a", "[[b]]"]), "list: # all\n  - c\n  - a # first\n  # the second group\n  - \"[[b]]\"\n")
+        XCTAssertEqual(changed("list:\n  - |\n    x\n    # y\n  - b\n", to: ["b"]), "list:\n  - b\n")
+        // Quotes that end on a later line, where a `#` is text.
+        XCTAssertEqual(changed("list:\n  - \"a\n    # x\"\n  # y\n  - b\n", to: ["b"]), "list:\n  # y\n  - b\n")
+        XCTAssertEqual(changed("list:\r\n  - 1 # x\r\n  - b\r\n", to: ["1", "b", "c"], lineEnding: "\r\n"), "list:\r\n  - 1 # x\r\n  - b\r\n  - c\r\n")
+        XCTAssertEqual(changed("list:\n  - 2024-01-05 10:00\n", to: ["2024-01-05 10:00", "2024-02-01 11:00"]), "list:\n  - 2024-01-05 10:00\n  - 2024-02-01 11:00\n")
+        // Digits that are no number: a telephone number, and more of them than a number holds.
+        XCTAssertEqual(changed("list:\n  - 0791\n", to: ["0791", "0792"]), "list:\n  - 0791\n  - \"0792\"\n")
+        XCTAssertEqual(changed("list: [1, 2]\n", to: ["1", "2", "12345678901234567"]), "list:\n  - 1\n  - 2\n  - \"12345678901234567\"\n")
+    }
+
+    /// A list whose lines cannot be edited in place is written anew by itself: the note's other properties stay as written
+    /// (`changed` looks at the one after the list).
+    func testAListThatCannotBeEditedInPlaceLeavesTheOtherPropertiesAsWritten() {
+        XCTAssertEqual(changed("list:\n  -\n    -5\n", to: ["-5", "-6"]), "list:\n  - -5\n  - -6\n")
+        XCTAssertEqual(changed("list: [a\n\n  b, c]\n", to: ["a\nb", "c", "d"]), "list:\n  - \"a\\nb\"\n  - c\n  - d\n")
+        XCTAssertEqual(changed("list:\n  - &first one\n  - *first\n", to: ["one", "one", "two"]), "list:\n  - one\n  - one\n  - two\n")
+        XCTAssertEqual(changed("list:\n  - [a, b]\n  - c\n", to: ["d"]), "list:\n  - d\n")
+    }
+
+    /// `yaml`, one list, after its items changed, in a note with a property and a text after it that must stay as written.
+    private func changed(_ yaml: String, to items: [String], lineEnding: String = "\n") -> String {
+        let opening = "---" + lineEnding, rest = "after: 1.10" + lineEnding + "---" + lineEnding + "Text\n"
+        let updated = NoteProperties.replacingFrontmatter(in: opening + yaml + rest, with: [NoteProperty(key: "list", value: .list(items)),
+                                                                                             NoteProperty(key: "after", value: .number(1.1))])
+        XCTAssertTrue(updated.hasPrefix(opening) && updated.hasSuffix(rest), updated)
+        return String(updated.dropFirst(opening.count).dropLast(rest.count))
+    }
 }

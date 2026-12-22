@@ -391,7 +391,15 @@ public enum NoteProperties {
             }
             let valueEnd = valueLinesEnd(of: entryLines, in: lines, entry: entry)
             var replacementLines = serializedLines(of: property)
-            if valueEnd - entryLines.lowerBound == 1, replacementLines.count == 1,
+            if case .list(let items) = property.value, case .sequence(let sequence) = entry.value {
+                let editedLines = NotePropertyListLines.lines(of: items, key: quotedIfNeeded(key), replacing: sequence,
+                                                              writtenLines: lines[entryLines.lowerBound..<valueEnd].map(lineContent),
+                                                              firstLineNumber: entryLines.lowerBound + 1)
+                // Lines put together otherwise than the list reads are given up for the list written anew, not for every property.
+                if let editedList = mappingEntries(ofYAML: editedLines.joined(separator: "\n"))?.first,
+                   value(of: editedList.value, declaredType: nil) == property.value { replacementLines = editedLines }
+            }
+            if valueEnd - entryLines.lowerBound == 1, replacementLines.count == 1 || replacementLines[0].hasSuffix(":"),
                let comment = trailingComment(of: lineContent(lines[entryLines.lowerBound]), entry: entry) {
                 replacementLines[0] += " " + comment
             }
