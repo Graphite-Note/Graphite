@@ -6,8 +6,8 @@
  *              types them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -35,6 +35,13 @@ extension NativeMarkdownEditor.Coordinator {
         return true
     }
 
+    /// The system says whether Apple Pencil is writing in a view only through an interaction
+    /// of the app's own on it; a text view has none by itself.
+    private func watchScribble(in textView: UITextView) {
+        guard !textView.interactions.contains(where: { interaction in interaction is UIScribbleInteraction }) else { return }
+        textView.addInteraction(UIScribbleInteraction(delegate: mathSnippetTyping.scribbleDelegate))
+    }
+
     private func isWritingWithScribble(in textView: UITextView) -> Bool {
         textView.interactions.contains { interaction in (interaction as? UIScribbleInteraction)?.isHandlingWriting == true }
     }
@@ -43,6 +50,7 @@ extension NativeMarkdownEditor.Coordinator {
     /// text and the cursor have settled after each key and each move of the cursor.
     func showMathFormulaHelp(in textView: UITextView) {
         guard actions.mathSnippets != nil || mathSnippetTyping.formulaHelp.isShowing else { return }
+        if actions.mathSnippets != nil { watchScribble(in: textView) }
         let source = currentSource(of: textView), wasInFormula = mathSnippetTyping.formulaHelp.isInFormula
         mathSnippetTyping.formulaHelp.update(in: textView, source: source, library: actions.mathSnippets, configuration: configuration) { [styling] lineStart in
             styling.blockCheckpoint(atLineStart: lineStart, in: textView, source: source)

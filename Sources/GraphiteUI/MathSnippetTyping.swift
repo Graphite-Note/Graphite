@@ -6,12 +6,15 @@
  *              being filled in. The same on the Mac and iOS.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
 import GraphiteCore
+#if os(iOS)
+import UIKit
+#endif
 
 /// What a snippet needs of the text view it is typed in.
 @MainActor
@@ -51,6 +54,11 @@ enum MathSnippetCommand: Equatable {
     }
 }
 
+#if os(iOS)
+/// Scribble writes in the editor as it does without the interaction.
+final class MathSnippetScribbleDelegate: NSObject, UIScribbleInteractionDelegate {}
+#endif
+
 extension UndoManager {
     /// Ends the step of Undo the changes of this event belong to, so what follows is a step of its own.
     func beginStepOfItsOwn() {
@@ -75,6 +83,11 @@ final class MathSnippetTyping {
     private var filling: Filling?
     /// What the editor shows for the formula at the cursor.
     let formulaHelp = MathSnippetFormulaHelp()
+
+    #if os(iOS)
+    /// For the interaction that tells whether Apple Pencil is writing, which keeps its defaults.
+    let scribbleDelegate = MathSnippetScribbleDelegate()
+    #endif
 
     #if os(macOS)
     /// Whether text that was not typed key by key is being put in the note: what an input method composed, or a paste.
