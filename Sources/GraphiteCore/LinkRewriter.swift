@@ -6,7 +6,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.4
- * Date: 01/11/2026
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -490,6 +490,14 @@ public enum LinkRewriter {
             let relativePath = finished(target.relativePath(from: source.parent))
             return hasDotPrefix && !relativePath.hasPrefix("../") ? "./" + relativePath : relativePath
         }
+    }
+
+    /// The path part of a link to `target` from the vault's root, which names that file whatever other files are called;
+    /// the extension is written when the link had it, and for files that are not notes.
+    public static func pathPartFromRoot(linkingTo target: VaultPath, writtenPath: String) -> String {
+        let writtenExtension = (writtenPath as NSString).pathExtension.lowercased()
+        let includesExtension = DocumentKind(path: target) != .markdown || (!writtenExtension.isEmpty && writtenExtension == target.fileExtension)
+        return includesExtension ? target.rawValue : (target.rawValue as NSString).deletingPathExtension
     }
 
     /// The written bare name, kept exactly (capitalization and Unicode form included), when

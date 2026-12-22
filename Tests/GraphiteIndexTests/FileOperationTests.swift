@@ -76,6 +76,93 @@ final class FileOperationTests: XCTestCase {
         XCTAssertTrue(try read("Notes/Linker.md").hasPrefix("[[Notes/Éclair]] [[Notes/Éclair#Heading|alias]]"))
     }
 
+    /// `[[Topic]]` reached `Course/Topic.md`; a file given that name at the vault's root would take the link over.
+    func testAFileTakingANameLinkedElsewhereDoesNotTakeTheLinks() async throws {
+        try FileManager.default.createDirectory(at: vault.appendingPathComponent("Course"), withIntermediateDirectories: true)
+        try write("Course/Topic.md", "the topic")
+        try write("Inbox.md", "a note to rename")
+        try write("Other/Reader.md", "[[Topic]] [[Topic#Part|shown]] [[Sibling]]")
+        _ = try await index.reconcile(root: vault)
+        _ = try await move("Inbox.md", "Topic.md")
+        XCTAssertEqual(try read("Other/Reader.md"), "[[Course/Topic]] [[Course/Topic#Part|shown]] [[Sibling]]")
+        let target = try await index.resolve("Course/Topic", from: VaultPath("Other/Reader.md"))
+        XCTAssertEqual(target.first?.rawValue, "Course/Topic.md")
+    }
+
+    /// A Markdown link beside the note, `[x](Old.md)`, is read from the vault's root first: with a file of the new name
+    /// there, it names the whole path.
+    func testALinkBesideTheNoteDoesNotReachAFileOfTheNewNameAtTheRoot() async throws {
+        try write("Topic.md", "at the root")
+        _ = try await index.reconcile(root: vault)
+        _ = try await move("Notes/Old name.md", "Notes/Topic.md")
+        _ = try await index.reconcile(root: vault)
+        let written = try read("Notes/Linker.md")
+        XCTAssertFalse(written.contains("[x](Topic.md)"), written)
+        for link in try NoteLinkScanner.links(in: written) where link.target.contains("Topic") {
+            let reached = try await index.resolve(link.target, from: VaultPath("Notes/Linker.md"), isWiki: link.isWiki)
+            XCTAssertEqual(reached.first?.rawValue, "Notes/Topic.md", link.target)
+        }
+    }
+
+    /// A vault set to paths from its root or relative to the note writes links that name one file whatever else has its
+    /// name: a file taking that name changes none of them, whichever note they are in.
+    func testLinksThatStillReachTheirNoteAreNotRewritten() async throws {
+        try FileManager.default.createDirectory(at: vault.appendingPathComponent("Course"), withIntermediateDirectories: true)
+        try write("Course/Topic.md", "the topic")
+        try write("Inbox.md", "a note to rename")
+        let fromTheRoot = "[[Course/Topic]] [[Course/Topic#Part|shown]] ![[Course/Topic]] [text](Course/Topic.md)"
+        let relative = "[[../Course/Topic]] [text](../Course/Topic.md#Part)"
+        try write("Other/Root links.md", fromTheRoot)
+        try write("Other/Relative links.md", relative)
+        try write("Course/Neighbour.md", "[[Sibling]] and [[./Topic]]")
+        _ = try await index.reconcile(root: vault)
+        let report = try await move("Inbox.md", "Topic.md")
+        XCTAssertEqual(try read("Other/Root links.md"), fromTheRoot)
+        XCTAssertEqual(try read("Other/Relative links.md"), relative)
+        XCTAssertEqual(try read("Course/Neighbour.md"), "[[Sibling]] and [[./Topic]]")
+        XCTAssertEqual(report.updatedNotes, [], "No note needs a change.")
+    }
+
+    /// Renamed back, every link reaches the note it reached before.
+    func testRenamingBackLeavesEveryLinkReachingItsNote() async throws {
+        try write("Other/New name.md", "another note with the same name")
+        try write("Other/Reader.md", "[[New name]] [[Old name#Heading|shown]]")
+        _ = try await index.reconcile(root: vault)
+        _ = try await move("Notes/Old name.md", "Notes/New name.md")
+        _ = try await index.reconcile(root: vault)
+        _ = try await move("Notes/New name.md", "Notes/Old name.md")
+        _ = try await index.reconcile(root: vault)
+        let reader = try VaultPath("Other/Reader.md")
+        let reached = try await reachedFiles(of: try read("Other/Reader.md"), in: reader)
+        XCTAssertEqual(reached, ["Other/New name.md", "Notes/Old name.md"])
+        XCTAssertTrue(try read("Other/Reader.md").contains("#Heading|shown]]"), "The heading and the shown text stay.")
+    }
+
+    /// A folder moved to where one of its notes gets the path another note's link names.
+    func testMovingAFolderKeepsLinksToNotesOfTheSameNameElsewhere() async throws {
+        for folder in ["Drafts", "Archive/Drafts"] {
+            try FileManager.default.createDirectory(at: vault.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+        try write("Drafts/Sibling.md", "a draft with another note's name")
+        try write("Other/Reader.md", "[[Notes/Sibling]] [[Drafts/Sibling|draft]] [d](../Drafts/Sibling.md)")
+        _ = try await index.reconcile(root: vault)
+        let reader = try VaultPath("Other/Reader.md")
+        _ = try await move("Drafts", "Other/Drafts")
+        _ = try await index.reconcile(root: vault)
+        let reached = try await reachedFiles(of: try read("Other/Reader.md"), in: reader)
+        XCTAssertEqual(reached, ["Notes/Sibling.md", "Other/Drafts/Sibling.md", "Other/Drafts/Sibling.md"])
+    }
+
+    /// The file each of the text's links reaches, in the text's order.
+    private func reachedFiles(of text: String, in source: VaultPath) async throws -> [String] {
+        var files: [String] = []
+        for link in try NoteLinkScanner.links(in: text) {
+            let reached = try await index.resolve(link.target, from: source, isWiki: link.isWiki)
+            files.append(reached.first?.rawValue ?? "nothing")
+        }
+        return files
+    }
+
     func testANoteChangedAfterPlanningIsLeftAlone() async throws {
         let plan = try await operations.linkUpdates(forMoving: VaultPath("Notes/Old name.md"), to: VaultPath("Notes/New name.md"))
         try write("Other/Deep.md", "edited elsewhere [[Old name]]")

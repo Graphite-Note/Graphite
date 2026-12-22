@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.1
- * Date: 14/12/2026
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -25,6 +25,7 @@ extension VaultFileOperations {
         let renamedFiles: [VaultPath: VaultPath]
         let canonicalRootPath: String?
         let movedFileNames: MovedFileNames
+        let filesAfterMoves: VaultFilesAfterMoves
         var nameCounts: [String: Int] = [:]
         /// The file each link resolved so far reaches before anything moves, nil when none does.
         var resolvedTargets: [LinkResolutionKey: VaultPath?] = [:]
@@ -33,7 +34,7 @@ extension VaultFileOperations {
 
         func context(for source: VaultPath) -> LinkRewritingContext {
             LinkRewritingContext(source: source, newSource: moves[source] ?? source, moves: moves, renamedFiles: renamedFiles,
-                                 canonicalRootPath: canonicalRootPath, movedFileNames: movedFileNames)
+                                 canonicalRootPath: canonicalRootPath, movedFileNames: movedFileNames, filesAfterMoves: filesAfterMoves)
         }
     }
 

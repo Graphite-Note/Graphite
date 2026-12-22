@@ -6,7 +6,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.9
- * Date: 14/12/2026
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -127,6 +127,9 @@ public struct VaultFileOperations: Sendable {
         // A moved note's own relative links point somewhere else from its new folder, and
         // so do the links in a moved canvas's text cards.
         for movedPath in moves.keys where Self.holdsLinks(movedPath) { sources.insert(movedPath) }
+        // A file that takes a name other notes write for another file would take their links too.
+        let filesSharingNewNames = try await index.files(sharingNamesOf: Set(moves.values), besides: Set(moves.keys))
+        sources.formUnion(try await index.linkingNotes(toAnyOf: filesSharingNewNames))
         // A canvas Graphite cannot read has no link rows. One whose bytes hold a moved path is a
         // source too, so the plan lists it as not updated; one that cannot be read now is
         // read again below, which reports why.
@@ -139,9 +142,10 @@ public struct VaultFileOperations: Sendable {
         // Only a file whose own name changes alters how many files share a name: files
         // carried along by a folder move keep theirs.
         let canonicalRootPath = try? store.root.resourceValues(forKeys: [.canonicalPathKey]).canonicalPath // Unknown: spellings are kept.
-        let movedFileNames = MovedFileNames(moving: moves.keys, foldedAliases: try await index.foldedAliases(ofAnyOf: Set(moves.keys)))
+        let filesNamed = Array(moves.keys) + filesSharingNewNames
+        let movedFileNames = MovedFileNames(moving: filesNamed, foldedAliases: try await index.foldedAliases(ofAnyOf: Set(filesNamed)))
         var planning = MovePlanning(moves: moves, renamedFiles: moves.filter { previousPath, newPath in previousPath.name != newPath.name },
-                                    canonicalRootPath: canonicalRootPath, movedFileNames: movedFileNames)
+                                    canonicalRootPath: canonicalRootPath, movedFileNames: movedFileNames, filesAfterMoves: VaultFilesAfterMoves(moves: moves))
         let notesRead = sources.sorted().filter(Self.holdsLinks)
         requestDownloads(of: notesRead)
         for groupStart in stride(from: 0, to: notesRead.count, by: Self.notesReadTogether) {
@@ -224,10 +228,12 @@ public struct VaultFileOperations: Sendable {
         let moves: [VaultPath: VaultPath]
         let renamedFiles: [VaultPath: VaultPath]
         let canonicalRootPath: String?
+        /// The names of the moved files, and of the files whose names they take.
         let movedFileNames: MovedFileNames
+        let filesAfterMoves: VaultFilesAfterMoves
 
         /// Whether `link` must be resolved: every link of a file that moves, as its relative paths change; in a file that
-        /// stays, only a link that may reach a moved file.
+        /// stays, only a link that may reach a moved file or one that shares a moved file's new name.
         func mustResolve(_ link: NoteLink) -> Bool {
             newSource != source || movedFileNames.mayReach(link, from: source)
         }
@@ -258,10 +264,16 @@ public struct VaultFileOperations: Sendable {
             }
             guard let previousTarget else { continue }
             let target = context.moves[previousTarget] ?? previousTarget
-            guard target != previousTarget || context.newSource != context.source else { continue }
+            var newPathPart = writtenPath
             let isNameUnique = try await nameCount(of: target.name, renamedFiles: context.renamedFiles, cache: &nameCounts) == 1
-            let newPathPart = LinkRewriter.pathPart(linkingTo: target, from: context.newSource, writtenPath: writtenPath, isWiki: link.isWiki,
+            if target != previousTarget || context.newSource != context.source {
+                newPathPart = LinkRewriter.pathPart(linkingTo: target, from: context.newSource, writtenPath: writtenPath, isWiki: link.isWiki,
                                                     previousTarget: previousTarget, previousSource: context.source, isNameUnique: isNameUnique)
+            }
+            // A name several files have, or an alias, may reach another file once the moves are done; the whole path names this one.
+            if !isNameUnique || !Self.names(target, in: newPathPart),
+               let reached = try await index.resolve(newPathPart, from: context.newSource, isWiki: link.isWiki, among: context.filesAfterMoves),
+               reached != target { newPathPart = LinkRewriter.pathPartFromRoot(linkingTo: target, writtenPath: writtenPath) }
             guard newPathPart != writtenPath else { continue }
             guard !link.isWiki || LinkRewriter.canBeWrittenInWikilink(newPathPart) else { return .failed(.nameCannotBeInWikilink) }
             let linkText = noteText.substring(with: link.range)
@@ -405,6 +417,14 @@ public struct VaultFileOperations: Sendable {
     private static func isEnclosedInYAMLQuotes(_ linkText: String) -> Bool {
         guard linkText.count >= 2, let first = linkText.first, first == "'" || first == "\"" else { return false }
         return linkText.last == first
+    }
+
+    /// Whether `pathPart` ends with `file`'s own name, with or without its extension, and not with an alias.
+    private static func names(_ file: VaultPath, in pathPart: String) -> Bool {
+        let lastName = pathPart.split(separator: "/").last.map(String.init) ?? pathPart
+        return WikiLinkResolver.fileNameVariants(for: lastName).contains { name in
+            WikiLinkResolver.caseFoldedKey(name) == WikiLinkResolver.caseFoldedKey(file.name)
+        }
     }
 
     /// Whether `link` is a path a move may change: written, not a web address, and in a file that
