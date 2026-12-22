@@ -34,7 +34,8 @@ Issue: [#513](https://github.com/Graphite-Note/Graphite/issues/513)
 
 Issue: [#514](https://github.com/Graphite-Note/Graphite/issues/514)
 
-- [ ] The size of the app: accepted for this release, or reduced first (`App-size-todo.md` section 3). The archive of 2026-12-22 has 87.9 MB against a budget of 61.5 MB, so the script stops unless it gets `--allow-size-growth`.
+- [x] The size of the app: accepted for this release, or reduced first (`App-size-todo.md` section 3).
+  Done 2026-12-22: accepted for the first release only, see Decisions. Tried with `--dry-run`, made-up apps and a stand-in for `gh`: 50 MB passes without the option, 87.6 MB stops without it and passes with it, 90 MB stops with it, and the option is refused when a release has the app's zip or GitHub does not answer. The final signed app has not been measured yet, because there is no certificate.
 - [ ] The repository `Graphite-Note/homebrew-tap`.
 - [ ] The first GitHub release with the notarized zip, and the cask in the tap.
 - [ ] `brew audit --cask --online graphite-note/tap/graphite` passes against the published release.
@@ -71,6 +72,7 @@ Issue: [#517](https://github.com/Graphite-Note/Graphite/issues/517)
 ## Decisions
 
 - 2026-12-22, one command instead of two: the plan was `brew tap graphite-note/tap` and then `brew install --cask graphite`. Since version 6, Homebrew refuses to load a cask from a tap that is not trusted ([Tap Trust](https://docs.brew.sh/Tap-Trust)), and this was seen with Homebrew 7.0.22: "Refusing to load cask graphite-note/tap/graphite from untrusted tap". `brew install --cask graphite-note/tap/graphite` adds the tap and trusts this cask alone. With two commands, a `brew trust --cask graphite-note/tap/graphite` between them is needed.
+- 2026-12-22, the size of the first release: the bigger app is accepted for that release alone. The Mac app has 87.9 MB against a budget of 61.5 MB. The exception is one use of `--allow-size-growth` in `scripts/release-mac-homebrew.sh`, up to 88.8 MB (the accepted size and the 1 % the budget check tolerates). A larger signed app needs a new decision. Later releases must fit the budget again. `scripts/app-size-budget.json` and TestFlight's check stay as they are.
 - 2026-12-22, an own tap: Homebrew's list asks for 75 stars, 30 forks or 30 watchers, and 225, 90 or 90 when the author submits ([policy](https://docs.brew.sh/Package-Acceptance-Policy)). The repository has 21 stars and 2 forks.
 - 2026-12-22, a zip: Homebrew unpacks it without anyone seeing it, so a disk image adds nothing. A zip cannot carry the notarization ticket, so the app is stapled and then zipped.
 - 2026-12-22, one Homebrew release per `MARKETING_VERSION`: Homebrew compares versions, and TestFlight's several builds a day are for testers.

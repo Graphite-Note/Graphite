@@ -16,6 +16,9 @@
 # A second run with the same folder and commit reuses the archive. If the release exists but the cask was not pushed,
 # --publish only updates the cask.
 #
+# --allow-size-growth is the exception accepted for the first Homebrew release only (Docs/Homebrew-todo.md, Decisions): it
+# passes over scripts/app-size-budget.json up to first_release_megabytes, and is refused once a release has the app's zip.
+#
 # Usage: scripts/release-mac-homebrew.sh <build folder outside iCloud> [--commit <commit>] [--dry-run | --publish] [--allow-size-growth]
 #   for example: scripts/release-mac-homebrew.sh /tmp/graphite-homebrew --dry-run
 set -euo pipefail
@@ -24,9 +27,11 @@ team_identifier=JDP856P5D5
 bundle_identifier=com.graphite.study
 application_repository=Graphite-Note/Graphite
 tap_repository=Graphite-Note/homebrew-tap
+# The accepted 87.9 MB and the 1 % scripts/app-size-budget.py tolerates.
+first_release_megabytes=88.8
 notary_profile=${GRAPHITE_NOTARY_PROFILE:-graphite-notary}
 
-show_usage() { sed -n '2,20p' "$0"; }
+show_usage() { sed -n '2,23p' "$0"; }
 stop() { echo "Stopped: $*" >&2; exit 1; }
 announce() { printf '\n==> %s\n' "$*"; }
 
@@ -65,6 +70,19 @@ cask_path="$release_folder/Casks/graphite.rb"
 mkdir -p "$release_folder/Casks"
 # Folders this run fills from nothing; each is new, so no earlier run's files have to be removed.
 run_folder=$(mktemp -d "$release_folder/run-$(date +%Y%m%d.%H%M%S)-XXXX")
+
+# Holds an archive or an app to the size budget, or to the first release's exception when that was asked for.
+check_app_size() {
+  local report megabytes
+  if report=$(python3 "$repository_root/scripts/app-size-budget.py" "$1"); then echo "$report"; return; fi
+  echo "$report"
+  [ "$allow_size_growth" = yes ] || stop "the app grew past scripts/app-size-budget.json (see above)"
+  megabytes=$(awk '$1 == "app" { print $2; exit }' <<< "$report")
+  [[ "$megabytes" =~ ^[0-9]+\.[0-9]+$ ]] || stop "the app's size could not be read from the report above"
+  awk -v measured="$megabytes" -v limit="$first_release_megabytes" 'BEGIN { exit !(measured <= limit) }' \
+    || stop "the app has $megabytes MB, more than the $first_release_megabytes MB accepted for the first release; that needs a new decision (Docs/Homebrew-todo.md)"
+  echo "Over the size budget, within the exception for the first Homebrew release ($first_release_megabytes MB)."
+}
 
 # Fills in the cask's version and checksum from the template this commit carries.
 write_cask() {
@@ -118,6 +136,13 @@ if [ "$release_exists" = yes ]; then
   exit 0
 fi
 
+if [ "$allow_size_growth" = yes ]; then
+  earlier_releases=$(gh api "repos/$application_repository/releases" --paginate \
+    --jq '.[] | select(any(.assets[]; .name | test("^Graphite-[0-9.]+[.]zip$"))) | .tag_name') \
+    || stop "GitHub did not say whether this is the first Homebrew release, which --allow-size-growth is limited to"
+  [ -z "$earlier_releases" ] || stop "--allow-size-growth was for the first Homebrew release only, and there is one already: $(echo $earlier_releases)"
+fi
+
 announce "Checking the certificate and the notary credentials"
 has_certificate=no
 installed_identities=$(security find-identity -v -p codesigning)
@@ -147,10 +172,7 @@ fi
 archive_path=$(cat "$archive_record")
 
 # The archive script lets --archive-only pass over the budget; a release does not.
-if ! python3 "$repository_root/scripts/app-size-budget.py" "$archive_path"; then
-  [ "$allow_size_growth" = yes ] || stop "the app grew past scripts/app-size-budget.json (see above)"
-  echo "Over the size budget; continuing because of --allow-size-growth."
-fi
+check_app_size "$archive_path"
 
 announce "Signing"
 export_folder="$run_folder/export"
@@ -164,6 +186,7 @@ fi
 application_path="$export_folder/Graphite.app"
 
 announce "Checking the signed app"
+check_app_size "$application_path"
 codesign --verify --deep --strict --verbose=1 "$application_path"
 signature=$(codesign --display --verbose=4 "$application_path" 2>&1)
 entitlements_path="$run_folder/entitlements.plist"
