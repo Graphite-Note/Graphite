@@ -10,21 +10,27 @@
 # After archiving it checks the app against scripts/app-size-budget.json and stops before the upload if it grew.
 # It keeps the build's dSYMs in ~/Library/Developer/Xcode/Archives/Graphite dSYMs, for the freeze records.
 #
+# --internal-only marks the build so that App Store Connect never offers it to external testers or the App Store: for a
+# build of an experiment on a branch.
+#
 # Usage: scripts/archive-for-testflight.sh <build folder outside iCloud> [--macos] [--archive-only] [--allow-size-growth]
+#          [--internal-only]
 #   for example: scripts/archive-for-testflight.sh /tmp/graphite-testflight --macos
 set -euo pipefail
-if [ $# -lt 1 ]; then sed -n '2,14p' "$0"; exit 2; fi
+if [ $# -lt 1 ]; then sed -n '2,18p' "$0"; exit 2; fi
 build_folder=$1
 shift
 platform=iOS
 archive_only=no
 allow_size_growth=no
+internal_only=no
 for option in "$@"; do
   case "$option" in
     --macos) platform=macOS ;;
     --archive-only) archive_only=yes ;;
     --allow-size-growth) allow_size_growth=yes ;;
-    *) echo "Unknown option $option" >&2; sed -n '2,14p' "$0"; exit 2 ;;
+    --internal-only) internal_only=yes ;;
+    *) echo "Unknown option $option" >&2; sed -n '2,18p' "$0"; exit 2 ;;
   esac
 done
 repository_root=$(cd "$(dirname "$0")/.." && pwd)
@@ -76,7 +82,14 @@ if [ "$archive_only" = yes ]; then
   exit 0
 fi
 
+export_options="$repository_root/App/ExportOptions.plist"
+if [ "$internal_only" = yes ]; then
+  export_options="$build_folder/ExportOptions-internal-only.plist"
+  cp "$repository_root/App/ExportOptions.plist" "$export_options"
+  plutil -replace testFlightInternalTestingOnly -bool YES "$export_options"
+fi
+
 xcodebuild -exportArchive -archivePath "$archive_path" -exportPath "$build_folder/export-$platform-$build_number" \
-  -exportOptionsPlist "$repository_root/App/ExportOptions.plist" -allowProvisioningUpdates
+  -exportOptionsPlist "$export_options" -allowProvisioningUpdates
 
 echo "Uploaded $platform build $build_number. It appears in App Store Connect > TestFlight once Apple has processed it."

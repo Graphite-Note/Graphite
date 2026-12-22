@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-22 22:06
+
+- Added: A test for Siri. In the Shortcuts app, Send Notes to Siri (Test) gives the notes of the vault opened last to the system's search, and Remove Notes from Siri (Test) takes them back. Nothing is sent before you run it.
+
 ### 2026-12-22 21:02
 
 - Added [iPhone, iPad]: While you write on a PDF, pull up past the last page to add a page on the same paper.

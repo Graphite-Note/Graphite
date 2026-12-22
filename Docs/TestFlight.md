@@ -28,6 +28,8 @@ Every upload adds its lines to `Sources/GraphiteUI/Resources/ReleaseNotes.md` in
 
 The app opens What's New once after an update, with the groups written after the build last seen marked New (`Docs/Whats-new-todo.md`).
 
+A build for the internal testers alone, such as an experiment on a branch, is uploaded with `--internal-only`: App Store Connect then never offers it to external testers or the App Store, and the next upload of `main` replaces it.
+
 Xcode's Organizer works too (Product › Archive, then Distribute App › TestFlight & App Store), but it uses build number 1 from the project unless it is raised by hand.
 
 ## What the upload declares
