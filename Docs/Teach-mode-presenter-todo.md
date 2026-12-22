@@ -1,6 +1,6 @@
 # TODO: Graphite Teach Mode — Optional Mascot / Presenter
 
-**Status:** Future feature / architecture backlog  
+**Status:** Not planned for now, decided 2026-12-22. Nothing is built, and issues #13 to #27 are closed as not planned. The proposal below is kept as the record, and an issue can be reopened if the work is taken up.  
 **Created:** 2026-10-12  
 **Depends on:** Teach Mode document targeting, lesson timeline, and presentation runtime  
 **Scope:** Design an optional animated presenter. This document is a proposal, not an implementation specification verified against the Graphite repository.
@@ -15,7 +15,7 @@ The desired character has friendly, duck-like energy and an original Graphite id
 
 ## Visual reference and original design
 
-Issue: [#13](https://github.com/Graphite-Note/Graphite/issues/13)
+Issue: [#13](https://github.com/Graphite-Note/Graphite/issues/13) (not planned for now, 2026-12-22)
 
 User-provided reference: [ETH shop — Bachelor duck / Badeente Bachelor](https://shop.ethz.ch/en/produkt/badeente-bachelor/).
 
@@ -30,7 +30,7 @@ The attached reference shows a yellow duck with an orange beak, graduation cap, 
 
 ## Architecture goals
 
-Issue: [#14](https://github.com/Graphite-Note/Graphite/issues/14)
+Issue: [#14](https://github.com/Graphite-Note/Graphite/issues/14) (not planned for now, 2026-12-22)
 
 ```text
 Markdown note + semantic document model
@@ -60,7 +60,7 @@ The teaching intelligence plans explanations. The Teach runtime directs playback
 
 ### Shared semantic targets
 
-Issue: [#15](https://github.com/Graphite-Note/Graphite/issues/15)
+Issue: [#15](https://github.com/Graphite-Note/Graphite/issues/15) (not planned for now, 2026-12-22)
 
 Document and character actions should resolve the same `TargetRef`, scoped to a document revision. Targets may identify a section, equation, equation term, figure, SVG element, native diagram object, or a region inside an image.
 
@@ -86,7 +86,7 @@ The runtime owns execution order and state transitions. Give viewport control on
 
 ### Character action contract
 
-Issue: [#16](https://github.com/Graphite-Note/Graphite/issues/16)
+Issue: [#16](https://github.com/Graphite-Note/Graphite/issues/16) (not planned for now, 2026-12-22)
 
 ```ts
 // Illustrative sketch. TargetRef belongs to the shared document model.
@@ -119,7 +119,7 @@ The character adapter maps semantic intents onto its supported animations. A min
 
 ### Initial useful set
 
-Issue: [#17](https://github.com/Graphite-Note/Graphite/issues/17)
+Issue: [#17](https://github.com/Graphite-Note/Graphite/issues/17) (not planned for now, 2026-12-22)
 
 - [ ] Enter and leave quietly, with a small default footprint near a safe corner or gutter.
 - [ ] Look toward the currently explained target.
@@ -133,7 +133,7 @@ Issue: [#17](https://github.com/Graphite-Note/Graphite/issues/17)
 
 ### Later exploration
 
-Issue: [#18](https://github.com/Graphite-Note/Graphite/issues/18)
+Issue: [#18](https://github.com/Graphite-Note/Graphite/issues/18) (not planned for now, 2026-12-22)
 
 - [ ] Stand near the edge of a figure, lean toward an equation, or hold a teaching pointer.
 - [ ] Visually introduce a temporary explanation panel without changing the note itself.
@@ -143,7 +143,7 @@ Avoid constant bouncing, unsolicited interruptions, repetitive celebrations, and
 
 ## Layout and occlusion handling
 
-Issue: [#19](https://github.com/Graphite-Note/Graphite/issues/19)
+Issue: [#19](https://github.com/Graphite-Note/Graphite/issues/19) (not planned for now, 2026-12-22)
 
 Layout decisions belong to the runtime, which has current geometry. A planner may request an anchor, but the runtime can override it to preserve readability.
 
@@ -160,7 +160,7 @@ Layout decisions belong to the runtime, which has current geometry. A planner ma
 
 ## Settings and accessibility
 
-Issue: [#20](https://github.com/Graphite-Note/Graphite/issues/20)
+Issue: [#20](https://github.com/Graphite-Note/Graphite/issues/20) (not planned for now, 2026-12-22)
 
 Character appearance and audio must be independent settings.
 
@@ -183,7 +183,7 @@ Character appearance and audio must be independent settings.
 
 ## Synchronization and interruption
 
-Issue: [#21](https://github.com/Graphite-Note/Graphite/issues/21)
+Issue: [#21](https://github.com/Graphite-Note/Graphite/issues/21) (not planned for now, 2026-12-22)
 
 Use the lesson's shared clock and cue system. Narration markers may trigger document and character actions together, while the actual audio lifecycle drives the character's speaking state.
 
@@ -231,7 +231,7 @@ This example requires a resolved drain target. With the character disabled, the 
 
 ### Phase 0 — Inspect and decide
 
-Issue: [#22](https://github.com/Graphite-Note/Graphite/issues/22)
+Issue: [#22](https://github.com/Graphite-Note/Graphite/issues/22) (not planned for now, 2026-12-22)
 
 - [ ] Map existing Teach Mode or proposed runtime foundations in the repository.
 - [ ] Identify the shared target resolver, overlay host, playback clock, and settings integration points.
@@ -242,7 +242,7 @@ Issue: [#22](https://github.com/Graphite-Note/Graphite/issues/22)
 
 ### Phase 1 — Deterministic scripted vertical slice
 
-Issue: [#23](https://github.com/Graphite-Note/Graphite/issues/23)
+Issue: [#23](https://github.com/Graphite-Note/Graphite/issues/23) (not planned for now, 2026-12-22)
 
 - [ ] Use a placeholder or original draft character with enter, exit, idle, look, and point states.
 - [ ] Run a hand-authored lesson over one equation and one figure with stable targets.
@@ -252,7 +252,7 @@ Issue: [#23](https://github.com/Graphite-Note/Graphite/issues/23)
 
 ### Phase 2 — Playback, settings, and accessibility
 
-Issue: [#24](https://github.com/Graphite-Note/Graphite/issues/24)
+Issue: [#24](https://github.com/Graphite-Note/Graphite/issues/24) (not planned for now, 2026-12-22)
 
 - [ ] Integrate actual narration events, captions, pause/resume, seek, and interruption cleanup.
 - [ ] Add None / Minimal / Full, independent voice controls, reduced motion, and preference persistence.
@@ -262,7 +262,7 @@ Issue: [#24](https://github.com/Graphite-Note/Graphite/issues/24)
 
 ### Phase 3 — Planner integration and failure handling
 
-Issue: [#25](https://github.com/Graphite-Note/Graphite/issues/25)
+Issue: [#25](https://github.com/Graphite-Note/Graphite/issues/25) (not planned for now, 2026-12-22)
 
 - [ ] Expose supported semantic character actions to the teaching planner through capabilities.
 - [ ] Validate generated cues and apply safe fallbacks for unsupported actions or missing targets.
@@ -272,7 +272,7 @@ Issue: [#25](https://github.com/Graphite-Note/Graphite/issues/25)
 
 ### Phase 4 — Polish and evaluate
 
-Issue: [#26](https://github.com/Graphite-Note/Graphite/issues/26)
+Issue: [#26](https://github.com/Graphite-Note/Graphite/issues/26) (not planned for now, 2026-12-22)
 
 - [ ] Replace draft assets with the final original Graphite character and consistent animation set.
 - [ ] Tune gesture frequency, movement, expressions, and reading pauses using real study sessions.
@@ -283,7 +283,7 @@ Issue: [#26](https://github.com/Graphite-Note/Graphite/issues/26)
 
 ## Acceptance checklist
 
-Issue: [#27](https://github.com/Graphite-Note/Graphite/issues/27)
+Issue: [#27](https://github.com/Graphite-Note/Graphite/issues/27) (not planned for now, 2026-12-22)
 
 - [ ] Disabling the presenter preserves all essential lesson content, playback controls, and document cues.
 - [ ] Switching None / Minimal / Full during playback does not restart narration or leave pending cues blocked.

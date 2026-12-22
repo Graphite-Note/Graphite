@@ -339,4 +339,4 @@ Every feature Graphite has, from `Docs/Architecture.md`, `Docs/Coverage.md`, `Do
 
 ### Not built, so not in the vault
 
-Siri and App Intents (Siri-vault-answers-todo.md, not started), Teach Mode (Teach-mode-presenter-todo.md, a proposal) and a share extension have no file here until they are built.
+Siri and App Intents (Siri-vault-answers-todo.md, not started), Teach Mode (Teach-mode-presenter-todo.md, not planned for now) and a share extension have no file here until they are built.
