@@ -35,8 +35,8 @@ public struct ObsidianThemeDirectoryEntry: Decodable, Identifiable, Equatable, S
         func rank(of entry: Self) -> Int? {
             if entry.name.compare(trimmedQuery, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame { return 0 }
             if entry.name.range(of: trimmedQuery, options: [.caseInsensitive, .diacriticInsensitive, .anchored]) != nil { return 1 }
-            if entry.name.localizedCaseInsensitiveContains(trimmedQuery) { return 2 }
-            return entry.author.localizedCaseInsensitiveContains(trimmedQuery) ? 3 : nil
+            if entry.name.containsSearchText(trimmedQuery) { return 2 }
+            return entry.author.containsSearchText(trimmedQuery) ? 3 : nil
         }
         let rankedEntries = entries.enumerated().compactMap { position, entry in rank(of: entry).map { entryRank in (entryRank, position, entry) } }
         return rankedEntries.sorted { first, second in (first.0, first.1) < (second.0, second.1) }.map { ranked in ranked.2 }

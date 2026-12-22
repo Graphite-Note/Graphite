@@ -5,7 +5,7 @@
  * Description: What Live Preview must restyle and scan again after an edit, and moving blocks past it.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.19
+ * Version: 0.20
  * Date: 22/12/2026
  */
 
@@ -931,26 +931,16 @@ enum TextDifference {
         return other.replacingCharacters(in: NSRange(location: NSMaxRange(elsewhere.replacementRange), length: 0), with: typedText)
     }
 
-    /// `otherText` with what changed from `baseText` to `editedText`, or nil when both changed the same place. A writer
-    /// that had the edited text already keeps it once.
-    static func merging(edit editedText: String, with otherText: String, bothMadeFrom baseText: String) -> String? {
-        if editedText == otherText || holdsComposition(otherText, publishedIn: editedText, over: baseText) { return otherText }
-        let base = baseText as NSString
-        if let typed = changedRanges(from: base, to: editedText as NSString)?.replacedRange,
-           let elsewhere = changedRanges(from: base, to: otherText as NSString)?.replacedRange {
-            let areApart = NSMaxRange(typed) <= elsewhere.location || typed.location >= NSMaxRange(elsewhere)
-            // Two texts put in at one place cannot be told from one text written in two versions.
-            guard areApart, typed.location != elsewhere.location else { return nil }
-        }
-        return carryingEdit(from: baseText, to: editedText, onto: otherText)
-    }
-
-    /// Whether the characters that changed from `baseText` to `publishedText` are still whole in `otherText`.
+    /// Whether `otherText` was made from `publishedText`, the characters that changed from `baseText` to it still whole,
+    /// rather than from `baseText`. Their being there is not enough: a second "l" typed at the end of "hel" looks kept in
+    /// "Hel", which was made from "hel", and was dropped. So the text it takes less to make `otherText` from is the one.
     private static func holdsComposition(_ otherText: String, publishedIn publishedText: String, over baseText: String) -> Bool {
-        let published = publishedText as NSString
-        guard let composition = changedRanges(from: baseText as NSString, to: published)?.replacementRange, composition.length > 0,
-              let elsewhere = changedRanges(from: published, to: otherText as NSString)?.replacedRange else { return false }
-        return NSMaxRange(elsewhere) <= composition.location || elsewhere.location >= NSMaxRange(composition)
+        let base = baseText as NSString, published = publishedText as NSString, other = otherText as NSString
+        guard let composition = changedRanges(from: base, to: published)?.replacementRange, composition.length > 0,
+              let fromPublished = changedRanges(from: published, to: other), let fromBase = changedRanges(from: base, to: other) else { return false }
+        let elsewhere = fromPublished.replacedRange
+        guard NSMaxRange(elsewhere) <= composition.location || elsewhere.location >= NSMaxRange(composition) else { return false }
+        return elsewhere.length + fromPublished.replacementRange.length < fromBase.replacedRange.length + fromBase.replacementRange.length
     }
 
     private static func isCharacterBoundary(_ location: Int, in text: NSString) -> Bool {

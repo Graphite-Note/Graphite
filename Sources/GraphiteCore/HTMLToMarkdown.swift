@@ -19,6 +19,9 @@ public enum HTMLToMarkdown {
     /// Whether `text` is a character reference, such as `&lt;` or `&#42;`.
     static func isCharacterReference(_ text: String) -> Bool { Converter.decodedEntities(text) != text }
 
+    /// `text` with its character references read once, as a browser shows it.
+    static func readingCharacterReferences(in text: String) -> String { Converter.decodedEntities(text) }
+
     private struct ListLevel {
         let isOrdered: Bool
         /// The next ordered item's number: 1, or the list's `start`.

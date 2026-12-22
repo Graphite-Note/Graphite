@@ -215,5 +215,20 @@ final class FileVersionConflictTests: XCTestCase {
         presenter.presentedSubitem(at: note, didLose: version)
         XCTAssertEqual(reports.withLock { reports in reports }, ["Lecture.md", "Lecture.md", "Lecture.md"])
     }
+
+    /// Another device's edit meets a note just saved here: the file stays as Graphite left it, and the version kept
+    /// beside it was taken for macOS's late report of that save, so nothing said the note has two versions.
+    func testAVersionGainedRightAfterGraphitesOwnSaveIsReported() throws {
+        let reports = Mutex<[String]>([])
+        let presenter = VaultMonitor(root: folder) { location in reports.withLock { reports in reports.append(location?.lastPathComponent ?? "") } }
+        defer { presenter.stop() }
+        _ = try AtomicFileWriter(filePresenter: presenter).write(Data("saved here\n".utf8), to: note, expecting: .revision(FileRevision.read(note)))
+        reports.withLock { reports in reports.removeAll() }
+
+        let version = try addVersion("other device's text\n")
+        reports.withLock { reports in reports.removeAll() } // The system's own report is not waited for: the call below is it.
+        presenter.presentedSubitem(at: note, didGain: version)
+        XCTAssertTrue(reports.withLock { reports in reports.contains("Lecture.md") })
+    }
 }
 #endif

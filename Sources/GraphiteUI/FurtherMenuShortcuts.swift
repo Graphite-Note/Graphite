@@ -33,7 +33,7 @@ extension VaultKeyboardShortcuts {
               !event.heldModifierKeys.isDisjoint(with: [.command, .control, .option]) || event.modifierFlags.contains(.function) else { return nil }
         let table = table(pluginCommands: pluginCommands)
         // The character typed with ⇧ counts only when the press itself is no shortcut, as in the editor.
-        let combinations = [KeyCombination(event: event), KeyCombination(characterTypedWithShift: event)].compactMap { combination in combination }
+        let combinations = KeyCombination.readings(of: event)
         guard let combination = combinations.first(where: { combination in !table.commandIdentifiers(using: combination).isEmpty }),
               combination.isRecordable, let commandIdentifier = Self.onlyCommand(using: combination, in: table) else { return nil }
         let command = GraphiteCommand(rawValue: commandIdentifier)

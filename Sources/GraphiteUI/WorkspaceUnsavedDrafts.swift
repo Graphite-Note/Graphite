@@ -4,10 +4,10 @@
  * Layer: UI
  * Description: Connects a window's notes and canvases to the drafts of text that could not reach their
  *              files: gives each its draft back when it opens, keeps them before the app may end, and
- *              tells what an ended app left.
+ *              tells what an ended app left, and what a vault taken off the list would lose.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.6
  * Date: 22/12/2026
  */
 
@@ -81,6 +81,20 @@ extension WorkspaceModel {
         return isEverythingSafe
     }
 
+    /// Runs `save` before the open vault is let go of. Where the vault's folder is gone (renamed or thrown away in the
+    /// Finder, on a disk that was pulled out), no save can reach a file, and refusing to go on kept the window in a vault
+    /// that is no longer there: what is not saved then waits in drafts, which come back as the documents open again.
+    /// Throws what `save` threw when the folder is there, or when a draft cannot hold all of it.
+    func savingBeforeLeavingVault(_ save: @MainActor () async throws -> Void) async throws {
+        do { try await save() } catch {
+            guard let root = folderAccess?.root, !FileManager.default.fileExists(atPath: root.path) else { throw error }
+            // Typing goes on while a draft is written: until each holds the last of it.
+            repeat {
+                guard await keepUnsavedDocumentsBeforeQuitting(writesPDFCopies: false) else { throw error }
+            } while tabDocuments.values.contains(where: { document in document.takesInTextInNoDraft() })
+        }
+    }
+
     /// Tells, once per vault as it opens, about the drafts an ended app left. A draft whose
     /// file is gone has nothing to open with, so it becomes a copy where the file was. Any
     /// other comes back when its file opens; one with a tab does so by itself.
@@ -123,6 +137,15 @@ extension WorkspaceModel {
         if !sentences.isEmpty { errorMessage = sentences.joined(separator: " ") }
     }
 
+    /// What taking `vault` off the list would lose, to be asked about first; nil when it keeps no unsaved text. The vault's
+    /// folder may be gone, which is when text waits here, and the folder opened again is a new vault to Graphite, which
+    /// never finds it.
+    func unsavedTextLostByRemoving(_ vault: KnownVault) async -> VaultRemovalLoss? {
+        let names = await processServices.unsavedDrafts.drafts(inVault: vault.id).map(\.path.name).sorted()
+        return names.isEmpty ? nil : VaultRemovalLoss(vault: vault, message: "Graphite is keeping text that could not be saved in "
+            + Self.quotedList(names) + ". Open the vault to get it back. Removing the vault from the list deletes that text.")
+    }
+
     private static func quotedList(_ names: [String]) -> String {
         names.map { name in "“\(name)”" }.joined(separator: ", ")
     }
@@ -144,5 +167,24 @@ extension WorkspaceModel {
             }
             processServices.unsavedDrafts.remove(draft.path, inVault: currentVaultIdentifier)
         }
+    }
+}
+
+/// The unsaved text that goes with a vault taken off the list.
+struct VaultRemovalLoss: Equatable {
+    let vault: KnownVault
+    let message: String
+}
+
+private extension TabDocument {
+    /// Whether the note or canvas has text that neither its file nor its draft holds, with what is being typed in a table's
+    /// cell, a property's field or a card, which it takes in first.
+    func takesInTextInNoDraft() -> Bool {
+        markdownSession?.takeInEverythingTyped()
+        canvasSession?.commitTextEdit()
+        // A note a move let go of has its text in a copy, and keeps no draft.
+        if let note = markdownSession, !note.wasLeftBehindByMove, note.hasUnsavedChanges, note.draftEditVersion != note.editVersion { return true }
+        if let canvas = canvasSession, canvas.hasUnsavedChanges, canvas.draftChangeVersion != canvas.changeVersion { return true }
+        return false
     }
 }

@@ -247,16 +247,22 @@ public enum MarkdownSemantics {
     }
 
     private static func aliasesAndTags(inFrontmatter yaml: String) -> (aliases: [String], tags: [String]) {
-        guard let properties = BoundedYAML.load(yaml) as? [String: Any] else { return ([], []) }
+        guard let properties = BoundedYAML.loadedRoot(yaml)?.mapping else { return ([], []) }
+        let keys = properties.compactMap { property in property.key.string }
         func texts(of names: [String]) -> [String] {
-            stringList(writtenKey(of: names, among: Array(properties.keys)).flatMap { key in properties[key] })
+            guard let writtenKey = writtenKey(of: names, among: keys),
+                  let value = properties.first(where: { property in property.key.string == writtenKey })?.value else { return [] }
+            return textItems(value)
         }
         // Obsidian also reads `tags: fiction, classic` (text) as separate tags.
         let tags = texts(of: ["tags", "tag"])
             .flatMap { tag in tag.split(whereSeparator: { character in character == "," || character.isWhitespace }).map(String.init) }
             .map { tag in tag.hasPrefix("#") ? String(tag.dropFirst()) : tag }
             .filter { tag in !tag.isEmpty }
-        return (texts(of: ["aliases", "alias"]), tags)
+        // Without the spaces around them, and none that is empty, as Obsidian reads them.
+        let aliases = texts(of: ["aliases", "alias"]).map { alias in alias.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { alias in !alias.isEmpty }
+        return (aliases, tags)
     }
 
     /// How a note's `keys` write the first of the properties `names` it holds, whatever the capitals: Obsidian reads `Tags`
@@ -269,23 +275,18 @@ public enum MarkdownSemantics {
         return nil
     }
 
-    /// Text items of a property; numbers and other scalars in a list count as text, so
-    /// `tags: [fiction, 2024]` keeps both instead of dropping the list.
-    private static func stringList(_ value: Any?) -> [String] {
-        if let list = value as? [Any] { return list.compactMap(scalarText) }
-        return scalarText(value).map { text in [text] } ?? []
+    /// Text items of a property as they are written, so the alias `2026-12-22` or `12:30` is found by that name, as in
+    /// Obsidian. Numbers and `true` count as text too, where Obsidian leaves them out: `tags: [fiction, 2024]` keeps both.
+    private static func textItems(_ value: Node) -> [String] {
+        guard case .sequence(let items) = value else { return scalarText(value).map { text in [text] } ?? [] }
+        return items.compactMap(scalarText)
     }
 
-    private static func scalarText(_ value: Any?) -> String? {
-        switch value {
-        case let text as String: text
-        case let number as Int: String(number)
-        // `Int(exactly:)` rather than `Int(_:)`: a vault file can hold `1e300` or `.inf`,
-        // which do not fit in Int and would trap during indexing on every launch.
-        case let number as Double: Int(exactly: number).map { whole in String(whole) } ?? String(number)
-        case let flag as Bool: String(flag)
-        default: nil
-        }
+    /// Nil for a list, a mapping and an item without a value (`-`, `null`).
+    private static func scalarText(_ node: Node) -> String? {
+        guard case .scalar(let scalar) = node else { return nil }
+        let isEmptyValue = scalar.style == .plain && ["", "~", "null", "Null", "NULL"].contains(scalar.string)
+        return isEmptyValue ? nil : scalar.string
     }
 }
 

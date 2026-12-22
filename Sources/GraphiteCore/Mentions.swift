@@ -5,12 +5,12 @@ import Foundation
 /// which Obsidian offers to turn into links.
 public enum Mentions {
     /// Links in `text` that a caller-supplied test says reach the note; the test gets each
-    /// link that could name it (by its last path component), so resolution is rare.
+    /// link that could name it (by its last path component), so resolution is rare. A note shown in another (`![[Note]]`)
+    /// is linked there too, as in Obsidian.
     /// - Parameter names: The note's name without extension and its aliases.
     public static func linkCandidates(in text: String, names: [String]) throws -> [NoteLink] {
         let keys = Set(names.map { name in WikiLinkResolver.comparisonKey(name).lowercased() })
         return try NoteLinkScanner.links(in: text).filter { link in
-            guard !link.isEmbed else { return false }
             var pathPart = WikiLinkResolver.pathPart(link.target)
             if !link.isWiki { pathPart = pathPart.removingPercentEncoding ?? pathPart }
             guard !pathPart.isEmpty, URL(string: pathPart)?.scheme == nil else { return false }
@@ -32,9 +32,12 @@ public enum Mentions {
         var mentions: [NSRange] = []
         var mentionedRanges = SortedRangeSet()
         for name in searchedNames {
+            // An accent left out still names the note, but a tone mark makes another word: Thai ไม้ (wood) and ไม่ (not).
+            let options: NSString.CompareOptions = SearchTextTokens.containsLettersMatchedInsideWords(name)
+                ? .caseInsensitive : [.caseInsensitive, .diacriticInsensitive]
             var searchRange = NSRange(location: 0, length: source.length)
             while searchRange.length > 0 {
-                let found = source.range(of: name, options: [.caseInsensitive, .diacriticInsensitive], range: searchRange)
+                let found = source.range(of: name, options: options, range: searchRange)
                 guard found.location != NSNotFound else { break }
                 searchRange = NSRange(location: NSMaxRange(found), length: source.length - NSMaxRange(found))
                 guard isWholeWords(found, in: source), !excluded.intersects(found), !mentionedRanges.intersects(found) else { continue }
@@ -98,12 +101,20 @@ public enum Mentions {
         return ranges
     }
 
+    /// Whether no word goes on past either end of `range`. Chinese, Japanese, Thai and the like are written without spaces,
+    /// so a name in them, or beside them, ends where it ends.
     private static func isWholeWords(_ range: NSRange, in source: NSString) -> Bool {
-        func isWordCharacter(at index: Int) -> Bool {
-            guard index >= 0, index < source.length, let scalar = Unicode.Scalar(source.character(at: index)) else { return false }
+        func scalar(at index: Int) -> Unicode.Scalar? {
+            index >= 0 && index < source.length ? Unicode.Scalar(source.character(at: index)) : nil
+        }
+        func isWordCharacter(_ scalar: Unicode.Scalar?) -> Bool {
+            guard let scalar, !SearchTextTokens.isMatchedInsideWords(scalar) else { return false }
             return CharacterSet.alphanumerics.contains(scalar) || scalar == "_"
         }
-        return !isWordCharacter(at: range.location - 1) && !isWordCharacter(at: NSMaxRange(range))
+        func endsWord(at edge: Int, before neighbor: Int) -> Bool {
+            !isWordCharacter(scalar(at: neighbor)) || scalar(at: edge).map(SearchTextTokens.isMatchedInsideWords) == true
+        }
+        return endsWord(at: range.location, before: range.location - 1) && endsWord(at: NSMaxRange(range) - 1, before: NSMaxRange(range))
     }
 }
 
@@ -111,7 +122,8 @@ public enum Mentions {
 enum MentionsPattern: String, StaticPatternSet {
     case wikilinkOrEmbed = #"!?\[\[[^\]\n]*\]\]"#
     case markdownLinkOrImage = #"!?\[[^\]\n]*\]\([^)\n]*\)"#
-    case inlineMath = #"(?<!\$)\$[^$\n]+\$(?!\$)"#
+    /// A formula has no space inside its dollars and no digit after them: `$5 and $6` is money.
+    case inlineMath = #"(?<![\\$])\$(?=[^\s$])[^$\n]*?(?<=[^\s\\])\$(?![\d$])"#
     case tag = #"(?<![\p{L}\p{N}_/&#])#[\p{L}\p{N}_/\-]+"#
     case webAddress = #"[A-Za-z][A-Za-z0-9+.-]*://[^\s)>\]]+"#
     case htmlTag = #"<[^>\n]+>"#

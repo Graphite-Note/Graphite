@@ -6,8 +6,8 @@
  *              menu writes a titled link or a preview.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -66,6 +66,21 @@ final class WebLinkPreviewTests: XCTestCase {
         XCTAssertEqual(WebLinkDetails.fromHTML(page)?.title, "Modern SSDs & Storage – Fall 2026", "og:title first, its references read.")
         XCTAssertEqual(WebLinkDetails.fromHTML("<TITLE>\n  Plain   page\n</TITLE>")?.title, "Plain page")
         XCTAssertNil(WebLinkDetails.fromHTML("<html><body>No title</body></html>"))
+        XCTAssertEqual(WebLinkDetails.fromHTML("<title>Syst&egrave;mes num&eacute;riques &ndash; EPFL &amp;lt;</title>")?.title,
+                       "Systèmes numériques – EPFL &lt;", "Named references are read, each once.")
+    }
+
+    /// Use Page Title wrote `Syst\u{FFFD}mes` for a page that is not in UTF-8.
+    func testATitleIsReadInTheCharacterSetOfItsPage() throws {
+        let title = "Systèmes numériques"
+        let latinPage = try XCTUnwrap("<html><head><title>\(title)</title></head></html>".data(using: .isoLatin1))
+        XCTAssertEqual(WebLinkDetails.fromPage(latinPage, textEncodingName: "iso-8859-1")?.title, title)
+        XCTAssertEqual(WebLinkDetails.fromPage(latinPage, textEncodingName: nil)?.title, title, "As a browser reads a page that states nothing.")
+        let stated = "<head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=windows-1251\"><title>Лекция</title></head>"
+        XCTAssertEqual(WebLinkDetails.fromPage(try XCTUnwrap(stated.data(using: .windowsCP1251)), textEncodingName: nil)?.title, "Лекция")
+        let modernPage = Data("<title>\(title)</title>é".utf8)
+        XCTAssertEqual(WebLinkDetails.fromPage(modernPage, textEncodingName: nil)?.title, title)
+        XCTAssertEqual(WebLinkDetails.fromPage(modernPage.dropLast(), textEncodingName: "utf-8")?.title, title, "Reading stopped within a character.")
     }
 
     func testUsePageTitleWritesAMarkdownLinkInPlaceOfTheAddress() throws {

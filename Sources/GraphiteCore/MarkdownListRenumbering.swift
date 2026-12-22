@@ -5,8 +5,8 @@
  * Description: Numbered list items counted again after Tab, Shift-Tab, a moved line, a deleted item or pasted lines, as Obsidian's smart lists count them.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -48,6 +48,61 @@ extension MarkdownEditing {
     }
 }
 
+extension MarkdownEditing {
+    /// `renumberingLists(after:in:tabSize:)` for an edit that puts lines beside a list or takes them from it; an edit with
+    /// no list around it keeps the numbers of its own lines.
+    static func renumberingListsBeside(_ edit: MarkdownTextEdit, in text: NSString, tabSize: Int) -> MarkdownTextEdit {
+        var renumbering = ListRenumbering(text: text, edit: edit, tabSize: tabSize)
+        guard renumbering.touchesAList else { return edit }
+        renumbering.run()
+        return renumbering.combinedEdit(of: edit, in: text)
+    }
+
+    /// `text`, which was already changed at `places`, with the numbered lists there counted again, and `selection` where it
+    /// then is. Lists elsewhere, also between two places, keep their numbers.
+    static func countingLists(at places: [ListCountingPlace], in text: NSString, selection: NSRange, tabSize: Int) -> (text: NSString, selection: NSRange) {
+        var countedText = text, selection = selection
+        var ranges = places.map(\.range)
+        for (index, place) in places.enumerated() {
+            let unchanged = MarkdownTextEdit(range: ranges[index], replacement: countedText.substring(with: ranges[index]), selectionAfter: selection)
+            var renumbering = ListRenumbering(text: countedText, edit: unchanged, tabSize: tabSize)
+            guard renumbering.touchesAList else { continue }
+            if place.countsItemBelow { renumbering.takeInItemBelow() }
+            renumbering.otherPlaces = ranges
+            renumbering.run()
+            countedText = renumbering.working
+            selection = NSRange(location: renumbering.selectionStart, length: max(0, renumbering.selectionEnd - renumbering.selectionStart))
+            ranges = renumbering.otherPlaces
+        }
+        return (countedText, selection)
+    }
+
+    /// One edit that turns `text` into `editedText`: the part between what they share at the start, up to `prefixLimit`, and
+    /// at the end. It never cuts an emoji in two.
+    static func edit(turning text: NSString, into editedText: NSString, prefixLimit: Int, selectionAfter: NSRange) -> MarkdownTextEdit {
+        let sharedLength = min(text.length, editedText.length)
+        var prefix = 0
+        while prefix < min(sharedLength, prefixLimit), text.character(at: prefix) == editedText.character(at: prefix) { prefix += 1 }
+        if prefix > 0, UTF16.isLeadSurrogate(text.character(at: prefix - 1)) { prefix -= 1 }
+        var suffix = 0
+        while suffix < sharedLength - prefix,
+              text.character(at: text.length - 1 - suffix) == editedText.character(at: editedText.length - 1 - suffix) { suffix += 1 }
+        if suffix > 0, UTF16.isTrailSurrogate(text.character(at: text.length - suffix)) { suffix -= 1 }
+        return MarkdownTextEdit(range: NSRange(location: prefix, length: text.length - prefix - suffix),
+                                replacement: editedText.substring(with: NSRange(location: prefix, length: editedText.length - prefix - suffix)),
+                                selectionAfter: selectionAfter)
+    }
+}
+
+/// A place of a changed text whose numbered list is to be counted again.
+struct ListCountingPlace {
+    /// What was written there; empty where text was taken out.
+    var range: NSRange
+    /// Whether the item below may start its list and then take the list's smallest number: where an item was moved from,
+    /// so a list whose first item went further down still starts with that item's number.
+    var countsItemBelow = false
+}
+
 /// One pass of `MarkdownEditing.renumberingLists(after:in:tabSize:)` over the edited text.
 private struct ListRenumbering {
     let working: NSMutableString
@@ -58,6 +113,8 @@ private struct ListRenumbering {
     var selectionStart: Int
     var selectionEnd: Int
     var hasChanged = false
+    /// Other places in the text, which move with it.
+    var otherPlaces: [NSRange] = []
     /// Items whose number is known to stay, each by its distance from the text's end, which a change above it leaves as
     /// it is: without them every item of a pasted list read the whole list again.
     private var settledItems: Set<Int> = []
@@ -104,6 +161,24 @@ private struct ListRenumbering {
             if let isListBelow = isInAList(lineRange) { return isListBelow }
         }
         return false
+    }
+
+    /// Counts the first line with text after the edited ones as one of them.
+    mutating func takeInItemBelow() {
+        var location = regionEnd
+        if location > regionStart, location < working.length {
+            let lastLine = working.lineRange(for: NSRange(location: location, length: 0))
+            // The edit ends inside of a line, which is one of the edited lines.
+            if lastLine.location < location { location = NSMaxRange(lastLine) }
+        }
+        while location < working.length {
+            let lineRange = working.lineRange(for: NSRange(location: location, length: 0))
+            location = NSMaxRange(lineRange)
+            guard working.substring(with: lineRange).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                regionEnd = location
+                return
+            }
+        }
     }
 
     /// Renumbers the items of the edited lines and the first item after them.
@@ -275,9 +350,18 @@ private struct ListRenumbering {
         let marker = String(number) + String(delimiter)
         working.replaceCharacters(in: markerRange, with: marker)
         let lengthChange = marker.utf16.count - markerRange.length
-        if markerRange.location < selectionStart { selectionStart += lengthChange }
-        if markerRange.location < selectionEnd { selectionEnd += lengthChange }
-        if markerRange.location < regionEnd { regionEnd += lengthChange }
+        /// A place inside the old number stays inside the new one: moved by the whole change it left the text of a note
+        /// that starts with the item.
+        func moved(_ place: Int) -> Int {
+            place >= NSMaxRange(markerRange) ? place + lengthChange : min(place, markerRange.location + marker.utf16.count)
+        }
+        selectionStart = moved(selectionStart)
+        selectionEnd = moved(selectionEnd)
+        regionEnd = moved(regionEnd)
+        otherPlaces = otherPlaces.map { place in
+            let start = moved(place.location)
+            return NSRange(location: start, length: max(0, moved(NSMaxRange(place)) - start))
+        }
         hasChanged = true
     }
 
@@ -285,16 +369,7 @@ private struct ListRenumbering {
     /// share at the start and at the end.
     func combinedEdit(of edit: MarkdownTextEdit, in text: NSString) -> MarkdownTextEdit {
         guard hasChanged else { return edit }
-        let oldLength = text.length, newLength = working.length
-        var prefix = 0
-        let prefixLimit = min(oldLength, newLength, regionStart)
-        while prefix < prefixLimit, text.character(at: prefix) == working.character(at: prefix) { prefix += 1 }
-        var suffix = 0
-        while suffix < min(oldLength, newLength) - prefix,
-              text.character(at: oldLength - 1 - suffix) == working.character(at: newLength - 1 - suffix) { suffix += 1 }
-        let selection = NSRange(location: selectionStart, length: max(0, selectionEnd - selectionStart))
-        return MarkdownTextEdit(range: NSRange(location: prefix, length: oldLength - prefix - suffix),
-                                replacement: working.substring(with: NSRange(location: prefix, length: newLength - prefix - suffix)),
-                                selectionAfter: selection)
+        return MarkdownEditing.edit(turning: text, into: working, prefixLimit: regionStart,
+                                    selectionAfter: NSRange(location: selectionStart, length: max(0, selectionEnd - selectionStart)))
     }
 }

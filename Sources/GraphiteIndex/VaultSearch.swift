@@ -5,7 +5,7 @@
  * Description: Places in the note that matched, in order. Empty when only the name matched.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
+ * Version: 0.12
  * Date: 22/12/2026
  */
 
@@ -372,8 +372,8 @@ enum SearchSQLCompiler {
                 + "AND files.rowid IN (SELECT rowid FROM search WHERE \(function)(?, body))"
             switch target {
             case .contentPart:
-                // `^` and `$` stand at the ends of the line there, where the whole content has
-                // no end, so a pattern cannot narrow the notes: the matcher tries it on each part.
+                // `^` and `$` stand at the ends of the part there, and a task's text starts within its
+                // line, so a pattern cannot narrow the notes: the matcher tries it on each part.
                 // Reading them so takes 1.4 times what the pattern over each whole note takes.
                 return SearchSQLCondition(sql: "files.contentIndexed = 1 AND files.basename NOT LIKE '%.canvas'", arguments: [], isExact: false)
             case .note:
@@ -421,11 +421,10 @@ enum SearchSQLCompiler {
             // The words go to FTS5 as written: its `unicode61` tokenizer folds them exactly as
             // it folded the notes, which Foundation's folding does not (it turns "ß" into "ss").
             let phrase = "\"" + words.joined(separator: " ") + "\"" + (term.kind == .word ? "*" : "")
-            if target != .note {
-                return SearchSQLCondition(sql: "files.rowid IN (SELECT rowid FROM search WHERE search MATCH ?)", arguments: ["body : " + phrase], isExact: true)
-            }
-            return SearchSQLCondition(sql: "files.rowid IN (SELECT rowid FROM search WHERE search MATCH ?) OR \(nameCondition)",
-                                      arguments: [phrase, namePattern], isExact: isExactForNote)
+            let wordCondition = ScriptsWrittenTogetherSearch.condition(phrase: phrase, onlyInBody: target != .note)
+            if target != .note { return wordCondition }
+            return SearchSQLCondition(sql: "\(wordCondition.sql) OR \(nameCondition)", arguments: wordCondition.arguments + [namePattern],
+                                      isExact: isExactForNote)
         case .fileName, .filePath:
             // The folded columns ignore case for every letter, as the matcher does; LIKE on
             // the names as written would ignore it for ASCII letters only.
@@ -491,7 +490,9 @@ final class RegularExpressionCache: @unchecked Sendable {
     func regularExpression(for argument: String) -> NSRegularExpression? {
         if let cached = compiled.object(forKey: argument as NSString) { return cached }
         let isCaseSensitive = argument.hasPrefix("c:")
-        guard let regularExpression = try? NSRegularExpression(pattern: String(argument.dropFirst(2)), options: isCaseSensitive ? [] : [.caseInsensitive]) else { return nil } // The person's pattern; malformed: no match.
+        let options = SearchRegularExpressions.options(isCaseSensitive: isCaseSensitive)
+        // The person's own pattern: a malformed one matches nothing.
+        guard let regularExpression = try? NSRegularExpression(pattern: String(argument.dropFirst(2)), options: options) else { return nil } // Told of before.
         compiled.setObject(regularExpression, forKey: argument as NSString)
         return regularExpression
     }
@@ -504,10 +505,13 @@ public struct QuickSwitcherMatch: Identifiable, Sendable {
     public let alias: String?
     public let score: Double
     /// Where the match ranks before its score counts: 0 for the query in a row in a note, 1 in a
-    /// row in another file, 2 scattered in a note, 3 scattered in another file.
+    /// row in another file, 2 in pieces in a note, 3 in pieces in another file. Several words may
+    /// also be found only with the names of the folders the note or other file is in: 4 and 5 when
+    /// each word begins one there, 8 and 9 otherwise, on both sides of names that hold the words'
+    /// letters only scattered inside other words, 6 and 7.
     public var tier = 0
     /// Matched characters in the text that matched: the alias, the path (for a query with
-    /// `/`), or otherwise the name without `.md`.
+    /// `/`), or otherwise the name without `.md`, which holds only some of the words when the folders hold the others.
     public let matchedRanges: [Range<Int>]
     public var id: String { path.rawValue + "|" + (alias ?? "") }
 }
@@ -551,27 +555,67 @@ extension VaultIndex {
             // Stored paths and names are already normalized, so candidates are ranked by
             // their text, and only those shown become `VaultPath`s.
             var candidates: [SwitcherCandidate] = []
+            // The words of a query with a `/` are not told apart: folders and spaces both part them.
+            let wordCount = matchesPath ? 1 : trimmedQuery.split(whereSeparator: \.isWhitespace).count
             for (rowPosition, row) in rows.enumerated() {
                 // Ranking thousands of candidates takes a while, so a query replaced by the next keystroke stops early.
                 if rowPosition.isMultiple(of: Self.cancellationCheckInterval) { try Task.checkCancellation() }
                 let pathText: String = row["path"]
                 let text = matchesPath ? Self.switcherPathText(pathText) : Self.switcherName(fileName: row["basename"])
                 guard let match = FuzzyMatcher.match(trimmedQuery, in: text) else { continue }
-                candidates.append(SwitcherCandidate(pathText: pathText, alias: nil, match: match))
+                candidates.append(SwitcherCandidate(pathText: pathText, name: text, wordCount: wordCount, match: match))
             }
             if !matchesPath, onlyFileExtensions == nil {
-                let rows = try Row.fetchAll(database, sql: "SELECT path, alias FROM aliases WHERE \(candidatePattern.sql(on: "alias")) LIMIT ?",
-                                            arguments: StatementArguments(candidatePattern.arguments.map { argument in argument as any DatabaseValueConvertible } + [Self.maximumQuickSwitcherCandidates]))
-                for (rowPosition, row) in rows.enumerated() {
-                    if rowPosition.isMultiple(of: Self.cancellationCheckInterval) { try Task.checkCancellation() }
-                    let alias: String = row["alias"]
-                    guard let match = FuzzyMatcher.match(trimmedQuery, in: alias) else { continue }
-                    // An alias ranks just below the same match on a name.
-                    candidates.append(SwitcherCandidate(pathText: row["path"], alias: alias, match: match, scorePenalty: 0.5))
-                }
+                candidates += try Self.candidatesByAlias(for: trimmedQuery, wordCount: wordCount, candidatePattern: candidatePattern, in: database)
             }
-            return try candidates.sorted(by: SwitcherCandidate.isRankedBefore).prefix(limit).map { candidate in try candidate.quickSwitcherMatch }
+            if wordCount > 1, candidates.count(where: { candidate in candidate.tier < SwitcherCandidate.firstTierOfScatteredLetters }) < limit {
+                candidates += try Self.candidatesNamedWithTheirFolders(for: trimmedQuery, wordCount: wordCount, candidatePattern: candidatePattern,
+                                                                       extensionCondition: extensionCondition, besides: candidates, in: database)
+            }
+            // A name that holds the letters scattered may be found with its folders as well: the better of the two is shown.
+            var shownPaths: Set<String> = []
+            return try candidates.sorted(by: SwitcherCandidate.isRankedBefore)
+                .filter { candidate in candidate.alias != nil || shownPaths.insert(candidate.pathText).inserted }
+                .prefix(limit).map { candidate in try candidate.quickSwitcherMatch }
         }
+    }
+
+    private static func candidatesByAlias(for query: String, wordCount: Int, candidatePattern: FuzzyCandidatePattern,
+                                          in database: Database) throws -> [SwitcherCandidate] {
+        let rows = try Row.fetchAll(database, sql: "SELECT path, alias FROM aliases WHERE \(candidatePattern.sql(on: "alias")) LIMIT ?",
+                                    arguments: StatementArguments(candidatePattern.arguments.map { argument in argument as any DatabaseValueConvertible }
+                                        + [maximumQuickSwitcherCandidates]))
+        var candidates: [SwitcherCandidate] = []
+        for (rowPosition, row) in rows.enumerated() {
+            if rowPosition.isMultiple(of: cancellationCheckInterval) { try Task.checkCancellation() }
+            let alias: String = row["alias"]
+            guard let match = FuzzyMatcher.match(query, in: alias) else { continue }
+            // An alias ranks just below the same match on a name.
+            candidates.append(SwitcherCandidate(pathText: row["path"], name: alias, isAlias: true, wordCount: wordCount, match: match, scorePenalty: 0.5))
+        }
+        return candidates
+    }
+
+    /// The files whose path holds the query's words in order, each word in one piece, as Obsidian finds "physics lecture 1"
+    /// in `Physics/Lecture 1`. Asked only for several words that few names hold, so a name's first letters cost nothing more.
+    private static func candidatesNamedWithTheirFolders(for query: String, wordCount: Int, candidatePattern: FuzzyCandidatePattern,
+                                                        extensionCondition: (sql: String, arguments: [String]), besides candidates: [SwitcherCandidate],
+                                                        in database: Database) throws -> [SwitcherCandidate] {
+        let foundPaths = Set(candidates.filter { candidate in candidate.tier < SwitcherCandidate.firstTierOfScatteredLetters }.map(\.pathText))
+        let rows = try Row.fetchAll(database,
+            sql: "SELECT path FROM files WHERE \(candidatePattern.sql(on: "coalesce(path_key, path)"))\(extensionCondition.sql) ORDER BY length(path) LIMIT ?",
+            arguments: StatementArguments(
+                (candidatePattern.arguments + extensionCondition.arguments).map { argument in argument as any DatabaseValueConvertible }
+                + [maximumQuickSwitcherCandidates]))
+        var foundCandidates: [SwitcherCandidate] = []
+        for (rowPosition, row) in rows.enumerated() {
+            if rowPosition.isMultiple(of: cancellationCheckInterval) { try Task.checkCancellation() }
+            let pathText: String = row["path"]
+            guard !foundPaths.contains(pathText), let match = FuzzyMatcher.match(query, in: switcherPathText(pathText)),
+                  match.matchedRanges.count <= wordCount else { continue }
+            foundCandidates.append(SwitcherCandidate(pathText: pathText, pathMatch: match))
+        }
+        return foundCandidates
     }
 
     /// A file found for the quick switcher, before it is ranked.
@@ -582,12 +626,29 @@ extension VaultIndex {
         let matchedRanges: [Range<Int>]
         let tier: Int
 
-        init(pathText: String, alias: String?, match: FuzzyMatcher.Match, scorePenalty: Double = 0) {
+        static let firstTierOfScatteredLetters = 6
+
+        /// - Parameter name: The name or alias that matched. Several words typed that it holds only as letters inside other
+        ///   words, as Knitting tweed keepsakes holds `kit week`, rank it after the files that have those words in their path.
+        init(pathText: String, name: String, isAlias: Bool = false, wordCount: Int, match: FuzzyMatcher.Match, scorePenalty: Double = 0) {
             self.pathText = pathText
-            self.alias = alias
+            alias = isAlias ? name : nil
             score = match.score - scorePenalty
             matchedRanges = match.matchedRanges
-            tier = VaultIndex.switcherTier(pathText: pathText, matchedRangeCount: match.matchedRanges.count)
+            let isScattered = wordCount > 1 && match.matchedRanges.count > wordCount && !VaultIndex.beginWords(match.matchedRanges, in: name)
+            tier = isScattered ? Self.firstTierOfScatteredLetters + VaultIndex.switcherTier(pathText: pathText, matchedRangeCount: 1)
+                : VaultIndex.switcherTier(pathText: pathText, matchedRangeCount: match.matchedRanges.count)
+        }
+
+        /// A file whose name holds the query only together with its folders, with the letters matched in its name marked.
+        init(pathText: String, pathMatch: FuzzyMatcher.Match) {
+            self.pathText = pathText
+            alias = nil
+            score = pathMatch.score
+            let nameStart = pathText.utf16.lastIndex(of: 0x2F).map { slash in pathText.utf16.distance(from: pathText.startIndex, to: slash) + 1 } ?? 0
+            matchedRanges = pathMatch.matchedRanges.filter { range in range.upperBound > nameStart }
+                .map { range in max(range.lowerBound - nameStart, 0)..<(range.upperBound - nameStart) }
+            tier = (VaultIndex.beginWords(pathMatch.matchedRanges, in: pathText) ? 4 : 8) + VaultIndex.switcherTier(pathText: pathText, matchedRangeCount: 1)
         }
 
         static func isRankedBefore(_ leftCandidate: SwitcherCandidate, _ rightCandidate: SwitcherCandidate) -> Bool {
@@ -610,6 +671,21 @@ extension VaultIndex {
         let kind = DocumentKind(fileExtension: (pathText as NSString).pathExtension)
         let isNote = kind == .markdown || kind == .canvas || kind == .base
         return (matchedRangeCount > 1 ? 2 : 0) + (isNote ? 0 : 1)
+    }
+
+    /// Whether each of `ranges` (UTF-16) begins a word of `text`: after a space or a sign, at a capital after a small letter,
+    /// where digits begin, or anywhere in a script written without spaces.
+    private static func beginWords(_ ranges: [Range<Int>], in text: String) -> Bool {
+        let source = text as NSString
+        return ranges.allSatisfy { range in
+            guard range.lowerBound > 0, range.lowerBound < source.length,
+                  let previous = Unicode.Scalar(source.character(at: range.lowerBound - 1)),
+                  let first = Unicode.Scalar(source.character(at: range.lowerBound)) else { return true }
+            let letters = CharacterSet.letters, digits = CharacterSet.decimalDigits
+            if SearchTextTokens.isMatchedInsideWords(previous) || SearchTextTokens.isMatchedInsideWords(first) { return true }
+            if digits.contains(first) { return !digits.contains(previous) }
+            return !letters.contains(previous) || (CharacterSet.uppercaseLetters.contains(first) && CharacterSet.lowercaseLetters.contains(previous))
+        }
     }
 
     /// An SQL order putting the name equal to the query first, with or without `.md`, then those

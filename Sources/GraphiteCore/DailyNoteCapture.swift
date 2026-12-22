@@ -110,9 +110,10 @@ public enum DailyNoteCapture {
         }
         let snapshot = try await store.read(templatePath, maximumBytes: maximumNoteBytes)
         let templateText = String(data: snapshot.data, encoding: .utf8) ?? ""
-        // The note's own date, not today's, so earlier and later notes are right.
-        let rendered = TemplateRenderer.render(templateText, title: path.stem, date: date, dateFormat: dailyNotes.format,
-                                               timeFormat: templates.timeFormat, language: language)
+        // The note's own date, not today's, so earlier and later notes are right. `{{date}}` is a plain date as in
+        // Obsidian, whatever the note is named; the days around it are named as their notes are.
+        let rendered = TemplateRenderer.render(templateText, title: path.stem, date: date, dateFormat: MomentDateFormat.defaultDateFormat,
+                                               timeFormat: templates.timeFormat, language: language, otherDayFormat: dailyNotes.format)
         if let completingTemplate { return await completingTemplate(rendered, path) }
         return CalendarTemplateVariable.appears(in: rendered) ? CalendarTemplateVariable.filled(rendered, eventList: "") : rendered
     }

@@ -5,8 +5,8 @@
  * Description: Live Preview's rendered-block views kept off screen, bounded by their estimated memory, oldest out first.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.2
- * Date: 02/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -46,7 +46,11 @@ struct DetachedWidgetPool<Host> {
     /// large as that 12-by-4 one, so a note of small tables kept a few sections' views and
     /// built every other one again as it scrolled back (measured 2026-10-16: views of
     /// three-row tables, two-line callouts and short formulas take about 0.2 MB each).
-    static func estimatedMegabytes(of block: LivePreviewBlock) -> Double? {
+    ///
+    /// - Parameter decodedMegabytes: The memory of an embed's picture once it is decoded, nil when it is not known. The
+    ///   source does not tell a picture's shape: a screenshot of a whole page 200 points wide takes 14 MB, not the 1 MB of
+    ///   a photo, and the iPhone's 32 MB of kept views held 29 of them.
+    static func estimatedMegabytes(of block: LivePreviewBlock, decodedMegabytes: (EmbedReference) -> Double? = { _ in nil }) -> Double? {
         switch block.kind {
         case .table:
             let rows = block.markdown.split(separator: "\n").filter { line in line.contains("|") }
@@ -62,7 +66,9 @@ struct DetachedWidgetPool<Host> {
             return 0.15 + 0.12 * Double(max(1, count("<td") + count("<th") - count("<thead")))
         case .callout where WebFrameSyntax.mayHoldFrame(block.markdown): return nil
         case .mathBlock, .callout:
-            return 0.15 + 0.05 * Double(block.markdown.split(separator: "\n", omittingEmptySubsequences: false).count)
+            let pictureMegabytes = block.kind != .mathBlock && block.markdown.contains("![")
+                ? LivePreviewText.embeds(in: block.markdown).compactMap(decodedMegabytes).reduce(0, +) : 0
+            return 0.15 + 0.05 * Double(block.markdown.split(separator: "\n", omittingEmptySubsequences: false).count) + pictureMegabytes
         case .horizontalRule: return 0.1
         // A copy of what a plugin drew is a web view of its own.
         case .pluginCodeBlock: return 8
@@ -73,14 +79,15 @@ struct DetachedWidgetPool<Host> {
             if WebVideo(embed: embed) != nil { return 1 }
             let fileExtension = (WikiLinkResolver.pathPart(embed.target) as NSString).pathExtension.lowercased()
             if DocumentKind.videoFileExtensions.contains(fileExtension) || DocumentKind.audioFileExtensions.contains(fileExtension) { return nil }
-            return 12
+            return max(12, decodedMegabytes(embed) ?? 0)
         // Each picture is decoded for the width it is shown at: a 200-point photo at three
         // pixels a point, four by three, takes about 1.1 MB; one without a width, a line's.
         case .imageLine(let pieces):
             return pieces.reduce(0.15) { estimate, piece in
                 guard case .image(let embed) = piece else { return estimate + 0.05 }
-                guard let width = embed.displayWidth else { return estimate + 12 }
-                return estimate + min(12, max(0.1, 4 * (3 * width) * (3 * width * 3 / 4) / 1_000_000))
+                let decoded = decodedMegabytes(embed) ?? 0
+                guard let width = embed.displayWidth else { return estimate + max(12, decoded) }
+                return estimate + max(decoded, min(12, max(0.1, 4 * (3 * width) * (3 * width * 3 / 4) / 1_000_000)))
             }
         }
     }

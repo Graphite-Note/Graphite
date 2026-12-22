@@ -3,11 +3,13 @@
  * ----------------------------------------
  * Layer: Tests
  * Description: Removing several text marks at once through the PDF session, as the iPad's eraser does with the marks
- *              one stroke passed over: one step across pages, undone and redone whole, no step for none.
+ *              one stroke passed over: one step across pages, undone and redone whole, no step for none; and a mark of
+ *              another application, which comes back as that application wrote it, or, once its removal was saved,
+ *              as opaque as it was and with its comment.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -93,6 +95,105 @@ final class PDFSessionMarkupRemovalTests: XCTestCase {
         try removeAsOneStep(marks(onPage: 0, in: session).map { ($0, page) }, in: session)
 
         XCTAssertEqual(session.undoAvailability.undoActionName, "Remove \(PDFMarkupKind.underline.title)")
+    }
+
+    /// One page with a highlight as Acrobat writes one, half see-through, which PDFKit neither tells nor writes.
+    private func openSessionWithAMarkOfAnotherApplication() async throws -> (session: PDFSession, location: URL) {
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Annots [4 0 R] >>",
+            "<< /Type /Annot /Subtype /Highlight /Rect [60 495 150 515] /QuadPoints [60 515 150 515 60 495 150 495] /C [1 0.8 0] /CA 0.5 /NM (theirs) /Subj (Highlight) /T (Anna) /Contents (Why?) >>",
+        ]
+        var text = "%PDF-1.7\n", offsets: [Int] = []
+        for (index, object) in objects.enumerated() {
+            offsets.append(text.utf8.count)
+            text += "\(index + 1) 0 obj\n\(object)\nendobj\n"
+        }
+        let tableOffset = text.utf8.count
+        text += "xref\n0 5\n0000000000 65535 f \n" + offsets.map { offset in String(format: "%010d 00000 n \n", offset) }.joined()
+        text += "trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n\(tableOffset)\n%%EOF\n"
+        let location = try TemporaryVault.make(prefix: "PDFSessionMarkupRemoval", for: self).location(of: "Marked.pdf")
+        try Data(text.utf8).write(to: location)
+        let session = try await PDFSession.open(location)
+        session.undoManager.groupsByEvent = false
+        return (session, location)
+    }
+
+    /// The opacity written for each annotation of the first page, nil for one without.
+    private func writtenOpacities(at location: URL) throws -> [Double?] {
+        let document = try XCTUnwrap(CGPDFDocument(location as CFURL))
+        var annotations: CGPDFArrayRef?
+        let page = try XCTUnwrap(document.page(at: 1)?.dictionary)
+        guard CGPDFDictionaryGetArray(page, "Annots", &annotations), let annotations else { return [] }
+        return (0..<CGPDFArrayGetCount(annotations)).map { index in
+            var annotation: CGPDFDictionaryRef?, opacity: CGPDFReal = 0
+            guard CGPDFArrayGetDictionary(annotations, index, &annotation), let annotation, CGPDFDictionaryGetNumber(annotation, "CA", &opacity) else { return nil }
+            return Double(opacity)
+        }
+    }
+
+    func testARemovalUndoneLeavesAnotherApplicationsMarkAsItWasWritten() async throws {
+        let (session, location) = try await openSessionWithAMarkOfAnotherApplication()
+        let page = try XCTUnwrap(session.document.page(at: 0))
+
+        try removeAsOneStep(marks(onPage: 0, in: session).map { ($0, page) }, in: session)
+        session.undoAvailability.undo()
+        try await session.save()
+
+        XCTAssertEqual(marks(onPage: 0, in: session).count, 1)
+        XCTAssertEqual(try writtenOpacities(at: location), [0.5])
+
+        session.undoAvailability.redo()
+        try await session.save()
+        XCTAssertEqual(marks(onPage: 0, in: session).count, 0)
+        XCTAssertEqual(try writtenOpacities(at: location), [])
+    }
+
+    /// The first page's mark as the saved file holds it, opened anew.
+    private func markInFile(at location: URL) throws -> PDFMarkup {
+        let document = try XCTUnwrap(PDFDocument(url: location))
+        let written = try XCTUnwrap(document.page(at: 0)).annotations.compactMap(PDFMarkup.withOpacity(of:))
+        XCTAssertEqual(written.count, 1, "One mark, not two of it.")
+        return try XCTUnwrap(written.first)
+    }
+
+    func testAnotherApplicationsMarkBackAfterItsRemovalWasSavedKeepsItsOpacityAndComment() async throws {
+        let (session, location) = try await openSessionWithAMarkOfAnotherApplication()
+        let page = try XCTUnwrap(session.document.page(at: 0))
+
+        try removeAsOneStep(marks(onPage: 0, in: session).map { ($0, page) }, in: session)
+        try await session.save()
+        XCTAssertEqual(try writtenOpacities(at: location), [])
+        session.undoAvailability.undo()
+        try await session.save()
+
+        let details = try XCTUnwrap(markInFile(at: location).originalDetails)
+        XCTAssertEqual(details.alpha, 0.5, accuracy: 0.001)
+        XCTAssertEqual(details.note, "Why?")
+        XCTAssertEqual(details.author, "Anna")
+
+        session.undoAvailability.redo()
+        try await session.save()
+        XCTAssertEqual(try writtenOpacities(at: location), [], "The mark made again is found and removed again.")
+    }
+
+    func testAnotherApplicationsMarkStaysAsOpaqueInAnotherColor() async throws {
+        let (session, location) = try await openSessionWithAMarkOfAnotherApplication()
+        let page = try XCTUnwrap(session.document.page(at: 0))
+
+        session.undoManager.beginUndoGrouping()
+        try session.recolorMarkup(try XCTUnwrap(marks(onPage: 0, in: session).first), on: page, to: .blue)
+        session.undoManager.endUndoGrouping()
+        try await session.save()
+        let recolored = try markInFile(at: location)
+        XCTAssertTrue(recolored.hasColor(.blue))
+        XCTAssertEqual(try XCTUnwrap(recolored.originalDetails).alpha, 0.5, accuracy: 0.001)
+
+        session.undoAvailability.undo()
+        try await session.save()
+        let restored = try XCTUnwrap(markInFile(at: location).originalDetails)
+        XCTAssertEqual(restored.green, 0.8, accuracy: 0.001)
+        XCTAssertEqual(restored.alpha, 0.5, accuracy: 0.001)
     }
 
     func testNoMarksOrMarksAlreadyGoneMakeNoStep() async throws {

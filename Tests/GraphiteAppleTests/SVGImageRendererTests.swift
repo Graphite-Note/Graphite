@@ -7,8 +7,8 @@
  *              files that would end the app when drawn.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 import XCTest
 import CoreGraphics
@@ -60,6 +60,20 @@ final class SVGImageRendererTests: XCTestCase {
         let pixelBytes = try pixels(of: image)
         XCTAssertEqual(pixel(pixelBytes, width: image.width, column: 299, row: 150), [255, 0, 0, 255])
         XCTAssertEqual(pixel(pixelBytes, width: image.width, column: 301, row: 150)[3], 0)
+    }
+
+    func testTheWidthAnSVGGivesItselfIsRead() async throws {
+        let widthsByAttributes: [(String, CGFloat?)] = [
+            (#"width="24" height="24""#, 24), (#"width="801px""#, 801), (#"width="1in""#, 96), (#"width="1.5em""#, 24),
+            (#"width="100%""#, nil), (#"viewBox="0 0 24 24""#, nil), (#"width="auto""#, nil),
+        ]
+        for (attributes, expectedWidth) in widthsByAttributes {
+            let content = "<?xml version=\"1.0\"?><!-- An icon --><svg xmlns=\"http://www.w3.org/2000/svg\" \(attributes)><rect width=\"5\" height=\"5\"/></svg>"
+            let statedWidth = await ImageFileService().statedWidth(ofVectorPictureAt: try write(Data(content.utf8), named: "Icon.svg"))
+            XCTAssertEqual(statedWidth, expectedWidth, attributes)
+        }
+        let notSVG = await ImageFileService().statedWidth(ofVectorPictureAt: try write(Data("not an SVG".utf8), named: "Broken.svg"))
+        XCTAssertNil(notSVG)
     }
 
     func testAGraphiteDrawingChangedInAnotherAppIsStillShown() async throws {

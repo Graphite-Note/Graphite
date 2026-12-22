@@ -5,8 +5,8 @@
  * Description: Editing commands that changed text they were not asked to change (the bug hunt of 2026-12-21).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -77,6 +77,26 @@ final class MarkdownEditingDamageTests: XCTestCase {
             let edit = MarkdownEditing.togglingWrap(marker, in: text as NSString, selection: cursor(before: fragment, in: text))
             XCTAssertEqual(applying(edit, to: text), expected, marker)
         }
+    }
+
+    func testSpacesAtTheEndsOfASelectionStayOutsideTheMarkers() {
+        let text = "say hello there"
+        for marker in ["**", "*", "~~", "==", "`", "$"] {
+            let edit = MarkdownEditing.togglingWrap(marker, in: text as NSString, selection: NSRange(location: 4, length: 6))
+            XCTAssertEqual(applying(edit, to: text), "say \(marker)hello\(marker) there")
+            XCTAssertEqual(edit.selectionAfter, NSRange(location: 4 + marker.utf16.count, length: 5))
+        }
+        let bold = "say **hello** there"
+        XCTAssertEqual(applying(MarkdownEditing.togglingWrap("**", in: bold as NSString, selection: NSRange(location: 3, length: 11)), to: bold), text,
+                       "A bold word selected with its spaces has the markup.")
+        XCTAssertEqual(applying(MarkdownEditing.togglingWrap("%%", in: text as NSString, selection: NSRange(location: 4, length: 6)), to: text),
+                       "say %%hello %%there", "A comment may hold spaces.")
+    }
+
+    func testATypographicApostropheStaysInsideItsWord() {
+        let text = "I think it’s ‘fine’"
+        XCTAssertEqual(applying(MarkdownEditing.togglingWrap("**", in: text as NSString, selection: cursor(before: "t’s", in: text)), to: text), "I think **it’s** ‘fine’")
+        XCTAssertEqual(applying(MarkdownEditing.togglingWrap("**", in: text as NSString, selection: cursor(before: "ine", in: text)), to: text), "I think it’s ‘**fine**’")
     }
 
     func testBoldOverSeveralLinesWrapsEachLinesText() {

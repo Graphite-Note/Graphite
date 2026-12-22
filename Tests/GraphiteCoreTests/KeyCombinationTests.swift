@@ -31,6 +31,22 @@ final class KeyCombinationTests: XCTestCase {
         XCTAssertEqual(ShortcutKey(obsidianName: "NumpadEnter").obsidianName, "NumpadEnter")
     }
 
+    /// On an iPad a Russian keyboard's ⌘B was recorded as ⌘И. The usages are the keys' places: 5 is B, 20 Q, 30 the 1, 54 the comma.
+    func testAKeyOfAnotherScriptIsTheLatinKeyInItsPlace() {
+        XCTAssertEqual(ShortcutKey(typedCharacter: "и", keyboardUsage: 5), .character("B"))
+        XCTAssertEqual(ShortcutKey(typedCharacter: "ใ", keyboardUsage: 55), .character("."))
+        XCTAssertEqual(ShortcutKey(typedCharacter: "б", keyboardUsage: 54), .character(","))
+        XCTAssertEqual(ShortcutKey(typedCharacter: "١", keyboardUsage: 30), .character("1"))
+        XCTAssertEqual(ShortcutKey(typedCharacter: "ъ", keyboardUsage: 0x30), .character("]"))
+        XCTAssertEqual(ShortcutKey(typedCharacter: "\\", keyboardUsage: 0x31), .character("\\"))
+        // Latin layouts keep the character their key types: French, Swiss French, German, Dvorak, Vietnamese.
+        for (character, usage) in [("a", 20), ("é", 31), ("z", 28), ("ß", 45), ("x", 5), (";", 54), ("ớ", 48)] {
+            XCTAssertEqual(ShortcutKey(typedCharacter: character, keyboardUsage: usage), ShortcutKey(typedCharacter: character), character)
+        }
+        XCTAssertEqual(ShortcutKey(typedCharacter: "ё", keyboardUsage: 100), .character("Ё"), "A key the U.S. keyboard lacks keeps its letter.")
+        XCTAssertNil(ShortcutKey(typedCharacter: "", keyboardUsage: 5))
+    }
+
     func testOnlyACombinationWithCommandControlOrOptionOrAFunctionKeyCanBeRecorded() {
         XCTAssertTrue(KeyCombination(.command, .character("B")).isRecordable)
         XCTAssertTrue(KeyCombination(.control, .named(.tab)).isRecordable)

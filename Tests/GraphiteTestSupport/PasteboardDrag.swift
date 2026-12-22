@@ -34,8 +34,12 @@ public final class PasteboardDraggingInfo: NSObject, @preconcurrency NSDraggingI
 
     private static var lastSequenceNumber = 0
 
+    /// The view of this application the drag began in; nil for another application's drag.
+    public let draggingSource: Any?
+
     /// - Parameter sourceOperationMask: What the dragging app allows; the Finder allows every operation for its files.
-    public init(pasteboard: NSPasteboard, window: NSWindow, location: NSPoint, sourceOperationMask: NSDragOperation = .every) {
+    public init(pasteboard: NSPasteboard, window: NSWindow, location: NSPoint, sourceOperationMask: NSDragOperation = .every, source: NSView? = nil) {
+        draggingSource = source
         draggingPasteboard = pasteboard
         draggingDestinationWindow = window
         draggingLocation = location
@@ -46,8 +50,6 @@ public final class PasteboardDraggingInfo: NSObject, @preconcurrency NSDraggingI
 
     public var draggedImageLocation: NSPoint { draggingLocation }
     public var draggedImage: NSImage? { nil }
-    /// Another application's drag has no source in this one.
-    public var draggingSource: Any? { nil }
     public var springLoadingHighlight: NSSpringLoadingHighlight { .none }
 
     public func slideDraggedImage(to screenPoint: NSPoint) {}

@@ -5,7 +5,7 @@
  * Description: `graphite://` links from other apps, with Obsidian's actions (see `VaultURI`), and files other apps open.
  *
  * Authors: Bahey Shalash
- * Version: 0.15
+ * Version: 0.16
  * Date: 22/12/2026
  */
 
@@ -28,9 +28,9 @@ private enum LinkedTextFailure: LocalizedError {
 /// `graphite://` links from other apps, with Obsidian's actions (see `VaultURI`).
 extension WorkspaceModel {
     func handle(_ url: URL) async {
-        if await followInWindowWithItsVault(url) { return }
         // A file another app opened in Graphite, which arrives the way a link does.
         if url.isFileURL { return await importOpenedFile(url) }
+        if await followInWindowWithItsVault(url) { return }
         guard let link = VaultURI(url: url) else {
             errorMessage = "Graphite can't open this link: \(url.absoluteString)"
             return
@@ -38,7 +38,7 @@ extension WorkspaceModel {
         // The guide is a vault of its own, opened with or without a vault open.
         if case .guide(let file, let freshCopy) = link.action { return await openGuideVault(at: file, freshCopy: freshCopy) }
         if case .open(_, let path?) = link.action {
-            if let vaultPath = await vaultPathShowingFileSystemPath(path), await open(vaultPath) != nil { linkedFileShowRequest += 1 }
+            if let vaultPath = await vaultPathShowingFileSystemPath(path), await openFile(atLinkedPath: vaultPath) != nil { linkedFileShowRequest += 1 }
             return
         }
         // `new?path=`: the note's full path decides the vault and the note, as for `open`.
@@ -135,6 +135,15 @@ extension WorkspaceModel {
         return nil
     }
 
+    /// Opens the file of `open?path=`. As in Obsidian the path may leave out a note's `.md` or name a heading: when no
+    /// file is there, it is looked for as `file=` is.
+    private func openFile(atLinkedPath path: VaultPath) async -> VaultPath? {
+        guard let store else { return nil }
+        let isThere = try? await store.fileExists(path) // Not to be told: it is looked for by its name.
+        guard isThere != true else { return await open(path) == nil ? nil : path }
+        return await openLinkedFile(path.rawValue)
+    }
+
     /// The files a link's target reaches. A link that starts Graphite may arrive before the vault is read: it looks again
     /// each time the scan has read more, until the scan ends or a person would no longer wait.
     private func files(ofLinkTarget target: String, from source: VaultPath, isWiki: Bool) async throws -> [VaultPath] {
@@ -189,29 +198,13 @@ extension WorkspaceModel {
     /// vault that is open or another known vault, which is opened first. Nil, with the reason
     /// shown, when no vault holds it or its vault cannot be opened.
     private func vaultPathShowingFileSystemPath(_ fileSystemPath: String) async -> VaultPath? {
-        let standardized = URL(fileURLWithPath: fileSystemPath).standardizedFileURL.resolvingSymlinksInPath().path
-        func vaultPath(inside root: String) -> VaultPath? {
-            let prefix = root.hasSuffix("/") ? root : root + "/"
-            guard standardized.hasPrefix(prefix) else { return nil }
-            return try? VaultPath(String(standardized.dropFirst(prefix.count)))
-        }
-        if let root = folderAccess?.root.standardizedFileURL.resolvingSymlinksInPath().path, let path = vaultPath(inside: root) { return path }
-        guard let vault = vaultLibrary.vaults.first(where: { vault in vaultPath(inside: vault.lastKnownPath) != nil }),
-              let path = vaultPath(inside: vault.lastKnownPath) else {
+        let location = URL(fileURLWithPath: fileSystemPath)
+        if let path = vaultPath(for: location) { return path }
+        guard let (vault, path) = await knownVault(holding: location) else {
             errorMessage = "“\(fileSystemPath)” is not in a vault Graphite knows."
             return nil
         }
-        do {
-            try await openVault(vault)
-            guard currentVaultIdentifier == vault.id else {
-                reportLinkNotFollowed(into: vault)
-                return nil
-            }
-            return path
-        } catch {
-            showVaultSwitchProblem("Graphite couldn't open “\(vault.name)”. " + error.localizedDescription, after: error)
-            return nil
-        }
+        return await openVault(vault, forLinkTo: path)
     }
 
     /// Opens the vault a link names. False, with the reason shown, when it is not open afterwards.
@@ -233,7 +226,7 @@ extension WorkspaceModel {
 
     /// A newer choice of vault replaced the switch a link waited for: the link acts in nothing,
     /// above all not in the vault that happens to be open, and what it carried is not lost silently.
-    private func reportLinkNotFollowed(into vault: KnownVault) {
+    func reportLinkNotFollowed(into vault: KnownVault) {
         errorMessage = "Another vault was chosen while a link waited for “\(vault.name)” to open, so the link was not followed. Try it again."
     }
 

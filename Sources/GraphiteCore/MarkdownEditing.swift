@@ -5,7 +5,7 @@
  * Description: Obsidian's editing commands on a note's text, each as one edit that leaves the rest unchanged.
  *
  * Authors: Bahey Shalash
- * Version: 1.2
+ * Version: 1.3
  * Date: 22/12/2026
  */
 
@@ -527,6 +527,7 @@ public enum MarkdownEditing {
         let openingLength = marker.utf16.count, closingLength = closing.utf16.count
         // Markdown's inline markup ends with its paragraph, so over several lines each line's text gets its own.
         if selection.length > 0, closing == marker, let lineByLine = togglingWrapLineByLine(marker, in: text, selection: selection) { return lineByLine }
+        let selection = closing == marker ? selectionTakingMarkup(marker, in: text, selection: selection) : selection
         // The cursor inside a phrase in this markup, `**hello wo|rld**`, takes the markup off
         // the whole phrase, not only the word under the cursor.
         if selection.length == 0, closing == marker, let unwrapped = removingEnclosingMarkup(marker, at: selection.location, in: text) { return unwrapped }
@@ -660,21 +661,6 @@ public enum MarkdownEditing {
             : NSRange(location: contentStart - markerLength, length: contentEnd - contentStart)
         return MarkdownTextEdit(range: NSRange(location: contentStart - markerLength, length: contentEnd - contentStart + 2 * markerLength),
                                 replacement: content, selectionAfter: selectionAfter)
-    }
-
-    /// The word around `location`: letters, digits, and joining marks.
-    static func wordRange(at location: Int, in text: NSString) -> NSRange? {
-        func isWordCharacter(_ index: Int) -> Bool {
-            guard let scalar = scalar(containingUnitAt: index, in: text) else { return false }
-            return CharacterSet.alphanumerics.contains(scalar) || scalar == "_" || scalar == "'"
-        }
-        guard isWordCharacter(location - 1) || isWordCharacter(location) else { return nil }
-        var start = location, end = location
-        while isWordCharacter(start - 1) { start -= 1 }
-        while isWordCharacter(end) { end += 1 }
-        // A cursor between words, or at a word's edge next to punctuation, has no word.
-        guard end > start, start < location || end > location else { return nil }
-        return NSRange(location: start, length: end - start)
     }
 
     /// The character the UTF-16 unit at `index` belongs to, both halves of a surrogate pair

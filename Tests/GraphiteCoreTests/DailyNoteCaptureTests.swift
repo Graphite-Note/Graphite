@@ -92,6 +92,53 @@ final class DailyNoteCaptureTests: XCTestCase {
                        "# 2026-12-03\n\n## Log\n\n- 14:32 Lunch\n", "The template's own text first, its events variable empty without a window.")
     }
 
+    /// `{{date}}` was written in the format of the notes' names, folders and all, where Obsidian writes a plain date.
+    func testATemplatesDateIsAPlainDateAndTheDaysAroundItAreNamedAsTheirNotes() async throws {
+        let (store, root) = try makeStore(files: ["Day.md": "created: {{date}}\n[[{{yesterday}}]] [[{{date+1d}}]] {{date:YYYY}}"])
+        let settings = DailyNoteSettings(format: "YYYY/MM/YYYY-MM-DD", template: "Day")
+        let path = try await DailyNoteCapture.append("Lunch", to: store, date: date, dailyNotes: settings, templates: TemplateSettings(), timeZone: timeZone)
+        XCTAssertEqual(path.rawValue, "2026/12/2026-12-03.md")
+        XCTAssertEqual(try String(contentsOf: root.appendingPathComponent(path.rawValue), encoding: .utf8),
+                       "created: 2026-12-03\n[[2026/12/2026-12-02]] [[2026/12/2026-12-04]] 2026\n- 14:32 Lunch\n")
+    }
+
+    /// Obsidian makes daily notes without a folder of their own in the vault's folder for new notes; Graphite made a second
+    /// note of the day at the vault's top level.
+    func testWithoutAFolderOfTheirOwnDailyNotesGoToTheFolderForNewNotes() async throws {
+        let applicationSettings = #"{"newFileLocation": "folder", "newFileFolderPath": "Inbox"}"#
+        let (store, _) = try makeStore(files: [".obsidian/app.json": applicationSettings, "Inbox/2026-12-03.md": "From Obsidian\n"])
+        let settings = try await store.dailyNoteSettings()
+        let path = try settings.notePath(for: date, timeZone: timeZone)
+        XCTAssertEqual(path.rawValue, "Inbox/2026-12-03.md")
+        XCTAssertEqual(try settings.notePathsToLookFor(for: date, timeZone: timeZone).map(\.rawValue), ["Inbox/2026-12-03.md", "2026-12-03.md"])
+        for daily in ["Inbox/2026-12-03.md", "2026-12-03.md"] {
+            XCTAssertNotNil(settings.date(ofNoteAt: try VaultPath(daily), timeZone: timeZone), daily)
+        }
+        XCTAssertNil(settings.date(ofNoteAt: try VaultPath("Other/2026-12-03.md"), timeZone: timeZone))
+        XCTAssertFalse(String(decoding: try settings.mergedConfigurationData(existingData: nil), as: UTF8.self).contains("Inbox"))
+
+        var settingsWithFolder = settings
+        settingsWithFolder.folder = "Daily"
+        XCTAssertEqual(try settingsWithFolder.notePathsToLookFor(for: date, timeZone: timeZone).map(\.rawValue), ["Daily/2026-12-03.md"])
+        XCTAssertNil(settingsWithFolder.date(ofNoteAt: path, timeZone: timeZone))
+    }
+
+    /// With `daily` typed for the folder `Daily`, no day had a dot in the calendar and there was no previous or next daily note.
+    func testTheDailyNotesFolderIsReadAsTheVaultSpellsIt() async throws {
+        let (store, root) = try makeStore(files: [".obsidian/daily-notes.json": #"{"folder": "daily"}"#, "Daily/2026-12-03.md": "x"])
+        // A disk that tells capitals apart has no such folder.
+        guard FileManager.default.fileExists(atPath: root.appendingPathComponent("daily").path) else { return }
+        let settings = try await store.dailyNoteSettings()
+        XCTAssertEqual(settings.folder, "Daily")
+        XCTAssertNotNil(settings.date(ofNoteAt: try VaultPath("Daily/2026-12-03.md"), timeZone: timeZone))
+    }
+
+    func testAFolderForNewNotesTheVaultDoesNotHaveLeavesDailyNotesAtTheTopLevel() async throws {
+        let (store, _) = try makeStore(files: [".obsidian/app.json": #"{"newFileLocation": "folder", "newFileFolderPath": "Gone"}"#])
+        let settings = try await store.dailyNoteSettings()
+        XCTAssertEqual(try settings.notePath(for: date, timeZone: timeZone).rawValue, "2026-12-03.md")
+    }
+
     func testATemplateThatIsNotInTheVaultRefusesTheCaptureAndMakesNoNote() async throws {
         let (store, root) = try makeStore()
         do {

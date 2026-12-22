@@ -7,8 +7,8 @@
  *              note, Show on Map, and a marker dragged to another place with Undo.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.14
- * Date: 21/12/2026
+ * Version: 0.15
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -145,7 +145,7 @@ struct VaultMapScreen: View {
     private var shownNotes: [PlacedNote]? {
         guard let placedNotes else { return nil }
         guard !searchText.isEmpty else { return placedNotes }
-        return placedNotes.filter { note in note.path.rawValue.localizedCaseInsensitiveContains(searchText) }
+        return placedNotes.filter { note in note.path.rawValue.containsSearchText(searchText) }
     }
 
     var body: some View {

@@ -58,10 +58,11 @@ public enum PDFTextBoxFonts {
         let traits = CTFontGetSymbolicTraits(font)
         let family = CTFontCopyFamilyName(font) as String
         let isKnown = (CTFontCopyPostScriptName(font) as String) == postScriptName
+        // Without a language: in Turkish "Italic" does not hold "italic".
+        func isNamed(_ face: String) -> Bool { postScriptName.range(of: face, options: .caseInsensitive) != nil }
         return PDFTextAttributes(fontFamily: isKnown ? family : fallbackFamily, fontSize: size, color: color,
-                                 isBold: isKnown ? traits.contains(.traitBold) : postScriptName.localizedCaseInsensitiveContains("bold"),
-                                 isItalic: isKnown ? traits.contains(.traitItalic)
-                                    : postScriptName.localizedCaseInsensitiveContains("italic") || postScriptName.localizedCaseInsensitiveContains("oblique"))
+                                 isBold: isKnown ? traits.contains(.traitBold) : isNamed("bold"),
+                                 isItalic: isKnown ? traits.contains(.traitItalic) : isNamed("italic") || isNamed("oblique"))
     }
 
     /// The abbreviations of the standard 14 fonts that Acrobat writes in `/DA`.

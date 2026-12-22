@@ -8,8 +8,8 @@
  *              again after the pages change, and nothing written to the PDF.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -38,17 +38,17 @@ final class MacPDFTextFinderTests: XCTestCase {
         let finder: MacPDFTextFinder
     }
 
-    private func makeFixture() async throws -> Fixture {
+    private func makeFixture(pageLines: [[String]] = MacPDFTextFinderTests.pageLines, lineSpacing: CGFloat = 200) async throws -> Fixture {
         let directory = try TemporaryVault.make(prefix: "MacPDFTextFinder", for: self).root
         let location = directory.appendingPathComponent("Lecture.pdf")
         var mediaBox = CGRect(origin: .zero, size: Self.pageSize)
         let context = try XCTUnwrap(CGContext(location as CFURL, mediaBox: &mediaBox, nil))
-        for lines in Self.pageLines {
+        for lines in pageLines {
             context.beginPDFPage(nil)
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
             for (lineIndex, line) in lines.enumerated() {
-                NSAttributedString(string: line, attributes: [.font: NSFont.systemFont(ofSize: 18)]).draw(at: CGPoint(x: 40, y: 500 - CGFloat(lineIndex) * 200))
+                NSAttributedString(string: line, attributes: [.font: NSFont.systemFont(ofSize: 18)]).draw(at: CGPoint(x: 40, y: 500 - CGFloat(lineIndex) * lineSpacing))
             }
             NSGraphicsContext.restoreGraphicsState()
             context.endPDFPage()
@@ -98,6 +98,34 @@ final class MacPDFTextFinderTests: XCTestCase {
         XCTAssertEqual(fixture.session.changeVersion, changeVersion, "Finding changes nothing in the PDF.")
         XCTAssertFalse(fixture.session.hasUnsavedChanges)
         XCTAssertFalse(fixture.session.undoManager.canUndo, "Finding adds no step to the PDF's history.")
+    }
+
+    /// A page has a line break where a line ends: a phrase that went on in the next line was "Not found".
+    func testAPhraseThatGoesOnInTheNextLineIsFoundInTheOrderOfTheText() async throws {
+        let fixture = try await makeFixture(pageLines: [["The first filter", "is a low pass, and", "the filter is a pair."], ["This filter is a", "comb."]],
+                                            lineSpacing: 24)
+        fixture.finder.search(for: "filter is a")
+        waitForTheSearch(of: fixture.finder)
+        XCTAssertEqual(fixture.finder.statusText, "1 of 3")
+        var texts: [String] = []
+        for _ in 0..<3 {
+            texts.append(try XCTUnwrap(fixture.finder.currentMatchText))
+            fixture.finder.showMatch(.forward)
+        }
+        XCTAssertEqual(texts, ["filter\nis a", "filter is a", "filter is a"])
+        XCTAssertEqual(fixture.view.highlightedSelections?.count, 3)
+        fixture.finder.search(for: "low pass filter")
+        waitForTheSearch(of: fixture.finder)
+        XCTAssertEqual(fixture.finder.statusText, "Not found")
+    }
+
+    func testStraightQuotationMarksFindCurlyOnes() async throws {
+        let fixture = try await makeFixture(pageLines: [["We don’t call it “gain” (‘slope’).", "It doesn't matter."]], lineSpacing: 24)
+        for (text, found) in [("don't", "don’t"), ("\"gain\"", "“gain”"), ("'slope'", "‘slope’"), ("doesn't", "doesn't"), ("don’t", "don’t")] {
+            fixture.finder.search(for: text)
+            waitForTheSearch(of: fixture.finder)
+            XCTAssertEqual(fixture.finder.currentMatchText, found, text)
+        }
     }
 
     func testNextAndPreviousMoveThroughTheMatchesAndWrapAtBothEnds() async throws {

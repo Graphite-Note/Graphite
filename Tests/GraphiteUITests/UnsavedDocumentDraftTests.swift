@@ -7,8 +7,8 @@
  *              newer file, and quitting is not refused for good.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 01/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -74,6 +74,24 @@ final class UnsavedDocumentDraftTests: XCTestCase {
         XCTAssertEqual(try text(of: "Folder/Lecture.md", in: vault), "typed")
         let draftsAfterSaving = await processServices.unsavedDrafts.drafts(inVault: vaultIdentifier)
         XCTAssertEqual(draftsAfterSaving, [], "A successful save clears the draft.")
+    }
+
+    /// A vault whose text could not be saved, as one whose folder is gone, is not taken off the list without a word: the
+    /// text goes with it.
+    func testRemovingAVaultAsksFirstWhenItKeepsUnsavedText() async throws {
+        let vault = try makeVault(["Lecture.md": "saved"])
+        let (window, note) = try await window(showing: "Lecture.md", in: vault)
+        let vaultIdentifier = try XCTUnwrap(window.currentVaultIdentifier)
+        let knownVault = try XCTUnwrap(window.vaultLibrary.vault(withIdentifier: vaultIdentifier))
+        let lossWithoutDrafts = await window.unsavedTextLostByRemoving(knownVault)
+        XCTAssertNil(lossWithoutDrafts, "Nothing to lose, nothing asked.")
+
+        note.text = "typed"
+        let isSafe = await window.keepUnsavedTextInDrafts()
+        XCTAssertTrue(isSafe)
+        let loss = await window.unsavedTextLostByRemoving(knownVault)
+        XCTAssertEqual(loss?.vault, knownVault)
+        XCTAssertEqual(loss?.message.contains("“Lecture.md”"), true, loss?.message ?? "")
     }
 
     func testChoosingTheOtherVersionClearsTheDraft() async throws {
@@ -159,6 +177,20 @@ final class UnsavedDocumentDraftTests: XCTestCase {
         XCTAssertTrue(isSafe)
         let drafts = await processServices.unsavedDrafts.drafts(inVault: vaultIdentifier)
         XCTAssertEqual(drafts.map(\.contents), [Data(typedText.utf8)])
+        note.blockViews.draftCommits = [:]
+    }
+
+    /// Another device's version arrives before a table's cell wrote its last keys: they count as text not saved, and the
+    /// person chooses. The note took the other version, and the cell its words, without them.
+    func testAnotherDevicesVersionDoesNotTakeTheKeysJustTypedInATableCell() async throws {
+        let vault = try makeVault(["Lecture.md": "| Course |\n| --- |\n| EE |\n"])
+        let (_, note) = try await window(showing: "Lecture.md", in: vault)
+        let typedText = "| Course |\n| --- |\n| EE-202 |\n"
+        note.blockViews.draftCommits[ObjectIdentifier(self)] = { note.text = typedText }
+        try Data("| Course |\n| --- |\n| CS |\n".utf8).write(to: vault.appendingPathComponent("Lecture.md"))
+        await note.checkExternalChange()
+        XCTAssertEqual(note.text, typedText)
+        XCTAssertTrue(note.hasExternalConflict)
         note.blockViews.draftCommits = [:]
     }
 

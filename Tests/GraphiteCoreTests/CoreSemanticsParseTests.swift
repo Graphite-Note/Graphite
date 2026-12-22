@@ -99,6 +99,30 @@ final class CoreSemanticsParseTests: XCTestCase {
         XCTAssertEqual(written.aliases, ["Second"])
     }
 
+    /// Read as YAML 1.1, the date was left out and the others were false, 7, 750 and 1.1.
+    func testAliasesAndTagsAreReadAsTheyAreWritten() throws {
+        let semantics = try MarkdownSemantics.parse("""
+        ---
+        aliases:
+          - 2026-12-22
+          - No
+          - 007
+          - 12:30
+          - 1.10
+          - null
+          -
+          - "null"
+          - ""
+          - " Book "
+        tags: [on, 2026-12-22, 0100]
+        ---
+        """)
+        XCTAssertEqual(semantics.aliases, ["2026-12-22", "No", "007", "12:30", "1.10", "null", "Book"],
+                       "An item without a value is none; `null` in quotes is text; spaces around an alias are no part of it.")
+        XCTAssertEqual(semantics.tags, ["0100", "2026-12-22", "on"])
+        XCTAssertEqual(try MarkdownSemantics.parse("---\nalias: 2026-12-22\ntags: ~\n---\n").aliases, ["2026-12-22"])
+    }
+
     func testLinkDenseNotesKeepEveryLinkAndTag() throws {
         let source = (0..<3_000).map { index in "Line \(index) [[Note \(index)]] #tag\(index) `[[Code \(index)]] #code` [m](m\(index).md)" }.joined(separator: "\r\n")
         let semantics = try MarkdownSemantics.parse(source)

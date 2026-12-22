@@ -7,8 +7,8 @@
  *              deleted with its line break when it holds whole lines, and a footnote added with its definition.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -104,15 +104,16 @@ extension MarkdownEditing {
     }
 
     /// The delete button of the block pad: the block at the cursor (`blockRange`) goes with its whole lines and one line
-    /// break, so no empty line is left behind.
+    /// break, so no empty line is left behind; the numbered items after it are counted again.
     public static func deletingBlock(at selection: NSRange, in text: NSString) -> MarkdownTextEdit {
         let block = blockRange(at: selection.location, in: text)
         let firstLine = text.lineRange(for: NSRange(location: block.location, length: 0))
-        return deletingWholeLines(from: firstLine.location, to: NSMaxRange(block), in: text)
+        return renumberingListsBeside(deletingWholeLines(from: firstLine.location, to: NSMaxRange(block), in: text), in: text, tabSize: 4)
     }
 
     /// Deletes the selection; one that starts at the text of a line (before it, or right after its marker) and ends at a
-    /// line's end takes those whole lines and one line break with it. Nil for an empty selection.
+    /// line's end takes those whole lines and one line break with it, and the numbered items after them are counted again.
+    /// Nil for an empty selection.
     public static func deletingSelection(_ selection: NSRange, in text: NSString) -> MarkdownTextEdit? {
         let start = min(max(selection.location, 0), text.length)
         let end = min(NSMaxRange(selection), text.length)
@@ -123,9 +124,11 @@ extension MarkdownEditing {
         var contentsEnd = 0
         text.getLineStart(nil, end: nil, contentsEnd: &contentsEnd, for: NSRange(location: end, length: 0))
         guard startsAtText, end == contentsEnd else {
-            return MarkdownTextEdit(range: NSRange(location: start, length: end - start), replacement: "", selectionAfter: NSRange(location: start, length: 0))
+            let deletion = MarkdownTextEdit(range: NSRange(location: start, length: end - start), replacement: "",
+                                            selectionAfter: NSRange(location: start, length: 0))
+            return NSMaxRange(firstLine) > end ? deletion : renumberingListsBeside(deletion, in: text, tabSize: 4)
         }
-        return deletingWholeLines(from: firstLine.location, to: end, in: text)
+        return renumberingListsBeside(deletingWholeLines(from: firstLine.location, to: end, in: text), in: text, tabSize: 4)
     }
 
     /// The lines from `lineStart` to `contentsEnd` (the end of a line's text), with the line break after them, or the one
@@ -146,6 +149,27 @@ extension MarkdownEditing {
     static func contentStart(ofLine line: String) -> Int {
         let markupLength = MarkdownListSyntax.listLine(line)?.prefixLength ?? 0
         return markupLength + MarkdownHeadingSyntax.markerLength(of: (line as NSString).substring(from: markupLength))
+    }
+
+    // MARK: Words
+
+    /// The word around `location`: letters, digits, and joining marks, `’` only between letters, since it also closes a quotation.
+    static func wordRange(at location: Int, in text: NSString) -> NSRange? {
+        func isWordCharacter(_ index: Int) -> Bool {
+            guard let scalar = scalar(containingUnitAt: index, in: text) else { return false }
+            if scalar == "’" { return isLetterOrDigit(index - 1) && isLetterOrDigit(index + 1) }
+            return CharacterSet.alphanumerics.contains(scalar) || scalar == "_" || scalar == "'"
+        }
+        func isLetterOrDigit(_ index: Int) -> Bool {
+            scalar(containingUnitAt: index, in: text).map(CharacterSet.alphanumerics.contains) ?? false
+        }
+        guard isWordCharacter(location - 1) || isWordCharacter(location) else { return nil }
+        var start = location, end = location
+        while isWordCharacter(start - 1) { start -= 1 }
+        while isWordCharacter(end) { end += 1 }
+        // A cursor between words, or at a word's edge next to punctuation, has no word.
+        guard end > start, start < location || end > location else { return nil }
+        return NSRange(location: start, length: end - start)
     }
 
     // MARK: Footnotes

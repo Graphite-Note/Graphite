@@ -3,10 +3,11 @@
  * -------------------------------------
  * Layer: UI
  * Description: Keeping the file lists up to date: a change touches the folder it names and no other,
- *              what another app's reported changes refresh, and what coming back to the front lists.
+ *              what another app's reported changes refresh, where a save of Graphite's own goes in a list
+ *              sorted by modified time, and what coming back to the front lists.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
+ * Version: 0.8
  * Date: 22/12/2026
  */
 
@@ -126,8 +127,23 @@ extension WorkspaceModel {
         }
     }
 
+    /// Graphite wrote these files: in a vault sorted by modified time they change places, as in Obsidian. The next saves of
+    /// the file saved last in its folder, one every few seconds of writing, move nothing and list nothing.
+    func placeSavedFiles(_ paths: [VaultPath]) {
+        guard vaultSettings.fileSortOrder == .byModifiedTime || vaultSettings.fileSortOrder == .byModifiedTimeReverse else {
+            lastSavedFileByFolder = [:]
+            return
+        }
+        let movedPaths = paths.filter { path in !path.isHidden && lastSavedFileByFolder[path.parent] != path }
+        guard !movedPaths.isEmpty else { return }
+        for path in movedPaths { lastSavedFileByFolder[path.parent] = path }
+        Task { await refreshListings(changedItems: movedPaths, foldersToListAgain: Set(movedPaths.map(\.parent))) }
+    }
+
     /// Refreshes what other apps' reported changes touch.
     func applyExternalChanges(_ refresh: ExternalChangeRefresh) async {
+        // A file another app wrote may be the newest of its folder now.
+        if refresh != .nothingShown { lastSavedFileByFolder = [:] }
         switch refresh {
         case .nothingShown:
             break

@@ -5,8 +5,8 @@
  * Description: Text markup (highlight, underline, strike-out) as standard PDF annotations.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 16/11/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 import Foundation
 import CoreGraphics
@@ -197,6 +197,11 @@ public struct PDFMarkupDetails: Sendable, Equatable {
         return components.map { component in Double(component) }
     }
 
+    /// These details with another opacity.
+    func withOpacity(_ opacity: Double) -> PDFMarkupDetails {
+        PDFMarkupDetails(red: red, green: green, blue: blue, alpha: opacity, note: note, author: author)
+    }
+
     /// The colour as Graphite's colours are kept, eight bits a component.
     public var color: PDFMarkupColor { PDFMarkupColor(red: red, green: green, blue: blue) }
 
@@ -255,6 +260,20 @@ public struct PDFMarkup: Sendable, Equatable {
         self.init(name: annotation.persistentName ?? UUID().uuidString,
                   kind: kind, color: details.color,
                   lineBounds: Self.lineRectangles(of: annotation), originalDetails: details)
+    }
+
+    /// The mark as `init(annotation:)` reads it with its opacity too, which PDFKit does not tell of a mark read from a
+    /// file. It looks through the page's annotations in the file, so it is for a mark about to be changed or removed.
+    public static func withOpacity(of annotation: PDFAnnotation) -> PDFMarkup? {
+        guard let markup = PDFMarkup(annotation: annotation), let details = markup.originalDetails else { return nil }
+        return PDFMarkup(name: markup.name, kind: markup.kind, color: markup.color, lineBounds: markup.lineBounds,
+                         originalDetails: details.withOpacity(PDFShapeOpacity.ofTextMark(annotation)))
+    }
+
+    /// Gives a mark on a page another colour, as opaque as it was: PDFKit draws it again from the colour alone.
+    static func recolor(_ annotation: PDFAnnotation, to color: PDFMarkupColor) {
+        annotation.color = PDFMarkupDetails(red: color.red, green: color.green, blue: color.blue, alpha: PDFShapeOpacity.ofTextMark(annotation),
+                                            note: nil, author: nil).platformColor
     }
 
     /// The page-space rectangle of each quadrilateral of a markup annotation, or its

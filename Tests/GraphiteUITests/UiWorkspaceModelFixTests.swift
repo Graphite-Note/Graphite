@@ -284,6 +284,51 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         XCTAssertEqual(knownVault.location.relativePath, "Renamed", "The next launch finds the vault under its new name.")
     }
 
+    /// Text typed just before the vault's folder was renamed had no file to be saved in: the vault was not opened at
+    /// its new place, and Open Folder as Vault was refused too for as long as that text was there.
+    func testTextTypedAsTheVaultsFolderIsRenamedGoesOnAtTheNewPlace() async throws {
+        let parentFolder = try makeVault()
+        let workspace = try await openedWorkspace(try makeVault())
+        try await workspace.createVault(named: "Fresh", in: .pickedFolder(parentFolder))
+        let folder = parentFolder.appendingPathComponent("Fresh", isDirectory: true)
+        try Data("original".utf8).write(to: folder.appendingPathComponent("Note.md"))
+        await workspace.open(try VaultPath("Note.md"))
+        try XCTUnwrap(workspace.markdownSession).text = "original and typed"
+        let renamedFolder = parentFolder.appendingPathComponent("Renamed", isDirectory: true)
+        try FileManager.default.moveItem(at: folder, to: renamedFolder)
+
+        await workspace.vaultFolderDidMove(to: renamedFolder)
+
+        XCTAssertEqual(workspace.folderAccess?.root.lastPathComponent, "Renamed")
+        // macOS may report the rename as well, meanwhile, which opens the vault once more: the note is looked for anew each time.
+        try await waitUntil("the typed text is in the file at the new place") {
+            if workspace.markdownSession == nil { await workspace.open(try VaultPath("Note.md")) }
+            try? await workspace.markdownSession?.save() // Refused as the vault opens once more: tried again.
+            return fileText("Note.md", in: renamedFolder) == "original and typed"
+        }
+        XCTAssertEqual(workspace.markdownSession?.hasExternalConflict ?? false, false)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path), "Nothing is made at the old place.")
+    }
+
+    /// A vault on a disk that was pulled out keeps no window: what could not be saved waits in a draft for its return.
+    func testAVaultWhoseFolderIsGoneCanBeLeftWithTextNotSaved() async throws {
+        let firstVault = try makeVault(files: ["Note.md": "original"])
+        let secondVault = try makeVault()
+        let workspace = try await openedWorkspace(firstVault)
+        await workspace.open(try VaultPath("Note.md"))
+        try XCTUnwrap(workspace.markdownSession).text = "original and typed"
+        try FileManager.default.removeItem(at: firstVault)
+
+        try await workspace.openFolderAsVault(secondVault)
+        XCTAssertEqual(workspace.folderAccess?.root.lastPathComponent, secondVault.lastPathComponent)
+
+        try FileManager.default.createDirectory(at: firstVault, withIntermediateDirectories: true)
+        try Data("original".utf8).write(to: firstVault.appendingPathComponent("Note.md"))
+        try await workspace.openFolderAsVault(firstVault)
+        await workspace.open(try VaultPath("Note.md"))
+        XCTAssertEqual(workspace.markdownSession?.text, "original and typed")
+    }
+
     /// BUG-ARCH-04: Text typed while the vault being left unloads its plugins, whose last save then fails,
     /// is never let go with its session: the switch is refused and the text stays open.
     func testFailedLastSaveOfAVaultSwitchKeepsTheVaultAndTheTypedText() async throws {

@@ -6,8 +6,8 @@
  *              lines of images.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.64
- * Date: 21/12/2026
+ * Version: 0.65
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -66,9 +66,9 @@ struct LivePreviewEnvironment {
     /// How many times each shown file changed, which an embed of it alone is drawn again for (HUNT-426); nil where
     /// nothing counts them, as in tests.
     var embeddedFileChanges: EmbeddedFileChanges? = nil
-    let resolve: (String, Bool) async -> VaultPath?
+    private(set) var resolve: (String, Bool) async -> VaultPath?
     let open: (VaultPath) -> Void
-    let follow: (String, Bool) -> Void
+    private(set) var follow: (String, Bool) -> Void
     /// Opens an embedded PDF in the PDF view at a zero-based page, focusing it; without it,
     /// an embed follows a page link to the PDF instead.
     var openPDF: ((VaultPath, Int) -> Void)? = nil
@@ -111,6 +111,29 @@ struct LivePreviewEnvironment {
     /// column is as wide as the window. Images are decoded for this width.
     var embeddedImageColumnWidth: CGFloat? = nil
 
+    /// Finds and follows links as one note writes them: a target, and whether it is a Wikilink's.
+    struct NoteLinks {
+        let resolve: (String, Bool) async -> VaultPath?
+        let follow: (String, Bool) -> Void
+    }
+
+    /// What the blocks of the note at `path`, embedded in this one, are drawn with. Its links are written for where it is:
+    /// `![](images/plan.png)` is the picture beside it, and `[[#Heading]]` is a heading of it, not of the note around it.
+    func environment(ofNoteEmbeddedAt path: VaultPath) -> LivePreviewEnvironment {
+        guard let links = linksOfNote?(path) else { return self }
+        var embeddedNoteEnvironment = self
+        embeddedNoteEnvironment.notePath = path
+        embeddedNoteEnvironment.resolve = links.resolve
+        embeddedNoteEnvironment.follow = { target, isWiki in
+            if target.hasPrefix("#") {
+                links.follow(WikiLinkResolver.markdownTarget(for: path, fragment: String(target.dropFirst())), false)
+            } else {
+                links.follow(target, isWiki)
+            }
+        }
+        return embeddedNoteEnvironment
+    }
+
     /// The version of the file an embed names to draw it for: the changes of files that cannot be told by name and its
     /// own file's. Read in a view's body, its own file's changes draw that view again.
     @MainActor
@@ -135,6 +158,12 @@ struct LivePreviewEnvironment {
     func noteWidth(ofShownWidth shownWidth: Int) -> Int {
         max(1, Int((Double(shownWidth) / NoteFontSize.zoomScale(forTextSize: textSize)).rounded()))
     }
+
+    /// The memory the picture an embed of this note shows takes once decoded; nil until it is found.
+    @MainActor func decodedMegabytes(ofPictureIn embed: EmbedReference) -> Double? {
+        LivePreviewEmbedImageLocations.foundImage(for: embed, in: root, from: notePath)?.decodedMegabytes
+    }
+
     var readingContext: LivePreviewReadingContext? = nil
     /// Where the lasso's pictures of an embedded PDF go: this note.
     var lassoNoteDestination: LassoNoteDestination? = nil
@@ -147,6 +176,8 @@ struct LivePreviewEnvironment {
     var pluginCodeBlockLanguages: Set<String> = []
     /// The note being edited, which plugins draw its blocks for.
     var notePath: VaultPath? = nil
+    /// The links of another note of the vault, found and followed from where that note is, for a note embedded in this one.
+    var linksOfNote: ((VaultPath) -> NoteLinks)? = nil
     /// Whether the vault keeps Obsidian's "Strict line breaks": a single line break in a
     /// callout or table is then not a line break, as in the reading view.
     var usesStrictLineBreaks = false
@@ -506,6 +537,8 @@ struct RenderedMarkdownBlock: View {
 
     private struct SourceKey: Equatable {
         let text: TextKey
+        /// The note the embeds are found from, which can be moved while it is open.
+        let notePath: VaultPath?
         /// `LivePreviewEnvironment.fileVersion(ofEmbedTarget:)` of every embed of the text, added.
         let fileVersion: Int
     }
@@ -519,7 +552,7 @@ struct RenderedMarkdownBlock: View {
     /// Everything the prepared text depends on besides the index. After a file changes, the
     /// text is prepared again, and the earlier preparation, which differs at most in its
     /// images, is shown until then rather than the unprepared text.
-    private var sourceKey: SourceKey { SourceKey(text: textKey, fileVersion: embeddedFileVersion) }
+    private var sourceKey: SourceKey { SourceKey(text: textKey, notePath: environment.notePath, fileVersion: embeddedFileVersion) }
 
     /// The changes of the files the text embeds, so that a change elsewhere in the vault prepares nothing again (HUNT-426).
     private var embeddedFileVersion: Int {
@@ -742,7 +775,10 @@ struct LivePreviewEmbedView: View {
                         Label(path.stem + (heading.map { " > " + $0 } ?? ""), systemImage: "doc.text").font(.subheadline.weight(.semibold))
                     }
                     .buttonStyle(.borderless)
-                    LivePreviewBlockStack(blocks: blocks, environment: environment, allowsNoteEmbeds: false, revealSource: revealSource)
+                    LivePreviewBlockStack(blocks: blocks, environment: environment.environment(ofNoteEmbeddedAt: path), allowsNoteEmbeds: false,
+                                          revealSource: revealSource)
+                        // Another note's blocks are new views, which look their pictures up from that note.
+                        .id(path)
                 }
                 .padding(.leading, 16)
                 .overlay(alignment: .leading) { Rectangle().fill(.tint.opacity(0.6)).frame(width: 3) }
@@ -776,9 +812,11 @@ struct LivePreviewEmbedView: View {
 
     /// An embed not found yet (the vault may still be indexing) looks again when the
     /// index changes; one found is not reloaded for every save elsewhere. An image is
-    /// decoded again when the width it is shown at changes.
+    /// decoded again when the width it is shown at changes. A note moved to another folder
+    /// can mean another file by the same link.
     private var resolutionKey: String {
-        "\(embed.target)-\(environment.fileVersion(ofEmbedTarget: embed.target))-\(isMissing ? environment.indexVersion : -1)-\(displayPixelWidth ?? 0)"
+        let fileVersion = environment.fileVersion(ofEmbedTarget: embed.target), indexVersion = isMissing ? environment.indexVersion : -1
+        return "\(environment.notePath?.rawValue ?? "")-\(embed.target)-\(fileVersion)-\(indexVersion)-\(displayPixelWidth ?? 0)"
     }
 
     private var displayPixelWidth: Int? {
@@ -802,7 +840,8 @@ struct LivePreviewEmbedView: View {
     /// frame rather than an empty frame and a progress indicator; the lookup replaces it
     /// if the file has changed.
     private var shownResolution: EmbedResolution {
-        guard case .loading = resolution, let foundImage = LivePreviewEmbedImageLocations.foundImage(for: embed, in: environment.root),
+        guard case .loading = resolution,
+              let foundImage = LivePreviewEmbedImageLocations.foundImage(for: embed, in: environment.root, from: environment.notePath),
               let thumbnail = ReadingImageCache.shared.lastThumbnail(for: foundImage.location, kind: .block, displayPixelWidth: displayPixelWidth)
                 // After a resize, the picture at its old width stands in until the new one is made.
                 ?? ReadingImageCache.shared.latestThumbnail(for: foundImage.location, kind: .block) else {
@@ -815,7 +854,7 @@ struct LivePreviewEmbedView: View {
         guard let path = await environment.resolve(embed.target, embed.isWiki), let location = try? path.url(in: environment.root) else {
             // A lookup given up as SwiftUI discarded or remade the view says nothing about the file.
             guard !Task.isCancelled else { return }
-            LivePreviewEmbedImageLocations.forget(embed, in: environment.root)
+            LivePreviewEmbedImageLocations.forget(embed, in: environment.root, from: environment.notePath)
             resolution = .missing
             return
         }
@@ -827,7 +866,7 @@ struct LivePreviewEmbedView: View {
             // Widget views are discarded off screen and after a drawing is saved; the shared
             // cache makes an image again only when its file changed.
             switch await LivePreviewEmbedImageLocations.lookUpPicture(for: embed, path: path, location: location, in: environment.root,
-                                                                      displayPixelWidth: displayPixelWidth) {
+                                                                      from: environment.notePath, displayPixelWidth: displayPixelWidth) {
             case .found(let thumbnail):
                 resolution = .image(path: path, image: thumbnail.image, aspectRatio: thumbnail.aspectRatio, isEditableDrawing: thumbnail.isEditableDrawing)
             case .unreadable: resolution = .unreadable(path)
@@ -835,7 +874,7 @@ struct LivePreviewEmbedView: View {
             }
             return
         }
-        LivePreviewEmbedImageLocations.forget(embed, in: environment.root)
+        LivePreviewEmbedImageLocations.forget(embed, in: environment.root, from: environment.notePath)
         let subpath = embed.target.split(separator: "#", maxSplits: 1).dropFirst().first.map(String.init)
         if DocumentKind(path: path) == .pdf {
             resolution = .pdf(path, location, subpath.map(PDFEmbedOptions.init(fragment:)) ?? PDFEmbedOptions())
@@ -862,38 +901,41 @@ struct LivePreviewEmbedView: View {
     }
 }
 
-/// Where each embedded image was last found, by vault and embed, so a rendered embed made
+/// Where each embedded image was last found, by vault, note and embed, so a rendered embed made
 /// again can show its last picture, kept by `ReadingImageCache`, while it looks the file
 /// up again. Finding the file waits for the index, so without this every new view of an
 /// embed showed a progress indicator for a few frames, even for a drawing on screen a
 /// moment before. Past `maximumCount` it starts over, which costs only those frames.
+/// The note is part of it, as `![](images/plan.png)` names another picture in a note of another folder.
 @MainActor
 enum LivePreviewEmbedImageLocations {
     struct FoundImage: Equatable {
         let path: VaultPath
         let location: URL
+        /// The memory its decoded pixels take, which the views kept off screen are counted by; nil when it is not known.
+        var decodedMegabytes: Double? = nil
     }
 
     static let maximumCount = 2_000
     private static var foundImages: [String: FoundImage] = [:]
 
-    static func foundImage(for embed: EmbedReference, in root: URL) -> FoundImage? {
-        foundImages[key(for: embed, in: root)]
+    static func foundImage(for embed: EmbedReference, in root: URL, from note: VaultPath? = nil) -> FoundImage? {
+        foundImages[key(for: embed, in: root, from: note)]
     }
 
-    static func remember(_ foundImage: FoundImage, for embed: EmbedReference, in root: URL) {
-        let key = key(for: embed, in: root)
+    static func remember(_ foundImage: FoundImage, for embed: EmbedReference, in root: URL, from note: VaultPath? = nil) {
+        let key = key(for: embed, in: root, from: note)
         if foundImages[key] == nil, foundImages.count >= maximumCount { foundImages.removeAll() }
         foundImages[key] = foundImage
     }
 
     /// An embed that no longer finds an image, so a new view of it does not show one.
-    static func forget(_ embed: EmbedReference, in root: URL) {
-        foundImages[key(for: embed, in: root)] = nil
+    static func forget(_ embed: EmbedReference, in root: URL, from note: VaultPath? = nil) {
+        foundImages[key(for: embed, in: root, from: note)] = nil
     }
 
-    private static func key(for embed: EmbedReference, in root: URL) -> String {
-        "\(root.standardizedFileURL.path)|\(embed.isWiki)|\(embed.target)"
+    private static func key(for embed: EmbedReference, in root: URL, from note: VaultPath?) -> String {
+        "\(root.standardizedFileURL.path)|\(note?.rawValue ?? "")|\(embed.isWiki)|\(embed.target)"
     }
 
     enum PictureLookup {
@@ -907,13 +949,15 @@ enum LivePreviewEmbedImageLocations {
     /// remembers and forgets nothing: forgetting took the picture's place from every other view of the same embed, which
     /// then showed a progress indicator for a few frames (seen 2026-11-19 on an iPhone, where `Pictures.md` embeds one
     /// picture twice and its row of pictures is laid out again as it wraps).
-    static func lookUpPicture(for embed: EmbedReference, path: VaultPath, location: URL, in root: URL, displayPixelWidth: Int?) async -> PictureLookup {
+    static func lookUpPicture(for embed: EmbedReference, path: VaultPath, location: URL, in root: URL, from note: VaultPath? = nil,
+                              displayPixelWidth: Int?) async -> PictureLookup {
         guard let thumbnail = try? await ReadingImageCache.shared.thumbnail(for: location, kind: .block, displayPixelWidth: displayPixelWidth) else {
             if Task.isCancelled { return .givenUp }
-            forget(embed, in: root)
+            forget(embed, in: root, from: note)
             return .unreadable
         }
-        remember(FoundImage(path: path, location: location), for: embed, in: root)
+        let decodedMegabytes = Double(thumbnail.image.bytesPerRow * thumbnail.image.height) / 1_000_000
+        remember(FoundImage(path: path, location: location, decodedMegabytes: decodedMegabytes), for: embed, in: root, from: note)
         return .found(thumbnail)
     }
 }

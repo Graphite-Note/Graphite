@@ -58,6 +58,8 @@ extension VaultStore {
         try updatePropertyTypeAssignments { assignments in
             guard let assignedKey = assignments.keys.first(where: { assignedKey in assignedKey.caseInsensitiveCompare(oldKey) == .orderedSame }),
                   let type = assignments.removeValue(forKey: assignedKey) else { return }
+            // Names are one whatever their capitals: a type the new name had as "Deadline" would stand beside "deadline".
+            for otherKey in assignments.keys where otherKey.caseInsensitiveCompare(newKey) == .orderedSame { assignments[otherKey] = nil }
             assignments[newKey] = type
         }
     }
@@ -128,9 +130,33 @@ extension VaultStore {
     }
 
     /// Obsidian's Daily notes settings (`.obsidian/daily-notes.json`); defaults when missing,
-    /// an error when the file exists and cannot be read.
+    /// an error when the file exists and cannot be read. The folder for new notes stands in for a folder of their own
+    /// only while the vault has it, as in Obsidian.
     public func dailyNoteSettings() throws -> DailyNoteSettings {
-        try DailyNoteSettings(configurationData: configurationData(at: DailyNoteSettings.configurationPath))
+        var settings = try DailyNoteSettings(configurationData: configurationData(at: DailyNoteSettings.configurationPath))
+        settings.folder = folderAsStored(settings.folder) ?? settings.folder
+        let applicationSettings = try? configurationData(at: Self.applicationConfigurationPath).map { data in // Told of by `settings()`.
+            try ObsidianSettings(applicationConfigurationData: data)
+        }
+        if let applicationSettings,
+           case .specifiedFolder(let folder) = applicationSettings.newNoteLocation {
+            settings.folderForNewNotes = folderAsStored(folder) ?? ""
+        }
+        return settings
+    }
+
+    /// A folder of the vault spelled as the file system has it, nil when the vault has none there. A disk finds `Daily` by
+    /// `daily`, but the vault's own paths are compared letter by letter.
+    private func folderAsStored(_ folder: String) -> String? {
+        guard !folder.isEmpty, let location = try? VaultPath(folder).url(in: root), // A path outside the vault is no folder of it.
+              let values = try? location.resourceValues(forKeys: [.isDirectoryKey, .canonicalPathKey]), // Not there: the vault has none.
+              values.isDirectory == true else { return nil }
+        guard let canonicalPath = values.canonicalPath,
+              let canonicalRoot = try? root.resourceValues(forKeys: [.canonicalPathKey]).canonicalPath, // Unreadable: the name as typed.
+              canonicalPath.hasPrefix(canonicalRoot + "/"),
+              let storedFolder = try? VaultPath(String(canonicalPath.dropFirst(canonicalRoot.count + 1))).rawValue, // The same.
+              storedFolder.caseInsensitiveCompare(folder) == .orderedSame else { return folder } // A symbolic link keeps the name it has in the vault.
+        return storedFolder
     }
 
     public func saveDailyNoteSettings(_ settings: DailyNoteSettings) throws {

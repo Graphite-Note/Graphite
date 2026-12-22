@@ -5,8 +5,8 @@
  * Description: Every open tab as a card, as Safari's tab overview, with each tab's thumbnail, name and the note's icon.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.7
- * Date: 21/12/2026
+ * Version: 0.8
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -378,7 +378,7 @@ struct TabOverviewSection: Identifiable {
     /// Whether the tab's name or folder holds every word searched for.
     private static func matches(_ tab: WorkspaceTab, words: [String], title: (WorkspaceTab) -> String) -> Bool {
         let searchedText = title(tab) + " " + (tab.path?.parent.rawValue ?? "")
-        return words.allSatisfy { word in searchedText.localizedStandardContains(word) }
+        return words.allSatisfy { word in searchedText.containsSearchText(word) }
     }
 }
 

@@ -6,8 +6,8 @@
  *              note's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 24/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -37,6 +37,53 @@ public enum DraggedTextMove {
         return MarkdownTextEdit(range: spanned, replacement: movedText + between, selectionAfter: NSRange(location: location, length: range.length))
     }
 
+    /// `edit(moving:to:in:)` with the numbered lists the lines leave and join counted again, as when an item is deleted or
+    /// pasted. The lists in between keep their numbers.
+    public static func edit(moving range: NSRange, to location: Int, in text: NSString, renumberingListsWithTabSize tabSize: Int) -> MarkdownTextEdit? {
+        guard let plainMove = edit(moving: range, to: location, in: text) else { return nil }
+        let movedText = text.substring(with: range)
+        guard movedText.contains(where: \.isNewline) else { return plainMove }
+        let moved = text.replacingCharacters(in: plainMove.range, with: plainMove.replacement) as NSString
+        return counted(moved, movedTo: plainMove.selectionAfter, from: [location > range.location ? range.location : NSMaxRange(range)],
+                       in: text, tabSize: tabSize)
+    }
+
+    /// The edit that moves the pieces of a selection, in the text's order, to `location` as `droppedText`, which is their text
+    /// as the drag carries it, selected at its new place. The numbered lists at all places are counted again when a tab size
+    /// is given. Nil when nothing moves, as for a place in one of the pieces.
+    public static func edit(movingEachOf ranges: [NSRange], as droppedText: String, to location: Int, in text: NSString,
+                            renumberingListsWithTabSize tabSize: Int?) -> MarkdownTextEdit? {
+        guard !droppedText.isEmpty, !ranges.isEmpty, location >= 0, location <= text.length,
+              ranges.allSatisfy({ range in NSMaxRange(range) <= text.length && (location <= range.location || location >= NSMaxRange(range)) })
+        else { return nil }
+        let moved = NSMutableString(string: text)
+        for range in ranges.reversed() { moved.deleteCharacters(in: range) }
+        var place = location
+        var oldPlaces: [Int] = [], takenLength = 0
+        for range in ranges {
+            if range.location < location { place -= range.length }
+            oldPlaces.append(range.location - takenLength + (range.location < location ? 0 : droppedText.utf16.count))
+            takenLength += range.length
+        }
+        moved.insert(droppedText, at: place)
+        guard !moved.isEqual(to: text as String) else { return nil }
+        let movedRange = NSRange(location: place, length: droppedText.utf16.count)
+        let changesLines = droppedText.contains(where: \.isNewline) || ranges.contains { range in text.substring(with: range).contains(where: \.isNewline) }
+        guard let tabSize, changesLines else { return MarkdownEditing.edit(turning: text, into: moved, prefixLimit: .max, selectionAfter: movedRange) }
+        return counted(moved, movedTo: movedRange, from: oldPlaces, in: text, tabSize: tabSize)
+    }
+
+    /// The edit from `text` to `moved`, in which lines moved from `oldPlaces` to `movedRange`, with the lists there counted again.
+    private static func counted(_ moved: NSString, movedTo movedRange: NSRange, from oldPlaces: [Int], in text: NSString, tabSize: Int) -> MarkdownTextEdit {
+        let movesNumberedItem = moved.substring(with: movedRange).components(separatedBy: .newlines).contains { line in
+            MarkdownListSyntax.listLine(line)?.orderedNumber != nil
+        }
+        let places = oldPlaces.map { place in ListCountingPlace(range: NSRange(location: place, length: 0), countsItemBelow: movesNumberedItem) }
+            + [ListCountingPlace(range: movedRange)]
+        let counted = MarkdownEditing.countingLists(at: places, in: moved, selection: movedRange, tabSize: tabSize)
+        return MarkdownEditing.edit(turning: text, into: counted.text, prefixLimit: .max, selectionAfter: counted.selection)
+    }
+
     /// The edit that puts `droppedText` on lines of its own at `location`, set apart by blank lines from the text around
     /// it, and takes it from `sourceRange` when it was dragged from the same text. The cursor goes after it. Nil when there
     /// is nothing to drop, or it is let go on itself.
@@ -61,5 +108,22 @@ public enum DraggedTextMove {
         let between = text.substring(with: NSRange(location: location, length: sourceRange.location - location))
         return MarkdownTextEdit(range: NSRange(location: location, length: NSMaxRange(sourceRange) - location), replacement: insertion + between,
                                 selectionAfter: NSRange(location: location + endInInsertion, length: 0))
+    }
+
+    /// `edit(dropping:takenFrom:onLinesOfItsOwnAt:in:)` for text dragged from several places of the same text, in the
+    /// text's order; from none of it when it was copied or came from elsewhere.
+    public static func edit(dropping droppedText: String, takenFromEachOf sourceRanges: [NSRange], onLinesOfItsOwnAt location: Int,
+                            in text: NSString) -> MarkdownTextEdit? {
+        guard sourceRanges.count > 1 else {
+            return edit(dropping: droppedText, takenFrom: sourceRanges.first, onLinesOfItsOwnAt: location, in: text)
+        }
+        guard sourceRanges.allSatisfy({ range in NSMaxRange(range) <= text.length && (location <= range.location || location >= NSMaxRange(range)) })
+        else { return nil }
+        let remaining = NSMutableString(string: text)
+        for range in sourceRanges.reversed() { remaining.deleteCharacters(in: range) }
+        let place = location - sourceRanges.reduce(0) { length, range in range.location < location ? length + range.length : length }
+        guard let insertion = edit(dropping: droppedText, takenFrom: nil, onLinesOfItsOwnAt: place, in: remaining) else { return nil }
+        let moved = remaining.replacingCharacters(in: insertion.range, with: insertion.replacement) as NSString
+        return MarkdownEditing.edit(turning: text, into: moved, prefixLimit: .max, selectionAfter: insertion.selectionAfter)
     }
 }

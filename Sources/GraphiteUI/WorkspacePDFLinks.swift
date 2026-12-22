@@ -2,12 +2,12 @@
  * File: WorkspacePDFLinks.swift
  * -----------------------------
  * Layer: UI
- * Description: The open vault's links to PDFs: the links written for a page, a highlight or selected text, and following
- *              one to its page and its place on it.
+ * Description: The open vault's links to PDFs: the links written for a page, a highlight or selected text, following
+ *              one to its page and its place on it, and opening a file a PDF's page links to.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -32,6 +32,34 @@ extension WorkspaceModel {
 
     private func pdfLinkTarget(for pdf: VaultPath, from note: VaultPath?) async -> String {
         await linkTarget(for: pdf, from: note ?? pdf, isForWikilink: vaultSettings.usesWikilinks)
+    }
+
+    /// Opens a file a PDF's page links to, on the other side of the split, the PDF keeping its own, or says that it is not
+    /// in the vault. Unlike a note's link, one to a file that is not there makes no note.
+    /// - Parameter address: Percent-encoded, from the PDF's own folder: `Exercises/Sheet%202.pdf#page=3`; or a `file:` address.
+    func openNeighbour(at address: String, ofPDF pdf: VaultPath) async {
+        let location = URL(string: address).flatMap { url in url.isFileURL ? url : nil }
+        let target: String? = if let location {
+            vaultPath(for: location).map { file in WikiLinkResolver.markdownTarget(for: file, fragment: location.fragment(percentEncoded: true)) }
+        } else {
+            // Written so that only the PDF's own folder answers, not a file of the same name elsewhere in the vault.
+            WikiLinkResolver.isExplicitlyRelative(address) ? address : "./" + address
+        }
+        guard let target, let file = await resolveLink(target, from: pdf, isWiki: false) else {
+            errorMessage = "“\(location?.path ?? address.removingPercentEncoding ?? address)”, which “\(pdf.name)” links to, is not in this vault."
+            return
+        }
+        await follow(await targetWithPageOfNamedPlace(target, in: file), from: pdf, isWiki: false, placement: .otherGroup)
+    }
+
+    /// A link to a place of a PDF by its name, as LaTeX writes one, with the page and the place it stands for; another link
+    /// as it is.
+    private func targetWithPageOfNamedPlace(_ target: String, in file: VaultPath) async -> String {
+        let parts = target.split(separator: "#", maxSplits: 1).map(String.init)
+        guard parts.count == 2, DocumentKind(path: file) == .pdf, let name = PDFLinkedFile.placeName(inFragment: parts[1]),
+              let root = folderAccess?.root, let fileLocation = try? file.url(in: root) else { return target } // A path outside the vault names no file.
+        let fragment = await Task.detached(priority: .userInitiated) { PDFLinkedFile.fragment(ofPlaceNamed: name, inFileAt: fileLocation) }.value
+        return parts[0] + (fragment.map { fragment in "#" + fragment } ?? "")
     }
 
     /// Opens a PDF as a link's part after `#` asks: at its page (`page=3`), with the

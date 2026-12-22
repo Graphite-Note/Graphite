@@ -2,11 +2,11 @@
  * File: PDFShapeOpacity.swift
  * ---------------------------
  * Layer: Apple
- * Description: How opaque the line and the inside of a PDF shape are, which PDFKit does not tell: read from the
- *              appearance the file draws the shape with, or from the shape's dictionary.
+ * Description: How opaque the line and the inside of a PDF shape are, and a mark on text, which PDFKit does not tell:
+ *              read from the appearance the file draws it with, or from its dictionary.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 22/12/2026
  */
 import CoreGraphics
@@ -42,6 +42,33 @@ public struct PDFShapeOpacity: Sendable, Equatable {
         if inside == nil { self.inside = self.line }
     }
 
+    /// The opacity of a highlight, underline or strikethrough on a page, more than 0 and up to 1. A mark is one colour,
+    /// filled or drawn as a line, so what its appearance draws tells it, and `/CA` only without an appearance to read.
+    static func ofTextMark(_ annotation: PDFAnnotation) -> Double {
+        let written = Double(annotation.color.cgColor.alpha)
+        if written > 0, written < 1 { return written }
+        let inFile = PDFAnnotationFileEntries.withFileDictionary(of: annotation) { dictionary in
+            let drawn = drawnOpacity(of: annotation, in: dictionary)
+            return drawn.inside ?? drawn.line ?? number("CA", in: dictionary)
+        }
+        guard let inFile, inFile > 0 else { return 1 }
+        return bounded(inFile)
+    }
+
+    /// The number written under `key`. PDFKit shows a shape without an appearance whatever `/CA` says: one written wholly
+    /// transparent stays visible, so nil for it.
+    private static func number(_ key: String, in dictionary: CGPDFDictionaryRef) -> Double? {
+        var number: CGPDFReal = 0
+        return CGPDFDictionaryGetNumber(dictionary, key, &number) && number > 0 ? Double(number) : nil
+    }
+
+    private static func drawnOpacity(of annotation: PDFAnnotation, in dictionary: CGPDFDictionaryRef) -> (line: Double?, inside: Double?) {
+        var appearances: CGPDFDictionaryRef?, appearance: CGPDFStreamRef?
+        guard CGPDFDictionaryGetDictionary(dictionary, "AP", &appearances), let appearances,
+              CGPDFDictionaryGetStream(appearances, "N", &appearance), let appearance, let page = annotation.page?.pageRef else { return (nil, nil) }
+        return AppearanceOpacityReading.opacity(of: appearance, on: page)
+    }
+
     private static func bounded(_ opacity: Double) -> Double {
         opacity.isFinite ? min(1, max(0, opacity)) : 1
     }
@@ -49,20 +76,10 @@ public struct PDFShapeOpacity: Sendable, Equatable {
     /// What the appearance draws comes first, as readers show it and disregard `/CA` where there is one.
     private static func inFile(of annotation: PDFAnnotation) -> PDFShapeOpacity? {
         PDFAnnotationFileEntries.withFileDictionary(of: annotation) { dictionary in
-            // PDFKit shows a shape without an appearance whatever `/CA` says: one written wholly transparent stays visible.
-            func opacity(_ key: String) -> Double? {
-                var number: CGPDFReal = 0
-                return CGPDFDictionaryGetNumber(dictionary, key, &number) && number > 0 ? Double(number) : nil
-            }
-            var appearances: CGPDFDictionaryRef?, appearance: CGPDFStreamRef?
-            var drawn: (line: Double?, inside: Double?) = (nil, nil)
-            if CGPDFDictionaryGetDictionary(dictionary, "AP", &appearances), let appearances,
-               CGPDFDictionaryGetStream(appearances, "N", &appearance), let appearance, let page = annotation.page?.pageRef {
-                drawn = AppearanceOpacityReading.opacity(of: appearance, on: page)
-            }
+            let drawn = drawnOpacity(of: annotation, in: dictionary)
             // Without a value of its own the inside is as opaque as the line.
-            guard let line = drawn.line ?? opacity("CA") ?? drawn.inside else { return nil }
-            return PDFShapeOpacity(line: line, inside: drawn.inside ?? opacity("ca") ?? line)
+            guard let line = drawn.line ?? number("CA", in: dictionary) ?? drawn.inside else { return nil }
+            return PDFShapeOpacity(line: line, inside: drawn.inside ?? number("ca", in: dictionary) ?? line)
         }
     }
 }

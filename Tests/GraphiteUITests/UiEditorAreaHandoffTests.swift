@@ -191,6 +191,11 @@ final class UiEditorAreaHandoffTests: XCTestCase {
         session.replaceProperties(edited)
         XCTAssertEqual(session.text, "---\ncode: 007\ncount: 4\n---\nBody\n")
 
+        // A number whose type becomes Text keeps its digits.
+        session.text = "---\nphone: 0791234567\n---\nBody\n"
+        session.replaceProperties([NoteProperty(key: "phone", value: .text("791234567"))])
+        XCTAssertEqual(session.text, "---\nphone: \"0791234567\"\n---\nBody\n")
+
         var otherTypes = configuration
         otherTypes.declaredPropertyTypes = [:]
         XCTAssertNotEqual(configuration.hashValueForReload, otherTypes.hashValueForReload, "A change of types builds the note again")

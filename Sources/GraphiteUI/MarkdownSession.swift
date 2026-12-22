@@ -5,7 +5,7 @@
  * Description: An open note: its text, saving, conflicts, drafts of what cannot be saved, and queued insertions.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.33
+ * Version: 0.34
  * Date: 22/12/2026
  */
 
@@ -327,14 +327,17 @@ final class MarkdownSession {
         }
     }
 
-    /// A plugin of this window wrote the note's file, usually from the text shown a moment ago: characters typed since
-    /// stay with its change instead of ending in a question about two versions, unless both changed the same place.
-    func takeInPluginWrite() async {
-        let hadExternalConflict = hasExternalConflict
+    /// A plugin of this window, or a rename that updated the note's links, wrote its file, usually from the text shown a
+    /// moment ago: characters typed since stay with that change instead of ending in a question about two versions,
+    /// unless both changed the same place.
+    /// - Parameter settlesRefusedSave: Whether a conflict there already is taken for a save that write refused, as one is
+    ///   that began while a rename went through many notes. A conflict from before stays the person's to settle.
+    func takeInWriteMadeByGraphite(settlesRefusedSave: Bool = false) async {
+        let keepsTypedText = settlesRefusedSave || !hasExternalConflict
         // A save started just before or meanwhile ends first: the check leaves the note alone while one runs.
         for _ in 0..<3 {
             try? await waitForSavesInFlight() // One the plugin's write came before is refused, and made again by the check.
-            await checkExternalChange(keepsTypedText: !hadExternalConflict)
+            await checkExternalChange(keepsTypedText: keepsTypedText)
             guard isSaving else { break }
         }
         showTextFromElsewhere?()
@@ -356,6 +359,8 @@ final class MarkdownSession {
                 }
                 return
             }
+            // The last keys in a table's cell are not in the text yet: the cell would take the file's words over them.
+            bringWaitingTextIntoNote()
             if hasUnsavedChanges {
                 let wasSaveRefused = hasExternalConflict
                 if keepsTypedText, takeInChange(of: snapshot) {
@@ -451,6 +456,9 @@ final class MarkdownSession {
     /// - Returns: False when both changed the same place, or the file cannot be read as text; nothing changed then.
     private func takeInChange(of snapshot: FileSnapshot) -> Bool {
         bringWaitingTextIntoNote()
+        // A draft that came back was typed over an older version than the text read since, which is no measure of what was
+        // typed: merged from it, the draft would write over that newer text.
+        guard FileRevision.of(NoteTextEncoding.encode(savedText, hasByteOrderMark: hasByteOrderMark)) == revision else { return false }
         guard let decoded = NoteTextEncoding.decode(snapshot.data),
               let textWithBothChanges = TextDifference.merging(edit: text, with: decoded.text, bothMadeFrom: savedText) else { return false }
         if decoded.text != savedText { willReplaceSavedText?(savedText, .byOtherVersion) }
@@ -524,6 +532,11 @@ final class MarkdownSession {
     /// The shown editor takes the session's text at once, not with its next update: a plugin's next change, or the
     /// next keystroke, is made in that text.
     @ObservationIgnored var showTextFromElsewhere: (() -> Void)?
+    #if os(macOS)
+    /// Runs a command on each piece of a selection made with the Command key in the shown editor, of which `selection` holds
+    /// the first; false for a selection of one piece, whose edit the caller makes.
+    @ObservationIgnored var runOnEachSelection: ((EditorCommand) -> Bool)?
+    #endif
 
     /// What the note's rendered blocks' views hold for it: the table cells' drafts a save writes
     /// first, and the table cell whose commands the palette and the Edit menu offer.

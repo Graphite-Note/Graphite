@@ -3,10 +3,10 @@
  * ------------------------------------------------
  * Layer: Tests
  * Description: An embedded PDF follows its place in the note when that place names another PDF (HUNT-104)
- *              or another page of the same PDF, and shows a PDF whose file arrived after it was opened.
+ *              or another page of the same PDF, and shows a PDF whose file arrived or changed after it was opened.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 22/12/2026
  */
 
@@ -66,6 +66,12 @@ private final class HeldFileReadings: NSObject, NSFilePresenter, @unchecked Send
         readings.withLock { held in held.append { reader(nil) } }
     }
 
+    /// Lets the reading that has waited longest go on.
+    func letFirstGoOn() {
+        let first = readings.withLock { held in held.isEmpty ? nil : held.removeFirst() }
+        first?()
+    }
+
     func letGoOn() {
         let waiting = readings.withLock { held in
             defer { held = [] }
@@ -97,9 +103,9 @@ final class EmbeddedPDFViewerLocationChangeTests: XCTestCase {
         try await super.tearDown()
     }
 
-    private func makePDF(named name: String) throws -> URL {
+    private func makePDF(named name: String, pageCount: Int = 2) throws -> URL {
         let location = directory.appendingPathComponent(name)
-        try PDFTemplateGenerator.documentData(paper: PaperSpecification(template: .blank), pageCount: 2).write(to: location)
+        try PDFTemplateGenerator.documentData(paper: PaperSpecification(template: .blank), pageCount: pageCount).write(to: location)
         return location
     }
 
@@ -197,6 +203,57 @@ final class EmbeddedPDFViewerLocationChangeTests: XCTestCase {
         _ = try makePDF(named: "Arriving.pdf")
         readings.letGoOn()
         try await waitUntil("the PDF is shown") { !sessions.otherSessions(showing: location, besides: probe).isEmpty }
+    }
+
+    /// The file changes while the version before is being read, and that reading succeeds: the older version stayed.
+    func testAPDFThatChangesDuringItsFirstReadingIsShownAsItIsNow() async throws {
+        let probe = try await PDFSession.open(try makePDF(named: "Probe.pdf"))
+        let location = try makePDF(named: "Changing.pdf", pageCount: 2)
+        let readings = HeldFileReadings(of: location)
+        defer { readings.end() }
+        let sessions = EmbeddedPDFSessions()
+        let place = EmbeddedPDFPlace(location: location)
+        func shownPageCount() -> Int? { sessions.otherSessions(showing: location, besides: probe).first?.pageCount }
+        show(EmbeddedPDFPlaceHost(place: place, sessions: sessions))
+        try await waitUntil("the file is being read") { readings.isHoldingOne }
+        place.fileVersion += 1
+        try await waitUntil("the viewer was told of the change") { place.toldFileVersion == place.fileVersion }
+        readings.letGoOn()
+        try await waitUntil("the version before is shown") { shownPageCount() == 2 }
+
+        // The viewer was told already, so nothing but its own second look finds the version written now.
+        _ = try makePDF(named: "Changing.pdf", pageCount: 3)
+        readings.end()
+
+        try await waitUntil("the version now in the file is shown") { shownPageCount() == 3 }
+    }
+
+    /// The file changes once more while its newer version takes the place of the one shown: what was told then was about
+    /// the version going away, and the PDF stayed one version behind.
+    func testAPDFThatChangesWhileItsNewerVersionIsPutInIsShownAsItIsNow() async throws {
+        let probe = try await PDFSession.open(try makePDF(named: "Probe.pdf"))
+        let location = try makePDF(named: "Changing.pdf", pageCount: 2)
+        let sessions = EmbeddedPDFSessions()
+        let place = EmbeddedPDFPlace(location: location)
+        func shownPageCount() -> Int? { sessions.otherSessions(showing: location, besides: probe).first?.pageCount }
+        show(EmbeddedPDFPlaceHost(place: place, sessions: sessions))
+        try await waitUntil("the first version is shown") { shownPageCount() == 2 }
+        let readings = HeldFileReadings(of: location)
+        defer { readings.end() }
+        _ = try makePDF(named: "Changing.pdf", pageCount: 3)
+        place.fileVersion += 1
+        try await waitUntil("the viewer looks at the file") { readings.isHoldingOne }
+        readings.letFirstGoOn()
+        try await waitUntil("the second version is being read") { readings.isHoldingOne }
+
+        place.fileVersion += 1
+        try await waitUntil("the viewer was told of the change") { place.toldFileVersion == place.fileVersion }
+        readings.letFirstGoOn()
+        try await waitUntil("the second version is shown") { shownPageCount() == 3 }
+        _ = try makePDF(named: "Changing.pdf", pageCount: 4)
+        readings.end()
+
+        try await waitUntil("the third version is shown") { shownPageCount() == 4 }
     }
 }
 #endif
