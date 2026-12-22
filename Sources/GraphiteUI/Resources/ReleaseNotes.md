@@ -2,6 +2,64 @@
 
 ## 1.0.3
 
+### 2026-12-22 04:56
+
+- Fixed: What you are still typing is kept in more places: a property's name or value, a table's cell, a PDF text box and a canvas card, also when you close, switch or quit, or when another device saves the same file.
+- Fixed [Mac]: Undo and Redo in a text field, a table's cell or a PDF text box are kept, not only shown.
+- Fixed: Closing a window during a recording saves the recording in the vault and its note, and a recording that cannot be saved is said at once in another open window.
+- Fixed: Fewer false conflicts: capturing a line into today's note, linking to a paragraph of another open note, changing a property in a base right after typing, and a community plugin's command no longer make one.
+- Fixed: Files still being imported, and a property still being renamed, stay with their vault when you open another one.
+- Fixed [Mac]: Settings follows the vault when another one is opened, so one vault's template folders, calendar or theme no longer end up in another vault.
+- Fixed: Deleting, moving or duplicating a block with its handle keeps lists, folded headings and the text around it apart, and acts on the right block when the note changes meanwhile.
+- Fixed [Mac]: What is dropped on a table or a diagram in Live Preview goes below it instead of breaking it, and several files dropped together keep their order.
+- Fixed: A picture pasted right under a table is no longer a row of it in Obsidian, and link suggestions and Link in Backlinks no longer break a table's row.
+- Fixed [Mac]: Bold, colours and the other formatting commands work in a table's cell while you edit it, and Insert puts files below the table.
+- Fixed [Mac]: Replace All works in a note whose properties hold the word too.
+- Fixed [Mac]: Shift-click on a link or a task's box selects up to it, and a right-click on the selection's last letter keeps the selection.
+- Fixed: Live Preview draws bold and italic inside each other, such as ***both***, and italics in the middle of a word, as Reading does.
+- Fixed: Reading draws bold, italic and code inside links, and links whose words hold code or HTML work and follow a rename.
+- Fixed: Footnotes work before a colon and in embedded notes, and code that starts right after a list's bullet no longer turns the rest of the note into code.
+- Fixed: Text copied from Reading keeps its lines, and its links paste as links to notes and tags.
+- Fixed: An embedded note shows its new text when several files change on another device at once.
+- Fixed: Graphite stays responsive while a sync changes thousands of files, and no longer writes a note into its index again each time iCloud reports it unchanged.
+- Fixed: A closed window gives back its memory and stops reading aloud, copying and running plugins.
+- Fixed: Graphite no longer quits on some CSS snippets, or when you choose another place on the map while a place's card is open.
+- Fixed [Mac]: Graphite no longer stands still while a file from iCloud or a slow disk is pasted or dragged into a note.
+- Fixed: Folders, and Keynote or Pages files saved as packages, can be added to the vault, and their notes are found by search and links right away.
+- Fixed [Mac]: Photos dragged from Photos or Mail go where you dropped them, and are saved in the vault even when the note was closed meanwhile.
+- Fixed: Undoing the deletion of a PDF page also brings back its bookmark, its entry in the outline and the links to and on it.
+- Fixed: Moving or recolouring a shape or arrow another app drew in a PDF keeps its comment, its dashes and its arrowheads.
+- Fixed: Links and form fields of some PDFs stay on a page after it is filled with handwriting, and a link to a page of a PDF opens that page.
+- Fixed [Mac]: On a PDF, handles follow the page as it scrolls and zooms, a click on a handle changes nothing, and signatures are upright on turned pages.
+- Fixed: Exporting or printing a note includes pictures and PDFs inside callouts and embedded notes, and links that wrap over two lines can be clicked.
+- Fixed: Exporting, printing or presenting a note open in another tab includes what you just typed in it.
+- Fixed: On a canvas, a card added while a copy is saved is kept, an undone edit stays undone, and editing a card seen from far out zooms to it.
+- Fixed [Mac]: The command palette scrolls over a canvas, and a canvas scrolls with the pointer over a picture or a link.
+- Fixed: Bases: a view follows the notes it links to, choosing several suggestions for a list keeps every one, looking at a filter no longer changes it, and moving a note in a calendar leaves its time as you wrote it.
+- Fixed: A property with two links shows and opens each of them, and a link chosen in a property reaches the note you picked when two share a name.
+- Fixed: Searches such as line:/^Total/ find lines anywhere in a note.
+- Fixed: The Calendar panel shows events changed in Calendar right away, never shows the day before's, and marks the new day after midnight.
+- Fixed: A task sent to Reminders stays linked while you go on writing, and sending it twice quickly makes one reminder.
+- Fixed: Calendar Copy no longer adds an event twice when a vault is open in two windows.
+- Fixed: On maps, a note made right after you choose a place is made at that place, Cancel keeps the pin away, and a marker goes back when its note could not be changed.
+- Fixed: The graph stays where you zoomed and moved it when notes change.
+- Fixed: Links and bookmarks opened in a new window go to their heading, block, page or view, and a link opens in the window that shows its vault.
+- Fixed: When Graphite opens again, pinned graphs and plugin tabs stay pinned, a plugin's view comes back, and an empty window stays empty.
+- Fixed: Back, Forward and Reopen Closed Tab no longer mix up a tab's history, also in a split.
+- Fixed: The outline, links, tags and word count stay when the open note is renamed.
+- Fixed [Mac]: In the library, Return renames the highlighted file, and its keys keep working after you leave a folder.
+- Fixed: Several files moved together onto a folder take one Undo, on the Mac also in the file tree.
+- Fixed [Mac]: Community plugins that ask before they do something get your answer, and their entries in a note's right-click menu work.
+- Fixed: A community plugin's dialog shows in the window in front only, and choosing another view a plugin draws in a base shows that view.
+- Fixed: Voice downloads resume, pause and cancel reliably, and say so when a voice does not fit on the disk.
+- Fixed: A video with Keep Downloaded stays downloaded after it, or its folder, is renamed or moved.
+- Fixed [Mac]: VoiceOver opens the rows of the quick switcher and the command palette, stacked tabs and map pins.
+- Fixed [Mac]: Manage Vaults in Settings works with no window open, ⌘W closes the Guide and What's New, and an error no longer shows twice while Settings is open.
+- Fixed [Mac]: Keys and clicks that did nothing while Caps Lock was on work again.
+- Fixed [Mac]: a picture pasted right before quitting or closing the window is kept in its note.
+- Fixed: a drawing begun while another vault opens stays in its own vault, and a dropped file always goes into the vault of its note.
+- Fixed: a vault no longer takes over the template and daily note folders of the vault open before it.
+
 ### 2026-12-22 02:00
 
 - Added: Share… on a note lets you choose what to send: the Markdown file, a ZIP of the note with everything it embeds, or a PDF. The ZIP keeps the vault's folders, so links and pictures stay in place.

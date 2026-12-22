@@ -2,7 +2,17 @@
 
 What Graphite does today, how each part is verified, and what is still missing. `OBJECTIVE.md` describes the complete product; this file tracks progress toward it. Update it with every change that adds, removes, or re-verifies behavior.
 
-Last updated: 2026-12-21.
+Last updated: 2026-12-22.
+
+## Mac bug hunt, three rounds: 2026-12-22
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) sections 23, 25 and 26 ([#473](https://github.com/Graphite-Note/Graphite/issues/473), [#483](https://github.com/Graphite-Note/Graphite/issues/483), [#484](https://github.com/Graphite-Note/Graphite/issues/484)). Most of the faults were found by reading the source; the todo says for each what was traced and what was measured.
+
+- **Built:** 167 fixes. The parts with a type of their own: `ReportedVaultChanges` (the file system's reports taken in batches), `MacTextFieldHistory` (Undo and Redo in text fields), `MarkdownEmphasisSyntax` (CommonMark's emphasis in Live Preview), `ReadingCopiedLinks`, `NotePDFNestedEmbeds`, `MarkdownMacTextViewBlockDrops` and `OverlayScrollArea`.
+- **Automated tests, passing on macOS:** the whole package suite with the three rounds joined to `main` (4,048 tests of `GraphiteUITests` and 3,409 of the other targets, 0 failures), without the 29 groups of test classes that record, speak or play.
+- **Checked by eye:** nothing. No fix was tried by hand in the running app.
+- **Checked:** the iOS and the Mac app build with their hosted tests, of which only `PDFTabSwitchHostedTests` (4) was run, in an iPad Pro 11-inch simulator (iOS 27.2), and passes; `check-rules.py`, `check-imports.py`, `check-defect-tests.py`, `check-invariant-pins.py`, `check-test-registration.py` and `size-report.py` pass, and `check-add-on-packs.py` reports what it reports without these changes.
+- **Not established:** HUNT-584, 618, 653 and the Now Playing half of 583 on the joined version and HUNT-661 at all, as their tests record or speak; ⌘W in the Guide and What's New (478) and VoiceOver's press on palette rows, stacked tabs and map pins (617), which have no test; real drags out of a base's calendar and board (637); the halves of a fix that the todo names as without a test, the iOS halves of 485 and 551 among them; a real iPhone, iPad, iCloud sync or Pencil.
 
 ## Sharing a note in the form chosen, and property sets: 2026-12-21
 
