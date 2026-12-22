@@ -3,11 +3,12 @@
  * ----------------
  * Layer: Benchmarks
  * Description: Times a made-up vault of N notes: indexing, search, the graph read,
- *              a note's local graph against the whole-vault filter, and the graph layout.
+ *              a note's local graph against the whole-vault filter, and the graph layout; `bases`
+ *              times a note of 14 embedded bases instead (BasesOfOneNoteBenchmark.swift).
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 18/12/2026
+ * Version: 0.5
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -20,7 +21,7 @@ struct GraphiteBenchmarks {
     static let allowedRecordCounts = 1...1_000_000
     /// Results `VaultIndex.search` returns on its first page.
     static let searchPageSize = 50
-    static let usage = "Usage: GraphiteBenchmarks [record count, a whole number from 1 to 1000000; default 10000]"
+    static let usage = "Usage: GraphiteBenchmarks [record count, a whole number from 1 to 1000000; default 10000] | bases"
 
     /// A query timed against the synthetic notes, with the notes it must find, so a query
     /// that silently stops matching cannot report a fast time.
@@ -49,6 +50,7 @@ struct GraphiteBenchmarks {
     ]
 
     static func main() async throws {
+        if Array(CommandLine.arguments.dropFirst()) == [BasesOfOneNoteBenchmark.argument] { return try await BasesOfOneNoteBenchmark.run() }
         guard let requestedCount = recordCount(fromArguments: Array(CommandLine.arguments.dropFirst())) else {
             FileHandle.standardError.write(Data((usage + "\n").utf8))
             exit(EX_USAGE)

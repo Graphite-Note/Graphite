@@ -1,0 +1,84 @@
+/**
+ * File: VaultIndexPreparedFile.swift
+ * ----------------------------------
+ * Layer: Index
+ * Description: A file's text read into what the index's rows hold, before the transaction that writes them.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 21/12/2026
+ */
+
+import Foundation
+import GraphiteCore
+
+extension VaultIndex {
+    /// A file parsed for the index and ready to be written.
+    struct PreparedFile: Sendable {
+        let file: IndexedFile
+        let semantics: NoteSemantics?
+        /// Each frontmatter property's key and its YAML structure encoded as JSON.
+        let encodedProperties: [(key: String, encodedNode: String)]
+        let propertyLinkTargets: [String]
+
+        /// The text full-text search reads. A canvas has none: its JSON is not prose, and
+        /// Obsidian does not search canvases either.
+        var searchableText: String {
+            semantics == nil || DocumentKind(path: file.path) == .canvas ? "" : file.markdown ?? ""
+        }
+
+        var contentState: IndexedContentState {
+            if semantics != nil { return .indexed }
+            if isUnreadableCanvas { return .unreadableCanvas }
+            if file.isUnreadableAsText { return .unreadableAsText }
+            return file.isNotDownloaded ? .notDownloaded : .notRead
+        }
+
+        /// A canvas whose text was read but that Graphite cannot read as a canvas.
+        var isUnreadableCanvas: Bool {
+            semantics == nil && file.markdown != nil && DocumentKind(path: file.path) == .canvas
+        }
+    }
+
+    /// Whether a scan reads the file's text: notes, canvases for the links their cards make,
+    /// and PDFs for the text of their text boxes (`PDFIndexText`).
+    static func readsText(of path: VaultPath) -> Bool {
+        let kind = DocumentKind(path: path)
+        return kind == .markdown || kind == .canvas || kind == .pdf
+    }
+
+    /// Parses a file for the index. Static, so a scan runs it outside the actor and queries
+    /// are not held up while a batch of notes is parsed.
+    static func prepared(_ file: IndexedFile) throws -> PreparedFile {
+        // Parsing leaves autoreleased objects behind; releasing them per note keeps a
+        // batch of large notes from accumulating them until the batch ends.
+        try autoreleasepool {
+            let semantics: NoteSemantics?
+            if let text = file.markdown, DocumentKind(path: file.path) == .canvas {
+                semantics = try? CanvasLinks.semantics(ofCanvasText: text) // Unreadable: no links, and `isUnreadableCanvas` records it.
+            } else if DocumentKind(path: file.path) == .pdf {
+                semantics = try file.markdown.map(NoteSemantics.pdfText)
+            } else {
+                semantics = try file.markdown.map { text in try MarkdownSemantics.parse(text) }
+            }
+            let properties = semantics?.frontmatter.flatMap(BaseFrontmatter.entries(fromYAML:)) ?? []
+            let encoder = JSONEncoder()
+            let encodedProperties = try properties.map { entry in (key: entry.key, encodedNode: String(decoding: try encoder.encode(entry.node), as: UTF8.self)) }
+            let propertyLinkTargets = BaseFrontmatter.links(in: properties).map { link in Self.storedLinkTarget(link.target, isWiki: link.isWiki, source: file.path) }
+            return PreparedFile(file: file, semantics: semantics, encodedProperties: encodedProperties, propertyLinkTargets: propertyLinkTargets)
+        }
+    }
+
+    /// The switcher coalesces absent comparison keys to path (?1) and basename (?2).
+    /// NULLIF uses binary comparison, preserving a normalized key when the bytes differ.
+    static let fileRowUpsert = """
+        INSERT INTO files (path, basename, title, size, modified, generation, contentIndexed, created,
+                           path_key, name_key, folded_path, folded_name, sort_name)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ?1), NULLIF(?, ?2), ?, ?, ?)
+        ON CONFLICT(path) DO UPDATE SET basename=excluded.basename, title=excluded.title,
+          size=excluded.size, modified=excluded.modified, generation=excluded.generation,
+          contentIndexed=excluded.contentIndexed, created=excluded.created,
+          path_key=excluded.path_key, name_key=excluded.name_key,
+          folded_path=excluded.folded_path, folded_name=excluded.folded_name, sort_name=excluded.sort_name
+        """
+}

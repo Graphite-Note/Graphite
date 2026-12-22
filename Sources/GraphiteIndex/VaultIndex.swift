@@ -5,8 +5,8 @@
  * Description: The vault's SQLite index of files, text, links, tags and aliases, and how links resolve through it.
  *
  * Authors: Bahey Shalash
- * Version: 0.14
- * Date: 18/12/2026
+ * Version: 0.15
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -116,6 +116,8 @@ public actor VaultIndex {
     /// `BaseRecordQueries.swift` share it.
     nonisolated let databasePool: DatabasePool
     nonisolated let cloudFileStatus: CloudFileStatus
+    /// The names and links the vault's bases share while they run.
+    nonisolated let baseSharedLinks = BaseSharedLinks()
     private var isScanning = false
     /// The generation of the scan in progress, which the rows it writes carry.
     private var activeScanGeneration: String?
@@ -340,55 +342,6 @@ public actor VaultIndex {
         }
     }
 
-    /// A file parsed for the index and ready to be written.
-    struct PreparedFile: Sendable {
-        let file: IndexedFile
-        let semantics: NoteSemantics?
-        /// Each frontmatter property's key and its YAML structure encoded as JSON.
-        let encodedProperties: [(key: String, encodedNode: String)]
-        let propertyLinkTargets: [String]
-
-        /// The text full-text search reads. A canvas has none: its JSON is not prose, and
-        /// Obsidian does not search canvases either.
-        var searchableText: String {
-            semantics == nil || DocumentKind(path: file.path) == .canvas ? "" : file.markdown ?? ""
-        }
-
-        /// A canvas whose text was read but that Graphite cannot read as a canvas.
-        var isUnreadableCanvas: Bool {
-            semantics == nil && file.markdown != nil && DocumentKind(path: file.path) == .canvas
-        }
-    }
-
-    /// Whether a scan reads the file's text: notes, canvases for the links their cards make,
-    /// and PDFs for the text of their text boxes (`PDFIndexText`).
-    static func readsText(of path: VaultPath) -> Bool {
-        let kind = DocumentKind(path: path)
-        return kind == .markdown || kind == .canvas || kind == .pdf
-    }
-
-    /// Parses a file for the index. Static, so a scan runs it outside the actor and queries
-    /// are not held up while a batch of notes is parsed.
-    static func prepared(_ file: IndexedFile) throws -> PreparedFile {
-        // Parsing leaves autoreleased objects behind; releasing them per note keeps a
-        // batch of large notes from accumulating them until the batch ends.
-        try autoreleasepool {
-            let semantics: NoteSemantics?
-            if let text = file.markdown, DocumentKind(path: file.path) == .canvas {
-                semantics = try? CanvasLinks.semantics(ofCanvasText: text) // Unreadable: no links, and `isUnreadableCanvas` records it.
-            } else if DocumentKind(path: file.path) == .pdf {
-                semantics = try file.markdown.map(NoteSemantics.pdfText)
-            } else {
-                semantics = try file.markdown.map { text in try MarkdownSemantics.parse(text) }
-            }
-            let properties = semantics?.frontmatter.flatMap(BaseFrontmatter.entries(fromYAML:)) ?? []
-            let encoder = JSONEncoder()
-            let encodedProperties = try properties.map { entry in (key: entry.key, encodedNode: String(decoding: try encoder.encode(entry.node), as: UTF8.self)) }
-            let propertyLinkTargets = BaseFrontmatter.links(in: properties).map { link in Self.storedLinkTarget(link.target, isWiki: link.isWiki, source: file.path) }
-            return PreparedFile(file: file, semantics: semantics, encodedProperties: encodedProperties, propertyLinkTargets: propertyLinkTargets)
-        }
-    }
-
     public func update(_ files: [IndexedFile], generation: String) throws {
         // Parse outside the transaction. Limit batches at the caller for bounded memory.
         try write(files.map(Self.prepared), generation: generation)
@@ -399,18 +352,7 @@ public actor VaultIndex {
         try databasePool.write { database in
             // Cached statements: every file runs the same few dozen statements, and
             // compiling each one again per file cost more than executing it.
-            // The switcher coalesces absent comparison keys to path (?1) and basename (?2).
-            // NULLIF uses binary comparison, preserving a normalized key when the bytes differ.
-            let fileUpsert = try database.cachedStatement(sql: """
-                INSERT INTO files (path, basename, title, size, modified, generation, contentIndexed, created,
-                                   path_key, name_key, folded_path, folded_name, sort_name)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ?1), NULLIF(?, ?2), ?, ?, ?)
-                ON CONFLICT(path) DO UPDATE SET basename=excluded.basename, title=excluded.title,
-                  size=excluded.size, modified=excluded.modified, generation=excluded.generation,
-                  contentIndexed=excluded.contentIndexed, created=excluded.created,
-                  path_key=excluded.path_key, name_key=excluded.name_key,
-                  folded_path=excluded.folded_path, folded_name=excluded.folded_name, sort_name=excluded.sort_name
-                """)
+            let fileUpsert = try database.cachedStatement(sql: Self.fileRowUpsert)
             // FTS content columns have no ordinary B-tree index. Deleting by
             // path here would turn a full build into a quadratic table scan.
             let searchDeletion = try database.cachedStatement(sql: Self.searchRowDeletion)
@@ -425,6 +367,8 @@ public actor VaultIndex {
             let headingInsertion = try database.cachedStatement(sql: "INSERT INTO headings VALUES (?, ?)")
             let storedContentState = try database.cachedStatement(sql: "SELECT contentIndexed FROM files WHERE path = ?")
             let generationTouch = try database.cachedStatement(sql: "UPDATE files SET generation = ? WHERE path = ?")
+            // Compared file by file until one differs, which is all the bases' shared links ask (`BaseSharedLinks`).
+            var hasNamesOrLinksChange = false
             for prepared in preparedFiles {
                 let file = prepared.file
                 let semantics = prepared.semantics
@@ -436,12 +380,10 @@ public actor VaultIndex {
                     try generationTouch.execute(arguments: [generation, file.path.rawValue])
                     continue
                 }
+                let earlierNamesAndLinks = hasNamesOrLinksChange ? nil : try Self.namesAndLinks(ofFileAt: file.path.rawValue, in: database)
                 let title = semantics?.headings.first ?? file.path.stem
-                let contentState: IndexedContentState = semantics != nil ? .indexed
-                    : prepared.isUnreadableCanvas ? .unreadableCanvas : file.isUnreadableAsText ? .unreadableAsText
-                    : file.isNotDownloaded ? .notDownloaded : .notRead
-                try fileUpsert.execute(arguments: [file.path.rawValue, file.path.name, title, file.size, file.modified.timeIntervalSince1970, generation, contentState.rawValue,
-                                                   (file.created ?? file.modified).timeIntervalSince1970,
+                try fileUpsert.execute(arguments: [file.path.rawValue, file.path.name, title, file.size, file.modified.timeIntervalSince1970, generation,
+                                                   prepared.contentState.rawValue, (file.created ?? file.modified).timeIntervalSince1970,
                                                    WikiLinkResolver.comparisonKey(file.path.rawValue), WikiLinkResolver.comparisonKey(file.path.name),
                                                    Self.foldedKey(file.path.rawValue), Self.foldedKey(file.path.name), Self.naturalSortKey(file.path.name)])
                 try searchDeletion.execute(arguments: [file.path.rawValue])
@@ -467,7 +409,9 @@ public actor VaultIndex {
                     for tag in semantics.tags { try tagInsertion.execute(arguments: [tag, file.path.rawValue]) }
                     for heading in semantics.headings { try headingInsertion.execute(arguments: [heading, file.path.rawValue]) }
                 }
+                if let earlierNamesAndLinks, try Self.namesAndLinks(ofFileAt: file.path.rawValue, in: database) != earlierNamesAndLinks { hasNamesOrLinksChange = true }
             }
+            if hasNamesOrLinksChange { try Self.recordNamesOrLinksChange(in: database) }
         }
     }
 
@@ -820,12 +764,16 @@ public actor VaultIndex {
         let perFileDeletions = try perFileTables.map { table in try database.cachedStatement(sql: "DELETE FROM \(table) WHERE path = ?") }
         let linkDeletion = try database.cachedStatement(sql: "DELETE FROM links WHERE source = ?")
         let fileDeletion = try database.cachedStatement(sql: "DELETE FROM files WHERE path = ?")
+        var hasRemovedAFile = false
         for path in paths {
             try searchDeletion.execute(arguments: [path])
             for perFileDeletion in perFileDeletions { try perFileDeletion.execute(arguments: [path]) }
             try linkDeletion.execute(arguments: [path])
             try fileDeletion.execute(arguments: [path])
+            // A path the index never had, such as one of Obsidian's settings files, takes no name with it.
+            if database.changesCount > 0 { hasRemovedAFile = true }
         }
+        if hasRemovedAFile { try recordNamesOrLinksChange(in: database) }
     }
 
     /// Written once: a later scan that finds the vault unchanged writes nothing at all.
@@ -1077,7 +1025,7 @@ public actor VaultIndex {
     private func refreshedFile(at path: VaultPath, root: URL, writer: AtomicFileWriter) -> IndexedFile? {
         guard !path.isHidden, let location = Self.locationWithoutSymbolicLinks(of: path, root: root),
               let values = try? location.resourceValues(forKeys: [.isRegularFileKey, .isHiddenKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey,
-                                                                  .ubiquitousItemDownloadingStatusKey, .canonicalPathKey]),
+                                                                  .canonicalPathKey]),
               values.isRegularFile == true, values.isHidden != true else { return nil }
         // A case-insensitive volume finds `notes/Idea.md` under its old spelling `notes/idea.md`
         // too, right after a rename that only changed capitals. Only the stored spelling is a
@@ -1087,11 +1035,11 @@ public actor VaultIndex {
         let size = values.fileSize ?? 0
         var markdown: String?
         var isUnreadableAsText = false
-        let isNotDownloaded = Self.readsText(of: path) && values.ubiquitousItemDownloadingStatus == .notDownloaded
+        let isNotDownloaded = Self.readsText(of: path) && cloudFileStatus.isNotDownloaded(location) // Asked as a scan asks it.
         if DocumentKind(path: path) == .pdf {
-            if values.ubiquitousItemDownloadingStatus != .notDownloaded, size <= PDFIndexText.maximumPDFBytes,
+            if !isNotDownloaded, size <= PDFIndexText.maximumPDFBytes,
                case .text(let text) = PDFIndexText.coordinatedReading(at: location) { markdown = text }
-        } else if Self.readsText(of: path), values.ubiquitousItemDownloadingStatus != .notDownloaded, size <= Self.maximumIndexedNoteBytes {
+        } else if Self.readsText(of: path), !isNotDownloaded, size <= Self.maximumIndexedNoteBytes {
             // `try?`: a note that cannot be read right now (removed mid-refresh, no
             // permission, grown past the limit) keeps its inventory row without text, and
             // the next scan reads it again.
@@ -1124,6 +1072,7 @@ public actor VaultIndex {
     public func removeAllEntries() throws {
         try databasePool.write { database in
             for table in ["search", "links", "files", "index_facts"] + Self.perFileTables { try database.execute(sql: "DELETE FROM \(table)") }
+            try Self.recordNamesOrLinksChange(in: database)
         }
     }
 }

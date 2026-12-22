@@ -5,8 +5,8 @@
  * Description: Answers bases' questions about files from the index.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 05/11/2026
+ * Version: 0.7
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -55,7 +55,7 @@ extension VaultIndex {
     /// A provider for the evaluator. It reads the database synchronously, so use it
     /// only off the main actor (base queries run in a detached task).
     public nonisolated var baseRecordProvider: BaseIndexRecordProvider {
-        BaseIndexRecordProvider(databasePool: databasePool)
+        BaseIndexRecordProvider(databasePool: databasePool, sharedLinks: baseSharedLinks)
     }
 
     // MARK: SQL
@@ -335,10 +335,11 @@ extension VaultIndex {
 /// database reader (a queue or a pool) is safe to share across threads.
 ///
 /// One provider serves one run of a base. A base that asks about a few links reads them one by
-/// one. One that asks about more, as a `file.backlinks` column does per row, loads the vault's
-/// names and links once, so later answers cost no read: one read per link would be 31,748
-/// rows scanned per partial path, and thousands of reads for a large base. Records of files
-/// outside the rows are read together with their neighbours (`BaseRecordReadAhead`).
+/// one. One that asks about more, as a `file.backlinks` column does per row, takes the vault's
+/// names and links from memory, loaded once for all the vault's bases (`BaseSharedLinks`), so later
+/// answers cost no read: one read per link would be 31,748 rows scanned per partial path, and
+/// thousands of reads for a large base. Records of files outside the rows are read together with
+/// their neighbours (`BaseRecordReadAhead`).
 public struct BaseIndexRecordProvider: BaseRecordProvider {
     /// Lookups answered by reading the database, before the names and links are loaded.
     public static let lookupsBeforeLoadingLinks = 8
@@ -348,11 +349,14 @@ public struct BaseIndexRecordProvider: BaseRecordProvider {
     /// "nothing" and keeps the error here; `throwIfLookupFailed()` reports it after the run.
     private let lookupFailure = BaseLookupFailure()
     private let linkMemory: BaseLinkMemory
+    private let sharedLinks: BaseSharedLinks
     /// Nil only for a test comparing against reads of one file each.
     private let recordReadAhead: BaseRecordReadAhead?
 
-    init(databasePool: any DatabaseReader, lookupsBeforeLoadingLinks: Int = BaseIndexRecordProvider.lookupsBeforeLoadingLinks, readsRecordsAhead: Bool = true) {
+    init(databasePool: any DatabaseReader, sharedLinks: BaseSharedLinks = BaseSharedLinks(),
+         lookupsBeforeLoadingLinks: Int = BaseIndexRecordProvider.lookupsBeforeLoadingLinks, readsRecordsAhead: Bool = true) {
         self.databasePool = databasePool
+        self.sharedLinks = sharedLinks
         linkMemory = BaseLinkMemory(lookupsBeforeLoading: lookupsBeforeLoadingLinks)
         recordReadAhead = readsRecordsAhead ? BaseRecordReadAhead() : nil
     }
@@ -395,7 +399,7 @@ public struct BaseIndexRecordProvider: BaseRecordProvider {
     /// loading them failed, whose error is kept like a lookup's.
     private func loadedLinksAfterThisLookup() -> BaseLinkMemory.LoadedLinks? {
         linkMemory.loadedLinksAfterLookup {
-            read { database in try BaseLinkMemory.LoadedLinks(database: database) }
+            sharedLinks.links { load in read(load) }
         }
     }
 
@@ -414,8 +418,8 @@ public struct BaseIndexRecordProvider: BaseRecordProvider {
     }
 }
 
-/// The vault's names and links in memory for one run of a base, loaded once when the run asks
-/// for enough of them, and let go with the provider. The evaluator may call from any thread.
+/// The vault's names and links as one run of a base uses them: taken once, when the run asks for
+/// enough of them, and the same until its end. The evaluator may call from any thread.
 final class BaseLinkMemory: Sendable {
     struct LoadedLinks: Sendable {
         let resolver: GraphLinkResolver

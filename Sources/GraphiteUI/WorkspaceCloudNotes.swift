@@ -12,7 +12,6 @@
 
 import Foundation
 import GraphiteCore
-import GraphiteIndex
 
 extension WorkspaceModel {
     /// How long to wait before each look at which asked-for notes arrived: soon for a few notes, then less often, about

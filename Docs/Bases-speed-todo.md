@@ -13,10 +13,11 @@ What the code shows (read 2026-12-19 on main 747b79ef, nothing changed yet):
 
 Issue: [#468](https://github.com/Graphite-Note/Graphite/issues/468)
 
-- [ ] After a scan, download Markdown notes the index found in the cloud (at most `maximumIndexedNoteBytes` each; never PDFs, pictures or other files), a few at a time at utility priority, read them as a scan reads, and record one index change per batch so open bases run again.
-  Built 2026-12-19, not yet checked in the app: `VaultIndex.notesInTheCloud`, `requestDownloads(ofNotes:root:)` and `readNotesNowOnThisDevice` (`VaultCloudNotes.swift`); the window asks for up to 5,000 notes after each scan and reads those that arrived after 2 s, then 5, 10, 20, 40, 60, 120 and 120 s, one index change per look (`WorkspaceCloudNotes.swift`). The workspace's pass has no test of its own yet.
-- [ ] A note reported by another device while in the cloud is downloaded and read the same way.
-  Built 2026-12-19, not yet checked: files another app reports start the pass once the index has taken the report in (`applyExternalChanges`); a reported folder starts it through its scan.
+- [x] After a scan, download Markdown notes the index found in the cloud (at most `maximumIndexedNoteBytes` each; never PDFs, pictures or other files), a few at a time at utility priority, read them as a scan reads, and record one index change per batch so open bases run again.
+  Done 2026-12-21, built 2026-12-19: `VaultIndex.notesInTheCloud`, `requestDownloads(ofNotes:root:)` and `readNotesNowOnThisDevice` (`VaultCloudNotes.swift`); the window asks for up to 5,000 notes after each scan and reads those that arrived after 2 s, then 5, 10, 20, 40, 60, 120 and 120 s, one index change per look (`WorkspaceCloudNotes.swift`).
+  Tests, passing on the Mac with a stand-in for iCloud: `WorkspaceCloudNotesTests` (notes arriving look by look, one index change each and a PDF never asked for; closing the vault ends the pass). Not checked with a real iCloud vault (last item).
+- [x] A note reported by another device while in the cloud is downloaded and read the same way.
+  Done 2026-12-21, built 2026-12-19: files another app reports start the pass once the index has taken the report in (`applyExternalChanges`); a reported folder starts it through its scan. A refresh of a reported file asks whether it is in the cloud through the same `CloudFileStatus` as a scan. Test: `WorkspaceCloudNotesTests.testANoteAnotherDeviceMadeIsAskedForAndReadOnceItArrives`, for a reported file; a reported folder has no test of its own.
 - [x] Tests with an injected `CloudFileStatus`: a base filtering on a property shows a note that was in the cloud once it has been read, without opening it.
   Done 2026-12-19: `VaultCloudNotesTests.testANoteInTheCloudIsAskedForAndReachesAPropertyFilterOnceItArrives` (only the note is asked for, not a PDF; nothing is read while it is in the cloud; once it arrives the property filter finds it and the change reports new structure).
 - [ ] Checked on the iPad with Optimize Storage: a note made on the Mac appears in a base without being opened.
@@ -28,12 +29,15 @@ Issue: [#467](https://github.com/Graphite-Note/Graphite/issues/467)
 - [x] Base record loading, property keys and single records read on a reader (`readOnAReader`), outside the actor, so the bases of a note load side by side and never wait for a scan's writes or a refresh.
   Done 2026-12-19: `baseRecords(matching:contents:)`, `baseRecords(matching:contents:reusing:)`, `basePropertyKeys` and `baseRecord(at:)` are `nonisolated` reads on a reader. Covered by the existing base tests (`BaseIndexTests`, `UiBasesRecordReuseTests`, the prefilter tests and `UiBases*`), all passing; the speed-up itself is not measured yet (next item).
 - [ ] Measured before and after: a note with 14 embedded bases over a generated vault shaped like the owner's (32,000 files, 3,000 tags), first load and the run after a save, with a scan running and without.
+  Built 2026-12-21, no numbers yet: `GraphiteBenchmarks bases` (`BasesOfOneNoteBenchmark.swift`) makes that vault and prints both times, with a scan's writes and without, and what the bases hold in memory. It waits for a quiet Mac: with a load average over 300 its times would mean nothing.
 
 ## 3. Less memory per base
 
 Issue: [#469](https://github.com/Graphite-Note/Graphite/issues/469)
 
 - [ ] Measure first: the footprint of the app's process with one large base and with a note of 14 embedded bases, and what of it is results, loaded records, link memory and thumbnails.
-- [ ] Load the vault's names and links once per index version for all bases of the vault, instead of once per run of each base.
+  The benchmark above prints the results, the loaded records and the link memory; the app's own footprint and the thumbnails still have to be measured in the app.
+- [x] Load the vault's names and links once per index version for all bases of the vault, instead of once per run of each base.
+  Done 2026-12-21, what it saves is not measured (last item): `BaseSharedLinks` (Index) loads them once for all bases and keeps them for 10 s after the last run that asked. The index writes a new revision in the transaction that changes a path, an alias, a link or a property link, and a run compares it in the same transaction as it reads, so a save that changes no link keeps what is loaded and any other change loads it again. Tests, passing on the Mac: `BaseSharedLinksTests` (7: one load for 14 bases; a save with and without a link change; a new, renamed, moved and deleted note; an alias; a scan and an emptied index; an unchanged vault; let go once no base asks).
 - [ ] Keep for reuse only what the next run needs (the records of rows and of files close to the filters), not every candidate.
 - [ ] Measured after on the Mac and the iPad.
