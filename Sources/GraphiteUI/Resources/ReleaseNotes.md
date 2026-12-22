@@ -2,6 +2,14 @@
 
 ## 1.0.3
 
+### 2026-12-22 05:51
+
+- Fixed: Code blocks keep their colours after an apostrophe in terminal output and after a pattern with a quote in JavaScript and Ruby, and formatting no longer changes such a pattern.
+- Fixed: Formatting a code block keeps here-documents, raw strings, patterns, LaTeX listings and JSX as they are written.
+- Fixed: Code after a string over several lines keeps its place when a code block is formatted.
+- Fixed: Formatting a code block indents `call({` once, and no longer moves the code further in with every edit.
+- Fixed: Changing a list property leaves its other items, their numbers and comments as they were written.
+
 ### 2026-12-22 04:59
 
 - Changed [iPhone]: A note you open from the file list settles much sooner: the list behind it no longer keeps scrolling to its row.

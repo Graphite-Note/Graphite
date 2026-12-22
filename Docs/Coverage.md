@@ -4,6 +4,15 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-22.
 
+## Formatting code blocks and editing lists without changing the rest: 2026-12-22
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 27 ([#486](https://github.com/Graphite-Note/Graphite/issues/486)).
+
+- **Built:** `CodeFormattingCaution` finds the text formatting has to leave as written (here-documents, raw strings, LaTeX's `verbatim`, lines whose `/` may start a pattern, JavaScript with tags), `CodeSlashPattern` tells a pattern from a division for the colours, brackets opened on one line indent once, and `console` blocks are a language of their own that is not formatted. `NotePropertyListLines` writes a changed list property item by item, each item that stays with its own line (HUNT-903).
+- **Automated tests, passing on macOS:** `CodeFormattingTests`, `CodeFormattingBraceLineTests`, `CodeSyntaxHighlightingTests` and `NotePropertiesTests`, within the whole package suite (3,430 tests outside `GraphiteUITests` and 4,048 in it, 0 failures) without the classes that record, speak or play.
+- **Checked:** the iOS and the Mac app build with their hosted tests, which were not run.
+- **Not established:** the editors by eye. A Ruby `%w[…]` over several lines may still get a space after a comma, and text between JSX tags is recognised by the tags alone. A list in brackets still becomes one item on each line, and removing an anchored item another property refers to writes all properties anew.
+
 ## Mac bug hunt, three rounds: 2026-12-22
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) sections 23, 25 and 26 ([#473](https://github.com/Graphite-Note/Graphite/issues/473), [#483](https://github.com/Graphite-Note/Graphite/issues/483), [#484](https://github.com/Graphite-Note/Graphite/issues/484)). Most of the faults were found by reading the source; the todo says for each what was traced and what was measured.
