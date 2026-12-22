@@ -4,6 +4,16 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-21.
 
+## Sharing a note in the form chosen, and property sets: 2026-12-21
+
+[Note-sharing-todo.md](Note-sharing-todo.md) ([#420](https://github.com/Graphite-Note/Graphite/issues/420)) and [iPhone-UX-todo.md](iPhone-UX-todo.md) Later › Property sets.
+
+- **Built:** Share on a note offers Markdown File, Note with Attachments (a ZIP of the note and everything it embeds, at the vault's paths) and PDF (`NoteShareForm`, `NoteShareSheet`, `NoteSharing`, `NoteShareContents`, `NoteShareArchive`), and gives an app that takes text the Markdown as text (`SharedNoteItemSource`). Property sets are made in Settings › Properties View, kept in the vault and added to a note in one step from Add Property (`PropertySetList`, `PropertySetBook`, `PropertiesSettingsPage`).
+- **Automated tests, passing on macOS:** `NoteShareContentsTests` (6), `NoteShareArchiveTests` (6), `NoteSharingTests` (7), `PropertySetTests` (6).
+- **Hosted tests, passing in an iPhone 17 Pro simulator (iOS 27.2):** `SharedNoteItemSourceHostedTests` (3).
+- **Checked by eye** in an iPhone 17 Pro simulator (iOS 27.2) with a made-up vault: More › Share with three forms and with two, the ZIP's files, the PDF, a missing file named, temporary files gone afterwards and the vault unchanged, the forms back after a share sheet closed without sending and closed after a send to Reminders; a set made in Settings and added to a note.
+- **Not established:** the Mac's sheet, share menu and set chips by eye, the iPad by eye, a file that is only in iCloud, a video of gigabytes, a real device, the full package suite.
+
 ## Genmoji, stickers and Memoji as note and folder icons: 2026-12-21
 
 [Genmoji-icons-todo.md](Genmoji-icons-todo.md) ([#471](https://github.com/Graphite-Note/Graphite/issues/471)).
@@ -721,6 +731,7 @@ Section 6 of [iPhone-UX-todo.md](iPhone-UX-todo.md) (issue #297): link and tag s
 
 - **Automated tests, passing on macOS:** `MacPDFTextFinderTests` (9: every match highlighted and the first on or after the page in view selected, with no change, unsaved edit or undo step in the PDF; Next and Previous wrapping; case and accents ignored; "Not found"; a new text typed before the search before ended keeps none of its matches; clearing; the search run again after a page is removed; the field's Return, Shift-Return and Escape and Find in PDF putting the keyboard in the field; every match of a single letter highlighted; the toolbar item keeping its width with the count inside the field; the match shown deselected on clearing and a selection made by hand kept), `PDFFindNavigationTests` (5), `GraphiteCommandTests` (one new: Find Next is ⌘G on the Mac only, Find Previous has no default, ⇧⌘G stays the graph's, Find in PDF shares ⌘F).
 - **Checked by hand on the Mac** (a Debug copy under its own bundle ID with a made-up 12-page lecture PDF): "bandwidth" highlighted all 98 matches with "1 of 98" in the field; Return and Shift-Return stepped through them; "cafe" found "Café" on page 6; "oscillator" showed "Not found"; Escape cleared the field, the highlights and the selection; with the app in front, Edit › Find in PDF… (⌘F) put the keyboard in the field and ⌘G stepped from "51 of 120" to "53 of 120" for "pole" searched from page 6. Found and fixed in that check: the first build's count and buttons beside the field sent it into the toolbar's overflow menu once a match was found, and the last match shown stayed selected in the find's colour after Escape.
+- **The find bar since 2026-12-21** (decision 6; `Docs/Mac-UX-todo.md` section 16): the toolbar has a Find in PDF button, and the field with its count, Previous, Next and Done is a bar over the page, so Search Notes keeps its place. `MacPDFTextFinderTests` cover showing, closing and searching again. Seen in a re-signed Debug copy: one match counted and highlighted, and Done closing the bar. Not checked: VoiceOver.
 - **Not checked:** a PDF of several hundred pages in the app, a window narrow enough to fold the field into the overflow menu, the iPad (unchanged).
 
 ## Playing a video embedded in a note on the Mac: 2026-11-28
@@ -4082,7 +4093,12 @@ Issues #431 and #432 (one report filed twice, from build 20261021.1202): "Regula
 
 - **Automated tests:** `ControlExplanationTests` (macOS package): every explanation has a title and one sentence; the bubble's placement below a top-bar button and above a bottom-bar button, inside the screen's margins, with its arrow on the bubble, narrower on a narrow screen; each device's steps, Next's order, Skip Tour ending the tour from any step, a stored step the device lacks moving on, the Mac's and the touch screens' wording.
 - **Checked:** by finger in an iPhone 17 Pro and an iPad simulator (iOS 27.2) with the Guide vault: the six iPhone steps and the iPad's four with Next, Done and the close button ending the tour, the tour not shown again after a relaunch, Settings' button closing Settings and starting the tour on the note; holding Source, Reading, New Note and the keyboard bar's Format showing the bubble and changing nothing, a tap still switching the view; the bubble in light and dark.
-- **Not checked:** the Mac (its tour is off until its popovers in the window's toolbar are looked at; the tooltips are on), a real device, and a hosted test of the press (synthesized touches do not reach SwiftUI buttons).
+- **The Mac, 2026-12-21:** the tour is on. In a re-signed Debug copy of the Mac app the four steps pointed at their toolbar buttons, the last one speaks of resting the pointer and draws a pointer (it drew a tapping hand), and Done ended the tour for the next launch too. Settings' button was not tried there.
+- **Not checked:** a real device, and a hosted test of the press (synthesized touches do not reach SwiftUI buttons).
+
+## Each waiting plugin starts at its own first use: 2026-12-21
+
+[Memory-and-speed-iPhone-todo.md](Memory-and-speed-iPhone-todo.md) section 2. Until now the first use of any waiting plugin started them all, and one plugin that had to start with the vault kept the others from waiting. `CommunityPluginStartRecord.waitingPlugins` now decides for each plugin, `CommunityPluginHost.startForFirstUse(of:)` starts those a drawing, command, ribbon button, settings page, base view or link needs with the plugins they were seen using, and `CommunityPluginContributions` shows what waiting plugins offered beside what the running ones offer. A running plugin that asks for a waiting one by name or by a global starts it (`uses:`, `setsGlobal:`), and the next launch starts both together. A plugin that styles the page starts with a vault that shows a theme or snippets (HUNT-468). Tests: `CommunityPluginHostStartOnFirstUseTests` (Mac, in WebKit), `tests/plugin-activity.test.js` (Node). Not checked with the released Dataview and Omnisearch, nor on a device.
 
 ## Plugins that only draw wait for their first use: 2026-12-19
 

@@ -274,6 +274,12 @@ extension View {
         #endif
     }
 
+    /// An explanation in a list, on as many lines as it needs. AppKit's sidebar list gives its rows one line of text, which
+    /// cut the sidebar's explanations off with an ellipsis on the Mac (seen 2026-12-21).
+    func wrappingInList() -> some View {
+        lineLimit(nil)
+    }
+
     /// A section footer in `GraphiteChrome.explanatoryText` on the iPhone and the iPad, where the system drew footers in a
     /// grey of 3.3:1 on the grouped background (measured 2026-12-04), placed as the system places it. The Mac keeps its own.
     @ViewBuilder func explanatoryFooterText() -> some View {

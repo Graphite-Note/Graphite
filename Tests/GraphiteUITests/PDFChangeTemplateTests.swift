@@ -118,4 +118,61 @@ final class PDFChangeTemplateTests: XCTestCase {
         XCTAssertEqual(session.document.pageCount, 1)
         XCTAssertEqual(session.document.page(at: 0)?.bounds(for: .cropBox).size, a3Landscape)
     }
+
+    /// A planner: a table of contents, a bookmark on page 2, a link on page 1 to page 2 and one on page 2 to page 3. Other
+    /// paper under pages 1 and 2 keeps them all, here, after Undo and Redo, and in the saved file.
+    func testChangeTemplateKeepsBookmarksAndLinks() async throws {
+        let location = try TemporaryVault.make(prefix: "ChangeTemplateLinks", for: self).root.appendingPathComponent("Planner.pdf")
+        try Self.plannerData().write(to: location)
+        let session = try await PDFSession.open(location)
+        try session.addBookmark(pageIndex: 1)
+        let paper = try paperPDF("Dotted paper")
+
+        func checkPlaces(in document: PDFDocument, _ moment: String) {
+            func target(ofLinkOnPage pageIndex: Int) -> Int? {
+                let link = document.page(at: pageIndex)?.annotations.first { annotation in annotation.type == "Link" }
+                let page = (link?.destination ?? (link?.action as? PDFActionGoTo)?.destination)?.page
+                return page.map(document.index(for:))
+            }
+            let entries = (0..<(document.outlineRoot?.numberOfChildren ?? 0)).compactMap { index in document.outlineRoot?.child(at: index) }
+            XCTAssertEqual(entries.map { entry in entry.destination?.page.map(document.index(for:)) }, [1, 1], "The outline, \(moment)")
+            XCTAssertEqual(target(ofLinkOnPage: 0), 1, "The link to page 2, \(moment)")
+            XCTAssertEqual(target(ofLinkOnPage: 1), 2, "The link on page 2, \(moment)")
+        }
+        checkPlaces(in: session.document, "before")
+        try await session.changePaper(ofPages: [0, 1], actionName: "Change Template") { pageData in
+            try PDFPaperChange.pageData(changingPaperOf: pageData) { _ in paper }
+        }
+        XCTAssertTrue(session.document.page(at: 1)?.string?.contains("Dotted paper") == true)
+        checkPlaces(in: session.document, "after the change")
+        session.undoManager.undo()
+        checkPlaces(in: session.document, "after Undo")
+        session.undoManager.redo()
+        checkPlaces(in: session.document, "after Redo")
+        try await session.save()
+        checkPlaces(in: try XCTUnwrap(PDFDocument(url: location)), "in the saved file")
+    }
+
+    /// Three pages with an outline entry for page 2, a link on page 1 to page 2 and one on page 2 to page 3, written by hand:
+    /// PDFKit writes neither an outline nor a link to a page added to a document whose pages stay as they are.
+    private static func plannerData() -> Data {
+        let link = { (page: Int) in "<< /Type /Annot /Subtype /Link /Rect [60 60 140 80] /Border [0 0 0] /Dest [\(page) 0 R /XYZ 0 500 0] >>" }
+        let page = { (annotations: String) in "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> /Annots [\(annotations)] >>" }
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R /Outlines 8 0 R >>", "<< /Type /Pages /Count 3 /Kids [3 0 R 4 0 R 5 0 R] >>",
+            page("6 0 R"), page("7 0 R"), page(""), link(4), link(5),
+            "<< /Type /Outlines /First 9 0 R /Last 9 0 R /Count 1 >>", "<< /Title (Week 1) /Parent 8 0 R /Dest [4 0 R /XYZ 0 800 0] >>",
+        ]
+        var file = "%PDF-1.7\n"
+        var offsets: [Int] = []
+        for (index, object) in objects.enumerated() {
+            offsets.append(file.utf8.count)
+            file += "\(index + 1) 0 obj\n\(object)\nendobj\n"
+        }
+        let tableOffset = file.utf8.count
+        let entries = offsets.map { offset in String(repeating: "0", count: 10 - String(offset).count) + "\(offset) 00000 n \n" }.joined()
+        file += "xref\n0 \(objects.count + 1)\n0000000000 65535 f \n\(entries)"
+        file += "trailer\n<< /Size \(objects.count + 1) /Root 1 0 R >>\nstartxref\n\(tableOffset)\n%%EOF\n"
+        return Data(file.utf8)
+    }
 }

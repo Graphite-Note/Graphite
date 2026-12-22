@@ -6,8 +6,8 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.88
- * Date: 19/12/2026
+ * Version: 0.89
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -149,6 +149,11 @@ struct GraphiteRootView: View {
                 #if os(iOS)
                 // Upright the sidebar shows over the documents, which keep the window's width (HUNT-317).
                 .background { SidebarOverDocumentUpright(isWindowTallerThanWide: isWindowTallerThanWide && !isCompactWidth) }
+                .background {
+                    if isSidebarOverDocuments && activePalette == nil {
+                        SidebarOverDocumentsEscapeKey(tabOverview: tabOverview) { columnVisibility = .detailOnly }
+                    }
+                }
                 .background { compactFileListReveal }
                 #endif
                 .overlay {
@@ -224,10 +229,9 @@ struct GraphiteRootView: View {
         .notePDFExport(note: workspace.markdownSession, vault: ReadingVault(workspace.folderAccess?.root, workspace.index, store: workspace.store),
                        preferences: workspace.preferences,
                        usesStrictLineBreaks: workspace.vaultSettings.usesStrictLineBreaks,
-                       appearance: NotePDFAppearance(typography: workspace.noteTypography, codeColorTheme: workspace.preferences.codeColorTheme,
-                                                     accent: workspace.preferences.accentColor))
+                       appearance: workspace.notePDFAppearance)
         // A phone's palette rises with the keyboard as one surface (`PaletteOverlay`), so it takes the surface spring.
-        .animation(GraphiteMotion.animation(for: isCompactWidth ? .surface : .control), value: activePalette)
+        .animation(GraphiteMotion.commandAnimation(for: isCompactWidth ? .surface : .control), value: activePalette)
         #if canImport(UIKit)
         .sheet(isPresented: $showsSettings, onDismiss: {
             if opensVaultManagerAfterSettings { opensVaultManagerAfterSettings = false; workspace.isVaultManagerPresented = true }
@@ -319,7 +323,7 @@ struct GraphiteRootView: View {
         // A plugin's sidebar view asked to be shown.
         .onChange(of: workspace.communityPlugins.sidebarViewRequest) { _, request in if request != nil { showSidebar() } }
         // "Reveal current file", from the palette, a tab's menu or the file list's menu.
-        .onChange(of: workspace.fileRevealRequest) { _, request in if request != nil { showSidebar() } }
+        .onChange(of: workspace.fileRevealRequest) { _, request in if request?.showsHiddenSidebar == true { showSidebar() } }
         // A file opened from the list, a link or a search shows on a phone at once.
         // A rename, a move or a deletion that changes the selection leaves the file list in front.
         .onChange(of: workspace.selection) { _, selection in selectionChanged(to: selection) }
@@ -795,15 +799,10 @@ struct GraphiteRootView: View {
         }
     }
 
-    /// Opens the template list; the command palette closes first, so the list opens after it.
+    /// Opens the template list, in place of the command palette when that chose it.
     private func showTemplatePicker() {
         guard workspace.markdownSession != nil else { return }
-        if activePalette == nil { activePalette = .templatePicker; return }
-        activePalette = nil
-        Task {
-            try? await Task.sleep(for: .milliseconds(250))
-            activePalette = .templatePicker
-        }
+        activePalette = .templatePicker
     }
 
     /// Opens the template list whose choice makes a new note. The quick switcher closes just before it runs (`QuickPalette.perform`).
@@ -922,6 +921,13 @@ struct GraphiteRootView: View {
         return (isShownUpright ? .all : keptSideways ?? .all, keptSideways)
     }
 
+    #if os(iOS)
+    /// Upright on an iPad: the sidebar is over the documents until it is put away.
+    private var isSidebarOverDocuments: Bool {
+        isWindowTallerThanWide && !isCompactWidth && !Self.isSidebarHidden(columnVisibility, automaticHidesSidebar: automaticHidesSidebar)
+    }
+    #endif
+
     private var isSidebarBesideDocuments: Bool {
         #if os(iOS)
         // Upright an iPad's sidebar shows over the documents (`SidebarOverDocumentUpright`), never beside them.
@@ -1039,7 +1045,7 @@ struct GraphiteRootView: View {
     }
 
     private func toggleFocusMode() {
-        withAnimation(GraphiteMotion.animation(for: .control)) {
+        withAnimation(GraphiteMotion.commandAnimation(for: .control)) {
             if focusMode.isActive {
                 focusMode.leave(columnVisibility: &columnVisibility, showsInspector: &showsInspector)
             } else {

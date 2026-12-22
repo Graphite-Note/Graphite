@@ -6,8 +6,8 @@
  *              delete. A phone's file menu is short enough to show without scrolling and copies a link, not a path.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.3
- * Date: 07/12/2026
+ * Version: 0.4
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -48,9 +48,7 @@ struct VaultEntryMenu: View {
         actionButton(.rename)
         actionButton(.moveTo)
         actionButton(.makeCopy)
-        if let root = workspace.folderAccess?.root, let location = try? entry.path.url(in: root) {
-            ShareLink(item: location) { Label("Share…", systemImage: "square.and.arrow.up") }
-        }
+        FileShareMenuButton(path: entry.path, vaultRoot: workspace.folderAccess?.root, shareNote: workspace.shareNote(at:))
         if isPhone {
             // A link to paste into a note, in the vault's own link format, in place of a path and a graphite:// address.
             Button("Copy Link", systemImage: "link") { Task { Pasteboard.copy(await workspace.linkToCopy(for: entry.path)) } }

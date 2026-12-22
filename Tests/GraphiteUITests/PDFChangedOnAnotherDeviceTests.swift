@@ -109,6 +109,30 @@ final class PDFChangedOnAnotherDeviceTests: XCTestCase {
         XCTAssertFalse(hasChangedSinceTaken, "The session now edits on the other device's version.")
     }
 
+    /// Text being typed in a box or a note counted as nothing unsaved: the page typed on was replaced, and the text had
+    /// nowhere to go (HUNT-491).
+    func testTypingUnderWayWhenAnotherDeviceSavesIsKeptAsAConflict() async throws {
+        let workspace = try await openedWorkspace()
+        let session = try XCTUnwrap(workspace.pdfSession)
+        let pageBefore = try XCTUnwrap(session.document.page(at: 1))
+        var hasTyped = true
+        let typedBox = highlight()
+        session.registerPendingInkRecordWriter(for: self) {
+            guard hasTyped else { return }
+            hasTyped = false
+            do { try session.apply(.addMarkup(page: 1, markup: typedBox)) } catch { XCTFail("\(error)") }
+        }
+        defer { session.unregisterPendingInkRecordWriter(for: self) }
+
+        try await writeOnTheOtherDevice([ink([stroke("from the iPad")], onPage: 1)])
+        await workspace.checkOpenDocumentsForExternalChanges()
+
+        XCTAssertTrue(session.document.page(at: 1) === pageBefore, "The page typed on stays.")
+        XCTAssertTrue(names(onPage: pageBefore).contains(typedBox.name))
+        XCTAssertTrue(session.hasUnsavedChanges)
+        XCTAssertTrue(session.hasExternalConflict)
+    }
+
     func testEditsMadeHereAfterTheOtherDevicesInkAreSavedWithIt() async throws {
         let workspace = try await openedWorkspace()
         let session = try XCTUnwrap(workspace.pdfSession)

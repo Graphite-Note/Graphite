@@ -5,8 +5,8 @@
  * Description: A base in its tab or inside a note: the toolbar, the banners and the selected view.
  *
  * Authors: Bahey Shalash
- * Version: 0.25
- * Date: 14/12/2026
+ * Version: 0.26
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -378,6 +378,8 @@ struct BaseContainerView: View {
             Divider()
             banners
             viewContent
+                // The first rows, and those of another view, fade in; rows that change within a view stay as they are.
+                .fadesIn(onChangeOf: model.result?.view.id)
                 .frame(maxWidth: .infinity, maxHeight: growsWithContent ? nil : .infinity)
             if growsWithContent, !drawsEveryRow, let result = model.result, result.displayedCount > embeddedRowLimit {
                 Divider()
@@ -473,6 +475,7 @@ struct BaseContainerView: View {
             // Inside a note, the placeholder's height is not reported as the base's: the
             // text would shrink around it and grow again by its rows seconds later.
             ProgressView().controlSize(.large)
+                .appearsAfterDelay()
                 .preference(key: LivePreviewEmbedLoadingKey.self, value: true)
         }
     }
@@ -643,8 +646,15 @@ enum BaseUnsupportedViewWay: Equatable {
     }
 }
 
-/// The iPad's and the Mac's rows above the view: a view switcher (a menu, like Obsidian's), the result count and the
-/// base's buttons, then the bar's Filter, Sort, Group and Columns.
+/// How wide the base's bar is before its controls stand beside the view's name.
+enum BaseToolbarLayout {
+    /// Room for a view's name, the count, Filter, Sort, Group and Columns with their counts, Undo and the base's buttons;
+    /// a base in a note as wide as the Mac's readable line (730 points, less the bar's padding) has it.
+    static let oneRowMinimumWidth: CGFloat = 660
+}
+
+/// The iPad's and the Mac's bar above the view: a view switcher (a menu, like Obsidian's), the result count, the bar's
+/// Filter, Sort, Group and Columns, and the base's buttons; in a narrow pane the controls have a row of their own.
 struct BaseToolbar: View {
     @Bindable var model: BaseDocumentModel
     /// The bar's Filter, Sort, Group and Columns, each in a popover under its button.
@@ -666,11 +676,20 @@ struct BaseToolbar: View {
     private var canEdit: Bool { model.canEditDefinition && !isLockedToNamedView }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            viewRow
-            if canEdit && !model.isUnconfiguredNewBase {
-                BaseControlRow(model: model, controls: controls, vaultChoices: vaultChoices, pluginViews: pluginHost?.pluginBasesViews ?? [:],
-                               opensPopovers: true)
+        Group {
+            if showsControls {
+                // Chosen by the pane's width alone: a count added to a button's name does not move the rows, nor close the
+                // popover of the button it is in.
+                ViewThatFits(in: .horizontal) {
+                    viewRow(holdsControls: true)
+                        .frame(minWidth: 0, idealWidth: BaseToolbarLayout.oneRowMinimumWidth, maxWidth: .infinity)
+                    VStack(alignment: .leading, spacing: 6) {
+                        viewRow(holdsControls: false)
+                        controlRow(sharesRow: false)
+                    }
+                }
+            } else {
+                viewRow(holdsControls: false)
             }
         }
         .buttonStyle(.borderless)
@@ -678,8 +697,15 @@ struct BaseToolbar: View {
         .padding(.vertical, isEmbedded ? 8 : 10)
     }
 
-    /// The view's name and its menu, the count, and the base's buttons.
-    private var viewRow: some View {
+    private var showsControls: Bool { canEdit && !model.isUnconfiguredNewBase }
+
+    private func controlRow(sharesRow: Bool) -> some View {
+        BaseControlRow(model: model, controls: controls, vaultChoices: vaultChoices, pluginViews: pluginHost?.pluginBasesViews ?? [:],
+                       opensPopovers: true, sharesRow: sharesRow)
+    }
+
+    /// The view's name and its menu, the count, the bar's controls where the row has room for them, and the base's buttons.
+    private func viewRow(holdsControls: Bool) -> some View {
         HStack(spacing: 12) {
             if let embedViewChoice, isEmbedded, model.views.count > 1 {
                 BaseEmbedViewChoiceMenu(model: model, choice: embedViewChoice) { viewTitle(showsChevron: true) }
@@ -704,8 +730,8 @@ struct BaseToolbar: View {
             }
 
             countLabel
-            if model.showsProgress { ProgressView().controlSize(.small) }
-            Spacer(minLength: 8)
+            if model.showsProgress { ProgressView().controlSize(.small).appearsAfterDelay() }
+            if holdsControls { controlRow(sharesRow: true) } else { Spacer(minLength: 8) }
             if model.sortOverride != nil {
                 resetSortButton
             }
@@ -772,6 +798,9 @@ struct BaseToolbar: View {
     private var countLabel: some View {
         ViewThatFits(in: .horizontal) { Text(countText(showsNoun: true)); Text(countText(showsNoun: false)) }
             .font(.subheadline).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+            // The digits roll to the new count, as another view or a filter changes it.
+            .contentTransition(.numericText())
+            .animation(GraphiteMotion.animation(for: .control), value: countText(showsNoun: true))
             .accessibilityLabel(countText(showsNoun: true))
     }
 

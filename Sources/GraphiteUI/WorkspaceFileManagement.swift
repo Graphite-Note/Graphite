@@ -5,8 +5,8 @@
  * Description: File explorer actions: new folders, moves with link updates, moves made elsewhere, copies and deletion.
  *
  * Authors: Bahey Shalash
- * Version: 0.30
- * Date: 15/12/2026
+ * Version: 0.31
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -17,6 +17,8 @@ import GraphiteIndex
 /// is new, so revealing the same file twice scrolls to it twice.
 struct FileRevealRequest: Equatable {
     let path: VaultPath
+    /// False as a vault opens, when nobody asked: a sidebar that is hidden stays hidden, and scrolls to the file once it shows.
+    var showsHiddenSidebar = true
     let token = UUID()
 }
 

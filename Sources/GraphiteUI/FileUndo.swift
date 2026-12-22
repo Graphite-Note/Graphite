@@ -10,8 +10,8 @@
  *              drawing has the keyboard. Deleting asks first only where no Undo is on screen to take it back.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 14/12/2026
+ * Version: 0.6
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -29,6 +29,8 @@ enum FileUndoAction: Equatable {
     case batch([FileUndoAction])
     /// A note's marker was dragged on the vault's map from one place to another (`WorkspaceModel.movePlace`).
     case placeChange(path: VaultPath, from: BaseCoordinate, to: BaseCoordinate)
+    /// An empty note was made at once by New Note or a pull of the list.
+    case newNote(path: VaultPath)
 
     /// What the bar says, plainly, as Mail's bar says what was done. A note is named without `.md`, as the list names it.
     var message: String {
@@ -42,6 +44,8 @@ enum FileUndoAction: Equatable {
             return Self.message(ofBatch: actions)
         case .placeChange(let path, _, _):
             return "Moved the pin of “\(Self.shownName(of: path))”"
+        case .newNote(let path):
+            return "Made “\(Self.shownName(of: path))”"
         }
     }
 
@@ -59,6 +63,8 @@ enum FileUndoAction: Equatable {
             return "Change \(count) Items"
         case .placeChange(let path, _, _):
             return "Move Pin of “\(Self.shownName(of: path))”"
+        case .newNote(let path):
+            return "New Note “\(Self.shownName(of: path))”"
         }
     }
 

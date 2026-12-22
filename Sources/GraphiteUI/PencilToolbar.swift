@@ -7,8 +7,8 @@
  *              colors with its plus, the ruler and Add Image staying on the bar, then a condensed form.
  *
  * Authors: Bahey Shalash
- * Version: 0.17
- * Date: 17/11/2026
+ * Version: 0.18
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -441,6 +441,7 @@ struct PencilToolRow: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .pointerHoverHighlight(in: PencilBarHoverShape(side: density.toolSide))
         .accessibilityLabel(title)
         .accessibilityValue(isOn.wrappedValue ? "On" : "Off")
     }
@@ -450,6 +451,7 @@ struct PencilToolRow: View {
             Button("Add Image", systemImage: "photo.badge.plus", action: addImage)
                 .labelStyle(.iconOnly)
                 .frame(width: density.toolPitch, height: rowHeight)
+                .pointerHoverHighlight(in: PencilBarHoverShape(side: density.toolSide))
         }
     }
 }

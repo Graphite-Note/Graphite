@@ -6,8 +6,8 @@
  *              it unfolds, and draws pictures and ink at the screen's resolution.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 16/12/2026
+ * Version: 0.7
+ * Date: 21/12/2026
  */
 
 #if os(macOS)
@@ -145,6 +145,9 @@ final class GraphiteMacPDFView: PDFView {
         return PDFPagePlace(pageIndex: pageIndex, fractionFromTop: Double(min(max(distanceFromTop / pageRect.height, -0.2), 1)))
     }
 
+    /// Shows the place a followed link names; made when a link first asks for one.
+    var linkedPlacePresenter: PDFLinkedPlacePresenter?
+
     /// Keeps the pages still on screen while the markup row or a banner is shown or hidden above the view.
     private lazy var pagesHeldStill = MacPDFPagesHeldStill(view: self)
 
@@ -160,7 +163,10 @@ final class GraphiteMacPDFView: PDFView {
 
     override func layout() {
         super.layout()
-        defer { pagesHeldStill.viewDidLayOut() }
+        defer {
+            pagesHeldStill.viewDidLayOut()
+            linkedPlacePresenter?.showWaitingPlace()
+        }
         if let pendingZoom, bounds.width > 0, bounds.height > 0 {
             self.pendingZoom = nil
             pendingZoom.apply(to: self)

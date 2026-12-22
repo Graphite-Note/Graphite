@@ -7,8 +7,8 @@
  *              and the block button put the writing panels in the keyboard's place.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 10/12/2026
+ * Version: 0.4
+ * Date: 21/12/2026
  */
 
 #if canImport(UIKit)
@@ -58,6 +58,10 @@ final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback {
     /// The page in the keyboard's place, nil while the keyboard shows.
     private(set) var shownPanel: KeyboardPanelPage?
     private(set) var isSelectionMode = false
+    /// While the cursor is in a formula and Math Snippets is on, Link to Note's place has a Tab key.
+    var showsTabKey = false {
+        didSet { if showsTabKey != oldValue { showState() } }
+    }
     /// The text colour chosen last from the Aa panel's menu, for this bar's note.
     var chosenTextColorHex: String? {
         didSet { panels?.formatPanel.showTextColor(textColor) }

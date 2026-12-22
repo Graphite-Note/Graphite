@@ -6,8 +6,8 @@
  *              rename starts with, and that Return on a name the folder has keeps the field.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/11/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 import XCTest
@@ -18,6 +18,16 @@ import GraphiteTestSupport
 
 @MainActor
 final class FileTreeRowNamingTests: XCTestCase {
+    /// The field moves up with the keyboard, to a quarter of the part of the list that stays in sight.
+    func testTheFieldIsPutInThePartOfTheListAboveTheKeyboard() {
+        let listFrame = CGRect(x: 0, y: 100, width: 320, height: 800)
+        func place(_ keyboardTop: CGFloat) -> CGFloat { FileTreeRowNamingList.fieldPlaceBeforeTheListShrinks(listFrame: listFrame, keyboardTop: keyboardTop) }
+        XCTAssertEqual(place(500), 0.125, accuracy: 0.001, "400 of 800 points stay in sight: the field stands 100 points down.")
+        XCTAssertEqual(place(1_000), 0.25, accuracy: 0.001, "A keyboard below the list covers none of it.")
+        XCTAssertEqual(place(50), 0, accuracy: 0.001)
+        XCTAssertEqual(FileTreeRowNamingList.fieldPlaceBeforeTheListShrinks(listFrame: .zero, keyboardTop: 500), 0.25, accuracy: 0.001)
+    }
+
     private func row(_ path: String, depth: Int, isFolder: Bool = false) throws -> FileTreeRow {
         FileTreeRow(entry: VaultEntry(path: try VaultPath(path), isDirectory: isFolder, size: 0, modified: Date(timeIntervalSince1970: 0)), depth: depth)
     }

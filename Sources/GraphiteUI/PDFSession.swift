@@ -769,6 +769,9 @@ final class PDFSession {
         guard !isSaving, revision == revisionBeforeRead else { return false }
         let changed = currentRevision != revision
         if !changed, let stamp { unchangedStamp = (stamp, revisionBeforeRead) }
+        // Text being typed in a box or a note is an unsaved change too: without it the page typed on was taken from the
+        // file and what was typed had nowhere to go.
+        if changed && !hasExternalConflict { writePendingInkRecords() }
         if changed && hasUnsavedChanges { hasExternalConflict = true; errorMessage = GraphiteError.conflict.localizedDescription }
         return changed
     }

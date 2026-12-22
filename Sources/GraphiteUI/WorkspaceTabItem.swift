@@ -7,8 +7,8 @@
  *              look at touch-down while the choice waits for the lift.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.2
- * Date: 09/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -33,8 +33,8 @@ enum TabAccessibilityLabel {
 ///
 /// On the iPad and the iPhone the tab is a button: it is chosen when the finger lifts, so a finger that starts
 /// scrolling the row of tabs chooses none, and it looks pressed from touch-down. The pointer highlights it, and Full
-/// Keyboard Access and VoiceOver reach it as a button. The Mac keeps a click on the tab, as a click on a Mac tab starts
-/// a drag as well.
+/// Keyboard Access and VoiceOver reach it as a button. On the Mac the tab is chosen as the button goes down, as Safari's
+/// tabs are, a drag starts from it all the same, and the middle button closes it.
 struct TabItem: View {
     let tab: WorkspaceTab
     let title: String
@@ -49,6 +49,8 @@ struct TabItem: View {
     /// The widest the tab grows; beside the Pencil tools, what their tab area shows, so a
     /// long name ends with an ellipsis and keeps its close button instead of being cut off.
     var maximumWidth: CGFloat = 220
+    /// The width of a tab just closed at this place, held while the pointer stays over the row (`ClosedTabRoom`).
+    var heldWidth: CGFloat?
     @Environment(\.accent) private var accent
     @State private var isPointerOver = false
 
@@ -70,7 +72,7 @@ struct TabItem: View {
     private var closeButtonOpacity: Double { isActive || isPointerOver ? 1 : 0.55 }
 
     var body: some View {
-        let face = TabFace(tab: tab, title: title, isActive: isActive, maximumWidth: maximumWidth)
+        let face = TabFace(tab: tab, title: title, isActive: isActive, maximumWidth: maximumWidth, heldWidth: heldWidth)
         TabActivationArea(isActive: isActive, activate: activate) { face }
             .overlay(alignment: .trailing) {
                 if !tab.isPinned { closeButton.padding(.trailing, 2) }
@@ -80,6 +82,9 @@ struct TabItem: View {
                     Capsule().fill(accent).frame(height: 2).padding(.horizontal, 12)
                 }
             }
+            #if os(macOS)
+            .overlay { if !tab.isPinned { TabMiddleClickArea(action: close) } }
+            #endif
             .onHover { isOver in isPointerOver = isOver }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(TabAccessibilityLabel.text(title: title, position: position, count: count))
@@ -109,11 +114,12 @@ struct TabItem: View {
 }
 
 /// What a tab shows: its icon, its name and its pin, with room for the close button laid over its end.
-private struct TabFace: View {
+struct TabFace: View {
     let tab: WorkspaceTab
     let title: String
     let isActive: Bool
     let maximumWidth: CGFloat
+    var heldWidth: CGFloat?
     @Environment(\.noteIcons) private var noteIcons
 
     private var kindSymbol: String? {
@@ -131,11 +137,16 @@ private struct TabFace: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
             }
-            Text(title)
-                .interfaceFont(.subheadline)
-                .fontWeight(isActive ? .medium : .regular)
-                .foregroundStyle(isActive ? .primary : .secondary)
-                .lineLimit(1)
+            // The room of the medium name, whichever weight is drawn: choosing a tab moves none of its neighbours.
+            Text(title).interfaceFont(.subheadline).fontWeight(.medium).lineLimit(1)
+                .hidden()
+                .overlay(alignment: .leading) {
+                    Text(title)
+                        .interfaceFont(.subheadline)
+                        .fontWeight(isActive ? .medium : .regular)
+                        .foregroundStyle(isActive ? .primary : .secondary)
+                        .lineLimit(1)
+                }
             if tab.isPinned {
                 Image(systemName: "pin.fill")
                     .font(.system(size: 9))
@@ -145,7 +156,8 @@ private struct TabFace: View {
             }
         }
         .padding(.leading, 12).padding(.trailing, tab.isPinned ? 12 : 2)
-        .frame(minWidth: min(88, maximumWidth), maxWidth: maximumWidth, minHeight: 32)
+        .frame(minWidth: heldWidth ?? min(88, maximumWidth), maxWidth: heldWidth ?? maximumWidth, minHeight: 32,
+               alignment: heldWidth == nil ? .center : .leading)
     }
 }
 
@@ -165,7 +177,11 @@ private struct TabActivationArea<Face: View>: View {
             .background(isActive ? GraphiteChrome.selectedFill : Color.clear, in: TabItem.shape)
             .pointerHoverHighlight(in: TabItem.shape)
             .contentShape(TabItem.shape)
-            .onTapGesture(perform: activate)
+            // A press of no length ends as the button goes down; beside the drag, which starts once the pointer moves.
+            .simultaneousGesture(LongPressGesture(minimumDuration: 0).onEnded { _ in
+                // Control-click opens the tab's menu.
+                if !NSEvent.modifierFlags.contains(.control) { activate() }
+            })
         #endif
     }
 }

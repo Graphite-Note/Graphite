@@ -6,8 +6,8 @@
  *              Reveal Vault in Finder on the Mac) and the vault manager.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.18
- * Date: 19/12/2026
+ * Version: 0.19
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -93,36 +93,6 @@ struct VaultSwitcherBar: View {
                 Text(workspace.indexingMessage).font(.caption).foregroundStyle(GraphiteChrome.explanatoryText).lineLimit(1)
             }
             .padding(.leading, 30)
-        }
-    }
-}
-
-/// Every known vault for a one-tap switch, and the vault manager: the vault bar's menu, and
-/// on a phone the file list's title menu, which also says how far indexing has come.
-struct VaultSwitcherMenuItems: View {
-    @Bindable var workspace: WorkspaceModel
-    let manageVaults: () -> Void
-    var showsIndexingMessage = true
-
-    var body: some View {
-        if !workspace.vaultLibrary.vaults.isEmpty {
-            Picker("Vaults", selection: Binding(get: { workspace.currentVaultIdentifier }, set: { identifier in
-                guard let identifier, let vault = workspace.vaultLibrary.vault(withIdentifier: identifier) else { return }
-                Task {
-                    do { try await workspace.openVault(vault) }
-                    catch { workspace.errorMessage.report(error) }
-                }
-            })) {
-                ForEach(workspace.vaultLibrary.vaults) { vault in
-                    Text(vault.name).tag(Optional(vault.id))
-                }
-            }
-            .pickerStyle(.inline)
-        }
-        Button("Manage Vaults…", systemImage: "folder.badge.gearshape") { manageVaults() }
-        if workspace.store != nil { RevealInFinderButton(path: .root, vaultRoot: workspace.folderAccess?.root, title: "Reveal Vault in Finder") }
-        if showsIndexingMessage, workspace.store != nil, !workspace.indexingMessage.isEmpty {
-            Section { Text(workspace.indexingMessage) }
         }
     }
 }
@@ -251,7 +221,10 @@ struct VaultManagerView: View {
 
     /// Runs an opening action and closes the sheet once the vault is open.
     private func open(_ opening: () async throws -> Void) async {
-        await perform(closingSheetOnSuccess: true, opening)
+        await perform(closingSheetOnSuccess: true) {
+            try await opening()
+            workspace.commitFeedback.play()
+        }
     }
 
     /// Runs an action of the sheet and shows why it failed in the sheet, where the window's
@@ -338,6 +311,7 @@ struct NewVaultForm: View {
     @State private var showsParentFolderPicker = false
     @State private var isCreating = false
     @State private var errorMessage: String?
+    @FocusState private var isNameFocused: Bool
 
     var body: some View {
         NavigationStack {
@@ -348,6 +322,7 @@ struct NewVaultForm: View {
                         #if canImport(UIKit)
                         .textInputAutocapitalization(.words)
                         #endif
+                        .focused($isNameFocused)
                         .onSubmit(create)
                 } header: {
                     // A visible label: the placeholder alone went away as soon as a letter was typed.
@@ -380,6 +355,7 @@ struct NewVaultForm: View {
                 }
             }
             .errorAlert($errorMessage)
+            .onAppear { isNameFocused = true }
             .task { await findApplicationICloudFolder() }
         }
         .sheetMinimumSize(width: 360, height: 320)

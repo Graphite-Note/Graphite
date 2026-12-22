@@ -6,8 +6,8 @@
  *              getting-started tour on each device.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 18/12/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 import XCTest
@@ -126,5 +126,19 @@ final class ControlExplanationTests: XCTestCase {
         XCTAssertTrue(GettingStartedStep.reading.message(on: .phone).hasPrefix("Tap the book"))
         XCTAssertTrue(GettingStartedStep.holdForHelp.message(on: .mac).contains("pointer"))
         XCTAssertTrue(GettingStartedStep.holdForHelp.message(on: .pad).hasPrefix("Hold any button"))
+        XCTAssertEqual(GettingStartedStep.holdForHelp.systemImage(on: .mac), "cursorarrow", "The Mac's step speaks of the pointer and draws one.")
+        XCTAssertEqual(GettingStartedStep.holdForHelp.systemImage(on: .pad), "hand.point.up.left")
+    }
+
+    /// The first launch after an update opens What's New over the note: the tour's popover showed on top of it.
+    func testTheTourLeavesTheFirstLaunchAfterAnUpdateToWhatsNew() {
+        func leavesLaunch(_ currentBuild: String?, lastShown: String?, hasSeenWelcomeTour: Bool = true) -> Bool {
+            GettingStartedTour.leavesThisLaunchToWhatsNew(currentBuild: currentBuild, lastShownBuild: lastShown, hasSeenWelcomeTour: hasSeenWelcomeTour)
+        }
+        XCTAssertTrue(leavesLaunch("20261221.2200", lastShown: "20261219.1905"), "An update.")
+        XCTAssertTrue(leavesLaunch("20261221.2200", lastShown: nil), "An update from a build without What's New.")
+        XCTAssertFalse(leavesLaunch("20261221.2200", lastShown: "20261221.2200"), "The launch after it.")
+        XCTAssertFalse(leavesLaunch("20261221.2200", lastShown: nil, hasSeenWelcomeTour: false), "A new install, whose welcome tour comes first.")
+        XCTAssertFalse(leavesLaunch(nil, lastShown: nil), "A build without a number opens no What's New.")
     }
 }

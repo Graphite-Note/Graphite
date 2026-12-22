@@ -5,8 +5,8 @@
  * Description: The properties of a note, shown above its text.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.17
- * Date: 18/12/2026
+ * Version: 0.18
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -94,6 +94,9 @@ struct PropertiesPanel: View {
                 if update != nil { addPropertyControl }
             }
         }
+        // A property added, removed, renamed or moved: its row fades and the others slide to their places.
+        .animation(GraphiteMotion.animation(for: .control), value: shownProperties.map(\.key))
+        .animation(GraphiteMotion.animation(for: .control), value: isAddingProperty)
         .padding(.bottom, 18)
         // Every text size, the accessibility sizes included, on the phone too: stopped at Extra Extra Extra Large so
         // names stayed beside their values, the phone's panel cut them ("minut…", "servi…") where the system's largest
@@ -117,7 +120,10 @@ struct PropertiesPanel: View {
             beginAddingProperty()
         }
         .sheet(isPresented: $showsAddSheet, onDismiss: addChosenProperty) { addSheet }
-        .task { await suggestions?.choices?.reload() }
+        .task {
+            await suggestions?.choices?.reload()
+            await suggestions?.propertySets?.reload()
+        }
     }
 
     private var propertyRows: some View {
@@ -137,7 +143,7 @@ struct PropertiesPanel: View {
 
     private var addSheet: some View {
         PropertyAddSheet(writtenNames: editing.properties(parsedProperties: properties).map(\.key), pageLooks: offeredPageLooks,
-                         suggestions: suggestions) { choice in
+                         propertySets: suggestions?.propertySets?.sets() ?? [], suggestions: suggestions) { choice in
             chosenAddition = choice
         }
     }
@@ -161,6 +167,7 @@ struct PropertiesPanel: View {
         let addition: PropertyAddition
         switch choice {
         case .property(let chosen): addition = chosen
+        case .set(let set): return addSet(set)
         case .icon, .cover:
             // The picker writes the icon or the cover, with a frontmatter of its own if the note needs one: an empty one
             // Add Property made goes first, so a picker closed without a choice leaves the note as it was.
@@ -182,13 +189,26 @@ struct PropertiesPanel: View {
         }
     }
 
+    /// Adds the properties of `set` the note does not have yet, as one edit of the note, and closes the name field.
+    private func addSet(_ set: PropertySet) {
+        newPropertyName = ""; isAddingProperty = false; newPropertyKind = .text
+        nameSuggestions.clear()
+        Task {
+            let writtenNames = editing.properties(parsedProperties: properties).map(\.key)
+            let added = await set.addedProperties(writtenNames: writtenNames, suggestions: suggestions)
+            guard let updatedProperties = editing.adding(added, parsedProperties: properties) else { return cancelAddingProperty() }
+            removesFrontmatterIfNameIsLeftEmpty = false
+            commit(updatedProperties)
+        }
+    }
+
     /// Opens the icon picker, or the picker of the cover's picture.
     private func choosePageLook(_ choice: PropertyAddChoice) {
         guard let pageLookActions else { return }
         switch choice {
         case .icon: pageLookActions.addEmoji()
         case .cover(let source): pageLookActions.addCover(source)
-        case .property: break
+        case .property, .set: break
         }
     }
 
@@ -231,28 +251,10 @@ struct PropertiesPanel: View {
 
     /// The heading, which folds the properties as in Obsidian.
     private var heading: some View {
-        Button {
+        PropertiesPanelHeading(isExpanded: isExpanded, propertyCount: shownProperties.count, startsFolded: startsFolded) {
             entry?.calmRows()
             setExpanded(!isExpanded)
-        } label: {
-            HStack(spacing: 8) {
-                Text("Properties").font(.title3.weight(.semibold)).foregroundStyle(.primary)
-                if !isExpanded {
-                    Text(shownProperties.count.formatted()).font(.callout).foregroundStyle(GraphiteChrome.explanatoryText)
-                }
-                if startsFolded {
-                    // The heading folds the panel; the chevron says so.
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(GraphiteChrome.explanatoryText)
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                }
-            }
-            .frame(minHeight: startsFolded ? GraphiteChrome.minimumTarget : nil)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityHint(isExpanded ? "Hides the properties" : "Shows the properties")
-        .padding(.bottom, isExpanded ? 10 : 0)
     }
 
     /// The note's properties, or the list this panel last committed while the note has not
@@ -391,6 +393,8 @@ struct PropertiesPanel: View {
             }
             PropertySuggestionList(state: nameSuggestions, query: newPropertyName, choose: addSuggestedProperty)
                 .padding(.leading, PropertyRow.iconWidth + 12)
+            PropertyAddSetChips(sets: (suggestions?.propertySets?.sets() ?? []).filter { set in set.isFound(by: newPropertyName) }, choose: addSet)
+                .padding(.leading, PropertyRow.iconWidth + 12)
             // The phone's sheet lists them as kinds; the iPhone had a Cover the Mac lacked (persona review, 2026-12-14).
             PropertyAddPageLookChoices(kinds: offeredPageLooks.filter { kind in kind.isFound(by: newPropertyName) },
                                        choose: choosePageLookFromNameField)
@@ -408,5 +412,36 @@ struct PropertiesPanel: View {
                 return PropertyAddRows.vaultNames(names, pageLooks: pageLooks)
             }
         }
+    }
+}
+
+/// The heading over a note's properties: their count while they are folded, and on the phone and the iPad a chevron.
+private struct PropertiesPanelHeading: View {
+    let isExpanded: Bool
+    let propertyCount: Int
+    /// The panel starts folded, so the chevron says the heading opens it.
+    let startsFolded: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 8) {
+                Text("Properties").font(.title3.weight(.semibold)).foregroundStyle(.primary)
+                if !isExpanded {
+                    Text(propertyCount.formatted()).font(.callout).foregroundStyle(GraphiteChrome.explanatoryText)
+                }
+                if startsFolded {
+                    // The heading folds the panel; the chevron says so.
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(GraphiteChrome.explanatoryText)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                }
+            }
+            .frame(minHeight: startsFolded ? GraphiteChrome.minimumTarget : nil)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(isExpanded ? "Hides the properties" : "Shows the properties")
+        .padding(.bottom, isExpanded ? 10 : 0)
     }
 }

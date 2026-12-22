@@ -10,8 +10,8 @@
  *              Apple Pencil Pro, which only a generator tied to a view and a point reaches.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 18/12/2026
+ * Version: 0.4
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -104,6 +104,23 @@ struct HapticPacing {
         if let lastPlayedSeconds, now - lastPlayedSeconds < Self.minimumIntervalSeconds { return false }
         lastPlayedSeconds = now
         return true
+    }
+}
+
+/// Plays `HapticMoment.commit` for what a person did through the workspace, where no view stays on screen to play it: a new
+/// note opens over the list that asked for it, a bookmark is made from a menu.
+@MainActor
+final class CommitFeedback {
+    /// Nil to play on the device; a test gives one that counts.
+    private let output: (() -> Void)?
+
+    init(output: (() -> Void)? = nil) { self.output = output }
+
+    func play() {
+        if let output { return output() }
+        #if canImport(UIKit)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        #endif
     }
 }
 

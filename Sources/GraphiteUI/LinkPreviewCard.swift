@@ -5,8 +5,8 @@
  * Description: A link's preview card: the note's name, which opens the link, and what an embed of the link shows, scrolling inside.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.4
- * Date: 09/12/2026
+ * Version: 0.5
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -30,6 +30,12 @@ struct LinkPreviewCard: View {
     private static let cornerRadiusPoints: CGFloat = 12
     private static let bodyPaddingPoints: CGFloat = 16
     private static let dividerThicknessPoints: CGFloat = 1
+    #if os(macOS)
+    private static let headerVerticalPaddingPoints: CGFloat = 7
+    #else
+    /// The Close button's touch target is as high as the header.
+    private static let headerVerticalPaddingPoints: CGFloat = 0
+    #endif
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -82,15 +88,20 @@ struct LinkPreviewCard: View {
             .buttonStyle(.plain)
             .font(.headline)
             .accessibilityHint("Opens the note")
-            Button("Close", systemImage: "xmark") { model.close() }
-                .help("Close")
-                .labelStyle(.iconOnly)
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .keyboardShortcut(.cancelAction)
+            Button { model.close() } label: {
+                Image(systemName: "xmark")
+                    .frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.pressedFeedback)
+            .pointerHoverHighlight()
+            .foregroundStyle(.secondary)
+            .keyboardShortcut(.cancelAction)
+            .help("Close")
+            .accessibilityLabel("Close")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.leading, 14).padding(.trailing, 4)
+        .padding(.vertical, Self.headerVerticalPaddingPoints)
     }
 
     /// Follows a link of the card, which closes it.

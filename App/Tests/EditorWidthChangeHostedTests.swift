@@ -1,0 +1,115 @@
+/**
+ * File: EditorWidthChangeHostedTests.swift
+ * ----------------------------------------
+ * Layer: Tests
+ * Description: A note whose width changes (the sidebar, a split, a rotation) shows the row it showed in the very pass that
+ *              takes the new width, and still does once the width has settled; and the mark of a jump follows its text.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.01
+ * Date: 21/12/2026
+ */
+
+#if os(iOS)
+import XCTest
+import SwiftUI
+import GraphiteCore
+@testable import GraphiteUI
+
+@MainActor
+final class EditorWidthChangeHostedTests: XCTestCase {
+    /// Long paragraphs, each row's words telling where it is.
+    private static let note = "# Long note\n\n" + (0..<120).map { paragraph in
+        (0..<90).map { word in "p\(paragraph)w\(word)" }.joined(separator: " ")
+    }.joined(separator: "\n\n")
+
+    private func topWord(of editor: MarkdownTextView) throws -> (paragraph: Int, word: Int) {
+        let point = CGPoint(x: editor.textContainerInset.left + 40, y: editor.contentOffset.y + editor.adjustedContentInset.top + 24)
+        let position = try XCTUnwrap(editor.closestPosition(to: point))
+        let location = editor.offset(from: editor.beginningOfDocument, to: position)
+        let text = editor.text as NSString
+        let start = text.rangeOfCharacter(from: .whitespacesAndNewlines, options: .backwards, range: NSRange(location: 0, length: location)).upperBound
+        let rest = text.substring(from: start)
+        let match = try XCTUnwrap(rest.firstMatch(of: /p(\d+)w(\d+)/))
+        return (try XCTUnwrap(Int(match.1)), try XCTUnwrap(Int(match.2)))
+    }
+
+    private func setWidth(_ width: CGFloat, of hosted: HostedNoteEditor) {
+        hosted.window.frame.size.width = width
+        hosted.window.layoutIfNeeded()
+        hosted.editor.layoutIfNeeded()
+    }
+
+    func testTheRowAtTheTopStaysThroughEveryWidth() async throws {
+        let hosted = try await HostedNoteEditor.open(Self.note, viewMode: .livePreview, for: self)
+        let editor = hosted.editor
+        let fullWidth = hosted.window.frame.width
+        let target = (Self.note as NSString).range(of: "p60w40")
+        hosted.coordinator?.scrollToTop(of: target.location, in: editor)
+        try await expectThroughout(seconds: 0.6)
+        let before = try topWord(of: editor)
+        XCTAssertGreaterThan(before.paragraph, 50)
+
+        // As a sidebar's animation or a divider's drag does: many widths, each drawn.
+        for width in stride(from: fullWidth, through: fullWidth * 0.55, by: -fullWidth * 0.05) {
+            setWidth(width, of: hosted)
+            let shown = try topWord(of: editor)
+            XCTAssertEqual(shown.paragraph, before.paragraph, "At \(Int(width)) points")
+            XCTAssertLessThan(abs(shown.word - before.word), 24, "At \(Int(width)) points: the same row, wrapped differently")
+            await Task.yield()
+        }
+        try await expectThroughout(seconds: 0.8)
+        let settled = try topWord(of: editor)
+        XCTAssertEqual(settled.paragraph, before.paragraph, "Once the width settled")
+        XCTAssertLessThan(abs(settled.word - before.word), 24, "Once the width settled")
+
+        // Back to the first width in one step, as a sidebar closing without animation.
+        setWidth(fullWidth, of: hosted)
+        XCTAssertEqual(try topWord(of: editor).paragraph, before.paragraph)
+        try await expectThroughout(seconds: 0.8)
+        XCTAssertEqual(try topWord(of: editor).paragraph, before.paragraph)
+    }
+
+    // MARK: The mark of a jump
+
+    func testTheMarkOfAJumpFollowsItsTextAndLeavesByItself() async throws {
+        let hosted = try await HostedNoteEditor.open(Self.note, for: self)
+        let editor = hosted.editor, clock = HostedControlledClock()
+        let range = (Self.note as NSString).range(of: "p0w30")
+        let mark = JumpHighlight(range: range, in: editor, color: .systemYellow, clock: clock)
+        let first = try XCTUnwrap(mark.marks.first)
+        XCTAssertTrue(first.frame.insetBy(dx: 1, dy: 0).intersects(try hosted.rect(of: range)))
+
+        setWidth(hosted.window.frame.width * 0.6, of: hosted)
+        mark.follow()
+        let moved = try XCTUnwrap(mark.marks.first)
+        XCTAssertTrue(moved.frame.insetBy(dx: 1, dy: 0).intersects(try hosted.rect(of: range)), "The mark is on its text where the text now is.")
+
+        try await waitUntil("the mark's time runs") { clock.requestedDurations == [JumpHighlight.shownTime] }
+        clock.endSleeps()
+        try await waitUntil("the mark has faded out") { mark.marks.isEmpty }
+        XCTAssertNil(moved.superview)
+    }
+
+    func testAnEditTakesTheMarkAway() async throws {
+        let hosted = try await HostedNoteEditor.open(Self.note, for: self)
+        let mark = JumpHighlight(range: NSRange(location: 14, length: 4), in: hosted.editor, color: .systemYellow, clock: HostedControlledClock())
+        XCTAssertFalse(mark.marks.isEmpty)
+        hosted.editor.textStorage.insert(NSAttributedString(string: "x"), at: 0)
+        mark.follow()
+        XCTAssertTrue(mark.marks.isEmpty)
+    }
+
+    /// A search result opened in a note is marked at once, not a quarter of a second later.
+    func testAJumpToTextMarksItAsItArrives() async throws {
+        let hosted = try await HostedNoteEditor.open(Self.note, for: self)
+        let range = (Self.note as NSString).range(of: "p80w10")
+        let document = hosted.workspace.document(for: hosted.workspace.layout.activeTab.id)
+        document.headingScrollRequest = HeadingScrollRequest(anchor: "", textRange: range)
+        try await waitUntil("the text is marked") { hosted.coordinator?.jumpHighlight?.marks.isEmpty == false }
+        let mark = try XCTUnwrap(hosted.coordinator?.jumpHighlight?.marks.first)
+        XCTAssertTrue(mark.frame.intersects(try hosted.rect(of: range)))
+        XCTAssertTrue(hosted.editor.bounds.intersects(mark.frame), "The mark is on screen.")
+    }
+}
+#endif

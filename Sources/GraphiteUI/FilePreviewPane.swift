@@ -6,8 +6,8 @@
  *              (EmbeddedImageView), and other files through Quick Look (FilePreviewPane).
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 23/11/2026
+ * Version: 0.9
+ * Date: 21/12/2026
  */
 import SwiftUI
 import QuickLook
@@ -158,7 +158,7 @@ extension ImagePane {
             if let image {
                 ZoomableImageView(image: image)
             } else if message == nil {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProgressView().appearsAfterDelay().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Spacer()
             }
@@ -176,7 +176,7 @@ extension ImagePane {
             if let image, let picture = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
                 MagnifyingImageView(image: picture)
             } else if message == nil {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProgressView().appearsAfterDelay().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Spacer()
             }
@@ -210,6 +210,8 @@ struct ZoomableImageView: UIViewRepresentable {
 final class ZoomingImageScrollView: UIScrollView, UIScrollViewDelegate {
     private let imageView = UIImageView()
     private var fittedBoundsSize: CGSize = .zero
+    /// The point of the image in the middle of the view, which stays there when the view's size changes.
+    private var middleOfView: CGPoint = .zero
     private static let margin: CGFloat = 24
     /// Runs on a single tap while the image is fitted, not zoomed in; nil does nothing. The
     /// zoom over a note closes with it, as Obsidian's does.
@@ -243,8 +245,12 @@ final class ZoomingImageScrollView: UIScrollView, UIScrollViewDelegate {
         contentInsetAdjustmentBehavior = .never
         imageView.accessibilityIgnoresInvertColors = true
         addSubview(imageView)
-        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(toggleZoom(_:)))
-        doubleTap.numberOfTapsRequired = 2
+        let doubleTap = QuickDoubleTapRecognizer(target: self, action: #selector(toggleZoom(_:)))
+        // Beside the picture there is nothing to zoom into: a tap there closes at once, without waiting for a second.
+        doubleTap.isInReach = { [weak self] point in
+            guard let self, singleTapWhileFitted != nil else { return true }
+            return imageView.frame.contains(point)
+        }
         addGestureRecognizer(doubleTap)
         let singleTap = UITapGestureRecognizer(target: self, action: #selector(singleTapped))
         singleTap.require(toFail: doubleTap)
@@ -289,11 +295,32 @@ final class ZoomingImageScrollView: UIScrollView, UIScrollViewDelegate {
             let wasFitted = fittedBoundsSize == .zero || abs(zoomScale - minimumZoomScale) < 0.001
             minimumZoomScale = fittingScale
             maximumZoomScale = max(fittingScale * ZoomableImageView.maximumZoomFactor, 1)
+            let middle = middleOfView
             if wasFitted || zoomScale < fittingScale { zoomScale = fittingScale }
             fittedBoundsSize = bounds.size
+            centerImage()
+            if !wasFitted { bringToMiddle(middle) }
         }
         centerImage()
     }
+
+    /// Scrolls so `point` of the image is in the middle of the view, or as near as the image's edges let it be.
+    private func bringToMiddle(_ point: CGPoint) {
+        func offset(_ middle: CGFloat, viewLength: CGFloat, contentLength: CGFloat, leadingInset: CGFloat) -> CGFloat {
+            max(min(middle * zoomScale - viewLength / 2, contentLength + leadingInset - viewLength), -leadingInset)
+        }
+        contentOffset = CGPoint(x: offset(point.x, viewLength: bounds.width, contentLength: contentSize.width, leadingInset: contentInset.left),
+                                y: offset(point.y, viewLength: bounds.height, contentLength: contentSize.height, leadingInset: contentInset.top))
+    }
+
+    /// Notes what is in the middle while the view has the size it was laid out for: a new size moves the offset before the
+    /// layout, and that is not the person's scrolling.
+    private func noteMiddleOfView() {
+        guard bounds.size == fittedBoundsSize, zoomScale > 0 else { return }
+        middleOfView = CGPoint(x: bounds.midX / zoomScale, y: bounds.midY / zoomScale)
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) { noteMiddleOfView() }
 
     /// Keeps a smaller-than-view image in the middle instead of the top-left corner.
     private func centerImage() {
@@ -304,7 +331,10 @@ final class ZoomingImageScrollView: UIScrollView, UIScrollViewDelegate {
 
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
 
-    func scrollViewDidZoom(_ scrollView: UIScrollView) { centerImage() }
+    func scrollViewDidZoom(_ scrollView: UIScrollView) {
+        centerImage()
+        noteMiddleOfView()
+    }
 
     @objc private func toggleZoom(_ recognizer: UITapGestureRecognizer) {
         if zoomScale > minimumZoomScale + 0.001 {

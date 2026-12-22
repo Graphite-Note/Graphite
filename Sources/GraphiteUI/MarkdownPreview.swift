@@ -5,8 +5,8 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.131
- * Date: 19/12/2026
+ * Version: 0.132
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -655,12 +655,18 @@ actor ReadingViewBuilder {
             return .transclusion(id: identifier(), path: path, heading: subpath, body: body)
         case .image, .pdf:
             // A PDF reaches here only when it is a Graphite drawing.
-            return .image(id: identifier(), path: path, location: location, displaySize: embed.displaySize, version: configuration.fileVersion(of: path))
+            return picture(embed, path: path, location: location, configuration: configuration)
         default:
             if configuration.usesPhoneEmbeds, DocumentKind(path: path) == .other { return .documentCard(id: identifier(), path: path, location: location) }
             let imageMarkdown = embed.isWiki ? "![[\(embed.target)]]" : "![](\(embed.target))"
             return .markdown(id: identifier(), text: try await prepared(imageMarkdown, note: note, root: root, index: index, configuration: configuration))
         }
+    }
+
+    /// A picture's block, with its shape known before its pixels are drawn.
+    private func picture(_ embed: EmbedReference, path: VaultPath, location: URL, configuration: ReadingConfiguration) -> RenderedBlock {
+        ReadingPictureShapes.shared.read(location)
+        return .image(id: identifier(), path: path, location: location, displaySize: embed.displaySize, version: configuration.fileVersion(of: path))
     }
 
     /// A line of pictures: one grid block when every picture is in the vault, else each embed
@@ -1021,6 +1027,8 @@ final class ReadingPosition {
     private var reportedTopInset: CGFloat?
     /// What changed in the current turn of the main thread, in which SwiftUI reports one layout's geometry.
     private var turnChanges = ReadingGeometryTurnChanges()
+    /// What `visibleTop` was before the last turn that learnt another value.
+    private var visibleTopBeforeLearning: CGFloat?
 
     /// The content's top moved: the view is scrolled as far as it is from `visibleTop`. The scroll view's own report of
     /// its offset can lag the content: after a jump to a row 26,073 points down a long note, it reported again with
@@ -1040,13 +1048,34 @@ final class ReadingPosition {
         reportedVerticalOffset = offset
         reportedTopInset = topInset
         // A new inset moves the top at once, whatever the content's top does in this layout.
-        if insetChanged, let contentTop { visibleTop = contentTop + offset }
+        if insetChanged, let contentTop {
+            visibleTop = contentTop + offset
+            visibleTopBeforeLearning = nil
+        }
         learnVisibleTopIfBothChanged()
     }
 
     private func learnVisibleTopIfBothChanged() {
-        if turnChanges.offset, turnChanges.contentTop, let contentTop, let reportedVerticalOffset { visibleTop = contentTop + reportedVerticalOffset }
+        if let contentTop, let reportedVerticalOffset {
+            let reportedTop = contentTop + reportedVerticalOffset
+            if turnChanges.offset, turnChanges.contentTop {
+                learnVisibleTop(reportedTop)
+            } else if let visibleTopBeforeLearning, abs(reportedTop - visibleTopBeforeLearning) < 0.5 {
+                // The last of the offset or the content's top came a turn later, and the two agree on the top known
+                // before: what the turn between them taught was wrong by what the view had scrolled (HUNT-452).
+                visibleTop = visibleTopBeforeLearning
+                self.visibleTopBeforeLearning = nil
+            }
+        }
         shownVerticalOffset = contentTop.map { top in visibleTop - top } ?? reportedVerticalOffset ?? 0
+    }
+
+    private func learnVisibleTop(_ top: CGFloat) {
+        if top != visibleTop, !turnChanges.hasLearntVisibleTop {
+            visibleTopBeforeLearning = visibleTop
+            turnChanges.hasLearntVisibleTop = true
+        }
+        visibleTop = top
     }
 
     private func noteTurnChange(_ change: (inout ReadingGeometryTurnChanges) -> Void) {
@@ -1209,6 +1238,8 @@ final class ReadingPosition {
 struct ReadingGeometryTurnChanges {
     var offset = false
     var contentTop = false
+    /// Whether another `visibleTop` was learnt in this turn.
+    var hasLearntVisibleTop = false
 }
 
 /// Where a part of a run of Markdown is drawn in its block, and whether it is lines of text (`NoteViewSpan.isText`).
@@ -1460,6 +1491,7 @@ struct MarkdownPreview: View {
             .environment(\.embeddedImageColumnWidth, configuration.usesReadableLineLength ? readableColumnWidth : nil)
             // A diagram's SVG without a title is named after the note.
             .environment(\.readingDiagramNoteName, path.stem)
+            .environment(\.embeddedFileChangeCounts, configuration.embeddedFileChangeCounts)
             #if canImport(UIKit)
             .environment(\.readingDiagramPictures, diagramPictures)
             #endif
@@ -2121,8 +2153,8 @@ struct ReadingBlocksView: View {
                 WebVideoCard(video: video, writtenTitle: writtenTitle)
             case .audio(_, let location, let name): EmbeddedAudioPlayer(location: location, name: name)
             case .pdf(_, let path, let location, let options):
-                EmbeddedPDFViewer(location: location, startPageNumber: options.startPageNumber, height: options.height.map { height in CGFloat(height) },
-                                  openInPane: { pageIndex in openPDF(path, pageIndex) })
+                PDFEmbed(path: path, location: location, options: options, fileVersion: 0, openInPane: { pageIndex in openPDF(path, pageIndex) },
+                         follow: { target in navigate(target, true) })
             case .transclusion(_, let path, let heading, let body):
                 ReadingTransclusionBlock(path: path, heading: heading, blocks: body, root: root, textSize: textSize, navigate: navigate,
                                          scrollToHeading: scrollToHeading, openPDF: openPDF)
@@ -2171,7 +2203,7 @@ struct ReadingBlocksView: View {
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressedFeedback)
             }
     }
 }
@@ -4004,7 +4036,7 @@ extension ReadingImageActions {
     @MainActor func textLinkInteractions(offersMenu: Bool = true) -> TextLinkInteractions {
         TextLinkInteractions(menuItems: { location in
             guard offersMenu, let path = GraphiteOpenLink.zoomedImagePath(of: location) else { return [] }
-            return offeredCommands.map { command in
+            return offeredCommands(for: path).map { command in
                 TextLinkMenuItem(title: title(of: command), systemImage: command.systemImage) { perform(command, on: path) }
             }
         }, openWithModifiers: { location, modifiers in
@@ -4091,15 +4123,19 @@ private struct ReadingImageBlock: View {
             } else if didFail {
                 Label("“\(path.name)” can't be shown.", systemImage: "photo").font(.callout).foregroundStyle(.secondary)
             } else {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 60)
+                ReadingPicturePlaceholder(aspectRatio: ReadingPictureShapes.shared.aspectRatio(of: location), displaySize: shownDisplaySize)
             }
         }
         .task(id: "\(location.path)-\(version)-\(displayPixelWidth ?? 0)") {
             do {
+                let hadPicture = loadedThumbnail != nil
+                    || ReadingImageCache.shared.lastThumbnail(for: location, kind: .block, displayPixelWidth: displayPixelWidth) != nil
                 let thumbnail = try await ReadingImageCache.shared.thumbnail(for: location, kind: .block, displayPixelWidth: displayPixelWidth)
                 // A run replaced by a newer one (the note's width changed) neither fails nor shows its picture.
                 guard !Task.isCancelled else { return }
-                loadedThumbnail = thumbnail
+                // Fades in over the room kept for it; a picture shown at once from the cache has nothing to fade from.
+                let isInKeptRoom = !hadPicture && ReadingPictureShapes.shared.aspectRatio(of: location) != nil
+                withAnimation(isInKeptRoom ? GraphiteMotion.spring(for: .control) : nil) { loadedThumbnail = thumbnail }
                 didFail = false
             } catch {
                 // A task cancelled while it waited for a decoding slot ends in an error; it is not a failure of the picture.

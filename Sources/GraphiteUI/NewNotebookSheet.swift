@@ -5,8 +5,8 @@
  * Description: Creating a notebook after Goodnotes' New Notebook sheet: the first page large, its settings beside it, every paper below.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 11/12/2026
+ * Version: 0.7
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -125,6 +125,7 @@ struct NewNotebookSheet<PlacementContent: View>: View {
                 TextField(CreationKind.notebook.untitledName, text: $name)
                     .submitLabel(.done)
                     .onSubmit(createIfValid)
+                    .focusedWithHardwareKeyboard()
                     .accessibilityLabel("Name")
                     .padding(.vertical, 12)
                 Divider()

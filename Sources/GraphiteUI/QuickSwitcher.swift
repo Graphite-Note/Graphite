@@ -6,8 +6,8 @@
  *              it also lists the headings and the commands behind ">" and ends a typed list with a search inside the notes.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 02/12/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -30,6 +30,7 @@ struct QuickSwitcher: View {
     @State var headingMatches: [QuickSwitcherHeadingMatch] = []
     /// The query `matches` were found for.
     @State private var matchedQuery = ""
+    @State private var typingPause = TypedQueryPause(.milliseconds(60))
 
     var body: some View {
         QuickPalette(prompt: phone == nil ? "Find or create a note…" : QuickSwitcherPhone.prompt, query: $query, items: items,
@@ -43,12 +44,16 @@ struct QuickSwitcher: View {
             }
             .task(id: query) {
                 guard !fieldMode.isCommands else { return } // Commands are listed at once, with no lookup.
-                do { try await Task.sleep(for: .milliseconds(60)) } catch { return }
+                let delay = typingPause.delayAfterChange(at: workspace.clock.now)
+                do { try await workspace.clock.sleep(for: delay) } catch { return } // A newer query replaced this one.
                 let searchedQuery = query
                 let noteQuery = SwitcherQuery(searchedQuery).noteQuery
-                let foundMatches = try? await workspace.index?.quickSwitcherMatches(for: noteQuery) // A failed lookup lists nothing.
-                // The phone lists the headings that hold the words too, so none needs a "#" typed.
-                let foundHeadings = await headings(matching: SwitcherQuery(searchedQuery))
+                let index = workspace.index
+                async let noteLookup = index?.quickSwitcherMatches(for: noteQuery)
+                // The phone lists the headings that hold the words too, so none needs a "#" typed. Both are looked up at once.
+                async let headingLookup = headings(matching: SwitcherQuery(searchedQuery))
+                let foundMatches = try? await noteLookup // A failed lookup lists nothing.
+                let foundHeadings = await headingLookup
                 // A lookup cancelled because the query changed found nothing; storing that
                 // would flash "No files match." for the old query.
                 guard !Task.isCancelled else { return }
@@ -121,17 +126,17 @@ struct QuickSwitcher: View {
                                systemImage: systemImage ?? (alias != nil ? "arrow.turn.down.right" : DocumentKind(path: path).systemImage)) { [workspace] in
             // `Note#Heading` goes to the heading, `Note#^block` to the block.
             if let target = switcher.linkTarget(to: path) {
-                Task { await workspace.follow(target, from: path, isWiki: true) }
+                Task { await workspace.follow(target, from: path, isWiki: true); workspace.returnKeyboardToActiveNote() }
             } else {
-                Task { await workspace.open(path) }
+                Task { await workspace.open(path); workspace.returnKeyboardToActiveNote() }
             }
         }
         if alias == nil, systemImage == nil { item.noteIcon = noteIcons?.icon(of: path) }
         item.openElsewhere = { [workspace] placement in
             if let target = switcher.linkTarget(to: path) {
-                Task { await workspace.follow(target, from: path, isWiki: true, placement: placement) }
+                Task { await workspace.follow(target, from: path, isWiki: true, placement: placement); workspace.returnKeyboardToActiveNote() }
             } else {
-                Task { await workspace.open(path, placement: placement) }
+                Task { await workspace.open(path, placement: placement); workspace.returnKeyboardToActiveNote() }
             }
         }
         return item

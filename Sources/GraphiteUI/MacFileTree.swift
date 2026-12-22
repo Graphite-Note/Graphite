@@ -5,8 +5,8 @@
  * Description: The Mac's file tree on AppKit's outline view, with its dragging and dropping.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.5
- * Date: 07/12/2026
+ * Version: 0.6
+ * Date: 21/12/2026
  */
 
 #if os(macOS)
@@ -71,24 +71,6 @@ struct MacFileTree: NSViewRepresentable {
     }
 }
 
-/// A file or folder of the tree. A node is kept for as long as its path is listed, so the
-/// outline view, which knows rows by their item, keeps a folder's expansion and a file's
-/// selection when its folder is listed again.
-@MainActor
-final class FileTreeNode {
-    let path: VaultPath
-    var entry: VaultEntry
-    /// A folder's contents as last listed; nil until it is listed.
-    var children: [FileTreeNode]?
-    weak var parent: FileTreeNode?
-
-    init(entry: VaultEntry, parent: FileTreeNode?) {
-        path = entry.path
-        self.entry = entry
-        self.parent = parent
-    }
-}
-
 /// The outline view's data source and delegate.
 @MainActor
 final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate {
@@ -135,6 +117,8 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
     private var foldersToListAfterNaming: Set<VaultPath> = []
     /// Folders whose contents are being listed.
     private var foldersBeingListed: Set<VaultPath> = []
+    /// Folders the person unfolded before their contents were listed: their rows slide in when they are.
+    private var foldersUnfoldedUnlisted: Set<VaultPath> = []
     /// Set while the tree expands, folds or selects rows itself, so the delegate does not
     /// take that for the person's doing.
     private var isApplyingState = false
@@ -209,25 +193,12 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
         state = newState
         isApplyingState = true
         defer { isApplyingState = false }
-        // The root's rows reload when what it lists changed, and folders list themselves off the
+        // The root's rows change when what it lists did, and folders list themselves off the
         // main thread and update only when they differ; nothing here costs a row otherwise.
         let sortOrderChanged = newState.sortOrder != previousState.sortOrder
         let listsEveryFolderAgain = newState.directoryVersion != previousState.directoryVersion || sortOrderChanged
         if listsEveryFolderAgain { forgetContentsOfFoldersOutsideTree() }
-        if newState.rootEntries != previousState.rootEntries || sortOrderChanged {
-            rootNodes = nodes(for: newState.rootEntries, parent: nil, reusing: rootNodes)
-            outlineView.reloadData()
-            expandFolders(newState.expandedFolders)
-        } else if newState.expandedFolders != previousState.expandedFolders {
-            for path in previousState.expandedFolders.subtracting(newState.expandedFolders) {
-                if let node = nodesByPath[path] { outlineView.collapseItem(node) }
-            }
-            expandFolders(newState.expandedFolders)
-        } else if newState.conflictedPaths != previousState.conflictedPaths || newState.showsFileExtensions != previousState.showsFileExtensions
-                    || newState.typography != previousState.typography || newState.noteIcons != previousState.noteIcons {
-            // Only what the rows draw changed: the rows on screen are drawn again.
-            outlineView.reloadData(forRowIndexes: IndexSet(integersIn: 0..<outlineView.numberOfRows), columnIndexes: IndexSet(integer: 0))
-        }
+        showChanges(from: previousState, in: outlineView, listsRootAgain: newState.rootEntries != previousState.rootEntries || sortOrderChanged)
         if listsEveryFolderAgain {
             listExpandedFoldersAgain()
         } else if newState.folderListingVersions != previousState.folderListingVersions {
@@ -235,6 +206,24 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
         }
         selectOpenFile()
         publishKeyboardSelection()
+    }
+
+    /// The root's rows, the folders unfolded and what the rows draw, each only where it changed.
+    private func showChanges(from previousState: State, in outlineView: FileTreeOutlineView, listsRootAgain: Bool) {
+        if listsRootAgain {
+            let previousNodes = rootNodes
+            rootNodes = nodes(for: state.rootEntries, parent: nil, reusing: previousNodes)
+            if outlineView.showRows(of: nil, from: previousNodes, to: rootNodes) { return expandFolders(state.expandedFolders) }
+        }
+        for path in previousState.expandedFolders.subtracting(state.expandedFolders) {
+            if let node = nodesByPath[path] { outlineView.collapseItem(node) }
+        }
+        if listsRootAgain || state.expandedFolders != previousState.expandedFolders { expandFolders(state.expandedFolders) }
+        if state.conflictedPaths != previousState.conflictedPaths || state.showsFileExtensions != previousState.showsFileExtensions
+            || state.typography != previousState.typography || state.noteIcons != previousState.noteIcons {
+            // What the rows draw changed: the rows on screen are drawn again.
+            outlineView.reloadData(forRowIndexes: IndexSet(integersIn: 0..<outlineView.numberOfRows), columnIndexes: IndexSet(integer: 0))
+        }
     }
 
     /// The nodes for a listing, reusing the node already made for each path still listed.
@@ -333,8 +322,12 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
         if let children = node.children, children.map(\.entry) == listedEntries { return revealPendingFile() }
         isApplyingState = true
         defer { isApplyingState = false }
-        node.children = nodes(for: listedEntries, parent: node, reusing: node.children ?? [])
-        outlineView.reloadItem(node, reloadChildren: true)
+        let previousNodes = node.children ?? []
+        let listing = nodes(for: listedEntries, parent: node, reusing: previousNodes)
+        node.children = listing
+        let slidesIn = foldersUnfoldedUnlisted.remove(node.path) != nil && !GraphiteMotion.isReduced
+        // While filtering, the outline shows the filter's own nodes and has no row of this folder.
+        if filteredTree == nil { outlineView.showRows(of: node, from: previousNodes, to: listing, slidingIn: slidesIn) }
         expandFolders(state.expandedFolders)
         selectOpenFile()
         revealPendingFile()
@@ -559,7 +552,10 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
             if !isApplyingState { filterExpansionChanged(node.path, true) }
             return
         }
-        if node.children == nil { list(node) }
+        if node.children == nil {
+            if !isApplyingState { foldersUnfoldedUnlisted.insert(node.path) }
+            list(node)
+        }
         guard !isApplyingState else { return }
         state.expandedFolders.insert(node.path)
         workspace.expandedFolders.insert(node.path)
@@ -580,7 +576,7 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
               let event = NSApp.currentEvent else { return }
         let clickLocation = sender.convert(event.locationInWindow, from: nil)
         guard !sender.frameOfOutlineCell(atRow: row).contains(clickLocation) else { return }
-        if sender.isItemExpanded(node) { sender.collapseItem(node) } else { sender.expandItem(node) }
+        outlineView?.toggleExpansion(of: node)
     }
 
     // MARK: Dragging

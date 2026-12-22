@@ -6,8 +6,8 @@
  *              defaults and symbols.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.5
- * Date: 09/12/2026
+ * Version: 0.6
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -17,7 +17,7 @@ enum CorePlugin: String, CaseIterable, Identifiable, Codable {
     case backlinks, outgoingLinks, outline, properties, tags, wordCount
     case colors, drawings, audioRecorder, readAloud, bases, slashCommands
     case templates, dailyNotes, calendar, calendarCopy, footnotes, fileRecovery, bookmarks, graph, map, canvas, notebookImport
-    case postgreSQLMirror, pagePreview, slides, pageLook, notionImport
+    case postgreSQLMirror, pagePreview, slides, pageLook, notionImport, mathSnippets
 
     var id: String { rawValue }
 
@@ -51,6 +51,7 @@ enum CorePlugin: String, CaseIterable, Identifiable, Codable {
         case .pagePreview: "Page Preview"
         case .slides: "Slides"
         case .pageLook: "Icons, Covers and Columns"
+        case .mathSnippets: "Math Snippets"
         }
     }
 
@@ -101,16 +102,19 @@ enum CorePlugin: String, CaseIterable, Identifiable, Codable {
             "Presents a note as slides, separated by \u{201C}---\u{201D}, full screen or on an external display, "
                 + "with Apple Pencil's laser and ink that fades."
         case .pageLook: "Shows a note's icon beside its name, its banner as a cover in reading view, and multi-column callouts as columns."
+        case .mathSnippets:
+            "Expands short triggers into LaTeX as you type, with the snippets and settings of the LaTeX Suite plugin for Obsidian: "
+                + "@a becomes \\alpha and x/y a fraction, and Tab goes through the places to fill in."
         }
     }
 
     /// Whether the plugin is on until the person turns it off. Read Aloud is off until it is
     /// turned on (owner decision 2026-10-19): its voices, models and audio are heavy, and many
     /// people never use it. The PostgreSQL Mirror sends the vault's notes to a server, which
-    /// only the person can choose to do.
+    /// only the person can choose to do. Math Snippets changes what is typed, so it is chosen too.
     var isEnabledByDefault: Bool {
         switch self {
-        case .readAloud, .postgreSQLMirror, .calendarCopy: false
+        case .readAloud, .postgreSQLMirror, .calendarCopy, .mathSnippets: false
         case .backlinks, .outgoingLinks, .outline, .properties, .tags, .wordCount, .colors, .drawings, .audioRecorder,
              .bases, .templates, .dailyNotes, .calendar, .footnotes, .fileRecovery, .bookmarks, .graph, .map, .canvas, .notebookImport, .pagePreview,
              .slides, .slashCommands, .pageLook, .notionImport: true
@@ -147,6 +151,7 @@ enum CorePlugin: String, CaseIterable, Identifiable, Codable {
         case .pagePreview: "doc.text.magnifyingglass"
         case .slides: "play.rectangle"
         case .pageLook: "face.smiling"
+        case .mathSnippets: "function"
         }
     }
 }

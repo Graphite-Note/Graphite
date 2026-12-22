@@ -5,8 +5,8 @@
  * Description: The reading view of a long note starts at the line the editor was at when the note switched to reading.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 15/12/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -147,6 +147,44 @@ final class ReadingViewStartingPlaceTests: XCTestCase {
         underBar.recordContentTop(100)
         XCTAssertEqual(underBar.visibleTop, 100)
         XCTAssertEqual(underBar.shownVerticalOffset, 0)
+    }
+
+    /// As a picture took its height above the text, the view scrolled from 2,721 back to 2,708, and the last offset was
+    /// reported a turn after the content's top: the view took its top to be 13 points lower than it is, and the switch to
+    /// Live Preview showed the text 13 points higher (HUNT-452).
+    func testAnOffsetReportedATurnLateDoesNotMoveTheVisibleTop() async {
+        let position = ReadingPosition()
+        func nextTurn() async { await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } } }
+        position.recordShownVerticalOffset(2_708.5, topInset: 0)
+        position.recordContentTop(-2_708.5)
+        await nextTurn()
+
+        position.recordContentTop(-2_721)
+        position.recordShownVerticalOffset(2_721, topInset: 0)
+        position.recordContentTop(-2_708)
+        await nextTurn()
+        position.recordShownVerticalOffset(2_708, topInset: 0)
+        XCTAssertEqual(position.visibleTop, 0)
+        XCTAssertEqual(position.shownVerticalOffset, 2_708)
+        await nextTurn()
+
+        // The other order: the content's top a turn after the offset.
+        position.recordContentTop(-2_800)
+        position.recordShownVerticalOffset(2_813, topInset: 0)
+        await nextTurn()
+        position.recordContentTop(-2_813)
+        XCTAssertEqual(position.visibleTop, 0)
+        XCTAssertEqual(position.shownVerticalOffset, 2_813)
+
+        // A bar over the top is learnt as before, and a scroll under it changes nothing.
+        await nextTurn()
+        position.recordShownVerticalOffset(2_813, topInset: 100)
+        position.recordContentTop(-2_713)
+        await nextTurn()
+        position.recordContentTop(-2_900)
+        await nextTurn()
+        position.recordShownVerticalOffset(3_000, topInset: 100)
+        XCTAssertEqual(position.visibleTop, 100)
     }
 
     func testTheAnchorPutsAPointDownARowAtTheTopOfTheView() throws {

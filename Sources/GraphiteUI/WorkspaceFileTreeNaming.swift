@@ -6,8 +6,8 @@
  *              VSCodium's explorer, else in its sheet; and what a finished name field does.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 09/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -58,12 +58,16 @@ extension WorkspaceModel {
     /// The creation a sheet still has to ask for: nil when New Note makes a note at once, or when the file tree
     /// names the new note, base, canvas or folder in a row, as VSCodium's explorer does; the request itself from the library (which opens it in a tab of its own), for
     /// a notebook or a course, or while no tree is on screen.
-    func creationSheet(for request: CreationRequest) -> CreationRequest? {
+    func creationSheet(for request: CreationRequest, offersUndo: Bool = false) -> CreationRequest? {
         // A note is made and opened at once, then named in its inline title or its row (`NewNoteNaming`); the library's
         // New Note opens a tab of its own through the sheet.
         if !request.opensInNewTab || SettingsDevice.current == .phone,
            let place = NewNoteNaming.place(for: request.kind, device: .current, showsInlineTitle: showsInlineTitle) {
-            Task { await createUntitledNote(in: request.directory, namedIn: place) }
+            Task {
+                guard let path = await createUntitledNote(in: request.directory, namedIn: place) else { return }
+                commitFeedback.play()
+                if offersUndo { offerUndoOfNewNote(at: path) }
+            }
             return nil
         }
         if !request.opensInNewTab, beginNamingInFileTree(request.kind, in: request.directory) { return nil }
@@ -72,8 +76,9 @@ extension WorkspaceModel {
 
     /// The sheet for a new item of `kind` in `directory` (nil: the vault's folder for new notes), or nil when the file
     /// tree names it in a row.
-    func creationSheet(_ kind: CreationKind, in directory: VaultPath? = nil) -> CreationRequest? {
-        creationSheet(for: CreationRequest(kind: kind, directory: directory))
+    /// - Parameter offersUndo: Whether a note made at once can be taken back from the file list's Undo bar.
+    func creationSheet(_ kind: CreationKind, in directory: VaultPath? = nil, offersUndo: Bool = false) -> CreationRequest? {
+        creationSheet(for: CreationRequest(kind: kind, directory: directory), offersUndo: offersUndo)
     }
 
     /// Does what a finished name field asked for. `opensCreatedItem` false makes a new item without opening it: the

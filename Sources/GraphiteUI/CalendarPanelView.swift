@@ -6,8 +6,8 @@
  *              daily notes and are marked when they have one, and under it the chosen day's events from Calendar.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 09/12/2026
+ * Version: 0.5
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -40,10 +40,11 @@ struct CalendarPanel: View {
                               daysWithNotes: model.daysWithNotes, accent: accent) { day in
                 Task { await model.choose(day, actions: actions) }
             }
+            .fadesIn(onChangeOf: model.shownMonth)
             .listRowSeparator(.hidden)
             if !actions.opensDailyNotes {
                 Text("Turn on Daily Notes in \(SettingsDevice.corePluginsPath) to open a note for each day.")
-                    .font(.footnote).foregroundStyle(GraphiteChrome.explanatoryText)
+                    .font(.footnote).foregroundStyle(GraphiteChrome.explanatoryText).wrappingInList()
             }
         }
         Section(dayTitle) {
@@ -133,8 +134,13 @@ struct CalendarPanel: View {
             }
             if let captureConfirmation = model.captureConfirmation {
                 Text(captureConfirmation).font(.footnote).foregroundStyle(GraphiteChrome.explanatoryText)
+                    .contentTransition(.numericText())
+                    .transition(.opacity)
             }
         }
+        .animation(GraphiteMotion.spring(for: .control), value: model.capturedLineCount)
+        // A line written into a note that is not on screen is felt.
+        .sensoryFeedback(HapticMoment.commit.sensoryFeedback, trigger: model.capturedLineCount) { _, lineCount in lineCount > 0 }
         .tint(accent)
     }
 
@@ -162,14 +168,14 @@ struct CalendarPanel: View {
             Button("Show Events from Calendar", systemImage: "calendar.badge.clock") { Task { await model.allowEvents(actions: actions) } }
                 .tint(accent)
             Text("Graphite asks once to read your calendars. Events stay on this device, and go into a note only when you ask.")
-                .font(.footnote).foregroundStyle(GraphiteChrome.explanatoryText)
+                .font(.footnote).foregroundStyle(GraphiteChrome.explanatoryText).wrappingInList()
         case .unavailable(let access):
             Text(access == .restricted
                  ? "Calendars cannot be read on this device."
                  : "Graphite cannot read your calendars. Allow it in Settings › Privacy & Security › Calendars.")
-                .font(.footnote).foregroundStyle(GraphiteChrome.explanatoryText)
+                .font(.footnote).foregroundStyle(GraphiteChrome.explanatoryText).wrappingInList()
         case .loading:
-            ProgressView().frame(maxWidth: .infinity)
+            ProgressView().frame(maxWidth: .infinity).appearsAfterDelay()
         case .loaded(let events) where events.isEmpty:
             Text("No events").foregroundStyle(GraphiteChrome.explanatoryText)
         case .loaded(let events):
@@ -177,7 +183,7 @@ struct CalendarPanel: View {
                 CalendarEventRow(event: event, day: model.selectedDay, calendar: calendar) { Task { await actions.openEventNote(event) } }
             }
         case .failed(let reason):
-            Text(reason).font(.footnote).foregroundStyle(GraphiteChrome.explanatoryText)
+            Text(reason).font(.footnote).foregroundStyle(GraphiteChrome.explanatoryText).wrappingInList()
         }
     }
 }
@@ -228,13 +234,14 @@ struct CalendarMonthGrid: View {
                     // Another month's days are a calm grey that still reads: the secondary label was 3.4:1 on white.
                     .foregroundStyle(isSelected ? Color.white : (isToday ? accent : (month.contains(day) ? Color.primary : GraphiteChrome.explanatoryText)))
                     .frame(width: dayDiameter, height: dayDiameter)
-                    .background { if isSelected { Circle().fill(accent) } }
+                    .background { if isSelected { Circle().fill(accent).transition(.opacity) } }
                 Circle().fill(hasNote ? accent : Color.clear).frame(width: 4, height: 4)
             }
             .frame(maxWidth: .infinity, minHeight: max(CalendarMonthGrid.dayRowHeight, dayDiameter + 7))
             .contentShape(Rectangle())
+            .animation(GraphiteMotion.spring(for: .control), value: isSelected)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressedFeedback)
         .accessibilityLabel(accessibilityLabel(of: day, isToday: isToday, hasNote: hasNote))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -284,7 +291,7 @@ struct CalendarEventRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressedRowFeedback)
         .accessibilityHint("Opens the event's note, made the first time")
         .contextMenu {
             Button("Open Event Note", systemImage: "doc.text") { open() }

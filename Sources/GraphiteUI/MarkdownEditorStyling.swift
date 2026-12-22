@@ -5,8 +5,8 @@
  * Description: The styling of a note as it is edited, shared by the iPad's and the Mac's editors.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.16
- * Date: 11/12/2026
+ * Version: 0.17
+ * Date: 21/12/2026
  */
 
 #if canImport(UIKit)
@@ -414,6 +414,15 @@ final class MarkdownEditorStyling {
             return MarkdownStyleScanner.blockCheckpoint(atLineStart: min(lineStart, source.length), in: source, resumingFrom: nil).context
         }
         return blockContextCheckpoints.blockContext(atLineStart: lineStart, in: textStorage, source: source)
+    }
+
+    /// The scanner's state at `lineStart`, as `blockContext` finds it, for the math snippets, which read on from there.
+    func blockCheckpoint(atLineStart lineStart: Int, in textView: any MarkdownStyledTextView, source: NSString) -> MarkdownBlockCheckpoint {
+        let textStorage = textView.styledTextStorage
+        guard lineStart <= source.length, textStorage.length == source.length else {
+            return MarkdownStyleScanner.blockCheckpoint(atLineStart: min(lineStart, source.length), in: source, resumingFrom: nil)
+        }
+        return blockContextCheckpoints.blockCheckpoint(atLineStart: lineStart, in: textStorage, source: source)
     }
 
     /// The formattable block whose code holds `location`, with its code now.

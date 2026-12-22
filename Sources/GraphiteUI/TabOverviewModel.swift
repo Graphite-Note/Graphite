@@ -5,8 +5,8 @@
  * Description: The tab overview of one window: whether it covers the window, and the thumbnails of the tabs.
  *
  * Authors: felixchvl
- * Version: 0.2
- * Date: 01/11/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -52,13 +52,22 @@ final class TabOverviewModel {
         thumbnails.captureShownTabs(in: layout)
         thumbnails.keepThumbnails(of: layout.allTabs)
         loadFilePreviews(of: layout.allTabs, with: previewLoader)
-        withAnimation(GraphiteMotion.animation(for: .surface)) { isPresented = true }
+        withAnimation(Self.presentationAnimation) { isPresented = true }
+    }
+
+    /// A surface's on a touch screen; on the Mac a control's short fade.
+    private static var presentationAnimation: Animation? {
+        #if os(macOS)
+        GraphiteMotion.animation(for: .control)
+        #else
+        GraphiteMotion.animation(for: .surface)
+        #endif
     }
 
     func dismiss() {
         filePreviewTask?.cancel()
         filePreviews = [:]
-        withAnimation(GraphiteMotion.animation(for: .surface)) { isPresented = false }
+        withAnimation(Self.presentationAnimation) { isPresented = false }
     }
 
     /// Captures a side's tab once it has been on screen for `settleDelayMilliseconds` and

@@ -6,8 +6,8 @@
  *              labelled tabs (Outline, Backlinks, Links, Tags, Footnotes, Graph, Map) instead of a row of bare icons.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 11/12/2026
+ * Version: 0.4
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -146,7 +146,7 @@ struct NoteLinksInspectorPhoneTabs: View {
                 .background(isSelected ? AnyShapeStyle(accent) : AnyShapeStyle(.quaternary.opacity(0.6)), in: Capsule())
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressedFeedback)
         .onGeometryChange(for: CGRect.self) { geometry in geometry.frame(in: .named(Self.contentSpace)) } action: { frame in
             if reportsFrame { tabFrames[panel] = frame }
         }

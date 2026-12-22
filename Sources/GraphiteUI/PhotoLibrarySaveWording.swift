@@ -6,18 +6,21 @@
  *              out, which failed, and why Graphite may not add to the photo library.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 18/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 import Foundation
 import GraphiteCore
 import GraphiteApple
 
-/// The sentences of Save All Images to Photos, from the facts its Core and Apple parts report.
+/// The sentences of Save All Images to Photos and Save Image to Photos, from the facts its Core and Apple parts report.
 enum PhotoLibrarySaveWording {
     /// How many images a sentence names; the others are counted.
     static let namedImageLimit = 5
+
+    /// The banner when a save is asked for while another runs, in this window or another.
+    static let alreadySavingNotice = "Images are still being saved to Photos. Try again once they are saved."
 
     /// The banner while the images are added.
     static func progressNotice(imageCount: Int) -> String {

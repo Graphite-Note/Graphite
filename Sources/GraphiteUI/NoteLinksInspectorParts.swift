@@ -3,17 +3,29 @@
  * -----------------------------------
  * Layer: UI
  * Description: What the Links and Outline panels read from a note's text: its outline, numbered among headings that
- *              read the same, and its outgoing links.
+ *              read the same, and its outgoing links; and what an empty list of mentions says.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 import Foundation
 import GraphiteCore
 
 extension NoteLinksInspector {
+    /// What a list of mentions says while it is empty: that there are none only once they were looked for, for this note.
+    enum MentionsStandIn: Equatable {
+        case searching
+        case noMentions
+
+        /// Nil while there are mentions to list.
+        init?(isEmpty: Bool, readPath: VaultPath?, shownPath: VaultPath) {
+            guard isEmpty else { return nil }
+            self = readPath == shownPath ? .noMentions : .searching
+        }
+    }
+
     /// The outline of a note's body, each heading numbered among those that read the same,
     /// so a jump reaches that heading rather than the first of them.
     nonisolated static func outlineHeadings(in body: String) -> [OutlineHeading] {

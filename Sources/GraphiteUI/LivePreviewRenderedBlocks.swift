@@ -5,8 +5,8 @@
  * Description: Live Preview's rendered blocks: their hosted views, heights and the environment they are given.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.40
- * Date: 14/12/2026
+ * Version: 0.41
+ * Date: 21/12/2026
  */
 
 #if canImport(UIKit)
@@ -780,7 +780,7 @@ final class LivePreviewRenderedBlocks {
                 let providerIdentity = environment.embeddedPDFSessions.map(ObjectIdentifier.init) ?? ObjectIdentifier(LivePreviewWidgetView.self)
                 return ReadingImageActions(providerIdentity: providerIdentity, viewImage: viewImage, editDrawing: environment.editDrawing,
                                            drawOnImage: environment.drawOnImage, tabOpening: environment.pictureTabOpening,
-                                           viewVideo: environment.viewVideo)
+                                           viewVideo: environment.viewVideo, saveToPhotos: environment.saveImageToPhotos)
             })
             .environment(\.communityPluginCodeBlocks, environment.pluginCodeBlocks)
             .environment(\.communityPluginsTurnOnOffer, environment.pluginsTurnOnOffer)
@@ -822,8 +822,8 @@ final class RenderedBlockMenuContext {
     var pictureItemsAtPoint: ((CGPoint) -> [RenderedBlockMenuItem])?
     /// The videos drawn in the block, whose commands come first when the menu opens on one (`EmbeddedVideoMenuPlacement`).
     let videoMenus = RenderedBlockVideoMenus()
-    /// The pointer at a point of the block, in its top-down coordinates, or off the block (nil); told by the Mac's
-    /// hosting view, for a view that follows the pointer where SwiftUI's hover does not reach (HUNT-389).
+    /// The pointer at a point of the block, in its top-down coordinates, or off the block (nil); told by the
+    /// block's own view, for a view that SwiftUI's hover does not reach (HUNT-389) or would cover (HUNT-445).
     var pointerMoved: ((CGPoint?) -> Void)?
     /// The cursor of a handle of the block at a point (a table's grip), which the note's text view shows (`RenderedBlockDragCursor`).
     var dragCursorAtPoint: ((CGPoint) -> DragCursor?)?
@@ -871,6 +871,7 @@ final class RenderedBlockEditSourceMenu: NSObject {
     #if canImport(UIKit)
     func install(on view: UIView) {
         view.addInteraction(UIContextMenuInteraction(delegate: self))
+        view.addGestureRecognizer(RenderedBlockPointerFollower(context: context))
     }
     #else
     func install(on view: NSView) {

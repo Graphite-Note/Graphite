@@ -5,8 +5,8 @@
  * Description: Keeps the Mac note editor at the line at its top through a change of width.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 27/11/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 #if os(macOS)
@@ -86,6 +86,24 @@ final class MarkdownMacEditorTopLineHold {
     func release() {
         stopWaiting()
         topLine = nil
+    }
+}
+
+extension MarkdownMacTextView {
+    /// Does `endOfResize` with the view staying where it is while its top is above the note's text, at the cover, the icon
+    /// or the title. As a live resize ends (the window's edge let go, or a sidebar or the inspector done opening or
+    /// closing), AppKit scrolls to the text it had at the top, and it knows nothing of what Graphite draws above the text:
+    /// a note at its very top lost its title (HUNT-447).
+    func keepPageHeaderShown(during endOfResize: () -> Void) {
+        guard let scrollView = enclosingScrollView, scrollView.contentView.bounds.minY < textContainerOrigin.y else { return endOfResize() }
+        let clipView = scrollView.contentView
+        let shownOrigin = clipView.bounds.origin
+        endOfResize()
+        // AppKit repeats its scroll as the text is next laid out, so that layout is done before the view goes back.
+        textLayoutManager?.textViewportLayoutController.layoutViewport()
+        guard clipView.bounds.minY != shownOrigin.y else { return }
+        clipView.scroll(to: clipView.constrainBoundsRect(NSRect(origin: shownOrigin, size: clipView.bounds.size)).origin)
+        scrollView.reflectScrolledClipView(clipView)
     }
 }
 

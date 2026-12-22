@@ -5,8 +5,8 @@
  * Description: The welcome tour that shows once on a device, and the pictures it asks for at launch.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 09/12/2026
+ * Version: 0.11
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -79,6 +79,8 @@ struct WelcomeTour: View {
     @Environment(AddOnLibrary.self) private var addOns: AddOnLibrary?
     /// The page in view, which the scroll position and the buttons both move.
     @State private var visiblePage: WelcomeTourPage?
+    /// Set as Done or Get Started ends the tour, which is felt.
+    @State private var isFinished = false
 
     /// - Parameter firstPage: The page shown first; the first of `pages` when nil.
     init(pages: [WelcomeTourPage], isPhoneLayout: Bool = PencilToolbarStyle.isPhone, firstPage: WelcomeTourPage? = nil,
@@ -175,9 +177,10 @@ struct WelcomeTour: View {
             WelcomeTourPageDots(count: pages.count, currentIndex: currentIndex, isPhone: isPhoneLayout) { index in show(pageAt: index) }
                 .frame(maxWidth: .infinity)
             Button {
-                if isOnLastPage { dismiss() } else { show(pageAt: currentIndex + 1) }
+                if isOnLastPage { finish() } else { show(pageAt: currentIndex + 1) }
             } label: {
                 Text(isOnLastPage ? (isPhoneLayout ? "Done" : "Get Started") : "Next")
+                    .contentTransition(.opacity)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .frame(minWidth: isPhoneLayout ? 64 : 72)
@@ -192,10 +195,18 @@ struct WelcomeTour: View {
             // dots' share cut it to "Get Start…").
             .layoutPriority(1)
         }
+        // Back comes in, and Next becomes Done and grows to its words, as a swipe or the button reaches the page.
+        .animation(GraphiteMotion.animation(for: .control), value: currentIndex)
+        .sensoryFeedback(HapticMoment.commit.sensoryFeedback, trigger: isFinished) { _, finished in finished }
         .padding(.horizontal, isPhoneLayout ? WelcomeTourPhonePageLayout.sideMargin : 20)
         .padding(.vertical, 16)
         // On a phone the row keeps the size of the largest standard text size, as Skip does: it has no room to grow.
         .dynamicTypeSize(isPhoneLayout ? ...DynamicTypeSize.xxxLarge : ...DynamicTypeSize.accessibility5)
+    }
+
+    private func finish() {
+        isFinished = true
+        dismiss()
     }
 
     private func show(pageAt index: Int) {

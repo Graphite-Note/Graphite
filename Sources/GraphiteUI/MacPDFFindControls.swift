@@ -2,12 +2,13 @@
  * File: MacPDFFindControls.swift
  * ------------------------------
  * Layer: UI
- * Description: The Mac PDF toolbar's search, as in Preview: the search field, which match is shown of how many
- *              drawn inside it, and the Edit menu's Find in PDF, Find Next and Find Previous.
+ * Description: The Mac's search of a PDF: the toolbar's Find in PDF button, the find bar over the pages with its
+ *              field, which match is shown of how many drawn inside it, Previous, Next and Done, and the Edit menu's
+ *              Find in PDF, Find Next and Find Previous.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 01/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 #if os(macOS)
@@ -15,21 +16,55 @@ import AppKit
 import SwiftUI
 import GraphiteCore
 
-/// The search at the end of a PDF's toolbar: one field of a fixed width, which shows inside it
-/// which match is shown of how many. The item never changes its width: AppKit moves a toolbar
-/// item that grows past the room left into the overflow menu, and a count and buttons beside the
-/// field took it there, with the keyboard in it, as soon as the first match was found.
-struct PDFFindToolbarControls: View {
+/// The toolbar's Find in PDF. A button and not a field: a field here left the vault's own search no room in a
+/// 1,200-point window, which folded to a button whenever a PDF was in front.
+struct PDFFindToolbarButton: View {
     let finder: MacPDFTextFinder
 
-    /// Wide enough for a few words and the count, as Preview's field is. AppKit gives a toolbar item
-    /// its ideal width or none: at 200 points the field no longer fitted a 1,200-point window with a
-    /// PDF's items and the vault's search, and left the toolbar.
-    static let fieldWidth: CGFloat = 180
+    var body: some View {
+        Button("Find in PDF", systemImage: "doc.text.magnifyingglass") { finder.isBarShown ? finder.closeBar() : finder.showBar() }
+            .help("Find in PDF", command: .findInNote)
+    }
+}
+
+/// The find bar at the top trailing corner of the pages, over them, so showing it moves no page. It keeps one width: the
+/// count is drawn inside the field.
+struct PDFFindBar: View {
+    let finder: MacPDFTextFinder
+
+    /// Wide enough for a few words and the count.
+    static let fieldWidth: CGFloat = 220
+    private static let buttonSize: CGFloat = 24
 
     var body: some View {
-        PDFFindSearchField(finder: finder)
-            .frame(width: Self.fieldWidth)
+        HStack(spacing: 6) {
+            PDFFindSearchField(finder: finder)
+                .frame(width: Self.fieldWidth)
+            matchButton("Find Previous", systemImage: "chevron.up", direction: .backward, command: .findPreviousInPDF)
+            matchButton("Find Next", systemImage: "chevron.down", direction: .forward, command: .findNextInPDF)
+            Button("Done") { finder.closeBar() }
+                .buttonStyle(.borderless)
+        }
+        .padding(.leading, 8)
+        .padding(.trailing, 12)
+        .padding(.vertical, 6)
+        // Not glass: over a white page in dark appearance it turned grey under the field's pale text.
+        .background(Color(nsColor: .windowBackgroundColor), in: Capsule())
+        .overlay { Capsule().strokeBorder(.separator) }
+        .shadow(color: .black.opacity(0.2), radius: 6, y: 2)
+        .padding(12)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Find in PDF")
+    }
+
+    private func matchButton(_ title: String, systemImage: String, direction: PDFFindDirection, command: GraphiteCommand) -> some View {
+        Button(title, systemImage: systemImage) { finder.showMatch(direction) }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .frame(width: Self.buttonSize, height: Self.buttonSize)
+            .contentShape(Rectangle())
+            .disabled(finder.matchCount == 0)
+            .help(title, command: command)
     }
 }
 
@@ -38,6 +73,13 @@ final class PDFFindSearchFieldView: NSSearchField {
     override class var cellClass: AnyClass? {
         get { PDFFindSearchFieldCell.self }
         set { super.cellClass = newValue }
+    }
+
+    weak var finder: MacPDFTextFinder?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil { finder?.fieldDidArrive() }
     }
 
     /// Which match is shown of how many, or "Not found"; nil while nothing is searched.
@@ -91,15 +133,15 @@ final class PDFFindSearchFieldCell: NSSearchFieldCell {
     }
 }
 
-/// The toolbar's search field: AppKit's, with its magnifying glass and clear button. It searches
+/// The find bar's search field: AppKit's, with its magnifying glass and clear button. It searches
 /// as it is typed in; Return goes to the next match, Shift-Return to the previous one, and Escape
-/// clears the search and gives the keyboard back to the pages.
+/// closes the bar and gives the keyboard back to the pages.
 struct PDFFindSearchField: NSViewRepresentable {
     let finder: MacPDFTextFinder
 
     func makeNSView(context: Context) -> PDFFindSearchFieldView {
         let field = PDFFindSearchFieldView()
-        // Not "Search": the window's own search of the vault can sit beside it in the toolbar.
+        // Not "Search": the window's own search is the vault's.
         field.placeholderString = "Find in PDF"
         field.setAccessibilityLabel("Find in PDF")
         field.stringValue = finder.query
@@ -107,12 +149,14 @@ struct PDFFindSearchField: NSViewRepresentable {
         // The clear button sends the action with the field emptied, and no text change.
         field.target = context.coordinator
         field.action = #selector(Coordinator.searchFieldChanged(_:))
+        field.finder = finder
         finder.attach(field)
         return field
     }
 
     func updateNSView(_ field: PDFFindSearchFieldView, context: Context) {
         context.coordinator.finder = finder
+        field.finder = finder
         finder.attach(field)
         field.statusText = finder.statusText
     }
@@ -148,8 +192,7 @@ struct PDFFindSearchField: NSViewRepresentable {
                 return true
             case #selector(NSResponder.cancelOperation(_:)):
                 field?.stringValue = ""
-                finder.clear()
-                finder.returnKeyboardToPages()
+                finder.closeBar()
                 return true
             default:
                 return false
@@ -165,7 +208,7 @@ struct PDFFindMenuItems: View {
     let shortcut: (GraphiteCommand) -> KeyboardShortcut?
 
     var body: some View {
-        Button("Find in PDF…") { finder.focusSearchField() }
+        Button("Find in PDF…") { finder.showBar() }
             .keyboardShortcut(shortcut(.findInNote))
         Button("Find Next") { finder.showMatch(.forward) }
             .keyboardShortcut(shortcut(.findNextInPDF))

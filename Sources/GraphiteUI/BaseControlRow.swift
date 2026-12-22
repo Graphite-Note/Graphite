@@ -7,8 +7,8 @@
  *              its button.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 14/12/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -21,6 +21,8 @@ struct BaseControlRow: View {
     let pluginViews: [String: CommunityPluginBasesViewRegistration]
     /// The iPad and the Mac: each piece in a popover under its button rather than a sheet.
     let opensPopovers: Bool
+    /// Beside the view's name rather than under it: what does not fit scrolls behind its neighbours' edges.
+    var sharesRow = false
 
     /// Wide enough for a filter's sentence and its pickers; tall enough for a few conditions and their buttons.
     private static let popoverSize = CGSize(width: 380, height: 480)
@@ -41,9 +43,9 @@ struct BaseControlRow: View {
                     .disabled(!model.editHistory.canUndo)
                     .help("Undo the newest change to this base")
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, sharesRow ? 0 : 4)
         }
-        .scrollClipDisabled()
+        .scrollClipDisabled(!sharesRow)
     }
 
     private var filterCount: Int {

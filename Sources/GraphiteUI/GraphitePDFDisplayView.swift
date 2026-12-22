@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's PDFView: its pages, zoom across resizes, and where touches go.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 16/12/2026
+ * Version: 0.5
+ * Date: 21/12/2026
  */
 
 #if canImport(UIKit)
@@ -230,7 +230,11 @@ final class GraphitePDFDisplayView: PDFView {
             pdfResizeLog.debug("PDF view width \(self.widthOfLastZoom, privacy: .public) -> \(self.bounds.width, privacy: .public), scale \(self.scaleFactor, privacy: .public)")
             widthOfLastZoom = bounds.width
         }
+        linkedPlacePresenter?.showWaitingPlace()
     }
+
+    /// Shows the place a followed link names; made when a link first asks for one.
+    var linkedPlacePresenter: PDFLinkedPlacePresenter?
 
     /// How far a pinch may shrink the pages, as a fraction of the zoom that fits the width: down to half of it, so
     /// a whole page of a portrait iPad can be seen, and never to the 20 percent stamp PDFKit allows (HUNT-266).
@@ -286,13 +290,11 @@ final class GraphitePDFDisplayView: PDFView {
     /// annotating) gets the links and quotes too.
     override func buildMenu(with builder: any UIMenuBuilder) {
         super.buildMenu(with: builder)
-        guard builder.system == .context, let linkActions = annotationCoordinator?.linkActions, let document,
-              let selection = currentSelection, let text = selection.string, !text.isEmpty,
-              let page = selection.pages.first else { return }
-        let pageIndex = document.index(for: page)
-        guard pageIndex != NSNotFound else { return }
+        guard builder.system == .context, let linkActions = annotationCoordinator?.linkActions, let document, let selection = currentSelection else { return }
+        let linkElements = linkActions.menuElements(for: selection, in: document)
+        guard !linkElements.isEmpty else { return }
         builder.insertSibling(UIMenu(title: "", identifier: UIMenu.Identifier("com.graphite.study.pdf-links"), options: .displayInline,
-                                     children: linkActions.menuElements(pageIndex: pageIndex, text: text)), afterMenu: .standardEdit)
+                                     children: linkElements), afterMenu: .standardEdit)
     }
 
     /// UIKit cannot tell a Pencil from a finger during hit-testing (the event carries no

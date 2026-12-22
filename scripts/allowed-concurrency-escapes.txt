@@ -32,6 +32,7 @@ Sources/GraphiteUI/MarkdownPreview.swift               ReadingImageCache        
 Sources/GraphiteUI/EmbeddedVideoPoster.swift           EmbeddedVideoPoster      # holds an immutable CGImage
 Sources/GraphiteUI/GraphNodePicture.swift              GraphNodePicture         # holds an immutable CGImage and plain values
 Sources/GraphiteUI/EmbeddedVideoPoster.swift           EmbeddedVideoPosters     # NSCache is thread-safe
+Sources/GraphiteUI/ReadingPictureShapes.swift          ReadingPictureShapes     # NSCache is thread-safe, entries are immutable
 Sources/GraphiteUI/PDFSession.swift                    LoadedPDF                # sole consumer takes it once
 Sources/GraphiteUI/PDFThumbnailRenderer.swift          PDFPageContentSource     # immutable data
 Sources/GraphiteUI/PDFThumbnailRenderer.swift          PDFPageContent           # immutable CGPDFPage
@@ -58,6 +59,7 @@ Sources/GraphiteUI/HistoryCanvasView.swift             assumeIsolated x4  # seed
 Sources/GraphiteUI/InkSelection.swift                  assumeIsolated x1  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)
 Sources/GraphiteUI/MarkdownEditorRetention.swift       assumeIsolated x1  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)
 Sources/GraphiteUI/MarkdownEditorStyling.swift         assumeIsolated x1  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)
+Sources/GraphiteUI/EditorKeyboardReturn.swift          assumeIsolated x1  # an observer added to the main run loop, called on the main thread (CC 28)
 Sources/GraphiteUI/MarkdownPreview.swift               assumeIsolated x2  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)
 Sources/GraphiteUI/NativeMarkdownEditor.swift          assumeIsolated x1  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)
 Sources/GraphiteUI/PDFPaneHealth.swift                 assumeIsolated x1  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)

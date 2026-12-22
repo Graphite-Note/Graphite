@@ -6,8 +6,8 @@
  *              resolution it states, or at half its pixels as on a Retina screen.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -33,8 +33,16 @@ public enum PictureNaturalSize {
     /// The measure of an image ImageIO reads: an image with a stated resolution at that size
     /// on paper, any other at half its pixels. Nil when the image cannot be read.
     public static func measure(ofImageData imageData: Data) -> Measure? {
-        guard let source = CGImageSourceCreateWithData(imageData as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+        CGImageSourceCreateWithData(imageData as CFData, [kCGImageSourceShouldCache: false] as CFDictionary).flatMap(measure(ofImageIn:))
+    }
+
+    /// As `measure(ofImageData:)`, reading only the header of a file.
+    public static func measure(ofImageAt location: URL) -> Measure? {
+        CGImageSourceCreateWithURL(location as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary).flatMap(measure(ofImageIn:))
+    }
+
+    private static func measure(ofImageIn source: CGImageSource) -> Measure? {
+        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let pixelWidth = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
               let pixelHeight = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue, pixelWidth > 0 else { return nil }
         let isTurned = quarterTurnedOrientations.contains((properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1)

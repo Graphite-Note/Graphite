@@ -5,8 +5,8 @@
  * Description: An open canvas: its file, edits, undo, autosave, conflicts and what the board shows.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.8
- * Date: 09/12/2026
+ * Version: 0.9
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -80,7 +80,7 @@ final class CanvasSession {
     let path: VaultPath
     private let store: VaultStore
     /// Times the wait before autosave; tests move it by hand.
-    private let clock: any ApplicationClock
+    let clock: any ApplicationClock
     private let didSave: @MainActor (VaultPath) -> Void
 
     // MARK: Document

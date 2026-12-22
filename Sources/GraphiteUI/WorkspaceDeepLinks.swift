@@ -5,8 +5,8 @@
  * Description: `graphite://` links from other apps, with Obsidian's actions (see `VaultURI`), and files other apps open.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 16/11/2026
+ * Version: 0.13
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -103,12 +103,14 @@ extension WorkspaceModel {
     func openLinkedFile(_ file: String) async -> VaultPath? {
         guard let index, let topLevelSource = try? VaultPath("Link.md") else { return nil }
         do {
+            var isIndexComplete = hasCompletedIndexScan
             var matches = try await index.resolve(file, from: topLevelSource)
-            // A link that starts Graphite may arrive before the vault is read.
-            var waited = 0
-            while matches.isEmpty && !hasCompletedIndexScan && waited < 40 {
-                try await Task.sleep(for: .milliseconds(250))
-                waited += 1
+            // A link that starts Graphite may arrive before the vault is read: it looks again each time the scan has read more.
+            let deadline = clock.now + Self.longestWaitForLinkedFile
+            while matches.isEmpty && !isIndexComplete && clock.now < deadline {
+                await indexScanAdvance(atMost: deadline - clock.now)
+                try Task.checkCancellation()
+                isIndexComplete = hasCompletedIndexScan
                 matches = try await index.resolve(file, from: topLevelSource)
             }
             guard !matches.isEmpty else {
@@ -122,6 +124,26 @@ extension WorkspaceModel {
         } catch is CancellationError {
         } catch { errorMessage.report(error) }
         return nil
+    }
+
+    private static let longestWaitForLinkedFile = Duration.seconds(10)
+
+    /// Waits until the vault's scan reports that it read more files or ended, or until `limit` has passed.
+    private func indexScanAdvance(atMost limit: Duration) async {
+        guard !hasCompletedIndexScan else { return }
+        let (advances, advanced) = AsyncStream.makeStream(of: Void.self)
+        withObservationTracking {
+            _ = hasCompletedIndexScan
+            _ = indexingProgress
+        } onChange: {
+            advanced.finish()
+        }
+        let timeLimit = Task { [clock] in
+            try? await clock.sleep(for: limit) // Cancelled: the scan advanced first.
+            advanced.finish()
+        }
+        for await _ in advances {}
+        timeLimit.cancel()
     }
 
     /// `open?path=` and `new?path=`: the vault path of a full file system path, inside the

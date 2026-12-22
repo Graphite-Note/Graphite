@@ -8,8 +8,8 @@
  *              and the cover's picture pickers.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 18/12/2026
+ * Version: 0.4
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -84,6 +84,8 @@ enum PageLookKind: CaseIterable, Identifiable, Hashable {
 enum PropertyAddChoice: Equatable {
     /// A property of its own name and kind, written in the Properties panel.
     case property(PropertyAddition)
+    /// Every property of a set the note does not have yet.
+    case set(PropertySet)
     /// The icon picker, whose choice becomes the note's `icon`.
     case icon
     /// The picker of `source`, whose picture becomes the note's `banner`.

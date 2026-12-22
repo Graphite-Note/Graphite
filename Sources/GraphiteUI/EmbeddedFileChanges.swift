@@ -6,8 +6,8 @@
  *              that an embed is drawn again when its own file changes rather than with every change in the vault.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 15/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -30,6 +30,21 @@ final class EmbeddedFileChanges {
     /// Counts a change of each file.
     func recordChanges(of paths: [VaultPath]) {
         for path in paths { changeCountsByName[Self.key(forName: path.name), default: 0] += 1 }
+    }
+
+    /// How many times Graphite itself saved each PDF, by `key(forName:)`. Counted apart from the changes other apps
+    /// report: a PDF's viewer in a note follows its own saves already, and would check its file again after each stroke.
+    /// Only the picture of a part of a page (`PDFEmbed`) reads these.
+    private(set) var saveCountsByName: [String: Int] = [:]
+
+    /// Counts a save of the PDF by Graphite.
+    func recordSave(of path: VaultPath) {
+        saveCountsByName[Self.key(forName: path.name), default: 0] += 1
+    }
+
+    /// How many times Graphite saved the PDF.
+    func saveCount(of path: VaultPath) -> Int {
+        saveCountsByName[Self.key(forName: path.name)] ?? 0
     }
 
     /// How many times the file changed.

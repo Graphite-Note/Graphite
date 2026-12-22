@@ -6,8 +6,8 @@
  *              shows them, with an even number of columns over a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.21
- * Date: 11/12/2026
+ * Version: 0.22
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -53,7 +53,8 @@ struct LibraryView: View {
     var body: some View {
         VStack(spacing: 0) {
             barOverGrid
-            content
+            // A folder's tiles fade in as they are listed; the ones before it are gone at once, so none can be tapped by mistake.
+            content.animation(GraphiteMotion.spring(for: .control), value: library.hasListedFolder)
         }
         #if os(macOS)
         // The Finder's way: the folder names the window, and its controls are the toolbar's, with no row of their own.
@@ -261,8 +262,10 @@ struct LibraryView: View {
         } else if !library.hasListedFolder {
             ProgressView()
                 .controlSize(.large)
+                .appearsAfterDelay()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityLabel("Opening folder")
+                .transition(.identity)
         } else if library.items.isEmpty {
             ContentUnavailableView(library.filter == .all ? "Nothing Here Yet" : "Nothing to Show",
                                    systemImage: "square.grid.2x2",
@@ -271,10 +274,13 @@ struct LibraryView: View {
                 .contentShape(Rectangle())
                 .modifier(LibraryDropDestination(folder: library.folder, actions: dropActions, isTargeted: $isDropTargeted))
                 .modifier(LibraryDropRing(isTargeted: isDropTargeted))
+                .transition(Self.listedContentTransition)
         } else {
-            grid
+            grid.transition(Self.listedContentTransition)
         }
     }
+
+    private static var listedContentTransition: AnyTransition { .asymmetric(insertion: .opacity, removal: .identity) }
 
     /// The folder's tiles, in as many columns as fit.
     private var grid: some View {
@@ -288,7 +294,7 @@ struct LibraryView: View {
             }
             // The arrow keys and type-select bring the tile they reach into view.
             .onChange(of: selection.focusPath) { _, focusPath in
-                if let focusPath { withAnimation(.easeOut(duration: 0.15)) { scrollProxy.scrollTo(focusPath) } }
+                if let focusPath { withAnimation(GraphiteMotion.commandAnimation(for: .control)) { scrollProxy.scrollTo(focusPath) } }
             }
         }
         // Each folder scrolls from its top, whatever the folder before it was scrolled to.

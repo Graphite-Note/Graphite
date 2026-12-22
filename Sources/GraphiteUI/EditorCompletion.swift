@@ -6,8 +6,8 @@
  *              ranked by how often and how lately each was chosen; the popup that lists them is `CompletionPopup.swift`.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 11/12/2026
+ * Version: 0.9
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -66,6 +66,11 @@ final class CompletionModel {
     @ObservationIgnored weak var slashCommands: SlashCommandSource?
     var offersSlashCommands: Bool { slashCommands != nil }
     @ObservationIgnored private var fetchTask: Task<Void, Never>?
+    /// Whether a chosen suggestion's edits are being made. The list stays until they are in the note, so the choice is
+    /// answered by the text and not by a list that vanished with nothing written yet.
+    @ObservationIgnored private var isApplyingChoice = false
+    /// Whether Escape closed the list while a choice's edits were being made: they are not written then.
+    @ObservationIgnored private var isChoiceTakenBack = false
     /// A context the person closed with Escape; it stays closed until the text changes.
     @ObservationIgnored private var dismissedContext: CompletionContext?
 
@@ -100,38 +105,51 @@ final class CompletionModel {
     }
 
     func moveSelection(by offset: Int) {
-        guard !items.isEmpty else { return }
+        guard !items.isEmpty, !isApplyingChoice else { return }
         selectedIndex = (selectedIndex + offset + items.count) % items.count
     }
 
     func dismiss() {
         if case .pluginSuggestion = context { dismissPluginSuggestions?() }
         dismissedContext = context
+        isChoiceTakenBack = isApplyingChoice
         context = nil
         items = []
         fetchTask?.cancel()
     }
 
-    /// Chooses a suggestion: its edits go to the editor, and the list closes. The edits
+    /// Chooses a suggestion: its edits go to the editor, and the list closes with them. The edits
     /// are made for what is typed now, even when the list shown was found for an earlier
     /// query, so a fast Return never replaces an outdated range.
     func accept(_ index: Int? = nil) {
         let chosenIndex = index ?? selectedIndex
-        guard let currentContext = context, items.indices.contains(chosenIndex) else { return }
+        // A second Return or click while the first choice's edits are prepared chooses nothing more.
+        guard !isApplyingChoice, let currentContext = context, items.indices.contains(chosenIndex) else { return }
         let item = items[chosenIndex]
         if let frecencyKey = item.frecencyKey { recordChoice?(frecencyKey) }
-        context = nil
-        items = []
+        isApplyingChoice = true
+        isChoiceTakenBack = false
+        selectedIndex = chosenIndex
         fetchTask?.cancel()
         Task { [weak self] in
+            var didEdit = false
             do {
                 let edits = try await item.makeEdits(currentContext)
-                guard !edits.isEmpty, self?.performEdits?(edits) == true else { return }
-                item.runAfterEdits?()
+                if let self, !edits.isEmpty, !isChoiceTakenBack { didEdit = performEdits?(edits) == true }
             } catch {
                 self?.reportError?(error)
             }
+            self?.choiceWasApplied(for: currentContext)
+            if didEdit { item.runAfterEdits?() }
         }
+    }
+
+    /// Closes the list of a choice, unless typing went on and a newer list took its place.
+    private func choiceWasApplied(for chosenContext: CompletionContext) {
+        isApplyingChoice = false
+        guard context == chosenContext else { return }
+        context = nil
+        items = []
     }
 
     /// Suggestions from the vault for `session`'s note. Both are held weakly: the session

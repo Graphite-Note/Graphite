@@ -5,8 +5,8 @@
  * Description: The device state of a workspace under test: a preferences suite of its own and temporary
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 17/12/2026
+ * Version: 0.9
+ * Date: 21/12/2026
  */
 
 import XCTest
@@ -34,8 +34,9 @@ struct IsolatedWorkspaceDevice {
     /// The calendar Calendar Copy writes, in memory: no workspace made here writes the calendars of the machine.
     let calendarCopyStore: FakeCalendarCopyStore
     /// The photo library, in memory: no workspace made here asks for access to the machine's photo library or adds to it.
-    /// A test that needs another answer sets its own before making a workspace.
-    var photoLibrary: FakePhotoLibrary
+    /// Nil on the Mac, as in the app, whose menus then have no save to Photos. A test that needs a library there, or
+    /// another answer, sets its own before making a workspace.
+    var photoLibrary: FakePhotoLibrary?
 
     /// The preferences the workspaces made here write to.
     var defaults: UserDefaults { deviceState.preferences }
@@ -55,7 +56,7 @@ struct IsolatedWorkspaceDevice {
         temporaryFolders = try TemporaryVault(prefix: "WorkspaceDeviceFolders")
         calendarStore = FakeCalendarStore()
         calendarCopyStore = FakeCalendarCopyStore(access: .notAsked)
-        photoLibrary = FakePhotoLibrary(access: .notAsked)
+        photoLibrary = ProcessServices.livePhotoLibrary() == nil ? nil : FakePhotoLibrary(access: .notAsked)
     }
 
     func remove() {

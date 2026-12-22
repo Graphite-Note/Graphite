@@ -5,8 +5,8 @@
  * Description: An Obsidian-style PDF embed for `![[lecture.pdf]]` in the reading view: a framed,
  *
  * Authors: Bahey Shalash
- * Version: 0.21
- * Date: 19/12/2026
+ * Version: 0.22
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -28,6 +28,16 @@ struct EmbeddedPDFViewer: View {
     private static let releaseDelay = Duration.seconds(1.5)
     private static let zoomStep: CGFloat = 1.25
     private static let thumbnailSize = CGSize(width: 76, height: 100)
+    /// A toolbar button's area: a fingertip's on the iPad, the size of its symbol's square under the Mac's pointer.
+    static let toolbarButtonSize: CGSize = {
+        #if canImport(UIKit)
+        CGSize(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget)
+        #else
+        CGSize(width: 34, height: 32)
+        #endif
+    }()
+    /// The square drawn behind the symbol of a button that is on.
+    private static let toolbarSymbolSquare = CGSize(width: 34, height: 32)
 
     let location: URL
     let startPageNumber: Int?
@@ -115,6 +125,7 @@ struct EmbeddedPDFViewer: View {
                 PencilToolbar(toolbox: toolbox, drawsShapes: $drawsShapes,
                               addImage: { pictureSource = .photoLibrary }, undoAvailability: session.undoAvailability, offersTextBoxes: true,
                               offersTextMarking: true)
+                    .transition(GraphiteMotion.slide(from: .top).combined(with: .opacity))
             }
             #endif
             content
@@ -223,7 +234,7 @@ struct EmbeddedPDFViewer: View {
             #if canImport(UIKit)
             toolbarButton(isAnnotating ? "Stop Annotating" : "Annotate", systemImage: isAnnotating ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle", isActive: isAnnotating) {
                 if isAnnotating {
-                    stopAnnotating()
+                    withAnimation(GraphiteMotion.animation(for: .control)) { stopAnnotating() }
                 } else if let session {
                     startAnnotating(session)
                 }
@@ -236,26 +247,33 @@ struct EmbeddedPDFViewer: View {
                 }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
-                .frame(width: 32, height: 32)
+                .frame(width: Self.toolbarButtonSize.width, height: Self.toolbarButtonSize.height)
+                .contentShape(Rectangle())
+                .transition(.opacity)
             }
             #endif
             toolbarButton("Open in PDF View", systemImage: "arrow.up.left.and.arrow.down.right") { openFullPane() }
         }
         .padding(.horizontal, 8)
-        .frame(height: 40)
+        .frame(height: max(40, Self.toolbarButtonSize.height))
         // A bar stops growing at the largest standard text size, as the system's bars do,
         // so its buttons stay in the note's width; a long press shows a button enlarged.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     private func toolbarButton(_ title: String, systemImage: String, isActive: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(title, systemImage: systemImage, action: action)
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
-            .frame(width: 34, height: 32)
-            .background(isActive ? AnyShapeStyle(.tint.opacity(0.15)) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 7))
-            .help(title)
-            .accessibilityShowsLargeContentViewer()
+        Button(action: action) {
+            // The area is the label's own: a frame around the button took no touches outside its symbol.
+            Label(title, systemImage: systemImage)
+                .labelStyle(.iconOnly)
+                .frame(width: Self.toolbarSymbolSquare.width, height: Self.toolbarSymbolSquare.height)
+                .background(isActive ? AnyShapeStyle(.tint.opacity(0.15)) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 7))
+                .frame(width: Self.toolbarButtonSize.width, height: Self.toolbarButtonSize.height)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .help(title)
+        .accessibilityShowsLargeContentViewer()
     }
 
     private var pageField: some View {
@@ -389,7 +407,7 @@ struct EmbeddedPDFViewer: View {
             }
             .frame(height: height == nil ? EmbeddedPDFPageFit.pageAreaHeightWhileLoading : nil)
         } else {
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            ProgressView().appearsAfterDelay().frame(maxWidth: .infinity, maxHeight: .infinity)
                 .frame(height: height == nil ? EmbeddedPDFPageFit.pageAreaHeightWhileLoading : nil)
         }
     }
@@ -425,7 +443,7 @@ struct EmbeddedPDFViewer: View {
         } label: {
             EmbeddedPDFThumbnailLabel(session: session, listPage: listPage, renderer: thumbnailRenderer, size: Self.thumbnailSize)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressedFeedback)
         .accessibilityLabel("Page \(listPage.pageIndex + 1)")
     }
 
@@ -543,7 +561,7 @@ struct EmbeddedPDFViewer: View {
                     sessions.endAnnotating(annotatedSession)
                     return
                 }
-                isAnnotating = true
+                withAnimation(GraphiteMotion.animation(for: .control)) { isAnnotating = true }
             } catch {
                 session.errorMessage.report(error)
             }

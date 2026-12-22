@@ -7,8 +7,8 @@
  *              iPad and the Mac keep as Obsidian names them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -36,7 +36,7 @@ enum PhoneCommandWording {
         "callout": "Insert Callout", "new-notebook-in-note": "Insert Notebook", "draw": "Insert Drawing", "record": "Start Recording",
         "record-video": "Start Video Recording", "stop-recording": "Stop Recording", "calendar-insert-events": "Insert Today’s Events",
         "reminders-send-task": "Send Task to Reminders", "reminders-insert": "Insert Open Reminders", "export-pdf": "Export as PDF",
-        "print-file": "Print", "start-presentation": "Start Presentation",
+        "print-file": "Print", "save-images-to-photos": SaveNoteImagesCommand.title, "start-presentation": "Start Presentation",
     ]
 
     /// What the phone calls a command, or nil where its own name stands. `title` is the command's name as it is now, which

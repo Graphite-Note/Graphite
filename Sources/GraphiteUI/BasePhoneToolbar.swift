@@ -6,8 +6,8 @@
  *              beside it, the count, a labelled New and one menu; under them Filter, Sort, Group, Columns and Undo.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 04/12/2026
+ * Version: 0.4
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -35,7 +35,7 @@ struct BasePhoneToolbar: View {
                 viewTitle.layoutPriority(1)
                 if canEdit && !isEmbedded { newViewMenu }
                 countLabel.layoutPriority(-1)
-                if model.showsProgress { ProgressView().controlSize(.small) }
+                if model.showsProgress { ProgressView().controlSize(.small).appearsAfterDelay() }
                 Spacer(minLength: 4)
                 if let noteActions {
                     Button(action: noteActions.newItem) {
@@ -103,7 +103,9 @@ struct BasePhoneToolbar: View {
             Color.clear.frame(width: 0)
         }
         .font(.subheadline).foregroundStyle(GraphiteChrome.explanatoryText).monospacedDigit().lineLimit(1)
+        .contentTransition(.numericText(value: Double(count)))
         .opacity(model.result == nil ? 0 : 1)
+        .animation(GraphiteMotion.animation(for: .control), value: count)
         .accessibilityLabel(count == 1 ? "1 note" : "\(count.formatted()) notes")
     }
 

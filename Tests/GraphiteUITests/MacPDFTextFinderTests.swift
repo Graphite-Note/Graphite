@@ -3,13 +3,13 @@
  * ---------------------------------
  * Layer: Tests
  * Description: Finding text in a PDF on the Mac: every match found and highlighted, the first on or after the page in
- *              view shown selected, Next and Previous wrapping, a new text replacing the search, the toolbar field's
- *              keys, the toolbar item keeping its width with the count drawn inside the field, the search run
+ *              view shown selected, Next and Previous wrapping, a new text replacing the search, the find bar's
+ *              keys, how it opens and closes, and its width with the count drawn inside the field, the search run
  *              again after the pages change, and nothing written to the PDF.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 01/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 #if os(macOS)
@@ -211,14 +211,44 @@ final class MacPDFTextFinderTests: XCTestCase {
         XCTAssertEqual(field.stringValue, "")
         XCTAssertEqual(fixture.finder.progress, .idle)
         XCTAssertTrue(fixture.window.firstResponder === fixture.view, "Escape gives the keyboard back to the pages.")
+        XCTAssertFalse(fixture.finder.isBarShown, "Escape closes the find bar.")
         XCTAssertFalse(coordinator.perform(#selector(NSResponder.moveUp(_:)), in: field, isShiftHeld: false), "Other keys stay the field's.")
     }
 
-    /// Found in the Mac app on 2026-12-01: a count and buttons beside the field widened the toolbar
-    /// item as soon as a match was found, and AppKit moved it, field and keyboard, into the overflow menu.
-    func testTheToolbarItemKeepsItsWidthOnceMatchesAreFoundAndTheFieldShowsTheCount() async throws {
+    func testTheBarTakesTheKeyboardAsItShowsAndDoneGivesItBackWithTheSearchEnded() async throws {
         let fixture = try await makeFixture()
-        let controls = NSHostingView(rootView: PDFFindToolbarControls(finder: fixture.finder))
+        XCTAssertFalse(fixture.finder.isBarShown, "Nothing is over the pages until Find in PDF is asked for.")
+        fixture.finder.showBar()
+        XCTAssertTrue(fixture.finder.isBarShown)
+        let field = PDFFindSearchFieldView(frame: CGRect(x: 0, y: 0, width: 180, height: 22))
+        field.finder = fixture.finder
+        fixture.finder.attach(field)
+        fixture.view.addSubview(field)
+        XCTAssertNotNil(field.currentEditor(), "The field takes the keyboard once it is in the window.")
+
+        fixture.finder.search(for: "bandwidth")
+        waitForTheSearch(of: fixture.finder)
+        XCTAssertEqual(fixture.finder.matchCount, 4)
+        fixture.finder.closeBar()
+        XCTAssertFalse(fixture.finder.isBarShown)
+        XCTAssertEqual(fixture.finder.progress, .idle)
+        XCTAssertNil(fixture.view.highlightedSelections)
+        XCTAssertTrue(fixture.window.firstResponder === fixture.view)
+    }
+
+    func testAFieldThatArrivesWithoutTheBarBeingAskedForLeavesTheKeyboardWhereItIs() async throws {
+        let fixture = try await makeFixture()
+        let field = PDFFindSearchFieldView(frame: CGRect(x: 0, y: 0, width: 180, height: 22))
+        field.finder = fixture.finder
+        fixture.finder.attach(field)
+        fixture.view.addSubview(field)
+        XCTAssertNil(field.currentEditor())
+    }
+
+    /// The bar stands over the pages: a count or a button that came with the first match would move its controls.
+    func testTheBarKeepsItsWidthOnceMatchesAreFoundAndTheFieldShowsTheCount() async throws {
+        let fixture = try await makeFixture()
+        let controls = NSHostingView(rootView: PDFFindBar(finder: fixture.finder))
         controls.frame = CGRect(origin: .zero, size: controls.fittingSize)
         fixture.view.addSubview(controls)
         let widthBeforeSearching = controls.fittingSize.width
@@ -228,7 +258,7 @@ final class MacPDFTextFinderTests: XCTestCase {
         letSwiftUIUpdate()
         controls.layoutSubtreeIfNeeded()
 
-        XCTAssertEqual(controls.fittingSize.width, widthBeforeSearching, "The item stays the same width, so the toolbar keeps it.")
+        XCTAssertEqual(controls.fittingSize.width, widthBeforeSearching, "Previous, Next and Done stay where they are.")
         let field = try XCTUnwrap(Self.searchField(in: controls))
         XCTAssertEqual(field.statusText, "1 of 4", "The count is drawn inside the field.")
         let cell = try XCTUnwrap(field.cell as? PDFFindSearchFieldCell)

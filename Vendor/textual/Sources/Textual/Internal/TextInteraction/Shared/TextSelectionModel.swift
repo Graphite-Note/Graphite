@@ -65,6 +65,12 @@
       setCoordinator(coordinator)
     }
 
+    /// Graphite patch 43: whether the text is laid out differently in `layoutCollection`, not only
+    /// in another place.
+    func isLaidOutDifferently(in layoutCollection: any TextLayoutCollection) -> Bool {
+      layoutCollection.needsPositionReconciliation(with: self.layoutCollection)
+    }
+
     func setLayoutCollection(_ layoutCollection: any TextLayoutCollection) {
       guard !layoutCollection.isEqual(to: self.layoutCollection) else {
         return

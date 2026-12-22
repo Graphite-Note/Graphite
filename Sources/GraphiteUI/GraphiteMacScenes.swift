@@ -5,8 +5,8 @@
  * Description: The Mac's scenes, menus and the saving that quitting waits for.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.15
- * Date: 14/12/2026
+ * Version: 0.16
+ * Date: 21/12/2026
  */
 
 #if os(macOS)
@@ -48,7 +48,7 @@ public struct GraphiteMacScenes: Scene {
             // The scene makes a window for a link only when none is open.
             .handlesExternalEvents(matching: ["*"])
             .commands {
-                GraphiteCommands(keyboardShortcutsOutsideFocus: settingsWorkspace.keyboardShortcuts)
+                GraphiteCommands(keyboardShortcutsOutsideFocus: settingsWorkspace.keyboardShortcuts, preferencesOutsideFocus: processServices.preferences)
                 GuideCommands()
                 ResponsivenessCommands()
             }
@@ -131,14 +131,10 @@ public final class GraphiteApplicationDelegate: NSObject, NSApplicationDelegate 
         guard !windows.isEmpty else { return .terminateNow }
         let reply = TerminationReply(application: sender)
         Task { @MainActor in
-            // One window after another. A save that fails does not end the quitting: what it
-            // holds goes to a draft outside the vault, and only what not even that can keep
-            // holds Graphite open, with the window that has it saying why.
-            var firstFailure: (window: OpenWindow, error: any Error)?
-            for window in windows {
-                do { try await window.saveOpenDocuments() } catch { firstFailure = firstFailure ?? (window, error) }
-            }
-            guard let firstFailure else { return reply.finish(with: .succeeded) }
+            // A save that fails does not end the quitting: what it holds goes to a draft
+            // outside the vault, and only what not even that can keep holds Graphite open,
+            // with the window that has it saying why.
+            guard let firstFailure = await Self.saveTogether(windows) else { return reply.finish(with: .succeeded) }
             reply.windowSaving = firstFailure.window
             for window in windows {
                 guard await window.keepUnsavedDocuments(true) else {
@@ -161,6 +157,17 @@ public final class GraphiteApplicationDelegate: NSObject, NSApplicationDelegate 
             reply.finish(with: .keptInDrafts)
         }
         return .terminateLater
+    }
+
+    /// Saves every window's documents at the same time, so quitting takes as long as the slowest window and not as long as
+    /// all of them. Returns the first window, in their order, whose save failed.
+    @MainActor static func saveTogether(_ windows: [OpenWindow]) async -> (window: OpenWindow, error: any Error)? {
+        let saves = windows.map { window in (window: window, task: Task { @MainActor in try await window.saveOpenDocuments() }) }
+        var firstFailure: (window: OpenWindow, error: any Error)?
+        for save in saves {
+            do { try await save.task.value } catch { firstFailure = firstFailure ?? (save.window, error) }
+        }
+        return firstFailure
     }
 
     /// Answers the application once, whichever of the saves and the deadline ends first.

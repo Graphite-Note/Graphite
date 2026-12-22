@@ -6,8 +6,8 @@
  *              cells' outline, the "+" strips and the grips, from the table's cells as laid out (`TableCellGrid`).
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 19/12/2026
+ * Version: 0.11
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -61,31 +61,12 @@ struct LivePreviewTableEditingLayer: View {
             editor.tablePlacement = placement
         }
         .onChange(of: layout, initial: true) { _, newLayout in editor.layout = newLayout }
-        #if canImport(UIKit)
-        // The pointer, or an Apple Pencil held over the iPad's screen, shows the strips, and over a
-        // picture its buttons; on the whole layer, so moving onto the buttons stays over the table.
-        // On the Mac the text selection's AppKit view lies over the table and SwiftUI's hover never
-        // reaches this layer (HUNT-389): the block's hosting view follows the pointer instead
-        // (`RenderedBlockHostingView`, `LivePreviewTableEditor.pointerMoved(toPointInBlock:)`).
-        .onContinuousHover(coordinateSpace: .local) { phase in pointerMoved(phase) }
-        #endif
+        // No SwiftUI hover here: it takes the touches a finger's width covers from the players the tap target leaves holes for
+        // (HUNT-445), and on the Mac it never reaches this layer under the text selection's view (HUNT-389). The block's own
+        // view follows the pointer (`RenderedBlockPointerFollower`, `RenderedBlockHostingView`) and tells the editor
+        // (`LivePreviewTableEditor.pointerMoved(toPointInBlock:)`).
         // Text selection's overlay would otherwise take the taps.
         .modifier(TableControlOutsideTextSelection())
-    }
-
-    private func pointerMoved(_ phase: HoverPhase) {
-        switch phase {
-        case .active(let location):
-            if !editor.isPointerOverTable { editor.isPointerOverTable = true }
-            let cell = layout.bounds.contains(location) ? LivePreviewTableEditor.cell(at: location, in: layout) : editor.hoveredCell
-            if cell != editor.hoveredCell { editor.hoveredCell = cell }
-            let picture = imageActions == nil ? nil : editor.pictureFrames.last { picture in picture.frame.contains(pointInBlock(location)) }
-            if picture != editor.hoveredPicture { editor.hoveredPicture = picture }
-        case .ended:
-            editor.isPointerOverTable = false
-            editor.hoveredPicture = nil
-            // The cell stays: moving onto its grip, outside the table, keeps the grip shown.
-        }
     }
 
     private func pointInBlock(_ location: CGPoint) -> CGPoint {

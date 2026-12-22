@@ -5,8 +5,8 @@
  * Description: Bookmarks of the workspace: reading, changing and opening them.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 01/11/2026
+ * Version: 0.5
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -38,6 +38,8 @@ extension WorkspaceModel {
 
     /// Bookmarks a file or folder, or removes its bookmark, as Obsidian's "Bookmark" does.
     func toggleBookmark(_ path: VaultPath) async {
+        let wasBookmarked = isBookmarked(path)
+        defer { if isBookmarked(path) != wasBookmarked { commitFeedback.play() } }
         let isFolder = isDirectory(path)
         if let existing = isFolder ? bookmarks.folderBookmark(for: path) : bookmarks.fileBookmark(for: path) {
             let id = existing.id

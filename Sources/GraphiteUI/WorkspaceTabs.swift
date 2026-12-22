@@ -5,8 +5,8 @@
  * Description: Each tab's documents and opening a file in a tab.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.37
- * Date: 15/12/2026
+ * Version: 0.38
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -65,6 +65,8 @@ final class TabDocument {
     @ObservationIgnored var restorablePluginView: SavedTabLayout.PluginView?
     /// Why the tab's file could not be opened, shown in the tab until it is tried again.
     var loadFailure: LoadFailure?
+    /// Whether the tab was chosen before its note was loaded, which takes the Mac's keyboard then (`returnKeyboardToActiveNote`).
+    @ObservationIgnored var wantsKeyboardOnceLoaded = false
     /// Identifies the latest open request, so a slower earlier one cannot replace it.
     @ObservationIgnored var requestIdentifier = UUID()
     /// A PDF let go of while its tab was hidden, and the page it reopens at.
@@ -237,7 +239,10 @@ extension WorkspaceModel {
         layout.focus(tabID: tabID)
         // The kind of file only: names stay private, even in the developer's records.
         DiagnosticContext.note("Showed a tab of " + (layout.tab(withID: tabID)?.path.map { path in "a .\(path.fileExtension) file" } ?? "no file"))
-        if let previousTabID, previousTabID != tabID { saveInBackground(previousTabID) }
+        if let previousTabID, previousTabID != tabID {
+            forgetKeyboardRequest(ofTab: previousTabID)
+            saveInBackground(previousTabID)
+        }
     }
 
     /// Shows a tab in its group without moving focus, as when a link shows a file
@@ -251,18 +256,6 @@ extension WorkspaceModel {
     func focusGroup(_ groupID: UUID) {
         guard layout.focusedGroupID != groupID else { return }
         layout.focus(groupID: groupID)
-    }
-
-    func activateNeighborTab(forward: Bool) {
-        let previousTabID = layout.activeTab.id
-        layout.activateNeighborTab(forward: forward)
-        if layout.activeTab.id != previousTabID { saveInBackground(previousTabID) }
-    }
-
-    func activateTab(atPosition position: Int) {
-        let previousTabID = layout.activeTab.id
-        layout.activateTab(atPosition: position)
-        if layout.activeTab.id != previousTabID { saveInBackground(previousTabID) }
     }
 
     func openNewTab(inGroup groupID: UUID? = nil) {
@@ -312,8 +305,10 @@ extension WorkspaceModel {
     /// Closes a tab after saving its file. A tab whose file cannot be saved stays open.
     func closeTab(_ tabID: UUID) async {
         guard await saveBeforeClosing([tabID]) else { return }
+        let wasInFront = layout.activeTab.id == tabID
         layout.closeTab(tabID)
         removeTabDocuments([tabID])
+        if wasInFront { returnKeyboardToActiveNote() }
     }
 
     func closeOtherTabs(keeping tabID: UUID) async {
@@ -383,7 +378,7 @@ extension WorkspaceModel {
         return true
     }
 
-    private func saveInBackground(_ tabID: UUID) {
+    func saveInBackground(_ tabID: UUID) {
         guard let document = tabDocuments[tabID] else { return }
         Task {
             do {

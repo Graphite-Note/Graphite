@@ -7,8 +7,8 @@
  *              a strip for the session from a button on it.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 14/12/2026
+ * Version: 0.4
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -147,6 +147,11 @@ struct ReadingCoverView: View {
     static let smallestExpandedHeightPoints: CGFloat = 140
     static let largestExpandedHeightPoints: CGFloat = 280
     static let collapsedHeightPoints: CGFloat = 22
+    #if os(macOS)
+    private static let foldButtonTouchMargin: CGFloat = 0
+    #else
+    private static let foldButtonTouchMargin: CGFloat = 9
+    #endif
     /// The key the cover is folded under in the note's fold store, beside its callouts' keys.
     static let foldKey = "graphite-cover"
     /// The widest the picture is decoded: the readable column at the largest display scale, with room to spare.
@@ -164,7 +169,8 @@ struct ReadingCoverView: View {
 
     var body: some View {
         if !didFail {
-            picture
+            ZStack { picture }
+                .animation(GraphiteMotion.spring(for: .control), value: loadedImage != nil)
                 .frame(maxWidth: .infinity)
                 .containerRelativeFrame(.vertical) { viewHeight, _ in
                     isExpanded ? Self.expandedHeight(forViewHeight: viewHeight) : Self.collapsedHeightPoints
@@ -190,8 +196,9 @@ struct ReadingCoverView: View {
                     .frame(width: proxy.size.width, height: drawnHeight)
                     .offset(y: -hiddenHeight * cover.verticalFocus)
             }
+            .transition(.opacity)
         } else {
-            Rectangle().fill(.quaternary)
+            Rectangle().fill(.quaternary).transition(.opacity)
         }
     }
 
@@ -203,9 +210,10 @@ struct ReadingCoverView: View {
                 .font(.system(size: 11, weight: .semibold))
                 .frame(width: 26, height: isExpanded ? 26 : 18)
                 .background(.regularMaterial, in: Capsule())
-                .contentShape(Rectangle())
+                // A fingertip's room around the drawn capsule, which stays small on the picture.
+                .contentShape(Rectangle().inset(by: -Self.foldButtonTouchMargin))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressedFeedback)
         .padding(.vertical, isExpanded ? 8 : 2)
         .padding(.trailing, buttonTrailingInset)
         .accessibilityLabel(isExpanded ? "Hide Cover" : "Show Cover")

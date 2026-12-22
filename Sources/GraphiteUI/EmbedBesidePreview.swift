@@ -7,12 +7,13 @@
  *              pair, and an accent slot with a plus opens where the dragged picture will go.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 07/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 #if canImport(UIKit)
 import GraphiteCore
+import SwiftUI
 import UIKit
 
 /// Previews a picture joining another one alone on its line. The other picture's view is never moved or hidden: TextKit
@@ -110,13 +111,13 @@ final class EmbedBesidePreview {
             Self.remove(shown)
             self?.hiding.removeAll { earlier in earlier === shown }
         }
-        guard animated, !UIAccessibility.isReduceMotionEnabled else { return finish() }
+        guard animated, !GraphiteMotion.isReduced else { return finish() }
         hiding.append(shown)
-        UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+        UIView.animate(GraphiteMotion.spring(for: .control)) {
             shown.copy.frame = shown.picture
             shown.slot.alpha = 0
             shown.slot.transform = CGAffineTransform(scaleX: 0.6, y: 0.6)
-        } completion: { _ in finish() }
+        } completion: { finish() }
     }
 
     private static func remove(_ shown: Shown) {
@@ -181,9 +182,8 @@ final class EmbedBesidePreview {
     }
 
     private func animate(_ changes: @escaping () -> Void) {
-        guard !UIAccessibility.isReduceMotionEnabled else { return changes() }
-        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0,
-                       options: [.beginFromCurrentState, .allowUserInteraction], animations: changes)
+        guard !GraphiteMotion.isReduced else { return changes() }
+        UIView.animate(GraphiteMotion.spring(for: .control), changes: changes)
     }
 }
 #endif

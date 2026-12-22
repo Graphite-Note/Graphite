@@ -3,11 +3,12 @@
  * ---------------------------------
  * Layer: UI
  * Description: Showing a file or a folder in the sidebar's file tree, as Reveal current file, Reveal in Sidebar, a
- *              folder search result and the file tree's filter ask, and asking for the Files panel's filter field.
+ *              folder search result and the file tree's filter ask, and as a vault opens for the file in front, and asking
+ *              for the Files panel's filter field.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 09/12/2026
+ * Version: 0.4
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -43,12 +44,28 @@ extension WorkspaceModel {
         // The file shows in the tree as it is, not among a filter's matches.
         fileTreeContents.filter.clear()
         fileTreeContents.revealedFolder = nil
+        openFolders(above: path)
+        fileRevealRequest = FileRevealRequest(path: path)
+    }
+
+    /// Opens the folders above the file in front as its vault opens, so the sidebar shows which file is open. The panel
+    /// shown and a hidden sidebar stay as they were left. A phone shows the file or the list, never one beside the other,
+    /// and keeps its folders as they were.
+    func showFrontFilePlaceInFileTree() {
+        guard SettingsDevice.current != .phone, let path = selection else { return }
+        openFolders(above: path)
+        fileRevealRequest = FileRevealRequest(path: path, showsHiddenSidebar: false)
+    }
+
+    private func openFolders(above path: VaultPath) {
+        var foldersAbove: Set<VaultPath> = []
         var folder = path.parent
         while !folder.rawValue.isEmpty {
-            expandedFolders.insert(folder)
+            foldersAbove.insert(folder)
             folder = folder.parent
         }
-        fileRevealRequest = FileRevealRequest(path: path)
+        // Written once: each change of the set is stored.
+        if !foldersAbove.isSubset(of: expandedFolders) { expandedFolders.formUnion(foldersAbove) }
     }
 
     /// Puts the cursor in the Files panel's filter field: the panel shows in place of a search or a plugin's view, and

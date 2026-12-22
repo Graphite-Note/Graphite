@@ -6,8 +6,8 @@
  *              test asks for access to the real library or adds to it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 18/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -36,15 +36,19 @@ public actor FakePhotoLibrary: PhotoLibrary {
     private var currentAccess: PhotoLibraryAddAccess
     private let answer: PhotoLibraryAddAccess
     private let refusedFileNames: Set<String>
+    private let waitBeforeTaking: (@Sendable () async -> Void)?
     public private(set) var questionCount = 0
     public private(set) var addedPictures: [AddedPicture] = []
 
     /// - Parameter answer: What the person answers when asked.
     /// - Parameter refusedFileNames: Files whose pictures the library refuses, as it refuses bytes it cannot read.
-    public init(access: PhotoLibraryAddAccess, answer: PhotoLibraryAddAccess = .granted, refusedFileNames: Set<String> = []) {
+    /// - Parameter waitBeforeTaking: Awaited before each picture is taken, for a test of what happens while a save runs.
+    public init(access: PhotoLibraryAddAccess, answer: PhotoLibraryAddAccess = .granted, refusedFileNames: Set<String> = [],
+                waitBeforeTaking: (@Sendable () async -> Void)? = nil) {
         currentAccess = access
         self.answer = answer
         self.refusedFileNames = refusedFileNames
+        self.waitBeforeTaking = waitBeforeTaking
     }
 
     public func requestAddAccess() -> PhotoLibraryAddAccess {
@@ -54,7 +58,8 @@ public actor FakePhotoLibrary: PhotoLibrary {
         return currentAccess
     }
 
-    public func addPicture(_ pictureData: Data, fileName: String, creationDate: Date?) throws {
+    public func addPicture(_ pictureData: Data, fileName: String, creationDate: Date?) async throws {
+        await waitBeforeTaking?()
         guard currentAccess == .granted else { throw PhotoLibraryFailure.accessRefused }
         guard !refusedFileNames.contains(fileName) else { throw PhotoLibraryFailure.notAdded(photosErrorCode: Self.refusalErrorCode) }
         addedPictures.append(AddedPicture(fileName: fileName, pictureData: pictureData, creationDate: creationDate))

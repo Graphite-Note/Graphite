@@ -6,8 +6,8 @@
  *              zooms into it or edits the drawing, and its menu and hover buttons open it in a tab.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 19/12/2026
+ * Version: 0.5
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -49,6 +49,8 @@ struct EmbeddedImageView: View {
     @State private var draggedWidth: CGFloat?
     /// Set in a Live Preview block, whose own menu takes the long press and the secondary click.
     @Environment(\.renderedBlockMenuContext) private var blockMenuContext
+    /// What the note's pictures can do, read for saving this one to Photos.
+    @Environment(\.readingImageActions) private var imageActions
     @State private var decodedImages = DecodedImageCache()
     /// Whether the pointer or Apple Pencil rests over the image, which shows its buttons.
     @State private var isHovered = false
@@ -106,7 +108,7 @@ struct EmbeddedImageView: View {
                             .padding(.horizontal, 12).padding(.vertical, 7)
                             .background(.regularMaterial, in: Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressedFeedback)
                     .padding(10)
                     .accessibilityLabel("Edit Drawing")
                 } else if let view, isHovered {
@@ -159,13 +161,14 @@ struct EmbeddedImageView: View {
         Button("Copy Image", systemImage: "doc.on.doc") { copyImage() }
     }
 
-    /// The picture's commands for its menu: zooming where it zooms, tabs where it has them.
+    /// The picture's commands for its menu: zooming where it zooms, tabs where it has them, saving to Photos where the device does.
     private var offeredCommands: [PictureCommand] {
         PictureCommand.allCases.filter { command in
             switch command {
             case .zoomIn: view != nil
             case .openInNewTab: tabbedPicture != nil
             case .openOnOtherSide: tabbedPicture?.opening.otherSideTitle != nil
+            case .saveToPhotos: picturePath.map { path in imageActions?.offeredCommands(for: path).contains(command) ?? false } ?? false
             }
         }
     }
@@ -177,6 +180,7 @@ struct EmbeddedImageView: View {
         case .zoomIn: view?()
         case .openInNewTab: open(at: .newTab)
         case .openOnOtherSide: open(at: .otherGroup)
+        case .saveToPhotos: if let picturePath { imageActions?.perform(command, on: picturePath) }
         }
     }
 
@@ -282,7 +286,7 @@ struct PictureHoverButtons: View {
                 .frame(width: 32, height: 32)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressedFeedback)
         .help(help)
         .accessibilityLabel(command.title(otherSideTitle: ""))
     }

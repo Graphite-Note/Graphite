@@ -7,11 +7,12 @@
  *              dragged row, so the place reads at a glance; the lifted embed fades where it was.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 07/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 #if canImport(UIKit)
+import SwiftUI
 import UIKit
 
 /// Opens a gap at a drop line or bar by sliding apart the rendered blocks' views on each side of it. A view is never
@@ -243,16 +244,15 @@ final class EmbedDropGap {
             if let self, let fade = self.fade, fade.view === split.view { fade.cover.isHidden = false }
             if let self, let identifier = self.splits.first(where: { $0.value === split })?.key { self.splits[identifier] = nil }
         }
-        guard animated, let view = split.view, !UIAccessibility.isReduceMotionEnabled else { return finish() }
-        UIView.animate(withDuration: 0.22, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+        guard animated, let view = split.view, !GraphiteMotion.isReduced else { return finish() }
+        UIView.animate(GraphiteMotion.spring(for: .control)) {
             self.place(split, of: view, cutAt: split.cut, isLine: split.isLine, apart: 0)
-        } completion: { _ in finish() }
+        } completion: { finish() }
     }
 
     private func animate(_ changes: @escaping () -> Void) {
-        guard !UIAccessibility.isReduceMotionEnabled else { return changes() }
-        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0,
-                       options: [.beginFromCurrentState, .allowUserInteraction], animations: changes)
+        guard !GraphiteMotion.isReduced else { return changes() }
+        UIView.animate(GraphiteMotion.spring(for: .control), changes: changes)
     }
 }
 #endif

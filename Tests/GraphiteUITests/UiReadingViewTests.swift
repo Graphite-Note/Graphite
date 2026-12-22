@@ -5,8 +5,8 @@
  * Description: The reading view's build and drawing of a note: properties, links, embeds, tasks, math and the rest.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 18/12/2026
+ * Version: 0.7
+ * Date: 21/12/2026
  */
 
 import XCTest
@@ -590,6 +590,44 @@ final class UiReadingViewTests: XCTestCase {
         }
     }
 
+    /// HUNT-446: a note's embeds of one recording share its player, so the button of each says what that player does,
+    /// whichever embed started it. Both are open before either is played, each with a player of its own until then. One
+    /// click on the other embed's button tells what it showed: Pause stops the recording, Play would start it.
+    func testTwoEmbedsOfOneRecordingShowThatItPlaysWhicheverStartedIt() async throws {
+        try await Self.writeOneSecondClipWithoutSound(to: vault.appendingPathComponent("du.m4a"))
+        let table = try hostedAudioTable(tableEditor: nil, recordingName: "du.m4a", rowCount: 2)
+        defer { table.close() }
+        try await waitUntil("both players are laid out", timeoutSeconds: 5, pollingIntervalSeconds: 0.05) {
+            table.hostingView.layoutSubtreeIfNeeded()
+            return table.recorder.frames.count == 2
+        }
+        let firstButton = table.playButtonPoint(ofPlayer: 0), secondButton = table.playButtonPoint(ofPlayer: 1)
+        try await table.click(at: firstButton, until: { (table.players.existingPlayback(for: table.recording)?.player.rate ?? 0) != 0 })
+        let player = try XCTUnwrap(table.players.existingPlayback(for: table.recording)?.player, "Play started the recording")
+        player.actionAtItemEnd = .none // The one-second clip goes on at its last frame, so only a click stops it.
+
+        try await letButtonsHearThePlayer()
+        try table.clickOnce(at: secondButton)
+        try await waitUntil("the second embed pauses the recording the first one started", timeoutSeconds: 3) { player.rate == 0 }
+        try await letButtonsHearThePlayer()
+        try table.clickOnce(at: secondButton)
+        try await waitUntil("the second embed plays the note's player again", timeoutSeconds: 3) { player.rate != 0 }
+        // The first embed was told of this start by the player alone.
+        try await letButtonsHearThePlayer()
+        try table.clickOnce(at: firstButton)
+        try await waitUntil("the first embed pauses what the second one started", timeoutSeconds: 3) { player.rate == 0 }
+    }
+
+    /// A few turns of the main queue, in which every embed's button follows its player: what a button shows is told here
+    /// by what one click on it does, which must not be sent too early or twice.
+    private func letButtonsHearThePlayer() async throws {
+        var turnCount = 0
+        try await waitUntil("the buttons follow the player") {
+            turnCount += 1
+            return turnCount > 10
+        }
+    }
+
     /// A clip of one second with a picture track and no sound track, in an MPEG-4 file AVFoundation plays as it plays
     /// a recording, whatever the file's name.
     private static func writeOneSecondClipWithoutSound(to location: URL) async throws {
@@ -611,13 +649,14 @@ final class UiReadingViewTests: XCTestCase {
         XCTAssertEqual(writer.status, .completed, String(describing: writer.error))
     }
 
-    /// A table whose cell holds the player of `recordingName` (an empty file unless the test wrote one), hosted in a
-    /// window that takes clicks.
+    /// A table whose cell holds the player of `recordingName` (an empty file unless the test wrote one), in each of
+    /// `rowCount` rows, hosted in a window that takes clicks.
     private func hostedAudioTable(tableEditor: LivePreviewTableEditor?, besideTheRecording text: String = "",
-                                  recordingName: String = "du.mp3") throws -> HostedAudioTable {
+                                  recordingName: String = "du.mp3", rowCount: Int = 1) throws -> HostedAudioTable {
         let recording = vault.appendingPathComponent(recordingName)
         if !FileManager.default.fileExists(atPath: recording.path) { try write("", to: recordingName) }
-        let markdown = "| Word | Swiss |\n| --- | --- |\n| du | ![\(recordingName)](\(GraphiteOpenLink.markdownDestination(recording))) \(text) |\n"
+        let row = "| du | ![\(recordingName)](\(GraphiteOpenLink.markdownDestination(recording))) \(text) |\n"
+        let markdown = "| Word | Swiss |\n| --- | --- |\n" + String(repeating: row, count: rowCount)
         tableEditor?.update(source: markdown, textSize: 17,
                             sourceEditing: RenderedBlockSourceEditing(replaceSource: { _, _ in }, setIsEditingInView: { _, _ in }))
         let note = ObsidianMarkdownText(markdown: markdown, root: vault, textSize: 17, navigate: { _, _ in }, scrollToHeading: { _ in })
@@ -838,6 +877,12 @@ private struct HostedAudioTable {
     var playerFrame: CGRect { recorder.frames.first ?? .null }
     /// The middle of the play button: the row's first control, 22 points wide after 10 of padding.
     var playButtonPoint: CGPoint { CGPoint(x: playerFrame.minX + 21, y: playerFrame.midY) }
+
+    /// The same for the player at `index`, from the first row down.
+    func playButtonPoint(ofPlayer index: Int) -> CGPoint {
+        let frame = recorder.frames.sorted { upper, lower in upper.minY < lower.minY }[index]
+        return CGPoint(x: frame.minX + 21, y: frame.midY)
+    }
 
     /// Clicks at `point` until `isDone`, waiting first for the player to be laid out: the
     /// text loads its attachments, and the player its file, after the first layout.

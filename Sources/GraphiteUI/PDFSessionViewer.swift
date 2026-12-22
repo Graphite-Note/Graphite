@@ -6,8 +6,8 @@
  *              show on both sides of a split, each side on a page of its own.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 16/12/2026
+ * Version: 0.5
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -32,7 +32,11 @@ final class PDFSessionViewer {
     /// The page PDFKit counts as current in this view.
     var pageIndex = 0
     /// The view showing the PDF here, while there is one.
-    weak var view: PDFView?
+    weak var view: PDFView? {
+        didSet { handLinkedPlaceToView() }
+    }
+    /// A place a link asked for, shown by the view of its PDF once there is one (`PDFLinkedPlacePresenter`).
+    @ObservationIgnored var linkedPlaceRequest: LinkedPlaceRequest?
     /// Where the PDF was shown when this view last went away, so the next view here comes back to the same place.
     @ObservationIgnored var keptPlace: PDFPagePlace?
     /// How far the view was zoomed when the PDF, read again, took its place (`WorkspaceModel.replace(_:with:)`): the next

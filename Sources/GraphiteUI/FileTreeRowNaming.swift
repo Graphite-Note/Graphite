@@ -6,8 +6,8 @@
  *              rename in the item's row, as the Files app renames in place and as the Mac's file tree does.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -199,7 +199,8 @@ struct FileTreeRowNamingList: ViewModifier {
     let showsTree: Bool
 
     /// Where in the visible part of the list the name field is put: in its upper half, clear of the keyboard.
-    private static let fieldAnchor = UnitPoint(x: 0.5, y: 0.25)
+    private static let fieldAnchor = UnitPoint(x: 0.5, y: fieldPlace)
+    private static let fieldPlace: CGFloat = 0.25
     private static let roomBelowTheLastRow: CGFloat = 120
 
     func body(content: Content) -> some View {
@@ -226,9 +227,16 @@ struct FileTreeRowNamingList: ViewModifier {
                     guard let target = naming.scrollTarget else { return }
                     scrollProxy.scrollTo(target, anchor: Self.fieldAnchor)
                 }
-                // The keyboard rises after the field was scrolled to, and covers the lower part of the list: the field is
-                // put above it again, so it stays in sight whatever row it is in.
+                // The keyboard rises after the field was scrolled to, and covers the lower part of the list: the field moves
+                // up with it, to where it stays once the list ends above the keyboard. A field in the last rows gets there
+                // only when the list has made that room, which it has once the keyboard is up.
                 #if canImport(UIKit)
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { notification in
+                    guard let target = naming.scrollTarget,
+                          let keyboardFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+                    let place = Self.fieldPlaceBeforeTheListShrinks(listFrame: naming.listFrame, keyboardTop: keyboardFrame.minY)
+                    withAnimation(GraphiteMotion.animation(for: .control)) { scrollProxy.scrollTo(target, anchor: UnitPoint(x: 0.5, y: place)) }
+                }
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
                     guard let target = naming.scrollTarget else { return }
                     withAnimation(GraphiteMotion.animation(for: .control)) { scrollProxy.scrollTo(target, anchor: Self.fieldAnchor) }
@@ -236,6 +244,14 @@ struct FileTreeRowNamingList: ViewModifier {
                 #endif
         }
         #endif
+    }
+
+    /// Where in the whole list the field is put as the keyboard comes, so that it stands at `fieldPlace` of the part above
+    /// the keyboard. Both edges are read in the window's coordinates, which are the screen's unless the window floats.
+    static func fieldPlaceBeforeTheListShrinks(listFrame: CGRect, keyboardTop: CGFloat) -> CGFloat {
+        guard listFrame.height > 0 else { return fieldPlace }
+        let visibleHeight = min(max(keyboardTop - listFrame.minY, 0), listFrame.height)
+        return fieldPlace * visibleHeight / listFrame.height
     }
 
     /// A window can draw more than one sidebar, and a list can stay in the window while hidden (a context menu's

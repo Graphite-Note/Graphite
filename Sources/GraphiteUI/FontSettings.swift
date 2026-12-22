@@ -5,8 +5,8 @@
  * Description: Settings > Appearance > Font: Obsidian's font settings, stored in the vault's appearance.json, and the pages that choose a font family.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.7
- * Date: 12/12/2026
+ * Version: 0.8
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -102,12 +102,12 @@ struct FontSettingsSection: View {
         } header: {
             Text("Font")
         } footer: {
-            Text((SettingsDevice.current == .mac ? SettingsDevice.mac.quickFontSizeAdjustmentSummary + " " : "")
-                 + SettingsDevice.current.text(onPhone: SettingsDevice.sharedWithObsidian,
-                                               elsewhere: "Shared with Obsidian through this vault's .obsidian/appearance.json.")
-                 + " Notes also grow and shrink with the system text size. Buttons, menus, alerts and Settings keep the system font, so controls stay "
-                 + "familiar and legible.")
-                .formFooterAlignment()
+            SettingsExplanation(SettingsDevice.current == .mac ? SettingsDevice.mac.quickFontSizeAdjustmentSummary
+                                    : "Notes also grow and shrink with the system text size.",
+                                detail: (SettingsDevice.current == .mac ? "Notes also grow and shrink with the system text size. " : "")
+                                    + "Buttons, menus, alerts and Settings keep the system font, so controls stay familiar and legible. "
+                                    + SettingsDevice.current.text(onPhone: SettingsDevice.sharedWithObsidian,
+                                                                  elsewhere: "Shared with Obsidian through this vault's .obsidian/appearance.json."))
         }
     }
 

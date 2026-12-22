@@ -6,11 +6,12 @@
  *              names what letting go does, and the pull has to begin at the top and still be there at release.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 import SwiftUI
+import GraphiteCore
 
 /// Reads a pull on a scroll view from plain numbers: how far the content is pulled below its top and whether a finger
 /// is down. Nothing fires by accident: the finger must be down while the list is at its top, the stage is the one the
@@ -28,13 +29,18 @@ struct PullDownGesture: Equatable {
     static let hysteresis: CGFloat = 14
     /// Resting at the top is a pull of at most this much; a finger that lands while the list still bounces is not a pull.
     static let topTolerance: CGFloat = 2
+    /// How long New Note has to be the choice before letting go makes one. A quick pull for Search runs past its distance,
+    /// and the finger lifts before the changed words are read: that is still a search, and no note is made.
+    static let newNoteHold = Duration.milliseconds(250)
 
     private(set) var stage = Stage.resting
+    /// When the pull reached New Note, on the clock the readings carry; nil in any other stage.
+    private var newNoteReachedAt: Duration?
     private var beganAtTop = false
     private var isFingerDown = false
 
-    /// Feeds one reading. Returns the stage to act on when the finger has just let go, nil otherwise.
-    mutating func update(pull: CGFloat, isFingerDown fingerIsDown: Bool) -> Stage? {
+    /// Feeds one reading, made at `time`. Returns the stage to act on when the finger has just let go, nil otherwise.
+    mutating func update(pull: CGFloat, isFingerDown fingerIsDown: Bool, at time: Duration) -> Stage? {
         if fingerIsDown && !isFingerDown {
             beganAtTop = pull <= Self.topTolerance
             stage = .resting
@@ -42,13 +48,21 @@ struct PullDownGesture: Equatable {
         var released: Stage?
         if fingerIsDown {
             if beganAtTop { stage = Self.stage(forPull: pull, keeping: stage) }
+            if stage != .newNote { newNoteReachedAt = nil } else if newNoteReachedAt == nil { newNoteReachedAt = time }
         } else if isFingerDown {
-            if beganAtTop, stage != .resting { released = stage }
+            if beganAtTop, stage != .resting { released = releasedStage(at: time) }
             stage = .resting
+            newNoteReachedAt = nil
             beganAtTop = false
         }
         isFingerDown = fingerIsDown
         return released
+    }
+
+    /// The stage the finger let go of: New Note only when it had been the choice for a moment, else Search.
+    private func releasedStage(at time: Duration) -> Stage {
+        guard stage == .newNote, let newNoteReachedAt else { return stage }
+        return time - newNoteReachedAt >= Self.newNoteHold ? .newNote : .search
     }
 
     static func stage(forPull pull: CGFloat, keeping current: Stage) -> Stage {
@@ -73,6 +87,7 @@ struct FileListPullDown: ViewModifier {
     @State private var gesture = PullDownGesture()
     @State private var pull: CGFloat = 0
     @State private var isFingerDown = false
+    private let clock: any ApplicationClock = LiveApplicationClock()
 
     func body(content: Content) -> some View {
         content
@@ -92,7 +107,7 @@ struct FileListPullDown: ViewModifier {
 
     private func feed() {
         var updatedGesture = gesture
-        let released = updatedGesture.update(pull: pull, isFingerDown: isFingerDown && isEnabled)
+        let released = updatedGesture.update(pull: pull, isFingerDown: isFingerDown && isEnabled, at: clock.now)
         if updatedGesture != gesture { gesture = updatedGesture }
         switch released {
         case .search: actions.search()
@@ -109,11 +124,13 @@ private struct FileListPullDownHint: View {
 
     var body: some View {
         if pull > 12 {
-            Label(title, systemImage: symbol)
+            // The words and the symbol change in place, and the capsule grows to them, as the pull passes a stage.
+            Label { Text(title).contentTransition(.opacity) } icon: { Image(systemName: symbol).contentTransition(.symbolEffect(.replace)) }
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(stage == .resting ? .secondary : .primary)
                 .padding(.horizontal, 14).padding(.vertical, 8)
                 .background(.thinMaterial, in: Capsule())
+                .animation(GraphiteMotion.animation(for: .control), value: stage)
                 .padding(.top, 8)
                 .opacity(min(1, Double(pull - 12) / 40))
                 .allowsHitTesting(false)

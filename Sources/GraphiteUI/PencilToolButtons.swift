@@ -6,8 +6,8 @@
  *              palette.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 17/11/2026
+ * Version: 0.12
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -38,6 +38,7 @@ struct PencilToolButtons {
                                        side: density.toolSide))
         }
         .buttonStyle(.plain)
+        .pointerHoverHighlight(in: toolHoverShape)
         .accessibilityLabel(preset.ink.title)
         .accessibilityHint(isInUse ? "Opens the ink's options" : "")
         .accessibilityAddTraits(isInUse ? .isSelected : [])
@@ -52,10 +53,13 @@ struct PencilToolButtons {
             glyphLabel(PencilToolGlyph(tool: PencilToolGlyph.Tool(kind: kind), isInUse: isInUse, side: density.toolSide))
         }
         .buttonStyle(.plain)
+        .pointerHoverHighlight(in: toolHoverShape)
         .accessibilityLabel(kind.title)
         .accessibilityHint(isInUse && tapOnToolInUse != nil ? "Opens the tool's options" : "")
         .accessibilityAddTraits(isInUse ? .isSelected : [])
     }
+
+    private var toolHoverShape: PencilBarHoverShape { PencilBarHoverShape(side: density.toolSide) }
 
     /// A tool centered in its width, taking touches over the row's whole height.
     private func glyphLabel(_ glyph: PencilToolGlyph) -> some View {
@@ -80,6 +84,7 @@ struct PencilToolButtons {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .pointerHoverHighlight(in: PencilBarHoverShape(side: side))
         .accessibilityLabel(["Fine", "Medium", "Broad"][min(choiceIndex, 2)])
         .accessibilityValue(PencilWidthText.millimeters(width))
         .accessibilityHint(isChosen && opensWidthWhenChosen ? "Opens its width" : "")
@@ -94,6 +99,7 @@ struct PencilToolButtons {
             colorSwatch(hex: hex, isInUse: isInUse)
         }
         .buttonStyle(.plain)
+        .pointerHoverHighlight(in: PencilBarHoverShape(side: density.swatchRingDiameter, cornerRadius: density.swatchRingDiameter / 2))
         .accessibilityLabel(name)
         .accessibilityAddTraits(isInUse ? .isSelected : [])
     }
@@ -119,6 +125,17 @@ struct PencilToolButtons {
             }
             .frame(width: density.swatchPitch, height: rowHeight)
             .contentShape(Rectangle())
+    }
+}
+
+/// What a pointer over a control of the bar lights: the square the control is drawn in, not its taller touch area.
+struct PencilBarHoverShape: Shape {
+    let side: CGFloat
+    var cornerRadius: CGFloat = GraphiteChrome.cornerRadius
+
+    func path(in rect: CGRect) -> Path {
+        let square = CGRect(x: rect.midX - side / 2, y: rect.midY - side / 2, width: side, height: side)
+        return Path(roundedRect: square, cornerRadius: cornerRadius, style: .continuous)
     }
 }
 

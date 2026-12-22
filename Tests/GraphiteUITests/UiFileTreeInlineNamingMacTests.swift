@@ -6,8 +6,8 @@
  *              sheets stand in when no tree is on screen.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 #if os(macOS)
@@ -261,13 +261,14 @@ final class UiFileTreeInlineNamingMacTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Untitled.md").path))
     }
 
-    /// Without a tree on screen, New Note still makes and opens "Untitled", and the Rename sheet asks for its name.
-    func testNewNoteWithoutATreeOpensUntitledAndAsksForItsNameInTheRenameSheet() async throws {
+    /// Without a tree on screen, New Note makes and opens "Untitled" and puts the cursor in its text; no sheet asks for a name.
+    func testNewNoteWithoutATreeOpensUntitledWithTheCursorInItsText() async throws {
         let (workspace, _) = try makeWorkspace(files: ["Lecture.md"])
         await workspace.refreshDirectory()
         XCTAssertNil(workspace.creationSheet(.note))
-        try await waitUntil { workspace.fileSheet?.id == "rename|Untitled.md" }
+        try await waitUntil { workspace.markdownSession?.startsEditingWhenShown == true }
         XCTAssertEqual(workspace.selection, try VaultPath("Untitled.md"))
+        XCTAssertNil(workspace.fileSheet)
     }
 
     /// With no tree on screen, Rename and New Folder ask in their sheets, and a notebook always does.

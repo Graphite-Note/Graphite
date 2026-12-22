@@ -6,8 +6,8 @@
  *              lines of images.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.63
- * Date: 15/12/2026
+ * Version: 0.64
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -95,6 +95,8 @@ struct LivePreviewEnvironment {
     var viewImage: ((VaultPath) -> Void)? = nil
     /// Shows an embedded video full screen among the note's pictures and videos (`ReadingImageActions.viewVideo`).
     var viewVideo: ((VaultPath, EmbeddedMediaPlayback) -> Void)? = nil
+    /// Adds an embedded image to the photo library; nil where Graphite does not save to it (`ReadingImageActions.saveToPhotos`).
+    var saveImageToPhotos: ((VaultPath) -> Void)? = nil
     /// Opens a Graphite drawing in the drawing editor; nil when drawings are turned off.
     var editDrawing: ((VaultPath) -> Void)? = nil
     /// Opens the drawing editor over an image; nil when drawings are turned off.
@@ -721,14 +723,14 @@ struct LivePreviewEmbedView: View {
             case .audio(let location, let name):
                 EmbeddedAudioPlayer(location: location, name: name)
             case .pdf(let path, let location, let options):
-                EmbeddedPDFViewer(location: location, startPageNumber: options.startPageNumber, height: options.height.map { height in CGFloat(height) },
-                                  drawingVersion: environment.fileVersion(of: path)) { pageIndex in
+                PDFEmbed(path: path, location: location, options: options, fileVersion: environment.fileVersion(of: path), openInPane: { pageIndex in
                     if let openPDF = environment.openPDF {
                         openPDF(path, pageIndex)
                     } else {
                         environment.follow(path.rawValue + "#page=\(pageIndex + 1)", true)
                     }
-                }
+                }, follow: { target in environment.follow(target, true) })
+                    .environment(\.embeddedFileChanges, environment.embeddedFileChanges)
             case .note(let path, let heading, let blocks):
                 // Drawn like reading view's embedded notes: a link to the note, then its content.
                 VStack(alignment: .leading, spacing: 10) {
@@ -755,7 +757,7 @@ struct LivePreviewEmbedView: View {
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressedFeedback)
             }
         }
         // Combined with what the embed inside says, so a base still loading counts too.

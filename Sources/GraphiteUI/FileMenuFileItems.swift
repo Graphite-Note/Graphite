@@ -7,8 +7,8 @@
  *              keyboard, as in Finder, or else on the file in front.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 07/12/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -119,6 +119,8 @@ struct FileMenuNewFolderButton: View {
 /// The File menu's commands on the target (`FileMenuTarget`), as the tree's right-click menu words them on the Mac.
 struct FileMenuFileItems: View {
     let actions: FileMenuFileActions?
+    /// False while the Bookmarks core plugin is off, which leaves Bookmark out.
+    let offersBookmarks: Bool
     let shortcut: (GraphiteCommand) -> KeyboardShortcut?
 
     var body: some View {
@@ -144,8 +146,8 @@ struct FileMenuFileItems: View {
         Button("Copy Graphite URL") { actions?.copyURL() }
             .keyboardShortcut(shortcut(.copyURL))
             .disabled(target?.path == nil || target?.isDirectory == true)
-        if let isBookmarked = actions?.isBookmarked {
-            Button(VaultEntryAction.bookmarkTitle(isBookmarked: isBookmarked)) { actions?.toggleBookmark() }
+        if offersBookmarks {
+            Button(VaultEntryAction.bookmarkTitle(isBookmarked: actions?.isBookmarked == true)) { actions?.toggleBookmark() }
                 .keyboardShortcut(shortcut(.bookmarkCurrentFile))
                 .disabled(target?.path == nil)
         }

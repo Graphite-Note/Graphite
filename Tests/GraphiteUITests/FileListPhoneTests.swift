@@ -5,8 +5,8 @@
  * Description: The iPhone's file list: names without .md, the delete policy and Undo bar, the pull-down's stages and the shared New flow.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 07/12/2026
+ * Version: 0.5
+ * Date: 21/12/2026
  */
 
 import XCTest
@@ -20,52 +20,71 @@ final class FileListPhoneTests: XCTestCase {
 
     func testPullingFarEnoughFromTheTopAndLettingGoSearches() {
         var gesture = PullDownGesture()
-        XCTAssertNil(gesture.update(pull: 0, isFingerDown: true))
-        XCTAssertNil(gesture.update(pull: 40, isFingerDown: true))
+        XCTAssertNil(gesture.update(pull: 0, isFingerDown: true, at: .seconds(0)))
+        XCTAssertNil(gesture.update(pull: 40, isFingerDown: true, at: .seconds(1)))
         XCTAssertEqual(gesture.stage, .resting)
-        XCTAssertNil(gesture.update(pull: 100, isFingerDown: true))
+        XCTAssertNil(gesture.update(pull: 100, isFingerDown: true, at: .seconds(2)))
         XCTAssertEqual(gesture.stage, .search)
-        XCTAssertEqual(gesture.update(pull: 100, isFingerDown: false), .search)
+        XCTAssertEqual(gesture.update(pull: 100, isFingerDown: false, at: .seconds(3)), .search)
     }
 
     func testPullingMuchFurtherMakesANewNote() {
         var gesture = PullDownGesture()
-        _ = gesture.update(pull: 0, isFingerDown: true)
-        _ = gesture.update(pull: 120, isFingerDown: true)
-        _ = gesture.update(pull: 210, isFingerDown: true)
+        _ = gesture.update(pull: 0, isFingerDown: true, at: .seconds(0))
+        _ = gesture.update(pull: 120, isFingerDown: true, at: .seconds(1))
+        _ = gesture.update(pull: 210, isFingerDown: true, at: .seconds(2))
         XCTAssertEqual(gesture.stage, .newNote)
-        XCTAssertEqual(gesture.update(pull: 210, isFingerDown: false), .newNote)
+        XCTAssertEqual(gesture.update(pull: 210, isFingerDown: false, at: .seconds(3)), .newNote)
+    }
+
+    func testAQuickPullPastSearchStillSearches() {
+        var gesture = PullDownGesture()
+        _ = gesture.update(pull: 0, isFingerDown: true, at: .zero)
+        _ = gesture.update(pull: 100, isFingerDown: true, at: .milliseconds(100))
+        _ = gesture.update(pull: 160, isFingerDown: true, at: .milliseconds(200))
+        XCTAssertEqual(gesture.stage, .newNote, "The hint already offers a new note.")
+        XCTAssertEqual(gesture.update(pull: 170, isFingerDown: false, at: .milliseconds(300)), .search,
+                       "The finger lifted before those words could be read, so no note is made.")
+    }
+
+    func testANewNoteGivenUpAndReachedAgainIsHeldFromTheSecondTime() {
+        var gesture = PullDownGesture()
+        _ = gesture.update(pull: 0, isFingerDown: true, at: .zero)
+        _ = gesture.update(pull: 160, isFingerDown: true, at: .milliseconds(100))
+        _ = gesture.update(pull: 90, isFingerDown: true, at: .milliseconds(500))
+        _ = gesture.update(pull: 160, isFingerDown: true, at: .milliseconds(900))
+        XCTAssertEqual(gesture.update(pull: 160, isFingerDown: false, at: .milliseconds(1000)), .search)
     }
 
     func testAShortPullDoesNothing() {
         var gesture = PullDownGesture()
-        _ = gesture.update(pull: 0, isFingerDown: true)
-        _ = gesture.update(pull: 60, isFingerDown: true)
-        XCTAssertNil(gesture.update(pull: 60, isFingerDown: false))
+        _ = gesture.update(pull: 0, isFingerDown: true, at: .seconds(0))
+        _ = gesture.update(pull: 60, isFingerDown: true, at: .seconds(1))
+        XCTAssertNil(gesture.update(pull: 60, isFingerDown: false, at: .seconds(2)))
     }
 
     func testAPullGivenUpBeforeLettingGoDoesNothing() {
         var gesture = PullDownGesture()
-        _ = gesture.update(pull: 0, isFingerDown: true)
-        _ = gesture.update(pull: 130, isFingerDown: true)
-        _ = gesture.update(pull: 20, isFingerDown: true)
+        _ = gesture.update(pull: 0, isFingerDown: true, at: .seconds(0))
+        _ = gesture.update(pull: 130, isFingerDown: true, at: .seconds(1))
+        _ = gesture.update(pull: 20, isFingerDown: true, at: .seconds(2))
         XCTAssertEqual(gesture.stage, .resting)
-        XCTAssertNil(gesture.update(pull: 20, isFingerDown: false))
+        XCTAssertNil(gesture.update(pull: 20, isFingerDown: false, at: .seconds(3)))
     }
 
     func testADragThatBeganBelowTheTopNeverFires() {
         var gesture = PullDownGesture()
         // The finger landed while the list still bounced back from a flick: not a pull from the top.
-        _ = gesture.update(pull: 30, isFingerDown: true)
-        _ = gesture.update(pull: 150, isFingerDown: true)
+        _ = gesture.update(pull: 30, isFingerDown: true, at: .seconds(0))
+        _ = gesture.update(pull: 150, isFingerDown: true, at: .seconds(1))
         XCTAssertEqual(gesture.stage, .resting)
-        XCTAssertNil(gesture.update(pull: 150, isFingerDown: false))
+        XCTAssertNil(gesture.update(pull: 150, isFingerDown: false, at: .seconds(2)))
     }
 
     func testTheBounceAfterAFlickWithNoFingerDownNeverFires() {
         var gesture = PullDownGesture()
-        XCTAssertNil(gesture.update(pull: 120, isFingerDown: false))
-        XCTAssertNil(gesture.update(pull: 0, isFingerDown: false))
+        XCTAssertNil(gesture.update(pull: 120, isFingerDown: false, at: .seconds(0)))
+        XCTAssertNil(gesture.update(pull: 0, isFingerDown: false, at: .seconds(1)))
     }
 
     func testAStageIsKeptAFewPointsBelowItsThreshold() {

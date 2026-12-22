@@ -6,8 +6,8 @@
  *              where its shortcut is listened for.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.16
- * Date: 18/12/2026
+ * Version: 0.17
+ * Date: 21/12/2026
  */
 import Foundation
 import GraphiteCore
@@ -59,6 +59,7 @@ enum GraphiteCommand: String, CaseIterable {
     case filterFiles = "graphite:filter-file-tree"
     case copyURL = "workspace:copy-url", reviewOtherVersions = "graphite:review-other-versions"
     case exportToPDF = "workspace:export-pdf", printNote = "graphite:print-file"
+    case saveImagesToPhotos = "graphite:save-images-to-photos"
     case browseSnapshots = "file-recovery:open", openLocalHistory = "graphite:open-local-history"
     case openVault = "app:open-vault", openSettings = "app:open-settings"
     case startRecording = "audio-recorder:start", startVideoRecording = "graphite:start-video-recording", stopRecording = "audio-recorder:stop"
@@ -97,6 +98,8 @@ enum GraphiteCommand: String, CaseIterable {
     case insertDrawing = "graphite:insert-drawing", insertBase = "bases:insert", addProperty = "markdown:add-metadata-property"
     case insertCalendarEvents = "graphite:calendar-insert-events", sendTaskToReminders = "graphite:reminders-send-task"
     case insertReminders = "graphite:reminders-insert"
+    case expandMathSnippet = "graphite:math-snippet-expand", nextMathTabstop = "graphite:math-snippet-next-tabstop"
+    case previousMathTabstop = "graphite:math-snippet-previous-tabstop", pauseMathSnippets = "graphite:math-snippets-pause"
     // Tables: the commands of a Live Preview table's cell (`TableCellCommand`), with Obsidian's
     // identifiers for its table commands; sorting is Graphite's own.
     case tableAddRowAbove = "editor:table-row-before", tableAddRowBelow = "editor:table-row-after"
@@ -144,7 +147,8 @@ enum GraphiteCommand: String, CaseIterable {
     }
 
     /// The Mac's File menu closes its windows through AppKit, with ⇧⌘W (`GraphiteCommands`).
-    private static let iPadOnlyCommands: Set<GraphiteCommand> = [.openSettings, .insertDrawing, .closeWindow]
+    /// The Mac saves nothing to Photos: its sandbox has no photo-library entitlement (`SEC-01`).
+    private static let iPadOnlyCommands: Set<GraphiteCommand> = [.openSettings, .insertDrawing, .closeWindow, .saveImagesToPhotos]
     /// The iPad marks a PDF's text from its selection menu and has no markup row, finds in a PDF with the system's find bar,
     /// and has no Finder.
     private static let macOnlyCommands: Set<GraphiteCommand> = [.toggleMarkupToolbar, .highlightPDFText, .underlinePDFText, .strikethroughPDFText,
@@ -220,8 +224,10 @@ extension GraphiteCommand {
         case .deleteFile:
             return Descriptor(title: "Delete current file", group: .file, binding: .menuBar, macMenuTitles: ["Move to Trash", "Delete Immediately…"])
         case .revealInFinder: return Descriptor(title: "Reveal current file in Finder", group: .file, binding: .menuBar, macMenuTitles: ["Reveal in Finder"])
-        case .revealFile: return Descriptor(title: "Files: Reveal current file in navigation", group: .file)
-        case .collapseFolders: return Descriptor(title: "Files: Collapse all folders", group: .file)
+        case .revealFile:
+            return Descriptor(title: "Files: Reveal current file in navigation", group: .file, binding: .menuBar, macMenuTitles: ["Reveal in Sidebar"])
+        case .collapseFolders:
+            return Descriptor(title: "Files: Collapse all folders", group: .file, binding: .menuBar, macMenuTitles: ["Collapse All Folders"])
         // Xcode's Filter in Navigator; Obsidian has no such command, and neither it nor Graphite uses ⌥⌘J.
         case .filterFiles:
             return Descriptor(title: "Files: Filter files and folders by name", group: .file, defaultCombinations: command("J", [.command, .option]),
@@ -233,10 +239,16 @@ extension GraphiteCommand {
             // ⌘P prints on the Mac, as in its other apps; the iPad keeps it for the command palette, as Obsidian does.
             return Descriptor(title: "Print current file", group: .file, defaultCombinations: ShortcutPlatform.current == .macOS ? command("P") : [],
                               binding: .menuBar, macMenuTitles: ["Print…"])
-        case .reviewOtherVersions: return Descriptor(title: "Review other versions of the current file", group: .file)
-        case .browseSnapshots: return Descriptor(title: "File recovery: Browse all snapshots", group: .file, corePlugin: .fileRecovery)
-        case .openLocalHistory: return Descriptor(title: "File recovery: Open local history", group: .file, corePlugin: .fileRecovery)
-        case .openVault: return Descriptor(title: "Open another vault", group: .file)
+        case .saveImagesToPhotos: return Descriptor(title: "Save all images to Photos", group: .file)
+        case .reviewOtherVersions:
+            return Descriptor(title: "Review other versions of the current file", group: .file, binding: .menuBar, macMenuTitles: ["Review Versions…"])
+        case .browseSnapshots:
+            return Descriptor(title: "File recovery: Browse all snapshots", group: .file, binding: .menuBar, corePlugin: .fileRecovery,
+                              macMenuTitles: ["All Snapshots…"])
+        case .openLocalHistory:
+            return Descriptor(title: "File recovery: Open local history", group: .file, binding: .menuBar, corePlugin: .fileRecovery,
+                              macMenuTitles: ["File Recovery…"])
+        case .openVault: return Descriptor(title: "Open another vault", group: .file, binding: .menuBar, macMenuTitles: ["Manage Vaults…"])
         case .openSettings: return Descriptor(title: "Open settings", group: .file, defaultCombinations: command(","), binding: .menuBar)
         case .startRecording: return Descriptor(title: "Audio recorder: Start recording", group: .file, corePlugin: .audioRecorder)
         case .startVideoRecording: return Descriptor(title: "Audio recorder: Start recording video", group: .file, corePlugin: .audioRecorder)
@@ -262,7 +274,8 @@ extension GraphiteCommand {
             return Descriptor(title: "Graph view: Open local graph", group: .view, defaultCombinations: command("G", [.command, .option]),
                               binding: .menuBar, corePlugin: .graph, macMenuTitles: ["Local Graph"])
         case .openMap: return Descriptor(title: "Map view: Open map view", group: .view, binding: .menuBar, corePlugin: .map, macMenuTitles: ["Map View"])
-        case .openLocalMap: return Descriptor(title: "Map view: Open local map", group: .view, corePlugin: .map)
+        case .openLocalMap:
+            return Descriptor(title: "Map view: Open local map", group: .view, binding: .menuBar, corePlugin: .map, macMenuTitles: ["Local Map"])
         case .splitRight: return Descriptor(title: "Split right", group: .view, binding: .menuBar, macMenuTitles: ["Split Right"])
         case .splitDown: return Descriptor(title: "Split down", group: .view, binding: .menuBar, macMenuTitles: ["Split Down"])
         case .closeThisSide: return Descriptor(title: "Close this side of the split", group: .view, binding: .menuBar, macMenuTitles: ["Close This Side"])
@@ -388,6 +401,16 @@ extension GraphiteCommand {
         case .insertCalendarEvents: return Descriptor(title: "Calendar: Insert the day's events", group: .editor, corePlugin: .calendar)
         case .sendTaskToReminders: return Descriptor(title: "Reminders: Send task to Reminders", group: .editor, corePlugin: .calendar)
         case .insertReminders: return Descriptor(title: "Reminders: Insert open reminders", group: .editor, corePlugin: .calendar)
+        // The keys of LaTeX Suite's settings (Tab, Shift-Tab) do the same; a shortcut here is one more way.
+        case .expandMathSnippet:
+            return Descriptor(title: "Math snippets: Expand snippet", group: .editor, binding: .editor(.mathSnippet(.expand)), corePlugin: .mathSnippets)
+        case .nextMathTabstop:
+            return Descriptor(title: "Math snippets: Go to next tabstop", group: .editor, binding: .editor(.mathSnippet(.nextTabstop)), corePlugin: .mathSnippets)
+        case .previousMathTabstop:
+            return Descriptor(title: "Math snippets: Go to previous tabstop", group: .editor, binding: .editor(.mathSnippet(.previousTabstop)),
+                              corePlugin: .mathSnippets)
+        case .pauseMathSnippets:
+            return Descriptor(title: "Math snippets: Turn off for now, or on again", group: .editor, corePlugin: .mathSnippets)
         case .tableAddRowAbove, .tableAddRowBelow, .tableMoveRowUp, .tableMoveRowDown, .tableDuplicateRow, .tableDeleteRow, .tableAddColumnToTheLeft,
              .tableAddColumnToTheRight, .tableMoveColumnLeft, .tableMoveColumnRight, .tableAlignLeft, .tableAlignCenter, .tableAlignRight,
              .tableDuplicateColumn, .tableDeleteColumn, .tableSortAscending, .tableSortDescending: return tableCommandDescriptor

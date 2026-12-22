@@ -1,0 +1,130 @@
+/**
+ * File: PDFEmbed.swift
+ * --------------------
+ * Layer: UI
+ * Description: A PDF embedded in a note: the viewer of its pages, or, for a link to a highlight or a rectangle, a picture
+ *              of that part of the page, which opens the PDF there.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 21/12/2026
+ */
+
+import GraphiteApple
+import GraphiteCore
+import SwiftUI
+
+extension EnvironmentValues {
+    /// How often the files a note embeds changed, for the embeds of its reading view that
+    /// read their file themselves.
+    @Entry var embeddedFileChangeCounts = EmbeddedFileChangeCounts()
+    /// The workspace's own record of changed files, for how often Graphite saved a PDF.
+    @Entry var embeddedFileChanges: EmbeddedFileChanges?
+}
+
+/// `![[Paper.pdf]]` and `![[Paper.pdf#page=3&rect=…]]` in the reading view and Live Preview.
+struct PDFEmbed: View {
+    let path: VaultPath
+    let location: URL
+    let options: PDFEmbedOptions
+    /// Changes when the file does, which draws the part of its page again.
+    let fileVersion: Int
+    /// Opens the PDF in its own tab at a zero-based page index.
+    let openInPane: (_ pageIndex: Int) -> Void
+    /// Follows a link to the PDF, given with its part after `#`.
+    let follow: (_ target: String) -> Void
+
+    /// The pictures drawn last, kept for every embed while notes are scrolled and rebuilt.
+    private static let pictures = PDFRegionPictures()
+
+    @Environment(\.embeddedFileChangeCounts) private var embeddedFileChangeCounts
+    @Environment(\.embeddedFileChanges) private var embeddedFileChanges
+    @State private var picture: PDFRegionPicture?
+    @State private var isPictureUnavailable = false
+
+    var body: some View {
+        Group {
+            if let area, !isPictureUnavailable {
+                regionPicture(of: area)
+                    .preference(key: LivePreviewEmbedLoadingKey.self, value: picture == nil)
+            } else {
+                EmbeddedPDFViewer(location: location, startPageNumber: options.startPageNumber, height: options.height.map { height in CGFloat(height) },
+                                  drawingVersion: fileVersion, openInPane: openInPane)
+            }
+        }
+        // Runs beside the viewer too: a place that was gone may be on the page again.
+        .task(id: PictureRequest(location: location, area: area, fileVersion: pictureVersion)) {
+            guard let area else { return }
+            let drawnPicture = await Self.pictures.picture(of: area, inFileAt: location)
+            guard !Task.isCancelled else { return }
+            picture = drawnPicture
+            isPictureUnavailable = drawnPicture == nil
+        }
+    }
+
+    /// The part of a page the link names, if it names one.
+    private var area: PDFLinkPlace? { options.place.flatMap { place in place.isArea ? place : nil } }
+
+    /// Changes with the file: another app's changes and, for a part of a page, Graphite's own saves.
+    private var pictureVersion: Int {
+        guard area != nil else { return 0 }
+        return fileVersion + embeddedFileChangeCounts.changeCount(of: path) + (embeddedFileChanges?.saveCount(of: path) ?? 0)
+    }
+
+    private struct PictureRequest: Equatable {
+        let location: URL
+        let area: PDFLinkPlace?
+        let fileVersion: Int
+    }
+
+    private static let placeholderHeight: CGFloat = 60
+    private static let cornerRadius: CGFloat = 8
+
+    @ViewBuilder private func regionPicture(of place: PDFLinkPlace) -> some View {
+        if let picture {
+            Button { follow("\(path.rawValue)#\(place.fragment)") } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    PDFRegionPictureLayout(partSize: picture.size, pageWidth: picture.shownPageWidth) {
+                        Image(decorative: picture.image, scale: 1).resizable()
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
+                    .overlay(RoundedRectangle(cornerRadius: Self.cornerRadius).strokeBorder(.separator))
+                    Label(caption(of: place), systemImage: "doc.richtext")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Open \(path.name) here")
+            .accessibilityLabel(picture.text.isEmpty ? caption(of: place) : "\(picture.text), \(caption(of: place))")
+            .accessibilityHint("Opens the PDF at this place")
+        } else {
+            ProgressView().frame(maxWidth: .infinity, minHeight: Self.placeholderHeight)
+        }
+    }
+
+    private func caption(of place: PDFLinkPlace) -> String { "\(path.stem), p.\(place.pageNumber)" }
+}
+
+/// Gives the picture of a part of a page the size it has with its whole page at the column's
+/// width, and at least its own size, so its text can be read on a phone; never wider than the
+/// column.
+struct PDFRegionPictureLayout: Layout {
+    let partSize: CGSize
+    let pageWidth: CGFloat
+
+    func shownSize(columnWidth: CGFloat) -> CGSize {
+        guard partSize.width > 0, pageWidth > 0 else { return .zero }
+        let scale = min(columnWidth / partSize.width, max(columnWidth / pageWidth, 1))
+        return CGSize(width: partSize.width * scale, height: partSize.height * scale)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let columnWidth = proposal.width, columnWidth.isFinite else { return partSize }
+        return shownSize(columnWidth: max(columnWidth, 0))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for subview in subviews { subview.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size)) }
+    }
+}

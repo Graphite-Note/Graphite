@@ -8,8 +8,8 @@
  *              the cover are kinds and names like the others (`PageLookKind`).
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 18/12/2026
+ * Version: 0.5
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -54,39 +54,37 @@ enum PropertyAddRows {
     }
 }
 
+/// The vault's names found for a typed name, kept with the name they were found for: the sheet's rows follow the two
+/// together. With the rows of the letters typed and the names of the letters before, Add "sta" came and went between two
+/// keys, and the list under it moved each time.
+struct PropertyAddListing: Equatable {
+    private(set) var typedName = ""
+    private(set) var vaultNames: [PropertySuggestions.Suggestion] = []
+
+    mutating func show(_ names: [PropertySuggestions.Suggestion], for typedName: String) {
+        self.typedName = typedName
+        vaultNames = names
+    }
+}
+
 struct PropertyAddSheet: View {
     /// The names the note has, which are not offered again.
     let writtenNames: [String]
     /// The icon and the cover, while the note has none and they can be chosen here.
     var pageLooks: [PageLookKind] = []
+    /// The vault's property sets, listed first: one adds several properties at once.
+    var propertySets: [PropertySet] = []
     let suggestions: PropertySuggestionLookup?
     let choose: (PropertyAddChoice) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var typedName = ""
-    @State private var vaultNames: [PropertySuggestions.Suggestion] = []
+    @State private var listing = PropertyAddListing()
     @FocusState private var isNameFocused: Bool
 
     var body: some View {
         NavigationStack {
-            List {
-                let foundPageLooks = pageLooks.filter { kind in kind.isFound(by: typedName) }
-                let isPageLookName = pageLooks.contains { kind in kind.isNamed(typedName) }
-                if !isPageLookName,
-                   let newName = PropertyAddRows.newName(typed: typedName, vaultNames: vaultNames.map(\.text), writtenNames: writtenNames) {
-                    Section { newNameRows(newName) }
-                } else if isWrittenAlready {
-                    Section { Text("“\(typedName.trimmingCharacters(in: .whitespaces))” is in this note already.").foregroundStyle(.secondary) }
-                }
-                if !foundPageLooks.isEmpty {
-                    Section { ForEach(foundPageLooks) { kind in PropertyAddPageLookRow(kind: kind, choose: pick) } }
-                }
-                let listedVaultNames = PropertyAddRows.vaultNames(vaultNames, pageLooks: pageLooks)
-                if !listedVaultNames.isEmpty {
-                    Section(typedName.isEmpty ? "Used in This Vault" : "In This Vault") {
-                        ForEach(listedVaultNames) { suggestion in vaultNameRow(suggestion) }
-                    }
-                }
-            }
+            List { rows }
+            .animation(GraphiteMotion.animation(for: .control), value: listing)
             #if os(iOS)
             .listStyle(.insetGrouped)
             #endif
@@ -101,13 +99,42 @@ struct PropertyAddSheet: View {
         }
         .presentationDetents([.medium, .large])
         .task(id: typedName) {
-            vaultNames = await suggestions?.names(typedName.trimmingCharacters(in: .whitespaces), writtenNames) ?? []
+            let lookedUpName = typedName
+            let names = await suggestions?.names(lookedUpName.trimmingCharacters(in: .whitespaces), writtenNames) ?? []
+            guard !Task.isCancelled else { return } // Another letter was typed meanwhile: its names follow.
+            listing.show(names, for: lookedUpName)
         }
         .onAppear { isNameFocused = true }
     }
 
+    /// What was found for the name last looked up, a section for each kind.
+    @ViewBuilder private var rows: some View {
+        let typedName = listing.typedName, vaultNames = listing.vaultNames
+        let foundPageLooks = pageLooks.filter { kind in kind.isFound(by: typedName) }
+        let isPageLookName = pageLooks.contains { kind in kind.isNamed(typedName) }
+        if !isPageLookName,
+           let newName = PropertyAddRows.newName(typed: typedName, vaultNames: vaultNames.map(\.text), writtenNames: writtenNames) {
+            Section { newNameRows(newName) }
+        } else if isWrittenAlready {
+            Section { Text("“\(typedName.trimmingCharacters(in: .whitespaces))” is in this note already.").foregroundStyle(.secondary) }
+        }
+        let foundSets = propertySets.filter { set in set.isFound(by: typedName) }
+        if !foundSets.isEmpty {
+            Section("Property Sets") { ForEach(foundSets) { set in PropertyAddSetRow(set: set, choose: pick) } }
+        }
+        if !foundPageLooks.isEmpty {
+            Section { ForEach(foundPageLooks) { kind in PropertyAddPageLookRow(kind: kind, choose: pick) } }
+        }
+        let listedVaultNames = PropertyAddRows.vaultNames(vaultNames, pageLooks: pageLooks)
+        if !listedVaultNames.isEmpty {
+            Section("Used in This Vault") {
+                ForEach(listedVaultNames) { suggestion in vaultNameRow(suggestion) }
+            }
+        }
+    }
+
     private var isWrittenAlready: Bool {
-        let trimmed = typedName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = listing.typedName.trimmingCharacters(in: .whitespacesAndNewlines)
         return !trimmed.isEmpty && writtenNames.contains { name in name.caseInsensitiveCompare(trimmed) == .orderedSame }
     }
 
@@ -142,7 +169,7 @@ struct PropertyAddSheet: View {
                     Button { pick(.property(PropertyAddition(name: newName, kind: kind))) } label: {
                         PropertyKindChipLabel(title: kind.title, systemImage: kind.systemImage)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressedFeedback)
                     .accessibilityLabel("Add “\(newName)” as \(kind.title)")
                 }
                 // The icon and the cover have names of their own, which Graphite and the cover plugins read.
@@ -162,7 +189,7 @@ struct PropertyAddSheet: View {
             .frame(minHeight: GraphiteChrome.minimumTarget)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressedRowFeedback)
     }
 
     private func pick(_ choice: PropertyAddChoice) {

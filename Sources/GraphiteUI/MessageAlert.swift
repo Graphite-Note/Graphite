@@ -6,10 +6,11 @@
  *              the top of the document.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 18/12/2026
+ * Version: 0.4
+ * Date: 21/12/2026
  */
 
+import GraphiteCore
 import SwiftUI
 
 /// An alert for a message such as `WorkspaceModel.errorMessage`. Its first sentence is the
@@ -57,10 +58,25 @@ extension View {
 
 /// Something that happened as asked but not quite as expected, such as a file moved to the
 /// vault's trash folder because the storage has no system trash: a banner over the top of
-/// the document that stays until it is dismissed or another document is opened, rather than
-/// an alert that stops the work.
+/// the document, rather than an alert that stops the work. It leaves by itself once there was time to read it, or
+/// earlier when it is dismissed or another document is opened. It stays while VoiceOver is on or a pointer rests on it.
 struct NoticeBanner: View {
     @Binding var notice: String?
+    var clock: any ApplicationClock = LiveApplicationClock()
+    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
+    @State private var isPointerOver = false
+
+    /// How long a notice stays: time to see it, and to read it slowly, at 150 words a minute.
+    static func shownTime(for notice: String) -> Duration {
+        let wordCount = notice.split(whereSeparator: \.isWhitespace).count
+        return .seconds(4) + .milliseconds(400) * wordCount
+    }
+
+    /// What the wait starts again for.
+    private struct LeavingWait: Equatable {
+        let notice: String?
+        let isHeld: Bool
+    }
 
     /// The room under the notice's last line. The text lines up with the Dismiss button's baseline, which leaves about this
     /// much above its first line; the same below its last line keeps a notice of three or four lines off the banner's edge
@@ -76,6 +92,12 @@ struct NoticeBanner: View {
         // or a fold does, instead of cutting in over the document.
         ZStack { banner }
             .animation(GraphiteMotion.animation(for: .control), value: notice)
+            .task(id: LeavingWait(notice: notice, isHeld: isVoiceOverOn || isPointerOver)) {
+                guard let shownNotice = notice, !isVoiceOverOn, !isPointerOver else { return }
+                do { try await clock.sleep(for: Self.shownTime(for: shownNotice)) } catch { return } // Dismissed, replaced or held.
+                if notice == shownNotice { notice = nil }
+            }
+            .onChange(of: notice == nil) { _, isGone in if isGone { isPointerOver = false } }
     }
 
     @ViewBuilder
@@ -96,6 +118,7 @@ struct NoticeBanner: View {
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .frame(maxWidth: 560)
             .padding(12)
+            .onHover { isInside in isPointerOver = isInside }
             .accessibilityElement(children: .contain)
             .transition(GraphiteMotion.slide(from: .top))
         }

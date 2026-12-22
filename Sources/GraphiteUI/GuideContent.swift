@@ -43,6 +43,7 @@ enum GuideTopic: CaseIterable, Identifiable {
     case listsAndTasks
     case tables
     case calloutsMathAndCode
+    case mathSnippets
     case imagesAndAttachments
     case propertiesAndTags
     // Finding and Organizing
@@ -76,7 +77,8 @@ enum GuideTopic: CaseIterable, Identifiable {
     var section: GuideSection {
         switch self {
         case .vaults, .firstNote, .readAndWrite, .filesAndFolders: .basics
-        case .formatting, .links, .embeds, .listsAndTasks, .tables, .calloutsMathAndCode, .imagesAndAttachments, .propertiesAndTags: .writing
+        case .formatting, .links, .embeds, .listsAndTasks, .tables, .calloutsMathAndCode, .mathSnippets, .imagesAndAttachments,
+             .propertiesAndTags: .writing
         case .search, .quickSwitcherAndCommands, .tabsAndSplit, .library, .bases, .canvas, .graphAndMap, .templatesAndDailyNotes: .organizing
         case .drawings, .pencilTools, .annotatingPDFs, .notebooks: .handwritingAndPDFs
         case .recording, .readAloud: .studying
@@ -90,7 +92,7 @@ enum GuideTopic: CaseIterable, Identifiable {
         switch self {
         case .drawings, .pencilTools, .notebooks: true
         case .annotatingPDFs, .vaults, .firstNote, .readAndWrite, .filesAndFolders, .formatting, .links, .embeds, .listsAndTasks, .tables,
-             .calloutsMathAndCode, .imagesAndAttachments, .propertiesAndTags, .search, .quickSwitcherAndCommands, .tabsAndSplit,
+             .calloutsMathAndCode, .mathSnippets, .imagesAndAttachments, .propertiesAndTags, .search, .quickSwitcherAndCommands, .tabsAndSplit,
              .library, .bases, .canvas, .graphAndMap, .templatesAndDailyNotes, .recording, .readAloud, .appearance, .corePlugins,
              .communityPlugins, .syncAndObsidian, .fileRecovery, .keyboardShortcuts, .sourceCodeAndFeedback: false
         }

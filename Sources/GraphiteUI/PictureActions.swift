@@ -3,11 +3,11 @@
  * --------------------------
  * Layer: UI
  * Description: What a picture shown in a note offers wherever it is drawn: zooming into it over the window,
- *              and opening it in a tab of its own.
+ *              opening it in a tab of its own, and on the iPhone and the iPad saving it to Photos.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 09/12/2026
+ * Version: 0.4
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -23,6 +23,8 @@ enum PictureCommand: CaseIterable, Hashable {
     case openInNewTab
     /// The picture's file on the other side of the split.
     case openOnOtherSide
+    /// The picture's file added to the photo library of the iPhone or the iPad.
+    case saveToPhotos
 
     /// `otherSideTitle` is the window's own wording for the other side of its split.
     func title(otherSideTitle: String) -> String {
@@ -30,6 +32,7 @@ enum PictureCommand: CaseIterable, Hashable {
         case .zoomIn: "Zoom In"
         case .openInNewTab: VaultEntryAction.openInNewTab.title(otherSideTitle: otherSideTitle)
         case .openOnOtherSide: VaultEntryAction.openOnOtherSide.title(otherSideTitle: otherSideTitle)
+        case .saveToPhotos: "Save Image to Photos"
         }
     }
 
@@ -38,6 +41,7 @@ enum PictureCommand: CaseIterable, Hashable {
         case .zoomIn: "plus.magnifyingglass"
         case .openInNewTab: VaultEntryAction.openInNewTab.systemImage
         case .openOnOtherSide: VaultEntryAction.openOnOtherSide.systemImage
+        case .saveToPhotos: SaveNoteImagesCommand.systemImage
         }
     }
 
@@ -79,18 +83,28 @@ struct ReadingImageActions: Equatable {
     /// Shows a video full screen among the note's pictures and videos (the phone's and the iPad's picture viewer), playing
     /// in its embed's player; nil where a video full screen shows alone.
     var viewVideo: ((VaultPath, EmbeddedMediaPlayback) -> Void)? = nil
+    /// Adds a picture to the photo library; nil where Graphite does not save to it (the Mac).
+    var saveToPhotos: ((VaultPath) -> Void)? = nil
 
     static func == (leftActions: ReadingImageActions, rightActions: ReadingImageActions) -> Bool {
         leftActions.providerIdentity == rightActions.providerIdentity && (leftActions.editDrawing == nil) == (rightActions.editDrawing == nil)
             && (leftActions.drawOnImage == nil) == (rightActions.drawOnImage == nil)
             && leftActions.tabOpening?.otherSideTitle == rightActions.tabOpening?.otherSideTitle
             && (leftActions.viewVideo == nil) == (rightActions.viewVideo == nil)
+            && (leftActions.saveToPhotos == nil) == (rightActions.saveToPhotos == nil)
     }
 
-    /// The commands a picture offers, in menu order: zooming always, tabs where the window has them.
-    var offeredCommands: [PictureCommand] {
-        guard let tabOpening else { return [.zoomIn] }
-        return tabOpening.otherSideTitle == nil ? [.zoomIn, .openInNewTab] : PictureCommand.allCases
+    /// The commands the picture at `path` offers, in menu order: zooming always, tabs where the window has them, saving
+    /// to Photos where the device does and Photos takes the picture's format.
+    func offeredCommands(for path: VaultPath) -> [PictureCommand] {
+        PictureCommand.allCases.filter { command in
+            switch command {
+            case .zoomIn: true
+            case .openInNewTab: tabOpening != nil
+            case .openOnOtherSide: tabOpening?.otherSideTitle != nil
+            case .saveToPhotos: saveToPhotos != nil && PhotoLibraryPictures.isTaken(path)
+            }
+        }
     }
 
     func title(of command: PictureCommand) -> String {
@@ -102,6 +116,7 @@ struct ReadingImageActions: Equatable {
         case .zoomIn: viewImage(path)
         case .openInNewTab: tabOpening?.open(path, .newTab)
         case .openOnOtherSide: tabOpening?.open(path, .otherGroup)
+        case .saveToPhotos: saveToPhotos?(path)
         }
     }
 
@@ -115,7 +130,7 @@ struct ReadingImageActions: Equatable {
 
     /// The picture's commands as items of a rendered block's menu in Live Preview, as the
     /// picture's own menu in the reading view lists them (`EmbeddedImageView`): editing a drawing
-    /// or drawing on an image, zooming and the tabs, then copying where the picture says what it shows.
+    /// or drawing on an image, zooming, the tabs and saving to Photos, then copying where the picture says what it shows.
     func blockMenuItems(for picture: ZoomablePictureFrame) -> [RenderedBlockMenuItem] {
         let path = picture.path
         var items: [RenderedBlockMenuItem] = []
@@ -124,7 +139,7 @@ struct ReadingImageActions: Equatable {
         } else if !picture.isEditableDrawing, let drawOnImage, DrawableImages.canDrawOn(path) {
             items.append(RenderedBlockMenuItem(title: "Draw on Image", symbolName: "pencil.tip.crop.circle.badge.plus", action: { drawOnImage(path) }))
         }
-        items += offeredCommands.map { command in
+        items += offeredCommands(for: path).map { command in
             RenderedBlockMenuItem(title: title(of: command), symbolName: command.systemImage, action: { perform(command, on: path) })
         }
         if let shownImage = picture.shownImage {
@@ -147,7 +162,7 @@ struct PictureAccessibilityActions: ViewModifier {
     func body(content: Content) -> some View {
         content.accessibilityActions {
             if let path, let actions {
-                ForEach(actions.offeredCommands, id: \.self) { command in
+                ForEach(actions.offeredCommands(for: path), id: \.self) { command in
                     Button(actions.title(of: command)) { actions.perform(command, on: path) }
                 }
             }

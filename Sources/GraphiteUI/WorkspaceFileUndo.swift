@@ -6,8 +6,8 @@
  *              the vault's map, deleting at once or asking first by `FileDeletionPolicy`, and the link a file's menu copies.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 14/12/2026
+ * Version: 0.6
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -42,6 +42,22 @@ extension WorkspaceModel {
         }
     }
 
+    /// Offers Undo for a note New Note has just made and opened: the bar is there when the person goes straight back to
+    /// the list, as after a pull that went further than meant.
+    func offerUndoOfNewNote(at path: VaultPath) {
+        fileUndo.present(.newNote(path: path))
+    }
+
+    /// Takes an unwanted new note away, as any deletion goes. One that has been written in meanwhile is asked about first.
+    private func takeBackNewNote(at path: VaultPath) async {
+        guard let store else { return }
+        do {
+            try await saveOpenDocuments()
+            let text = try await store.read(path).data
+            if text.isEmpty { await delete(path) } else { pendingDeletion = path }
+        } catch { errorMessage.report(error) }
+    }
+
     /// Takes the last deletion, move, rename or batch back, from the bar's Undo or the window's. The bar goes once it is
     /// done; a failure is reported as any file action's is.
     func undoLastFileAction() async {
@@ -54,7 +70,9 @@ extension WorkspaceModel {
         undo.clear()
         undo.isUndoing = true
         defer { undo.isUndoing = false }
+        let previousErrorMessage = errorMessage
         await reverse(action)
+        if errorMessage == previousErrorMessage { commitFeedback.play() }
     }
 
     /// Takes one action back; a batch's actions, the last first.
@@ -76,6 +94,8 @@ extension WorkspaceModel {
             for member in actions.reversed() { await reverse(member) }
         case .placeChange(let path, let previousPlace, _):
             await setPlace(previousPlace, ofNoteAt: path)
+        case .newNote(let path):
+            await takeBackNewNote(at: path)
         }
     }
 

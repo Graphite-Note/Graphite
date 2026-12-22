@@ -6,8 +6,8 @@
  *              away, the vault's tags and property names) and what the results say when nothing matched.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 10/12/2026
+ * Version: 0.6
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -99,7 +99,7 @@ struct SidebarSearchEmptyContent: View {
     var body: some View {
         if state == .noMatches && (nameFilter?.result?.matchCount ?? 0) > 0 {
             Text("No Note's Text Contains “\(query.trimmingCharacters(in: .whitespaces))”").font(.subheadline)
-                .foregroundStyle(GraphiteChrome.explanatoryText)
+                .foregroundStyle(GraphiteChrome.explanatoryText).wrappingInList()
         } else if usesPhoneLayout && state == .noMatches {
             SidebarSearchNoResultsRows(query: query, search: search)
         } else {

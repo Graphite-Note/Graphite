@@ -1,0 +1,98 @@
+/**
+ * File: SidebarExplanationsMacTests.swift
+ * ---------------------------------------
+ * Layer: Tests
+ * Description: The explanations in the Mac's sidebar and inspector lists wrap in full, where the sidebar's list cut them
+ *              to one line with an ellipsis.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 21/12/2026
+ */
+
+#if os(macOS)
+import AppKit
+import SwiftUI
+import XCTest
+import GraphiteCore
+import GraphiteApple
+@testable import GraphiteUI
+import GraphiteTestSupport
+
+/// Seen 2026-12-21 in a sidebar 320 points wide: the empty Bookmarks message and the calendar's question ended in "…" after
+/// one line, as AppKit's sidebar list gives its rows one line of text.
+@MainActor
+final class SidebarExplanationsMacTests: XCTestCase {
+    private static let sidebarWidth: CGFloat = 320
+
+    private var windows: [NSWindow] = []
+
+    override func tearDown() async throws {
+        for window in windows { window.close() }
+        windows = []
+        try await super.tearDown()
+    }
+
+    func testTheEmptyBookmarksMessageWraps() throws {
+        // 142 characters of body text, about 45 to a line.
+        XCTAssertGreaterThan(try tallestRow(of: VaultBookmarksList(workspace: WorkspaceModel(), overview: VaultOverviewModel())), 3 * Self.bodyLineHeight)
+    }
+
+    func testTheEmptyPropertiesAndTagsMessagesWrap() async throws {
+        let vault = try TemporaryVault.make(prefix: "SidebarExplanations", files: ["Note.md": "Words."], for: self).root
+        let workspace = try IsolatedWorkspaceDevice.make(for: self).makeWorkspace()
+        try await workspace.openFolderAsVault(vault)
+        try await waitUntil("the vault is read") { workspace.isIndexUsable }
+        let overview = VaultOverviewModel()
+        overview.hasLoadedProperties = true
+        overview.hasLoadedTags = true
+
+        XCTAssertGreaterThan(try tallestRow(of: VaultPropertiesList(workspace: workspace, overview: overview)), try heightOfARowOfOneLine())
+        XCTAssertGreaterThan(try tallestRow(of: VaultTagsList(workspace: workspace, overview: overview)), try heightOfARowOfOneLine())
+    }
+
+    func testTheCalendarsQuestionWraps() throws {
+        let actions = CalendarPanelActions(dailyNoteDays: { [] }, eventAccess: { _ in .notAsked }, events: { _ in [] }, openDailyNote: { _ in },
+                                           openEventNote: { _ in }, opensDailyNotes: true)
+        let model = CalendarPanelModel(today: CalendarDay(.now, in: .autoupdatingCurrent))
+        let heights = try rowHeights(of: CalendarPanel(model: model, actions: actions, filesVersion: ""))
+
+        // The question is the panel's last row. Its two lines of footnote text are little taller than a row's least height.
+        XCTAssertGreaterThan(try XCTUnwrap(heights.last), try heightOfARowOfOneLine(), "\(heights)")
+    }
+
+    func testASearchsProblemWraps() throws {
+        let problem = "The search has an opening parenthesis without its closing one, so nothing could be searched for."
+        XCTAssertGreaterThan(try tallestRow(of: SidebarSearchEmptyRow(state: .problem(problem))), try heightOfARowOfOneLine() + Self.bodyLineHeight)
+    }
+
+    private static let bodyLineHeight = NSLayoutManager().defaultLineHeight(for: .preferredFont(forTextStyle: .body))
+
+    private func heightOfARowOfOneLine() throws -> CGFloat {
+        try tallestRow(of: Text("One line"))
+    }
+
+    private func rowHeights(of rows: some View) throws -> [CGFloat] {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "SidebarExplanationsMacTests-\(UUID().uuidString)"))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: Self.sidebarWidth, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        windows.append(window)
+        window.contentView = NSHostingView(rootView: List { rows }.listStyle(.sidebar).defaultAppStorage(defaults))
+        window.showInvisibly()
+        window.contentView?.layoutSubtreeIfNeeded()
+        let table = try XCTUnwrap(Self.firstTableView(in: window.contentView), "The rows are in the list's table.")
+        return (0..<table.numberOfRows).map { row in table.rect(ofRow: row).height }
+    }
+
+    private func tallestRow(of rows: some View) throws -> CGFloat {
+        try XCTUnwrap(rowHeights(of: rows).max())
+    }
+
+    private static func firstTableView(in view: NSView?) -> NSTableView? {
+        guard let view else { return nil }
+        if let tableView = view as? NSTableView { return tableView }
+        for subview in view.subviews { if let found = firstTableView(in: subview) { return found } }
+        return nil
+    }
+}
+#endif

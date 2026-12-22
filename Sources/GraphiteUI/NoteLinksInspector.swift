@@ -6,8 +6,8 @@
  *              and map.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.13
- * Date: 14/12/2026
+ * Version: 0.14
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -32,7 +32,10 @@ struct NoteLinksInspector: View {
     /// Whether there are more notes that mention this one than are listed.
     @State private var unlinkedMentionsAreCut = false
     @AppStorage("GraphiteShowsUnlinkedMentions") private var showsUnlinkedMentions = false
-    @State private var isLoadingUnlinkedMentions = false
+    /// The notes whose linked and unlinked mentions the lists hold: until they are found the panel does not say there are
+    /// none, which it did for a quarter of a second at every note.
+    @State private var linkedMentionsReadPath: VaultPath?
+    @State private var unlinkedMentionsReadPath: VaultPath?
     @State private var tags: [String] = []
     @State private var footnotes: [(note: Footnotes.Note, location: Int)] = []
     @Environment(\.accent) private var accent
@@ -209,17 +212,17 @@ struct NoteLinksInspector: View {
         let groups = await workspace.linkedMentions(of: path, names: names)
         guard !Task.isCancelled, session.path == path else { return }
         linkedMentions = groups
+        linkedMentionsReadPath = path
     }
 
     private func loadUnlinkedMentions() async {
-        isLoadingUnlinkedMentions = true
-        defer { isLoadingUnlinkedMentions = false }
         let path = session.path
         let names = await WorkspaceModel.mentionNames(of: path, text: session.text)
         let result = await workspace.unlinkedMentions(of: path, names: names)
         guard !Task.isCancelled, session.path == path else { return }
         unlinkedMentions = result.groups
         unlinkedMentionsAreCut = result.isCut
+        unlinkedMentionsReadPath = path
     }
 
     private func linkMention(_ match: SearchMatch, in source: VaultPath) {
@@ -289,6 +292,15 @@ struct NoteLinksInspector: View {
 
     private var notePartsAreRead: Bool { notePartsReadPath == session.path }
 
+    /// What stands in the place of mentions there are none of, or none found yet.
+    @ViewBuilder private func mentionsStandIn(_ standIn: MentionsStandIn?, none: String) -> some View {
+        switch standIn {
+        case .searching: ProgressView().frame(maxWidth: .infinity).appearsAfterDelay()
+        case .noMentions: Text(none).foregroundStyle(.secondary)
+        case nil: EmptyView()
+        }
+    }
+
     @ViewBuilder private var panelContent: some View {
         switch selectedPanel {
         case .outline:
@@ -298,16 +310,14 @@ struct NoteLinksInspector: View {
                                }, headingMenu: { heading in headingBookmarkButton(heading) })
         case .backlinks:
             Section("Linked Mentions") {
-                if linkedMentions.isEmpty { Text("No other notes link here").foregroundStyle(.secondary) }
+                mentionsStandIn(MentionsStandIn(isEmpty: linkedMentions.isEmpty, readPath: linkedMentionsReadPath, shownPath: session.path),
+                                none: "No other notes link here")
                 ForEach(linkedMentions) { group in mentionGroup(group, linksMentions: false) }
             }
             Section {
                 DisclosureGroup(isExpanded: $showsUnlinkedMentions) {
-                    if isLoadingUnlinkedMentions && unlinkedMentions.isEmpty {
-                        ProgressView().frame(maxWidth: .infinity)
-                    } else if unlinkedMentions.isEmpty {
-                        Text("No other notes name this one without linking it").foregroundStyle(.secondary)
-                    }
+                    mentionsStandIn(MentionsStandIn(isEmpty: unlinkedMentions.isEmpty, readPath: unlinkedMentionsReadPath, shownPath: session.path),
+                                    none: "No other notes name this one without linking it")
                     ForEach(unlinkedMentions) { group in mentionGroup(group, linksMentions: true) }
                     if unlinkedMentionsAreCut {
                         Text("Showing the first \(unlinkedMentions.count.formatted()) notes. More notes mention this one.")

@@ -1343,9 +1343,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
                                                      pickColor: { [weak self] color, choose in self?.pickMarkColor(color, choose: choose) },
                                                      removeSavedColor: { [weak self] color in self?.removeSavedTextMarkColor(color) })
         var children: [UIMenuElement] = [copy] + markingItems
-        if let linkActions, let page = selection.pages.first, session.document.index(for: page) != NSNotFound {
-            children.append(UIMenu(options: .displayInline, children: linkActions.menuElements(pageIndex: session.document.index(for: page), text: selectedText)))
-        }
+        let linkElements = linkActions?.menuElements(for: selection, in: session.document) ?? []
+        if !linkElements.isEmpty { children.append(UIMenu(options: .displayInline, children: linkElements)) }
         return UIMenu(children: children)
     }
 
@@ -1496,7 +1495,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
             guard let self else { return }
             PDFSelectionMarking.remove(annotation, on: page, in: self.session)
         }
-        return UIMenu(children: [colorMenu, remove])
+        let copyLink = linkActions?.menuElement(for: annotation, on: page, in: session.document)
+        return UIMenu(children: [colorMenu, copyLink, remove].compactMap { element in element })
     }
 
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, willDismissMenuFor configuration: UIEditMenuConfiguration, animator: any UIEditMenuInteractionAnimating) {

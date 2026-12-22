@@ -136,5 +136,59 @@ final class MacPDFNoteToolTests: XCTestCase {
         XCTAssertEqual(menu?.items.last?.title, "Delete Note")
         XCTAssertFalse(harness.interaction.handleMouseDown(try harness.event(.leftMouseDown, at: CGPoint(x: 300, y: 100))), "Beside it PDFKit takes the click.")
     }
+
+    /// Quit and Save knew nothing of the text in an open note, and it was lost (HUNT-490).
+    func testASaveKeepsTheTextTypedSoFarInAnOpenNoteAndTypingGoesOn() async throws {
+        let harness = try await MacPDFPageToolHarness.open(for: self, prefix: "MacPDFNoteTool")
+        harness.choose(.note)
+        try harness.drag(through: [CGPoint(x: 100, y: 500)])
+        let textView = try XCTUnwrap(try editor(harness).textView)
+        textView.insertText("Check the", replacementRange: NSRange(location: 0, length: 0))
+        harness.session.undoManager.groupsByEvent = true
+        try await harness.session.save()
+        let saved = try XCTUnwrap(PDFDocument(url: harness.location)?.page(at: 0))
+        XCTAssertEqual(saved.annotations.compactMap(PDFNote.init(annotation:)).map(\.contents), ["Check the"])
+        XCTAssertTrue(try editor(harness).isOpen, "Saving does not close the note.")
+
+        textView.insertText(" units", replacementRange: NSRange(location: 9, length: 0))
+        try editor(harness).close()
+        XCTAssertEqual(notes(harness).map(\.contents), ["Check the units"], "One note, with what was typed since.")
+    }
+
+    /// A save that could not place the note took its text for kept, and closing the note did not try again (HUNT-490).
+    func testTextASaveCouldNotKeepIsKeptWhenTheNoteCloses() async throws {
+        let harness = try await MacPDFPageToolHarness.open(for: self, prefix: "MacPDFNoteTool")
+        harness.choose(.note)
+        try harness.drag(through: [CGPoint(x: 100, y: 500)])
+        let textView = try XCTUnwrap(try editor(harness).textView)
+        textView.insertText("Check the units", replacementRange: NSRange(location: 0, length: 0))
+
+        // The page is out of the document for a moment, so the note is refused once.
+        let page = harness.page, document = harness.session.document
+        document.removePage(at: 0)
+        harness.step { harness.session.writePendingInkRecords() }
+        XCTAssertNotNil(harness.session.errorMessage, "The refusal is reported.")
+        XCTAssertTrue(notes(harness).isEmpty)
+        document.insert(page, at: 0)
+
+        harness.step { harness.interaction.openNoteEditor?.close() }
+        XCTAssertEqual(notes(harness).map(\.contents), ["Check the units"])
+    }
+
+    /// The colour panel stays open while the note is edited, and a colour chosen then brought back the old text (HUNT-495).
+    func testAColourChosenLaterKeepsTheTextWrittenSinceTheMenuOpened() async throws {
+        let harness = try await MacPDFPageToolHarness.open(for: self, prefix: "MacPDFNoteTool")
+        harness.choose(.note)
+        try harness.drag(through: [CGPoint(x: 100, y: 500)])
+        try type("First", andCloseIn: harness)
+        let whenTheMenuOpened = try XCTUnwrap(harness.page.annotations.first(where: PDFNote.isNote))
+        let name = try XCTUnwrap(notes(harness).first?.name)
+        try harness.drag(through: [CGPoint(x: 110, y: 490)])
+        try type(" and second", andCloseIn: harness)
+
+        harness.step { MacPDFNoteMenu.recolor(whenTheMenuOpened, named: name, on: harness.page, to: PDFNote.colors[1].color, in: harness.session) }
+        XCTAssertEqual(notes(harness).map(\.contents), ["First and second"])
+        XCTAssertEqual(notes(harness).map(\.color), [PDFNote.colors[1].color])
+    }
 }
 #endif

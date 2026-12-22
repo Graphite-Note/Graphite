@@ -6,8 +6,8 @@
  *              Photos app shows them, each opening the picture when tapped, in the reading view and in Live Preview.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 06/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -97,31 +97,39 @@ private struct PictureGridTile: View {
     @State private var thumbnail: ReadingThumbnail?
     @State private var didFail = false
     @State private var side: CGFloat = 0
+    /// Set by a tap on a tile whose picture is still being looked up: the picture opens once it is found.
+    @State private var opensWhenFound = false
 
     /// Enough pixels for the square's shorter side whatever the picture's shape.
     private var displayPixelWidth: Int { Int((max(side, 1) * max(displayScale, 1) * 2).rounded(.up)) }
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 6)
-            .fill(.quaternary.opacity(0.5))
-            .overlay {
-                if let thumbnail {
-                    Image(decorative: thumbnail.image, scale: 1).resizable().scaledToFill()
-                } else if didFail {
-                    Image(systemName: "photo").foregroundStyle(.secondary)
-                } else {
-                    ProgressView()
+        Button(action: open) {
+            // The quiet square is the stand-in: a wheel in every tile of a grid turned a line of pictures into a wall of wheels.
+            RoundedRectangle(cornerRadius: 6)
+                .fill(.quaternary.opacity(0.5))
+                .overlay {
+                    if let thumbnail {
+                        Image(decorative: thumbnail.image, scale: 1).resizable().scaledToFill().transition(.opacity)
+                    } else if didFail {
+                        Image(systemName: "photo").foregroundStyle(.secondary)
+                    }
                 }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .contentShape(Rectangle())
-            .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.width } action: { width in side = width }
-            .onTapGesture { if let picture { imageActions?.viewImage(picture.path) } }
-            .accessibilityElement()
-            .accessibilityLabel(picture?.path.stem ?? "Picture")
-            .accessibilityAddTraits([.isImage, .isButton])
-            .accessibilityAction { if let picture { imageActions?.viewImage(picture.path) } }
-            .task(id: "\(source.identity)-\(displayPixelWidth)") { await load() }
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressedFeedback)
+        .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.width } action: { width in side = width }
+        .accessibilityElement()
+        .accessibilityLabel(picture?.path.stem ?? "Picture")
+        .accessibilityAddTraits([.isImage, .isButton])
+        .accessibilityAction(.default, open)
+        .task(id: "\(source.identity)-\(displayPixelWidth)") { await load() }
+    }
+
+    private func open() {
+        guard let picture else { return opensWhenFound = !didFail }
+        imageActions?.viewImage(picture.path)
     }
 
     private func load() async {
@@ -134,10 +142,18 @@ private struct PictureGridTile: View {
         guard !Task.isCancelled else { return }
         picture = found
         guard let found else { return didFail = true }
+        if opensWhenFound {
+            opensWhenFound = false
+            imageActions?.viewImage(found.path)
+        }
+        if thumbnail == nil {
+            // A picture decoded before shows at once, and only a new one fades in.
+            thumbnail = ReadingImageCache.shared.lastThumbnail(for: found.location, kind: .block, displayPixelWidth: displayPixelWidth)
+        }
         do {
             let decoded = try await ReadingImageCache.shared.thumbnail(for: found.location, kind: .block, displayPixelWidth: displayPixelWidth)
             guard !Task.isCancelled else { return }
-            thumbnail = decoded
+            withAnimation(thumbnail == nil ? GraphiteMotion.spring(for: .control) : nil) { thumbnail = decoded }
             didFail = false
         } catch {
             if !Task.isCancelled { didFail = true }

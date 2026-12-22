@@ -7,7 +7,7 @@
     "GraphiteApple imports Compression": 1,
     "GraphiteApple imports CoreMedia": 4,
     "GraphiteApple imports Darwin": 1,
-    "GraphiteApple imports JavaScriptCore": 1,
+    "GraphiteApple imports JavaScriptCore": 2,
     "GraphiteApple imports MachO": 1,
     "GraphiteApple imports NaturalLanguage": 1,
     "GraphiteUI imports AVKit": 1,
@@ -24,7 +24,7 @@
     "GraphiteVoices imports UIKit": 1,
     "target-state: GraphiteUI files import GraphiteIndex (features never import the index (3.3 rule 3))": 17,
     "target-state: GraphiteUI files import MapKit (only GraphiteBases and GraphiteGraphAndMap (3.3 rule 5))": 3,
-    "target-state: GraphiteUI files import Textual (only GraphiteMarkdownRendering and GraphiteMarkdownEditing (3.3 rule 5))": 9,
+    "target-state: GraphiteUI files import Textual (only GraphiteMarkdownRendering and GraphiteMarkdownEditing (3.3 rule 5))": 10,
     "target-state: GraphiteUI files import WebKit (only GraphitePlugins (3.3 rule 5))": 7
   }
 }

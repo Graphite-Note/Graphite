@@ -5,8 +5,8 @@
  * Description: What every window of the app shares, built once per process.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.15
- * Date: 18/12/2026
+ * Version: 0.16
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -77,7 +77,7 @@ public final class ProcessServices {
     let calendarCopyStore: any CalendarCopyStore
     /// The photo library Save All Images to Photos adds a note's pictures to, shared by every window; nil where Graphite
     /// does not save to it (the Mac). The live library asks for access only at the first save.
-    let photoLibrary: (any PhotoLibrary)?
+    let photoLibrarySaving: PhotoLibrarySaving?
     /// One community plugin runtime per open vault, shared by its windows.
     let communityPluginHosts: CommunityPluginHosts
     /// Builds a window's Read Aloud controller and its speech: the system voice, the
@@ -108,7 +108,7 @@ public final class ProcessServices {
         communityPluginHosts = CommunityPluginHosts(defaults: defaults)
         calendar = CalendarServices(store: calendarStore)
         self.calendarCopyStore = calendarCopyStore
-        self.photoLibrary = photoLibrary
+        photoLibrarySaving = photoLibrary.map(PhotoLibrarySaving.init)
         self.makeReadAloudController = makeReadAloudController
     }
 

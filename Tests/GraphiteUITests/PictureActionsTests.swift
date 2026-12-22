@@ -6,8 +6,8 @@
  *              menu its text link gives, a rendered block's menu, and the buttons shown while the pointer rests on it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/11/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 import XCTest
@@ -35,13 +35,34 @@ final class PictureActionsTests: XCTestCase {
         try XCTUnwrap(GraphiteOpenLink.zoomedImageLink(path: try VaultPath(rawPath)))
     }
 
-    func testAPictureOffersZoomingAndTheTabsInMenuOrderWithTheWindowsWording() {
-        XCTAssertEqual(actions(withTabs: false).offeredCommands, [.zoomIn], "Without tabs a picture only zooms.")
+    func testAPictureOffersZoomingAndTheTabsInMenuOrderWithTheWindowsWording() throws {
+        let picture = try VaultPath("Figures/Scan.png")
+        XCTAssertEqual(actions(withTabs: false).offeredCommands(for: picture), [.zoomIn], "Without tabs a picture only zooms.")
         let tabbed = actions()
-        XCTAssertEqual(tabbed.offeredCommands, [.zoomIn, .openInNewTab, .openOnOtherSide])
-        XCTAssertEqual(tabbed.offeredCommands.map(tabbed.title(of:)), ["Zoom In", "Open in New Tab", "Open to the Right"])
+        XCTAssertEqual(tabbed.offeredCommands(for: picture), [.zoomIn, .openInNewTab, .openOnOtherSide])
+        XCTAssertEqual(tabbed.offeredCommands(for: picture).map(tabbed.title(of:)), ["Zoom In", "Open in New Tab", "Open to the Right"])
         XCTAssertEqual(PictureCommand.openInNewTab.systemImage, VaultEntryAction.openInNewTab.systemImage, "The file tree's wording and symbol, declared once.")
         XCTAssertEqual(PictureCommand.hoverButtons, [.zoomIn, .openInNewTab])
+    }
+
+    /// The iPhone's and the iPad's: every menu of a picture, beside a line, in a text and in a rendered block, has Save Image
+    /// to Photos after the tabs, but not for an SVG file, which Photos does not take.
+    func testWhereTheDeviceSavesToPhotosAPicturesMenusOfferItExceptForAnSVG() throws {
+        var savedPaths: [VaultPath] = []
+        var saving = actions()
+        saving.saveToPhotos = { path in savedPaths.append(path) }
+        XCTAssertNotEqual(saving, actions(), "Views that read the actions are told that saving came.")
+        let photo = try VaultPath("Figures/Scan.png"), diagram = try VaultPath("Figures/Chart.svg")
+        XCTAssertEqual(saving.offeredCommands(for: photo), [.zoomIn, .openInNewTab, .openOnOtherSide, .saveToPhotos])
+        XCTAssertEqual(saving.offeredCommands(for: diagram), [.zoomIn, .openInNewTab, .openOnOtherSide])
+
+        let blockItems = saving.blockMenuItems(for: ZoomablePictureFrame(path: photo, frame: .zero))
+        XCTAssertEqual(blockItems.map(\.title), ["Zoom In", "Open in New Tab", "Open to the Right", "Save Image to Photos"])
+        blockItems.last?.action?()
+        let textItems = saving.textLinkInteractions().menuItems(try zoomLink("Figures/Scan.png"))
+        XCTAssertEqual(textItems.last?.title, "Save Image to Photos")
+        textItems.last?.action()
+        XCTAssertEqual(savedPaths, [photo, photo])
     }
 
     func testEachCommandZoomsOrOpensThePictureInItsPlace() throws {
@@ -76,7 +97,7 @@ final class PictureActionsTests: XCTestCase {
         let link = try zoomLink("Figures/Scan 2) final.png")
         let items = interactions.menuItems(link)
         XCTAssertEqual(items.map(\.title), ["Zoom In", "Open in New Tab", "Open to the Right"])
-        XCTAssertEqual(items.map(\.systemImage), PictureCommand.allCases.map(\.systemImage))
+        XCTAssertEqual(items.map(\.systemImage), [PictureCommand.zoomIn, .openInNewTab, .openOnOtherSide].map(\.systemImage))
         items[1].action()
         XCTAssertEqual(openedPictures.map(\.0), [try VaultPath("Figures/Scan 2) final.png")])
         XCTAssertEqual(openedPictures.map(\.1), [.newTab])

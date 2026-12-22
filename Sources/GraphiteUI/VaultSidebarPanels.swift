@@ -5,8 +5,8 @@
  * Description: What the left sidebar lists, as the tabs of Obsidian's left sidebar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.13
- * Date: 09/12/2026
+ * Version: 0.14
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -218,11 +218,11 @@ struct VaultPropertiesList: View {
                 ProgressView().frame(maxWidth: .infinity)
             } else if overview.properties.isEmpty && workspace.isIndexUsable {
                 Text("No properties in this vault yet. Add them to a note from its Properties.")
-                    .foregroundStyle(GraphiteChrome.explanatoryText)
+                    .foregroundStyle(GraphiteChrome.explanatoryText).wrappingInList()
             }
         } footer: {
             Group {
-                if !workspace.isIndexUsable { Text("Still reading the vault; more properties may appear.") }
+                if !workspace.isIndexUsable { Text("Still reading the vault; more properties may appear.").wrappingInList() }
             }
             .explanatoryFooterText()
         }
@@ -299,7 +299,7 @@ struct VaultBookmarksList: View {
             BookmarkRows(bookmarks: workspace.bookmarks.items, workspace: workspace, overview: overview, expandedGroups: $expandedGroups)
             if workspace.bookmarks.items.isEmpty {
                 Text("No bookmarks yet. Bookmark a note from its More menu, or a file or folder from its menu in Files. Bookmarks are shared with Obsidian.")
-                    .foregroundStyle(GraphiteChrome.explanatoryText)
+                    .foregroundStyle(GraphiteChrome.explanatoryText).wrappingInList()
             }
         }
     }

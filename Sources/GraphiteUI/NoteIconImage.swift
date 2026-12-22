@@ -6,8 +6,8 @@
  *              a symbol name the system does not have, and the square pictures of icons before links.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 28/11/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -27,13 +27,12 @@ private struct NoteIconPictureImage: View {
     @State private var loadedPicture: ReadingThumbnail?
 
     var body: some View {
-        Group {
+        ZStack {
             if let loadedPicture {
-                Image(decorative: loadedPicture.image, scale: 1).resizable().scaledToFit()
-            } else {
-                Color.clear
+                Image(decorative: loadedPicture.image, scale: 1).resizable().scaledToFit().transition(.opacity)
             }
         }
+        .animation(GraphiteMotion.spring(for: .control), value: loadedPicture != nil)
         .frame(width: pointSize, height: pointSize)
         .task(id: source) {
             guard let noteIcons, let location = noteIcons.pictureLocation(of: source) else { return }

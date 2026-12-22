@@ -7,8 +7,8 @@
  *              that delete the block at the cursor or the selection.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 03/12/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -38,7 +38,7 @@ extension MarkdownEditing {
         case .highlightColor(let color): return HighlightColorEditing.highlighting(in: text, selection: selection, color: color)
         case .undo, .redo, .heading, .wrap, .bulletList, .numberedList, .task, .indent, .outdent, .moveLinesUp, .moveLinesDown,
              .lineBreakInItem, .insertWikilink, .insertTag, .insertMarkdownLink, .insertTable, .insertBase, .attach, .draw, .find, .findAndReplace,
-             .dismissKeyboard, .followLink, .tableCell, .removeLink, .toggleFold, .key:
+             .dismissKeyboard, .followLink, .tableCell, .removeLink, .toggleFold, .key, .mathSnippet:
             return nil
         }
     }

@@ -22,3 +22,17 @@ public func waitUntil(_ description: String = "the condition", timeoutSeconds: T
         try await Task.sleep(for: .seconds(pollingIntervalSeconds))
     }
 }
+
+/// Lets `seconds` pass and fails at the first look at which `condition` is false: for what must not happen, such as a
+/// keyboard that must not rise or a haptic that must not play. It looks as often as `waitUntil`, so something that comes
+/// and goes is seen, too. Without a condition it only lets the time pass, for a system animation nothing reports the end of.
+public func expectThroughout(seconds: TimeInterval, _ description: String = "the condition",
+                             file: StaticString = #filePath, line: UInt = #line, isolation: isolated (any Actor)? = #isolation,
+                             _ condition: () throws -> Bool = { true }) async throws {
+    let end = ContinuousClock.now + .seconds(seconds)
+    repeat {
+        guard try condition() else { return XCTFail("It did not hold that \(description).", file: file, line: line) }
+        let nextLook = ContinuousClock.now + .milliseconds(20)
+        try await waitUntil("the next look at \(description)", file: file, line: line) { ContinuousClock.now >= nextLook }
+    } while ContinuousClock.now < end
+}

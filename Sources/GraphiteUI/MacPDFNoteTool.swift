@@ -206,9 +206,7 @@ enum MacPDFNoteMenu {
         menu.addItem(MacPDFPageToolMenuItem(title: "Open Note") { [weak editor] in editor?.open(annotation, on: page) })
         menu.addItem(.separator())
         let recolor: @MainActor (PDFTextColor) -> Void = { [weak session] color in
-            var recolored = note
-            recolored.color = color
-            do { try session?.changeNote(annotation, on: page, to: recolored, actionName: "Recolor Note") } catch { session?.reportFailedChange(error) }
+            if let session { self.recolor(annotation, named: note.name, on: page, to: color, in: session) }
         }
         for (name, color) in PDFNote.colors {
             let item = MacPDFPageToolMenuItem(title: name) { recolor(color) }
@@ -236,6 +234,15 @@ enum MacPDFNoteMenu {
             deleted()
         })
         return menu
+    }
+
+    /// Gives the note a colour as it is now: the colour panel stays open while its text is edited or it is moved, and the
+    /// note as it was when the menu opened would come back with the colour.
+    static func recolor(_ annotation: PDFAnnotation, named name: String, on page: PDFPage, to color: PDFTextColor, in session: PDFSession) {
+        let currentAnnotation = session.noteAnnotation(named: name, on: page) ?? annotation
+        guard var recolored = PDFNote(annotation: currentAnnotation) else { return }
+        recolored.color = color
+        do { try session.changeNote(currentAnnotation, on: page, to: recolored, actionName: "Recolor Note") } catch { session.reportFailedChange(error) }
     }
 
     private static func swatch(_ color: PDFTextColor) -> NSImage {
@@ -317,6 +324,8 @@ final class MacPDFNoteEditor: NSObject, NSPopoverDelegate, NSTextViewDelegate {
         let anchor = pdfView.convert(note.iconBounds, from: page)
         popover.show(relativeTo: anchor, of: pdfView, preferredEdge: .maxX)
         popover.contentViewController?.view.window?.makeFirstResponder(textView)
+        // Save and Quit keep what is typed so far, as they do for a text box, with the note left open.
+        session?.registerPendingInkRecordWriter(for: self) { [weak self] in self?.keepTypedText() }
     }
 
     func undoManager(for view: NSTextView) -> UndoManager? { typingUndoManager }
@@ -327,25 +336,40 @@ final class MacPDFNoteEditor: NSObject, NSPopoverDelegate, NSTextViewDelegate {
         commit()
     }
 
-    /// Keeps the text typed: a new note with text is placed, an edited note is changed; nothing else is a step.
+    /// Keeps the text typed and lets go of the note.
     private func commit() {
-        guard let editing, let session else { return }
-        let typed = textView?.string ?? editing.note.contents
-        self.editing = nil
+        guard editing != nil else { return }
+        keepTypedText()
+        session?.unregisterPendingInkRecordWriter(for: self)
+        editing = nil
         popover = nil
         textView = nil
+    }
+
+    /// Keeps the text typed so far: a new note with text is placed, an edited note is changed; nothing else is a step.
+    /// Text the page does not take, as when the change fails, stays unkept: the next save, or closing the note, tries again.
+    private func keepTypedText() {
+        guard let editing, let session, let typed = textView?.string, typed != editing.note.contents else { return }
         var changed = editing.note
         changed.contents = typed
         do {
             if let annotation = editing.annotation {
-                guard typed != editing.note.contents else { return }
+                guard session.document.index(for: editing.page) != NSNotFound else { return }
+                self.editing?.note = changed
                 try session.changeNote(annotation, on: editing.page, to: changed, actionName: "Edit Note")
             } else {
                 guard !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+                self.editing?.note = changed
                 try session.addNote(changed, on: editing.page)
                 editing.placed?(changed)
+                self.editing?.placed = nil
             }
-        } catch { session.reportFailedChange(error) }
+            // The note on the page is now this one, which typing that goes on changes.
+            if let kept = session.noteAnnotation(named: changed.name, on: editing.page) { self.editing?.annotation = kept }
+        } catch {
+            self.editing?.note = editing.note
+            session.reportFailedChange(error)
+        }
     }
 }
 #endif

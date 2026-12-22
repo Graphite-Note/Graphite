@@ -7,8 +7,8 @@
  *              tab bar, and the document of its active tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.62
- * Date: 15/12/2026
+ * Version: 0.63
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -280,7 +280,7 @@ extension TabGroupPane {
                                  close: { tabID in Task { await workspace.closeTab(tabID) } },
                                  closeOthers: { tabID in Task { await workspace.closeOtherTabs(keeping: tabID) } },
                                  togglePin: workspace.togglePin(_:),
-                                 unstack: { withAnimation(GraphiteMotion.animation(for: .control)) { workspace.toggleStackedTabs(inGroup: groupID) } })
+                                 unstack: { withAnimation(GraphiteMotion.commandAnimation(for: .control)) { workspace.toggleStackedTabs(inGroup: groupID) } })
     }
 
     /// Asks for this side's thumbnail once its tab has settled: its file loaded, nothing
@@ -309,6 +309,13 @@ private struct TabBar: View {
     let showsDocumentControls: Bool
 
     @State private var isDropTargeted = false
+    /// Where a tab dragged over the row would go.
+    @State private var insertionMark = TabInsertionMark()
+    /// The tabs' places, measured as they are laid out.
+    @State private var tabRowGeometry = TabRowGeometry()
+    /// The room of the tab last closed with the pointer, until the pointer leaves the row.
+    @State private var closedTabRoom: ClosedTabRoom?
+    @State private var isPointerOverTabs = false
     @Environment(\.accent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.showTabOverview) private var showTabOverview
@@ -339,6 +346,8 @@ private struct TabBar: View {
     }
     /// The room at each end of the row of tabs.
     private static let tabsInset: CGFloat = 8
+    private static let tabSpacing: CGFloat = 2
+    private static let tabsCoordinateSpaceName = "TabRow"
 
     var body: some View {
         HStack(spacing: 4) {
@@ -386,36 +395,27 @@ private struct TabBar: View {
 
     /// The row of tabs, which scrolls when they do not all fit.
     private var tabRow: some View {
-        ScrollViewReader { scrollProxy in
+        let tabIDs = group.tabs.map(\.id)
+        return ScrollViewReader { scrollProxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 2) {
-                    ForEach(Array(group.tabs.enumerated()), id: \.element.id) { position, tab in
-                        TabItem(tab: tab, title: workspace.title(ofTab: tab), isActive: tab.id == group.activeTabID && !isLibraryHomeShown,
-                                marksFocus: isFocused && showsBothGroups, position: position, count: group.tabs.count,
-                                activate: { library?.leaveHome(); workspace.activateTab(tab.id) },
-                                close: { Task { await workspace.closeTab(tab.id) } },
-                                maximumWidth: 220)
-                            .tabContextMenu { tabMenu(for: tab) } preview: {
-                                TabFilePreview(title: workspace.title(ofTab: tab), path: tab.path,
-                                               reading: { [workspace, dynamicTypeSize] in workspace.linkPreviewReading(at: dynamicTypeSize) })
-                            }
-                            .draggable(TabTransfer(tab: tab, vaultIdentifier: workspace.currentVaultIdentifier), contentType: .graphiteTab,
-                                       opening: tab.path.map { path in .showing(path, inVault: workspace.currentVaultIdentifier) }) {
-                                tabLabel(tab).padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-                            }
-                            // A tab dropped on another goes before it.
-                            .dropDestination(for: TabTransfer.self) { items, _ in moveDroppedTabs(items, to: position) }
-                            .accessibilityShowsLargeContentViewer { tabLabel(tab) }
-                            .id(tab.id)
-                    }
-                }
-                .padding(.horizontal, Self.tabsInset)
-                .frame(maxHeight: .infinity)
+                tabs(tabIDs)
             }
             // Past the last tab, a dropped tab goes to the end.
-            .dropDestination(for: TabTransfer.self) { items, _ in moveDroppedTabs(items, to: group.tabs.count) }
+            .dropDestination(for: TabTransfer.self) { items, _ in moveDroppedTabs(items, to: group.tabs.count) } isTargeted: { isTargeted in
+                insertionMark.dragChanged(over: group.tabs.count, isTargeted: isTargeted)
+            }
+            .onHover { isOver in
+                isPointerOverTabs = isOver
+                if !isOver, closedTabRoom != nil { withAnimation(GraphiteMotion.animation(for: .control)) { closedTabRoom = nil } }
+            }
+            .onChange(of: tabIDs) { _, shownTabIDs in tabRowGeometry.keepExtents(ofTabs: shownTabIDs) }
             .onChange(of: group.activeTabID) { _, activeTabID in
+                #if os(macOS)
+                // A tab clicked, or the next one coming under the pointer that closed another, stays under the pointer.
+                scrollProxy.scrollTo(activeTabID)
+                #else
                 withAnimation(GraphiteMotion.animation(for: .control)) { scrollProxy.scrollTo(activeTabID, anchor: .center) }
+                #endif
             }
             // A restored side opens with its active tab in view, once the bar has its width.
             .task(id: group.id) {
@@ -424,10 +424,74 @@ private struct TabBar: View {
             }
             // The row narrows when a split, the right sidebar or the document's Undo, Redo and
             // Write buttons take room beside it: the active tab is brought back into view, else
-            // its title and close button stayed hidden past the row's new end (HUNT-336).
-            .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.width } action: { _ in
+            // its title and close button stayed hidden past the row's new end (HUNT-336). Only when it no longer fits: a
+            // window being resized changes the width at every step.
+            .onScrollGeometryChange(for: TabRowViewport.self) { scroll in
+                TabRowViewport(offset: scroll.contentOffset.x + scroll.contentInsets.leading, width: scroll.containerSize.width)
+            } action: { previousViewport, viewport in
+                guard viewport.width != previousViewport.width,
+                      tabRowGeometry.needsScroll(toShow: group.activeTabID, in: viewport.shownRange) else { return }
                 scrollProxy.scrollTo(group.activeTabID)
             }
+        }
+    }
+
+    private func tabs(_ tabIDs: [UUID]) -> some View {
+        HStack(spacing: Self.tabSpacing) {
+            ForEach(Array(group.tabs.enumerated()), id: \.element.id) { position, tab in
+                tabItem(tab, at: position, among: tabIDs)
+            }
+        }
+        .padding(.horizontal, Self.tabsInset)
+        .frame(maxHeight: .infinity)
+        .coordinateSpace(.named(Self.tabsCoordinateSpaceName))
+        // A tab opened, closed or moved: its neighbours slide, at once on the Mac.
+        .animation(GraphiteMotion.commandAnimation(for: .control), value: tabIDs)
+    }
+
+    private func tabItem(_ tab: WorkspaceTab, at position: Int, among tabIDs: [UUID]) -> some View {
+        TabItem(tab: tab, title: workspace.title(ofTab: tab), isActive: tab.id == group.activeTabID && !isLibraryHomeShown,
+                marksFocus: isFocused && showsBothGroups, position: position, count: group.tabs.count,
+                activate: { library?.leaveHome(); workspace.chooseTab(tab.id) },
+                close: { closeFromRow(tab.id) },
+                maximumWidth: 220, heldWidth: closedTabRoom?.heldWidth(ofTab: tab.id, among: tabIDs))
+            .onGeometryChange(for: CGRect.self) { geometry in geometry.frame(in: .named(Self.tabsCoordinateSpaceName)) } action: { frame in
+                tabRowGeometry.setExtent(frame, ofTab: tab.id)
+            }
+            .overlay { insertionLine(at: position) }
+            .tabContextMenu { tabMenu(for: tab) } preview: {
+                TabFilePreview(title: workspace.title(ofTab: tab), path: tab.path,
+                               reading: { [workspace, dynamicTypeSize] in workspace.linkPreviewReading(at: dynamicTypeSize) })
+            }
+            .draggable(TabTransfer(tab: tab, vaultIdentifier: workspace.currentVaultIdentifier), contentType: .graphiteTab,
+                       opening: tab.path.map { path in .showing(path, inVault: workspace.currentVaultIdentifier) }) {
+                tabLabel(tab).padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+            }
+            // A tab dropped on another goes before it.
+            .dropDestination(for: TabTransfer.self) { items, _ in moveDroppedTabs(items, to: position) } isTargeted: { isTargeted in
+                insertionMark.dragChanged(over: position, isTargeted: isTargeted)
+            }
+            .accessibilityShowsLargeContentViewer { tabLabel(tab) }
+            .id(tab.id)
+    }
+
+    /// Closes a tab by its own button, VoiceOver's action or the middle button. Under the pointer, the next tab takes its room.
+    private func closeFromRow(_ tabID: UUID) {
+        if isPointerOverTabs { closedTabRoom = ClosedTabRoom(closing: tabID, among: group.tabs.map(\.id), geometry: tabRowGeometry) }
+        Task { await workspace.closeTab(tabID) }
+    }
+
+    /// The line between two tabs where a dragged one would go: before the tab at `position`, or after the last one.
+    @ViewBuilder private func insertionLine(at position: Int) -> some View {
+        let isBefore = insertionMark.position == position
+        let isAfterLast = position == group.tabs.count - 1 && insertionMark.position == group.tabs.count
+        if isBefore || isAfterLast {
+            let lineWidth: CGFloat = 2
+            Capsule().fill(accent).frame(width: lineWidth)
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, alignment: isBefore ? .leading : .trailing)
+                .offset(x: (isBefore ? -1 : 1) * Self.tabSpacing)
+                .allowsHitTesting(false)
         }
     }
 
@@ -487,13 +551,13 @@ private struct TabBar: View {
     @ViewBuilder private var groupMenu: some View {
         Section {
             ForEach(group.tabs) { tab in
-                Button { workspace.activateTab(tab.id) } label: {
+                Button { workspace.chooseTab(tab.id) } label: {
                     if tab.id == group.activeTabID { Label(workspace.title(ofTab: tab), systemImage: "checkmark") } else { Text(workspace.title(ofTab: tab)) }
                 }
             }
         }
         Button(group.isStacked ? "Unstack Tabs" : "Stack Tabs", systemImage: group.isStacked ? "rectangle" : "rectangle.stack") {
-            withAnimation(GraphiteMotion.animation(for: .control)) { workspace.toggleStackedTabs(inGroup: group.id) }
+            withAnimation(GraphiteMotion.commandAnimation(for: .control)) { workspace.toggleStackedTabs(inGroup: group.id) }
         }
         if showsBothGroups || !layout.isSplit {
             Section { splitButtons }
@@ -592,7 +656,8 @@ struct TabDocumentView: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay { if document.isOpening { DelayedProgressView() } }
+            .overlay { if document.isOpening && !isLoadingFirstFile { DelayedProgressView() } }
+            .overlay { TabLoadingCover(isLoading: isLoadingFirstFile) }
             .task(id: TabLoadKey(tabID: tab.id, path: tab.path)) {
                 // A file opened in a tab that showed a plugin's view replaces the view, which closes.
                 if tab.path != nil, let pluginViewIdentifier = document.pluginViewIdentifier {
@@ -601,7 +666,14 @@ struct TabDocumentView: View {
                 }
                 if tab.path != nil { document.restorablePluginView = nil }
                 await workspace.loadDocumentIfNeeded(for: tab.id)
+                workspace.giveKeyboardAfterLoading(tabID: tab.id)
             }
+    }
+
+    /// Whether the tab waits for its file with nothing of it, or of the one before, to show.
+    private var isLoadingFirstFile: Bool {
+        guard let path = tab.path, document.loadedPath != path, document.loadFailure?.path != path else { return false }
+        return !(document.isOpening && document.loadedPath != nil)
     }
 
     @ViewBuilder private var content: some View {
@@ -720,13 +792,16 @@ extension TabDocumentView {
             copyLink: { pageIndex in
                 Task { Pasteboard.copy(await workspace.pdfPageLink(to: pdf, pageIndex: pageIndex, for: note?.path)) }
             },
-            copyQuote: { pageIndex, text in
-                Task { Pasteboard.copy(PDFCitation.quote(text, link: await workspace.pdfPageLink(to: pdf, pageIndex: pageIndex, for: note?.path))) }
+            copyTextLink: { linkedText in
+                Task { Pasteboard.copy(await workspace.pdfTextLink(to: pdf, linkedText, showsText: true, for: note?.path)) }
+            },
+            copyQuote: { quotedText in
+                Task { Pasteboard.copy(PDFCitation.quote(quotedText.text, link: await workspace.pdfTextLink(to: pdf, quotedText, showsText: false, for: note?.path))) }
             },
             quoteInNote: note.map { note in
-                { pageIndex, text in
+                { quotedText in
                     Task {
-                        let quote = PDFCitation.quote(text, link: await workspace.pdfPageLink(to: pdf, pageIndex: pageIndex, for: note.path))
+                        let quote = PDFCitation.quote(quotedText.text, link: await workspace.pdfTextLink(to: pdf, quotedText, showsText: false, for: note.path))
                         // At the cursor once the person has placed it; else at the end, so
                         // quotes collect in reading order.
                         let endOfNote = NSRange(location: (note.text as NSString).length, length: 0)
@@ -786,20 +861,20 @@ private struct EmptyTabView: View {
                     Text("No file is open")
                         .font(.title3.weight(.semibold))
                         .padding(.bottom, 4)
-                    action("Create new note", shortcut: shownShortcut(.newNote)) { focusThen { create(CreationRequest(kind: .note)) } }
+                    action("New Note", shortcut: shownShortcut(.newNote)) { focusThen { create(CreationRequest(kind: .note)) } }
                     // The Mac shows a notebook but cannot write in it, so it does not offer to make one (`canBeEditedOnThisDevice`).
                     if CreationKind.notebook.canBeEditedOnThisDevice {
-                        action("Create new notebook") { focusThen { create(CreationRequest(kind: .notebook)) } }
+                        action("New Notebook") { focusThen { create(CreationRequest(kind: .notebook)) } }
                     }
                     if workspace.preferences.isEnabled(.bases) {
-                        action("Create new base") { focusThen { create(CreationRequest(kind: .base)) } }
+                        action("New Base") { focusThen { create(CreationRequest(kind: .base)) } }
                     }
                     if workspace.preferences.isEnabled(.canvas) {
-                        action("Create new canvas") { focusThen { create(CreationRequest(kind: .canvas)) } }
+                        action("New Canvas") { focusThen { create(CreationRequest(kind: .canvas)) } }
                     }
-                    action("Go to file", shortcut: shownShortcut(.quickSwitcher)) { focusThen(showQuickSwitcher) }
+                    action("Open Quick Switcher…", shortcut: shownShortcut(.quickSwitcher)) { focusThen(showQuickSwitcher) }
                     if canClose {
-                        action("Close", shortcut: shownShortcut(.closeTab)) { Task { await workspace.closeTab(tabID) } }
+                        action("Close Tab", shortcut: shownShortcut(.closeTab)) { Task { await workspace.closeTab(tabID) } }
                     }
                 }
                 // Looked up once per update: each looks for every recent file on disk.

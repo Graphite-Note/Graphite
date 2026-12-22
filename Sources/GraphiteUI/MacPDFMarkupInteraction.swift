@@ -6,8 +6,8 @@
  *              highlighter, selecting, recolouring and removing a mark, and the markup items of the right-click menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 16/11/2026
+ * Version: 0.4
+ * Date: 21/12/2026
  */
 
 #if os(macOS)
@@ -22,8 +22,9 @@ import GraphiteApple
 ///   recolours it and removes it, Delete removes it, and the mouse let go does not mark the
 ///   text again.
 /// - With the highlighter chosen, letting go of the mouse after selecting text marks it.
-/// - A right-click on a mark offers its colours and Remove; on selected text, the
-///   markup styles and the links to the page, before PDFKit's own items.
+/// - A right-click on a mark offers its colours, a link to it and Remove; on selected text,
+///   the markup styles and the links to the text and its page, before PDFKit's own items. A
+///   PDF that takes no marks offers the links alone.
 @MainActor
 final class MacPDFMarkupInteraction: NSObject {
     private weak var session: PDFSession?
@@ -113,7 +114,7 @@ final class MacPDFMarkupInteraction: NSObject {
         guard event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty, event.clickCount == 1,
               let view, let mark = mark(at: event) else { return false }
         mouseDownChoseMark = true
-        view.currentSelection = Self.textSelection(of: mark.annotation, on: mark.page)
+        view.currentSelection = PDFLinkedText.selection(of: mark.annotation, on: mark.page)
         selectedMark = mark
         return true
     }
@@ -163,23 +164,25 @@ final class MacPDFMarkupInteraction: NSObject {
             return MacPDFNoteMenu.menu(for: pressed.annotation, on: pressed.page, session: session, editor: editor) {}
         }
         if let mark = mark(at: event) { return markMenu(for: mark) }
-        guard input.isEnabled, let view, let session, let selection = view.currentSelection,
-              let selectedText = selection.string, !selectedText.isEmpty else { return defaultMenu }
+        guard let view, let session, let selection = view.currentSelection,
+              let selectedText = PDFLinkedText(selection: selection, in: session.document) else { return defaultMenu }
+        let linkItems = linkActions.map { linkActions in Self.linkItems(linkActions, for: selection, with: selectedText, in: session.document) } ?? []
+        let groups = [input.isEnabled ? markingItems : [], linkItems].filter { group in !group.isEmpty }
         let menu = defaultMenu ?? NSMenu()
-        var items = PDFMarkupStyle.choices(highlightColors: savedTextMarkColors.colors).map { style in
+        let items = groups.flatMap { group in group + [NSMenuItem.separator()] }
+        for (index, item) in items.enumerated() { menu.insertItem(item, at: index) }
+        return menu
+    }
+
+    /// Highlight in each saved colour, Underline and Strikethrough, for the selected text.
+    private var markingItems: [NSMenuItem] {
+        PDFMarkupStyle.choices(highlightColors: savedTextMarkColors.colors).map { style in
             MacPDFMarkupMenuItem(title: style.kind == .highlight ? "Highlight \(style.title)" : style.title, image: Self.image(for: style)) {
                 [weak view, weak session] in
                 guard let view, let session else { return }
                 PDFSelectionMarking.markSelection(of: view, in: session, as: style)
-            } as NSMenuItem
+            }
         }
-        if let linkActions, let page = selection.pages.first, session.document.index(for: page) != NSNotFound {
-            items.append(.separator())
-            items += Self.linkItems(linkActions, pageIndex: session.document.index(for: page), text: selectedText)
-        }
-        items.append(.separator())
-        for (index, item) in items.enumerated() { menu.insertItem(item, at: index) }
-        return menu
     }
 
     // MARK: Notes
@@ -235,6 +238,7 @@ final class MacPDFMarkupInteraction: NSObject {
             }
         })
         menu.addItem(.separator())
+        if let linkActions, let linkItem = Self.linkItem(linkActions, for: mark.annotation, on: mark.page, in: session.document) { menu.addItem(linkItem) }
         menu.addItem(MacPDFMarkupMenuItem(title: "Remove \(kind.title)", image: NSImage(systemSymbolName: "trash", accessibilityDescription: nil)) {
             [weak self, weak session] in
             guard let session else { return }
@@ -248,35 +252,35 @@ final class MacPDFMarkupInteraction: NSObject {
         return menu
     }
 
-    /// The marked text as a selection, from the start of its first line to the end of its
-    /// last, so a selected mark shows as exactly its text selected. A rectangle's selection
-    /// took in whole lines of text around it.
-    private static func textSelection(of mark: PDFAnnotation, on page: PDFPage) -> PDFSelection? {
-        let lineRectangles = PDFMarkup.lineRectangles(of: mark)
-        guard let firstLine = lineRectangles.first, let lastLine = lineRectangles.last else { return nil }
-        return page.selection(from: CGPoint(x: firstLine.minX + markEdgeInset, y: firstLine.midY),
-                              to: CGPoint(x: lastLine.maxX - markEdgeInset, y: lastLine.midY))
-    }
-
-    /// How far inside a marked line its first and last characters are looked for, in points.
-    private static let markEdgeInset: CGFloat = 1
-
-    private static func linkItems(_ linkActions: PDFLinkActions, pageIndex: Int, text: String) -> [NSMenuItem] {
-        var items = [
-            MacPDFMarkupMenuItem(title: "Copy Link to Page", image: NSImage(systemSymbolName: "link", accessibilityDescription: nil)) {
-                linkActions.copyLink(pageIndex)
-            },
+    private static func linkItems(_ linkActions: PDFLinkActions, for selection: PDFSelection, with selectedText: PDFLinkedText,
+                                  in document: PDFDocument) -> [NSMenuItem] {
+        let linkImage = NSImage(systemSymbolName: "link", accessibilityDescription: nil)
+        var items: [NSMenuItem] = [
+            MacPDFMarkupMenuItem(title: "Copy Link to Selection", image: linkImage) { linkActions.copyTextLink(selectedText) },
+            MacPDFMarkupMenuItem(title: "Copy Link to Page", image: linkImage) { linkActions.copyLink(selectedText.pageIndex) },
             MacPDFMarkupMenuItem(title: "Copy as Quote", image: NSImage(systemSymbolName: "text.quote", accessibilityDescription: nil)) {
-                linkActions.copyQuote(pageIndex, text)
+                linkActions.copyQuote(selectedText)
             },
         ]
+        if let page = document.page(at: selectedText.pageIndex), let mark = PDFLinkActions.mark(around: selection, on: page),
+           let markItem = linkItem(linkActions, for: mark, on: page, in: document) {
+            items.insert(markItem, at: 0)
+        }
         if let quoteInNote = linkActions.quoteInNote, let noteName = linkActions.noteName {
             let image = NSImage(systemSymbolName: "text.badge.plus", accessibilityDescription: nil)
             items.append(MacPDFMarkupMenuItem(title: "Quote in “\(noteName)”", image: image) {
-                quoteInNote(pageIndex, text)
+                quoteInNote(selectedText)
             })
         }
         return items
+    }
+
+    /// "Copy Link to Highlight", for a highlight, underline or strikethrough.
+    private static func linkItem(_ linkActions: PDFLinkActions, for mark: PDFAnnotation, on page: PDFPage, in document: PDFDocument) -> NSMenuItem? {
+        guard let kind = PDFMarkupKind(annotationType: mark.type), let markedText = PDFLinkedText(mark: mark, on: page, in: document) else { return nil }
+        return MacPDFMarkupMenuItem(title: PDFLinkActions.copyLinkTitle(for: kind), image: NSImage(systemSymbolName: "link", accessibilityDescription: nil)) {
+            linkActions.copyTextLink(markedText)
+        }
     }
 
     // MARK: Images

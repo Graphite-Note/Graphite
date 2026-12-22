@@ -6,7 +6,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.6
- * Date: 11/12/2026
+ * Date: 21/12/2026
  */
 import Foundation
 import OSLog
@@ -161,8 +161,8 @@ extension PDFSession {
         return pageIndex
     }
 
-    /// Points a box at the copy of its page that undo or redo just inserted.
-    private func rebind(_ historyPage: PDFHistoryPage, to page: PDFPage) {
+    /// Points a box at the copy of its page that undo or redo just inserted, or that another version of the file holds.
+    func rebind(_ historyPage: PDFHistoryPage, to page: PDFPage) {
         historyPage.page = page
         historyPages.setObject(historyPage, forKey: page)
     }
@@ -242,29 +242,26 @@ extension PDFSession {
               try replacedPages.map({ replacedPage in try currentIndex(of: replacedPage) }) == sortedIndices else {
             throw PDFPaperChangeError.pageChangedMeanwhile
         }
-        var swaps: [(replaced: PDFHistoryPage, replacedContent: PDFHistoryPageContent, changed: PDFHistoryPage, changedContent: PDFHistoryPageContent)] = []
-        for ((pageIndex, replacedPage), (pageData, result)) in zip(zip(sortedIndices, replacedPages), zip(pagesData, results)) {
-            let replacedContent = try PDFHistoryPageContent(data: pageData)
-            let changedContent = try PDFHistoryPageContent(data: result.pageData)
-            // The new page goes in before the old one goes, so a PDF of one page never has none.
-            try apply(.insert(data: result.pageData, at: pageIndex))
-            try apply(.delete(pages: [pageIndex + 1]))
-            swaps.append((replacedPage, replacedContent, try historyPage(atIndex: pageIndex), changedContent))
-        }
+        let replacedContents = try pagesData.map { pageData in try PDFHistoryPageContent(data: pageData) }
+        let changedContents = try results.map { result in try PDFHistoryPageContent(data: result.pageData) }
+        try apply(.replacePages(data: Dictionary(uniqueKeysWithValues: zip(sortedIndices, results.map(\.pageData)))))
+        let changedPages = try sortedIndices.map { pageIndex in try historyPage(atIndex: pageIndex) }
         if let firstIndex = sortedIndices.first { go(to: firstIndex) }
         registerStep(named: actionName) { session in
-            for swap in swaps { try session.swapPage(swap.changed, for: swap.replaced, content: swap.replacedContent) }
+            try session.swapPages(changedPages, for: replacedPages, contents: replacedContents)
         } redo: { session in
-            for swap in swaps { try session.swapPage(swap.replaced, for: swap.changed, content: swap.changedContent) }
+            try session.swapPages(replacedPages, for: changedPages, contents: changedContents)
         }
         return zip(sortedIndices, results).compactMap { pageIndex, result in result.grewToFitWriting ? pageIndex : nil }
     }
 
-    /// Puts `incoming`'s copy where `outgoing` is: first in, then the other out, so a PDF of one page never has none.
-    private func swapPage(_ outgoing: PDFHistoryPage, for incoming: PDFHistoryPage, content: PDFHistoryPageContent) throws {
-        let pageIndex = try currentIndex(of: outgoing)
-        try putBack([PDFRemovedPageRun(startIndex: pageIndex, pages: [incoming], content: content)])
-        try apply(.delete(pages: [try currentIndex(of: outgoing)]))
+    /// Puts a copy of each page of `incoming`, from `contents`, where the page of `outgoing` in the same place of the list is.
+    private func swapPages(_ outgoing: [PDFHistoryPage], for incoming: [PDFHistoryPage], contents: [PDFHistoryPageContent]) throws {
+        let pageIndices = try outgoing.map { page in try currentIndex(of: page) }
+        let pagesData = try zip(pageIndices, contents).map { pageIndex, content in (pageIndex, try content.read()) }
+        try apply(.replacePages(data: Dictionary(uniqueKeysWithValues: pagesData)))
+        for (pageIndex, incomingPage) in zip(pageIndices, incoming) { rebind(incomingPage, to: try page(atIndex: pageIndex)) }
+        if let firstIndex = pageIndices.min() { go(to: firstIndex) }
     }
 
     /// Moves one page so that it ends up at `destinationIndex`.

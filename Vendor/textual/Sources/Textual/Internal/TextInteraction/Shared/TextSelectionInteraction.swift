@@ -18,6 +18,10 @@ struct TextSelectionInteraction: ViewModifier {
     @Environment(TextSelectionCoordinator.self) private var coordinator: TextSelectionCoordinator?
 
     @State private var model = TextSelectionModel()
+    #if canImport(UIKit)
+      // Graphite patch 43: counts the times the text's layouts are read once more (see the overlay).
+      @State private var settledReadingCount = 0
+    #endif
   #endif
 
   func body(content: Content) -> some View {
@@ -30,8 +34,14 @@ struct TextSelectionInteraction: ViewModifier {
           // read when a touch comes. Upstream, and this patch before, made two UIKit views per text:
           // the overlay, around the frames, and a hidden view for the layouts' update.
           content
-            .overlayTextLayoutCollection { layoutCollection in
-              UIKitTextInteractionOverlay(model: model, coordinator: coordinator, layoutCollection: layoutCollection)
+            .overlayTextLayoutCollection { [settledReadingCount] layoutCollection in
+              UIKitTextInteractionOverlay(
+                model: model,
+                coordinator: coordinator,
+                layoutCollection: layoutCollection,
+                settledReadingCount: settledReadingCount,
+                readLayoutsOnceMore: { self.settledReadingCount += 1 }
+              )
             }
             .onPreferenceChange(OverflowFrameKey.self) { @MainActor [model] frames in
               model.exclusionRects = frames

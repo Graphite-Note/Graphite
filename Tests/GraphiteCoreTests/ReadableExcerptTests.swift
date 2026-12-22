@@ -6,8 +6,8 @@
  *              Markdown markers or table pipes, the matched words still marked.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 14/12/2026
+ * Version: 0.4
+ * Date: 21/12/2026
  */
 
 import XCTest
@@ -25,14 +25,66 @@ final class ReadableExcerptTests: XCTestCase {
         return (result.excerpt, result.highlightedRanges.map { range in text.substring(with: NSRange(range)) })
     }
 
-    func testWikiLinksReadAsTheirTextAndAMarkInsideOneMarksItWhole() {
+    func testWikiLinksReadAsTheirText() {
         XCTAssertEqual(readable("See [[Recipes]] for more", marking: "Recipes").text, "See Recipes for more")
         XCTAssertEqual(readable("See [[Recipes]] for more", marking: "Recipes").marked, ["Recipes"])
-        XCTAssertEqual(readable("Try [[Cooking/Recipes.md|my recipes]] today", marking: "Recipes").text, "Try my recipes today")
-        XCTAssertEqual(readable("Try [[Cooking/Recipes.md|my recipes]] today", marking: "Recipes").marked, ["my recipes"])
+        XCTAssertEqual(readable("Try [[Cooking/Recipes.md|my recipes]] today", marking: "today").text, "Try my recipes today")
         XCTAssertEqual(readable("Go to [[Recipes#Pasta]] now", marking: "now").text, "Go to Recipes > Pasta now")
         XCTAssertEqual(readable("Go to [[Recipes#Pasta]] now", marking: "now").marked, ["now"], "Marks after a link move with the text.")
         XCTAssertEqual(readable("![[Plate.png]] and more", marking: "more").text, "Plate and more")
+    }
+
+    /// Seen 2026-12-21: a search for "sampling" marked "this related note" in this line, words that do not match.
+    func testAMatchInALinksHiddenTargetShowsTheTargetAndNeverMarksTheAlias() {
+        let hiddenTarget = readable("See [[Sampling theorem|this related note]] too", marking: "Sampling")
+        XCTAssertEqual(hiddenTarget.text, "See this related note (Sampling theorem) too")
+        XCTAssertEqual(hiddenTarget.marked, ["Sampling"])
+        let hiddenFolder = readable("Try [[Cooking/Recipes.md|my recipes]] today", marking: "Cooking")
+        XCTAssertEqual(hiddenFolder.text, "Try my recipes (Cooking/Recipes.md) today")
+        XCTAssertEqual(hiddenFolder.marked, ["Cooking"])
+        let hiddenHeading = readable("See [[Signals#Aliasing|here]].", marking: "Aliasing")
+        XCTAssertEqual(hiddenHeading.text, "See here (Signals > Aliasing).")
+        XCTAssertEqual(hiddenHeading.marked, ["Aliasing"])
+        let hiddenAddress = readable("A [good read](Recipes.md) here", marking: "Recipes")
+        XCTAssertEqual(hiddenAddress.text, "A good read (Recipes.md) here")
+        XCTAssertEqual(hiddenAddress.marked, ["Recipes"])
+    }
+
+    func testAMatchInAFolderALinkLeavesOutShowsTheTargetAsWritten() {
+        let result = readable("Try [[Cooking/Recipes]] today", marking: "Cooking")
+        XCTAssertEqual(result.text, "Try Cooking/Recipes today")
+        XCTAssertEqual(result.marked, ["Cooking"])
+    }
+
+    func testAMatchInsideALinksTextMarksOnlyItsWords() {
+        XCTAssertEqual(readable("Try [[Cooking|my recipes]] today", marking: "recipes").text, "Try my recipes today")
+        XCTAssertEqual(readable("Try [[Cooking|my recipes]] today", marking: "recipes").marked, ["recipes"])
+        XCTAssertEqual(readable("Try [[Sampling theorem]] today", marking: "theorem").marked, ["theorem"])
+        XCTAssertEqual(readable("See [[Signals#Sampling theorem]]", marking: "theorem").marked, ["theorem"])
+        XCTAssertEqual(readable("A [good read](Recipes.md) here", marking: "read").marked, ["read"])
+    }
+
+    func testALinkWhoseTextAlreadyShowsAMatchStaysShort() {
+        let match = SearchMatch(excerpt: "[[Sampling|sampling]]", highlightedRanges: [2..<10, 11..<19], location: 0, length: 8)
+        XCTAssertEqual(match.readableExcerpt().excerpt, "sampling")
+        XCTAssertEqual(match.readableExcerpt().highlightedRanges, [0..<8])
+    }
+
+    /// The backlinks mark the whole link, whose text then is all marked.
+    func testAMarkOverAWholeLinkMarksAllOfItsTextAndShowsNoTarget() {
+        let result = readable("See [[Cooking/Recipes.md|my recipes]] today", marking: "[[Cooking/Recipes.md|my recipes]]")
+        XCTAssertEqual(result.text, "See my recipes today")
+        XCTAssertEqual(result.marked, ["my recipes"])
+        XCTAssertEqual(readable("See [[Recipes#Pasta]] today", marking: "[[Recipes#Pasta]]").marked, ["Recipes > Pasta"])
+    }
+
+    /// The words a search finds, through the excerpt the sidebar shows.
+    func testASearchForAWordInALinksTargetMarksThatWordInTheLineShown() throws {
+        let expression = try XCTUnwrap(SearchQueryParser.parse("sampling"))
+        let found = SearchExcerpts.matches(of: expression, in: "Read [[Sampling theorem|this related note]] first.\n", limit: 5)
+        let shown = try XCTUnwrap(found.matches.first).readableExcerpt()
+        XCTAssertEqual(shown.excerpt, "Read this related note (Sampling theorem) first.")
+        XCTAssertEqual(shown.highlightedRanges.map { range in (shown.excerpt as NSString).substring(with: NSRange(range)) }, ["Sampling"])
     }
 
     func testMarkdownLinksTablesAndMarkersAreGone() {

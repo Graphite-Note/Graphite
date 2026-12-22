@@ -7,8 +7,8 @@
  *              while it plays.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 18/12/2026
+ * Version: 0.5
+ * Date: 21/12/2026
  */
 
 import AVFoundation
@@ -156,7 +156,7 @@ struct EmbeddedMediaPlayer: View {
                 .contentShape(Rectangle())
                 .padding(4)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressedFeedback)
         .accessibilityLabel("Open \(name) in Full Screen")
     }
     #endif
@@ -181,13 +181,14 @@ struct EmbeddedMediaPlayer: View {
             Menu {
                 EmbeddedVideoMenuItems(state: menuState, perform: perform)
             } label: {
-                Image(systemName: "ellipsis").frame(width: 28, height: 28).contentShape(Rectangle())
+                Image(systemName: "ellipsis").frame(width: Self.barButtonSide, height: Self.barButtonSide).contentShape(Rectangle())
             }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .pointerHoverHighlight()
             .accessibilityLabel("More for \(name)")
         }
         .font(.caption.weight(.medium)).foregroundStyle(.white)
-        .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 4)
+        .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, Self.barVerticalPadding)
         .background(LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom))
     }
 
@@ -208,12 +209,22 @@ struct EmbeddedMediaPlayer: View {
         }
     }
 
+    /// A fingertip's target on the iPhone and the iPad; the pointer's on the Mac.
+    #if os(macOS)
+    static let barButtonSide: CGFloat = 28
+    private static let barVerticalPadding: CGFloat = 4
+    #else
+    static let barButtonSide: CGFloat = 44
+    private static let barVerticalPadding: CGFloat = 0
+    #endif
+
     private func barButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemImage).font(.system(size: 13, weight: .semibold))
-                .frame(width: 28, height: 28).contentShape(Rectangle())
+                .frame(width: Self.barButtonSide, height: Self.barButtonSide).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressedFeedback)
+        .pointerHoverHighlight()
         .help(title)
         .accessibilityLabel("\(title) \(name)")
     }

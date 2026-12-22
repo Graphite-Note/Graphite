@@ -7,8 +7,8 @@
  *              flow the list and the bottom bar share, and the list's bottom bar with its search field and New Note.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 14/12/2026
+ * Version: 0.9
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -150,9 +150,10 @@ extension WorkspaceModel {
                        createNoteFromTemplate: { [weak self] in self?.requestNewNoteFromTemplate() })
     }
 
-    /// Starts a new note in the vault's folder for new notes: what the New menu's first choice does.
+    /// Starts a new note in the vault's folder for new notes: what the New menu's first choice does, and the phone's New
+    /// Note and pull down of the list. Undo is offered in the list, as a pull can go further than meant.
     func beginNewNote(creation: Binding<CreationRequest?>) {
-        creation.wrappedValue = creationSheet(.note)
+        creation.wrappedValue = creationSheet(.note, offersUndo: true)
     }
 
     /// The open note, when the list shows its row: every folder above it open, no search or filter. The list scrolls to
@@ -237,9 +238,10 @@ struct OpenNoteMark: ViewModifier {
     func body(content: Content) -> some View {
         let isMarked = isEnabled && isOpen()
         content
-            .background {
-                if isMarked { RoundedRectangle(cornerRadius: 8).fill(accent.opacity(0.16)).padding(.horizontal, -6) }
-            }
+            // The mark fades from one row to the next: rows are far apart, so it does not travel. It shows at once in a row
+            // that comes on screen.
+            .background { RoundedRectangle(cornerRadius: 8).fill(accent.opacity(isMarked ? 0.16 : 0)).padding(.horizontal, -6) }
+            .animation(GraphiteMotion.spring(for: .control), value: isMarked)
             .accessibilityAddTraits(isMarked ? .isSelected : [])
     }
 }

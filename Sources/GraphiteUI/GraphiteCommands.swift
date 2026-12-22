@@ -5,8 +5,8 @@
  * Description: The menu bar's commands and their shortcuts.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.27
- * Date: 18/12/2026
+ * Version: 0.28
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -49,21 +49,32 @@ public struct GraphiteCommands: Commands {
     /// window, which has no workspace actions, is in front.
     private let keyboardShortcutsOutsideFocus: VaultKeyboardShortcuts?
 
+    /// The Mac's preferences, which say what core plugins are on while no window with a workspace is in front.
+    private let preferencesOutsideFocus: GraphitePreferences?
+
     public init() {
         keyboardShortcutsOutsideFocus = nil
+        preferencesOutsideFocus = nil
     }
 
-    init(keyboardShortcutsOutsideFocus: VaultKeyboardShortcuts) {
+    init(keyboardShortcutsOutsideFocus: VaultKeyboardShortcuts, preferencesOutsideFocus: GraphitePreferences) {
         self.keyboardShortcutsOutsideFocus = keyboardShortcutsOutsideFocus
+        self.preferencesOutsideFocus = preferencesOutsideFocus
     }
 
-    private var workspace: WorkspaceModel? { actions?.workspace.store == nil ? nil : actions?.workspace }
+    var workspace: WorkspaceModel? { actions?.workspace.store == nil ? nil : actions?.workspace }
+
+    /// Whether the menus list a core plugin's items: while it is on, dimmed where they cannot act, so an item keeps its
+    /// place when Settings or no window is in front.
+    func offers(_ plugin: CorePlugin) -> Bool {
+        (actions?.workspace.preferences ?? preferencesOutsideFocus)?.isEnabled(plugin) ?? true
+    }
 
     /// The vault's shortcuts, or the defaults before a window has a workspace.
     private var keyboardShortcuts: VaultKeyboardShortcuts? { actions?.workspace.keyboardShortcuts ?? keyboardShortcutsOutsideFocus }
 
     /// The shortcut a menu item shows and answers, from the vault's shortcuts.
-    private func shortcut(_ command: GraphiteCommand) -> KeyboardShortcut? {
+    func shortcut(_ command: GraphiteCommand) -> KeyboardShortcut? {
         guard let keyboardShortcuts else { return Self.defaultShortcuts.combinations(for: command.identifier).lazy.compactMap(\.keyboardShortcut).first }
         return keyboardShortcuts.menuShortcut(for: command)
     }
@@ -73,9 +84,7 @@ public struct GraphiteCommands: Commands {
     public var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Group { fileCommands }.disabled(workspace == nil)
-            NewWindowMenuItem(vaultIdentifier: actions?.workspace.currentVaultIdentifier)
-            (workspace?.fileMenuOpeningItems(window: actions?.window, shortcut: shortcut) ?? .withoutAWorkspace(shortcut: shortcut))
-                .disabled(workspace == nil)
+            openingItems
         }
         CommandGroup(replacing: .saveItem) { saveItems }
         CommandGroup(replacing: .printItem) {
@@ -113,12 +122,28 @@ public struct GraphiteCommands: Commands {
         }
     }
 
+    /// New Window, Open Vault, then the items that act in the window's vault.
+    @ViewBuilder private var openingItems: some View {
+        NewWindowMenuItem(vaultIdentifier: actions?.workspace.currentVaultIdentifier)
+        // Also in front of a window with no vault yet, whose way to one it is.
+        Menu("Open Vault") {
+            if let actions {
+                VaultSwitcherMenuItems(workspace: actions.workspace, manageVaults: actions.window.showVaultManager, showsIndexingMessage: false,
+                                       manageVaultsShortcut: shortcut(.openVault))
+            }
+        }
+        .disabled(actions == nil)
+        (workspace?.fileMenuOpeningItems(window: actions?.window, offers: offers, shortcut: shortcut)
+            ?? .withoutAWorkspace(offers: offers, shortcut: shortcut))
+            .disabled(workspace == nil)
+    }
+
     #if os(macOS)
     /// Preview's Annotate and Arrange for the PDF in front, then Read Aloud's player as commands while Read Aloud is on.
     @ViewBuilder private var toolsMenuItems: some View {
         PDFAnnotateMenu(actions: pdfMarkupActions, shortcut: shortcut)
         PDFArrangeCommandsMenu(actions: pdfArrangeActions, shortcut: shortcut)
-        RecordingMenuItems(actions: workspace?.recordingMenuActions)
+        RecordingMenuItems(isOffered: offers(.audioRecorder), actions: workspace?.recordingMenuActions)
         if let reader = workspace?.readAloud {
             Divider()
             ReadAloudMenuItems(reader: reader, navigator: workspace?.readAloudNavigator)
@@ -191,7 +216,7 @@ public struct GraphiteCommands: Commands {
         Button("Filter Files") { workspace?.requestFileTreeFilter() }
             .keyboardShortcut(shortcut(.filterFiles))
             .disabled(workspace == nil)
-        if workspace?.preferences.isEnabled(.templates) == true {
+        if offers(.templates) {
             Button("Insert Template…") { actions?.window.showTemplatePicker() }
                 .keyboardShortcut(shortcut(.insertTemplate))
                 .disabled(workspace?.markdownSession == nil)
@@ -205,11 +230,11 @@ public struct GraphiteCommands: Commands {
             Button("New Notebook") { actions?.window.create(.notebook) }
                 .keyboardShortcut(shortcut(.newNotebook))
         }
-        if workspace?.preferences.isEnabled(.bases) == true {
+        if offers(.bases) {
             Button("New Base") { actions?.window.create(.base) }
                 .keyboardShortcut(shortcut(.newBase))
         }
-        if workspace?.preferences.isEnabled(.canvas) == true, CreationKind.canvas.canBeEditedOnThisDevice {
+        if offers(.canvas), CreationKind.canvas.canBeEditedOnThisDevice {
             Button("New Canvas") { actions?.window.create(.canvas) }
                 .keyboardShortcut(shortcut(.newCanvas))
         }
@@ -220,19 +245,27 @@ public struct GraphiteCommands: Commands {
 
     /// The core plugins' views of the vault, and of the note in front.
     @ViewBuilder private func graphAndMapCommands(note: MarkdownSession?) -> some View {
-        if let workspace, workspace.preferences.isEnabled(.graph) {
-            Button("Graph View") { workspace.showGraph() }
+        if offers(.graph) {
+            Button("Graph View") { workspace?.showGraph() }
                 .keyboardShortcut(shortcut(.openGraph))
-                .disabled(workspace.store == nil)
-            Button("Local Graph") { actions?.window.showLinksInspector(.graph, deviceDefaults: workspace.deviceDefaults) }
+                .disabled(workspace == nil)
+            Button("Local Graph") { showInspector(.graph) }
                 .keyboardShortcut(shortcut(.openLocalGraph))
                 .disabled(note == nil)
         }
-        if workspace?.preferences.isEnabled(.map) == true {
+        if offers(.map) {
             Button("Map View") { workspace?.isMapPresented = true }
                 .keyboardShortcut(shortcut(.openMap))
-                .disabled(workspace?.store == nil)
+                .disabled(workspace == nil)
+            Button("Local Map") { showInspector(.map) }
+                .keyboardShortcut(shortcut(.openLocalMap))
+                .disabled(note == nil)
         }
+    }
+
+    private func showInspector(_ panel: NoteLinksInspector.InspectorPanel) {
+        guard let workspace else { return }
+        actions?.window.showLinksInspector(panel, deviceDefaults: workspace.deviceDefaults)
     }
 
     @ViewBuilder private var viewCommands: some View {
@@ -246,7 +279,7 @@ public struct GraphiteCommands: Commands {
         PDFMarkupToolbarMenuItem(actions: pdfMarkupActions, shortcut: shortcut(.toggleMarkupToolbar))
         #endif
         // Absent while the Slides core plugin is off, which leaves no action.
-        if workspace?.preferences.isEnabled(.slides) ?? true {
+        if offers(.slides) {
             Button("Start Presentation") { notePresentation?.start(nil) }
                 .keyboardShortcut(shortcut(.startPresentation))
                 .disabled(notePresentation == nil || note == nil)
@@ -254,7 +287,7 @@ public struct GraphiteCommands: Commands {
         Divider()
         PanelVisibilityMenuItems(window: actions?.window, hasNote: note != nil,
                                  sidebarShortcut: shortcut(.toggleLeftSidebar), inspectorShortcut: shortcut(.toggleRightSidebar))
-        ViewMenuPanelItems(actions: workspace?.viewMenuPanelActions(window: actions?.window) ?? ViewMenuPanelActions(), shortcut: shortcut)
+        ViewMenuPanelItems(actions: workspace?.viewMenuPanelActions(window: actions?.window) ?? ViewMenuPanelActions(), offers: offers, shortcut: shortcut)
         Divider()
         graphAndMapCommands(note: note)
         tabArrangementCommands
@@ -265,18 +298,30 @@ public struct GraphiteCommands: Commands {
         commandsWithShortcuts
         Divider()
         // Settings › Appearance › Font › Quick Font Size Adjustment, as in Obsidian; the size
-        // is the vault's, so the commands are there only while a vault is open. They stay
+        // is the vault's, so the commands act only while a vault is open. They stay
         // enabled at the default size and at the ends of the range, where they change
         // nothing: a disabled item left ⌘0 pressed again with no menu item, and the Mac beeped.
-        if let workspace, workspace.offersTextSizeKeys {
-            Button("Make Text Bigger") { workspace.adjustNoteBaseFontSize(bySteps: 1) }
-                .keyboardShortcut(shortcut(.increaseFontSize))
-            Button("Make Text Smaller") { workspace.adjustNoteBaseFontSize(bySteps: -1) }
-                .keyboardShortcut(shortcut(.decreaseFontSize))
-            Button("Default Text Size") { workspace.resetNoteBaseFontSize() }
-                .keyboardShortcut(shortcut(.resetFontSize))
+        if offersTextSizes {
+            Group {
+                Button("Make Text Bigger") { workspace?.adjustNoteBaseFontSize(bySteps: 1) }
+                    .keyboardShortcut(shortcut(.increaseFontSize))
+                Button("Make Text Smaller") { workspace?.adjustNoteBaseFontSize(bySteps: -1) }
+                    .keyboardShortcut(shortcut(.decreaseFontSize))
+                Button("Default Text Size") { workspace?.resetNoteBaseFontSize() }
+                    .keyboardShortcut(shortcut(.resetFontSize))
+            }
+            .disabled(workspace == nil)
             Divider()
         }
+    }
+
+    /// Always on the Mac, whose menu dims them with no vault; the iPad has them while its setting is on.
+    private var offersTextSizes: Bool {
+        #if os(macOS)
+        true
+        #else
+        workspace?.offersTextSizeKeys == true
+        #endif
     }
 
     /// How the window's tabs are laid out: split in two, stacked, or seen all at once.
@@ -302,47 +347,6 @@ public struct GraphiteCommands: Commands {
             .keyboardShortcut(shortcut(.showTabOverview))
             .disabled(workspace == nil)
         TabArrangementMenuItems(actions: workspace?.tabMenuActions() ?? TabMenuActions(), shortcut: shortcut)
-    }
-
-    @ViewBuilder private var goCommands: some View {
-        Button("Back") { Task { await workspace?.goBack() } }
-            .keyboardShortcut(shortcut(.goBack))
-            .disabled(workspace?.history.canGoBack != true)
-        Button("Forward") { Task { await workspace?.goForward() } }
-            .keyboardShortcut(shortcut(.goForward))
-            .disabled(workspace?.history.canGoForward != true)
-        Divider()
-        Button("Next Tab") { workspace?.activateNeighborTab(forward: true) }
-            .keyboardShortcut(shortcut(.nextTab))
-            .disabled((workspace?.layout.focusedGroup.tabs.count ?? 0) < 2)
-        Button("Previous Tab") { workspace?.activateNeighborTab(forward: false) }
-            .keyboardShortcut(shortcut(.previousTab))
-            .disabled((workspace?.layout.focusedGroup.tabs.count ?? 0) < 2)
-        Menu("Go to Tab") {
-            ForEach(1...8, id: \.self) { number in
-                Button("Tab \(number)") { workspace?.activateTab(atPosition: number - 1) }
-                    .keyboardShortcut(GraphiteCommand.goToTab(number).flatMap(shortcut))
-            }
-            Button("Last Tab") { workspace?.activateTab(atPosition: Int.max) }
-                .keyboardShortcut(shortcut(.goToLastTab))
-        }
-        .disabled(workspace == nil)
-        if workspace?.preferences.isEnabled(.dailyNotes) == true {
-            Divider()
-            Button("Today's Daily Note") { Task { await workspace?.openDailyNote() } }
-                .keyboardShortcut(shortcut(.todaysDailyNote))
-            Button("Previous Daily Note") { Task { await workspace?.openAdjacentDailyNote(forward: false) } }
-                .keyboardShortcut(shortcut(.previousDailyNote))
-            Button("Next Daily Note") { Task { await workspace?.openAdjacentDailyNote(forward: true) } }
-                .keyboardShortcut(shortcut(.nextDailyNote))
-            Divider()
-        }
-        Button("Focus the Other Side") {
-            guard let workspace, let other = workspace.layout.otherGroup(than: workspace.layout.focusedGroupID) else { return }
-            workspace.focusGroup(other.id)
-        }
-        .keyboardShortcut(shortcut(.focusOtherSide))
-        .disabled(workspace?.layout.isSplit != true)
     }
 
     /// The command palette's commands that have a shortcut and no menu item of their own, and

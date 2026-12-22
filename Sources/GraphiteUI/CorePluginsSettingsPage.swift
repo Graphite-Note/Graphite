@@ -7,8 +7,8 @@
  *              when it is turned off.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.2
- * Date: 01/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -20,6 +20,7 @@ struct CorePluginsSettingsPage: View {
     @Bindable var preferences: GraphitePreferences
     @State private var offersVoiceDeletion = false
     @State private var downloadedVoiceBytes: Int64 = 0
+    @State private var usesLaTeXSuiteInObsidian = false
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -39,6 +40,7 @@ struct CorePluginsSettingsPage: View {
             }
         }
         .navigationTitle(SettingsDevice.current.corePluginsName)
+        .task(id: workspace.currentVaultIdentifier) { usesLaTeXSuiteInObsidian = await workspace.mathSnippets.usesLaTeXSuiteInObsidian() }
     }
 
     private var footer: some View {
@@ -56,6 +58,10 @@ struct CorePluginsSettingsPage: View {
                     Text(isPhone ? plugin.phoneTitle : plugin.title)
                     Text(isPhone ? plugin.phoneSummary : plugin.summary(hasRightSidebar: horizontalSizeClass != .compact))
                         .font(.caption).foregroundStyle(.secondary)
+                    if plugin == .mathSnippets, usesLaTeXSuiteInObsidian, !preferences.isEnabled(plugin) {
+                        Text("Obsidian uses LaTeX Suite in this vault. Turn this on to type with the same snippets here.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             } icon: { Image(systemName: plugin.systemImage) }
             // A phone at the accessibility text sizes drops the icon, as Settings' list does: beside it "Properties" and

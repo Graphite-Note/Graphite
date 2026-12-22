@@ -6,8 +6,8 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.70
- * Date: 15/12/2026
+ * Version: 0.71
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -75,6 +75,7 @@ struct VaultSidebar: View {
     @State private var isRootDropTargeted = false
     /// The query the results shown answer; the list says it is searching while the field holds another.
     @State private var searchedQuery = ""
+    @State private var searchPause = TypedQueryPause(.milliseconds(180))
     /// Whether the phone's search lists its operators, which its suggestions open with one row.
     @State private var isSearchOperatorListOpen = false
     /// The vault's tags, property names or values for the search term being typed (`SearchTermCompletion`).
@@ -249,7 +250,8 @@ struct VaultSidebar: View {
             // than replaced by a search for everything, which would show under the next query.
             guard !workspace.searchQuery.isEmpty else { workspace.searchResults = []; searchedQuery = ""; return }
             let query = workspace.searchQuery
-            do { try await Task.sleep(for: .milliseconds(180)); await workspace.search() } catch { return }
+            let delay = searchPause.delayAfterChange(at: workspace.clock.now)
+            do { try await workspace.clock.sleep(for: delay); await workspace.search() } catch { return }
             // A task a newer query cancelled does not say its query was answered.
             if !Task.isCancelled { searchedQuery = query }
         }
@@ -984,7 +986,9 @@ private struct VaultEntryRow: View, Equatable {
         } trailing: {
             if workspace.conflictedPaths.contains(entry.path) { ConflictVersionsMarker() }
         }
-        .modifier(OpenNoteMark(isEnabled: isCompactList, isOpen: { [workspace, path = entry.path] in workspace.selection == path }))
+        .modifier(OpenNoteMark(isEnabled: isCompactList, isOpen: { [workspace, path = entry.path] in
+            workspace.selection == path || workspace.fileBeingOpened == path
+        }))
         .onAppear { workspace.checkConflictVersionsOfRowShown(entry.path) }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(workspace.preferences.displayName(for: entry.path))

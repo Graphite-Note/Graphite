@@ -611,11 +611,17 @@ final class UiEditorMacEditorTests: XCTestCase {
 
         let rightClick = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
                                                           context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        _ = textView.menu(for: rightClick) // The first right click selects the word under it, which adds Look Up to the next menus.
         let titlesWithoutPlugins = textView.menu(for: rightClick)?.items.map(\.title) ?? []
         XCTAssertFalse(titlesWithoutPlugins.contains("Rename #physics"))
-        textView.pendingPluginMenuItems = [NSMenuItem(title: "Rename #physics", action: nil, keyEquivalent: "")]
-        let titles = try XCTUnwrap(textView.menu(for: rightClick)).items.map(\.title)
-        XCTAssertEqual(titles.last, "Rename #physics", "the plugins' items follow the editor's own")
+        // A plugin that has not answered yet does not hold the menu back; its items join the menu shown.
+        var answer: CheckedContinuation<[NSMenuItem], Never>?
+        textView.pluginContextMenuItems = { await withCheckedContinuation { continuation in answer = continuation } }
+        let menu = try XCTUnwrap(textView.menu(for: rightClick))
+        XCTAssertEqual(menu.items.map(\.title), titlesWithoutPlugins)
+        try await waitUntil("the plugins are asked") { answer != nil }
+        answer?.resume(returning: [NSMenuItem(title: "Rename #physics", action: nil, keyEquivalent: "")])
+        try await waitUntil("the plugins' items follow the editor's own") { menu.items.last?.title == "Rename #physics" }
     }
 }
 #endif

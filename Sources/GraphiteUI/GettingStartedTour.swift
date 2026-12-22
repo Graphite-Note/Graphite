@@ -7,8 +7,8 @@
  *              Next moves on, Skip Tour or the popover's close button ends it, Settings shows it again.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 18/12/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -27,21 +27,29 @@ public enum GettingStartedTour {
     /// Whether TipKit was set up in this process: never in a launch that hosts tests.
     @MainActor static private(set) var isConfigured = false
 
+    /// Whether the tour may start by itself in this launch: not in the first one after an update, whose What's New opens
+    /// over the note a moment later and would have the first step's popover on top of it (seen on the iPad, 2026-12-21).
+    @MainActor static private(set) var startsInThisLaunch = true
+
     /// Sets TipKit up for the tour, at launch. Only for a normal launch: a launch that hosts tests shows no tour.
-    /// Not on the Mac yet: its popovers in the window's toolbar have not been looked at
-    /// (Docs/Button-help-and-getting-started-todo.md section 2); the Mac has the tooltips.
-    @MainActor public static func configure() {
-        #if os(macOS)
-        return
-        #else
+    @MainActor public static func configure(defaults: UserDefaults = .standard) {
         guard !isConfigured else { return }
+        startsInThisLaunch = !leavesThisLaunchToWhatsNew(currentBuild: WhatsNewPreference.currentBuild,
+                                                         lastShownBuild: defaults.string(forKey: WhatsNewPreference.lastShownBuildKey),
+                                                         hasSeenWelcomeTour: defaults.bool(forKey: WelcomeTourPreference.shownKey))
         do {
             try Tips.configure([.displayFrequency(.immediate), .datastoreLocation(.applicationDefault)])
             isConfigured = true
         } catch {
             isConfigured = false
         }
-        #endif
+    }
+
+    /// Whether this is the first launch of a build on a device that had Graphite before. A new install, whose welcome tour is
+    /// still to come, records its build without opening What's New (`WhatsNewAtLaunch`), so its tour starts at once.
+    static func leavesThisLaunchToWhatsNew(currentBuild: String?, lastShownBuild: String?, hasSeenWelcomeTour: Bool) -> Bool {
+        guard let currentBuild, !currentBuild.isEmpty else { return false }
+        return hasSeenWelcomeTour && currentBuild != lastShownBuild
     }
 
     /// The step on the screen, nil before the tour starts and after it ends.
@@ -53,9 +61,9 @@ public enum GettingStartedTour {
     /// Whether the tour is going on: the iPad's hints wait for it.
     @MainActor static var isRunning: Bool { currentStep != nil }
 
-    /// The first time a note shows, once the welcome tour has closed: the first step.
+    /// The first time a note shows, once the welcome tour has closed: the first step. After an update, at the launch after it.
     @MainActor static func startIfNeverShown(on device: SettingsDevice) {
-        guard isConfigured, let first = GettingStartedStep.steps(for: device).first else { return }
+        guard isConfigured, startsInThisLaunch, let first = GettingStartedStep.steps(for: device).first else { return }
         let current = GettingStartedTip.currentStep
         let resolved = current == GettingStartedStep.notStarted ? first.number : GettingStartedStep.resolvedNumber(current, on: device)
         if resolved != current { GettingStartedTip.currentStep = resolved }
@@ -105,7 +113,7 @@ struct GettingStartedTip: Tip {
     var id: String { "GettingStarted.\(round).\(step.rawValue)" }
     var title: Text { Text(step.title) }
     var message: Text? { Text(step.message(on: device)) }
-    var image: Image? { Image(systemName: step.systemImage) }
+    var image: Image? { Image(systemName: step.systemImage(on: device)) }
 
     var rules: [Rule] {
         let number = step.number

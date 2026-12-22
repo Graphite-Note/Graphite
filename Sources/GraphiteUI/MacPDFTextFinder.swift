@@ -3,12 +3,12 @@
  * ----------------------------
  * Layer: UI
  * Description: One PDF pane's search on the Mac: PDFKit's find over the document, every match highlighted on the
- *              pages, the match shown selected and scrolled to, Find Next and Find Previous, and the toolbar's
- *              search field it puts the keyboard in.
+ *              pages, the match shown selected and scrolled to, Find Next and Find Previous, and the find bar
+ *              over the pages, whose field it puts the keyboard in.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 01/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 #if os(macOS)
@@ -27,7 +27,7 @@ enum PDFFindProgress: Hashable {
     case finished
 }
 
-/// One PDF pane's search on the Mac, as Preview has it: the toolbar's search field searches as
+/// One PDF pane's search on the Mac: the find bar's field searches as
 /// it is typed in, every match is highlighted, and the match shown is selected, so Tools ›
 /// Annotate can mark it. Finding writes nothing: neither the PDF nor its history changes.
 ///
@@ -46,6 +46,9 @@ final class MacPDFTextFinder {
     /// The match shown selected, counted from 0 in the order of the pages; nil before one is shown.
     private(set) var currentMatchIndex: Int?
 
+    /// Whether the find bar is over the pages.
+    private(set) var isBarShown = false
+
     /// Case and accents are ignored, as Preview ignores them: "cafe" finds "café".
     static let compareOptions: NSString.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
 
@@ -60,8 +63,10 @@ final class MacPDFTextFinder {
     @ObservationIgnored private var highlightedMatchCount = 0
     /// Listens to PDFKit's find while there is text to find.
     @ObservationIgnored private var findObserver: PDFFindObserver?
-    /// The toolbar's search field, which ⌘F puts the keyboard in.
+    /// The find bar's search field, which ⌘F puts the keyboard in.
     @ObservationIgnored private weak var searchField: NSSearchField?
+    /// The bar was asked for and its field is not in the window yet: it takes the keyboard as it arrives.
+    @ObservationIgnored private var isFieldAwaited = false
 
     /// `view` is the pane's PDF view at the time of asking: the pane builds it again when it
     /// stops taking input (`PDFSession.viewGeneration`).
@@ -99,7 +104,26 @@ final class MacPDFTextFinder {
         restartSearch()
     }
 
-    /// Ends the search and takes its highlights off the pages: Escape in the field, and the pane closing.
+    /// Shows the find bar with the keyboard in its field; asked again, the field's text is selected to be typed over.
+    func showBar() {
+        isBarShown = true
+        isFieldAwaited = !focusSearchField()
+    }
+
+    /// Ends the search and takes the find bar away: the pane closing.
+    func endSearch() {
+        isBarShown = false
+        isFieldAwaited = false
+        clear()
+    }
+
+    /// Escape and Done: the search ends and the pages have the keyboard again.
+    func closeBar() {
+        endSearch()
+        returnKeyboardToPages()
+    }
+
+    /// Empties the search and takes its highlights off the pages.
     func clear() {
         query = ""
         restartSearch()
@@ -115,9 +139,13 @@ final class MacPDFTextFinder {
 
     func attach(_ field: NSSearchField) { searchField = field }
 
-    /// Puts the keyboard in the toolbar's search field with its text selected, for Edit › Find
-    /// in PDF. False when the field is not on screen (the toolbar hidden, or the field folded
-    /// into the toolbar's overflow menu).
+    /// The bar's field is in the window: it takes the keyboard when the bar was just asked for.
+    func fieldDidArrive() {
+        guard isFieldAwaited else { return }
+        isFieldAwaited = !focusSearchField()
+    }
+
+    /// Puts the keyboard in the bar's field with its text selected. False while the field is not in a window.
     @discardableResult
     func focusSearchField() -> Bool {
         guard let searchField, let window = searchField.window, window.makeFirstResponder(searchField) else { return false }
@@ -125,8 +153,8 @@ final class MacPDFTextFinder {
         return true
     }
 
-    /// Gives the keyboard back to the pages, after Escape in the field.
-    func returnKeyboardToPages() {
+    /// Gives the keyboard back to the pages.
+    private func returnKeyboardToPages() {
         guard let view = view() else { return }
         view.window?.makeFirstResponder(view)
     }

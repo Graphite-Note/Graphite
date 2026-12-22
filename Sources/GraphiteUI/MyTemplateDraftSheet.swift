@@ -6,8 +6,8 @@
  *              as a cover or paper in the Templates folder.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -88,7 +88,7 @@ struct MyTemplateDraftSheet: View {
                 Text("\(pageIndex + 1)").font(.caption).foregroundStyle(isChosen ? Color.accentColor : .secondary)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressedFeedback)
         .accessibilityLabel("Page \(pageIndex + 1)")
         .accessibilityAddTraits(isChosen ? .isSelected : [])
         .task { await draft.drawPagePreview(of: pageIndex) }
@@ -100,6 +100,7 @@ struct MyTemplateDraftSheet: View {
                 TextField("Name", text: Binding(get: { draft.name }, set: { draft.rename(to: $0) }))
                     .submitLabel(.done)
                     .onSubmit(add)
+                    .focusedWithHardwareKeyboard()
                     .padding(.vertical, 12)
                 Divider()
                 TemplateGroupPicker(kind: kind, model: model, group: $group)

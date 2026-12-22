@@ -6,8 +6,8 @@
  *              says and which step comes after it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 18/12/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -89,14 +89,15 @@ enum GettingStartedStep: String, CaseIterable, Sendable {
         }
     }
 
-    var systemImage: String {
+    /// The step's symbol: the last step's is what the device uses to learn a button, a finger or the pointer.
+    func systemImage(on device: SettingsDevice) -> String {
         switch self {
         case .reading: "book"
         case .livePreview: "long.text.page.and.pencil"
         case .source: "chevron.left.forwardslash.chevron.right"
         case .findNote: "magnifyingglass"
         case .newNote: "square.and.pencil"
-        case .holdForHelp: "hand.point.up.left"
+        case .holdForHelp: device == .mac ? "cursorarrow" : "hand.point.up.left"
         }
     }
 

@@ -6,14 +6,15 @@
  *              the grips of the cell under it and the buttons of a picture under it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 09/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 import CoreGraphics
 
-/// The pointer over a table, told by the Mac's block view (`RenderedBlockHostingView`), where SwiftUI's hover does not
-/// reach the table's layer under the text selection's AppKit view (HUNT-389).
+/// The pointer over a table, told by the block's own view: `RenderedBlockHostingView` on the Mac, where SwiftUI's hover does
+/// not reach the table's layer under the text selection's AppKit view (HUNT-389), and `RenderedBlockPointerFollower` on the
+/// iPad, where a hover on that layer took the taps of a cell's player (HUNT-445).
 extension LivePreviewTableEditor {
     /// How far outside the table the pointer still counts as over it, so moving onto a "+" strip keeps it shown.
     static var pointerReachOutsideTable: CGFloat { TableAddStripsGeometry.thickness + TableAddStripsGeometry.gap }

@@ -6,8 +6,8 @@
  *              More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.22
- * Date: 12/12/2026
+ * Version: 0.23
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -105,7 +105,7 @@ struct CanvasPane: View {
             imageActions: ReadingImageActions(providerIdentity: ObjectIdentifier(workspace), viewImage: { [workspace] path in
                 workspace.viewedImageNote = nil
                 workspace.viewedImage = path
-            }, editDrawing: nil, tabOpening: workspace.pictureTabOpening),
+            }, editDrawing: nil, tabOpening: workspace.pictureTabOpening, saveToPhotos: workspace.savePictureToPhotos),
             pluginHost: workspace.communityPlugins.hostWhilePluginsAreOn,
             pluginsTurnOnOffer: workspace.communityPlugins.turnOnOfferWhilePluginsAreOff, fileMenuActions: workspace.listedFileMenuActions)
     }

@@ -5,8 +5,8 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.153
- * Date: 19/12/2026
+ * Version: 0.154
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -180,6 +180,8 @@ final class WorkspaceModel {
 
     /// The file of the focused tab. Kept in step with `layout`.
     private(set) var selection: VaultPath?
+    /// The file being loaded into a tab, whose row the phone's list marks from the tap on (`OpenNoteMark`).
+    private(set) var fileBeingOpened: VaultPath?
     /// The focused tab, kept in step with `layout`; nil until the layout first changes. The
     /// focused document is found through it, so the views that show it, the window's root
     /// view among them, are not updated for every change of the layout, such as each frame
@@ -245,6 +247,8 @@ final class WorkspaceModel {
     @ObservationIgnored var propertySuggestionCache: PropertySuggestionCache?
     /// The vault's Select and Status choices (`.obsidian/graphite-property-choices.json`).
     @ObservationIgnored let propertyChoiceBook = PropertyChoiceBook()
+    /// The vault's property sets (`.obsidian/graphite-property-sets.json`).
+    @ObservationIgnored let propertySetBook = PropertySetBook()
     /// Each property's values read for suggestions, kept until the index changes (`PropertySuggestions`).
     @ObservationIgnored var propertyValueSuggestionCache: PropertyValueSuggestionCache?
     /// The vault's tags read for suggestions, most used first, kept until the index changes (`PropertySuggestions`).
@@ -310,6 +314,8 @@ final class WorkspaceModel {
     var conflictedPaths: Set<VaultPath> = []
     /// The Versions sheet on screen.
     var conflictVersionsRequest: ConflictVersionsRequest?
+    /// The note whose Share is on screen (`NoteSharePresentation`).
+    var noteShareRequest: NoteShareRequest?
     /// The provider's kept versions; tests replace it with versions of their own making.
     @ObservationIgnored var conflictVersionStore: any ConflictVersionStore = FileProviderConflictVersions()
     @ObservationIgnored var pendingConflictChecks: [VaultPath] = []
@@ -358,6 +364,8 @@ final class WorkspaceModel {
     /// The open vault's Obsidian community plugins, which every window on the vault shares
     /// (`CommunityPluginHosts`); before a vault opens, an idle host of the window's own.
     private(set) var communityPlugins: CommunityPluginHost
+    /// The open vault's math snippets, which read nothing until a note is edited with Math Snippets on.
+    @ObservationIgnored private(set) lazy var mathSnippets = MathSnippetLibrary(store: { [weak self] in self?.store })
     /// A window to open on this vault, asked for by "Open in New Window"; the window's scene
     /// opens it and clears the request.
     var newWindowRequest: GraphiteWindowContent?
@@ -411,6 +419,8 @@ final class WorkspaceModel {
     /// What the delays of the workspace and of the sessions it opens are counted on: the
     /// settling of external changes and canvas autosave.
     let clock: any ApplicationClock
+    /// What a person feels as something they asked for is done.
+    @ObservationIgnored var commitFeedback = CommitFeedback()
 
     /// One window's workspace over the services every window shares: the preferences, the
     /// vault list, the place store and the folders, with its delays counted on `clock`. The
@@ -446,6 +456,8 @@ final class WorkspaceModel {
         } else if plugin == .calendarCopy {
             // Copies once turned on (when a base is chosen, asking for access) and stops once turned off; the calendar stays.
             if isEnabled { copyToCalendarNow() } else { calendarCopy.stop() }
+        } else if plugin == .mathSnippets, !isEnabled {
+            mathSnippets.close()
         }
     }
 
@@ -667,6 +679,7 @@ final class WorkspaceModel {
         case .window(let windowLayout): restoreTabLayout(windowLayout)
         case .none: layoutVaultIdentifier = currentVaultIdentifier
         }
+        showFrontFilePlaceInFileTree()
         await fillInVaultBehindDocuments(vaultIdentifier: vaultIdentifier, root: root, vaultStore: vaultStore, settingsReading: settingsReading)
         guard store === vaultStore else { return }
         checkForUnfinishedRecordings()
@@ -842,6 +855,9 @@ final class WorkspaceModel {
         // A file opened as the phone's Home leaves another for the file list goes after it is closed (HUNT-401).
         await closeDocumentLeftForFileList()
         let path = storedPath(for: requestedPath)
+        fileBeingOpened = path
+        // Also when it could not be opened; another file asked for meanwhile keeps its mark.
+        defer { if fileBeingOpened == path { fileBeingOpened = nil } }
         if placement == .newWindow {
             newWindowRequest = .showing(path, inVault: currentVaultIdentifier)
             return nil
@@ -862,15 +878,7 @@ final class WorkspaceModel {
             }
         }
         if let existingTabID = tabAlreadyShowing(path, placement: placement, takesFocus: takesFocus) {
-            if takesFocus { activateTab(existingTabID) } else { revealTab(existingTabID) }
-            let document = document(for: existingTabID)
-            if document.loadedPath == path {
-                if let pdfPageIndex, let pdfSession = document.pdfSession {
-                    pdfSession.go(to: min(max(pdfPageIndex, 0), max(pdfSession.pageCount - 1, 0)), in: document.pdfViewer)
-                }
-            } else {
-                await load(path, into: existingTabID, pdfPageIndex: pdfPageIndex, recordsHistory: false)
-            }
+            await show(path, inTabAlreadyShowingIt: existingTabID, pdfPageIndex: pdfPageIndex, takesFocus: takesFocus)
             return existingTabID
         }
         let existingTabIDs = Set(layout.allTabs.map(\.id))
@@ -901,6 +909,19 @@ final class WorkspaceModel {
             layout.focus(groupID: previousFocusedGroupID)
         }
         return didOpen ? tabID : layout.tabID(showing: path)
+    }
+
+    /// Brings the tab that has the file to the front, or only into view, at the page asked for in a PDF.
+    private func show(_ path: VaultPath, inTabAlreadyShowingIt tabID: UUID, pdfPageIndex: Int?, takesFocus: Bool) async {
+        if takesFocus { activateTab(tabID) } else { revealTab(tabID) }
+        let document = document(for: tabID)
+        if document.loadedPath == path {
+            if let pdfPageIndex, let pdfSession = document.pdfSession {
+                pdfSession.go(to: min(max(pdfPageIndex, 0), max(pdfSession.pageCount - 1, 0)), in: document.pdfViewer)
+            }
+        } else {
+            await load(path, into: tabID, pdfPageIndex: pdfPageIndex, recordsHistory: false)
+        }
     }
 
     /// Saves every open note and PDF, before files move and when the app leaves the screen.
@@ -999,6 +1020,7 @@ final class WorkspaceModel {
     /// them goes; the names of those copies, and of documents not even a copy took, are
     /// returned for another window to show.
     func saveBeforeWindowCloses() async -> (copied: [String], notCopied: [String]) {
+        await communityPlugins.saveOpenFileViews()
         do {
             try await saveOpenDocuments()
             return ([], [])
@@ -1199,8 +1221,7 @@ final class WorkspaceModel {
             let takesFocus = placement != .currentTab
             if DocumentKind(path: path) == .pdf {
                 // `#page=3` in a PDF link is a page, not a heading.
-                let pageNumber = parts.count == 2 ? PDFEmbedOptions(fragment: parts[1]).startPageNumber : nil
-                await open(path, placement: placement, pdfPageIndex: pageNumber.map { number in number - 1 }, takesFocus: takesFocus)
+                await openPDF(path, atLinkFragment: parts.count == 2 ? parts[1] : nil, placement: placement, takesFocus: takesFocus)
                 return
             }
             if DocumentKind(path: path) == .base {
@@ -1540,14 +1561,6 @@ final class WorkspaceModel {
         session.insertBlock(linkText, at: range.map { range in Self.insertionRange(range, chosenIn: textWhenDropped, in: session) })
     }
 
-    /// A link to a page of a PDF, as Obsidian writes it (`[[Paper.pdf#page=3|Paper, p.3]]`),
-    /// for `note`, or for the PDF's own folder when no note is given.
-    func pdfPageLink(to pdf: VaultPath, pageIndex: Int, for note: VaultPath?) async -> String {
-        let settings = vaultSettings
-        let target = LinkCompletion.linkTarget(for: pdf, from: note ?? pdf, settings: settings, isNameUnique: await isNameUnique(pdf, from: note ?? pdf))
-        return PDFCitation.pageLink(linkTarget: target, displayName: pdf.stem, pageNumber: pageIndex + 1, usesWikilinks: settings.usesWikilinks)
-    }
-
     /// The note shown on the other side of the split from a tab, where quotes from a PDF go.
     func noteOnOtherSide(of tabID: UUID) -> MarkdownSession? {
         guard let group = layout.group(containing: tabID), let otherGroup = layout.otherGroup(than: group.id),
@@ -1860,6 +1873,7 @@ final class WorkspaceModel {
             guard store === refreshedStore else { return }
             // Obsidian changed its fonts, font size or accent.
             if styleChanges.changesAppearance { await reloadVaultAppearance() }
+            readMathSnippetsIfChanged()
             // A theme or snippet file was added, changed or removed; theme settings list these hidden folders.
             if styleChanges.changesThemesOrSnippets {
                 communityPlugins.vaultStylesDidChange()
@@ -1918,6 +1932,7 @@ final class WorkspaceModel {
         }
         session.didSave = { [weak self] savedLocation in
             guard let self, let savedPath = vaultPath(for: savedLocation) else { return }
+            embeddedFileChanges.recordSave(of: savedPath)
             refreshIndex(for: [savedPath])
         }
         return session
@@ -1928,6 +1943,7 @@ final class WorkspaceModel {
     func embeddedPDFSaving(writer: AtomicFileWriter) -> EmbeddedPDFSessions.VaultSaving {
         EmbeddedPDFSessions.VaultSaving(writer: writer) { [weak self] savedLocation in
             guard let self, let savedPath = vaultPath(for: savedLocation) else { return }
+            embeddedFileChanges.recordSave(of: savedPath)
             filesSavedOutsideEditors([savedPath])
         }
     }
@@ -1978,7 +1994,8 @@ final class WorkspaceModel {
                 // Reading a large PDF takes a while, and the old session stays on screen.
                 // Another file may have opened in the tab by now, and it stays.
                 guard document.pdfSession === pdfSession else { continue }
-                // Strokes or page changes made meanwhile are kept, and shown as a conflict
+                pdfSession.writePendingInkRecords()
+                // Strokes, typing or page changes made meanwhile are kept, and shown as a conflict
                 // with the other app's version, as when they were made before the change.
                 guard !pdfSession.hasUnsavedChanges else {
                     pdfSession.hasExternalConflict = true

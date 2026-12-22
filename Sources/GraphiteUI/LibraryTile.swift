@@ -5,8 +5,8 @@
  * Description: One folder or file of the library's grid, as the Files app shows it: its picture, its name and its date.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 09/12/2026
+ * Version: 0.7
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -71,25 +71,14 @@ struct LibraryTile: View {
 
     var body: some View {
         let isBookmarked = entries.isBookmarked(entry.path)
-        Button(action: activate) {
-            VStack(spacing: 6) {
-                artwork
-                    .frame(height: artworkHeightPoints)
-                    .padding(6)
-                    .background {
-                        if isDropTargeted { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.fill.secondary) }
-                    }
-                    .overlay(alignment: .bottomTrailing) { selectionMark }
-                caption(isBookmarked: isBookmarked)
-                    .opacity(renaming == nil ? 1 : 0)
-            }
-            .padding(4)
-            .background {
-                if selection.isMarked { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.accentColor.opacity(0.18)) }
-            }
-            .contentShape(Rectangle())
-        }
+        Button(action: activate) { card(isBookmarked: isBookmarked) }
+        #if os(iOS)
+        .buttonStyle(.pressedFeedback)
+        .pointerHoverHighlight(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        #else
+        // As the Finder's icons: a click highlights, and the pointer over one changes nothing.
         .buttonStyle(.plain)
+        #endif
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityTitle)
         // The favorite state is spoken once, as the value; the star beside the date is decoration.
@@ -112,6 +101,29 @@ struct LibraryTile: View {
         // On the name's line, outside the tile's button, drag and double-click, which would take the field's clicks; the
         // hidden date below keeps it there.
         .overlay(alignment: .bottom) { nameField }
+    }
+
+    /// The picture and the caption under it, on the mark of a chosen tile.
+    private func card(isBookmarked: Bool) -> some View {
+        VStack(spacing: 6) {
+            artwork
+                .frame(height: artworkHeightPoints)
+                .padding(6)
+                .background {
+                    if isDropTargeted { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.fill.secondary) }
+                }
+                .overlay(alignment: .bottomTrailing) { selectionMark }
+            caption(isBookmarked: isBookmarked)
+                .opacity(renaming == nil ? 1 : 0)
+        }
+        .padding(4)
+        .background {
+            if selection.isMarked {
+                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.accentColor.opacity(0.18)).transition(.opacity)
+            }
+        }
+        .animation(GraphiteMotion.spring(for: .control), value: selection)
+        .contentShape(Rectangle())
     }
 
     /// The name as a field while the tile is renamed, where the name shows.
@@ -178,10 +190,12 @@ struct LibraryTile: View {
         if selection.isSelecting {
             Image(systemName: selection == .chosen ? "checkmark.circle.fill" : "circle")
                 .font(.title3)
+                .contentTransition(.symbolEffect(.replace))
                 .symbolRenderingMode(selection == .chosen ? .palette : .monochrome)
                 .foregroundStyle(selection == .chosen ? Color.white : Color.secondary, Color.accentColor)
                 .background { if selection != .chosen { Circle().fill(.background.opacity(0.7)) } }
                 .padding(4)
+                .transition(.opacity)
                 .accessibilityHidden(true)
         }
     }
@@ -254,20 +268,25 @@ private struct LibraryTileMenu: ViewModifier {
     // every tile of a scrolled folder was built with each row that appeared (HUNT-390). A tile is a folder or a file for
     // its whole life, so the two branches never swap under the same tile.
     @ViewBuilder func body(content: Content) -> some View {
-        let menuContent = content
-            .contextMenu {
-                if isMenuAvailable {
-                    if entry.isDirectory {
-                        Button("Customize Folder…", systemImage: "paintpalette") { isCustomizing = true }
-                        Divider()
-                    }
-                    entries.menu(entry)
-                }
-            }
         if entry.isDirectory {
-            customizable(menuContent)
+            customizable(content.contextMenu { menuItems })
+        } else if SettingsDevice.current == .pad {
+            // A tile is small on an iPad's screen, and the menu has room for the page above it.
+            content.contextMenu { menuItems } preview: {
+                LibraryTileMenuPreview(entry: entry, displayName: entries.displayName(entry.path), library: library)
+            }
         } else {
-            menuContent
+            content.contextMenu { menuItems }
+        }
+    }
+
+    @ViewBuilder private var menuItems: some View {
+        if isMenuAvailable {
+            if entry.isDirectory {
+                Button("Customize Folder…", systemImage: "paintpalette") { isCustomizing = true }
+                Divider()
+            }
+            entries.menu(entry)
         }
     }
 

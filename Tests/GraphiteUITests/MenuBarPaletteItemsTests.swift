@@ -7,8 +7,8 @@
  *              window as the palette's does, and the Insert menu keeps its items, dimmed, while no note is edited.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 09/12/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 import XCTest
@@ -87,6 +87,49 @@ final class MenuBarPaletteItemsTests: XCTestCase {
         XCTAssertFalse(note.foldedKeys.isEmpty)
         try XCTUnwrap(workspace.viewMenuPanelActions(window: window).unfoldAll)()
         XCTAssertTrue(note.foldedKeys.isEmpty)
+    }
+
+    func testTheCommandsThatWereOnlyInThePaletteHaveMenuItems() {
+        let commands: [GraphiteCommand] = [.openVault, .revealFile, .collapseFolders, .browseSnapshots, .openLocalHistory, .reviewOtherVersions,
+                                           .openLocalMap]
+        for command in commands {
+            guard case .menuBar = command.binding else { return XCTFail("\(command) is a menu bar item.") }
+            XCTAssertFalse(command.macMenuTitles.isEmpty, "\(command)")
+        }
+    }
+
+    func testRevealInSidebarWaitsForAFileAndCollapseAllFoldersForAnOpenFolder() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["Course/Week 1/Note.md": "Text."])
+        XCTAssertNil(workspace.viewMenuPanelActions(window: nil).revealInSidebar, "No file is open.")
+        XCTAssertNil(workspace.viewMenuPanelActions(window: nil).collapseAllFolders, "No folder is open.")
+        _ = try await testBed.open("Course/Week 1/Note.md", in: workspace)
+
+        try XCTUnwrap(workspace.viewMenuPanelActions(window: nil).revealInSidebar)()
+        XCTAssertEqual(workspace.expandedFolders, [try VaultPath("Course"), try VaultPath("Course/Week 1")])
+        try XCTUnwrap(workspace.viewMenuPanelActions(window: nil).collapseAllFolders)()
+        XCTAssertTrue(workspace.expandedFolders.isEmpty)
+    }
+
+    func testTheFileMenusVersionItemsShowTheNotesSnapshotsEverySnapshotAndTheVersionsToChooseFrom() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["Note.md": "Text."])
+        workspace.preferences.setEnabled(.fileRecovery, true)
+        XCTAssertNil(workspace.fileVersionsMenuActions().showFileRecovery, "No note is in front.")
+        try XCTUnwrap(workspace.fileVersionsMenuActions().showAllSnapshots)()
+        XCTAssertNotNil(workspace.fileRecoveryRequest)
+        XCTAssertNil(workspace.fileRecoveryRequest?.path)
+
+        let note = try VaultPath("Note.md")
+        _ = try await testBed.open("Note.md", in: workspace)
+        try XCTUnwrap(workspace.fileVersionsMenuActions().showFileRecovery)()
+        XCTAssertEqual(workspace.fileRecoveryRequest?.path, note)
+        XCTAssertNil(workspace.fileVersionsMenuActions().reviewVersions, "The note has one version.")
+        workspace.conflictedPaths = [note]
+        try XCTUnwrap(workspace.fileVersionsMenuActions().reviewVersions)()
+        XCTAssertEqual(workspace.conflictVersionsRequest?.path, note)
+
+        workspace.preferences.setEnabled(.fileRecovery, false)
+        XCTAssertNil(workspace.fileVersionsMenuActions().showFileRecovery)
+        XCTAssertNil(workspace.fileVersionsMenuActions().showAllSnapshots)
     }
 
     func testWithoutANoteTheFormatAndInsertMenusKeepTheirItems() {

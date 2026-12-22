@@ -6,8 +6,8 @@
  *              and the chosen day's events once the person lets Graphite read their calendars.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -52,8 +52,17 @@ final class CalendarPanelModel {
     /// the panel's view is built again whenever the list changes, and the person's words must stay.
     var isCapturing = false
     var captureText = ""
-    /// Said under the field once a line is added; a later line replaces it.
-    private(set) var captureConfirmation: String?
+    /// How many lines were added since the field was opened: each is felt, and the words under the field count them.
+    private(set) var capturedLineCount = 0
+    /// Said under the field once a line is added. The count tells a second line from the first: the same words again read
+    /// as nothing having happened.
+    var captureConfirmation: String? {
+        switch capturedLineCount {
+        case 0: nil
+        case 1: "Added to today's note."
+        default: "Added \(capturedLineCount.formatted()) lines to today's note."
+        }
+    }
 
     init(today: CalendarDay) {
         shownMonth = CalendarMonth(containing: today)
@@ -82,7 +91,7 @@ final class CalendarPanelModel {
 
     func toggleCapture() {
         isCapturing.toggle()
-        captureConfirmation = nil
+        capturedLineCount = 0
     }
 
     /// Writes the typed text as a line of today's note, then empties the field for the next line. True when it was written.
@@ -91,7 +100,7 @@ final class CalendarPanelModel {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         guard await actions.captureIntoTodaysNote(text) else { return false } // The workspace says why.
         if captureText == text { captureText = "" }
-        captureConfirmation = "Added to today's note."
+        capturedLineCount += 1
         return true
     }
 

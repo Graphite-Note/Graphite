@@ -4,10 +4,11 @@
  * Layer: UI
  * Description: Graphite's motion: three named springs used by every animation, a spring that
  *              starts with a gesture's speed, and the fade that replaces a slide under Reduce Motion.
+ *              On the Mac they are shorter and never bounce, and commands don't animate.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 01/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -30,10 +31,18 @@ enum MotionRole {
 @MainActor
 enum GraphiteMotion {
     /// How long each role takes to settle, in seconds, and how much it bounces (0 none, 1 most).
+    /// A pointer is quicker than a finger and sits farther from what moves: on the Mac motion is short and doesn't bounce.
+    #if os(macOS)
+    private static let controlSettleSeconds = 0.15
+    private static let surfaceSettleSeconds = 0.2
+    private static let thrownSettleSeconds = 0.25
+    private static let thrownBounce = 0.0
+    #else
     private static let controlSettleSeconds = 0.25
     private static let surfaceSettleSeconds = 0.35
     private static let thrownSettleSeconds = 0.45
     private static let thrownBounce = 0.2
+    #endif
 
     static var isReduced: Bool {
         #if canImport(UIKit)
@@ -46,6 +55,16 @@ enum GraphiteMotion {
     /// The spring for a role, or none when Reduce Motion is on.
     static func animation(for role: MotionRole) -> Animation? {
         isReduced ? nil : spring(for: role)
+    }
+
+    /// The motion of what a key, a menu item or a toolbar button changes: none on the Mac, where such a change is there at
+    /// once as in Apple's Mac apps; elsewhere the role's spring.
+    static func commandAnimation(for role: MotionRole) -> Animation? {
+        #if os(macOS)
+        nil
+        #else
+        animation(for: role)
+        #endif
     }
 
     /// A thrown spring that starts at the gesture's speed: `relativeVelocity` is the speed at
@@ -64,7 +83,11 @@ enum GraphiteMotion {
     /// The spring itself, without the Reduce Motion check, for UIKit animations and tests.
     static func spring(for role: MotionRole) -> Animation {
         switch role {
+        #if os(macOS)
+        case .control: .smooth(duration: controlSettleSeconds)
+        #else
         case .control: .snappy(duration: controlSettleSeconds)
+        #endif
         case .surface: .smooth(duration: surfaceSettleSeconds)
         case .thrown: .spring(duration: thrownSettleSeconds, bounce: thrownBounce)
         }

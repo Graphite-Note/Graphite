@@ -6,8 +6,8 @@
  *              in the editor's suggestion list, and the same suggestions for the Properties panel's fields.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 14/12/2026
+ * Version: 0.5
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -150,6 +150,8 @@ struct PropertySuggestionLookup {
     var pictureLocation: (@MainActor (_ linkTarget: String) async -> URL?)? = nil
     /// The vault's Select and Status choices; nil where none are kept.
     var choices: PropertyChoiceAccess? = nil
+    /// The vault's property sets, which Add Property offers; nil where none are kept.
+    var propertySets: PropertySetAccess? = nil
     /// Gives a property's name a type in every note (`.obsidian/types.json`); nil where types are not written.
     var setVaultType: (@MainActor (_ name: String, _ type: PropertyType) -> Void)? = nil
     /// The properties the vault places notes by, whose rows offer Pick on Map; nil offers it only on values that read as a

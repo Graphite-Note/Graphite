@@ -2,7 +2,7 @@
 
 Created: 2026-12-17.
 
-Status (2026-12-18): sections 1 and 4 are built, tested and checked in the iPhone and iPad simulators. Section 2 is checked in the simulators except a picture iCloud has not downloaded and the note's More menu on the Mac by hand. Section 3 is for later. Issues: [#433](https://github.com/Graphite-Note/Graphite/issues/433), [#434](https://github.com/Graphite-Note/Graphite/issues/434), [#435](https://github.com/Graphite-Note/Graphite/issues/435) and [#436](https://github.com/Graphite-Note/Graphite/issues/436).
+Status (2026-12-18): sections 1 and 4 are built, tested and checked in the iPhone and iPad simulators. Section 2 is checked in the simulators except a picture iCloud has not downloaded and the note's More menu on the Mac by hand. Section 3 is done (2026-12-21), with two items dropped. Issues: [#433](https://github.com/Graphite-Note/Graphite/issues/433), [#434](https://github.com/Graphite-Note/Graphite/issues/434), [#435](https://github.com/Graphite-Note/Graphite/issues/435) and [#436](https://github.com/Graphite-Note/Graphite/issues/436).
 
 ## Request
 
@@ -51,12 +51,12 @@ Issue: [#434](https://github.com/Graphite-Note/Graphite/issues/434)
 
 Issue: [#435](https://github.com/Graphite-Note/Graphite/issues/435)
 
-- [ ] Save Image to Photos in a single picture's own menu (`EmbeddedImageView`, `ReadingImageActions.blockMenuItems`), sharing `PhotoLibraryPictureSaving`.
-- [ ] The command in the command palette (`GraphiteCommand`), declared once with the menu's (`FR-23`).
-- [ ] The Mac: the photo-library entitlement (a change to `SEC-01`) and the command there.
-- [ ] Pictures of embedded notes, if asked for.
-- [ ] A second Save All Images to Photos while one runs adds the images again; the command could be refused, or wait, until the first ends.
-- [ ] The Mac's hosted and package tests give every workspace a fake photo library, so their File submenu shows the command, which the shipping Mac never does; no test checks that submenu's entries.
+- [x] Save Image to Photos in a single picture's own menu (`EmbeddedImageView`, `ReadingImageActions.blockMenuItems`), sharing `PhotoLibraryPictureSaving`. Done 2026-12-21: `PictureCommand.saveToPhotos`, after the tabs in every menu of a picture on the iPhone and the iPad, and not for an SVG file, which Photos does not take. Checked in an iPhone 17 Pro simulator (iOS 27.2): the entry is in a picture's menu in Live Preview and in reading view, and choosing it in Live Preview showed "Saved 1 image to Photos." with the picture under its own name in Photos.sqlite. Test: `PictureActionsTests.testWhereTheDeviceSavesToPhotosAPicturesMenusOfferItExceptForAnSVG`. Not checked: saving from the reading view's menu, an iPad.
+- [x] The command in the command palette (`GraphiteCommand`), declared once with the menu's (`FR-23`). Done 2026-12-21: `SaveNoteImagesCommand` holds the title, the symbol and the action, and the File submenu and the palette both show it from there (`GraphiteCommand.saveImagesToPhotos`). Checked in the iPhone simulator: the palette lists Save All Images to Photos and running it added the note's picture. Test: `WorkspacePhotoLibraryTests.testWithAPhotoLibraryTheFileMenuThePaletteAndAPictureOfferTheSaves`.
+- [ ] ~~The Mac: the photo-library entitlement (a change to `SEC-01`) and the command there.~~ Dropped 2026-12-21: decision 1 keeps this to the iPhone and the iPad.
+- [ ] ~~Pictures of embedded notes, if asked for.~~ Dropped 2026-12-21: not asked for (decision 2 leaves them out).
+- [x] A second Save All Images to Photos while one runs adds the images again; the command could be refused, or wait, until the first ends. Done 2026-12-21: one save runs at a time in the whole app, of a note's images or of one picture (`PhotoLibrarySaving`). A second one adds nothing and shows "Images are still being saved to Photos. Try again once they are saved." Test: `WorkspacePhotoLibraryTests.testASecondSaveWhileOneRunsAddsNothingAndSaysSo`. Not tried by hand.
+- [x] The Mac's hosted and package tests give every workspace a fake photo library, so their File submenu shows the command, which the shipping Mac never does; no test checks that submenu's entries. Done 2026-12-21: a Mac test's workspace has no photo library, as in the app (`IsolatedWorkspaceDevice.photoLibrary`), and the submenu's entries are a list a test can read (`NoteFileMenu.entries`). Tests: `WorkspacePhotoLibraryTests`, with a library, without one, and a fresh Mac test device.
 
 ## 4. Each picture keeps its date and place
 

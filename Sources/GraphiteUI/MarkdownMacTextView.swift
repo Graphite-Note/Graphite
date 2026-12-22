@@ -5,8 +5,8 @@
  * Description: The Mac's note text view: paste and drop, focus, the readable column and link cards.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.9
- * Date: 19/12/2026
+ * Version: 0.10
+ * Date: 21/12/2026
  */
 
 #if os(macOS)
@@ -84,6 +84,8 @@ final class MarkdownMacTextView: NSTextView {
     /// Checks or unchecks the drawn task box a click lands on and says whether there was
     /// one; set by the coordinator.
     var toggleTaskOnClick: ((_ characterIndex: Int) -> Bool)?
+    /// Told the automatic text changes chosen in this note's menus (`MacTextSubstitutions`); set by the editor.
+    var substitutionsWereChosen: ((MacTextSubstitutions) -> Void)?
     /// Called when the view takes keyboard focus; set by the coordinator.
     var didBecomeFirstResponder: (() -> Void)?
     /// Called when the view gives up keyboard focus, as when the file list takes it; set by
@@ -101,6 +103,8 @@ final class MarkdownMacTextView: NSTextView {
     /// The fold chevrons, an open section's shown while the pointer is over its header; the coordinator owns them.
     weak var foldButtons: MacEditorFoldButtons?
     private var linkTrackingArea: NSTrackingArea?
+    /// Which of the pointer's moves are looked at. Nil until the first: Swift's property defaults are skipped here.
+    var pointerMoveThrottle: PointerMoveThrottle?
 
     /// The pointer is watched for links while Page Preview is on, for block handles and for fold chevrons.
     override func updateTrackingAreas() {
@@ -118,10 +122,9 @@ final class MarkdownMacTextView: NSTextView {
 
     override func mouseMoved(with event: NSEvent) {
         super.mouseMoved(with: event)
-        linkPreviews?.pointerMoved(to: event.locationInWindow, over: self)
-        blockHandles?.pointerMoved(to: event.locationInWindow)
-        foldButtons?.pointerMoved(to: event.locationInWindow, in: self)
+        // The pointer's shape follows every move; what lies under it is looked for less often.
         showBlockDragCursor(at: event.locationInWindow)
+        followPointer(event)
     }
 
     override func cursorUpdate(with event: NSEvent) {
@@ -130,6 +133,7 @@ final class MarkdownMacTextView: NSTextView {
 
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
+        pointerMoveThrottle?.pointerLeft()
         linkPreviews?.pointerLeft()
         blockHandles?.pointerLeft()
         foldButtons?.pointerLeft()
@@ -137,6 +141,7 @@ final class MarkdownMacTextView: NSTextView {
 
     /// Escape closes a link's card before anything else.
     override func cancelOperation(_ sender: Any?) {
+        pointerMoveThrottle?.dropWaitingPlace()
         if let linkPreviews, linkPreviews.isShowingCard {
             linkPreviews.closeCard()
             return
@@ -191,6 +196,7 @@ final class MarkdownMacTextView: NSTextView {
         suspendReadingFollow?()
         didScrollByWheel?()
         // A link's card stays where the link was; the note moves away from it.
+        pointerMoveThrottle?.dropWaitingPlace()
         linkPreviews?.closeCard()
         super.scrollWheel(with: event)
     }
@@ -254,6 +260,10 @@ final class MarkdownMacTextView: NSTextView {
         if previousWidth <= 0, newSize.width > 0 { didBecomeMeasurable?(self) }
     }
 
+    override func viewDidEndLiveResize() {
+        keepPageHeaderShown { super.viewDidEndLiveResize() }
+    }
+
     /// The room below the last line that the view's height includes now.
     private(set) var appliedRoomBelowText: CGFloat = 0
     /// Room added below the last line for a switch of view: the reading view showed the note's end higher than this
@@ -290,8 +300,8 @@ final class MarkdownMacTextView: NSTextView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        // Control-click opens the context menu, with the plugins' items.
-        if event.modifierFlags.contains(.control), pluginContextMenuItems != nil {
+        // Control-click opens the context menu for the place clicked, as a right click does.
+        if event.modifierFlags.contains(.control), pluginContextMenuItems != nil || contextMenuEntries != nil {
             rightMouseDown(with: event)
             return
         }
@@ -347,8 +357,6 @@ final class MarkdownMacTextView: NSTextView {
     /// Asks community plugins for their items in the context menu at the cursor; set by the
     /// coordinator while plugins add some.
     var pluginContextMenuItems: (() async -> [NSMenuItem])?
-    /// The plugins' items for the menu being opened; empty otherwise.
-    var pendingPluginMenuItems: [NSMenuItem] = []
     /// Offers a paste to community plugins that listen; true when one took it over.
     var offerPasteToPlugins: ((_ text: String?, _ html: String?) async -> Bool)?
     /// Whether a pasted web page or rich text becomes Markdown (Obsidian's "Auto convert HTML").
@@ -369,23 +377,11 @@ final class MarkdownMacTextView: NSTextView {
                 setSelectedRange(NSRange(location: characterIndex, length: 0))
             }
         }
-        guard let pluginContextMenuItems else {
-            super.rightMouseDown(with: event)
-            return
-        }
-        Task { @MainActor [weak self] in
-            let items = await pluginContextMenuItems()
-            guard let self, self.window != nil else { return }
-            self.pendingPluginMenuItems = items
-            self.openContextMenu(for: event)
-            self.pendingPluginMenuItems = []
-        }
-    }
-
-    private func openContextMenu(for event: NSEvent) {
         super.rightMouseDown(with: event)
     }
 
+    /// The menu opens at once with Graphite's own items; the plugins' join it at its end when they answer, also while it
+    /// is open. A menu closed by then takes them unseen.
     override func menu(for event: NSEvent) -> NSMenu? {
         var menu = super.menu(for: event)
         if let contextMenuEntries {
@@ -393,11 +389,15 @@ final class MarkdownMacTextView: NSTextView {
             editorMenu.insertEditorContextMenuEntries(contextMenuEntries())
             menu = editorMenu
         }
-        guard !pendingPluginMenuItems.isEmpty else { return menu }
-        let pluginsMenu = menu ?? NSMenu()
-        pluginsMenu.addItem(.separator())
-        for item in pendingPluginMenuItems { pluginsMenu.addItem(item) }
-        return pluginsMenu
+        guard let pluginContextMenuItems else { return menu }
+        let menuWithPlugins = menu ?? NSMenu()
+        Task { @MainActor [weak menuWithPlugins] in
+            let items = await pluginContextMenuItems()
+            guard let menuWithPlugins, !items.isEmpty else { return }
+            if menuWithPlugins.numberOfItems > 0 { menuWithPlugins.addItem(.separator()) }
+            for item in items { menuWithPlugins.addItem(item) }
+        }
+        return menuWithPlugins
     }
 
     override func paste(_ sender: Any?) {

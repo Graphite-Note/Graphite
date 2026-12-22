@@ -7,8 +7,8 @@
  *              taking the touches around it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 10/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 #if canImport(UIKit)
@@ -77,9 +77,21 @@ final class PencilArcPaletteOverlay: UIView {
         overlay.outsideTouches.overlay = overlay
         window.addGestureRecognizer(overlay.outsideTouches)
         overlay.alpha = 0
-        UIView.animate(withDuration: 0.12) { overlay.alpha = 1 }
+        // The items spread from the Pencil's tip to their places on the arcs, or only fade in under Reduce Motion.
+        if !GraphiteMotion.isReduced { overlay.transform = Self.gathered(towards: tip, in: window.bounds) }
+        UIView.animate(GraphiteMotion.spring(for: .control)) {
+            overlay.alpha = 1
+            overlay.transform = .identity
+        }
         UIAccessibility.post(notification: .screenChanged, argument: overlay.hostingController?.view)
         return overlay
+    }
+
+    /// The overlay drawn smaller around `tip`, which stays where it is.
+    static func gathered(towards tip: CGPoint, in bounds: CGRect) -> CGAffineTransform {
+        let scale = 0.8
+        let fromCenter = CGPoint(x: tip.x - bounds.midX, y: tip.y - bounds.midY)
+        return CGAffineTransform(translationX: fromCenter.x * (1 - scale), y: fromCenter.y * (1 - scale)).scaledBy(x: scale, y: scale)
     }
 
     private init(frame: CGRect, layout: PencilArcPaletteLayout) {
@@ -127,7 +139,7 @@ final class PencilArcPaletteOverlay: UIView {
         guard !isClosing else { return }
         isClosing = true
         outsideTouches.view?.removeGestureRecognizer(outsideTouches)
-        UIView.animate(withDuration: 0.1, animations: { self.alpha = 0 }, completion: { _ in self.removeFromSuperview() })
+        UIView.animate(GraphiteMotion.spring(for: .control), changes: { self.alpha = 0 }, completion: { self.removeFromSuperview() })
     }
 
     override func accessibilityPerformEscape() -> Bool {

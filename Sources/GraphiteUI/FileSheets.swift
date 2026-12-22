@@ -6,8 +6,8 @@
  *              file chooser of Import….
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.9
- * Date: 11/12/2026
+ * Version: 0.10
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -84,6 +84,8 @@ struct FileManagementPresentation: ViewModifier {
                                                 deletionMethod: workspace.vaultSettings.deletionMethod) { paths in
                 Task { await workspace.delete(paths) }
             })
+            .modifier(NoteSharePresentation(request: $workspace.noteShareRequest, accentColor: workspace.preferences.accentColor,
+                                            source: workspace.noteShareSource(for:)))
     }
 }
 
@@ -154,11 +156,19 @@ private struct RenameSheet: View {
         .onAppear {
             name = originalName
             isNameFocused = true
+            #if !canImport(UIKit)
+            selectWholeName()
+            #endif
         }
-        .task {
-            // The text field puts the cursor at the end when it takes focus, so the whole
-            // name is selected just after that, unless typing has already begun.
-            try? await Task.sleep(for: .milliseconds(350))
+        #if canImport(UIKit)
+        // When the field takes the keyboard, whenever the sheet lets it: it puts the cursor at the end then.
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { _ in selectWholeName() }
+        #endif
+    }
+
+    /// Selects the whole name on the next turn, after the field has placed its cursor, unless typing has already begun.
+    private func selectWholeName() {
+        Task { @MainActor in
             guard name == originalName else { return }
             nameSelection = TextSelection(range: name.startIndex..<name.endIndex)
         }

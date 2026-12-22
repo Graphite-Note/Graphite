@@ -8,12 +8,13 @@
  *              web links the finished PDF needs.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 16/11/2026
+ * Version: 0.4
+ * Date: 21/12/2026
  */
 
 import SwiftUI
 import PDFKit
+import GraphiteApple
 import GraphiteCore
 
 /// A web link in a printed block's text: the words it is written on, and where it goes.
@@ -130,6 +131,16 @@ enum NotePDFBlocks {
         return printed
     }
 
+    /// The part of a page an embedded link names, such as a highlight, at the scale its page would have. It is a
+    /// picture, as on screen: a page drawn cut to the part would keep the text of the whole page in the note's PDF,
+    /// hidden but there for whoever gets it. Nil for a link to a page, or a place that is not there any more.
+    private static func printedPart(at place: PDFLinkPlace, inFileAt location: URL, layoutWidth: CGFloat) async -> NotePDFBlock? {
+        guard place.isArea, let part = await PDFRegionPictures().picture(of: place, inFileAt: location) else { return nil }
+        let thumbnail = ReadingThumbnail(image: part.image, aspectRatio: part.size.width / part.size.height, isEditableDrawing: false)
+        let width = Double(part.size.width * layoutWidth / part.shownPageWidth)
+        return NotePDFBlock(content: .picture(thumbnail, displaySize: EmbedDisplaySize(width: width, height: nil)))
+    }
+
     private static func printedBlock(for block: RenderedBlock, vault: ReadingVault, note: VaultPath, layoutWidth: CGFloat) async -> NotePDFBlock {
         switch block {
         case .markdown(_, let text), .pluginSection(_, let text, _):
@@ -147,6 +158,7 @@ enum NotePDFBlocks {
             }
             return NotePDFBlock(content: .picture(thumbnail, displaySize: displaySize))
         case .pdf(_, let path, let location, let options):
+            if let place = options.place, let part = await printedPart(at: place, inFileAt: location, layoutWidth: layoutWidth) { return part }
             guard let fileData = try? await readFile(at: location) else { // Unreadable: printed as its name.
                 return NotePDFBlock(content: .fileName(path.name, systemImage: "doc.richtext"))
             }

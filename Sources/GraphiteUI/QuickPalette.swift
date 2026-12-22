@@ -6,8 +6,8 @@
  *              matches, drawn over the document and beside a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.19
- * Date: 11/12/2026
+ * Version: 0.20
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -180,8 +180,11 @@ struct QuickPalette: View {
                     return .handled
                 }
                 // Up goes up the list as it is drawn: on a phone the best match is at the bottom.
-                .onKeyPress(.downArrow) { moveSelection(by: isCompactWidth ? -1 : 1); return .handled }
-                .onKeyPress(.upArrow) { moveSelection(by: isCompactWidth ? 1 : -1); return .handled }
+                .onKeyPress(phases: [.down, .repeat]) { press in
+                    guard let move = PaletteKeyMove(key: press.key, modifiers: press.modifiers) else { return .ignored }
+                    moveSelection(move)
+                    return .handled
+                }
                 .onKeyPress(.escape) { close(); return .handled }
             // A phone's panel has no escape key: the way out is drawn beside the field.
             if isCompactWidth { PaletteCancelButton(close: close) }
@@ -210,9 +213,9 @@ struct QuickPalette: View {
                 resultsStack {
                     ForEach(drawnRows, id: \.item.id) { row in
                         if let heading = row.heading { sectionHeading(heading) }
-                        self.row(row.item, isSelected: row.index == selectedIndex)
+                        Button { Self.perform(row.item.run, closing: close) } label: { self.row(row.item) }
+                            .buttonStyle(SuggestionRowButtonStyle(isSelected: row.index == selectedIndex))
                             .id(row.item.id)
-                            .onTapGesture { Self.perform(row.item.run, closing: close) }
                             .contextMenu { openElsewhereMenu(for: row.item) }
                             // VoiceOver reads the best match first, though it is drawn last on a phone.
                             .accessibilitySortPriority(Double(rows.count - row.index))
@@ -291,7 +294,7 @@ struct QuickPalette: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func row(_ item: PaletteItem, isSelected: Bool) -> some View {
+    private func row(_ item: PaletteItem) -> some View {
         HStack(spacing: 12) {
             // Label colors, not hierarchical styles: on the translucent panel those were
             // drawn with the material's vibrancy and nearly disappeared.
@@ -319,10 +322,7 @@ struct QuickPalette: View {
         .padding(.horizontal, 12).padding(.vertical, 8)
         // A finger needs 44 points on a phone.
         .frame(maxWidth: .infinity, minHeight: isCompactWidth ? Self.minimumTouchHeight : 0, alignment: .leading)
-        .background(isSelected ? accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 8))
-        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
     }
 
     /// The title with its matched characters in the accent color. The ranges come from
@@ -344,9 +344,9 @@ struct QuickPalette: View {
         return text
     }
 
-    private func moveSelection(by offset: Int) {
+    private func moveSelection(_ move: PaletteKeyMove) {
         guard !rows.isEmpty else { return }
-        selectedIndex = (selectedIndex + offset + rows.count) % rows.count
+        selectedIndex = move.selection(from: selectedIndex, rowCount: rows.count, isDrawnReversed: isCompactWidth)
         hasMovedSelection = true
     }
 
@@ -400,6 +400,7 @@ struct PaletteOverlay<Palette: View>: View {
         // A phone's palette grows from the keyboard's edge, with the keyboard; the spring comes from the window's change of palette.
         .transition(isCompactWidth ? .opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)) : .opacity)
         #if os(macOS)
+        .background { PaletteKeyboardReturn() }
         // Settings, another window or another app taken to the front closes the palette, as Xcode's Open Quickly closes:
         // left open, its window came back with the field's keyboard gone, so Escape no longer closed it.
         .onChange(of: windowState) { previousState, state in

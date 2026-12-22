@@ -5,8 +5,8 @@
  * Description: Every open tab as a card, as Safari's tab overview, with each tab's thumbnail, name and the note's icon.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.6
- * Date: 10/12/2026
+ * Version: 0.7
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -62,6 +62,11 @@ struct TabOverview: View {
         .toolbar { macToolbarItems(tabCount: layout.allTabs.count) }
         #endif
         .background { Rectangle().fill(.regularMaterial).ignoresSafeArea() }
+        #if canImport(UIKit)
+        // Done is a menu on a touch screen, which takes no shortcut.
+        .background { EscapeKeyButton(title: "Done", action: model.dismiss) }
+        .borrowsEditorKeyboard()
+        #endif
         .onAppear {
             #if canImport(UIKit)
             // Keys typed now go to the overview's search, not to a note behind it.
@@ -102,6 +107,7 @@ struct TabOverview: View {
                     LazyVGrid(columns: [cardColumn], alignment: .leading, spacing: Self.rowSpacingPoints) {
                         ForEach(section.tabs) { tab in
                             card(for: tab, in: section, isActive: tab.id == layout.activeTab.id, aspectRatio: aspectRatio).id(tab.id)
+                                .transition(GraphiteMotion.isReduced ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
                         }
                     }
                 }
@@ -112,6 +118,8 @@ struct TabOverview: View {
                     .padding(.top, 60)
             }
         }
+        // A closed card's neighbours move to its place; the cards a search finds change at once.
+        .animation(GraphiteMotion.animation(for: .control), value: layout.allTabs.map(\.id))
         .padding(.horizontal, Self.horizontalPaddingPoints(isCompactWidth: isCompactWidth))
         .padding(.top, Self.topPaddingPoints)
         .padding(.bottom, 24)
@@ -263,9 +271,18 @@ struct TabOverviewOverlay: View {
             TabOverview(model: model, actions: workspace.tabOverviewActions(dismiss: model.dismiss))
                 .tint(workspace.preferences.accentColor)
                 .environment(\.accent, workspace.preferences.accentColor)
-                // Zooms out of the page as it opens and back into it as it closes.
-                .transition(GraphiteMotion.isReduced ? .opacity : .opacity.combined(with: .scale(scale: 1.06)))
+                .transition(Self.transition)
         }
+    }
+
+    /// Zooms out of the page as it opens and back into it as it closes; on the Mac, where a whole window is large and the
+    /// pointer far from it, it only fades.
+    private static var transition: AnyTransition {
+        #if os(macOS)
+        .opacity
+        #else
+        GraphiteMotion.isReduced ? .opacity : .opacity.combined(with: .scale(scale: 1.06))
+        #endif
     }
 }
 
@@ -418,6 +435,8 @@ struct TabCountLabel: View {
 
     var body: some View {
         Label("Show All Tabs", systemImage: Self.systemImage(forCount: count))
+            .contentTransition(.symbolEffect(.replace))
+            .animation(GraphiteMotion.animation(for: .control), value: count)
     }
 
     static func systemImage(forCount count: Int) -> String {

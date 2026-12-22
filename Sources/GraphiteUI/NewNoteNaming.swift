@@ -8,8 +8,8 @@
  *              Mac (whose title is a label) and on an iPad with the inline title off.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 14/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -24,7 +24,7 @@ enum NewNoteNaming {
     enum Place: Equatable {
         /// Its inline title, with the cursor in it.
         case title
-        /// Its row of the file tree, or the Rename sheet while the tree is not on screen.
+        /// Its row of the file tree; while the tree is not on screen, the iPad's Rename sheet, and on the Mac no place.
         case fileTreeRow
     }
 
@@ -45,15 +45,19 @@ enum NewNoteNaming {
 extension WorkspaceModel {
     /// Makes "Untitled" (numbered when taken) in `directory`, else the vault's folder for new notes (the folder of the
     /// note in front when the vault says so, else the vault's top), opens it, and starts naming it at `place`. Left
-    /// without a name, it stays "Untitled", as in Obsidian.
-    func createUntitledNote(in directory: VaultPath?, namedIn place: NewNoteNaming.Place = .title) async {
+    /// without a name, it stays "Untitled", as in Obsidian. Returns the note made, nil when none was.
+    @discardableResult
+    func createUntitledNote(in directory: VaultPath?, namedIn place: NewNoteNaming.Place = .title) async -> VaultPath? {
         let focus: NewNoteFocus = place == .title ? .title : .none
-        guard let path = await createNote(named: NewNoteNaming.untitledName, in: directory, focus: focus) else { return }
+        guard let path = await createNote(named: NewNoteNaming.untitledName, in: directory, focus: focus) else { return nil }
         if place == .fileTreeRow { await requestRenameOfNewItem(path) }
+        return path
     }
 
     /// Renames `path`, made a moment ago, in its row of the file tree once the tree lists it, which takes a few turns of
-    /// the main queue after the listing; the Rename sheet when the tree is not on screen or never lists it.
+    /// the main queue after the listing. When the tree is not on screen or never lists it, the note stays "Untitled" on the
+    /// Mac, with the cursor in its text, as Notes and TextEdit start a document without asking for a name first; the iPad
+    /// asks in the Rename sheet.
     func requestRenameOfNewItem(_ path: VaultPath) async {
         if let fileTreeNaming, fileTreeNaming.canNameInRows {
             for _ in 0..<40 {
@@ -62,7 +66,11 @@ extension WorkspaceModel {
                 guard selection == path else { return } // Another file was opened meanwhile.
             }
         }
+        #if os(macOS)
+        returnKeyboardToActiveNote()
+        #else
         requestRename(path)
+        #endif
     }
 }
 

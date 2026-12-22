@@ -7,8 +7,8 @@
  *              the keyboard coming back to the board when a field on it closes.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 import XCTest
 import GraphiteCore
@@ -49,17 +49,18 @@ final class CanvasBoardMacKeysTests: XCTestCase {
         if let vault { try? FileManager.default.removeItem(at: vault) }
     }
 
-    /// A board of two text cards, side by side, shown in a window with the board's key view.
-    private func board() async throws -> (CanvasSession, CanvasBoardMacKeyNSView) {
+    /// A board of two text cards, side by side, and a picture's card under the first, shown in a window with the board's key view.
+    private func board(clock: ManualClock = ManualClock()) async throws -> (CanvasSession, CanvasBoardMacKeyNSView) {
         let json = "{\"nodes\":[{\"id\":\"9000000000000001\",\"type\":\"text\",\"x\":0,\"y\":0,\"width\":200,\"height\":100,\"text\":\"One\"},"
-            + "{\"id\":\"9000000000000002\",\"type\":\"text\",\"x\":300,\"y\":0,\"width\":200,\"height\":100,\"text\":\"Two\"}],\"edges\":[]}"
+            + "{\"id\":\"9000000000000002\",\"type\":\"text\",\"x\":300,\"y\":0,\"width\":200,\"height\":100,\"text\":\"Two\"},"
+            + "{\"id\":\"9000000000000003\",\"type\":\"file\",\"x\":0,\"y\":200,\"width\":200,\"height\":100,\"file\":\"Chart.png\"}],\"edges\":[]}"
         let root = try TemporaryVault.make(prefix: "CanvasBoardMacKeys", for: self).root
         vault = root
         let canvasPath = try VaultPath("Board.canvas")
         try Data(json.utf8).write(to: root.appendingPathComponent(canvasPath.rawValue))
         let store = VaultStore(root: root)
         let deviceDefaults = try IsolatedDeviceState.make(prefix: "CanvasBoardMacKeysTests", for: self).preferences
-        let session = try CanvasSession(path: canvasPath, snapshot: try await store.read(canvasPath), store: store, clock: ManualClock(),
+        let session = try CanvasSession(path: canvasPath, snapshot: try await store.read(canvasPath), store: store, clock: clock,
                                         deviceDefaults: deviceDefaults) { _ in }
         session.viewSize = CGSize(width: 800, height: 600)
         session.viewport = CanvasViewport(scale: 1, origin: CGPoint(x: -100, y: -100))
@@ -92,13 +93,13 @@ final class CanvasBoardMacKeysTests: XCTestCase {
         XCTAssertFalse(validates(#selector(CanvasBoardMacKeyNSView.delete(_:)), in: keyView), "Nothing selected.")
 
         keyView.selectAll(nil)
-        XCTAssertEqual(session.selectedNodeIdentifiers.count, 2)
+        XCTAssertEqual(session.selectedNodeIdentifiers.count, 3)
         keyView.deleteBackward(nil)
         XCTAssertTrue(session.file.nodes.isEmpty, "Delete removes the selection.")
         XCTAssertTrue(validates(#selector(CanvasBoardMacKeyNSView.undo(_:)), in: keyView))
 
         keyView.undo(nil)
-        XCTAssertEqual(session.file.nodes.count, 2, "⌘Z brings the cards back.")
+        XCTAssertEqual(session.file.nodes.count, 3, "⌘Z brings the cards back.")
         keyView.redo(nil)
         XCTAssertTrue(session.file.nodes.isEmpty, "⇧⌘Z removes them again.")
     }
@@ -122,6 +123,56 @@ final class CanvasBoardMacKeysTests: XCTestCase {
         let searchEditor = window.firstResponder
         keys.claimIfNobodyHasIt()
         XCTAssertTrue(window.firstResponder === searchEditor)
+    }
+
+    // MARK: Clicks
+
+    private func click(_ clickNumber: Int, onBoardPoint boardPoint: CGPoint, with clicks: CanvasBoardMacClicks, in session: CanvasSession,
+                       modifiers: NSEvent.ModifierFlags = []) {
+        clicks.take(clickNumber: clickNumber, at: session.viewport.viewPoint(forBoardPoint: boardPoint), modifiers: modifiers, in: session) {}
+    }
+
+    func testAClickSelectsACardAtOnceAndASecondOneEditsIt() async throws {
+        let clock = ManualClock()
+        let (session, _) = try await board(clock: clock)
+        let clicks = CanvasBoardMacClicks()
+        session.isWriting = true
+        let firstCard = CGPoint(x: 100, y: 50), secondCard = CGPoint(x: 400, y: 50)
+
+        click(1, onBoardPoint: firstCard, with: clicks, in: session)
+        XCTAssertEqual(session.selectedNodeIdentifiers, ["9000000000000001"], "Selected as it is clicked, before a double click is ruled out.")
+        click(1, onBoardPoint: secondCard, with: clicks, in: session, modifiers: .shift)
+        XCTAssertEqual(session.selectedNodeIdentifiers, ["9000000000000001", "9000000000000002"])
+
+        click(1, onBoardPoint: secondCard, with: clicks, in: session)
+        XCTAssertNil(session.textEdit)
+        click(2, onBoardPoint: secondCard, with: clicks, in: session)
+        XCTAssertEqual(session.textEdit?.nodeIdentifier, "9000000000000002", "The double click edits the card its first click selected.")
+        XCTAssertEqual(clock.pendingSleepCount, 0)
+    }
+
+    func testOnlyAClickOnTheSelectedPictureWaitsForADoubleClick() async throws {
+        let clock = ManualClock()
+        let (session, _) = try await board(clock: clock)
+        let clicks = CanvasBoardMacClicks()
+        session.isWriting = true
+        let pictureCard = CGPoint(x: 100, y: 250)
+
+        click(1, onBoardPoint: pictureCard, with: clicks, in: session)
+        XCTAssertEqual(session.selectedNodeIdentifiers, ["9000000000000003"])
+        XCTAssertNil(session.pictureZoomRequest)
+
+        click(1, onBoardPoint: pictureCard, with: clicks, in: session)
+        try await waitUntil("the click waits for a second one") { clock.pendingSleepCount == 1 }
+        XCTAssertNil(session.pictureZoomRequest)
+        click(2, onBoardPoint: pictureCard, with: clicks, in: session)
+        try await waitUntil("the double click takes its place") { clock.pendingSleepCount == 0 }
+        XCTAssertNil(session.pictureZoomRequest, "A double click zooms the board to the card and opens no picture over it.")
+
+        click(1, onBoardPoint: pictureCard, with: clicks, in: session)
+        try await waitUntil("the click waits for a second one") { clock.pendingSleepCount == 1 }
+        clock.advance(by: .seconds(NSEvent.doubleClickInterval))
+        try await waitUntil("the picture opens") { session.pictureZoomRequest != nil }
     }
 
     func testEscapeClearsTheSelection() async throws {

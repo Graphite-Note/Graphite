@@ -6,8 +6,8 @@
  *              keyboard while a note is written, and the camera used to photograph a page or the board into a note.
  *
  * Authors: Bahey Shalash
- * Version: 0.22
- * Date: 12/12/2026
+ * Version: 0.23
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -63,6 +63,8 @@ enum EditorCommand {
     case highlightColor(HighlightColor?)
     /// A maths symbol or template written as LaTeX at the cursor (the Aa panel's maths row, `MathSymbol`).
     case insertMath(MathSymbol)
+    /// Expands the math snippet before the cursor, or goes to another of its places to fill in.
+    case mathSnippet(MathSnippetCommand)
 
     static let bold = EditorCommand.wrap(opening: "**", closing: "**")
     static let italic = EditorCommand.wrap(opening: "*", closing: "*")
@@ -139,6 +141,8 @@ struct EditorActions {
     /// it with the other actions, and the note's suggestions hold it weakly: its entries act
     /// through the pane, which holds the note.
     var slashCommands: SlashCommandSource?
+    /// The vault's math snippets, asked at each key; nil while Math Snippets is off, so typing asks nothing.
+    var mathSnippets: MathSnippetLibrary?
     #if canImport(UIKit)
     /// Community plugins' items for the editor's menu at the cursor; nil while no plugin adds any.
     var pluginEditMenuElement: (() -> UIMenuElement)?
@@ -194,7 +198,7 @@ extension MarkdownEditing {
         case .quote, .insertCodeBlock, .insertCallout, .insertMathBlock, .insertEmbedBlock, .insertEmbed, .insertFootnote, .deleteBlock, .deleteSelection,
              .textColor, .highlightColor, .insertMath:
             return panelEdit(for: command, in: text, selection: selection)
-        case .undo, .redo, .attach, .draw, .find, .findAndReplace, .dismissKeyboard, .followLink, .toggleFold, .key:
+        case .undo, .redo, .attach, .draw, .find, .findAndReplace, .dismissKeyboard, .followLink, .toggleFold, .key, .mathSnippet:
             return nil
         }
     }
@@ -222,6 +226,11 @@ final class EditorKeyboardToolbar: UIInputView, UIScrollViewDelegate {
     /// How wide the trailing fade is, the hint that more buttons wait beyond the edge.
     private static let trailingFadeWidth: CGFloat = 28
     private let stackView = UIStackView()
+    private var linkToNoteButton: UIButton?
+    /// While the cursor is in a formula and Math Snippets is on, Link to note's place has a Tab key.
+    var showsTabKey = false {
+        didSet { if showsTabKey != oldValue { showTabKeyOrLinkToNote() } }
+    }
     /// Find and Hide Keyboard, kept in view beside the scrolling row.
     private let pinnedStackView = UIStackView()
     static let height: CGFloat = 48
@@ -387,13 +396,30 @@ final class EditorKeyboardToolbar: UIInputView, UIScrollViewDelegate {
 
     /// Links, the tag button and the lists, each group after a separator.
     private func addLinksAndLists() {
-        add("Link to note", "link", .insertWikilink)
+        let linkToNote = makeButton("Link to note", "link")
+        linkToNote.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            self.run(self.showsTabKey ? .mathSnippet(.tab) : .insertWikilink)
+        }, for: .touchUpInside)
+        stackView.addArrangedSubview(linkToNote)
+        linkToNoteButton = linkToNote
+        showTabKeyOrLinkToNote()
         add("Tag", "number", .insertTag)
         addSeparator()
         add("Bulleted list", "list.bullet", .bulletList)
         add("Numbered list", "list.number", .numberedList)
         add("Task", "checklist", .task)
         addSeparator()
+    }
+
+    private func showTabKeyOrLinkToNote() {
+        guard let linkToNoteButton else { return }
+        let symbol = UIImage.SymbolConfiguration(pointSize: 16, weight: .regular)
+        if showsTabKey { return MathSnippetTabKey.show(on: linkToNoteButton, symbol: symbol) { [weak self] command in self?.run(command) } }
+        linkToNoteButton.menu = nil
+        linkToNoteButton.configuration?.image = UIImage(systemName: "link", withConfiguration: symbol)
+        linkToNoteButton.accessibilityLabel = "Link to note"
+        linkToNoteButton.toolTip = "Link to note"
     }
 
     /// Find and Hide Keyboard, after a separator, at the trailing end.

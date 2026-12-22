@@ -5,8 +5,8 @@
  * Description: Settings > Editor: how notes open and look while they are written, and how typing behaves.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 03/12/2026
+ * Version: 0.9
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -35,10 +35,11 @@ struct EditorSettingsPage: View {
     }
 
     /// The same on the Mac and the iPad: both continue lists, pair brackets and indent with Tab.
-    private static var typingFooter: String {
-        "Return continues a list, a task list, or a quote, and Tab indents it. Brackets and quotes are typed in pairs, and *, _, ~, =, ` or $ wrap "
-        + "selected text. Indent and Outdent insert a tab, or this many spaces. Pasting a web page or rich text writes it as Markdown. Shared with Obsidian in "
-        + ".obsidian/app.json."
+    private static var typingFooter: SettingsExplanation {
+        SettingsExplanation("Return continues a list, and Tab indents it. Brackets, quotes and Markdown marks are typed in pairs.",
+                            detail: "Return also continues a task list and a quote. Typing *, _, ~, =, ` or $ wraps selected text. Indent and Outdent "
+                                + "insert a tab, or this many spaces. Pasting a web page or rich text writes it as Markdown. Shared with Obsidian in "
+                                + ".obsidian/app.json.")
     }
 
     /// A phone's typing footer: no Tab key, no file names, and the marks named in words.
@@ -91,11 +92,10 @@ struct EditorSettingsPage: View {
         } header: {
             Text("Behavior")
         } footer: {
-            Text("Live Preview hides Markdown syntax except where your cursor is and shows tables, math, properties, and embeds in place. Source "
-                + "mode shows every character. Per Note opens each note in the view you left it in; Per Vault opens every note in the view you last "
-                + "chose in this vault. The default view and editing mode are stored in the vault's .obsidian/app.json, as Obsidian does; Remember "
-                + "View is kept on this device.")
-                .formFooterAlignment()
+            SettingsExplanation("Live Preview hides Markdown syntax except where your cursor is. Source mode shows every character.",
+                                detail: "Live Preview shows tables, math, properties, and embeds in place. Per Note opens each note in the view you left "
+                                    + "it in; Per Vault opens every note in the view you last chose in this vault. The default view and editing mode are "
+                                    + "stored in the vault's .obsidian/app.json, as Obsidian does; Remember View is kept on this device.")
         }
     }
 
@@ -127,10 +127,9 @@ struct EditorSettingsPage: View {
     }
 
     private var displayFooter: some View {
-        Text("With strict line breaks off, a single line break starts a new line when reading, as in Obsidian. Readable line length, spellcheck "
-            + "and strict line breaks are stored in the vault's .obsidian/app.json, shared with Obsidian; before a vault sets one, and while no "
-            + "vault is open, the choice made on this device applies.")
-            .formFooterAlignment()
+        SettingsExplanation("With strict line breaks off, a single line break starts a new line when reading, as in Obsidian.",
+                            detail: "Readable line length, spellcheck and strict line breaks are stored in the vault's .obsidian/app.json, shared with "
+                                + "Obsidian. Before a vault sets one, and while no vault is open, the choice made on this device applies.")
     }
 
     private var codeSection: some View {
@@ -143,10 +142,9 @@ struct EditorSettingsPage: View {
         } header: {
             Text("Code")
         } footer: {
-            Text("The code theme and code formatting are kept on this " + name(phone: "phone", elsewhere: "device")
-                + ". Each code theme has a light and a dark version that follow the appearance; Obsidian's follows the vault's theme. When you leave "
-                + "a code block you edited, its indentation and spacing are tidied for its language. Undo puts it back.")
-                .formFooterAlignment()
+            SettingsExplanation("A code block you edited is tidied for its language when you leave it. Undo puts it back.",
+                                detail: "Each code theme has a light and a dark version that follow the appearance; Obsidian's follows the vault's theme. "
+                                    + "The code theme and code formatting are kept on this " + name(phone: "phone", elsewhere: "device") + ".")
         }
     }
 
@@ -169,8 +167,7 @@ struct EditorSettingsPage: View {
             } header: {
                 Text("Typing")
             } footer: {
-                Text(isPhone ? Self.phoneTypingFooter : Self.typingFooter)
-                    .formFooterAlignment()
+                if isPhone { Text(Self.phoneTypingFooter).formFooterAlignment() } else { Self.typingFooter }
             }
         } else {
             SettingsNeedAVault(what: "typing settings")

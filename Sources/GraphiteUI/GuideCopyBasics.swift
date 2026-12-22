@@ -6,8 +6,8 @@
  *              formatting, links, embeds, lists, tables, callouts, pictures, properties and tags.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 15/12/2026
+ * Version: 0.5
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -52,7 +52,7 @@ enum GuideBasicsCopy {
             GuideStep("Your note is now a file called My first note.md in the vault. Obsidian, the Files app and any text editor can open it.")
         ],
         tips: [
-            "Other quick ways: **Create new note** in an empty tab, the Quick Switcher (type a name that does not exist yet, then create it), or " +
+            "Other quick ways: **New Note** in an empty tab, the Quick Switcher (type a name that does not exist yet, then create it), or " +
             "a folder's menu › **New Note**.",
             "Where new notes go: Settings › Files and Links › **Default Location for New Notes**."
         ])

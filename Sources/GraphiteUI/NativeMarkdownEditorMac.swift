@@ -5,8 +5,8 @@
  * Description: The Mac's note editor: the NSViewRepresentable and its coordinator.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.11
- * Date: 15/12/2026
+ * Version: 0.12
+ * Date: 21/12/2026
  */
 
 #if os(macOS)
@@ -37,6 +37,8 @@ struct NativeMarkdownEditor: NSViewRepresentable {
     /// The cover and the icon above the title and their menus; nil draws neither (`offeringNoteAdditions`).
     var noteAdditions: NoteAdditionActions?
     @Environment(\.linkPreviews) var linkPreviews
+    /// The automatic text changes turned on for notes on this Mac (`MacTextSubstitutions`): none until chosen in the Edit menu.
+    @AppStorage(MacTextSubstitutions.preferenceKey) private var chosenSubstitutions = 0
 
     /// The Mac has no keyboard toolbar: of `actions`, it uses pasting, dropping, following
     /// links elsewhere, and focusing the note's side.
@@ -92,8 +94,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         textView.isRichText = false
         textView.readableColumnWidth = configuration.usesReadableLineLength
             ? configuration.readableColumnWidth : nil
-        textView.isAutomaticQuoteSubstitutionEnabled = false
-        textView.isAutomaticDashSubstitutionEnabled = false
+        followSubstitutionChoices(in: textView)
         textView.isContinuousSpellCheckingEnabled = configuration.usesSpellChecking
         textView.convertsPastedHTML = configuration.editingBehavior.convertsPastedHTML
         textView.allowsUndo = true
@@ -125,6 +126,13 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         return scrollView
     }
 
+    /// Gives the text view the automatic changes chosen on this Mac, and keeps the ones its menus choose.
+    private func followSubstitutionChoices(in textView: MarkdownMacTextView) {
+        let chosen = MacTextSubstitutions(rawValue: chosenSubstitutions)
+        if MacTextSubstitutions(of: textView) != chosen { chosen.apply(to: textView) }
+        textView.substitutionsWereChosen = { choice in chosenSubstitutions = choice.rawValue }
+    }
+
     func updateNSView(_ container: MarkdownEditorContainerView, context: Context) {
         let coordinator = context.coordinator
         guard let scrollView = container.scrollViewShownHere else {
@@ -141,8 +149,12 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         coordinator.actions = actions
         coordinator.follow = follow
         guard let textView = scrollView.documentView as? NSTextView else { return }
-        if let textView = textView as? MarkdownMacTextView { pass(to: textView, coordinator: coordinator) }
-        if textView.isContinuousSpellCheckingEnabled != configuration.usesSpellChecking {
+        if let textView = textView as? MarkdownMacTextView {
+            pass(to: textView, coordinator: coordinator)
+            followSubstitutionChoices(in: textView)
+        }
+        // Only a new setting counts: "Check Spelling While Typing" in the Edit menu keeps what it chose for this note.
+        if coordinator.configuration.usesSpellChecking != configuration.usesSpellChecking {
             textView.isContinuousSpellCheckingEnabled = configuration.usesSpellChecking
         }
         let editorActions = actions
@@ -279,6 +291,8 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         private var completionTracking = EditorCompletionTracking()
         /// The marker Return last put on a list item, so a marker typed right after it confirms it.
         var continuedListMarker = ContinuedListMarkerTracking()
+        /// The math snippet being filled in (`MathSnippetEditorMac.swift`).
+        let mathSnippetTyping = MathSnippetTyping()
 
         init(session: MarkdownSession, configuration: EditorConfiguration) {
             self.session = session
@@ -512,6 +526,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         func textDidChange(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
             lookahead.stop()
+            (textView as? MarkdownMacTextView)?.pointerMoveThrottle?.dropWaitingPlace()
             linkPreviews.closeCard()
             // An edit moves the text again, so the blocks get a fresh set of placement passes.
             placementRetries.reset()
@@ -545,6 +560,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         func textDidEndEditing(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
             formatCodeBlockLeftBehind(in: textView, editingEnded: true)
+            hideMathFormulaHelp(in: textView)
         }
 
         /// Formats the code block the user edited once the selection leaves it or editing
@@ -605,6 +621,8 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                NativeMarkdownEditor.cutsIntoRenderedProperties(affectedCharRange, propertiesEnd: NSMaxRange(propertiesEntry.range)) { return false }
             // Characters only, not an attribute change; and the note's own typing, not the find
             // bar's replace, which keeps the keyboard.
+            if let replacementString, !isMakingCommandEdit, actions.mathSnippets != nil,
+               typeMathSnippet(replacing: affectedCharRange, with: replacementString, in: textView) { return false }
             if !isMakingCommandEdit, let replacementString, !textView.hasMarkedText(), textView.window?.firstResponder === textView,
                let edit = typingEdit(replacing: affectedCharRange, with: replacementString,
                                      belowProperties: propertiesEntry != nil, in: textView) {
@@ -999,6 +1017,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         /// does: links after `[[`, tags after `#`, else what community plugins suggest.
         /// Plugins hear each change and cursor move from here (`editor-change`).
         func updateCompletion(in textView: NSTextView, followsTyping: Bool = false) {
+            showMathFormulaHelp(in: textView)
             completionTracking.recordAcceptedSuggestion(isListOpen: session.completion.context != nil)
             defer { completionTracking.listDidUpdate(isOpen: session.completion.context != nil, at: textState.history.revision) }
             let selection = textView.selectedRange()
@@ -1084,6 +1103,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         /// Runs an editing shortcut as an edit Undo takes back; false for a command the Mac's
         /// editor does not run from the keyboard.
         func runKeyCommand(_ command: EditorCommand, in textView: NSTextView) -> Bool {
+            if actions.mathSnippets != nil, pressMathSnippetKey(of: command, in: textView) { return true }
             switch command {
             case .find, .findAndReplace:
                 let finderAction: NSTextFinder.Action = if case .find = command { .showFindInterface } else { .showReplaceInterface }
@@ -1092,7 +1112,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                 textView.performTextFinderAction(sender)
                 return true
             case .followLink(let placement): return followLinkAtCursor(placement: placement, in: textView)
-            case .undo, .redo, .attach, .draw, .dismissKeyboard, .tableCell, .removeLink, .toggleFold, .key:
+            case .undo, .redo, .attach, .draw, .dismissKeyboard, .tableCell, .removeLink, .toggleFold, .key, .mathSnippet:
                 return false
             case .moveLinesUp: return moveLines(up: true, in: textView)
             case .moveLinesDown: return moveLines(up: false, in: textView)

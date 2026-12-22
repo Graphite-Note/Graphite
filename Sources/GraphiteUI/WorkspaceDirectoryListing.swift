@@ -6,8 +6,8 @@
  *              what another app's reported changes refresh, and what coming back to the front lists.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 19/12/2026
+ * Version: 0.6
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -215,6 +215,7 @@ extension WorkspaceModel {
     /// between apps, and the file presenter reports changes while the window is behind others.
     func refreshAfterComingToFront() async {
         await checkOpenDocumentsForExternalChanges()
+        readMathSnippetsIfChanged()
         guard let store else { return }
         let wasAwayLong = timeLeftFront.map { timeLeft in clock.now - timeLeft >= Self.awayTimeBeforeListingAgain } ?? false
         timeLeftFront = nil

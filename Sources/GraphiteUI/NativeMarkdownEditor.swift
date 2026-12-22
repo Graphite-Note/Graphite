@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.93
- * Date: 19/12/2026
+ * Version: 0.94
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -164,6 +164,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         textView.didLayout = { [weak coordinator] layoutView in
             coordinator?.returnToScrollLocationIfWidthChangedWhileHidden(in: layoutView)
             coordinator?.schedulePendingJumpIfReady(in: layoutView)
+            coordinator?.keepTopLineDuringWidthChange(in: layoutView)
             coordinator?.positionWidgets(in: layoutView)
             coordinator?.positionFoldButtons(in: layoutView)
             coordinator?.layOutViewportAgainIfShort(in: layoutView)
@@ -409,8 +410,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         /// waiting for a new width to settle.
         private var placedColumnWidth: CGFloat = 0
         private var placementAfterWidthChange: DispatchWorkItem?
-        /// The line at the top of the view, and the column's width, before the width began to change.
-        private var topLineBeforeWidthChange: (location: Int, columnWidth: CGFloat)?
+        /// The row at the top of the view before the width began to change.
+        private var topLineBeforeWidthChange: EditorTopLineDuringWidthChange?
         /// The appearance the text was last styled for, and the wait for the app to come back.
         var styledInterfaceStyle: UIUserInterfaceStyle = .unspecified
         private var sceneActivationObserver: NSObjectProtocol?
@@ -419,12 +420,18 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         /// A heading the view keeps at its top while rendered blocks above it settle their
         /// heights, until they have or until the person scrolls or starts editing.
         private var pinnedHeading: HeadingJumpPin?
+        /// The mark on the text the last jump went to, while it shows.
+        private(set) var jumpHighlight: JumpHighlight?
+        /// Brings the keyboard back after a palette, a sheet or another field took it from the note.
+        let keyboardReturn = EditorKeyboardReturn()
         /// Pastes and drops whose content is still loading or saving.
         private var pendingInsertionRequests = PendingInsertionRequests()
         /// The suggestions at the cursor: what they were found for and what plugins heard.
         private var completionTracking = EditorCompletionTracking()
         /// The marker Return last put on a list item, so a marker typed right after it confirms it.
         private var continuedListMarker = ContinuedListMarkerTracking()
+        /// The math snippet being filled in (`MathSnippetEditorTouch.swift`).
+        let mathSnippetTyping = MathSnippetTyping()
         /// Block views kept off screen, by their estimated memory. At 24 MB the iPad kept about a
         /// third of a 40-section note's 120 block views and built 84 again scrolling back up
         /// (23 to 24 frames of 97 over 16 ms); at 64 MB it builds about 28 (9 to 10 over 16 ms)
@@ -483,6 +490,11 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         func viewWasDismantled(with container: MarkdownEditorContainerView) {
             containersInUse.remove(container)
             guard let textView = container.textViewShownHere else { return }
+            // A note typed in when its tab was switched away from takes the keyboard again as it comes back, as each
+            // window's text does on the Mac. On the phone the note comes back to be read, with all of its screen.
+            if SettingsDevice.current == .pad, session.viewMode != .reading, textView.isFirstResponder || keyboardReturn.isWaiting {
+                session.startsEditingWhenShown = true
+            }
             // The keyboard given up here, by the text view or a view inside it, does not
             // come back to the note.
             textView.refusesFocus = true
@@ -515,6 +527,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         func suspend(_ textView: MarkdownTextView) {
             // Ends editing first, so leaving editing does not place rendered blocks again.
             textView.endEditing(true)
+            keyboardReturn.forget()
+            jumpHighlight?.remove()
             session.applyPendingInsertionsBeforeSaving = nil
             session.isEditorAttached = false
             stopObservingCharacterEdits()
@@ -878,9 +892,13 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
         /// Hands pastes and drops to the pane's actions, remembering where each asked to go.
         func updateInsertionHandlers(of textView: MarkdownTextView) {
-            session.newTableCellEditing.revealTable = { [weak self, weak textView] in
+            session.newTableCellEditing.revealTable = { [weak self, weak textView] risingKeyboardFrame in
                 guard let self, let textView else { return }
-                keepSelectionVisible(in: textView)
+                if let risingKeyboardFrame {
+                    moveSelection(aboveRisingKeyboard: risingKeyboardFrame, in: textView)
+                } else {
+                    keepSelectionVisible(in: textView)
+                }
             }
             textView.insertAttachment = actions.insertAttachment == nil ? nil : { [weak self] data, stem, fileExtension, request in
                 guard let self, let insertAttachment = self.actions.insertAttachment else { return }
@@ -1107,6 +1125,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
         /// Shows or hides suggestions for what is typed at the cursor.
         func updateCompletion(in textView: UITextView, followsTyping: Bool = false) {
+            showMathFormulaHelp(in: textView)
             completionTracking.recordAcceptedSuggestion(isListOpen: session.completion.context != nil)
             defer { completionTracking.listDidUpdate(isOpen: session.completion.context != nil, at: textRevision) }
             guard textView.isFirstResponder, textView.markedTextRange == nil, textView.selectedRange.length == 0 else {
@@ -1130,6 +1149,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
         /// Runs a toolbar, menu, or shortcut command.
         func run(_ command: EditorCommand, in textView: UITextView) {
+            if actions.mathSnippets != nil, pressMathSnippetKey(of: command, in: textView) { return }
             switch command {
             case .undo: textView.undoManager?.undo()
             case .redo: textView.undoManager?.redo()
@@ -1194,6 +1214,20 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             if !visible.contains(caret) { textView.scrollRectToVisible(caret.insetBy(dx: 0, dy: -40), animated: false) }
         }
 
+        /// Moves the cursor's line to just above a keyboard that is on its way up, along with it: the view itself still
+        /// has its full height then, so nothing says yet that the keyboard will cover the line.
+        private func moveSelection(aboveRisingKeyboard keyboardFrame: CGRect, in textView: UITextView) {
+            guard let end = textView.selectedTextRange?.end, let window = textView.window else { return }
+            let caret = textView.caretRect(for: end)
+            guard !caret.isNull, !caret.isInfinite else { return }
+            let keyboardTop = textView.convert(window.convert(keyboardFrame, from: window.screen.coordinateSpace), from: window).minY
+            let hiddenHeight = caret.insetBy(dx: 0, dy: -40).maxY - min(keyboardTop, textView.bounds.maxY - textView.adjustedContentInset.bottom)
+            guard hiddenHeight > 0 else { return }
+            let offset = CGPoint(x: textView.contentOffset.x, y: textView.contentOffset.y + hiddenHeight)
+            guard !GraphiteMotion.isReduced else { return textView.contentOffset = offset }
+            UIView.animate(springDuration: 0.35, bounce: 0, options: .allowUserInteraction) { textView.contentOffset = offset }
+        }
+
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText replacement: String) -> Bool {
             // Return at the end of a folded line starts a line after the folded section.
             if !isPerformingEdit, textView.markedTextRange == nil,
@@ -1228,6 +1262,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                     return false
                 }
             }
+            if !isPerformingEdit, !isHistoryChange, actions.mathSnippets != nil, typeMathSnippet(replacing: range, with: replacement, in: textView) { return false }
             if !isPerformingEdit, !isHistoryChange, textView.markedTextRange == nil,
                confirmContinuedListMarker(replacing: range, with: replacement, in: textView) { return false }
             if !isPerformingEdit, !isHistoryChange, textView.markedTextRange == nil, let smartEdit = smartEdit(replacing: range, with: replacement, in: textView) {
@@ -1259,6 +1294,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         func textViewDidBeginEditing(_ textView: UITextView) {
             // The cursor is kept in sight from now on, not a heading jumped to.
             pinnedHeading = nil
+            keyboardReturn.forget()
             session.blockViews.releaseTableCellCommands()
             actions.beginEditing?()
             isEditing = true
@@ -1278,6 +1314,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             isEditing = false
             session.isTyping = false
             formatCodeBlockLeftBehind(in: textView, editingEnded: true)
+            hideMathFormulaHelp(in: textView)
             // A suggestion chosen as the keyboard closes still gets its edits.
             completionTracking.recordAcceptedSuggestion(isListOpen: session.completion.context != nil)
             completionTracking.forgetOpenSuggestions()
@@ -1286,6 +1323,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             // In a split, the other note can take the keyboard without this view being laid
             // out again, so its rendered blocks are placed here.
             placeWidgetsAgain(in: textView)
+            if let textView = textView as? MarkdownTextView { keyboardReturn.editingEnded(in: textView) }
         }
 
         /// Places rendered blocks again with a fresh set of passes.
@@ -1320,11 +1358,46 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         }
 
         /// Every line rewraps at a new width while the offset stays the same number, so a view
-        /// on screen would show another passage; it goes back to the line it showed, once the
-        /// width settles. Only the first of a run of changes says what that line was.
+        /// on screen would show another passage; it keeps the row it showed at each new width, and
+        /// exactly once the width settles. Only the first of a run of changes says what that row was.
         func rememberTopLineBeforeWidthChange(of textView: MarkdownTextView) {
-            guard topLineBeforeWidthChange == nil, pendingJump == nil, textView.bounds.width > 0 else { return }
-            topLineBeforeWidthChange = topCharacter(of: textView).map { location in (location, textView.contentColumnWidth) }
+            guard topLineBeforeWidthChange == nil, pendingJump == nil, textView.bounds.width > 0,
+                  let topLine = topLine(of: textView), let fragment = layoutFragment(at: topLine.location, in: textView) else { return }
+            topLineBeforeWidthChange = EditorTopLineDuringWidthChange(
+                paragraphLocation: topLine.location, distanceIntoParagraph: topLine.distanceIntoLine, fragment: fragment,
+                columnWidth: textView.contentColumnWidth)
+        }
+
+        /// Puts the row that was at the top there again in the layout pass that took a new width, before the pass is drawn.
+        /// Only what is around the row is laid out, so a long note's sidebar opens as fast as a short one's; the text above
+        /// keeps its estimated height until `returnToTopLineAfterWidthChange`, which nobody sees change.
+        func keepTopLineDuringWidthChange(in textView: MarkdownTextView) {
+            guard let held = topLineBeforeWidthChange, held.isHeld || abs(textView.contentColumnWidth - held.columnWidth) > 0.5, pendingJump == nil,
+                  !textView.isDragging, !textView.isDecelerating, let textLayoutManager = textView.textLayoutManager else { return }
+            // Also in the passes after it: UIKit moves the view again as it learns the text's new height.
+            topLineBeforeWidthChange?.isHeld = true
+            // Laying out the viewport at the new offset can move the paragraph's estimated place once more.
+            for _ in 0..<Self.maximumTopLinePlacements {
+                guard let fragment = layoutFragment(at: held.paragraphLocation, in: textView) else { return }
+                textLayoutManager.ensureLayout(for: fragment.rangeInElement)
+                guard let laidOutFragment = layoutFragment(at: held.paragraphLocation, in: textView) else { return }
+                let targetOffset = EditorTopLineOffset.offset(
+                    showingLineAt: laidOutFragment.layoutFragmentFrame.minY, characterLocation: held.paragraphLocation,
+                    distanceIntoLine: held.distanceIntoParagraph(in: laidOutFragment), textTopInset: textView.textContainerInset.top,
+                    coveredTop: textView.adjustedContentInset.top)
+                guard abs(textView.contentOffset.y - targetOffset) > 0.5 else { return }
+                textView.setContentOffset(CGPoint(x: textView.contentOffset.x, y: targetOffset), animated: false)
+                textLayoutManager.textViewportLayoutController.layoutViewport()
+            }
+        }
+
+        private static let maximumTopLinePlacements = 4
+
+        private func layoutFragment(at characterLocation: Int, in textView: UITextView) -> NSTextLayoutFragment? {
+            guard let textLayoutManager = textView.textLayoutManager,
+                  let contentStorage = textLayoutManager.textContentManager as? NSTextContentStorage,
+                  let location = contentStorage.location(contentStorage.documentRange.location, offsetBy: characterLocation) else { return nil }
+            return textLayoutManager.textLayoutFragment(for: location)
         }
 
         private func returnToTopLineAfterWidthChange(in textView: MarkdownTextView) {
@@ -1332,7 +1405,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             topLineBeforeWidthChange = nil
             guard abs(textView.contentColumnWidth - topLine.columnWidth) > 0.5, pendingJump == nil,
                   !textView.isDragging, !textView.isDecelerating else { return }
-            pendingJump = .topOfCharacter(topLine.location)
+            let distanceIntoParagraph = layoutFragment(at: topLine.paragraphLocation, in: textView).map(topLine.distanceIntoParagraph(in:)) ?? 0
+            pendingJump = .topOfCharacter(topLine.paragraphLocation, distanceIntoLine: distanceIntoParagraph)
             performPendingJumpIfReady(in: textView)
         }
 
@@ -1595,6 +1669,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 makeViewsAheadOnceStill(in: textView)
             }
             keepPinnedHeadingAtTop(in: textView)
+            jumpHighlight?.follow()
         }
 
         private func makeViewsAheadOnceStill(in textView: MarkdownTextView) {
@@ -2208,8 +2283,13 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             guard let jump = pendingJump, textView.window != nil, textView.bounds.width > 0 else { return }
             pendingJump = nil
             switch jump {
-            case .heading(let anchor, let occurrence): scroll(to: anchor, occurrence: occurrence, in: textView)
-            case .textRange(let range): reveal(range, in: textView)
+            case .heading(let anchor, let occurrence):
+                // The person went to another place to read it: the keyboard would cover half of it, at the old cursor.
+                keyboardReturn.forget()
+                scroll(to: anchor, occurrence: occurrence, in: textView)
+            case .textRange(let range):
+                keyboardReturn.forget()
+                reveal(range, in: textView)
             case .topOfCharacter(let characterLocation, let distanceIntoLine):
                 scrollToTop(of: min(characterLocation, textView.textStorage.length), distanceIntoLine: distanceIntoLine, in: textView)
             case .keepingShownText(let snapshot, let granularity):
@@ -2238,32 +2318,14 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             unfoldSections(hiding: range.location, in: textView)
             scrollToTop(of: source.lineRange(for: NSRange(location: range.location, length: 0)).location, in: textView)
             if textView.isFirstResponder { textView.selectedRange = NSRange(location: range.location, length: 0) }
-            Task { @MainActor [weak self, weak textView] in
-                // After the jump settles, so the mark lands on the text's final position.
-                try? await Task.sleep(for: .milliseconds(250))
+            // On the next turn, once the viewport is laid out where the jump went; the mark then follows the text while the
+            // blocks above it settle.
+            DispatchQueue.main.async { [weak self, weak textView] in
                 guard let self, let textView, textView.window != nil, NSMaxRange(range) <= textView.textStorage.length else { return }
-                self.flashHighlight(range, in: textView)
-            }
-        }
-
-        private func flashHighlight(_ range: NSRange, in textView: UITextView) {
-            guard let start = textView.position(from: textView.beginningOfDocument, offset: range.location),
-                  let end = textView.position(from: start, offset: range.length),
-                  let textRange = textView.textRange(from: start, to: end) else { return }
-            let accent = UIColor.graphiteAccent(hex: configuration.accentHex) ?? .tintColor
-            let rects = textView.selectionRects(for: textRange).map(\.rect).filter { rect in rect.width > 1 && rect.height > 1 }
-            let marks = rects.map { rect -> UIView in
-                let mark = UIView(frame: rect.insetBy(dx: -2, dy: -1))
-                mark.backgroundColor = accent.withAlphaComponent(0.28)
-                mark.layer.cornerRadius = 4
-                mark.isUserInteractionEnabled = false
-                textView.addSubview(mark)
-                return mark
-            }
-            UIView.animate(withDuration: 0.6, delay: 1.8, options: [.allowUserInteraction]) {
-                marks.forEach { mark in mark.alpha = 0 }
-            } completion: { _ in
-                marks.forEach { mark in mark.removeFromSuperview() }
+                textView.layoutIfNeeded()
+                jumpHighlight?.remove()
+                let accent = UIColor.graphiteAccent(hex: configuration.accentHex) ?? .tintColor
+                jumpHighlight = JumpHighlight(range: range, in: textView, color: accent.withAlphaComponent(0.28))
             }
         }
 

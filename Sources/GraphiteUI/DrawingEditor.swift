@@ -6,8 +6,8 @@
  *              three-finger tap redoes in the drawing's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.28
- * Date: 14/12/2026
+ * Version: 0.29
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -171,17 +171,24 @@ struct DrawingEditor: View {
                         PencilToolbar(toolbox: toolbox, drawsShapes: $drawsShapes,
                                       addImage: { showsPhotoPicker = true },
                                       undoAvailability: canvasController.undoAvailability)
+                            .transition(GraphiteMotion.slide(from: .top).combined(with: .opacity))
                     }
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if canvasController.isArrangingPictures { pictureArrangementBar }
+                    if canvasController.isArrangingPictures {
+                        pictureArrangementBar.transition(GraphiteMotion.slide(from: .bottom).combined(with: .opacity))
+                    }
                 }
+                .animation(GraphiteMotion.animation(for: .control), value: usesFixedToolbar && showsToolPicker)
+                .animation(GraphiteMotion.animation(for: .control), value: canvasController.isArrangingPictures)
                 .navigationTitle(request.title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { toolbarContent }
                 .overlay {
                     if isSaving {
+                        // Most drawings are written before the wait shows; the card is for the ones that are not.
                         ProgressView("Saving drawing…").padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                            .appearsAfterDelay()
                     }
                 }
                 // The message's first sentence is the title (`MessageAlert`).

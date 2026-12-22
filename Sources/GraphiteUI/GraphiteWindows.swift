@@ -6,8 +6,8 @@
  *              closing one on the iPad.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 19/12/2026
+ * Version: 0.10
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -154,7 +154,7 @@ public struct GraphiteWindowScene: View {
     private let processServices: ProcessServices
     private let launchMode: LaunchMode
     @Binding private var windowContent: GraphiteWindowContent?
-    @State private var workspace: WorkspaceModel?
+    @State private var windowWorkspace = WindowWorkspace()
     @Environment(\.openWindow) private var openWindow
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
     /// Light or dark as the window shows now, which a presentation's other screens take.
@@ -167,64 +167,58 @@ public struct GraphiteWindowScene: View {
     }
 
     public var body: some View {
-        if let workspace {
-            GraphiteRootView(workspace: workspace, launchMode: launchMode, windowContent: $windowContent)
-                // Close Window on the iPad while another window remains: it saves the window, then closes it.
-                .modifier(WindowClosingOffer(processServices: processServices, save: { [weak workspace] in
-                    await workspace?.saveBeforeClosingWindow() ?? false
-                }))
-                // The maps' location control (`MapUserLocationControl`): the map screen, the sidebar's map and bases.
-                .environment(\.deviceLocation, processServices.deviceLocation)
-                // Start Presentation for the note in front or a note in the file list, while the Slides core plugin is on.
-                .modifier(NotePresentationLauncher(isEnabled: workspace.preferences.isEnabled(.slides), focusedNote: workspace.markdownSession,
-                    vault: ReadingVault(workspace.folderAccess?.root, workspace.index, store: workspace.store),
-                    readingConfiguration: .presentedSlides(usesStrictLineBreaks: workspace.vaultSettings.usesStrictLineBreaks,
-                                                           preferences: workspace.preferences),
-                    appearance: PresentationAppearance(noteTheme: workspace.noteTheme, typography: workspace.noteTypography, preferences: workspace.preferences,
-                                                       colorScheme: colorScheme),
-                    deviceDefaults: workspace.deviceDefaults, clock: workspace.clock))
-                // A file or tab dragged to the edge of the screen opened this window.
-                .onContinueUserActivity(GraphiteWindowContent.activityType) { activity in
-                    guard let content = GraphiteWindowContent(activity: activity), let vaultIdentifier = content.vaultIdentifier else { return }
-                    windowContent = content
-                    Task {
-                        // After the window's other request to open its vault, if one is running.
-                        await workspace.openVaultOfWindow(vaultIdentifier, tabs: .none, showing: content.file)
-                        // Opened: a relaunch shows the tabs the window then had, not one empty tab and this file again.
-                        windowContent = GraphiteWindowContent(vaultIdentifier: workspace.currentVaultIdentifier)
-                    }
+        let workspace = windowWorkspace.workspace { WorkspaceModel(processServices: processServices, clock: LiveApplicationClock()) }
+        GraphiteRootView(workspace: workspace, launchMode: launchMode, windowContent: $windowContent)
+            // Close Window on the iPad while another window remains: it saves the window, then closes it.
+            .modifier(WindowClosingOffer(processServices: processServices, save: { [weak workspace] in
+                await workspace?.saveBeforeClosingWindow() ?? false
+            }))
+            // The maps' location control (`MapUserLocationControl`): the map screen, the sidebar's map and bases.
+            .environment(\.deviceLocation, processServices.deviceLocation)
+            // Start Presentation for the note in front or a note in the file list, while the Slides core plugin is on.
+            .modifier(NotePresentationLauncher(isEnabled: workspace.preferences.isEnabled(.slides), focusedNote: workspace.markdownSession,
+                vault: ReadingVault(workspace.folderAccess?.root, workspace.index, store: workspace.store),
+                readingConfiguration: .presentedSlides(usesStrictLineBreaks: workspace.vaultSettings.usesStrictLineBreaks,
+                                                       preferences: workspace.preferences),
+                appearance: PresentationAppearance(noteTheme: workspace.noteTheme, typography: workspace.noteTypography, preferences: workspace.preferences,
+                                                   colorScheme: colorScheme),
+                deviceDefaults: workspace.deviceDefaults, clock: workspace.clock))
+            // A file or tab dragged to the edge of the screen opened this window.
+            .onContinueUserActivity(GraphiteWindowContent.activityType) { activity in
+                guard let content = GraphiteWindowContent(activity: activity), let vaultIdentifier = content.vaultIdentifier else { return }
+                windowContent = content
+                Task {
+                    // After the window's other request to open its vault, if one is running.
+                    await workspace.openVaultOfWindow(vaultIdentifier, tabs: .none, showing: content.file)
+                    // Opened: a relaunch shows the tabs the window then had, not one empty tab and this file again.
+                    windowContent = GraphiteWindowContent(vaultIdentifier: workspace.currentVaultIdentifier)
                 }
-                .onChange(of: workspace.newWindowRequest) { _, request in
-                    guard let request else { return }
-                    workspace.newWindowRequest = nil
-                    if supportsMultipleWindows {
-                        openWindow(id: GraphiteWindow.identifier, value: request)
-                    } else if let file = request.file {
-                        Task { await workspace.open(file, placement: .newTab) }
-                    }
+            }
+            .onChange(of: workspace.newWindowRequest) { _, request in
+                guard let request else { return }
+                workspace.newWindowRequest = nil
+                if supportsMultipleWindows {
+                    openWindow(id: GraphiteWindow.identifier, value: request)
+                } else if let file = request.file {
+                    Task { await workspace.open(file, placement: .newTab) }
                 }
-                .onChange(of: workspace.currentVaultIdentifier) { _, vaultIdentifier in
-                    // A vault switched in the window: a relaunch opens the window there.
-                    if windowContent?.vaultIdentifier != vaultIdentifier { windowContent = GraphiteWindowContent(vaultIdentifier: vaultIdentifier) }
+            }
+            .onChange(of: workspace.currentVaultIdentifier) { _, vaultIdentifier in
+                // A vault switched in the window: a relaunch opens the window there.
+                if windowContent?.vaultIdentifier != vaultIdentifier { windowContent = GraphiteWindowContent(vaultIdentifier: vaultIdentifier) }
+            }
+            .onDisappear {
+                // The window closed: what it has open is saved, then it lets go of the
+                // vault's index, which closes unless another window has the vault open.
+                // Edits that could not be saved are kept as copies, which a remaining
+                // window names.
+                Task {
+                    let outcome = await workspace.saveBeforeWindowCloses()
+                    workspace.windowDidClose()
+                    guard let problem = Self.closingProblem(copied: outcome.copied, notCopied: outcome.notCopied) else { return }
+                    processServices.openWindows.all.first?.presentProblem(problem)
                 }
-                .onDisappear {
-                    // The window closed: what it has open is saved, then it lets go of the
-                    // vault's index, which closes unless another window has the vault open.
-                    // Edits that could not be saved are kept as copies, which a remaining
-                    // window names.
-                    Task {
-                        let outcome = await workspace.saveBeforeWindowCloses()
-                        workspace.windowDidClose()
-                        guard let problem = Self.closingProblem(copied: outcome.copied, notCopied: outcome.notCopied) else { return }
-                        processServices.openWindows.all.first?.presentProblem(problem)
-                    }
-                }
-        } else {
-            Color.clear
-                // The window's first frame takes Graphite's appearance too, not the system's.
-                .preferredColorScheme(processServices.preferences.appearanceMode.colorScheme)
-                .onAppear { workspace = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock()) }
-        }
+            }
     }
 
     /// What a remaining window says about a closed window's edits that could not be saved.

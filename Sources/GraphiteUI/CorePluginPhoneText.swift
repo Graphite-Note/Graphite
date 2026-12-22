@@ -7,8 +7,8 @@
  *              display, sidebar or Markdown syntax.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -33,7 +33,7 @@ enum CorePluginGroup: CaseIterable, Identifiable {
     /// The group's plugins, in the order the page lists them.
     var plugins: [CorePlugin] {
         switch self {
-        case .writing: [.properties, .templates, .slashCommands, .colors, .footnotes, .wordCount, .pageLook]
+        case .writing: [.properties, .templates, .slashCommands, .mathSnippets, .colors, .footnotes, .wordCount, .pageLook]
         case .organizing: [.tags, .bookmarks, .dailyNotes, .calendar, .calendarCopy, .bases, .fileRecovery]
         case .linksAndViews: [.backlinks, .outgoingLinks, .outline, .pagePreview, .graph, .map, .canvas, .slides]
         case .media: [.drawings, .audioRecorder, .readAloud]
@@ -55,7 +55,7 @@ extension CorePlugin {
         case .pageLook: "Emoji, Covers and Columns"
         case .backlinks, .outgoingLinks, .outline, .properties, .tags, .wordCount, .colors, .audioRecorder, .readAloud, .bases, .slashCommands,
              .templates, .dailyNotes, .calendar, .calendarCopy, .footnotes, .fileRecovery, .bookmarks, .graph, .map, .canvas, .notebookImport,
-             .postgreSQLMirror, .pagePreview, .slides, .notionImport: title
+             .postgreSQLMirror, .pagePreview, .slides, .notionImport, .mathSnippets: title
         }
     }
 
@@ -93,6 +93,7 @@ extension CorePlugin {
         case .pagePreview: "Shows a note when you touch and hold a link to it."
         case .slides: "Presents a note as full-screen slides."
         case .pageLook: "Shows a note's emoji, its cover picture, and callouts side by side as columns."
+        case .mathSnippets: "Turns short triggers into math as you type, as LaTeX Suite does in Obsidian."
         }
     }
 }

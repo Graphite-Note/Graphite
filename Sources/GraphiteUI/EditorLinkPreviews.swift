@@ -6,8 +6,8 @@
  *              when its card is asked for and when it closes.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 import CoreGraphics
@@ -83,6 +83,12 @@ final class EditorLinkPreviews {
         let request = previewRequest(for: found.link, anchoredAt: found.anchor, trigger: .hover)
         hoveredLink = HoveredLink(frames: found.frames, anchor: found.anchor, request: request)
         model.pointerEntered(request)
+    }
+
+    /// Lets go of the link the pointer was on once `windowPoint` is off it. It looks nothing up, so every move can ask.
+    func leaveHoveredLink(unlessAt windowPoint: CGPoint) {
+        guard let hoveredLink, !hoveredLink.frames.contains(where: { frame in frame.contains(windowPoint) }) else { return }
+        pointerLeft()
     }
 
     /// The link at `windowPoint` was held: its card shows at once. False when there is no

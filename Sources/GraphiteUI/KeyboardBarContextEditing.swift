@@ -6,8 +6,8 @@
  *              cursor is in, as its source is written, and Remove Link for the link at the cursor.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -91,7 +91,8 @@ extension MarkdownEditing {
         case .undo, .redo, .heading, .wrap, .bulletList, .numberedList, .task, .indent, .outdent, .moveLinesUp, .moveLinesDown,
              .lineBreakInItem, .insertWikilink, .insertTag, .insertMarkdownLink, .insertTable, .insertBase, .attach, .draw, .find, .findAndReplace,
              .dismissKeyboard, .followLink, .quote, .insertCodeBlock, .insertCallout, .insertMathBlock, .insertEmbedBlock, .insertEmbed,
-             .insertFootnote, .toggleFold, .deleteBlock, .deleteSelection, .key, .textColor, .highlightColor, .insertMath:
+             .insertFootnote, .toggleFold, .deleteBlock, .deleteSelection, .key, .textColor, .highlightColor, .insertMath,
+             .mathSnippet:
             return nil
         }
     }

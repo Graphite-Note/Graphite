@@ -5,8 +5,8 @@
  * Description: What the sidebar's search list says while it has no result to show.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -48,7 +48,7 @@ struct SidebarSearchEmptyRow: View {
     var body: some View {
         HStack(spacing: 8) {
             if state == .searching { ProgressView().controlSize(.small) }
-            Text(state.message)
+            Text(state.message).wrappingInList()
         }
         .foregroundStyle(GraphiteChrome.explanatoryText)
     }

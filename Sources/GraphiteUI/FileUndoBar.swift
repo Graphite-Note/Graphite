@@ -7,8 +7,8 @@
  *              while VoiceOver's focus is on it.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 09/12/2026
+ * Version: 0.5
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -45,8 +45,13 @@ struct FileUndoBar: View {
             }
         }
         .animation(GraphiteMotion.animation(for: .surface), value: model.offer?.id)
-        // Only when an offer arrives: one that leaves by itself (its time, a scroll) is no commit.
-        .sensoryFeedback(HapticMoment.commit.sensoryFeedback, trigger: model.offer?.id) { _, newOffer in newOffer != nil }
+        // Only when an offer arrives: one that leaves by itself (its time, a scroll) is no commit. A new note opens over the
+        // list, so `CommitFeedback` plays its haptic.
+        .sensoryFeedback(HapticMoment.commit.sensoryFeedback, trigger: model.offer) { previousOffer, newOffer in
+            guard let newOffer, newOffer.id != previousOffer?.id else { return false }
+            if case .newNote = newOffer.action { return false }
+            return true
+        }
         .onAppear { model.leaveIfDue() }
         .onChange(of: isAccessibilityFocused) { _, isFocused in model.setHeldByAccessibilityFocus(isFocused) }
         // Waits out the offer's time, again when VoiceOver's focus lets it go; a list that comes back after the time

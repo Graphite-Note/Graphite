@@ -6,8 +6,8 @@
  *              menus of selected text and of a mark, and Delete removing a selected mark, each one undo step.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 16/11/2026
+ * Version: 0.5
+ * Date: 21/12/2026
  */
 
 #if os(macOS)
@@ -121,7 +121,7 @@ final class MacPDFMarkupInteractionTests: XCTestCase {
     func testRightClickingSelectedTextOffersTheMarksAndLinksBeforePDFKitsItems() async throws {
         let fixture = try await makeFixture()
         var copiedLinkPage: Int?
-        fixture.interaction.linkActions = PDFLinkActions(copyLink: { pageIndex in copiedLinkPage = pageIndex }, copyQuote: { _, _ in },
+        fixture.interaction.linkActions = PDFLinkActions(copyLink: { pageIndex in copiedLinkPage = pageIndex }, copyTextLink: { _ in }, copyQuote: { _ in },
                                                          quoteInNote: nil, noteName: nil)
         try select("bandwidth", in: fixture)
         let defaultMenu = NSMenu()
@@ -131,7 +131,7 @@ final class MacPDFMarkupInteractionTests: XCTestCase {
 
         let titles = menu.items.map { item in item.isSeparatorItem ? "-" : item.title }
         XCTAssertEqual(titles, ["Highlight Yellow", "Highlight Green", "Highlight Blue", "Highlight Pink", "Highlight Purple", "Underline", "Strikethrough",
-                                "-", "Copy Link to Page", "Copy as Quote", "-", "Copy"])
+                                "-", "Copy Link to Selection", "Copy Link to Page", "Copy as Quote", "-", "Copy"])
         let underlineIndex = try XCTUnwrap(titles.firstIndex(of: "Underline"))
         step(in: fixture.session) { menu.performActionForItem(at: underlineIndex) }
         XCTAssertEqual(marks(on: fixture.page).map(\.kind), [.underline])
@@ -141,6 +141,39 @@ final class MacPDFMarkupInteractionTests: XCTestCase {
         let secondMenu = try XCTUnwrap(fixture.interaction.menu(for: try mouseEvent(.rightMouseDown, on: "gain", in: fixture), defaultMenu: NSMenu()))
         secondMenu.performActionForItem(at: try XCTUnwrap(secondMenu.items.firstIndex { item in item.title == "Copy Link to Page" }))
         XCTAssertEqual(copiedLinkPage, 0)
+    }
+
+    func testRightClickingAMarkCopiesALinkToIt() async throws {
+        let fixture = try await makeFixture()
+        var linkedTexts: [PDFLinkedText] = []
+        fixture.interaction.linkActions = PDFLinkActions(copyLink: { _ in }, copyTextLink: { linkedText in linkedTexts.append(linkedText) }, copyQuote: { _ in },
+                                                         quoteInNote: nil, noteName: nil)
+        for (style, title) in [(PDFMarkupStyle.highlight(.yellow), "Highlight"), (.underline, "Underline"), (.strikeOut, "Strikethrough")] {
+            try select("bandwidth", in: fixture)
+            step(in: fixture.session) { PDFSelectionMarking.markSelection(of: fixture.view, in: fixture.session, as: style) }
+            let menu = try XCTUnwrap(fixture.interaction.menu(for: try mouseEvent(.rightMouseDown, on: "bandwidth", in: fixture), defaultMenu: NSMenu()))
+            menu.performActionForItem(at: try XCTUnwrap(menu.items.firstIndex { item in item.title == "Copy Link to \(title)" }, "\(menu.items.map(\.title))"))
+            step(in: fixture.session) { menu.performActionForItem(at: menu.items.count - 1) }
+        }
+        XCTAssertEqual(linkedTexts.map { linkedText in linkedText.text.trimmingCharacters(in: .whitespacesAndNewlines) }, ["bandwidth", "bandwidth", "bandwidth"])
+        XCTAssertEqual(marks(on: fixture.page), [], "Copying a link leaves no mark.")
+    }
+
+    /// A PDF protected from changes had no items of Graphite's in its menu, although a link changes nothing.
+    func testAPDFThatTakesNoMarksStillOffersLinks() async throws {
+        let fixture = try await makeFixture()
+        try select("bandwidth", in: fixture)
+        step(in: fixture.session) { PDFSelectionMarking.markSelection(of: fixture.view, in: fixture.session, as: .highlight(.yellow)) }
+        fixture.interaction.input = PDFAnnotationInput(isEnabled: false, drawsWithFinger: false, showsToolPicker: false, markupTool: .textSelection, markupStyle: .default)
+        var linkedText: PDFLinkedText?
+        fixture.interaction.linkActions = PDFLinkActions(copyLink: { _ in }, copyTextLink: { copied in linkedText = copied }, copyQuote: { _ in },
+                                                         quoteInNote: nil, noteName: nil)
+        try select("bandwidth", in: fixture)
+        let menu = try XCTUnwrap(fixture.interaction.menu(for: try mouseEvent(.rightMouseDown, on: "bandwidth", in: fixture), defaultMenu: NSMenu()))
+        XCTAssertEqual(menu.items.map { item in item.isSeparatorItem ? "-" : item.title },
+                       ["Copy Link to Highlight", "Copy Link to Selection", "Copy Link to Page", "Copy as Quote", "-"])
+        menu.performActionForItem(at: 0)
+        XCTAssertEqual(linkedText?.region, marks(on: fixture.page).first.flatMap { _ in fixture.page.annotations.first?.bounds })
     }
 
     func testRightClickingAMarkRecoloursOrRemovesIt() async throws {

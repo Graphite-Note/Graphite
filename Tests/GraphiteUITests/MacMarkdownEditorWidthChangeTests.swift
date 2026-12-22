@@ -5,8 +5,8 @@
  * Description: The Mac note editor keeps the line at its top when its width changes.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 27/11/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 #if os(macOS)
@@ -82,6 +82,48 @@ final class MacMarkdownEditorWidthChangeTests: XCTestCase {
 
         XCTAssertNil(fixture.coordinator.topLineHold.heldLocation)
         XCTAssertEqual(fixture.textView.visibleRect.minY, 0, accuracy: 1)
+    }
+
+    /// Changes the width as the window's edge or a panel's animation does, which AppKit ends by scrolling to the text it
+    /// had at the top.
+    private func resizeLive(to width: CGFloat, _ fixture: MacMarkdownEditorFixture) {
+        fixture.textView.viewWillStartLiveResize()
+        setWidth(width, of: fixture)
+        fixture.textView.viewDidEndLiveResize()
+    }
+
+    private func editorWithATitle() async throws -> MacMarkdownEditorFixture {
+        let fixture = try await MacMarkdownEditorFixture(text: Self.text)
+        self.fixture = fixture
+        fixture.coordinator.resume(fixture.scrollView)
+        fixture.textView.inlineTitle = ("Week 1", .boldSystemFont(ofSize: 28), .labelColor)
+        XCTAssertGreaterThan(fixture.textView.textContainerOrigin.y, 60, "The title stands above the text.")
+        return fixture
+    }
+
+    /// HUNT-447: hiding the inspector left a note at its very top without its title.
+    func testTheTitleOfANoteAtItsTopStaysInViewThroughALiveResize() async throws {
+        let fixture = try await editorWithATitle()
+
+        for width: CGFloat in [420, 580] {
+            resizeLive(to: width, fixture)
+            XCTAssertEqual(fixture.textView.visibleRect.minY, 0, accuracy: 1)
+        }
+        // A width set at once, as when a split beside the note closes: AppKit repeated the live resize's scroll here.
+        for width: CGFloat in [420, 580] {
+            setWidth(width, of: fixture)
+            XCTAssertEqual(fixture.textView.visibleRect.minY, 0, accuracy: 1)
+        }
+    }
+
+    func testATitlePartlyScrolledOffStaysWhereItIsThroughALiveResize() async throws {
+        let fixture = try await editorWithATitle()
+
+        fixture.textView.scroll(NSPoint(x: 0, y: 20))
+        resizeLive(to: 420, fixture)
+        XCTAssertEqual(fixture.textView.visibleRect.minY, 20, accuracy: 1)
+        try await waitUntilTheWidthHasSettled(fixture)
+        XCTAssertEqual(fixture.textView.visibleRect.minY, 20, accuracy: 1, "Nor does the wait for the width move it.")
     }
 
     /// Closing the tab while the view still shows another passage remembers the line it held.

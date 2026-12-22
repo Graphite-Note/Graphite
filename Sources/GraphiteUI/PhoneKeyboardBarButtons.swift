@@ -7,8 +7,8 @@
  *              their panel shows, and Link to Note's menu on a link.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 11/12/2026
+ * Version: 0.5
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -119,7 +119,10 @@ extension PhoneKeyboardBar {
             }, for: .primaryActionTriggered)
         case .linkToNote:
             view.preferredMenuElementOrder = .fixed
-            view.addAction(UIAction { [weak self] _ in self?.perform(.insertWikilink, changesText: true) }, for: .primaryActionTriggered)
+            view.addAction(UIAction { [weak self] _ in
+                guard let self else { return }
+                self.perform(self.showsTabKey ? .mathSnippet(.tab) : .insertWikilink, changesText: true)
+            }, for: .primaryActionTriggered)
         case .undo:
             view.addAction(UIAction { [weak self] _ in self?.perform(.undo, changesText: true) }, for: .primaryActionTriggered)
             view.menu = movingThroughChangesMenu(from: view)
@@ -161,6 +164,9 @@ extension PhoneKeyboardBar {
     /// On a link, Link to Note offers the link's own commands instead: Open Link, Open in New Tab for a note, Remove Link.
     private func showLink(_ link: LinkInText?) {
         guard let button = buttons[.linkToNote] else { return }
+        if showsTabKey {
+            return MathSnippetTabKey.show(on: button, symbol: Self.barSymbol) { [weak self] command in self?.perform(command, changesText: true) }
+        }
         button.showsMenuAsPrimaryAction = link != nil
         button.menu = link.map { link in UIMenu(title: "Link", children: linkMenuItems(for: link)) }
         button.accessibilityLabel = link == nil ? PhoneKeyboardBarButton.linkToNote.title : "Link Options"

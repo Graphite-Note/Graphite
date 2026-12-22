@@ -6,8 +6,8 @@
  *              that records none is filed under, and what happened to each of them.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 18/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -37,8 +37,8 @@ public enum PhotoLibraryPictures {
     /// that names no file of the vault.
     public static func selection(fromResolvedEmbeds resolvedEmbeds: [VaultPath?]) -> Selection {
         let distinctPictures = NotePictureEmbeds.distinctInOrder(resolvedEmbeds.compactMap { path in path })
-        return Selection(picturesToAdd: distinctPictures.filter(isTakenByPhotoLibrary),
-                         unsupportedPictures: distinctPictures.filter { path in !isTakenByPhotoLibrary(path) },
+        return Selection(picturesToAdd: distinctPictures.filter(isTaken),
+                         unsupportedPictures: distinctPictures.filter { path in !isTaken(path) },
                          missingEmbedCount: resolvedEmbeds.count(where: { path in path == nil }))
     }
 
@@ -49,7 +49,8 @@ public enum PhotoLibraryPictures {
         [entry.created, entry.modified].filter { date in date != .distantPast }.min()
     }
 
-    private static func isTakenByPhotoLibrary(_ path: VaultPath) -> Bool {
+    /// Whether the photo library takes the picture at `path`, by its format.
+    public static func isTaken(_ path: VaultPath) -> Bool {
         fileExtensions.contains(path.fileExtension)
     }
 }

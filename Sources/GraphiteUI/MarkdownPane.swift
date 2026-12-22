@@ -5,7 +5,7 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.94
+ * Version: 0.96
  * Date: 21/12/2026
  */
 
@@ -118,6 +118,7 @@ struct MarkdownPane: View {
                                 followsReading: workspace.readAloud?.shouldFollow(session.path) ?? false,
                                 suspendReadingFollow: { workspace.readAloud?.suspendFollowing(in: session.path.rawValue) })
                 .environment(\.readingImageActions, readingImageActions)
+                .environment(\.embeddedFileChanges, workspace.embeddedFileChanges)
                 .environment(\.readingNoteLinkOpening, ReadingNoteLinkOpening { target, isWiki, placement in
                     follow(target, isWiki: isWiki, placement: placement)
                 })
@@ -225,7 +226,7 @@ struct MarkdownPane: View {
             Button("Use Other Version", role: .destructive) { Task { do { try await session.reload() } catch { workspace.errorMessage.report(error) } } }
         }
         .modifier(attachmentImport)
-        .sheet(isPresented: $noteState.showsLinkPicker) { LinkPicker(workspace: workspace, notePath: session.path) { link in session.insert(link) } }
+        .sheet(isPresented: $noteState.showsLinkPicker) { workspace.noteLinkPicker(for: session.path) { link in session.insert(link) } }
         .modifier(BaseEmbedPickerPresentation(isPresented: $noteState.showsBaseEmbedPicker,
                                               source: workspace.baseEmbedPickerSource(notePath: session.path), session: session))
         .modifier(NoteIconPickerPresentation(request: $noteState.iconPickerRequest, setIcon: session.setIcon,
@@ -405,7 +406,10 @@ struct MarkdownPane: View {
             }
         }
         #endif
-        actions.beginEditing = { [workspace, tabID] in workspace.activateTab(tabID) }
+        actions.beginEditing = { [workspace, tabID] in
+            workspace.activateTab(tabID)
+            workspace.readMathSnippetsIfChanged()
+        }
         if SettingsDevice.current == .mac, preferences.isEnabled(.properties) {
             actions.addProperty = addPropertyAction
         }
@@ -438,6 +442,7 @@ struct MarkdownPane: View {
     private var editorActionsWithSlashCommands: EditorActions {
         var actions = editorActions
         actions.slashCommands = makeSlashCommands(editorActions: actions)
+        if preferences.isEnabled(.mathSnippets) { actions.mathSnippets = workspace.mathSnippets }
         // The phone's keyboard bar: Commands opens the palette, and the Aa panel's text colour offers the vault's colours.
         actions.insertTemplate = editorContextMenuActions.template
         actions.openCommandPalette = showCommandPalette.map { showCommandPalette in { showCommandPalette.show() } }
@@ -591,7 +596,7 @@ struct MarkdownPane: View {
             renameProperty: { [session] key, newName in session.renameProperty(key, to: newName) }, propertyEntry: session.propertyEntry,
             noteAdditions: noteAdditions,
             baseContext: workspace.baseEmbedContext(for: notePath),
-            viewImage: viewImage, viewVideo: viewVideo, editDrawing: drawingEditor, drawOnImage: imageDrawing,
+            viewImage: viewImage, viewVideo: viewVideo, saveImageToPhotos: workspace.savePictureToPhotos, editDrawing: drawingEditor, drawOnImage: imageDrawing,
             pictureTabOpening: workspace.pictureTabOpening,
             indexVersion: workspace.indexVersion,
             // Reading view's column, a little wider than Live Preview's, bounds the decode.
@@ -620,7 +625,7 @@ struct MarkdownPane: View {
     /// What the reading view's pictures do: zoom, edit a drawing, draw on a picture, open in a tab.
     private var readingImageActions: ReadingImageActions {
         ReadingImageActions(providerIdentity: ObjectIdentifier(workspace), viewImage: viewImage, editDrawing: drawingEditor, drawOnImage: imageDrawing,
-                            tabOpening: workspace.pictureTabOpening, viewVideo: viewVideo)
+                            tabOpening: workspace.pictureTabOpening, viewVideo: viewVideo, saveToPhotos: workspace.savePictureToPhotos)
     }
 
     /// Opens a drawing in the editor, where the platform and preferences allow it.
@@ -764,9 +769,7 @@ struct MarkdownPane: View {
     /// Rename… (the file tree's row, as its own menu renames) and Share…, which a phone's menu has on its first level.
     @ViewBuilder private var macRenameAndShareButtons: some View {
         Button("Rename…", menuSymbol: VaultEntryAction.rename.systemImage) { workspace.perform(.rename, on: session.path) }
-        if let root = workspace.folderAccess?.root, let location = try? session.path.url(in: root) { // No file to share: no Share….
-            ShareLink(item: location) { Label("Share…", systemImage: "square.and.arrow.up") }
-        }
+        FileShareMenuButton(path: session.path, vaultRoot: workspace.folderAccess?.root, shareNote: workspace.shareNote(at:))
     }
     #endif
 
@@ -930,8 +933,8 @@ struct MarkdownPane: View {
         // phone's screen, and had neither Move nor Delete.
         NoteFileMenu(path: session.path, openingLink: workspace.openingLink(to: session.path), vaultRoot: workspace.folderAccess?.root,
                      showFileRecovery: preferences.isEnabled(.fileRecovery) ? { workspace.fileRecoveryRequest = FileRecoveryRequest(path: session.path) } : nil,
-                     saveImagesToPhotos: workspace.savesImagesToPhotoLibrary
-                        ? { [workspace, session] in Task { await workspace.saveEmbeddedImagesToPhotoLibrary(from: session) } } : nil,
+                     share: SettingsDevice.current == .mac ? nil : { workspace.shareNote(at: session.path) },
+                     saveImagesToPhotos: workspace.saveNoteImagesCommand(for: session),
                      rename: isCompactWidth ? renameDocument.map { renameDocument in { renameDocument.rename() } } : nil,
                      move: { workspace.perform(.moveTo, on: session.path) },
                      deleteTitle: VaultEntryAction.deletionTitle(method: workspace.vaultSettings.deletionMethod),
@@ -1195,47 +1198,5 @@ struct NoteTextCounts: Equatable, Sendable {
         let body = source.substring(from: FrontmatterLocator.length(in: source))
         wordCount = NoteWordCountRule.wordCount(in: body)
         characterCount = body.count
-    }
-}
-
-private struct LinkPicker: View {
-    @Bindable var workspace: WorkspaceModel
-    /// The note the link goes into, from which a relative link starts.
-    let notePath: VaultPath
-    /// Inserts the finished link, in the vault's link style.
-    let insert: (String) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var query = ""
-    @State private var paths: [VaultPath] = []
-
-    var body: some View {
-        NavigationStack {
-            List(paths) { path in
-                Button {
-                    Task {
-                        // Wikilink or Markdown link, and the path format, as the vault's settings ask.
-                        insert(await workspace.linkText(for: path, in: notePath))
-                        dismiss()
-                    }
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(workspace.preferences.displayName(for: path))
-                        if !path.parent.rawValue.isEmpty { Text(path.parent.rawValue).font(.caption).foregroundStyle(.secondary) }
-                    }
-                }
-            }
-            .overlay { if paths.isEmpty { ContentUnavailableView.search(text: query) } }
-            .searchable(text: $query, prompt: "Find a note")
-            .navigationTitle("Link to Note")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
-            .task(id: query) {
-                do {
-                    try await Task.sleep(for: .milliseconds(150))
-                    paths = try await workspace.index?.search(query).results.map(\.path).filter { path in DocumentKind(path: path) == .markdown } ?? []
-                } catch is CancellationError {
-                } catch { workspace.errorMessage.report(error) }
-            }
-        }
-        .sheetMinimumSize(width: 340, height: 450)
     }
 }

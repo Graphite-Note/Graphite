@@ -5,8 +5,8 @@
  * Description: Settings laid out like Obsidian's: a list of options and one page per area or plugin.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.63
- * Date: 19/12/2026
+ * Version: 0.64
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -62,8 +62,8 @@ struct SettingsView: View {
     }
 
     /// Plugins that have options of their own, like Obsidian's plugin tabs.
-    private static let configurablePlugins: [CorePlugin] = [.colors, .drawings, .audioRecorder, .readAloud, .templates, .dailyNotes, .calendar,
-                                                            .calendarCopy, .fileRecovery, .postgreSQLMirror]
+    private static let configurablePlugins: [CorePlugin] = [.colors, .drawings, .audioRecorder, .readAloud, .templates, .dailyNotes, .properties,
+                                                            .calendar, .calendarCopy, .fileRecovery, .postgreSQLMirror, .mathSnippets]
 
     /// The plugin pages the sidebar's Core Plugins section lists: those of the plugins that
     /// are on, as in Obsidian.
@@ -251,11 +251,15 @@ struct SettingsView: View {
             }
         case .plugin(.templates): TemplatesSettingsPage(workspace: workspace)
         case .plugin(.dailyNotes): DailyNotesSettingsPage(workspace: workspace)
+        case .plugin(.properties):
+            PropertiesSettingsPage(book: workspace.propertySetBook, store: workspace.store, vaultIdentifier: workspace.currentVaultIdentifier,
+                                   accentColor: workspace.preferences.accentColor)
         case .plugin(.calendar): CalendarSettingsPage(actions: workspace.calendarSettingsActions(), vaultRoot: workspace.folderAccess?.root)
         case .plugin(.calendarCopy): CalendarCopySettingsPage(controller: workspace.calendarCopy, actions: workspace.calendarCopySettingsActions())
         case .plugin(.fileRecovery): FileRecoverySettingsPage(workspace: workspace, preferences: workspace.preferences) { dismiss() }
         case .plugin(.postgreSQLMirror):
             PostgreSQLMirrorSettingsPage(mirror: workspace.postgreSQLMirror, preferences: workspace.preferences, copyNow: workspace.copyToPostgreSQLMirrorNow)
+        case .plugin(.mathSnippets): MathSnippetSettingsPage(library: workspace.mathSnippets)
         case .plugin: CorePluginsSettingsPage(workspace: workspace, preferences: workspace.preferences)
         }
     }
@@ -389,8 +393,10 @@ private struct AppearanceSettingsPage: View {
             } header: {
                 Text("Accent Color")
             } footer: {
-                Text("Used for links, checkboxes, selections, and buttons. Until you choose one here, Graphite uses the accent color set for this vault in Obsidian. An accent too light to read on white is darkened in light appearance, and one too dark to read on black is lightened in dark appearance. Purple matches Obsidian's default.")
-                    .formFooterAlignment()
+                SettingsExplanation("Used for links, checkboxes, selections, and buttons.",
+                                    detail: "Until you choose one here, Graphite uses the accent color set for this vault in Obsidian. Purple matches "
+                                            + "Obsidian's default. An accent too light to read on white is darkened in light appearance, and one too dark to "
+                                            + "read on black is lightened in dark appearance.")
             }
             // The phone always shows the note's name above its text, where it is renamed (`InlineTitleVisibility`).
             if SettingsDevice.current != .phone {
@@ -400,8 +406,10 @@ private struct AppearanceSettingsPage: View {
                 } header: {
                     Text("Interface")
                 } footer: {
-                    Text("Shows the note's file name as a large title above its content, with its extension when Files and Links › Show File Extensions is on. Stored in the vault's .obsidian/app.json, as Obsidian does; before a vault sets it, and while no vault is open, the choice made on this device applies.")
-                        .formFooterAlignment()
+                    SettingsExplanation("Shows the file name as a large title above the note.",
+                                        detail: "The title has its extension when Files and Links › Show File Extensions is on. Stored in the vault's "
+                                                + ".obsidian/app.json, as Obsidian does; before a vault sets it, and while no vault is open, the choice made "
+                                                + "on this device applies.")
                 }
             }
             if workspace.store != nil {
@@ -491,8 +499,10 @@ private struct DrawingsSettingsPage: View {
             } header: {
                 Text("Paper")
             } footer: {
-                Text("Squares, lines or dots to write on, as close together, in the color and as strong as you like. With “Show paper in notes” off, the paper is only a guide while you draw: the note shows the ink on the background chosen above. Each drawing keeps its own paper, which the drawing editor's menu changes.")
-                    .formFooterAlignment()
+                SettingsExplanation("Each drawing keeps its own paper, which the drawing editor's menu changes.",
+                                    detail: "Squares, lines or dots to write on, as close together, in the color and as strong as you like. With “Show "
+                                            + "paper in notes” off, the paper is only a guide while you draw: the note shows the ink on the background "
+                                            + "chosen above.")
             }
             Section {
                 // Named apart from the drawing paper's rows above, which the page also lists (the iPhone review of 2026-12-01).
@@ -524,8 +534,13 @@ private struct DrawingsSettingsPage: View {
                 } header: {
                     Text("Pencil Tools")
                 } footer: {
-                    Text("The floating palette is the system's: every tool of Apple Notes, and it can be moved or minimized. The fixed bar is one row above the page: your drawing tools, the eraser and the lasso, three widths, and your colors from Settings › Colors. Tap the tool in use again to make it any ink of Apple Notes, in any width and opacity, or to add another tool. In a window too narrow for the bar, the palette is used. A split always uses the fixed bar, so each side keeps its tools; with the sidebar open, the floating palette can cover the sidebar's lower part: drag it aside, minimize it, or choose the fixed bar.")
-                        .formFooterAlignment()
+                    SettingsExplanation("The floating palette can be moved or minimized. The fixed bar is one row above the page.",
+                                        detail: "The palette is the system's, with every tool of Apple Notes. The bar has your drawing tools, the eraser "
+                                                + "and the lasso, three widths, and your colors from Settings › Colors. Tap the tool in use again to make it "
+                                                + "any ink of Apple Notes, in any width and opacity, or to add another tool. In a window too narrow for the "
+                                                + "bar, the palette is used. A split always uses the fixed bar, so each side keeps its tools. With the "
+                                                + "sidebar open, the palette can cover the sidebar's lower part: drag it aside, minimize it, or choose the "
+                                                + "fixed bar.")
                 }
                 Section {
                     Toggle("Hold to Make a Shape", isOn: $preferences.makesShapesOnHold)
@@ -646,8 +661,9 @@ private struct FileRecoverySettingsPage: View {
                     workspace.changeSnapshotHistoryDays(days)
                 }), in: 1...365)
             } footer: {
-                Text("A copy of a note is kept before a save changes it, at most once per interval, and before the note is deleted. Copies older than the history length are removed when you change it and each time a vault opens. Copies stay on this device, outside the vault, so they never sync.")
-                    .formFooterAlignment()
+                SettingsExplanation("A copy of a note is kept before a save changes it and before the note is deleted.",
+                                    detail: "A save makes at most one copy per interval. Copies older than the history length are removed when you change "
+                                            + "it and each time a vault opens. Copies stay on this device, outside the vault, so they never sync.")
             }
             Section {
                 Button("View Snapshots", systemImage: "clock.arrow.circlepath") {

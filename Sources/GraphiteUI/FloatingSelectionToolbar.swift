@@ -7,11 +7,12 @@
  *              below the selection, or above it where there is no room, inside what its host view shows.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 18/11/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 #if canImport(UIKit)
+import SwiftUI
 import UIKit
 
 /// One command of a floating toolbar.
@@ -94,16 +95,12 @@ final class FloatingSelectionToolbar: UIView {
         follow(targetRect)
         guard isHidden || alpha < 1 else { return }
         isHidden = false
-        if UIAccessibility.isReduceMotionEnabled {
-            alpha = 0
-            UIView.animate(withDuration: 0.15) { self.alpha = 1 }
-        } else {
-            alpha = 0
-            transform = CGAffineTransform(scaleX: 0.94, y: 0.94)
-            UIView.animate(withDuration: 0.2, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0) {
-                self.alpha = 1
-                self.transform = .identity
-            }
+        alpha = 0
+        // It grows a little into place, or only fades in under Reduce Motion.
+        transform = GraphiteMotion.isReduced ? .identity : CGAffineTransform(scaleX: 0.94, y: 0.94)
+        UIView.animate(GraphiteMotion.spring(for: .control)) {
+            self.alpha = 1
+            self.transform = .identity
         }
     }
 

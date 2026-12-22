@@ -236,9 +236,7 @@ extension CanvasSession {
         }
         switch target {
         case .node(let identifier)?:
-            if !extendsSelection, selectedNodeIdentifiers == [identifier], selectedEdgeIdentifiers.isEmpty,
-               let path = pictureOfImageCard(withIdentifier: identifier) {
-                // An image card tapped again once it is the selection zooms its picture, as a picture in a note does.
+            if let path = pictureZoomed(byTapping: identifier, extendsSelection: extendsSelection) {
                 pictureZoomRequest = path
                 return
             }
@@ -248,6 +246,19 @@ extension CanvasSession {
         case nil:
             if !extendsSelection { clearSelection() }
         }
+    }
+
+    /// Whether a tap there in Write opens a picture over the window rather than choosing something on the board.
+    func tapZoomsPicture(atViewPoint viewPoint: CGPoint, extendsSelection: Bool) -> Bool {
+        guard isWriting, case .node(let identifier)? = target(atViewPoint: viewPoint) else { return false }
+        return pictureZoomed(byTapping: identifier, extendsSelection: extendsSelection) != nil
+    }
+
+    /// The picture a tap on the card zooms in Write: an image card tapped again once it is the selection zooms its picture,
+    /// as a picture in a note does.
+    private func pictureZoomed(byTapping identifier: String, extendsSelection: Bool) -> VaultPath? {
+        guard !extendsSelection, selectedNodeIdentifiers == [identifier], selectedEdgeIdentifiers.isEmpty else { return nil }
+        return pictureOfImageCard(withIdentifier: identifier)
     }
 
     /// The picture an image file's card shows; nil for any other card.

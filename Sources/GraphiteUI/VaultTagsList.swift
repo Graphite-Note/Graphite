@@ -6,8 +6,8 @@
  *              notes using it.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.4
- * Date: 09/12/2026
+ * Version: 0.5
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -47,11 +47,11 @@ struct VaultTagsList: View {
                 ProgressView().frame(maxWidth: .infinity)
             } else if overview.tagCounts.isEmpty && workspace.isIndexUsable {
                 Text("No tags in this vault yet. Write #tag in a note, or add it to the note's tags property.")
-                    .foregroundStyle(GraphiteChrome.explanatoryText)
+                    .foregroundStyle(GraphiteChrome.explanatoryText).wrappingInList()
             }
         } footer: {
             Group {
-                if !workspace.isIndexUsable { Text("Still reading the vault; more tags may appear.") }
+                if !workspace.isIndexUsable { Text("Still reading the vault; more tags may appear.").wrappingInList() }
             }
             .explanatoryFooterText()
         }

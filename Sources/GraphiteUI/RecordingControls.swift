@@ -6,8 +6,8 @@
  *              time with every action in one menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/12/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -21,17 +21,19 @@ import GraphiteApple
 /// Tools › Record Audio and Record Video on the Mac. The toolbar shows the recording control only while a recording runs
 /// (`GraphiteRootView.showsRecordingControl`), so a recording starts here, as QuickTime Player's does from its menu.
 struct RecordingMenuItems: View {
-    /// Nil while the Audio Recorder core plugin is off.
+    /// False while the Audio Recorder core plugin is off, which leaves the items out.
+    let isOffered: Bool
+    /// Nil, which dims the items, while no window with a vault is in front.
     let actions: RecordingMenuActions?
 
     var body: some View {
-        if let actions {
+        if isOffered {
             Divider()
-            Button("Record Audio") { actions.start(.audio) }
-                .disabled(!actions.canStart)
-            Button("Record Video") { actions.start(.video) }
-                .disabled(!actions.canStart)
-            if actions.canStop { Button("Stop and Save Recording", action: actions.stop) }
+            Button("Record Audio") { actions?.start(.audio) }
+                .disabled(actions?.canStart != true)
+            Button("Record Video") { actions?.start(.video) }
+                .disabled(actions?.canStart != true)
+            if let actions, actions.canStop { Button("Stop and Save Recording", action: actions.stop) }
         }
     }
 }

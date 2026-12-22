@@ -6,8 +6,8 @@
  *              Aloud migration.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.3
- * Date: 26/11/2026
+ * Version: 0.4
+ * Date: 21/12/2026
  */
 
 import XCTest
@@ -29,13 +29,14 @@ final class CorePluginSwitchesTests: XCTestCase {
         device = nil
     }
 
-    func testAFreshDeviceHasReadAloudThePostgreSQLMirrorAndCalendarCopyOffAndEveryOtherPluginOn() {
+    func testAFreshDeviceHasReadAloudThePostgreSQLMirrorCalendarCopyAndMathSnippetsOffAndEveryOtherPluginOn() {
         let preferences = device.makeServices().preferences
 
         XCTAssertFalse(preferences.isEnabled(.readAloud))
         XCTAssertFalse(preferences.isEnabled(.postgreSQLMirror))
         XCTAssertFalse(preferences.isEnabled(.calendarCopy))
-        for plugin in CorePlugin.allCases where ![.readAloud, .postgreSQLMirror, .calendarCopy].contains(plugin) {
+        XCTAssertFalse(preferences.isEnabled(.mathSnippets))
+        for plugin in CorePlugin.allCases where ![.readAloud, .postgreSQLMirror, .calendarCopy, .mathSnippets].contains(plugin) {
             XCTAssertTrue(preferences.isEnabled(plugin), "\(plugin.rawValue) is on until it is turned off.")
         }
     }
@@ -49,10 +50,10 @@ final class CorePluginSwitchesTests: XCTestCase {
         XCTAssertNil(device.defaults.object(forKey: "GraphiteDisabledCorePlugins"), "The migration records nothing as turned off.")
     }
 
-    func testOnlyReadAloudThePostgreSQLMirrorAndCalendarCopyAreOffByDefault() {
+    func testOnlyReadAloudThePostgreSQLMirrorCalendarCopyAndMathSnippetsAreOffByDefault() {
         let offByDefault = CorePlugin.allCases.filter { plugin in !plugin.isEnabledByDefault }
 
-        XCTAssertEqual(offByDefault, [.readAloud, .calendarCopy, .postgreSQLMirror],
+        XCTAssertEqual(offByDefault, [.readAloud, .calendarCopy, .postgreSQLMirror, .mathSnippets],
                        "The mirror sends notes to a server, and Calendar Copy writes the person's calendars, only once the person turns them on.")
     }
 

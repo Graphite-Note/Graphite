@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.2
- * Date: 15/12/2026
+ * Date: 21/12/2026
  */
 
 #if canImport(UIKit)
@@ -86,7 +86,7 @@ extension PDFEdit {
         switch self {
         case .updateInk(let update): !update.changesOnlyEditableRecord
         case .arrangeInk: true
-        case .insert, .duplicate, .delete, .move, .rotate, .addMarkup, .recolorMarkup, .restoreMarkupColor, .removeAnnotation, .addPicture,
+        case .insert, .duplicate, .delete, .move, .replacePages, .rotate, .addMarkup, .recolorMarkup, .restoreMarkupColor, .removeAnnotation, .addPicture,
              .movePicture, .replacePicture, .arrange, .arrangeTogether, .placeObjects, .addTextBox, .replaceTextBox, .removeTextBox, .addShape,
              .replaceShape, .bookmark, .removeOutlineItem, .addNote, .replaceNote: false
         }

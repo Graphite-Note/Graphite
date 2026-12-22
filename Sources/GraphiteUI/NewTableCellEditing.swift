@@ -6,8 +6,8 @@
  *              with its row and column controls, instead of as Markdown until the cursor leaves it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -31,8 +31,9 @@ final class NewTableCellEditing {
     private var remainingTakes = 0
     static let maximumTakes = 2
     /// Set by the editor: scrolls the note so the line below the new table shows. The keyboard its first cell raises
-    /// covers the table otherwise, as nothing else moves a note for a field inside it.
-    var revealTable: (() -> Void)?
+    /// covers the table otherwise, as nothing else moves a note for a field inside it. Given where the keyboard will be
+    /// on the screen while it still rises, nil once it is up and the note's view ends above it.
+    var revealTable: ((_ risingKeyboardFrame: CGRect?) -> Void)?
     #if canImport(UIKit)
     private var keyboardObservers: [NSObjectProtocol] = []
     #endif
@@ -63,14 +64,19 @@ final class NewTableCellEditing {
         #endif
     }
 
-    /// Once the keyboard has come up for the cell the table is shown above it; once it goes the request is over.
+    /// As the keyboard comes up for the cell the table moves above it, and again once it is up, for a note whose view was
+    /// still being given its smaller size; once the keyboard goes the request is over.
     private func followTheKeyboard() {
         #if canImport(UIKit)
         guard keyboardObservers.isEmpty else { return }
         let center = NotificationCenter.default
         keyboardObservers = [
+            center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { [weak self] notification in
+                let keyboardFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+                Task { @MainActor in if let keyboardFrame { self?.revealTable?(keyboardFrame) } }
+            },
             center.addObserver(forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.revealTable?() }
+                Task { @MainActor in self?.revealTable?(nil) }
             },
             center.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in self?.forgetRequest() }

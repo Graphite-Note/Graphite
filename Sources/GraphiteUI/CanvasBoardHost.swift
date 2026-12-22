@@ -7,8 +7,8 @@
  *              history reached by iPadOS's undo gestures. The Mac's board input is CanvasBoardMacInput.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 09/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -81,13 +81,13 @@ final class CanvasBoardViewController: UIViewController, UIGestureRecognizerDele
 
     func show(_ board: AnyView, for session: CanvasSession) {
         self.session = session
-        session.glidesPans = UIDevice.current.userInterfaceIdiom == .phone
+        session.glidesPans = true
         hostingController.rootView = board
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        session.glidesPans = UIDevice.current.userInterfaceIdiom == .phone
+        session.glidesPans = true
         view.backgroundColor = .clear
         addChild(hostingController)
         hostingController.view.backgroundColor = .clear

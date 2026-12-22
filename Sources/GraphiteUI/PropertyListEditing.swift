@@ -6,8 +6,8 @@
  *              note is parsed again), and the text entry and suggestion helpers its fields share.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -92,6 +92,15 @@ struct PropertyListEditing: Equatable {
         guard !trimmedName.isEmpty,
               !currentProperties.contains(where: { existing in existing.key.caseInsensitiveCompare(trimmedName) == .orderedSame }) else { return nil }
         return record(currentProperties + [NoteProperty(key: trimmedName, value: value)])
+    }
+
+    /// Adds several properties in one edit, as a property set does; nil when the note has them all.
+    mutating func adding(_ added: [NoteProperty], parsedProperties: [NoteProperty]) -> [NoteProperty]? {
+        let currentProperties = properties(parsedProperties: parsedProperties)
+        let missing = added.filter { property in
+            !currentProperties.contains { existing in existing.key.caseInsensitiveCompare(property.key) == .orderedSame }
+        }
+        return missing.isEmpty ? nil : record(currentProperties + missing)
     }
 
     private mutating func record(_ updatedProperties: [NoteProperty]) -> [NoteProperty] {

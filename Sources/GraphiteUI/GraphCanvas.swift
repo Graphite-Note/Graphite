@@ -6,8 +6,8 @@
  *              and the pointer's hover.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.20
- * Date: 19/12/2026
+ * Version: 0.21
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -48,7 +48,7 @@ struct GraphCanvas: View {
     @State private var viewport = GraphViewport()
     @State private var gestureStartScale: Double?
     @State private var gestureStartViewport: GraphViewport?
-    /// On the phone a pan is pulled against a rubber band past the graph's edge and coasts on when the finger lets go
+    /// On the phone and the iPad a pan is pulled against a rubber band past the graph's edge and coasts on when the finger lets go
     /// (`PanGlide`); nil elsewhere, and between pans.
     @State private var panGlide: PanGlide?
     @State private var panGlideStartPosition = SIMD2<Double>.zero
@@ -242,10 +242,10 @@ struct GraphCanvas: View {
             }
     }
 
-    // MARK: Gliding pans (the phone)
+    // MARK: Gliding pans (the phone and the iPad)
 
-    /// The phone's pans glide: the view is held by a rubber band past the graph's edge and coasts at the finger's speed.
-    private var glidesPans: Bool { SettingsDevice.current == .phone }
+    /// A finger's pans glide: the view is held by a rubber band past the graph's edge and coasts at the finger's speed.
+    private var glidesPans: Bool { SettingsDevice.current != .mac }
 
     /// Takes hold of the board where the finger found it: still, or coasting, where it carries on from.
     private func beginGlidingPan(in size: CGSize) {

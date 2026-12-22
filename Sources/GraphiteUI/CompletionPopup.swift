@@ -3,11 +3,12 @@
  * ---------------------------
  * Layer: UI
  * Description: The list of link, tag, property and slash command suggestions beside the cursor: where it goes in the
- *              pane, as wide as the phone's screen on an iPhone, and how it springs in and out.
+ *              pane, as wide as the phone's screen on an iPhone, and how it springs in and out; on the Mac it is there
+ *              at once, in rows of a menu's height.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -15,7 +16,8 @@ import SwiftUI
 /// Link suggestions over the note, next to the cursor. A view of its own: read in the pane's
 /// body, the suggestions, which change at every keystroke, rebuilt the whole pane. On a phone
 /// the list is as wide as the note, less a margin on each side, as the keyboard's own
-/// suggestions are; it grows in from the cursor's line and shrinks back with the control spring.
+/// suggestions are; it grows in from the cursor's line and shrinks back with the control spring. On the Mac, where typing
+/// shows and hides it many times a minute, it doesn't move.
 struct CompletionPopupOverlay: View {
     let model: CompletionModel
     /// Over a phone's note that runs under the navigation bar, the height the bar covers (`PhoneDocumentUnderBars`).
@@ -32,15 +34,23 @@ struct CompletionPopupOverlay: View {
                     let placement = CompletionPopupPlacement(caret: model.caretRect, paneSize: geometry.size, itemCount: model.items.count,
                                                              fillsWidth: isPhone, topInset: phoneBarsCoveredInsets.top,
                                                              rowHeight: isPhone ? CompletionPopupPlacement.rowHeight(lineHeight: scaledLineHeight)
-                                                                                : CompletionPopupPlacement.rowHeight)
+                                                                                : CompletionPopupPlacement.deviceRowHeight)
                     CompletionPopup(model: model, width: placement.frame.width, height: placement.frame.height)
-                        .transition(.scale(scale: 0.94, anchor: placement.opensAbove ? .bottom : .top).combined(with: .opacity))
+                        .transition(Self.transition(opensAbove: placement.opensAbove))
                         .offset(x: placement.frame.minX, y: placement.frame.minY)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .animation(GraphiteMotion.animation(for: .control), value: model.isVisible)
+            .animation(GraphiteMotion.commandAnimation(for: .control), value: model.isVisible)
         }
+    }
+
+    private static func transition(opensAbove: Bool) -> AnyTransition {
+        #if os(macOS)
+        .identity
+        #else
+        .scale(scale: 0.94, anchor: opensAbove ? .bottom : .top).combined(with: .opacity)
+        #endif
     }
 }
 
@@ -57,6 +67,10 @@ struct CompletionPopupPlacement: Equatable {
     static let gapToCaret: CGFloat = 6
     /// A row's height at the standard text size, and the list's padding.
     static let rowHeight: CGFloat = 48
+    /// A row's height under a pointer: one line, with the folder after the name, as a Mac's menus and Xcode's completions.
+    static let pointerRowHeight: CGFloat = 28
+    /// The row's height on this device at the standard text size.
+    @MainActor static var deviceRowHeight: CGFloat { SettingsDevice.current == .mac ? pointerRowHeight : rowHeight }
     /// The part of a row the line of text takes at the standard size; the rest is the row's padding.
     static let lineHeight: CGFloat = 22
 
@@ -113,10 +127,9 @@ struct CompletionPopup: View {
             ScrollView {
                 LazyVStack(spacing: 1) {
                     ForEach(Array(model.items.enumerated()), id: \.element.id) { itemIndex, item in
-                        row(item, isSelected: itemIndex == model.selectedIndex)
+                        Button { model.accept(itemIndex) } label: { row(item) }
+                            .buttonStyle(SuggestionRowButtonStyle(isSelected: itemIndex == model.selectedIndex))
                             .id(item.id)
-                            .onTapGesture { model.accept(itemIndex) }
-                            .accessibilityAction { model.accept(itemIndex) }
                     }
                 }
                 .padding(4)
@@ -132,19 +145,19 @@ struct CompletionPopup: View {
         .shadow(color: .black.opacity(0.2), radius: 16, y: 6)
     }
 
-    private func row(_ item: CompletionItem, isSelected: Bool) -> some View {
+    private func row(_ item: CompletionItem) -> some View {
         HStack(spacing: 10) {
             // On a phone the icon takes its own width, which at the largest text sizes is more than 18 points: a fixed slot
             // let it run over the name.
             if let pictureLocation = item.pictureLocation {
                 // A picture shows itself, so the one to link or embed is seen before it is chosen.
-                VaultPictureThumbnail(location: pictureLocation, size: CGSize(width: 30, height: 30))
+                VaultPictureThumbnail(location: pictureLocation, size: CGSize(width: Self.pictureSide, height: Self.pictureSide))
             } else {
                 Image(systemName: item.systemImage).foregroundStyle(Self.secondaryColor)
                     .frame(width: isPhone ? nil : 18)
                     .frame(minWidth: isPhone ? 18 : nil)
             }
-            VStack(alignment: .leading, spacing: 1) {
+            nameAndPlace {
                 Text(Self.highlightedTitle(item.title, highlights: item.titleHighlights, accent: accent)).lineLimit(1).foregroundStyle(Color.primary)
                 if let subtitle = item.subtitle {
                     Text(subtitle).font(.caption).foregroundStyle(Self.secondaryColor).lineLimit(1)
@@ -155,12 +168,27 @@ struct CompletionPopup: View {
                 Text(shortcut).font(.callout.monospaced()).foregroundStyle(Self.secondaryColor).lineLimit(1).fixedSize()
             }
         }
-        .padding(.horizontal, 10).padding(.vertical, 6)
-        .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
-        .background(isSelected ? accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 8))
-        .contentShape(Rectangle())
+        .padding(.horizontal, 10).padding(.vertical, Self.verticalPadding)
+        // Two points less than the row's room, for the space between rows.
+        .frame(maxWidth: .infinity, minHeight: CompletionPopupPlacement.deviceRowHeight - 2, alignment: .leading)
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
+    }
+
+    #if os(macOS)
+    private static let pictureSide: CGFloat = 20
+    private static let verticalPadding: CGFloat = 3
+    #else
+    private static let pictureSide: CGFloat = 30
+    private static let verticalPadding: CGFloat = 6
+    #endif
+
+    /// The name over its folder, or on the Mac beside it on one line.
+    private func nameAndPlace(@ViewBuilder content: () -> some View) -> some View {
+        #if os(macOS)
+        HStack(alignment: .firstTextBaseline, spacing: 8, content: content)
+        #else
+        VStack(alignment: .leading, spacing: 1, content: content)
+        #endif
     }
 
     /// The title with the characters the query matched in the accent color, as the quick

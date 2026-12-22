@@ -5,14 +5,16 @@
  * Description: Menu bar items for commands that were only in the command palette: Focus Mode, the Bookmarks and Calendar
  *              panels, Fold All and Unfold All, Close Other Tabs (with Close Tab and Reopen Closed Tab around it), Pin Tab
  *              and Move Tab to Other Side, the Mac's Find Next, Find Previous and Use Selection for Find in a note, and
- *              the File menu's items after its new items.
+ *              the File menu's items after its new items, with Open Vault and the file's saved versions, and View's Reveal in
+ *              Sidebar and Collapse All Folders. An item that cannot act is dimmed; a core plugin that is off has none.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 14/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 import SwiftUI
+import GraphiteCore
 
 /// What View's panel and fold items do; nil where an item has nothing to act on.
 struct ViewMenuPanelActions {
@@ -23,30 +25,45 @@ struct ViewMenuPanelActions {
     var showBookmarks: (() -> Void)?
     /// Nil while the Calendar core plugin is off.
     var showCalendar: (() -> Void)?
+    /// Nil while no file is in front.
+    var revealInSidebar: (() -> Void)?
+    /// Nil while every folder of the sidebar is closed.
+    var collapseAllFolders: (() -> Void)?
     /// Nil while no note is in front.
     var foldAll: (() -> Void)?
     /// Nil while nothing in the note is folded.
     var unfoldAll: (() -> Void)?
 }
 
-/// View's items for Focus Mode, the Bookmarks and Calendar panels, and the note's folds.
+/// View's items for Focus Mode, the Bookmarks and Calendar panels, the sidebar's file tree, and the note's folds.
 struct ViewMenuPanelItems: View {
     let actions: ViewMenuPanelActions
+    /// Whether a core plugin is on, and so has its items here.
+    let offers: (CorePlugin) -> Bool
     let shortcut: (GraphiteCommand) -> KeyboardShortcut?
 
     var body: some View {
-        if let toggleFocusMode = actions.toggleFocusMode {
-            Button(actions.isFocusModeActive ? "Exit Focus Mode" : "Enter Focus Mode", action: toggleFocusMode)
+        if offersFocusMode {
+            Button(actions.isFocusModeActive ? "Exit Focus Mode" : "Enter Focus Mode") { actions.toggleFocusMode?() }
                 .keyboardShortcut(shortcut(.toggleFocusMode))
+                .disabled(actions.toggleFocusMode == nil)
         }
-        if let showBookmarks = actions.showBookmarks {
-            Button("Show Bookmarks", action: showBookmarks)
+        if offers(.bookmarks) {
+            Button("Show Bookmarks") { actions.showBookmarks?() }
                 .keyboardShortcut(shortcut(.showBookmarks))
+                .disabled(actions.showBookmarks == nil)
         }
-        if let showCalendar = actions.showCalendar {
-            Button("Show Calendar", action: showCalendar)
+        if offers(.calendar) {
+            Button("Show Calendar") { actions.showCalendar?() }
                 .keyboardShortcut(shortcut(.showCalendar))
+                .disabled(actions.showCalendar == nil)
         }
+        Button("Reveal in Sidebar") { actions.revealInSidebar?() }
+            .keyboardShortcut(shortcut(.revealFile))
+            .disabled(actions.revealInSidebar == nil)
+        Button("Collapse All Folders") { actions.collapseAllFolders?() }
+            .keyboardShortcut(shortcut(.collapseFolders))
+            .disabled(actions.collapseAllFolders == nil)
         Divider()
         Button("Fold All") { actions.foldAll?() }
             .keyboardShortcut(shortcut(.foldAll))
@@ -54,6 +71,15 @@ struct ViewMenuPanelItems: View {
         Button("Unfold All") { actions.unfoldAll?() }
             .keyboardShortcut(shortcut(.unfoldAll))
             .disabled(actions.unfoldAll == nil)
+    }
+
+    /// The Mac's windows always have Focus Mode; an iPad's window has it only at a width where it can be ended.
+    private var offersFocusMode: Bool {
+        #if os(macOS)
+        true
+        #else
+        actions.toggleFocusMode != nil
+        #endif
     }
 }
 
@@ -70,15 +96,48 @@ struct TabMenuActions {
     var moveToOtherSide: (() -> Void)?
 }
 
-/// The File menu's items after its new items and New Window: the quick switcher and importing, the file in front, then
-/// closing tabs.
+/// What the File menu's items for a file's saved versions do; nil where an item has nothing to show.
+struct FileVersionsMenuActions {
+    /// Nil while no note is in front: only notes have snapshots of their own.
+    var showFileRecovery: (() -> Void)?
+    var showAllSnapshots: (() -> Void)?
+    /// Nil while the file in front has no version waiting for a choice.
+    var reviewVersions: (() -> Void)?
+}
+
+/// File's File Recovery…, All Snapshots… and Review Versions….
+struct FileVersionsMenuItems: View {
+    let actions: FileVersionsMenuActions
+    let offersFileRecovery: Bool
+    let shortcut: (GraphiteCommand) -> KeyboardShortcut?
+
+    var body: some View {
+        if offersFileRecovery {
+            Button("File Recovery…") { actions.showFileRecovery?() }
+                .keyboardShortcut(shortcut(.openLocalHistory))
+                .disabled(actions.showFileRecovery == nil)
+            Button("All Snapshots…") { actions.showAllSnapshots?() }
+                .keyboardShortcut(shortcut(.browseSnapshots))
+                .disabled(actions.showAllSnapshots == nil)
+        }
+        Button("Review Versions…") { actions.reviewVersions?() }
+            .keyboardShortcut(shortcut(.reviewOtherVersions))
+            .disabled(actions.reviewVersions == nil)
+    }
+}
+
+/// The File menu's items after its new items and New Window: the quick switcher and importing, the file in front, its saved
+/// versions, then closing tabs.
 struct FileMenuOpeningItems: View {
     let showQuickSwitcher: (@MainActor () -> Void)?
     let importFiles: (@MainActor () -> Void)?
     /// Nil while the Notion importer is off.
     let importFromNotion: (@MainActor () -> Void)?
     let fileActions: FileMenuFileActions?
+    let versionsActions: FileVersionsMenuActions
     let tabActions: TabMenuActions
+    /// Whether a core plugin is on, and so has its items here.
+    let offers: (CorePlugin) -> Bool
     let shortcut: (GraphiteCommand) -> KeyboardShortcut?
 
     var body: some View {
@@ -87,9 +146,14 @@ struct FileMenuOpeningItems: View {
             .keyboardShortcut(shortcut(.quickSwitcher))
         // PDFs, pictures, Goodnotes and Notability notebooks and folders, copied into the vault (`FileManagementPresentation`).
         Button("Import…") { importFiles?() }
-        if let importFromNotion { Button("Import from Notion…") { importFromNotion() } }
+        if offers(.notionImport) {
+            Button("Import from Notion…") { importFromNotion?() }
+                .disabled(importFromNotion == nil)
+        }
         Divider()
-        FileMenuFileItems(actions: fileActions, shortcut: shortcut)
+        FileMenuFileItems(actions: fileActions, offersBookmarks: offers(.bookmarks), shortcut: shortcut)
+        Divider()
+        FileVersionsMenuItems(actions: versionsActions, offersFileRecovery: offers(.fileRecovery), shortcut: shortcut)
         Divider()
         TabClosingMenuItems(actions: tabActions, shortcut: shortcut)
     }
@@ -97,18 +161,37 @@ struct FileMenuOpeningItems: View {
 
 extension FileMenuOpeningItems {
     /// The items, dimmed, while no window with a vault is in front.
-    static func withoutAWorkspace(shortcut: @escaping (GraphiteCommand) -> KeyboardShortcut?) -> FileMenuOpeningItems {
-        FileMenuOpeningItems(showQuickSwitcher: nil, importFiles: nil, importFromNotion: nil, fileActions: nil, tabActions: TabMenuActions(),
-                             shortcut: shortcut)
+    static func withoutAWorkspace(offers: @escaping (CorePlugin) -> Bool,
+                                  shortcut: @escaping (GraphiteCommand) -> KeyboardShortcut?) -> FileMenuOpeningItems {
+        FileMenuOpeningItems(showQuickSwitcher: nil, importFiles: nil, importFromNotion: nil, fileActions: nil,
+                             versionsActions: FileVersionsMenuActions(), tabActions: TabMenuActions(), offers: offers, shortcut: shortcut)
     }
 }
 
 extension WorkspaceModel {
     /// File's items after its new items, for this window's workspace.
-    func fileMenuOpeningItems(window: WindowActions?, shortcut: @escaping (GraphiteCommand) -> KeyboardShortcut?) -> FileMenuOpeningItems {
+    func fileMenuOpeningItems(window: WindowActions?, offers: @escaping (CorePlugin) -> Bool,
+                              shortcut: @escaping (GraphiteCommand) -> KeyboardShortcut?) -> FileMenuOpeningItems {
         FileMenuOpeningItems(showQuickSwitcher: window?.showQuickSwitcher, importFiles: { self.isChoosingFilesToImport = true },
                              importFromNotion: preferences.isEnabled(.notionImport) ? { self.chooseNotionExport(into: nil) } : nil,
-                             fileActions: fileMenuActions, tabActions: tabMenuActions(), shortcut: shortcut)
+                             fileActions: fileMenuActions, versionsActions: fileVersionsMenuActions(), tabActions: tabMenuActions(),
+                             offers: offers, shortcut: shortcut)
+    }
+
+    /// File's items for the saved versions of the file in front, as the command palette offers them.
+    func fileVersionsMenuActions() -> FileVersionsMenuActions {
+        var actions = FileVersionsMenuActions()
+        if preferences.isEnabled(.fileRecovery) {
+            actions.showAllSnapshots = { [weak self] in self?.fileRecoveryRequest = FileRecoveryRequest(path: nil) }
+        }
+        guard let path = selection else { return actions }
+        if preferences.isEnabled(.fileRecovery), DocumentKind(path: path) == .markdown {
+            actions.showFileRecovery = { [weak self] in self?.fileRecoveryRequest = FileRecoveryRequest(path: path) }
+        }
+        if conflictedPaths.contains(path) {
+            actions.reviewVersions = { [weak self] in self?.conflictVersionsRequest = ConflictVersionsRequest(path: path) }
+        }
+        return actions
     }
 }
 
@@ -183,6 +266,8 @@ extension WorkspaceModel {
                 window?.showSidebar()
             }
         }
+        if selection != nil { actions.revealInSidebar = { [weak self] in self?.revealCurrentFile() } }
+        if !expandedFolders.isEmpty { actions.collapseAllFolders = { [weak self] in self?.collapseAllFolders() } }
         if let note = markdownSession {
             actions.foldAll = { note.foldAll() }
             if !note.foldedKeys.isEmpty { actions.unfoldAll = { note.unfoldAll() } }

@@ -6,8 +6,8 @@
  *              PDF…, Print… ⌘P on the Mac), the command palette and the file list call, and the sheets they open.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 26/11/2026
+ * Version: 0.4
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -138,14 +138,26 @@ struct NotePDFExportPresentation: ViewModifier {
     private func start(_ path: VaultPath?, purpose: NotePDFPurpose) async {
         guard let vault, export == nil else { return }
         do {
-            let note = try await Self.printedNote(at: path, in: vault, focusedNote: focusedNote)
-            let source = NotePDFSource(text: note.text, path: note.path, vault: vault,
-                                       readingConfiguration: readingConfiguration(declaredPropertyTypes: note.declaredPropertyTypes),
-                                       title: note.path.stem, appearance: appearance)
+            let source = try await Self.source(ofNoteAt: path, in: vault, focusedNote: focusedNote, preferences: preferences,
+                                               usesStrictLineBreaks: usesStrictLineBreaks, appearance: appearance)
             export = NotePDFExport(source: source, defaults: preferences.notePDFExport, purpose: purpose)
         } catch {
             failureMessage = NotePDFExport.message(for: error)
         }
+    }
+
+    /// What a note's PDF is made from, the same for Export to PDF…, Print… and Share (`NoteSharing`).
+    static func source(ofNoteAt path: VaultPath?, in vault: ReadingVault, focusedNote: MarkdownSession?, preferences: GraphitePreferences,
+                       usesStrictLineBreaks: Bool, appearance: NotePDFAppearance) async throws -> NotePDFSource {
+        let note = try await printedNote(at: path, in: vault, focusedNote: focusedNote)
+        // The reading view's settings of this vault that change how a note prints.
+        var configuration = ReadingConfiguration()
+        configuration.usesStrictLineBreaks = usesStrictLineBreaks
+        configuration.colorsEnabled = preferences.isEnabled(.colors)
+        configuration.paletteHexByName = preferences.colorPaletteHexByName
+        configuration.declaredPropertyTypes = note.declaredPropertyTypes
+        return NotePDFSource(text: note.text, path: note.path, vault: vault, readingConfiguration: configuration, title: note.path.stem,
+                             appearance: appearance)
     }
 
     /// The note's text: the note in front as it is now, another note from its file. Either is printed with the vault's
@@ -164,16 +176,6 @@ struct NotePDFExportPresentation: ViewModifier {
             return text
         }.value
         return (text, path, await vault.store?.propertyTypes() ?? [:])
-    }
-
-    /// The reading view's settings of this vault that change how a note prints.
-    private func readingConfiguration(declaredPropertyTypes: [String: PropertyType]) -> ReadingConfiguration {
-        var configuration = ReadingConfiguration()
-        configuration.usesStrictLineBreaks = usesStrictLineBreaks
-        configuration.colorsEnabled = preferences.isEnabled(.colors)
-        configuration.paletteHexByName = preferences.colorPaletteHexByName
-        configuration.declaredPropertyTypes = declaredPropertyTypes
-        return configuration
     }
 
     private func printPending() {

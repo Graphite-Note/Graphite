@@ -6,8 +6,8 @@
  *              menu finds the toolbar item it belongs under, from a click or from the keyboard.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 19/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -58,6 +58,8 @@ private final class OneItemToolbar: NSObject, NSToolbarDelegate {
 @MainActor
 final class ToolbarMenuMadeOnClickTests: XCTestCase {
     func testTheMenuIsMadeInTheToolbarsEnvironmentAndItsEntriesAct() async throws {
+        // SwiftUI runs a menu entry's action only once the application exists, which this test's own process has not made.
+        _ = NSApplication.shared
         var chosen: [(String, String)] = []
         var environment = EnvironmentValues()
         environment.toolbarMenuTestOwner = "the note in front"
@@ -68,7 +70,7 @@ final class ToolbarMenuMadeOnClickTests: XCTestCase {
 
         XCTAssertEqual(menu.items.map(\.title), ["Bold", "Italic"])
         menu.performActionForItem(at: 1)
-        // SwiftUI may run the action on a later turn of the main run loop, as it did in the full suite.
+        // SwiftUI may run the action on a later turn of the main run loop.
         try await waitUntil("the entry acts") { !chosen.isEmpty }
         XCTAssertEqual(chosen.map(\.0), ["Italic"])
         XCTAssertEqual(chosen.map(\.1), ["the note in front"], "the entry reads the toolbar's environment, not the default")

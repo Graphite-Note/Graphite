@@ -5,8 +5,8 @@
  * Description: The words of the Guide's Making It Yours section, and which words belong to which topic.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 15/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -153,6 +153,7 @@ extension GuideTopic {
         case .listsAndTasks: GuideBasicsCopy.listsAndTasks
         case .tables: GuideBasicsCopy.tables
         case .calloutsMathAndCode: GuideBasicsCopy.calloutsMathAndCode
+        case .mathSnippets: GuideMathSnippetsCopy.mathSnippets
         case .imagesAndAttachments: GuideBasicsCopy.imagesAndAttachments
         case .propertiesAndTags: GuideBasicsCopy.propertiesAndTags
         case .search: GuideOrganizingCopy.search

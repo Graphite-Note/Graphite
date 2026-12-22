@@ -27,33 +27,33 @@ Issue: [#379](https://github.com/Graphite-Note/Graphite/issues/379)
 
 The iPhone's items; the first of each line is its ID.
 
-- [ ] IOS-01 Bug: tap on note/Back/New Note shows nothing for 0.4–0.7 s; row not kept marked
-- [ ] IOS-02 Bug: Links/Outline sheet shows false empty states for 250 ms+ (NoteLinksInspector.swift)
-- [ ] IOS-03 Bug: reading-view pictures 60 pt spinner then jump to full height (MarkdownPreview.swift:4003)
-- [ ] IOS-04 Bug: keyboard avoidance on keyboardDidShow, after the keyboard (FileTreeRowNaming.swift:227, NewTableCellEditing.swift:72) — Looked at 2026-12-18 and left: moving to keyboardWillShow would scroll before the list's keyboard inset exists; needs a simulator check of both sheets first.
-- [ ] IOS-05 HapticMoment.warning never played; failures silent — Built 2026-12-18 (MessageAlert plays HapticMoment.warning when a message appears); Mac package builds; not felt on a device, so open.
-- [ ] IOS-06 NoticeBanner no transition (MessageAlert.swift:47) — Built 2026-12-18 (NoticeBanner slides in from the top under the control spring, a fade under Reduce Motion); Mac package builds; not seen on a device, so open. Auto-dismiss (PAD-12) is not built.
-- [ ] IOS-07 Sheet name fields not focused on open (VaultSwitcher, NewNotebookSheet, BaseViewEditorSheet, MyTemplateDraftSheet)
-- [ ] IOS-09 Delayed spinner pops, launch restore hard cut, Base spinner at once (WorkspacePanes.swift:919, BaseDocumentView.swift:477)
-- [ ] IOS-10 Bug: view-mode haptic fires on programmatic changes (NoteViewModeControl.swift:145) — Built 2026-12-18 (the haptic follows a count of chosen segments, not the mode); Mac package builds; not felt on a device, so open.
-- [ ] IOS-11 Switcher lookups serial; rows no pressed state (QuickSwitcher.swift:44, QuickPalette.swift:208)
-- [ ] IOS-12 Tab count symbol swaps without transition (TabOverview.swift:415)
-- [ ] IOS-13 Base count and view switch without transition
-- [ ] IOS-14 Properties add/remove/move rows pop (PropertiesPanel.swift:111)
-- [ ] IOS-15 Calendar panel instant swaps, identical confirmation, no haptic
-- [ ] IOS-16 Completion rows no pressed state; popup vanishes before the edit (EditorCompletion.swift:123)
-- [ ] IOS-17 Add Property sheet re-lists per keystroke, heading changes (PropertyAddSheet.swift:76)
-- [ ] IOS-18 Pull-down hint swaps; overshoot creates Untitled with no Undo (FileListPullDown.swift)
-- [ ] IOS-19 Welcome tour Next→Done instant, no completion feedback
-- [ ] IOS-20 Cover/icon/embedded pictures pop from placeholder
-- [ ] IOS-21 Picture grid spinner per tile, dead tap, no press state (PictureGrid.swift:93)
-- [ ] IOS-22 Search-jump highlight: fixed 250 ms, pops in, 1.8 s hold (NativeMarkdownEditor.swift:2198)
-- [ ] IOS-24 Fixed 250 ms in template picker and deep links
-- [ ] IOS-25 Timed UIKit curves, Reduce Motion ignored (EmbedDropGap, EmbedBesidePreview, FloatingSelectionToolbar, PencilArcPalette)
-- [ ] IOS-26 Haptics missing at commits (new note, capture, bookmark, move, undo, vault, export)
-- [ ] IOS-27 Link to Note picker: false "No Results", dismiss waits, no focus (MarkdownPane.swift:1092)
-- [ ] IOS-29 Open-note mark teleports between rows (FileListPhone.swift)
-- [ ] IOS-30 Plain buttons with drawn backgrounds have no pressed state
+- [ ] IOS-01 Bug: tap on note/Back/New Note shows nothing for 0.4–0.7 s; row not kept marked — Built 2026-12-21: the row of a note is marked from the tap on, while the note loads (`WorkspaceModel.fileBeingOpened`), and cleared also when it cannot be opened. Tests: NewNoteUndoTests. They pass on the Mac: a file is marked only while it is being opened. Missing: the mark on the row was not seen.
+- [x] IOS-02 Bug: Links/Outline sheet shows false empty states for 250 ms+ (NoteLinksInspector.swift) Done 2026-12-21: the Links and Outline sheets say something is missing only once they have looked; a wait shows a progress wheel after a moment. Tests: StandInsBeforeResultsTests. They pass on the Mac. Not checked: by eye.
+- [x] IOS-03 Bug: reading-view pictures 60 pt spinner then jump to full height (MarkdownPreview.swift:4003) Done 2026-12-21: a picture keeps the room its file's header gives it before its pixels are there (`ReadingPictureShapes`), and fades in. Tests: ReadingPictureShapesTests. They pass on the Mac; one checks that the placeholder takes the picture's room. Not checked: by eye in a note. Live Preview's pictures are as before.
+- [ ] IOS-04 Bug: keyboard avoidance on keyboardDidShow, after the keyboard (FileTreeRowNaming.swift:227, NewTableCellEditing.swift:72) — Looked at 2026-12-18 and left: moving to keyboardWillShow would scroll before the list's keyboard inset exists; needs a simulator check of both sheets first. — Built 2026-12-21: the list and the table sheet follow the keyboard's own frame change. Tests: FileTreeRowNamingTests. They pass on the Mac. Missing: both sheets were not seen with a keyboard.
+- [x] IOS-05 HapticMoment.warning never played; failures silent — Built 2026-12-18 (MessageAlert plays HapticMoment.warning when a message appears); Mac package builds; not felt on a device, so open. Done 2026-12-22: a message asks for the warning haptic as it appears, and not as it goes. Tests: HapticCallsHostedTests.testAMessageIsFeltOnceAsItAppears (iPad simulator). Not checked: felt on a device.
+- [x] IOS-06 NoticeBanner no transition (MessageAlert.swift:47) — Built 2026-12-18 (NoticeBanner slides in from the top under the control spring, a fade under Reduce Motion); Mac package builds; not seen on a device, so open. Auto-dismiss (PAD-12) is not built. Done 2026-12-21: the notice is drawn at several places on its way in, not cut in. Tests: HapticCallsHostedTests.testANoticeMovesIntoPlace (iPad simulator). Not checked: on the iPhone.
+- [ ] IOS-07 Sheet name fields not focused on open (VaultSwitcher, NewNotebookSheet, BaseViewEditorSheet, MyTemplateDraftSheet) — Built 2026-12-21: the name field has the cursor on open where a hardware keyboard is attached (`OptionalNameFocus`), and no keyboard covers the sheet otherwise. BaseViewEditorSheet is left: it edits a view that has a name. Hosted test on the iPad simulator: TouchComfortHostedTests.testANameFieldIsFocusedOnlyWithAHardwareKeyboard passes. Missing: the three sheets were not seen.
+- [ ] IOS-09 Delayed spinner pops, launch restore hard cut, Base spinner at once (WorkspacePanes.swift:919, BaseDocumentView.swift:477) — Built 2026-12-21: a base and its bar show their progress wheel only after a moment, with a fade. Missing: not seen; the panes' wheel and the restored note's cut (WorkspacePanes, GraphiteRootView) are not part of it.
+- [x] IOS-10 Bug: view-mode haptic fires on programmatic changes (NoteViewModeControl.swift:145) — Built 2026-12-18 (the haptic follows a count of chosen segments, not the mode); Mac package builds; not felt on a device, so open. Done 2026-12-22: a view chosen in the control is felt, one a command, a link or a restored note chose is not. Tests: HapticCallsHostedTests.testOnlyAViewChosenInTheControlIsFelt (iPad simulator). Not checked: felt on a device.
+- [ ] IOS-11 Switcher lookups serial; rows no pressed state (QuickSwitcher.swift:44, QuickPalette.swift:208). Built 2026-12-21: the rows of the switcher and the command palette are buttons that look pressed from touch-down and lit under a pointer (`SuggestionRowButtonStyle`), and the switcher looks up notes and headings at the same time. Missing: the pressed look on a phone, not seen.
+- [ ] IOS-12 Tab count symbol swaps without transition (TabOverview.swift:415). Built 2026-12-21: the tab count's symbol is replaced with the symbol effect (`contentTransition(.symbolEffect(.replace))`). Missing: not seen, and no test sees it.
+- [ ] IOS-13 Base count and view switch without transition — Built 2026-12-21: the count rolls and another view of the base fades in (`FadeInOnChange`). Missing: not seen.
+- [ ] IOS-14 Properties add/remove/move rows pop (PropertiesPanel.swift:111) — Built 2026-12-21: rows fade and slide to their places. Missing: not seen.
+- [ ] IOS-15 Calendar panel instant swaps, identical confirmation, no haptic — Built 2026-12-21: the month fades, the capture field counts the lines it added, and a capture is felt. Tests: StandInsBeforeResultsTests. They pass on the Mac (the count of added lines). Missing: the fade and the haptic were not checked.
+- [ ] IOS-16 Completion rows no pressed state; popup vanishes before the edit (EditorCompletion.swift:123). Built 2026-12-21: completion rows are buttons with a pressed look, and the list stays until the choice is written in the note; Escape before that takes the choice back. `CompletionChoiceTests` pass. Missing: the pressed look on a phone, not seen.
+- [ ] IOS-17 Add Property sheet re-lists per keystroke, heading changes (PropertyAddSheet.swift:76) — Built 2026-12-21: the list keeps the names last found until the next ones are there, and changes with a fade. Missing: not seen.
+- [ ] IOS-18 Pull-down hint swaps; overshoot creates Untitled with no Undo (FileListPullDown.swift) — Built 2026-12-21: the hint cross-fades, a quick pull past Search still searches, and a new note offers Undo (an empty one is deleted, one written in is asked about). Tests: FileListPhoneTests, NewNoteUndoTests. They pass on the Mac (the quick pull, Undo). Missing: the hint's cross-fade was not seen.
+- [ ] IOS-19 Welcome tour Next→Done instant, no completion feedback — Built 2026-12-21: Next becomes Done with a transition and the last step is felt. Missing: not seen.
+- [ ] IOS-20 Cover/icon/embedded pictures pop from placeholder — Built 2026-12-21: covers, icons and the reading view's embedded pictures fade in over the room kept for them. Missing: not seen, and Live Preview's embedded pictures, which are as before.
+- [ ] IOS-21 Picture grid spinner per tile, dead tap, no press state (PictureGrid.swift:93) — Built 2026-12-21: one quiet tile until a picture is there, a tap that answers and a pressed state. Missing: not seen.
+- [x] IOS-22 Search-jump highlight: fixed 250 ms, pops in, 1.8 s hold (NativeMarkdownEditor.swift:2198) Done 2026-12-21: text jumped to is marked as it arrives, the mark follows the text and leaves by itself, and an edit takes it away (`JumpHighlight`). Tests: EditorWidthChangeHostedTests (three about the mark, iPad simulator). Not checked: by eye, and on the iPhone.
+- [ ] IOS-24 Fixed 250 ms in template picker and deep links — Built 2026-12-21: a deep link to a note the index has not read yet waits for the scan's progress instead of a timer. Tests: LinkedFileIndexWaitTests. They pass on the Mac. Missing: the template picker, which no longer waits, was not checked.
+- [ ] IOS-25 Timed UIKit curves, Reduce Motion ignored (EmbedDropGap, EmbedBesidePreview, FloatingSelectionToolbar, PencilArcPalette) — Built 2026-12-21: the four files use the motion system's springs and follow Reduce Motion. Missing: not seen.
+- [ ] IOS-26 Haptics missing at commits (new note, capture, bookmark, move, undo, vault, export) — Built 2026-12-21: a new note, a bookmark, an undo, an opened vault and a capture are felt (`CommitFeedback`); a move and a delete were already, by the Undo bar; an export ends in the system's own sheet, which answers. Tests: NewNoteUndoTests. They pass on the Mac; they count the bookmark's haptic only. Missing: the new note's, the undo's, the vault's and the capture's have no test.
+- [ ] IOS-27 Link to Note picker: false "No Results", dismiss waits, no focus (MarkdownPane.swift:1092) — Built 2026-12-21: Link to Note searches without a false "No Results", closes at the tap and has the cursor in its field (`NoteLinkPicker`). Tests: StandInsBeforeResultsTests. They pass on the Mac. Not checked: by eye, and the cursor in the field.
+- [ ] IOS-29 Open-note mark teleports between rows (FileListPhone.swift) — Built 2026-12-21: the mark fades out of one row and into the other. Missing: not seen.
+- [ ] IOS-30 Plain buttons with drawn backgrounds have no pressed state — Built 2026-12-21: buttons drawn by their label dim and shrink while pressed (`PressedFeedbackButtonStyle`). Missing: not seen.
 
 ## 2. The iPad
 
@@ -61,32 +61,32 @@ Issue: [#380](https://github.com/Graphite-Note/Graphite/issues/380)
 
 The iPad's items.
 
-- [ ] PAD-01 Bug: editor never gets the keyboard back after palette, overview, sheet, tab switch
-- [ ] PAD-02 Bug: width change shows another passage, jumps back 0.35 s later (NativeMarkdownEditor.swift:1263)
-- [ ] PAD-03 Bug: Esc does not close the tab overview or the over-document sidebar
-- [ ] PAD-04 Bug: Library folder open blanks the grid with a spinner at once (LibraryModel.swift:115)
-- [ ] PAD-05 Bug: Link to Note sheet flashes "No Results" (= IOS-27)
-- [ ] PAD-07 Bug: canvas and graph do not glide on the iPad (CanvasBoardHost.swift:84, GraphCanvas.swift:209)
-- [ ] PAD-08 Bug: active tab's medium weight reflows the tabs (WorkspaceTabItem.swift:136)
-- [ ] PAD-09 Bug: gallery tap-to-close waits for double-tap failure (FilePreviewPane.swift:249)
-- [ ] PAD-10 Bug: embedded PDF/video toolbar buttons 28–34 pt (EmbeddedPDFViewer.swift:245)
-- [ ] PAD-11 Tab overview card close: neighbours jump
-- [ ] PAD-12 Notice banner no transition, never auto-dismisses (= IOS-06)
+- [x] PAD-01 Bug: editor never gets the keyboard back after palette, overview, sheet, tab switch Done 2026-12-21: the note takes the keyboard back once a palette, a sheet or a field has gone, and when its tab comes back; not when the keyboard was put away (`EditorKeyboardReturn`). Tests: EditorKeyboardReturnHostedTests (5, iPad simulator). Not checked: the way out of the tab overview.
+- [x] PAD-02 Bug: width change shows another passage, jumps back 0.35 s later (NativeMarkdownEditor.swift:1263) Done 2026-12-21: the row at the top is held through every width of a sidebar's animation (`EditorTopLineDuringWidthChange`). Tests: EditorWidthChangeHostedTests.testTheRowAtTheTopStaysThroughEveryWidth (iPad simulator). Not checked: by eye with the app's own sidebar.
+- [ ] PAD-03 Bug: Esc does not close the tab overview or the over-document sidebar. Built 2026-12-21: Escape closes the tab overview (`EscapeKeyButton`), and the sidebar over the documents in an upright window when nothing else is open over them (`SidebarOverDocumentsEscapeKey`). Missing: a press of Escape on a hardware keyboard; a simulator's UI test doesn't pass that key on to the app.
+- [ ] PAD-04 Bug: Library folder open blanks the grid with a spinner at once (LibraryModel.swift:115) — Built 2026-12-21: a folder's grid stays until the next folder is read; the wheel comes after a moment. Missing: not seen.
+- [ ] PAD-05 Bug: Link to Note sheet flashes "No Results" (= IOS-27) — Built 2026-12-21: see IOS-27. Missing: see IOS-27.
+- [ ] PAD-07 Bug: canvas and graph do not glide on the iPad (CanvasBoardHost.swift:84, GraphCanvas.swift:209) — Built 2026-12-21: the canvas and the graph glide on after a flick on the iPad as on the iPhone. Tests: CanvasTests.testAFlickedBoardGlidesOn (iPad simulator). Missing: the graph has no such test and was not seen.
+- [x] PAD-08 Bug: active tab's medium weight reflows the tabs (WorkspaceTabItem.swift:136). Done 2026-12-21: a tab keeps the room of its medium-weight name whichever weight is drawn (`TabFace`). Checked in an iPad Pro 11-inch (M5) simulator, iOS 27.2: a tab stays 102 points wide when another is chosen. Tests: `TabItemMacTests.testChoosingATabDoesNotChangeItsWidth`.
+- [x] PAD-09 Bug: gallery tap-to-close waits for double-tap failure (FilePreviewPane.swift:249) Done 2026-12-21: a tap beside the picture closes it at once, one on it after a short wait for a second tap (`QuickDoubleTapRecognizer`). Tests: TouchComfortHostedTests (2, iPad simulator).
+- [x] PAD-10 Bug: embedded PDF/video toolbar buttons 28–34 pt (EmbeddedPDFViewer.swift:245) Done 2026-12-21: the buttons over an embedded PDF and video are 44 points. Tests: TouchComfortHostedTests.testButtonsOverEmbedsAreAFingertipWide (iPad simulator). Not checked: by eye.
+- [x] PAD-11 Tab overview card close: neighbours jump. Done 2026-12-21: a card closed in the tab overview fades and shrinks while the others slide into its place; on the Mac they move at once. Checked in a recording of an iPad Pro 11-inch (M5) simulator, iOS 27.2.
+- [x] PAD-12 Notice banner no transition, never auto-dismisses (= IOS-06) Done 2026-12-21: a notice leaves after 4 s and 0.4 s a word, and stays while VoiceOver is on or a pointer rests on it. Tests: NoticeBannerTests. They pass on the Mac; the way in is IOS-06. Not checked: with a real pointer or VoiceOver.
 - [ ] PAD-13 Split open/close/centre instant
-- [ ] PAD-14 Tab strip insert/remove unanimated; no drop insertion mark
-- [ ] PAD-15 Library tiles no hover; selection marks pop
-- [ ] PAD-16 Pencil bar and other plain buttons no pointer effect
-- [ ] PAD-17 Library tile context menu no preview
-- [ ] PAD-19 Drawing editor bars jump; saving spinner flashes
-- [ ] PAD-20 Embedded PDF annotate bar inserted without animation
-- [ ] PAD-21 Search highlight (= IOS-22)
-- [ ] PAD-23 Timed curves (= IOS-25)
-- [ ] PAD-25 Squeeze palette plain fade (PencilArcPalette.swift:80)
-- [ ] PAD-26 Link-preview Close button label-sized
+- [x] PAD-14 Tab strip insert/remove unanimated; no drop insertion mark. Done 2026-12-21: tabs opened, closed and moved slide on the iPad, and an accent line shows where a dragged tab goes (`TabInsertionMark`). Checked in an iPad Pro 11-inch (M5) simulator, iOS 27.2: a new tab fades in, a real drag of a tab shows the line, and the tab lands there. Tests: `TabRowGeometryTests`.
+- [ ] PAD-15 Library tiles no hover; selection marks pop — Built 2026-12-21: library tiles answer the pointer and selection marks fade. Missing: not seen.
+- [ ] PAD-16 Pencil bar and other plain buttons no pointer effect — Built 2026-12-21: the Pencil bar's and other plain buttons answer the pointer. Missing: not seen with a pointer.
+- [ ] PAD-17 Library tile context menu no preview — Built 2026-12-21: the tile's menu lifts a preview of the file (`LibraryTileMenuPreview`). Missing: not seen.
+- [ ] PAD-19 Drawing editor bars jump; saving spinner flashes — Built 2026-12-21: the bars keep their place and the saving wheel comes after a moment. Missing: not seen.
+- [ ] PAD-20 Embedded PDF annotate bar inserted without animation — Built 2026-12-21: the annotation bar slides in. Missing: not seen.
+- [x] PAD-21 Search highlight (= IOS-22) Done 2026-12-21: see IOS-22.
+- [ ] PAD-23 Timed curves (= IOS-25) — Built 2026-12-21: see IOS-25. Missing: see IOS-25.
+- [ ] PAD-25 Squeeze palette plain fade (PencilArcPalette.swift:80) — Built 2026-12-21: the palette opens from the Pencil's tip; TouchComfortHostedTests.testThePaletteOpensFromThePencilsTip passes. Missing: not seen with a squeeze.
+- [ ] PAD-26 Link-preview Close button label-sized — Built 2026-12-21: the Close button is 44 points. Missing: not seen.
 - [ ] PAD-27 Rotation: sidebar visibility set a pass late, unanimated (unconfirmed)
-- [ ] PAD-28 Never-loaded tab: blank, spinner, content without fade
-- [ ] PAD-29 Zoomed picture loses anchor on size change
-- [ ] PAD-30 PDF re-applies zoom 0.4 s after resize (unconfirmed)
+- [ ] PAD-28 Never-loaded tab: blank, spinner, content without fade. Built 2026-12-21: a tab whose file was never loaded shows a plain cover, its progress ring only when loading takes a moment, and its page fades in (`TabLoadingCover`). Missing: not seen, and no test sees it.
+- [x] PAD-29 Zoomed picture loses anchor on size change Done 2026-12-21: a zoomed picture keeps its middle in a new size. Tests: TouchComfortHostedTests.testAZoomedPictureKeepsItsMiddleInANewSize (iPad simulator).
+- [ ] PAD-30 PDF re-applies zoom 0.4 s after resize (unconfirmed) — Looked at 2026-12-21: from the code it does not happen (the zoom set after 0.4 s is the one already there), and PencilWorkspaceTests holds a resize to one zoom a width over 900 ms. Missing: that test has not run in this round.
 
 ## 3. The Mac
 
@@ -94,30 +94,30 @@ Issue: [#381](https://github.com/Graphite-Note/Graphite/issues/381)
 
 The Mac's items.
 
-- [ ] MAC-01 Bug: main Mac editor leaves autocorrect, text replacement, smart insert/delete, completion, data/link detection on (NativeMarkdownEditorMac.swift:90-98)
-- [ ] MAC-02 Bug: keyboard not returned to the note after ⌘O, tab click, ⌘⇧], ⌃Tab (WorkspaceTabs.swift:217)
-- [ ] MAC-03 Bug: canvas single click waits for double-click interval (CanvasBoardMacInput.swift:82)
-- [ ] MAC-04 Bug: right-click in a note awaits plugins before the menu opens; paste too (MarkdownMacTextView.swift:358-390)
-- [ ] MAC-05 Bug: tabs activate on mouse-up, no pressed state (WorkspaceTabItem.swift:162)
-- [ ] MAC-06 Bug: file-tree folders snap open/shut, rows pop a frame later, whole-folder reloads (MacFileTree.swift:292,336,576)
-- [ ] MAC-07 Bug: first window blank Color.clear until WorkspaceModel exists (GraphiteWindows.swift:220)
-- [ ] MAC-09 Speed: mouse moves run 4 hit-tests + layout per event (MarkdownMacTextView.swift:123)
-- [ ] MAC-10 Mac uses iPhone springs/durations (GraphiteMotion.swift)
-- [ ] MAC-11 Keyboard/menu actions animate (Focus Mode, PDF thumbnails, panel fold, Undo bar)
-- [ ] MAC-12 Completion popup scales in on every trigger (CompletionPopup.swift:37)
-- [ ] MAC-13 IPad grab capsule on the Mac split divider, 27 pt hit zone (SplitDivider.swift:41)
-- [ ] MAC-14 Tab overview 1.06 zoom over 0.35 s (TabOverview.swift:267)
-- [ ] MAC-15 LibraryView.swift:290 easeOut outside the motion system
-- [ ] MAC-16 ⌘N without a tree opens a naming sheet instead of Untitled (NewNoteNaming.swift:25)
-- [ ] MAC-17 Fixed 250/150 ms waits between palette steps (GraphiteRootView.swift:752, MarkdownPane.swift:973)
-- [ ] MAC-18 Palette selection wraps around; no ⌃N/⌃P, Home/End (QuickPalette.swift:349)
-- [ ] MAC-19 Completion rows 46–48 pt on the Mac, no hover (CompletionPopup.swift:159)
-- [ ] MAC-20 No middle-click close on tabs
-- [ ] MAC-21 Closing a tab reflows the row under the pointer
-- [ ] MAC-22 Tab row scrollTo on every resize step (WorkspacePanes.swift:416)
-- [ ] MAC-24 Quit saves windows one after another (GraphiteMacScenes.swift:123)
-- [ ] MAC-25 PDF thumbnail sidebar springs on every toggle (PDFPane.swift:226)
-- [ ] MAC-28 Quick switcher sleeps 60 ms before first search (QuickSwitcher.swift:46)
+- [x] MAC-01 Bug: main Mac editor leaves autocorrect, text replacement, smart insert/delete, completion, data/link detection on (NativeMarkdownEditorMac.swift:90-98). Done 2026-12-21: autocorrection, text replacement, smart insert and delete, data and link detection and automatic completion are off in a note until they are turned on in Edit > Spelling and Grammar or Edit > Substitutions; a choice made there holds in every note and after a relaunch (`MacTextSubstitutions`). Tests: `MacTextSubstitutionsTests`. Not checked: a relaunch.
+- [x] MAC-02 Bug: keyboard not returned to the note after ⌘O, tab click, ⌘⇧], ⌃Tab (WorkspaceTabs.swift:217). Done 2026-12-21: the note takes the keyboard after a tab is clicked or chosen by a key, after the quick switcher opens a file, and when a palette closes without a choice; a note in reading view and a file opened from the file tree are left alone (`WorkspaceNoteKeyboard`, `PaletteKeyboardReturn`). Tests: `NoteKeyboardMacTests`. Not checked: a real window with the quick switcher.
+- [ ] MAC-03 Bug: canvas single click waits for double-click interval (CanvasBoardMacInput.swift:82). Built 2026-12-22: a click on the canvas acts at once, and the second click of a double click acts on top of it, told apart by the click count (`CanvasBoardMacClicks`). Only a click on the picture that is already the selection waits, as it opens the picture, where a double click zooms the board to its card. Tests: `CanvasBoardMacKeysTests.testAClickSelectsACardAtOnceAndASecondOneEditsIt`, `testOnlyAClickOnTheSelectedPictureWaitsForADoubleClick`. Missing: a click with the pointer on a real board.
+- [x] MAC-04 Bug: right-click in a note awaits plugins before the menu opens; paste too (MarkdownMacTextView.swift:358-390). Done 2026-12-21: a right click opens Graphite's menu at once, and plugins' items join it while it is open. Tests: `UiEditorMacEditorTests.testPluginsHearTypingAndAddTheirItemsToTheContextMenu`. Paste still asks the plugins first, only while one listens to the paste event and for at most 1.5 seconds: the plugin decides whether it takes the paste.
+- [x] MAC-05 Bug: tabs activate on mouse-up, no pressed state (WorkspaceTabItem.swift:162). Done 2026-12-21: a tab is chosen as the button goes down, once per click, and a drag still starts from it. Tests: `TabItemMacTests.testATabIsChosenAsTheButtonGoesDownAndOnce`. Not checked by eye: a real drag of a tab.
+- [ ] MAC-06 Bug: file-tree folders snap open/shut, rows pop a frame later, whole-folder reloads (MacFileTree.swift:292,336,576). Built 2026-12-21: folders open and close with the outline's own slide when the disclosure triangle, a click or an arrow key asks for it, and a changed folder inserts, removes and moves only its changed rows (`FileTreeRowChange`). `FileTreeRowChangeTests` and `MacFileTreeRowChangesTests` pass for the changed rows. Missing: the slide, not seen.
+- [ ] MAC-07 Bug: first window blank Color.clear until WorkspaceModel exists (GraphiteWindows.swift:220). Built 2026-12-21: the window's workspace is made as the window is first drawn, so no blank frame comes first (`WindowWorkspace`). `GraphiteMacScenesTests` pass for making the workspace once. Missing: a window's first frame, not seen.
+- [x] MAC-09 Speed: mouse moves run 4 hit-tests + layout per event (MarkdownMacTextView.swift:123). Done 2026-12-21: the hit tests under a moving pointer run at most 30 times a second, with a last one where the pointer stops (`PointerMoveThrottle`); a link the pointer leaves drops its card at once, and typing, scrolling and Escape drop the place still waiting. Tests: `PointerMoveThrottleTests`, `UiEditorMacLinkPreviewsTests`, `UiEditorMacBlockHandlesTests`.
+- [ ] MAC-10 Mac uses iPhone springs/durations (GraphiteMotion.swift). Built 2026-12-21: on the Mac motion takes 0.15 to 0.25 seconds and never bounces (`GraphiteMotion`). Missing: not seen, and no test sees it.
+- [ ] MAC-11 Keyboard/menu actions animate (Focus Mode, PDF thumbnails, panel fold, Undo bar). Built 2026-12-21: on the Mac Focus Mode, the palettes and the PDF's page strip change at once (`GraphiteMotion.commandAnimation`). The Undo bar isn't shown on the Mac. `MacMotionTests` pass for the rule that a command has no motion. Missing: a look at Focus Mode, the palettes and the page strip.
+- [ ] MAC-12 Completion popup scales in on every trigger (CompletionPopup.swift:37). Built 2026-12-21: on the Mac the completion list is there at once and leaves at once. `MacMotionTests` pass for the rule that a command has no motion. Missing: a look at the list in a note.
+- [ ] MAC-13 IPad grab capsule on the Mac split divider, 27 pt hit zone (SplitDivider.swift:41). Built 2026-12-21: on the Mac the split's divider is 5 points wide without a grab capsule, with 2 points more on each side to take hold of. Missing: not seen, and no test sees the width.
+- [ ] MAC-14 Tab overview 1.06 zoom over 0.35 s (TabOverview.swift:267). Built 2026-12-21: on the Mac the tab overview only fades, without the zoom. Missing: not seen, and no test sees it.
+- [ ] MAC-15 LibraryView.swift:290 easeOut outside the motion system. Built 2026-12-21: the library's animation comes from `GraphiteMotion`. Missing: not seen, and no test sees it.
+- [x] MAC-16 ⌘N without a tree opens a naming sheet instead of Untitled (NewNoteNaming.swift:25). Done 2026-12-21: without a file tree, New Note on the Mac makes "Untitled" at once with the cursor in its text. Tests: `NoteKeyboardMacTests`, `UiFileTreeInlineNamingMacTests`.
+- [ ] MAC-17 Fixed 250/150 ms waits between palette steps (GraphiteRootView.swift:752, MarkdownPane.swift:973). Built 2026-12-21: the template list takes the command palette's place without a wait, and Link to Note opens its list the same way. Missing: not seen, and no test sees it.
+- [ ] MAC-18 Palette selection wraps around; no ⌃N/⌃P, Home/End (QuickPalette.swift:349). Built 2026-12-21: ⌃N and ⌃P, Home, End, Page Up and Page Down move the selection in every palette, and it stops at the first and the last row. `PaletteKeyMoveTests` pass for what each key does to the selection. Missing: the keys pressed in an open palette.
+- [ ] MAC-19 Completion rows 46–48 pt on the Mac, no hover (CompletionPopup.swift:159). Built 2026-12-21: on the Mac completion rows are 28 points high with the folder beside the name, and light up under the pointer. `CompletionChoiceTests.testTheMacsRowsAreAsTallAsAMenus` passes. Missing: the row lighting up under a pointer, not seen.
+- [x] MAC-20 No middle-click close on tabs. Done 2026-12-21: the middle button closes the tab under the pointer; a pinned tab stays. Tests: `TabItemMacTests`.
+- [x] MAC-21 Closing a tab reflows the row under the pointer. Done 2026-12-21: while the pointer stays over the row, the next tab takes the closed one's width, so its close button comes under the pointer (`ClosedTabRoom`). Tests: `TabRowGeometryTests`. Not checked in a window with a pointer.
+- [ ] MAC-22 Tab row scrollTo on every resize step (WorkspacePanes.swift:416). Built 2026-12-21: the row scrolls to the active tab after a resize only when that tab no longer fits (`TabRowViewport`). `TabRowGeometryTests` pass for when the row scrolls. Missing: a window resized with many tabs.
+- [x] MAC-24 Quit saves windows one after another (GraphiteMacScenes.swift:123). Done 2026-12-21: quitting saves every window at the same time. Tests: `GraphiteMacScenesTests`.
+- [ ] MAC-25 PDF thumbnail sidebar springs on every toggle (PDFPane.swift:226). Built 2026-12-21: on the Mac the PDF's page strip opens and closes at once. `MacMotionTests` pass for the rule that a command has no motion. Missing: a look at the page strip.
+- [ ] MAC-28 Quick switcher sleeps 60 ms before first search (QuickSwitcher.swift:46). Built 2026-12-21: the first query is looked up at once; only fast typing waits (`TypedQueryPause`). `TypedQueryPauseTests` pass for the wait itself. Missing: the quick switcher in use.
 
 ## Later
 
@@ -129,10 +129,10 @@ Items that wait for a measurement, a larger change, or the move-files work (#370
 - [ ] MAC-23 Live resize does more than layout per step (needs measuring or a larger change first)
 - [ ] MAC-26 Restore on iCloud not traced (unconfirmed) (needs measuring or a larger change first)
 - [ ] MAC-27 Seven root sheets; map and reader would suit a window/popover (needs measuring or a larger change first)
-- [ ] MAC-29 Sidebar search waits 180 ms before the first character (VaultSidebar.swift:251) (the file is being changed by the move-files work (#370); after it lands)
-- [ ] IOS-08 Rename sheet selects the name after a fixed 350 ms (FileSheets.swift:148) (the file is being changed by the move-files work (#370); after it lands)
+- [ ] MAC-29 Sidebar search waits 180 ms before the first character (VaultSidebar.swift:251) (the file is being changed by the move-files work (#370); after it lands). Built 2026-12-21: the sidebar's search looks up the first character at once; only fast typing waits (`TypedQueryPause`). `TypedQueryPauseTests` pass for the wait itself. Missing: the sidebar's search in use.
+- [ ] IOS-08 Rename sheet selects the name after a fixed 350 ms (FileSheets.swift:148) (the file is being changed by the move-files work (#370); after it lands) — Built 2026-12-21: the name is selected as the field gets the cursor, not after a fixed wait. Missing: not seen.
 - [ ] IOS-23 Edge-swipe Home uses a stale list snapshot; cannot regrab during settle (PhoneBackSwipe.swift:125) (needs measuring or a larger change first)
 - [ ] IOS-28 Tab overview captures a screenshot inside the tap (TabOverviewModel.swift:48) (needs measuring or a larger change first)
 - [ ] PAD-06 Bug: reveal in sidebar scrolls 10 times, fights the person (VaultSidebar.swift:172) (the file is being changed by the move-files work (#370); after it lands)
 - [ ] PAD-18 Drop on a file row shows no target; no drop confirmation (VaultSidebar.swift:961) (the file is being changed by the move-files work (#370); after it lands)
-- [ ] PAD-24 PDFs have no keyboard commands for pages and zoom (not started)
+- [x] PAD-24 PDFs have no keyboard commands for pages and zoom (not started) Done 2026-12-21: ⌘+, ⌘- and ⌘0 zoom, ← and → turn pages, ⌘↑ and ⌘↓ go to the ends (`PDFKeyAction`). A text field being typed in keeps its arrows. Tests: TouchComfortHostedTests.testThePDFsKeysZoomAndTurnPages and testTheArrowsBelongToATextFieldWhileItIsTypedIn (iPad simulator). Not checked: with a real keyboard.

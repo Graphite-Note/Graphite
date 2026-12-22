@@ -5,8 +5,8 @@
  * Description: The command palette's workspace commands: files, tabs, splits, notes and plugins.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.27
- * Date: 19/12/2026
+ * Version: 0.28
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -175,6 +175,7 @@ enum WorkspaceCommandList {
         }
         if let session = workspace.markdownSession {
             commands += noteCommands(session: session, workspace: workspace, window: window) + workspace.calendarNoteCommands(session: session)
+                + workspace.photoLibraryNoteCommands(session: session)
         }
         if workspace.preferences.isEnabled(.audioRecorder) {
             if workspace.recording.canStartRecording {
@@ -332,6 +333,7 @@ enum WorkspaceCommandList {
             },
         ]
         commands += workspace.preferences.isEnabled(.bases) ? baseCommands(session: session) : []
+        commands += workspace.mathSnippetCommands
         let document = workspace.activeDocument
         if document.markdownSession === session, CreationKind.notebook.canBeEditedOnThisDevice {
             commands.append(PaletteCommand(id: "new-notebook-in-note", command: .insertNotebook, systemImage: "book.closed") {

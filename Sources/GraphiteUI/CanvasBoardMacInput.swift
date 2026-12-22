@@ -7,8 +7,8 @@
  *              pans and ⌘-scrolling or a pinch zooms; Delete, ⌘A, Escape and Edit › Undo act on the board's own history.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -51,6 +51,7 @@ struct CanvasBoardHost: View {
     let session: CanvasSession
     let environment: CanvasCardEnvironment
     @State private var keys = CanvasBoardMacKeys()
+    @State private var clicks = CanvasBoardMacClicks()
     @State private var isDragging = false
     @State private var lastMagnification: CGFloat = 1
 
@@ -79,7 +80,6 @@ struct CanvasBoardHost: View {
                     lastMagnification = magnify.magnification
                 }
                 .onEnded { _ in lastMagnification = 1 })
-            .onTapGesture(count: 2) { location in session.doubleTap(atViewPoint: location) }
             // A label named or a card typed in gives the keyboard back to the board, so ⌘Z and Delete act on it again.
             .onChange(of: session.textEdit == nil && session.nameRequest == nil) { _, isNothingTyped in
                 guard isNothingTyped, session.isWriting else { return }
@@ -89,18 +89,48 @@ struct CanvasBoardHost: View {
                     keys.claimIfNobodyHasIt()
                 }
             }
-            .onTapGesture(count: 1) { location in
-                // Reading, a click is the card's own (a link, a checkbox); the board has nothing to choose.
-                guard session.isWriting else { return }
-                let modifiers = NSEvent.modifierFlags
-                session.tap(atViewPoint: location, extendsSelection: modifiers.contains(.shift) || modifiers.contains(.command))
-                claimKeyboardWhileWriting()
+            // One gesture for both: a double-click gesture of its own held every click back for the system's double-click
+            // time (half a second) before a card was selected.
+            .onTapGesture { location in
+                clicks.take(clickNumber: NSApp.currentEvent?.clickCount ?? 1, at: location,
+                            modifiers: NSEvent.modifierFlags, in: session, claimKeyboard: claimKeyboardWhileWriting)
             }
     }
 
     private func claimKeyboardWhileWriting() {
         guard session.isWriting, session.textEdit == nil else { return }
         keys.claim()
+    }
+}
+
+/// The board's clicks. A click acts as it is made, and a second one soon after it, a double click, acts on top of it, as a
+/// first click selects a file in Finder and the second opens it.
+@MainActor
+final class CanvasBoardMacClicks {
+    private var heldClick: Task<Void, Never>?
+
+    /// - Parameter clickNumber: 1 for a click, 2 for the second of a double click, as AppKit counts them.
+    func take(clickNumber: Int, at location: CGPoint, modifiers: NSEvent.ModifierFlags, in session: CanvasSession, claimKeyboard: @escaping () -> Void) {
+        heldClick?.cancel()
+        heldClick = nil
+        guard clickNumber == 1 else {
+            if clickNumber == 2 { session.doubleTap(atViewPoint: location) }
+            return
+        }
+        // Reading, a click is the card's own (a link, a checkbox); the board has nothing to choose.
+        guard session.isWriting else { return }
+        let extendsSelection = modifiers.contains(.shift) || modifiers.contains(.command)
+        guard session.tapZoomsPicture(atViewPoint: location, extendsSelection: extendsSelection) else {
+            session.tap(atViewPoint: location, extendsSelection: extendsSelection)
+            return claimKeyboard()
+        }
+        // The one click with something else to wait for: on the selected picture it opens the picture over the window, where
+        // a double click zooms the board to its card.
+        heldClick = Task {
+            do { try await session.clock.sleep(for: .seconds(NSEvent.doubleClickInterval)) } catch { return } // A second click came.
+            session.tap(atViewPoint: location, extendsSelection: extendsSelection)
+            claimKeyboard()
+        }
     }
 }
 

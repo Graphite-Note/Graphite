@@ -54,4 +54,24 @@ final class WorkspaceModelPluginFileViewTests: XCTestCase {
         XCTAssertEqual(workspace.layout.allTabs.count, tabCount + 1)
         XCTAssertEqual(workspace.layout.activeTab.id, tabID)
     }
+
+    /// Text changed last in a plugin's view was lost when its window closed before the view's own autosave (HUNT-469).
+    func testAPluginsFileViewIsSavedAsItsWindowCloses() async throws {
+        let vault = try testBed.makeVault(plugins: [("sketch-plugin", Self.sketchPluginSource)], files: ["Note.md": "Note.\n", "Drawing.sketch": "lines\n"])
+        let workspace = try await testBed.openWorkspace(at: vault, expectedPluginCount: 1)
+        let host = workspace.communityPlugins
+        await host.setTurnedOnForVault(true)
+        try await waitUntil("the plugin's extension is known", timeoutSeconds: 30) { host.pluginFileExtensions["sketch"] != nil }
+        _ = await workspace.open(try VaultPath("Drawing.sketch"))
+        // Changed in the view with no save asked for, as in the seconds before its autosave.
+        _ = try await testBed.evaluate("""
+            app.workspace.getLeavesOfType('sketch').forEach((leaf) => { leaf.view.getViewData = () => 'lines and circles\\n'; });
+            """, in: host)
+        let drawing = vault.appendingPathComponent("Drawing.sketch")
+        XCTAssertEqual(try String(contentsOf: drawing, encoding: .utf8), "lines\n")
+
+        _ = await workspace.saveBeforeWindowCloses()
+
+        XCTAssertEqual(try String(contentsOf: drawing, encoding: .utf8), "lines and circles\n")
+    }
 }

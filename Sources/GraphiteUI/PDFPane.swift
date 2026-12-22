@@ -6,8 +6,8 @@
  *              the toolbar with its More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.43
- * Date: 15/12/2026
+ * Version: 0.44
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -251,6 +251,12 @@ private struct PDFPaneContent: View {
                     .ignoresSafeArea(edges: .bottom)
                     // A view found to take no touches is built again (`PDFPaneHealthMonitor`).
                     .id(session.viewGeneration)
+                    #if os(macOS)
+                    .overlay(alignment: .topTrailing) {
+                        if textFinder.isBarShown { PDFFindBar(finder: textFinder).transition(.opacity) }
+                    }
+                    .animation(GraphiteMotion.animation(for: .control), value: textFinder.isBarShown)
+                    #endif
             }
         }
         #if os(macOS)
@@ -340,7 +346,7 @@ private struct PDFPaneContent: View {
             thumbnailRenderer.removeThumbnails()
             embeddedPDFSessions?.remove(session)
             #if os(macOS)
-            textFinder.clear()
+            textFinder.endSearch()
             #endif
         }
         .toolbar { if isFocused { toolbarContent } }
@@ -440,7 +446,7 @@ private struct PDFPaneContent: View {
             #endif
             if !foldsFindAndPages {
                 Button(showsPages ? "Hide Pages" : "Show Pages", systemImage: "square.grid.2x2") {
-                    withAnimation(GraphiteMotion.animation(for: .control)) { showsPages.toggle() }
+                    withAnimation(GraphiteMotion.commandAnimation(for: .control)) { showsPages.toggle() }
                 }
                 .help(showsPages ? "Hide Pages" : "Show Pages")
                 #if canImport(UIKit)
@@ -480,13 +486,13 @@ private struct PDFPaneContent: View {
     }
 
     #if !os(iOS)
-    /// The Mac's markup button, More, and the search at the end, where Preview's search field is.
+    /// The Mac's markup button, More, and Find in PDF beside the vault's search.
     @ViewBuilder private var macTrailingToolbarItems: some View {
         PDFMarkupToolbarButton(toolbar: markupToolbar, isProtected: session.isProtected)
         Menu("More", systemImage: "ellipsis") { moreMenuItems }.help("More")
             // No ▾ beside the symbol: a menu in the Mac toolbar drew one, five arrows in one bar (2026-12-12).
             .menuIndicator(.hidden)
-        PDFFindToolbarControls(finder: textFinder)
+        PDFFindToolbarButton(finder: textFinder)
     }
     #endif
 
@@ -528,7 +534,7 @@ private struct PDFPaneContent: View {
             Section {
                 if foldsFindAndPages {
                     Button(showsPages ? "Hide Pages" : "Show Pages", systemImage: "square.grid.2x2") {
-                        withAnimation(GraphiteMotion.animation(for: .control)) { showsPages.toggle() }
+                        withAnimation(GraphiteMotion.commandAnimation(for: .control)) { showsPages.toggle() }
                     }
                 }
                 goToPageButton

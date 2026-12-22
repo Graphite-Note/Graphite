@@ -22,7 +22,7 @@ extension WorkspaceModel {
     func tabOverviewActions(dismiss: @escaping () -> Void) -> TabOverviewActions {
         TabOverviewActions(layout: { [weak self] in self?.layout ?? TabLayout() },
                            title: { [weak self] tab in self?.title(ofTab: tab) ?? "" },
-                           showTab: { [weak self] tabID in self?.activateTab(tabID); dismiss() },
+                           showTab: { [weak self] tabID in self?.chooseTab(tabID); dismiss() },
                            closeTab: { [weak self] tabID in Task { await self?.closeTab(tabID) } },
                            closeTabAndWait: { [weak self] tabID in await self?.closeTab(tabID) },
                            closeOtherTabs: { [weak self] tabID in Task { await self?.closeOtherTabs(keeping: tabID) } },

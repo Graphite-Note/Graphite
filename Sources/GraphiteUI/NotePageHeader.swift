@@ -9,8 +9,8 @@
  *              read it.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 14/12/2026
+ * Version: 0.5
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -127,13 +127,15 @@ private struct NotePageIcon: View {
         case .emoji, .symbol:
             NoteIconImage(icon: icon, pointSize: NotePageHeader.iconPoints)
         case .picture(let source):
-            Group {
+            ZStack {
                 if let picture {
                     Image(decorative: picture, scale: 1).resizable().scaledToFill().clipShape(RoundedRectangle(cornerRadius: 8))
+                        .transition(.opacity)
                 } else {
-                    RoundedRectangle(cornerRadius: 8).fill(.quaternary)
+                    RoundedRectangle(cornerRadius: 8).fill(.quaternary).appearsAfterDelay().transition(.opacity)
                 }
             }
+            .animation(GraphiteMotion.spring(for: .control), value: picture != nil)
             .task(id: source) {
                 guard let found = await findPicture(source) else { return }
                 picture = try? await ReadingCoverView.loadImage(of: found, maximumPixelWidth: 400) // Unreadable: the grey square stays.
@@ -160,7 +162,9 @@ struct NotePageCover: View {
     var body: some View {
         let focus = repositionedFocus ?? banner.verticalFocus
         GeometryReader { proxy in
-            picture(focus: focus, size: proxy.size)
+            ZStack(alignment: .top) { picture(focus: focus, size: proxy.size) }
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
+                .animation(GraphiteMotion.spring(for: .control), value: image != nil)
                 .gesture(repositionDrag(hiddenHeight: hiddenHeight(for: proxy.size)), isEnabled: repositionedFocus != nil)
         }
         .frame(height: height)
@@ -185,8 +189,10 @@ struct NotePageCover: View {
                 .scaledToFill()
                 .frame(width: size.width, height: drawnHeight)
                 .offset(y: -(drawnHeight - size.height) * focus)
+                .transition(.opacity)
         } else {
             Rectangle().fill(.quaternary)
+                .transition(.opacity)
                 .overlay { if didFail { Label("Cover not found", systemImage: "photo").font(.footnote).foregroundStyle(.secondary) } }
         }
     }
@@ -263,14 +269,20 @@ struct NotePageCover: View {
             Spacer()
             HStack(spacing: 8) {
                 Spacer()
-                Button("Cancel") { finishRepositioning(saving: false) }
-                    .padding(.horizontal, 14).frame(minHeight: GraphiteChrome.minimumTarget).background(.regularMaterial, in: Capsule())
-                Button("Save Position") { finishRepositioning(saving: true) }
-                    .fontWeight(.semibold).padding(.horizontal, 14).frame(minHeight: GraphiteChrome.minimumTarget).background(.regularMaterial, in: Capsule())
+                repositionButton("Cancel") { finishRepositioning(saving: false) }
+                repositionButton("Save Position") { finishRepositioning(saving: true) }.fontWeight(.semibold)
             }
-            .buttonStyle(.plain)
         }
         .padding(10)
+    }
+
+    /// The capsule is the button's own, so a finger anywhere on it presses it.
+    private func repositionButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).padding(.horizontal, 14).frame(minHeight: GraphiteChrome.minimumTarget)
+                .background(.regularMaterial, in: Capsule()).contentShape(Capsule())
+        }
+        .buttonStyle(.pressedFeedback)
     }
 
     private func finishRepositioning(saving: Bool) {

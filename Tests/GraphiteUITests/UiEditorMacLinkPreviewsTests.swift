@@ -12,6 +12,8 @@ import GraphiteTestSupport
 @MainActor
 final class UiEditorMacLinkPreviewsTests: XCTestCase {
     private var windows: [NSWindow] = []
+    /// When the last move came, in seconds since the system started, as a mouse stamps its events.
+    private var lastMoveTimestamp: TimeInterval = 0
 
     override func tearDown() async throws {
         for window in windows {
@@ -72,8 +74,10 @@ final class UiEditorMacLinkPreviewsTests: XCTestCase {
         return CGPoint(x: windowRect.midX, y: windowRect.midY)
     }
 
-    private func movePointer(to windowPoint: CGPoint, in textView: NSTextView) throws {
-        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .mouseMoved, location: windowPoint, modifierFlags: [], timestamp: 0,
+    /// The pointer moves `delay` after the last move; the editor looks at a quick run of moves once (`PointerMoveThrottle`).
+    private func movePointer(to windowPoint: CGPoint, in textView: NSTextView, after delay: TimeInterval = 0.1) throws {
+        lastMoveTimestamp += delay
+        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .mouseMoved, location: windowPoint, modifierFlags: [], timestamp: lastMoveTimestamp,
                                                      windowNumber: textView.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
         textView.mouseMoved(with: event)
     }
@@ -100,6 +104,16 @@ final class UiEditorMacLinkPreviewsTests: XCTestCase {
 
         try movePointer(to: try windowPoint(atStartOf: "words", in: editor.textView), in: editor.textView)
         guard case .hidden = editor.cards.phase else { return XCTFail("Off the link, its card does not come: \(editor.cards.phase)") }
+    }
+
+    func testAQuickMoveOffALinkCancelsItsCardAtOnceAndOneOntoALinkAsksForItsCard() async throws {
+        let editor = try await makeEditor(text: "See [[Other]] and [[Second]] here.\nLast line\n", mode: .source)
+        try movePointer(to: try windowPoint(atStartOf: "Other", in: editor.textView), in: editor.textView)
+        XCTAssertEqual(waitingRequest(editor.cards)?.target, "Other")
+        try movePointer(to: try windowPoint(atStartOf: "and", in: editor.textView), in: editor.textView, after: 0.001)
+        XCTAssertNil(waitingRequest(editor.cards), "Off the link, its card does not come.")
+        try movePointer(to: try windowPoint(atStartOf: "Second", in: editor.textView), in: editor.textView, after: 0.001)
+        try await waitUntil("the place the pointer stopped at is looked at") { self.waitingRequest(editor.cards)?.target == "Second" }
     }
 
     func testALinkWhoseMarkupLivePreviewHidesAsksForItsCardOnItsShownText() async throws {

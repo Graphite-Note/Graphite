@@ -6,8 +6,8 @@
  *              which settings saved by earlier builds are read back through.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.15
- * Date: 18/12/2026
+ * Version: 0.16
+ * Date: 21/12/2026
  */
 
 import XCTest
@@ -372,6 +372,7 @@ final class GraphitePreferencesPersistedKeysTests: XCTestCase {
             "pagePreview",
             "slides", "pageLook",
             "notionImport",
+            "mathSnippets",
         ])
     }
 

@@ -6,8 +6,8 @@
  *              dragged to the end, a paragraph turned into a callout from its menu, each undone in one step.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 #if os(macOS)
@@ -20,6 +20,8 @@ import GraphiteTestSupport
 @MainActor
 final class UiEditorMacBlockHandlesTests: XCTestCase {
     private var windows: [NSWindow] = []
+    /// When the last event came, in seconds since the system started, as a mouse stamps its events.
+    private var lastEventTimestamp: TimeInterval = 0
     private let note = "# One\n\nText of one.\n\n# Two\n\nText of two.\n"
 
     override func tearDown() async throws {
@@ -71,8 +73,11 @@ final class UiEditorMacBlockHandlesTests: XCTestCase {
     }
 
     private func mouseEvent(_ type: NSEvent.EventType, at windowPoint: CGPoint, in textView: NSTextView) throws -> NSEvent {
-        try XCTUnwrap(NSEvent.mouseEvent(with: type, location: windowPoint, modifierFlags: [], timestamp: 0, windowNumber: textView.window?.windowNumber ?? 0,
-                                         context: nil, eventNumber: 0, clickCount: 1, pressure: type == .mouseMoved ? 0 : 1))
+        // A tenth of a second after the last one: the editor looks at a quick run of moves once (`PointerMoveThrottle`).
+        lastEventTimestamp += 0.1
+        return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: windowPoint, modifierFlags: [], timestamp: lastEventTimestamp,
+                                                windowNumber: textView.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1,
+                                                pressure: type == .mouseMoved ? 0 : 1))
     }
 
     private func handleView(in textView: NSTextView) throws -> MacBlockHandleView {

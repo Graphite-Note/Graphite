@@ -5,8 +5,8 @@
  * Description: Canvases in the hosted workspace.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 04/11/2026
+ * Version: 0.6
+ * Date: 21/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -208,6 +208,27 @@ final class CanvasTests: XCTestCase {
         XCTAssertNil(workspace.viewedImage)
         try await tap(atBoardPoint: CGPoint(x: 550, y: 100))
         try await waitUntil("the picture's card tapped again zooms its picture", timeoutSeconds: 5) { workspace.viewedImage?.rawValue == "Picture.png" }
+    }
+
+    /// A flick of a finger throws the board on the iPad as on the phone.
+    func testAFlickedBoardGlidesOn() async throws {
+        let workspace = try await makeWorkspace()
+        let tabID = try await open("Board.canvas", in: workspace)
+        let session = try XCTUnwrap(workspace.document(for: tabID).canvasSession)
+        let controller = try host(workspace)
+        let board = try await boardView(in: controller)
+        try await waitUntil { session.viewSize.width > 0 }
+        let window = try XCTUnwrap(self.window)
+        XCTAssertNotNil(board.window)
+        session.isWriting = false // While writing, one finger on the empty board draws a selection.
+        let start = CGPoint(x: window.bounds.midX, y: window.bounds.maxY - 200)
+        let origin = session.viewport.origin
+        await SynthesizedTouches(window: window).drag(from: start, to: CGPoint(x: start.x, y: start.y - 160), steps: 6, stepSeconds: 0.012, holdSeconds: 0)
+        XCTAssertNotEqual(session.viewport.origin, origin)
+        XCTAssertTrue(session.isGlidingPan, "The board goes on moving once the finger has left it.")
+        let atRelease = session.viewport.origin
+        try await waitUntil("the board has come to rest") { !session.isGlidingPan }
+        XCTAssertNotEqual(session.viewport.origin, atRelease)
     }
 
     func testATextCardIsEditedInPlaceAndSaved() async throws {

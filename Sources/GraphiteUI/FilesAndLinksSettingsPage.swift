@@ -6,8 +6,8 @@
  *              and attachments go, how files are deleted and how links are written. A phone picks folders from the vault.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.3
- * Date: 08/12/2026
+ * Version: 0.4
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -162,10 +162,10 @@ struct FilesAndLinksSettingsPage: View {
         } header: {
             Text("Attachments")
         } footer: {
-            Text(SettingsDevice.current.text(onPhone: SettingsDevice.sharedWithObsidian,
-                                             elsewhere: "Shared with Obsidian through this vault's .obsidian/app.json.")
-                + " Drawings, images, recordings, and other attachments you add are saved to this location and embedded where your cursor is.")
-                .formFooterAlignment()
+            SettingsExplanation("Attachments you add are saved here and embedded where your cursor is.",
+                                detail: "Attachments are drawings, images, recordings and other files. "
+                                    + SettingsDevice.current.text(onPhone: SettingsDevice.sharedWithObsidian,
+                                                                  elsewhere: "Shared with Obsidian through this vault's .obsidian/app.json."))
         }
     }
 

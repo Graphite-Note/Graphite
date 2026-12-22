@@ -7,8 +7,8 @@
  *              and Settings, and Delete alone at the end.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 17/12/2026
+ * Version: 0.7
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -17,9 +17,10 @@ import GraphiteCore
 /// What the phone's note menu does, and for which note.
 struct PhoneNoteMenuCommands {
     let path: VaultPath
-    let vaultRoot: URL?
     /// What the menu can offer, from the core plugins that are on; Settings is added by the menu (`openSettingsFromNote`).
     let offer: PhoneNoteMenuOffer
+    /// Offers the note's forms to share (`NoteShareSheet`).
+    let share: () -> Void
     let copyLink: () -> Void
     let toggleBookmark: (() -> Void)?
     let isBookmarked: Bool
@@ -33,7 +34,7 @@ struct PhoneNoteMenuCommands {
     let makeCopy: () -> Void
     let saveNow: () -> Void
     /// Save All Images to Photos; nil where Graphite does not save to the photo library.
-    let saveImagesToPhotos: (() -> Void)?
+    let saveImagesToPhotos: SaveNoteImagesCommand?
     let showFileRecovery: (() -> Void)?
     let delete: () -> Void
     let pluginHost: CommunityPluginHost
@@ -47,7 +48,7 @@ extension WorkspaceModel {
     func phoneNoteMenuCommands(for session: MarkdownSession, rename: DocumentRenameAction?, showLinksSheet: @escaping () -> Void) -> PhoneNoteMenuCommands {
         let path = session.path
         return PhoneNoteMenuCommands(
-            path: path, vaultRoot: folderAccess?.root, offer: phoneNoteMenuOffer,
+            path: path, offer: phoneNoteMenuOffer, share: { self.shareNote(at: path) },
             copyLink: { Task { Pasteboard.copy(await self.linkToCopy(for: path)) } },
             toggleBookmark: preferences.isEnabled(.bookmarks) ? { Task { await self.toggleBookmark(path) } } : nil,
             isBookmarked: bookmarks.fileBookmark(for: path) != nil,
@@ -60,7 +61,7 @@ extension WorkspaceModel {
             rename: { if let rename { rename.rename() } else { self.perform(.rename, on: path) } },
             move: { self.perform(.moveTo, on: path) }, makeCopy: { self.perform(.makeCopy, on: path) },
             saveNow: { Task { try? await session.save() } }, // A failed save says so through the session and keeps the text.
-            saveImagesToPhotos: savesImagesToPhotoLibrary ? { Task { await self.saveEmbeddedImagesToPhotoLibrary(from: session) } } : nil,
+            saveImagesToPhotos: saveNoteImagesCommand(for: session),
             showFileRecovery: preferences.isEnabled(.fileRecovery) ? { self.fileRecoveryRequest = FileRecoveryRequest(path: path) } : nil,
             delete: { self.perform(.delete, on: path) }, pluginHost: communityPlugins)
     }
@@ -152,9 +153,7 @@ struct PhoneNoteMoreMenu<ReadAloudItems: View>: View {
 
     private var sharingRow: some View {
         PhoneNoteMenuRowOfThree {
-            if let vaultRoot = commands.vaultRoot, let location = try? commands.path.url(in: vaultRoot) { // Outside the vault: nothing to share.
-                ShareLink(item: location) { Label("Share", systemImage: "square.and.arrow.up") }
-            }
+            Button("Share", systemImage: "square.and.arrow.up", action: commands.share)
             Button("Copy Link", systemImage: "link", action: commands.copyLink)
             if let toggleBookmark = commands.toggleBookmark {
                 // The filled symbol says the note is bookmarked; "Bookmarked" broke as "Book-marked" under it at XL.
@@ -198,9 +197,7 @@ struct PhoneNoteMoreMenu<ReadAloudItems: View>: View {
         Menu {
             Button(VaultEntryAction.makeCopy.title(otherSideTitle: ""), menuSymbol: VaultEntryAction.makeCopy.systemImage, action: commands.makeCopy)
             NotePDFExportButton()
-            if let saveImagesToPhotos = commands.saveImagesToPhotos {
-                Button("Save All Images to Photos", menuSymbol: "square.and.arrow.down", action: saveImagesToPhotos)
-            }
+            if let saveImagesToPhotos = commands.saveImagesToPhotos { SaveNoteImagesButton(command: saveImagesToPhotos) }
             NoteSaveAsTemplateButton()
             NotePresentationButton()
             if let showFileRecovery = commands.showFileRecovery {

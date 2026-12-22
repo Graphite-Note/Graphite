@@ -5,11 +5,12 @@
  * Description: The player of an embedded recording, on a line of its own or inside a line of text. A recording
  *              only iCloud holds shows "In iCloud" and is downloaded when Play is pressed, then played; one
  *              that cannot be played says so, in the same space. The button follows the player through KVO,
- *              so it turns back to Play when the recording ends.
+ *              so it turns back to Play when the recording ends, and to Pause when another embed of the same
+ *              recording starts it: a note's embeds of one recording share its player.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 18/12/2026
+ * Version: 0.4
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -26,10 +27,13 @@ struct EmbeddedAudioPlayer: View {
         case inline
     }
 
-    /// What the player opens: a recording, again after each download of it.
+    /// What the player opens: a recording, again after each download of it and once the note keeps a player for it.
     private struct OpenedRecording: Hashable {
         let location: URL
         let downloadsFinished: Int
+        /// The player the note keeps for the recording. An embed opened before any was played has a player of its own,
+        /// and takes up the note's when another embed starts one (HUNT-446).
+        let playbackKeptByNote: ObjectIdentifier?
     }
 
     let location: URL
@@ -38,8 +42,6 @@ struct EmbeddedAudioPlayer: View {
     @Environment(\.readingMediaPlayers) private var mediaPlayers
     @State private var playback: EmbeddedMediaPlayback?
     @State private var isPlaying = false
-    /// Playback reached the end, so Play starts from the beginning.
-    @State private var hasFinished = false
     private static let endToleranceSeconds = 0.25
     @State private var elapsedSeconds: Double = 0
     @State private var durationSeconds: Double = 0
@@ -195,7 +197,8 @@ struct EmbeddedAudioPlayer: View {
 
     var body: some View {
         controls
-        .task(id: OpenedRecording(location: location, downloadsFinished: downloadsFinished)) { await open() }
+        .task(id: OpenedRecording(location: location, downloadsFinished: downloadsFinished,
+                                  playbackKeptByNote: mediaPlayers?.existingPlayback(for: location).map(ObjectIdentifier.init))) { await open() }
         // Playback goes on out of view while the note keeps the player; one it does not keep,
         // such as in Live Preview, stops as the row goes.
         .onDisappear {
@@ -211,10 +214,11 @@ struct EmbeddedAudioPlayer: View {
     private func open() async {
         // A row shown again, after it was scrolled out of view, finds its player where it was.
         // The note keeps a player once it plays, so rows never played hold none.
-        let audioPlayback = playback?.location == location ? playback : nil
-        // The row may now show another recording: the length, the end and the file's state belong to the one before.
-        if audioPlayback == nil { durationSeconds = 0; hasFinished = false; isInICloud = false; isUnplayable = false }
-        let keptPlayback = audioPlayback ?? mediaPlayers?.existingPlayback(for: location)
+        let ownPlayback = playback?.location == location ? playback : nil
+        // The row may now show another recording: the length and the file's state belong to the one before.
+        if ownPlayback == nil { durationSeconds = 0; isInICloud = false; isUnplayable = false }
+        // The note's player before the row's own: another embed of the recording may have started it.
+        let keptPlayback = mediaPlayers?.existingPlayback(for: location) ?? ownPlayback
         // A recording only iCloud holds is downloaded when Play is pressed, not when its row is shown:
         // a note of lecture recordings would otherwise download every one of them as it scrolls by.
         if keptPlayback == nil, EmbeddedMediaDownload.isNotDownloaded(location) {
@@ -245,14 +249,12 @@ struct EmbeddedAudioPlayer: View {
             currentPlayback.play()
             isPlaying = true
         }
-        // The button follows the player, which stops by itself at the end of the
-        // recording or when a call or another app interrupts it.
+        // The button follows the player, which stops by itself at the end of the recording or when a call or
+        // another app interrupts it, and which another embed of the recording starts and pauses (HUNT-446).
         // The player is asked rather than the reported status, which may be older than a tap.
         for await _ in Self.playStatusChanges(of: audioPlayer) {
-            guard isPlaying, audioPlayer.rate == 0 else { continue }
-            isPlaying = false
-            let currentSeconds = audioPlayer.currentTime().seconds
-            hasFinished = durationSeconds > 0 && currentSeconds >= durationSeconds - Self.endToleranceSeconds
+            let playsNow = audioPlayer.rate != 0
+            if isPlaying != playsNow { isPlaying = playsNow }
         }
     }
 
@@ -283,12 +285,11 @@ struct EmbeddedAudioPlayer: View {
             player.pause()
         } else {
             // Play after the end starts the recording again, as in other players.
-            if hasFinished || (durationSeconds > 0 && player.currentTime().seconds >= durationSeconds - Self.endToleranceSeconds) {
+            if durationSeconds > 0, player.currentTime().seconds >= durationSeconds - Self.endToleranceSeconds {
                 player.seek(to: .zero); elapsedSeconds = 0
             }
             if let playback { mediaPlayers?.keep(playback); playback.play() }
         }
-        hasFinished = false
         isPlaying.toggle()
     }
 

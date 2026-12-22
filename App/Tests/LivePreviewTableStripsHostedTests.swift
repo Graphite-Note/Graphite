@@ -2,12 +2,12 @@
  * File: LivePreviewTableStripsHostedTests.swift
  * ---------------------------------------------
  * Layer: Tests
- * Description: On the iPad, a Live Preview table shows no "+" strip while none of its cells is edited, and the strips
- *              stay in the table's view, the bottom one adding a last row and opening the editor in it.
+ * Description: On the iPad, a Live Preview table shows no "+" strip while none of its cells is edited and no pointer is
+ *              over it, and the strips stay in the table's view, the bottom one adding a last row and opening the editor in it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/11/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -46,6 +46,20 @@ final class LivePreviewTableStripsHostedTests: XCTestCase {
         XCTAssertNil(strip("Add row below", in: tableView))
         XCTAssertNil(strip("Add column to the right", in: tableView))
         attachScreenshot(named: "No strips while no cell is edited")
+    }
+
+    /// The table's own view follows the pointer, not the layer over its cells, which would take a finger's taps on the
+    /// controls of a recording in a cell (HUNT-445): the strips come with the pointer and leave with it.
+    func testThePointerOverATableShowsItsStrips() async throws {
+        let (_, editor) = try await openNote(Self.note)
+        let tableView = try await blockView(in: editor)
+        try await waitUntil("the table's cells are read") { self.accessibilityElements(in: tableView).contains { element in element.accessibilityLabel == "2024" } }
+        let follower = try XCTUnwrap(tableView.gestureRecognizers?.compactMap { recognizer in recognizer as? RenderedBlockPointerFollower }.first)
+        let pointerMoved = try XCTUnwrap(follower.context.pointerMoved)
+        pointerMoved(CGPoint(x: 60, y: tableView.bounds.midY))
+        try await waitUntil("the strips came with the pointer") { self.strip("Add row below", in: tableView) != nil }
+        pointerMoved(nil)
+        try await waitUntil("the strips left with the pointer") { self.strip("Add row below", in: tableView) == nil }
     }
 
     /// The strips as a table being edited shows them: inside its view, and the bottom one adds a

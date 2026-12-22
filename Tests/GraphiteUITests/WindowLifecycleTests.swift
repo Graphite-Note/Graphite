@@ -19,7 +19,9 @@ final class WindowLifecycleTests: XCTestCase {
 
     private func makeVault(note: String) throws -> URL {
         let vault = try TemporaryVault.make(prefix: "WindowVault", for: self).root.resolvingSymlinksInPath()
-        try Data("Saved text.".utf8).write(to: vault.appendingPathComponent(note))
+        let location = vault.appendingPathComponent(note)
+        try FileManager.default.createDirectory(at: location.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("Saved text.".utf8).write(to: location)
         return vault
     }
 
@@ -132,6 +134,26 @@ final class WindowLifecycleTests: XCTestCase {
         XCTAssertFalse(sawVaultWithoutItsTabs, "The vault showed with no tab before its tabs came back.")
         XCTAssertFalse(relaunchedWindow.isLayingOutVaultTabs)
         XCTAssertEqual(relaunchedWindow.selection, try VaultPath("Lecture.md"))
+        withExtendedLifetime(firstWindow) {}
+    }
+
+    /// The sidebar shows which note is open after a relaunch, though its folder was closed, and nothing it had is moved:
+    /// neither the panel shown nor a hidden sidebar.
+    func testAReopenedVaultOpensTheFoldersAboveItsNoteAndLeavesTheSidebarAsItWas() async throws {
+        let vault = try makeVault(note: "Course/Week 1/Lecture.md")
+        let (firstWindow, _) = try await window(showing: "Course/Week 1/Lecture.md", in: vault)
+        firstWindow.collapseAllFolders()
+        firstWindow.showSidebarPanel(.bookmarks)
+        let vaultIdentifier = try XCTUnwrap(firstWindow.currentVaultIdentifier)
+        let relaunchedWindow = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+
+        await relaunchedWindow.openVaultOfWindow(vaultIdentifier, tabs: .vaultsLast, showing: nil)
+
+        XCTAssertEqual(relaunchedWindow.expandedFolders, [try VaultPath("Course"), try VaultPath("Course/Week 1")])
+        let request = try XCTUnwrap(relaunchedWindow.fileRevealRequest, "The list scrolls to the note.")
+        XCTAssertEqual(request.path, try VaultPath("Course/Week 1/Lecture.md"))
+        XCTAssertFalse(request.showsHiddenSidebar)
+        XCTAssertEqual(relaunchedWindow.deviceDefaults.string(forKey: SidebarPanelSettingKey.panel), SidebarPanel.bookmarks.rawValue)
         withExtendedLifetime(firstWindow) {}
     }
 }
