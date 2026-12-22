@@ -676,6 +676,7 @@ final class UiReadingViewTests: XCTestCase {
             try await waitUntil("the recording played to its end in \(view)", timeoutSeconds: 10) {
                 player.rate == 0 && player.currentTime().seconds >= 0.9
             }
+            try await letButtonsHearThePlayer() // The button turns back to Play a moment after the player stops.
             try table.clickOnce(at: table.playButtonPoint)
             try await waitUntil("one click played the recording again in \(view)", timeoutSeconds: 3) { player.rate != 0 }
             player.pause()
