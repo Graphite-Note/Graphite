@@ -7,8 +7,8 @@
  *              person chooses to, a day's note opened from the month, and Settings › Calendar.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(iOS)
@@ -127,6 +127,30 @@ final class CalendarPanelHostedTests: SettingsHostedTestCase {
             XCTAssertGreaterThan(segment.accessibilityFrame.width, 24, "\(label) keeps room for a finger in the row.")
         }
         attachScreenshot(named: "Calendar panel, portrait, a past day chosen")
+    }
+
+    /// A line written into a note that is not on screen is felt, once.
+    func testALineCapturedIntoTodaysNoteIsFelt() async throws {
+        let workspace = try await openWorkspace()
+        let controller = try await showWindow(of: workspace)
+        await follow(try await element(in: controller, "the capture button") { object in
+            object.accessibilityLabel == "Capture" && object.accessibilityTraits.contains(.button)
+        })
+        var field: UITextField?
+        try await waitUntil("the capture field") {
+            field = self.textFields(in: controller.view).first { field in field.placeholder == "Add to today's note" }
+            return field != nil
+        }
+        try XCTUnwrap(field).becomeFirstResponder()
+        try XCTUnwrap(field).insertText("Bring the adapter")
+        let add = try await element(in: controller, "the button that adds the line") { object in
+            object.accessibilityLabel == "Add to Today's Note" && !object.accessibilityTraits.contains(.notEnabled)
+        }
+        let spy = HapticCallSpy()
+        defer { spy.stop() }
+        await follow(add)
+        _ = try await element(in: controller, "the added line's confirmation") { object in object.accessibilityLabel?.hasPrefix("Added") == true }
+        try await waitUntil("the capture is felt", timeoutSeconds: 5) { spy.calls.contains(.impact) }
     }
 
     func testSettingsCalendarAsksForAccessOnlyWhenAllowIsChosenAndListsTheCalendars() async throws {

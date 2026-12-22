@@ -5,8 +5,8 @@
  * Description: How soon input is answered: a query's first letter, the pointer's moves, a palette's keys, a canvas click.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 import SwiftUI
 import XCTest
@@ -81,6 +81,16 @@ final class PaletteKeyMoveTests: XCTestCase {
         XCTAssertEqual(top.selection(from: 1, rowCount: 4, isDrawnReversed: false), 0)
         XCTAssertEqual(bottom.selection(from: 1, rowCount: 4, isDrawnReversed: false), 3)
         XCTAssertEqual(top.selection(from: 1, rowCount: 4, isDrawnReversed: true), 3, "A phone draws the best match at the bottom.")
+    }
+
+    func testPageUpAndPageDownPassAPageOfRowsAndStopAtTheEnds() throws {
+        let down = try XCTUnwrap(PaletteKeyMove(key: .pageDown, modifiers: [])), up = try XCTUnwrap(PaletteKeyMove(key: .pageUp, modifiers: []))
+        let page = PaletteKeyMove.rowsPerPage
+        XCTAssertEqual(down.selection(from: 1, rowCount: 30, isDrawnReversed: false), 1 + page)
+        XCTAssertEqual(up.selection(from: 1 + page, rowCount: 30, isDrawnReversed: false), 1)
+        XCTAssertEqual(down.selection(from: 28, rowCount: 30, isDrawnReversed: false), 29)
+        XCTAssertEqual(up.selection(from: 2, rowCount: 30, isDrawnReversed: false), 0)
+        XCTAssertEqual(up.selection(from: 0, rowCount: 30, isDrawnReversed: true), page, "A phone draws the best match at the bottom.")
     }
 
     func testTypedLettersAndShortcutsAreLeftToTheField() {

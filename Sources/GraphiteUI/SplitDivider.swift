@@ -78,5 +78,7 @@ struct SplitDivider: View {
             @unknown default: break
             }
         }
+        // Over both sides: the second side, laid out after it, took the pointer and the finger in the outset on its side.
+        .zIndex(1)
     }
 }

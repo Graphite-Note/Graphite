@@ -6,8 +6,8 @@
  *              matches, drawn over the document and beside a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.20
- * Date: 21/12/2026
+ * Version: 0.21
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -34,29 +34,6 @@ struct PaletteItem: Identifiable {
     let run: () -> Void
 }
 
-/// Return pressed in a palette, and where it opens the chosen file: nil as Return does, else as ⌘Return or ⌥⌘Return do.
-struct PaletteSubmission: Equatable {
-    let placement: TabPlacement?
-}
-
-/// A submission made while the results are still for an earlier query: it waits for those of what was typed.
-struct PaletteSubmissionQueue {
-    private var waiting: (submission: PaletteSubmission, query: String)?
-
-    /// Returns what to carry out now; nil when it waits for the results of `query`.
-    mutating func submit(_ submission: PaletteSubmission, query: String, isUpdating: Bool) -> PaletteSubmission? {
-        waiting = isUpdating ? (submission: submission, query: query) : nil
-        return isUpdating ? nil : submission
-    }
-
-    /// Returns what waited for the results of `query`, which have arrived, once. Return pressed before more was typed is
-    /// dropped: it opened, or made, whatever came first for words it was not pressed on.
-    mutating func takeWaiting(for query: String) -> PaletteSubmission? {
-        defer { waiting = nil }
-        return waiting?.query == query ? waiting?.submission : nil
-    }
-}
-
 /// Obsidian's quick switcher and command palette: a field, then results to pick with a
 /// tap, or with the arrow keys and Return on a keyboard.
 struct QuickPalette: View {
@@ -77,6 +54,9 @@ struct QuickPalette: View {
     let close: () -> Void
     @State private var selectedIndex = 0
     @State private var submissions = PaletteSubmissionQueue()
+    /// The keys pressed since the last update, in order. The field's own actions may still be those of an earlier update, with
+    /// the rows of before the results came in, so they only note the key; `onChange` carries it out with the rows shown.
+    @State private var keyPresses: [PaletteKeyPress] = []
     /// Set when the arrow keys moved the selection, so Return chooses exactly that item.
     @State private var hasMovedSelection = false
     @State private var resultsHeight: CGFloat = 0
@@ -168,6 +148,16 @@ struct QuickPalette: View {
         .onAppear { isFieldFocused = true }
         #endif
         .onChange(of: query) { selectedIndex = 0; hasMovedSelection = false; droppedRowCount = 0 }
+        .onChange(of: keyPresses) { _, presses in
+            guard !presses.isEmpty else { return }
+            keyPresses = []
+            for press in presses {
+                switch press {
+                case .move(let move): moveSelection(move)
+                case .submit(let submission): runSelected(placement: submission.placement)
+                }
+            }
+        }
         .onChange(of: items.map(\.id)) { droppedRowCount = 0 }
         .onChange(of: dynamicTypeSize) { droppedRowCount = 0 }
         .onChange(of: maximumResultsHeight) {
@@ -196,16 +186,16 @@ struct QuickPalette: View {
                 .textInputAutocapitalization(.never)
                 #endif
                 .submitLabel(.go)
-                .onSubmit { runSelected() }
+                .onSubmit { keyPresses.append(.submit(PaletteSubmission(placement: nil))) }
                 .onKeyPress(.return, phases: .down) { press in
                     guard press.modifiers.contains(.command), !InputMethodComposition.isUnderWay else { return .ignored }
-                    runSelected(placement: press.modifiers.contains(.option) ? .otherGroup : .newTab)
+                    keyPresses.append(.submit(PaletteSubmission(placement: press.modifiers.contains(.option) ? .otherGroup : .newTab)))
                     return .handled
                 }
                 // Up goes up the list as it is drawn: on a phone the best match is at the bottom.
                 .onFieldKeyPress(phases: [.down, .repeat]) { press in
                     guard let move = PaletteKeyMove(key: press.key, modifiers: press.modifiers) else { return .ignored }
-                    moveSelection(move)
+                    keyPresses.append(.move(move))
                     return .handled
                 }
                 .onFieldKeyPress(.escape) { close(); return .handled }

@@ -5,8 +5,8 @@
  * Description: Page Preview's card over the hosted workspace on the iPad: a tap on a link inside the card opens its note, and the pointer resting on a link, in the editor or the reading view, shows the card after its delay.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 28/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -103,6 +103,11 @@ final class PagePreviewCardHostedTests: XCTestCase {
             element.accessibilityLabel == "Target" && element.accessibilityTraits.contains(.button)
         }
         attachScreenshot(named: "The card shown by hovering")
+        let close = try await accessibilityElement(in: editor.window) { element in
+            element.accessibilityLabel == "Close" && element.accessibilityTraits.contains(.button)
+        }
+        XCTAssertGreaterThanOrEqual(close.accessibilityFrame.width, 44, "The card's Close button is a fingertip wide.")
+        XCTAssertGreaterThanOrEqual(close.accessibilityFrame.height, 44)
 
         hover.move(to: try windowPoint(atStartOf: "Plain", in: editor), state: .changed)
         _ = coordinator.perform(handler, with: hover)
