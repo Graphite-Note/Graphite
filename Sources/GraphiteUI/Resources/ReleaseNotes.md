@@ -2,6 +2,19 @@
 
 ## 1.0.3
 
+### 2026-12-22 21:02
+
+- Added [iPhone, iPad]: While you write on a PDF, pull up past the last page to add a page on the same paper.
+- Added [iPhone, iPad]: Zoom in a PDF's More menu saves the zoom you write at.
+- Changed: Bases that filter by a file's name, folder or dates open much sooner in large vaults.
+- Changed: A large vault opens sooner the first time, because its notes are read into the index faster.
+- Changed [Mac]: Opening or closing a split is quicker, and a long note stays at the line you are reading.
+- Changed [iPhone, iPad]: A picture being cropped has a handle on each side, and the crop is kept when you tap beside it.
+- Changed [iPad]: The fixed bar's fountain pen can be set much thinner.
+- Changed [iPad]: The welcome tour's pictures show Graphite as it looks now.
+- Fixed [iPad]: Choosing a pen or the pencil in the fixed bar's options no longer freezes Graphite.
+- Fixed [iPhone]: A note opened just as Graphite starts, from a link for example, no longer slides away to the file list.
+
 ### 2026-12-22 14:44
 
 - Added: Code blocks in the reading view have a Copy button.

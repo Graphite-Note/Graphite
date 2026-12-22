@@ -6,7 +6,7 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.90
+ * Version: 0.91
  * Date: 22/12/2026
  */
 
@@ -55,6 +55,9 @@ struct GraphiteRootView: View {
     @State private var preferredCompactColumn = NavigationSplitViewColumn.detail
     /// Counts the requests to bring a phone's file list to the front (`CompactFileListReveal`).
     @State private var compactFileListRequest = 0
+    #if os(iOS)
+    @State private var compactColumnStack = CompactColumnStack()
+    #endif
     #if canImport(UIKit)
     /// The file list's picture under the phone's swipe Home (`PhoneBackSwipe`).
     @State private var phoneFileListSnapshot = PhoneFileListSnapshot()
@@ -188,7 +191,7 @@ struct GraphiteRootView: View {
         #if os(iOS)
         // A tap on Back records the file list as the compact column without moving the collapsed stack (iOS 27), so the first tap
         // did nothing and only a second one went back; the stack is taken back as the tap asked (`CompactFileListReveal`).
-        .onChange(of: preferredCompactColumn) { _, column in if column == .sidebar && isCompactWidth { compactFileListRequest += 1 } }
+        .onChange(of: preferredCompactColumn) { _, column in if column == .sidebar && isCompactWidth { compactColumnBecameFileList() } }
         #endif
         .onChange(of: columnVisibility) { _, requestedVisibility in
             if focusMode.isActive, requestedVisibility != .detailOnly {
@@ -1046,6 +1049,9 @@ struct GraphiteRootView: View {
 
     private func showSidebar() {
         if isCompactWidth {
+            #if os(iOS)
+            compactColumnStack.fileListAsked(isColumnChanging: preferredCompactColumn != .sidebar)
+            #endif
             preferredCompactColumn = .sidebar
             #if os(iOS)
             compactFileListRequest += 1
@@ -1065,10 +1071,18 @@ struct GraphiteRootView: View {
     }
 
     #if os(iOS)
+    /// The window asked for the list or a tap on Back did, and the stack goes back to it; reported by SwiftUI while a note
+    /// asked for since is still on its way in, the note stays asked for (HUNT-1190).
+    private func compactColumnBecameFileList() {
+        if compactColumnStack.isFileListWanted() { compactFileListRequest += 1 } else { preferredCompactColumn = .detail }
+    }
+
     /// Takes a phone's stack back to the file list when asked; once the list is in front, the file Home left there
     /// closes (HUNT-401).
     private var compactFileListReveal: CompactFileListReveal {
-        CompactFileListReveal(request: compactFileListRequest, fileListInFront: { workspace.phoneFileListCameToRestInFront() })
+        CompactFileListReveal(request: compactFileListRequest, columnStack: compactColumnStack,
+                              isFileListAsked: { preferredCompactColumn == .sidebar },
+                              fileListInFront: { workspace.phoneFileListCameToRestInFront() })
     }
     #endif
 
@@ -1077,7 +1091,12 @@ struct GraphiteRootView: View {
     private func showDocumentColumn() {
         // A file Home was taking to the list, shown again before it closed, stays open (HUNT-401).
         workspace.keepDocumentLeftForFileList()
-        if isCompactWidth { preferredCompactColumn = .detail }
+        if isCompactWidth {
+            #if os(iOS)
+            compactColumnStack.documentAsked()
+            #endif
+            preferredCompactColumn = .detail
+        }
     }
 
     private func toggleFocusMode() {

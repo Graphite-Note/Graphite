@@ -173,8 +173,9 @@ A table finds how narrow each column can be from a hidden copy of every cell tha
 - [x] Measure the hidden copies only for a table offered less width than its content takes, and keep what the cells answered while SwiftUI asks for the same table again.
   Done 2026-12-22: Textual patch 48 (`TableColumnsLayout.Cache`), on the Mac too. Tests: `TableLayoutCacheTests` (a cell that grows by itself, a row
   added, other spacing, seven widths against a table shown for the first time), the package's table and reading view classes, and the hosted
-  table classes on the iPhone and the iPad simulator. `TableReadingSwitchHostedTests` passes on the iPad; on the iPhone it fails the same way
-  without this change (two runs of two): the note it opens stays behind the file list, so no table is drawn.
+  table classes on the iPhone and the iPad simulator. `TableReadingSwitchHostedTests` passes on the iPad; on the iPhone it failed the same way
+  without this change (two runs of two): the note it opened was taken away again by a late request for the file list (HUNT-1190, fixed the
+  same day).
 
 Before and after, the main thread's time in the tables' own layout over four openings of the note of tables, sampled every millisecond, both ways switched in one build: 305 and 203 ms on the iPad, 94 and 69 ms on the iPhone. What did not change, the visible cells' measuring, took 195 and 201 ms, and 61 and 68 ms, in the same runs. That is about 25 ms of an opening on the iPad and 6 ms on the iPhone; the whole opening (300 to 480 ms of the main thread) moved less than the runs differ.
 
