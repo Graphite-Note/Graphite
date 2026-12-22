@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-22 04:59
+
+- Changed [iPhone]: A note you open from the file list settles much sooner: the list behind it no longer keeps scrolling to its row.
+- Changed [iPhone, iPad]: The app no longer takes the picture of a tab for the tab overview while you touch or scroll the page.
+- Fixed: Reveal in Sidebar reaches a file in a folder far down the list.
+
 ### 2026-12-22 04:56
 
 - Fixed: What you are still typing is kept in more places: a property's name or value, a table's cell, a PDF text box and a canvas card, also when you close, switch or quit, or when another device saves the same file.
