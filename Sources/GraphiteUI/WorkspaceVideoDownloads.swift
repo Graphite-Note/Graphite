@@ -7,8 +7,8 @@
  *              the device's delay makes due, when the vault opens, when the app comes to the front and every 15 minutes.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 08/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -17,9 +17,19 @@ import GraphiteCore
 extension WorkspaceModel {
     /// Gives the vault to the window's videos. A vault file that cannot be read carries nothing over.
     func reloadMediaSettings(from store: VaultStore) async {
+        let root = folderAccess?.root
+        async let isInCloud = Self.isInCloud(root)
         let vaultSettings = (try? await store.mediaSettings()) ?? MediaSettings() // Unreadable: nothing carried over, and the file is left as it is.
+        let vaultIsInCloud = await isInCloud
         guard store === self.store else { return }
-        videoDownloads.useVault(root: folderAccess?.root, identifier: currentVaultIdentifier, vaultSettings: vaultSettings, defaults: deviceDefaults)
+        videoDownloads.useVault(root: root, isInCloud: vaultIsInCloud, identifier: currentVaultIdentifier, vaultSettings: vaultSettings,
+                                defaults: deviceDefaults)
+    }
+
+    /// Asked away from the main thread: the system loads a framework for its first answer, while the window is opening.
+    @concurrent
+    nonisolated private static func isInCloud(_ root: URL?) async -> Bool {
+        root.map(EmbeddedMediaDownload.isInCloud) ?? false
     }
 
     /// How often the delay's pass runs while the app is in front.

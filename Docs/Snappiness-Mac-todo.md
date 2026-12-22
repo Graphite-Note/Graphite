@@ -1,0 +1,106 @@
+# Snappier on the Mac: TODO
+
+Created: 2026-12-22.
+
+Status: baseline measured 2026-12-22 on main 20deac15; the launch no longer waits for Photos and iCloud (section 1). Each fix is a numbered section with its times before and after.
+
+## Request
+
+Requested 2026-12-22: make the app faster and snappier everywhere, and keep improving. This file covers the Mac. Each fix is measured before and after with the same build setup, and an idea that gains nothing is recorded under "Measured and dropped" instead of built.
+
+Earlier work this builds on: `View-switching-speed-todo.md` (switching views, tabs and panels) and the memory and speed run of 2026-12-18 and 2026-12-19.
+
+## Baseline
+
+`MacSnappinessBenchmarks.swift` (`PerformanceBenchmarkTests/testMac…`), Release build of the package, the whole window (1,440 × 900) with a made-up vault of the shape of a large real one: 1,400 notes, 31,400 pictures, 1,000 subjects. Five rounds each, on 2026-12-22 at 03:25 with other builds running on the Mac (load average 9 to 19), so differences below about 10 ms are noise. Times are in milliseconds from the action:
+
+- **shown**: until the window has drawn the change;
+- **longest step**: the longest time the main thread was taken without a pause, which is how long a click or a key waits;
+- **busy**: until the main thread is quiet, with work that follows the change.
+
+`open:X` opens X in the same tab; `leave:X` opens the short lecture note again from X. In `launch-last-vault` the process already runs, so the system's own start of an app is not included, and its first round has cold caches.
+
+| Scenario | Shown, first | Shown, median | Shown, worst | Longest step, median | Busy, median |
+| --- | --- | --- | --- | --- | --- |
+| launch-last-vault | 3035 | 521 | 3035 | 167 | 913 |
+| graph-open | 100 | 61 | 100 | 61 | 92 |
+| graph-leave | 141 | 110 | 141 | 109 | 151 |
+| second-window-root-view | 295 | 289 | 295 | 289 | 478 |
+| open:Start_here.md | 171 | 80 | 171 | 67 | 80 |
+| leave:Start_here.md | 48 | 50 | 72 | 42 | 50 |
+| open:README.md | 94 | 76 | 94 | 72 | 821 |
+| leave:README.md | 51 | 61 | 68 | 53 | 61 |
+| open:Tables.md | 145 | 113 | 145 | 103 | 468 |
+| leave:Tables.md | 75 | 75 | 112 | 63 | 75 |
+| open:Pictures.md | 58 | 65 | 74 | 58 | 81 |
+| leave:Pictures.md | 71 | 55 | 71 | 45 | 55 |
+| open:Math.md | 81 | 69 | 94 | 62 | 69 |
+| leave:Math.md | 54 | 51 | 83 | 46 | 51 |
+| open:Callouts.md | 115 | 81 | 115 | 75 | 81 |
+| leave:Callouts.md | 59 | 53 | 59 | 45 | 53 |
+| open:Diagrams/Flowcharts_and_sequences.md | 48 | 50 | 55 | 44 | 54 |
+| leave:Diagrams/Flowcharts_and_sequences.md | 52 | 50 | 53 | 43 | 50 |
+| open:Lectures/Long_lecture.md | 92 | 83 | 92 | 77 | 83 |
+| leave:Lectures/Long_lecture.md | 58 | 61 | 64 | 50 | 61 |
+| open:PDFs/PDF_embeds.md | 51 | 51 | 54 | 44 | 414 |
+| leave:PDFs/PDF_embeds.md | 57 | 61 | 69 | 53 | 61 |
+| open:PDFs/Lecture_slides.pdf | 194 | 132 | 194 | 132 | 172 |
+| leave:PDFs/Lecture_slides.pdf | 102 | 99 | 102 | 93 | 99 |
+| open:Notebooks/Lab_notebook.pdf | 166 | 131 | 178 | 131 | 172 |
+| leave:Notebooks/Lab_notebook.pdf | 114 | 100 | 114 | 93 | 100 |
+| open:Canvas/Course_map.canvas | 104 | 89 | 104 | 83 | 105 |
+| leave:Canvas/Course_map.canvas | 104 | 103 | 105 | 94 | 103 |
+| open:Tasks.base | 68 | 111 | 116 | 111 | 112 |
+| leave:Tasks.base | 110 | 113 | 114 | 95 | 113 |
+| open:Gallery.base | 65 | 97 | 104 | 97 | 98 |
+| leave:Gallery.base | 106 | 108 | 124 | 93 | 108 |
+| open:Places.base | 65 | 113 | 125 | 113 | 124 |
+| leave:Places.base | 114 | 111 | 116 | 94 | 111 |
+| split-open | 134 | 125 | 143 | 125 | 223 |
+| split-close | 145 | 172 | 173 | 172 | 197 |
+| panel:tags | 23 | 91 | 92 | 91 | 108 |
+| panel-back-from:tags | 30 | 33 | 39 | 33 | 98 |
+| panel:properties | 20 | 64 | 66 | 65 | 83 |
+| panel-back-from:properties | 31 | 33 | 34 | 32 | 102 |
+| panel:bookmarks | 18 | 18 | 19 | 18 | 31 |
+| panel-back-from:bookmarks | 24 | 24 | 26 | 27 | 89 |
+| panel:calendar | 46 | 37 | 46 | 37 | 50 |
+| panel-back-from:calendar | 24 | 24 | 26 | 24 | 80 |
+| folder-expand | 14 | 2 | 14 | 8 | 0 |
+| folder-collapse | 2 | 2 | 2 | 8 | 0 |
+| search-first | 115 | 96 | 118 | 52 | 96 |
+| search-next | 49 | 45 | 58 | 26 | 45 |
+| search-clear | 27 | 28 | 31 | 28 | 84 |
+
+Making the launch window with the root view, before the vault: 446 ms the first time, then 130 to 165.
+
+Typing and resizing, per step (one key, or one step of a window edge being dragged; a 60 Hz frame is 16.7 ms):
+
+| Scenario | Median | 95th percentile | Worst | Steps over 16 ms |
+| --- | --- | --- | --- | --- |
+| Typing, short note, Live Preview | 6.7 | 11.3 | 20.9 | 1 of 85 |
+| Typing, short note, Source | 6.0 | 7.8 | 9.5 | 0 of 85 |
+| Typing, long lecture, Live Preview | 5.8 | 11.3 | 13.0 | 0 of 85 |
+| Typing, long lecture, Source | 5.6 | 7.9 | 13.3 | 0 of 85 |
+| Resizing, long lecture, Live Preview (median of 3 runs) | 18.3 | 21.7 | 23.7 | 42 of 60 |
+| Resizing, long lecture, Reading (median of 3 runs) | 18.3 | 25.4 | 26.6 | 45 of 60 |
+
+## 1. Launch without waiting for Photos and iCloud
+
+Issue: [#487](https://github.com/Graphite-Note/Graphite/issues/487)
+
+- [x] A window opens without the main thread waiting for system services nobody asked for. Done 2026-12-22: the three changes and the times below. Tests: `PhotoPickerWhenAskedTests` (Mac: no picker is made when a page opens, and it opens each time it is asked for), `PhotoPickerWhenAskedHostedTests` (iPad simulator, iOS 27.2: the system's own photo picker opens, closes and opens again), and `VideoDownloadsTests`, `MenuItemLabelTests` and the other tests of the changed views still pass. Not checked: a vault in iCloud, which no test can make, and choosing a photo by hand in the Mac app.
+
+A `sample` of a launch (2026-12-22, a Release copy of the app over the made-up vault) showed three things in the window's opening that no one had asked for:
+
+- The New button, every note, every PDF and every cover had SwiftUI's `photosPicker`, which connects to the system's Photos service as soon as it is part of a view, shown or not; the main thread waits for the answer. In a window of its own with nothing else in it, the picker took 80 ms (98 ms against 16 ms, five runs each). It is now made the first time it is asked for (`photoPickerWhenAsked`), for the New menu, a note's Photos, a PDF's pictures, a drawing's pictures, a note's cover and a folder's picture.
+- `VideoDownloads.useVault` asked on the main thread whether a cloud keeps the vault's folder, for which the system first loads a framework: 8 to 10 ms, once. It is now asked away from the main thread.
+- The New button's menu named its symbols, which SwiftUI looks up while the toolbar is laid out although the menu is closed. It now hands them over as made images, as the other toolbar menus do (`MenuItemLabel`).
+
+Measured with `testMacLaunchingWithTheLastVault`, four runs of each build in turns (load average 59 to 414 from other builds, so the times are longer than on a quiet Mac), medians in milliseconds:
+
+| Step | Before | After |
+| --- | --- | --- |
+| First launch of the process: the window with the root view | 411 | 373 |
+| First launch: from there until the last note is shown | 701 | 536 |
+| Later launches: until the last note is shown | 465 | 398 |

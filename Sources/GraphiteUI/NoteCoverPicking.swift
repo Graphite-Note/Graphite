@@ -6,8 +6,8 @@
  *              picture picker. The picture chosen becomes the note's `banner` (`WorkspaceNoteCover`).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -37,7 +37,9 @@ struct NoteCoverPicking: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .photosPicker(isPresented: isPresenting(.photos), selection: $pickedPhoto, matching: .images, preferredItemEncoding: .compatible)
+            .photoPickerWhenAsked(source == .photos) { place in
+                place.photosPicker(isPresented: isPresenting(.photos), selection: $pickedPhoto, matching: .images, preferredItemEncoding: .compatible)
+            }
             .fileImporter(isPresented: isPresenting(.files), allowedContentTypes: [.image]) { result in
                 switch result {
                 case .success(let location): Task { await destination.importPicture(location) }

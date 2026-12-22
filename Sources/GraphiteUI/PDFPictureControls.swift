@@ -6,8 +6,8 @@
  *              view, with its floating toolbar (`PDFPictureToolbar`) and two-finger turn and pinch.
  *
  * Authors: Bahey Shalash
- * Version: 1.1
- * Date: 09/12/2026
+ * Version: 1.2
+ * Date: 22/12/2026
  */
 #if canImport(UIKit)
 import SwiftUI
@@ -51,7 +51,9 @@ struct PDFPictureAdding: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .photosPicker(isPresented: isPresenting(.photoLibrary), selection: $pickedPhoto, matching: .images)
+            .photoPickerWhenAsked(source == .photoLibrary) { place in
+                place.photosPicker(isPresented: isPresenting(.photoLibrary), selection: $pickedPhoto, matching: .images)
+            }
             .fileImporter(isPresented: isPresenting(.file), allowedContentTypes: [.image]) { pickedFile in
                 guard case .success(let location) = pickedFile else { return }
                 Task {

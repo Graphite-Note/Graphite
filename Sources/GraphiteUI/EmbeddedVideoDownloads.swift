@@ -7,8 +7,8 @@
  *              that offload the videos it makes due, and offloading every video of the vault at once.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 08/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -74,11 +74,13 @@ final class VideoDownloads {
 
     /// Takes the vault that opened. A device that never chose a delay takes When Its Note Closes from a vault that kept
     /// its videos in iCloud (`MediaSettings`, the setting of 2026-12-07).
-    func useVault(root: URL?, identifier: UUID?, vaultSettings: MediaSettings, defaults: UserDefaults) {
+    /// `isInCloud` says whether a cloud keeps the vault's folder (`EmbeddedMediaDownload.isInCloud`): the caller asks,
+    /// away from the main thread, as the system's first answer took 8 to 10 ms (2026-12-22).
+    func useVault(root: URL?, isInCloud: Bool = false, identifier: UUID?, vaultSettings: MediaSettings, defaults: UserDefaults) {
         vaultRoot = root
         self.defaults = defaults
         records = identifier.map { identifier in VideoDownloadRecords(defaults: defaults, vaultIdentifier: identifier) }
-        vaultIsInCloud = root.map(EmbeddedMediaDownload.isInCloud) ?? false
+        vaultIsInCloud = isInCloud
         if VideoDownloadRecords.chosenOffloadDelay(in: defaults) == nil, vaultSettings.keepsVideosInICloud {
             VideoDownloadRecords.setOffloadDelay(.whenNoteCloses, in: defaults)
         }

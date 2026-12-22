@@ -7,8 +7,8 @@
  *              several at a time in the order they were picked; several photos on the phone on one line, its grid.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 01/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -46,8 +46,10 @@ struct NoteAttachmentImport: ViewModifier {
                 }
             }
             // No limit, and the order picked is kept: the pictures land in that order.
-            .photosPicker(isPresented: $noteState.showsPhotoPicker, selection: $pickedPhotos, maxSelectionCount: nil, selectionBehavior: .ordered,
-                          matching: .images, preferredItemEncoding: .compatible)
+            .photoPickerWhenAsked(noteState.showsPhotoPicker) { place in
+                place.photosPicker(isPresented: $noteState.showsPhotoPicker, selection: $pickedPhotos, maxSelectionCount: nil,
+                                   selectionBehavior: .ordered, matching: .images, preferredItemEncoding: .compatible)
+            }
             .onChange(of: pickedPhotos) { _, items in
                 guard !items.isEmpty else { return }
                 pickedPhotos = []

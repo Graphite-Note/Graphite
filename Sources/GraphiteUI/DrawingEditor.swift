@@ -6,8 +6,8 @@
  *              three-finger tap redoes in the drawing's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.29
- * Date: 21/12/2026
+ * Version: 0.30
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -216,7 +216,7 @@ struct DrawingEditor: View {
                     Button(failedPNGSave || failedBecauseOfConflict ? "Cancel" : "OK", role: .cancel) {}
                 } message: { Text(MessageAlert.parts(of: errorMessage ?? "").detail) }
                 .sheet(item: $sharedFile) { file in FileShareSheet(items: [file.location]) }
-                .photosPicker(isPresented: $showsPhotoPicker, selection: $pickedPhoto, matching: .images)
+                .photoPickerWhenAsked(showsPhotoPicker) { $0.photosPicker(isPresented: $showsPhotoPicker, selection: $pickedPhoto, matching: .images) }
                 .fileImporter(isPresented: $showsImageFilePicker, allowedContentTypes: [.image]) { pickedFile in
                     if case .success(let location) = pickedFile { Task { await addPicture(fromFileAt: location) } }
                 }

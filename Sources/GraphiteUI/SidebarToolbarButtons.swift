@@ -6,8 +6,8 @@
  *              Graph View while the Mac's sidebar is hidden.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 12/12/2026
+ * Version: 0.7
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -84,7 +84,7 @@ struct NewDocumentMenuButton: View {
                                             canScanDocuments: false, canTakePhoto: false)
         ForEach(offered.large + offered.others) { item in
             if item == .importFiles { Divider() }
-            Button(item.menuTitle, systemImage: item.systemImage) { choose(item) }
+            Button(item.menuTitle, menuSymbol: item.systemImage) { choose(item) }
         }
     }
 

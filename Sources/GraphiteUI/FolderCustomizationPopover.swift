@@ -6,8 +6,8 @@
  *              picture, with a live preview.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 21/12/2026
+ * Version: 0.9
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -291,7 +291,9 @@ private struct FolderPicturePicking: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .photosPicker(isPresented: isPresenting(.photos), selection: $pickedPhoto, matching: .images)
+            .photoPickerWhenAsked(source == .photos) { place in
+                place.photosPicker(isPresented: isPresenting(.photos), selection: $pickedPhoto, matching: .images)
+            }
             .fileImporter(isPresented: isPresenting(.files), allowedContentTypes: [.image]) { pickedFile in
                 guard case .success(let location) = pickedFile else { return }
                 decode { try await Task.detached(priority: .userInitiated) { try PickedImageFiles.imageData(at: location) }.value }

@@ -15,7 +15,9 @@ struct NewItemPicturePresentation: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .photosPicker(isPresented: $showsPhotoPicker, selection: $pickedPhoto, matching: .images)
+            .photoPickerWhenAsked(showsPhotoPicker) { place in
+                place.photosPicker(isPresented: $showsPhotoPicker, selection: $pickedPhoto, matching: .images)
+            }
             .onChange(of: pickedPhoto) { _, photo in
                 guard let photo else { return }
                 pickedPhoto = nil

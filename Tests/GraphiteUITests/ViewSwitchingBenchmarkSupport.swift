@@ -214,7 +214,7 @@ enum ViewSwitchingWindow {
         return window
     }
     #else
-    private static func host(_ rootView: GraphiteRootView, for testCase: XCTestCase) throws -> NSWindow {
+    static func host(_ rootView: GraphiteRootView, for testCase: XCTestCase) throws -> NSWindow {
         // As the app does before its first window.
         MacViewDrawing.drawLargeViewsWithoutTheMetalRenderer()
         let controller = NSHostingController(rootView: rootView)
