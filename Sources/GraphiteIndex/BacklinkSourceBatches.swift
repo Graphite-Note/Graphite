@@ -6,8 +6,8 @@
  *              that one file's backlinks share with it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 14/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import GRDB
@@ -127,8 +127,8 @@ extension VaultIndex {
     /// heading, so that is a Markdown link to a file with a `#` in its name.
     static let isPropertyLinkWiki = "instr(target, '#') = 0"
 
-    /// Every link of the vault, in text and in properties, each written target of a note once.
-    static let everyLinkQuery = "SELECT source, target, isWiki FROM links UNION SELECT path, target, \(isPropertyLinkWiki) FROM property_links"
+    /// Every link of the vault, in text and in properties, as their rows are stored.
+    static let everyLinkQuery = "SELECT source, target, isWiki FROM links UNION ALL SELECT path, target, \(isPropertyLinkWiki) FROM property_links"
 
     /// The rows of links, and of property links when asked, whose target is among the candidates or is a relative path
     /// with one of the endings.

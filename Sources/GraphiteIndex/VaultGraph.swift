@@ -5,7 +5,7 @@
  * Description: Builds the graph view's data, and resolves links over names held in memory.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
+ * Version: 0.8
  * Date: 22/12/2026
  */
 
@@ -26,7 +26,8 @@ extension VaultIndex {
             let resolver = try GraphLinkResolver(database: database)
             var builder = LinkGraphBuilder(nodes: resolver.paths.compactMap { path in (try? VaultPath(path)).map(GraphNode.file) })
             var targetByLink: [GraphLinkResolver.FolderLink: GraphLinkTarget] = [:]
-            var unresolvedLinks: [(source: Int, target: Int)] = []
+            var links: [LinkGraph.NodeLink] = []
+            var unresolvedLinks: [(source: Int, target: String)] = []
             var source = VaultPath.root
             var sourceIndex: Int?
             try GraphLinkResolver.readEveryLink(in: database) { linkSource, link in
@@ -34,23 +35,26 @@ extension VaultIndex {
                 if let cached = targetByLink[link] {
                     target = cached
                 } else {
-                    target = Self.graphTarget(of: link, from: linkSource, resolver: resolver, builder: &builder)
+                    target = Self.graphTarget(of: link, from: linkSource, resolver: resolver, builder: builder)
                     targetByLink[link] = target
                 }
-                // The links come sorted by note, so each note is looked up once.
+                // The links of a note mostly come together, so it is looked up about once.
                 if linkSource != source {
                     source = linkSource
                     sourceIndex = builder.index(of: linkSource.rawValue)
                 }
                 guard let sourceIndex else { return }
                 switch target {
-                case .file(let index): builder.addLink(from: sourceIndex, to: index)
-                case .unresolved(let index): unresolvedLinks.append((sourceIndex, index))
+                case .file(let index): links.append(LinkGraph.NodeLink(source: sourceIndex, target: index))
+                case .unresolved: unresolvedLinks.append((sourceIndex, link.target))
                 case .notDrawn: break
                 }
             }
-            // After the links between files, as the graph has always ordered them.
-            for link in unresolvedLinks { builder.addLink(from: link.source, to: link.target) }
+            // In the order of the notes, whichever was saved last, so that a graph is laid out alike each time it is read.
+            links.sort { left, right in (left.source, left.target) < (right.source, right.target) }
+            for link in links { builder.addLink(from: link.source, to: link.target) }
+            unresolvedLinks.sort { left, right in (left.source, left.target) < (right.source, right.target) }
+            for link in unresolvedLinks { builder.addLink(from: link.source, to: builder.indexOfUnresolvedTarget(link.target)) }
             let tags = try Row.fetchCursor(database, sql: "SELECT path, tag FROM tags")
             while let row = try tags.next() {
                 let tagIndex = builder.indexOfTag(row[1])
@@ -63,17 +67,17 @@ extension VaultIndex {
     /// What a link leads to in the graph, by the node's place.
     private enum GraphLinkTarget {
         case file(Int)
-        case unresolved(Int)
+        case unresolved
         /// A web page, another app's link, or a target that names no node.
         case notDrawn
     }
 
     private static func graphTarget(of link: GraphLinkResolver.FolderLink, from source: VaultPath, resolver: GraphLinkResolver,
-                                    builder: inout LinkGraphBuilder) -> GraphLinkTarget {
+                                    builder: LinkGraphBuilder) -> GraphLinkTarget {
         // Web pages and other apps' links are not notes.
         guard !link.target.isEmpty, !isExternalLink(link.target) else { return .notDrawn }
         let resolved = resolver.resolve(resolvableTarget(ofStored: link.target, isWiki: link.isWiki), from: source, isWiki: link.isWiki)
-        guard let path = resolved.first else { return .unresolved(builder.indexOfUnresolvedTarget(link.target)) }
+        guard let path = resolved.first else { return .unresolved }
         return (try? VaultPath(path)).flatMap { destination in builder.index(of: destination.rawValue) }.map(GraphLinkTarget.file) ?? .notDrawn
     }
 
@@ -164,7 +168,9 @@ struct GraphLinkResolver: Sendable {
         self.foldedPathsByPath = foldedPathsByPath
     }
 
-    /// Hands every link of the vault, in note text and in properties, to `body` with the note it is in, sorted by note.
+    /// Hands every link of the vault, in note text and in properties, to `body` with the note it is in. They come in the
+    /// order their rows are stored, a note's mostly together, and one a note writes twice comes twice: sorting them by
+    /// note made SQLite fetch the rows one by one from all over the table.
     static func readEveryLink(in database: Database, _ body: (_ source: VaultPath, _ link: FolderLink) throws -> Void) throws {
         let rows = try Row.fetchCursor(database, sql: VaultIndex.everyLinkQuery)
         var source = VaultPath.root, folderNumber = 0
@@ -182,7 +188,51 @@ struct GraphLinkResolver: Sendable {
         }
     }
 
+    /// The files a link may mean, the one it means first, as `VaultIndex.resolvedPaths` finds them.
     func resolve(_ target: String, from source: VaultPath, isWiki: Bool) -> [String] {
+        resolvePlainName(target, from: source, isWiki: isWiki) ?? resolveByCandidates(target, from: source, isWiki: isWiki)
+    }
+
+    /// The answer of `resolveByCandidates` for a link that writes a plain name or partial path without an extension, when
+    /// at most one file of the vault has that name; nil for every other link.
+    ///
+    /// Every candidate a link is tried as ends in the name it writes, so a file that alone has the name is the answer
+    /// whichever candidate finds it, and with no such file only an alias is left.
+    func resolvePlainName(_ target: String, from source: VaultPath, isWiki: Bool) -> [String]? {
+        guard Self.isPlainName(target) else { return nil }
+        let foldedTarget = VaultIndex.foldedKey(target)
+        let foldedName = VaultIndex.lastComponent(ofPath: foldedTarget)
+        guard pathsByFoldedName[foldedName] == nil else { return nil } // A file of this name without an extension.
+        let isPartialPath = foldedName.utf8.count < foldedTarget.utf8.count
+        guard let namedPaths = pathsByFoldedName[foldedName + ".md"] else {
+            guard isWiki, !isPartialPath, let aliasedPaths = pathsByFoldedAlias[foldedTarget] else { return [] }
+            return WikiLinkResolver.closestFirst(Array(Set(aliasedPaths)), toNoteAt: source)
+        }
+        guard namedPaths.count == 1 else { return nil }
+        guard isPartialPath, let foldedPath = foldedPathsByPath[namedPaths[0]] else { return namedPaths }
+        let pathSuffix = foldedTarget + ".md"
+        return foldedPath == pathSuffix || foldedPath.hasSuffix("/" + pathSuffix) ? namedPaths : []
+    }
+
+    /// Whether a target is written in ASCII with nothing the resolver reads as more than a letter of a name: no extension
+    /// or relative path, heading, block, encoding, scheme or name shown, and no slash but between two names.
+    private static func isPlainName(_ target: String) -> Bool {
+        var earlierByte = UInt8(ascii: "/")
+        for byte in target.utf8 {
+            switch byte {
+            case UInt8(ascii: "."), UInt8(ascii: "#"), UInt8(ascii: "^"), UInt8(ascii: "|"), UInt8(ascii: "%"), UInt8(ascii: ":"), UInt8(ascii: "\\"):
+                return false
+            case UInt8(ascii: "/"), UInt8(ascii: " "): if earlierByte == UInt8(ascii: "/") { return false }
+            case 0x21..<0x7F: break
+            default: return false
+            }
+            earlierByte = byte
+        }
+        return earlierByte != UInt8(ascii: "/") && earlierByte != UInt8(ascii: " ")
+    }
+
+    /// `resolve` by every candidate in turn, for any link.
+    func resolveByCandidates(_ target: String, from source: VaultPath, isWiki: Bool) -> [String] {
         for candidate in WikiLinkResolver.directCandidates(target: target, source: source, isWiki: isWiki) {
             // Files whose names differ only by case prefer the exact spelling, and are
             // otherwise returned together.

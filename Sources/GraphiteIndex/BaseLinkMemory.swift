@@ -6,7 +6,7 @@
  *              of them, and the first error a lookup met.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 22/12/2026
  */
 
@@ -38,10 +38,14 @@ final class BaseLinkMemory: Sendable {
                 }
                 for destination in destinations { Self.add(source, to: &sourcesByDestination[destination, default: []]) }
             }
-            backlinks = sourcesByDestination.mapValues { sources in sources.sorted() }
+            backlinks = sourcesByDestination.mapValues(Self.sortedOnce)
         }
 
-        /// Adds a note once: the links come sorted by note, so a note already added is the last one.
+        private static func sortedOnce(_ sources: [VaultPath]) -> [VaultPath] {
+            sources.sorted().reduce(into: []) { once, source in add(source, to: &once) }
+        }
+
+        /// Adds a note unless it is the last one added: a note's links mostly come together.
         private static func add(_ source: VaultPath, to sources: inout [VaultPath]) {
             if sources.last != source { sources.append(source) }
         }

@@ -5,7 +5,7 @@
  * Description: The vault's SQLite index of files, text, links, tags and aliases, and how links resolve through it.
  *
  * Authors: Bahey Shalash
- * Version: 0.16
+ * Version: 0.17
  * Date: 22/12/2026
  */
 
@@ -119,6 +119,8 @@ public actor VaultIndex {
     /// The names and links the vault's bases share while they run.
     nonisolated let baseSharedLinks = BaseSharedLinks()
     private var isScanning = false
+    /// Whether a scan writing many files has SQLite empty its log less often (`spaceCheckpoints`).
+    private var hasSpacedCheckpoints = false
     /// The generation of the scan in progress, which the rows it writes carry.
     private var activeScanGeneration: String?
     /// Files `refresh` wrote or removed during the scan in progress, with the modification
@@ -420,11 +422,10 @@ public actor VaultIndex {
                 for target in Set(prepared.propertyLinkTargets) {
                     try propertyLinkInsertion.execute(arguments: [file.path.rawValue, target, Self.foldedKey(target)])
                 }
+                for link in prepared.storedLinks {
+                    try linkInsertion.execute(arguments: [file.path.rawValue, link.target, link.isWiki, link.isEmbed, link.foldedTarget])
+                }
                 if let semantics {
-                    for link in semantics.links {
-                        let target = Self.storedLinkTarget(link, source: file.path)
-                        try linkInsertion.execute(arguments: [file.path.rawValue, target, link.isWiki, link.isEmbed, Self.foldedKey(target)])
-                    }
                     for alias in semantics.aliases {
                         try aliasInsertion.execute(arguments: [WikiLinkResolver.comparisonKey(alias), file.path.rawValue, Self.foldedKey(alias)])
                     }
@@ -674,6 +675,8 @@ public actor VaultIndex {
         var scannedFiles: [ScannedFile] = []
         /// Changed files waiting to be read and written.
         var batch: [ScannedFile] = []
+        /// The batch before, being read and parsed, which is written next.
+        var preparation: Task<[ScanBatchEntry], Never>?
         var batchContentBytes = 0
         /// Every file enumerated, which the prune keeps. In memory, so a scan that finds the
         /// vault as the index has it writes nothing; with 31,748 files it is a few megabytes,
@@ -699,6 +702,7 @@ public actor VaultIndex {
             isScanning = false
             activeScanGeneration = nil
             pathsRefreshedDuringScan.removeAll()
+            endSpacedCheckpoints()
         }
         // A folder a scan would not enter: its files are not the vault's.
         let enumeratedFolder: URL
@@ -713,6 +717,7 @@ public actor VaultIndex {
         // every item, which costs more than the rest of the enumeration. It is read only
         // for changed notes, the only files whose content the scan would read.
         let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey]
+        let requestedKeys = Set(keys)
         // Set when part of the vault could not be listed. Rows for files there were not
         // seen, so pruning would delete files that still exist.
         var isInventoryIncomplete = false
@@ -728,47 +733,60 @@ public actor VaultIndex {
         while let location = enumerator.nextObject() as? URL {
             try Task.checkCancellation()
             let relative = folderPrefix + location.relativePath
-            let values: URLResourceValues
-            do {
-                values = try location.resourceValues(forKeys: Set(keys))
-            } catch {
-                // The item vanished or could not be inspected mid-scan. Its row, if any, is
-                // kept rather than pruned on an unknown state; the file presenter or the
-                // next scan settles it.
-                if let path = try? VaultPath(relative) { state.seenPaths.insert(path.rawValue) }
-                state.recordFailure(relative + ": " + error.localizedDescription)
-                continue
-            }
-            if values.isSymbolicLink == true { enumerator.skipDescendants(); continue }
-            guard values.isRegularFile == true else { continue }
-            let path: VaultPath
-            do {
-                path = try VaultPath(relative)
-            } catch {
-                // APFS allows names that VaultPath refuses, such as one with a backslash.
-                // No row can exist for such a file, so skipping it leaves nothing stale and
-                // must not stop deleted files from being pruned.
-                state.recordFailure(relative + ": " + error.localizedDescription)
-                continue
-            }
-            state.discoveredFiles += 1
-            state.seenPaths.insert(path.rawValue)
-            state.scannedFiles.append(ScannedFile(path: path, location: location, size: values.fileSize ?? 0, modified: values.contentModificationDate ?? .distantPast,
-                                                  created: values.creationDate, isMarkdown: DocumentKind(path: path) == .markdown,
-                                                  isCanvas: DocumentKind(path: path) == .canvas, isPDF: DocumentKind(path: path) == .pdf))
+            if Self.addFile(at: location, relativePath: relative, reading: requestedKeys, to: &state) == .symbolicLink { enumerator.skipDescendants(); continue }
             if state.scannedFiles.count >= Self.unchangedCheckChunkSize {
                 try await checkScannedFiles(&state, generation: generation)
                 progressReporter?.examined(state.discoveredFiles)
             }
         }
         try await checkScannedFiles(&state, generation: generation)
-        try await writeBatch(&state, generation: generation)
+        // The last batch is written once it is prepared.
+        while !state.batch.isEmpty || state.preparation != nil { try await writeBatch(&state, generation: generation) }
         if !isInventoryIncomplete { state.prunedFiles = try pruneFilesNotSeen(state.seenPaths, inside: folder) }
         guard folder == nil else { return try partialReport(of: state) }
         if !isInventoryIncomplete { try recordFinishedScan() }
         return IndexingReport(discoveredFiles: state.discoveredFiles, examinedFiles: state.discoveredFiles, updatedFiles: state.updatedFiles,
             pendingContentFiles: state.pendingFiles,
             failedPaths: state.failedPaths, prunedFiles: state.prunedFiles)
+    }
+
+    private enum EnumeratedItem {
+        case symbolicLink
+        case other
+    }
+
+    /// Adds an enumerated item to the files waiting for the unchanged check when it is a file the vault can hold.
+    private static func addFile(at location: URL, relativePath: String, reading requestedKeys: Set<URLResourceKey>,
+                                to state: inout ScanState) -> EnumeratedItem {
+        let values: URLResourceValues
+        do {
+            values = try location.resourceValues(forKeys: requestedKeys)
+        } catch {
+            // The item vanished or could not be inspected mid-scan. Its row, if any, is
+            // kept rather than pruned on an unknown state; the file presenter or the
+            // next scan settles it.
+            if let path = try? VaultPath(relativePath) { state.seenPaths.insert(path.rawValue) }
+            state.recordFailure(relativePath + ": " + error.localizedDescription)
+            return .other
+        }
+        if values.isSymbolicLink == true { return .symbolicLink }
+        guard values.isRegularFile == true else { return .other }
+        let path: VaultPath
+        do {
+            path = try VaultPath(relativePath)
+        } catch {
+            // APFS allows names that VaultPath refuses, such as one with a backslash.
+            // No row can exist for such a file, so skipping it leaves nothing stale and
+            // must not stop deleted files from being pruned.
+            state.recordFailure(relativePath + ": " + error.localizedDescription)
+            return .other
+        }
+        state.discoveredFiles += 1
+        state.seenPaths.insert(path.rawValue)
+        let kind = DocumentKind(path: path)
+        state.scannedFiles.append(ScannedFile(path: path, location: location, size: values.fileSize ?? 0, modified: values.contentModificationDate ?? .distantPast,
+                                              created: values.creationDate, isMarkdown: kind == .markdown, isCanvas: kind == .canvas, isPDF: kind == .pdf))
+        return .other
     }
 
     /// What a scan of one folder reports: what it changed, with the counts of the whole vault,
@@ -888,11 +906,18 @@ public actor VaultIndex {
         return cloudFileStatus.isNotDownloaded(file.location) ? .inTheCloud : .readable
     }
 
+    /// Starts reading and parsing the batch, and meanwhile writes the one before it.
     private func writeBatch(_ state: inout ScanState, generation: String) async throws {
-        guard !state.batch.isEmpty else { return }
-        let entries = await Self.readAndPrepare(state.batch)
-        state.batch.removeAll(keepingCapacity: true)
-        state.batchContentBytes = 0
+        let earlierPreparation = state.preparation
+        state.preparation = nil
+        if !state.batch.isEmpty {
+            let batch = state.batch
+            state.preparation = Task { await Self.readAndPrepare(batch) }
+            state.batch.removeAll(keepingCapacity: true)
+            state.batchContentBytes = 0
+            if earlierPreparation != nil { try spaceCheckpoints() }
+        }
+        guard let entries = await earlierPreparation?.value else { return }
         // An unreadable note is still part of the inventory. Its failure must not look
         // like an incomplete scan, or deleted files are never pruned.
         for entry in entries {
@@ -901,6 +926,19 @@ public actor VaultIndex {
             state.recordFailure(entry.file.path.rawValue + ": " + readFailure)
         }
         for failure in try writeScanBatch(entries, generation: generation) { state.recordFailure(failure) }
+    }
+
+    /// A scan that writes more than one batch lets SQLite empty its log less often until it ends.
+    private func spaceCheckpoints() throws {
+        guard !hasSpacedCheckpoints else { return }
+        try Self.spaceCheckpoints(of: databasePool)
+        hasSpacedCheckpoints = true
+    }
+
+    private func endSpacedCheckpoints() {
+        guard hasSpacedCheckpoints else { return }
+        try? Self.endSpacedCheckpoints(of: databasePool) // Left spaced, the log only grows a little longer until the index is opened again.
+        hasSpacedCheckpoints = false
     }
 
     /// Finds a file's stored content state only while its size and modification date are unchanged.
@@ -919,11 +957,15 @@ public actor VaultIndex {
         }
     }
 
-    /// Reads the notes of a scan batch and parses every file of it. Static, so it runs
-    /// outside the actor: queries and saves are not held up while a batch is read and parsed.
+    /// Files of a scan batch parsed at the same time: enough to use the cores a device has to spare, few enough that a
+    /// scan leaves some to the editor.
+    private static let parsingTaskCount = min(4, max(1, ProcessInfo.processInfo.activeProcessorCount - 2))
+
+    /// Reads the notes of a scan batch and parses every file of it, several at a time, in the batch's order. Static, so
+    /// it runs outside the actor: queries and saves are not held up while a batch is read and parsed.
     private static func readAndPrepare(_ batch: [ScannedFile]) async -> [ScanBatchEntry] {
         var readings = await readNotes(at: batch.filter(\.readsContent).map(\.location.absoluteURL)).makeIterator()
-        return batch.map { scannedFile in
+        let files = batch.map { scannedFile -> (file: IndexedFile, readFailure: String?) in
             var markdown: String?
             var isUnreadableAsText = false
             var readFailure: String?
@@ -938,8 +980,23 @@ public actor VaultIndex {
             }
             let file = IndexedFile(path: scannedFile.path, size: scannedFile.size, modified: scannedFile.modified, created: scannedFile.created,
                                    markdown: markdown, isUnreadableAsText: isUnreadableAsText, isNotDownloaded: scannedFile.isNotDownloaded)
-            return ScanBatchEntry(file: file, readFailure: readFailure, preparation: Result { try prepared(file) })
+            return (file, readFailure)
         }
+        // Each task takes every fourth file, so that a folder of long notes is spread over all of them.
+        let entriesByTask = await withTaskGroup(of: (task: Int, entries: [ScanBatchEntry]).self) { group in
+            for task in 0..<parsingTaskCount {
+                group.addTask {
+                    (task, stride(from: task, to: files.count, by: parsingTaskCount).map { position in
+                        let (file, readFailure) = files[position]
+                        return ScanBatchEntry(file: file, readFailure: readFailure, preparation: Result { try prepared(file) })
+                    })
+                }
+            }
+            return await group.reduce(into: Array(repeating: [ScanBatchEntry](), count: parsingTaskCount)) { entriesByTask, finished in
+                entriesByTask[finished.task] = finished.entries
+            }
+        }
+        return files.indices.map { position in entriesByTask[position % parsingTaskCount][position / parsingTaskCount] }
     }
 
     /// Reads notes under one file coordination for all of them: coordinating each file

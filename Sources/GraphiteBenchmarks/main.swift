@@ -22,7 +22,8 @@ struct GraphiteBenchmarks {
     static let allowedRecordCounts = 1...1_000_000
     /// Results `VaultIndex.search` returns on its first page.
     static let searchPageSize = 50
-    static let usage = "Usage: GraphiteBenchmarks [record count, a whole number from 1 to 1000000; default 10000] | bases | work [record count]"
+    static let usage = "Usage: GraphiteBenchmarks [record count, a whole number from 1 to 1000000; default 10000]"
+        + " | bases | work [record count] | scan [record count]"
 
     /// A query timed against the synthetic notes, with the notes it must find, so a query
     /// that silently stops matching cannot report a fast time.
@@ -52,7 +53,7 @@ struct GraphiteBenchmarks {
 
     static func main() async throws {
         if Array(CommandLine.arguments.dropFirst()) == [BasesOfOneNoteBenchmark.argument] { return try await BasesOfOneNoteBenchmark.run() }
-        if CommandLine.arguments.dropFirst().first == VaultWorkBenchmark.argument { return try await timeWork() }
+        if try await timeWorkOrScans() { return }
         guard let requestedCount = recordCount(fromArguments: Array(CommandLine.arguments.dropFirst())) else {
             FileHandle.standardError.write(Data((usage + "\n").utf8))
             exit(EX_USAGE)
@@ -116,8 +117,21 @@ struct GraphiteBenchmarks {
         print("This measures an index on this Mac, not iPad/cloud/PDF performance.")
     }
 
-    /// `work [record count]`: what an open vault asks of its index.
-    private static func timeWork() async throws {
+    /// Runs the benchmark of a vault's work or scans when the arguments name one.
+    private static func timeWorkOrScans() async throws -> Bool {
+        let argument = CommandLine.arguments.dropFirst().first
+        if argument == VaultWorkBenchmark.argument {
+            try await timeInATemporaryFolder { directory, count in try await VaultWorkBenchmark(directory: directory, noteCount: count).run() }
+        } else if argument == VaultScanBenchmark.argument {
+            try await timeInATemporaryFolder { directory, count in try await VaultScanBenchmark(directory: directory, noteCount: count).run() }
+        } else {
+            return false
+        }
+        return true
+    }
+
+    /// `work [record count]`, what an open vault asks of its index, and `scan [record count]`, its scans of the disk.
+    private static func timeInATemporaryFolder(_ run: @Sendable (_ directory: URL, _ noteCount: Int) async throws -> Void) async throws {
         guard let requestedCount = recordCount(fromArguments: Array(CommandLine.arguments.dropFirst(2))) else {
             FileHandle.standardError.write(Data((usage + "\n").utf8))
             exit(EX_USAGE)
@@ -125,7 +139,7 @@ struct GraphiteBenchmarks {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("GraphiteBenchmark-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) } // A temporary folder.
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try await VaultWorkBenchmark(directory: directory, noteCount: requestedCount).run()
+        try await run(directory, requestedCount)
     }
 
     private static func measureLayout(_ graph: LinkGraph) {

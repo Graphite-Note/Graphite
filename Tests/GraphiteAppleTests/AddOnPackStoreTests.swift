@@ -1,3 +1,15 @@
+/**
+ * File: AddOnPackStoreTests.swift
+ * -------------------------------
+ * Layer: Tests
+ * Description: Downloading add-on packs: a pack is used only when every file arrived whole, a stopped download goes on
+ *              from the files that arrived, and a new revision fetches only what it changed.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
+
 import XCTest
 import CryptoKit
 import os
@@ -85,10 +97,16 @@ final class AddOnPackStoreTests: XCTestCase {
         let good = try serve("one.jpg", "first picture")
         let second = try serve("two.jpg", "second picture")
         let damaged = AddOnFile(name: second.name, byteCount: second.byteCount, sha256: String(repeating: "0", count: 64))
-        do {
-            try await store.install(pack(files: [good, damaged]), using: session)
-            XCTFail("A damaged file must stop the install.")
-        } catch is AddOnPackStore.InstallError {}
+        // The two are fetched side by side: a damaged file that arrives first stops the other, so it is tried until the
+        // good one is in.
+        let counts = ProgressCounts()
+        for _ in 0..<100 where counts.values.last?.filesReady != 1 {
+            do {
+                try await store.install(pack(files: [good, damaged]), using: session) { filesReady, fileCount in counts.append(filesReady, fileCount) }
+                XCTFail("A damaged file must stop the install.")
+            } catch is AddOnPackStore.InstallError {}
+        }
+        XCTAssertEqual(counts.values.last?.filesReady, 1, "The good file never arrived.")
         try FileManager.default.removeItem(at: server.appendingPathComponent("one.jpg"))
 
         try await store.install(pack(files: [good, second]), using: session)
