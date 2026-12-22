@@ -4,6 +4,16 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-22.
 
+## A note opened as an iPhone's window comes up: 2026-12-22
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 24, HUNT-1190 ([#474](https://github.com/Graphite-Note/Graphite/issues/474)).
+
+- **Built:** `CompactFileListReveal` asks whether the file list is still wanted when it meets a request for it, and drops the request once a note was opened instead; `CompactColumnStack` keeps a note that is still on its way in when SwiftUI reports the list.
+- **Hosted tests, passing in an iPhone simulator (iOS 27.2):** `PhoneNoteAtLaunchHostedTests` (2, repeated five times: 25 launches, the note in front after each), and the classes of the phone's stack and file list: `PhoneBackAndHomeHostedTests` (3), `TableReadingSwitchHostedTests` (1), `FileListRevealHostedTests` (1), `FileListPhoneAccessibilityHostedTests` (6), `NoteTextUnderPhoneBarHostedTests` (1), `PhoneAndLibraryLayoutHostedTests` (5, the check of the library's row skipped on a phone, which shows no such row).
+- **Hosted tests, passing in an iPad simulator (iOS 27.2):** `PhoneAndLibraryLayoutHostedTests` (5), `FileListRevealHostedTests` (1), `SidebarAndTitleBarHostedTests` (2), `TableReadingSwitchHostedTests` (1).
+- **Automated tests, passing on macOS:** 98 package tests, among them those of the phone's Back (16), the sidebar (17) and the project's own checks.
+- **Not established:** a launch by a real link, a real iPhone.
+
 ## Writing on a PDF: ink options, cropping, thin fountain pen, a zoom for writing, pull to add a page: 2026-12-22
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) section 39 and [PDF-annotation-todo.md](PDF-annotation-todo.md) section 9 ([#403](https://github.com/Graphite-Note/Graphite/issues/403)).
