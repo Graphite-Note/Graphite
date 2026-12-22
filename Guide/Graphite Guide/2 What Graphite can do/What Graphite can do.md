@@ -118,11 +118,11 @@ One note for every day, made for you from a template. Templates start lecture no
 
 **See it:** [[2026-11-16]], [[Lecture]], [[Recipe]] · **Learn how:** [[Daily notes and templates]], [[Quick capture and calendar]]
 
-## ~={#D44C47}Record and listen=~
+## ~={#D44C47}Record a lecture=~
 
-Record a lecture's sound or video while you write and draw: the recording keeps going as you move between notes and PDFs, and it is saved as an ordinary audio or video file. Graphite can also read your notes and PDFs aloud, highlighting each word, with voices that work without the internet.
+Record a lecture's sound or video while you write and draw: the recording keeps going as you move between notes and PDFs, and it is saved as an ordinary audio or video file.
 
-**Learn how:** [[Recording a lecture]], [[Read aloud]]
+**Learn how:** [[Recording a lecture]]
 
 ## ~={#337EA9}Present, export and print=~
 
