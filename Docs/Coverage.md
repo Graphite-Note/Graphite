@@ -4,6 +4,14 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-22.
 
+## Foundations for Siri and Spotlight: 2026-12-22
+
+[Siri-vault-answers-todo.md](Siri-vault-answers-todo.md) section 2 ([#45](https://github.com/Graphite-Note/Graphite/issues/45)), the parts that hold whatever the device test of section 1 says. Nothing in the app uses them yet: no note is sent to the system's index, and there is no setting for it.
+
+- **Built:** a note as plain text with its names, dates and properties (`NoteEntityText`, `NoteEntityDates`), a long note in pieces (`NoteEntityPieces`), the identifier of a file outside Graphite (`VaultItemIdentifier`), what a person keeps out (`NoteExclusions`), the notes that may be sent with their revisions (`VaultIndex.completeNoteRevisions(besides:)`) and the record of what was sent (`SentNotesRecord`). `VaultIndex.noteRevisions()` and `resolvedLinks()` cover `.markdown` files too, so the PostgreSQL Mirror copies them as well.
+- **Package tests, passing on the Mac:** `NoteEntityTextTests` (22), `NoteExclusionsTests` (4) and `SentNotesRecordTests` (9: only changed notes are due, a rename, a deletion, Rebuild Index, a lost and a damaged record, an app that ends in the middle of a batch, exclusions of each kind), with the scan, cloud-note, pattern and mirror-plan tests around them (70 in all).
+- **Not established:** anything of Siri or Spotlight, how long a note may be before it is cut there, and the time and memory of a first send of a large vault.
+
 ## Writing on a PDF: ink options, cropping, thin fountain pen, a zoom for writing, pull to add a page: 2026-12-22
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) section 39 and [PDF-annotation-todo.md](PDF-annotation-todo.md) section 9 ([#403](https://github.com/Graphite-Note/Graphite/issues/403)).

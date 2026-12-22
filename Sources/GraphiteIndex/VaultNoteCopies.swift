@@ -5,8 +5,8 @@
  * Description: Reads notes and their resolved links for copies of the vault elsewhere, such as the PostgreSQL mirror.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.4
- * Date: 04/11/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -44,21 +44,24 @@ public struct IndexedNote: Sendable {
 /// changed, what each one holds, and where its links lead.
 extension VaultIndex {
     /// Notes are the Markdown files; attachments, canvases and bases are not copied.
-    /// SQLite's `LIKE` ignores the case of ASCII letters, so `.MD` is a note too.
-    private static let markdownCondition = "path LIKE '%.md'"
+    /// SQLite's `LIKE` ignores the case of ASCII letters, so `.MD` is a note too, and so is `.markdown` (`DocumentKind`).
+    static func markdownCondition(on column: String) -> String { "(\(column) LIKE '%.md' OR \(column) LIKE '%.markdown')" }
 
     /// Every Markdown note with a revision that changes whenever the index reads the note's
     /// file again: its size, its modification date, and what was read of its contents
     /// (`IndexedContentState`): a note that arrives from the cloud keeps the first two.
     public func noteRevisions() throws -> [String: String] {
-        try readThroughTheWriter { database in
-            var revisions: [String: String] = [:]
-            let rows = try Row.fetchCursor(database, sql: "SELECT path, size, modified, contentIndexed FROM files WHERE \(Self.markdownCondition)")
-            while let row = try rows.next() {
-                revisions[row["path"]] = Self.revision(size: row["size"], modified: row["modified"], contentState: row["contentIndexed"])
-            }
-            return revisions
+        try readThroughTheWriter(Self.noteRevisions)
+    }
+
+    /// `noteRevisions` read in a transaction the caller has open.
+    static func noteRevisions(in database: Database) throws -> [String: String] {
+        var revisions: [String: String] = [:]
+        let rows = try Row.fetchCursor(database, sql: "SELECT path, size, modified, contentIndexed FROM files WHERE \(markdownCondition(on: "path"))")
+        while let row = try rows.next() {
+            revisions[row["path"]] = revision(size: row["size"], modified: row["modified"], contentState: row["contentIndexed"])
         }
+        return revisions
     }
 
     /// The notes at `paths` that the index holds, in that order, each with its aliases and the
@@ -131,17 +134,18 @@ extension VaultIndex {
                                                                             isEmbed: isEmbed, isInProperties: isInProperties))
             }
             // Every note's links, or one chunk of notes at a time through the indexes on `source` and `path`.
-            let chunks: [(condition: String, arguments: StatementArguments)]
+            let chunks: [(condition: (String) -> String, arguments: StatementArguments)]
             if let paths {
                 chunks = stride(from: 0, to: paths.count, by: Self.copiedNoteChunkSize).map { chunkStart in
                     let chunk = Array(paths[chunkStart..<min(chunkStart + Self.copiedNoteChunkSize, paths.count)])
-                    return ("IN (" + Array(repeating: "?", count: chunk.count).joined(separator: ",") + ")", StatementArguments(chunk))
+                    let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ",")
+                    return ({ column in "\(column) IN (\(placeholders))" }, StatementArguments(chunk))
                 }
             } else {
-                chunks = [("LIKE '%.md'", StatementArguments())]
+                chunks = [(Self.markdownCondition, StatementArguments())]
             }
             for chunk in chunks {
-                let textLinksSelection = "SELECT source, target, isWiki, isEmbed FROM links WHERE source \(chunk.condition) ORDER BY rowid"
+                let textLinksSelection = "SELECT source, target, isWiki, isEmbed FROM links WHERE \(chunk.condition("source")) ORDER BY rowid"
                 let textLinks = try Row.fetchCursor(database, sql: textLinksSelection, arguments: chunk.arguments)
                 while let row = try textLinks.next() {
                     add(source: row["source"], target: row["target"], isWiki: row["isWiki"], isEmbed: row["isEmbed"], isInProperties: false)
@@ -150,7 +154,7 @@ extension VaultIndex {
             // Property links are read as the graph reads them.
             for chunk in chunks {
                 let propertyLinks = try Row.fetchCursor(database, sql: """
-                    SELECT path, target, \(Self.isPropertyLinkWiki) AS isWiki FROM property_links WHERE path \(chunk.condition) ORDER BY rowid
+                    SELECT path, target, \(Self.isPropertyLinkWiki) AS isWiki FROM property_links WHERE \(chunk.condition("path")) ORDER BY rowid
                     """, arguments: chunk.arguments)
                 while let row = try propertyLinks.next() {
                     add(source: row["path"], target: row["target"], isWiki: row["isWiki"], isEmbed: false, isInProperties: true)
