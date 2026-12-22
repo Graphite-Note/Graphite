@@ -9,6 +9,7 @@
 - Fixed: Code after a string over several lines keeps its place when a code block is formatted.
 - Fixed: Formatting a code block indents `call({` once, and no longer moves the code further in with every edit.
 - Fixed: Changing a list property leaves its other items, their numbers and comments as they were written.
+- Fixed [Mac]: Graphite no longer quits when a small picture in a note is clicked to enlarge it.
 
 ### 2026-12-22 04:59
 

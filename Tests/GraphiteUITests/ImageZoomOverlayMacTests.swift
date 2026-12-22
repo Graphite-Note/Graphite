@@ -43,6 +43,19 @@ final class ImageZoomOverlayMacTests: XCTestCase {
         XCTAssertEqual(small.fittedMagnification, 1, accuracy: 0.001, "A small picture is not enlarged to fit.")
     }
 
+    /// The zoom over a note enlarges a small picture to the window. One more than four times smaller than the window ended
+    /// the app: AppKit refuses a smallest magnification above the largest, which is 4 before any is set.
+    func testASmallPictureIsEnlargedToTheWindowAlsoAfterALargeOne() throws {
+        let scrollView = MagnifyingImageScrollView(frame: NSRect(x: 0, y: 0, width: 848, height: 548))
+        scrollView.enlargesToFit = true
+        for (side, fittedMagnification) in [(32, 15.625), (2000, 0.25), (20, 25), (2000, 0.25)] as [(Int, CGFloat)] {
+            scrollView.image = try picture(width: side, height: side)
+            scrollView.layoutSubtreeIfNeeded()
+            XCTAssertEqual(scrollView.magnification, fittedMagnification, accuracy: 0.001, "\(side) pixels")
+            XCTAssertEqual(scrollView.maxMagnification, fittedMagnification * MagnifyingImageScrollView.maximumZoomFactor, accuracy: 0.001)
+        }
+    }
+
     /// A click on the fitted picture closes the zoom; once magnified, a click does not.
     func testAClickClosesOnlyWhileThePictureIsFitted() throws {
         let scrollView = MagnifyingImageScrollView(frame: NSRect(x: 0, y: 0, width: 848, height: 548))

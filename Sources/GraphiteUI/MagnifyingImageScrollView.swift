@@ -102,8 +102,12 @@ final class MagnifyingImageScrollView: NSScrollView, NSGestureRecognizerDelegate
         let fittingMagnification = enlargesToFit ? wholePictureMagnification : min(wholePictureMagnification, 1)
         let wasFitted = fittedBoundsSize == .zero || isFitted
         fittedMagnification = fittingMagnification
+        // AppKit raises an exception when the smallest magnification is set above the largest, 4 to begin with, or the
+        // largest below the smallest. A small picture enlarged to fit, or shown after a large one, can do either.
+        let largestMagnification = max(fittingMagnification * Self.maximumZoomFactor, 1)
+        maxMagnification = max(largestMagnification, minMagnification)
         minMagnification = fittingMagnification
-        maxMagnification = max(fittingMagnification * Self.maximumZoomFactor, 1)
+        maxMagnification = largestMagnification
         if wasFitted || magnification < fittingMagnification { magnification = fittingMagnification }
         fittedBoundsSize = bounds.size
     }

@@ -2244,6 +2244,9 @@ What the first two rounds had left open, and the parts they had not read.
 - [x] **HUNT-673** (medium, bug, data, traced) Quitting, closing the window or opening another vault right after pasting a picture or dropping a file could leave the note without it. `Sources/GraphiteUI/WorkspaceModel.swift`.
   Cause: the picture is written first and its embed put in the note afterwards; saving what is open did not wait for that, and the note had nothing to save yet.
   Done 2026-12-22: the notes are saved, then the attachments waited for and their notes saved again; quitting still waits 5 seconds at most. Test: `MacEditorDroppedFilesTests.testSavingWhatIsOpenWaitsForAPastedFileAndItsEmbed`.
+- [x] **HUNT-970** (high, bug, measured) Clicking a small picture in a note on the Mac, one more than four times smaller than the window (a 32-pixel icon, a 200-pixel picture in a large window), ends the app. Stepping from a large picture to a small one does the same from a factor of eight. `Sources/GraphiteUI/MagnifyingImageScrollView.swift`.
+  Cause: The zoom enlarges a small picture to the window. `layout` set the smallest magnification before the largest, which is 4 at first, and AppKit raises an exception for a smallest above the largest. An exception in layout ends the app: the class itself, compiled alone and given these pictures, stopped with a trap.
+  Done 2026-12-22: The largest is raised first and set to its own value last, so neither passes the other, also when a small picture is followed by a large one. The same program now fits all of them. Tests: `ImageZoomOverlayMacTests.testASmallPictureIsEnlargedToTheWindowAlsoAfterALargeOne`.
 
 ## 27. Mac bug hunt: code blocks and lists in properties (2026-12-22)
 
