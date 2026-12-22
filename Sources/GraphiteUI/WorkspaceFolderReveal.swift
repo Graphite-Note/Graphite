@@ -7,8 +7,8 @@
  *              for the Files panel's filter field.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -66,6 +66,26 @@ extension WorkspaceModel {
         }
         // Written once: each change of the set is stored.
         if !foldersAbove.isSubset(of: expandedFolders) { expandedFolders.formUnion(foldersAbove) }
+    }
+
+    /// Lists the folders above `path` for the iPad's and the iPhone's file list, from the vault's root down. A folder's own
+    /// row lists it once the row has been on screen, so a file in a folder far down the list had no row to scroll to.
+    /// False when a folder no longer holds the file, or cannot be read.
+    func listFoldersInFileTree(above path: VaultPath) async -> Bool {
+        guard let store else { return false }
+        var foldersAbove: [VaultPath] = [], folder = path.parent
+        while !folder.rawValue.isEmpty {
+            foldersAbove.insert(folder, at: 0)
+            folder = folder.parent
+        }
+        for (position, folder) in foldersAbove.enumerated() {
+            let listing = try? await store.children(of: folder, sortedBy: vaultSettings.fileSortOrder) // Its own row reports the error once on screen.
+            guard let children = listing, !Task.isCancelled else { return false }
+            fileTreeContents.setChildren(children, of: folder)
+            let next = position + 1 < foldersAbove.count ? foldersAbove[position + 1] : path
+            guard children.contains(where: { child in child.path == next }) else { return false }
+        }
+        return true
     }
 
     /// Puts the cursor in the Files panel's filter field: the panel shows in place of a search or a plugin's view, and

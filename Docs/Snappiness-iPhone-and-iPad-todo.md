@@ -1,0 +1,127 @@
+# Snappiness on the iPhone and the iPad
+
+Request (2026-12-22): make the app faster and snappier everywhere, and keep improving. This file covers the iPhone and the iPad; the Mac and the shared engine (Core, Index) are measured and recorded on their own.
+
+## How it is measured
+
+- `App/Tests/SnappinessBenchmarkHostedTests.swift`, run with `TEST_RUNNER_GRAPHITE_BENCHMARKS=1`, in the whole window over a made-up vault of 1,400 notes, 3,000 pictures and 300 subjects (`OwnerShapedVault`) with one sample note of each kind. Without that variable it measures nothing. Release configuration, simulators of an iPhone 17 Pro and an iPad Pro 11-inch (M5), iOS 27.2.
+- Every number is milliseconds, median/worst of the repetitions. *Settled*: until the last frame that came late or had more than 6 ms of main-thread work. *In place*: until the note's text is on screen and still. *Longest*: the longest wait between two frames. *Late*: frames more than half a refresh late. *Main*: the main thread's own processor time until settled, which other work on the Mac moves least.
+- The simulator's times are not a device's. Before and after are always the same build with the change switched, run one after the other in turns, as the Mac's load moves the numbers by up to a factor of two.
+
+## Baseline (2026-12-22, main 9adc0267 and the batch that became b951f2e3)
+
+Load average between 40 and 110, so these are the worst case. The first number of each cell is *settled* unless named.
+
+| Interaction | iPhone | iPad |
+| --- | --- | --- |
+| open-long-note | in place 732/1306, 1081/1600, longest 332/581, late 5/8, main 495/654 | in place 350/983, 733/1900, longest 185/867, late 3/5, main 354/637 |
+| open-tables | in place 717/800, 1083/1100, longest 267/327, late 5/7, main 433/549 | in place 318/334, 783/816, longest 168/274, late 7/8, main 431/494 |
+| open-pictures | in place 731/732, 1115/1165, longest 214/415, late 3/3, main 525/547 | in place 285/401, 600/733, longest 161/350, late 3/3, main 261/369 |
+| open-math | in place 667/700, 1083/1083, longest 300/333, late 5/5, main 470/595 | in place 217/300, 617/704, longest 93/233, late 3/3, main 220/357 |
+| open-diagrams | in place 566/683, 966/1100, longest 138/341, late 3/3, main 327/517 | in place 201/283, 502/551, longest 79/217, late 3/4, main 173/227 |
+| open-pdf-embed | in place 567/616, 933/1733, longest 156/306, late 4/9, main 368/614 | in place 268/451, 400/483, longest 100/251, late 4/4, main 207/386 |
+| open-base | loaded 109/350, 250/800, longest 109/350, late 3/3, main 199/463 | loaded 142/142, 450/650, longest 142/142, late 3/5, main 234/389 |
+| open-canvas | loaded 222/226, 982/1100, longest 226/281, late 3/4, main 305/435 | loaded 69/108, 650/650, longest 214/375, late 3/4, main 275/410 |
+| open-pdf | loaded 266/280, 300/1014, longest 266/280, late 3/3, main 248/343 | loaded 205/294, 383/681, longest 183/370, late 3/4, main 365/626 |
+| open-short-note-first-time | in place 550/615, 933/998, longest 113/124, late 3/4, main 283/371 | in place 167/215, 267/467, longest 54/98, late 3/3, main 100/137 |
+| search | shown 19/117, 100/333, longest 33/66, late 2/3, main 50/105 | shown 33/33, 33/33, longest 33/33, late 1/1, main 14/27 |
+| search-cleared | 267/283, longest 33/49, late 2/2, main 40/61 | 33/257, longest 33/40, late 1/2, main 14/51 |
+| panel-tags | 116/367, longest 49/76, late 1/2, main 44/100 | 33/35, longest 33/35, late 1/1, main 15/29 |
+| panel-files-from-tags | 33/33, longest 32/33, late 1/1, main 29/32 | 33/33, longest 33/33, late 1/1, main 18/20 |
+| panel-properties | 33/132, longest 18/33, late 0/3, main 32/47 | 33/33, longest 33/33, late 1/1, main 14/18 |
+| panel-files-from-properties | 35/117, longest 32/32, late 1/1, main 27/29 | 33/33, longest 33/33, late 1/1, main 18/20 |
+| panel-bookmarks | 33/33, longest 32/33, late 1/1, main 21/23 | 33/33, longest 33/33, late 1/1, main 13/14 |
+| panel-files-from-bookmarks | 33/48, longest 18/48, late 0/1, main 31/32 | 33/33, longest 33/33, late 1/1, main 17/17 |
+| panel-calendar | 35/55, longest 18/55, late 0/1, main 28/53 | 33/33, longest 33/33, late 1/1, main 13/24 |
+| panel-files-from-calendar | 33/50, longest 32/50, late 1/1, main 30/35 | 33/33, longest 33/33, late 1/1, main 18/19 |
+| library | 516/517, longest 83/107, late 3/3, main 103/175 | 652/671, longest 146/146, late 2/2, main 182/245 |
+| list-from-library | 117/117, longest 84/85, late 2/2, main 91/92 | 753/833, longest 234/283, late 3/3, main 385/440 |
+| view-reading-to-live-preview | 50/117, longest 50/50, late 1/2, main 41/46 | 115/233, longest 99/115, late 1/2, main 97/98 |
+| view-source-to-live-preview | 435/438, longest 33/33, late 3/4, main 87/89 | 533/540, longest 67/83, late 3/3, main 150/159 |
+| view-to-reading | 117/733, longest 100/182, late 2/4, main 86/235 | 617/735, longest 217/323, late 2/5, main 209/396 |
+| view-to-source | 32/33, longest 32/33, late 1/1, main 22/25 | 116/133, longest 50/50, late 2/2, main 46/48 |
+| tab-to-long-note | 83/105, longest 83/105, late 1/2, main 82/101 | 532/550, longest 117/132, late 2/2, main 122/128 |
+| tab-to-short-note | 116/116, longest 82/82, late 2/2, main 71/73 | 533/533, longest 98/100, late 2/2, main 108/110 |
+| tab-picture-long-note | 50/230, longest 33/50, late 1/2, main 22/42 | 100/200, longest 51/52, late 2/2, main 37/77 |
+| tab-picture-tables | 32/200, longest 32/50, late 1/2, main 26/55 | 82/83, longest 52/82, late 1/2, main 31/54 |
+| tab-picture-pictures | 33/387, longest 33/50, late 1/2, main 26/55 | 167/183, longest 51/65, late 2/2, main 30/68 |
+| tab-picture-math | 50/62, longest 50/62, late 1/1, main 26/47 | 51/198, longest 50/51, late 1/2, main 32/61 |
+| tab-picture-diagrams | 48/371, longest 48/50, late 1/2, main 28/60 | 166/167, longest 51/51, late 2/3, main 29/55 |
+| tab-picture-pdf-embed | 49/434, longest 49/50, late 1/2, main 28/61 | 50/400, longest 50/50, late 1/2, main 29/59 |
+| tab-picture-base | 50/67, longest 48/50, late 1/2, main 28/53 | 66/86, longest 50/66, late 1/2, main 31/54 |
+| tab-picture-canvas | 48/368, longest 48/50, late 1/2, main 28/60 | 50/133, longest 50/50, late 1/2, main 31/55 |
+| tab-picture-pdf | 50/311, longest 50/50, late 1/2, main 28/59 | 66/165, longest 49/50, late 2/2, main 35/73 |
+
+Steady work, frame by frame (measured 2026-12-22 at load 17 to 39; *main* is a frame's own main-thread time as median/95th percentile/longest; scrolled 30 points a frame, a letter typed every fourth frame into the middle of the long lecture):
+
+| Steady work | iPhone | iPad |
+| --- | --- | --- |
+| scroll-long-note-live-preview | main 5.2/7.3/20.7, late 6/300 | main 8.7/11.1/33.0, late 12/300 |
+| scroll-long-note-reading | main 12.8/25.2/57.7, late 44/300 | main 12.6/35.0/87.4, late 37/300 |
+| scroll-tables-live-preview | main 7.7/16.7/135.2, late 20/300 | main 9.4/13.9/65.7, late 14/300 |
+| scroll-tables-reading | main 24.2/33.2/69.1, late 191/300 | main 26.0/38.5/67.1, late 230/300 |
+| scroll-pictures-live-preview | main 2.1/5.2/36.0, late 3/300 | main 2.2/4.9/33.3, late 2/300 |
+| scroll-pictures-reading | main 2.7/6.5/7.8, late 0/300 | main 2.6/6.1/7.9, late 1/300 |
+| scroll-math-live-preview | main 6.8/15.2/31.1, late 22/300 | main 3.8/8.5/29.0, late 4/300 |
+| scroll-math-reading | main 11.0/16.2/17.1, late 39/300 | main 4.8/8.2/9.2, late 1/300 |
+| scroll-diagrams-live-preview | main 1.9/4.8/9.1, late 1/300 | main 1.7/5.7/33.9, late 3/300 |
+| scroll-diagrams-reading | main 1.9/4.7/8.4, late 0/300 | main 1.8/4.1/7.0, late 1/300 |
+| scroll-pdf-pages | main 1.0/4.4/9.7, late 0/300 | main 0.8/1.9/42.4, late 2/300 |
+| typing-live-preview | main 0.3/15.1/18.6, late 8/240 | main 0.3/17.6/22.2, late 40/240 |
+| typing-source | main 0.3/13.1/16.2, late 3/240 | main 0.6/11.4/13.2, late 1/240 |
+
+Over the open long lecture, at load 10 to 20, *settled* the first time, then the median (main in brackets):
+
+| Shown | iPhone | iPad |
+| --- | --- | --- |
+| Quick switcher | 916 (461), 66 (41) | 783 (365), 265 (51) |
+| Command palette | 152 (143), 152 (52) | 160 (137), 617 (231) |
+| Settings | 498 (374), 498 (212) | 564 (525), 350 (337) |
+| New note's sheet | 631 (243), 632 (246) | 716 (293), 700 (280) |
+
+Cold launch to the last note, the long lecture, in its window (load 10 to 15, process start to the editor in the window, median of six): iPhone 2,220 ms, iPad 2,265 ms, most of it the simulator's loading of the system's libraries (`Docs/Memory-and-speed-iPhone-todo.md`, Baseline).
+
+The ways back to the list are left out: this first round cut the opening slide short by going back while it was still ending, which alone cost about 250 ms of the main thread. Section 1 has them measured properly.
+
+## 1. Opening a note on the iPhone: the list no longer scrolls ten times during the slide
+
+Issue: [#481](https://github.com/Graphite-Note/Graphite/issues/481)
+
+A note is usually opened from an open folder. The list then scrolled to the note's row ten times, 100 ms apart, though the row was already on screen, and each time the list was laid out again while the note slid in. The same happened as the list came back (PAD-06).
+
+- [x] Wait for the row, scroll to it once, and on an iPhone once more when the slide to the list has ended.
+  Done 2026-12-22: `FileListReveal` scrolls once when the list has the file's row, and on an iPhone once more when the list has come to
+  rest in front, its bars over it. A folder closed meanwhile ends the wait (`FileTreeContents.hasRow`). Tests:
+  `WorkspaceListingWorkTests.testARevealWaitsForItsRowAndGivesUpWhenAFolderAboveItIsClosed` and `FileListRevealHostedTests` (a row far
+  down the list, twice, on an iPhone and an iPad simulator).
+- [x] Reach a file in a folder far down the list, which Reveal in Sidebar did not: a folder's row lists the folder once it has been on
+  screen, and a row below the screen had not, so the file had no row to scroll to and the ten tries ended without one.
+  Done 2026-12-22: the folders above the file are listed for it (`WorkspaceModel.listFoldersInFileTree`). Tests:
+  `WorkspaceListingWorkTests.testTheFoldersAboveARevealedFileAreListedWithoutTheirRowsOnScreen` and `FileListRevealHostedTests`.
+
+Before and after, iPhone, opening a short note from its open folder and going back, five times each, three turns (medians; load 20 to 60):
+
+| | Settled | Main |
+| --- | --- | --- |
+| Opening, before | 867, 1,043, 950 | 268, 432, 333 |
+| Opening, after | 342, 311, 340 | 297, 266, 293 |
+| Back, before | 171, 236, 229 | 132, 197, 195 |
+| Back, after | 221, 213, 218 | 178, 174, 175 |
+
+The note is still and the phone idle about 600 ms sooner after a tap; going back is as before. In calmer runs (load 8 to 20) opening took 274 to 289 ms of the main thread before and 165 to 174 ms with no scrolling at all. The iPad's list keeps its place beside the note and was never scrolled at an opening; there only Reveal in Sidebar changes.
+
+## 2. The picture of a tab waits while the screen is touched
+
+Issue: [#482](https://github.com/Graphite-Note/Graphite/issues/482)
+
+A second and a half after a tab is shown, its picture for the tab overview is taken, which holds the main thread for 22 to 37 ms (table above, `tab-picture`), one or two late frames: under a finger that already scrolls the note, or under the Pencil, a stutter.
+
+- [x] Take the picture only once the side is neither touched nor scrolling.
+  Done 2026-12-22: `TabOverviewModel.captureWhenSettled` asks every half second whether a finger or the Pencil is on that side or it still
+  scrolls (`TabThumbnails.isTouched`) and takes the picture once neither is so. Test:
+  `TabOverviewTests.testATabBeingTouchedIsCapturedOnlyOnceItIsLetGo`. Nothing to compare in numbers: the same work, never under a finger.
+
+## Measured without a gain, not kept
+
+- 2026-12-22, opening a note and going back on the iPhone: the list without its selection; the note without its toolbar, its bottom bar, its search field and suggestions; the More menu's actions compared before they are made again; the menu bar's second build left out; plain rows in the list. Each moved the main thread's time by less than the runs differ.
+- 2026-12-22, tables in the reading view: the header's shading and the lines placed by the table's own layout instead of read from the cells' anchors, and no shading or lines at all. A frame of the scroll cost the same 11 to 13 ms.

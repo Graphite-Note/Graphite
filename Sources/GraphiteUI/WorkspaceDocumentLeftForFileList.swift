@@ -43,6 +43,13 @@ extension WorkspaceModel {
         tabLeftForFileList = nil
     }
 
+    /// The slide from the note to the list has ended: the file Home left closes, and a file being shown in the list is
+    /// scrolled to once more, now that the bars are over the list (`FileListReveal`).
+    func phoneFileListCameToRestInFront() {
+        fileTreeContents.listCameToRestInFront()
+        Task { await closeDocumentLeftForFileList() }
+    }
+
     /// Closes the file Home left for the file list, once the list is in front (or before another file opens): its
     /// changes are saved first, and a file that cannot be saved stays open, as a tab that is closed does.
     func closeDocumentLeftForFileList() async {

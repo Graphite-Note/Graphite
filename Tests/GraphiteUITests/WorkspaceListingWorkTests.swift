@@ -570,6 +570,49 @@ final class FlattenedFileTreeTests: XCTestCase {
         workspace.expandedFolders.insert(try VaultPath("Folder"))
         try await waitUntil { contents.rows.count == 3 }
     }
+
+    /// 2026-12-22: the list scrolled to a revealed file ten times over a second, its row there or not. It waits for the row now.
+    func testARevealWaitsForItsRowAndGivesUpWhenAFolderAboveItIsClosed() async throws {
+        let contents = FileTreeContents()
+        let folder = try VaultPath("Folder"), file = try VaultPath("Folder/A.md")
+        @MainActor final class OpenFolders { var paths: Set<VaultPath> = [] }
+        let openFolders = OpenFolders()
+        contents.apply(rootEntries: [try entry("Folder", isDirectory: true)], expandedFolders: [])
+        let isShownWithItsFolderClosed = await contents.hasRow(for: file) { _ in openFolders.paths.contains(folder) }
+        XCTAssertFalse(isShownWithItsFolderClosed, "No row is on its way.")
+
+        openFolders.paths = [folder]
+        contents.apply(rootEntries: [try entry("Folder", isDirectory: true)], expandedFolders: [folder])
+        let reveal = Task { await contents.hasRow(for: file) { _ in openFolders.paths.contains(folder) } }
+        await Task.yield()
+        contents.setChildren(try [entry("Folder/A.md")], of: folder)
+        let isShownOnceListed = await reveal.value
+        XCTAssertTrue(isShownOnceListed, "The folder's listing brought the row.")
+
+        let missingFile = try VaultPath("Folder/Missing.md")
+        let cancelledReveal = Task { await contents.hasRow(for: missingFile) { _ in true } }
+        cancelledReveal.cancel()
+        let isShownAfterCancelling = await cancelledReveal.value
+        XCTAssertFalse(isShownAfterCancelling, "Another reveal took its place.")
+    }
+
+    /// 2026-12-22: a folder's row lists it once it has been on screen, so a file in a folder far down the list was not reached.
+    func testTheFoldersAboveARevealedFileAreListedWithoutTheirRowsOnScreen() async throws {
+        let root = try TemporaryVault.make(prefix: "RevealedFolders", files: ["Far/Inner/Note.md": "Text.", "Near.md": "Text."], for: self).root
+        let workspace = try IsolatedWorkspaceDevice.make(for: self).makeWorkspace()
+        try await workspace.openFolderAsVault(root)
+        let contents = workspace.fileTreeContents
+        let note = try VaultPath("Far/Inner/Note.md")
+        contents.apply(rootEntries: workspace.rootEntries, expandedFolders: [try VaultPath("Far"), try VaultPath("Far/Inner")])
+        XCTAssertFalse(contents.isShown(note), "Nothing listed the folders yet.")
+
+        let isListed = await workspace.listFoldersInFileTree(above: note)
+
+        XCTAssertTrue(isListed)
+        XCTAssertTrue(contents.isShown(note), "The note's row is in the list.")
+        let isMissingFileListed = await workspace.listFoldersInFileTree(above: try VaultPath("Far/Inner/Gone.md"))
+        XCTAssertFalse(isMissingFileListed, "No row is on its way for a file that is not there.")
+    }
 }
 
 /// HUNT-035: bases off screen are bounded by what they hold, and go on a memory warning.

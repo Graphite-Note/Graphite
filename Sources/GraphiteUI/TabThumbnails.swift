@@ -113,6 +113,30 @@ final class TabThumbnails {
         return area.bounds.width / area.bounds.height
     }
 
+    /// Whether the window of a side's document area is being touched, by a finger or the Pencil, or still scrolls or
+    /// zooms from a touch: work that holds the main thread would show then as a stutter.
+    func isTouched(inGroup groupID: UUID) -> Bool {
+        guard let window = documentArea(ofGroup: groupID)?.window else { return false }
+        #if canImport(UIKit)
+        return Self.isTouched(window)
+        #else
+        return NSEvent.pressedMouseButtons != 0 || window.inLiveResize
+        #endif
+    }
+
+    #if canImport(UIKit)
+    static func isTouched(_ view: UIView) -> Bool {
+        if view.isHidden { return false }
+        if let scrollView = view as? UIScrollView,
+           scrollView.isTracking || scrollView.isDecelerating || scrollView.isZooming || scrollView.isZoomBouncing { return true }
+        let isUnderAFinger = view.gestureRecognizers?.contains { recognizer in
+            recognizer.numberOfTouches > 0 && !(recognizer is UIHoverGestureRecognizer)
+        }
+        if isUnderAFinger == true { return true }
+        return view.subviews.contains(where: isTouched)
+    }
+    #endif
+
     /// Captures the active tab of every side on screen, as the overview opens. A stacked
     /// side shows several tabs at once, so none of them is captured.
     func captureShownTabs(in layout: TabLayout) {

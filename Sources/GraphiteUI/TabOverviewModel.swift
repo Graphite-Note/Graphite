@@ -32,11 +32,18 @@ final class TabOverviewModel {
     /// How long a tab is on screen before it is captured, so tabs passed through on the way
     /// to another are not.
     static let settleDelayMilliseconds = 1_500
+    /// How often a side that is touched or still scrolls is looked at again before its tab is captured.
+    static let touchPauseMilliseconds = 500
     /// How many times a tab that is still loading or being typed in is tried again.
     static let maximumSettleAttempts = 4
 
-    init(clock: any ApplicationClock) {
+    /// Whether a side is being touched or still scrolls from a touch, by tab group; the tests answer it themselves.
+    @ObservationIgnored private let isTouched: @MainActor (TabThumbnails, UUID) -> Bool
+
+    init(clock: any ApplicationClock,
+         isTouched: @escaping @MainActor (TabThumbnails, UUID) -> Bool = { thumbnails, groupID in thumbnails.isTouched(inGroup: groupID) }) {
         self.clock = clock
+        self.isTouched = isTouched
     }
 
     isolated deinit {
@@ -72,12 +79,19 @@ final class TabOverviewModel {
 
     /// Captures a side's tab once it has been on screen for `settleDelayMilliseconds` and
     /// `isSettled` says its file is loaded and nothing is being typed, so a capture costs no
-    /// tab switch and no keystroke. Another tab shown on that side cancels the wait.
+    /// tab switch and no keystroke; while the side is touched or still scrolls, it waits.
+    /// Another tab shown on that side cancels the wait.
     func captureWhenSettled(groupID: UUID, tabID: UUID, file: VaultPath?, vaultIdentifier: UUID?, isSettled: @escaping @MainActor () -> Bool) {
         cancelSettledCapture(ofGroup: groupID)
         settledCaptureTasks[groupID] = Task { [weak self, clock] in
             for _ in 0..<Self.maximumSettleAttempts {
-                do { try await clock.sleep(for: .milliseconds(Self.settleDelayMilliseconds)) } catch { return } // Cancelled: another tab is shown.
+                do {
+                    try await clock.sleep(for: .milliseconds(Self.settleDelayMilliseconds))
+                    // Capturing holds the main thread for a frame or more, which shows under a scrolling finger or a pen.
+                    while self.map({ model in model.isTouched(model.thumbnails, groupID) }) == true {
+                        try await clock.sleep(for: .milliseconds(Self.touchPauseMilliseconds))
+                    }
+                } catch { return } // Cancelled: another tab is shown.
                 guard let self else { return }
                 guard !isPresented else { continue }
                 if isSettled() {

@@ -171,18 +171,11 @@ struct VaultSidebar: View {
     var body: some View {
         ScrollViewReader { scrollProxy in
             sidebarContent
-                .task(id: fileToReveal) {
-                    guard let fileToReveal else { return }
-                    // Each folder above the file lists its contents after it expands, so the
-                    // file's row exists only after a moment; scrolling to a row already in
-                    // place does not move the list.
-                    for _ in 0..<10 {
-                        do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
-                        // No anchor scrolls only as far as the row needs to be seen, and not at all when it is.
-                        scrollProxy.scrollTo(fileToReveal.rawValue, anchor: revealsOnlyOffScreenRow ? nil : .center)
-                    }
-                    self.fileToReveal = nil
-                }
+                .modifier(FileListReveal(contents: workspace.fileTreeContents, areFoldersOpen: workspace.areFoldersOpen(above:),
+                                         listFoldersAbove: workspace.listFoldersInFileTree(above:),
+                                         scrollProxy: scrollProxy, scrollsOnlyOffScreenRow: revealsOnlyOffScreenRow,
+                                         isListShown: !isWindowCompact || !isDocumentColumnInFront, slidesToFront: isWindowCompact,
+                                         fileToReveal: $fileToReveal))
                 // On a phone the list comes back from a note scrolled to the open note, or at the vault's root after Home.
                 .modifier(FileListReturnFromNote(state: workspace.fileListReturnState, isListInFront: !isDocumentColumnInFront, scrollProxy: scrollProxy,
                     libraryShown: showsLibrary ? library : nil, fileToReveal: $fileToReveal, revealOpenNote: revealOpenNoteOnPhone))
@@ -212,8 +205,7 @@ struct VaultSidebar: View {
         // that appears later does not jump back to it.
         .task(id: workspace.fileRevealRequest) {
             guard let request = workspace.fileRevealRequest else { return }
-            revealsOnlyOffScreenRow = false
-            fileToReveal = request.path
+            reveal(request.path, onlyWhenOffScreen: false)
             workspace.fileRevealRequest = nil
         }
         // On a phone the open note is marked in the list and, when its folders are open, the list is scrolled to it, as it
@@ -314,9 +306,13 @@ struct VaultSidebar: View {
 
     private func revealOpenNoteOnPhone() {
         guard isCompactWidth, panel == .files, !showsLibrary, let path = workspace.openNoteShownInFileTree() else { return }
-        revealsOnlyOffScreenRow = true
-        // A new value each time, so a reveal left unfinished for the same note (its wait cancelled while the note was in
-        // front) starts again rather than being taken as already asked for.
+        reveal(path, onlyWhenOffScreen: true)
+    }
+
+    private func reveal(_ path: VaultPath, onlyWhenOffScreen: Bool) {
+        revealsOnlyOffScreenRow = onlyWhenOffScreen
+        // A new value each time, so a reveal of the same file still waiting for its row, or for the list to come to the
+        // front, starts again rather than being taken as already asked for.
         fileToReveal = nil
         Task { @MainActor in fileToReveal = path }
     }

@@ -6,8 +6,8 @@
  *              a folder's listing arriving does not rebuild the whole tree.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 10/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -103,6 +103,8 @@ struct FlattenedFileTree {
     let searchNameFilter = FileTreeFilter()
     /// A new item's or a renamed item's name field in the iPad's and the iPhone's list (`FileTreeRowNaming`).
     let rowNaming = FileTreeRowNaming()
+    /// Counts the times a phone's list came to rest in front, the slide from the note over, with its bars over it.
+    private(set) var listArrivalCount = 0
     @ObservationIgnored private var tree = FlattenedFileTree()
 
     /// Rows made so far, which a test counts.
@@ -114,6 +116,22 @@ struct FlattenedFileTree {
     /// Every folder and file listed so far: the root and the folders opened, for the filter to
     /// find folders the index has no file in.
     var listedEntries: [VaultEntry] { tree.rootEntries + tree.childrenByFolder.values.joined() }
+
+    func listCameToRestInFront() { listArrivalCount += 1 }
+
+    func isShown(_ path: VaultPath) -> Bool { shownRows.contains { row in row.entry.path == path } }
+
+    /// Waits until the list has a row for `path`, whose folders are listed but may not be open in the list yet. False when a
+    /// folder above it is closed (`areFoldersOpen`), so no row is on its way, or when the wait was cancelled.
+    func hasRow(for path: VaultPath, areFoldersOpen: @escaping @MainActor (VaultPath) -> Bool) async -> Bool {
+        enum RowState: Sendable { case shown, onItsWay, folderClosed }
+        let states = Observations { @MainActor () -> RowState in
+            if self.isShown(path) { return .shown }
+            return areFoldersOpen(path) ? .onItsWay : .folderClosed
+        }
+        for await state in states where state != .onItsWay { return state == .shown }
+        return false
+    }
 
     func setChildren(_ children: [VaultEntry], of folder: VaultPath) {
         tree.setChildren(children, of: folder)

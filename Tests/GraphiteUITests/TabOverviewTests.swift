@@ -67,6 +67,33 @@ final class TabOverviewTests: XCTestCase {
         XCTAssertNil(model.thumbnails.thumbnail(of: bed.tabs[2]))
     }
 
+    /// A capture holds the main thread for one to three frames, which showed as a stutter in a note being scrolled or
+    /// written in with the Pencil a second and a half after it was opened.
+    func testATabBeingTouchedIsCapturedOnlyOnceItIsLetGo() async throws {
+        let bed = try await TabTestBed.make(notes: ["First"], for: self)
+        let clock = ManualClock()
+        let touch = TouchOnTheScreen()
+        let model = TabOverviewModel(clock: clock) { _, _ in touch.isDown }
+        let panes = NavigationStack {
+            WorkspacePanes(workspace: bed.workspace, showsLinksInspector: .constant(false), create: { _ in }, showQuickSwitcher: {})
+        }
+        let window = TabTestBed.window(width: 1_100, showing: panes.environment(model))
+        windows.append(window)
+        try await waitUntil("the note is shown") { TabTestBed.shownNoteTitles(in: window) == ["First"] }
+        try await waitUntil("one capture waits") { clock.pendingSleepCount == 1 }
+
+        // Longer than all the tries a tab that does not settle is given.
+        for _ in 0..<(TabOverviewModel.maximumSettleAttempts * 4) {
+            clock.advance(by: .milliseconds(TabOverviewModel.settleDelayMilliseconds))
+            try await waitUntil("the capture waits again") { clock.pendingSleepCount == 1 }
+        }
+        XCTAssertEqual(model.thumbnails.thumbnailCount, 0, "Nothing is captured under a touch.")
+
+        touch.isDown = false
+        clock.advance(by: .milliseconds(TabOverviewModel.touchPauseMilliseconds))
+        try await waitUntil("the tab is captured once let go") { model.thumbnails.thumbnail(of: bed.tabs[0]) != nil }
+    }
+
     func testTheFilesOfTabsWithoutAThumbnailArePreviewedAsTheLibraryPreviewsThem() async throws {
         let bed = try await TabTestBed.make(notes: ["First", "Second"], frontmatter: "course: Physics", for: self)
         let model = TabOverviewModel(clock: ManualClock())
@@ -167,5 +194,11 @@ final class TabOverviewTests: XCTestCase {
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         return Double(pixels.filter { pixel in pixel < 110 }.count) / Double(pixels.count)
     }
+}
+
+/// A finger on the note, for the model to ask about.
+@MainActor
+private final class TouchOnTheScreen {
+    var isDown = true
 }
 #endif

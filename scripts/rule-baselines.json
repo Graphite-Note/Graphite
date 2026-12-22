@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "comment": "Counts of what the rules forbid; they only go down. Lower them with `python3 scripts/check-rules.py --record`. See Docs/solid/rewrite-foundations.md section 12.2.",
   "recordedOn": "2026-12-22",
-  "recordedAtRevision": "9adc0267 plus the working tree",
+  "recordedAtRevision": "b951f2e3 plus the working tree",
   "gates": {
     "ambient-time-and-randomness": 61,
     "app-storage-literals": 6,
@@ -28,7 +28,7 @@
     "mutable-statics": 0,
     "shared-singletons": 0,
     "static-pattern-sets-tested": 0,
-    "task-sleep-in-sources": 43,
+    "task-sleep-in-sources": 42,
     "task-sleep-in-tests": 199,
     "temporary-directory-in-tests": 76,
     "test-round-names": 30,

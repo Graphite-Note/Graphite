@@ -1032,7 +1032,7 @@ struct GraphiteRootView: View {
     /// Takes a phone's stack back to the file list when asked; once the list is in front, the file Home left there
     /// closes (HUNT-401).
     private var compactFileListReveal: CompactFileListReveal {
-        CompactFileListReveal(request: compactFileListRequest, fileListInFront: { Task { await workspace.closeDocumentLeftForFileList() } })
+        CompactFileListReveal(request: compactFileListRequest, fileListInFront: { workspace.phoneFileListCameToRestInFront() })
     }
     #endif
 

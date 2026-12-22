@@ -161,12 +161,17 @@ extension WorkspaceModel {
     /// list came back (decided 2026-12-07: the list shows a note's place only when asked, with Home's Show in File List).
     func openNoteShownInFileTree() -> VaultPath? {
         guard let path = selection, searchQuery.isEmpty, !fileTreeContents.filter.isFiltering else { return nil }
+        return areFoldersOpen(above: path) ? path : nil
+    }
+
+    /// Whether the file list shows this item's row once its folders have listed their contents: every folder above it is open.
+    func areFoldersOpen(above path: VaultPath) -> Bool {
         var folder = path.parent
         while !folder.rawValue.isEmpty {
-            guard expandedFolders.contains(folder) else { return nil }
+            guard expandedFolders.contains(folder) else { return false }
             folder = folder.parent
         }
-        return path
+        return true
     }
 }
 
