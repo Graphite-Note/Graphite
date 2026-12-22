@@ -125,6 +125,35 @@ final class UiEditorMacPropertiesTests: XCTestCase {
         XCTAssertEqual(propertiesView(in: textView)?.frame.height, reservedHeight)
     }
 
+    /// The find bar asks once about every place it replaces, though each is a place of its own.
+    func testReplaceAllReplacesAWordInTheConcealedPropertiesAndInTheText() async throws {
+        let text = "---\ntitle: Tokyo\n---\nTokyo in spring\n\nBack to Tokyo\n"
+        let (coordinator, textView) = try await makeEditor(text: text)
+        // The find bar has the keyboard.
+        textView.window?.makeFirstResponder(nil)
+        let source = text as NSString
+        var ranges: [NSRange] = []
+        while true {
+            let searchStart = ranges.last.map { range in NSMaxRange(range) } ?? 0
+            let match = source.range(of: "Tokyo", range: NSRange(location: searchStart, length: source.length - searchStart))
+            guard match.location != NSNotFound else { break }
+            ranges.append(match)
+        }
+        XCTAssertEqual(ranges.count, 3)
+
+        XCTAssertTrue(textView.shouldChangeText(inRanges: ranges.map { range in NSValue(range: range) },
+                                                replacementStrings: ranges.map { _ in "Kyoto" }))
+        for range in ranges.reversed() { textView.textStorage?.replaceCharacters(in: range, with: "Kyoto") }
+        textView.didChangeText()
+
+        XCTAssertEqual(coordinator.session.text, text.replacingOccurrences(of: "Tokyo", with: "Kyoto"))
+        // A place that takes the properties' closing line with it is still refused.
+        let closingLineEnd = (textView.string as NSString).range(of: "Kyoto in").location
+        XCTAssertFalse(textView.shouldChangeText(inRanges: [NSValue(range: NSRange(location: closingLineEnd - 2, length: 3)),
+                                                            NSValue(range: NSRange(location: closingLineEnd + 6, length: 2))],
+                                                 replacementStrings: ["", ""]))
+    }
+
     func testTheCursorStaysOutOfTheConcealedYAMLAndABackspaceCannotJoinItToTheText() async throws {
         let (coordinator, textView) = try await makeEditor()
         moveCursor(to: NSRange(location: 6, length: 0), in: textView, coordinator)

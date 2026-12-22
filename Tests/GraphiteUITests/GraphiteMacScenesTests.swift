@@ -29,7 +29,8 @@ final class GraphiteMacScenesTests: XCTestCase {
             // Bounded: windows saved one after another would otherwise wait here for good.
             for _ in 0..<1_000 where !allHaveBegun() { await Task.yield() }
             if fails || !allHaveBegun() { throw CocoaError(.fileWriteNoPermission) }
-        }, keepUnsavedDocuments: { _ in true }, presentProblem: { _ in })
+        }, keepUnsavedDocuments: { _ in true }, presentProblem: { _ in }, hasVaultOpen: { _ in false }, follow: { _ in },
+        corePluginDidSwitch: { _, _ in })
     }
 
     func testQuittingSavesEveryWindowAtOnceAndNamesTheFirstThatFailed() async {

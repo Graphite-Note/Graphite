@@ -112,6 +112,10 @@ final class CommunityPluginSchemeHandler: NSObject, WKURLSchemeHandler {
 @MainActor
 final class CommunityPluginMessageReceiver: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegate {
     weak var host: CommunityPluginHost?
+    #if os(macOS)
+    /// Asks the person what the page asks; a test answers itself, so nothing is shown.
+    var showDialog: @MainActor (CommunityPluginPageDialog, WKWebView) async -> Bool = CommunityPluginPageDialog.show
+    #endif
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) async -> (Any?, String?) {
         guard let host else { return (["failure": ["kind": "unavailable", "message": "Graphite closed this vault's plugins."]], nil) }
@@ -190,5 +194,36 @@ extension CommunityPluginMessageReceiver: WKUIDelegate {
             panel.begin(completionHandler: finish)
         }
     }
+
+    /// A plugin's `alert()`; the page waits until it is closed.
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async {
+        _ = await showDialog(CommunityPluginPageDialog(message: message, offersCancel: false), webView)
+    }
+
+    /// A plugin's `confirm()`, as before it deletes something. Without this method WebKit answers "Cancel" by itself.
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async -> Bool {
+        await showDialog(CommunityPluginPageDialog(message: message, offersCancel: true), webView)
+    }
     #endif
 }
+
+#if os(macOS)
+/// What a plugin says with `alert()` or asks with `confirm()`.
+struct CommunityPluginPageDialog {
+    let message: String
+    let offersCancel: Bool
+
+    /// Shows the dialog as a sheet of the window in use and answers whether OK was chosen; false with no window open.
+    /// The plugins' web view may be parked in another window, so its own comes last.
+    @MainActor static func show(_ dialog: CommunityPluginPageDialog, for webView: WKWebView) async -> Bool {
+        let application = NSApplication.shared
+        guard let window = application.keyWindow ?? application.mainWindow ?? webView.window else { return false }
+        let alert = NSAlert()
+        alert.messageText = "Community Plugin"
+        alert.informativeText = dialog.message
+        alert.addButton(withTitle: "OK")
+        if dialog.offersCancel { alert.addButton(withTitle: "Cancel") }
+        return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
+    }
+}
+#endif

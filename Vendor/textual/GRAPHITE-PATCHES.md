@@ -211,7 +211,7 @@ The secondary-click recognizer takes only a pointer's touches (`touch.type == .i
 
 `Sources/Textual/MathProperties.swift`, `Internal/Attachment/MathAttachment.swift`: `MathProperties.wideDisplayMath` says what block math wider than its column does: `.brokenIntoLines` (the default, as before) or `.scaledToFit`, which keeps the formula on one line and scales it down uniformly to the column's width, as a printed page shows a wide picture. The attachment measures as its natural size scaled to the proposed width, and its view draws the formula at its natural size under a scale transform (`ScaledDownToItsFrame`), so its outlines stay vectors. Graphite's PDF export sets it (`ReadingTextPrinting` in `MarkdownPreview.swift`). Broken into lines on paper, a long derivation came apart at odd places (a `\text{using …}` split inside its word, a line overhanging the column's right edge), and a centered formula measured again at the width it had been broken to narrowed, drawing after drawing, into a column of fragments a few symbols wide. Upstream has no such choice. Test: `NotePDFFormulasAndEmbedsTests.testAWideDisplayFormulaIsScaledOntoOneLineInsideTheColumn`, reading the printed page's pixels.
 
-## 43. Copied text keeps its line breaks, and a host says what its links are in a copy
+## 44. Copied text keeps its line breaks, and a host says what its links are in a copy
 
 `Sources/Textual/TextCopiedLink.swift` (new), `Internal/Formatting/Formatter.swift`, `Formatter+HTML.swift`, `Formatter+PlainText.swift`, `TransferableText.swift`, `Internal/TextInteraction/AppKit/AppKitTextInteractionOverlay.swift`, `AppKit/NSTextInteractionView.swift`, `UIKit/UIKitTextInteractionOverlay.swift`, `UIKit/UITextInteractionView.swift`, `UIKit/TextActivityItemSource.swift`:
 
@@ -219,5 +219,3 @@ The secondary-click recognizer takes only a pointer's touches (`touch.type == .i
 - Public `textual.copiedLinks(_:)` gives selectable text a `TextCopiedLink.Resolver`, asked for each link of a copy or a share: its address, the name of a note (`<a class="internal-link" data-href="…">`, as Obsidian writes one), no link, or another text. Without one, links are copied with their addresses, as upstream. Graphite's links to notes, tags, footnotes and zoomed pictures have `graphite://open?…` addresses that mean nothing elsewhere (`GraphiteOpenLink.copiedLink(for:)`).
 
 Tests: `ReadingNoteLinkOpeningTests.testACopyNamesNotesAndKeepsTheLinesOfAParagraph`.
-
-Remove this vendored copy and return to the upstream package once an upstream release contains equivalents of these changes.

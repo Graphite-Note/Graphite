@@ -117,6 +117,36 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
         try await assertTypingGoesOnWithoutConflict(in: note, vault: vault)
     }
 
+    // MARK: Another vault opened meanwhile
+
+    /// A property renamed in every note while another vault opens: a note of the same name there is left alone, and the
+    /// notes left behind are renamed in their files.
+    func testAPropertyRenamedWhileTheVaultIsSwitchedLeavesTheNextVaultsNotesAlone() async throws {
+        let (workspace, university) = try await testBed.openedWorkspace(files: [
+            "First.md": "---\nrating: 1\n---\nText\n", "Reading list.md": "---\nrating: 2\n---\nUniversity\n"
+        ])
+        let home = try testBed.makeVault(files: ["Reading list.md": "---\nrating: 3\n---\nHome\n"])
+        try await waitUntil("both notes are in the index") { try await workspace.index?.paths(withPropertyKey: "rating").count == 2 }
+        let readStarted = expectation(description: "The first note is being read")
+        readStarted.assertForOverFulfill = false
+        let presenter = PausingNotePresenter(location: university.appendingPathComponent("First.md"), readStarted: readStarted)
+        NSFileCoordinator.addFilePresenter(presenter)
+        defer { presenter.resumeRead(); NSFileCoordinator.removeFilePresenter(presenter) }
+
+        let renaming = Task { await workspace.renameProperty("rating", to: "score") }
+        await fulfillment(of: [readStarted], timeout: 5)
+        try await workspace.openFolderAsVault(home)
+        try await testBed.open("Reading list.md", in: workspace)
+        presenter.resumeRead()
+        await renaming.value
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(workspace.markdownSession?.text, "---\nrating: 3\n---\nHome\n")
+        XCTAssertEqual(try testBed.text(of: "Reading list.md", in: home), "---\nrating: 3\n---\nHome\n")
+        XCTAssertEqual(try testBed.text(of: "First.md", in: university), "---\nscore: 1\n---\nText\n")
+        XCTAssertEqual(try testBed.text(of: "Reading list.md", in: university), "---\nscore: 2\n---\nUniversity\n")
+    }
+
     // MARK: The byte-order mark
 
     func testALinkThatAppendsToANoteKeepsItsByteOrderMark() async throws {

@@ -220,20 +220,25 @@ public struct GraphiteWindowScene: View {
                 Task {
                     let outcome = await workspace.saveBeforeWindowCloses()
                     workspace.windowDidClose()
-                    guard let problem = Self.closingProblem(copied: outcome.copied, notCopied: outcome.notCopied) else { return }
+                    guard let problem = Self.closingProblem(copied: outcome.copied, notCopied: outcome.notCopied,
+                                                            keepsUnsavedRecording: workspace.recording.recoveryURL != nil) else { return }
                     processServices.openWindows.all.first?.presentProblem(problem)
                 }
             }
     }
 
-    /// What a remaining window says about a closed window's edits that could not be saved.
-    static func closingProblem(copied: [String], notCopied: [String]) -> String? {
+    /// What a remaining window says about a closed window's edits, and its recording, that could not be saved.
+    static func closingProblem(copied: [String], notCopied: [String], keepsUnsavedRecording: Bool) -> String? {
         var sentences: [String] = []
         if !copied.isEmpty {
             sentences.append("A closed window's edits could not be saved in place, so they were saved as " + copied.joined(separator: ", ") + ".")
         }
         if !notCopied.isEmpty {
             sentences.append("The edits to " + notCopied.joined(separator: ", ") + " in a closed window could not be saved. Notes and canvases get them back when they open again.")
+        }
+        if keepsUnsavedRecording {
+            sentences.append("The recording of a closed window could not be saved in its vault. "
+                             + "Graphite keeps it, and offers to save it when that vault is opened again.")
         }
         return sentences.isEmpty ? nil : sentences.joined(separator: " ")
     }

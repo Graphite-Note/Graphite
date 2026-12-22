@@ -338,7 +338,7 @@ final class CommunityPluginHost {
     /// The place in the window where the web view waits while no panel shows it.
     @ObservationIgnored weak var parkingView: CommunityPluginPlatformView?
     @ObservationIgnored private var schemeHandler: CommunityPluginSchemeHandler?
-    @ObservationIgnored private let messageReceiver = CommunityPluginMessageReceiver()
+    @ObservationIgnored let messageReceiver = CommunityPluginMessageReceiver()
     @ObservationIgnored private var bridge: CommunityPluginVaultBridge?
     @ObservationIgnored private var monitor: VaultMonitor?
     @ObservationIgnored private var secretStore: CommunityPluginSecretStore?
@@ -600,7 +600,7 @@ final class CommunityPluginHost {
         #endif
         let pluginWebView = WKWebView(frame: .zero, configuration: configuration)
         pluginWebView.navigationDelegate = messageReceiver
-        pluginWebView.uiDelegate = messageReceiver // a plugin's file input opens the Mac's open panel
+        pluginWebView.uiDelegate = messageReceiver // a plugin's file input, alert and confirm on the Mac
         #if canImport(UIKit)
         // Apple Pencil and touches reach the page as pointer events (`pointerType` "pen", with
         // `pressure`, `tiltX` and `tiltY`, and hovering as moves without buttons), which

@@ -49,8 +49,8 @@ struct PrintedNestedEmbeds: Sendable {
     private static func keys(inside block: RenderedBlock) -> [Key] {
         switch block {
         case .callout(_, _, _, _, let body), .transclusion(_, _, _, let body): body.flatMap { inner in keys(of: inner) }
-        case .image, .pdf, .video, .webVideo, .audio, .properties, .markdown, .displayMath, .heading, .base, .baseFile, .missingEmbed, .missingSection, .footnotes, .pluginCodeBlock,
-             .pluginSection, .diagram, .webFrame, .pictureRow, .documentCard: []
+        case .image, .pdf, .video, .webVideo, .audio, .properties, .markdown, .displayMath, .heading, .base, .baseFile, .missingEmbed, .missingSection,
+             .footnotes, .pluginCodeBlock, .pluginSection, .diagram, .webFrame, .pictureRow, .documentCard: []
         }
     }
 
@@ -107,8 +107,8 @@ struct ScreenOrPaperEmbed<Screen: View>: View {
         case .audio(_, _, let recordingName): name(recordingName, systemImage: "waveform")
         case .webVideo(_, let video, let writtenTitle):
             name(writtenTitle.flatMap { title in title.isEmpty ? nil : title } ?? video.address.absoluteString, systemImage: "play.rectangle")
-        case .callout, .transclusion, .properties, .markdown, .displayMath, .heading, .base, .baseFile, .missingEmbed, .missingSection, .footnotes, .pluginCodeBlock,
-             .pluginSection, .diagram, .webFrame, .pictureRow, .documentCard: screen
+        case .callout, .transclusion, .properties, .markdown, .displayMath, .heading, .base, .baseFile, .missingEmbed, .missingSection,
+             .footnotes, .pluginCodeBlock, .pluginSection, .diagram, .webFrame, .pictureRow, .documentCard: screen
         }
     }
 

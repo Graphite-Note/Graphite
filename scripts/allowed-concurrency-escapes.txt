@@ -48,6 +48,7 @@ Sources/GraphiteUI/LivePreviewRenderedBlocks.swift     associationKey           
 Sources/GraphiteUI/PencilToolPalette.swift             windowSceneAssociationKey # only the address is used
 
 # --- assumeIsolated: main-queue observers, timers and callbacks (architecture.md 8.4); CC-ARCH-06 names the two with no documented thread ---
+Sources/GraphiteUI/MacTextFieldHistory.swift           assumeIsolated x1  # an undo manager's notification, taken only when it comes on the main thread (CC 28)
 Sources/GraphiteUI/BaseMapView.swift                   assumeIsolated x2  # PlaceSuggestions: MKLocalSearchCompleter calls its delegate on the main queue it is used on (CC 28)
 Sources/GraphiteUI/CanvasBoardHost.swift               assumeIsolated x1  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)
 Sources/GraphiteUI/ConcealedReplacementLayoutFragment.swift assumeIsolated x2  # guarded by Thread.isMainThread (architecture.md 8.4)

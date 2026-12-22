@@ -195,6 +195,30 @@ extension NativeMarkdownEditor.Coordinator {
         applyFolds(in: textView)
     }
 
+    /// An edit that reaches into a folded section unfolds it first, so nothing is
+    /// typed into, or deleted from, text that cannot be seen.
+    func unfoldSections(touchedByEditReplacing range: NSRange, in textView: NSTextView) {
+        let touched = foldTracking.foldsTouched(byEditReplacing: range, foldedKeys: session.foldedKeys)
+        guard !touched.isEmpty else { return }
+        session.foldedKeys.subtract(touched.map(\.key))
+        applyFolds(in: textView)
+    }
+
+    /// Whether an edit of several places at once, as Replace All's, may be made: not when one of them cuts into the hidden
+    /// properties. Unfolds and records what the edit reaches, as an edit of one place does.
+    func allowsEdit(replacingEachOf ranges: [NSRange], changesText: Bool, in textView: NSTextView) -> Bool {
+        guard let firstRange = ranges.first else { return true }
+        let wholeRange = ranges.reduce(firstRange) { union, range in NSUnionRange(union, range) }
+        let isOwnEditOrUndo = isApplyingOwnEdit || noteUndoManager.isUndoing || noteUndoManager.isRedoing
+        if !isOwnEditOrUndo, let propertiesEntry = concealedPropertiesEntry(in: textView) {
+            let propertiesEnd = NSMaxRange(propertiesEntry.range)
+            if ranges.contains(where: { range in NativeMarkdownEditor.cutsIntoRenderedProperties(range, propertiesEnd: propertiesEnd) }) { return false }
+        }
+        if !isOwnEditOrUndo, !isMakingCommandEdit, changesText { unfoldSections(touchedByEditReplacing: wholeRange, in: textView) }
+        recordEditAboutToBeMade(replacing: wholeRange, in: textView)
+        return true
+    }
+
     /// Shows the match the find bar moved to: its folded sections open, and a rendered block
     /// over it shows its source, though the bar holds the keyboard. Markup follows the
     /// keyboard again when it comes back to the note (`followKeyboardFocus`).

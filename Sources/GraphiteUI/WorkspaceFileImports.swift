@@ -35,7 +35,7 @@ extension WorkspaceModel {
                      zipArchives: ZipArchiveHandling = .unpacked) async -> [VaultPath] {
         var copiesThisCallRemoves = stagedCopies ?? DroppedFileBatch(files: [])
         defer { copiesThisCallRemoves.discard() }
-        guard store != nil, folderAccess?.root != nil else { return [] }
+        guard let vault = importDestinationVault else { return [] }
         // A drop whose files never came.
         if let stagedCopies, stagedCopies.files.isEmpty, chosenSources.isEmpty {
             errorMessage = "The dropped files could not be read, so nothing was added."
@@ -44,23 +44,31 @@ extension WorkspaceModel {
         let ownImporters = [notebookFileImporter, zipArchives.unpacksArchives ? archiveFileImporter : nil].compactMap(\.self)
         let foldersToCopy = await foldersWithoutNotebooks(among: chosenSources)
         let routing = DroppedFileImporters.route(chosenSources.filter { source in !foldersToCopy.contains(source) }, through: ownImporters + importers)
+        var failedNames: [String] = []
         for routed in routing.routed {
+            // An importer works on the open vault, which another may have replaced meanwhile.
+            guard store === vault.store else {
+                failedNames += routed.files.map(\.lastPathComponent)
+                continue
+            }
             let copies = copiesThisCallRemoves.split(at: routed.files)
             copiesThisCallRemoves = copies.others
             await routed.importer.importFiles(routed.files, directory, copies.atLocations).discard()
         }
-        let copied = await copyIntoVault(foldersToCopy + routing.remaining, into: directory)
-        if !copied.importedPaths.isEmpty {
+        let copied = await copyIntoVault(foldersToCopy + routing.remaining, into: directory, of: vault)
+        failedNames += copied.failedNames
+        if !copied.importedPaths.isEmpty, store === vault.store {
             // Refreshing a folder's own path indexes nothing: a scan of the folder reads the files that came with it.
             let importedFolders = copied.importedPaths.filter { path in isDirectory(path) }
             refreshIndex(for: copied.importedPaths.filter { path in !importedFolders.contains(path) })
             for folder in importedFolders { startIndexing(.folder(folder)) }
             await refreshDirectory()
         }
-        if !copied.failedNames.isEmpty {
-            errorMessage = "Could not import " + copied.failedNames.map { name in "“\(name)”" }.joined(separator: ", ") + "."
+        if !failedNames.isEmpty {
+            errorMessage = "Could not import " + failedNames.map { name in "“\(name)”" }.joined(separator: ", ") + "."
         }
-        return copied.importedPaths
+        // Paths of a vault that was left meanwhile name nothing here, or another file: the caller opens what it is given.
+        return store === vault.store ? copied.importedPaths : []
     }
 
     /// The chosen folders with no Goodnotes or Notability notebook in them, such as a folder of notes, which the notebook
@@ -82,10 +90,18 @@ extension WorkspaceModel {
         }.value
     }
 
-    /// Copies each source into `directory` under a free name, a text file as a note, without refreshing the index or
-    /// the file list, which the caller does once for all its copies.
-    func copyIntoVault(_ sources: [URL], into directory: VaultPath) async -> (importedPaths: [VaultPath], failedNames: [String]) {
-        guard let store, let root = folderAccess?.root else { return ([], sources.map(\.lastPathComponent)) }
+    /// The open vault, for an import that begins now.
+    var importDestinationVault: ImportDestinationVault? {
+        guard let store, let folderAccess else { return nil }
+        return ImportDestinationVault(store: store, folderAccess: folderAccess)
+    }
+
+    /// Copies each source into `directory` of `vault` under a free name, a text file as a note, without refreshing the
+    /// index or the file list, which the caller does once for all its copies.
+    func copyIntoVault(_ sources: [URL], into directory: VaultPath,
+                       of vault: ImportDestinationVault) async -> (importedPaths: [VaultPath], failedNames: [String]) {
+        let store = vault.store
+        let root = vault.folderAccess.root
         var importedPaths: [VaultPath] = []
         var failedNames: [String] = []
         for source in sources {
@@ -115,4 +131,12 @@ extension WorkspaceModel {
         }
         return (importedPaths, failedNames)
     }
+}
+
+/// The vault an import puts its files in: the one open when it began. Copying a folder or unpacking an archive takes a
+/// while, and what came after another vault was opened in the window went into that one.
+struct ImportDestinationVault {
+    let store: VaultStore
+    /// Held so that the vault's folder stays accessible until the import ends.
+    let folderAccess: FolderAccess
 }

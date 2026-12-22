@@ -254,7 +254,9 @@ extension WorkspaceModel {
     /// Reads the Templates settings again, as after saving the first template of a vault names its Templates folder there.
     func rereadTemplateSettings() async {
         guard let store else { return }
-        templateSettingsReading = await Self.settingsReading { try await store.templateSettings() }
+        let reading = await Self.settingsReading { try await store.templateSettings() }
+        guard store === self.store else { return } // Another vault opened meanwhile.
+        templateSettingsReading = reading
     }
 
     /// `vaultStore` is of the vault the settings were typed for, which may have been left since.

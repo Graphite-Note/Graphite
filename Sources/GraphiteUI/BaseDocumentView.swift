@@ -490,12 +490,16 @@ struct BaseContainerView: View {
         case .drawnByPlugin:
             if let pluginHost {
                 let result = model.result?.view.id == view.id ? model.result : nil
-                if isEmbedded {
-                    CommunityPluginBasesEmbedContent(host: pluginHost, viewType: typeName, view: view, source: model.source,
-                        embeddingNote: model.contextPath, result: result)
-                } else {
-                    CommunityPluginBasesViewContent(host: pluginHost, viewType: typeName, view: view, source: model.source, result: result)
+                Group {
+                    if isEmbedded {
+                        CommunityPluginBasesEmbedContent(host: pluginHost, viewType: typeName, view: view, source: model.source,
+                            embeddingNote: model.contextPath, result: result)
+                    } else {
+                        CommunityPluginBasesViewContent(host: pluginHost, viewType: typeName, view: view, source: model.source, result: result)
+                    }
                 }
+                // Another view a plugin draws opens anew: both keep the leaf they opened, and showed the first view's.
+                .id(PluginDrawnView(viewType: typeName, viewPosition: view.id))
             }
         case .waitingForPlugins:
             CommunityPluginBasesWaiting(text: "Waiting for community plugins…")
@@ -504,6 +508,12 @@ struct BaseContainerView: View {
         case .unsupported:
             unsupportedViewContent(typeName: typeName)
         }
+    }
+
+    /// The view a plugin draws for the base, by its type and its place among the base's views.
+    private struct PluginDrawnView: Hashable {
+        let viewType: String
+        let viewPosition: Int
     }
 
     /// A view type nothing draws: what is drawn, and the one step that leads on (`BaseUnsupportedViewWay`).

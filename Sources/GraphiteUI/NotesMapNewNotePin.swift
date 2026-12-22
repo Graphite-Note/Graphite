@@ -42,11 +42,12 @@ struct NewNoteAtPlaceCard: View {
     @State private var nameFilledIn: String?
     @State private var isCreating = false
     @State private var failureMessage: String?
+    @State private var placeLookup = LatestPlaceLookup()
     @FocusState private var isNameFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            PlaceSearchField(near: place, resultsEdge: .above) { result in
+            PlaceSearchField(near: place, resultsEdge: .above, lookup: placeLookup) { result in
                 name = Self.name(typed: name, filledIn: nameFilledIn, choosing: result.name)
                 nameFilledIn = result.name
                 movePin(result)
@@ -60,7 +61,10 @@ struct NewNoteAtPlaceCard: View {
                     .onSubmit(createNote)
                     .accessibilityIdentifier("NewNoteAtPlaceName")
                 Button("Create", action: createNote).buttonStyle(.borderedProminent).disabled(isCreating)
-                Button("Cancel", systemImage: "xmark", action: cancel).labelStyle(.iconOnly).buttonStyle(.borderless)
+                Button("Cancel", systemImage: "xmark") {
+                    placeLookup.cancel()
+                    cancel()
+                }.labelStyle(.iconOnly).buttonStyle(.borderless)
             }
             Text(NotePlaceEditing.text(of: place)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 .accessibilityLabel("Place \(NotePlaceEditing.text(of: place))")
@@ -79,12 +83,15 @@ struct NewNoteAtPlaceCard: View {
         typed.trimmingCharacters(in: .whitespaces).isEmpty || typed == filledIn ? placeName : typed
     }
 
+    private static let placeNotFoundMessage = "The place chosen was not found, so no note was made yet."
+
     private func createNote() {
         guard !isCreating else { return }
         isCreating = true
         failureMessage = nil
         Task {
-            failureMessage = await create(name)
+            // A place chosen in the search moves the pin and gives the name once Apple's Maps has answered.
+            failureMessage = await placeLookup.waitForAnswer() ? await create(name) : Self.placeNotFoundMessage
             isCreating = false
         }
     }
@@ -102,7 +109,9 @@ struct NotesMapNewNoteCard: ViewModifier {
         content.overlay(alignment: .bottom) {
             if let place {
                 NewNoteAtPlaceCard(place: place, create: { name in
-                    let failure = await create(name, place)
+                    // The pin as it is now: a place looked up meanwhile moved it, and Cancel took it away.
+                    guard let currentPlace = self.place else { return nil }
+                    let failure = await create(name, currentPlace)
                     if failure == nil { self.place = nil }
                     return failure
                 }, movePin: { result in

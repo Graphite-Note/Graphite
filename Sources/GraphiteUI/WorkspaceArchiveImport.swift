@@ -24,7 +24,8 @@ extension WorkspaceModel {
     /// copy of it is removed then.
     var archiveFileImporter: FileTypeImporter {
         FileTypeImporter(fileExtensions: [ZipArchiveHandling.fileExtension]) { [weak self] archives, folder in
-            for archive in archives { await self?.importArchive(archive, into: folder) }
+            guard let vault = self?.importDestinationVault else { return }
+            for archive in archives { await self?.importArchive(archive, into: folder, of: vault) }
         }
     }
 
@@ -33,8 +34,9 @@ extension WorkspaceModel {
     /// Utility lays it out (`ArchiveImportLayout`), its files copied as Import copies them, and its Goodnotes and
     /// Notability notebooks converted, while the Notebook Import core plugin is on, by one notebook import whose report
     /// follows. The temporary folder is removed when the last of its files has been read: at once, or when the
-    /// conversion ends. The archive itself is only read. What could not be imported is said in one message.
-    func importArchive(_ archive: URL, into directory: VaultPath) async {
+    /// conversion ends. The archive itself is only read. What could not be imported is said in one message. The files go
+    /// into `vault` also when another is opened meanwhile; its notebooks are then reported as not imported.
+    func importArchive(_ archive: URL, into directory: VaultPath, of vault: ImportDestinationVault) async {
         let archiveName = archive.lastPathComponent
         let unpackingFolder: URL
         do { unpackingFolder = try DroppedFileStaging.makeStagingFolder() } catch {
@@ -61,7 +63,7 @@ extension WorkspaceModel {
             errorMessage = ArchiveImportLayout.isEmptyMessage(unpacked, archiveName: archiveName)
             return
         }
-        let failedNames = await place(layout, into: directory, unpackingFolder: unpackingFolder)
+        let failedNames = await place(layout, into: directory, of: vault, unpackingFolder: unpackingFolder)
         if let leftOut = ArchiveImportWording.leftOut(unpacked.leftOutEntries, notCopied: failedNames, archiveName: archiveName) {
             errorMessage = [errorMessage, leftOut].compactMap(\.self).joined(separator: "\n\n")
         }
@@ -69,16 +71,21 @@ extension WorkspaceModel {
 
     /// Copies the layout's files into the vault and hands its notebooks to the notebook import; returns the names of the
     /// files that were not copied. The unpacking folder is removed once nothing reads it any more.
-    private func place(_ layout: ArchiveImportLayout, into directory: VaultPath, unpackingFolder: URL) async -> [String] {
+    private func place(_ layout: ArchiveImportLayout, into directory: VaultPath, of vault: ImportDestinationVault,
+                       unpackingFolder: URL) async -> [String] {
         let unpackedFiles = DroppedFileBatch(files: layout.files.map { file in DroppedFile(location: file.location, stagingFolder: unpackingFolder) })
         guard let folderName = layout.folderName else {
             // One file alone, imported as Import imports it: it reports a failure itself, and keeps a notebook's copy
             // until its conversion ends. A ZIP inside the ZIP is copied as it is: unpacking it too would never end for
             // an archive that holds itself.
+            guard store === vault.store else {
+                unpackedFiles.discard()
+                return layout.files.map(\.location.lastPathComponent)
+            }
             await importFiles(from: unpackedFiles.locations, into: directory, stagedCopies: unpackedFiles, zipArchives: .copiedAsTheyAre)
             return []
         }
-        guard let archiveFolder = await newFolder(named: folderName, in: directory) else {
+        guard let archiveFolder = await newFolder(named: folderName, in: directory, of: vault) else {
             unpackedFiles.discard()
             return layout.files.map(\.location.lastPathComponent)
         }
@@ -96,13 +103,19 @@ extension WorkspaceModel {
                 failedNames += copiedFiles.map(\.location.lastPathComponent)
                 continue
             }
-            let copied = await copyIntoVault(copiedFiles.map(\.location), into: folder)
+            let copied = await copyIntoVault(copiedFiles.map(\.location), into: folder, of: vault)
             importedPaths += copied.importedPaths
             failedNames += copied.failedNames
         }
-        refreshIndex(for: importedPaths)
-        await refreshDirectory()
+        if store === vault.store {
+            refreshIndex(for: importedPaths)
+            await refreshDirectory()
+        }
         let hasNotebooks = layout.files.contains(where: isConvertedNotebook)
+        guard store === vault.store else {
+            unpackedFiles.discard()
+            return failedNames + layout.files.filter(isConvertedNotebook).map(\.location.lastPathComponent)
+        }
         let convertsLater = hasNotebooks && importNotebooks([layout.contentsFolder], into: archiveFolder, folderPlacement: .intoDestination,
                                                             whenEnded: { unpackedFiles.discard() })
         if !convertsLater { unpackedFiles.discard() }
@@ -110,11 +123,10 @@ extension WorkspaceModel {
     }
 
     /// A new folder of a free name based on `name` in `directory`, made now; nil when the vault refuses it.
-    private func newFolder(named name: String, in directory: VaultPath) async -> VaultPath? {
-        guard let store else { return nil }
+    private func newFolder(named name: String, in directory: VaultPath, of vault: ImportDestinationVault) async -> VaultPath? {
         do {
-            let folder = try await store.uniquePath(directory: directory, stem: name, extension: "")
-            try await store.createDirectory(folder)
+            let folder = try await vault.store.uniquePath(directory: directory, stem: name, extension: "")
+            try await vault.store.createDirectory(folder)
             return folder
         } catch {
             return nil

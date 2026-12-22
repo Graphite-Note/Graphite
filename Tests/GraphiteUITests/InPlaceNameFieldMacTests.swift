@@ -73,6 +73,22 @@ final class InPlaceNameFieldMacTests: XCTestCase {
         XCTAssertEqual(ended.renamedTo, [])
     }
 
+    /// ⌘Z showed the old name again, and Return then kept the name that had been taken back: AppKit tells a field's owner
+    /// of typing only (HUNT-649).
+    func testReturnAfterUndoKeepsTheNameTheFieldShows() async throws {
+        let textFieldHistory = MacTextFieldHistory(windows: { [weak self] in self?.windows ?? [] })
+        let ended = Ended()
+        let (window, editor) = try await showField(ended)
+        try await waitUntil("the name is selected") { editor.selectedRange() == NSRange(location: 0, length: 7) }
+        editor.insertText("Lab", replacementRange: editor.selectedRange())
+        try XCTUnwrap(editor.undoManager).undo()
+        XCTAssertEqual(editor.string, "Lecture")
+        try press("\r", keyCode: 36, in: window)
+        try await waitUntil("Return ends the field") { ended.cancelCount == 1 || !ended.renamedTo.isEmpty }
+        XCTAssertEqual(ended.renamedTo, [], "The field showed the old name.")
+        withExtendedLifetime(textFieldHistory) {}
+    }
+
     func testANameThatCannotBeUsedIsNotKeptByReturn() async throws {
         let ended = Ended()
         let (window, editor) = try await showField(ended, problem: { typed in typed.contains("/") ? "A name cannot contain “/”." : nil })

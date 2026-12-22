@@ -142,16 +142,20 @@ final class UnsavedDocumentDraftTests: XCTestCase {
         let vaultIdentifier = try XCTUnwrap(window.currentVaultIdentifier)
         let unsavedDrafts = processServices.unsavedDrafts
         note.text = "typed"
-        // A large draft ahead of it in the queue: the note's own is written only after the save ended.
-        let largeDraft = UnsavedDocumentDraft(path: try VaultPath("Other.md"), contents: Data(count: 64 * 1_048_576), baseRevision: note.revision, date: .now)
-        let keepingLargeDraft = Task { await unsavedDrafts.keep(largeDraft, inVault: vaultIdentifier) }
-        let keepingNote = Task { await note.keepUnsavedTextInDraft() }
-        try await note.save()
+        // Held ahead of the note's draft in the queue, so that the draft is written only once the save has ended.
+        let saveHasEnded = DispatchSemaphore(value: 0)
+        let hold = unsavedDrafts.enqueue { saveHasEnded.wait(timeout: .now() + 30) == .success }
+        // Runs at once, up to the wait for the queue: the note has its text unsaved then, so there is a draft to write.
+        let keepingNote = Task.immediate { @MainActor in await note.keepUnsavedTextInDraft() }
+        do { try await note.save() } catch { XCTFail("The save failed: \(error)") }
+        XCTAssertFalse(note.hasUnsavedChanges)
+        saveHasEnded.signal()
+        let wasHeldUntilTheSaveEnded = await hold.value
+        XCTAssertTrue(wasHeldUntilTheSaveEnded)
         let isSafe = await keepingNote.value
         XCTAssertTrue(isSafe)
-        _ = await keepingLargeDraft.value
         let drafts = await unsavedDrafts.drafts(inVault: vaultIdentifier)
-        XCTAssertEqual(drafts.map(\.path.rawValue), ["Other.md"])
+        XCTAssertEqual(drafts, [])
     }
 
     /// A draft whose text is what the file holds has nothing to bring back and goes.

@@ -640,8 +640,14 @@ struct CommunityPluginBasesViewContent: View {
         }
         .task(id: OpeningKey(viewType: viewType, viewIndex: view.id, hasResult: result != nil, attempt: openingAttempt)) {
             guard let result, leafIdentifier == nil else { return }
-            leafIdentifier = await host.openBasesView(type: viewType, viewName: view.name, viewIndex: view.id, source: source, result: result)
-            didFail = leafIdentifier == nil
+            let openedLeaf = await host.openBasesView(type: viewType, viewName: view.name, viewIndex: view.id, source: source, result: result)
+            // Another view or tab was chosen while the plugin opened this one: nothing shows it, or closes it later.
+            guard !Task.isCancelled else {
+                if let openedLeaf { host.closeView(openedLeaf) }
+                return
+            }
+            leafIdentifier = openedLeaf
+            didFail = openedLeaf == nil
         }
         .onChange(of: Self.updateKey(for: result)) {
             if let leafIdentifier, let result { host.updateBasesView(leafIdentifier, result: result) }

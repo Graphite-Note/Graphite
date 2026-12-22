@@ -8,6 +8,7 @@ extension WorkspaceModel {
     /// once; the default shortcuts apply and the file is left as it is.
     func reloadKeyboardShortcuts(from store: VaultStore) async {
         let reading = await VaultKeyboardShortcuts.reading(from: store)
+        guard store === self.store else { return } // Another vault opened meanwhile.
         if let reason = reading.unreadableReason, keyboardShortcuts.fileReading.unreadableReason != reason {
             errorMessage = "Graphite could not read this vault’s keyboard shortcuts, so the default shortcuts are in use. The file is left as it is. " + reason
         }

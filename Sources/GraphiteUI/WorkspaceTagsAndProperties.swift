@@ -208,6 +208,9 @@ extension WorkspaceModel {
     /// that could not be renamed are reported and left as they were.
     func renameProperty(_ key: String, to newKey: String) async {
         guard let store, let index else { return }
+        // Another vault may open meanwhile: this one's folder stays accessible until its last note is written.
+        let folderAccess = folderAccess
+        defer { withExtendedLifetime(folderAccess) {} }
         let newName = newKey.trimmingCharacters(in: .whitespaces)
         // An alert's buttons cannot be disabled, so an empty name can reach here.
         guard !newName.isEmpty else { errorMessage = "A property needs a name."; return }
@@ -219,7 +222,9 @@ extension WorkspaceModel {
             var unchangedNotes: [(path: VaultPath, reason: String)] = []
             for path in paths {
                 do {
-                    if let session = openMarkdownSession(at: path) {
+                    // Another vault may have opened meanwhile: its open note of the same path is another note, and this
+                    // vault's notes, saved before they closed, are then written in their files.
+                    if self.store === store, let session = openMarkdownSession(at: path) {
                         guard let edit = try PropertyRenaming.edit(renaming: key, to: newName, in: session.text, selection: session.selection) else { continue }
                         session.apply(edit)
                         // An editor applies the edit on its next update and autosaves it like
@@ -242,7 +247,7 @@ extension WorkspaceModel {
             if !renamedPaths.isEmpty {
                 try await store.movePropertyType(from: key, to: newName)
                 propertyTypesVersion += 1
-                refreshIndex(for: renamedPaths)
+                if self.store === store { refreshIndex(for: renamedPaths) }
             }
             if !unchangedNotes.isEmpty {
                 let listed = unchangedNotes.prefix(5).map { note in "“\(note.path.stem)”: \(note.reason)" }.joined(separator: "\n")

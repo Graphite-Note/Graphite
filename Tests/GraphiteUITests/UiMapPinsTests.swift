@@ -84,6 +84,27 @@ final class UiMapPinsTests: XCTestCase {
         XCTAssertEqual(found.names, ["Eiffel Tower Restaurant"], "The card is gone: its pin does not come back.")
     }
 
+    /// Create or Done pressed while the place chosen was still looked up took the pin's old place (HUNT-660).
+    func testCreateWaitsForThePlaceBeingLookedUp() async {
+        let lookup = LatestPlaceLookup(), found = FoundPlaceNames(), place = tower
+        let isReadyAtOnce = await lookup.waitForAnswer()
+        XCTAssertTrue(isReadyAtOnce, "Nothing is looked up.")
+
+        let (answers, answer) = AsyncStream<Void>.makeStream()
+        lookup.start({
+            for await _ in answers {}
+            return FoundPlace(name: "Eiffel Tower", place: place)
+        }, found: { result in found.names.append(result.name) })
+        let create = Task { await lookup.waitForAnswer() ? found.names : ["not found"] }
+        answer.finish()
+        let namesAtCreate = await create.value
+        XCTAssertEqual(namesAtCreate, ["Eiffel Tower"], "The pin has moved before the note is made.")
+
+        lookup.start({ nil }, found: { _ in XCTFail("No place was found.") })
+        let isFound = await lookup.waitForAnswer()
+        XCTAssertFalse(isFound, "No note is made at the old place without a word.")
+    }
+
     func testTheWorkspaceWritesAPlaceIntoAClosedNoteInTheFormItHas() async throws {
         let workspace = try await makeWorkspace()
         await workspace.setPlace(tower, ofNoteAt: try VaultPath("Lausanne.md"))

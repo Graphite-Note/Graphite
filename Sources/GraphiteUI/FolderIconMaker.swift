@@ -66,7 +66,9 @@ struct FolderIconMaker: View {
                 Text(problem?.message ?? "")
             }
             .fileExporter(isPresented: Binding(get: { exportedIcon != nil }, set: { isShown in if !isShown { exportedIcon = nil } }),
-                          document: exportedIcon, contentType: .png, defaultFilename: "\(folderName) Icon") { _ in }
+                          document: exportedIcon, contentType: .png, defaultFilename: "\(folderName) Icon") { result in
+                problem = FolderIconMakerProblem(ofExport: result)
+            }
         }
         // On the iPad the page-sized sheet has room for the template column; a phone's sheet is narrower than 520 points.
         .sheetMinimumSize(width: 520, height: 560)
@@ -410,7 +412,13 @@ struct FolderIconMakerRenders {
 
 /// Why the icon maker could not do what was asked, worded for its alert.
 enum FolderIconMakerProblem: Error {
-    case notDrawn, notAPicture, noForeground, backgroundRemovalUnavailable, folderNotChanged, foldersOnlyOnTheMac
+    case notDrawn, notAPicture, noForeground, backgroundRemovalUnavailable, folderNotChanged, foldersOnlyOnTheMac, notExported
+
+    /// Why the exported file is not there, nil when it was written.
+    init?(ofExport result: Result<URL, any Error>) {
+        guard case .failure = result else { return nil }
+        self = .notExported
+    }
 
     var message: String {
         switch self {
@@ -420,6 +428,7 @@ enum FolderIconMakerProblem: Error {
         case .backgroundRemovalUnavailable: "Removing the background is not available on this device."
         case .folderNotChanged: "The folder's icon could not be changed."
         case .foldersOnlyOnTheMac: "Only the Mac lets an app give another folder an icon. Apply gives this folder the icon."
+        case .notExported: "The icon could not be saved there. Export it again to another place."
         }
     }
 }

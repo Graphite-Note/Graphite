@@ -69,6 +69,9 @@ final class MarkdownMacTextView: NSTextView {
     }
     /// Saves pasted or dropped files and images, and links vault items; set by the coordinator.
     var insertAttachment: ((_ data: Data, _ stem: String, _ fileExtension: String, _ range: NSRange) -> Void)?
+    /// What saves a file as the note's attachment without this editor, for a file that arrives after the editor has gone;
+    /// set by the coordinator.
+    var noteAttachmentSaver: (() -> ((_ data: Data, _ stem: String, _ fileExtension: String, _ range: NSRange) -> Void)?)?
     /// Follows a place in the note past the edits made from now on: the closure returned tells where it is. Set by the
     /// coordinator.
     var followPlace: ((_ range: NSRange) -> @MainActor () -> NSRange)?

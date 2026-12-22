@@ -144,6 +144,9 @@ extension MarkdownMacTextView {
     /// write them, a photo still in iCloud longer: they go where the drop was, past what was typed meanwhile.
     func insertReceivedFiles(at dropRange: NSRange, receive: @escaping @MainActor () async -> [DroppedFile]) {
         let currentPlace = followPlace?(dropRange) ?? { dropRange }
+        // The note can be closed before the files come: they are then saved in the vault without its editor, and the
+        // workspace says that no embed was inserted.
+        let saveWithoutEditor = noteAttachmentSaver?()
         Task { [weak self] in
             let files = await receive()
             var attachments: [(data: Data, stem: String, fileExtension: String)] = []
@@ -163,7 +166,8 @@ extension MarkdownMacTextView {
             DroppedFileBatch(files: files).discard()
             // All at one place, asked for together: the editor puts each after the one before.
             let place = currentPlace()
-            for attachment in attachments { self?.insertAttachment?(attachment.data, attachment.stem, attachment.fileExtension, place) }
+            let save = self?.insertAttachment ?? saveWithoutEditor
+            for attachment in attachments { save?(attachment.data, attachment.stem, attachment.fileExtension, place) }
         }
     }
 }

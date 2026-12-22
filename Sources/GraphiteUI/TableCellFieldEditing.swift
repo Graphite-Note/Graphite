@@ -157,6 +157,7 @@ extension EditorContextMenuActions {
             },
             template: insertTemplate,
             offersBase: offersBase, addToFavorites: addToFavorites, addIcon: addIcon, addCover: addCover)
+        actions.leaveEditedTableCell = { editedCell()?.table.leaveTable(.after) }
         if let pickOtherColor {
             actions.pickOtherColor = {
                 guard let cell = editedCell() else { return pickOtherColor() }

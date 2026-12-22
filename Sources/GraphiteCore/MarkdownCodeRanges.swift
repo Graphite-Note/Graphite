@@ -35,7 +35,8 @@ public enum MarkdownCodeRanges {
 
     /// CommonMark code spans within one line: a run of backticks not escaped by a
     /// backslash, closed by the next run of the same length on that line. Inside a span a
-    /// backslash is literal, so it cannot escape the closing run.
+    /// backslash is literal, so it cannot escape the closing run. Backticks in a wikilink's alias are its words
+    /// (`MarkdownSemantics.wikilinkAliases`), not a span.
     static func codeSpans(in text: NSString, range: NSRange) -> [(range: NSRange, delimiterLength: Int)] {
         var spans: [(range: NSRange, delimiterLength: Int)] = []
         let end = NSMaxRange(range)
@@ -67,7 +68,9 @@ public enum MarkdownCodeRanges {
             spans.append((NSRange(location: openingStart, length: closingEnd - openingStart), delimiterLength))
             searchStart = closingEnd
         }
-        return spans
+        guard !spans.isEmpty else { return spans }
+        let wikilinkAliases = MarkdownSemantics.wikilinkAliases(in: text, range: range)
+        return wikilinkAliases.isEmpty ? spans : spans.filter { span in !wikilinkAliases.contains(span.range) }
     }
 
     private static func nextBacktick(in text: NSString, from start: Int, to end: Int) -> Int? {

@@ -31,6 +31,12 @@ package struct SortedRangeSet: Sendable {
         return candidateIndex >= 0 && NSMaxRange(intervals[candidateIndex]) > range.location
     }
 
+    /// Whether one stored range covers all of `range`.
+    package func contains(_ range: NSRange) -> Bool {
+        let candidateIndex = firstIndex { interval in interval.location > range.location } - 1
+        return candidateIndex >= 0 && NSMaxRange(range) <= NSMaxRange(intervals[candidateIndex])
+    }
+
     /// Adds `range`, merged with the intervals it overlaps or touches, for a caller that
     /// claims ranges one at a time and asks about each new one first.
     package mutating func insert(_ range: NSRange) {

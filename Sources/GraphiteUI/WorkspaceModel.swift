@@ -592,12 +592,17 @@ final class WorkspaceModel {
     /// and saves every open document. An open drawing saves through the open vault's store and
     /// settings, so it stays open only when this vault opens again at its folder's new place.
     private func prepareToLeaveCurrentVault(isReopeningCurrentVault: Bool) async throws {
+        try refuseToLeaveDuringWork(isReopeningCurrentVault: isReopeningCurrentVault)
+        rememberPlacesOfOpenDocuments()
+        try await saveOpenDocuments()
+    }
+
+    /// Refuses while something runs that is saved through the open vault's store.
+    private func refuseToLeaveDuringWork(isReopeningCurrentVault: Bool) throws {
         guard !recording.state.isActive else { throw GraphiteError.unavailable("Finish the current recording before switching vaults.") }
         guard notebookImport?.isImporting != true else { throw VaultSwitchRefusal.notebookImportIsRunning }
         guard notionImport?.isImporting != true else { throw VaultSwitchRefusal.notionImportIsRunning }
         guard isReopeningCurrentVault || drawingEditorRequest == nil else { throw VaultSwitchRefusal.drawingIsOpen }
-        rememberPlacesOfOpenDocuments()
-        try await saveOpenDocuments()
     }
 
     private func openVault(identifier: UUID?, location: VaultLocation, tabs: WindowTabsToRestore = .vaultsLast) async throws {
@@ -607,7 +612,8 @@ final class WorkspaceModel {
             vaultSwitches.end()
             if closedDuringVaultOpening { letGoOfVaultOfClosedWindow() }
         }
-        try await prepareToLeaveCurrentVault(isReopeningCurrentVault: identifier != nil && identifier == currentVaultIdentifier)
+        let isReopeningCurrentVault = identifier != nil && identifier == currentVaultIdentifier
+        try await prepareToLeaveCurrentVault(isReopeningCurrentVault: isReopeningCurrentVault)
         let (access, refreshedLocation) = try await VaultLocator.accessInBackground(location)
         let root = access.root
         // Known before anything is recorded, so the index can be named after it.
@@ -649,6 +655,8 @@ final class WorkspaceModel {
         // save keeps this vault open with its unsaved work, and its plugins load again.
         do {
             for document in tabDocuments.values { try await document.saveAllChanges() }
+            // Asked again: a drawing or a recording begun while a slow vault opened would be saved into that vault.
+            try refuseToLeaveDuringWork(isReopeningCurrentVault: isReopeningCurrentVault)
         } catch {
             vaultMonitor.stop()
             joinVaultsPlugins()
@@ -817,12 +825,19 @@ final class WorkspaceModel {
 
     func reloadVaultSettings() async {
         guard let store else { return }
-        settingsFilesRevisionAtLastReading = await store.settingsFilesRevision()
+        let filesRevision = await store.settingsFilesRevision()
+        guard store === self.store else { return }
+        settingsFilesRevisionAtLastReading = filesRevision
         // Each file is read on its own, and a file that cannot be read replaces what the last
         // vault's file said: its settings are never used in this vault.
-        templateSettingsReading = await Self.settingsReading { try await store.templateSettings() }
-        dailyNoteSettingsReading = await Self.settingsReading { try await store.dailyNoteSettings() }
+        let templateReading = await Self.settingsReading { try await store.templateSettings() }
+        let dailyNoteReading = await Self.settingsReading { try await store.dailyNoteSettings() }
+        // Another vault may have opened while the files were read, and has its own.
+        guard store === self.store else { return }
+        templateSettingsReading = templateReading
+        dailyNoteSettingsReading = dailyNoteReading
         await reloadKeyboardShortcuts(from: store)
+        guard store === self.store else { return }
         reportSettingsProblem(.templatesOrDailyNotes, message: unreadableSettingsMessage)
         await reloadBookmarks()
         await reloadVaultAppearance()
@@ -838,6 +853,7 @@ final class WorkspaceModel {
             if sortOrderChanged, hasListedRoot { await refreshDirectory() }
             reportSettingsProblem(.obsidianAppSettings, message: nil)
         } catch {
+            guard store === self.store else { return }
             reportSettingsProblem(.obsidianAppSettings, message: "Graphite could not read the Obsidian settings in this vault. " + error.localizedDescription)
         }
     }
@@ -857,6 +873,8 @@ final class WorkspaceModel {
             // The copy the settings screen changed, so only the keys the user changed are
             // written over what Obsidian may have changed meanwhile.
             try await store.saveSettings(settings, changedFrom: vaultSettings)
+            // Another vault may have opened while they were written.
+            guard store === self.store else { return }
             let sortOrderChanged = settings.fileSortOrder != vaultSettings.fileSortOrder
             vaultSettings = settings
             if sortOrderChanged { await refreshDirectory() }
@@ -959,6 +977,13 @@ final class WorkspaceModel {
         var firstFailure: Error?
         for document in tabDocuments.values {
             do { try await document.save() } catch { firstFailure = firstFailure ?? error }
+        }
+        // A picture just pasted may still be written. Its embed goes into the note once it is, and is saved here too:
+        // quitting, closing the window or leaving the vault right after pasting lost it.
+        for note in tabDocuments.values.compactMap(\.markdownSession) {
+            guard let attachmentSave = note.lastAttachmentSave else { continue }
+            await attachmentSave.value
+            do { try await note.save() } catch { firstFailure = firstFailure ?? error }
         }
         if let firstFailure { throw firstFailure }
     }
@@ -1448,7 +1473,8 @@ final class WorkspaceModel {
     /// (the cursor when nil).
     @discardableResult
     func importAttachment(from source: URL, into session: MarkdownSession, at range: NSRange? = nil) async -> Bool {
-        guard let store, let root = folderAccess?.root else { return false }
+        // The note's own vault, as in `saveAttachment`: a dropped file is read first, and another vault can open meanwhile.
+        let store = session.store
         let textWhenChosen = session.text
         let hasAccess = source.startAccessingSecurityScopedResource()
         defer { if hasAccess { source.stopAccessingSecurityScopedResource() } }
@@ -1457,10 +1483,11 @@ final class WorkspaceModel {
             let directory = try resolver.directory(for: settings.attachmentLocation, note: session.path)
             try await store.createDirectory(directory)
             let path = try await store.uniquePath(directory: directory, stem: source.deletingPathExtension().lastPathComponent, extension: source.pathExtension)
-            let destination = try path.url(in: root)
+            let destination = try path.url(in: store.root)
             let writer = store.writer
             _ = try await Task.detached { try writer.copy(from: source, to: destination, expecting: .absent) }.value
             insertEmbed(await embed(for: path, in: session.path, settings: settings), of: path, into: session, at: range, chosenIn: textWhenChosen)
+            guard self.store?.root == store.root else { return true }
             refreshIndex(for: [path])
             await showInListings(path)
             return true
@@ -1494,7 +1521,8 @@ final class WorkspaceModel {
     @discardableResult
     func saveAttachment(_ data: Data, stem: String, fileExtension: String, into session: MarkdownSession, at range: NSRange? = nil, textWhenChosen: String? = nil,
                         placedByTheEditor: Bool = false) async -> Bool {
-        guard let store else { return false }
+        // The note's own vault: a photo dragged from another app can come after another vault was opened in the window.
+        let store = session.store
         let textWhenChosen = textWhenChosen ?? session.text
         do {
             let settings = try await store.settings()
@@ -1503,6 +1531,7 @@ final class WorkspaceModel {
             let path = try await saveUnderFreeName(data, in: directory, stem: stem, fileExtension: fileExtension, store: store)
             insertEmbed(await embed(for: path, in: session.path, settings: settings), of: path, into: session, at: range, chosenIn: textWhenChosen,
                         placedByTheEditor: placedByTheEditor)
+            guard self.store?.root == store.root else { return true }
             refreshIndex(for: [path])
             await showInListings(path)
             return true
@@ -1517,7 +1546,8 @@ final class WorkspaceModel {
     /// file then stays in the vault, and the person is told no embed was inserted.
     func insertEmbed(_ embedText: String, of attachment: VaultPath, into session: MarkdownSession, at range: NSRange?, chosenIn textWhenChosen: String,
                      placedByTheEditor: Bool = false) {
-        guard let openSession = openMarkdownSession(at: session.path) else {
+        // Another vault opened meanwhile can have a note of the same path.
+        guard let openSession = openMarkdownSession(at: session.path), openSession.vaultRoot == session.vaultRoot else {
             errorMessage = "“\(attachment.rawValue)” was saved, but its note is no longer open, so no embed was inserted."
             return
         }

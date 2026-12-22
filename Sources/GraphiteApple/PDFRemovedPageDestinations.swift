@@ -165,8 +165,10 @@ public extension PDFFileService {
         let document = try Self.snapshot(at: baselineURL)
         PDFPageManager.prepareForWriting(document)
         try PDFPageManager.replay(edits, on: document)
-        let destinations = PDFRemovedPageDestinations(deletingPagesAt: Set(pageRuns.joined()), from: document)
-        return (try pageRuns.map { pageRun in try PDFPageManager.export(pages: pageRun, from: document) }, destinations)
+        // Written before the links are read: once a link's action has been read, PDFKit writes the link with something that
+        // is no page (`/D [ /#23233 … ]`), and the page put back then opened its own copy's first page.
+        let copies = try pageRuns.map { pageRun in try PDFPageManager.export(pages: pageRun, from: document) }
+        return (copies, PDFRemovedPageDestinations(deletingPagesAt: Set(pageRuns.joined()), from: document))
     }
 
     /// The PDF as it was before the edits that are replayed on it.

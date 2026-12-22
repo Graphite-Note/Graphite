@@ -258,6 +258,31 @@ final class TableCellMacFieldKeysTests: XCTestCase {
         XCTAssertEqual(changes.blocks, ["---"])
     }
 
+    func testFilesAndAddPropertyLeaveTheCellBeingEditedBeforeTheyReadTheNotesCursor() async throws {
+        let blockViews = RenderedBlockViewsOfNote()
+        for title in [NoteAddMenuEntry.files.insertMenuTitle, "Add Property…"] {
+            let (_, fieldEditor) = try await fieldEditor(editing: TableCellPosition(row: 1, column: 0))
+            blockViews.takeTableCellCommands(TableCellCommandTarget(editor: editor))
+            let actions = menuActions(changing: NoteChanges(), firstResponder: fieldEditor, blockViews: blockViews)
+            caretSides = []
+            var caretSidesWhenRun: [RenderedBlockSide]?
+            var paneActions = EditorActions()
+            paneActions.attach = { [weak self] in caretSidesWhenRun = self?.caretSides }
+            paneActions.addProperty = paneActions.attach
+            let groups = EditorContextMenuContent.insertMenuEntries(actions: actions, editorActions: paneActions)
+            let entries = groups.flatMap { group -> [EditorContextMenuEntry] in
+                guard case .group(let entries) = group.content else { return [] }
+                return entries
+            }
+            guard case .action(_, let perform) = try XCTUnwrap(entries.first { entry in entry.title == title }).content else {
+                return XCTFail("\(title) is an action.")
+            }
+            perform()
+            XCTAssertEqual(caretSidesWhenRun, [.after], title)
+            XCTAssertNil(editor.editingCell, title)
+        }
+    }
+
     func testCommandBFormatsTheCellBeingEdited() async throws {
         let scrollView = MarkdownMacTextView.makeScrollableTextView()
         noteScrollView = scrollView

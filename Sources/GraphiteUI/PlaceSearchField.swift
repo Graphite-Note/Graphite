@@ -41,13 +41,18 @@ struct PlaceSearchFocus: Equatable {
 @MainActor
 final class LatestPlaceLookup {
     private var lookup: Task<Void, Never>?
+    private var foundCount = 0
 
     /// Hands the place `find` gives to `found`, unless another lookup or `cancel()` came first.
     @discardableResult
     func start(_ find: @escaping @MainActor () async -> FoundPlace?, found: @escaping @MainActor (FoundPlace) -> Void) -> Task<Void, Never> {
         lookup?.cancel()
         let started = Task {
-            guard let place = await find(), !Task.isCancelled else { return }
+            let place = await find()
+            guard !Task.isCancelled else { return }
+            lookup = nil
+            guard let place else { return }
+            foundCount += 1
             found(place)
         }
         lookup = started
@@ -57,6 +62,15 @@ final class LatestPlaceLookup {
     func cancel() {
         lookup?.cancel()
         lookup = nil
+    }
+
+    /// Waits for the place being looked up, so that a button pressed meanwhile acts on it, not on the pin's old place.
+    /// False when it was not found or the lookup was given up; true at once when none runs.
+    func waitForAnswer() async -> Bool {
+        guard lookup != nil else { return true }
+        let foundCountBefore = foundCount
+        while let waited = lookup { await waited.value }
+        return foundCount > foundCountBefore
     }
 }
 
@@ -72,10 +86,11 @@ struct PlaceSearchField: View {
     /// The place searched around, such as the pin's, so near places come first.
     let near: BaseCoordinate?
     let resultsEdge: ResultsEdge
+    /// The owner's, whose buttons wait for its answer.
+    let lookup: LatestPlaceLookup
     let choose: (FoundPlace) -> Void
     @State private var searchText = ""
     @State private var suggestions = PlaceSuggestions()
-    @State private var lookup = LatestPlaceLookup()
 
     var body: some View {
         TextField("Search for a Place", text: $searchText)

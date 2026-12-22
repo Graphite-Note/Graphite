@@ -46,7 +46,8 @@ public enum Mentions {
     }
 
     /// The edit that turns an unlinked mention into a link to the note, keeping the words
-    /// as written: `[[Note]]` when they match the link text, else `[[Note|words]]`.
+    /// as written: `[[Note]]` when they match the link text, else `[[Note|words]]`, or
+    /// `[[Note\|words]]` in a table's row, where a bare bar would end the cell.
     /// - Parameters:
     ///   - linkTarget: The note as the vault's link format names it (without `.md` for Wikilinks).
     ///   - markdownDestination: The encoded destination for a Markdown link, with `.md`.
@@ -54,7 +55,8 @@ public enum Mentions {
         let words = (text as NSString).substring(with: range)
         let link: String
         if usesWikilinks {
-            link = words == linkTarget ? "[[\(linkTarget)]]" : "[[\(linkTarget)|\(words)]]"
+            let aliasBar = LinkCompletion.followsRowBar(range.location, in: text as NSString) ? "\\|" : "|"
+            link = words == linkTarget ? "[[\(linkTarget)]]" : "[[\(linkTarget)\(aliasBar)\(words)]]"
         } else {
             let label = words.replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
             link = "[\(label)](\(markdownDestination))"

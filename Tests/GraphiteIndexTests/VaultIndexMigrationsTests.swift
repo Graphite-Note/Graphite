@@ -11,6 +11,7 @@
 
 import XCTest
 import GRDB
+import GraphiteCore
 @testable import GraphiteIndex
 
 /// The shape of the index database: the migrations it records, its full-text tokenizer, the
@@ -30,7 +31,7 @@ final class VaultIndexMigrationsTests: XCTestCase {
         "inventory-and-links-1", "bounded-update-lookups-2", "filename-search-and-row-identities-3",
         "vault-path-markdown-link-targets-4", "base-properties-and-creation-dates-5", "unicode-name-keys-6",
         "search-whole-note-text-7", "case-folded-link-keys-8", "markdown-link-written-targets-9", "unreadable-canvas-state-10",
-        "finished-scan-fact-11", "natural-file-name-order-12", "pdf-section-links-13",
+        "finished-scan-fact-11", "natural-file-name-order-12", "pdf-section-links-13", "code-in-link-aliases-14",
     ]
 
     private func recordedMigrations(in index: VaultIndex) async throws -> [String] {
@@ -108,6 +109,27 @@ final class VaultIndexMigrationsTests: XCTestCase {
         XCTAssertEqual(results, [true, false, true, false])
         XCTAssertEqual(RegularExpressionFunction.argument(pattern: "a+b", isCaseSensitive: true), "c:a+b")
         XCTAssertEqual(RegularExpressionFunction.argument(pattern: "a+b", isCaseSensitive: false), "i:a+b")
+    }
+
+    /// An index made before links with code in their alias were links reads the notes that may hold one again, and no others.
+    func testNotesWithCodeInALinksAliasAreReadAgainOnce() async throws {
+        let databaseURL = directory.appendingPathComponent("index.sqlite")
+        let index = try VaultIndex(databaseURL: databaseURL)
+        try await index.update([
+            ("Code.md", "See [[Plan|the `plan`]]."), ("Tag.md", "See [[Plan|<i>plan</i>]]."), ("Plain.md", "See [[Plan|the plan]]."),
+        ].map { path, text in
+            IndexedFile(path: try VaultPath(path), size: text.utf8.count, modified: .distantPast, markdown: text)
+        }, generation: "test")
+        try await index.databasePool.write { database in
+            try database.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'code-in-link-aliases-14'")
+        }
+
+        let migratedIndex = try VaultIndex(databaseURL: databaseURL)
+
+        let pathsToRead = try await migratedIndex.databasePool.read { database in
+            try String.fetchAll(database, sql: "SELECT path FROM files WHERE size = -1 ORDER BY path")
+        }
+        XCTAssertEqual(pathsToRead, ["Code.md", "Tag.md"])
     }
 
     /// A database as the first release of the index made it: only the first migration applied.

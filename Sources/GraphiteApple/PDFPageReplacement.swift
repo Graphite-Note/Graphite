@@ -17,10 +17,9 @@ extension PDFEdit {
     /// Whether links must be read again after the edit, because they lead to the page put in a replaced one's place, or
     /// to a page an Undo put back.
     var givesLinksOtherPages: Bool {
-        switch self {
-        case .replacePages, .restoreDestinations: true
-        default: false
-        }
+        if case .replacePages = self { return true }
+        if case .restoreDestinations = self { return true }
+        return false
     }
 }
 

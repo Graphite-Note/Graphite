@@ -19,6 +19,9 @@ import GraphiteApple
 @MainActor
 final class CalendarServices {
     let store: any CalendarStore
+    /// The tasks on their way to Reminders, by vault, note and words: Reminders answers a moment later, and a task sent
+    /// again meanwhile would get a second reminder.
+    var tasksBeingSent: Set<[String]> = []
     private var followers: [Follower] = []
     private var listening: Task<Void, Never>?
 

@@ -14,6 +14,18 @@ import GRDB
 import GraphiteCore
 
 extension VaultIndex {
+    /// A wikilink with code or HTML in its alias is a link now (HUNT-648), which an index made before does not have: a rename
+    /// would go on leaving it out. Only the notes that may hold one, and the canvases, whose text is not kept for search, are
+    /// read again on the next scan.
+    static func registerCodeInAliasesMigration(in migrator: inout DatabaseMigrator) {
+        migrator.registerMigration("code-in-link-aliases-14") { database in
+            try database.execute(sql: """
+                UPDATE files SET size = -1 WHERE path LIKE '%.canvas'
+                  OR rowid IN (SELECT rowid FROM search WHERE body LIKE '%[[%|%`%]]%' OR body LIKE '%[[%|%<%]]%')
+                """)
+        }
+    }
+
     /// The notes with a link that reaches any of `destinations`, read in one pass for a folder's move: each written
     /// target is resolved once per folder and link kind, however many of the destinations it might name. Asked file by
     /// file, a folder of 3,210 notes in a vault of 32,000 took about three minutes before anything moved (2026-12-14).

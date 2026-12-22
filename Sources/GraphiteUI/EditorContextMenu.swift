@@ -53,6 +53,14 @@ struct EditorContextMenuActions {
     var addCover: ((NoteCoverSource) -> Void)?
     /// Opens the list of the vault's bases and their views, whose choice writes an embed of it into the note (Insert › Base…).
     var chooseBaseEmbed: (() -> Void)?
+    /// Leaves a table's cell being edited for the line below its table, before an entry the pane runs itself (Photos, Files,
+    /// Add Property) reads the note's cursor; nil for the menus of the note's own text.
+    var leaveEditedTableCell: (() -> Void)?
+
+    func runInPane(_ paneAction: () -> Void) {
+        leaveEditedTableCell?()
+        paneAction()
+    }
 }
 
 /// One entry of the editor's context menu, described apart from the platform's menu classes
@@ -298,23 +306,25 @@ enum EditorContextMenuContent {
             .action("Embed", "rectangle.on.rectangle") { actions.insertBlock(embedBlock) },
         ]
         if let choosePhoto = editorActions.choosePhoto {
-            attachmentEntries.append(.action(NoteAddMenuEntry.photos.insertMenuTitle, "photo.on.rectangle") { choosePhoto() })
+            attachmentEntries.append(.action(NoteAddMenuEntry.photos.insertMenuTitle, "photo.on.rectangle") { actions.runInPane(choosePhoto) })
         }
         if let takePhoto = editorActions.takePhoto {
-            attachmentEntries.append(.action(NoteAddMenuEntry.takePhoto.insertMenuTitle, "camera") { takePhoto() })
+            attachmentEntries.append(.action(NoteAddMenuEntry.takePhoto.insertMenuTitle, "camera") { actions.runInPane(takePhoto) })
         }
         if let scanDocument = editorActions.scanDocument {
-            attachmentEntries.append(.action(NoteAddMenuEntry.scanDocument.insertMenuTitle, "doc.viewfinder") { scanDocument() })
+            attachmentEntries.append(.action(NoteAddMenuEntry.scanDocument.insertMenuTitle, "doc.viewfinder") { actions.runInPane(scanDocument) })
         }
         if let attach = editorActions.attach {
-            attachmentEntries.append(.action(NoteAddMenuEntry.files.insertMenuTitle, "doc.badge.plus") { attach() })
+            attachmentEntries.append(.action(NoteAddMenuEntry.files.insertMenuTitle, "doc.badge.plus") { actions.runInPane(attach) })
         }
-        if let newNotebook = editorActions.newNotebook { attachmentEntries.append(.action("New Notebook…", "book.closed") { newNotebook() }) }
+        if let notebook = editorActions.newNotebook { attachmentEntries.append(.action("New Notebook…", "book.closed") { actions.runInPane(notebook) }) }
         if let draw = editorActions.draw {
-            attachmentEntries.append(.action(NoteAddMenuEntry.drawing.insertMenuTitle, "pencil.tip.crop.circle.badge.plus") { draw() })
+            attachmentEntries.append(.action(NoteAddMenuEntry.drawing.insertMenuTitle, "pencil.tip.crop.circle.badge.plus") { actions.runInPane(draw) })
         }
         if let template = actions.template { attachmentEntries.append(.action("Template…", "doc.on.doc") { template() }) }
-        if let addProperty = editorActions.addProperty { attachmentEntries.append(.action("Add Property…", "list.bullet.rectangle") { addProperty() }) }
+        if let addProperty = editorActions.addProperty {
+            attachmentEntries.append(.action("Add Property…", "list.bullet.rectangle") { actions.runInPane(addProperty) })
+        }
         return [.group(blockEntries), .group(attachmentEntries)] + pageLookEntries(actions: actions)
     }
 

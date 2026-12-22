@@ -56,6 +56,21 @@ final class MentionTests: XCTestCase {
         XCTAssertEqual(markdown.replacement, "[zebra note](Zebra%20note.md)")
     }
 
+    func testLinkingAMentionInATableRowKeepsTheRowsCells() throws {
+        func linking(_ words: String, in text: String) throws -> String {
+            let range = try XCTUnwrap(Mentions.unlinkedMentions(of: ["Zebra note"], in: text).first)
+            XCTAssertEqual((text as NSString).substring(with: range), words)
+            let edit = Mentions.linkingEdit(mention: range, in: text, linkTarget: "Zebra note", usesWikilinks: true, markdownDestination: "")
+            return (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
+        }
+        let table = "| Animal | Page |\n| --- | --- |\n| zebra note | 12 |"
+        let linkedTable = try linking("zebra note", in: table)
+        XCTAssertEqual(linkedTable, "| Animal | Page |\n| --- | --- |\n| [[Zebra note\\|zebra note]] | 12 |")
+        XCTAssertEqual(MarkdownTable.parse(linkedTable)?.rows.map(\.count), [2, 2])
+        XCTAssertEqual(try NoteLinkScanner.links(in: linkedTable).map { link in WikiLinkResolver.pathPart(link.target) }, ["Zebra note"])
+        XCTAssertEqual(try linking("Zebra note", in: "| Zebra note | 12 |"), "| [[Zebra note]] | 12 |")
+    }
+
     func testExcerptsMarkTheRange() {
         let text = "Intro line\nA long line where the Zebra note is mentioned somewhere in the middle of it.\n" as NSString
         let range = text.range(of: "Zebra note")

@@ -46,6 +46,10 @@ extension WorkspaceModel {
             notice = "This task is done already."
             return
         }
+        let calendar = processServices.calendar
+        let taskBeingSent = [currentVaultIdentifier?.uuidString ?? "", session.path.rawValue, task.description]
+        guard calendar.tasksBeingSent.insert(taskBeingSent).inserted else { return }
+        defer { calendar.tasksBeingSent.remove(taskBeingSent) }
         guard await calendarAccess(to: .reminders, asking: true).canRead else {
             errorMessage = CalendarStoreError.accessRefused(.reminders).errorDescription
             return

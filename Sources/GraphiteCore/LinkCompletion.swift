@@ -140,7 +140,7 @@ public enum LinkCompletion {
     }
 
     /// Whether the line holding `location` starts with a table row's `|`, after its indentation and quote markers.
-    private static func followsRowBar(_ location: Int, in text: NSString) -> Bool {
+    static func followsRowBar(_ location: Int, in text: NSString) -> Bool {
         var position = text.lineRange(for: NSRange(location: location, length: 0)).location
         while position < location, [0x20, 0x09, 0x3E /* > */].contains(text.character(at: position)) { position += 1 }
         return position < location && text.character(at: position) == 0x7C // "|"

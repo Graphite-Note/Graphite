@@ -131,6 +131,26 @@ final class CommunityPluginBasesEmbedTests: XCTestCase {
         try await waitUntil("it shows again, as it was", timeoutSeconds: 25) { self.shownCopies(in: plugins).joined().contains("week 2") }
     }
 
+    /// Choosing another view of the base's that a plugin draws too left the first one showing.
+    func testChoosingAnotherViewOfAPluginShowsThatView() async throws {
+        let workspace = try await runningWorkspace()
+        let plugins = workspace.communityPlugins
+        let context = try embedContext(in: workspace)
+        let path = try VaultPath("Plan.base")
+        _ = host(BaseFileEmbedView(path: path, viewName: nil, context: context).environment(\.communityPluginCodeBlocks, plugins))
+        try await waitUntil("the first view shows", timeoutSeconds: 25) { self.shownCopies(in: plugins).joined().contains("First year week 1") }
+
+        let identity = EmbeddedBaseView.EmbedIdentity(source: .file(path), embeddingNote: context.embeddingNote, viewName: nil)
+        let model = try XCTUnwrap(context.modelCache).model(for: identity) {
+            XCTFail("The embed's model is kept.")
+            return BaseDocumentModel(source: .file(path), contextPath: context.embeddingNote, store: context.store, index: context.index)
+        }
+        await model.selectView(named: "Second")
+
+        try await waitUntil("the second view shows", timeoutSeconds: 25) { self.shownCopies(in: plugins).joined().contains("Second year week 1") }
+        XCTAssertFalse(shownCopies(in: plugins).joined().contains("First year"))
+    }
+
     func testACodeBlockIsDrawnAgainAtItsNewWidthWhenTheNoteChangesWidth() async throws {
         let plugin = """
         'use strict';

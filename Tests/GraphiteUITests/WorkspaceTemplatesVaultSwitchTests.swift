@@ -60,6 +60,25 @@ final class WorkspaceTemplatesVaultSwitchTests: XCTestCase {
         XCTAssertTrue(notes(in: nextVault).contains { path in path.hasPrefix("Journal/") })
     }
 
+    /// HUNT-671: Settings read again as the window came to the front could arrive after another vault had opened.
+    func testSettingsThatArriveAfterAnotherVaultOpenedAreNotUsedThere() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: [
+            ".obsidian/daily-notes.json": #"{"folder": "Journal"}"#,
+            ".obsidian/templates.json": #"{"folder": "Templates"}"#,
+        ])
+        let nextVault = try testBed.makeVault(files: ["Welcome.md": "Welcome\n"])
+
+        // Runs at once, up to its first wait for the files.
+        let reading = Task.immediate { @MainActor in await workspace.reloadVaultSettings() }
+        workspace.store = VaultStore(root: nextVault)
+        workspace.templateSettingsReading = .read(TemplateSettings())
+        workspace.dailyNoteSettingsReading = .read(DailyNoteSettings())
+        await reading.value
+
+        XCTAssertEqual(workspace.templateSettings, TemplateSettings())
+        XCTAssertEqual(workspace.dailyNoteSettings, DailyNoteSettings())
+    }
+
     /// The Markdown files of `vault`, by path inside it, sorted.
     private func notes(in vault: URL) -> [String] {
         let enumerator = FileManager.default.enumerator(at: vault.resolvingSymlinksInPath(), includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])

@@ -105,7 +105,8 @@ final class UnsavedDocumentDraftStore {
         directory.appendingPathComponent(vaultIdentifier.uuidString, isDirectory: true)
     }
 
-    private func enqueue<Outcome: Sendable>(_ operation: @escaping @Sendable () -> Outcome) -> Task<Outcome, Never> {
+    /// Runs `operation` after every one asked for so far. Internal so a test can hold the ones behind it.
+    func enqueue<Outcome: Sendable>(_ operation: @escaping @Sendable () -> Outcome) -> Task<Outcome, Never> {
         let previousOperation = latestOperation
         let task = Task.detached(priority: .userInitiated) {
             await previousOperation?.value

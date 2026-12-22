@@ -45,7 +45,8 @@ public struct GraphiteMacScenes: Scene {
             // The scene makes a window for a link only when none is open.
             .handlesExternalEvents(matching: ["*"])
             .commands {
-                GraphiteCommands(keyboardShortcutsOutsideFocus: frontmostWindow.settingsWorkspace.keyboardShortcuts, preferencesOutsideFocus: processServices.preferences)
+                GraphiteCommands(keyboardShortcutsOutsideFocus: frontmostWindow.settingsWorkspace.keyboardShortcuts,
+                                 preferencesOutsideFocus: processServices.preferences)
                 GuideCommands()
                 ResponsivenessCommands()
             }
@@ -202,10 +203,14 @@ public final class GraphiteApplicationDelegate: NSObject, NSApplicationDelegate 
     /// file another app holds.
     private static let saveDeadline = Duration.seconds(5)
 
+    /// Kept as long as the application runs, for the text fields of every window.
+    @MainActor private lazy var textFieldHistory = MacTextFieldHistory()
+
     /// Graphite's windows have Graphite's own tabs, so the Mac's window tabs are turned off, as Obsidian does: View then has
     /// one Show All Tabs, and no Show Tab Bar, Merge All Windows or Move Tab to New Window.
     @MainActor public func applicationWillFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
+        _ = textFieldHistory
     }
 
     @MainActor public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

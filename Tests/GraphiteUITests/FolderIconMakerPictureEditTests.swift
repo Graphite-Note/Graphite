@@ -34,4 +34,10 @@ final class FolderIconMakerPictureEditTests: XCTestCase {
 
         XCTAssertTrue(FolderIconMaker.picture(afterEditOf: source, resultingIn: edited, current: dropped) === dropped)
     }
+
+    /// A full disk or a folder that takes no files left no icon, and nothing said so.
+    func testAnExportThatFailedIsSaid() {
+        XCTAssertEqual(FolderIconMakerProblem(ofExport: .failure(CocoaError(.fileWriteOutOfSpace))), .notExported)
+        XCTAssertNil(FolderIconMakerProblem(ofExport: .success(URL(fileURLWithPath: "/Pictures/Courses Icon.png"))))
+    }
 }

@@ -408,6 +408,21 @@ final class WorkspaceCalendarTests: XCTestCase {
         XCTAssertEqual(session.selection, NSRange(location: (session.text as NSString).length, length: 0), "Ticking it leaves the cursor at the note's end.")
     }
 
+    /// Reminders answers a moment later: the command chosen again meanwhile made a second reminder.
+    func testATaskSentAgainWhileItIsBeingSentGetsOneReminder() async throws {
+        let (workspace, _) = try await openedWorkspace(files: ["Week.md": "- [ ] Pay rent\n"])
+        let session = try await openedNote("Week.md", in: workspace)
+        calendarStore.heldReminderRead = { [calendarStore] in
+            calendarStore.heldReminderRead = nil
+            await workspace.sendTaskToReminders(from: session)
+        }
+
+        await workspace.sendTaskToReminders(from: session)
+
+        XCTAssertEqual(calendarStore.storedReminders.map(\.title), ["Pay rent"])
+        XCTAssertNil(calendarStore.heldReminderRead, "The task was sent again while Reminders was asked.")
+    }
+
     func testATaskCompletedInRemindersIsTickedInTheNoteAndATaskTickedInTheNoteCompletesItsReminder() async throws {
         let (workspace, vault) = try await openedWorkspace(files: ["Week.md": "- [ ] Pay rent\n- [ ] Call home\n"])
         let session = try await openedNote("Week.md", in: workspace)

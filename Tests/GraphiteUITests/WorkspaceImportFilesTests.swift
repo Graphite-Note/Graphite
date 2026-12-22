@@ -253,6 +253,23 @@ final class WorkspaceImportFilesTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: other.folder.path), "It goes once it was dealt with.")
     }
 
+    /// The files left when another vault was opened in the window went into that vault.
+    func testFilesStillWaitingGoIntoTheVaultTheImportBeganIn() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: ["Courses/Existing.md": "x"])
+        let otherVault = try TemporaryVault.make(prefix: "ImportFilesOther", for: self).root
+        let slowFile = try outsideFile(named: "Slow.waiting", contents: "slow")
+        let waitingImporter = FileTypeImporter(fileExtensions: ["waiting"]) { _, _ in
+            workspace.folderAccess = FolderAccess(root: otherVault)
+            workspace.store = VaultStore(root: otherVault)
+        }
+        let importedPaths = await workspace.importFiles(from: [slowFile, try outsideFile(named: "Slides.pdf", contents: "pdf")],
+                                                        into: try VaultPath("Courses"), importers: [waitingImporter])
+        XCTAssertEqual(importedPaths, [], "A file opened from another app would be opened by its path in the vault now open.")
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Courses/Slides.pdf").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: otherVault.appendingPathComponent("Courses").path))
+    }
+
     /// While another import runs, none starts: its copies have no one else to remove them.
     func testTheCopiesOfANotebookNoImportTookAreRemoved() async throws {
         let (workspace, _) = try await makeWorkspace(files: [:])

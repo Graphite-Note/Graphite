@@ -82,10 +82,13 @@ package enum ReadingLinkTextStyles {
     /// Each code span with its text escaped, since it is parsed as text now.
     private static func codeReplacements(_ spans: [(range: NSRange, delimiterLength: Int)], in source: NSString) -> [(range: NSRange, text: String)] {
         spans.map { span in
-            var code = source.substring(with: NSRange(location: span.range.location + span.delimiterLength, length: span.range.length - 2 * span.delimiterLength))
+            let codeRange = NSRange(location: span.range.location + span.delimiterLength, length: span.range.length - 2 * span.delimiterLength)
+            var code = source.substring(with: codeRange)
             // The one space CommonMark takes off each side, as in ``` `` `a` `` ```.
             if code.hasPrefix(" "), code.hasSuffix(" "), code.contains(where: { character in character != " " }) { code = String(code.dropFirst().dropLast()) }
-            let escapedCode = code.map { character in character.isASCII && (character.isPunctuation || character.isSymbol) ? "\\" + String(character) : String(character) }
+            let escapedCode = code.map { character in
+                character.isASCII && (character.isPunctuation || character.isSymbol) ? "\\" + String(character) : String(character)
+            }
             return (span.range, String(Style.code.startMarker) + escapedCode.joined() + String(Style.code.endMarker))
         }
     }

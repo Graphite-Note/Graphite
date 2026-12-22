@@ -227,6 +227,8 @@ final class ApplePdfFixTests: XCTestCase {
                 var baseline = try write(Self.foreignPDF(), named: "baseline-\(UUID().uuidString).pdf")
                 let displayed = try XCTUnwrap(PDFDocument(data: Self.foreignPDF()))
                 let copy = try await PDFFileService().copyForUndo(baselineURL: baseline, edits: [], pageRuns: [[deletedIndex]])
+                // The copy's link leads to a page the copy does not hold, so to none: not to another page.
+                XCTAssertEqual(linkSummary(try XCTUnwrap(copy.pageRuns.first.flatMap(PDFDocument.init(data:)))), deletedIndex == 0 ? ["0->-1"] : [])
                 let deletion: [PDFEdit] = [.delete(pages: [deletedIndex])]
                 let undo: [PDFEdit] = [.insert(data: try XCTUnwrap(copy.pageRuns.first), at: deletedIndex), .restoreDestinations(copy.destinations)]
                 for edit in deletion + undo { try PDFPageManager.apply(edit, to: displayed) }

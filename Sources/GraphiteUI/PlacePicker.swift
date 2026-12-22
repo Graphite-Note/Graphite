@@ -34,17 +34,25 @@ struct PlacePicker: View {
     @Environment(\.accent) private var accent
     @State private var chosenPlace: BaseCoordinate?
     @State private var focus: PlaceSearchFocus?
+    @State private var placeLookup = LatestPlaceLookup()
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Button("Cancel") { dismiss() }
+                Button("Cancel") {
+                    placeLookup.cancel()
+                    dismiss()
+                }
                 Spacer()
                 Text("Pick on Map").font(.headline)
                 Spacer()
                 Button("Done") {
-                    if let chosenPlace { done(chosenPlace) }
-                    dismiss()
+                    Task {
+                        // A place chosen in the search is taken once Apple's Maps has answered; not found, the picker stays.
+                        guard await placeLookup.waitForAnswer() else { return }
+                        if let chosenPlace { done(chosenPlace) }
+                        dismiss()
+                    }
                 }
                 .bold()
                 .disabled(chosenPlace == nil)
@@ -65,7 +73,7 @@ struct PlacePicker: View {
 
     /// Searches for a place by name; the place chosen moves the pin and the map.
     private var searchField: some View {
-        PlaceSearchField(near: chosenPlace ?? startingPlace ?? framedPlaces.first, resultsEdge: .below) { result in
+        PlaceSearchField(near: chosenPlace ?? startingPlace ?? framedPlaces.first, resultsEdge: .below, lookup: placeLookup) { result in
             chosenPlace = result.place
             focus = .showing(result.place, after: focus)
         }

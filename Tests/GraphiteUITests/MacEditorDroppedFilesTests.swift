@@ -152,6 +152,82 @@ final class MacEditorDroppedFilesTests: XCTestCase {
                        "# Note\n\nTyped while the photo came.  line.\nSecond line.\n![[Handout.pdf]]\n![[Picture.png]]")
     }
 
+    /// A photo can take longer to come than its note stays open: it was lost without a word.
+    func testAFileThatArrivesAfterItsNoteWasClosedIsSavedInTheVaultAndThePersonIsTold() async throws {
+        let (workspace, fixture) = try await editorOfANote(text: "# Note\n")
+        let vault = try XCTUnwrap(workspace.folderAccess?.root)
+        let sources = try TemporaryVault.make(prefix: "PromisedFiles", files: ["Handout.pdf": "pdf"], for: self).root
+        let (writtenFiles, promise) = AsyncStream.makeStream(of: [DroppedFile].self)
+        fixture.textView.insertReceivedFiles(at: NSRange(location: 0, length: 0)) {
+            for await files in writtenFiles { return files }
+            return []
+        }
+
+        fixture.coordinator.discardRetainedEditor()
+        await workspace.closeTab(try XCTUnwrap(workspace.layout.tabID(showing: try VaultPath("Note.md"))))
+        promise.yield([DroppedFile(location: sources.appendingPathComponent("Handout.pdf"), stagingFolder: nil)])
+        promise.finish()
+
+        try await waitUntil("the person is told") { workspace.errorMessage?.contains("its note is no longer open") == true }
+        XCTAssertEqual(try Data(contentsOf: vault.appendingPathComponent("Handout.pdf")), Data("pdf".utf8))
+    }
+
+    /// The vault opened meanwhile has a note of the same name, which is another note.
+    func testAFileThatArrivesAfterAnotherVaultWasOpenedGoesToTheVaultOfItsNote() async throws {
+        let (workspace, fixture) = try await editorOfANote(text: "# Note\n")
+        let vault = try XCTUnwrap(workspace.folderAccess?.root)
+        let otherVault = try TemporaryVault.make(prefix: "OtherVault", files: ["Note.md": "Other"], for: self).root.resolvingSymlinksInPath()
+        let sources = try TemporaryVault.make(prefix: "PromisedFiles", files: ["Handout.pdf": "pdf"], for: self).root
+        let (writtenFiles, promise) = AsyncStream.makeStream(of: [DroppedFile].self)
+        fixture.textView.insertReceivedFiles(at: NSRange(location: 0, length: 0)) {
+            for await files in writtenFiles { return files }
+            return []
+        }
+
+        fixture.coordinator.discardRetainedEditor()
+        try await workspace.openFolderAsVault(otherVault)
+        await workspace.open(try VaultPath("Note.md"))
+        promise.yield([DroppedFile(location: sources.appendingPathComponent("Handout.pdf"), stagingFolder: nil)])
+        promise.finish()
+
+        try await waitUntil("the person is told") { workspace.errorMessage?.contains("its note is no longer open") == true }
+        XCTAssertEqual(try Data(contentsOf: vault.appendingPathComponent("Handout.pdf")), Data("pdf".utf8))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: otherVault.appendingPathComponent("Handout.pdf").path))
+        XCTAssertEqual(workspace.markdownSession?.text, "Other")
+    }
+
+    /// HUNT-673: Quitting right after a picture was pasted ended Graphite before the note had its embed.
+    func testSavingWhatIsOpenWaitsForAPastedFileAndItsEmbed() async throws {
+        let (workspace, fixture) = try await editorOfANote(text: "# Note\n")
+        let note = fixture.coordinator.session
+        // Without an editor, an embed goes into the note's text as soon as its file is saved.
+        note.isEditorAttached = false
+        workspace.saveAttachmentInOrder(Data("picture".utf8), stem: "Pasted", fileExtension: "png", into: note, at: NSRange(location: 7, length: 0))
+
+        try await workspace.openWindow.saveOpenDocuments()
+
+        XCTAssertEqual(try Data(contentsOf: note.vaultRoot.appendingPathComponent("Pasted.png")), Data("picture".utf8))
+        let savedText = try String(contentsOf: note.vaultRoot.appendingPathComponent("Note.md"), encoding: .utf8)
+        XCTAssertTrue(savedText.contains("![[Pasted.png]]"), savedText)
+    }
+
+    /// The same for a file dropped on a note in the reading view, which is read before it is asked for (HUNT-670).
+    func testAFileImportedAfterAnotherVaultWasOpenedGoesToTheVaultOfItsNote() async throws {
+        let (workspace, fixture) = try await editorOfANote(text: "# Note\n")
+        let note = fixture.coordinator.session
+        let otherVault = try TemporaryVault.make(prefix: "OtherVault", files: ["Note.md": "Other"], for: self).root.resolvingSymlinksInPath()
+        let sources = try TemporaryVault.make(prefix: "DroppedFiles", files: ["Handout.pdf": "pdf"], for: self).root
+        fixture.coordinator.discardRetainedEditor()
+        try await workspace.openFolderAsVault(otherVault)
+        await workspace.open(try VaultPath("Note.md"))
+
+        await workspace.importAttachment(from: sources.appendingPathComponent("Handout.pdf"), into: note)
+
+        XCTAssertEqual(try Data(contentsOf: note.vaultRoot.appendingPathComponent("Handout.pdf")), Data("pdf".utf8))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: otherVault.appendingPathComponent("Handout.pdf").path))
+        XCTAssertEqual(workspace.markdownSession?.text, "Other")
+    }
+
     /// A file from the Finder can be in iCloud alone, or on a slow disk: reading it as it was pasted stopped the window
     /// until it had come (HUNT-586).
     func testFilesPastedFromTheFinderAreReadAfterThePasteHasReturned() async throws {

@@ -42,6 +42,14 @@ public enum MarkdownSemantics {
     private static let frontmatterPattern = MarkdownSemanticsPattern.frontmatterPattern.compiled()
     /// Group 1 is the embed's `!`, group 2 the link's content.
     private static let wikilinkPattern = MarkdownSemanticsPattern.wikilinkPattern.compiled()
+    private static let wikilinkAliasPattern = MarkdownSemanticsPattern.wikilinkAliasPattern.compiled()
+
+    /// Where the aliases of wikilinks are written in `range`. A link's brackets win over code and HTML written wholly in
+    /// its alias, as in `[[Plan|the `plan`]]`: they are then the words the link shows, not code or HTML of the note.
+    static func wikilinkAliases(in text: NSString, range: NSRange) -> SortedRangeSet {
+        guard text.range(of: "[[", options: .literal, range: range).location != NSNotFound else { return SortedRangeSet() }
+        return SortedRangeSet(wikilinkAliasPattern.matches(in: text as String, range: range).map { match in match.range(at: 1) })
+    }
 
     public static func parse(_ source: String) throws -> NoteSemantics {
         var body = source
@@ -115,6 +123,7 @@ public enum MarkdownSemantics {
         // MarkdownSourceLocationConverter). A rename rewrites Markdown links at their
         // ranges, so such a link keeps an empty range and is never rewritten, and code
         // in its paragraph is then found from the text instead.
+        lazy var wikilinkAliases = Self.wikilinkAliases(in: bodyString, range: NSRange(location: 0, length: bodyString.length))
         var unreliableContainerIndexes = Set<Int>()
         var markdownLinkRanges = Set<NSRange>()
         for pending in pendingRanges {
@@ -126,7 +135,7 @@ public enum MarkdownSemantics {
             case .inlineCode, .inlineHTML:
                 let delimiters = pending.role == .inlineCode ? ("`", "`") : ("<", ">")
                 if sourceText.hasPrefix(delimiters.0) && sourceText.hasSuffix(delimiters.1) {
-                    excluded.append(range)
+                    if !wikilinkAliases.contains(range) { excluded.append(range) }
                 } else if let containerIndex = pending.containerIndex {
                     unreliableContainerIndexes.insert(containerIndex)
                 }
@@ -293,6 +302,8 @@ private enum MarkdownLinkSource {
 enum MarkdownSemanticsPattern: String, StaticPatternSet {
     case frontmatterPattern = #"\A---\r?\n(?:([\s\S]*?)\r?\n)?(?:---|\.\.\.)[ \t]*(?:\r?\n|$)"#
     case wikilinkPattern = #"(!?)\[\[([^\]\n]+)\]\]"#
+    /// Group 1 is the alias of a wikilink that is not escaped.
+    case wikilinkAliasPattern = #"(?<!\\)\[\[[^\]|\n]+\|([^\]\n]+)\]\]"#
 }
 
 /// The constant patterns of `MarkdownLinkSource`; `StaticPatternTests` compiles every case.
