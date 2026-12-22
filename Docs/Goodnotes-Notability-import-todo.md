@@ -139,7 +139,8 @@ Decided 2026-11-19, on what the import still lacked: build all of these later, a
 - [ ] Paper templates: a folder with templates to add any type of page (2026-11-19: "yes build them, we can have a folder with templates to add any type of page we want"), including the papers in the samples that Graphite's paper system does not offer yet.
 - [ ] Tape and stickers as native features, and imported tape converted to them.
 - [ ] Synchronized audio replay for Notability recordings: the writing replayed with the recording, which needs the timing of writing that the import leaves out today.
-- [ ] Import from the share sheet, through a share extension (Graphite has none yet; branch `share-to-graphite`), delivering into the same import as Files and drops.
+- [x] Import from the share sheet, ~~through a share extension (Graphite has none yet; branch `share-to-graphite`)~~, delivering into the same import as Files and drops.
+  Done 2026-11-13, found done 2026-12-22: Graphite declares itself a viewer of Goodnotes notebooks, Notability notes, ZIP archives and PDFs, so the share sheet of another app lists Open in Graphite for them, and the file goes through the same import (`WorkspaceModel.importOpenedFile`, Docs/Architecture.md, "Opened from another app"; tests: `OpenedFileImportTests`). No extension is needed for files. An extension would add text and links shared from other apps, which is not an import; it stays on its branch.
 - [ ] The conversion gaps found on the samples: the older varying-width ink, and BUG-IMPORT-04 (a light Goodnotes pencil stroke drawn dark).
 
 ## Risks
