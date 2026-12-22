@@ -26,6 +26,8 @@ public enum CodeFormatter {
     /// one), formatted; nil when Graphite does not format the language.
     public static func formatted(_ code: String, language: CodeLanguage) -> String? {
         guard let style = CodeFormattingStyle.style(for: language) else { return nil }
+        // Sass without braces is nested by its indentation alone; `#{…}` puts a value in.
+        if language.name == "css", !code.replacingOccurrences(of: "#{", with: "").contains("{") { return code }
         let units = Array(code.utf16)
         let lineBreak = code.contains("\r\n") ? "\r\n" : "\n"
         var lineRanges = CodeSyntaxHighlighter.lineRanges(in: units)
@@ -108,7 +110,7 @@ struct CodeFormattingStyle {
             return CodeFormattingStyle(structure: .none, defaultIndentation: "  ", spacesAfterCommas: false, spacesAroundBlockBraces: false,
                                        maximumBlankLines: 1, preprocessorLinesAtLeftEdge: false)
         default:
-            // Markdown's trailing spaces are line breaks, and its indentation is structure.
+            // Markdown's trailing spaces are line breaks, and its indentation is structure. A terminal session is what was printed.
             return nil
         }
     }
@@ -120,8 +122,9 @@ private struct LineFormatter {
     let style: CodeFormattingStyle
     let units: [UInt16]
     let lineRanges: [Range<Int>]
+    private static let maximumRawStringCount = 50
     private var keywords: CodeBlockKeywords
-    private let indentation: String
+    private var indentation: String
 
     init(language: CodeLanguage, style: CodeFormattingStyle, units: [UInt16], lineRanges: [Range<Int>]) {
         self.language = language
@@ -129,21 +132,21 @@ private struct LineFormatter {
         self.units = units
         self.lineRanges = lineRanges
         keywords = CodeBlockKeywords(language: language)
-        indentation = Self.indentation(of: units, lineRanges: lineRanges, ignoresPreprocessorLines: style.preprocessorLinesAtLeftEdge)
-            ?? style.defaultIndentation
+        indentation = style.defaultIndentation
     }
 
     /// The indentation the code already uses: a tab, or the narrowest run of two to eight
     /// spaces that starts a line. Nil when no line is indented that way. A `#define` indented
-    /// by mistake says nothing about the code's indentation.
-    private static func indentation(of units: [UInt16], lineRanges: [Range<Int>], ignoresPreprocessorLines: Bool) -> String? {
+    /// by mistake says nothing about the code's indentation, and neither does the text of a string.
+    private func writtenIndentation(of lines: [ScannedLine]) -> String? {
         var narrowestSpaces = Int.max
-        for lineRange in lineRanges where !lineRange.isEmpty {
+        for line in lines where !line.range.isEmpty && !line.startsInKeptText && !line.entryState.isString {
+            let lineRange = line.range
             if units[lineRange.lowerBound] == CodeUnits.tab { return "\t" }
             var spaces = 0
             while lineRange.lowerBound + spaces < lineRange.upperBound, units[lineRange.lowerBound + spaces] == CodeUnits.space { spaces += 1 }
             guard lineRange.lowerBound + spaces < lineRange.upperBound else { continue }
-            if ignoresPreprocessorLines, units[lineRange.lowerBound + spaces] == CodeUnits.hash { continue }
+            if style.preprocessorLinesAtLeftEdge, units[lineRange.lowerBound + spaces] == CodeUnits.hash { continue }
             if spaces >= 2 { narrowestSpaces = min(narrowestSpaces, spaces) }
         }
         return (2...8).contains(narrowestSpaces) ? String(repeating: " ", count: narrowestSpaces) : nil
@@ -156,38 +159,90 @@ private struct LineFormatter {
         let exitState: CodeLineState
         /// Whether each unit of the line is code, not string or comment text.
         let isCode: [Bool]
+        /// Whether the line starts in a here-document or a raw string.
+        let startsInKeptText: Bool
+        /// Whether the line ends in a raw string, its spaces there being text.
+        let endsInRawString: Bool
+        /// From where no space is added, as a pattern may start there; past the line's end when all of it is certain.
+        let startOfDoubt: Int
     }
 
     private func scannedLines() -> [ScannedLine] {
+        let caution = CodeFormattingCaution(language: language, units: units)
         var highlighter = CodeLineHighlighter(language: language)
+        /// What ends the text kept as written that the next line starts in, and those of the here-documents after it.
+        var openEndings: [CodeFormattingCaution.Ending] = []
+        lazy var linesOfCode = Set(lineRanges.map { lineRange in CodeFormattingCaution.trimmedText(of: lineRange, in: units) })
         return lineRanges.map { lineRange in
             let entryState = highlighter.state
-            let tokens = highlighter.tokens(inLine: lineRange, of: units)
-            var isCode = [Bool](repeating: true, count: lineRange.count)
-            for token in tokens where token.kind == .string || token.kind == .comment {
-                let start = max(token.range.location, lineRange.lowerBound) - lineRange.lowerBound
-                let end = min(NSMaxRange(token.range), lineRange.upperBound) - lineRange.lowerBound
-                if start < end { for offset in start..<end { isCode[offset] = false } }
+            let startsInKeptText = !openEndings.isEmpty
+            var isCode = [Bool](repeating: false, count: lineRange.count)
+            var codeStart: Int? = lineRange.lowerBound
+            if let ending = openEndings.first {
+                codeStart = caution.end(of: ending, in: lineRange, from: lineRange.lowerBound)
+                if codeStart != nil { openEndings.removeFirst() }
+                if !openEndings.isEmpty { codeStart = nil }
             }
-            return ScannedLine(range: lineRange, entryState: entryState, exitState: highlighter.state, isCode: isCode)
+            var rawStringCount = 0
+            while let start = codeStart, start < lineRange.upperBound {
+                codeStart = nil
+                markCode(in: start..<lineRange.upperBound, of: lineRange, with: &highlighter, isCode: &isCode)
+                guard let rawString = caution.rawString(in: lineRange, from: start, isCode: isCode, startsInCode: entryState == .normal) else { break }
+                for index in rawString.start..<lineRange.upperBound { isCode[index - lineRange.lowerBound] = false }
+                // What the highlighter made of the raw string says nothing about the code after it.
+                highlighter = CodeLineHighlighter(language: language)
+                rawStringCount += 1
+                // Each raw string has the rest of its line read again, so a line of thousands is left as written, with what follows it.
+                let ending = rawStringCount > Self.maximumRawStringCount ? CodeFormattingCaution.Ending.codeEnd : rawString.ending
+                codeStart = caution.end(of: ending, in: lineRange, from: rawString.textStart)
+                if codeStart == nil { openEndings = [ending] }
+            }
+            let endsInRawString = !openEndings.isEmpty
+            if openEndings.isEmpty { openEndings = caution.hereDocuments(in: lineRange, isCode: isCode) { linesOfCode } }
+            let startOfDoubt = caution.startOfDoubt(in: lineRange, isCode: isCode)
+            if startOfDoubt != nil, highlighter.state.isString {
+                // The quote may be a sign of the pattern, and then what follows is no string.
+                highlighter = CodeLineHighlighter(language: language)
+                openEndings = [.codeEnd]
+            }
+            return ScannedLine(range: lineRange, entryState: entryState, exitState: highlighter.state, isCode: isCode, startsInKeptText: startsInKeptText,
+                               endsInRawString: endsInRawString, startOfDoubt: startOfDoubt ?? lineRange.upperBound)
         }
     }
 
+    /// Marks what is code in `range`, the rest of the line `lineRange`, as the highlighter reads it.
+    private func markCode(in range: Range<Int>, of lineRange: Range<Int>, with highlighter: inout CodeLineHighlighter, isCode: inout [Bool]) {
+        let tokens = highlighter.tokens(inLine: range, of: units)
+        for index in range { isCode[index - lineRange.lowerBound] = true }
+        for token in tokens where token.kind == .string || token.kind == .comment {
+            let start = max(token.range.location, range.lowerBound)
+            let end = min(NSMaxRange(token.range), range.upperBound)
+            if start < end { for index in start..<end { isCode[index - lineRange.lowerBound] = false } }
+        }
+    }
+
+    /// The lines formatted; none when the code holds tags, which it is indented by.
     mutating func formattedLines() -> [String] {
+        let scannedLines = scannedLines()
+        let caution = CodeFormattingCaution(language: language, units: units)
+        guard !scannedLines.contains(where: { line in caution.holdsTags(in: line.range, isCode: line.isCode) }) else { return [] }
+        indentation = writtenIndentation(of: scannedLines) ?? style.defaultIndentation
         var output: [String] = []
         var pendingBlankLines = 0
         /// Whether the last line written opened a block, after which a blank line is dropped.
         var lastLineOpened = false
         /// The indentation of the last line that opened a block comment, for its other lines.
         var commentIndentation = ""
-        for line in scannedLines() {
-            let isInsideString = if case .string = line.entryState { true } else { false }
-            if isInsideString {
+        for line in scannedLines {
+            if line.startsInKeptText || line.entryState.isString {
                 // The text of a string spanning lines is kept exactly, its blank lines too.
                 output.append(contentsOf: Array(repeating: "", count: pendingBlankLines))
                 pendingBlankLines = 0
                 output.append(String(decoding: units[line.range], as: UTF16.self))
-                lastLineOpened = false
+                let depthBefore = keywords.depth
+                // The code after the string counts, as the `);` that ends its call.
+                if style.structure != .none { keywords.advance(pastLineWithCode: codeUnits(of: line)) }
+                lastLineOpened = keywords.depth > depthBefore
                 continue
             }
             let content = tidiedContent(of: line)
@@ -257,25 +312,28 @@ private struct LineFormatter {
         var start = line.range.lowerBound
         if !line.entryState.isString { while start < line.range.upperBound, CodeUnits.isSpace(units[start]) { start += 1 } }
         var end = line.range.upperBound
-        if !line.exitState.isString { while end > start, CodeUnits.isSpace(units[end - 1]) { end -= 1 } }
+        if !line.exitState.isString, !line.endsInRawString { while end > start, CodeUnits.isSpace(units[end - 1]) { end -= 1 } }
         var tidied: [UInt16] = []
         tidied.reserveCapacity(end - start + 8)
+        // A space after the name in `#define lock(x)` makes it a macro without parameters.
+        let spacesAroundBlockBraces = style.spacesAroundBlockBraces
+            && !(style.preprocessorLinesAtLeftEdge && start < end && units[start] == CodeUnits.hash)
         var index = start
         while index < end {
             let unit = units[index]
             let offset = index - line.range.lowerBound
             tidied.append(unit)
             index += 1
-            guard line.isCode[offset], index < end, line.isCode[index - line.range.lowerBound] else { continue }
+            guard line.isCode[offset], index < min(end, line.startOfDoubt), line.isCode[index - line.range.lowerBound] else { continue }
             let nextUnit = units[index]
             if style.spacesAfterCommas, unit == CodeUnits.comma, !CodeUnits.isSpace(nextUnit),
                ![CodeUnits.closingParenthesis, CodeUnits.closingBracket, CodeUnits.closingBrace, CodeUnits.comma].contains(nextUnit) {
                 tidied.append(CodeUnits.space)
-            } else if style.spacesAroundBlockBraces, unit == CodeUnits.closingParenthesis, nextUnit == CodeUnits.openingBrace {
+            } else if spacesAroundBlockBraces, unit == CodeUnits.closingParenthesis, nextUnit == CodeUnits.openingBrace {
                 tidied.append(CodeUnits.space)
-            } else if style.spacesAroundBlockBraces, unit == CodeUnits.closingBrace, isWord(at: index, oneOf: Self.wordsAfterClosingBrace, lineEnd: end) {
+            } else if spacesAroundBlockBraces, unit == CodeUnits.closingBrace, isWord(at: index, oneOf: Self.wordsAfterClosingBrace, lineEnd: end) {
                 tidied.append(CodeUnits.space)
-            } else if style.spacesAroundBlockBraces, nextUnit == CodeUnits.openingBrace || nextUnit == CodeUnits.openingParenthesis,
+            } else if spacesAroundBlockBraces, nextUnit == CodeUnits.openingBrace || nextUnit == CodeUnits.openingParenthesis,
                       endsWord(at: index, oneOf: nextUnit == CodeUnits.openingBrace ? Self.wordsBeforeBrace : Self.wordsBeforeParenthesis, lineStart: start) {
                 tidied.append(CodeUnits.space)
             }
@@ -302,6 +360,8 @@ private struct LineFormatter {
     private func endsWord(at index: Int, oneOf words: Set<String>, lineStart: Int) -> Bool {
         var start = index
         while start > lineStart, isIdentifierUnit(units[start - 1]) { start -= 1 }
+        // `promise.catch(` calls a method of that name.
+        if start > lineStart, units[start - 1] == CodeUnits.dot { return false }
         return start < index && words.contains(String(decoding: units[start..<index], as: UTF16.self))
     }
 }
@@ -316,8 +376,10 @@ extension CodeLineState {
 /// indentation, some keywords two (a `case` whose `when` lines sit one level in).
 struct CodeBlockKeywords {
     private let language: CodeLanguage
-    /// The open blocks, innermost last: what opened each, and the levels it adds.
-    private var openBlocks: [(opener: String, levels: Int)] = []
+    /// The open blocks, innermost last: what opened each, the depth its line is counted from, to which the line that closes
+    /// it goes back, and the depth of what it holds. Blocks one line opens, `call([{`, count from the same depth and so
+    /// indent once together (HUNT-910).
+    private var openBlocks: [(opener: String, lineDepth: Int, contentDepth: Int)] = []
     /// Whether the last line read started by closing a block, as `}` or `end if;` do.
     private(set) var lastLineStartedWithClosing = false
 
@@ -325,7 +387,7 @@ struct CodeBlockKeywords {
         self.language = language
     }
 
-    var depth: Int { openBlocks.reduce(0) { total, block in total + block.levels } }
+    var depth: Int { openBlocks.last?.contentDepth ?? 0 }
 
     /// A bracket or a word of a line's code, in order, with whether only closing brackets
     /// and words, spaces and `;` or `,` come before it.
@@ -350,8 +412,7 @@ struct CodeBlockKeywords {
         leadingItems: for (itemIndex, item) in items.enumerated() where item.isLeading {
             switch copy.role(of: item.text, at: itemIndex, in: wordList, code: code) {
             case .close:
-                copy.closeBlock()
-                lineDepth = copy.depth
+                lineDepth = min(lineDepth, copy.closeBlock())
             case .middle:
                 lineDepth = copy.depth - 1
             case .open, .none:
@@ -369,13 +430,15 @@ struct CodeBlockKeywords {
         let items = items(of: code)
         let wordList = items.map(\.text)
         lastLineStartedWithClosing = false
+        // `int second) {` closes what a line above opened, so its block counts from that line.
+        var lineDepth = depth
         for (itemIndex, item) in items.enumerated() {
             switch role(of: item.text, at: itemIndex, in: wordList, code: code) {
             case .open(let levels):
-                openBlocks.append((item.text, levels))
+                openBlocks.append((item.text, lineDepth: lineDepth, contentDepth: lineDepth + levels))
             case .close:
                 if item.isLeading { lastLineStartedWithClosing = true }
-                closeBlock()
+                lineDepth = min(lineDepth, closeBlock())
             case .middle:
                 if item.isLeading { lastLineStartedWithClosing = true }
             case .none:
@@ -384,8 +447,9 @@ struct CodeBlockKeywords {
         }
     }
 
-    private mutating func closeBlock() {
-        if !openBlocks.isEmpty { openBlocks.removeLast() }
+    /// Closes the innermost block and gives the depth of the line that opened it.
+    private mutating func closeBlock() -> Int {
+        openBlocks.popLast()?.lineDepth ?? 0
     }
 
     private var usesKeywords: Bool { ["vhdl", "verilog", "matlab", "lua", "ruby", "shell", "latex"].contains(language.name) }

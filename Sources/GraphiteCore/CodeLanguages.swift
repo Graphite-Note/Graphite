@@ -86,6 +86,12 @@ public struct CodeLanguage: Hashable, Sendable {
         static let identifiersAndOperators = Features(rawValue: 1 << 26)
         /// `Point(1, 2)` makes a value of the type `Point`: functions are written in lower case.
         static let capitalizedCallsMakeTypes = Features(rawValue: 1 << 27)
+        /// Python's `r'it\'s'`: a backslash still keeps the quote after it from ending a raw string.
+        static let rawStringsKeepEscapedQuotes = Features(rawValue: 1 << 28)
+        /// JavaScript's and Ruby's patterns between slashes, `/"/g`, whose quotes start no string.
+        static let slashPatterns = Features(rawValue: 1 << 29)
+        /// A terminal session, whose output is prose: a quote inside a word, or without a second one on its line, is an apostrophe.
+        static let quotesOfProse = Features(rawValue: 1 << 30)
     }
 
     struct BlockCommentRule: Sendable {
@@ -162,7 +168,7 @@ public struct CodeLanguage: Hashable, Sendable {
     /// Every language Graphite highlights.
     public static let all: [CodeLanguage] = [
         .c, .cpp, .objectiveC, .csharp, .java, .kotlin, .javaScript, .typeScript, .python, .swift, .rust, .go,
-        .shell, .json, .yaml, .sql, .vhdl, .verilog, .assembly, .matlab, .latex, .markdown, .markup, .css, .ruby, .lua,
+        .shell, .console, .json, .yaml, .sql, .vhdl, .verilog, .assembly, .matlab, .latex, .markdown, .markup, .css, .ruby, .lua,
     ]
 
     private static let aliases: [String: [String]] = [
@@ -178,7 +184,8 @@ public struct CodeLanguage: Hashable, Sendable {
         "swift": ["swift"],
         "rust": ["rust", "rs"],
         "go": ["go", "golang"],
-        "shell": ["bash", "sh", "shell", "zsh", "ksh", "shellscript", "console", "terminal", "command"],
+        "shell": ["bash", "sh", "shell", "zsh", "ksh", "shellscript"],
+        "console": ["console", "terminal", "command"],
         "json": ["json", "jsonc", "json5", "geojson", "webmanifest"],
         "yaml": ["yaml", "yml"],
         "sql": ["sql", "mysql", "postgresql", "postgres", "psql", "sqlite", "plsql", "tsql"],
@@ -295,13 +302,13 @@ public struct CodeLanguage: Hashable, Sendable {
         """
 
     static let javaScript = CodeLanguage(
-        name: "javascript", features: cStyleFeatures.union([.capitalizedIdentifiersAreTypes, .capitalizedCallsMakeTypes, .atAttributes]),
+        name: "javascript", features: cStyleFeatures.union([.capitalizedIdentifiersAreTypes, .capitalizedCallsMakeTypes, .atAttributes, .slashPatterns]),
         keywords: javaScriptKeywords, constants: "true false null undefined NaN Infinity",
         functionDeclarationKeywords: "function", typeDeclarationKeywords: "class", lineComments: ["//"], blockComments: cStyleComments,
         strings: [.escaped("\""), .escaped("'"), .escaped("`", spansLines: true)], identifierExtraCharacters: "$")
 
     static let typeScript = CodeLanguage(
-        name: "typescript", features: cStyleFeatures.union([.capitalizedIdentifiersAreTypes, .capitalizedCallsMakeTypes, .atAttributes]),
+        name: "typescript", features: cStyleFeatures.union([.capitalizedIdentifiersAreTypes, .capitalizedCallsMakeTypes, .atAttributes, .slashPatterns]),
         keywords: javaScriptKeywords + """
              type interface enum namespace declare abstract implements private protected public readonly keyof infer is asserts \
             satisfies module override unique
@@ -312,7 +319,8 @@ public struct CodeLanguage: Hashable, Sendable {
         strings: [.escaped("\""), .escaped("'"), .escaped("`", spansLines: true)], identifierExtraCharacters: "$")
 
     static let python = CodeLanguage(
-        name: "python", features: cStyleFeatures.union([.capitalizedIdentifiersAreTypes, .capitalizedCallsMakeTypes, .atAttributes]),
+        name: "python",
+        features: cStyleFeatures.union([.capitalizedIdentifiersAreTypes, .capitalizedCallsMakeTypes, .atAttributes, .rawStringsKeepEscapedQuotes]),
         keywords: """
             and as assert async await break class continue def del elif else except finally for from global if import in is lambda \
             nonlocal not or pass raise return try while with yield match case
@@ -370,19 +378,25 @@ public struct CodeLanguage: Hashable, Sendable {
         functionDeclarationKeywords: "func", typeDeclarationKeywords: "type", lineComments: ["//"], blockComments: cStyleComments,
         strings: [.escaped("\""), .escaped("'"), StringRule(opening: "`", closing: "`", spansLines: true)])
 
+    private static let shellKeywords = """
+        if then else elif fi case esac for select while until do done in function time coproc return break continue exit local \
+        declare readonly export typeset unset shift source alias eval exec set trap wait let
+        """
+    private static let shellBuiltinFunctions = """
+        echo printf read cd pwd pushd popd test kill jobs bg fg getopts mapfile readarray umask ulimit type hash command builtin \
+        enable logout dirs disown history sudo
+        """
+
     static let shell = CodeLanguage(
-        name: "shell", features: [.dollarVariables, .hashCommentsAfterSpace],
-        keywords: """
-            if then else elif fi case esac for select while until do done in function time coproc return break continue exit local \
-            declare readonly export typeset unset shift source alias eval exec set trap wait let
-            """,
-        constants: "true false",
-        builtinFunctions: """
-            echo printf read cd pwd pushd popd test kill jobs bg fg getopts mapfile readarray umask ulimit type hash command builtin \
-            enable logout dirs disown history sudo
-            """,
-        functionDeclarationKeywords: "function", lineComments: ["#"],
+        name: "shell", features: [.dollarVariables, .hashCommentsAfterSpace], keywords: shellKeywords, constants: "true false",
+        builtinFunctions: shellBuiltinFunctions, functionDeclarationKeywords: "function", lineComments: ["#"],
         strings: [.escaped("\"", spansLines: true), StringRule(opening: "'", closing: "'", spansLines: true)])
+
+    /// A terminal session: commands, and what they printed.
+    static let console = CodeLanguage(
+        name: "console", features: [.dollarVariables, .hashCommentsAfterSpace, .quotesOfProse], keywords: shellKeywords, constants: "true false",
+        builtinFunctions: shellBuiltinFunctions, functionDeclarationKeywords: "function", lineComments: ["#"],
+        strings: [.escaped("\""), StringRule(opening: "'", closing: "'")])
 
     static let json = CodeLanguage(
         name: "json", features: [.keysBeforeColon], constants: "true false null",
@@ -513,7 +527,7 @@ public struct CodeLanguage: Hashable, Sendable {
     static let ruby = CodeLanguage(
         name: "ruby",
         features: [.capitalizedIdentifiersAreTypes, .capitalizedCallsMakeTypes, .atVariables, .dollarVariables, .uppercaseIdentifiersAreConstants,
-                   .identifiersAndOperators],
+                   .identifiersAndOperators, .slashPatterns],
         keywords: """
             alias and begin break case class def defined do else elsif end ensure for if in module next not or redo rescue retry return \
             super then undef unless until when while yield require require_relative include extend attr_accessor attr_reader \

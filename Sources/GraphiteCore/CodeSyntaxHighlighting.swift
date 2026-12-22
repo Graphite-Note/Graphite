@@ -186,51 +186,6 @@ public enum CodeSyntaxHighlighter {
     private static let cachedTokens = Mutex(TokenCache())
 }
 
-/// UTF-16 units the scanner tests for.
-enum CodeUnits {
-    static let lineFeed = UInt16(UInt8(ascii: "\n"))
-    static let carriageReturn = UInt16(UInt8(ascii: "\r"))
-    static let space = UInt16(UInt8(ascii: " "))
-    static let tab = UInt16(UInt8(ascii: "\t"))
-    static let backslash = UInt16(UInt8(ascii: "\\"))
-    static let underscore = UInt16(UInt8(ascii: "_"))
-    static let dot = UInt16(UInt8(ascii: "."))
-    static let colon = UInt16(UInt8(ascii: ":"))
-    static let semicolon = UInt16(UInt8(ascii: ";"))
-    static let comma = UInt16(UInt8(ascii: ","))
-    static let hash = UInt16(UInt8(ascii: "#"))
-    static let at = UInt16(UInt8(ascii: "@"))
-    static let dollar = UInt16(UInt8(ascii: "$"))
-    static let percent = UInt16(UInt8(ascii: "%"))
-    static let backtick = UInt16(UInt8(ascii: "`"))
-    static let tilde = UInt16(UInt8(ascii: "~"))
-    static let singleQuote = UInt16(UInt8(ascii: "'"))
-    static let doubleQuote = UInt16(UInt8(ascii: "\""))
-    static let openingParenthesis = UInt16(UInt8(ascii: "("))
-    static let closingParenthesis = UInt16(UInt8(ascii: ")"))
-    static let openingBracket = UInt16(UInt8(ascii: "["))
-    static let closingBracket = UInt16(UInt8(ascii: "]"))
-    static let openingBrace = UInt16(UInt8(ascii: "{"))
-    static let closingBrace = UInt16(UInt8(ascii: "}"))
-    static let lessThan = UInt16(UInt8(ascii: "<"))
-    static let greaterThan = UInt16(UInt8(ascii: ">"))
-    static let equals = UInt16(UInt8(ascii: "="))
-    static let exclamation = UInt16(UInt8(ascii: "!"))
-    static let question = UInt16(UInt8(ascii: "?"))
-    static let asterisk = UInt16(UInt8(ascii: "*"))
-    static let ampersand = UInt16(UInt8(ascii: "&"))
-    static let plus = UInt16(UInt8(ascii: "+"))
-    static let minus = UInt16(UInt8(ascii: "-"))
-    static let slash = UInt16(UInt8(ascii: "/"))
-
-    static func isDigit(_ unit: UInt16) -> Bool { unit >= 48 && unit <= 57 }
-    static func isHexadecimalDigit(_ unit: UInt16) -> Bool { isDigit(unit) || (unit >= 65 && unit <= 70) || (unit >= 97 && unit <= 102) }
-    static func isASCIILetter(_ unit: UInt16) -> Bool { (unit >= 65 && unit <= 90) || (unit >= 97 && unit <= 122) }
-    static func isUppercaseASCIILetter(_ unit: UInt16) -> Bool { unit >= 65 && unit <= 90 }
-    static func isLowercaseASCIILetter(_ unit: UInt16) -> Bool { unit >= 97 && unit <= 122 }
-    static func isSpace(_ unit: UInt16) -> Bool { unit == space || unit == tab || unit == 0x0C || unit == 0xA0 }
-}
-
 /// One pass over one line. Ranges are offsets in `units`.
 private struct CodeLineScanner {
     let language: CodeLanguage
@@ -353,10 +308,8 @@ private struct CodeLineScanner {
                 index = scanSingleQuote(at: index, lineEnd: lineEnd, previousUnit: previousUnit, previousWasIdentifier: previousWasIdentifier)
                 continue
             }
-            if let ruleIndex = stringRuleIndex(at: index, lineEnd: lineEnd) {
-                index = scanString(ruleIndex: ruleIndex, tokenStart: tokenStart, openingStart: index, lineEnd: lineEnd)
-                continue
-            }
+            if isApostrophe(at: index, lineStart: lineStart, lineEnd: lineEnd) { index += 1; continue }
+            if let stringEnd = scanStringOrPattern(at: index, lineStart: lineStart, lineEnd: lineEnd) { index = stringEnd; continue }
             let isSignedCSSNumber = features.contains(.cssRules) && unit == CodeUnits.minus && index + 1 < lineEnd && CodeUnits.isDigit(units[index + 1])
             if CodeUnits.isDigit(unit) || isSignedCSSNumber
                 || (unit == CodeUnits.dot && index + 1 < lineEnd && CodeUnits.isDigit(units[index + 1]) && !previousWasIdentifier) {
@@ -373,7 +326,7 @@ private struct CodeLineScanner {
             // The `=` of MATLAB's `function y = scaled(x)` keeps the declaration waiting for its name.
             if unit != CodeUnits.equals { declaredKind = nil }
             if features.contains(.identifiersAndOperators), Self.operatorUnits.contains(unit) {
-                while index < lineEnd, Self.operatorUnits.contains(units[index]) { index += 1 }
+                index = operatorEnd(from: index, lineStart: lineStart, lineEnd: lineEnd)
                 emit(tokenStart, index, .operator)
                 continue
             }
@@ -432,6 +385,7 @@ private struct CodeLineScanner {
                 return stringEnd
             }
         }
+        if features.contains(.cssRules), let addressEnd = scanUnquotedCSSAddress(nameStart: start, nameEnd: end, lineEnd: lineEnd) { return addressEnd }
         guard collectsTokens else { return end }
         let next = nextVisibleUnit(from: end, lineEnd: lineEnd)
         let text = word(start, end)
@@ -450,7 +404,7 @@ private struct CodeLineScanner {
                 return end
             }
             // `color: red;` but not the selector `a:hover {`.
-            if next.unit == CodeUnits.colon, !(end..<lineEnd).contains(where: { position in units[position] == CodeUnits.openingBrace }) {
+            if next.unit == CodeUnits.colon, isCSSDeclaration(from: next.index, lineEnd: lineEnd) {
                 emit(start, end, .property)
                 return end
             }
@@ -507,6 +461,30 @@ private struct CodeLineScanner {
         }
         if features.contains(.identifiersAndOperators) { emit(start, end, .identifier) }
         return end
+    }
+
+    /// Whether what follows a name and its colon is a declaration's value, not the rest of a
+    /// selector: a `;`, a `}` or the line's end comes before any `{`.
+    private func isCSSDeclaration(from start: Int, lineEnd: Int) -> Bool {
+        for position in start..<lineEnd {
+            if units[position] == CodeUnits.openingBrace { return false }
+            if units[position] == CodeUnits.semicolon || units[position] == CodeUnits.closingBrace { return true }
+        }
+        return true
+    }
+
+    /// `url(https://…)` without quotes, whose address may hold `//` and `/*`, which start no
+    /// comment there. Returns where the address ends, or nil for anything else.
+    private mutating func scanUnquotedCSSAddress(nameStart: Int, nameEnd: Int, lineEnd: Int) -> Int? {
+        guard nameEnd - nameStart == 3, matches(Array("url(".utf16), at: nameStart, lineEnd: lineEnd) else { return nil }
+        let addressStart = nameEnd + 1
+        let firstUnit = nextVisibleUnit(from: addressStart, lineEnd: lineEnd).unit
+        guard firstUnit != CodeUnits.doubleQuote, firstUnit != CodeUnits.singleQuote else { return nil }
+        var addressEnd = addressStart
+        while addressEnd < lineEnd, units[addressEnd] != CodeUnits.closingParenthesis { addressEnd += 1 }
+        emit(nameStart, nameEnd, .function)
+        emit(addressStart, addressEnd, .string)
+        return addressEnd
     }
 
     /// Whether the identifier has letters and all of them are capitals: `MAX_SIZE`, `EOF`.
@@ -575,9 +553,55 @@ private struct CodeLineScanner {
 
     // MARK: Strings
 
+    private func isApostrophe(at index: Int, lineStart: Int, lineEnd: Int) -> Bool {
+        isApostropheOfPlainYAMLValue(at: index, lineStart: lineStart) || isApostropheOfProse(at: index, lineStart: lineStart, lineEnd: lineEnd)
+    }
+
+    /// Whether a quote stands inside a YAML value that has none around it, `title: Don't panic`.
+    /// After a sign the quote starts a string: `['a','b']`, and `${{ hashFiles('**/lock') }}` of a workflow file.
+    private func isApostropheOfPlainYAMLValue(at index: Int, lineStart: Int) -> Bool {
+        guard features.contains(.yamlValues), index > lineStart,
+              units[index] == CodeUnits.singleQuote || units[index] == CodeUnits.doubleQuote else { return false }
+        return isIdentifierPart(units[index - 1])
+    }
+
+    /// Whether a quote of a terminal session is an apostrophe or an inch mark of what was printed: it stands right after a
+    /// letter or digit, `can't`, or no second one follows it on its line.
+    private func isApostropheOfProse(at index: Int, lineStart: Int, lineEnd: Int) -> Bool {
+        guard features.contains(.quotesOfProse), let ruleIndex = stringRuleIndex(at: index, lineEnd: lineEnd) else { return false }
+        if index > lineStart, isIdentifierPart(units[index - 1]) { return true }
+        let rule = language.strings[ruleIndex]
+        return !scanStringBody(rule, from: index + rule.opening.count, lineEnd: lineEnd, usesEscapes: rule.usesBackslashEscapes).isClosed
+    }
+
+    /// Where the operator at `start` ends: at a comment or a pattern right after it too, `y =// note`, `x =/"/`.
+    private func operatorEnd(from start: Int, lineStart: Int, lineEnd: Int) -> Int {
+        var index = start + 1
+        while index < lineEnd, Self.operatorUnits.contains(units[index]),
+              !startsLineComment(at: index, lineEnd: lineEnd, lineStart: lineStart),
+              blockCommentRuleIndex(at: index, lineEnd: lineEnd, isFirstTokenOfLine: false) == nil,
+              slashPatternEnd(at: index, lineStart: lineStart, lineEnd: lineEnd) == nil { index += 1 }
+        return index
+    }
+
+    private func slashPatternEnd(at index: Int, lineStart: Int, lineEnd: Int) -> Int? {
+        guard units[index] == CodeUnits.slash, features.contains(.slashPatterns) else { return nil }
+        return CodeSlashPattern(language: language, units: units, lineStart: lineStart, lineEnd: lineEnd).end(at: index)
+    }
+
     private func stringRuleIndex(at index: Int, lineEnd: Int) -> Int? {
         for (ruleIndex, rule) in language.strings.enumerated() where matches(rule.opening, at: index, lineEnd: lineEnd) { return ruleIndex }
         return nil
+    }
+
+    /// Scans the string or the pattern that starts at `index`. Returns where the scan stopped, or nil when neither starts there.
+    private mutating func scanStringOrPattern(at index: Int, lineStart: Int, lineEnd: Int) -> Int? {
+        if let ruleIndex = stringRuleIndex(at: index, lineEnd: lineEnd) {
+            return scanString(ruleIndex: ruleIndex, tokenStart: index, openingStart: index, lineEnd: lineEnd)
+        }
+        guard let patternEnd = slashPatternEnd(at: index, lineStart: lineStart, lineEnd: lineEnd) else { return nil }
+        emit(index, patternEnd, .string)
+        return patternEnd
     }
 
     /// Scans a string from its prefix or opening delimiter. Returns where the scan stopped.
@@ -585,7 +609,8 @@ private struct CodeLineScanner {
         let rule = language.strings[ruleIndex]
         let isRaw = tokenStart < openingStart
             && units[tokenStart..<openingStart].contains { unit in unit == UInt16(UInt8(ascii: "r")) || unit == UInt16(UInt8(ascii: "R")) }
-        let (end, isClosed) = scanStringBody(rule, from: openingStart + rule.opening.count, lineEnd: lineEnd, usesEscapes: rule.usesBackslashEscapes && !isRaw)
+        let usesEscapes = rule.usesBackslashEscapes && (!isRaw || features.contains(.rawStringsKeepEscapedQuotes))
+        let (end, isClosed) = scanStringBody(rule, from: openingStart + rule.opening.count, lineEnd: lineEnd, usesEscapes: usesEscapes)
         var kind = rule.kind
         if features.contains(.keysBeforeColon), nextVisibleUnit(from: end, lineEnd: lineEnd).unit == CodeUnits.colon { kind = .property }
         emit(tokenStart, end, kind)
@@ -619,15 +644,10 @@ private struct CodeLineScanner {
     /// (`'1'`), a VHDL attribute (`clk'event`), a Verilog sized number (`8'hFF`, `'0`) or a
     /// Rust lifetime (`'a`).
     private mutating func scanSingleQuote(at index: Int, lineEnd: Int, previousUnit: UInt16, previousWasIdentifier: Bool) -> Int {
-        if features.contains(.verilogNumbers) {
-            let baseIndex = index + 1 < lineEnd
-                && (units[index + 1] == UInt16(UInt8(ascii: "s")) || units[index + 1] == UInt16(UInt8(ascii: "S"))) ? index + 2 : index + 1
-            if baseIndex < lineEnd, "bBoOdDhH".utf16.contains(units[baseIndex]) || "01xXzZ".utf16.contains(units[baseIndex]) {
-                var end = baseIndex + 1
-                while end < lineEnd, CodeUnits.isHexadecimalDigit(units[end]) || "_xXzZ?".utf16.contains(units[end]) { end += 1 }
-                emit(index, end, .number)
-                return end
-            }
+        if features.contains(.verilogNumbers) { return scanVerilogSizedNumber(at: index, lineEnd: lineEnd) }
+        // A VHDL qualified expression, `std_logic'('1')`: its `'('` is no character.
+        if features.contains(.vhdlNumbers), previousWasIdentifier, index > 0, !CodeUnits.isSpace(units[index - 1]),
+           index + 1 < lineEnd, units[index + 1] == CodeUnits.openingParenthesis {
             return index + 1
         }
         if features.contains(.vhdlNumbers), previousWasIdentifier || previousUnit == CodeUnits.closingParenthesis,
@@ -658,6 +678,17 @@ private struct CodeLineScanner {
             return end
         }
         return index + 1
+    }
+
+    /// The quote and digits of a Verilog number: `'hFF` of `8'hFF`, `'sb1010`, `'0`.
+    private mutating func scanVerilogSizedNumber(at index: Int, lineEnd: Int) -> Int {
+        let baseIndex = index + 1 < lineEnd
+            && (units[index + 1] == UInt16(UInt8(ascii: "s")) || units[index + 1] == UInt16(UInt8(ascii: "S"))) ? index + 2 : index + 1
+        guard baseIndex < lineEnd, "bBoOdDhH".utf16.contains(units[baseIndex]) || "01xXzZ".utf16.contains(units[baseIndex]) else { return index + 1 }
+        var end = baseIndex + 1
+        while end < lineEnd, CodeUnits.isHexadecimalDigit(units[end]) || "_xXzZ?".utf16.contains(units[end]) { end += 1 }
+        emit(index, end, .number)
+        return end
     }
 
     // MARK: Numbers
@@ -834,7 +865,7 @@ private struct CodeLineScanner {
             }
         case CodeUnits.backslash:
             if features.contains(.backslashCommands) {
-                guard CodeUnits.isASCIILetter(nextUnit) else { return min(index + 2, lineEnd) }
+                guard CodeUnits.isASCIILetter(nextUnit) else { return endOfEscapedCharacter(at: index, lineEnd: lineEnd) }
                 var end = index + 1
                 while end < lineEnd, CodeUnits.isASCIILetter(units[end]) { end += 1 }
                 if end < lineEnd, units[end] == CodeUnits.asterisk { end += 1 }
@@ -848,7 +879,7 @@ private struct CodeLineScanner {
                 }
                 return end
             }
-            return min(index + 2, lineEnd)
+            return endOfEscapedCharacter(at: index, lineEnd: lineEnd)
         case CodeUnits.percent:
             if features.contains(.assemblyLines), isIdentifierStart(nextUnit) {
                 let end = scanIdentifier(from: index + 1, lineEnd: lineEnd)
@@ -891,6 +922,14 @@ private struct CodeLineScanner {
             break
         }
         return index + 1
+    }
+
+    /// Past a backslash and the whole character after it: an emoji is two units, and a token
+    /// that started between them would break it in two in reading view.
+    private func endOfEscapedCharacter(at backslashIndex: Int, lineEnd: Int) -> Int {
+        let characterStart = backslashIndex + 1
+        let isPair = characterStart < lineEnd && UTF16.isLeadSurrogate(units[characterStart])
+        return min(characterStart + (isPair ? 2 : 1), lineEnd)
     }
 
     /// A CSS name: letters, digits, `-` and `_`.
@@ -936,15 +975,16 @@ private struct CodeLineScanner {
         var index = lineStart
         var indentation = 0
         while index < lineEnd, CodeUnits.isSpace(units[index]) { index += 1; indentation += 1 }
-        let isFence = matches(Array("```".utf16), at: index, lineEnd: lineEnd) || matches(Array("~~~".utf16), at: index, lineEnd: lineEnd)
-        if case .string = state {
+        let fence = markdownFence(at: index, lineEnd: lineEnd)
+        if case .string(let openFence) = state {
             emit(lineStart, lineEnd, .string)
-            if isFence { state = .normal }
+            // Closed by a fence of the same sign that is at least as long and has nothing after it.
+            if let fence, fence.isBare, fence.code & 1 == openFence & 1, fence.code >= openFence { state = .normal }
             return
         }
-        if isFence {
+        if let fence {
             emit(index, lineEnd, .string)
-            state = .string(ruleIndex: 0)
+            state = .string(ruleIndex: fence.code)
             return
         }
         guard index < lineEnd else { return }
@@ -988,6 +1028,26 @@ private struct CodeLineScanner {
         scanMarkdownInline(from: index, lineEnd: lineEnd)
     }
 
+    /// The fence at `index`: its length and sign as one number, twice the length, plus one for tildes, and whether the rest of
+    /// the line is empty. Nil for fewer than three signs, and for code in a line, ```` ```x``` ````: no backtick follows a fence of them.
+    private func markdownFence(at index: Int, lineEnd: Int) -> (code: Int, isBare: Bool)? {
+        guard index < lineEnd, units[index] == CodeUnits.backtick || units[index] == CodeUnits.tilde else { return nil }
+        let sign = units[index]
+        let end = runEnd(from: index, lineEnd: lineEnd)
+        guard end - index >= 3 else { return nil }
+        if sign == CodeUnits.backtick, units[end..<lineEnd].contains(sign) { return nil }
+        // A line's stored state has room for this number up to 255.
+        let code = min(end - index, 127) * 2 + (sign == CodeUnits.tilde ? 1 : 0)
+        return (code, nextVisibleUnit(from: end, lineEnd: lineEnd).index == lineEnd)
+    }
+
+    /// Where the run of the unit at `index` ends.
+    private func runEnd(from index: Int, lineEnd: Int) -> Int {
+        var end = index + 1
+        while end < lineEnd, units[end] == units[index] { end += 1 }
+        return end
+    }
+
     private mutating func scanMarkdownInline(from start: Int, lineEnd: Int) {
         var index = start
         while index < lineEnd {
@@ -995,14 +1055,18 @@ private struct CodeLineScanner {
             if unit == CodeUnits.backslash {
                 index += 2
             } else if unit == CodeUnits.backtick {
-                var runEnd = index
-                while runEnd < lineEnd, units[runEnd] == CodeUnits.backtick { runEnd += 1 }
-                let run = Array(units[index..<runEnd])
-                var closing = runEnd
-                while closing < lineEnd, !matches(run, at: closing, lineEnd: lineEnd) { closing += 1 }
-                guard closing < lineEnd else { index = runEnd; continue }
-                emit(index, closing + run.count, .string)
-                index = closing + run.count
+                // Code ends at a run of exactly as many backticks: ``` ``a ` b`` ```.
+                let openingEnd = runEnd(from: index, lineEnd: lineEnd)
+                var closing = openingEnd
+                var closingEnd = openingEnd
+                while closing < lineEnd {
+                    closingEnd = runEnd(from: closing, lineEnd: lineEnd)
+                    if units[closing] == CodeUnits.backtick, closingEnd - closing == openingEnd - index { break }
+                    closing = closingEnd
+                }
+                guard closing < lineEnd else { index = openingEnd; continue }
+                emit(index, closingEnd, .string)
+                index = closingEnd
             } else if unit == CodeUnits.openingBracket {
                 let isWikilink = index + 1 < lineEnd && units[index + 1] == CodeUnits.openingBracket
                 var closing = index + 1

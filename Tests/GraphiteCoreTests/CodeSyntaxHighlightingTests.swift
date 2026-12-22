@@ -35,7 +35,7 @@ final class CodeSyntaxHighlightingTests: XCTestCase {
         let expectedNames = [
             "c": "c", "h": "c", "cpp": "cpp", "c++": "cpp", "C++": "cpp", "cc": "cpp", "hpp": "cpp", "vhdl": "vhdl", "vhd": "vhdl",
             "verilog": "verilog", "sv": "verilog", "systemverilog": "verilog", "py": "python", "js": "javascript", "ts": "typescript",
-            "sh": "shell", "zsh": "shell", "bash": "shell", "yml": "yaml", "rs": "rust", "golang": "go", "asm": "assembly",
+            "sh": "shell", "zsh": "shell", "bash": "shell", "console": "console", "yml": "yaml", "rs": "rust", "golang": "go", "asm": "assembly",
             "matlab": "matlab", "tex": "latex", "md": "markdown", "json": "json", "sql": "sql", "swift": "swift", "java": "java",
         ]
         for (alias, name) in expectedNames {
@@ -44,6 +44,73 @@ final class CodeSyntaxHighlightingTests: XCTestCase {
         XCTAssertNil(CodeLanguage.named("dataview"), "An unknown language stays plain.")
         XCTAssertNil(CodeLanguage.named(""))
         XCTAssertEqual(CodeSyntaxHighlighter.language(forFenceInfo: "python title=\"main.py\"")?.name, "python", "The first word of the info names the language.")
+    }
+
+    // MARK: Quotes, addresses and escapes that are not what they look like
+
+    func testAnApostropheInAPlainYAMLValueStartsNoString() throws {
+        let code = "title: Don't panic # a note\ntags: ['a', \"b\"]"
+        try assertKind(.comment, of: ["# a note"], in: code, "yaml")
+        XCTAssertEqual(try texts(.string, in: code, "yaml"), ["'a'", "\"b\""])
+        XCTAssertEqual(try texts(.string, in: "key: ${{ hashFiles('**/a.lock') }}\nname: 'it''s'", "yaml"), ["'**/a.lock'", "'it''s'"])
+    }
+
+    func testAWebAddressInCSSIsNoComment() throws {
+        let code = "@import url(https://example.com/a/*.css); b{color:red;margin:0}i{top:1px}\na { background: url(\"x.png\"); } // SCSS"
+        XCTAssertEqual(try texts(.comment, in: code, "css"), ["// SCSS"])
+        try assertKind(.string, of: ["https://example.com/a/*.css", "\"x.png\""], in: code, "css")
+        try assertKind(.property, of: ["color", "margin", "top", "background"], in: code, "css")
+        XCTAssertFalse(try texts(.property, in: "a:hover { top: 0 }", "css").contains("a"))
+    }
+
+    func testAVHDLQualifiedExpressionHoldsItsCharacter() throws {
+        XCTAssertEqual(try texts(.string, in: "q <= std_logic'('1') when c = '(' else 'Z';", "vhdl"), ["'1'", "'('", "'Z'"])
+    }
+
+    func testAnEscapedQuoteStaysInAPythonRawString() throws {
+        XCTAssertEqual(try texts(.string, in: "a = re.compile(r'it\\'s (x)') + b", "python"), ["r'it\\'s (x)'"])
+    }
+
+    /// What a command printed is prose: its apostrophe colored everything after it as a string (HUNT-892).
+    func testAnApostropheInATerminalSessionStartsNoString() throws {
+        let code = "$ echo 'a b' \"$HOME\"\nls: can't open 5\" and 'x'\nthe disks' names\n$ sudo reboot # now"
+        XCTAssertEqual(try texts(.string, in: code, "console"), ["'a b'", "\"$HOME\"", "'x'"])
+        try assertKind(.function, of: ["echo", "sudo"], in: code, "console")
+        XCTAssertEqual(try texts(.comment, in: code, "terminal"), ["# now"])
+        XCTAssertEqual(try texts(.string, in: "echo 'a\nb' c", "bash"), ["'a", "b'"], "A script's string still spans lines.")
+    }
+
+    /// The quote of `/"/` colored the code after it as a string (HUNT-892).
+    func testAPatternBetweenSlashesIsOneString() throws {
+        XCTAssertEqual(try texts(.string, in: "text.replace(/\"/g, name); done('x')", "js"), ["/\"/g", "'x'"])
+        XCTAssertEqual(try texts(.string, in: "const a =/[/'\\]]\\//i.test(b), c = `d`", "ts"), ["/[/'\\]]\\//i", "`d`"])
+        XCTAssertEqual(try texts(.string, in: "return /it's/\nlines.map(line => /`/.test(line))", "js"), ["/it's/", "/`/"])
+        XCTAssertEqual(try texts(.string, in: "if text =~ /\"/ then next end\nputs name", "ruby"), ["/\"/"])
+        try assertKind(.comment, of: ["// site"], in: "x = /https?:\\/\\//; // site", "js")
+    }
+
+    func testDividingAndClosingATagStartNoPattern() throws {
+        let code = "a = b / c / d; e = (f) / g / 2; i++ / 2 / 3\n/ 4 / 5\nh = <p>x</p>/<b>y</b>\n/> z </p>\nk.in / 1 / 2"
+        XCTAssertEqual(try texts(.string, in: code, "js"), [])
+        try assertKind(.comment, of: ["/* c */", "// d"], in: "a =/* c */ b +// d", "js")
+    }
+
+    /// Code in a line ends at as many backticks as it starts with, and a fence at one as long as its own (HUNT-892).
+    func testRunsOfBackticksInMarkdown() throws {
+        XCTAssertEqual(try texts(.string, in: "a ``b ` c ``` d`` e `f` ``g", "md"), ["``b ` c ``` d``", "`f`"])
+        XCTAssertEqual(try texts(.string, in: "```x``` y\nz", "md"), ["```x```"], "Code in a line is no fence.")
+        let nested = "````md\n```c\nint x;\n```\n~~~~\n````\nafter [a](b)"
+        XCTAssertEqual(try texts(.string, in: nested, "md"), ["````md", "```c", "int x;", "```", "~~~~", "````", "(b)"])
+    }
+
+    func testAnEscapedEmojiIsNotBrokenInTwo() throws {
+        for languageName in ["javascript", "latex", "shell"] {
+            let code = "a \\🎉b $c"
+            let language = try XCTUnwrap(CodeLanguage.named(languageName))
+            for token in CodeSyntaxHighlighter.uncachedTokens(in: code, language: language) {
+                XCTAssertFalse(UTF16.isTrailSurrogate(Array(code.utf16)[token.range.location]), languageName)
+            }
+        }
     }
 
     // MARK: C family
@@ -424,7 +491,7 @@ final class CodeSyntaxHighlightingTests: XCTestCase {
     // MARK: Line states
 
     func testLineStatesRoundTripThroughStoredValues() {
-        let states: [CodeLineState] = [.normal, .markupTag, .string(ruleIndex: 0), .string(ruleIndex: 3), .blockComment(ruleIndex: 0, depth: 1), .blockComment(ruleIndex: 2, depth: 5)]
+        let states: [CodeLineState] = [.normal, .markupTag, .string(ruleIndex: 0), .string(ruleIndex: 3), .string(ruleIndex: 255), .blockComment(ruleIndex: 0, depth: 1), .blockComment(ruleIndex: 2, depth: 5)]
         for state in states { XCTAssertEqual(CodeLineState(storedValue: state.storedValue), state) }
     }
 
