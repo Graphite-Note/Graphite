@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.1
- * Date: 02/11/2026
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -124,6 +124,14 @@ final class BaseRunAtVaultScaleWorkCountTests: XCTestCase {
         XCTAssertLessThan(provider.recordsReadAheadCount, 5_100, "Few records beyond those asked about.")
         XCTAssertEqual(answers(result), answers(expected))
         XCTAssertEqual(answers(result)["Book 7"], "7")
+
+        // A base's own run asks for what its text names.
+        let contents = BaseRecordContents(baseSourceText: formula, viewTypes: [.table])
+        XCTAssertFalse(contents.keepsEveryProperty)
+        let compactResult = try await run(formulas: formula, provider: index.baseRecordProvider(contents: contents))
+        XCTAssertEqual(answers(compactResult), answers(expected))
+        let nameless = index.baseRecordProvider(contents: BaseRecordContents(baseSourceText: "formulas:\n  answer: file.name\n", viewTypes: [.table]))
+        XCTAssertEqual(nameless.record(at: try VaultPath("People/Person 7.md"))?.properties.count, 0, "A property the base does not name is not kept.")
     }
 
     func testAFewLinkedFilesReadLittleMoreThanThemselves() async throws {

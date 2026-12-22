@@ -5,7 +5,7 @@
  * Description: Builds the graph view's data, and resolves links over names held in memory.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.7
  * Date: 22/12/2026
  */
 
@@ -24,33 +24,57 @@ extension VaultIndex {
     public nonisolated func linkGraph() async throws -> LinkGraph {
         try await readOnAReader { database in
             let resolver = try GraphLinkResolver(database: database)
-            let files = resolver.paths.compactMap { path in try? VaultPath(path) }
-            var resolvedByLink: [GraphLinkResolver.FolderLink: [String]] = [:]
-            var links: [(source: VaultPath, target: VaultPath)] = []
-            var unresolvedLinks: [(source: VaultPath, target: String)] = []
-            try GraphLinkResolver.readEveryLink(in: database) { source, link in
-                let target = link.target
-                // Web pages and other apps' links are not notes.
-                guard !target.isEmpty, !Self.isExternalLink(target) else { return }
-                let resolved: [String]
-                if let cached = resolvedByLink[link] {
-                    resolved = cached
+            var builder = LinkGraphBuilder(nodes: resolver.paths.compactMap { path in (try? VaultPath(path)).map(GraphNode.file) })
+            var targetByLink: [GraphLinkResolver.FolderLink: GraphLinkTarget] = [:]
+            var unresolvedLinks: [(source: Int, target: Int)] = []
+            var source = VaultPath.root
+            var sourceIndex: Int?
+            try GraphLinkResolver.readEveryLink(in: database) { linkSource, link in
+                let target: GraphLinkTarget
+                if let cached = targetByLink[link] {
+                    target = cached
                 } else {
-                    resolved = resolver.resolve(Self.resolvableTarget(ofStored: target, isWiki: link.isWiki), from: source, isWiki: link.isWiki)
-                    resolvedByLink[link] = resolved
+                    target = Self.graphTarget(of: link, from: linkSource, resolver: resolver, builder: &builder)
+                    targetByLink[link] = target
                 }
-                if let destination = resolved.first.flatMap({ path in try? VaultPath(path) }) {
-                    links.append((source, destination))
-                } else if resolved.isEmpty {
-                    unresolvedLinks.append((source, target))
+                // The links come sorted by note, so each note is looked up once.
+                if linkSource != source {
+                    source = linkSource
+                    sourceIndex = builder.index(of: linkSource.rawValue)
+                }
+                guard let sourceIndex else { return }
+                switch target {
+                case .file(let index): builder.addLink(from: sourceIndex, to: index)
+                case .unresolved(let index): unresolvedLinks.append((sourceIndex, index))
+                case .notDrawn: break
                 }
             }
-            let tags = try Row.fetchAll(database, sql: "SELECT path, tag FROM tags").compactMap { row -> (path: VaultPath, tag: String)? in
-                guard let path = try? VaultPath(row["path"] as String) else { return nil }
-                return (path, row["tag"])
+            // After the links between files, as the graph has always ordered them.
+            for link in unresolvedLinks { builder.addLink(from: link.source, to: link.target) }
+            let tags = try Row.fetchCursor(database, sql: "SELECT path, tag FROM tags")
+            while let row = try tags.next() {
+                let tagIndex = builder.indexOfTag(row[1])
+                if let sourceIndex = builder.index(of: row[0]) { builder.addLink(from: sourceIndex, to: tagIndex) }
             }
-            return LinkGraph.build(files: files, links: links, unresolvedLinks: unresolvedLinks, tags: tags)
+            return builder.graph()
         }
+    }
+
+    /// What a link leads to in the graph, by the node's place.
+    private enum GraphLinkTarget {
+        case file(Int)
+        case unresolved(Int)
+        /// A web page, another app's link, or a target that names no node.
+        case notDrawn
+    }
+
+    private static func graphTarget(of link: GraphLinkResolver.FolderLink, from source: VaultPath, resolver: GraphLinkResolver,
+                                    builder: inout LinkGraphBuilder) -> GraphLinkTarget {
+        // Web pages and other apps' links are not notes.
+        guard !link.target.isEmpty, !isExternalLink(link.target) else { return .notDrawn }
+        let resolved = resolver.resolve(resolvableTarget(ofStored: link.target, isWiki: link.isWiki), from: source, isWiki: link.isWiki)
+        guard let path = resolved.first else { return .unresolved(builder.indexOfUnresolvedTarget(link.target)) }
+        return (try? VaultPath(path)).flatMap { destination in builder.index(of: destination.rawValue) }.map(GraphLinkTarget.file) ?? .notDrawn
     }
 
     /// The notes that embed any of `notes`, or embed a note that does, up to `levels` embeds
@@ -80,7 +104,8 @@ extension VaultIndex {
     }
 
     static func isExternalLink(_ target: String) -> Bool {
-        guard let colon = target.firstIndex(of: ":") else { return false }
+        // Most targets have no colon, which their bytes tell sooner than their characters.
+        guard target.utf8.contains(UInt8(ascii: ":")), let colon = target.firstIndex(of: ":") else { return false }
         let scheme = target[..<colon]
         // `C:` alone is not a scheme worth treating as one, and schemes have no spaces.
         return scheme.count > 1 && scheme.allSatisfy { character in character.isLetter || character.isNumber || "+-.".contains(character) }
@@ -94,7 +119,8 @@ struct GraphLinkResolver: Sendable {
     /// A link as every note of one folder writes it, which means the same file from each of them.
     struct FolderLink: Hashable {
         let isWiki: Bool
-        let folder: String
+        /// The folder's number among those of one `readEveryLink`: a number is compared sooner than a path, for each link of the vault.
+        let folderNumber: Int
         let target: String
     }
 
@@ -141,15 +167,18 @@ struct GraphLinkResolver: Sendable {
     /// Hands every link of the vault, in note text and in properties, to `body` with the note it is in, sorted by note.
     static func readEveryLink(in database: Database, _ body: (_ source: VaultPath, _ link: FolderLink) throws -> Void) throws {
         let rows = try Row.fetchCursor(database, sql: VaultIndex.everyLinkQuery)
-        var source = VaultPath.root, folder = ""
+        var source = VaultPath.root, folderNumber = 0
+        var numberByFolder: [VaultPath: Int] = [:]
         while let row = try rows.next() {
             let sourcePath: String = row[0]
             if sourcePath != source.rawValue {
                 guard let nextSource = try? VaultPath(sourcePath) else { continue } // A row with no valid path links nothing.
                 source = nextSource
-                folder = source.parent.rawValue
+                let folder = source.parent
+                folderNumber = numberByFolder[folder] ?? numberByFolder.count
+                numberByFolder[folder] = folderNumber
             }
-            try body(source, FolderLink(isWiki: row[2], folder: folder, target: row[1]))
+            try body(source, FolderLink(isWiki: row[2], folderNumber: folderNumber, target: row[1]))
         }
     }
 

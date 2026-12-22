@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.1
- * Date: 11/11/2026
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -19,8 +19,11 @@ public enum VaultNameMatching {
 
     /// The text as names are compared: folded, then composed, so a name stored decomposed (as the Mac's file system
     /// may store it) compares as the same characters typed.
+    ///
+    /// Plain ASCII has no accents and no wide forms, so only its capitals change; most names in a vault are plain ASCII.
     public static func folded(_ text: String) -> String {
-        text.folding(options: comparisonOptions, locale: nil).precomposedStringWithCanonicalMapping
+        if text.utf8.allSatisfy({ byte in byte < 0x80 }) { return text.lowercased() }
+        return text.folding(options: comparisonOptions, locale: nil).precomposedStringWithCanonicalMapping
     }
 
     /// Whether `name` contains `text`, folded alike.
@@ -89,17 +92,19 @@ public struct FileTreeNameIndex: Sendable {
         var entriesByPath: [VaultPath: VaultEntry] = [:]
         entriesByPath.reserveCapacity(entries.count)
         for entry in entries where !entry.path.rawValue.isEmpty && !entry.path.isHidden { entriesByPath[entry.path] = entry }
+        // Each entry's folder is worked out once: a vault holds far fewer folders than files.
         var contentsByFolder: [VaultPath: [VaultEntry]] = [:]
-        for entry in Array(entriesByPath.values) {
-            var path = entry.path
+        for entry in entriesByPath.values { contentsByFolder[entry.path.parent, default: []].append(entry) }
+        for listedFolder in Array(contentsByFolder.keys) {
+            var folderPath = listedFolder
             // Folders no listing named yet, known from the paths inside them.
-            while !path.parent.rawValue.isEmpty, entriesByPath[path.parent] == nil {
-                let folder = VaultEntry(path: path.parent, isDirectory: true, size: 0, modified: .distantPast)
-                entriesByPath[folder.path] = folder
-                path = folder.path
+            while !folderPath.rawValue.isEmpty, entriesByPath[folderPath] == nil {
+                let folder = VaultEntry(path: folderPath, isDirectory: true, size: 0, modified: .distantPast)
+                entriesByPath[folderPath] = folder
+                contentsByFolder[folderPath.parent, default: []].append(folder)
+                folderPath = folderPath.parent
             }
         }
-        for entry in entriesByPath.values { contentsByFolder[entry.path.parent, default: []].append(entry) }
         var builder = Builder(capacity: entriesByPath.count)
         builder.append(contentsOf: contentsByFolder, of: .root, parentPosition: -1, sortOrder: sortOrder)
         self.entries = builder.entries

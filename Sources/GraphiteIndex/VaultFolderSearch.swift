@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.1
- * Date: 11/11/2026
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -22,12 +22,16 @@ extension VaultIndex {
     /// of the file table on a reader, so a scan under way does not hold it up; no file is read.
     public nonisolated func fileEntries() async throws -> [VaultEntry] {
         try await readOnAReader { database in
-            try Row.fetchAll(database, sql: "SELECT path, size, modified, created FROM files").compactMap { row -> VaultEntry? in
-                guard let path = try? VaultPath(row["path"] as String) else { return nil } // A name no vault path can hold: left out.
-                let modified = Date(timeIntervalSince1970: row["modified"])
-                let created = (row["created"] as Double?).map(Date.init(timeIntervalSince1970:))
-                return VaultEntry(path: path, isDirectory: false, size: row["size"], modified: modified, created: created)
+            var entries: [VaultEntry] = []
+            // Read by column number, a row at a time: naming a column looks it up again for every row of the vault.
+            let rows = try Row.fetchCursor(database, sql: "SELECT path, size, modified, created FROM files")
+            while let row = try rows.next() {
+                guard let path = try? VaultPath(row[0] as String) else { continue } // A name no vault path can hold: left out.
+                let modified = Date(timeIntervalSince1970: row[2])
+                let created = (row[3] as Double?).map(Date.init(timeIntervalSince1970:))
+                entries.append(VaultEntry(path: path, isDirectory: false, size: row[1], modified: modified, created: created))
             }
+            return entries
         }
     }
 
@@ -42,12 +46,11 @@ extension VaultIndex {
         }
         try Task.checkCancellation()
         let folders = SearchFolderQuery.matchingFolders(of: query, among: SearchFolderQuery.folders(holding: filePaths)) ?? []
-        let namedFolders = folders.map { folder in (folder: folder, name: folder.name) }.sorted { leftFolder, rightFolder in
-            let nameOrder = leftFolder.name.localizedStandardCompare(rightFolder.name)
-            return nameOrder == .orderedSame ? leftFolder.folder.rawValue < rightFolder.folder.rawValue : nameOrder == .orderedAscending
-        }
-        return namedFolders.prefix(max(limit, 0)).map { namedFolder in
-            SearchResult(path: namedFolder.folder, title: namedFolder.name, matches: [], matchCount: 0, kind: .folder)
+        let sortedFolders = NaturalNameOrder.sorted(Array(folders), name: { folder in folder.name }, precedesWithEqualNames: { leftFolder, rightFolder in
+            leftFolder.rawValue < rightFolder.rawValue
+        })
+        return sortedFolders.prefix(max(limit, 0)).map { folder in
+            SearchResult(path: folder, title: folder.name, matches: [], matchCount: 0, kind: .folder)
         }
     }
 }

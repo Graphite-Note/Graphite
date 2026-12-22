@@ -6,7 +6,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.5
- * Date: 05/11/2026
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -144,7 +144,7 @@ public enum BaseFrontmatter {
         }
         if ["true", "True", "TRUE"].contains(text) { return .boolean(true) }
         if ["false", "False", "FALSE"].contains(text) { return .boolean(false) }
-        if matches(numberPattern, text), let number = Double(text) {
+        if looksLikeNumber(text), let number = Double(text) {
             return .number(number)
         }
         if looksLikeDate(text), let date = BaseDateParsing.date(from: text, calendar: calendar) { return .date(date) }
@@ -157,9 +157,19 @@ public enum BaseFrontmatter {
     /// Obsidian's date detection: a date, optionally with a time and a `Z` or `±HH[:mm]` offset.
     private static let datePattern = BaseFrontmatterPattern.datePattern.compiled()
 
-    private static func looksLikeDate(_ text: String) -> Bool {
-        matches(datePattern, text)
+    // Most values are words, which their first byte tells without running a pattern over them.
+    private static func looksLikeNumber(_ text: String) -> Bool {
+        guard let firstByte = text.utf8.first, isDigit(firstByte) || "+-.".utf8.contains(firstByte) else { return false }
+        return matches(numberPattern, text)
     }
+
+    private static func looksLikeDate(_ text: String) -> Bool {
+        // The date's `\d` also stands for the digits of other scripts.
+        guard let firstByte = text.utf8.first, isDigit(firstByte) || firstByte >= 0x80 else { return false }
+        return matches(datePattern, text)
+    }
+
+    private static func isDigit(_ byte: UInt8) -> Bool { (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) }
 
     private static func matches(_ pattern: NSRegularExpression, _ text: String) -> Bool {
         pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil

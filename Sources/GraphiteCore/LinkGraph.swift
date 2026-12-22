@@ -5,8 +5,8 @@
  * Description: The notes of a vault and the links between them, as the graph view filters and walks them.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.5
- * Date: 01/11/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -100,45 +100,83 @@ public struct LocalGraphOptions: Equatable, Sendable {
 }
 
 /// The notes of a vault and the links between them.
+///
+/// Each link is kept as the places of its two nodes in `nodes`, so that filtering, counting and laying out a graph
+/// follow a link without looking its ends up by name.
 public struct LinkGraph: Equatable, Sendable {
-    public private(set) var nodes: [GraphNode]
-    public private(set) var edges: [GraphEdge]
+    /// A link by the places of its nodes in `nodes`.
+    public struct NodeLink: Hashable, Sendable {
+        private let storedSource: Int32
+        private let storedTarget: Int32
+
+        public var source: Int { Int(storedSource) }
+        public var target: Int { Int(storedTarget) }
+
+        public init(source: Int, target: Int) {
+            storedSource = Int32(source)
+            storedTarget = Int32(target)
+        }
+    }
+
+    /// The nodes, each identifier once.
+    public let nodes: [GraphNode]
+    /// The links between the nodes, at most one per pair and direction, none from a node to itself.
+    public let nodeLinks: [NodeLink]
+
+    /// The links by the identifiers of their nodes, made for each read.
+    public var edges: [GraphEdge] {
+        nodeLinks.map { link in GraphEdge(source: nodes[link.source].id, target: nodes[link.target].id) }
+    }
 
     public init(nodes: [GraphNode], edges: [GraphEdge]) {
-        var seenNodes: Set<String> = []
-        self.nodes = nodes.filter { node in seenNodes.insert(node.id).inserted }
-        var seenEdges: Set<GraphEdge> = []
-        self.edges = edges.filter { edge in edge.source != edge.target && seenNodes.contains(edge.source) && seenNodes.contains(edge.target) && seenEdges.insert(edge).inserted }
+        var builder = LinkGraphBuilder(nodes: nodes)
+        for edge in edges {
+            guard let source = builder.index(of: edge.source), let target = builder.index(of: edge.target) else { continue }
+            builder.addLink(from: source, to: target)
+        }
+        self = builder.graph()
+    }
+
+    /// Nodes and links that already keep the rules of `nodes` and `nodeLinks`.
+    init(distinctNodes: [GraphNode], distinctLinks: [NodeLink]) {
+        nodes = distinctNodes
+        nodeLinks = distinctLinks
     }
 
     /// The graph with its files, the links between them, links to files that do not
     /// exist, and each file's tags. Link and tag targets need not be among `files`.
     public static func build(files: [VaultPath], links: [(source: VaultPath, target: VaultPath)], unresolvedLinks: [(source: VaultPath, target: String)],
                              tags: [(path: VaultPath, tag: String)]) -> LinkGraph {
-        var nodes = files.map(GraphNode.file)
-        var edges = links.map { link in GraphEdge(source: link.source.rawValue, target: link.target.rawValue) }
-        // Unresolved targets are merged ignoring capitals, as Obsidian merges them.
-        var unresolvedNames: [String: String] = [:]
+        var builder = LinkGraphBuilder(nodes: files.map(GraphNode.file))
+        for link in links {
+            guard let source = builder.index(of: link.source.rawValue), let target = builder.index(of: link.target.rawValue) else { continue }
+            builder.addLink(from: source, to: target)
+        }
         for link in unresolvedLinks {
-            let key = link.target.lowercased()
-            let name = unresolvedNames[key] ?? link.target
-            if unresolvedNames[key] == nil {
-                unresolvedNames[key] = name
-                nodes.append(GraphNode(id: name, kind: .unresolved))
-            }
-            edges.append(GraphEdge(source: link.source.rawValue, target: name))
+            let target = builder.indexOfUnresolvedTarget(link.target)
+            if let source = builder.index(of: link.source.rawValue) { builder.addLink(from: source, to: target) }
         }
-        var tagNames: [String: String] = [:]
         for assignment in tags {
-            let key = assignment.tag.lowercased()
-            let name = tagNames[key] ?? "#" + assignment.tag
-            if tagNames[key] == nil {
-                tagNames[key] = name
-                nodes.append(GraphNode(id: name, kind: .tag))
-            }
-            edges.append(GraphEdge(source: assignment.path.rawValue, target: name))
+            let tag = builder.indexOfTag(assignment.tag)
+            if let source = builder.index(of: assignment.path.rawValue) { builder.addLink(from: source, to: tag) }
         }
-        return LinkGraph(nodes: nodes, edges: edges)
+        return builder.graph()
+    }
+
+    /// The part of the graph with the nodes `isKept` marks, by their places, and the links `keepsLink` keeps of those
+    /// between them, in the same order.
+    func keeping(_ isKept: [Bool], linksWhere keepsLink: (_ linkIndex: Int) -> Bool = { _ in true }) -> LinkGraph {
+        var keptNodes: [GraphNode] = []
+        var placeAfterwards = Array(repeating: 0, count: nodes.count)
+        for index in nodes.indices where isKept[index] {
+            placeAfterwards[index] = keptNodes.count
+            keptNodes.append(nodes[index])
+        }
+        var keptLinks: [NodeLink] = []
+        for (linkIndex, link) in nodeLinks.enumerated() where isKept[link.source] && isKept[link.target] && keepsLink(linkIndex) {
+            keptLinks.append(NodeLink(source: placeAfterwards[link.source], target: placeAfterwards[link.target]))
+        }
+        return LinkGraph(distinctNodes: keptNodes, distinctLinks: keptLinks)
     }
 
     /// What a graph shows, as the corner of the graph view names it.
@@ -163,30 +201,40 @@ public struct LinkGraph: Equatable, Sendable {
 
     public var counts: Counts {
         var counts = Counts()
-        var tagIdentifiers: Set<String> = []
-        for node in nodes {
+        var isTag = Array(repeating: false, count: nodes.count)
+        for (index, node) in nodes.enumerated() {
             switch node.kind {
             case .note: counts.notes += 1
             case .attachment: counts.attachments += 1
-            case .tag: counts.tags += 1; tagIdentifiers.insert(node.id)
+            case .tag:
+                counts.tags += 1
+                isTag[index] = true
             case .unresolved: counts.unresolved += 1
             }
         }
-        var linkedPairs: Set<GraphEdge> = []
-        for edge in edges where !tagIdentifiers.contains(edge.source) && !tagIdentifiers.contains(edge.target) {
-            linkedPairs.insert(edge.source < edge.target ? edge : GraphEdge(source: edge.target, target: edge.source))
+        var linkedPairs: Set<NodeLink> = []
+        linkedPairs.reserveCapacity(nodeLinks.count)
+        for link in nodeLinks where !isTag[link.source] && !isTag[link.target] {
+            linkedPairs.insert(link.source < link.target ? link : NodeLink(source: link.target, target: link.source))
         }
         counts.links = linkedPairs.count
         return counts
     }
 
-    /// How many links each node has, in either direction.
+    /// How many links each node has, in either direction, by the node's place in `nodes`.
+    public var linkCountsByNode: [Int] {
+        var linkCounts = Array(repeating: 0, count: nodes.count)
+        for link in nodeLinks {
+            linkCounts[link.source] += 1
+            linkCounts[link.target] += 1
+        }
+        return linkCounts
+    }
+
+    /// How many links each node with a link has, by its identifier.
     public var linkCounts: [String: Int] {
         var counts: [String: Int] = [:]
-        for edge in edges {
-            counts[edge.source, default: 0] += 1
-            counts[edge.target, default: 0] += 1
-        }
+        for (node, linkCount) in zip(nodes, linkCountsByNode) where linkCount > 0 { counts[node.id] = linkCount }
         return counts
     }
 
@@ -195,23 +243,28 @@ public struct LinkGraph: Equatable, Sendable {
     public func filtered(by options: GraphFilterOptions) -> LinkGraph {
         let search = GraphSearch(options.searchText)
         let tagsByFile = search.usesTags ? foldedTagsByFile : [:]
-        let kept = nodes.filter { node in
+        var isKept = nodes.enumerated().map { index, node -> Bool in
             switch node.kind {
             case .note: break
             case .attachment: if !options.showsAttachments { return false }
             case .tag: return options.showsTags
             case .unresolved: return !options.showsExistingFilesOnly
             }
-            return search.matches(path: node.id, tags: tagsByFile[node.id] ?? [])
+            return search.isEmpty || search.matches(path: node.id, tags: tagsByFile[index] ?? [])
         }
-        var graph = LinkGraph(nodes: kept, edges: edges)
-        // Tags and unresolved links belong to files: without a linking file, they go.
-        let linked = Set(graph.edges.flatMap { edge in [edge.source, edge.target] })
-        graph.nodes = graph.nodes.filter { node in
-            if node.kind == .tag || node.kind == .unresolved { return linked.contains(node.id) }
-            return options.showsOrphans || linked.contains(node.id)
+        var isLinked = Array(repeating: false, count: nodes.count)
+        for link in nodeLinks where isKept[link.source] && isKept[link.target] {
+            isLinked[link.source] = true
+            isLinked[link.target] = true
         }
-        return LinkGraph(nodes: graph.nodes, edges: graph.edges)
+        for index in nodes.indices where isKept[index] && !isLinked[index] {
+            // Tags and unresolved links belong to files: without a linking file, they go.
+            isKept[index] = switch nodes[index].kind {
+            case .tag, .unresolved: false
+            case .note, .attachment: options.showsOrphans
+            }
+        }
+        return keeping(isKept)
     }
 
     /// The group that colors each file, by the file's identifier: the first of `queries`
@@ -224,24 +277,25 @@ public struct LinkGraph: Equatable, Sendable {
         guard searches.contains(where: { search in !search.isEmpty }) else { return [:] }
         let tagsByFile = searches.contains { search in search.usesTags } ? foldedTagsByFile : [:]
         var groupIndexes: [String: Int] = [:]
-        for node in nodes {
+        for (index, node) in nodes.enumerated() {
             switch node.kind {
             case .note, .attachment: break
             case .tag, .unresolved: continue
             }
             let foldedPath = GraphSearch.fold(node.id)
-            let tags = tagsByFile[node.id] ?? []
+            let tags = tagsByFile[index] ?? []
             groupIndexes[node.id] = searches.firstIndex { search in !search.isEmpty && search.matches(foldedPath: foldedPath, tags: tags) }
         }
         return groupIndexes
     }
 
-    /// Each file's tags, folded as the search folds its words (`#course/vlsi`).
-    private var foldedTagsByFile: [String: [String]] {
-        let tagIdentifiers = Set(nodes.filter { node in node.kind == .tag }.map(\.id))
-        var tagsByFile: [String: [String]] = [:]
-        for edge in edges where tagIdentifiers.contains(edge.target) {
-            tagsByFile[edge.source, default: []].append(GraphSearch.fold(edge.target))
+    /// Each file's tags, folded as the search folds its words (`#course/vlsi`), by the file's place in `nodes`.
+    private var foldedTagsByFile: [Int: [String]] {
+        var foldedTags: [Int: String] = [:]
+        for (index, node) in nodes.enumerated() where node.kind == .tag { foldedTags[index] = GraphSearch.fold(node.id) }
+        var tagsByFile: [Int: [String]] = [:]
+        for link in nodeLinks {
+            if let tag = foldedTags[link.target] { tagsByFile[link.source, default: []].append(tag) }
         }
         return tagsByFile
     }
@@ -249,38 +303,32 @@ public struct LinkGraph: Equatable, Sendable {
     /// The nodes within `options.depth` links of `center`, as Obsidian's local graph shows
     /// them. Empty when the center is not in the graph.
     public func neighborhood(of center: String, options: LocalGraphOptions) -> LinkGraph {
-        guard nodes.contains(where: { node in node.id == center }) else { return LinkGraph(nodes: [], edges: []) }
-        var outgoing: [String: [String]] = [:]
-        var incoming: [String: [String]] = [:]
-        for edge in edges {
-            outgoing[edge.source, default: []].append(edge.target)
-            incoming[edge.target, default: []].append(edge.source)
-        }
-        var reached: Set<String> = [center]
-        var pathEdges: Set<GraphEdge> = []
-        var frontier: [String] = [center]
-        for _ in 0..<max(options.depth, 0) {
-            var next: [String] = []
-            for node in frontier {
-                if options.followsOutgoingLinks {
-                    for target in outgoing[node] ?? [] {
-                        pathEdges.insert(GraphEdge(source: node, target: target))
-                        if reached.insert(target).inserted { next.append(target) }
+        guard let centerIndex = nodes.firstIndex(where: { node in node.id == center }) else { return LinkGraph(nodes: [], edges: []) }
+        // How many links away each node reached so far is; the links are read once per level.
+        var distances = [Int?](repeating: nil, count: nodes.count)
+        distances[centerIndex] = 0
+        var isFollowed = Array(repeating: false, count: nodeLinks.count)
+        for distance in 0..<max(options.depth, 0) {
+            var reachesFurther = false
+            for (linkIndex, link) in nodeLinks.enumerated() {
+                if options.followsOutgoingLinks, distances[link.source] == distance {
+                    isFollowed[linkIndex] = true
+                    if distances[link.target] == nil {
+                        distances[link.target] = distance + 1
+                        reachesFurther = true
                     }
                 }
-                if options.followsIncomingLinks {
-                    for source in incoming[node] ?? [] {
-                        pathEdges.insert(GraphEdge(source: source, target: node))
-                        if reached.insert(source).inserted { next.append(source) }
+                if options.followsIncomingLinks, distances[link.target] == distance {
+                    isFollowed[linkIndex] = true
+                    if distances[link.source] == nil {
+                        distances[link.source] = distance + 1
+                        reachesFurther = true
                     }
                 }
             }
-            frontier = next
+            guard reachesFurther else { break }
         }
-        let keptEdges = options.showsNeighborLinks
-            ? edges.filter { edge in reached.contains(edge.source) && reached.contains(edge.target) }
-            : edges.filter(pathEdges.contains)
-        return LinkGraph(nodes: nodes.filter { node in reached.contains(node.id) }, edges: keptEdges)
+        return keeping(distances.map { distance in distance != nil }) { linkIndex in options.showsNeighborLinks || isFollowed[linkIndex] }
     }
 }
 
@@ -361,8 +409,10 @@ struct GraphSearch {
         return words
     }
 
+    /// The text without case and accents. Most paths are plain ASCII, where only the capitals change.
     static func fold(_ text: String) -> String {
-        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        if text.utf8.allSatisfy({ byte in byte < 0x80 }) { return text.lowercased() }
+        return text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 
     /// Whether the filter has no words, so that it keeps every file and a group colors none.
@@ -378,13 +428,12 @@ struct GraphSearch {
     /// several searches.
     func matches(foldedPath: String, tags fileTags: [String]) -> Bool {
         guard !alternatives.isEmpty else { return true }
-        let foldedName = foldedPath.split(separator: "/").last.map(String.init) ?? foldedPath
         return alternatives.contains { terms in
             terms.allSatisfy { term in
                 let isMatch: Bool
                 switch term.condition {
                 case .pathWord(let word): isMatch = foldedPath.contains(word)
-                case .fileName(let word): isMatch = foldedName.contains(word)
+                case .fileName(let word): isMatch = (foldedPath.split(separator: "/").last ?? foldedPath[...]).contains(word)
                 case .tag(let tag): isMatch = fileTags.contains { fileTag in fileTag == tag || fileTag.hasPrefix(tag + "/") }
                 }
                 return isMatch != term.isExcluded

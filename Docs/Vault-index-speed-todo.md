@@ -2,7 +2,7 @@
 
 Created: 2026-12-22.
 
-Status: links, backlinks, bases, the graph, tags, properties, note icons and the map's places are quicker (section 1, 2026-12-22). Typing in list items and callouts no longer reads the whole note (section 2). What is left is in section 3.
+Status: links, backlinks, bases, the graph, tags, properties, note icons and the map's places are quicker (section 1, 2026-12-22). Typing in list items and callouts no longer reads the whole note (section 2). Since then the graph's filters and layout, the file tree's filter and lists sorted by name are quicker too; what is left is in section 3.
 
 ## Request
 
@@ -65,7 +65,15 @@ Issue: [#489](https://github.com/Graphite-Note/Graphite/issues/489)
 
 Issue: [#490](https://github.com/Graphite-Note/Graphite/issues/490)
 
-- [ ] Time the 14 mixed bases of `GraphiteBenchmarks bases` with the properties sorted by note (section 1): only the runs before that change are timed, on a busy Mac.
-- [ ] The graph's read still takes about 0.6 s for 32,000 notes with 196,000 links.
-- [ ] The names behind the file tree's filter take about 0.15 s the first time the field is used.
+- [x] Time the 14 mixed bases of `GraphiteBenchmarks bases` with the properties sorted by note (section 1): only the runs before that change are timed, on a busy Mac.
+  Done 2026-12-22: the times are under "Measured before and after" in Bases-speed-todo.md, section 2.
+- [ ] The graph's read still takes 0.53 and 0.66 s for 32,000 notes with 196,000 links (0.64 and 0.99 s before, in turns, 2026-12-22): `VaultIndex.linkGraph` looks each note up once and compares numbers for its links (`LinkGraphBuilder`). What is left is mostly SQLite finding the rows of `links` in the order of their notes, and resolving each written link once per folder.
+- [x] The graph's filters, counts, local graph and layout looked both notes of every link up by name, several times each time the graph opened.
+  Done 2026-12-22: `LinkGraph.nodeLinks` keeps a link as the places of its nodes. For 32,000 notes with 192,000 links and 64,000 tags (Release, on the Mac, best of seven, in turns with the build before, the same answers): shown with tags 175 to 197 ms became 1 ms, filtered by a word 199 to 220 ms became 13 ms, filtered by a tag 75 to 80 ms became 12 ms, counted 49 to 55 ms became 3 ms, the layout made 74 to 79 ms became 3 ms, two links around a note 63 to 68 ms became 1 ms. Tests: `LinkGraphByNameTests` (made-up graphs against a graph followed by name, every filter and local graph option), `LinkGraphTests`, `LocalGraphTests`, `GraphColorGroupTests`, `VaultGraphTests`.
+- [x] The names behind the file tree's filter take about 0.15 s the first time the field is used.
+  Done 2026-12-22: 89, 147 and 180 ms became 34, 29 and 32 ms for 32,000 notes named with numbers, with dates and with words (Release, on the Mac, best of seven); with the read of the index, 172 and 279 ms became 45 and 56 ms (`GraphiteBenchmarks work 32000`, medians, in turns): names of plain ASCII are folded, and a path's name, extension and stem read, from their bytes (`VaultNameMatching.folded`, `VaultPath`), each folder is worked out once, and the names are sorted as below. Tests: `VaultPathNamePartsTests` (made-up paths against the Foundation reading), `FileTreeNameFilterTests`.
+- [x] Lists sorted by name compared two names at a time as the Finder does, which takes most of the time of a long list: the file tree, the library's folders, the tags, a base's rows by name and the choices of a folder.
+  Done 2026-12-22: `NaturalNameOrder.sorted` puts the names nearly in order by a key of bytes and lets `localizedStandardCompare` settle the order, about once per name. The order is the same. One folder of 32,000 notes: by name 180 ms became 24 ms, by date 182 ms became 14 ms (Release, on the Mac, best of seven). Tests: `NaturalNameOrderTests` (numbers, accents, capitals, punctuation and other scripts against the plain sort).
+- [x] A base that reads a property of a linked note (`file.properties.name`, `link.asFile().properties.name`) loaded every property of every note it touched.
+  Done 2026-12-22: `BaseRecordContents` names the property and `BaseEvaluator` reads that one. Tests: `BaseEvaluatorTests`, `BasePrefilterPushdownTests.testCompactRecordsKeepOnlyWhatTheBaseNames`.
 - [ ] A base over the whole vault holds 60 to 70 MB of loaded notes; `file.name.contains` and the like are not asked of the index, so such a base loads every note.

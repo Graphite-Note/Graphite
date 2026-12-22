@@ -8,7 +8,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.1
- * Date: 11/12/2026
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -41,9 +41,7 @@ struct MoveDestinationTree: Equatable {
         destinations = allowed
         var grouped: [VaultPath: [VaultPath]] = [:]
         for folder in allowed { grouped[folder.parent, default: []].append(folder) }
-        foldersByParent = grouped.mapValues { siblings in
-            siblings.sorted { leftFolder, rightFolder in leftFolder.name.localizedStandardCompare(rightFolder.name) == .orderedAscending }
-        }
+        foldersByParent = grouped.mapValues { siblings in NaturalNameOrder.sorted(siblings) { folder in folder.name } }
     }
 
     /// The folders directly inside `folder`.

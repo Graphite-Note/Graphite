@@ -189,12 +189,27 @@ final class BasePrefilterPushdownTests: XCTestCase {
             XCTAssertTrue(contents.keepsProperty(named: name), sourceText)
             XCTAssertFalse(contents.keepsProperty(named: "other \(name)"), sourceText)
         }
-        for sourceText in ["formulas:\n  all: note.keys()\n", "order: [file.properties]", "formulas:\n  x: note[formula.key]\n", "filters: file.hasLink(\"A\")",
+        for sourceText in ["formulas:\n  all: note.keys()\n", "order: [file.properties]", "formulas:\n  x: file.properties.keys()\n", "formulas:\n  x: value.properties[note.key]\n",
+                           "formulas:\n  x: file.backlinks.map(value.links)\n", "filters: file.backlinks.contains(file.asLink())", "formulas:\n  x: note[formula.key]\n", "filters: file.hasLink(\"A\")",
                            "filters: file.hasProperty(this.key)"] {
             XCTAssertTrue(BaseRecordContents(baseSourceText: sourceText, viewTypes: [.table]).keepsEveryProperty, sourceText)
         }
         XCTAssertTrue(BaseRecordContents(baseSourceText: "views:\n  - type: timeline\n", viewTypes: [.unsupported("timeline")]).keepsEveryProperty)
         XCTAssertTrue(BaseRecordContents(baseSourceText: "filters: file.hasTag(\"a\")", viewTypes: [.table]).keepsTags)
+        // A rollup as the app writes it, and names for columns: the properties read are all named.
+        let rollup = """
+            formulas:
+              average: file.backlinks.map(value.asFile()).filter(list(value.properties.person).contains(file)).map(value.properties["Exam score"]).mean()
+            properties:
+              formula.average:
+                displayName: Average
+            """
+        let contents = BaseRecordContents(baseSourceText: rollup, viewTypes: [.table])
+        XCTAssertFalse(contents.keepsEveryProperty)
+        XCTAssertFalse(contents.keepsLinks)
+        XCTAssertTrue(contents.keepsProperty(named: "person"))
+        XCTAssertTrue(contents.keepsProperty(named: "exam score"))
+        XCTAssertFalse(contents.keepsProperty(named: "city"))
     }
 }
 

@@ -350,7 +350,6 @@ final class BaseDocumentModel {
         let environment = BaseEvaluationEnvironment(now: runDate, calendar: BaseDateFormatting.displayCalendar, declaredTypes: declaredTypes)
         let contextPath = contextPath
         let index = index
-        let provider = index.baseRecordProvider
         let previouslyLoadedRecords = loadedRecords
         let sourceText = parsedSourceText
         let ownFile: VaultPath? = if case .file(let basePath) = source { basePath } else { nil }
@@ -362,7 +361,7 @@ final class BaseDocumentModel {
             let thisRecord = indexedContext ?? BaseFileRecord(path: contextPath, size: 0, createdDate: .now, modifiedDate: .now)
             let view = definition.views[viewIndex]
             if definition.hasUnreadableFilters || view.hasUnreadableFilters {
-                let engine = BaseQueryEngine(definition: definition, environment: environment, thisRecord: thisRecord, provider: provider)
+                let engine = BaseQueryEngine(definition: definition, environment: environment, thisRecord: thisRecord, provider: index.baseRecordProvider)
                 return QueryOutcome(result: engine.run(viewIndex: viewIndex, records: [], sortOverride: sortOverride),
                                     availablePropertyKeys: [], loadedRecords: LoadedBaseRecords(),
                                         thisRecord: thisRecord)
@@ -375,6 +374,8 @@ final class BaseDocumentModel {
                 }
                 return BaseRecordContents(baseSourceText: ([sourceText] + sortedNames).joined(separator: "\n"), viewTypes: definition.views.map(\.type))
             } ?? .everything
+            // The notes its formulas follow links to are read like its rows: only what the base's text can name.
+            let provider = index.baseRecordProvider(contents: recordContents)
             let filters = [definition.filters, view.filters].compactMap { filter in filter }
             let prefilter = BaseRecordPrefilter.extract(from: filters, definition: definition, environment: environment, thisRecord: thisRecord, provider: provider)
             // Every file that can match is loaded, a page at a time, as compact records.

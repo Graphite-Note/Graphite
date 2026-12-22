@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.8
- * Date: 14/12/2026
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -258,18 +258,29 @@ public struct BaseQueryEngine {
                 keyValues[recordIndex][keyIndex] = .boolean(false)
             }
         }
-        let names = records.map(\.path.name)
+        // Without sort keys, and for ties, files are in natural name order. Each file's place in it is worked out once, at
+        // the first tie: a base sorted by a status has thousands of them.
+        lazy var namePlaces: [Int] = {
+            var places = [Int](repeating: 0, count: records.count)
+            for (place, index) in Self.indicesInNameOrder(records).enumerated() { places[index] = place }
+            return places
+        }()
+        guard !sortKeys.isEmpty else { return Self.indicesInNameOrder(records).map { index in records[index] } }
         let orderedIndices = records.indices.sorted { leftIndex, rightIndex in
             for (keyIndex, sortKey) in sortKeys.enumerated() {
                 let ordering = Self.compareForSorting(keyValues[leftIndex][keyIndex], keyValues[rightIndex][keyIndex], direction: sortKey.direction)
                 if ordering != .orderedSame { return ordering == .orderedAscending }
             }
-            // Without sort keys, and for ties, files are in natural name order.
-            let nameOrdering = names[leftIndex].localizedStandardCompare(names[rightIndex])
-            if nameOrdering != .orderedSame { return nameOrdering == .orderedAscending }
-            return records[leftIndex].path < records[rightIndex].path
+            return namePlaces[leftIndex] < namePlaces[rightIndex]
         }
         return orderedIndices.map { index in records[index] }
+    }
+
+    /// The records' positions, by file name and, for files of one name, by path.
+    private static func indicesInNameOrder(_ records: [BaseFileRecord]) -> [Int] {
+        NaturalNameOrder.sorted(Array(records.indices), name: { index in records[index].path.name }, precedesWithEqualNames: { leftIndex, rightIndex in
+            records[leftIndex].path < records[rightIndex].path
+        })
     }
 
     /// Empty values and errors sort last in both directions, as in Obsidian.

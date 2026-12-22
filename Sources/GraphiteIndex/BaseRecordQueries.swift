@@ -61,8 +61,11 @@ extension VaultIndex {
 
     /// A provider for the evaluator. It reads the database synchronously, so use it
     /// only off the main actor (base queries run in a detached task).
-    public nonisolated var baseRecordProvider: BaseIndexRecordProvider {
-        BaseIndexRecordProvider(databasePool: databasePool, sharedLinks: baseSharedLinks)
+    public nonisolated var baseRecordProvider: BaseIndexRecordProvider { baseRecordProvider(contents: .everything) }
+
+    /// A provider whose records hold only `contents`: what the base it serves can read of any file, linked ones included.
+    public nonisolated func baseRecordProvider(contents: BaseRecordContents) -> BaseIndexRecordProvider {
+        BaseIndexRecordProvider(databasePool: databasePool, sharedLinks: baseSharedLinks, contents: contents)
     }
 
     // MARK: SQL
@@ -379,13 +382,16 @@ public struct BaseIndexRecordProvider: BaseRecordProvider {
     private let lookupFailure = BaseLookupFailure()
     private let linkMemory: BaseLinkMemory
     private let sharedLinks: BaseSharedLinks
+    /// What the records hold of each file.
+    private let contents: BaseRecordContents
     /// Nil only for a test comparing against reads of one file each.
     private let recordReadAhead: BaseRecordReadAhead?
 
-    init(databasePool: any DatabaseReader, sharedLinks: BaseSharedLinks = BaseSharedLinks(),
+    init(databasePool: any DatabaseReader, sharedLinks: BaseSharedLinks = BaseSharedLinks(), contents: BaseRecordContents = .everything,
          lookupsBeforeLoadingLinks: Int = BaseIndexRecordProvider.lookupsBeforeLoadingLinks, readsRecordsAhead: Bool = true) {
         self.databasePool = databasePool
         self.sharedLinks = sharedLinks
+        self.contents = contents
         linkMemory = BaseLinkMemory(lookupsBeforeLoading: lookupsBeforeLoadingLinks)
         recordReadAhead = readsRecordsAhead ? BaseRecordReadAhead() : nil
     }
@@ -398,11 +404,12 @@ public struct BaseIndexRecordProvider: BaseRecordProvider {
     public func record(at path: VaultPath) -> BaseFileRecord? {
         if let rememberedRecord = recordReadAhead?.rememberedRecord(at: path) { return rememberedRecord }
         guard let recordReadAhead else {
-            return read { database in try VaultIndex.records(forPaths: [path.rawValue], in: database).first } ?? nil
+            return read { database in try VaultIndex.records(forPaths: [path.rawValue], contents: contents, in: database).first } ?? nil
         }
         let fileCount = recordReadAhead.filesToReadForNextMiss()
-        let records = read { database in
-            try VaultIndex.records(forPaths: try recordReadAhead.pathsToRead(around: path, fileCount: fileCount, in: database), in: database)
+        let records = read { database -> [BaseFileRecord] in
+            let paths = try recordReadAhead.pathsToRead(around: path, fileCount: fileCount, in: database)
+            return try VaultIndex.records(forPaths: paths, contents: contents, in: database)
         } ?? [] // Failed: the error is kept, and the run shows it.
         recordReadAhead.remember(records)
         return recordReadAhead.rememberedRecord(at: path)

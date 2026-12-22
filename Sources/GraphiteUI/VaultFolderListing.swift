@@ -6,7 +6,7 @@
  *
  * Authors: Félix Chevalier
  * Version: 0.1
- * Date: 01/11/2026
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -26,6 +26,6 @@ enum VaultFolderListing {
             guard let values = try? location.resourceValues(forKeys: Set(keys)), values.isSymbolicLink != true else { enumerator.skipDescendants(); continue }
             if values.isDirectory == true, let folder = try? VaultPath(location.relativePath) { folders.append(folder) }
         }
-        return folders.sorted { leftFolder, rightFolder in leftFolder.rawValue.localizedStandardCompare(rightFolder.rawValue) == .orderedAscending }
+        return NaturalNameOrder.sorted(folders) { folder in folder.rawValue }
     }
 }

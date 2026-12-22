@@ -35,6 +35,7 @@ public struct GraphLayout: Sendable {
         let strength: Double
     }
 
+    /// The nodes' identifiers, in the order of the graph's nodes.
     public let identifiers: [String]
     public private(set) var positions: [SIMD2<Double>]
     private var velocities: [SIMD2<Double>]
@@ -46,7 +47,8 @@ public struct GraphLayout: Sendable {
     public var forces: Forces
     /// How much the simulation still moves; it stops below `minimumAlpha`.
     public private(set) var alpha = 1.0
-    private let indexByIdentifier: [String: Int]
+    /// Each node's place in `identifiers`.
+    public let indexByIdentifier: [String: Int]
 
     static let minimumAlpha = 0.001
     /// d3's decay: from 1 to the minimum in 300 steps.
@@ -75,27 +77,25 @@ public struct GraphLayout: Sendable {
         self.forces = forces
         identifiers = graph.nodes.map(\.id)
         var indexByIdentifier: [String: Int] = [:]
+        indexByIdentifier.reserveCapacity(identifiers.count)
         for (index, identifier) in identifiers.enumerated() { indexByIdentifier[identifier] = index }
         self.indexByIdentifier = indexByIdentifier
-        let linkCounts = graph.linkCounts
-        links = graph.edges.compactMap { edge in
-            guard let source = indexByIdentifier[edge.source], let target = indexByIdentifier[edge.target] else { return nil }
-            let sourceCount = Double(linkCounts[edge.source] ?? 1), targetCount = Double(linkCounts[edge.target] ?? 1)
-            return Link(source: source, target: target, bias: sourceCount / (sourceCount + targetCount), strength: 1 / min(sourceCount, targetCount))
+        let linkCounts = graph.linkCountsByNode
+        links = graph.nodeLinks.map { link in
+            let sourceCount = Double(linkCounts[link.source]), targetCount = Double(linkCounts[link.target])
+            return Link(source: link.source, target: link.target, bias: sourceCount / (sourceCount + targetCount), strength: 1 / min(sourceCount, targetCount))
         }
-        var isUnlinked = Array(repeating: true, count: identifiers.count)
-        for link in links {
-            isUnlinked[link.source] = false
-            isUnlinked[link.target] = false
-        }
-        repelCharges = isUnlinked.contains(true) ? isUnlinked.map { unlinked in unlinked ? Self.unlinkedRepelRatio : 1 } : nil
-        var neighbors: [Int: [Int]] = [:]
-        for link in links {
-            neighbors[link.source, default: []].append(link.target)
-            neighbors[link.target, default: []].append(link.source)
-        }
+        repelCharges = linkCounts.contains(0) ? linkCounts.map { linkCount in linkCount == 0 ? Self.unlinkedRepelRatio : 1 } : nil
         var positions: [SIMD2<Double>?] = identifiers.map { identifier in previousPositions[identifier] }
         let hasPreviousLayout = positions.contains { position in position != nil }
+        // Only a new node beside placed ones looks for its neighbors.
+        var neighbors: [Int: [Int]] = [:]
+        if hasPreviousLayout, positions.contains(where: { position in position == nil }) {
+            for link in links {
+                neighbors[link.source, default: []].append(link.target)
+                neighbors[link.target, default: []].append(link.source)
+            }
+        }
         for index in positions.indices where positions[index] == nil {
             if hasPreviousLayout, let placedNeighbor = neighbors[index]?.lazy.compactMap({ neighbor in positions[neighbor] }).first {
                 positions[index] = placedNeighbor + Self.offset(for: index) * forces.linkDistance / 3

@@ -108,8 +108,36 @@ public struct VaultPath: Hashable, Codable, Sendable, Comparable, Identifiable {
         guard let separatorIndex = rawValue.utf8.lastIndex(of: UInt8(ascii: "/")) else { return .root }
         return VaultPath(unchecked: String(rawValue.unicodeScalars[..<separatorIndex]))
     }
-    public var fileExtension: String { (name as NSString).pathExtension.lowercased() }
-    public var stem: String { (name as NSString).deletingPathExtension }
+    public var fileExtension: String {
+        guard let dotIndex = plainExtensionDotIndex else { return (name as NSString).pathExtension.lowercased() }
+        return rawValue[rawValue.utf8.index(after: dotIndex)...].lowercased()
+    }
+    public var stem: String {
+        guard let dotIndex = plainExtensionDotIndex else { return (name as NSString).deletingPathExtension }
+        let nameStart = rawValue.utf8.lastIndex(of: UInt8(ascii: "/")).map { separatorIndex in rawValue.utf8.index(after: separatorIndex) }
+        return String(rawValue.unicodeScalars[(nameStart ?? rawValue.startIndex)..<dotIndex])
+    }
+
+    /// The dot before the name's extension when the extension is ASCII letters and digits after a dot that follows
+    /// another character of the name ("Note.md"), where no rule of Foundation's about dots, spaces or empty names
+    /// applies; nil for every other name, which Foundation splits. Nearly every name is of the first kind, and a
+    /// vault's files are asked for their extension at every listing.
+    private var plainExtensionDotIndex: String.Index? {
+        let bytes = rawValue.utf8
+        var index = bytes.endIndex
+        while index > bytes.startIndex {
+            index = bytes.index(before: index)
+            switch bytes[index] {
+            case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "0")...UInt8(ascii: "9"): continue
+            case UInt8(ascii: "."):
+                guard index > bytes.startIndex, bytes.index(after: index) < bytes.endIndex else { return nil }
+                let byteBefore = bytes[bytes.index(before: index)]
+                return byteBefore == UInt8(ascii: "/") || byteBefore == UInt8(ascii: ".") ? nil : index
+            default: return nil
+            }
+        }
+        return nil
+    }
     public func appending(_ path: String) throws -> VaultPath {
         try VaultPath(rawValue.isEmpty ? path : rawValue + "/" + path)
     }
@@ -172,7 +200,15 @@ public struct VaultPath: Hashable, Codable, Sendable, Comparable, Identifiable {
 
     /// Whether this path or a folder above it is hidden (its name starts with a dot), as
     /// `.obsidian` and `.trash` are.
-    public var isHidden: Bool { Self.components(of: rawValue).contains { component in component.hasPrefix(".") } }
+    public var isHidden: Bool {
+        // Most paths have no component that starts with a dot, which their bytes tell without making the components.
+        var startsComponent = true
+        for byte in rawValue.utf8 {
+            if startsComponent, byte == UInt8(ascii: ".") { return Self.components(of: rawValue).contains { component in component.hasPrefix(".") } }
+            startsComponent = byte == UInt8(ascii: "/")
+        }
+        return false
+    }
 
     /// Whether this path is `ancestor` or lies inside it. Components compare as Swift
     /// strings, so the same name stored in another Unicode normalization form still matches.

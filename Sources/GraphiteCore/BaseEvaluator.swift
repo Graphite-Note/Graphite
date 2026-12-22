@@ -6,7 +6,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.7
- * Date: 26/11/2026
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -225,6 +225,9 @@ public final class BaseEvaluator {
                 default: break
                 }
             }
+            if case .string(let keyText) = key, let owner = fileWhosePropertiesAreRead(by: base, in: scope) {
+                return try propertyValue(keyText, ofFileIn: owner, in: scope)
+            }
             return try subscriptValue(evaluate(base, in: scope), key: key)
         case .functionCall(let name, let arguments):
             return try callFunction(name, arguments: arguments, in: scope)
@@ -301,7 +304,29 @@ public final class BaseEvaluator {
             if group == "formula" { return try formulaValue(name, for: thisRecord) }
             if group == "note" { return noteProperty(name, of: thisRecord) }
         }
+        if let owner = fileWhosePropertiesAreRead(by: base, in: scope) { return try propertyValue(name, ofFileIn: owner, in: scope) }
         return try field(name, of: evaluate(base, in: scope))
+    }
+
+    /// `x` of an expression `x.properties`, when `x` can be a file or a link: not `note`, `formula` and `this`, whose
+    /// members are properties and formulas, one of which may be named "properties".
+    private func fileWhosePropertiesAreRead(by expression: BaseExpression, in scope: Scope) -> BaseExpression? {
+        guard case .member(let owner, "properties") = expression else { return nil }
+        if case .identifier(let name) = owner, scope.variables[name] == nil, ["note", "formula", "this"].contains(name) { return nil }
+        if case .member(.identifier("this"), let group) = owner, scope.variables["this"] == nil, ["note", "formula"].contains(group) { return nil }
+        return owner
+    }
+
+    /// `owner.properties.name`: of a file or a link, that one property, as a rollup reads it for every linked note.
+    /// The object of all its properties, which this does without, takes a conversion of every one.
+    private func propertyValue(_ name: String, ofFileIn owner: BaseExpression, in scope: Scope) throws -> BaseValue {
+        let value = try evaluate(owner, in: scope)
+        if case .file(let path) = value { return noteProperty(name, of: record(at: path)) }
+        if case .link(let link) = value {
+            hasReadLinkedNotes = true
+            return noteProperty(name, of: resolveLink(link).flatMap { path in record(at: path) })
+        }
+        return try subscriptValue(field("properties", of: value), key: .string(name))
     }
 
     /// `this.name` and `this["name"]`: the embedding note's file, properties, or one property.

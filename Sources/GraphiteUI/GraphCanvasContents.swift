@@ -6,8 +6,8 @@
  *              from the main thread, with the layout that places its nodes.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -40,25 +40,16 @@ struct GraphCanvasContents: Sendable {
     init(graph: LinkGraph, forces: GraphLayout.Forces, previousPositions: [String: SIMD2<Double>]) {
         self.graph = graph
         layout = GraphLayout(graph: graph, forces: forces, previousPositions: previousPositions)
-        var indexByIdentifier: [String: Int] = [:]
-        indexByIdentifier.reserveCapacity(graph.nodes.count)
-        for (index, identifier) in layout.identifiers.enumerated() { indexByIdentifier[identifier] = index }
-        self.indexByIdentifier = indexByIdentifier
-        edgeIndexes = graph.edges.compactMap { edge in
-            guard let source = indexByIdentifier[edge.source], let target = indexByIdentifier[edge.target] else { return nil }
-            return (source, target)
-        }
+        indexByIdentifier = layout.indexByIdentifier
+        edgeIndexes = graph.nodeLinks.map { link in (link.source, link.target) }
         var neighbors = Array(repeating: Set<Int>(), count: graph.nodes.count)
-        var linkCounts = Array(repeating: 0, count: graph.nodes.count)
         for edge in edgeIndexes {
             neighbors[edge.source].insert(edge.target)
             neighbors[edge.target].insert(edge.source)
-            linkCounts[edge.source] += 1
-            linkCounts[edge.target] += 1
         }
         neighborIndexes = neighbors
         // Obsidian draws well-linked notes larger, and a tag larger the more notes carry it.
-        radii = linkCounts.map { linkCount in
+        radii = graph.linkCountsByNode.map { linkCount in
             Self.smallestRadius + min(Double(linkCount).squareRoot(), Self.largestRadiusLinkRoot) * Self.radiusPerLinkRoot
         }
         nameCharacterCounts = graph.nodes.map { node in node.title.count }

@@ -6,7 +6,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.1
- * Date: 05/11/2026
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -18,7 +18,7 @@ import Foundation
 /// It is read from the text, not the parsed definition, so it never misses a name: a
 /// property is kept when its name, ignoring case, appears anywhere in the base. Anything
 /// that can read a property whose name the text does not hold keeps every property: the
-/// note as a whole (`note`, `file.properties`), a subscript that is not a quoted name,
+/// note as a whole (`note`, `file.properties`, but not `file.properties.name`), a subscript that is not a quoted name,
 /// `hasProperty`, links (a property's links are the file's links too), and a view type
 /// Graphite does not draw.
 public struct BaseRecordContents: Hashable, Sendable {
@@ -49,21 +49,23 @@ public struct BaseRecordContents: Hashable, Sendable {
         // A map view that names no icon property draws each note's own `icon`, which its text does not say.
         let namesDrawnUnsaid = viewTypes.contains(.map) ? "\n" + NoteIcon.propertyKey : ""
         let lowercasedText = (baseSourceText + namesDrawnUnsaid).lowercased()
-        let keepsLinks = lowercasedText.contains("link") || lowercasedText.contains("embed")
+        // A file's backlinks are other files' links, which the index answers without this file's own.
+        let textBesidesBacklinks = lowercasedText.replacingOccurrences(of: #"\bbacklinks\b"#, with: "", options: .regularExpression)
+        let keepsLinks = textBesidesBacklinks.contains("link") || textBesidesBacklinks.contains("embed")
         let drawsOnlyKnownViews = viewTypes.allSatisfy { viewType in
             if case .unsupported = viewType { return false }
             return true
         }
-        let readsUnnamedProperties = keepsLinks || !drawsOnlyKnownViews || lowercasedText.contains("properties") || lowercasedText.contains("hasproperty")
+        let readsUnnamedProperties = keepsLinks || !drawsOnlyKnownViews || lowercasedText.contains("hasproperty")
             || lowercasedText.range(of: Self.wholeNotePattern, options: .regularExpression) != nil
             || lowercasedText.range(of: Self.computedSubscriptPattern, options: .regularExpression) != nil
         self.init(keepsEveryProperty: readsUnnamedProperties, keepsTags: lowercasedText.contains("tag"), keepsLinks: keepsLinks,
                   lowercasedBaseText: lowercasedText)
     }
 
-    /// `note` read as a whole (`note`, `note.keys()`) rather than through `note.name` or
-    /// `note["name"]`.
-    private static let wholeNotePattern = #"\bnote\b(?!\s*\[)(?!\s*\.\s*\w+\b(?!\s*\())"#
+    /// `note` or `file.properties` read as a whole (`note`, `note.keys()`) rather than through `note.name` or
+    /// `note["name"]`. The key `properties:`, under which a base keeps its columns' names, reads nothing.
+    private static let wholeNotePattern = #"\b(?:note|properties(?!["']?\s*:))\b(?!\s*\[)(?!\s*\.\s*\w+\b(?!\s*\())"#
     /// A subscript whose key is not a quoted name, such as `note[formula.key]` or `list[0]`.
     private static let computedSubscriptPattern = #"[\w)\]]\s*\[\s*[^"'\s]"#
 

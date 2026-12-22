@@ -28,8 +28,9 @@ Issue: [#467](https://github.com/Graphite-Note/Graphite/issues/467)
 
 - [x] Base record loading, property keys and single records read on a reader (`readOnAReader`), outside the actor, so the bases of a note load side by side and never wait for a scan's writes or a refresh.
   Done 2026-12-19: `baseRecords(matching:contents:)`, `baseRecords(matching:contents:reusing:)`, `basePropertyKeys` and `baseRecord(at:)` are `nonisolated` reads on a reader. Covered by the existing base tests (`BaseIndexTests`, `UiBasesRecordReuseTests`, the prefilter tests and `UiBases*`), all passing; the speed-up itself is not measured yet (next item).
-- [ ] Measured before and after: a note with 14 embedded bases over a generated vault shaped like the owner's (32,000 files, 3,000 tags), first load and the run after a save, with a scan running and without.
-  Built 2026-12-21, no numbers yet: `GraphiteBenchmarks bases` (`BasesOfOneNoteBenchmark.swift`) makes that vault and prints both times, with a scan's writes and without, and what the bases hold in memory. It waits for a quiet Mac: with a load average over 300 its times would mean nothing.
+- [x] Measured before and after: a note with 14 embedded bases over a generated vault shaped like the owner's (32,000 files, 3,000 tags), first load and the run after a save, with a scan running and without.
+  Built 2026-12-21: `GraphiteBenchmarks bases` (`BasesOfOneNoteBenchmark.swift`) makes that vault and prints both times, with a scan's writes and without, and what the bases hold in memory.
+  Done 2026-12-22 (Release, on the Mac, load average 10 to 22, medians of seven, two runs of each build in turns, before = f8ff8c18 with the properties already sorted by note), until all 14 bases are loaded: first load 1,471 and 2,406 ms before, 789 and 781 ms now; again after a save 1,428 and 2,352 ms before, 723 and 754 ms now; first load with a scan writing 1,575 and 2,392 ms before, 822 and 1,035 ms now; after a save with a scan writing 1,527 and 2,257 ms before, 789 and 963 ms now. The first base shows after 0.11 to 0.19 s in both. They hold 28 MB instead of 72 MB.
 
 ## 3. Less memory per base
 

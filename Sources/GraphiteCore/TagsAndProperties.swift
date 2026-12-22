@@ -9,15 +9,13 @@ public enum VaultListSortOrder: String, CaseIterable, Identifiable, Sendable {
 
     /// `items` in this order; equal counts fall back to the name, so the list never shuffles.
     public func sorted<Item>(_ items: [Item], name: (Item) -> String, count: (Item) -> Int) -> [Item] {
-        items.sorted { first, second in
-            let nameOrder = name(first).localizedStandardCompare(name(second))
-            switch self {
-            case .nameAscending: return nameOrder == .orderedAscending
-            case .nameDescending: return nameOrder == .orderedDescending
-            case .frequencyDescending: return count(first) != count(second) ? count(first) > count(second) : nameOrder == .orderedAscending
-            case .frequencyAscending: return count(first) != count(second) ? count(first) < count(second) : nameOrder == .orderedAscending
-            }
-        }
+        let namedItems = NaturalNameOrder.sorted(items, isDescending: self == .nameDescending, name: name)
+        guard self == .frequencyDescending || self == .frequencyAscending else { return namedItems }
+        // By count, then by place in the order of names.
+        return namedItems.enumerated().map { place, item in (item: item, place: place, count: count(item)) }.sorted { first, second in
+            if first.count != second.count { return self == .frequencyDescending ? first.count > second.count : first.count < second.count }
+            return first.place < second.place
+        }.map { countedItem in countedItem.item }
     }
 }
 

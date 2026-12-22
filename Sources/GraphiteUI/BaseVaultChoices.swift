@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.1
- * Date: 01/12/2026
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -62,8 +62,7 @@ struct BaseVaultChoices {
                 folder = folder.parent
             }
         }
-        return counts.map { path, count in BaseFolderChoice(path: path, noteCount: count) }
-            .sorted { leftFolder, rightFolder in leftFolder.path.localizedStandardCompare(rightFolder.path) == .orderedAscending }
+        return NaturalNameOrder.sorted(counts.map { path, count in BaseFolderChoice(path: path, noteCount: count) }) { folder in folder.path }
     }
 }
 

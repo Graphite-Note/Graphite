@@ -6,8 +6,8 @@
  *              cannot break a path, as the whole vault's filter would give it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 18/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -27,20 +27,17 @@ extension LinkGraph {
     /// Preserve the order of the vault's nodes and edges without building two adjacency
     /// dictionaries for every file. Reverse edges count separately when directions differ.
     private func directNeighborhood(of center: String, options: LocalGraphOptions) -> LinkGraph {
-        func follows(_ edge: GraphEdge) -> Bool {
-            (options.followsOutgoingLinks && edge.source == center) || (options.followsIncomingLinks && edge.target == center)
+        guard let centerIndex = nodes.firstIndex(where: { node in node.id == center }) else { return LinkGraph(nodes: [], edges: []) }
+        func follows(_ link: NodeLink) -> Bool {
+            (options.followsOutgoingLinks && link.source == centerIndex) || (options.followsIncomingLinks && link.target == centerIndex)
         }
 
-        var reached: Set<String> = [center]
-        for edge in edges where follows(edge) {
-            reached.insert(edge.source)
-            reached.insert(edge.target)
+        var isReached = Array(repeating: false, count: nodes.count)
+        isReached[centerIndex] = true
+        for link in nodeLinks where follows(link) {
+            isReached[link.source] = true
+            isReached[link.target] = true
         }
-        let localNodes = nodes.filter { node in reached.contains(node.id) }
-        let localEdges = edges.filter { edge in
-            if options.showsNeighborLinks { return reached.contains(edge.source) && reached.contains(edge.target) }
-            return follows(edge)
-        }
-        return LinkGraph(nodes: localNodes, edges: localEdges)
+        return keeping(isReached) { linkIndex in options.showsNeighborLinks || follows(nodeLinks[linkIndex]) }
     }
 }

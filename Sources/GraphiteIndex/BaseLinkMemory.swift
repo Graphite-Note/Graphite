@@ -26,7 +26,7 @@ final class BaseLinkMemory: Sendable {
         init(database: Database) throws {
             let resolver = try GraphLinkResolver(database: database)
             self.resolver = resolver
-            var sourcesByDestination: [String: Set<VaultPath>] = [:]
+            var sourcesByDestination: [String: [VaultPath]] = [:]
             var destinationsByLink: [GraphLinkResolver.FolderLink: [String]] = [:]
             try GraphLinkResolver.readEveryLink(in: database) { source, link in
                 let destinations: [String]
@@ -36,9 +36,14 @@ final class BaseLinkMemory: Sendable {
                     destinations = resolver.backlinkDestinations(ofTarget: link.target, from: source, isWiki: link.isWiki)
                     destinationsByLink[link] = destinations
                 }
-                for destination in destinations { sourcesByDestination[destination, default: []].insert(source) }
+                for destination in destinations { Self.add(source, to: &sourcesByDestination[destination, default: []]) }
             }
             backlinks = sourcesByDestination.mapValues { sources in sources.sorted() }
+        }
+
+        /// Adds a note once: the links come sorted by note, so a note already added is the last one.
+        private static func add(_ source: VaultPath, to sources: inout [VaultPath]) {
+            if sources.last != source { sources.append(source) }
         }
     }
 

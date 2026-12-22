@@ -188,11 +188,11 @@ struct BasesOfOneNoteBenchmark {
     // MARK: Running the bases
 
     private func run(_ base: (sourceText: String, definition: BaseDefinition), reusing previousRecords: LoadedBaseRecords) async throws -> HeldBase {
-        let provider = index.baseRecordProvider
+        let contents = BaseRecordContents(baseSourceText: base.sourceText, viewTypes: base.definition.views.map(\.type))
+        let provider = index.baseRecordProvider(contents: contents)
         let environment = BaseEvaluationEnvironment(now: Self.startDate, calendar: BaseDateFormatting.displayCalendar, declaredTypes: [:])
         let thisRecord = try await index.baseRecord(at: context)
         let view = base.definition.views[0]
-        let contents = BaseRecordContents(baseSourceText: base.sourceText, viewTypes: base.definition.views.map(\.type))
         let prefilter = BaseRecordPrefilter.extract(from: [base.definition.filters, view.filters].compactMap { filter in filter }, definition: base.definition,
                                                     environment: environment, thisRecord: thisRecord, provider: provider)
         let (batch, loadedRecords) = try await index.baseRecords(matching: prefilter, contents: contents, reusing: previousRecords)

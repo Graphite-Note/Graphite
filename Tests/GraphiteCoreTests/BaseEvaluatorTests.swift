@@ -162,6 +162,11 @@ final class BaseEvaluatorTests: XCTestCase {
         XCTAssertEqual(try evaluate("scores[0]"), .number(3))
         XCTAssertEqual(try evaluate("scores[9]"), .null)
         XCTAssertEqual(try evaluate("file.properties.pages"), .number(412))
+        XCTAssertEqual(try evaluate("file.properties[\"Pages\"]"), .number(412), "One property of a file is read without its others, by the same rules.")
+        XCTAssertEqual(try evaluate("file.properties.missing"), .null)
+        XCTAssertEqual(try evaluate("this.file.properties.missing"), .null)
+        XCTAssertEqual(try evaluate("missing.properties.pages"), .null)
+        XCTAssertThrowsError(try evaluate("status.properties.pages"), "Text has no properties.")
         XCTAssertEqual(try evaluate("note.pages"), .number(412))
         guard case .link(let authorLink) = try evaluate("author") else { return XCTFail("Wikilinks in properties are links.") }
         XCTAssertEqual(authorLink.target, "Frank Herbert")

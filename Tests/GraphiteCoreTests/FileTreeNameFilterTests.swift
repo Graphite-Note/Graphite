@@ -47,6 +47,25 @@ final class FileTreeNameFilterTests: XCTestCase {
         XCTAssertEqual(String(name[range]), "Été", "The part highlighted is the name's own, accents included.")
     }
 
+    /// Plain ASCII is folded without Foundation, and must come out as Foundation folds it.
+    func testEveryASCIICharacterFoldsAsFoundationFoldsIt() {
+        for value in UInt8(1)..<0x80 {
+            let text = "a" + String(UnicodeScalar(value)) + "Z"
+            let expected = text.folding(options: VaultNameMatching.comparisonOptions, locale: nil).precomposedStringWithCanonicalMapping
+            XCTAssertEqual(VaultNameMatching.folded(text), expected, "Character \(value)")
+        }
+    }
+
+    /// No listing names any of these folders: each is known from the paths inside it, whatever its depth, and is listed once.
+    func testFoldersKnownOnlyFromDeepPathsAreAddedOnceEach() throws {
+        let index = makeIndex([try file("One/Two/Three/Deep.md"), try file("One/Two/Beside.md"), try folder("One"), try file("Four/Five/Other.md")])
+        XCTAssertEqual(index.entryCount, 8)
+        XCTAssertEqual(shownPaths(index.filter("e"), expandedFolders: Set(try ["One", "One/Two", "One/Two/Three", "Four", "Four/Five"].map { path in try VaultPath(path) })),
+                       ["Four", "  Five", "    Other", "One", "  Two", "    Three", "      Deep", "    Beside"].map { name in
+                           ["Other", "Deep", "Beside"].contains(name.trimmingCharacters(in: .whitespaces)) ? name + ".md" : name
+                       })
+    }
+
     func testAMatchShowsWithTheFoldersAboveItExpandedAndOthersLeftOut() throws {
         let index = makeIndex([
             try file("Courses/VLSI/Batikha notes.md"), try file("Courses/VLSI/Other.md"), try file("Courses/Signals/Week 1.md"),

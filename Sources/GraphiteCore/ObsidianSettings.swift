@@ -6,7 +6,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.2
- * Date: 01/11/2026
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -134,16 +134,27 @@ public enum FileSortOrder: String, CaseIterable, Identifiable, Sendable {
 
     /// Folders first, as Obsidian lists them, then files in this order.
     public func sorted(_ entries: [VaultEntry]) -> [VaultEntry] {
-        // Each name is taken from its path once, not twice per comparison.
-        let namedEntries = entries.map { entry in (entry: entry, name: entry.path.name) }
-        return namedEntries.sorted { left, right in
-            orders(left.entry, named: left.name, before: right.entry, named: right.name)
-        }.map { namedEntry in namedEntry.entry }
+        // Folders keep name order under date sorts, as in Obsidian.
+        let areNamesDescending = self == .alphabeticalReverse
+        let folders = NaturalNameOrder.sorted(entries.filter { entry in entry.isDirectory }, isDescending: areNamesDescending) { entry in entry.path.name }
+        let files = entries.filter { entry in !entry.isDirectory }
+        switch self {
+        case .alphabetical, .alphabeticalReverse:
+            return folders + NaturalNameOrder.sorted(files, isDescending: areNamesDescending) { entry in entry.path.name }
+        case .byModifiedTime, .byModifiedTimeReverse, .byCreatedTime, .byCreatedTimeReverse:
+            let isNewestFirst = self == .byModifiedTime || self == .byCreatedTime
+            let datedPositions = files.enumerated().map { position, file in (date: shownDate(of: file), position: position) }
+            return folders + datedPositions.sorted { left, right in
+                if left.date != right.date { return isNewestFirst ? left.date > right.date : left.date < right.date }
+                return files[left.position].path.name.localizedStandardCompare(files[right.position].path.name) == .orderedAscending
+            }.map { dated in files[dated.position] }
+        }
     }
 
     private func orders(_ leftEntry: VaultEntry, named leftName: String, before rightEntry: VaultEntry, named rightName: String) -> Bool {
         if leftEntry.isDirectory != rightEntry.isDirectory { return leftEntry.isDirectory }
-        let nameOrder = leftName.localizedStandardCompare(rightName)
+        // Comparing names is slow, so it is left out where a date decides.
+        var nameOrder: ComparisonResult { leftName.localizedStandardCompare(rightName) }
         // Folders keep name order under date sorts, as in Obsidian.
         if leftEntry.isDirectory { return self == .alphabeticalReverse ? nameOrder == .orderedDescending : nameOrder == .orderedAscending }
         switch self {
