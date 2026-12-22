@@ -12,7 +12,7 @@
   // selection stays stable across updates.
   //
   // Graphite patch: the layout collection arrives during a view update
-  // (`PlatformTextLayoutModelUpdater`, on iOS the selection overlay), which must not change observed state. Reconciling keeps
+  // (`PlatformTextLayoutModelUpdater`, on iOS `TextLayoutReader`), which must not change observed state. Reconciling keeps
   // the same text selected, so it updates the stored range without notifying observers; the
   // views that draw the selection read it again with their new layouts, and the platform view
   // is told through `selectionWillChange` and `selectionDidChange`.
@@ -57,6 +57,18 @@
     @ObservationIgnored
     private weak var coordinator: TextSelectionCoordinator?
 
+    /// Graphite patch 45: whether the text's layouts are read from SwiftUI, and how many times they
+    /// were asked for once more (`TextLayoutReader`).
+    private(set) var readsLayouts = true
+    private(set) var layoutReadingCount = 0
+    /// How many times layouts were taken, for the tests: a text that only moves takes none.
+    @ObservationIgnored private(set) var takenLayoutsCount = 0
+    @ObservationIgnored private var needsAnotherReading = false
+    @ObservationIgnored private var isEndOfReadingAhead = false
+    @ObservationIgnored private var readingsInARow = 0
+    /// Layouts that never come out the same twice stop being read all the same.
+    private static let mostReadingsInARow = 5
+
     init(
       layoutCollection: any TextLayoutCollection = EmptyTextLayoutCollection(),
       coordinator: TextSelectionCoordinator? = nil
@@ -65,7 +77,7 @@
       setCoordinator(coordinator)
     }
 
-    /// Graphite patch 43: whether the text is laid out differently in `layoutCollection`, not only
+    /// Graphite patch 45 (43 before): whether the text is laid out differently in `layoutCollection`, not only
     /// in another place.
     func isLaidOutDifferently(in layoutCollection: any TextLayoutCollection) -> Bool {
       layoutCollection.needsPositionReconciliation(with: self.layoutCollection)
@@ -93,6 +105,41 @@
         from: oldLayoutCollection
       )
       selectionDidChange?()
+    }
+
+    /// Graphite patch 45: takes the layouts read in a view update and ends the reading on the next turn.
+    /// When a picture in the text arrives, SwiftUI may hand over the layout of a measuring pass last
+    /// and not the one on screen, so a text laid out differently than before is read once more first.
+    @MainActor func takeLayouts(_ layoutCollection: any TextLayoutCollection) {
+      if takenLayoutsCount > 0, isLaidOutDifferently(in: layoutCollection) { needsAnotherReading = true }
+      takenLayoutsCount += 1
+      setLayoutCollection(layoutCollection)
+      endReadingOnNextTurn()
+    }
+
+    /// Graphite patch 45: reads the layouts again, as after the text's size or content changed or when it
+    /// is touched. On the next turn, since a view update may be running.
+    @MainActor func readLayoutsAgain() {
+      needsAnotherReading = true
+      endReadingOnNextTurn()
+    }
+
+    @MainActor private func endReadingOnNextTurn() {
+      guard !isEndOfReadingAhead else { return }
+      isEndOfReadingAhead = true
+      Task { @MainActor [weak self] in
+        guard let self else { return }
+        isEndOfReadingAhead = false
+        if needsAnotherReading, readingsInARow < Self.mostReadingsInARow {
+          needsAnotherReading = false
+          readingsInARow += 1
+          if readsLayouts { layoutReadingCount += 1 } else { readsLayouts = true }
+        } else {
+          needsAnotherReading = false
+          readingsInARow = 0
+          if readsLayouts { readsLayouts = false }
+        }
+      }
     }
 
     func setCoordinator(_ coordinator: TextSelectionCoordinator?) {

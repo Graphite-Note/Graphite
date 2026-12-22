@@ -37,12 +37,22 @@ struct RoundedRunBackgroundText: TextAttribute {
 /// tall as its text, as a Web page draws an inline element's background: a formula taller than
 /// that stands out of it, rather than making the background taller along the whole line.
 struct RoundedRunBackgrounds: ViewModifier {
-  /// Whether the text has a run with a rounded background; without one, no geometry is read.
+  /// Whether the text has a run with a rounded background; without one, its layout is not read.
   let isNeeded: Bool
 
   func body(content: Content) -> some View {
+    // Graphite patch 46: whoever reads the text's layout is updated in every frame the text moves in, so a text with
+    // no such run makes no reader of it, not only no geometry.
+    if isNeeded {
+      withBackgrounds(content)
+    } else {
+      content
+    }
+  }
+
+  private func withBackgrounds(_ content: Content) -> some View {
     content.backgroundPreferenceValue(Text.LayoutKey.self) { layouts in
-      if isNeeded, let anchoredLayout = layouts.first {
+      if let anchoredLayout = layouts.first {
         GeometryReader { geometry in
           let origin = geometry[anchoredLayout.origin]
           let shapes = Self.shapes(in: anchoredLayout.layout, origin: origin)

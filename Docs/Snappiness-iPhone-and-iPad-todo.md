@@ -121,7 +121,36 @@ A second and a half after a tab is shown, its picture for the tab overview is ta
   scrolls (`TabThumbnails.isTouched`) and takes the picture once neither is so. Test:
   `TabOverviewTests.testATabBeingTouchedIsCapturedOnlyOnceItIsLetGo`. Nothing to compare in numbers: the same work, never under a finger.
 
+## 3. Scrolling the reading view: a text that only moves is no longer laid out in every frame
+
+Issue: [#485](https://github.com/Graphite-Note/Graphite/issues/485)
+
+To select text and to follow links, the reading view asks SwiftUI where each line of a text lies. SwiftUI answers with places on screen, so it made the layout of every text on screen again in every frame of a scroll, a table's once per cell: two thirds of a frame's work.
+
+- [x] Read a text's layouts for the selection only when the text or its size changes and when a finger, a pointer or the Pencil comes onto it.
+  Done 2026-12-22: Textual patch 45 (`TextLayoutReader`, `TextSelectionModel.readsLayouts`). Tests:
+  `ReadingSelectionOverlayHostedTests.testATextThatIsScrolledIsNotLaidOutAgainForItsSelection` and
+  `testTheSelectionFollowsATextWhoseContentOrWidthChanges`.
+- [x] Make no reader of the layout for links, attachments and chips a text does not have.
+  Done 2026-12-22: Textual patch 46, on the Mac too. Tests: `ReadingLinkFollowingTests`, `ReadingTasksAndEquationsTests` and
+  `PictureZoomAndTabHostedTests` pass as before.
+
+Before and after, the main thread's time per frame over 300 frames of 30 points each, median/95th percentile, in turns (load 10 to 280 on the iPhone, 11 to 28 on the iPad):
+
+| | Before | After |
+| --- | --- | --- |
+| Tables, iPhone | 19.2/27.5, 15.2/21.9, 13.6/20.4 | 2.5/10.4, 2.2/9.1, 2.3/8.9 |
+| Tables, iPad | 16.9/26.0, 20.2/30.0 | 2.4/12.2, 2.5/14.0 |
+| Long note, iPhone | 6.1/15.0, 7.8/17.7, 6.4/14.5 | 2.2/13.2, 2.1/11.7, 2.1/12.0 |
+| Long note, iPad | 7.4/18.5, 7.7/18.1 | 2.4/14.0, 2.7/16.7 |
+| Formulas, iPhone and iPad | 5.6/9.0, 5.8/9.6 | 2.2/6.4, 2.2/6.3 |
+
+Tables on the iPad came late in 43 and 83 of the 300 frames before and in 29 and 26 after. The long note's late frames stay (about 25 of 300): they are the frames in which new texts are made as they come on screen. At 12 points a frame, a slower scroll, 6 to 8 of 300 frames are left.
+
 ## Measured without a gain, not kept
 
 - 2026-12-22, opening a note and going back on the iPhone: the list without its selection; the note without its toolbar, its bottom bar, its search field and suggestions; the More menu's actions compared before they are made again; the menu bar's second build left out; plain rows in the list. Each moved the main thread's time by less than the runs differ.
 - 2026-12-22, tables in the reading view: the header's shading and the lines placed by the table's own layout instead of read from the cells' anchors, and no shading or lines at all. A frame of the scroll cost the same 11 to 13 ms.
+- 2026-12-22, scrolling the reading view: no layout reader for the links of a selectable text either, as its selection's view follows them. A frame of the long note cost 2.6 and 2.6 ms on the iPhone against 2.4 and 1.9 ms, 2.2 and 2.3 on the iPad against 2.2 and 2.5 (load 5 to 10).
+- 2026-12-22, Settings on the iPhone in a plain navigation stack instead of a split view: its longest frame 195 ms against 211 ms (first opening 358 against 384), less than the runs differ.
+- 2026-12-22, not built: the text between two headings, formulas or code blocks shown as a row per paragraph, so a long stretch is not made in one frame (30 to 55 ms). Text is selected within one row, so a selection could no longer go from one paragraph to the next.

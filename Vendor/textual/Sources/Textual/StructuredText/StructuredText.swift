@@ -120,9 +120,9 @@ public struct StructuredText: View {
   }
 
   public var body: some View {
-    WithAttachments(parsedMarkup.attributedString(for: markup, parser: parser)) {
-      BlockContent(content: $0)
-        .modifier(TextSelectionInteraction())
+    WithAttachments(parsedMarkup.attributedString(for: markup, parser: parser)) { content in
+      BlockContent(content: content)
+        .modifier(TextSelectionInteraction(contentMark: content))
         .modifier(TextSelectionCoordination())
     }
     .coordinateSpace(.textContainer)

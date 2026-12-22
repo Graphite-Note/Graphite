@@ -111,10 +111,10 @@ public struct InlineText: View {
   }
 
   public var body: some View {
-    WithAttachments(attributedString) {
-      WithInlineStyle($0) {
+    WithAttachments(attributedString) { content in
+      WithInlineStyle(content) {
         TextFragment($0)
-          .modifier(TextSelectionInteraction())
+          .modifier(TextSelectionInteraction(contentMark: content))
       }
     }
     .coordinateSpace(.textContainer)

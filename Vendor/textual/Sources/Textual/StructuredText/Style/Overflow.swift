@@ -141,8 +141,9 @@ public struct Overflow<Content: View>: View {
             .onGeometryChange(for: CGFloat.self, of: \.size.height) {
               contentHeight = $0
             }
-            // Make text selection local in scrollable regions
-            .modifier(TextSelectionInteraction())
+            // Make text selection local in scrollable regions. Graphite: what the content shows is not known here, so each
+            // update of it counts as a change (`TextSelectionInteraction.contentMark`).
+            .modifier(TextSelectionInteraction(contentMark: UUID()))
             .transformPreference(Text.LayoutKey.self) { value in
               value = []
             }

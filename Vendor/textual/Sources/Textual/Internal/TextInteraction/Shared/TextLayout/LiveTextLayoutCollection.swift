@@ -12,6 +12,10 @@
       self.geometry = geometry
     }
 
+    /// Graphite patch 45: works out where each layout lies now. The anchors are of the moment they were
+    /// read in, so they give a wrong place once the text has moved.
+    func resolvePlaces() { _ = layouts }
+
     func isEqual(to other: any TextLayoutCollection) -> Bool {
       base == (other as? LiveTextLayoutCollection)?.base
     }

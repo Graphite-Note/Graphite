@@ -56,6 +56,7 @@
     /// The items of the link menu being shown.
     private var shownLinkMenuItems: [TextLinkMenuItem] = []
     private var hoveredLinkURL: URL?
+    private var laidOutSize: CGSize?
 
     init(
       model: TextSelectionModel,
@@ -81,8 +82,16 @@
       let view = super.hitTest(point, with: event)
       if view === self {
         installInteractionsIfNeeded()
+        model.readLayoutsAgain()
       }
       return view
+    }
+
+    /// Graphite patch 45: the view is as large as its text, so a new size is a new layout.
+    override func layoutSubviews() {
+      super.layoutSubviews()
+      if let laidOutSize, laidOutSize != bounds.size { model.readLayoutsAgain() }
+      laidOutSize = bounds.size == .zero ? nil : bounds.size
     }
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {

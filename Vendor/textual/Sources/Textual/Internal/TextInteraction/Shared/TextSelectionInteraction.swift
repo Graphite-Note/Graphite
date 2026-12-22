@@ -6,22 +6,21 @@ import SwiftUI
 //
 // Selection is opt-in through the `textSelection` environment value. When enabled, the modifier
 // observes text layout changes via `overlayTextLayoutCollection` and passes each layout
-// collection to a `TextSelectionModel` (on macOS `PlatformTextLayoutModelUpdater`, on iOS the
-// overlay itself, Graphite patch 42). The model is then passed to the platform-specific
+// collection to a `TextSelectionModel` (on macOS `PlatformTextLayoutModelUpdater`, on iOS
+// `TextLayoutReader`, Graphite patch 45). The model is then passed to the platform-specific
 // implementation (`PlatformTextSelectionInteraction` on macOS, `UIKitTextInteractionOverlay` on
 // iOS), which presents the appropriate selection UI. This separation keeps model management in shared code while platform interactions
 // remain independent.
 
 struct TextSelectionInteraction: ViewModifier {
+  /// Graphite patch 45: what the text shows. On iOS its layouts are read again when this changes.
+  let contentMark: AnyHashable
+
   #if TEXTUAL_ENABLE_TEXT_SELECTION
     @Environment(\.textSelection) private var textSelection
     @Environment(TextSelectionCoordinator.self) private var coordinator: TextSelectionCoordinator?
 
     @State private var model = TextSelectionModel()
-    #if canImport(UIKit)
-      // Graphite patch 43: counts the times the text's layouts are read once more (see the overlay).
-      @State private var settledReadingCount = 0
-    #endif
   #endif
 
   func body(content: Content) -> some View {
@@ -29,23 +28,22 @@ struct TextSelectionInteraction: ViewModifier {
       if textSelection.allowsSelection {
         #if canImport(UIKit)
           // Graphite patch 42: on the iPad one UIKit view per text takes the selection's touches
-          // and hands the text's layouts to the model at every update (`UIKitTextInteractionOverlay`);
-          // the frames it leaves to scrollable regions and controls reach the model as they change,
-          // read when a touch comes. Upstream, and this patch before, made two UIKit views per text:
-          // the overlay, around the frames, and a hidden view for the layouts' update.
-          content
-            .overlayTextLayoutCollection { [settledReadingCount] layoutCollection in
-              UIKitTextInteractionOverlay(
-                model: model,
-                coordinator: coordinator,
-                layoutCollection: layoutCollection,
-                settledReadingCount: settledReadingCount,
-                readLayoutsOnceMore: { self.settledReadingCount += 1 }
-              )
-            }
-            .onPreferenceChange(OverflowFrameKey.self) { @MainActor [model] frames in
-              model.exclusionRects = frames
-            }
+          // (`UIKitTextInteractionOverlay`); the frames it leaves to scrollable regions and controls
+          // reach the model as they change, read when a touch comes. Upstream made two UIKit views per
+          // text: the overlay, around the frames, and a hidden view for the layouts' update.
+          // Graphite patch 45: the text's layouts reach the model through `TextLayoutReader`, which
+          // reads them only when they may have changed. `_delay` hands over the preference unread, so
+          // the text itself keeps its place in the view tree whether it is read or not.
+          Text.LayoutKey._delay { layouts in
+            content
+              .overlay {
+                UIKitTextInteractionOverlay(model: model, coordinator: coordinator, contentMark: contentMark)
+              }
+              .overlay { TextLayoutReader(model: model, layouts: layouts) }
+          }
+          .onPreferenceChange(OverflowFrameKey.self) { @MainActor [model] frames in
+            model.exclusionRects = frames
+          }
         #else
           content
             .overlayTextLayoutCollection { layoutCollection in

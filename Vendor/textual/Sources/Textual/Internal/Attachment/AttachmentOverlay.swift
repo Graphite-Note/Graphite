@@ -17,18 +17,23 @@ struct AttachmentOverlay: ViewModifier {
   }
 
   func body(content: Content) -> some View {
-    content
-      .overlayPreferenceValue(Text.LayoutKey.self) { value in
-        // Graphite patch: a text without attachments reads no geometry.
-        if !attachments.isEmpty, let anchoredLayout = value.first {
-          GeometryReader { geometry in
-            AttachmentView(
-              attachments: attachments,
-              origin: geometry[anchoredLayout.origin],
-              layout: anchoredLayout.layout
-            )
+    // Graphite patch 46: whoever reads the text's layout is updated in every frame the text moves in, so a text with
+    // no attachment makes no reader of it, not only no geometry.
+    if !attachments.isEmpty {
+      content
+        .overlayPreferenceValue(Text.LayoutKey.self) { value in
+          if let anchoredLayout = value.first {
+            GeometryReader { geometry in
+              AttachmentView(
+                attachments: attachments,
+                origin: geometry[anchoredLayout.origin],
+                layout: anchoredLayout.layout
+              )
+            }
           }
         }
-      }
+    } else {
+      content
+    }
   }
 }
