@@ -175,6 +175,7 @@ The 2026-10-18 audit read source and tests at `b13dec3` without running builds, 
 - [SOLID and clean-code standard](Docs/solid/README.md): findings, defects, invariants, rules for new code, and the cleanup plan.
 - [Community plugins](Docs/Community-plugins.md): how Graphite runs Obsidian community plugins, what works, what does not yet, and how it was checked.
 - [Releasing to TestFlight](Docs/TestFlight.md): the App Store Connect record, uploading a build, and what the upload declares.
+- [Releasing through Homebrew](Docs/Homebrew.md): signing with Developer ID, notarizing, the GitHub release and the tap. Not published yet.
 
 After each cleanup wave, update [Docs/solid/progress.md](Docs/solid/progress.md), [status.md](Docs/solid/status.md) and [rule-status.md](Docs/solid/rule-status.md) from the current code. Feature completeness and test counts alone do not establish SOLID compliance.
 
