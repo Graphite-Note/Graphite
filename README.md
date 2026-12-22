@@ -35,6 +35,17 @@ Graphite is a note-taking app for Markdown notes and PDFs. It opens an ordinary 
 
 It is a native app written in Swift on every device, small, fast and light on memory and battery. On the iPad it adds Apple Pencil: drawings inside notes and handwriting on PDFs, the notebook tools of Goodnotes without locking anything away. On the iPhone and the Mac, which have no Pencil, it is the same fast Markdown app, and the Mac marks up PDFs as Preview does.
 
+## Install
+
+- **iPad, iPhone and Mac:** [join the TestFlight beta](https://testflight.apple.com/join/bgttrdnQ).
+- **Mac, with [Homebrew](https://brew.sh):** the first release is being prepared, and this command works once it is out. It needs Apple silicon and macOS 26 or later.
+
+```bash
+brew install --cask graphite-note/tap/graphite
+```
+
+Both give the same Mac app, and a Mac has one of them at a time. [Graphite's Homebrew tap](https://github.com/Graphite-Note/homebrew-tap) explains updating, removing and changing between them.
+
 ## Features
 
 ### Markdown notes

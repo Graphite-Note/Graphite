@@ -41,7 +41,8 @@ Issue: [#514](https://github.com/Graphite-Note/Graphite/issues/514)
 
 - [x] The size of the app: accepted for this release, or reduced first (`App-size-todo.md` section 3).
   Done 2026-12-22: accepted for the first release only, see Decisions. Tried with `--dry-run`, made-up apps and a stand-in for `gh`: 50 MB passes without the option, 87.6 MB stops without it and passes with it, 90 MB stops with it, and the option is refused when a release has the app's zip or GitHub does not answer. The signed and notarized app has 87.9 MB.
-- [ ] The repository `Graphite-Note/homebrew-tap`.
+- [x] The repository `Graphite-Note/homebrew-tap`.
+  Done 2026-12-22: https://github.com/Graphite-Note/homebrew-tap, public, with the README of `Homebrew/README.md` and a note that the first release is not out yet. The first `--publish` replaces that README and adds the cask.
 - [ ] The first GitHub release with the notarized zip, and the cask in the tap.
 - [ ] `brew audit --cask --online graphite-note/tap/graphite` passes against the published release.
 - [ ] A Mac or a macOS account that never had Graphite installs it with `brew install --cask graphite-note/tap/graphite`, and it opens without a warning.
@@ -62,7 +63,7 @@ Issue: [#516](https://github.com/Graphite-Note/Graphite/issues/516)
 
 - [x] The tap's README (`Homebrew/README.md`) explains installing, updating, removing and changing between the copies.
   Done 2026-12-22: each command was run with the stand-in app.
-- [ ] Graphite's own README offers Homebrew beside TestFlight. It waits for the first release, so that no command there fails.
+- [ ] Graphite's own README offers Homebrew beside TestFlight. Its Install section has the command since 2026-12-22 and says that it works once the first release is out: remove that sentence, and "Not published yet" at the end of the README, with the release.
 - [ ] The section on changing between the copies is corrected with what section 4 finds.
 
 ### 6. The command-line tool
