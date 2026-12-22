@@ -13,3 +13,9 @@ Mermaid diagrams are drawn by MermaidDiagrams
 by version. It follows the visual style, spacing and shape geometry of Pele
 (https://github.com/obsidianmd/pele), Copyright (c) 2026 kepano, MIT licensed;
 that license is in the package's PELE-LICENSE.
+
+Math Snippets follows the behavior of LaTeX Suite for Obsidian
+(https://github.com/artisticat1/obsidian-latex-suite), Copyright (c) 2022
+artisticat1, MIT licensed, and ships its default snippets in
+Sources/GraphiteUI/Resources/CommunityPluginRuntime/LaTeXSuite, with its
+license beside them.

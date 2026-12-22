@@ -5,8 +5,8 @@
  * Description: The community plugins Graphite runs: its own list, apart from Obsidian's, and the plugins it does itself.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 10/11/2026
+ * Version: 0.4
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -30,8 +30,10 @@ public struct CommunityPluginList: Equatable, Sendable {
         "omnisearch": "Graphite's own search finds notes by their words.",
         "maps": "Graphite draws map views of bases itself.",
         "colors": "Graphite's Colors core plugin shows and writes the same colored text.",
-        "obsidian-latex-suite": "Its snippets and shortcuts work through Obsidian's editor, which Graphite's editor does not run.",
+        laTeXSuiteIdentifier: "Graphite's Math Snippets core plugin reads this plugin's snippets and settings, and does its work.",
     ]
+    /// LaTeX Suite, whose settings Math Snippets shares (`MathSnippetSettings`).
+    static let laTeXSuiteIdentifier = "obsidian-latex-suite"
 
     public private(set) var enabledIdentifiers: [String]
 

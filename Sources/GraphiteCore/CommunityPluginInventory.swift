@@ -6,8 +6,8 @@
  *              for.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 05/11/2026
+ * Version: 0.7
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -162,6 +162,8 @@ public extension VaultStore {
         var plugins: [InstalledCommunityPlugin] = []
         var unreadableFolders: [UnreadableCommunityPlugin] = []
         for folder in try VaultFolderReader.foldersAsObsidianListsThem(in: pluginsFolder, root: root) {
+            // Math Snippets keeps its settings in LaTeX Suite's folder in a vault without the plugin.
+            if folder.name == CommunityPluginList.laTeXSuiteIdentifier, try !fileExists(folder.appending("manifest.json")) { continue }
             do {
                 let manifestSnapshot = try read(folder.appending("manifest.json"), maximumBytes: CommunityPluginManifest.maximumManifestBytes)
                 let manifest = try CommunityPluginManifest(manifestData: manifestSnapshot.data)
